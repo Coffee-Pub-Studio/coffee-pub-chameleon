@@ -407,9 +407,9 @@ It is routed through the host to `GET /api/modules/:id/weather` for the space, w
 
 **`host.ui.dayWeather(el, { day, units, credit })`** draws a day's weather on a day header and returns `{ element, set({ day?, units?, credit? }), destroy() }`. `el` is the day's `.sdk-day-labels` row; the piece appends a `button.sdk-day-weather` as its last child, and only while there is something to draw.
 
-- Only `state` `forecast` and `past` draw, and only when both `high` and `low` are numbers. `outOfRange`, `noPlace`, `unavailable`, a missing day or `{ configured: false }` draw nothing and remove what was there. `set()` redraws only when the facts changed. Temperatures are rounded and never converted.
+- Only `state` `forecast` and `past` draw, and only when both `high` and `low` are numbers. `outOfRange`, `noPlace`, `unavailable`, a missing day or `{ configured: false }` draw nothing and remove what was there. `set()` redraws only when the facts changed. Temperatures are rounded and never converted. A module passes plain numbers (`-4`, never a string and never a character of its own); below zero the piece prints a real minus sign (U+2212, `−4`), not a hyphen, in the button, the screen-reader name and the popover.
 - The button shows an icon for the day's word (sun, cloud-sun, cloud, smog, cloud-rain, cloud-showers-heavy, snowflake, cloud-bolt) and "18° / 9°". At 640 px and narrower it shows the icon and "18°", with a 44 px hit area.
-- The screen-reader name and the tooltip read "Forecast: light rain, high 18, low 9, 40 percent chance of rain" or "What it was: light snow, high 1, low -4". Pressing it opens a popover with a heading, the words with "High 18°C, low 9°C", the rain chance (a forecast only) and the credit. Past days use the muted colour. Colours are theme roles only; the fade-in is off under reduced motion.
+- The screen-reader name and the tooltip read "Forecast: light rain, high 18, low 9, 40 percent chance of rain" or "What it was: light snow, high 1, low −4". Pressing it opens a popover with a heading, the words with "High 18°C, low 9°C", the rain chance (a forecast only) and the credit. Past days use the muted colour. Colours are theme roles only; the fade-in is off under reduced motion.
 
 The Design System page shows it in the "Day cards and day chips" family, once for each state.
 
@@ -426,6 +426,20 @@ const made = await host.issues.create({ title: 'Docs: fix the intro', column: 'n
 `last` and `next` are ISO times or `''`, `error` is one sentence or `''`, and `counts` is `{ total, open, done, written, removed }` or `null` before the first pull. `pullNow` throws with the server's status and sentence: 429 when a pull ran in the last minute or the service asked to wait, 409 when no pull is on or the service's terms are not accepted, 502 when the service failed. There is no call to turn a pull on or off: that is the owner's, in the module's settings (a text setting that `follows` the pull, see [api-modules](api-modules.md), "The setting that follows a pull"); `host.setup` opens that panel.
 
 `write` is whether changes made here go to the service, and `canWrite` whether this server allows that for the repository. `create({ title, column })` opens an issue on the service and resolves to the work as stored (`{ key, value, version }`); `column` is `inbox`, `now`, `next` or `later`. It is for a space that writes back and someone with the plan's `edit` and `write_out`, and it throws with the server's status and sentence: 400 for a bad title or column, 403, 409 (no token, a full plan), 422 (the column's label is not on the repository), 429 and 502 as in [api-modules](api-modules.md), "Writing back to the service". Nothing is made here unless the service made the issue.
+
+**The issue view's calls** ([api-modules](api-modules.md), "The issue view"). They work only inside a space, and the server decides who may.
+
+```js
+const v = await host.issues.open(157);                      // { description, base, comments, older, url }
+const w = await host.issues.describe(157, { text, base: v.base });   // { item, description, base }
+const c = await host.issues.comment(157, 'Fixed in the next build.'); // the comment
+await host.issues.editComment(157, c.id, 'Fixed in 0.1.41.');        // the comment
+await host.issues.deleteComment(157, c.id);                           // { deleted }
+```
+
+`open(number)` reads the issue from the service now: its whole text and `base` (a hash of it, to send back with a save), the newest 100 comments oldest first (each `{ id, who, at, edited, text, mine, canDelete }`, where `who` is `{ member }` or `{ login }`), how many older ones are only on the service, and its address. Nothing is stored; the same issue asked again within a minute is answered from memory. `describe(number, { text, base })` saves the whole text for someone with the plan's `write_out` in a space that writes back. `comment`, `editComment` and `deleteComment` add, change and remove a comment made from this space; a comment written on the service can't be changed here. Each call that writes sends the person's text as written and nothing else of them.
+
+Every call throws with the server's status and sentence as `err.message` and `err.status`. Two are worth handling: **409** from `describe` means the service's text changed since `open` (the sentence is "This changed on GitHub a moment ago. It now shows GitHub's version. Your text is kept below; copy what you need."); the error carries `err.description` and `err.base` (also in `err.current`), the service's text and its new base, so the page can show that version and keep what the person typed. **429** (the service asked to wait, or the module's own write limit) carries `err.retryAfter`, in seconds. A 502 means the service did not answer; the page keeps the copy it has, and nothing was changed.
 
 ### Set up (`host.setup`)
 

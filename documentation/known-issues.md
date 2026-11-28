@@ -193,6 +193,7 @@ The templates redesign ([plan-templates-redesign](plans/plan-templates-redesign.
 - **An issue's Starts and Ends are not shown** in a followed plan; it has one **Target date**. Workaround: **Update by id** can still set both days from a file.
 - **Nothing counts sizes yet.** The **Sizing** setting and **Size** field are kept for a Burndown that is not built.
 - **Following a repository again drops the columns' colours** (#1241). Workaround: colour them again.
+- **Relinking the same GitHub account refreshes the link's time** (`github.at`), so an **Unlink** soon after a relink can leave the person as Owner of work not read from GitHub since the relink. Workaround: wait for the next pull, then unlink.
 - **Not checked against the real GitHub.** Every request in this module's GitHub features (moves, closes, titles, tags, descriptions, comments, Owners, milestones) was seen only against a stand-in; GitHub's own answers, its limits on writes and what it shows for a change made by the app are unconfirmed. An Owner with a linked GitHub account (assigned on GitHub) was not seen working.
 
 ## Documents: paths checked as code only
