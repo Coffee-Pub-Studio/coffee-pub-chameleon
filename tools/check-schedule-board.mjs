@@ -169,12 +169,22 @@ try {
       await ev(tab, `${all('.line')}.find((l) => l.querySelector('.title').textContent === 'Write the brief').querySelector('[data-action=tick]').click()`);
       await waitFor(async () => (await stored('w1')).done === false, `${tag}: untick`);
       same((await stored('w1')).column, 'todo', `${tag}: unticked work goes to the first open column`);
-      // the editor's Done box is the tick too
+      // the window's Done is the tick too: a button in the foot, on the left (Reopen on done work), that saves at once
       await ev(tab, `${all('.line')}.find((l) => l.querySelector('.title').textContent === 'Print flyers').querySelector('[data-action=open]').click()`);
       await tab.waitFor(F + '#f-done');
+      await sleep(300);
+      const doneBtn = await ev(tab, `(() => { const g = (s) => __all(${JSON.stringify(F)} + s)[0]; const d = g('#f-done'), c = g('#f-cancel'), s = g('#f-save'), f = g('#form'), a = g('#f-actions'); const r = (e) => e.getBoundingClientRect(); return { text: d.textContent, tag: d.tagName, hidden: d.hidden, inFoot: a.contains(d) && Boolean(d.closest('.sdk-actions-start')), left: Math.round(r(d).left - (r(f).left + parseFloat(getComputedStyle(f).paddingLeft))), beforeCancel: r(d).right < r(c).left, saveLast: r(s).left > r(c).left, row: Math.abs(r(d).top - r(s).top) < 2 || r(d).top < r(s).top }; })()`);
+      same([doneBtn.text, doneBtn.tag, doneBtn.hidden, doneBtn.inFoot], ['Reopen', 'BUTTON', false, true], `${tag}: done work's window says Reopen, a button in the foot's left slot`);
+      ok(Math.abs(doneBtn.left) <= 1 && doneBtn.beforeCancel && doneBtn.saveLast && doneBtn.row, `${tag}: Reopen is left-aligned in the foot, before Cancel and Save: ${JSON.stringify(doneBtn)}`);
       await ev(tab, `(() => { const d = __all(${JSON.stringify(F + '#f-done')})[0]; d.click(); })()`);
-      await ev(tab, `__all(${JSON.stringify(F + '#f-save')})[0].click()`);
-      await waitFor(async () => (await stored('w4')).column === 'todo', `${tag}: the editor's Done box (unticked) moves the work out of Done`);
+      await waitFor(async () => (await stored('w4')).column === 'todo', `${tag}: the window's Reopen moves the work out of Done`);
+      await waitFor(async () => !(await ev(tab, `Boolean(__all(${JSON.stringify(F + '#editor')})[0].open)`)), `${tag}: and the window closes, saved`);
+      await ev(tab, `${all('.line')}.find((l) => l.querySelector('.title').textContent === 'Print flyers').querySelector('[data-action=open]').click()`);
+      await tab.waitFor(F + '#f-done');
+      await sleep(300);
+      same(await ev(tab, `__all(${JSON.stringify(F + '#f-done')})[0].textContent`), 'Mark done', `${tag}: open work's window says Mark done`);
+      await ev(tab, `__all(${JSON.stringify(F + '#f-cancel')})[0].click()`);
+      await sleep(300);
       same((await stored('w4')).done, false, `${tag}: and it is not done`);
       // put the board back: shirts and the brief to To do
       ok(await viewSwitch(tab, 'Board'), 'Board');

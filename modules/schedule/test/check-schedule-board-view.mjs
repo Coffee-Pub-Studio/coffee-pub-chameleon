@@ -78,11 +78,12 @@ await test('the page: the Board is a view, drawn by host.ui.board, a card is tex
   assert.match(page, /onAdd: \(columnId\) => \{ if \(pullOn\(\)\) newIssue\(columnId\); else openEditor\(null, \{ kind: 'work', column: columnId, \.\.\.scFilterSeed\(currentFilter\(\)\) \}\); \}/, 'a "+" adds work in its column');
   assert.match(page, /columnMenu,/, 'the column menu carries the module\'s items (the editor, step 4)');
 });
-await test('the page: the tick and the Done box go through scSetDone with the board; a move runs setColumn', () => {
+await test('the page: the tick and the window\'s Done (Mark done, Reopen) go through scSetDone with the board; a move runs setColumn', () => {
   const tick = page.slice(page.indexOf('async function toggleDone'), page.indexOf('async function moveEntry'));
   assert.match(tick, /scSetDone\(had\.e, !had\.e\.done, \{[^}]*board: currentBoard\(\)/);
   const form = page.slice(page.indexOf("$('form').addEventListener('submit'"), page.indexOf("$('f-delete').addEventListener"));
-  assert.match(form, /scSetDone\(draft, \$\('f-done'\)\.checked, \{[^}]*board: currentBoard\(\)/);
+  assert.match(form, /scSetDone\(draft, Boolean\(ed\.done\), \{[^}]*board: currentBoard\(\)/);
+  assert.match(page.slice(page.indexOf("$('f-done').addEventListener('click'"), page.indexOf('// Waits on, as a short control')), /ed\.done = !ed\.done;[\s\S]*?await saveForm\(\);/, 'Mark done and Reopen change the window\'s Done and save with the same save');
   assert.match(page, /carried\.setColumn\(\{ ref: pointer\(m\.id\), column: m\.column, \.\.\.\(m\.before \? \{ before: m\.before \} : \{\}\) \}/);
   assert.match(page, /canMove: \(c\) => canChange\(entry\(c\.id\)\)/, 'a move needs edit only, and not pulled work');
   assert.doesNotMatch(page.slice(page.indexOf('function renderBoard'), page.indexOf('async function moveCard')), /host\.can\('columns'\)/);

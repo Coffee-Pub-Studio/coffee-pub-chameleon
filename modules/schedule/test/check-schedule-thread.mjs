@@ -234,7 +234,7 @@ await test('Owners and Part of: shown for an issue only when the host can open o
   assert.match(html, /<ul class="comments" id="f-comments"/);
   assert.doesNotMatch(block, /innerHTML|insertAdjacentHTML/, 'never markup');
   assert.match(css, /\.comment-text \{[^}]*white-space: pre-wrap;[^}]*overflow-wrap: anywhere;/);
-  assert.doesNotMatch(css.slice(css.indexOf('.comments {'), css.indexOf('.desc-actions {')), /#[0-9a-f]{3,6}\b|rgb\(/i, 'no colour of its own');
+  assert.doesNotMatch(css.slice(css.indexOf('.comments {'), css.indexOf('.src-open {')), /#[0-9a-f]{3,6}\b|rgb\(/i, 'no colour of its own');
 });
 
 console.log(`check-schedule-thread: ${n} tests pass`);

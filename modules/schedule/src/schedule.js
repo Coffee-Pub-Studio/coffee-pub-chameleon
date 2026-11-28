@@ -1188,7 +1188,7 @@
   const checked = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value);
   let ownersPick = null;
   const dates = { start: null, end: null, target: null };
-  const formSnapshot = () => JSON.stringify([$('f-kind').value, $('f-title').value, $('f-start').value, $('f-end').value, $('f-target').value, ownersPick ? ownersPick.get() : [], $('f-parent').value, checked($('f-waits')), $('f-phase').value, checked($('f-tags')), $('f-done').checked, $('f-notes').value, fieldPicks()]);
+  const formSnapshot = () => JSON.stringify([$('f-kind').value, $('f-title').value, $('f-start').value, $('f-end').value, $('f-target').value, ownersPick ? ownersPick.get() : [], $('f-parent').value, checked($('f-waits')), $('f-phase').value, checked($('f-tags')), Boolean(state.editing && state.editing.done), $('f-notes').value, fieldPicks()]);
   const formDirty = () => Boolean(state.editing && !state.editing.readOnly && ((state.editing.opened !== undefined && state.editing.opened !== formSnapshot()) || descDirty()));
   const editor = host.ui.editor($('editor'), {
     size: 'medium',
@@ -1203,21 +1203,48 @@
   // Show the fields the chosen kind has.
   function fitKind() {
     const kind = $('f-kind').value;
-    const ed = state.editing;
     hide($('f-dates'), kind === 'note');
     hide($('f-end-field'), kind !== 'work');
     $('f-start-label').textContent = kind === 'milestone' ? 'Day' : 'Starts';
     $('f-owners-label').textContent = cap(label('owner', { many: true }));
     hide($('f-owners-field'), kind !== 'work');
     hide($('f-waits-field'), kind === 'note' || !state.settings.dependencies || !Number($('f-waits').dataset.count));
-    hide($('f-done-field'), kind === 'note');
     hide($('f-fields'), kind !== 'work' || !state.fields.length);
-    const under = ed && ed.id ? list().filter((x) => x.kind === 'work' && x.parent === ed.id).length : 0;
-    $('f-done-label').textContent = kind === 'milestone' && under ? 'Done, whatever is under it' : 'Done';
+    drawDone();
     $('f-start').required = Boolean(state.settings.datesRequired) && kind !== 'note';
     $('f-end').required = Boolean(state.settings.datesRequired) && kind === 'work';
   }
   $('f-kind').addEventListener('change', fitKind);
+  // Done is a button in the foot, on the left (Thomas, 2026-11-28): it says what it does, Mark done, or Reopen once it is done, and saves at
+  // once with the rest of the window, the same save (and Undo) as ticking the old Done box and pressing Save. The window's Done is
+  // `state.editing.done` (a milestone's `ticked`, a piece of work's `done`). Not on a note, new work (the column it is added in decides), or
+  // where it can't be changed; there the line at the foot says "Done" instead.
+  function drawDone() {
+    const ed = state.editing;
+    const kind = $('f-kind').value;
+    const b = $('f-done');
+    const on = Boolean(ed && ed.done);
+    const can = Boolean(ed && ed.id && !ed.readOnly && !ed.fieldsOnly && kind !== 'note');
+    const under = ed && ed.id ? list().filter((x) => x.kind === 'work' && x.parent === ed.id).length : 0;
+    b.textContent = on ? 'Reopen' : 'Mark done';
+    b.dataset.tip = on ? 'Mark it not done' : kind === 'milestone' && under ? 'Done, whatever is under it' : 'Mark it done';
+    hide(b, !can);
+    const by = ed && ed.byName ? `Added by ${ed.byName}` : '';
+    $('f-by').textContent = [on && !can && ed && ed.id && kind !== 'note' ? 'Done' : '', by].filter(Boolean).join(' · ');
+  }
+  $('f-done').addEventListener('click', async () => {
+    const ed = state.editing;
+    if (!ed || ed.readOnly || $('f-done').disabled) return;
+    ed.done = !ed.done;
+    $('f-done').disabled = true;
+    try { await saveForm(); } finally { $('f-done').disabled = false; }
+    // Not saved (a refusal, a problem with the form): the window stays open and its Done is what is stored again.
+    if (state.editing === ed && editor.isOpen) {
+      const e = entry(ed.id);
+      if (e) ed.done = e.kind === 'milestone' ? Boolean(e.ticked) : Boolean(e.done);
+      drawDone();
+    }
+  });
   // A start after the end moves the end with it, so a span is never backwards.
   $('f-start').addEventListener('change', () => { if ($('f-end').value && $('f-start').value && $('f-end').value < $('f-start').value) { $('f-end').value = $('f-start').value; if (dates.end) dates.end.refresh(); } });
 
@@ -1473,7 +1500,7 @@
     const src = $('f-source');
     src.replaceChildren();
     const link = on ? sourceLink(shown) : null;
-    if (link) { link.classList.add('src-open'); link.append(document.createTextNode(` Open on ${shown.source.from === 'github' ? 'GitHub' : state.pull.name}`)); src.append(link); }
+    if (link) { link.classList.add('src-open'); link.append(document.createTextNode(`Open on ${shown.source.from === 'github' ? 'GitHub' : state.pull.name}`)); src.append(link); hydrate(src); }
     hide(src, !link);
     // The issue's text: the stored copy (cut at 2000 characters) first, drawn as text; then the whole text from GitHub, which someone who may
     // change GitHub edits here (plan-github-full-sync.md, section 1).
@@ -1514,6 +1541,9 @@
     $('f-links-field').hidden = !summaries.length;
   }
 
+  // What a pulled issue's window sends to the service when the space writes back, in the window's words: the title, tags and Done always;
+  // the description and comments where they can be changed here; Owners and the milestone once the host writes them.
+  const goesOut = () => ['title', label('tag', { many: true }), 'Done', ...(descEditable() ? ['description'] : []), ...(cmtAdd() ? ['comments'] : []), ...(descCan() ? [label('owner', { many: true }), kindWord('milestone')] : [])];
   function openEditor(id, seed) {
     const found = id ? state.entries.get(id) : null;
     if (id && !found) return;
@@ -1529,9 +1559,9 @@
     // A pulled issue gets its own view, not the whole form greyed: its number and a link, the title, the description (read only), Done, tags
     // and the plan's fields. Kind, days, who is doing it, Part of, Waits on and Phase are not an issue's and are not shown.
     const issueView = pulled(shown) && isIssue(shown);
-    state.editing = { partly, fieldsOnly, id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, by: shown.by, order: shown.order, parent: shown.parent, column: shown.column, wasDone: shown.done };
+    state.editing = { partly, fieldsOnly, id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, by: shown.by, byName: shown.by ? nameOf(shown.by) : '', order: shown.order, parent: shown.parent, column: shown.column, wasDone: shown.done, done: shown.kind === 'milestone' ? Boolean(shown.ticked) : Boolean(shown.done) };
     $('editor-title').textContent = issueView ? `Issue ${sourceNumber(shown)}` : id ? (readOnly ? shown.title : `Change this ${kindWord(shown.kind)}`) : cap(`Add ${kindWord(shown.kind, { a: true })}`);
-    $('f-readonly').textContent = readOnly ? (locked(shown) ? SC_PULLED_SAY : `You can look at the ${label('plan')} but not change it.`) : fieldsOnly ? `Only the fields change here. The title, ${label('tag', { many: true })} and Done come from ${state.pull.name}.${host.util.approvalLine() ? ` ${host.util.approvalLine()}` : ''}` : partly ? `The title, ${label('tag', { many: true })} and Done change on ${state.pull.name}.${state.fields.length ? ' The fields stay here.' : ''}` : '';
+    $('f-readonly').textContent = readOnly ? (locked(shown) ? SC_PULLED_SAY : `You can look at the ${label('plan')} but not change it.`) : fieldsOnly ? `Only the fields change here. The title, ${label('tag', { many: true })} and Done come from ${state.pull.name}.${host.util.approvalLine() ? ` ${host.util.approvalLine()}` : ''}` : partly ? `The ${goesOut().join(', ').replace(/, ([^,]*)$/, ' and $1')} change on ${state.pull.name}.${state.fields.length ? ' The fields stay here.' : ''}` : '';
     hide($('f-readonly'), !readOnly && !partly);
     $('f-kind').replaceChildren(...SC_KINDS.map((k) => Object.assign(document.createElement('option'), { value: k, textContent: cap(kindWord(k)) })));
     $('f-kind').value = shown.kind;
@@ -1582,11 +1612,9 @@
     $('f-tags-label').textContent = cap(label('tag', { many: true }));
     $('f-tags').replaceChildren(...state.settings.tags.map((t) => choice(t.id, t.label, shown.tags.includes(t.id))));
     hide($('f-tags-field'), !state.settings.tags.length);
-    $('f-done').checked = shown.kind === 'milestone' ? shown.ticked : shown.done;
     $('f-notes').value = shown.notes;
-    $('f-by').textContent = shown.by ? `Added by ${nameOf(shown.by) || 'someone'}` : '';
     editorError('');
-    for (const el of $('form').querySelectorAll('input, select, textarea')) el.disabled = readOnly || (partly && !($('f-fields').contains(el) || $('f-target-field').contains(el) || (descCan() && ($('f-owners-field').contains(el) || (!fieldsOnly && $('f-parent-field').contains(el)))) || (!fieldsOnly && (el.id === 'f-title' || el.id === 'f-done' || $('f-tags').contains(el)))));
+    for (const el of $('form').querySelectorAll('input, select, textarea')) el.disabled = readOnly || (partly && !($('f-fields').contains(el) || $('f-target-field').contains(el) || (descCan() && ($('f-owners-field').contains(el) || (!fieldsOnly && $('f-parent-field').contains(el)))) || (descEditable() && $('f-desc-field').contains(el)) || (cmtAdd() && $('f-comments-field').contains(el)) || (!fieldsOnly && (el.id === 'f-title' || $('f-tags').contains(el)))));
     hide($('f-save'), readOnly);
     hide($('f-cancel'), readOnly);
     hide($('f-delete'), readOnly || partly || !id);
@@ -1606,8 +1634,9 @@
     showLinks(id);
   }
   $('f-cancel').addEventListener('click', () => editor.cancel());
-  $('form').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
+  $('form').addEventListener('submit', (ev) => { ev.preventDefault(); saveForm(); });
+  // Save, and Mark done or Reopen (which change the window's Done first): the window closes once it is saved.
+  async function saveForm() {
     const ed = state.editing;
     if (!ed || ed.readOnly) return;
     if (ed.partly) { await savePulled(ed); return; }
@@ -1621,7 +1650,7 @@
       end: $('f-end').value,
       owners: ownersPick ? ownersPick.get() : [],
       waitsOn: checked($('f-waits')),
-      ticked: kind === 'milestone' && $('f-done').checked,
+      ticked: kind === 'milestone' && Boolean(ed.done),
       column: kind === 'work' ? ed.column : undefined,
       done: kind === 'work' ? Boolean(ed.wasDone) : kind === 'milestone' ? (ed.id ? (entry(ed.id) || {}).done : false) : undefined,
       progress: ed.id ? (entry(ed.id) || {}).progress : null,
@@ -1638,10 +1667,10 @@
     if ($('f-start').value && !scIsDay($('f-start').value)) { editorError('The start is a day from 1900 to 2200, such as 2026-10-14.'); return; }
     if (kind === 'work' && $('f-end').value && !scIsDay($('f-end').value)) { editorError('The end is a day from 1900 to 2200, such as 2026-10-14.'); return; }
     if (kind === 'work' && $('f-start').value && $('f-end').value && $('f-end').value < $('f-start').value) { editorError('The end is before the start.'); return; }
-    // The Done box is the tick (scSetDone): work moves to the board's done column when ticked, and out of it when not.
+    // Done is the tick (scSetDone): work moves to the board's done column when done, and out of it when not.
     let toSave = draft;
-    if (kind === 'work' && $('f-done').checked !== Boolean(draft.done)) {
-      const r = scSetDone(draft, $('f-done').checked, { label: (k) => kindWord(k), board: currentBoard(), today: today() });
+    if (kind === 'work' && Boolean(ed.done) !== Boolean(draft.done)) {
+      const r = scSetDone(draft, Boolean(ed.done), { label: (k) => kindWord(k), board: currentBoard(), today: today() });
       if (r.entry) toSave = r.entry;
     }
     const problem = scProblem(draft, { datesRequired: state.settings.datesRequired, label: (k) => kindWord(k) });
@@ -1662,13 +1691,13 @@
     } finally {
       $('f-save').disabled = false;
     }
-  });
+  }
   // The title, tags and Done of a pulled issue: sent to GitHub, and the editor stays open with the reason if GitHub does not take it.
   async function savePulled(ed) {
     const title = scLine($('f-title').value, 10000);
     if (!title && !ed.fieldsOnly) { editorError('Give it a title.'); $('f-title').focus(); return; }
     if (title.length > SC_TITLE_MAX && !ed.fieldsOnly) { editorError(`Give it a title of at most ${SC_TITLE_MAX} characters.`); $('f-title').focus(); return; }
-    const done = $('f-done').checked;
+    const done = Boolean(ed.done);
     const picked = checked($('f-tags'));
     // The target date is the work's `end` (the space's own, never sent): empty, or the day the issue was opened, is no target.
     const target = $('f-target').value;
@@ -1698,7 +1727,7 @@
       if (r.ok) editor.close();
       else if (r.conflict && !ed.fieldsOnly) conflictForm(ed, title);
       else editorError(r.error);
-    } finally { $('f-save').disabled = false; }
+    } finally { $('f-save').disabled = false; drawDone(); }
   }
   // GitHub changed the issue since the window was opened, and the page now holds GitHub's version. The window shows it too, so a second
   // Save cannot send the person's older text over a change they never saw; what they typed is said in the line, to copy from.
@@ -1707,9 +1736,8 @@
     if (!e) return;
     const asked = typed !== e.title ? ` Your title was "${typed}".` : '';
     $('f-title').value = e.title;
-    $('f-done').checked = Boolean(e.done);
     for (const box of $('f-tags').querySelectorAll('input')) box.checked = e.tags.includes(box.value);
-    if (state.editing) state.editing.opened = formSnapshot();
+    if (state.editing) { state.editing.done = Boolean(e.done); state.editing.opened = formSnapshot(); }
     editorError(`This changed on ${state.pull.name || 'GitHub'} a moment ago. It now shows ${state.pull.name || 'GitHub'}'s version.${asked}`);
   }
   $('f-delete').addEventListener('click', async () => {
