@@ -176,11 +176,16 @@
     state.boardVersion = deleted ? undefined : version;
     return true;
   }
+  // The fields the page shows and edits. A size field is never shown: nothing counts sizes yet (the Burndown, sizing
+  // step 4), so a size would be a field that changes nothing. Its stored record and each piece of work's choice are left as they are.
+  function setFields(all) {
+    state.fields = all.filter((f) => !f.size);
+  }
   // A `field:<id>` record, as stored; false when the key is not one.
   function takeField(key, value, version, deleted) {
     if (!String(key).startsWith(SC_FIELD_PREFIX)) return false;
     if (deleted) state.fieldRows.delete(key); else state.fieldRows.set(key, { value, version });
-    state.fields = scFieldsWithSize(scFieldsFrom([...state.fieldRows].map(([k, x]) => ({ key: k, value: x.value }))), state.settings.sizing);
+    setFields(scFieldsFrom([...state.fieldRows].map(([k, x]) => ({ key: k, value: x.value }))));
     return true;
   }
   let drawSoon = 0;
@@ -285,6 +290,27 @@
     host.menu.close();
     render();
   }
+  // The Board's own tools, in the toolbar: Rows (a switch), the field the rows are by (a second switch, only when Field is picked), Add a column
+  // and Edit fields. Rows is for someone who may change the columns, or in a followed plan for anyone who may edit (their own view).
+  const rowsAsk = () => canColumns() || (pullOn() && canEdit);
+  const ROWS_FIELD_OPTIONS = () => state.fields.map((f) => ({ id: `field:${f.id}`, label: f.label }));
+  function boardBarItems() {
+    const rowsBy = rowsNow(currentBoard());
+    const byField = SC_ROWS_FIELD.test(rowsBy);
+    const items = [];
+    if (rowsAsk()) {
+      items.push({ type: 'tabs', id: 'board-rows', label: 'Rows', value: byField ? 'field' : rowsBy || 'none', options: [
+        { id: 'none', label: 'No rows' },
+        { id: 'milestone', label: `By ${kindWord('milestone')}` },
+        { id: 'owners', label: 'By person' },
+        ...(state.fields.length ? [{ id: 'field', label: 'By field' }] : []),
+      ] });
+      if (byField) items.push({ type: 'tabs', id: 'board-field', label: 'Field', value: rowsBy, options: ROWS_FIELD_OPTIONS() });
+    }
+    if (canColumns()) items.push({ type: 'button', id: 'col-add', icon: 'plus', label: 'Add a column' });
+    if (canFields()) items.push({ type: 'button', id: 'fields-edit', icon: 'sliders', label: 'Edit fields' });
+    return items;
+  }
   const ADDS = () => (canAdd() ? SC_KINDS.map((k) => ({ id: k, label: cap(`Add ${kindWord(k, { a: true })}`), icon: KIND_ICON[k] })) : []);
   function chrome() {
     host.add.set(ADDS()).catch(() => {});
@@ -292,6 +318,7 @@
     host.toolbar.set([
       ...(pullOn() && canEdit ? [{ type: 'button', id: 'plan-pull', icon: 'rotate', label: pulling ? 'Pulling' : 'Pull now', zone: 'end' }] : []),
       { type: 'button', id: 'plan-more', icon: 'right-left', label: 'Export and import', zone: 'end' },
+      ...(onBoard ? boardBarItems() : []),
       ...(onBoard ? filterItems() : []),
     ]).catch(() => {});
     const p = scProgress(list(), state.settings.progressBy);
@@ -878,26 +905,6 @@
       if (v.on) boardOpts.empty = 'Nothing matches.'; else delete boardOpts.empty;
       board.set(cards, columns, rows);
     }
-    const rowsAsk = canColumns() || (pullOn() && canEdit);
-    hide($('rows-wrap'), !rowsAsk);
-    hide($('col-add'), !canColumns());
-    hide($('fields-edit'), !canFields());
-    hide($('board-bar'), !rowsAsk && !canFields());
-    $('rows-milestone').textContent = cap(kindWord('milestone'));
-    const sw = $('rows-switch');
-    const first = sw.querySelector('.mf-switch-btn');
-    let any = false;
-    for (const btn of sw.querySelectorAll('.mf-switch-btn')) {
-      const on = btn.dataset.rows === rowsBy;
-      any = any || on;
-      btn.setAttribute('aria-checked', String(on));
-      btn.tabIndex = on ? 0 : -1;
-    }
-    if (!any && first) first.tabIndex = 0; // a field's rows: none of the three is on, and the switch is still reachable
-    const pick = $('rows-field');
-    pick.replaceChildren(...[{ id: '', label: 'A field' }, ...state.fields].map((f) => Object.assign(document.createElement('option'), { value: f.id ? `field:${f.id}` : '', textContent: f.label })));
-    pick.value = SC_ROWS_FIELD.test(rowsBy) ? rowsBy : '';
-    hide(pick, !state.fields.length);
   }
   // The Rows switch (the `columns` right; the server refuses anyone else): one board:main write with Undo, as a column change.
   async function setRows(value) {
@@ -916,8 +923,6 @@
     const what = next === 'owners' ? 'person' : next === 'milestone' ? kindWord('milestone') : next ? fieldOf(next.slice(6)).label.toLowerCase() : '';
     await changeColumns(board2, [], next ? `The board has rows by ${what}.` : 'The board has no rows.');
   }
-  for (const btn of $('rows-switch').querySelectorAll('.mf-switch-btn')) btn.addEventListener('click', () => setRows(btn.dataset.rows));
-  $('rows-field').addEventListener('change', () => setRows($('rows-field').value));
   async function moveCard(m) {
     if (!canEdit || !carried) return;
     if (locked(entry(m.id))) { sayLocked(); render(); return; }
@@ -1050,7 +1055,6 @@
     deleting = null;
     await changeColumns(r.board, r.entries, `Deleted the column ${c.label}.`);
   });
-  $('col-add').addEventListener('click', addColumn);
   // The Done column's menu on a followed plan also says where the older closed issues are (anyone who can see it); the rest is for someone who
   // may change the columns, and a followed board's columns are not changed here.
   const keepItem = (c) => (c.done && state.pull.keep ? [{ id: 'closed', label: `Closed issues on ${state.pull.name || 'GitHub'}`, icon: 'arrow-up-right-from-square', href: state.pull.keep.url }] : []);
@@ -1453,14 +1457,14 @@
     if (on) for (const id of ['f-dates', 'f-waits-field', 'f-phase-field']) hide($(id), true);
     // Owners and the milestone are an issue's too (GitHub's assignees and milestone) once the host can write them (plan-github-full-sync.md,
     // sections 3 and 5); before that they stay hidden, as "not an issue's". Owners are the people picker, with the logins no member has
-    // linked beside it, read only; Part of lists the plan's milestones from GitHub and "No milestone".
+    // linked beside it, read only; Part of lists the plan's milestones from GitHub and the no-milestone choice.
     const sync = on && descCan();
     $('f-assignees').textContent = sync && shown.assignees && shown.assignees.length ? `Also assigned on ${state.pull.name || 'GitHub'}: ${shown.assignees.join(', ')}.` : '';
     if (on) hide($('f-owners-field'), !sync);
     if (on) {
       const ms = sync ? list().filter((x) => x.kind === 'milestone' && x.source && x.source.milestone) : [];
       if (sync) {
-        $('f-parent').replaceChildren(...[{ id: '', title: 'No milestone' }, ...ms].map((x) => Object.assign(document.createElement('option'), { value: x.id, textContent: x.title })));
+        $('f-parent').replaceChildren(...[{ id: '', title: `No ${kindWord('milestone')}` }, ...ms].map((x) => Object.assign(document.createElement('option'), { value: x.id, textContent: x.title })));
         $('f-parent').value = ms.some((x) => x.id === shown.parent) ? shown.parent : '';
         $('f-parent-label').textContent = cap(kindWord('milestone'));
       }
@@ -1856,7 +1860,6 @@
   }
   $('fields-new-go').addEventListener('click', addFieldFromInput);
   $('fields-new').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); addFieldFromInput(); } });
-  $('fields-edit').addEventListener('click', openFieldsEditor);
   $('fields-cancel').addEventListener('click', () => fieldsEditor.cancel());
   $('fields-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -2210,6 +2213,10 @@
   host.on('toolbar', (e) => {
     if (takeFilter(e)) return;
     if (e.id === 'plan-pull') { pullNow(); return; }
+    if (e.id === 'col-add') { addColumn(); return; }
+    if (e.id === 'fields-edit') { openFieldsEditor(); return; }
+    if (e.id === 'board-rows') { setRows(e.value === 'field' && state.fields.length ? `field:${state.fields[0].id}` : e.value === 'none' ? '' : String(e.value || '')); return; }
+    if (e.id === 'board-field') { setRows(String(e.value || '')); return; }
     if (e.id !== 'plan-more') return;
     host.menu.show({ id: 'plan-more', at: { x: Number(e.x) || 0, y: 4 }, items: moreItems() });
   });
@@ -2226,7 +2233,6 @@
       sizing: s.sizing === 'points' || s.sizing === 'tshirt' ? s.sizing : 'off',
       tags: (Array.isArray(s.tags) ? s.tags : []).filter((t) => t && typeof t.id === 'string' && typeof t.label === 'string'),
     };
-    state.fields = scFieldsWithSize(state.fields, state.settings.sizing); // the setting's size field, until a plan stores its own
   }
   const takePhases = () => { try { state.phases = (host.phases() || []).filter((p) => p && typeof p.id === 'string'); } catch (err) { state.phases = []; } };
   host.on('phaseStates', () => { takePhases(); redraw(); });

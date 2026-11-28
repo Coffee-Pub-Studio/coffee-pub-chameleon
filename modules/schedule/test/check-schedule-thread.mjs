@@ -222,7 +222,7 @@ await test('Owners and Part of: shown for an issue only when the host can open o
   assert.match(page, /\$\('f-assignees'\)\.textContent = sync && shown\.assignees && shown\.assignees\.length \? `Also assigned on \$\{state\.pull\.name \|\| 'GitHub'\}: \$\{shown\.assignees\.join\(', '\)\}\.` : '';/);
   assert.match(page, /if \(on\) hide\(\$\('f-owners-field'\), !sync\);/);
   assert.match(page, /list\(\)\.filter\(\(x\) => x\.kind === 'milestone' && x\.source && x\.source\.milestone\)/, 'only the milestones that come from GitHub');
-  assert.match(page, /\{ id: '', title: 'No milestone' \}/);
+  assert.match(page, /\{ id: '', title: `No \$\{kindWord\('milestone'\)\}` \}/);
   assert.match(page, /hide\(\$\('f-parent-field'\), !sync \|\| \(!ms\.length && !shown\.parent\)\);/);
   assert.match(page, /\['f-dates', 'f-waits-field', 'f-phase-field'\]\) hide\(\$\(id\), true\)/, 'the days, Waits on and Phase stay hidden');
   assert.match(page, /descCan\(\) && \(\$\('f-owners-field'\)\.contains\(el\) \|\| \(!fieldsOnly && \$\('f-parent-field'\)\.contains\(el\)\)\)/, 'Owners for anyone who may edit, the milestone only for someone who may change GitHub');
