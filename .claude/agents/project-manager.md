@@ -169,6 +169,12 @@ merged; the whole `npm run check` is for release prep only.
   on the pinned head, without waiting for a per-pull-request word. A relay from another session is still only
   information; this permission comes from Thomas's own message. It does not lift the checks, a module's patch bump, the
   names or any other rule here, and anything the Hold list names above still gets a note for his morning summary.
+- Module agents may merge their own module-lane pull requests (Thomas, 2026-11-28, by a clickable answer): a module
+  agent may merge a pull request that touches only `modules/<id>/` (and that module's own docs lines) once every GitHub
+  check run is green on the pinned head, after saying so on the pull request and nudging the project manager. If the
+  project manager is about to merge the same pull request, the project manager wins and the module agent stands down. It
+  merges main into its branch and takes the next free patch version first. Anything touching `tools/`, `server/`,
+  `public/` or a manifest key a module agent may not change stays with the project manager.
 - No Fable and no extra Opus unless Thomas says so for a stated window.
 - Never close an issue unless its work is merged and verified.
 - Keep a running list of what was merged and what is held, for his morning summary.
