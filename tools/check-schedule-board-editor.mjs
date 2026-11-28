@@ -87,6 +87,28 @@ try {
   const F = '#module-frame >>> ';
   const ev = (t, expr) => t.eval(expr);
   const all = (sel) => `__all(${JSON.stringify(F + sel)})`;
+  // The Board's controls are in the toolbar (the host's, outside the module's frame): buttons `.mf-toolbar .mf-btn`, switches `.mf-toolbar .mf-switch`, found by
+  // their words. When the row is too narrow (a phone) the toolbar moves a control into its "More" menu: these look there too and use it from the menu.
+  const TB_BTN = (word) => `[...document.querySelectorAll('.mf-toolbar .mf-btn')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(word)} && b.getClientRects().length)`;
+  const TB_SWITCH = (label) => `[...document.querySelectorAll('.mf-toolbar .mf-switch')].filter((g) => g.getAttribute('aria-label') === ${JSON.stringify(label)} && g.getClientRects().length).flatMap((g) => [...g.querySelectorAll('.mf-switch-btn')]).filter((b) => b.getClientRects().length)`;
+  const MORE_ITEM = (word) => `[...document.querySelectorAll('[role^=menuitem]')].find((x) => x.textContent.trim().replace(/\\d+$/, '') === ${JSON.stringify(word)})`;
+  const moreOpen = async (t) => { const hit = await ev(t, `(() => { const m = document.querySelector('.mf-toolbar .mf-more'); if (!m || !m.getClientRects().length) return false; m.click(); return true; })()`); await sleep(350); return hit; };
+  // Where `word` is now ({ at: 'row' | 'more' | null, h: its height }); `press` clicks it. The More menu is closed again when nothing was pressed.
+  const tbUse = async (t, direct, word, press) => {
+    const d = await ev(t, `(() => { const b = ${direct}; if (!b) return null; const h = b.getBoundingClientRect().height; ${press ? 'b.click();' : ''} return { at: 'row', h }; })()`);
+    if (d) { if (press) await sleep(700); return d; }
+    if (!(await moreOpen(t))) return { at: null, h: 0 };
+    const m = await ev(t, `(() => { const b = ${MORE_ITEM(word)}; if (!b) return null; const h = b.getBoundingClientRect().height; ${press ? 'b.click();' : ''} return { at: 'more', h }; })()`);
+    if (!m || !press) await t.key('Escape');
+    if (m && press) await sleep(700);
+    return m || { at: null, h: 0 };
+  };
+  const tbHas = async (t, word) => (await tbUse(t, TB_BTN(word), word, false)).at !== null;
+  const tbHeight = async (t, word) => (await tbUse(t, TB_BTN(word), word, false)).h;
+  const tbClick = async (t, word) => { const r = await tbUse(t, TB_BTN(word), word, true); ok(r.at !== null, `the toolbar has "${word}"`); return r.at !== null; };
+  const tbSwitchHas = async (t, label, first = 'No rows') => (await tbUse(t, `${TB_SWITCH(label)}[0]`, first, false)).at !== null;
+  const tbSwitch = (t, label) => ev(t, `${TB_SWITCH(label)}.map((b) => b.getAttribute('aria-label') + (b.getAttribute('aria-checked') === 'true' ? '*' : ''))`);
+  const tbSwitchPick = async (t, label, word) => { const r = await tbUse(t, `${TB_SWITCH(label)}.find((x) => x.getAttribute('aria-label') === ${JSON.stringify(word)})`, word, true); ok(r.at !== null, `the ${label} switch has "${word}"`); return r.at !== null; };
   const card = (title) => `${all('.sdk-board-card')}.find((c) => { const t = c.querySelector('.bd-title'); return t && t.textContent === ${JSON.stringify(title)}; })`;
   const colOf = (t, title) => ev(t, `(() => { const c = ${card(title)}; const s = c && c.closest('.sdk-board-col'); return s ? s.dataset.col : null; })()`);
   const colLabels = (t) => ev(t, `${all('.sdk-board-col')}.map((s) => { const h = s.querySelector('.sdk-board-label'); const c = s.querySelector('.sdk-board-count'); return h.textContent + ' ' + c.textContent; })`);
@@ -129,7 +151,7 @@ try {
   await tab.waitFor(F + '.sdk-board-col');
   await sleep(500);
   same((await boardNow()).status, 404, 'a template-default board has no stored record');
-  ok(await ev(tab, `!__all(${JSON.stringify(F + '#board-bar')})[0].hidden`), 'an owner sees "Add a column"');
+  ok(await tbHas(tab, 'Add a column'), 'an owner sees "Add a column"');
   await colMenu(tab, 'doing');
   same(await items(tab), ['Fold', 'Rename', 'Move left', 'Move right', 'Counts as done', 'Colour', 'Delete'], 'the column menu for someone with columns');
   await shot(tab, 'editor-1280-light-menu');
@@ -150,7 +172,7 @@ try {
   same((await boardNow()).status, 404, 'Undo takes the stored board away again (the template columns return)');
   same(await labelsShown(tab), ['To do', 'Doing', 'Done'], 'and the board shows the template\'s words');
   // Add
-  await ev(tab, `__all(${JSON.stringify(F + '#col-add')})[0].click()`);
+  await tbClick(tab, 'Add a column');
   await promptDo(tab, '');
   same(await promptError(tab), 'Give the column a name.', 'Add: a blank name is refused');
   await promptDo(tab, 'Review');
@@ -218,7 +240,7 @@ try {
   ok(await viewSwitch(tab, 'Board'), 'Board');
   await tab.waitFor(F + '.sdk-board-col');
   await sleep(500);
-  await ev(tab, `__all(${JSON.stringify(F + '#col-add')})[0].click()`);
+  await tbClick(tab, 'Add a column');
   await promptDo(tab, 'One too many');
   same(await promptError(tab), 'A board has at most 12 columns.', 'a thirteenth column is refused');
   await promptClose(tab);
@@ -243,7 +265,7 @@ try {
   ok(await viewSwitch(tab, 'Board'), 'mia: Board');
   await tab.waitFor(F + '.sdk-board-col');
   await sleep(500);
-  ok(await ev(tab, `__all(${JSON.stringify(F + '#board-bar')})[0].hidden`), 'a member does not see "Add a column"');
+  ok(!(await tbHas(tab, 'Add a column')), 'a member does not see "Add a column"');
   await colMenu(tab, 'todo');
   same(await items(tab), ['Fold'], 'a member\'s column menu is Fold only');
   await tab.key('Escape');
@@ -260,8 +282,9 @@ try {
     ok(await viewSwitch(tab, 'Board'), `${tag}: Board`);
     await tab.waitFor(F + '.sdk-board-col');
     await sleep(500);
-    ok(await ev(tab, `!__all(${JSON.stringify(F + '#board-bar')})[0].hidden`), `${tag}: Add a column is there`);
-    const r = await ev(tab, `(() => { const b = __all(${JSON.stringify(F + '.sdk-board-colmore')})[0].getBoundingClientRect(); const a = __all(${JSON.stringify(F + '#col-add')})[0].getBoundingClientRect(); return { colmore: [b.width, b.height], add: a.height }; })()`);
+    ok(await tbHas(tab, 'Add a column'), `${tag}: Add a column is there`);
+    const r = await ev(tab, `(() => { const b = __all(${JSON.stringify(F + '.sdk-board-colmore')})[0].getBoundingClientRect(); return { colmore: [b.width, b.height] }; })()`);
+    r.add = await tbHeight(tab, 'Add a column');
     ok(r.colmore[0] >= 44 && r.colmore[1] >= 44 && r.add >= 44, `${tag}: touch targets are 44 px: ${JSON.stringify(r)}`);
     await tab.click(F + '.sdk-board-colmore');
     await sleep(350);

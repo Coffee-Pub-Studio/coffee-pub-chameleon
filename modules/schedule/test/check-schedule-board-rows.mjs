@@ -130,11 +130,11 @@ await test('rowsBy is stored as "milestone" or "owners" or not at all, and every
   assert.equal(L.scDeleteColumn(b, 'doing', 'todo', [], { rollup: () => ({}) }).board.rowsBy, 'owners');
 });
 
-await test('the page: the Rows switch is the shared one, in the bar the columns right shows, one board write with Undo', () => {
-  assert.match(html, /id="rows-switch"[^>]*role="radiogroup"/);
-  assert.match(html, /class="mf-switch-btn"[^>]*data-rows="milestone"/);
-  assert.match(html, /data-rows="owners"/);
-  assert.match(page, /const rowsAsk = canColumns\(\) \|\| \(pullOn\(\) && canEdit\);\s*hide\(\$\('rows-wrap'\), !rowsAsk\)/, 'the switch is for the columns right (or, in a followed plan, this person\'s own rows)');
+await test('the page: Rows is a toolbar switch, one board write with Undo', () => {
+  assert.doesNotMatch(html, /rows-switch|board-bar/, 'no row of its own: the toolbar carries the switch');
+  assert.match(page, /type: 'tabs', id: 'board-rows', label: 'Rows'/, 'the system switch, in the toolbar');
+  assert.match(page, /\{ id: 'owners', label: 'By person' \}/);
+  assert.match(page, /const rowsAsk = \(\) => canColumns\(\) \|\| \(pullOn\(\) && canEdit\);\s*const ROWS_FIELD_OPTIONS/, 'the switch is for the columns right (or, in a followed plan, this person\'s own rows)');
   assert.match(page, /if \(!canColumns\(\) \|\| next === \(b\.rowsBy \|\| ''\)\) return;/, 'only the columns right writes the board');
   assert.match(page, /changeColumns\(board2, \[\], /, 'rows change through the column changes\' one write and Undo');
   assert.match(page, /rowsBy = next/);

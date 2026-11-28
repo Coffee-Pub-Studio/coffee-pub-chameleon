@@ -202,7 +202,8 @@ await test('the manifest: the sizing setting and the size key the field guard al
 });
 await test('the page: the size is the space\'s own, the setting is read, and a done day is stamped with the page\'s today', () => {
   assert.match(page, /sizing: s\.sizing === 'points' \|\| s\.sizing === 'tshirt' \? s\.sizing : 'off'/);
-  assert.match(page, /state\.fields = scFieldsWithSize\(scFieldsFrom\(/);
+  assert.match(page, /setFields\(scFieldsFrom\(/, 'the stored fields, with a size field kept out of sight until a burndown counts sizes');
+  assert.doesNotMatch(page, /scFieldsWithSize\(/, 'the Sizing setting no longer adds a field the page shows');
   assert.doesNotMatch(page, /host\.issues\.[a-z]+\([^)]*(size|doneOn)/, 'no call to the service names a size or a done day');
   for (const call of page.match(/scSet(?:Done|Column)\([^\n]*/g) || []) assert.match(call, /today: today\(\)/, `${call.slice(0, 60)} passes today`);
   for (const call of page.match(/scSetColumnFlag\([^\n]*|scDeleteColumn\([^\n]*/g) || []) assert.match(call, /today: today\(\)/);

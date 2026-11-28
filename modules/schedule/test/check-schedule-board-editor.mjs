@@ -76,7 +76,7 @@ await test('the page: the column menu, its right, the Add control, one write wit
   assert.match(menu, /if \(!canColumns\(\)\) return \[\.\.\.keepItem\(c\), \.\.\.\(canColour\(\) && pullOn\(\) \? colourItems\(c\) : \[\]\)\];/, 'no column items without the columns right; a followed plan gives someone with it Colour and anyone the closed-issues link on the Done column, and nothing else');
   for (const w of ["'Rename'", "'Move left'", "'Move right'", "'Counts as done'", "'Delete'"]) assert.ok(menu.includes(w), w);
   assert.match(page, /const canColumns = \(\) => host\.can\('columns'\)/);
-  assert.match(page, /hide\(\$\('col-add'\), !canColumns\(\)\)/, 'Add a column is hidden without the right');
+  assert.match(page, /if \(canColumns\(\)\) items\.push\(\{ type: 'button', id: 'col-add', icon: 'plus', label: 'Add a column' \}\)/, 'Add a column is a toolbar button, only with the right');
   const change = page.slice(page.indexOf('async function changeColumns'), page.indexOf('const rollup ='));
   assert.ok(change.indexOf('writeBoard(scBoardValue(next))') < change.indexOf('await write(e,'), 'the board is written first, then the work');
   assert.match(change, /offerUndo\(plan, text\)/, 'Undo is offered');
@@ -87,7 +87,7 @@ await test('the page: the column menu, its right, the Add control, one write wit
 });
 await test('the page: the delete chooser is a dialog of the other columns', () => {
   assert.match(html, /<dialog id="col-delete"[^]*?<select id="col-to"/);
-  assert.match(html, /id="col-add"[^]*Add a column/);
+  assert.match(page, /e\.id === 'col-add'\) \{ addColumn\(\)/, 'the toolbar button adds a column');
   const del = page.slice(page.indexOf('function deleteColumn'), page.indexOf("$('col-cancel')"));
   assert.match(del, /filter\(\(x\) => x\.id !== c\.id\)/, 'the column itself is not offered');
   assert.match(del, /probe\.problem/, 'the refusals that do not depend on the target are said at once');
