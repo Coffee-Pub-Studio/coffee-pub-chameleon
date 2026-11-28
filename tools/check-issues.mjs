@@ -458,6 +458,26 @@ await test('an issue as a piece of work', () => {
   const kept = I.keepOwn({ ...linked, owners: ['user:bo', 'user:mia'], start: '2026-09-01' }, I.workOf(rec({ assignees: [] }), at), { linked: ['user:mia'] });
   assert.deepEqual(kept.owners, ['user:bo'], 'a linked Owner GitHub no longer assigns goes; an unlinked one stays');
   assert.deepEqual(I.keepOwn({ owners: ['user:bo'] }, I.workOf(rec({}), at)).owners, ['user:bo'], 'with no link, Owners are the space\'s own as before');
+  // Unlink (Thomas, 2026-11-28): link, pull so the linked Owner exists, unlink, pull again. Mia is no longer an Owner of what GitHub
+  // assigned her, her login is an assignee; bo, an Owner the space set, stays.
+  {
+    const linkedAt = '2026-10-01T00:00:00.000Z';
+    const mia = { id: 41, login: 'octo-cat' };
+    const assignedRec = rec({ assignees: [mia, { id: 42, login: 'Copilot' }], updated: '2026-10-02T00:00:00.000Z' });
+    const pulled = I.keepOwn({ owners: ['user:bo'] }, I.workOf(assignedRec, { ...at, linked: new Map([[41, 'user:mia']]) }), { linked: ['user:mia'] });
+    assert.deepEqual([pulled.owners, pulled.assignees], [['user:bo', 'user:mia'], ['Copilot']], 'linked: mia an Owner by GitHub, bo the space\'s own');
+    const unlinked = I.unlinkedWork(pulled, { key: 'user:mia', login: mia.login, linkedAt });
+    assert.deepEqual([unlinked.owners, unlinked.assignees], [['user:bo'], ['Copilot', 'octo-cat']], 'unlinked: not an Owner, a login');
+    const again = I.keepOwn(unlinked, I.workOf(assignedRec, at), { linked: [] });
+    assert.deepEqual([again.owners, again.assignees], [['user:bo'], ['octo-cat', 'Copilot']], 'the next pull keeps it so');
+    // Work not read since mia linked keeps her: an Owner the space set before she linked.
+    const before = { ...pulled, source: { ...pulled.source, updated: '2026-09-01T00:00:00.000Z' } };
+    assert.equal(I.unlinkedWork(before, { key: 'user:mia', login: mia.login, linkedAt }), null, 'not read since linking: an Owner the space set');
+    assert.deepEqual(I.unlinkedWork(before, { key: 'user:mia', login: mia.login, linkedAt, fullAt: '2026-10-03T00:00:00.000Z' }).owners, ['user:bo'], 'a full pull since linking read it');
+    assert.equal(I.unlinkedWork({ ...pulled, owners: ['user:bo'] }, { key: 'user:mia', login: mia.login, linkedAt }), null, 'not an Owner: nothing changes');
+    const full = I.unlinkedWork({ ...pulled, assignees: Array.from({ length: 10 }, (_, i) => `l${i}`) }, { key: 'user:mia', login: mia.login, linkedAt });
+    assert.equal(full.assignees.length, 10, 'at most 10 assignees');
+  }
   const closed = I.workOf(rec({ open: false, closed: '2026-10-05T23:00:00.000Z', milestone: { number: 2, title: 'M', due: '', open: true } }), at);
   assert.deepEqual([closed.column, closed.done, closed.end, closed.parent, 'notes' in closed], ['done', true, '2026-10-05', 'ghm-2', false]);
   const rows = I.tagRowsOf([rec({ labels: [{ name: 'good first issue', color: '7057ff' }, { name: 'priority: now', color: 'aaaaaa' }, { name: 'bug', color: '' }] })]);

@@ -4,7 +4,8 @@
  *
  * Fails when a bundled module's action that is not local and not asker-only has no `description` (one sentence, up to 200
  * characters) or no `effect`; when a destructive action, a local one, an asker-only one, one with `"ai": false` or one that
- * makes a new object reaches the catalog; when a generated schema is not the plain shape both providers take or does not
+ * makes a new object reaches the catalog; when an action with `"aiChat": false` (kept from a person's AI chat only) reaches it,
+ * or is no longer one an agent may ask for; when a generated schema is not the plain shape both providers take or does not
  * accept its own example; when module.json's new fields are not refused as they should be; and when the catalog the bundled
  * manifests make drifts from its golden file (tools/golden/catalog.json). Then, through a throwaway server with the fake
  * model, GET /api/ai/catalog: who may read it, and that it narrows to the module's write access, What AI may see and the space.
@@ -65,7 +66,7 @@ await test('every bundled action that is not local and not asker-only says what 
 await test('the bundled catalog is the actions on objects that already exist, as the plan names them', () => {
   // Every qualifying action (not local, not asker-only, described, a write, no whole-object input, no new object) is a tool and
   // is named here (todo__setTaskDone and todo__updateTask: writes on an existing task, required ref input, so they are tools); a module's next one fails with the names below, so the person adding it updates this list and the golden file.
-  const WANT = ['budget__updateCost', 'calendar__updateEvent', 'goals__setGoalDone', 'goals__updateGoal', 'maps__setPlacePoint', 'maps__updatePlace', 'polls__updatePoll', 'research__updateLink', 'research__updateNote', 'schedule__addComment', 'schedule__setColumn', 'schedule__setDone', 'schedule__updateEntry', 'todo__linkTask', 'todo__setTaskDone', 'todo__setTaskDue', 'todo__unlinkTask', 'todo__updateTask', 'travel__addToDay', 'travel__setStopPlace'];
+  const WANT = ['budget__updateCost', 'calendar__updateEvent', 'goals__setGoalDone', 'goals__updateGoal', 'maps__setPlacePoint', 'maps__updatePlace', 'polls__updatePoll', 'research__updateLink', 'research__updateNote', 'schedule__setColumn', 'schedule__setDone', 'schedule__updateEntry', 'todo__linkTask', 'todo__setTaskDone', 'todo__setTaskDue', 'todo__unlinkTask', 'todo__updateTask', 'travel__addToDay', 'travel__setStopPlace'];
   const got = catalog.tools.map((t) => t.name);
   assert.deepEqual(got, WANT, `the actions that qualify as AI tools are now ${got.join(', ')}. If that is meant, add the new ones to WANT here and run node tools/check-catalog.mjs --update (tools/golden/catalog.json); if not, give the action "ai": false or an input that makes a new object.`);
   for (const t of catalog.tools) {
@@ -77,6 +78,9 @@ await test('the bundled catalog is the actions on objects that already exist, as
   const why = Object.fromEntries(catalog.leftOut.map((x) => [`${x.module}:${x.action}`, x.why]));
   for (const id of ['todo:createTask', 'travel:addStop', 'travel:acceptSuggestion', 'maps:addPlace', 'calendar:createEvent', 'research:saveNote', 'research:saveLink', 'budget:addCost', 'polls:createPoll']) assert.equal(why[id], 'new-object', id);
   assert.equal(why['research:savePhoto'], 'asker-only');
+  // Kept from a person's AI chat only (Thomas, 2026-11-28): the page refuses it there ("Add a comment in the issue view."), an
+  // agent still asks for it.
+  assert.equal(why['schedule:addComment'], 'chat-off');
   for (const id of ['maps:showOnMap', 'maps:sharePlace', 'todo:addTask', 'assistant:askAssistant']) assert.equal(why[id], 'local', id);
 });
 
@@ -180,6 +184,19 @@ await test('description, effect and ai are refused with one sentence when wrong'
   assert.equal(refusal([act({ ai: 'yes' })]), '400|module.json: action "doIt" ai must be true or false.');
   assert.equal(refusal([act({ local: true, ai: true })]), '400|module.json: action "doIt" is local, so it is never offered to the AI.');
   assert.equal(refusal([act({ description: 'Do it to a task.', effect: 'write', ai: true })]), '');
+  assert.equal(refusal([act({ aiChat: 'no' })]), '400|module.json: action "doIt" aiChat must be true or false.');
+  assert.equal(refusal([act({ local: true, aiChat: true })]), '400|module.json: action "doIt" is local, so it is never offered to the AI.');
+});
+
+await test('aiChat false keeps an action from a person\'s AI chat only: an agent may still ask for it', () => {
+  const { agentMayAsk } = require('../server/agent-routes.js');
+  const [chatOff] = withActions([act({ description: 'Do it.', aiChat: false })]).actions.provides;
+  assert.deepEqual([chatOff.aiChat, 'ai' in chatOff, agentMayAsk(chatOff)], [false, false, true], 'kept on the action; an agent asks');
+  assert.deepEqual([buildCatalog([{ id: 'todo', actions: { provides: [chatOff] } }]).tools.length, buildCatalog([{ id: 'todo', actions: { provides: [chatOff] } }]).leftOut[0].why], [0, 'chat-off']);
+  const [aiOff] = withActions([act({ description: 'Do it.', ai: false })]).actions.provides;
+  assert.equal(agentMayAsk(aiOff), false, 'ai false keeps it from agents too');
+  const comment = cleaned.find((m) => m.id === 'schedule').actions.provides.find((a) => a.name === 'addComment');
+  assert.deepEqual([comment.aiChat, agentMayAsk(comment), catalog.tools.some((t) => t.name === 'schedule__addComment')], [false, true, false], 'Projects\' addComment: an agent\'s, not the chat\'s');
 });
 
 await test('the cleaned action keeps what the catalog needs; effect defaults to write', () => {

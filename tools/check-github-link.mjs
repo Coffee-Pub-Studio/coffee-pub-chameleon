@@ -18,7 +18,8 @@
  * Owner; in a space that writes back an unlinked Owner set by hand stays and the linked one follows GitHub's assignment. Then
  * nothing of the link (the GitHub id or login) is in any other person's answer, an agent's, the server's log, issues.json, a
  * space's data or any other file; and no code, user token, refresh token, verifier or client secret anywhere. Then Unlink: the
- * link is gone and the next pull shows the login again. A second server with no app: the row's sentence, and 409 "This server has
+ * link is gone, at once the member is no longer the Owner of the work GitHub assigned them and their login is an assignee, the
+ * Owner set here stays, and the next pull keeps it so. A second server with no app: the row's sentence, and 409 "This server has
  * no GitHub app.".
  *
  * Not checked here: GitHub itself (GET /user and the revoke through a registered app are seen only on a server with one).
@@ -378,15 +379,19 @@ await live('nothing of the link anywhere but the person\'s own record and answer
   }
 });
 
-await live('Unlink: the link is gone and the next pull shows the login again', async () => {
+await live('Unlink: no longer the Owner of what GitHub assigned, the login shown instead; an Owner set here stays', async () => {
+  assert.deepEqual([...(await plan())['plan:gh-1'].owners].sort(), [S.miaKey, S.noahKey].sort(), 'before: mia by GitHub, noah set here');
   const r = ok(await call('DELETE', '/api/me/github', { token: S.mia, mine: true }), 'unlink');
   assert.deepEqual(r.json, { github: null });
   assert.equal(recordOf(S.miaKey).github, undefined);
   assert.equal((await meOf(S.mia)).github, null);
+  const now = (await plan())['plan:gh-1'];
+  assert.deepEqual([now.owners, now.assignees], [[S.noahKey], [MIA_RENAMED]], 'at once: mia is not an Owner, her login is an assignee, noah stays');
   ok(await call('DELETE', '/api/me/github', { token: S.mia, mine: true }), 'unlinking twice is fine');
   issue(1, { assignees: [{ id: MIA_ID, login: MIA_RENAMED }] });
   await pullNow();
-  assert.deepEqual((await plan())['plan:gh-1'].assignees, [MIA_RENAMED], 'a login again');
+  const after = (await plan())['plan:gh-1'];
+  assert.deepEqual([after.owners, after.assignees], [[S.noahKey], [MIA_RENAMED]], 'the next pull: still not an Owner, a login again');
 });
 
 await live('a server with no app: the row\'s sentence, and 409', async () => {

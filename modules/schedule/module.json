@@ -1,7 +1,7 @@
 {
   "id": "schedule",
   "name": "Planner - Projects",
-  "version": "0.1.40",
+  "version": "0.1.42",
   "content": "flush",
   "icon": "diagram-project",
   "color": "blue",
@@ -235,6 +235,7 @@
         "label": "Comment on the issue",
         "description": "Add one comment to the GitHub issue a piece of work comes from.",
         "effect": "write",
+        "aiChat": false,
         "inputHints": {
           "ref": "The issue's piece of work, as a pointer.",
           "text": "The comment, posted on GitHub as written. Line breaks are allowed."
