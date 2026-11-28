@@ -95,8 +95,9 @@ button.link-chip:hover { background: var(--fill-selected); }
 /* ---- states ---- */
 .sdk-empty { max-width: 420px; margin: var(--space-6) auto 0; } /* at the top, under the bar */
 
-/* ---- the entry: the editor window (host.ui.editor). The SDK draws the dialog and the form. ---- */
-#f-delete { margin-left: auto; }
+/* ---- the entry: the editor window (host.ui.editor). The SDK draws the dialog, the form, its Planning section and the foot (Mark done
+   and Delete on the left, .sdk-actions-start). The plan's fields are laid as the section's own fields, one gap apart. ---- */
+#f-fields { display: contents; }
 
 /* ---- the Board: host.ui.board draws the columns; this is what a card says inside ---- */
 #view-board { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: var(--mf-inset); }
@@ -120,12 +121,12 @@ button.link-chip:hover { background: var(--fill-selected); }
 .comment-name { color: var(--text-primary); font-weight: var(--weight-strong); }
 .comment-text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--space-1); }
 .comment-actions { display: flex; gap: var(--space-2); margin-top: var(--space-1); }
-.desc-actions { display: flex; justify-content: flex-end; }
 .src-open { display: inline-flex; align-items: center; gap: var(--space-1); }
 .waits { display: grid; gap: var(--space-2); }
 .waits-search { width: 100%; }
 .src-num { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); margin-right: var(--space-1); }
 
+.src-line { display: flex; min-width: 0; }
 .src-link { display: inline-flex; align-items: center; align-self: flex-start; padding: var(--space-1) 0; color: var(--text-muted); font-size: var(--text-12); }
 .src-link:hover, .src-link:focus-visible { color: var(--accent-fill); }
 

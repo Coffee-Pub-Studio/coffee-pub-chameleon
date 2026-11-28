@@ -891,7 +891,10 @@ body.host-console .topbar .brand-home .product-lockup {
                    --field-h tall (a word like "Find", in a field's line or on its own); .sdk-btn.primary the main one, a fill.
                    .sdk-duration and .sdk-money are groups.
      .sdk-pair     From, an arrow (.sdk-pair-arrow), To.
-     .sdk-section  <fieldset> with a <legend class="sdk-section-title">: one heading style for every form.
+     .sdk-section  <fieldset> with a <legend class="sdk-section-title">: one heading style for every form. A section whose
+                   every part but the legend is [hidden] takes no room, so a form can hide fields without leaving an empty heading.
+     .sdk-field-actions  the buttons of one field, under its control (Save description, Add a comment): right-aligned, --space-2
+                   below the control, small buttons.
      .sdk-choice-list tick boxes in a list, each label.sdk-choice-row (system.css, Choice rows). One of a few is the segmented switch (.mf-switch, a radio group of
                    .mf-switch-btn radios, in system.css's Tabs block). .sdk-people people as chips (a tick box or a radio each).
                    .sdk-form-error a refusal that is not one field's (system.css, States). */
@@ -1038,6 +1041,19 @@ body.host-console .topbar .brand-home .product-lockup {
   font-weight: var(--weight-strong);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
+}
+
+.sdk-section:not(:has(> :not(legend, [hidden]))) {
+  display: none;
+}
+
+.sdk-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
 }
 
 /* form:end */

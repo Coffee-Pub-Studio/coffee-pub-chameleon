@@ -42,7 +42,7 @@ await test('a conflict shows GitHub\'s title, Done and tags and gives back what 
   w.$('f-title').value = 'Server: my own new title';
   w.conflictForm({ id: 'gh-2' }, 'Server: my own new title');
   assert.equal(w.$('f-title').value, 'Server: renamed on GitHub');
-  assert.equal(w.$('f-done').checked, true);
+  assert.equal(w.state.editing.done, true, 'the window\'s Done (the foot\'s Mark done or Reopen) is GitHub\'s');
   assert.deepEqual(w.tags.map((t) => t.checked), [false, true]);
   assert.deepEqual(w.errors, ['This changed on GitHub a moment ago. It now shows GitHub\'s version. Your title was "Server: my own new title".']);
   assert.equal(w.state.editing.opened, 'snapshot-after', 'closing the window does not ask about changes it just refreshed');

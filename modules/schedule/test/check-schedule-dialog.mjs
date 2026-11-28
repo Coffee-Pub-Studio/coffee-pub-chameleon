@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /*
  * check-schedule-dialog.mjs -- Planner - Projects' "Change this piece of work" window (#1252), read as source:
- *   - the order: Title, Notes, Done, Tags, Phase and the fields first; Owners, Part of, the days and Waits on after;
+ *   - the order: Title, Notes, then the Planning section (Tags, Phase and the fields first; Owners, Part of, the days and Waits on after),
+ *     then an issue's Comments, last of what it holds;
+ *   - Done is a button in the foot (Thomas, 2026-11-28), on the left in .sdk-actions-start before Cancel and Save: Mark done, or Reopen once
+ *     done, saving at once with the same save as before;
  *   - Waits on is a short control: a list of the work already chosen, a search that lists at most 8 matches, tick to add and untick to
  *     remove, and the stored `waitsOn` is still the ticked boxes;
  *   - a pulled issue's own view: "Issue #n", an Open on GitHub link, the description (`description`, plan-github-full-sync.md step 1) as plain text (textContent, never markup) above where
@@ -31,11 +34,39 @@ const test = async (name, fn) => { try { await fn(); n += 1; } catch (e) { proce
 const at = (id) => { const i = form.indexOf(`id="${id}"`); assert.ok(i >= 0, `${id} is in the form`); return i; };
 
 await test('the window\'s order: what a person reads and changes first, the days and Waits on after', () => {
-  const order = ['f-title', 'f-desc-field', 'f-notes-field', 'f-done-field', 'f-tags-field', 'f-phase-field', 'f-fields', 'f-owners-field', 'f-parent-field', 'f-dates', 'f-waits-field'];
+  const order = ['f-title', 'f-desc-field', 'f-notes-field', 'f-plan', 'f-tags-field', 'f-phase-field', 'f-fields', 'f-owners-field', 'f-parent-field', 'f-dates', 'f-waits-field', 'f-comments-field', 'f-links-field', 'f-by', 'f-actions'];
   const spots = order.map(at);
   assert.deepEqual([...spots].sort((a, b) => a - b), spots, order.join(' < '));
   assert.ok(at('f-kind') < at('f-title'), 'Kind (own work only) stays first');
   assert.ok(at('f-source') < at('f-title'), 'the issue link sits above the title');
+  assert.match(form, /<fieldset class="sdk-section" id="f-plan">\s*<legend class="sdk-section-title" id="f-plan-title">Planning<\/legend>/, 'how it sits in the plan is one section, with a quiet heading');
+  const plan = form.slice(at('f-plan'), form.indexOf('</fieldset>', at('f-plan')));
+  for (const id of ['f-tags-field', 'f-phase-field', 'f-fields', 'f-target-field', 'f-owners-field', 'f-parent-field', 'f-dates', 'f-waits-field']) assert.ok(plan.includes(`id="${id}"`), `${id} is in Planning`);
+  assert.match(form, /<fieldset class="sdk-section" id="f-comments-field" hidden>\s*<legend class="sdk-section-title" id="f-comments-label">Comments<\/legend>/, 'an issue\'s comments are a section of their own');
+  assert.doesNotMatch(form, /id="f-done-field"|type="checkbox"[^>]*id="f-done"|id="f-done"[^>]*type="checkbox"/, 'Done is no longer a tick box in the form');
+});
+await test('Done is a button in the foot, on the left, that says what it does', () => {
+  const foot = form.slice(at('f-actions'));
+  const start = foot.slice(foot.indexOf('<div class="sdk-actions-start">'), foot.indexOf('</div>', foot.indexOf('<div class="sdk-actions-start">')));
+  assert.match(start, /<button class="btn" type="button" id="f-done" hidden>Mark done<\/button>/, 'Mark done is a secondary button in the left slot of the foot');
+  assert.ok(start.includes('id="f-delete"'), 'Delete sits on the left with it');
+  assert.ok(foot.indexOf('sdk-actions-start') < foot.indexOf('id="f-cancel"') && foot.indexOf('id="f-cancel"') < foot.indexOf('id="f-save"'), 'the left slot first, then Cancel and Save on the right');
+  assert.match(page, /b\.textContent = on \? 'Reopen' : 'Mark done';/, 'Reopen once it is done, else Mark done');
+  assert.match(page, /const can = Boolean\(ed && ed\.id && !ed\.readOnly && !ed\.fieldsOnly && kind !== 'note'\);/, 'not on a note, new work, or where Done can\'t change');
+  assert.match(page, /done: shown\.kind === 'milestone' \? Boolean\(shown\.ticked\) : Boolean\(shown\.done\) \};/, 'the window\'s Done is a milestone\'s ticked, a piece of work\'s done');
+  assert.match(page, /Boolean\(state\.editing && state\.editing\.done\), \$\('f-notes'\)\.value/, 'and counts in the unsaved-changes check');
+  assert.match(page, /ticked: kind === 'milestone' && Boolean\(ed\.done\),/);
+  assert.match(page, /const done = Boolean\(ed\.done\);/, 'a pulled issue sends the same Done as before');
+  assert.match(page, /if \(e\) ed\.done = e\.kind === 'milestone' \? Boolean\(e\.ticked\) : Boolean\(e\.done\);/, 'not saved: the window\'s Done goes back to what is stored');
+});
+await test('the line at the foot reads plainly: no "Added by someone"', () => {
+  assert.doesNotMatch(page, /Added by \$\{nameOf\(shown\.by\) \|\| 'someone'\}/);
+  assert.match(page, /byName: shown\.by \? nameOf\(shown\.by\) : ''/, 'only a person\'s name; a pulled issue (added by the pull) says nothing');
+  assert.match(page, /const by = ed && ed\.byName \? `Added by \$\{ed\.byName\}` : '';/);
+});
+await test('the description and comment boxes can be typed in when they can be saved', () => {
+  assert.match(page, /\(descEditable\(\) && \$\('f-desc-field'\)\.contains\(el\)\) \|\| \(cmtAdd\(\) && \$\('f-comments-field'\)\.contains\(el\)\)/);
+  assert.match(form, /<div class="sdk-field-actions" id="f-desc-actions" hidden><button class="btn btn-small" type="button" id="f-desc-save">Save description<\/button><\/div>/, 'Save description is the shared field actions row');
 });
 await test('Waits on: the chosen work, a search, and at most 8 matches listed', () => {
   assert.match(form, /id="f-waits-chosen"/);
@@ -59,6 +90,7 @@ await test('a pulled issue has its own view, not a greyed form', () => {
   for (const id of ['f-dates', 'f-owners-field', 'f-parent-field', 'f-waits-field', 'f-phase-field']) assert.ok(view.includes(`'${id}'`), `${id} is not shown for an issue`);
   assert.match(view, /link\.classList\.add\('src-open'\)/);
   assert.match(view, /Open on \$\{shown\.source\.from === 'github' \? 'GitHub' : state\.pull\.name\}/);
+  assert.match(view, /src\.append\(link\); hydrate\(src\);/, 'the link\'s icon is drawn (it was left empty)');
   assert.match(view, /\$\('f-desc'\)\.textContent = on \? shown\.description : '';/, 'the description (its own field, never the notes) is text, never markup');
   assert.match(view, /hide\(\$\('f-desc-field'\), !on \|\| !shown\.description\);/);
   assert.doesNotMatch(view, /shown\.notes/, 'a pulled issue\'s notes are never drawn: it has none');
@@ -70,7 +102,9 @@ await test('a pulled issue has its own view, not a greyed form', () => {
 await test('what the window says about a pulled issue is true: the days, owners and waits on are not GitHub\'s', () => {
   assert.doesNotMatch(page, /The rest comes from/);
   assert.match(page, /Only the fields change here\. The title, \$\{label\('tag', \{ many: true \}\)\} and Done come from \$\{state\.pull\.name\}\./);
-  assert.match(page, /change on \$\{state\.pull\.name\}\.\$\{state\.fields\.length \? ' The fields stay here\.' : ''\}`/);
+  assert.match(page, /: partly \? `The \$\{goesOut\(\)\.join\(', '\)\.replace\(\/, \(\[\^,\]\*\)\$\/, ' and \$1'\)\} change on \$\{state\.pull\.name\}\.\$\{state\.fields\.length \? ' The fields stay here\.' : ''\}`/);
+  assert.match(page, /const goesOut = \(\) => \['title', label\('tag', \{ many: true \}\), 'Done', \.\.\.\(descEditable\(\) \? \['description'\] : \[\]\), \.\.\.\(cmtAdd\(\) \? \['comments'\] : \[\]\), \.\.\.\(descCan\(\) \? \[label\('owner', \{ many: true \}\), kindWord\('milestone'\)\] : \[\]\)\];/, 'what goes to the service is what the window can change: the description, comments, Owners and milestone too');
+  assert.doesNotMatch(page, /`The title, \$\{label\('tag', \{ many: true \}\)\} and Done change on/, 'the old line, which left out the description, comments, Owners and milestone, is gone');
 });
 await test('what is saved for a pulled issue and for own work is unchanged', () => {
   assert.match(page, /if \(ed\.partly\) \{ await savePulled\(ed\); return; \}/);

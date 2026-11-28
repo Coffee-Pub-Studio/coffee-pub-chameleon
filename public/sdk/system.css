@@ -3012,11 +3012,12 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   cursor: not-allowed;
 }
 
-/* The label above, the hint and the error below. 12px, dim, 4px from the field. Optional is written in the label. */
+/* The label above, the hint and the error below, 4px from the field, both 12px. The label is the text colour at medium weight, so it
+   reads as the field's name; the hint and the error are dim and regular, so they read as secondary. Optional is written in the label. */
 .sdk-label {
   display: block;
   padding-bottom: var(--label-gap);
-  color: var(--text-muted);
+  color: var(--text-primary);
   font-size: var(--label-size);
   font-weight: var(--weight-medium);
   line-height: 16px;
@@ -4319,7 +4320,8 @@ span.message-vis {
    sheet, the phase sheet, the background picker and the aside overlay's card. Source: public/design-system/proposed-dialogs.css, with the
    colour roles; the product's own names are the component, there are no aliases. Three sizes: 360 (a confirm), 560 (a form), 880 (a
    browse: a list or a grid to choose from; the editor window's large size, the phase sheet, the background picker).
-   Parts, top to bottom: head (title and close), body (scrolls), foot (buttons, right-aligned, Primary last, a hairline above).
+   Parts, top to bottom: head (title and close), body (scrolls), foot (buttons, right-aligned, Primary last, a hairline above; a
+   secondary action that does not leave the window sits on the left, in .sdk-actions-start).
    - Title: Figtree, weight 600, 18px (not the headline face). Close: the Quiet small icon button at the top right.
    - Surface: --surface-panel, a 1px --edge-hairline, --radius-large, --shadow-3, and the scrim (--scrim, black at 55%) behind it.
    - The editor window's head (.sdk-editor-head: the form's own heading and the close button) and foot (.sdk-editor-actions) stay while
@@ -4331,6 +4333,7 @@ span.message-vis {
    Colours are roles, radii are --radius-* tokens. No state draws a coloured edge, a bar or an underline. */
 /* dialogs:start */
 :root {
+  --dlg-foot-gap: var(--space-6); /* 24: from the last field of a form to the hairline over its buttons */
   --dlg-w-confirm: 360px;
   --dlg-w-form: 560px;
   --dlg-w-browse: 880px;
@@ -4502,9 +4505,19 @@ html[data-dialog-open] { overflow: hidden; }
   padding: var(--pad-dialog-y) var(--dlg-pad-x);
 }
 
-/* In a form of the form standard (.sdk-form, its fields --field-gap apart) the row's margin makes up the rest of the dialog's
-   --pad-dialog-y, so the last field is as far above the hairline as the first is below the head. */
-.sdk-form > .sdk-editor-actions { margin-top: calc(var(--pad-dialog-y) - var(--field-gap)); }
+/* In a form of the form standard (.sdk-form, its fields --field-gap apart) the row's margin makes up the rest of --dlg-foot-gap (24px),
+   one clear step more than the gap between fields, so the buttons read as the end of the form, not as one more field. */
+.sdk-form > .sdk-editor-actions { margin-top: calc(var(--dlg-foot-gap) - var(--field-gap)); }
+
+/* The left of a foot: a secondary action that is not leaving the window (Mark done, Delete) goes in .sdk-actions-start, first in the
+   row; Cancel and the Primary stay on the right. When the row wraps on a narrow window, the left group keeps its own line. */
+:is(.sdk-editor-actions, .bgpick-foot, .sdk-dialog-foot) > .sdk-actions-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: auto;
+}
 
 /* The discard row replaces the button row: a question and two choices, over it. */
 .sdk-editor-discard {
