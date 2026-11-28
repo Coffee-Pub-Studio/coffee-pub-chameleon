@@ -100,6 +100,28 @@ try {
   const F = '#module-frame >>> ';
   const ev = (t, expr) => t.eval(expr);
   const all = (sel) => `__all(${JSON.stringify(F + sel)})`;
+  // The Board's controls are in the toolbar (the host's, outside the module's frame): buttons `.mf-toolbar .mf-btn`, switches `.mf-toolbar .mf-switch`, found by
+  // their words. When the row is too narrow (a phone) the toolbar moves a control into its "More" menu: these look there too and use it from the menu.
+  const TB_BTN = (word) => `[...document.querySelectorAll('.mf-toolbar .mf-btn')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(word)} && b.getClientRects().length)`;
+  const TB_SWITCH = (label) => `[...document.querySelectorAll('.mf-toolbar .mf-switch')].filter((g) => g.getAttribute('aria-label') === ${JSON.stringify(label)} && g.getClientRects().length).flatMap((g) => [...g.querySelectorAll('.mf-switch-btn')]).filter((b) => b.getClientRects().length)`;
+  const MORE_ITEM = (word) => `[...document.querySelectorAll('[role^=menuitem]')].find((x) => x.textContent.trim().replace(/\\d+$/, '') === ${JSON.stringify(word)})`;
+  const moreOpen = async (t) => { const hit = await ev(t, `(() => { const m = document.querySelector('.mf-toolbar .mf-more'); if (!m || !m.getClientRects().length) return false; m.click(); return true; })()`); await sleep(350); return hit; };
+  // Where `word` is now ({ at: 'row' | 'more' | null, h: its height }); `press` clicks it. The More menu is closed again when nothing was pressed.
+  const tbUse = async (t, direct, word, press) => {
+    const d = await ev(t, `(() => { const b = ${direct}; if (!b) return null; const h = b.getBoundingClientRect().height; ${press ? 'b.click();' : ''} return { at: 'row', h }; })()`);
+    if (d) { if (press) await sleep(700); return d; }
+    if (!(await moreOpen(t))) return { at: null, h: 0 };
+    const m = await ev(t, `(() => { const b = ${MORE_ITEM(word)}; if (!b) return null; const h = b.getBoundingClientRect().height; ${press ? 'b.click();' : ''} return { at: 'more', h }; })()`);
+    if (!m || !press) await t.key('Escape');
+    if (m && press) await sleep(700);
+    return m || { at: null, h: 0 };
+  };
+  const tbHas = async (t, word) => (await tbUse(t, TB_BTN(word), word, false)).at !== null;
+  const tbHeight = async (t, word) => (await tbUse(t, TB_BTN(word), word, false)).h;
+  const tbClick = async (t, word) => { const r = await tbUse(t, TB_BTN(word), word, true); ok(r.at !== null, `the toolbar has "${word}"`); return r.at !== null; };
+  const tbSwitchHas = async (t, label, first = 'No rows') => (await tbUse(t, `${TB_SWITCH(label)}[0]`, first, false)).at !== null;
+  const tbSwitch = (t, label) => ev(t, `${TB_SWITCH(label)}.map((b) => b.getAttribute('aria-label') + (b.getAttribute('aria-checked') === 'true' ? '*' : ''))`);
+  const tbSwitchPick = async (t, label, word) => { const r = await tbUse(t, `${TB_SWITCH(label)}.find((x) => x.getAttribute('aria-label') === ${JSON.stringify(word)})`, word, true); ok(r.at !== null, `the ${label} switch has "${word}"`); return r.at !== null; };
   const waitFor = async (fn, msg, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(150); } ok(false, msg); return false; };
   const shot = async (t, name) => { if (!SHOTS) return; fs.writeFileSync(path.join(SHOTS, `${name}.png`), await t.shoot()); };
 
@@ -160,7 +182,7 @@ try {
   const menuText = (t) => ev(t, `[...document.querySelectorAll('[role^=menuitem]')].map((x) => x.textContent.trim().replace(/\\d+$/, ''))`);
   const statusText = (t) => ev(t, 'document.body.innerText');
   const clickUndo = async (t) => { await click(t, '#undo-btn'); await sleep(900); };
-  const fieldsOpen = async (t) => { await click(t, '#fields-edit'); await waitFor(() => visible(t, '#fields-editor'), 'Edit fields opens'); await sleep(300); };
+  const fieldsOpen = async (t) => { await tbClick(t, 'Edit fields'); await waitFor(() => visible(t, '#fields-editor'), 'Edit fields opens'); await sleep(300); };
   const addField = async (t, name) => { await setValue(t, '#fields-new', name); await click(t, '#fields-new-go'); await sleep(250); };
   const addChoice = async (t, fieldId, text) => { await setValue(t, `[data-focus="a:${fieldId}"]`, text); await ev(t, `${all(`[data-focus="a:${fieldId}"]`)}[0].parentElement.querySelector('button').click()`); await sleep(200); };
   const fieldsSave = async (t) => { await click(t, '#fields-save'); await sleep(900); };
@@ -176,7 +198,7 @@ try {
 
   // ---- 1280 light: Edit fields, the editor, the card, the List ----
   tab = await open(serverA, A.jar, 1280, 'light', 'admin', SP, 'Board');
-  ok(await visible(tab, '#fields-edit'), 'the owner has Edit fields');
+  ok(await tbHas(tab, 'Edit fields'), 'the owner has Edit fields');
   await fieldsOpen(tab);
   same(await ev(tab, `${all('#fields-note')}[0].textContent`), 'No fields yet.', 'an empty plan says so');
   await addField(tab, 'Step');
@@ -198,7 +220,7 @@ try {
   A.must(await put('field:step', { id: 'step', label: 'Step', order: 0, options: [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }, { id: 'three', label: 'Three' }] }), 'step');
   A.must(await put('field:area', { id: 'area', label: 'Area', order: 1, options: [{ id: 'core', label: 'Core' }, { id: 'planner', label: 'Planner' }] }), 'area');
   await sleep(900);
-  ok(await visible(tab, '#rows-field'), 'rows by a field appear once there are fields');
+  ok((await tbSwitch(tab, 'Rows')).some((x) => x.replace('*', '') === 'By field'), 'rows by a field appear once there are fields');
   await tab.close();
   tab = null;
 
@@ -242,11 +264,12 @@ try {
   await tab.key('Escape');
   await shot(tab, 'fields-1280-dark-filters');
   // rows by a field
-  await setValue(tab, '#rows-field', 'field:step', 'change');
+  await tbSwitchPick(tab, 'Rows', 'By field');
+  await tbSwitchPick(tab, 'Field', 'Step');
   await waitFor(async () => ((await read('board:main')).json.item || {}).value && (await read('board:main')).json.item.value.rowsBy === 'field:step', 'rows by Step are stored');
   await sleep(600);
   same(await rowsLabels(tab), ['One 1', 'Two 2', 'No step 2'], 'a row for each choice that has work, in the field\'s order, then the no-row row');
-  same(await ev(tab, `${all('#rows-field')}[0].value`), 'field:step', 'the pick shows it');
+  same(await tbSwitch(tab, 'Field'), ['Step*', 'Area'], 'the pick shows it');
   await shot(tab, 'fields-1280-dark-rows');
   await clickUndo(tab);
   same((await read('board:main')).status, 404, 'Undo takes the stored board away');
@@ -318,7 +341,7 @@ try {
 
   // ---- a member: sets a choice, has no Edit fields ----
   tab = await open(serverA, A.jar, 1280, 'light', 'mia', SP, 'Board');
-  ok(!(await visible(tab, '#fields-edit')), 'a member has no Edit fields');
+  ok(!(await tbHas(tab, 'Edit fields')), 'a member has no Edit fields');
   await editorOpen(tab, 'Hire a band');
   ok(await pickChoice(tab, 'step', 'three'), 'a member picks a choice');
   await editorSave(tab);
@@ -329,7 +352,8 @@ try {
 
   // ---- 390 wide, dark: the editor and the fields window on a phone ----
   tab = await open(serverA, A.jar, 390, 'dark', 'admin', SP, 'Board');
-  const bar = await ev(tab, `(() => { const r = ${all('#fields-edit')}[0].getBoundingClientRect(); return { edit: [r.height, r.width], wide: document.scrollingElement.scrollWidth > document.scrollingElement.clientWidth + 1 }; })()`);
+  const bar = await ev(tab, `({ wide: document.scrollingElement.scrollWidth > document.scrollingElement.clientWidth + 1 })`);
+  bar.edit = [await tbHeight(tab, 'Edit fields')];
   ok(bar.edit[0] >= 44, `Edit fields is a 44 px target at 390: ${bar.edit}`);
   ok(!bar.wide, 'no sideways scroll at 390');
   await fieldsOpen(tab);
@@ -369,7 +393,7 @@ try {
   const requests = writes();
 
   tab = await open(serverB, B.jar, 1280, 'light', 'admin', SB, 'Board');
-  ok(await visible(tab, '#fields-edit'), 'a followed plan has Edit fields');
+  ok(await tbHas(tab, 'Edit fields'), 'a followed plan has Edit fields');
   await fieldsOpen(tab);
   await addField(tab, 'Phase');
   await addChoice(tab, 'phase', 'First');
@@ -403,7 +427,8 @@ try {
 
   // rows by a field in a followed plan: this person's own, no board record
   tab = await open(serverB, B.jar, 1280, 'dark', 'admin', SB, 'Board');
-  await setValue(tab, '#rows-field', 'field:area', 'change');
+  await tbSwitchPick(tab, 'Rows', 'By field');
+  await tbSwitchPick(tab, 'Field', 'Area');
   await sleep(800);
   same((await rowsLabels(tab)).map((r) => r.replace(/ \d+$/, '')), ['Server', 'Chat', 'No area'], 'rows by Area in the field\'s order');
   same((await B.call('GET', `/api/modules/schedule/data/${key('board:main')}?scope=space&space=${SB}`)).json.item.value.rowsBy, undefined, 'the pull\'s board is not changed');
@@ -435,7 +460,7 @@ try {
 
   // 390 dark, followed
   tab = await open(serverB, B.jar, 390, 'dark', 'admin', SB, 'Board');
-  ok(await visible(tab, '#fields-edit'), 'Edit fields at 390 in a followed plan');
+  ok(await tbHas(tab, 'Edit fields'), 'Edit fields at 390 in a followed plan');
   await editorOpen(tab, 'Chat: no sound');
   ok(await visible(tab, '#f-fields select[data-field="area"]'), 'the choices are there at 390');
   await shot(tab, 'fields-390-dark-followed-work');

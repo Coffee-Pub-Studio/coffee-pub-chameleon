@@ -93,6 +93,28 @@ try {
   const F = '#module-frame >>> ';
   const ev = (t, expr) => t.eval(expr);
   const all = (sel) => `__all(${JSON.stringify(F + sel)})`;
+  // The Board's controls are in the toolbar (the host's, outside the module's frame): buttons `.mf-toolbar .mf-btn`, switches `.mf-toolbar .mf-switch`, found by
+  // their words. When the row is too narrow (a phone) the toolbar moves a control into its "More" menu: these look there too and use it from the menu.
+  const TB_BTN = (word) => `[...document.querySelectorAll('.mf-toolbar .mf-btn')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(word)} && b.getClientRects().length)`;
+  const TB_SWITCH = (label) => `[...document.querySelectorAll('.mf-toolbar .mf-switch')].filter((g) => g.getAttribute('aria-label') === ${JSON.stringify(label)} && g.getClientRects().length).flatMap((g) => [...g.querySelectorAll('.mf-switch-btn')]).filter((b) => b.getClientRects().length)`;
+  const MORE_ITEM = (word) => `[...document.querySelectorAll('[role^=menuitem]')].find((x) => x.textContent.trim().replace(/\\d+$/, '') === ${JSON.stringify(word)})`;
+  const moreOpen = async (t) => { const hit = await ev(t, `(() => { const m = document.querySelector('.mf-toolbar .mf-more'); if (!m || !m.getClientRects().length) return false; m.click(); return true; })()`); await sleep(350); return hit; };
+  // Where `word` is now ({ at: 'row' | 'more' | null, h: its height }); `press` clicks it. The More menu is closed again when nothing was pressed.
+  const tbUse = async (t, direct, word, press) => {
+    const d = await ev(t, `(() => { const b = ${direct}; if (!b) return null; const h = b.getBoundingClientRect().height; ${press ? 'b.click();' : ''} return { at: 'row', h }; })()`);
+    if (d) { if (press) await sleep(700); return d; }
+    if (!(await moreOpen(t))) return { at: null, h: 0 };
+    const m = await ev(t, `(() => { const b = ${MORE_ITEM(word)}; if (!b) return null; const h = b.getBoundingClientRect().height; ${press ? 'b.click();' : ''} return { at: 'more', h }; })()`);
+    if (!m || !press) await t.key('Escape');
+    if (m && press) await sleep(700);
+    return m || { at: null, h: 0 };
+  };
+  const tbHas = async (t, word) => (await tbUse(t, TB_BTN(word), word, false)).at !== null;
+  const tbHeight = async (t, word) => (await tbUse(t, TB_BTN(word), word, false)).h;
+  const tbClick = async (t, word) => { const r = await tbUse(t, TB_BTN(word), word, true); ok(r.at !== null, `the toolbar has "${word}"`); return r.at !== null; };
+  const tbSwitchHas = async (t, label, first = 'No rows') => (await tbUse(t, `${TB_SWITCH(label)}[0]`, first, false)).at !== null;
+  const tbSwitch = (t, label) => ev(t, `${TB_SWITCH(label)}.map((b) => b.getAttribute('aria-label') + (b.getAttribute('aria-checked') === 'true' ? '*' : ''))`);
+  const tbSwitchPick = async (t, label, word) => { const r = await tbUse(t, `${TB_SWITCH(label)}.find((x) => x.getAttribute('aria-label') === ${JSON.stringify(word)})`, word, true); ok(r.at !== null, `the ${label} switch has "${word}"`); return r.at !== null; };
   const card = (title) => `${all('.sdk-board-card')}.find((c) => { const t = c.querySelector('.bd-title'); return t && t.textContent === ${JSON.stringify(title)}; })`;
   const colOf = (t, title) => ev(t, `(() => { const c = ${card(title)}; const s = c && c.closest('.sdk-board-col'); return s ? s.dataset.col : null; })()`);
   const colLabels = (t) => ev(t, `${all('.sdk-board-col')}.map((s) => { const h = s.querySelector('.sdk-board-label'); const c = s.querySelector('.sdk-board-count'); return h.textContent + ' ' + c.textContent; })`);
@@ -135,8 +157,8 @@ try {
   const rowsLabels = (t) => ev(t, `${all('.sdk-board-row')}.map((r) => r.querySelector('.sdk-board-label').textContent + ' ' + r.querySelector('.sdk-board-count').textContent)`);
   const rowOf = (t, title) => ev(t, `(() => { const c = ${card(title)}; const r = c && c.closest('.sdk-board-row'); return r ? r.querySelector('.sdk-board-label').textContent : null; })()`);
   const shownTitles = (t) => ev(t, `${all('.sdk-board-card .bd-title')}.map((x) => x.textContent).sort()`);
-  const rowsSwitch = (t) => ev(t, `${all('#rows-switch .mf-switch-btn')}.map((b) => b.textContent + (b.getAttribute('aria-checked') === 'true' ? '*' : ''))`);
-  const clickRows = async (t, word) => { await ev(t, `${all('#rows-switch .mf-switch-btn')}.find((b) => b.textContent === ${JSON.stringify(word)}).click()`); await sleep(700); };
+  const rowsSwitch = (t) => tbSwitch(t, 'Rows');
+  const clickRows = (t, word) => tbSwitchPick(t, 'Rows', word);
   const live = (t) => ev(t, `${all('.sdk-board-live')}.map((x) => x.textContent).join('')`);
   const dragTo = (t, title, col, row) => ev(t, `(() => {
     const c = ${card(title)}; const cell = ${all('.sdk-board-cell')}.find((x) => x.dataset.col === ${JSON.stringify(col)} && x.dataset.row === ${JSON.stringify(row)});
@@ -167,14 +189,14 @@ try {
 
   // ---- 1280 light: the switch, rows by milestone and by person, Undo ----
   tab = await openBoard(1280, 'light', 'admin');
-  same(await rowsSwitch(tab), ['None*', 'Milestone', 'Person'], 'the Rows switch starts on None');
+  same(await rowsSwitch(tab), ['No rows*', 'By milestone', 'By person'], 'the Rows switch starts on None');
   same(await rowsLabels(tab), [], 'no rows by default');
   same((await boardNow()).status, 404, 'a board still on the template has no record');
   await shot(tab, 'rows-1280-light-none');
-  await clickRows(tab, 'Milestone');
+  await clickRows(tab, 'By milestone');
   await waitFor(async () => (await boardNow()).status === 200, 'the switch stores board:main');
   same((await boardNow()).json.item.value.rowsBy, 'milestone', 'rowsBy is "milestone"');
-  same(await rowsSwitch(tab), ['None', 'Milestone*', 'Person'], 'the switch shows the choice');
+  same(await rowsSwitch(tab), ['No rows', 'By milestone*', 'By person'], 'the switch shows the choice');
   same(await rowsLabels(tab), ['Launch day 2', 'Later on 2', 'No milestone 1'], 'rows by milestone in outline order, the no-row row last');
   same([await rowOf(tab, 'Write the brief'), await rowOf(tab, 'Print flyers'), await rowOf(tab, 'Hire a band'), await rowOf(tab, 'Order cake')], ['Launch day', 'Launch day', 'Later on', 'No milestone'], 'each card is in its milestone\'s row');
   ok(await ev(tab, `!__all(${JSON.stringify(F + '#undo')})[0].hidden`), 'Undo is offered');
@@ -182,8 +204,8 @@ try {
   await clickUndo(tab);
   same((await boardNow()).status, 404, 'Undo takes the stored board away (it was the template\'s)');
   same(await rowsLabels(tab), [], 'and the rows go');
-  same(await rowsSwitch(tab), ['None*', 'Milestone', 'Person'], 'and the switch is back on None');
-  await clickRows(tab, 'Person');
+  same(await rowsSwitch(tab), ['No rows*', 'By milestone', 'By person'], 'and the switch is back on None');
+  await clickRows(tab, 'By person');
   await waitFor(async () => (await boardNow()).status === 200, 'Person stores the board');
   same((await boardNow()).json.item.value.rowsBy, 'owners', 'rowsBy is "owners"');
   const names = [adminName, 'Mia Alvarez'].sort((x, y) => x.localeCompare(y));
@@ -197,10 +219,10 @@ try {
   same(await live(tab), 'Change who is doing it in Edit.', 'the line says why (by person)');
   same((await stored('w1')).column ?? 'todo', 'todo', 'the card did not move');
   same(await rowOf(tab, 'Write the brief'), adminName, 'and stayed in its row');
-  await clickRows(tab, 'None');
+  await clickRows(tab, 'No rows');
   await waitFor(async () => !('rowsBy' in (await boardNow()).json.item.value), 'None stores no rowsBy');
   same(await rowsLabels(tab), [], 'None draws no rows');
-  await clickRows(tab, 'Milestone');
+  await clickRows(tab, 'By milestone');
   await waitFor(async () => (await boardNow()).json.item.value.rowsBy === 'milestone', 'back to milestone');
   // the drop in another milestone's row, then in its own
   const later = 'ms2';
@@ -328,7 +350,7 @@ try {
   // ---- a member: the rows, no switch, the filters; a forced write is refused; a second browser sees a change ----
   must(await boardPut({ ...stages, rowsBy: 'milestone' }), 'rows by milestone for the member');
   tab = await openBoard(1280, 'light', 'mia');
-  ok(await ev(tab, `__all(${JSON.stringify(F + '#board-bar')})[0].hidden`), 'a member sees no Rows switch');
+  ok(!(await tbSwitchHas(tab, 'Rows')), 'a member sees no Rows switch');
   same((await rowsLabels(tab)).map((x) => x.replace(/ \d+$/, '')), ['Launch day', 'Later on', 'No milestone'], 'but sees the rows');
   await filtersOpen(tab);
   await filterPick(tab, 'Later on');
@@ -349,12 +371,13 @@ try {
   for (const [width, mode] of [[1280, 'dark'], [390, 'light'], [390, 'dark']]) {
     const tag = `${width} ${mode}`;
     tab = await openBoard(width, mode, 'admin');
-    ok(await ev(tab, `!__all(${JSON.stringify(F + '#board-bar')})[0].hidden`), `${tag}: the switch is there for an owner`);
+    ok(await tbSwitchHas(tab, 'Rows'), `${tag}: the switch is there for an owner`);
     same((await rowsLabels(tab)).length, 3, `${tag}: three rows`);
     await shot(tab, `rows-${width}-${mode}`);
     if (width === 390) {
-      const r = await ev(tab, `(() => { const q = (s) => __all(${JSON.stringify(F)} + s); const h = (e) => e.getBoundingClientRect(); return { sw: [h(q('#rows-switch')[0]).height], add: h(q('#col-add')[0]).height, bar: h(q('#board-bar')[0]).width, wide: document.scrollingElement.scrollWidth > document.scrollingElement.clientWidth + 1, rowhead: q('.sdk-board-rowfold').map((b) => h(b).height) }; })()`);
-      ok(r.sw.every((x) => x >= 44) && r.add >= 44 && r.rowhead.every((x) => x >= 44), `${tag}: touch targets are 44 px (the switch, as every .mf-switch): ${JSON.stringify(r)}`);
+      const r = await ev(tab, `(() => { const q = (s) => __all(${JSON.stringify(F)} + s); const h = (e) => e.getBoundingClientRect(); return { sw: ${TB_SWITCH('Rows')}.map((b) => h(b).height), more: (document.querySelector('.mf-toolbar .mf-more') || document.body).getBoundingClientRect().height, wide: document.scrollingElement.scrollWidth > document.scrollingElement.clientWidth + 1, rowhead: q('.sdk-board-rowfold').map((b) => h(b).height) }; })()`);
+      r.add = await tbHeight(tab, 'Add a column');
+      ok(r.sw.every((x) => x >= 44) && r.add >= 44 && r.more >= 44 && r.rowhead.every((x) => x >= 44), `${tag}: touch targets are 44 px (the switch, as every .mf-switch): ${JSON.stringify(r)}`);
       ok(!r.wide, `${tag}: nothing scrolls sideways`);
       const lay = await ev(tab, `(() => { const g = ${all('.sdk-board-row')}; const r = g.map((x) => x.getBoundingClientRect()); return { stacked: r.every((x, i) => i === 0 || x.top > r[i - 1].top), cols: ${all('.sdk-board-rowbody')}.length }; })()`);
       ok(lay.stacked && lay.cols > 0, `${tag}: each row is a group of stacked columns: ${JSON.stringify(lay)}`);
