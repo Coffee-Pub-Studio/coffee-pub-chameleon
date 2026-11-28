@@ -246,14 +246,15 @@ await test('the page: the editor, the card, the List, the filters, the rows', ()
   assert.match(page, /className = 'fcell'/, 'a cell for each field in the List');
   assert.match(page, /id: `f-field-\$\{i\}`/, 'a filter for each field');
   assert.match(page, /scBoardRows\(v\.shown, rowsBy, list\(\), nameOf, 'Someone who left', state\.fields\)/);
-  assert.match(html, /id="rows-field"/);
-  assert.match(page, /\$\('rows-field'\)\.addEventListener\('change'/);
+  assert.match(page, /type: 'tabs', id: 'board-field', label: 'Field'/, 'the field switch, in the toolbar');
+  assert.match(page, /if \(byField\) items\.push/, 'and only when Field is picked');
   assert.match(page, /function rowsNow\(b\)/);
 });
 
 await test('the page: Edit fields is for the columns right, one write with Undo, and a gone choice is taken off the work', () => {
   assert.match(page, /const canFields = \(\) => host\.can\('columns'\)/);
-  assert.match(page, /hide\(\$\('fields-edit'\), !canFields\(\)\)/);
+  assert.match(page, /if \(canFields\(\)\) items\.push\(\{ type: 'button', id: 'fields-edit', icon: 'sliders', label: 'Edit fields' \}\)/);
+  assert.match(page, /state\.fields = all\.filter\(\(f\) => !f\.size\)/, 'a size field is never shown: nothing counts sizes yet');
   assert.match(page, /function openFieldsEditor\(\) \{\s*if \(!canFields\(\)\) return;/);
   const save = page.slice(page.indexOf("$('fields-form').addEventListener('submit'"), page.indexOf('async function writeField'));
   assert.ok(save.indexOf('await writeField(') < save.indexOf('await write(e,'), 'the fields are written first, then the work');

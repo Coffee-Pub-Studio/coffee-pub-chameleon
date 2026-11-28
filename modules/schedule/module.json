@@ -368,7 +368,7 @@
         { "value": "points", "label": "Points" },
         { "value": "tshirt", "label": "T-shirt sizes" }
       ],
-      "help": "Give each piece of work a size, in points or T-shirt sizes. A size is kept here and is never sent to GitHub."
+      "help": "Not used yet. Sizes will be counted by the Burndown, which is not built; until then nothing shows a size."
     },
     {
       "key": "tags",
