@@ -185,6 +185,16 @@ The templates redesign ([plan-templates-redesign](plans/plan-templates-redesign.
 - **The roadmap sync is checked against a stub only.** It has not run against the real project board, and it needs `PROJECT_TOKEN`, `PROJECT_OWNER` and `PROJECT_NUMBER` set in the repository.
 - **A note with a `done` field counts toward a phase.** A phase measured by goals counts any planner entry that names it and has a `done` of true or false; the notes the planners write have none, but one written another way with a `done` would be counted. Workaround: none needed.
 
+## Planner - Projects: GitHub, sizes and colours
+
+- **Reopen puts a closed issue in Inbox**, not in the column it was in before it was closed; that column is not kept. Workaround: move it with the card's menu.
+- **The status bar's "Issues closed before ... are on GitHub." is not a link**, because a status bar item holds only text. Workaround: the Done column's **...** menu has **Closed issues on GitHub**.
+- **A followed plan keeps the issues closed in the last 30 days**; older ones are on GitHub only. Comments past the newest 100 are on GitHub only too ("N older comments are on GitHub.").
+- **An issue's Starts and Ends are not shown** in a followed plan; it has one **Target date**. Workaround: **Update by id** can still set both days from a file.
+- **Nothing counts sizes yet.** The **Sizing** setting and **Size** field are kept for a Burndown that is not built.
+- **Following a repository again drops the columns' colours** (#1241). Workaround: colour them again.
+- **Not checked against the real GitHub.** Every request in this module's GitHub features (moves, closes, titles, tags, descriptions, comments, Owners, milestones) was seen only against a stand-in; GitHub's own answers, its limits on writes and what it shows for a change made by the app are unconfirmed. An Owner with a linked GitHub account (assigned on GitHub) was not seen working.
+
 ## Documents: paths checked as code only
 
 Documents up to 0.6.1 ([userguide-documents](userguides/userguide-documents.md), [architecture-documents](architecture/architecture-documents.md)).
