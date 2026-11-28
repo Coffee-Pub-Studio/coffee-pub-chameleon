@@ -794,6 +794,29 @@ function keepOwn(stored, fresh, { area = null, linked = null } = {}) {
   return out;
 }
 
+// A member unlinks their GitHub account (Thomas, 2026-11-28, clickable answer): they stop being an Owner of the work GitHub
+// assigned them, and their login shows beside the other unlinked assignees. `value` is stored pulled work, `key` the member,
+// `login` their account's login as linked, `linkedAt` when they linked it, `fullAt` the space's last full pull. Answers the work
+// without them as an Owner, their login in `assignees` (at most 10), or null when it stays as it is.
+// How the two kinds of Owner are told apart, with nothing new stored: while they are linked GitHub is the truth for their Owners
+// (keepOwn, workOf), so on work read from the service since they linked (its `source.updated`, or the space's last full pull, at
+// or after `linkedAt`) being an Owner means GitHub assigns them. On work not read since (an Owner they were before linking, which
+// the next read would have settled) they stay: that is the space's own, set here. So does every Owner the space set for someone
+// who never linked: only this member's key is looked at.
+function unlinkedWork(value, { key, login, linkedAt, fullAt = '' }) {
+  if (!value || typeof value !== 'object' || !Array.isArray(value.owners) || !value.owners.includes(key)) return null;
+  const since = Date.parse(linkedAt);
+  const readAfter = (t) => typeof t === 'string' && Number.isFinite(Date.parse(t)) && Number.isFinite(since) && Date.parse(t) >= since;
+  if (!readAfter(value.source && value.source.updated) && !readAfter(fullAt)) return null;
+  const out = { ...value };
+  const owners = value.owners.filter((k) => k !== key);
+  if (owners.length) out.owners = owners; else delete out.owners;
+  const logins = Array.isArray(value.assignees) ? value.assignees.filter((l) => typeof l === 'string') : [];
+  if (login && !logins.includes(login)) logins.push(login);
+  if (logins.length) out.assignees = logins.slice(0, 10); else delete out.assignees;
+  return out;
+}
+
 // Whether a pull's record is older than the work already stored (a pull begun before a write must not put older data back).
 function olderThanStored(stored, rec) {
   const had = stored && stored.source && typeof stored.source.updated === 'string' ? stored.source.updated : '';
@@ -832,7 +855,7 @@ function cleanRepo(adapter, raw) {
 
 module.exports = {
   IssuePulls, IssuesError, askIssues, askMilestones, mergeByNumber, getter, restUntil, columnOf, tagRowsOf, tagId, workOf, milestonesOf, boardOf, sameValue,
-  BOARD_KEY, colourOnly, isPulledKey, cleanRepo, SAY, cutoffOf, closedOutside, agedOut, validKeepDays, KEEP_DAYS, diffWork, diffSends, changePlan, keepOwn, areaOf, olderThanStored, writeCall, labelOf, PRIORITY, OWN_FIELDS, SENT_FIELDS, OWNERS,
+  BOARD_KEY, colourOnly, isPulledKey, cleanRepo, SAY, cutoffOf, closedOutside, agedOut, validKeepDays, KEEP_DAYS, diffWork, diffSends, changePlan, keepOwn, unlinkedWork, areaOf, olderThanStored, writeCall, labelOf, PRIORITY, OWN_FIELDS, SENT_FIELDS, OWNERS,
   baseOf, SizedCache, cleanPosted, TEXT_MAX, POSTED_MAX, CHANGED_PARTS, changedParts,
   FILE_NAME, MODULE_ID, SYSTEM_BY, MAX_ENTRIES, MAX_TAGS, NOW_GAP_MS, REST_MS, COLUMNS, WORK_KEY, MILESTONE_KEY, MAX_BODY, FETCH_MS, TITLE_MAX, DESCRIPTION_MAX, SPARE_LABELS_MAX, descriptionOf, oneLine,
 };

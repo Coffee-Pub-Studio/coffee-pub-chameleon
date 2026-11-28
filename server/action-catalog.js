@@ -6,7 +6,10 @@
 //   effect       what it changes: "write" (the default), "destructive" (takes something away that can't be had back) or
 //                "delete" (an agent may ask to delete one object of the module's own kind, and a person approves each ask;
 //                plan-agent-edit-delete.md, "The contract", 2: no handler, the server carries it out, and it is never a tool here);
-//   ai           false keeps it out of the catalog.
+//   ai           false keeps it out of the catalog, and from agents too (agent-routes.js, agentMayAsk);
+//   aiChat       false keeps it out of the catalog only: a person's AI chat is not offered it, an agent may still ask for it
+//                (Thomas, 2026-11-28, clickable answer: Projects' addComment, which a person's page refuses from the chat and
+//                makes in the issue view instead).
 // The catalog is generated from the enabled manifests whenever it is asked for, so it can't drift from them. An action is a
 // tool only when it acts on an object that already exists (a required pointer input, and no whole-object input: new
 // objects already come as the answer's objects, each with Keep), is described, is not destructive (open question 6's lean),
@@ -33,7 +36,7 @@ const oneLine = (s) => String(s).replace(/[\s\p{Cc}]+/gu, ' ').trim();
 
 // An action's `description`, `effect` and `ai` from module.json, checked; `fail(message)` throws the manifest's error.
 // Answers the fields to keep on the cleaned action: `effect` on every action that is not local ("write" when none is
-// given), `description` when given, `ai: false` when given.
+// given), `description` when given, `ai: false` and `aiChat: false` when given.
 function cleanActionAi(p, name, local, fail) {
   const out = {};
   if (p.description !== undefined) {
@@ -53,6 +56,11 @@ function cleanActionAi(p, name, local, fail) {
     if (p.ai && local) fail(`module.json: action "${name}" is local, so it is never offered to the AI.`);
     if (!p.ai) out.ai = false;
   }
+  if (p.aiChat !== undefined) {
+    if (typeof p.aiChat !== 'boolean') fail(`module.json: action "${name}" aiChat must be true or false.`);
+    if (p.aiChat && local) fail(`module.json: action "${name}" is local, so it is never offered to the AI.`);
+    if (!p.aiChat) out.aiChat = false;
+  }
   return out;
 }
 
@@ -65,6 +73,7 @@ function whyLeftOut(moduleId, a) {
   if (a.local) return 'local';
   if (a.askerOnly) return 'asker-only';
   if (a.ai === false) return 'ai-off';
+  if (a.aiChat === false) return 'chat-off';
   if (a.effect !== 'write') return a.effect === 'destructive' ? 'destructive' : a.effect === 'delete' ? 'delete' : 'no-effect';
   if (!a.description) return 'no-description';
   const types = Object.values(a.input || {});

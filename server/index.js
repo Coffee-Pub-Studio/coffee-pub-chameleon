@@ -14885,11 +14885,31 @@ app.get('/api/me/github/back', (req, res) => {
   res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).redirect(302, '/profile');
 });
 
-// The person unlinks their GitHub account: { github: null }. Their GitHub assignments show by login again from the next pull.
+// The person unlinks their GitHub account: { github: null }. First, in every space here that follows a repository, the work GitHub
+// assigned them stops having them as an Owner and shows their login with the other unlinked assignees (issuesLib.unlinkedWork,
+// Thomas, 2026-11-28); an Owner the space set for them stays. Done here and not at the next pull, because a pull reads only what
+// changed and would leave the rest as it is. No request goes to GitHub.
 app.delete('/api/me/github', githubLinkPerson, requireUser, (req, res) => {
-  store.unlinkGithub(currentUser(req).key);
+  const user = currentUser(req);
+  if (user.github) issueUnlinkOwners(user.key, user.github);
+  store.unlinkGithub(user.key);
   res.set('Cache-Control', 'no-store').json({ github: null });
 });
+function issueUnlinkOwners(key, github) {
+  for (const [spaceId, rec] of [...issuePulls.all()]) {
+    const at = issuePullAt(store.spaceById(spaceId));
+    if (at.error) continue;
+    for (const e of moduleData.list(at.ctx.manifest.id, at.ctx.scopeKey, 'plan:')) {
+      if (!issuesLib.WORK_KEY.test(e.key)) continue;
+      const value = issuesLib.unlinkedWork(e.value, { key, login: github.login, linkedAt: github.at, fullAt: rec && rec.fullAt });
+      if (!value) continue;
+      try {
+        const r = putModuleValue(at.ctx, e.key, value, {});
+        if (r.error) console.warn(`Unlinking could not rewrite ${e.key}: ${r.error}`);
+      } catch (err) { console.warn(`Unlinking could not rewrite ${e.key}: ${err.message}`); }
+    }
+  }
+}
 
 // Someone with Projects' `edit` and `writeOut` opens a new issue from a column ({ title, column, description? }): the service makes
 // it (the description as its body, else an empty one, and the column's priority label), then the work is written under its number

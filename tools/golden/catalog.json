@@ -718,39 +718,6 @@
     }
   },
   {
-    "name": "schedule__addComment",
-    "module": "schedule",
-    "action": "addComment",
-    "label": "Comment on the issue",
-    "description": "Add one comment to the GitHub issue a piece of work comes from.",
-    "effect": "write",
-    "input": {
-      "ref": "ref:schedule:plan",
-      "text": "text"
-    },
-    "clears": [],
-    "schema": {
-      "type": "object",
-      "properties": {
-        "ref": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The number n of a plan shown in this question."
-        },
-        "text": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 8000
-        }
-      },
-      "required": [
-        "ref",
-        "text"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
     "name": "schedule__setColumn",
     "module": "schedule",
     "action": "setColumn",

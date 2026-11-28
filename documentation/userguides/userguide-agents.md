@@ -117,7 +117,7 @@ If you can't approve it (the module's own rules don't let you delete that object
 
 ### What it changed
 
-Under **What it changed** (on the space's **Agents** view and on the agent's page) is everything an agent added, edited or deleted in the last 7 days, newest first, each with **Undo**. Undo puts the earlier value back, or the deleted object back with what went with it, and works only if nobody changed it since; if it can't, the reason shows in grey ("That has been changed since, so undo would lose that change."). A change can be undone by someone who could have made it themselves.
+Under **What it changed** (on the space's **Agents** view and on the agent's page) is everything an agent added, edited, deleted or commented on in the last 7 days, newest first, each with **Undo**. Undo puts the earlier value back, or the deleted object back with what went with it, and works only if nobody changed it since; if it can't, the reason shows in grey ("That has been changed since, so undo would lose that change."). A change can be undone by someone who could have made it themselves.
 
 ## What it did
 

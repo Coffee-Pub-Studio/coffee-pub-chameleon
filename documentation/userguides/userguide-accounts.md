@@ -181,6 +181,27 @@ To change your photo, open your profile and click the photo at the top, or paste
 (Tab to it and press Ctrl+V, Cmd+V on a Mac, or choose its **Paste** button). Your other pictures on the profile
 work the same way; see "Set a picture" in [Participant and Character Images](userguide-images.md).
 
+## Link your GitHub account
+
+When a space follows a GitHub repository in Planner - Projects ([Planner - Projects](userguide-planner-projects.md), "Follow a GitHub repository"), the issues assigned to you on GitHub can show as yours there. They do that once you link your GitHub account. It is optional, and it is yours alone: nobody else sees your link, not an owner and not an agent, and no one can link an account for you.
+
+**Who:** a member, moderator or owner on their own profile. A guest and an agent cannot link. **What it needs:** the server's administrator has set up the GitHub app and accepted GitHub's terms ([Settings reference](userguide-settings-reference.md), "Following a GitHub repository").
+
+1. Open your profile and find the **GitHub** row, which reads "not linked".
+2. Choose **Link your GitHub account**. GitHub opens in the same tab. Sign in if asked, and authorize the app if it asks.
+3. GitHub sends you back to your profile, and the row reads "linked" with "Linked as <your GitHub login>. Your GitHub assignments show as you in plans that follow GitHub."
+
+To remove it, choose **Unlink** and confirm "Unlink your GitHub account?". Unlink takes you off as Owner of the work GitHub assigned you; your login shows instead. An Owner a space set for you stays.
+
+What linking does:
+
+- **GitHub decides which issues are yours.** In a plan that follows GitHub, you are an Owner of an issue exactly while you are assigned to it on GitHub. If you were an Owner of an issue before you linked and you are not assigned to it on GitHub, you stop being its Owner at the next pull. The row says so before you link: "Once linked, GitHub decides which issues are yours in plans that follow GitHub: an issue is yours exactly while you are assigned to it there."
+- **Adding or removing you as an Owner changes GitHub** (assigns or unassigns your login), for someone allowed to change GitHub. An account you have not linked is never assigned from here.
+- **One account, one person.** A GitHub account links to one person in an environment: "That GitHub account is linked to someone else here." If you rename your GitHub account, the link stays.
+- **Chameleon keeps only your GitHub login and account number**, never your name, picture or e-mail address there, and it keeps nothing of the sign-in itself: it reads who you are once and lets the sign-in go. Your comments made in Chameleon are posted by the app with no name of yours in them.
+
+If the row says "This server has no GitHub app, so a GitHub account can't be linked.", the administrator has not set the app up. Other sentences you may see on the page GitHub sends you back to: "This link has run out. Go back to Profile and press Link your GitHub account again." (it lasts 15 minutes), "GitHub was not given access. Go back to Profile and press Link your GitHub account again." (you declined), "GitHub did not finish linking. Go back to Profile and press Link your GitHub account again." and "Sign in here as the person who pressed Link your GitHub account, then press it again."
+
 ## The Calendars tab
 
 Your profile has a **Calendars** tab, between **Profile** and **Spaces**, with everything about your calendars in one place. It shows when the Calendar is on and an owner has turned on **Private addresses** or **Other calendars and busy times** (on the Calendar's configuration page; see "Calendar sharing (owner)" in [Calendar](userguide-calendar.md)); owners see it whenever the Calendar is on, so they can read where to turn a switch on; and anyone keeps it while they still hold an address or an other calendar. Guests have no profile. One line at the top says which way each section goes: "Calendars coming in are only for you. Addresses going out let your calendar app show events from here." Then two sections:
