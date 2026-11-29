@@ -47,7 +47,7 @@ const { deepFreeze } = require('./deep-freeze');
 const { SETUP_CHANGES, SETUP_ASK_CHANGES, DELETE_ASK_CHANGE } = require('./agent-routes');
 // The day files (reading a file's last 8 MB, the newest-first page, the 30 days' pruning) are the server log's own piece, so
 // both logs keep a day log the same way.
-const { DayFolder, dayOf } = require('./server-log');
+const { DayFolder, dayOf, storageLine, writeReason } = require('./server-log');
 
 const AGENT_LIMITS = deepFreeze({
   read: { perMinute: 60, perDay: 3000 },
@@ -277,6 +277,7 @@ class AgentLog {
       this.folderOf(line.agent).append(dayOf(now), line);
     } catch (err) {
       console.error(`The agents' log could not be written: ${err.message}`);
+      storageLine({ file: this.folderOf(line.agent).dir, reason: writeReason(err), err, level: 'error', who: line.agent });
     }
   }
 

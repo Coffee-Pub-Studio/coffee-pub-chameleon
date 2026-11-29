@@ -9,6 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY } = require('./server-log');
 const { EventEmitter } = require('events');
 const { StoreError } = require('./store');
 const { word } = require('./words');
@@ -81,8 +82,13 @@ class ModuleData extends EventEmitter {
     try {
       const raw = JSON.parse(fs.readFileSync(this.fileFor(id, scopeKey), 'utf8'));
       for (const [k, v] of Object.entries(raw)) if (v && typeof v === 'object' && 'value' in v) map.set(k, v);
-    } catch {
-      // nothing stored yet
+    } catch (err) {
+      // nothing stored yet; or a file that is there and can't be read, which is a storage line (its folder, never its name)
+      if (err instanceof SyntaxError || (err && typeof err.code === 'string' && err.code !== 'ENOENT')) {
+        const space = /^space:(.+)$/.exec(scopeKey);
+        const person = /^person:(.+)$/.exec(scopeKey);
+        storageLine({ file: path.join(this.dir, id, 'data'), reason: STORAGE_SAY.readsEmpty, err, module: id, space: space ? space[1] : null, who: person ? person[1] : null });
+      }
     }
     this.cache.set(cacheKey, map);
     return map;

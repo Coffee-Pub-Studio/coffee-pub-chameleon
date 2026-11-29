@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const words = require('./words');
 const { shortProductName } = require('./product-name');
@@ -906,6 +907,7 @@ class Store {
         if (savedThemes.some((t) => t?.id === builtin.id) && !data.settings.themes.some((t) => t.id === builtin.id)) data.settings.themes.push(structuredClone(builtin));
       }
       console.warn(`themes: ${unreadable} saved theme${unreadable === 1 ? '' : 's'} in an older format could not be read and ${unreadable === 1 ? 'was' : 'were'} removed`);
+      storageLine({ file: this.file, reason: STORAGE_SAY.themesDropped });
       seededThemes = true;
     }
     if (data.settings.activeThemeId && !data.settings.themes.some((t) => t.id === data.settings.activeThemeId)) {

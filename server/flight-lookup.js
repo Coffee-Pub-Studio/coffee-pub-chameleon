@@ -17,6 +17,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const airports = require('./airports');
 const { cleanObject } = require('./object-format');
 
@@ -161,12 +162,13 @@ class FlightSchedule {
       if (fs.statSync(this.file).size > MAX_FILE_BYTES) {
         // Left as it is, and nothing is learned or written until the admin clears the schedule (clear() replaces it).
         console.error(`${FILE_NAME} is larger than expected; the flight schedule starts empty and the file is left as it is until it is cleared.`);
+        storageLine({ file: this.file, reason: STORAGE_SAY.tooBig });
         this.readOnly = true;
         return;
       }
       text = fs.readFileSync(this.file, 'utf8');
     } catch (err) {
-      if (err.code !== 'ENOENT') console.error(`could not read ${FILE_NAME}:`, err.message);
+      if (err.code !== 'ENOENT') { console.error(`could not read ${FILE_NAME}:`, err.message); storageLine({ file: this.file, reason: STORAGE_SAY.notRead, err }); }
       return;
     }
     let raw = null;
@@ -197,9 +199,11 @@ class FlightSchedule {
       fs.renameSync(this.file, aside);
       fs.chmodSync(aside, 0o600);
       console.error(`could not read ${FILE_NAME}: it is not a flight schedule; it was moved to ${path.basename(aside)} and the flight schedule starts empty.`);
+      storageLine({ file: this.file, aside, reason: STORAGE_SAY.setAside });
     } catch (err) {
       // Not moved: keep it, and write nothing over it.
       console.error(`could not read ${FILE_NAME}: it is not a flight schedule, and moving it aside failed (${err.message}); the flight schedule starts empty and the file is left as it is until it is cleared.`);
+      storageLine({ file: this.file, reason: STORAGE_SAY.notRead, err });
       this.readOnly = true;
     }
   }
@@ -225,6 +229,7 @@ class FlightSchedule {
       return true;
     } catch (err) {
       console.error('could not save the flight schedule:', err.message);
+      storageLine({ file: this.file, reason: writeReason(err), err, level: 'error' });
       return false;
     }
   }

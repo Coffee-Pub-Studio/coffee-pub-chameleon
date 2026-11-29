@@ -16,6 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const { word } = require('./words');
 
@@ -153,6 +154,7 @@ class GuestAgreements {
       const aside = path.join(this.dir, `agreements.unreadable-${Date.now()}.json`);
       try { fs.renameSync(this.file, aside); } catch { throw new Error('The agreements file could not be read or moved out of the way.'); }
       this.log(`${this.file} could not be read as agreements, so it was kept as ${aside} and a new one begun.`);
+      storageLine({ file: this.file, aside, reason: STORAGE_SAY.setAside });
       return;
     }
     for (const a of raw.agreements) {

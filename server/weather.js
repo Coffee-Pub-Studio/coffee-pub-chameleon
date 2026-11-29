@@ -21,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const { userAgent } = require('./product-name');
 const { publicAddresses, getOnce } = require('./link-preview');
 
@@ -322,11 +323,12 @@ class WeatherCache {
     try {
       if (fs.statSync(this.file).size > MAX_FILE_BYTES) {
         console.error(`${FILE_NAME} is larger than expected; the weather starts empty.`);
+        storageLine({ file: this.file, reason: STORAGE_SAY.tooBig });
         return this.days;
       }
       raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
     } catch (err) {
-      if (err && err.code !== 'ENOENT') console.error(`could not read ${FILE_NAME}; the weather starts empty:`, err.message);
+      if (err && err.code !== 'ENOENT') { console.error(`could not read ${FILE_NAME}; the weather starts empty:`, err.message); storageLine({ file: this.file, reason: STORAGE_SAY.readsEmpty, err }); }
     }
     const kept = raw && raw.days && typeof raw.days === 'object' && !Array.isArray(raw.days) ? raw.days : {};
     const read = [];
@@ -463,6 +465,7 @@ class WeatherCache {
       fs.renameSync(tmp, this.file);
     } catch (err) {
       console.error('could not save the weather:', err.message);
+      storageLine({ file: this.file, reason: writeReason(err), err, level: 'error' });
     }
   }
 

@@ -653,7 +653,7 @@ function runParts(dir, { parts, recordName, copyDir, versioned, log }) {
       throw err;
     }
     try { fs.rmSync(notePath, { force: true }); } catch { /* the record now lists these moves; a note left behind is harmless */ }
-    log(`Names migration: ran "${part.id}" in ${dir}${moved.length ? ` (moved ${moved.length})` : ''}${keepsCopy ? `; originals in ${copyRoot}` : ''}${removes.length ? `; removed ${removes.map((rel) => path.join(dir, rel)).join(', ')}` : ''}.`);
+    log(`Names migration: ran "${part.id}" in ${dir}${moved.length ? ` (moved ${moved.length})` : ''}${keepsCopy ? `; originals in ${copyRoot}` : ''}${removes.length ? `; removed ${removes.map((rel) => path.join(dir, rel)).join(', ')}` : ''}.`, { part: part.id, moved: moved.length });
     ran.push(part.id);
   }
   return ran;
@@ -783,6 +783,8 @@ function commit(dir, writes, moves, { removes = [], noteMoves = null, copyRoot =
   }
 }
 
+// `log(message, { part, moved })` is told of each part that ran: the sentence for the console, and the part's id and how many
+// files it moved (for the server log's `startup` line, which never holds a path).
 // One environment's directory, before Store reads app.json (buildEnvironment calls this first). Throws a
 // MigrationError naming the file when a part cannot finish, or when the data is from a newer version of the product.
 function migrateEnvironment(dir, options = {}) {
@@ -792,7 +794,7 @@ function migrateEnvironment(dir, options = {}) {
     throw asMigrationError(err, dir);
   }
 }
-function migrateEnvironmentUnwrapped(dir, { parts = ENVIRONMENT_PARTS, log = console.log } = {}) {
+function migrateEnvironmentUnwrapped(dir, { parts = ENVIRONMENT_PARTS, log = (message) => console.log(message) } = {}) {
   const recordFile = path.join(dir, ENVIRONMENT_RECORD);
   const legacyFile = path.join(dir, LEGACY_ENVIRONMENT_RECORD);
   // An environment's record that is there but cannot be read is refused, whether or not any part is due: Store
@@ -816,7 +818,7 @@ function migrateEnvironmentUnwrapped(dir, { parts = ENVIRONMENT_PARTS, log = con
 
 // The host's own part, once at startup before any environment is built, and only on a hosted server (a
 // single-environment install has no host.json and never gets one).
-function migrateHost(dataDir, { parts = HOST_PARTS, log = console.log } = {}) {
+function migrateHost(dataDir, { parts = HOST_PARTS, log = (message) => console.log(message) } = {}) {
   try {
     return runParts(dataDir, { parts, recordName: HOST_RECORD, copyDir: HOST_COPY_DIR, versioned: false, log });
   } catch (err) {

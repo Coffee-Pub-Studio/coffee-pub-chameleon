@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY } = require('./server-log');
 
 const FILE_NAME = 'service-terms.json';
 const ID = /^[a-z][a-z0-9-]{0,23}$/;
@@ -32,7 +33,7 @@ class ServiceTerms {
         if (ID.test(id) && r && typeof r.terms === 'string' && typeof r.by === 'string' && typeof r.at === 'string') this.services[id] = { terms: r.terms, by: r.by.slice(0, 80), at: r.at.slice(0, 40) };
       }
     } catch (err) {
-      if (err && err.code !== 'ENOENT') console.error(`could not read ${FILE_NAME}; no service's terms are accepted:`, err.message);
+      if (err && err.code !== 'ENOENT') { console.error(`could not read ${FILE_NAME}; no service's terms are accepted:`, err.message); storageLine({ file: this.file, reason: STORAGE_SAY.readsEmpty, err }); }
     }
     return this.services;
   }

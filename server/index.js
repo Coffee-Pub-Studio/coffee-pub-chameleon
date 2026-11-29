@@ -78,7 +78,9 @@ const { reviewExtract } = require('./ai-extract');
 const { createAiTools } = require('./ai-tools');
 // AI_PROMPT_VERSIONS (rollback pins) and AI_LOG_PROMPTS (full prompts in the log), said once at start (plan-ai-integration.md,
 // decision 14). Full prompts are never logged on a hosted install (BASE_DOMAIN): server/ai.js ignores the variable there.
-for (const line of prompts.setPins(process.env)) console.warn(line);
+// Said here; each is also a `startup` line once the server log is made (below, after the configuration is read).
+const promptPinLines = prompts.setPins(process.env);
+for (const line of promptPinLines) console.warn(line);
 if (process.env.AI_LOG_PROMPTS === '1') {
   console.warn(process.env.BASE_DOMAIN ? 'AI_LOG_PROMPTS is ignored on a hosted install (BASE_DOMAIN is set): prompts are not logged.' : 'AI_LOG_PROMPTS is on: every prompt sent to the AI service is written to this log, without the key.');
 }
@@ -265,8 +267,81 @@ const {
 // The product's own name -- configuration, never code: PRODUCT_NAME, or the default when it is unset, empty or only
 // spaces. One rule, productName() in server/product-name.js, for everything the server answers and says.
 const PRODUCT_NAME = productName();
+
+// --- the start's lines (plan-server-log.md, step 6) -------------------------------------------------------------------
+// The host's own server log: DATA_DIR/server-log/. On a host with environments its lines are the host's (env 'host'); on a
+// single install it is the one environment's log, the same folder (environmentFor hands this one in). Made before the first
+// start line, and holding them in memory until the start goes on (startLog.open(), below, makes the folder and checks it can be
+// written; when it can't, the lines go to the console only and that is said once). A start that stops writes its lines only
+// into a log folder that is there already, so a start that stops leaves the data folder as it was. Every line is a fixed
+// sentence: never a variable's value, a path, a password or a key.
+const startLog = new serverLogLib.ServerLog(DATA_DIR, { env: BASE_DOMAIN ? 'host' : '', hold: true });
+process.on('exit', () => startLog.close()); // a start that stopped some other way keeps its lines where a log already is
+// A sentence's level and role words ({environment}, {owners}) are the default words: the start reads no environment's own.
+const { fill: fillWords } = require('./words');
+const startLine = (level, reason, detail = null, area = 'startup') => startLog.write({ area, level, reason: fillWords(reason), detail: detail === null ? null : fillWords(detail) });
+// A start that stops, once its sentence is on the console: its line, and the exit.
+function stopStart(reason, { detail = null, area = 'startup' } = {}) {
+  startLine('error', reason, detail, area);
+  startLog.close();
+  process.exit(1);
+}
+// The data file a refusal names, as a path inside `base` (DATA_DIR, or an environment's folder): never the absolute path.
+function shownFile(file, base = DATA_DIR) {
+  if (typeof file !== 'string' || !file) return null;
+  const rel = path.relative(path.resolve(base), path.resolve(file)).split(path.sep).join('/');
+  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : path.basename(file);
+}
+const START_SAY = Object.freeze({
+  started: 'The server started.',
+  promptUnknown: 'AI_PROMPT_VERSIONS names a prompt version this server does not keep; that part is ignored.',
+  promptPinned: 'AI_PROMPT_VERSIONS pins a prompt to its earlier version.',
+  promptLogOn: 'AI_LOG_PROMPTS is on: every prompt sent to the AI service goes to the console, without the key.',
+  promptLogIgnored: 'AI_LOG_PROMPTS is ignored when BASE_DOMAIN is set.',
+  removedName: (old, now) => `${old} is no longer read: use ${now} instead.`,
+  ownerPassword: 'OWNER_PASSWORD is ignored: ADMIN_PASSWORD sets the server\'s admin.',
+  badTemplates: 'A bundled template is not valid, so the server did not start.',
+  templateIgnoredHosted: 'TEMPLATE is ignored when BASE_DOMAIN is set.',
+  templateUnknown: 'TEMPLATE is not a template this server has, so the server did not start.',
+  templateKept: 'TEMPLATE is ignored: this data was made already, and a template applies only to new data.',
+  agentTokensBad: 'AGENT_TOKENS is not true or false: agents stay off.',
+  agentSetupBad: 'AGENT_SETUP is not true or false: set-up agents stay off.',
+  agentSetupAlone: 'AGENT_SETUP=true needs AGENT_TOKENS=true too: set-up agents stay off.',
+  livekitHalf: (missing) => `${missing} is not set, so voice and video are off.`,
+  livekitHost: 'LIVEKIT_HOST is not a host name and port (like livekit.example.com or localhost:7880), so browsers cannot reach voice and video.',
+  livekitUrl: 'LIVEKIT_API_URL is not an http or https address, so the server cannot manage calls.',
+  runnerNetwork: 'ACTION_RUNNER_NETWORK is not auto or namespace: read as auto.',
+  domainIgnored: 'PRODUCT_DOMAIN or RESERVED_SLUGS is set and ignored without BASE_DOMAIN.',
+  reservedBad: 'RESERVED_SLUGS has a name that is not a valid address name; it is left out.',
+  productDomainBad: 'PRODUCT_DOMAIN is not a usable host for the product pages, so the server did not start.',
+  productSiteBad: 'PRODUCT_SITE_URL is not a web address, so the server did not start.',
+  agreementText: (variable) => `${variable} is set and cannot be used (not readable, empty, blank or over 256 KB), so the server did not start.`,
+  productDomainTaken: 'PRODUCT_DOMAIN is the address of an existing {environment}, so the server did not start.',
+  refusedNewer: 'The data is from a newer version of the product, so it is not opened.',
+  refusedFailed: 'The names migration could not finish, so the data is not opened.',
+  hostNotOpened: 'A data file could not be read, so the server did not start.',
+  hostMigrated: 'The names migration ran a part over the host\'s data.',
+  reservedTaken: 'The name of one {environment} is now reserved: it keeps working, but no new one can take that name.',
+  migrateNeeded: 'BASE_DOMAIN is set on a single-environment install and MIGRATE_ENVIRONMENT_SLUG is not, so the server did not start.',
+  migrateReserved: 'MIGRATE_ENVIRONMENT_SLUG names a reserved name, so the server did not start.',
+  movedIn: 'The single install was moved into {an environment} of its own.',
+  keyUnreadable: 'The install\'s secrets key file could not be read, so its encrypted secrets were left as they were and need setting again.',
+  secretsUnreadable: 'Some encrypted secrets could not be read with the install\'s key and were left as they were; they need setting again.',
+  hostedData: 'This data folder is for a server with BASE_DOMAIN set, and it is not set, so the server did not start.',
+  trustProxy: 'TRUST_PROXY_HOPS is not a whole number of 0 or more: 1 is used.',
+  lockoutBypass: 'ADMIN_MFA_LOCKOUT_BYPASS is on: {owners} and admins skip two-step sign-in.',
+  portInUse: 'The port is already in use, so the server did not start.',
+  portRefused: 'The server may not use its port, so it did not start.',
+  listenFailed: 'The server could not listen on its port, so it did not start.',
+  aiHttp: 'AI_ALLOW_HTTP=1: an AI service may be at a plain http address.',
+  aiPrivate: 'AI_ALLOW_PRIVATE_ADDRESSES=1: an AI service may be on this server\'s own network.',
+  restored: 'A copy of this {environment} was restored.',
+  restoredHost: 'A copy of {an environment} was restored.',
+});
+for (const line of promptPinLines) startLine('warn', /is not a prompt version/.test(line) ? START_SAY.promptUnknown : START_SAY.promptPinned);
+if (process.env.AI_LOG_PROMPTS === '1') startLine('warn', BASE_DOMAIN ? START_SAY.promptLogIgnored : START_SAY.promptLogOn);
 // The About page's studio card (server/studio.js): read once, from the STUDIO_* variables; null when none is set.
-const STUDIO = readStudio();
+const STUDIO = readStudio(process.env, (line) => { console.warn(line); startLine('warn', line); }); // each names its variable, never its value
 const PRODUCT_SHORT_NAME = shortProductName();
 
 // The server's admin (plan-names decisions 7, 15 and 20): ADMIN_LOGIN and ADMIN_PASSWORD, on every kind of install.
@@ -274,8 +349,8 @@ const PRODUCT_SHORT_NAME = shortProductName();
 // and ADMIN_KEY (the pre-account password), are no longer read at all; set, each says so on every start, with the
 // name to use instead, so an install that still sets one is not left guessing why it has no effect.
 const REMOVED_CONFIG_NAMES = [['ADMIN_USER', 'ADMIN_LOGIN'], ['TAVERN_ADMIN_USER', 'ADMIN_LOGIN'], ['HOST_ADMIN_LOGIN', 'ADMIN_LOGIN'], ['HOST_ADMIN_PASSWORD', 'ADMIN_PASSWORD'], ['TAVERN_ADMIN_PASSWORD', 'ADMIN_PASSWORD'], ['TAVERN_ADMIN_KEY', 'ADMIN_PASSWORD'], ['ADMIN_KEY', 'ADMIN_PASSWORD'], ['MIGRATE_TENANT_SLUG', 'MIGRATE_ENVIRONMENT_SLUG']];
-for (const [old, now] of REMOVED_CONFIG_NAMES) if (process.env[old]) console.warn(`${old} is no longer read: use ${now} instead.`);
-if (OWNER_PASSWORD) console.warn("OWNER_PASSWORD is ignored: owners are made in Manage. Use ADMIN_PASSWORD for the server's admin.");
+for (const [old, now] of REMOVED_CONFIG_NAMES) if (process.env[old]) { console.warn(`${old} is no longer read: use ${now} instead.`); startLine('warn', START_SAY.removedName(old, now)); }
+if (OWNER_PASSWORD) { console.warn("OWNER_PASSWORD is ignored: owners are made in Manage. Use ADMIN_PASSWORD for the server's admin."); startLine('warn', START_SAY.ownerPassword); }
 const adminLogin = ADMIN_LOGIN || 'admin';
 
 // --- writing to a server-sent stream ---------------------------------------------------------------------------------
@@ -303,22 +378,22 @@ try {
   templates.all();
 } catch (err) {
   console.error(err.message);
-  process.exit(1);
+  stopStart(START_SAY.badTemplates);
 }
 const templateId = String(TEMPLATE || '').trim();
-if (templateId && BASE_DOMAIN) console.warn(`TEMPLATE=${templateId} is ignored on a server with environments: pick a template when an environment is made, on the host console or the sign-up.`);
+if (templateId && BASE_DOMAIN) { console.warn(`TEMPLATE=${templateId} is ignored on a server with environments: pick a template when an environment is made, on the host console or the sign-up.`); startLine('warn', START_SAY.templateIgnoredHosted); }
 if (templateId && !BASE_DOMAIN && !templates.get(templateId)) {
   const known = templates.list().map((t) => t.id);
   console.error(`TEMPLATE=${templateId} is not a template this server has${known.length ? `; the templates are ${known.join(', ')}` : '; it has none'}. Set one of those, or remove TEMPLATE.`);
-  process.exit(1);
+  stopStart(START_SAY.templateUnknown);
 }
 const mfaOffered = ENABLE_MFA !== 'false';
 const agentTokensOn = String(AGENT_TOKENS).trim() === 'true';
-if (!agentTokensOn && !['', 'false'].includes(String(AGENT_TOKENS).trim())) console.warn(`AGENT_TOKENS=${String(AGENT_TOKENS).trim().slice(0, 40)} is not true or false: agents stay off.`);
+if (!agentTokensOn && !['', 'false'].includes(String(AGENT_TOKENS).trim())) { console.warn(`AGENT_TOKENS=${String(AGENT_TOKENS).trim().slice(0, 40)} is not true or false: agents stay off.`); startLine('warn', START_SAY.agentTokensBad); }
 const agentSetupAsked = String(AGENT_SETUP).trim() === 'true';
 const setupOn = agentTokensOn && agentSetupAsked;
-if (!agentSetupAsked && !['', 'false'].includes(String(AGENT_SETUP).trim())) console.warn(`AGENT_SETUP=${String(AGENT_SETUP).trim().slice(0, 40)} is not true or false: set-up agents stay off.`);
-if (agentSetupAsked && !agentTokensOn) console.warn('AGENT_SETUP=true needs AGENT_TOKENS=true too: set-up agents stay off.');
+if (!agentSetupAsked && !['', 'false'].includes(String(AGENT_SETUP).trim())) { console.warn(`AGENT_SETUP=${String(AGENT_SETUP).trim().slice(0, 40)} is not true or false: set-up agents stay off.`); startLine('warn', START_SAY.agentSetupBad); }
+if (agentSetupAsked && !agentTokensOn) { console.warn('AGENT_SETUP=true needs AGENT_TOKENS=true too: set-up agents stay off.'); startLine('warn', START_SAY.agentSetupAlone); }
 const adminMfaLockoutBypass = ADMIN_MFA_LOCKOUT_BYPASS === 'true';
 const hostMfaRequired = HOST_MFA_REQUIRED === 'true' || HOST_MFA === 'required';
 // BILLING_CHECKOUT_<PLAN ID>, e.g. BILLING_CHECKOUT_PRO for the plan "pro"; none set means that plan is not
@@ -338,8 +413,20 @@ const HAS_CALL_SERVICE = Boolean(LIVEKIT_API_KEY && LIVEKIT_API_SECRET);
 const NO_CALL_SERVICE = 'voice and video are not set up on this server';
 const NO_CALL_SERVICE_CARD = 'Voice and video are not set up on this server.';
 if (!HAS_CALL_SERVICE) {
-  if (LIVEKIT_API_KEY || LIVEKIT_API_SECRET) console.warn(`No LiveKit: ${LIVEKIT_API_KEY ? 'LIVEKIT_API_SECRET' : 'LIVEKIT_API_KEY'} is not set, so voice and video are off.`);
-  else console.log('No LiveKit: voice and video are off.');
+  if (LIVEKIT_API_KEY || LIVEKIT_API_SECRET) {
+    console.warn(`No LiveKit: ${LIVEKIT_API_KEY ? 'LIVEKIT_API_SECRET' : 'LIVEKIT_API_KEY'} is not set, so voice and video are off.`);
+    startLine('warn', START_SAY.livekitHalf(LIVEKIT_API_KEY ? 'LIVEKIT_API_SECRET' : 'LIVEKIT_API_KEY'));
+  } else console.log('No LiveKit: voice and video are off.');
+} else {
+  // A LiveKit address that can't be used: said at start, and the start goes on (the rest of the server works without it).
+  // LIVEKIT_HOST is what browsers are handed (ws(s)://<host>), so it is a host and maybe a port, never a scheme or a path;
+  // LIVEKIT_API_URL, when set, is the address this server manages calls at.
+  if (!/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(String(LIVEKIT_HOST).trim())) { console.warn(START_SAY.livekitHost); startLine('warn', START_SAY.livekitHost); }
+  if (LIVEKIT_API_URL) {
+    let url = null;
+    try { url = new URL(LIVEKIT_API_URL); } catch { /* not an address */ }
+    if (!url || !/^https?:$/.test(url.protocol) || !url.hostname) { console.warn(START_SAY.livekitUrl); startLine('warn', START_SAY.livekitUrl); }
+  }
 }
 
 // --- environments (one host, many environments: documentation/plans/plan-environments.md, phase 1) -----------------
@@ -351,6 +438,30 @@ if (!HAS_CALL_SERVICE) {
 const envContext = new AsyncLocalStorage();
 const environments = new Map(); // slug ('' for the default/no-BASE_DOMAIN environment) -> a built environment
 const DEFAULT_SLUG = '';
+// The log of the environment `slug` ('' a single install's): its own when it is built, else a writer of its folder, made once
+// (an environment that does not open has no services, but its owner and the host admin still read its lines).
+const folderLogs = new Map();
+function logForFolder(slug) {
+  if (!slug) return startLog;
+  const built = environments.get(slug);
+  if (built) return built.serverLog;
+  if (!folderLogs.has(slug)) {
+    if (folderLogs.size > 500) folderLogs.clear();
+    folderLogs.set(slug, new serverLogLib.ServerLog(path.join(DATA_DIR, 'environments', slug), { env: slug, prune: false }));
+  }
+  return folderLogs.get(slug);
+}
+// The `storage` lines of code that holds no log (server/server-log.js storageLine): the log is picked by where the file is (an
+// environment's folder, or the host's), and the line keeps only the file's path inside that folder and the error's code.
+serverLogLib.setStorageSink(({ file, aside, reason, code, level, module, space, who }) => {
+  const abs = path.resolve(file);
+  const envRoot = path.join(path.resolve(DATA_DIR), 'environments');
+  const inEnv = BASE_DOMAIN && abs.startsWith(`${envRoot}${path.sep}`) ? abs.slice(envRoot.length + 1).split(path.sep)[0] : '';
+  const slug = /^[a-z0-9-]{1,63}$/.test(inEnv) ? inEnv : '';
+  const base = slug ? path.join(envRoot, slug) : DATA_DIR;
+  const detail = `${shownFile(abs, base)}${aside ? `, kept as ${shownFile(aside, base)}` : ''}${code ? ` (${code})` : ''}.`;
+  logForFolder(slug).write({ area: 'storage', level, reason: fillWords(reason), detail, module, space, who });
+});
 // Where the modules that ship with this deployment live -- moved up here (out of its old spot near
 // bundledList()) because environmentFor()'s auto-install needs it, and environmentFor() runs at module load,
 // before that part of the file has executed.
@@ -358,7 +469,7 @@ const BUNDLED_DIR = path.join(__dirname, '..', 'modules');
 // The server runner for agents' requests to bundled modules (server/module-actions.js; plan-agent-edit-delete.md, decision
 // 4): its code only ever comes from here, the deployment's own modules, never from what an environment has installed.
 const moduleActions = createModuleActions({ bundledDir: BUNDLED_DIR, network: ACTION_RUNNER_NETWORK.trim().toLowerCase() || 'auto' });
-if (!moduleActions.network.known) console.warn(`ACTION_RUNNER_NETWORK is "${ACTION_RUNNER_NETWORK}", which is not auto or namespace: read as auto.`);
+if (!moduleActions.network.known) { console.warn(`ACTION_RUNNER_NETWORK is "${ACTION_RUNNER_NETWORK}", which is not auto or namespace: read as auto.`); startLine('warn', START_SAY.runnerNetwork); }
 console.log(moduleActions.network.line);
 // (Up here for the same reason: environmentFor() gives a module's display icon its built-in icons, at module load.)
 // The two panes that ship with the app, listed beside the installed modules. They are always on and
@@ -408,7 +519,8 @@ function proxyFor(name) {
 const store = proxyFor('store');
 // The words a person reads for each level and role (server/words.js): word() reads the current request's environment's
 // words, or the defaults outside a request.
-const { word, fill: fillWords } = require('./words');
+// (fillWords is required up top, for the start's lines.)
+const { word } = require('./words');
 // The space the current request is about (plan-space-templates.md): set for /api/spaces/:id routes when the person may enter that
 // space, and read only by the environment it was set in, so a callback that outlives its request never answers for another's.
 const spaceContext = new AsyncLocalStorage();
@@ -469,10 +581,10 @@ const deletePath = createDeletePath({
 // The product host, the console host and the reserved names (server/domains.js), read before anything is written, so a
 // setting that stops the start leaves the data folder as it was.
 const domains = domainSettings({ baseDomain: BASE_DOMAIN, productDomain: PRODUCT_DOMAIN, reservedSlugs: RESERVED_SLUGS, livekitHost: LIVEKIT_HOST });
-for (const line of domains.warnings) console.warn(line);
+for (const line of domains.warnings) { console.warn(line); startLine('warn', line.startsWith('RESERVED_SLUGS:') ? START_SAY.reservedBad : START_SAY.domainIgnored); }
 if (domains.stop) {
   console.error(domains.stop);
-  process.exit(1);
+  stopStart(START_SAY.productDomainBad);
 }
 // The product's page on its website (PRODUCT_SITE_URL): an absolute http or https address, or nothing. A value that is not one
 // stops the start with one sentence, as a bad PRODUCT_DOMAIN does.
@@ -483,7 +595,7 @@ const PRODUCT_SITE = (() => {
   try { url = new URL(raw); } catch { /* not an address: refused below */ }
   if (!url || !/^https?:$/.test(url.protocol) || !url.hostname || url.username || url.password) {
     console.error(`PRODUCT_SITE_URL=${raw} is not a web address (like https://www.example.com/page). Fix or remove it.`);
-    process.exit(1);
+    stopStart(START_SAY.productSiteBad);
   }
   return url.href;
 })();
@@ -496,7 +608,7 @@ const agreementTexts = (() => {
   } catch (err) {
     if (!(err instanceof agreementsLib.AgreementTextError)) throw err;
     console.error(err.message);
-    return process.exit(1);
+    return stopStart(START_SAY.agreementText(/^NDA_FILE/.test(err.message) ? 'NDA_FILE' : 'TERMS_FILE'));
   }
 })();
 if (agreementTexts.required) console.log(`Agreements are on: ${agreementTexts.docs.map((d) => `${d.title} (version ${d.version})`).join(', ')}. Every account agrees before entering${BASE_DOMAIN ? ", except the host admin's" : ''}.`);
@@ -510,7 +622,7 @@ if (BASE_DOMAIN && domains.productLabel) {
   } catch { /* no host.json yet: no environment has the name */ }
   if (existing.some((t) => t && t.slug === domains.productLabel)) {
     console.error(`PRODUCT_DOMAIN=${domains.productHost} is the address of the "${domains.productLabel}" environment. Pick another host for the product pages.`);
-    process.exit(1);
+    stopStart(START_SAY.productDomainTaken);
   }
 }
 // The registry of environments (DATA_DIR/host.json): which environments exist, their plans, the host admins. Only
@@ -519,17 +631,25 @@ if (BASE_DOMAIN && domains.productLabel) {
 // host.json is read and before any environment is built; a failure stops the start with the file named.
 if (BASE_DOMAIN) {
   try {
-    migrateHost(DATA_DIR);
+    migrateHost(DATA_DIR, {
+      log: (message, ran) => {
+        console.log(message);
+        if (ran && typeof ran.part === 'string') startLine('info', START_SAY.hostMigrated, `Part ${ran.part}, ${ran.moved} file${ran.moved === 1 ? '' : 's'} moved.`);
+      },
+    });
   } catch (err) {
     if (!(err instanceof MigrationError)) throw err;
     console.error(err.message);
-    process.exit(1);
+    const detail = shownFile(err.file);
+    if (err.reason === 'unreadable') stopStart(START_SAY.hostNotOpened, { detail, area: 'storage' });
+    stopStart(err.reason === 'newer' ? START_SAY.refusedNewer : START_SAY.refusedFailed, { detail });
   }
 }
 const hostRegistry = BASE_DOMAIN ? new HostRegistry(DATA_DIR) : null;
 // The host's own server log (plan-server-log.md, section 4): DATA_DIR/server-log/ on a host with environments. On a single
 // install the one environment's log is that folder, so there is no second one.
-const hostServerLog = hostRegistry ? new serverLogLib.ServerLog(DATA_DIR, { env: 'host', addrKey: () => hostRegistry.sessionSecret }) : null;
+const hostServerLog = hostRegistry ? startLog : null;
+if (hostServerLog) hostServerLog.addrKey = () => hostRegistry.sessionSecret;
 if (hostRegistry) {
   hostRegistry.setBaseDomain(BASE_DOMAIN);
   hostRegistry.setPreviousBaseDomains(PREVIOUS_BASE_DOMAINS);
@@ -541,7 +661,9 @@ const CONSOLE_HOST = domains.consoleHost; // admin.<BASE_DOMAIN>, '' without it
 if (hostRegistry) {
   hostRegistry.setReservedNames(domains.reservedNames);
   for (const t of hostRegistry.listEnvironments()) {
-    if (hostRegistry.isReserved(t.slug)) console.warn(`"${t.slug}" is now reserved; it keeps working, but no new environment can take that name.`);
+    if (!hostRegistry.isReserved(t.slug)) continue;
+    console.warn(`"${t.slug}" is now reserved; it keeps working, but no new environment can take that name.`);
+    startLine('warn', START_SAY.reservedTaken, `{Environment} ${t.slug}.`);
   }
 }
 // The key that encrypts every secret at rest (every TOTP secret, and an environment's own AI key -- server/ai.js): the host's own, shared across every environment, on a host with
@@ -583,12 +705,12 @@ function migrateIfNeeded() {
   if (!BASE_DOMAIN || !preEnvironment) return;
   if (!migrateEnvironmentSlug) {
     console.error(`BASE_DOMAIN is set and ${DATA_DIR} is a single-environment install. Set MIGRATE_ENVIRONMENT_SLUG=<slug> for one start to move it to that environment, then remove it.`);
-    process.exit(1);
+    stopStart(START_SAY.migrateNeeded);
   }
   const slug = cleanSlug(migrateEnvironmentSlug);
   if (hostRegistry.isReserved(slug)) {
     console.error(`MIGRATE_ENVIRONMENT_SLUG=${slug}: ${reservedSentence(slug)}`);
-    process.exit(1);
+    stopStart(START_SAY.migrateReserved);
   }
   const dest = path.join(DATA_DIR, 'environments', slug);
   if (fs.existsSync(dest)) throw new Error(`${dest} already exists; migration already ran`);
@@ -599,6 +721,7 @@ function migrateIfNeeded() {
   }
   hostRegistry.addEnvironment({ slug, name: slug, plan: { modules: 'all' } });
   console.log(`Migrated the existing install to the "${slug}" environment (${dest}).`);
+  startLine('info', START_SAY.movedIn, `{Environment} ${slug}.`);
   secretsToHostKey(dest);
   ownersFromServerAdmin(dest);
 }
@@ -618,6 +741,7 @@ function secretsToHostKey(dir) {
     if (from.length !== 32) throw new Error('it is not a 32-byte key');
   } catch (err) {
     console.error(`The install's secrets key (${keyFile}) could not be read (${err.message}), so its AI key and two-step secrets were left as they were; they need setting again.`);
+    startLine('error', START_SAY.keyUnreadable, `{Environment} ${path.basename(dir)}.`);
     return;
   }
   const to = Buffer.from(hostRegistry.secretsKey, 'hex');
@@ -662,6 +786,7 @@ function secretsToHostKey(dir) {
   if (done.moved) console.log(`Moved ${done.moved} encrypted secret${done.moved === 1 ? '' : 's'} of ${where} (the AI key, two-step sign-in) to the host's key.`);
   if (done.unreadable) console.error(`${done.unreadable} encrypted secret${done.unreadable === 1 ? '' : 's'} of ${where} could not be read with the install's key and ${done.unreadable === 1 ? 'was' : 'were'} left as ${done.unreadable === 1 ? 'it was' : 'they were'}: the AI key has to be entered again, and anyone affected has to set up two-step sign-in again.`);
   if (calendars.moved) console.log(`Moved ${calendars.moved} calendar address${calendars.moved === 1 ? '' : 'es'} of ${where} to the host's key.`);
+  if (done.unreadable || calendars.unreadable) startLine('warn', START_SAY.secretsUnreadable, `{Environment} ${path.basename(dir)}: ${done.unreadable + calendars.unreadable}.`);
   if (calendars.unreadable) console.error(`${calendars.unreadable} calendar address${calendars.unreadable === 1 ? '' : 'es'} of ${where} could not be read with the install's key and ${calendars.unreadable === 1 ? 'was' : 'were'} left as ${calendars.unreadable === 1 ? 'it was' : 'they were'}: ${calendars.unreadable === 1 ? 'it has' : 'they have'} to be added again.`);
 }
 // A single-environment install's admin (role admin, made by ADMIN_LOGIN and ADMIN_PASSWORD) runs that install; once it
@@ -766,9 +891,15 @@ function hostAiServices() {
 // told), at, logged }. An entry stays until that environment builds; each request tries again (so a restore
 // brings it back), and the full message is logged once per refusal, not on every request.
 const refusals = new Map();
+// Each new refusal is one line in that environment's own log (a single install's: the host's): a `storage` line when its data
+// file could not be read, else a `startup` one; the file as a path inside the environment's folder, never its contents.
 function noteRefusal(key, err) {
   const prior = refusals.get(key);
   if (prior && prior.message === err.message) return prior;
+  const dir = key ? path.join(DATA_DIR, 'environments', key) : DATA_DIR;
+  const detail = shownFile(err.file, dir);
+  const unreadable = err.reason === 'unreadable';
+  logForFolder(key).write({ area: unreadable ? 'storage' : 'startup', level: 'error', reason: fillWords(unreadable ? serverLogLib.STORAGE_SAY.notOpened : err.reason === 'newer' ? START_SAY.refusedNewer : START_SAY.refusedFailed), detail });
   const refusal = {
     reason: ['newer', 'unreadable'].includes(err.reason) ? err.reason : 'failed',
     file: err.file ? path.relative(DATA_DIR, err.file).split(path.sep).join('/') : null,
@@ -803,6 +934,8 @@ function environmentFor(slug) {
     env = buildEnvironment(dataDir, {
       slug: slug || null,
       admin: slug ? null : { login: adminLogin, password: adminPassword },
+      // A single install's one log is the host's, made at the start (startLog): the same folder, one writer.
+      serverLog: slug ? null : startLog,
       managed: managedAi,
       secretsKey: secretsKeyBuf,
       vaultDir: vaultFolderOf(slug),
@@ -901,6 +1034,7 @@ function useTemplate(env, slug, fresh) {
   if (!slug && templateId && !BASE_DOMAIN && !(fresh && chosen)) {
     if (!record) console.warn(`TEMPLATE=${templateId} is ignored: ${DATA_DIR} was made without a template, and a template is picked only when an environment is made.`);
     else if (record.id !== templateId) console.warn(`TEMPLATE=${templateId} is ignored: this environment was made from the "${record.id}" template, which it keeps.`);
+    if (!record || record.id !== templateId) startLine('warn', START_SAY.templateKept);
   }
   // An environment always has a template (plan-templates-redesign.md, "The Default template"): one with none recorded,
   // or one whose template this server no longer has, reads the Default template, which applies nothing.
@@ -1536,9 +1670,11 @@ function refuseHostedDataWithoutBaseDomain() {
   try { environments = fs.statSync(environmentsDir).isDirectory(); } catch { /* no environments folder */ }
   if (!fs.existsSync(path.join(DATA_DIR, 'host.json')) && !environments) return;
   console.error('This data folder belongs to a server with environments: set BASE_DOMAIN.');
-  process.exit(1);
+  stopStart(START_SAY.hostedData);
 }
 refuseHostedDataWithoutBaseDomain();
+// From here the start goes on: the host's log folder is made and checked, and the lines held so far are written to it.
+startLog.open();
 
 // An environment whose data the Names migration refuses (buildEnvironment throws a MigrationError; see
 // server/migrate-names.js): a single-environment install stops, with the file named; on a hosted server that one
@@ -1547,7 +1683,7 @@ function buildAtStartup(slug) {
   try {
     return environmentFor(slug);
   } catch (err) {
-    refusedAtStartup(err, { hosted: Boolean(BASE_DOMAIN) });
+    refusedAtStartup(err, { hosted: Boolean(BASE_DOMAIN), stop: (code) => { startLog.close(); process.exit(code); } });
     const refusal = refusals.get(slug || DEFAULT_SLUG);
     if (refusal) refusal.logged = true; // refusedAtStartup has just logged it
     return null;
@@ -2135,6 +2271,7 @@ const trustProxyHops = (() => {
   const n = Number(raw);
   if (Number.isInteger(n) && n >= 0) return n;
   console.warn(`TRUST_PROXY_HOPS=${raw} is not a whole number of 0 or more: using 1.`);
+  startLine('warn', START_SAY.trustProxy);
   return 1;
 })();
 app.set('trust proxy', trustProxyHops);
@@ -3420,6 +3557,12 @@ hostRouter.post('/api/host/environments/:slug/restore', requireHostAdmin, rawHos
     }
     // Built now, so the console (and the sign-in list) knows at once whether the restored data opens.
     refusals.delete(req.params.slug);
+    folderLogs.delete(req.params.slug); // its folder was replaced: a writer of the old one is not reused
+    // The restore is a `startup` line in the host's log and in the environment's own (the host admin's key; a backup or an
+    // owner's copy), written before the build so a refusal of the restored data follows it.
+    const restoredBy = { who: currentHostAdmin(req)?.key || null, role: 'admin', method: 'POST', route: '/api/host/environments/:slug/restore', detail: req.query.backup === '1' ? 'The host\'s backup.' : fillWords('{An owner}\'s copy.') };
+    hostServerLog.write({ ...restoredBy, area: 'startup', level: 'info', reason: fillWords(START_SAY.restoredHost), detail: `${req.params.slug}: ${restoredBy.detail.toLowerCase()}` });
+    logForFolder(req.params.slug).write({ ...restoredBy, area: 'startup', level: 'info', reason: fillWords(START_SAY.restored) });
     try {
       environmentFor(req.params.slug);
     } catch (err) {
@@ -15599,7 +15742,7 @@ app.post('/api/spaces/:id/issues-pull/now', async (req, res) => {
 });
 
 // The GitHub app's credentials are read once, here (the host's, shared by every environment); a fault is one line in the log.
-issueApp.start();
+const githubAppOn = issueApp.start(process.env, (line) => { console.warn(line); startLine('warn', line); }); // each problem line names variables only, never a value
 // The timer: once a minute, every pull that is on and due, in each environment that is loaded.
 setInterval(() => {
   for (const env of environments.values()) {
@@ -17934,7 +18077,10 @@ app.use((err, _req, res, _next) => {
   // Anything else is the server's own fault: the stack goes to the container's output as before, and the line (with the same
   // ref) to the log; the answer carries the ref so the person can quote it (plan-server-log.md, section 7).
   console.error(err);
-  const ref = serverFaultLine(_req, 500, SERVER_SAY.unexpected, err);
+  // The disk refusing a write (full, or the folder not writable) is a `storage` line; anything else a `server` one.
+  const ref = serverLogLib.diskError(err)
+    ? requestLine(_req, { area: 'storage', level: 'error', status: 500, reason: serverLogLib.writeReason(err), detail: serverLogLib.errorDetail(err) })
+    : serverFaultLine(_req, 500, SERVER_SAY.unexpected, err);
   res.status(500).json({ error: 'server error', ...(ref ? { ref } : {}) });
 });
 
@@ -17963,6 +18109,7 @@ setInterval(() => {
 // Regaining access (documentation/plans/plan-mfa.md, "Regaining access"): the lockout bypass excuses every
 // admin from the code step and the enrol requirement for as long as it is set -- worth a loud warning on
 // every start, the same way a server running with no LiveKit secret or an open registration would be.
+if (adminMfaLockoutBypass) startLine('warn', START_SAY.lockoutBypass);
 if (adminMfaLockoutBypass) console.warn(`The lockout bypass (ADMIN_MFA_LOCKOUT_BYPASS) is on: ${BASE_DOMAIN ? 'every owner and host admin' : "every owner and the server's admin"} skips two-step sign-in entirely. Turn it off once you are back in.`);
 
 // The port it really listens on is logged, so PORT=0 (any free port, for a check) says which one it got.
@@ -17975,8 +18122,11 @@ const listener = app.listen(Number(PORT), (listenError) => {
         ? `The server may not use port ${PORT}. Set PORT to a free port above 1024, then start it again.`
         : `The server could not listen on port ${PORT}: ${listenError.message}`;
     console.error(why);
-    process.exit(1);
+    stopStart(listenError.code === 'EADDRINUSE' ? START_SAY.portInUse : listenError.code === 'EACCES' ? START_SAY.portRefused : START_SAY.listenFailed, { detail: typeof listenError.code === 'string' ? listenError.code : null });
   }
+  // The start line: the version, and which features are on by whether their variables are set, never their values.
+  const onOff = (on) => (on ? 'on' : 'off');
+  startLine('info', START_SAY.started, `${VERSION}. LiveKit: ${onOff(HAS_CALL_SERVICE)}. GitHub app: ${onOff(githubAppOn)}. BASE_DOMAIN: ${BASE_DOMAIN ? 'set' : 'not set'}. Agents: ${onOff(agentTokensOn)}. Set-up agents: ${onOff(setupOn)}. Agreements: ${onOff(agreementTexts.required)}.`);
   const port = listener.address().port;
   const fillTwins = () => {
     try {
@@ -17999,8 +18149,8 @@ const listener = app.listen(Number(PORT), (listenError) => {
   console.log(`${PRODUCT_NAME} ${VERSION} listening on :${port}, ${HAS_CALL_SERVICE ? `LiveKit at ${LIVEKIT_HOST}` : 'no LiveKit'}, base domain ${BASE_DOMAIN}, ${environments.size} environment${environments.size === 1 ? '' : 's'}, host console at ${CONSOLE_HOST}, product pages at ${PRODUCT_HOST}`);
   // The developer's escape hatches for an environment's own AI address (server/ai-http.js, guardFrom): said out loud, since on
   // a real host they let any owner make this server call plain http or its own network.
-  if (process.env.AI_ALLOW_HTTP === '1') console.warn('[ai] AI_ALLOW_HTTP=1: owners may point their AI service at a plain http address. Unset it on a real host.');
-  if (process.env.AI_ALLOW_PRIVATE_ADDRESSES === '1') console.warn('[ai] AI_ALLOW_PRIVATE_ADDRESSES=1: owners may point their AI service at this server\'s own network. Unset it on a real host.');
+  if (process.env.AI_ALLOW_HTTP === '1') { console.warn('[ai] AI_ALLOW_HTTP=1: owners may point their AI service at a plain http address. Unset it on a real host.'); startLine('warn', START_SAY.aiHttp); }
+  if (process.env.AI_ALLOW_PRIVATE_ADDRESSES === '1') { console.warn('[ai] AI_ALLOW_PRIVATE_ADDRESSES=1: owners may point their AI service at this server\'s own network. Unset it on a real host.'); startLine('warn', START_SAY.aiPrivate); }
   for (const env of environments.values()) envContext.run(env, fillTwins);
 });
 // A library file of 2 GB takes longer than Node's own five minutes for a whole request on most connections, so a request

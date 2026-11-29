@@ -188,6 +188,8 @@ const MODULE_RE = /^[a-z0-9-]{1,40}$/;
 const ENV_RE = /^[a-z0-9-]{0,63}$/;
 const REASON_MAX = 300;
 const FULL = 'Today\'s log is full; later lines are dropped.';
+const LOG_REFUSED = (code) => `The server log cannot be written (server-log in the data folder${code ? `, ${code}` : ''}), so its lines go to the console only.`;
+const HELD_MAX = 500;
 
 const makeRef = () => Array.from({ length: 6 }, () => REF_ALPHABET[crypto.randomInt(REF_ALPHABET.length)]).join('');
 
@@ -195,7 +197,9 @@ class ServerLog {
   // `env`: the slug its lines carry ('' on a single install, 'host' for the host's). `addrKey()`: the key the address tags are
   // made with (none: no line has an addr). `prune: false` for a reader only (the host reading an environment's log).
   // `out`: where each line is also said (the container's output).
-  constructor(dataDir, { now = Date.now, env = '', addrKey = null, prune = true, out = console } = {}) {
+  // `hold`: the log of a start that has not yet gone on (index.js's host log): its lines are said at once and held in memory
+  // (at most HELD_MAX) until open() writes them, or close() writes them only into a log folder that is there already.
+  constructor(dataDir, { now = Date.now, env = '', addrKey = null, prune = true, out = console, hold = false } = {}) {
     this.folder = new DayFolder(path.join(dataDir, 'server-log'));
     this.now = now;
     this.env = ENV_RE.test(env) ? env : '';
@@ -206,7 +210,44 @@ class ServerLog {
     this.sizes = new Map(); // day -> the bytes written to its file so far (read from the file the first time)
     this.full = new Set(); // days whose file is full
     this.prunedOn = '';
-    if (prune) this.prune();
+    this.holding = Boolean(hold);
+    this.held = []; // [{ day, line }] while holding
+    this.failing = false; // a write failed and was said; said again only after one works
+    if (prune && !this.holding) this.prune();
+  }
+
+  // The start goes on: the folder is made and checked, and the held lines are written. When the folder cannot be made or
+  // written, the log's lines go to the console only, and that is said once. True when the log can be written.
+  open() {
+    const held = this.held;
+    this.held = [];
+    this.holding = false;
+    const dir = this.folder.dir;
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      if (!fs.statSync(dir).isDirectory()) throw Object.assign(new Error('not a folder'), { code: 'ENOTDIR' });
+      fs.accessSync(dir, fs.constants.W_OK);
+    } catch (err) {
+      this.failing = true;
+      this.say(null, LOG_REFUSED(err && typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code) ? err.code : ''));
+      return false;
+    }
+    this.prune();
+    for (const { day, line } of held) this.append(day, line);
+    return !this.failing;
+  }
+
+  // The start stops before open(): the held lines are written only into a log folder that is there already (a server that ran
+  // before), never into a new one, so a start that stops leaves the data folder as it was.
+  close() {
+    if (!this.holding) return;
+    const held = this.held;
+    this.held = [];
+    this.holding = false;
+    let there = false;
+    try { there = fs.statSync(this.folder.dir).isDirectory(); } catch { there = false; }
+    if (!there) return;
+    for (const { day, line } of held) this.append(day, line);
   }
 
   prune() {
@@ -229,12 +270,20 @@ class ServerLog {
   // the line a repeat within the minute is folded into, or null when nothing was written (an unknown area or level, a full
   // day, or a file that could not be written).
   write(entry = {}) {
+    try {
+      return this.writeLine(entry);
+    } catch {
+      return null; // a line is never worth stopping the server for
+    }
+  }
+
+  writeLine(entry) {
     const area = AREAS.includes(entry.area) ? entry.area : null;
     const level = LEVELS.includes(entry.level) ? entry.level : null;
     if (!area || !level) return null;
     const clock = this.now();
     const day = dayOf(clock);
-    if (this.prunedOn !== day) this.prune();
+    if (!this.holding && this.prunedOn !== day) this.prune();
     const text = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : null);
     const fields = {
       area, level, env: this.env,
@@ -250,7 +299,9 @@ class ServerLog {
       addr: this.tag(entry.ip, day),
     };
     // Repeats: the same area, level, reason, route, space and person (or address) within a minute are written once.
-    const repeatKey = [fields.area, fields.level, fields.reason, fields.route, fields.space, fields.who || fields.addr || ''].join('|');
+    // A storage or start line is told apart by its detail too (which file, which part), so two files are two lines.
+    const told = area === 'storage' || area === 'startup' ? fields.detail || '' : '';
+    const repeatKey = [fields.area, fields.level, fields.reason, fields.route, fields.space, fields.who || fields.addr || '', fields.module || '', told].join('|');
     const seen = this.repeats.get(repeatKey);
     if (seen && clock - seen.at < REPEAT_MS) { seen.left += 1; return seen.ref; }
     const count = seen && seen.left ? seen.left : null;
@@ -270,6 +321,10 @@ class ServerLog {
 
   // Writes the line to its day's file, under the day's 2 MB. True when it was written.
   append(day, line) {
+    if (this.holding) {
+      if (this.held.length < HELD_MAX) this.held.push({ day, line });
+      return true;
+    }
     if (this.full.has(day)) return false;
     if (!this.sizes.has(day)) this.sizes.set(day, this.folder.size(day));
     const bytes = Buffer.byteLength(`${JSON.stringify(line)}\n`);
@@ -284,16 +339,23 @@ class ServerLog {
         return false;
       }
       this.sizes.set(day, this.sizes.get(day) + this.folder.append(day, line));
+      this.failing = false;
       return true;
     } catch (err) {
       this.sizes.delete(day);
-      this.say(null, `The server log could not be written: ${scrub(err.message)}`);
+      // Said once, not on every line, until a write works again; never the path (errorDetail drops what it quotes).
+      if (!this.failing) this.say(null, `The server log could not be written: ${scrub(errorDetail(err))}`);
+      this.failing = true;
       return false;
     }
   }
 
   // Says the line on the container's output, from its cleaned fields only.
   say(line, plain) {
+    try { this.sayLine(line, plain); } catch { /* the console is not worth stopping the server for either */ }
+  }
+
+  sayLine(line, plain) {
     const out = this.out;
     if (!out) return;
     if (plain) { (out.error || out.log).call(out, plain); return; }
@@ -320,10 +382,46 @@ class ServerLog {
   }
 }
 
+// --- storage lines from code that does not hold a log ---------------------------------------------------------------------------
+
+// The fixed sentences of the `storage` lines (plan-server-log.md, section 1).
+const STORAGE_SAY = Object.freeze({
+  setAside: 'A data file could not be read, so it was moved out of the way and a new one begun.',
+  tooBig: 'A data file is over its size cap, so it was not read and is left as it is.',
+  notRead: 'A data file could not be read, so what it holds is not used.',
+  readsEmpty: 'A data file could not be read, so it reads as empty and the next save replaces it.',
+  notOpened: 'A data file could not be read, so this {environment} is not opened.', // a {word}: index.js fills it
+  themesDropped: 'Saved themes in an older format could not be read and were removed.',
+  agentLog: 'The agents\' log could not be written.',
+  diskFull: 'The disk is full, so a data file could not be written.',
+  locked: 'The data folder may not be written to, so a data file could not be written.',
+  writeFailed: 'A data file could not be written.',
+});
+// The error codes of a write the disk refused: the disk is full, or the folder may not be written.
+const DISK_FULL = new Set(['ENOSPC', 'EDQUOT']);
+const LOCKED_CODES = new Set(['EACCES', 'EPERM', 'EROFS']);
+// Whether `err` is the file system refusing a write or a read of a data file (not a bug in the code).
+const diskError = (err) => Boolean(err && typeof err === 'object' && typeof err.syscall === 'string' && (DISK_FULL.has(err.code) || LOCKED_CODES.has(err.code) || err.code === 'EIO'));
+// The sentence for a write that failed with `err`.
+const writeReason = (err) => (err && DISK_FULL.has(err.code) ? STORAGE_SAY.diskFull : err && LOCKED_CODES.has(err.code) ? STORAGE_SAY.locked : STORAGE_SAY.writeFailed);
+
+// Where storageLine sends its lines: set once by index.js, which picks the log from the file's place (an environment's folder,
+// else the host's) and keeps only the file's path inside it. None set (a check, a tool): nothing is written.
+let storageSink = null;
+function setStorageSink(fn) { storageSink = typeof fn === 'function' ? fn : null; }
+// One `storage` line about the data file `file` (an absolute path; `aside`, where it was set aside): `reason` one of
+// STORAGE_SAY, `err` the error (only its code is kept), `level` warn unless said, and the safe ids module, space, who. Never
+// throws, and never holds the file's contents or its absolute path.
+function storageLine({ file, aside = null, reason, err = null, level = 'warn', module = null, space = null, who = null } = {}) {
+  try {
+    if (storageSink && typeof file === 'string' && file) storageSink({ file, aside, reason, code: err && typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code) ? err.code : '', level, module, space, who });
+  } catch { /* a line is never worth stopping the server for */ }
+}
+
 // One page across several logs (the host's "all"): each log's page, merged newest first, cut to 100.
 function mergePages(pages) {
   const all = pages.flatMap((p) => p.entries).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   return { entries: all.slice(0, PAGE), more: all.length > PAGE || pages.some((p) => p.more) };
 }
 
-module.exports = { ServerLog, DayFolder, scrub, errorDetail, mergePages, dayOf, AREAS, LEVELS, ROLES, REF_ALPHABET, REF_RE, KEEP_DAYS, DAY_MAX_BYTES, PAGE, MAX_READ, FULL };
+module.exports = { ServerLog, DayFolder, scrub, errorDetail, mergePages, STORAGE_SAY, storageLine, setStorageSink, diskError, writeReason, dayOf, AREAS, LEVELS, ROLES, REF_ALPHABET, REF_RE, KEEP_DAYS, DAY_MAX_BYTES, PAGE, MAX_READ, FULL };

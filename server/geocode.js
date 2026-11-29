@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, writeReason } = require('./server-log');
 const { userAgent, REPOSITORY_URL } = require('./product-name');
 
 const ENOUGH = 5; // this many saved results answer a search without asking outside
@@ -95,6 +96,7 @@ class GeocodeCache {
       fs.renameSync(tmp, this.file(id));
     } catch (err) {
       console.error('could not save the place collection:', err.message);
+      storageLine({ file: this.file(id), reason: writeReason(err), err, level: 'error' });
     }
   }
 
