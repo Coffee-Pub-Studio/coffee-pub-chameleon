@@ -7103,6 +7103,8 @@ body.chat-window {
 .follows-address code { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); background: var(--bg-section); color: var(--text); }
 @media (max-width: 640px) {
   .follows-pull input[type="text"] { min-height: 44px; }
+  .follows-pull .btn { --btn-h: 44px; } /* a phone height for the whole control, as the dialogs' foot buttons do; the small look returns at 641px */
+  .follows-pull .btn::after { content: none; } /* the box is the 44px target, so no grown hit area */
   .follows-repo .btn { flex: 1 1 100%; }
 }
 .module-setting[data-locked] input:disabled, .module-setting[data-locked] select:disabled { opacity: 1; cursor: default; }
