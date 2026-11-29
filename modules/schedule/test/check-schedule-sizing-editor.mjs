@@ -20,6 +20,7 @@ const NAMES = ['scSetFieldSize', 'scSetOptionValue', 'scFieldsDiff', 'scFieldsWi
 const L = new Function(`${read('src', 'schedule-lib.js')}\nreturn { ${NAMES.join(', ')} };`)();
 const page = read('src', 'schedule.js');
 const css = read('src', 'schedule.css');
+const html = read('src', 'schedule.html');
 
 let n = 0;
 const test = async (name, fn) => { try { await fn(); n += 1; } catch (e) { process.exitCode = 1; console.error(`FAIL ${name}\n${e.stack || e}`); } };
@@ -88,17 +89,13 @@ await test('the field the Sizing setting stands for is stored only once it is ed
   const added = L.scAddOption(was, 'size', '21').fields;
   assert.deepEqual(L.scFieldsDiff(was, added).write.map((f) => f.id), ['size'], 'a new choice stores it');
 });
-await test('the page: a Size switch on each field, a number box on a size field\'s choices, the setting\'s field kept', () => {
-  assert.match(page, /sizeBox\.addEventListener\('change', \(\) => \{ if \(!changeDraft\(scSetFieldSize\(draft, f\.id, sizeBox\.checked\), `s:\$\{f\.id\}`\)\) sizeBox\.checked = Boolean\(f\.size\); \}\);/);
-  assert.match(page, /sizeBox\.disabled = Boolean\(f\.virtual\)/, 'the setting\'s field stays the size');
-  assert.match(page, /'trash', \(\) => changeDraft\(scDeleteField\(draft, f\.id\)\), \{ danger: true, disabled: Boolean\(f\.virtual\) \}\)/, 'and is not deleted here');
-  assert.match(page, /if \(f\.size\) \{\s*worth = document\.createElement\('input'\);\s*worth\.type = 'number';/);
-  assert.match(page, /scSetOptionValue\(draft, f\.id, o\.id, worth\.value\)/);
-  assert.match(page, /worth\.setAttribute\('aria-label', `What \$\{o\.label\} is worth`\)/);
+await test('the page: the editor has no Size box while nothing counts sizes; a field is picked from a selector', () => {
+  assert.doesNotMatch(page, /sizeBox|worth\.type|fe-size/, 'a ticked Size would hide the field it is on');
+  assert.match(page, /'trash', \(\) => changeDraft\(scDeleteField\(draft, f\.id\)\), \{ danger: true, disabled: Boolean\(f\.virtual\) \}\)/);
   assert.match(page, /const diff = scFieldsDiff\(state\.fields, draft\);/, 'Save is the one write with Undo, as for any field');
-  assert.match(css, /\.fe-size \{[^}]*var\(--text-muted\)/);
-  assert.match(css, /\.fe-row input\.fe-value \{/);
-  assert.doesNotMatch(css.match(/\.fe-size[^\n]*\n/)[0] + css.match(/\.fe-row input\.fe-value[^\n]*\n/)[0], /#[0-9a-f]{3,6}|rgb\(/i, 'no colour of its own');
+  assert.match(html, /<select id="fields-pick">/, 'the field is chosen, not typed');
+  assert.match(page, /host\.ui\.prompt\(\{ title: 'New field', label: 'Name'/, 'New field asks for a name');
+  assert.match(page, /if \(f\.id !== pickedField\) return;/, 'one field at a time');
 });
 
 console.log(`check-schedule-sizing-editor: ${n} tests pass`);
