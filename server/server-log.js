@@ -22,6 +22,8 @@
 //   space, module  safe ids only
 //   addr    a tag of the address: the same for one address all (UTC) day, made with a key the server keeps, never the address
 //   count   on the first line after a run of repeats, how many like it were left out in the minute before
+// Repeats (the same area, level, reason, route, space and person or address within a minute) are written once, except a line
+// written with `fold: false` (the GitHub link's info steps), up to UNFOLDED_MAX of those a minute for one person or address.
 // Never a token, a code, a state, a completion secret, a password, a GitHub login or id, a name, an e-mail address, a message's
 // text or a body. A day's file stops at 2 MB: the first line refused writes one storage line saying so. Every line also goes to
 // the container's output (console), built from the same cleaned fields.
@@ -181,6 +183,9 @@ const REF_RE = /^[23456789A-HJ-NP-Z]{6}$/;
 const DAY_MAX_BYTES = 2 * 1024 * 1024;
 const REPEAT_MS = 60 * 1000;
 const MAX_REPEATS = 10000;
+// The most `fold: false` lines (the GitHub link's steps) one person or address writes unfolded in a minute: four or more
+// attempts of a link, start to finish. After that they fold.
+const UNFOLDED_MAX = 20;
 const KEY_RE = /^[a-z0-9]{4,16}$/;
 const ROUTE_RE = /^\/[A-Za-z0-9/:._-]{0,79}$/;
 const SPACE_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -207,6 +212,7 @@ class ServerLog {
     this.out = out;
     this.lastAt = 0;
     this.repeats = new Map(); // what a repeat is told by -> { at, ref, left }
+    this.unfoldedRuns = new Map(); // a person or address -> { at, n }: their `fold: false` lines this minute
     this.sizes = new Map(); // day -> the bytes written to its file so far (read from the file the first time)
     this.full = new Set(); // days whose file is full
     this.prunedOn = '';
@@ -306,7 +312,8 @@ class ServerLog {
     const by = area === 'page' ? '' : fields.who || fields.addr || '';
     const repeatKey = [fields.area, fields.level, fields.reason, fields.route, fields.space, by, fields.module || '', told].join('|');
     const seen = this.repeats.get(repeatKey);
-    if (seen && clock - seen.at < REPEAT_MS) { seen.left += 1; return seen.ref; }
+    const unfolded = this.unfolded(entry, by, clock);
+    if (seen && clock - seen.at < REPEAT_MS && !unfolded) { seen.left += 1; return seen.ref; }
     const count = seen && seen.left ? seen.left : null;
     const at = Math.max(clock, this.lastAt + 1);
     this.lastAt = at;
@@ -320,6 +327,27 @@ class ServerLog {
     }
     this.say(line);
     return this.append(day, line) ? ref : null;
+  }
+
+  // Whether `entry` is written even when it repeats a line of the last minute: only a line written with `fold: false` (the GitHub
+  // link's steps, so a link tried again reads start to finish each time), and only the first UNFOLDED_MAX of those (folded or
+  // not, every reason together) in a minute for one person or address (`by`); after that they fold as any other line, so a link
+  // route pressed over and over cannot fill the log.
+  unfolded(entry, by, clock) {
+    if (entry.fold !== false) return false;
+    const run = this.unfoldedRuns.get(by);
+    if (run && clock - run.at < REPEAT_MS) {
+      if (run.n >= UNFOLDED_MAX) return false;
+      run.n += 1;
+      return true;
+    }
+    this.unfoldedRuns.delete(by);
+    this.unfoldedRuns.set(by, { at: clock, n: 1 });
+    if (this.unfoldedRuns.size > MAX_REPEATS) {
+      for (const [k, r] of this.unfoldedRuns) if (clock - r.at >= REPEAT_MS) this.unfoldedRuns.delete(k);
+      while (this.unfoldedRuns.size > MAX_REPEATS) this.unfoldedRuns.delete(this.unfoldedRuns.keys().next().value);
+    }
+    return true;
   }
 
   // Writes the line to its day's file, under the day's 2 MB. True when it was written.
@@ -427,4 +455,4 @@ function mergePages(pages) {
   return { entries: all.slice(0, PAGE), more: all.length > PAGE || pages.some((p) => p.more) };
 }
 
-module.exports = { ServerLog, DayFolder, scrub, errorDetail, mergePages, STORAGE_SAY, storageLine, setStorageSink, diskError, writeReason, dayOf, AREAS, LEVELS, ROLES, REF_ALPHABET, REF_RE, KEEP_DAYS, DAY_MAX_BYTES, PAGE, MAX_READ, FULL };
+module.exports = { ServerLog, DayFolder, scrub, errorDetail, mergePages, STORAGE_SAY, storageLine, setStorageSink, diskError, writeReason, dayOf, AREAS, LEVELS, ROLES, REF_ALPHABET, REF_RE, KEEP_DAYS, DAY_MAX_BYTES, PAGE, MAX_READ, FULL, UNFOLDED_MAX };

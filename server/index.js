@@ -3528,6 +3528,23 @@ hostRouter.post('/api/host/environments/:slug/backup', requireHostAdmin, (req, r
   res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${req.params.slug}-backup.zip"` });
   res.send(zip);
 });
+// The server log's folder in an environment's own (server/server-log.js), and whether a zip's entry `name` is in it.
+const SERVER_LOG_DIR = 'server-log';
+const inServerLog = (name) => {
+  const clean = path.posix.normalize(String(name)).replace(/^\/+/, '');
+  return clean === SERVER_LOG_DIR || clean.startsWith(`${SERVER_LOG_DIR}/`);
+};
+// Whether the environment folder `dir` holds a server log (a real folder, not a link) that a restore keeps. Never throws: a log
+// that can't be looked at says one console line and is not kept, and the restore goes on.
+function keptServerLog(dir) {
+  try {
+    const st = fs.lstatSync(path.join(dir, SERVER_LOG_DIR));
+    return st.isDirectory() && !st.isSymbolicLink();
+  } catch (err) {
+    if (err && err.code !== 'ENOENT') console.warn(`The server log could not be kept through a restore (${err.code || 'unknown error'}); the restore goes on without it.`);
+    return false;
+  }
+}
 const rawHostZip = express.raw({ type: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'], limit: 500 * 1024 * 1024 });
 hostRouter.post('/api/host/environments/:slug/restore', requireHostAdmin, rawHostZip, async (req, res) => {
   if (!hostRegistry.findEnvironment(req.params.slug)) return res.status(404).json({ error: 'no such environment' });
@@ -3550,7 +3567,17 @@ hostRouter.post('/api/host/environments/:slug/restore', requireHostAdmin, rawHos
     const env = environments.get(req.params.slug);
     if (env) { setAsideEnvironment(env); environments.delete(req.params.slug); } // rebuilt fresh from the restored files, next asked for
     const dir = path.join(DATA_DIR, 'environments', req.params.slug);
-    fs.rmSync(dir, { recursive: true, force: true });
+    // The environment's own server log is kept through the restore: it is never in the wipe, so it is still there when the
+    // restore fails half way. When there is one, a server-log/ the zip carries (only the host's backup does; an owner's copy
+    // carries none) is not written: the live log is newer than the backup's, and the backup's older days would overwrite it.
+    // With no live log (a folder that never wrote one), the backup's is written as any other file.
+    const keepLog = keptServerLog(dir);
+    if (keepLog) {
+      for (const name of fs.readdirSync(dir)) if (name !== SERVER_LOG_DIR) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      files = files.filter(([name]) => !inServerLog(name));
+    } else {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
     fs.mkdirSync(dir, { recursive: true });
     for (const [name, data] of files) {
       const full = path.join(dir, name);
@@ -3559,7 +3586,7 @@ hostRouter.post('/api/host/environments/:slug/restore', requireHostAdmin, rawHos
     }
     // Built now, so the console (and the sign-in list) knows at once whether the restored data opens.
     refusals.delete(req.params.slug);
-    folderLogs.delete(req.params.slug); // its folder was replaced: a writer of the old one is not reused
+    folderLogs.delete(req.params.slug); // its folder was replaced (all but a kept log): a writer of the old one is not reused
     // The restore is a `startup` line in the host's log and in the environment's own (the host admin's key; a backup or an
     // owner's copy), written before the build so a refusal of the restored data follows it.
     const restoredBy = { who: currentHostAdmin(req)?.key || null, role: 'admin', method: 'POST', route: '/api/host/environments/:slug/restore', detail: req.query.backup === '1' ? 'The host\'s backup.' : fillWords('{An owner}\'s copy.') };
@@ -15206,7 +15233,7 @@ app.put('/api/spaces/:id/issues-pull', (req, res) => {
   }
   if (picked) {
     issueApp.drop(picked.id);
-    githubLine(currentEnvironment().serverLog, req, { level: 'info', status: 200, reason: GITHUB_SAY.spaceFollowed, ...logged });
+    githubStep(currentEnvironment().serverLog, req, { status: 200, reason: GITHUB_SAY.spaceFollowed, ...logged });
   }
   pullIssuesQueued(currentEnvironment(), space.id);
   res.json(issuePullView(space.id));
@@ -15290,6 +15317,10 @@ function githubLine(log, req, fields) {
   if (!log) return null;
   return log.write({ area: 'github', ...(req ? { method: req.method, route: req.route && typeof req.route.path === 'string' ? req.route.path : null, ip: req.ip } : {}), ...fields });
 }
+// One info step of a GitHub link (begun, back, the repositories read or sent on, linked or followed), written with `fold: false`
+// (server/server-log.js): each attempt of a link tried again in the same minute reads start to finish, up to the log's cap of
+// such lines a minute for one person or address. Failures, refusals and the limiters' lines fold as any other.
+const githubStep = (log, req, fields) => githubLine(log, req, { ...fields, level: 'info', fold: false });
 // What GitHub answered for a step that failed, as the line's detail ("GitHub answered 200: bad_verification_code.").
 const githubAnswered = (status, said) => (status ? `GitHub answered ${status}${said ? `: ${said}` : ''}.` : 'GitHub did not answer, or its answer could not be read.');
 // A refusal of the link flow: its line (warn) and the plain page with the line's ref.
@@ -15324,7 +15355,7 @@ app.post('/api/spaces/:id/issues-link', (req, res) => {
   const at = issuePullAt(space);
   if (at.error) return refuse(409, at.error);
   const made = issueApp.begin(adapter, { slug: currentEnvironment().slug || '', spaceId: space.id, person: who.user.key, redirectUri: issueLinkAddress(req) });
-  githubLine(log, req, { level: 'info', status: 200, reason: GITHUB_SAY.spaceBegun, ...person });
+  githubStep(log, req, { status: 200, reason: GITHUB_SAY.spaceBegun, ...person });
   res.json({ url: made.url });
 });
 
@@ -15341,7 +15372,7 @@ app.get('/api/issues-link/back', async (req, res) => {
     const off = issueApp.refusal();
     const again = off ? null : issueApp.restart(issueAdapterOf, state);
     if (!again) return issueLinkRefuse(req, res, serverLogFor(''), { status: 400, sentence: issuesLib.SAY.linkEnded, href: '/', reason: off ? GITHUB_SAY.appOffBack : GITHUB_SAY.unknownInstall });
-    githubLine(serverLogFor(again.slug), req, { level: 'info', status: 302, reason: GITHUB_SAY.installBack, ...logPersonIn(again.slug, again.person), space: again.spaceId });
+    githubStep(serverLogFor(again.slug), req, { status: 302, reason: GITHUB_SAY.installBack, ...logPersonIn(again.slug, again.person), space: again.spaceId });
     return res.set('Referrer-Policy', 'no-referrer').redirect(302, again.url);
   }
   const link = issueApp.claim(state);
@@ -15350,7 +15381,7 @@ app.get('/api/issues-link/back', async (req, res) => {
   const person = { ...logPersonIn(link.slug, link.person), ...(link.kind === 'space' ? { space: link.spaceId } : {}) };
   const home = `${slugAddress(link.slug)}/`;
   const adapter = issueAdapterOf(link.provider);
-  githubLine(log, req, { level: 'info', reason: link.kind === 'person' ? GITHUB_SAY.personBack : GITHUB_SAY.spaceBack, ...person });
+  githubStep(log, req, { reason: link.kind === 'person' ? GITHUB_SAY.personBack : GITHUB_SAY.spaceBack, ...person });
   const refused = (sentence, href) => ({ status: 400, sentence, href, reason: adapter ? GITHUB_SAY.denied : GITHUB_SAY.noService, ...person });
   // The other kind: a person linking their own GitHub account on Profile (plan-github-full-sync.md, section 4). The account is read
   // and the user token revoked here; the same person's browser then finishes it in their environment (GET /api/me/github/back).
@@ -15360,14 +15391,14 @@ app.get('/api/issues-link/back', async (req, res) => {
     const read = await issueApp.completePerson(adapter, link, str(req.query.code));
     if (!read.ok) { issueApp.drop(link.id); return issueLinkPage(res, 502, read.error, profile, githubStepLine(log, req, read, { status: 502, ...person })); }
     if (read.revoked === false) githubLine(log, req, { level: 'warn', reason: GITHUB_SAY.notRevoked, ...person });
-    githubLine(log, req, { level: 'info', status: 302, reason: GITHUB_SAY.personSentOn, ...person });
+    githubStep(log, req, { status: 302, reason: GITHUB_SAY.personSentOn, ...person });
     return res.set('Referrer-Policy', 'no-referrer').redirect(302, `${slugAddress(link.slug)}/api/me/github/back?link=${encodeURIComponent(link.id)}&done=${encodeURIComponent(read.done)}`);
   }
   if (str(req.query.error) || !str(req.query.code) || !adapter) { issueApp.drop(link.id); return issueLinkRefuse(req, res, log, refused(issuesLib.SAY.linkDenied, home)); }
   const done = await issueApp.complete(adapter, link, str(req.query.code));
   if (!done.ok) { issueApp.drop(link.id); return issueLinkPage(res, 502, done.error, home, githubStepLine(log, req, done, { status: 502, ...person })); }
   if (done.revoked === false) githubLine(log, req, { level: 'warn', reason: GITHUB_SAY.notRevoked, ...person });
-  githubLine(log, req, { level: 'info', status: 302, reason: GITHUB_SAY.spaceListed, detail: `${done.count} ${done.count === 1 ? 'repository' : 'repositories'}`, ...person });
+  githubStep(log, req, { status: 302, reason: GITHUB_SAY.spaceListed, detail: `${done.count} ${done.count === 1 ? 'repository' : 'repositories'}`, ...person });
   res.set('Referrer-Policy', 'no-referrer').redirect(302, `${slugAddress(link.slug)}/?space=${encodeURIComponent(link.spaceId)}&link=${encodeURIComponent(link.id)}&done=${encodeURIComponent(done.done)}`);
 });
 
@@ -15430,7 +15461,7 @@ app.post('/api/me/github', githubLinkPerson, requireUser, (req, res) => {
   const why = githubLinkWhy();
   if (why) { githubLine(log, req, { level: 'warn', status: 409, reason: why, ...person }); return res.status(409).json({ error: why }); }
   const made = issueApp.beginPerson(issueAppAdapter(), { slug: currentEnvironment().slug || '', person: user.key, redirectUri: issueLinkAddress(req) });
-  githubLine(log, req, { level: 'info', status: 200, reason: GITHUB_SAY.personBegun, ...person });
+  githubStep(log, req, { status: 200, reason: GITHUB_SAY.personBegun, ...person });
   res.set('Cache-Control', 'no-store').json({ url: made.url });
 });
 
@@ -15450,7 +15481,7 @@ app.get('/api/me/github/back', (req, res) => {
   const made = store.linkGithub(user.key, link.account);
   if (!made) return issueLinkRefuse(req, res, log, { status: 403, sentence: issuesLib.SAY.personAgent, href: '/profile', ...person });
   if (!made.ok) return issueLinkRefuse(req, res, log, { status: 409, sentence: issuesLib.SAY.personTaken, href: '/profile', ...person });
-  githubLine(log, req, { level: 'info', status: 302, reason: GITHUB_SAY.personLinked, ...person });
+  githubStep(log, req, { status: 302, reason: GITHUB_SAY.personLinked, ...person });
   res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).redirect(302, '/profile');
 });
 

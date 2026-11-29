@@ -799,9 +799,13 @@ The host's backup is not filtered.
 
 **The server log in a copy and a restore.** `server-log/` is in the host's backup and never in an owner's copy
 (`server/environment-export.js` leaves it out of the allow-list, and a restore of a hand-made zip drops one). A restore
-replaces the environment's whole folder, so the lines written before it are gone unless the host's backup being restored
-carries them; the restore then writes its own `startup` line in the host's log and in the environment's, naming the host
-admin's key and whether it was a backup or an owner's copy.
+keeps the environment's own `server-log/`. When the folder has a real `server-log/` (a folder, not a link), the restore
+deletes every entry except it and drops any zip entry under `server-log/`, so the live log, which is newer than the
+backup's, is never moved and survives a restore that fails half way. With no live log the folder is wiped as before and
+the backup's `server-log/` is written like any other file; an owner's copy carries none. If the log can't be checked, one
+console line says so and the restore goes on. The restore then writes its own `startup` line in the host's log and in the
+environment's (the kept one), naming the host admin's key and whether it was a backup or an owner's copy.
+`agent-log/` is replaced by a restore like any other entry.
 
 **A restore** (the host's restore, of an owner's copy or of a backup) removes `secrets` from the zip's `app.json`
 (`restoreEntries`), so `Store.load` makes a new session key and a new stream key. It also replaces a stored session key shorter
