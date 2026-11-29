@@ -9,7 +9,7 @@ own server and landing on a page the browser blocked, so nobody could see what h
 logging in our manage area to see issues". He chose to plan it first, then build, and on 2026-11-29 decided the four
 forks (decisions 2 to 5). The small choices are in "Taken on the planner's lean". What was built and how far it was seen
 is under "Built", below. On 2026-11-29, after the build, he accepted `report-uri` (decision 6) and decided two changes
-that are being built: the log is kept across a restore (decision 7) and a GitHub link's step lines are not folded
+that are built: the log is kept across a restore (decision 7) and a GitHub link's step lines are not folded
 (decision 8).
 
 ## Why
@@ -86,11 +86,11 @@ Thomas, 2026-11-29, after the build (chosen from offered answers):
    through neither (see "Built"). Decision 2 stands: the browser reports, and there is no script on the pages.
 7. **An environment's server log is kept across a restore.** The live `server-log/` stays; a backup that carries an
    older log does not overwrite it; the restore's own lines are written into the live log. *Reason:* a restore is
-   when the log matters most, and an older copy would erase what led up to it. Decided, being built.
+   when the log matters most, and an older copy would erase what led up to it. Decided; built 2026-11-29.
 8. **A GitHub link's step lines are not folded.** The begun, back and finished lines of each attempt are all written,
    so an attempt reads start to finish. Failures, refusals and limiter lines still fold (section 5), and a cap for
    one person or one address stops a flood of steps. *Reason:* folded step lines can hide where a repeated attempt
-   stopped; each attempt should read start to finish. Decided, being built.
+   stopped; each attempt should read start to finish. Decided; built 2026-11-29 (a cap of 20 such lines a minute per person or address).
 
 ## The shape, with the leans
 
@@ -156,7 +156,7 @@ One JSON line, the same in every log:
   address and a URL's userinfo become `[removed]`.
 - Repeats: the same area, reason, route and `who` (or `addr`) within a minute write once; the next line after the minute
   carries `count`. The map is bounded (10,000 keys, as `note`). A GitHub link's begun, back and finished lines are
-  not folded; a cap for one person or one address stops a flood instead (decision 8, being built).
+  not folded; a cap for one person or one address stops a flood instead (decision 8, built).
 - Cost: lines are written only at the named points, never by a middleware on every response; one `appendFileSync` of
   under 500 bytes for each, as the agent log already does on every agent call. A read takes the newest files' last
   8 MB at most. Nothing runs on an ordinary request.
@@ -237,7 +237,7 @@ routes), the owner's [Manage](../userguides/userguide-environment-settings.md) (
   `report-uri /api/page-report`, there is no `Reporting-Endpoints` header, and the route also reads the Reporting API's
   `application/reports+json` body. The route's answers are 204, 400, 413, 415 and 429, not "204 always". Thomas
   accepted this on 2026-11-29 (decision 6).
-- **Being built (decisions 7 and 8, 2026-11-29):** a restore keeps the live `server-log/` and writes its own lines into
+- **Built (decisions 7 and 8, 2026-11-29):** a restore keeps the live `server-log/` and writes its own lines into
   it; a GitHub link's step lines are written unfolded, under a cap for one person or one address.
 - **The level switch has four buttons:** **All**, **Problems**, **Errors** and **Warnings**; the plan named three.
 - **What was seen.** Checked by a tool against a throwaway server (and, for the GitHub half, a stand-in for GitHub):
