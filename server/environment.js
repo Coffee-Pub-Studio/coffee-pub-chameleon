@@ -206,7 +206,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     } else if (existing) {
       // Made (again) the admin: an install upgraded by step 4 had made this account an owner. The password is set only
       // when it differs, so a restart with the same ADMIN_PASSWORD signs nobody out.
-      const samePassword = existing.passwordHash && auth.verifyPassword(password, existing.passwordHash);
+      const samePassword = auth.checkPassword(password, existing.passwordHash);
       if (existing.role !== 'admin' || !samePassword) {
         store.setServerAdmin(existing.key, samePassword ? undefined : auth.hashPassword(password));
         log(`Admin "${login}" updated from the environment.`);

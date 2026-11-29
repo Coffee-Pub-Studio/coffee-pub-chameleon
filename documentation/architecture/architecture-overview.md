@@ -356,7 +356,10 @@ inside the data folder only.
 - `count` is on the first line after a run of repeats: how many like it were left out in the minute before. The same
   area, level, reason, route, space and person (or address, or module) within a minute are written once and the repeats
   counted. A `storage` or `startup` line is told apart by its detail as well (which file, which part), and a `page` line
-  by its detail and not by who sent it.
+  by its detail and not by who sent it. The exception is a GitHub link's `info` steps (begun, back, install back,
+  repositories read or sent on, linked or followed): they are written with `fold: false`, so each attempt reads start to
+  finish, up to `UNFOLDED_MAX` (20) such lines a minute for one person or address; after that they fold too. Failures,
+  refusals and limiter lines fold as before.
 
 **The ref, and the address tag.** A person who meets an error needs something to quote. The plain refusal pages (the
 GitHub link's, the sign-in server's, the Design System sources' plain 500) end with a line "Reference: K7Q2MX", and the
@@ -385,7 +388,9 @@ place show without anyone being named. A line with no valid address has no tag.
   nothing runs on an ordinary request. A failure to write is said once on the container's output, not on every line,
   and never stops the server.
 - The environment's export leaves `server-log/` out, and a restore ignores one in an owner's copy, so a copy cannot plant
-  lines. The host's backup keeps it (`server/environment-export.js`), as it keeps `agent-log/`.
+  lines. The host's backup keeps it (`server/environment-export.js`), as it keeps `agent-log/`. A restore keeps the
+  environment's own `server-log/` (see [architecture-environments](architecture-environments.md), "The server log in a
+  copy and a restore").
 
 **The start: held, then open.** The host's log is made before the first start line, in a holding mode: its lines are
 said on the console at once and kept in memory (at most 500) until `startLog.open()` runs (`server/index.js`), which
