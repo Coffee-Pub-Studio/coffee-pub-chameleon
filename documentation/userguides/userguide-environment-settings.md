@@ -3,7 +3,7 @@
 **Audience:** an owner or the admin running a Coffee Pub Chameleon environment, working through the Manage page.
 
 Manage has five parts under **Environment** (**General**, **Localization**, **Reactions and Icons**, **Welcome note** and **Stream**). Open the Manage page with the gear button in the top bar, beside **Set up** (owners and the admin; in the narrow layout it is in the menu under your picture). It has seven tabs, in this order: **Environment**,
-**Template**, **Theme**, **Spaces**, **Roles**, **Users** and **Modules**, plus **About**. In the narrow layout the row of tabs scrolls sideways within itself, and the row of parts under **Environment**, under **Template** and on a module's page wraps onto as many lines as it needs on a phone (640 pixels or less), so every part shows. (Old addresses still work: `/admin#server` and `#settings` open Environment, `#rooms` opens Spaces, and `#words` and `#home-icon` open the Template tab at that section.) Manage's tabs are in the bar under the top bar. The pages reached from here (a person's profile, a module's configuration, the AI configuration) have **Manage** at the start of that bar, to come back. Only owners and the admin (on a hosted server, the host admin) see it; anyone else asking for it is told "Owners only."
+**Template**, **Theme**, **Spaces**, **Roles**, **Users** and **Modules**, plus **About** and **Log**. In the narrow layout the row of tabs scrolls sideways within itself, and the row of parts under **Environment**, under **Template** and on a module's page wraps onto as many lines as it needs on a phone (640 pixels or less), so every part shows. (Old addresses still work: `/admin#server` and `#settings` open Environment, `#rooms` opens Spaces, and `#words` and `#home-icon` open the Template tab at that section.) Manage's tabs are in the bar under the top bar. The pages reached from here (a person's profile, a module's configuration, the AI configuration) have **Manage** at the start of that bar, to come back. Only owners and the admin (on a hosted server, the host admin) see it; anyone else asking for it is told "Owners only."
 
 ## Environment
 
@@ -128,3 +128,21 @@ world map with your own picture (see "Picture map" in [Maps](userguide-maps.md))
 The version, the licence, and the credits for the open-source software Chameleon is built on. The product's name is printed once.
 
 Under **Open-source software** the tab lists, in groups, the software and open data the product uses, each with what it is for, its version, its licence and a **Website** link. Open **Licence text** on a line to read the notice its licence asks us to show and where the full text is kept. Our own artwork, such as the background pictures, is listed too, with the plain line "Made by Coffee Pub." and no licence or link. The list loads the first time the tab opens; if it does not, a line says so and opening the tab again retries.
+
+## Log
+
+What went wrong on this server for your environment, in one list: a refused request, a failed sign-in, a GitHub link that stopped part way, a pull from GitHub that failed, a module's fault on the server, a page the browser blocked, and the server's own start. A sign-in that worked is not in it, and nothing a person typed: no password, no code, no message text. Only owners and the admin see this tab.
+
+Each line shows a **Reference** (six letters and numbers, like K7Q2MX) with the time, the level (**Error**, **Warning** or **Info**), the area, what happened, who it was about and the route. A person is shown by their name, with their role and their account key under it; when the line was made by someone who was not signed in, it shows **Address** and a short code that is the same for one address for a day, so you can see that failures came from one place without the address being kept. A line that says "And 4 more like it in the minute before" stands for repeats the server did not list one by one.
+
+The list opens on the newest lines, 100 at a time:
+
+1. Open **Manage** and choose **Log**.
+2. To narrow it, pick an **Area** (**GitHub**, **Sign-in**, **Refused**, **Server**, your word for modules, **Storage**, **Start** or **Page**), a **Level** (**All**, **Problems**, **Errors** or **Warnings**; **Problems** is warnings and errors together), or type in **Search**. Search finds a reference, a reason, a route or an account key.
+3. Choose **More** at the bottom for the next 100, with the same filters. **Refresh** reads the newest lines again.
+
+**Find the line for an error someone saw.** An error page, and a message that says something failed, can end with "Reference: K7Q2MX". Ask the person for it, then paste it into **Search**, as it is written or the six characters alone. The list shows that line and the ones that look like it.
+
+**Copy for support.** Choose **Copy for support** to copy the lines shown, at most the newest 500, as plain text, one a line, with a first line that names the product, its version and the filter. Send it to whoever helps you run the server. The server took every secret out before a line was written, and nothing is added when you copy. A row's **...** menu has **Copy this line** and **Search for this reference**.
+
+Lines are kept 30 days. Each day's file stops at 2 MB; when it is full the list shows "Today's log is full; later lines are dropped." and the day's later lines are missing from it. The server also says every line on its own output, which the person who runs the server can read. A restore of an environment replaces its log along with the rest of its data. For the settings of the server, see [Settings reference](userguide-settings-reference.md); for how it is built, [Architecture overview](../architecture/architecture-overview.md), "Server log".

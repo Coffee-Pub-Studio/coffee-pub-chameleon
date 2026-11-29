@@ -4,10 +4,11 @@
 experience-design (the console's **Log** section and the owner's **Log** tab in Manage); content-manager (the documents
 once each step lands).
 
-**Status:** decided and ready to build, 2026-11-29. Nothing is built. Thomas, while linking his Profile to GitHub on his
+**Status:** built, steps 1 to 7, and merged on `main` (2026-11-29). Thomas, while linking his Profile to GitHub on his
 own server and landing on a page the browser blocked, so nobody could see what happened: "what is odd is we do zero
 logging in our manage area to see issues". He chose to plan it first, then build, and on 2026-11-29 decided the four
-forks (decisions 2 to 5). The small choices are in "Taken on the planner's lean".
+forks (decisions 2 to 5). The small choices are in "Taken on the planner's lean". What was built and how far it was seen
+is under "Built", below.
 
 ## Why
 
@@ -206,9 +207,33 @@ The console paragraph in architecture-environments, a "Server log" section in ar
 fields, what never gets in, who reads it), the routes where the host API is described, and a few lines in the host's
 and the owner's user guides.
 
+## Built
+
+Steps 1 to 7 are built as the table below says, with the documents in [architecture-overview](../architecture/architecture-overview.md)
+("Server log"), [architecture-environments](../architecture/architecture-environments.md) (the console's **Log** section and the
+routes), the owner's [Manage](../userguides/userguide-environment-settings.md) ("Log") and the host's
+[Getting Started](../userguides/userguide-getting-started.md) ("Find out what went wrong"). Where the build differs from the plan:
+
+- **Decision 2's mechanism became `report-uri`.** The plan named a `Reporting-Endpoints` header and `report-to`. In headless
+  Chromium 158 (tried by hand, 2026-11-29) a `frame-ancestors` block sent nothing through `report-to`, and a policy with both
+  `report-to` and `report-uri` sent it through neither; `report-uri` alone sent it. So the pages' policies name
+  `report-uri /api/page-report`, there is no `Reporting-Endpoints` header, and the route also reads the Reporting API's
+  `application/reports+json` body. The route's answers are 204, 400, 413, 415 and 429, not "204 always".
+- **The level switch has four buttons:** **All**, **Problems**, **Errors** and **Warnings**; the plan named three.
+- **What was seen.** Checked by a tool against a throwaway server (and, for the GitHub half, a stand-in for GitHub):
+  `tools/check-server-log.mjs` (the scrubber, the caps with a fake clock, repeats, the address tag, every GitHub step and
+  refusal, the sign-in lines, the 500's reference, the refused and module lines, the start and storage lines, the page-report
+  route, who reads), `tools/check-server-log-page.mjs` (the console's Log section at 1280 and 390, light and dark, headless
+  Chromium), `tools/check-server-log-manage.mjs` (Manage's tab, the same) and `tools/check-error-ref.mjs`. Seen by hand:
+  one frame block reported through `report-uri` in headless Chromium 158.
+- **Not seen:** a real GitHub round trip, and the page Thomas's browser blocked; whether Firefox, Safari or another Chromium
+  sends a report for a block (from memory); an `X-Frame-Options` block, which is never reported; the lines for a second-step
+  wrong code, the host console's verify refusals and a disk-full 500, read as code only. The limits are in
+  [known-issues](../known-issues.md), "Server log: limits that are known".
+
 ## Left to build, in order
 
-Decided and ready to build, starting with step 1. Each step ships alone and is a core change. The `addr` tag is added
+Built (see "Built" above). Each step shipped alone and was a core change. The `addr` tag is added
 from step 3, where the first address is logged.
 
 | Step | What | Who |

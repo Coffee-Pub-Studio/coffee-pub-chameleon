@@ -277,9 +277,14 @@ The space must have an empty plan, or one that holds only this repository's own 
 | "That repository is not in your list. Press Connect to GitHub again." | Owner | Install the app on the repository (part 5) and make sure you can see it on GitHub, then press **Connect to GitHub** again. |
 | "You can read this repository on GitHub but not change it, so changes stay read only here." or "The GitHub app may not change this repository." | Owner | Someone who can write to the repository on GitHub connects it, or accept read-only following. |
 
+**Find where a link stopped.** A page that ends "Reference: K7Q2MX" has a line in the server log. Copy the reference, open **Manage**, choose **Log**, and paste it into **Search** (on a server with environments, the administrator searches the console's **Log**). The line says which step stopped and why, in a fixed sentence. Each link also leaves a line when it begins and when it comes back from GitHub, so a link with a "began" line and no "back from GitHub" line stopped between GitHub and this server (a browser that blocked the page, or an address on the app that is not this server's). A link's lines hold the person's account key and role, never their GitHub login. See [Manage](userguide-environment-settings.md), "Log".
+
 To rotate the key or the secret, make a new one on the app's **Credentials** page, change the variables and recreate the container.
 
 ## Other
+
+**The server log.** The server keeps a log of refusals, failures and the steps of a GitHub link in `server-log/` in the data folder (in `environments/<slug>/server-log/` for each environment on a server with environments), one file a day, kept 30 days, each at most 2 MB. Neither number is a setting. Owners read theirs in Manage's **Log** tab and the host admin in the console's **Log** section ([Manage](userguide-environment-settings.md), "Log"; [Getting Started](userguide-getting-started.md), "Find out what went wrong"). Back up the data folder and the log goes with it.
+
 
 `SHARE_UNLOCKS_PER_MINUTE` (default `60`) caps how many share-link password checks an environment does a minute. It is
 described in [Getting Started](userguide-getting-started.md), "Environments: one server, several groups".

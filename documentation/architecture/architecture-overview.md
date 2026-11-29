@@ -55,6 +55,10 @@ framework: the pages are plain HTML, CSS and JavaScript served as they are.
 | `server/auth.js` | Passwords, signed session cookies, login rate limit |
 | `server/chat-history.js` | Every chat message per space (500 public, 200 private per person, 30 days): public ones in `chat.json`, private ones in `chat-private.json`; moves the old `ai-threads.json` in once |
 | `server/modules.js` | Module install and registry; see [architecture-modules](architecture-modules.md) |
+| `server/server-log.js` | The server log and the day-file store it shares with the agents' log; see "Server log" below |
+| `server/page-report.js` | What a browser reports about a page of ours it blocked (`POST /api/page-report`) |
+| `public/server-log-view.js` | The list the host console's **Log** section and Manage's **Log** tab both draw |
+| `public/error-ref.js` | Turns the `ref` of a failed answer into "Reference: XXXXXX" for pages, toasts and modules |
 | `public/login.html` | Sign-in page |
 | `public/register.html` | Self sign-up and invite acceptance |
 | `public/space.html` | The space list (Home) and the call. Until step 5b of the Names plan these were `room.html`, `room.js`, `roomconfig.*` and `room-modules.js`; `/room.html` answers 301 to the new page, keeping the query |
@@ -303,6 +307,114 @@ Where streams are opened:
 `tools/check-stream-lifecycle.mjs` holds the rule: unit cases for the module hub and the space's live stream (suspend, resume, timers cancelled, no second source after a probe); a lint that fails when any file in `public/` calls `new EventSource(` without a `pagehide` handler; and a headless Chromium test with the back-forward cache on that goes to another page and back, asserts that every stream is closed at the restored `pageshow` and open exactly once after it (never more than on the first load), and that after six page hops in one tab Manage > Users draws its list within 5 seconds (the stall as first reported). The browser part mounts no module, so the hub is judged by its unit cases only. It says SKIPPED, not a pass, when there is no Chromium.
 
 A call page restored from the cache may not say again that it is in a call; that needs LiveKit to try. Chrome usually does not cache a page that holds a WebRTC connection.
+
+## Server log
+
+Decided 2026-11-29 ([plan-server-log](../plans/plan-server-log.md)); built in seven steps. Before it, the only record of
+a refusal, a failed sign-in, a GitHub link that stopped half way or a 500 was the container's output, which an owner cannot
+reach. The server log is a kept record of those events that an owner reads in Manage and the host admin reads on the
+console. Every line is also still said on the container's output.
+
+**What is recorded.** One line for an event, never one for a request, written at the named places in `server/index.js`,
+`server/environment.js` and `server/oauth.js`. Each line has an area (the code name; the page shows the word beside it)
+and a level (`error`, `warn` or `info`):
+
+| Area | Shown as | Lines |
+|---|---|---|
+| `github` | GitHub | A person's link or a repository link begun, back from GitHub, refused (each refusal page) and finished; a pull that failed (GitHub's status) and the first good pull after it; a change or read GitHub did not accept; a rate limit GitHub set, and until when. The fixed sentences are `GITHUB_SAY`. |
+| `signin` | Sign-in | A failed sign-in only, never a success: a wrong password, a second step that ended or got a wrong code, a first-password link refused, a gone invite, a wrong guest link, the sign-in server's refusals, the host console's own refusals, and an address over a sign-in limit. The sentences are `SIGNIN_SAY`. |
+| `refused` | Refused | Another site's write (`sameOriginOnly`, 403), a body over its limit (413), an address, an account or a module over a limiter (429). Not an ordinary 401 from a session that ran out, and not a 404. The sentences are `REFUSED_SAY`. |
+| `server` | Server | Every 500 from the last-resort handler, and a 5xx that code answers after something failed (a file that could not be saved, a place search, the weather, a call change). The sentences are `SERVER_SAY`. |
+| `modules` | Modules (the environment's word) | A module's server action that failed, a write on the server that failed, a listener or schedule that threw, a live stream's listener or access check that failed. The sentences are `MODULE_SAY`. |
+| `storage` | Storage | A data file that could not be read (moved aside, over its size cap, read as empty, or not used), a write the disk refused (full, or the folder not writable), the agents' log failing to write, and the one line "Today's log is full; later lines are dropped." The sentences are `STORAGE_SAY` in `server/server-log.js`. |
+| `startup` | Start | The start line (the version, and LiveKit, the GitHub app, `BASE_DOMAIN`, agents, set-up agents and agreements as on or off, never a value), each configuration warning or refusal said at start (`START_SAY` in `server/index.js`, a few in `server/environment.js`), a start that stops, and a restore of an environment. |
+| `page` | Page | A page of ours that a browser blocked from loading in a frame, or a resource its policy blocked (see "A page the browser blocked" below). |
+
+**What is never recorded.** A token of any kind (session, access key, agent, GitHub, the app's key), a sign-in code, a
+`state`, a link's completion secret, a password, a second-step or recovery code, a module's secret, an AI key, a cookie,
+a header, a request body, a query string, the path that was asked for, the username typed, a name, an e-mail address, a
+GitHub login or id, a message's text, an object's content and a file's name. The `reason` is a fixed sentence from code.
+The one free text is `detail`: an error's kind, its code and its message with anything it quotes taken out
+(`errorDetail`), then through `scrub()`, which replaces anything shaped like a token (`gh[pousr]_`, `github_pat_`,
+`Bearer` and `Basic` values, a JWT, a run of 32 or more hex or base64 characters), a query (`?` and after), `code=`,
+`state=`, `password`, an e-mail address and a URL's userinfo with `[removed]`, and cuts it to 200 characters. A line
+written for a start or storage failure never holds a variable's value, a path or a key; the data file it names is shown
+inside the data folder only.
+
+**The record.** One JSON line, built from named fields only (`ServerLog.writeLine`), each cleaned:
+
+`{ at, ref, area, level, env, who, role, method, route, status, reason, detail, space, module, addr, count }`
+
+- `at` is the time, and each line is later than the one before. `ref` is a reference of 6 characters from
+  `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (no 0, 1, I or O), made for the line.
+- `env` is the environment's slug: `''` on a single install and `host` for the host's own lines. `who` is an account key,
+  never a name, and `role` the role it had then (`admin`, `owner`, `moderator`, `member`, `guest`, `agent` or `setup`),
+  else null.
+- `route` is the route's pattern, or for a path no route matched the fixed shape that `refusedRoute` gives it from the
+  app's own route words, as the agents' log writes it; never the path asked for or a query. `method` and `status` are
+  those of the request, or for a pull the status GitHub answered. `space` and `module` are safe ids only.
+- `count` is on the first line after a run of repeats: how many like it were left out in the minute before. The same
+  area, level, reason, route, space and person (or address, or module) within a minute are written once and the repeats
+  counted. A `storage` or `startup` line is told apart by its detail as well (which file, which part), and a `page` line
+  by its detail and not by who sent it.
+
+**The ref, and the address tag.** A person who meets an error needs something to quote. The plain refusal pages (the
+GitHub link's, the sign-in server's, the Design System sources' plain 500) end with a line "Reference: K7Q2MX", and the
+last-resort 500 answers `{ "error": "server error", "ref": "K7Q2MX" }` (a failed file save does too). The shared pieces
+(`api()` in `public/brand.js`, the SDK's errors in `public/sdk/host.js`, the module bridge in `public/module-host.js`
+and the share page) add " Reference: K7Q2MX" once to the text of a failed call, so a toast shows it. A reference of any
+other shape is ignored. The log's search takes the reference alone or as the page shows it ("Reference: K7Q2MX").
+`addr` is a tag of the address a request came from: an HMAC (SHA-256) of the day and the address, made with the server's
+session key, written as 8 characters. One address has one tag for a whole UTC day and another the next day, and the tag
+cannot be turned back into the address without the key. The address itself is never kept, so repeated failures from one
+place show without anyone being named. A line with no valid address has no tag.
+
+**Where it lives, and the limits.**
+
+- A folder of day files, `server-log/<YYYY-MM-DD>.jsonl` (UTC days, one JSON line each, mode `0600`), in the
+  environment's own folder: `DATA_DIR/server-log/` on a single install, `DATA_DIR/environments/<slug>/server-log/` for an
+  environment. On a host with environments the host's own lines (the start, the configuration, the console's sign-in, the
+  product host's back address when a link names no environment, a 500 outside any environment) go to `DATA_DIR/server-log/`.
+  A line about a link that names an environment goes to that environment's log, so its owner sees their own link.
+- A day's file is deleted whole when it is older than 30 days. A day's file stops growing at 2 MB: the first line refused
+  writes one `storage` warning, "Today's log is full; later lines are dropped.", and later lines go to the container's
+  output only. One log is at most about 60 MB. A read takes at most the last 8 MB of a day's file. The repeat map is
+  bounded at 10,000 keys. The limits are fixed in code; there is no setting.
+- `DayFolder` in `server/server-log.js` is the one way to keep a day log: the agents' log (`server/agent-log.js`) keeps and
+  pages its day files through it too. A write is one `appendFileSync` of under 500 bytes, at the named points only;
+  nothing runs on an ordinary request. A failure to write is said once on the container's output, not on every line,
+  and never stops the server.
+- The environment's export leaves `server-log/` out, and a restore ignores one in an owner's copy, so a copy cannot plant
+  lines. The host's backup keeps it (`server/environment-export.js`), as it keeps `agent-log/`.
+
+**The start: held, then open.** The host's log is made before the first start line, in a holding mode: its lines are
+said on the console at once and kept in memory (at most 500) until `startLog.open()` runs (`server/index.js`), which
+makes the folder, checks that it can be written, and writes the held lines. A start that stops (`stopStart`) writes its
+lines only into a log folder that is already there, so a start that stops leaves a new data folder as it was. When the
+folder cannot be made or written (a file where the folder should be, no right to write), the server says once, "The
+server log cannot be written (server-log in the data folder, ...), so its lines go to the console only.", and keeps
+running with the container's output as the only record. A single install's one environment uses this same log and folder.
+
+**Who reads what.** The host admin reads the host's lines and every environment's, on the console (`GET
+/api/host/server-log`); the lines hold account keys and roles, never names. An owner, and on a single install the
+server's admin, reads their own environment's lines only, in Manage (`GET /api/server-log`), and sees each person by their
+display name as it is now, looked up when the page draws, with the key under it. Moderators, members, guests, agents and
+set-up agents read nothing: the routes refuse them. The routes are in
+[architecture-environments](architecture-environments.md), "The host API: environments". The two pages draw the list with
+one module, `public/server-log-view.js`, so a fix lands once: a level switch, an area and a search, a count,
+**Refresh**, **Copy for support**, the lines as a table, and **More** for the next 100.
+
+**A page the browser blocked.** The server cannot write a line for a page the browser stopped before it ran. Two things
+cover it. The flow's own lines do: a link that has a "begun" line and no "back from GitHub" line stopped between GitHub
+and our back address. And the browser reports: the framing policies of the app shell and of the pages our own frames hold
+(`NOT_FRAMED` and `FRAMED_HERE` in `server/index.js`, and the sign-in server's pages) name `report-uri
+/api/page-report`, so a browser that blocks one of them posts what it blocked to `POST /api/page-report`
+(`server/page-report.js`), with no script on the page. Only three things of a report are kept: its kind (a frame block,
+or another blocked resource), the directive from a fixed list, and the route shape of our own page; never a query, a
+hash, a host, the referrer or a script sample. A report about a page on another host is read and dropped. The plan chose
+`report-to` with a `Reporting-Endpoints` header; in headless Chromium 158 a frame block sent nothing through that, and
+only `report-uri` reported it, so the policies use `report-uri`. The route still reads the Reporting API's body
+(`application/reports+json`) too. It does not cover the browser's own safety pages or an extension's blocks.
 
 ## Hosting
 

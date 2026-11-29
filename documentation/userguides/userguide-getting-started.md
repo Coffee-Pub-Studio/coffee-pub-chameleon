@@ -393,7 +393,7 @@ BASE_DOMAIN." and changes nothing: set it and start again.
 
 ## The host console
 
-The console at `admin.<base domain>` has a navigation down its left side (a strip of tabs on a phone) with five sections:
+The console at `admin.<base domain>` has a navigation down its left side (a strip of tabs on a phone) with six sections:
 
 - **Environments** lists every environment with its plan, status, use against its caps and template. A strip above it counts what needs attention (past due, suspended, won't open, deletion asked, at cap, near a cap, degraded); press a count to show only those, and press it again to clear. You can search by name or address, filter by status, sort, and switch the rows between **Comfortable** and **Compact**. A row's **More** menu has **Open**, **Back up**, **Suspend** or **Resume**, and **Delete**. **New environment** opens its own page.
 - An environment's own page, from its name in the list, has the tabs **Overview**, **Plan and modules**, **Template**, **Owners and two-step**, **Backups** and **Danger zone**. A **Domain** tab is there and greyed, marked "later".
@@ -401,8 +401,20 @@ The console at `admin.<base domain>` has a navigation down its left side (a stri
 - **Modules** lists the modules this host ships. It is read only; each environment installs and turns on its own in Manage.
 - **Plans** shows what each plan allows and how many environments are on it. It is read only.
 - **Server** holds the host's facts, your own two-step sign-in, the host admins, AI, Maps and the flight schedule.
+- **Log** is the server's log, for the host and every environment: refusals, failed sign-ins, GitHub link steps, failures, and the server's start. See "Find out what went wrong" below.
 
 The console asks before anything that is hard to undo. **Suspend**, **Resume**, **Restore**, **Remove** (a host admin) and resetting an owner's second factor ask first. **Delete** asks you to type the environment's address before it turns on; it moves the data aside and does not erase it. The console is dark only for now.
+
+## Find out what went wrong
+
+The **Log** section of the console lists what the server recorded, newest first, 100 at a time. You read the host's own lines and every environment's. Lines hold account keys and roles, never people's names, and never a password, a token or what anyone typed. Each line has a **Reference** of six characters.
+
+1. Open **Log**. Under **Log**, pick **All logs**, **Host** (the server's own lines: its start, the console's sign-ins) or one environment.
+2. Narrow it with **Area** (**GitHub**, **Sign-in**, **Refused**, **Server**, **Modules**, **Storage**, **Start** or **Page**), with **Level** (**Problems** shows warnings and errors) or with **Search**, which finds a reference, a reason, a route or an account key.
+3. To find what a person saw, ask for the "Reference: ..." at the end of their error page or message, and paste it into **Search**.
+4. To send the lines to someone who helps, choose **Copy for support**. It copies the lines shown, at most 500.
+
+**The start line.** Each time the server starts it writes one **Start** line with its version and whether LiveKit, the GitHub app, `BASE_DOMAIN`, agents, set-up agents and agreements are on or off (never their values), followed by a line for each setting it had to ignore or refuse. If the server could not write its log folder, it says so once on its own output, "The server log cannot be written ... so its lines go to the console only.", and keeps running: the lines are then on the container's output (`docker logs`) only. Lines are kept 30 days, and each day's file stops at 2 MB. An owner reads their own environment's lines on Manage's **Log** tab ([Manage](userguide-environment-settings.md), "Log"). A host's backup carries an environment's log; an owner's copy does not.
 
 ## Send an owner their first password link
 
