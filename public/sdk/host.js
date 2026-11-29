@@ -170,6 +170,13 @@
     return 'nothing of the dropped object would be used';
   }
 
+  // What a failed call says: its message, ending with " Reference: XXXXXX" once when the server gave a reference (err.ref).
+  function errText(err, fallback) {
+    const t = (err && err.message) || fallback || '';
+    const r = err && typeof err.ref === 'string' && /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(err.ref) ? err.ref : '';
+    return t && r && !t.endsWith(` Reference: ${r}`) ? `${t} Reference: ${r}` : t;
+  }
+
   // Text made safe to put in HTML.
   function esc(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -4401,7 +4408,7 @@
           if (!pop.isConnected) return;
           grid = { colors: kept, editable: true };
           redraw();
-          gridError.textContent = (err && err.message) || "Your colours weren't saved.";
+          gridError.textContent = errText(err, "Your colours weren't saved.");
         });
       };
       const addCurrent = (from) => {
@@ -4939,7 +4946,7 @@
               chip.type = 'button';
               chip.append(await icon(f.icon), make('span', 'sdk-file-chip-name', f.name), make('span', 'sdk-file-chip-size', fileSize(f.size)));
               chip.setAttribute('aria-label', `${f.name}, ${fileSize(f.size)}. Open the file.`);
-              chip.addEventListener('click', () => { if (typeof opt.onOpen === 'function') opt.onOpen(f.ref); else host.objects.open(f.ref, ids ? { list: ids } : undefined).catch((err) => host.ui.toast(err.message)); });
+              chip.addEventListener('click', () => { if (typeof opt.onOpen === 'function') opt.onOpen(f.ref); else host.objects.open(f.ref, ids ? { list: ids } : undefined).catch((err) => host.ui.toast(errText(err))); });
             } else if (state === 'removed') {
               chip.append(await icon('file-circle-xmark'), make('span', 'sdk-file-chip-state', 'File removed'));
             } else if (state === 'missing') {
@@ -7041,7 +7048,7 @@
             else { ticked = [...ticked, tag.id]; changed(); }
           }
         } catch (err) {
-          said = (err && err.message) || 'The tag could not be made.'; // the server's own sentence
+          said = errText(err, 'The tag could not be made.'); // the server's own sentence
         } finally {
           busy = false;
         }
@@ -7107,7 +7114,7 @@
       };
       draw();
       input.focus();
-      if (!cache) readyPromise.then(() => tags.list()).then(() => {}, (err) => { loadFailed = (err && err.message) || 'The tags could not be read.'; if (openMenu && openMenu.menu === menu) draw(); });
+      if (!cache) readyPromise.then(() => tags.list()).then(() => {}, (err) => { loadFailed = errText(err, 'The tags could not be read.'); if (openMenu && openMenu.menu === menu) draw(); });
       return {
         close: closeMenu,
         set(ids) { ticked = [...new Set(Array.isArray(ids) ? ids.filter((s) => typeof s === 'string') : [])]; if (openMenu && openMenu.menu === menu) draw(); },
@@ -7702,6 +7709,7 @@
           err.current = m.error.current;
           if (m.error.retryAfter) err.retryAfter = m.error.retryAfter; // a 429's Retry-After, in seconds
           if (typeof m.error.description === 'string') { err.description = m.error.description; err.base = m.error.base; } // host.issues.describe's 409: the service's text and its base
+          if (typeof m.error.ref === 'string' && /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(m.error.ref)) err.ref = m.error.ref; // the server's reference for a 500 (the message already ends with it)
           if (Array.isArray(m.error.unread)) err.unread = m.error.unread; // host.ai.extract's 422: the sentences it could not read
           p.reject(err);
         } else {

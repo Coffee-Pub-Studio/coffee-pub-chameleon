@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import { validRef, withRef } from '../public/error-ref.js';
 
 const rd = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const slice = (src, from, to) => {
@@ -60,8 +61,8 @@ const make = ({ scope = 'space', spaceId = 'sp1', keyed = false, guestToken = ''
   let fakeRes = null;
   const accessKeyHeaders = () => ({});
   const word = () => 'a space';
-  const h = new Function('scope', 'spaceId', 'keyed', 'guestToken', 'api', 'fetch', 'accessKeyHeaders', 'word',
-    `${pathSrc}\n return { ${handlerSrc} };`)(scope, spaceId, keyed, guestToken, api, fetch, accessKeyHeaders, word);
+  const h = new Function('scope', 'spaceId', 'keyed', 'guestToken', 'api', 'fetch', 'accessKeyHeaders', 'word', 'validRef', 'withRef',
+    `${pathSrc}\n return { ${handlerSrc} };`)(scope, spaceId, keyed, guestToken, api, fetch, accessKeyHeaders, word, validRef, withRef);
   return { h, seen, reply: (status, data, headers = {}) => { fakeRes = { ok: status < 400, status, json: async () => data, headers: { get: (k) => headers[k] ?? null } }; } };
 };
 

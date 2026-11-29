@@ -4,6 +4,7 @@
 // back into the frame. Used by a module's own page (module.js), the dashboard (dashboard.js) and a
 // space's canvas (canvas.js).
 
+import { validRef, withRef } from '/error-ref.js';
 import { api, accessKeyHeaders, word, words, withinSpacePage, showNote, progressNote, undoToast } from '/brand.js';
 import { confirmDialog, cleanConfirm } from '/confirm.js';
 import { promptDialog, cleanPrompt } from '/prompt.js';
@@ -2294,7 +2295,9 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       let data = {};
       try { data = await res.json(); } catch { data = {}; }
       if (res.ok) return { item: data.item, description: data.description, base: data.base };
-      const err = Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
+      const ref = validRef(data.ref);
+      const err = Object.assign(new Error(withRef(data.error || `HTTP ${res.status}`, ref)), { status: res.status });
+      if (ref) err.ref = ref;
       if (res.status === 429) err.retryAfter = Number(res.headers.get('Retry-After')) || 0;
       if (res.status === 409 && typeof data.description === 'string') { err.description = data.description; err.base = data.base; err.current = { description: data.description, base: data.base }; }
       throw err;
@@ -2665,7 +2668,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     try {
       reply(m.id, { result: await handler(m.params || {}) });
     } catch (err) {
-      reply(m.id, { error: { message: err.message, status: err.status, current: err.current, retryAfter: err.retryAfter, unread: err.unread, description: err.description, base: err.base } });
+      reply(m.id, { error: { message: err.message, status: err.status, current: err.current, retryAfter: err.retryAfter, unread: err.unread, description: err.description, base: err.base, ref: err.ref } });
     }
   }
   // A frame's messages arrive in the window it lives in, which is not this one
