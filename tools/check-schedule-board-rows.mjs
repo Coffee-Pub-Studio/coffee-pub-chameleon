@@ -4,7 +4,7 @@
  *
  * A throwaway server (its own DATA_DIR and port, stopped at the end) with the `project` template, one space, an owner and a member
  * (who has `edit` but not `columns`). Then headless Chromium, at 1280 and 390 wide, light and dark:
- *   - the Rows switch (None, Milestone, Person) in the Board's bar for someone with `columns`, one `board:main` write with `rowsBy`
+ *   - the Rows switch (None, Milestone, Person, and Tag when the plan has tags; not offered when it has none) in the Board's bar for someone with `columns`, one `board:main` write with `rowsBy`
  *     ("milestone" or "owners", none stored for None), Undo of it, and the "No milestone" and "No one" rows;
  *   - a card dropped in another row stays and the line says "Change the milestone in Edit." or "Change who is doing it in Edit.";
  *     a drop in its own row moves the column only;
@@ -74,7 +74,7 @@ try {
   await put('w5', { kind: 'work', title: 'Hire a band', start: '2026-10-06', end: '2026-10-09', parent: 'ms2', owners: [mia.key], order: 'e', by: admin });
   const boardNow = async (as = 'admin') => (await call('GET', `/api/modules/schedule/data/${encodeURIComponent('board:main')}?scope=space&space=${SP}`, undefined, as));
   await login('mia');
-  const url = `/modules/schedule?space=${SP}`;
+  let url = `/modules/schedule?space=${SP}`;
 
   // ---- the browser ----
   const b = await launch(bin);
@@ -189,14 +189,14 @@ try {
 
   // ---- 1280 light: the switch, rows by milestone and by person, Undo ----
   tab = await openBoard(1280, 'light', 'admin');
-  same(await rowsSwitch(tab), ['No rows*', 'By milestone', 'By person'], 'the Rows switch starts on None');
+  same(await rowsSwitch(tab), ['No rows*', 'By milestone', 'By person', 'By tag'], 'the Rows switch starts on None');
   same(await rowsLabels(tab), [], 'no rows by default');
   same((await boardNow()).status, 404, 'a board still on the template has no record');
   await shot(tab, 'rows-1280-light-none');
   await clickRows(tab, 'By milestone');
   await waitFor(async () => (await boardNow()).status === 200, 'the switch stores board:main');
   same((await boardNow()).json.item.value.rowsBy, 'milestone', 'rowsBy is "milestone"');
-  same(await rowsSwitch(tab), ['No rows', 'By milestone*', 'By person'], 'the switch shows the choice');
+  same(await rowsSwitch(tab), ['No rows', 'By milestone*', 'By person', 'By tag'], 'the switch shows the choice');
   same(await rowsLabels(tab), ['Launch day 2', 'Later on 2', 'No milestone 1'], 'rows by milestone in outline order, the no-row row last');
   same([await rowOf(tab, 'Write the brief'), await rowOf(tab, 'Print flyers'), await rowOf(tab, 'Hire a band'), await rowOf(tab, 'Order cake')], ['Launch day', 'Launch day', 'Later on', 'No milestone'], 'each card is in its milestone\'s row');
   ok(await ev(tab, `!__all(${JSON.stringify(F + '#undo')})[0].hidden`), 'Undo is offered');
@@ -204,7 +204,7 @@ try {
   await clickUndo(tab);
   same((await boardNow()).status, 404, 'Undo takes the stored board away (it was the template\'s)');
   same(await rowsLabels(tab), [], 'and the rows go');
-  same(await rowsSwitch(tab), ['No rows*', 'By milestone', 'By person'], 'and the switch is back on None');
+  same(await rowsSwitch(tab), ['No rows*', 'By milestone', 'By person', 'By tag'], 'and the switch is back on None');
   await clickRows(tab, 'By person');
   await waitFor(async () => (await boardNow()).status === 200, 'Person stores the board');
   same((await boardNow()).json.item.value.rowsBy, 'owners', 'rowsBy is "owners"');
@@ -234,8 +234,28 @@ try {
   ok(await dragTo(tab, 'Write the brief', 'doing', 'ms1'), 'a drag into its own row');
   await waitFor(async () => (await stored('w1')).column === 'doing', 'a drop in its own row moves the column');
   same([(await stored('w1')).parent, await rowOf(tab, 'Write the brief')], ['ms1', 'Launch day'], 'and the row is the same');
+  // rows by tag: a card is in its first tag's row, the rows are in the plan's order of tags, the last row is "No tag"
+  await clickRows(tab, 'By tag');
+  await waitFor(async () => (await boardNow()).json.item.value.rowsBy === 'tags', 'By tag stores rowsBy "tags"');
+  same(await rowsSwitch(tab), ['No rows', 'By milestone', 'By person', 'By tag*'], 'the switch shows By tag');
+  same(await rowsLabels(tab), ['Alpha 2', 'Beta 1', 'No tag 2'], 'rows by tag: the row heads are the tags, in the plan\'s order, then No tag');
+  same([await rowOf(tab, 'Write the brief'), await rowOf(tab, 'Book the venue'), await rowOf(tab, 'Print flyers'), await rowOf(tab, 'Order cake')], ['Alpha', 'Alpha', 'Beta', 'No tag'], 'each card is in its first tag\'s row');
+  await shot(tab, 'rows-1280-light-tag');
+  await clickRows(tab, 'By milestone');
+  await waitFor(async () => (await boardNow()).json.item.value.rowsBy === 'milestone', 'back to milestone after By tag');
   await tab.close();
   tab = null;
+
+  // ---- 1280 light: a space whose plan has no tags: the switch does not offer By tag ----
+  const bare = must(await call('POST', '/api/spaces', { name: 'Bare', starter: false, members: [mia.key] }), 'bare space').space;
+  must(await call('PUT', `/api/modules/schedule/settings/space?space=${bare.id}`, { values: { tags: [] } }), 'bare settings: no tags');
+  must(await call('PUT', `/api/modules/schedule/data/${encodeURIComponent('plan:b1')}?scope=space&space=${bare.id}`, { value: { kind: 'work', title: 'Plain job', start: '2026-10-12', end: '2026-10-14', order: 'a', by: admin } }), 'bare work');
+  url = `/modules/schedule?space=${bare.id}`;
+  tab = await openBoard(1280, 'light', 'admin');
+  same(await rowsSwitch(tab), ['No rows*', 'By milestone', 'By person'], 'with no tags in the plan the Rows switch has no By tag');
+  await tab.close();
+  tab = null;
+  url = `/modules/schedule?space=${SP}`;
 
   // ---- 1280 light: the filters, each kind alone ----
   tab = await openBoard(1280, 'light', 'admin');

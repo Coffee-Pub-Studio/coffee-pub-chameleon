@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(dir, ...p), 'utf8');
-const L = new Function(`${read('src', 'schedule-lib.js')}\nreturn { scClean, scBoardRows, scRowOf, scMilestoneOf, scFilterEmpty, scFilterOn, scFilterClean, scFilterMatch, scFilterSeed, SC_NONE, scDefaultBoard, scBoardValue, scBoardFrom, scRenameColumn, scMoveColumn, scAddColumn, scSetColumnFlag, scDeleteColumn };`)();
+const L = new Function(`${read('src', 'schedule-lib.js')}\nreturn { scClean, scRowsByOk, scBoardRows, scRowOf, scMilestoneOf, scFilterEmpty, scFilterOn, scFilterClean, scFilterMatch, scFilterSeed, SC_NONE, scDefaultBoard, scBoardValue, scBoardFrom, scRenameColumn, scMoveColumn, scAddColumn, scSetColumnFlag, scDeleteColumn };`)();
 const page = read('src', 'schedule.js');
 const html = read('src', 'schedule.html');
 
@@ -139,6 +139,20 @@ await test('the page: Rows is a toolbar switch, one board write with Undo', () =
   assert.match(page, /changeColumns\(board2, \[\], /, 'rows change through the column changes\' one write and Undo');
   assert.match(page, /rowsBy = next/);
   assert.match(page, /delete board2\.rowsBy/, 'None stores nothing');
+});
+await test('rows by tag: a card in its first tag\'s row, rows in the plan\'s tag order, the rest in the last row', () => {
+  const tags = [{ id: 'b', label: 'Beta' }, { id: 'a', label: 'Alpha' }];
+  const works = [
+    { id: 'w1', kind: 'work', title: 'One', tags: ['a', 'b'] },
+    { id: 'w2', kind: 'work', title: 'Two', tags: ['b'] },
+    { id: 'w3', kind: 'work', title: 'Three', tags: [] },
+    { id: 'w4', kind: 'work', title: 'Four', tags: ['gone'] },
+  ];
+  const r = L.scBoardRows(works, 'tags', works, () => '', 'x', [], tags);
+  assert.deepEqual(r.rows, [{ id: 'b', label: 'Beta' }, { id: 'a', label: 'Alpha' }], 'the plan\'s order, only tags with work');
+  assert.deepEqual([...r.of], [['w1', 'a'], ['w2', 'b'], ['w3', ''], ['w4', '']], 'a card is in its first tag\'s row; a gone tag is the last row');
+  assert.equal(L.scRowsByOk('tags'), true);
+  assert.match(page, /id: 'tags', label: `By \$\{label\('tag'\)\}`/, 'the switch offers it when the plan has tags');
 });
 await test('the page: rows and the words people read go to the board', () => {
   assert.match(page, /scBoardRows\(v\.shown, rowsBy, list\(\), nameOf/);

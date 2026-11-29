@@ -54,7 +54,7 @@ every milestone needs `start` and all work needs `start` and `end`.
   counts as done and at least one does not.
 - A column may have a `color`, a lower case `#rrggbb` such as `#1a2b3c`, drawn as a dot and a light wash on its heading. It is the plan's own
   and never sent to an issue service. Any other text is refused; leave it out for no colour.
-- `rowsBy` is `"milestone"`, `"owners"`, `"field:"` and a field's id (a row for each choice of that field), or left out.
+- `rowsBy` is `"milestone"`, `"owners"`, `"tags"` (a row for each tag, a card in its first tag's row), `"field:"` and a field's id (a row for each choice of that field), or left out.
 - Work with a `column` the board has takes that column's `done`. A file with no `boards` leaves the plan's board as it is.
 
 ## The fields
