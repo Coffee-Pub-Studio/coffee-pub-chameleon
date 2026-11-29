@@ -154,6 +154,12 @@ await test('rows by tag: a card in its first tag\'s row, rows in the plan\'s tag
   assert.equal(L.scRowsByOk('tags'), true);
   assert.match(page, /id: 'tags', label: `By \$\{label\('tag'\)\}`/, 'the switch offers it when the plan has tags');
 });
+await test('the page: the status line says what the rows are made from, only on the Board and only when rows are on', () => {
+  assert.match(page, /if \(onBoard && rowsNow\(currentBoard\(\)\)\) status\.push\(\{ text: rowsStatus\(rowsNow\(currentBoard\(\)\)\), icon: 'table-columns' \}\);/);
+  const fn = page.slice(page.indexOf('function rowsStatus'), page.indexOf('function rowsLabels'));
+  for (const w of ['person', 'label(\'tag\')', "kindWord('milestone')", 'f.label']) assert.ok(fn.includes(w), w);
+  assert.match(fn, /slice\(0, 60\)/, 'a status item holds 60 characters');
+});
 await test('the page: rows and the words people read go to the board', () => {
   assert.match(page, /scBoardRows\(v\.shown, rowsBy, list\(\), nameOf/);
   assert.match(page, /noRow: 'No one', otherRow: 'Change who is doing it in Edit\.'/);

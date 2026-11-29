@@ -327,6 +327,8 @@
     const status = p.total ? [{ text: `${p.done} of ${p.total} ${what} done`, icon: 'diagram-project' }] : [];
     const v = onBoard ? boardWork() : null;
     if (v && v.on) status.push({ text: `Showing ${v.shown.length} of ${v.works.length} ${kindWord('work', { many: v.works.length !== 1 })}`, icon: 'filter' });
+    // What the rows are made from, as words: on a phone the toolbar folds, and the switch shows only the choice that is on.
+    if (onBoard && rowsNow(currentBoard())) status.push({ text: rowsStatus(rowsNow(currentBoard())), icon: 'table-columns' });
     // A status item holds 60 characters: the line that says changes go back is its own item; a refusal shows as a short item with the sentence as its hover text.
     if (writeOn()) status.unshift({ text: `Changes go to ${state.pull.name || 'GitHub'}`, icon: 'arrow-up-right-from-square' });
     if (pullOn()) status.unshift(...[pullStatus(), keepStatus()].filter(Boolean));
@@ -864,6 +866,11 @@
   function rowsNow(b) {
     const raw = pullOn() ? state.rows : (b.rowsBy || '');
     return SC_ROWS_FIELD.test(raw) && !fieldOf(raw.slice(6)) ? '' : raw;
+  }
+  function rowsStatus(rowsBy) {
+    const f = SC_ROWS_FIELD.test(rowsBy) ? fieldOf(rowsBy.slice(6)) : null;
+    const what = f ? f.label : rowsBy === 'owners' ? 'person' : rowsBy === 'tags' ? label('tag') : kindWord('milestone');
+    return `Rows by ${what}`.slice(0, 60);
   }
   function rowsLabels(rowsBy) {
     const f = SC_ROWS_FIELD.test(rowsBy) ? fieldOf(rowsBy.slice(6)) : null;
