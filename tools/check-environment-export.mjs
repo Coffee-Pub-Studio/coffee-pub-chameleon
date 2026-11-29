@@ -255,12 +255,12 @@ test("a restore's files carry no session or stream key; every other file is as i
   assert.deepEqual(ex.restoreEntries([['app.json', app], ['access.json', other], ['./access.json', other]]).map(([n]) => n), ['app.json']);
   assert.deepEqual(ex.restoreEntries([['app.json', app], ['access.json', other]], { backup: true }).map(([n]) => n), ['app.json', 'access.json']);
   assert.equal(ex.fileAllowed('access.json'), false, 'never in an owner\'s copy');
-  // Agents' tokens and their log (plan-agent-access.md): an owner's copy can't plant a token or spend a day's limit; the host's backup keeps them.
-  assert.deepEqual(ex.restoreEntries([['app.json', app], ['tokens.json', other], ['./tokens.json', other], ['/tokens.json', other], ['tokens.json/x', other], ['agent-log/abcd1234/2026-11-16.jsonl', other], ['./agent-log/x', other]]).map(([n]) => n), ['app.json']);
+  // Agents' tokens and their log (plan-agent-access.md), and the server log (plan-server-log.md): an owner's copy can't plant a token, spend a day's limit or plant a log line; the host's backup keeps them.
+  assert.deepEqual(ex.restoreEntries([['app.json', app], ['tokens.json', other], ['./tokens.json', other], ['/tokens.json', other], ['tokens.json/x', other], ['agent-log/abcd1234/2026-11-16.jsonl', other], ['./agent-log/x', other], ['server-log/2026-11-29.jsonl', other], ['Server-Log/2026-11-29.jsonl', other], ['./server-log\\2026-11-29.jsonl', other]]).map(([n]) => n), ['app.json']);
   // Whatever case or slashes the names come in (a case-insensitive data folder would store Tokens.json as tokens.json), and
   // a name with a NUL in it (yauzl hands it on as written; no file can have it): none of them comes in from an owner's copy.
   assert.deepEqual(ex.restoreEntries([['app.json', app], ['Tokens.json', other], ['TOKENS.JSON', other], ['Agent-Log/abcd1234/2026-11-16.jsonl', other], ['agent-log\\abcd1234\\2026-11-16.jsonl', other], ['.\\tokens.json', other], ['tokens.json\u0000', other], ['chat.json\u0000', other]]).map(([n]) => n), ['app.json']);
-  assert.deepEqual(ex.restoreEntries([['app.json', app], ['tokens.json', other], ['agent-log/abcd1234/2026-11-16.jsonl', other]], { backup: true }).map(([n]) => n), ['app.json', 'tokens.json', 'agent-log/abcd1234/2026-11-16.jsonl']);
+  assert.deepEqual(ex.restoreEntries([['app.json', app], ['tokens.json', other], ['agent-log/abcd1234/2026-11-16.jsonl', other], ['server-log/2026-11-29.jsonl', other]], { backup: true }).map(([n]) => n), ['app.json', 'tokens.json', 'agent-log/abcd1234/2026-11-16.jsonl', 'server-log/2026-11-29.jsonl']);
   // Set-up agents' asks and undo records (plan-admin-agent.md, step 2): an owner's copy can't plant an ask or an undo; the host's backup keeps them.
   assert.deepEqual(ex.restoreEntries([['app.json', app], ['agent-records.json', other], ['./Agent-Records.json', other], ['agent-records.unreadable-1.json', other]]).map(([n]) => n), ['app.json']);
   assert.deepEqual(ex.restoreEntries([['app.json', app], ['agent-records.json', other]], { backup: true }).map(([n]) => n), ['app.json', 'agent-records.json']);
@@ -305,7 +305,7 @@ const FILES = {
     'modules/vault/library/space-trip01.json', 'modules/maps/geocode.json', 'modules/maps/image-map/castle.png',
   ],
   leftOut: [
-    'secrets.key', 'modules/secrets.json', 'pre-names/a-part/app.json', 'chat-private.json', 'ai-threads.moved.json', 'ai-threads.json', LEGACY_ENVIRONMENT_RECORD, 'tmp/region-cut/x.pmtiles', 'tokens.json', 'agent-log/abcd1234/2026-11-16.jsonl', 'agent-records.json',
+    'secrets.key', 'modules/secrets.json', 'pre-names/a-part/app.json', 'chat-private.json', 'ai-threads.moved.json', 'ai-threads.json', LEGACY_ENVIRONMENT_RECORD, 'tmp/region-cut/x.pmtiles', 'tokens.json', 'agent-log/abcd1234/2026-11-16.jsonl', 'server-log/2026-11-29.jsonl', 'agent-records.json',
     'modules/todo/data/person-ownerkey.json', 'modules/todo/trash/person-ownerkey.json', 'modules/research/uploads/person-ownerkey/abc123.png', 'modules/research/uploads/person-ownerkey/abc123.json',
     'modules/vault/library/space-trip01.shares.json', 'app.json.tmp', 'modules/maps/image-map/.upload-1a2b.part', 'modules/.staging-1-2/todo/module.json', 'modules/maps/map-tiles/x.pmtiles.part',
   ],

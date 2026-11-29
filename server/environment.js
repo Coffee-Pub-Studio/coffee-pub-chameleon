@@ -48,6 +48,7 @@ const accessRequestsLib = require('./access-requests');
 const guestDoorLib = require('./guest-door');
 const { Tokens } = require('./tokens');
 const { AgentLog } = require('./agent-log');
+const { ServerLog } = require('./server-log');
 const { AgentRecords } = require('./agent-records');
 const { agentModuleKeys } = require('./agent-routes');
 const { IssuePulls } = require('./issues');
@@ -154,6 +155,9 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // (the agent-log/ folder), so a token made here is never found in another environment.
   const tokens = new Tokens(dataDir);
   const agentLog = new AgentLog(dataDir);
+  // The server log (plan-server-log.md): this environment's own lines, in its server-log/ folder. The key its address tags are
+  // made with is set by index.js (the host's, on a host with environments).
+  const serverLog = new ServerLog(dataDir, { env: slug || '' });
   // Agents' asks and the undo records of their changes, both kinds (plan-agent-edit-delete.md, "The contract", 4; agent-records.json).
   const agentRecords = new AgentRecords(dataDir, { log });
 
@@ -337,7 +341,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
-    tokens, agentLog, agentRecords, issuePulls,
+    tokens, agentLog, agentRecords, issuePulls, serverLog,
   };
 }
 

@@ -503,7 +503,7 @@ try {
     for (const [method, url, body] of [
       ['GET', '/api/me'], ['GET', '/api/spaces'], ['GET', '/api/live'], ['DELETE', `/api/spaces/${S1}/chat`], ['GET', `/api/spaces/${S1}/chat/x`],
       ['GET', '/api/settings'], ['PATCH', `/api/users/${agent.key}`, { role: 'owner' }], ['POST', `/api/users/${agent.key}/token`],
-      ['DELETE', `/api/users/${agent.key}/token`], ['GET', `/api/users/${agent.key}/agent-log`], ['POST', '/api/logout'], ['GET', '/'], ['GET', '/style.css'],
+      ['DELETE', `/api/users/${agent.key}/token`], ['GET', `/api/users/${agent.key}/agent-log`], ['GET', '/api/server-log'], ['GET', '/api/server-log?level=problems'], ['POST', '/api/logout'], ['GET', '/'], ['GET', '/style.css'],
       ['POST', '/api/me/mfa/start'], ['PATCH', `/api/spaces/${S1}`, { name: 'x' }], ['POST', `/api/spaces/${S1}/join`], ['OPTIONS', '/api/agent/me'],
       ['GET', `/api/modules/todo/data/task:t1/x?scope=space&space=${S1}`], ['POST', `/api/spaces/${S1}/command`, { name: 'todo', text: 'x' }],
     ]) {

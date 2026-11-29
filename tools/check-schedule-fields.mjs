@@ -183,7 +183,17 @@ try {
   const statusText = (t) => ev(t, 'document.body.innerText');
   const clickUndo = async (t) => { await click(t, '#undo-btn'); await sleep(900); };
   const fieldsOpen = async (t) => { await tbClick(t, 'Edit fields'); await waitFor(() => visible(t, '#fields-editor'), 'Edit fields opens'); await sleep(300); };
-  const addField = async (t, name) => { await setValue(t, '#fields-new', name); await click(t, '#fields-new-go'); await sleep(250); };
+  // New field asks for the name in the SDK's prompt dialog (host.ui.prompt), drawn on the host page outside the module's frame; the new field is then the one shown.
+  const addField = async (t, name) => {
+    await click(t, '#fields-new-go');
+    await waitFor(() => ev(t, `Boolean(document.querySelector('dialog.sdk-dialog-prompt[open] input'))`), `the New field prompt opens for "${name}"`);
+    await ev(t, `(() => { const i = document.querySelector('dialog.sdk-dialog-prompt[open] input'); if (!i) return false; i.value = ${JSON.stringify(name)}; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('dialog.sdk-dialog-prompt[open] [data-ok]').click(); return true; })()`);
+    await sleep(400);
+  };
+  // The editor shows one field at a time, chosen from #fields-pick.
+  const fieldPick = (t, fieldId) => ev(t, `(() => { const s = ${all('#fields-pick')}[0]; if (!s) return false; s.value = ${JSON.stringify(fieldId)}; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  const pickLabels = (t) => ev(t, `${all('#fields-pick option')}.map((o) => o.textContent)`);
+  const blockLabels = (t) => ev(t, `${all('.fe-field')}.map((f) => f.getAttribute('aria-label'))`);
   const addChoice = async (t, fieldId, text) => { await setValue(t, `[data-focus="a:${fieldId}"]`, text); await ev(t, `${all(`[data-focus="a:${fieldId}"]`)}[0].parentElement.querySelector('button').click()`); await sleep(200); };
   const fieldsSave = async (t) => { await click(t, '#fields-save'); await sleep(900); };
   const dragCardMenu = async (t, title, text) => {
@@ -208,7 +218,12 @@ try {
   await addField(tab, 'Area');
   await addChoice(tab, 'area', 'Core');
   await addChoice(tab, 'area', 'Planner');
-  same(await ev(tab, `${all('.fe-field')}.map((f) => f.getAttribute('aria-label'))`), ['Step', 'Area'], 'two fields in the editor');
+  same(await pickLabels(tab), ['Step', 'Area'], 'two fields in the editor (the selector lists both)');
+  same(await blockLabels(tab), ['Area'], 'the editor shows one field at a time: the new one');
+  ok(await fieldPick(tab, 'step'), 'the selector picks Step');
+  same(await blockLabels(tab), ['Step'], 'and then shows only Step');
+  same(await ev(tab, `${all('[data-focus^="o:step:"]')}.map((x) => x.value)`), ['One', 'Two', 'Three'], 'Step has its three choices');
+  same(await ev(tab, `[${all('#fields-editor input[type=number]')}.length, ${all('#fields-new')}.length, ${all('#fields-size')}.length]`), [0, 0, 0], 'the Size box and the number boxes (and the old name box) are out of the editor');
   await shot(tab, 'fields-1280-light-editor');
   await fieldsSave(tab);
   same((await record('step')), { id: 'step', label: 'Step', options: [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }, { id: 'three', label: 'Three' }], order: 0 }, 'field:step is stored');
