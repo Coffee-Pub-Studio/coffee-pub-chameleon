@@ -10478,6 +10478,50 @@ a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)
 .agent-log-what { overflow-wrap: anywhere; }
 .agent-log-detail { color: var(--text-dim); font-size: var(--text-12); overflow-wrap: anywhere; }
 .agent-log-line.is-note .agent-log-what { color: var(--text-muted); font-style: italic; }
+/* The server log's list (server-log-view.js): the host console's Log section, and an owner's Log tab in Manage. The pieces are
+   the shared ones (.sdk-table in its .sdk-table-wrap, .sdk-status, .sdk-search, .mf-switch, the buttons); this lays them out. On a
+   phone the tools stack, the table scrolls inside its box with the reference column kept, and every control is a 44px target. */
+.slog { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.slog-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); min-width: 0; }
+.slog-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0; }
+.slog-label { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-medium); }
+.slog-field > select { width: auto; max-width: 100%; }
+.slog-find { flex: 1 1 240px; }
+.slog-find > .sdk-search { width: 100%; }
+.slog-level.mf-switch { height: var(--field-h); align-self: flex-start; }
+.slog-level.mf-switch > .mf-switch-btn { padding: 0 var(--space-3); font-size: var(--text-13); }
+.slog-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); min-width: 0; }
+.slog-count { margin: 0; color: var(--text-muted); font-size: var(--text-13); font-variant-numeric: tabular-nums; }
+.slog-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.slog-error { margin: 0; }
+.slog-error[hidden] { display: none; }
+.slog-wrap { border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); }
+.slog-lines :is(th, td) { vertical-align: top; }
+.slog-ref { font-size: var(--text-14); font-weight: var(--weight-strong); letter-spacing: var(--ls-label); color: var(--text-primary); }
+.slog-ref-cell { white-space: nowrap; }
+.slog-level-cell, .slog-area-cell { white-space: nowrap; }
+.slog-what-cell { min-width: 240px; max-width: 460px; }
+.slog-reason { overflow-wrap: anywhere; }
+.slog-detail { overflow-wrap: anywhere; }
+.slog-repeat { font-style: italic; }
+.slog-route { font-size: var(--text-12); overflow-wrap: anywhere; }
+.slog-route-cell { min-width: 160px; }
+.slog-key { font-size: var(--text-12); }
+.slog-lines :is(th, td).slog-more-col, .slog-lines td.slog-more-cell { width: 1%; white-space: nowrap; text-align: right; }
+.slog-foot { display: flex; justify-content: center; }
+.slog-foot:has(> [hidden]:only-child) { display: none; }
+@media (max-width: 640px) {
+  /* the log and the area side by side, the level and the search each a row of their own */
+  .slog-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+  .slog-levels, .slog-find, .slog-tools-one > .slog-area { grid-column: 1 / -1; }
+  .slog-field > select { width: 100%; }
+  .slog-level.mf-switch { height: auto; align-self: stretch; }
+  .slog-level.mf-switch > .mf-switch-btn { flex: 1 1 0; min-height: 44px; padding: 0 var(--space-1); }
+  .slog-bar { flex-direction: column; align-items: stretch; }
+  .slog-actions > .btn { flex: 1 1 0; }
+  .slog-what-cell { min-width: 200px; max-width: 280px; }
+  .slog-foot > .btn { width: 100%; }
+}
 /* An agent's message in Chat: the word "agent" beside the name (the chip itself is .sdk-status). */
 .message-head-side > .message-agent { flex: none; min-height: 0; height: 18px; padding: 0 var(--space-2); font-size: var(--text-11); line-height: 18px; }
 .message-head-side:has(> .message-agent) > .message-name { flex: 0 0 auto; max-width: 60%; } /* the time gives way, not the name */
