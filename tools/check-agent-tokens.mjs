@@ -200,9 +200,11 @@ const GATE_LIST = new Set([
   'GET /mcp', 'POST /mcp',
 ]);
 
-// The only route registered ahead of the agent gate (before the door), so before any session or token is read: the same
-// for everyone, signed in or not, and nothing of any environment's. A new one there fails the walk until it is named here.
-const PUBLIC_BEFORE_ENVIRONMENTS = new Set(['GET /design-system/module-sources.js']);
+// The only routes registered ahead of the agent gate (before the door), so before any session or token is read: the same
+// for everyone, signed in or not, and nothing of any environment's to read. The page report (plan-server-log.md, step 7)
+// only takes what a browser reports and writes a `page` line; it reads no session or token and answers nothing but 204 or a
+// refusal. A new one there fails the walk until it is named here.
+const PUBLIC_BEFORE_ENVIRONMENTS = new Set(['GET /design-system/module-sources.js', 'POST /api/page-report']);
 const WALK_OUT = path.join(os.tmpdir(), `check-agent-tokens-walk-${process.pid}.json`);
 const PRELOAD = ['-r', path.join(ROOT, 'tools', 'route-walk-preload.cjs')];
 const lineCount = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).length : 0);

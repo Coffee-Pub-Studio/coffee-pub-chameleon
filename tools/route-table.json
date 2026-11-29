@@ -4,6 +4,7 @@
   {"kind":"use","method":null,"path":"/","name":"<anonymous>","part":null},
   {"kind":"use","method":null,"path":"/","name":"<anonymous>","part":null},
   {"kind":"route","method":"GET","path":"/design-system/module-sources.js","name":null,"part":null},
+  {"kind":"route","method":"POST","path":"/api/page-report","name":null,"part":null},
   {"kind":"use","method":null,"path":"/","name":"<anonymous>","part":null},
   {"kind":"use","method":null,"path":"/","name":"agentGate","part":null},
   {"kind":"use","method":null,"path":"/","name":"<anonymous>","part":null},

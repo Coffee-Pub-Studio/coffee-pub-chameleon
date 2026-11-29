@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
+const { NOT_FRAMED_CSP } = require('./page-report'); // the page's framing policy, which names the page-report route
 
 // The scopes this server knows. `agent` is the only right there is; `offline_access` is accepted and echoed for the apps
 // that ask for it to be given a refresh token (one is always given). Any other scope asked for is passed over.
@@ -246,7 +247,7 @@ function createOauth(base) {
   const tidy = (map, now = Date.now()) => {
     for (const [k, v] of map) if (v.expiresAt + REQUEST_MS < now) map.delete(k);
   };
-  const noFrames = (res) => res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'", 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
+  const noFrames = (res) => res.set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': NOT_FRAMED_CSP, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
   const oauthError = (res, status, error, description, extra = {}) => res.status(status).set({ 'Cache-Control': 'no-store', Pragma: 'no-cache', ...extra }).json({ error, error_description: description });
   const tooMany = (res, wait) => oauthError(res, 429, 'invalid_request', TOO_MANY(wait), { 'Retry-After': String(wait) });
 
