@@ -1126,6 +1126,7 @@
       const c = pasteCount($('paste-text').value);
       $('paste-count').textContent = c.text;
       $('paste-text').setAttribute('aria-invalid', c.over ? 'true' : 'false');
+      $('paste-count').classList.toggle('sdk-error', Boolean(c.over)); // the SDK's error colour, not a rule of ours
       $('paste-go').disabled = c.empty || c.over;
     } else if (paste.phase === 'preview') {
       const chosen = pasteChosen(paste.rows).length;
