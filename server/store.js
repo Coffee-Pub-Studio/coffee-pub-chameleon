@@ -154,7 +154,7 @@ const LEGACY_SLOTS = { novideo: 'player', normal: 'character' };
 const DEFAULT_BORDER_COLOR = '#6fae6b';
 // An account's role (plan-names, "Roles", decision 7): `owner` runs the environment, `member` is everyone else with
 // an account, and `admin` is the server's admin: on a hosted server the host admin's stand-in account inside an
-// environment (hostAdmin: true, see resolveLoginUser in index.js), on a single-environment install the account
+// environment (hostAdmin: true, see signInWithPassword in signin.js), on a single-environment install the account
 // ADMIN_LOGIN and ADMIN_PASSWORD make (see buildEnvironment). A guest has no account, and a moderator is a per-space
 // grant (below), so neither is an account's role. Only owner and member can be given to an account by hand; admin
 // comes only from the host or the server's start (setServerAdmin), and an admin's role, login and password are not
@@ -1098,7 +1098,7 @@ class Store {
       // The stand-in is always `admin`; anything else reads as it is stored, or as a member when it is no role at all
       // (the names-roles migration has already renamed the old values, so this only ever meets them in hand-made data).
       role: u.hostAdmin ? 'admin' : agent ? 'member' : ROLES.includes(u.role) ? u.role : 'member',
-      // A user record that stands in for a host admin signed in here (see resolveLoginUser in index.js) never has a
+      // A user record that stands in for a host admin signed in here (see signInWithPassword in signin.js) never has a
       // password, a personal link or a second factor of its own, whatever the stored record says (one restored from a
       // zip, say): nothing inside the environment can ever authenticate as it directly -- the check always goes back
       // to the host registry.

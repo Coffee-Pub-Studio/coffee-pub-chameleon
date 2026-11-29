@@ -66,6 +66,30 @@ test('a code already used (at or before lastStep) is refused even when it is oth
   assert.equal(auth.totpVerify(secret, code, step - 1), step); // an earlier lastStep does not
 });
 
+// documentation/plans/plan-signin-timing.md, step 1: checkPassword runs scrypt exactly once whatever it is given, and only a
+// well-formed hash that matches says yes.
+test('checkPassword runs one scrypt whatever the stored value is, and only a matching hash is true', () => {
+  const stored = auth.hashPassword('right-password-1');
+  const cases = [
+    ['a matching hash', 'right-password-1', stored, true],
+    ['a wrong password', 'wrong-password-1', stored, false],
+    ['a null hash', 'right-password-1', null, false],
+    ['no hash at all', 'right-password-1', undefined, false],
+    ['an empty string', 'right-password-1', '', false],
+    ['not scrypt-shaped', 'right-password-1', 'x', false],
+    ['scrypt$ with no hash', 'right-password-1', 'scrypt$abcd', false],
+    ['scrypt$ with an empty salt', 'right-password-1', `scrypt$$${stored.split('$')[2]}`, false],
+    ['a number', 'right-password-1', 42, false],
+  ];
+  for (const [name, password, hash, want] of cases) {
+    const before = auth.scryptRuns();
+    assert.equal(auth.checkPassword(password, hash), want, name);
+    assert.equal(auth.scryptRuns() - before, 1, `${name}: exactly one scrypt run`);
+  }
+  assert.equal(typeof auth.scryptRuns, 'function');
+  assert.deepEqual(Object.keys(auth).filter((k) => /dummy|verifyPassword/i.test(k)), [], 'no dummy hash and no second password check is exported');
+});
+
 test('otpauthUrl carries the issuer, the login and the secret an authenticator app needs', () => {
   const secret = auth.totpSecret();
   const url = auth.otpauthUrl('Acme', 'gm', secret);
@@ -267,13 +291,13 @@ test('a single install\'s admin: made, reset only when the password differs, an 
     assert.deepEqual(lines.filter((l) => l.startsWith('Admin')), ['Admin "gm" created from the environment.']);
     const gm = store.userByLogin('gm');
     assert.deepEqual([gm.role, gm.hostAdmin, store.ownerCount()], ['admin', false, 0]);
-    assert.ok(auth.verifyPassword('first-password-1', gm.passwordHash));
+    assert.ok(auth.checkPassword('first-password-1', gm.passwordHash));
     const firstHash = gm.passwordHash;
     ({ store, lines } = start({ login: 'gm', password: 'first-password-1' }));
     assert.equal(store.userByLogin('gm').passwordHash, firstHash, 'the same password: not rewritten, so no session is signed out');
     assert.deepEqual(lines.filter((l) => l.startsWith('Admin')), []);
     ({ store, lines } = start({ login: 'gm', password: 'second-password-1' }));
-    assert.ok(auth.verifyPassword('second-password-1', store.userByLogin('gm').passwordHash), 'a new password: reset');
+    assert.ok(auth.checkPassword('second-password-1', store.userByLogin('gm').passwordHash), 'a new password: reset');
     assert.deepEqual(lines.filter((l) => l.startsWith('Admin')), ['Admin "gm" updated from the environment.']);
     // As step 4 left an install: the compose account an owner. The next start makes it admin, with or without a password.
     store.addUser({ login: 'olive', role: 'owner', passwordHash: 'x' });
@@ -305,7 +329,7 @@ test('with no ADMIN_PASSWORD, a random one is made and logged once, the first ti
     env.moduleHooks.stop();
     const made = /^No admin yet and no ADMIN_PASSWORD set\. Created "admin" with password: (\S+)$/.exec(lines.find((l) => l.startsWith('No admin')) || '');
     assert.ok(made, lines.join('\n'));
-    assert.ok(auth.verifyPassword(made[1], env.store.userByLogin('admin').passwordHash));
+    assert.ok(auth.checkPassword(made[1], env.store.userByLogin('admin').passwordHash));
     assert.equal(env.store.userByLogin('admin').role, 'admin');
     flushEnvironment(env);
     lines.length = 0;
