@@ -6,6 +6,7 @@
 // The views are the file windows' own (file-viewer-views.js); the bytes come from /api/shared/<token>/files/..., and the password cookie goes
 // along with those requests by itself. A PDF is fetched here and handed to the sandboxed /viewer/pdf frame, which needs no cookie.
 import '/agreement-redirect.js';
+import { withRef } from '/error-ref.js';
 import { fileView, viewState, stopMedia, KINDS, kindOf, size, h, fa, btn, iconBtn, DOWNLOAD_ONLY } from '/file-viewer-views.js';
 
 const root = document.getElementById('shared');
@@ -276,7 +277,7 @@ async function start() {
     if (res.status === 401 && body.password) { password(); return; }
     if (res.status === 404) { ended(); return; }
     if (res.status === 429) { trouble(body.error || 'Too many tries. Wait a few minutes.'); return; }
-    trouble('Something went wrong. Try again in a moment.');
+    trouble(withRef('Something went wrong. Try again in a moment.', body.ref));
   } catch {
     trouble('The page could not be reached. Check your connection and try again.');
   }

@@ -5,6 +5,7 @@ import '/tooltip.js';
 import '/agreement-redirect.js';
 import { topBarTabs } from '/page-tabs.js';
 import { sameSiteNext } from '/next-address.js';
+import { validRef, withRef } from '/error-ref.js';
 import { word, envWord, setWords, setVerbs } from '/words.js';
 import { themeSwitch, setEnvironmentMode, setAccountMode, themeChanged, watchThemeWithoutStream, forgetThemeMode, toggleThemeMode, useDefaultMode, themeMode as modeNow } from '/theme-mode.js';
 import { loadWelcome, hasWelcome, showWelcome } from '/welcome-note.js';
@@ -1767,7 +1768,9 @@ export async function api(method, url, body, contentType, signal) {
     if (res.status === 403 && data.agreementRequired === true && location.pathname !== '/agree') {
       location.href = `/agree?next=${encodeURIComponent(sameSiteNext(`${location.pathname}${location.search}${location.hash}`))}`;
     }
-    const err = new Error(data.error || `HTTP ${res.status}`);
+    const ref = validRef(data.ref);
+    const err = new Error(withRef(data.error || `HTTP ${res.status}`, ref));
+    if (ref) err.ref = ref; // the server's reference for this failure; the message already ends with it
     err.status = res.status;
     err.serverSaid = typeof data.error === 'string' && data.error !== ''; // the server's own sentence, not "HTTP 500"
     if (res.status === 429) err.retryAfter = Number(res.headers.get('Retry-After')) || 0; // seconds the server asks to wait
