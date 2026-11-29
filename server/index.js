@@ -2290,10 +2290,14 @@ function hostMfaSubject(req) {
 }
 hostRouter.post('/api/host/login', (req, res) => {
   const ip = req.ip || 'unknown';
-  if (hostLimiter.blocked(ip)) return res.status(429).json({ error: 'too many attempts, try again in a few minutes' });
+  if (hostLimiter.blocked(ip)) { signinLimitLine(req, hostServerLog, SIGNIN_SAY.hostLimit); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
   const found = hostRegistry.findAdminByLogin(req.body?.login);
   const ok = found && auth.verifyPassword(req.body?.password || '', found.passwordHash);
-  if (!ok) { hostLimiter.fail(ip); return res.status(401).json({ error: 'wrong username or password' }); }
+  if (!ok) {
+    hostLimiter.fail(ip);
+    signinLine(req, { status: 401, ...(found ? { reason: SIGNIN_SAY.hostWrongPassword, who: found.key, role: 'admin' } : { reason: SIGNIN_SAY.hostUnknown }) }, hostServerLog);
+    return res.status(401).json({ error: 'wrong username or password' });
+  }
   hostLimiter.clear(ip);
   const gate = hostMfaGate(req, found);
   if (gate) {
@@ -2306,16 +2310,16 @@ hostRouter.post('/api/host/login', (req, res) => {
 });
 hostRouter.post('/api/host/login/verify', (req, res) => {
   const ip = req.ip || 'unknown';
-  if (hostLimiter.blocked(ip)) return res.status(429).json({ error: 'too many attempts, try again in a few minutes' });
+  if (hostLimiter.blocked(ip)) { signinLimitLine(req, hostServerLog, SIGNIN_SAY.hostLimit); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
   const pendingToken = req.body?.pending || auth.parseCookies(req.get('cookie'))[auth.PENDING_COOKIE] || null;
   const pend = pendingToken && auth.readPending(hostRegistry.sessionSecret, pendingToken, { env: 'host', purpose: 'verify' });
   const admin = pend && hostRegistry.findAdminByKey(pend.u);
-  if (!admin || !admin.mfa) { hostLimiter.fail(ip); return res.status(401).json({ error: 'sign in again' }); }
+  if (!admin || !admin.mfa) { hostLimiter.fail(ip); signinLine(req, { status: 401, reason: SIGNIN_SAY.hostStepEnded }, hostServerLog); return res.status(401).json({ error: 'sign in again' }); }
   const ok = verifyMfaCode(admin.mfa, req.body?.code, {
     onStep: (step) => hostRegistry.hostAdminMfaRecordStep(admin.key, step),
     onRecovery: (hash) => hostRegistry.hostAdminMfaSpendRecovery(admin.key, hash),
   });
-  if (!ok) { hostLimiter.fail(ip); return res.status(401).json({ error: 'wrong code' }); }
+  if (!ok) { hostLimiter.fail(ip); signinLine(req, { status: 401, reason: SIGNIN_SAY.hostWrongCode, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong code' }); }
   hostLimiter.clear(ip);
   const fresh = hostRegistry.findAdminByKey(admin.key);
   const token = auth.issueSession(hostRegistry.sessionSecret, fresh);
@@ -2346,7 +2350,7 @@ hostRouter.post('/api/host/me/mfa/enable', requireMfaOffered, (req, res) => {
   if (!pending || Date.now() - new Date(pending.startedAt).getTime() > 3600000) return res.status(400).json({ error: 'start enrolment again' });
   const plain = auth.decryptSecret(pending.secret, secretsKeyBuf());
   const step = plain ? auth.totpVerify(plain, req.body?.code) : null;
-  if (step === null || step === undefined) return res.status(401).json({ error: 'wrong code' });
+  if (step === null || step === undefined) { signinLine(req, { status: 401, reason: SIGNIN_SAY.enrolWrongCode, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong code' }); }
   const recoveryCodes = auth.recoveryCodes();
   hostRegistry.hostAdminMfaEnable(admin.key, recoveryCodes.map((c) => auth.hashPassword(c)));
   hostRegistry.hostAdminMfaRecordStep(admin.key, step);
@@ -2365,7 +2369,7 @@ hostRouter.post('/api/host/me/mfa/disable', requireMfaOffered, requireHostAdmin,
   if (!admin.mfa) return res.status(400).json({ error: 'no second factor to disable' });
   if (hostMfaRequired && !adminMfaLockoutBypass) return res.status(403).json({ error: 'this deployment requires a second factor for host admins' });
   const ok = verifyMfaCode(admin.mfa, req.body?.code, { onStep: () => {}, onRecovery: () => {} });
-  if (!ok) return res.status(401).json({ error: 'wrong code' });
+  if (!ok) { signinLine(req, { status: 401, reason: SIGNIN_SAY.disableWrongCode, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong code' }); }
   hostRegistry.hostAdminMfaDisable(admin.key);
   // Same reissue as /api/me/mfa/disable, and for the same reason.
   const token = auth.issueSession(hostRegistry.sessionSecret, hostRegistry.findAdminByKey(admin.key));
@@ -2377,7 +2381,7 @@ hostRouter.post('/api/host/me/mfa/disable', requireMfaOffered, requireHostAdmin,
 hostRouter.post('/api/host/me/mfa/reset', requireMfaOffered, requireHostAdmin, (req, res) => {
   const admin = currentHostAdmin(req);
   if (!adminMfaLockoutBypass) return res.status(403).json({ error: 'the lockout bypass (ADMIN_MFA_LOCKOUT_BYPASS) is not turned on' });
-  if (!auth.verifyPassword(req.body?.password || '', admin.passwordHash)) return res.status(401).json({ error: 'wrong password' });
+  if (!auth.verifyPassword(req.body?.password || '', admin.passwordHash)) { signinLine(req, { status: 401, reason: SIGNIN_SAY.resetWrongPassword, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong password' }); }
   hostRegistry.hostAdminMfaDisable(admin.key);
   const token = auth.issueSession(hostRegistry.sessionSecret, hostRegistry.findAdminByKey(admin.key));
   auth.setSessionCookie(req, res, token, auth.HOST_COOKIE);
@@ -3836,6 +3840,7 @@ const oauth = createOauth({
   approve: (req, user, body, appFacts) => approveConnection(req, user, body, appFacts),
   usable: (connection) => connectionUsable(connection),
   reused: (connection) => endConnection(connection, { reused: true }),
+  signinLine: (req, { user, ...fields }) => signinLine(req, { ...fields, ...signinPerson(user) }),
 });
 const mcpChallenge = (req) => oauth.challenge(req);
 const mcp = createMcp({
@@ -4534,12 +4539,67 @@ app.post('/api/agreements/accept', (req, res, next) => {
   res.set('Cache-Control', 'no-store').json({ ok: true, agreed: fresh.agreed.filter((a) => agreementTexts.versions[a.doc] === a.version) });
 });
 
+// The sign-in lines of the server log (documentation/plans/plan-server-log.md, section 1, `signin`): failures only, never a
+// sign-in that worked. A line holds the account's key and role when the refusal is about a known account, the address's day
+// tag, the route and the status, and a fixed sentence; never the username typed, a password, a code, a token, a session, a
+// cookie or a link's secret, and nothing about an account that does not exist beyond that it does not. Nothing here changes
+// what the person is answered.
+const SIGNIN_SAY = Object.freeze({
+  wrongPassword: 'A sign-in with a wrong password.',
+  unknownAccount: 'A sign-in named an account that does not exist here.',
+  noPassword: 'A sign-in named an account that has no password yet.',
+  agentAccount: 'A sign-in named an agent\'s account; an agent can\'t sign in with a password.',
+  hostAdminWrong: 'A sign-in here with the host admin\'s login and a wrong password.',
+  stepEnded: 'The second step of a sign-in had ended or was not valid, so the person has to sign in again.',
+  wrongCode: 'A wrong code at the second step of a sign-in.',
+  enrolWrongCode: 'A wrong code while turning on two-step sign-in.',
+  disableWrongCode: 'A wrong code while turning off two-step sign-in.',
+  resetWrongPassword: 'A wrong password for the lockout bypass, which turns two-step sign-in off.',
+  firstPasswordLink: 'A first-password link that had expired, was used already or is not known.',
+  firstPasswordStep: 'A first password was not set: its step had ended, was used already or named another account.',
+  guestLink: () => `A ${word('guest')} link that is off or wrong was used.`,
+  inviteGone: 'An invite link that is gone or expired was used.',
+  limit: 'An address went over the sign-in limit (10 failed tries in 15 minutes): its sign-ins are refused for a while.',
+  guestLimit: () => `An address went over the limit of new ${word('guest')} sessions: more are refused for a while.`,
+  hostWrongPassword: 'A host console sign-in with a wrong password.',
+  hostUnknown: 'A host console sign-in named an account that does not exist.',
+  hostStepEnded: 'The second step of a host console sign-in had ended or was not valid.',
+  hostWrongCode: 'A wrong code at the second step of a host console sign-in.',
+  hostLimit: 'An address went over the host console\'s sign-in limit (10 failed tries in 15 minutes): its sign-ins are refused for a while.',
+});
+// One sign-in line in `log` (the request's environment's, else the host's for the console): the request's method, route and
+// address, and `fields`. Answers its ref, or null.
+function signinLine(req, fields, log = currentEnvironment().serverLog) {
+  if (!log) return null;
+  return log.write({ area: 'signin', level: 'warn', method: req.method, route: req.route && typeof req.route.path === 'string' ? req.route.path : null, ip: req.ip, ...fields });
+}
+// A limiter refusing: every refused request is written through the log, whose repeats fold, so the first refusal is the line
+// that the limit began, the others within the minute are folded into it, and the next after the minute carries their count.
+// Never a line per refused request.
+const signinLimitLine = (req, log = currentEnvironment().serverLog, reason = SIGNIN_SAY.limit) => signinLine(req, { status: 429, reason }, log);
+// The key and role a line keeps for a known account.
+const signinPerson = (user) => (user ? { who: user.key, role: logRoleOf(user) } : {});
+// Why a sign-in with `login` was refused, for the line: the account's key and role when the login is one here, else only that
+// there is none. Asked only after the refusal is decided, and it changes nothing that is answered.
+function loginRefusalOf(login) {
+  const user = typeof login === 'string' && login ? store.userByLogin(login) : null;
+  if (user) {
+    if (user.agent) return { reason: SIGNIN_SAY.agentAccount, ...signinPerson(user) };
+    if (user.hostAdmin) return { reason: SIGNIN_SAY.hostAdminWrong, ...signinPerson(user) };
+    if (!user.passwordHash) return { reason: SIGNIN_SAY.noPassword, ...signinPerson(user) };
+    return { reason: SIGNIN_SAY.wrongPassword, ...signinPerson(user) };
+  }
+  if (hostRegistry && typeof login === 'string' && login && hostRegistry.findAdminByLogin(login)) return { reason: SIGNIN_SAY.hostAdminWrong, role: 'admin' };
+  return { reason: SIGNIN_SAY.unknownAccount };
+}
+
 app.post('/api/login', (req, res) => {
   const ip = req.ip || 'unknown';
-  if (limiter.blocked(ip)) return res.status(429).json({ error: 'too many attempts, try again in a few minutes' });
+  if (limiter.blocked(ip)) { signinLimitLine(req); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
   const user = resolveLoginUser(req.body?.login, req.body?.password || '');
   if (!user) {
     limiter.fail(ip);
+    signinLine(req, { status: 401, ...loginRefusalOf(req.body?.login) });
     return res.status(401).json({ error: 'wrong username or password' });
   }
   limiter.clear(ip);
@@ -4560,12 +4620,13 @@ app.post('/api/login', (req, res) => {
 // sign-in from here on. Rate-limited the same way a wrong password is.
 app.post('/api/login/verify', (req, res) => {
   const ip = req.ip || 'unknown';
-  if (limiter.blocked(ip)) return res.status(429).json({ error: 'too many attempts, try again in a few minutes' });
+  if (limiter.blocked(ip)) { signinLimitLine(req); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
   const pendingToken = req.body?.pending || auth.parseCookies(req.get('cookie'))[auth.PENDING_COOKIE] || null;
   const pend = pendingToken && auth.readPending(store.sessionSecret, pendingToken, { env: currentEnvironment().slug || '', purpose: 'verify' });
   const user = pend && store.userByKey(pend.u);
   if (!user || !user.mfa) {
     limiter.fail(ip);
+    signinLine(req, { status: 401, reason: SIGNIN_SAY.stepEnded });
     return res.status(401).json({ error: 'sign in again' });
   }
   const ok = verifyMfaCode(user.mfa, req.body?.code, {
@@ -4574,6 +4635,7 @@ app.post('/api/login/verify', (req, res) => {
   });
   if (!ok) {
     limiter.fail(ip);
+    signinLine(req, { status: 401, reason: SIGNIN_SAY.wrongCode, ...signinPerson(user) });
     return res.status(401).json({ error: 'wrong code' });
   }
   limiter.clear(ip);
@@ -4595,11 +4657,12 @@ app.post('/api/login/first-password', (req, res, next) => {
   if (!BASE_DOMAIN) return next();
   res.set('Cache-Control', 'no-store');
   const ip = req.ip || 'unknown';
-  if (limiter.blocked(ip)) return res.status(429).json({ error: 'too many attempts, try again in a few minutes' });
+  if (limiter.blocked(ip)) { signinLimitLine(req); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
   const hash = auth.tokenHash(typeof req.body?.token === 'string' ? req.body.token : ''); // hashed before anything is looked up
   const claimed = store.claimFirstPassword(hash);
   if (!claimed) {
     limiter.fail(ip);
+    signinLine(req, { status: 401, reason: SIGNIN_SAY.firstPasswordLink });
     return res.status(401).json({ error: FIRST_PASSWORD_DEAD });
   }
   limiter.clear(ip);
@@ -4610,7 +4673,7 @@ app.post('/api/login/first-password/set', (req, res, next) => {
   if (!BASE_DOMAIN) return next();
   res.set('Cache-Control', 'no-store');
   const ip = req.ip || 'unknown';
-  if (limiter.blocked(ip)) return res.status(429).json({ error: 'too many attempts, try again in a few minutes' });
+  if (limiter.blocked(ip)) { signinLimitLine(req); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
   const pendingToken = auth.parseCookies(req.get('cookie'))[auth.PENDING_COOKIE] || null; // the cookie only, never the body
   const pend = pendingToken && auth.readPending(store.sessionSecret, pendingToken, { env: currentEnvironment().slug || '', purpose: 'first-password' });
   const user = pend && store.userByKey(pend.u);
@@ -4619,6 +4682,7 @@ app.post('/api/login/first-password/set', (req, res, next) => {
   const named = typeof req.body?.login === 'string' ? cleanLogin(req.body.login) : '';
   if (!user || user.role !== 'owner' || user.hostAdmin || user.passwordHash || !pend.c || user.firstPassword?.claim !== pend.c || !named || named !== user.login) {
     limiter.fail(ip);
+    signinLine(req, { status: 401, reason: SIGNIN_SAY.firstPasswordStep, ...(pend ? signinPerson(user) : {}) });
     return res.status(401).json({ error: FIRST_PASSWORD_DEAD });
   }
   const password = req.body?.password;
@@ -4627,6 +4691,7 @@ app.post('/api/login/first-password/set', (req, res, next) => {
   const fresh = store.finishFirstPassword(user.key, pend.c, auth.hashPassword(password));
   if (!fresh) {
     limiter.fail(ip);
+    signinLine(req, { status: 401, reason: SIGNIN_SAY.firstPasswordStep, ...signinPerson(user) });
     return res.status(401).json({ error: FIRST_PASSWORD_DEAD });
   }
   limiter.clear(ip);
@@ -4667,12 +4732,12 @@ app.post('/api/invites', requireOwner, (req, res) => {
 });
 app.get('/api/invites/:token', (req, res) => {
   const invite = store.inviteByToken(req.params.token);
-  if (!invite) return res.status(404).json({ error: 'this invite is gone or has expired' });
+  if (!invite) { signinLine(req, { status: 404, reason: SIGNIN_SAY.inviteGone }); return res.status(404).json({ error: 'this invite is gone or has expired' }); }
   res.json({ invite: { spaces: invite.spaces.map((id) => store.spaceById(id)).filter(Boolean).map((r) => r.name), expiresAt: invite.expiresAt } });
 });
 app.post('/api/invites/:token/accept', (req, res) => {
   const invite = store.inviteByToken(req.params.token);
-  if (!invite) return res.status(404).json({ error: 'this invite is gone or has expired' });
+  if (!invite) { signinLine(req, { status: 404, reason: SIGNIN_SAY.inviteGone }); return res.status(404).json({ error: 'this invite is gone or has expired' }); }
   if (refuseOverMembers(res)) return;
   const { login, displayName, password } = req.body || {};
   if (!password) throw new StoreError('a password is required');
@@ -4804,7 +4869,7 @@ app.post('/api/me/mfa/enable', requireMfaOffered, (req, res) => {
   }
   const plain = auth.decryptSecret(pending.secret, secretsKeyBuf());
   const step = plain ? auth.totpVerify(plain, req.body?.code) : null;
-  if (step === null || step === undefined) return res.status(401).json({ error: 'wrong code' });
+  if (step === null || step === undefined) { signinLine(req, { status: 401, reason: SIGNIN_SAY.enrolWrongCode, ...signinPerson(user) }); return res.status(401).json({ error: 'wrong code' }); }
   const recoveryCodes = auth.recoveryCodes();
   // No liveAccessChanged() for a person's own change (here, disable and the bypass reset): their other pages' streams
   // end at the 2-second recheck, so this page's own never race the new cookie this answer sets.
@@ -4834,7 +4899,7 @@ app.post('/api/me/mfa/disable', requireMfaOffered, requireUser, (req, res) => {
     onStep: () => {}, // about to be disabled outright -- recording the step used is pointless
     onRecovery: () => {},
   });
-  if (!ok) return res.status(401).json({ error: 'wrong code' });
+  if (!ok) { signinLine(req, { status: 401, reason: SIGNIN_SAY.disableWrongCode, ...signinPerson(user) }); return res.status(401).json({ error: 'wrong code' }); }
   store.mfaDisable(user.key);
   // Disabling changes this account's own userStamp too (mfa.version was folded in, now gone entirely), which
   // would otherwise silently sign this very request's own session out along with the factor -- reissued so
@@ -4852,6 +4917,7 @@ app.post('/api/me/mfa/reset', requireMfaOffered, requireUser, (req, res) => {
   if (!adminMfaLockoutBypass) return res.status(403).json({ error: 'the lockout bypass (ADMIN_MFA_LOCKOUT_BYPASS) is not turned on' });
   if (!mfaBypassApplies(user)) return res.status(403).json({ error: `only ${word('owner', { a: true })} or the admin can use the lockout bypass` });
   if (!user.passwordHash || !auth.verifyPassword(req.body?.password || '', user.passwordHash)) {
+    signinLine(req, { status: 401, reason: SIGNIN_SAY.resetWrongPassword, ...signinPerson(user) });
     return res.status(401).json({ error: 'wrong password' });
   }
   store.mfaDisable(user.key);
@@ -5091,14 +5157,14 @@ function guestMaySeeSpace(guest, space) {
 // guest-link routes above). Public -- there's nothing to sign in with.
 app.get('/api/guest-link/:token', (req, res) => {
   const theSpace = store.spaceByGuestToken(req.params.token);
-  if (!theSpace) return res.status(404).json({ error: `that ${word('guest')} link is off or wrong` });
+  if (!theSpace) { signinLine(req, { status: 404, reason: SIGNIN_SAY.guestLink() }); return res.status(404).json({ error: `that ${word('guest')} link is off or wrong` }); }
   if (spaceAccess.isClosed(theSpace)) return res.status(403).json({ error: closedSentence(), closed: true });
   res.json({ spaceId: theSpace.id, spaceName: theSpace.name, look: lookView(theSpace.id, true) }); // that space's words, not the environment's
 });
 // The address's new guest sessions this request would be the next of: 429 with the sentence when it is past the limit.
 function newGuestSessionRefusal(req) {
   const limiter = currentEnvironment().newGuestSessions;
-  if (limiter.blocked(req.ip || 'unknown')) return `Too many ${word('guest', { many: true })} came from this address. Try again in a few minutes.`;
+  if (limiter.blocked(req.ip || 'unknown')) { signinLimitLine(req, currentEnvironment().serverLog, SIGNIN_SAY.guestLimit()); return `Too many ${word('guest', { many: true })} came from this address. Try again in a few minutes.`; }
   return null;
 }
 // The agreement a guest gives: the versions of the current texts, and the typed name. Answers null when it holds (or none
@@ -5115,7 +5181,7 @@ function guestAgreementRefusal(versions) {
 // (the door's count too), 429 past it.
 app.post('/api/guest-join', (req, res) => {
   const theSpace = store.spaceByGuestToken(req.body?.token);
-  if (!theSpace) return res.status(404).json({ error: `that ${word('guest')} link is off or wrong` });
+  if (!theSpace) { signinLine(req, { status: 404, reason: SIGNIN_SAY.guestLink() }); return res.status(404).json({ error: `that ${word('guest')} link is off or wrong` }); }
   if (spaceAccess.isClosed(theSpace)) return res.status(403).json({ error: closedSentence(), closed: true });
   const typed = typedGuestName(req.body?.name);
   if (!typed) return res.status(400).json({ error: 'a name is required' });

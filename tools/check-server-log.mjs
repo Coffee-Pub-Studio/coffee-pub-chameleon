@@ -25,6 +25,15 @@
  *     of the log's routes, any refusal page or the server's output;
  *   - who reads GET /api/server-log: the admin (200, `Cache-Control: no-store`, no `env`); a member, a guest and an agent get
  *     403, nobody 401; a bad area, level, q or before is 400.
+ *   - step 3, the sign-in lines: a wrong password is one `signin` line of the account's key and role (repeats within the
+ *     minute folded), never the password or the username typed; an unknown account is a line naming nobody, and its answer
+ *     (status, body, headers) is the wrong password's; a second step that ended, a wrong guest link (page and join), a gone
+ *     invite, the sign-in server's authorize page for an unknown app (its reference is its line) and a refused token request
+ *     each leave a line; the limiter's line is written once when it starts refusing (six refusals, one line, said once), and
+ *     after the minute the next refusal is a line with the count of those folded (this waits out the minute);
+ * Live, on the host below (step 3): the console's wrong password (the host admin's key) and unknown account (nobody) are the
+ *   host's lines and answered alike; an environment's wrong password and first-password link are its owner's only, never
+ *   another owner's or a member's; the host admin reads all four; no typed value is in any file, answer or the output.
  * Live, on a host with environments (BASE_DOMAIN=localhost) and no GitHub app:
  *   - a refused link in two environments and an unknown back address on the product host: each environment's owner reads only
  *     their own lines; the host admin reads all of them (log=all), the host's own (log=host) and one environment's
@@ -437,6 +446,111 @@ await live('who reads the log: the admin; never a member, a guest, an agent or n
   }
 });
 
+// --- step 3: the sign-in lines ---------------------------------------------------------------------------------------------------
+const signinOf = async (query = '') => logOf(S.admin, `?area=signin${query}`);
+const SAY_SIGNIN = {
+  wrongPassword: 'A sign-in with a wrong password.',
+  unknownAccount: 'A sign-in named an account that does not exist here.',
+  stepEnded: 'The second step of a sign-in had ended or was not valid, so the person has to sign in again.',
+  guestLink: 'A guest link that is off or wrong was used.',
+  inviteGone: 'An invite link that is gone or expired was used.',
+  limit: 'An address went over the sign-in limit (10 failed tries in 15 minutes): its sign-ins are refused for a while.',
+};
+const ZED = { login: 'zed-login-marker-6620', password: 'zedpass-real-1234' };
+const TYPED = { password: 'Wr0ng-planted-pass-5512', unknown: 'ghost-login-marker-8842', unknownPassword: 'ghost-planted-pass-9931' };
+await live('sign-in: a wrong password is one line of the account, with no password and no typed username', async () => {
+  S.zedKey = ok(await call('POST', '/api/users', { token: S.admin, body: { login: ZED.login, displayName: 'Zed Marker', role: 'member', password: ZED.password } }), 'zed', 201).json.user.key;
+  plant('a typed username', ZED.login);
+  plant('zed\'s password', ZED.password);
+  plant('a typed password', TYPED.password);
+  plant('zed\'s name', 'Zed Marker');
+  const before = await refsNow();
+  for (let i = 0; i < 3; i += 1) {
+    const r = await call('POST', '/api/login', { body: { login: ZED.login, password: TYPED.password } });
+    assert.deepEqual([r.status, r.json], [401, { error: 'wrong username or password' }]);
+  }
+  const lines = (await since(before)).filter((l) => l.area === 'signin');
+  assert.equal(lines.length, 1, `three wrong tries within the minute are one line: ${JSON.stringify(lines)}`);
+  const [l] = lines;
+  assert.deepEqual([l.level, l.reason, l.who, l.role, l.status, l.method, l.route], ['warn', SAY_SIGNIN.wrongPassword, S.zedKey, 'member', 401, 'POST', '/api/login']);
+  assert.match(l.addr, /^[23456789A-HJ-NP-Z]{8}$/, 'the address\'s day tag');
+  assert.equal(l.detail, null);
+});
+
+await live('sign-in: an unknown account is a line that names nobody, and the answer is the same as a wrong password', async () => {
+  plant('a typed unknown username', TYPED.unknown);
+  plant('a typed password for nobody', TYPED.unknownPassword);
+  const before = await refsNow();
+  const known = await call('POST', '/api/login', { body: { login: ZED.login, password: TYPED.unknownPassword } });
+  const unknown = await call('POST', '/api/login', { body: { login: TYPED.unknown, password: TYPED.unknownPassword } });
+  assert.deepEqual([unknown.status, unknown.text], [known.status, known.text], 'the same status and body');
+  for (const h of ['set-cookie', 'cache-control', 'content-type', 'content-length']) assert.equal(unknown.headers.get(h), known.headers.get(h), `the same ${h}`);
+  const lines = (await since(before)).filter((l) => l.area === 'signin' && l.reason === SAY_SIGNIN.unknownAccount);
+  assert.equal(lines.length, 1);
+  assert.deepEqual([lines[0].who, lines[0].role, lines[0].status, lines[0].detail], [null, null, 401, null], 'nobody named, nothing typed');
+  // A member, a guest and an agent still read nothing; nobody 401 (who reads is unchanged).
+  assert.equal((await call('GET', '/api/server-log?area=signin', { token: S.mia })).status, 403, 'a member');
+  assert.equal((await call('GET', '/api/server-log?area=signin', { token: S.agent })).status, 403, 'an agent');
+  assert.equal((await call('GET', `/api/server-log?area=signin&guest=${encodeURIComponent(S.guest)}`)).status, 403, 'a guest');
+  assert.equal((await call('GET', '/api/server-log?area=signin')).status, 401, 'nobody');
+});
+
+await live('sign-in: a second step that ended, a wrong guest link, a gone invite and the sign-in server\'s refusals', async () => {
+  const pending = `planted-pending-${crypto.randomBytes(12).toString('hex')}`;
+  const guestToken = `plantedguest${crypto.randomBytes(10).toString('hex')}`;
+  const invite = `plantedinvite${crypto.randomBytes(10).toString('hex')}`;
+  const clientId = `planted-client-${crypto.randomBytes(6).toString('hex')}`;
+  const code = crypto.randomBytes(32).toString('base64url').slice(0, 43);
+  for (const [w, v] of Object.entries({ 'a pending token': pending, 'a wrong guest token': guestToken, 'a gone invite': invite, 'an unknown client id': clientId, 'an OAuth code': code, 'a code typed': '739153' })) plant(w, v);
+  const before = await refsNow();
+  const step = await call('POST', '/api/login/verify', { body: { pending, code: '739153' } });
+  assert.deepEqual([step.status, step.json], [401, { error: 'sign in again' }]);
+  assert.equal((await call('GET', `/api/guest-link/${guestToken}`)).status, 404);
+  const join = await call('POST', '/api/guest-join', { body: { token: guestToken, name: 'Planted Guest' } });
+  assert.equal(join.status, 404);
+  assert.equal((await call('GET', `/api/invites/${invite}`)).status, 404);
+  const page = await fetch(`${base}/oauth/authorize?response_type=code&client_id=${clientId}&code_challenge=${'c'.repeat(43)}&code_challenge_method=S256&state=plantedstate77`, { redirect: 'manual' });
+  const pageText = await page.text();
+  logAnswers.push(pageText);
+  plant('an OAuth state', 'plantedstate77');
+  assert.equal(page.status, 400);
+  const pageRef = (/\n\nReference: ([23456789A-HJ-NP-Z]{6})$/.exec(pageText) || [])[1];
+  assert.ok(pageRef && pageText.startsWith('This app is not registered here'), `the page ends with its reference: ${pageText}`);
+  const tok = await fetch(`${base}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, code, code_verifier: 'v'.repeat(43) }) });
+  const tokText = await tok.text();
+  assert.equal(tok.status, 401, tokText);
+  const lines = (await since(before)).filter((l) => l.area === 'signin');
+  const by = (reason) => lines.filter((l) => l.reason === reason);
+  assert.deepEqual(by(SAY_SIGNIN.stepEnded).map((l) => [l.status, l.route, l.who]), [[401, '/api/login/verify', null]]);
+  assert.deepEqual(by(SAY_SIGNIN.guestLink).map((l) => [l.status, l.route]), [[404, '/api/guest-link/:token'], [404, '/api/guest-join']]);
+  assert.deepEqual(by(SAY_SIGNIN.inviteGone).map((l) => [l.status, l.route]), [[404, '/api/invites/:token']]);
+  const oauthPage = lines.find((l) => l.ref === pageRef);
+  assert.ok(oauthPage, 'the authorize page\'s reference is its line');
+  assert.deepEqual([oauthPage.status, oauthPage.route, oauthPage.reason], [400, '/oauth/authorize', 'An app\'s sign-in named an app that is not registered here.']);
+  assert.deepEqual(lines.filter((l) => l.route === '/oauth/token').map((l) => [l.status, l.reason]), [[401, 'The sign-in server for apps refused a token request: This app is not registered here.']]);
+});
+
+S.limitAt = 0;
+await live('sign-in: the limiter\'s line is written once when it starts refusing, never one a refused request', async () => {
+  const before = await refsNow();
+  // The tries so far from this address (three wrong passwords, a wrong one and an unknown one, a second step) count; the
+  // tenth failed try fills the limit, and every one after is refused.
+  let refused = 0;
+  for (let i = 0; i < 20 && refused < 6; i += 1) {
+    const r = await call('POST', '/api/login', { body: { login: TYPED.unknown, password: TYPED.unknownPassword } });
+    if (r.status === 429) { refused += 1; if (!S.limitAt) S.limitAt = Date.now(); } else assert.equal(r.status, 401);
+  }
+  assert.equal(refused, 6, 'the limiter refuses');
+  const lines = (await since(before)).filter((l) => l.area === 'signin');
+  const limits = lines.filter((l) => l.reason === SAY_SIGNIN.limit);
+  assert.equal(limits.length, 1, `one line for six refusals: ${JSON.stringify(limits)}`);
+  assert.deepEqual([limits[0].level, limits[0].status, limits[0].route, limits[0].who, limits[0].count], ['warn', 429, '/api/login', null, null]);
+  assert.match(limits[0].addr, /^[23456789A-HJ-NP-Z]{8}$/);
+  S.limitRef = limits[0].ref;
+  assert.equal(serverOut.split(SAY_SIGNIN.limit).length - 1, 1, 'and said once on the server\'s output');
+  assert.equal(lines.filter((l) => l.reason === SAY_SIGNIN.unknownAccount).length, 0, 'the unknown-account tries within the minute fold into the earlier line');
+});
+
 await live('a person\'s link: begun, back, sent on, linked, each a line of the person', async () => {
   const before = await refsNow();
   const t = await signIn(S.mia);
@@ -589,6 +703,20 @@ await live('GitHub\'s rate limit: a line with until when', async () => {
   assert.ok(Date.parse(line.detail.slice(6, -1)) > Date.parse(line.at), 'a time after the line');
 });
 
+await live('sign-in: after the minute, the next refusal is a line with the count of those folded', async () => {
+  const wait = S.limitAt + 61 * 1000 - Date.now();
+  if (wait > 0) { say(`waiting ${Math.ceil(wait / 1000)} s for the minute of repeats to pass`); await sleep(wait); }
+  const r = await call('POST', '/api/login', { body: { login: TYPED.unknown, password: TYPED.unknownPassword } });
+  assert.equal(r.status, 429);
+  const limits = await signinOf(`&q=${encodeURIComponent('over the sign-in limit')}`);
+  assert.equal(limits.length, 2, JSON.stringify(limits));
+  assert.deepEqual([limits[1].ref, limits[1].count], [S.limitRef, null], 'the start line');
+  assert.equal(limits[0].count, 5, 'the five refusals folded into it');
+  assert.equal(limits[0].addr, limits[1].addr);
+  assert.equal(serverOut.split(SAY_SIGNIN.limit).length - 1, 2);
+  assert.ok(serverOut.includes('(5 more like it before)'), 'the count said on the output');
+});
+
 await live('nothing secret in any line, log answer, refusal page or the server\'s output', async () => {
   for (const level of ['', '?level=problems', '?area=github']) await logOf(S.admin, level);
   for (const [w, v] of Object.entries(links.secrets())) plant(w, v);
@@ -689,6 +817,35 @@ await live('a host: each owner reads only their environment\'s lines; the host a
   // Where the files are: each environment's own folder, and the host's.
   assert.ok(fs.existsSync(path.join(hostDir, 'environments', 'acme', 'server-log')), 'acme\'s folder');
   assert.ok(fs.existsSync(path.join(hostDir, 'server-log')), 'the host\'s folder');
+});
+
+await live('a host: the console\'s refused sign-ins are the host\'s lines; an environment\'s are its owner\'s only', async () => {
+  const hostPlanted = { typed: 'console-typed-marker-4410', password: 'console-planted-pass-7731', token: `plantedfirst${crypto.randomBytes(16).toString('hex')}`, envPassword: 'acme-planted-pass-2207' };
+  const wrong = await hcall('admin', 'POST', '/api/host/login', { body: { login: 'boss', password: hostPlanted.password } });
+  const unknown = await hcall('admin', 'POST', '/api/host/login', { body: { login: hostPlanted.typed, password: hostPlanted.password } });
+  assert.deepEqual([wrong.status, wrong.text], [401, '{"error":"wrong username or password"}']);
+  assert.deepEqual([unknown.status, unknown.text], [wrong.status, wrong.text], 'an unknown account is answered as a wrong password');
+  const envWrong = await hcall('acme', 'POST', '/api/login', { body: { login: 'pat', password: hostPlanted.envPassword } });
+  assert.equal(envWrong.status, 401);
+  const first = await hcall('acme', 'POST', '/api/login/first-password', { body: { token: hostPlanted.token } });
+  assert.equal(first.status, 401, first.text);
+  const own = (await hcall('admin', 'GET', '/api/host/server-log?log=host&area=signin', { cookie: H.host })).json.entries;
+  assert.deepEqual([...own].reverse().map((l) => [l.env, l.reason, l.role, l.status, l.route]), [
+    ['host', 'A host console sign-in with a wrong password.', 'admin', 401, '/api/host/login'],
+    ['host', 'A host console sign-in named an account that does not exist.', null, 401, '/api/host/login'],
+  ]);
+  assert.ok(own[1].who && own[0].who === null, 'the host admin\'s key for a wrong password, nobody for an unknown account');
+  const acme = (await hcall('acme', 'GET', '/api/server-log?area=signin', { cookie: H.acme })).json.entries;
+  assert.deepEqual([...acme].reverse().map((l) => l.reason), ['A sign-in with a wrong password.', 'A first-password link that had expired, was used already or is not known.']);
+  assert.deepEqual([acme[1].role, acme[1].route, typeof acme[1].who], ['member', '/api/login', 'string']);
+  assert.equal(acme[0].route, '/api/login/first-password');
+  assert.equal((await hcall('beta', 'GET', '/api/server-log?area=signin', { cookie: H.beta })).json.entries.length, 0, 'beta\'s owner reads none of it');
+  assert.equal((await hcall('acme', 'GET', '/api/server-log?area=signin', { cookie: H.pat })).status, 403, 'a member reads nothing');
+  const all = await hcall('admin', 'GET', '/api/host/server-log?log=all&area=signin', { cookie: H.host });
+  assert.equal(all.json.entries.length, 4, 'the host admin reads them all');
+  const texts = [...walk(path.join(hostDir, 'server-log')), ...walk(path.join(hostDir, 'environments'))].filter((f) => f.includes(`${path.sep}server-log${path.sep}`)).map((f) => fs.readFileSync(f, 'utf8'));
+  texts.push(all.text, wrong.text, first.text, serverOut);
+  for (const [w, v] of Object.entries(hostPlanted)) for (const t of texts) assert.ok(!t.includes(v), `${w} found`);
 });
 
 await stopAll();
