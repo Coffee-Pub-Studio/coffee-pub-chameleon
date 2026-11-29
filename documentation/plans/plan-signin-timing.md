@@ -3,8 +3,15 @@
 **Audience:** Thomas, who decides; server-development, who builds it and its check. A server-only change: no page
 changes, nothing a person reads changes.
 
-**Status:** decided 2026-11-29 and ready to build. Raised while the sign-in lines of the server log were built
-([plan-server-log](plan-server-log.md), section 1, `signin`). The three forks are settled under "Decisions".
+**Status:** built 2026-11-29 (steps 1 to 3, PR #1299). Raised while the sign-in lines of the server log were built
+([plan-server-log](plan-server-log.md), section 1, `signin`). The three forks are settled under "Decisions". What was
+built is in [architecture-environments](../architecture/architecture-environments.md), "Sign-in timing".
+
+**Progress notes.** One difference from the contract: a host admin's stand-in is never checked against a password of its
+own (`sanitizeUser` already strips its hash when it loads), so `signInWithPassword` runs its one scrypt against the
+dummy for it. Nothing reachable changes. `tools/check-signin-timing.mjs` (56 checks) counts scrypt runs per path
+in-process, then compares refusals on live spawned servers, single and hosted. Not verified: equal wall-clock time, which
+is read as code only and still needs one run by hand on a real host. The plan below is written as it was before the build.
 
 ## Why
 
@@ -83,7 +90,7 @@ Thomas, 2026-11-29 (clickable answers, all three on the planner's recommendation
   environment. `resolveLoginUser` is removed; `POST /api/login` and `POST /api/host/login` call these.
 - Nothing else changes: the same 401 and sentence on every refusal, the same limiter counts, the same log lines.
 
-## Left to build, in order
+## Built, in order (all three done 2026-11-29)
 
 | Step | What | Who |
 |---|---|---|

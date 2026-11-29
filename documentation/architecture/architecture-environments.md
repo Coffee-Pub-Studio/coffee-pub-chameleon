@@ -317,6 +317,30 @@ that environment only, and the attacker never learns the password. Both are low.
 proxy redirect, in Chromium, Firefox and Safari; that the token is absent from the proxy's access log; that password
 managers offer to save the login.
 
+## Sign-in timing
+
+A refusal at sign-in must not show, by its time, whether the login names an account. Plan:
+[plan-signin-timing](../plans/plan-signin-timing.md).
+
+**The one-run rule.** `auth.checkPassword(password, stored)` runs scrypt exactly once on every path. It checks against
+`stored` when that is a well-formed `scrypt$<salt>$<hash>`, and otherwise against a dummy hash made once when
+`server/auth.js` loads (never exported, stored or logged). It answers true only for a well-formed `stored` that
+matches. `auth.scryptRuns()` is a read-only counter of scrypt runs, there for the check alone.
+
+**`server/signin.js`** holds the decision, with no routes. `signInWithPassword({ store, hostRegistry, login, password })`
+serves `POST /api/login` and `hostSignIn({ hostRegistry, login, password })` serves `POST /api/host/login`. Each runs
+`checkPassword` once on every path: an unknown or empty login, an agent, an account with no password yet, a wrong
+password, a malformed stored hash and the host admin's stand-in. The stand-in is never checked against a password of its
+own; its hash is already stripped when it loads.
+
+**The check.** `tools/check-signin-timing.mjs` counts the scrypt runs on each path in-process, then compares the refusals
+of live spawned servers, single and hosted. Equal time on a real network is not checked by a tool; it is read as code
+and needs one run by hand on a real host.
+
+**Left as they are.** The recovery-code check stops at the first match. Vault share passwords use their own scrypt queue,
+reached by a 32-byte token, and reveal no account. Sign-up and accepting an invite say "username taken", by design. The
+second step shows how many recovery codes are left.
+
 ## The one gotcha: a callback that outlives the request
 
 `envContext.run(env, callback)` only extends to work causally descended from `callback`. A request handler's own
@@ -354,7 +378,7 @@ can never be confused for one another even if somehow set on the same browser, b
 where it expects the other.
 
 The person running the whole deployment can still sign into any one environment, without a second account to
-remember: `resolveLoginUser(login, password)` in `index.js`, used by `POST /api/login`, checks the environment's own users first (as always) and only then, when that fails and
+remember: `signInWithPassword` in `server/signin.js`, used by `POST /api/login`, checks the environment's own users first (as always) and only then, when that fails and
 there is a host registry, `hostRegistry.findAdminByLogin`. A match there never touches that environment's own
 data for the password: it only ensures a user record exists for that login (`hostAdmin: true`, `passwordHash`
 always `null`, so nothing inside the environment can authenticate as it directly -- `PATCH /api/users/:key`

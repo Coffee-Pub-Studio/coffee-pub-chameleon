@@ -36,7 +36,7 @@ The start page's script (today `public/landing.js`) sends the person to `url` wi
 The handler is synchronous from start to end (no `await`), so two sign-ups for the same address cannot both pass the
 taken check in one server process.
 
-**Hashing.** `auth.hashPassword()` is scrypt with a 16-byte salt (`scrypt$<salt>$<hash>`); `verifyPassword()` compares
+**Hashing.** `auth.hashPassword()` is scrypt with a 16-byte salt (`scrypt$<salt>$<hash>`); `checkPassword()` compares
 with `timingSafeEqual`.
 
 **Password rules.** The server checks only that a password is not empty, for sign-up, the console's first owner,
@@ -52,7 +52,7 @@ stamp folds in the password hash, the personal link and `mfa.version`. The pendi
 `POST /api/login` and `POST /api/login/verify` use it.
 
 **Ways into an account, and what each needs:**
-- `POST /api/login`: `resolveLoginUser()` needs a stored `passwordHash` that matches; an account with none never
+- `POST /api/login`: `signInWithPassword()` (`server/signin.js`) needs a stored `passwordHash` that matches; an account with none never
   signs in by password. If no ordinary account has the login, the host admins' logins are tried (the host admin's
   cross sign-in, role `admin`).
 - `/j/<token>`: the personal link, `linkToken` on the account; made only by an owner in Manage.
