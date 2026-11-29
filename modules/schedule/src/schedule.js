@@ -1779,10 +1779,18 @@
     drawFields(focus);
     return true;
   }
+  // One field is shown at a time, chosen from a selector (nobody types the name of a field that exists); New field asks for a name.
+  let pickedField = '';
   function drawFields(focus) {
     const box = $('fields-list');
     box.replaceChildren();
+    if (!draft.some((f) => f.id === pickedField)) pickedField = draft.length ? draft[0].id : '';
+    const pick = $('fields-pick');
+    pick.replaceChildren(...draft.map((f) => Object.assign(document.createElement('option'), { value: f.id, textContent: f.label })));
+    pick.value = pickedField;
+    pick.hidden = !draft.length;
     draft.forEach((f, i) => {
+      if (f.id !== pickedField) return;
       const block = document.createElement('div');
       block.className = 'fe-field';
       block.setAttribute('role', 'group');
@@ -1797,19 +1805,7 @@
       name.setAttribute('aria-label', `Name of the field ${f.label}`);
       name.dataset.focus = `f:${f.id}`;
       name.addEventListener('change', () => { if (!changeDraft(scRenameField(draft, f.id, name.value))) name.value = f.label; });
-      // The size: the plan's one size field, whose choices are worth a number. The field the Sizing setting stands for stays the size (turn the
-      // setting off to be rid of it) and cannot be deleted here until it is stored by an edit.
-      const size = document.createElement('label');
-      size.className = 'fe-size';
-      const sizeBox = document.createElement('input');
-      sizeBox.type = 'checkbox';
-      sizeBox.checked = Boolean(f.size);
-      sizeBox.disabled = Boolean(f.virtual);
-      sizeBox.dataset.focus = `s:${f.id}`;
-      sizeBox.setAttribute('aria-label', `${f.label} is the size`);
-      sizeBox.addEventListener('change', () => { if (!changeDraft(scSetFieldSize(draft, f.id, sizeBox.checked), `s:${f.id}`)) sizeBox.checked = Boolean(f.size); });
-      size.append(sizeBox, document.createTextNode(' Size'));
-      head.append(name, size,
+      head.append(name,
         fieldButton('up', `Move ${f.label} up`, 'arrow-up', () => changeDraft(scMoveField(draft, f.id, -1), `f:${f.id}`), { disabled: i === 0 }),
         fieldButton('down', `Move ${f.label} down`, 'arrow-down', () => changeDraft(scMoveField(draft, f.id, 1), `f:${f.id}`), { disabled: i === draft.length - 1 }),
         fieldButton('del', `Delete the field ${f.label}`, 'trash', () => changeDraft(scDeleteField(draft, f.id)), { danger: true, disabled: Boolean(f.virtual) }));
@@ -1825,22 +1821,7 @@
         text.setAttribute('aria-label', `Choice ${j + 1} of ${f.label}`);
         text.dataset.focus = `o:${f.id}:${o.id}`;
         text.addEventListener('change', () => { if (!changeDraft(scRenameOption(draft, f.id, o.id, text.value))) text.value = o.label; });
-        // A size field's choice says what it is worth (a whole number, 0 to 999); empty counts as 0.
-        let worth = null;
-        if (f.size) {
-          worth = document.createElement('input');
-          worth.type = 'number';
-          worth.className = 'fe-value';
-          worth.min = '0';
-          worth.max = String(SC_SIZE_MAX);
-          worth.step = '1';
-          worth.placeholder = '0';
-          worth.value = typeof o.value === 'number' ? String(o.value) : '';
-          worth.setAttribute('aria-label', `What ${o.label} is worth`);
-          worth.dataset.focus = `v:${f.id}:${o.id}`;
-          worth.addEventListener('change', () => { if (!changeDraft(scSetOptionValue(draft, f.id, o.id, worth.value), `v:${f.id}:${o.id}`)) worth.value = typeof o.value === 'number' ? String(o.value) : ''; });
-        }
-        li.append(text, ...(worth ? [worth] : []),
+        li.append(text,
           fieldButton('up', `Move ${o.label} up`, 'arrow-up', () => changeDraft(scMoveOption(draft, f.id, o.id, -1), `o:${f.id}:${o.id}`), { disabled: j === 0 }),
           fieldButton('down', `Move ${o.label} down`, 'arrow-down', () => changeDraft(scMoveOption(draft, f.id, o.id, 1), `o:${f.id}:${o.id}`), { disabled: j === f.options.length - 1 }),
           fieldButton('del', `Delete the choice ${o.label}`, 'trash', () => changeDraft(scDeleteOption(draft, f.id, o.id), `a:${f.id}`), { danger: true }));
@@ -1868,7 +1849,6 @@
     hydrate(box);
     const lost = scFieldsRewrite(list(), state.fields, draft).length;
     $('fields-note').textContent = lost ? `Saving takes a choice off ${lost} ${kindWord('work', { many: lost !== 1 })}. You can undo it.` : draft.length ? '' : 'No fields yet.';
-    $('fields-new').disabled = draft.length >= SC_FIELDS_MAX;
     $('fields-new-go').disabled = draft.length >= SC_FIELDS_MAX;
     if (focus) { const el = [...box.querySelectorAll('[data-focus]')].find((x) => x.dataset.focus === focus); if (el) el.focus(); }
   }
@@ -1876,18 +1856,19 @@
     if (!canFields()) return;
     draft = state.fields.map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) }));
     fieldsError('');
-    $('fields-new').value = '';
+    pickedField = draft.length ? draft[0].id : '';
     drawFields();
-    fieldsEditor.open({ focus: $('fields-new') });
+    fieldsEditor.open({ focus: $('fields-new-go') });
   }
-  function addFieldFromInput() {
-    const text = $('fields-new').value;
-    if (!text.trim()) return;
+  async function addFieldFromPrompt() {
+    const text = await host.ui.prompt({ title: 'New field', label: 'Name', action: 'Add', validate: (v) => scAddField(draft, v).problem || '' });
+    if (text === null) return;
     const r = scAddField(draft, text);
-    if (changeDraft(r, r.field ? `a:${r.field.id}` : '')) $('fields-new').value = '';
+    if (r.field) pickedField = r.field.id;
+    changeDraft(r, r.field ? `a:${r.field.id}` : '');
   }
-  $('fields-new-go').addEventListener('click', addFieldFromInput);
-  $('fields-new').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); addFieldFromInput(); } });
+  $('fields-new-go').addEventListener('click', addFieldFromPrompt);
+  $('fields-pick').addEventListener('change', () => { pickedField = $('fields-pick').value; drawFields(); });
   $('fields-cancel').addEventListener('click', () => fieldsEditor.cancel());
   $('fields-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
