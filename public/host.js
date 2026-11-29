@@ -1,7 +1,8 @@
 // The host console (admin.<base domain>): the deployment's own door. The environments (each its own people, spaces,
-// settings and modules), their plans against their use, the host admins, the host itself. It shows no environment's
-// data beyond the counts. The API is /api/host/ (documentation/plans/plan-environments.md, "Phase 1 in detail").
-import { loadBranding, api, renderTopbar, productLockup } from '/brand.js';
+// settings and modules), their plans against their use, the host admins, the host itself. Of an environment it shows its
+// counts and its server log's lines (account keys and roles, never names; plan-server-log.md, decision 3), nothing more. The
+// API is /api/host/ (documentation/plans/plan-environments.md, "Phase 1 in detail").
+import { loadBranding, api, renderTopbar, productLockup, showNote, word } from '/brand.js';
 import { wireRegionCut } from '/region-cut.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
 import { renderOffer, switchConfirm, madeSentence } from '/template-offer.js';
@@ -11,6 +12,7 @@ import { openHostMenu } from '/host-menu.js';
 import { initTemplates, showTemplatesView } from '/host-templates.js';
 import { wireFlightSchedule } from '/flight-schedule.js';
 import { wireServiceTerms } from '/service-terms.js';
+import { mountServerLog } from '/server-log-view.js';
 
 const $ = (id) => document.getElementById(id);
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -42,6 +44,7 @@ async function load() {
   renderHostMfa();
   $('host-login').hidden = true;
   $('host-main').hidden = false;
+  stripToCurrent();
   try {
     settings = await api('GET', '/api/host/settings');
     environments = (await api('GET', '/api/host/environments')).environments;
@@ -58,6 +61,8 @@ async function load() {
   renderCreateChoices();
   // Templates: a change there (new, edited, hidden, deleted, imported) reaches the create form and the environments.
   initTemplates(templates, (next) => { templates = next; renderCreateChoices(); renderEnvironments(); }, settings.productName, (slug) => (environments.find((t) => t.slug === slug) || {}).name || slug);
+  serverLog.setProduct(settings.productName || '', settings.version || '');
+  if (readAddress().section === 'log') serverLog.show();
   renderAdmins();
   renderFacts();
   renderPlans();
@@ -71,6 +76,24 @@ async function load() {
 const flightSchedule = wireFlightSchedule('/api/host/flight-schedule');
 // The weather services' terms, accepted once for the whole host (plan-weather-part.md, step 2).
 const weatherTerms = wireServiceTerms('/api/host/weather/terms', 'host');
+
+// --- Log: the server log (plan-server-log.md, section 9) ---------------------------------------------------------------
+// Which log: all of them merged, the host's own, or one environment's (by its name, from the list this page has). The lines
+// are read when the section is first shown, and again on Refresh.
+const logChoices = () => [
+  { value: 'all', label: 'All logs' },
+  { value: 'host', label: 'Host' },
+  ...[...environments].sort((a, b) => (a.name || a.slug).localeCompare(b.name || b.slug)).map((t) => ({ value: t.slug, label: t.name || t.slug, group: 'Environments' })),
+];
+const serverLog = mountServerLog($('server-log'), {
+  api,
+  url: '/api/host/server-log',
+  logs: logChoices(),
+  word,
+  envName: (slug) => (environments.find((t) => t.slug === slug) || {}).name || slug,
+  menu: (trigger, items) => openHostMenu(trigger, items),
+  note: (text, kind) => showNote(text, '', kind === 'danger' ? 'danger' : 'info'),
+});
 
 // --- the managed AI services: one row per company ---------------------------------------------------------------
 // GET /api/host/ai lists every company with whether it is offered (a key, or an address for Other, and a model); a row
@@ -477,6 +500,7 @@ async function reloadEnvironments() {
 
 function renderEnvironments() {
   renderRows();
+  serverLog.setLogs(logChoices());
   if (loaded) renderPlans(); // its count of environments per plan
   if (page.slug) renderPage();
 }
@@ -1086,9 +1110,9 @@ $('create-form').addEventListener('submit', async (e) => {
 });
 
 // --- the sections and the address ------------------------------------------------------------------------------------
-// The left navigation's five sections (plan-host-console.md, "Navigation"): one shows at a time, named after the # so a
-// reload and the Back button come back to it. Environments is the default, being what a host admin comes for.
-const SECTIONS = ['environments', 'templates', 'modules', 'plans', 'server'];
+// The left navigation's six sections (plan-host-console.md, "Navigation"; Log from plan-server-log.md): one shows at a time,
+// named after the # so a reload and the Back button come back to it. Environments is the default, being what a host admin comes for.
+const SECTIONS = ['environments', 'templates', 'modules', 'plans', 'server', 'log'];
 // A hash that is not valid percent-encoding (#environments/%E0) is treated as no hash: Environments, and the address says so.
 function readAddress() {
   let parts;
@@ -1106,7 +1130,13 @@ function showAddress({ focus = false } = {}) {
   for (const b of $('hc-nav').querySelectorAll('[data-section]')) {
     if (b.dataset.section === section) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  // On a phone the navigation is a strip wider than the page: bring the current one into it, the page left as it is.
+  stripToCurrent();
+  showView(section, rest);
+  if (focus) document.querySelector(`.hc-section[data-section="${section}"]:not([hidden]) .hc-view:not([hidden]) .hc-title, .hc-section[data-section="${section}"]:not([hidden]) > .hc-head .hc-title`)?.focus({ preventScroll: true });
+}
+// On a phone the navigation is a strip wider than the page: bring the current one into it, the page left as it is. Asked again
+// once the console shows after signing in (a strip that was hidden has no width to scroll).
+function stripToCurrent() {
   const strip = $('hc-nav');
   const on = strip.querySelector('[aria-current="page"]');
   if (on && strip.scrollWidth > strip.clientWidth) {
@@ -1115,8 +1145,6 @@ function showAddress({ focus = false } = {}) {
     if (t.left < sb.left) strip.scrollLeft += t.left - sb.left;
     else if (t.right > sb.right) strip.scrollLeft += t.right - sb.right;
   }
-  showView(section, rest);
-  if (focus) document.querySelector(`.hc-section[data-section="${section}"]:not([hidden]) .hc-view:not([hidden]) .hc-title, .hc-section[data-section="${section}"]:not([hidden]) > .hc-head .hc-title`)?.focus({ preventScroll: true });
 }
 // Within a section, which view: filled in by the sections that have more than one.
 function showView(section, rest) {
@@ -1127,6 +1155,7 @@ function showView(section, rest) {
   if (view !== 'new') forgetCreateForm();
   if (view !== 'one') { closeFirstPasswordLink(PAGE, false); page.slug = ''; }
   if (section === 'templates') { showTemplatesView(rest[0] || '', rest[1] || ''); return; }
+  if (section === 'log') { if (loaded) serverLog.show(); return; }
   if (section !== 'environments') return;
   $('environments-list').hidden = view !== 'list';
   $('environment-new').hidden = view !== 'new';

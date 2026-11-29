@@ -45,7 +45,7 @@
       </div>
     </section>
 
-    <!-- The console (plan-host-console.md): a left navigation of five sections, one shown at a time and named in the address
+    <!-- The console (plan-host-console.md): a left navigation of six sections, one shown at a time and named in the address
          (the section's name after the #, and environments/<slug> for one environment). At 640 px and under the navigation is
          one strip of tabs that scrolls inside itself. -->
     <div class="hc-body" id="host-main" hidden>
@@ -55,6 +55,7 @@
         <button class="subtab" type="button" data-section="modules"><i class="fa-solid fa-puzzle-piece fa-fw" aria-hidden="true"></i><span>Modules</span></button>
         <button class="subtab" type="button" data-section="plans"><i class="fa-solid fa-tags fa-fw" aria-hidden="true"></i><span>Plans</span></button>
         <button class="subtab" type="button" data-section="server"><i class="fa-solid fa-server fa-fw" aria-hidden="true"></i><span>Server</span></button>
+        <button class="subtab" type="button" data-section="log"><i class="fa-solid fa-list-ul fa-fw" aria-hidden="true"></i><span>Log</span></button>
       </nav>
 
       <div class="hc-main">
@@ -676,6 +677,14 @@
               <div class="row"><button class="btn btn-primary btn-small" type="submit">Save</button><span class="status" data-slot="status" role="status"></span></div>
             </form>
           </template>
+        </section>
+
+        <!-- ======== Log: the server log (plan-server-log.md, section 9): the host's lines and every environment's, drawn by
+             /server-log-view.js (the same list an owner's Log tab in Manage draws) ======== -->
+        <section class="hc-section" id="section-log" data-section="log" aria-labelledby="log-title" hidden>
+          <div class="hc-head"><h1 class="hc-title" id="log-title" tabindex="-1">Server log</h1></div>
+          <p class="sdk-hint" id="log-hint">What went wrong on this server: refusals, failures, and each step of a GitHub link. As the host admin you read the host's lines and every environment's, with account keys and roles, never names. Lines are kept 30 days. A reference a person quotes from an error page finds its line in the search.</p>
+          <div id="server-log"></div>
         </section>
       </div>
     </div>

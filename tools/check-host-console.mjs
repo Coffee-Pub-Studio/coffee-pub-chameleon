@@ -5,7 +5,7 @@
  * holding 30 invented environments in every state, then 6, then none:
  *   - the door: anonymous and a signed-in environment owner get 401 from the console's routes, a wrong password 401
  *     "wrong username or password", and the page shows the sign-in; the host admin signs in through the form;
- *   - the left navigation's five sections, each named after the # (a reload comes back to it); at 390 wide it is one
+ *   - the left navigation's six sections, each named after the # (a reload comes back to it); at 390 wide it is one
  *     strip of tabs in a row, at 1280 a column; no section scrolls the page sideways at either width, every table sits
  *     in its own scrolling box, and at 390 every control in the section shown is a 44px target;
  *   - Environments: the rows (30, 6, or the empty state), the needs-attention counts, search with a match and with none,
@@ -13,7 +13,8 @@
  *     and read out; at 390 under the name), the row's More menu from the keyboard (focus on Open, arrows, Escape back to
  *     More), Suspend and Resume asked first, Delete asking for the address typed out before it turns on;
  *   - an environment's page and its tabs (arrow keys move between them), and Switch template;
- *   - Plans and Modules are read only: no field and no button in them;
+ *   - Plans and Modules are read only: no field and no button in them; the Log section is laid out as the others (its lines,
+ *     filters, More and Copy for support are tools/check-server-log-page.mjs's);
  *   - Templates: Used by names link to the environments' pages; the editor's jump list;
  *   - names with markup (an environment's, its owner's, a template's, a plan's) are shown as text and never run;
  *   - an address that is not valid percent-encoding falls back to Environments, on load and as a later change;
@@ -193,13 +194,14 @@ try {
 
   for (const mode of MODES) {
     for (const width of [1280, 390]) {
-      await test(`${width} ${mode}: the five sections, the navigation, the layout`, async () => {
+      await test(`${width} ${mode}: the six sections, the navigation, the layout`, async () => {
         const tab = await openTab(port, { width, mode, cookie });
         try {
-          for (const section of ['environments', 'templates', 'modules', 'plans', 'server']) {
+          for (const section of ['environments', 'templates', 'modules', 'plans', 'server', 'log']) {
             await tab.go(`#${section}`);
             await tab.waitFor(`${tab.visible(`#section-${section}`)} && document.querySelector('#hc-nav [aria-current=page]')?.dataset.section === ${JSON.stringify(section)}`, `${section} shown`);
             if (section === 'environments') await tab.waitFor("document.querySelectorAll('#env-rows tr[data-slug]').length === 30", 'rows');
+            if (section === 'log') await tab.waitFor("/^\\d+ lines?/.test(document.getElementById('log-count').textContent)", 'the log read');
             assert.equal(await tab.evaluate("[...document.querySelectorAll('.hc-section[data-section]')].filter((e) => !e.hidden).length"), 1, 'one section at a time');
             assert.equal(await tab.evaluate("getComputedStyle(document.getElementById('hc-nav')).flexDirection"), width <= 640 ? 'row' : 'column', 'the navigation: a strip on a phone, a column wider');
             await sleep(400);
@@ -208,7 +210,7 @@ try {
           }
           // A reload comes back to the section.
           await tab.s('Page.reload', {});
-          await tab.waitFor(`${tab.visible('#section-server')}`, 'Server again after a reload');
+          await tab.waitFor(`${tab.visible('#section-log')}`, 'Log again after a reload');
           if (width <= 640) {
             await tab.go('#environments');
             await tab.waitFor("document.querySelectorAll('#env-rows tr[data-slug]').length === 30", 'rows');
