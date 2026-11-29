@@ -503,10 +503,10 @@ try {
     laterAnswers.push(me.text);
     const owner = ownerOnDisk(dataDir, 'alpha');
     assert.ok(!('firstPassword' in owner), 'the link record is removed');
-    assert.ok(auth.verifyPassword(PASSWORD_A, owner.passwordHash), 'hashed as every password is');
+    assert.ok(auth.checkPassword(PASSWORD_A, owner.passwordHash), 'hashed as every password is');
     assert.ok(isDead(await exchange('alpha', A.token)), 'the token is dead');
     assert.ok(isDead(await setPassword('alpha', pendingA, 'anotherpassword1')), 'the pending cookie is dead');
-    assert.ok(auth.verifyPassword(PASSWORD_A, ownerOnDisk(dataDir, 'alpha').passwordHash), 'and changed nothing');
+    assert.ok(auth.checkPassword(PASSWORD_A, ownerOnDisk(dataDir, 'alpha').passwordHash), 'and changed nothing');
     const login = await call('alpha', 'POST', '/api/login', { body: { login: 'ownalpha', password: PASSWORD_A }, from: nextIp() });
     assert.equal(login.status, 200, login.text);
     const users = await call('alpha', 'GET', '/api/users', { cookie: ownerSession });

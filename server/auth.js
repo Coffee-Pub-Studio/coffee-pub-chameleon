@@ -25,19 +25,42 @@ const PENDING_COOKIE = 'mfa_pending';
 const TRUST_COOKIE = 'mfa_trust';
 const PENDING_MINUTES = 10;
 
+// Every scrypt run in this file goes through here, so scryptRuns() can count them: the seam tools/check-signin-timing.mjs
+// reads to see that every sign-in path, success or refusal, costs the same one run (documentation/plans/
+// plan-signin-timing.md, decision 1). A plain counter, read-only from outside.
+let scryptCount = 0;
+function scrypt(password, salt) {
+  scryptCount += 1;
+  return crypto.scryptSync(password, salt, 32);
+}
+function scryptRuns() {
+  return scryptCount;
+}
+
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(String(password), salt, 32).toString('hex');
+  const hash = scrypt(String(password), salt).toString('hex');
   return `scrypt$${salt}$${hash}`;
 }
 
-function verifyPassword(password, stored) {
-  if (typeof stored !== 'string' || !stored.startsWith('scrypt$')) return false;
-  const [, salt, hash] = stored.split('$');
-  if (!salt || !hash) return false;
-  const computed = crypto.scryptSync(String(password), salt, 32);
+// What a password is checked against when there is no real hash to check it against (an unknown login, an agent, an
+// account with no password yet, a malformed stored value), so a refusal costs one scrypt run like any other. Made here,
+// once, at load (not at first use, so the first refusal costs no more than the rest), by hashPassword itself, so its
+// cost always matches a real hash's; of random bytes thrown away at once, so it is nobody's hash and no password is
+// known to match it. Never exported, stored, logged or answered, and its result is always discarded.
+const DUMMY_HASH = hashPassword(crypto.randomBytes(32).toString('hex'));
+
+// Whether `password` matches `stored`, a hashPassword() value. Runs scrypt exactly once whatever `stored` is: against
+// `stored` when it is a well-formed scrypt$<salt>$<hash>, else against DUMMY_HASH. True only for a well-formed `stored`
+// that matches; the dummy's comparison is made the same way and its result thrown away.
+function checkPassword(password, stored) {
+  const parts = typeof stored === 'string' && stored.startsWith('scrypt$') ? stored.split('$') : [];
+  const real = Boolean(parts[1] && parts[2]);
+  const [, salt, hash] = real ? parts : DUMMY_HASH.split('$');
+  const computed = scrypt(String(password), salt);
   const expected = Buffer.from(hash, 'hex');
-  return computed.length === expected.length && crypto.timingSafeEqual(computed, expected);
+  const same = computed.length === expected.length && crypto.timingSafeEqual(computed, expected);
+  return real && same;
 }
 
 // Per-user stamp folded into the session signature, so a password change, a link regeneration, or a second
@@ -369,7 +392,8 @@ module.exports = {
   PENDING_COOKIE,
   TRUST_COOKIE,
   hashPassword,
-  verifyPassword,
+  checkPassword,
+  scryptRuns,
   issueSession,
   readSession,
   issuePending,

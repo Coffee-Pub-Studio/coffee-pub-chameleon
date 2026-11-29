@@ -109,6 +109,7 @@ const { DEFAULT_THEME, Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOT
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // a phase's Done switch and the count of the goals that name it (plan-templates-redesign.md, step 6)
 const auth = require('./auth');
+const { signInWithPassword, hostSignIn } = require('./signin');
 const { buildEnvironment, flushEnvironment, setAsideEnvironment } = require('./environment');
 const { exportEntries, restoreEntries } = require('./environment-export');
 const { HostRegistry, HostError, cleanSlug, reservedSentence } = require('./host-registry');
@@ -1703,7 +1704,7 @@ if (!BASE_DOMAIN) {
     if (!found) {
       hostRegistry.addAdmin({ login: adminLogin, passwordHash: auth.hashPassword(adminPassword) });
       console.log(`Host admin "${adminLogin}" created from the environment.`);
-    } else if (!auth.verifyPassword(adminPassword, found.passwordHash)) {
+    } else if (!auth.checkPassword(adminPassword, found.passwordHash)) {
       hostRegistry.setAdminPasswordHash(found.key, auth.hashPassword(adminPassword));
       console.log(`Host admin "${adminLogin}" password reset from the environment.`);
     }
@@ -1870,24 +1871,6 @@ function setEnvHint(req, res) {
   res.cookie('env_hint', slugs.join(','), { domain: BASE_DOMAIN, path: '/', sameSite: 'lax', secure: auth.isSecure(req), maxAge: 365 * 86400000, httpOnly: false });
 }
 
-// A login and password checked against this environment's own users first, same as always; when that fails and
-// there is a host registry, checked against the host admins there too -- the person running the whole deployment
-// should be able to sign into any one of them. A match against the registry never touches that user's password
-// inside the environment: it only ensures a user record exists for that login (hostAdmin: true, passwordHash
-// always null, so nothing here can ever authenticate as it directly -- see PATCH /api/users/:key's refusal), so
-// the check always goes back to the registry, every time. Never applied when a *different*, ordinary user
-// already owns that login here: a name collision just means the host admin cannot sign in with that particular
-// login at this one environment, never that they take over someone else's account.
-function resolveLoginUser(login, password) {
-  const user = store.userByLogin(login);
-  if (user && user.agent) return null; // no door accepts an agent (plan-agent-access.md)
-  if (user && user.passwordHash && auth.verifyPassword(password, user.passwordHash)) return user;
-  if (!hostRegistry || (user && !user.hostAdmin)) return null;
-  const admin = hostRegistry.findAdminByLogin(login);
-  if (!admin || !auth.verifyPassword(password, admin.passwordHash)) return null;
-  return user || store.addUser({ login, displayName: login, role: 'admin', passwordHash: null, hostAdmin: true });
-}
-
 // --- two-step sign-in (documentation/plans/plan-mfa.md) -----------------------------------------------------
 
 
@@ -1954,7 +1937,7 @@ function verifyMfaCode(mfa, code, { onStep, onRecovery }) {
     onStep(step);
     return true;
   }
-  const hash = mfa.recovery.find((h) => auth.verifyPassword(String(code || '').trim(), h));
+  const hash = mfa.recovery.find((h) => auth.checkPassword(String(code || '').trim(), h));
   if (hash) {
     onRecovery(hash);
     return true;
@@ -2034,7 +2017,7 @@ function publicUser(req, u, opts = {}) {
     login: u.login,
     displayName: u.displayName,
     role: u.role,
-    hostAdmin: u.hostAdmin, // signs in through the host console, not a password of its own -- see resolveLoginUser
+    hostAdmin: u.hostAdmin, // signs in through the host console, not a password of its own -- see signInWithPassword in server/signin.js
     hasPassword: !!u.passwordHash,
     ...(u.demo ? { demo: true } : {}), // a demo person, made by a demo load (server/demo-loader.js)
     // An agent account (plan-agent-access.md): the pages add "(agent)" after its name; `off` while its owner turned it off.
@@ -2541,11 +2524,12 @@ function hostMfaSubject(req) {
 hostRouter.post('/api/host/login', (req, res) => {
   const ip = req.ip || 'unknown';
   if (hostLimiter.blocked(ip)) { signinLimitLine(req, hostServerLog, SIGNIN_SAY.hostLimit); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
-  const found = hostRegistry.findAdminByLogin(req.body?.login);
-  const ok = found && auth.verifyPassword(req.body?.password || '', found.passwordHash);
-  if (!ok) {
+  const found = hostSignIn({ hostRegistry, login: req.body?.login, password: req.body?.password || '' });
+  if (!found) {
     hostLimiter.fail(ip);
-    signinLine(req, { status: 401, ...(found ? { reason: SIGNIN_SAY.hostWrongPassword, who: found.key, role: 'admin' } : { reason: SIGNIN_SAY.hostUnknown }) }, hostServerLog);
+    // Who it was, for the line only, asked after the refusal is decided (as loginRefusalOf does): it changes nothing answered.
+    const known = hostRegistry.findAdminByLogin(req.body?.login);
+    signinLine(req, { status: 401, ...(known ? { reason: SIGNIN_SAY.hostWrongPassword, who: known.key, role: 'admin' } : { reason: SIGNIN_SAY.hostUnknown }) }, hostServerLog);
     return res.status(401).json({ error: 'wrong username or password' });
   }
   hostLimiter.clear(ip);
@@ -2631,7 +2615,7 @@ hostRouter.post('/api/host/me/mfa/disable', requireMfaOffered, requireHostAdmin,
 hostRouter.post('/api/host/me/mfa/reset', requireMfaOffered, requireHostAdmin, (req, res) => {
   const admin = currentHostAdmin(req);
   if (!adminMfaLockoutBypass) return res.status(403).json({ error: 'the lockout bypass (ADMIN_MFA_LOCKOUT_BYPASS) is not turned on' });
-  if (!auth.verifyPassword(req.body?.password || '', admin.passwordHash)) { signinLine(req, { status: 401, reason: SIGNIN_SAY.resetWrongPassword, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong password' }); }
+  if (!auth.checkPassword(req.body?.password || '', admin.passwordHash)) { signinLine(req, { status: 401, reason: SIGNIN_SAY.resetWrongPassword, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong password' }); }
   hostRegistry.hostAdminMfaDisable(admin.key);
   const token = auth.issueSession(hostRegistry.sessionSecret, hostRegistry.findAdminByKey(admin.key));
   auth.setSessionCookie(req, res, token, auth.HOST_COOKIE);
@@ -4367,7 +4351,7 @@ const AGREEMENT_OPEN = new Set([
 // "%", "\" or a doubled "/" in it is ever let through to be read some other way.
 const AGREEMENT_OPEN_FILE = /^\/(?:(?:fa|fonts|assets|sdk|lib)\/(?:[a-z0-9_@][a-z0-9_@.-]*\/)*[a-z0-9_@][a-z0-9_@.-]*|[a-z0-9][a-z0-9._-]*\.(?:js|mjs|css))$/;
 const DOT_SEGMENT = /(?:^|\/)\.\.?(?:\/|$)/;
-// The host admin's stand-in: an account an environment keeps for a host admin signed in there (resolveLoginUser, and the
+// The host admin's stand-in: an account an environment keeps for a host admin signed in there (signInWithPassword, and the
 // demo run's own). It has no sign-in of its own, so nothing inside an environment can become one.
 // An agent account (plan-agent-access.md) is not a person and can't read or agree to a text; the owner who made it has.
 const agreementExempt = (user) => user.hostAdmin === true || user.agent === true;
@@ -4919,7 +4903,7 @@ function loginRefusalOf(login) {
 app.post('/api/login', (req, res) => {
   const ip = req.ip || 'unknown';
   if (limiter.blocked(ip)) { signinLimitLine(req); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
-  const user = resolveLoginUser(req.body?.login, req.body?.password || '');
+  const user = signInWithPassword({ store, hostRegistry, login: req.body?.login, password: req.body?.password || '' });
   if (!user) {
     limiter.fail(ip);
     signinLine(req, { status: 401, ...loginRefusalOf(req.body?.login) });
@@ -5239,7 +5223,7 @@ app.post('/api/me/mfa/reset', requireMfaOffered, requireUser, (req, res) => {
   const user = currentUser(req);
   if (!adminMfaLockoutBypass) return res.status(403).json({ error: 'the lockout bypass (ADMIN_MFA_LOCKOUT_BYPASS) is not turned on' });
   if (!mfaBypassApplies(user)) return res.status(403).json({ error: `only ${word('owner', { a: true })} or the admin can use the lockout bypass` });
-  if (!user.passwordHash || !auth.verifyPassword(req.body?.password || '', user.passwordHash)) {
+  if (!auth.checkPassword(req.body?.password || '', user.passwordHash)) {
     signinLine(req, { status: 401, reason: SIGNIN_SAY.resetWrongPassword, ...signinPerson(user) });
     return res.status(401).json({ error: 'wrong password' });
   }
