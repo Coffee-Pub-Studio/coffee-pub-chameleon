@@ -54,6 +54,20 @@ const NOT_REGISTERED = 'This app is not registered here, so the sign-in stops he
 const BAD_RETURN = 'This app asked to go back to an address it did not register, so the sign-in stops here.';
 const NO_RETURN = 'This app registered more than one return address and did not say which, so the sign-in stops here.';
 const TOO_MANY = (s) => `Too many tries from this address. Try again in ${s} second${s === 1 ? '' : 's'}.`;
+// What the server log's lines say (fixed sentences; never a value the app or the person sent).
+const SAY = Object.freeze({
+  notRegistered: 'An app\'s sign-in named an app that is not registered here.',
+  badReturn: 'An app\'s sign-in asked to go back to an address the app did not register.',
+  noReturn: 'An app\'s sign-in named no return address and the app registered more than one.',
+  ended: 'The approval page asked for an app\'s sign-in that had ended (used, denied or expired) or is not known.',
+  notOwner: 'Someone who may not connect apps tried to allow or refuse an app\'s sign-in.',
+  formWrong: 'An app\'s sign-in was allowed or refused from a page that was out of date or another session\'s.',
+  token: (why) => `The sign-in server for apps refused a token request: ${why}`,
+  registerLimit: 'An address went over the limit of app registrations (10 an hour).',
+  authorizeLimit: 'An address went over the limit of app sign-ins begun (30 a minute).',
+  tokenLimit: 'An address went over the limit of token requests (60 a minute).',
+  failLimit: 'An address made 5 refused token requests in 15 minutes: its token requests are refused for a while.',
+});
 
 const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
 const random = (bytes = 32) => crypto.randomBytes(bytes).toString('base64url');
@@ -190,8 +204,12 @@ class Clients {
 //                        { status, error } (app: { client, name, returnsTo, redirectUri, resource, scope })
 //   usable(record)       whether the agent of a connection may work now (exists, an agent, not off, its switches on)
 //   reused(connection)   a code or a refresh token was used again: ends the connection and writes the log line
+//   signinLine(req, fields)  (optional) writes one `signin` line of the server log (plan-server-log.md) for a refusal: fields
+//                        { status, reason, user? } and answers its ref, or null. The reason is one of SAY's fixed sentences,
+//                        never what the app sent.
 function createOauth(base) {
   const { app, enabled, envOf, origin, personOf, sessionOf, mayApprove, environmentName, facts, approve, usable, reused } = base;
+  const line = (req, fields) => (typeof base.signinLine === 'function' ? base.signinLine(req, fields) : null);
   const states = new WeakMap(); // environment -> its sign-in state
   function stateOf(env) {
     let s = states.get(env);
@@ -266,7 +284,7 @@ function createOauth(base) {
     const h = here();
     if (!h) return next();
     const wait = h.s.register.hit(addressOf(req));
-    if (wait) return tooMany(res, wait);
+    if (wait) { line(req, { status: 429, reason: SAY.registerLimit }); return tooMany(res, wait); }
     const body = req.body;
     if (!req.is('application/json') || !body || typeof body !== 'object' || Array.isArray(body)) return metadataError(res, 'Send the app\'s details as JSON.');
     const uris = body.redirect_uris;
@@ -308,7 +326,11 @@ function createOauth(base) {
 
   // --- authorize ------------------------------------------------------------------------------------------------------
   // A refusal shown to the person, never sent to the app: the client or its return address is not known good.
-  const stopHere = (res, status, sentence) => noFrames(res).status(status).type('text/plain').send(sentence);
+  // With `why`, the refusal has a line in the server log, and the page ends with its reference.
+  const stopHere = (res, status, sentence, req = null, why = null) => {
+    const ref = req && why ? line(req, { status, reason: why }) : null;
+    return noFrames(res).status(status).type('text/plain').send(typeof ref === 'string' && /^[23456789A-HJ-NP-Z]{6}$/.test(ref) ? `${sentence}\n\nReference: ${ref}` : sentence);
+  };
   // The app's return address with these parameters added (its own query kept).
   const withParams = (uri, params) => {
     const u = new URL(uri);
@@ -320,16 +342,16 @@ function createOauth(base) {
     if (!h) return next();
     const { s } = h;
     const wait = s.authorize.hit(addressOf(req));
-    if (wait) return noFrames(res).status(429).set('Retry-After', String(wait)).type('text/plain').send(TOO_MANY(wait));
+    if (wait) { line(req, { status: 429, reason: SAY.authorizeLimit }); return noFrames(res).status(429).set('Retry-After', String(wait)).type('text/plain').send(TOO_MANY(wait)); }
     const q = req.query;
     const one = (k) => (typeof q[k] === 'string' ? q[k] : undefined);
     const client = s.clients.byId(one('client_id'));
-    if (!client) return stopHere(res, 400, NOT_REGISTERED);
+    if (!client) return stopHere(res, 400, NOT_REGISTERED, req, SAY.notRegistered);
     let redirectUri = one('redirect_uri');
     if (redirectUri === undefined) {
-      if (q.redirect_uri !== undefined || client.redirectUris.length !== 1) return stopHere(res, 400, NO_RETURN);
+      if (q.redirect_uri !== undefined || client.redirectUris.length !== 1) return stopHere(res, 400, NO_RETURN, req, SAY.noReturn);
       redirectUri = client.redirectUris[0];
-    } else if (!client.redirectUris.some((r) => sameReturn(r, redirectUri)) || redirectProblem(redirectUri)) return stopHere(res, 400, BAD_RETURN);
+    } else if (!client.redirectUris.some((r) => sameReturn(r, redirectUri)) || redirectProblem(redirectUri)) return stopHere(res, 400, BAD_RETURN, req, SAY.badReturn);
     const issuer = issuerOf(req);
     if (!issuer) return stopHere(res, 400, 'This address can\'t be an issuer.');
     // From here the client and its return address are known good: what is wrong goes back to the app.
@@ -390,7 +412,7 @@ function createOauth(base) {
     const user = personOf(req);
     if (!user) return res.status(401).json({ error: 'sign in first' });
     const found = requestOf(h.s, req.params.id);
-    if (!found || found.ended) return endedAnswer(res, found);
+    if (!found || found.ended) { line(req, { status: 404, reason: SAY.ended, user }); return endedAnswer(res, found); }
     const { r, client } = found;
     const view = { app: { name: client.name, returnsTo: hostOf(r.redirectUri) }, environment: environmentName(), mayApprove: mayApprove(user) };
     const offered = facts(req, user);
@@ -409,12 +431,12 @@ function createOauth(base) {
     const user = personOf(req);
     if (!user) return void res.status(401).json({ error: 'sign in first' });
     const found = requestOf(h.s, req.params.id);
-    if (!found || found.ended) return void endedAnswer(res, found);
+    if (!found || found.ended) { line(req, { status: 404, reason: SAY.ended, user }); return void endedAnswer(res, found); }
     const { r, client } = found;
     const form = req.body && typeof req.body === 'object' ? req.body.form : undefined;
     const session = sessionHash(req);
-    if (!mayApprove(user)) return void res.status(403).json({ error: onlyOwners() });
-    if (!r.form || !session || !sameText(String(form ?? ''), r.form) || !sameText(session, r.session) || r.person !== user.key) return void res.status(403).json({ error: FORM_WRONG });
+    if (!mayApprove(user)) { line(req, { status: 403, reason: SAY.notOwner, user }); return void res.status(403).json({ error: onlyOwners() }); }
+    if (!r.form || !session || !sameText(String(form ?? ''), r.form) || !sameText(session, r.session) || r.person !== user.key) { line(req, { status: 403, reason: SAY.formWrong, user }); return void res.status(403).json({ error: FORM_WRONG }); }
     return { r, client, user };
   }
   function allow(req, res, next) {
@@ -485,11 +507,12 @@ function createOauth(base) {
   function tokenFor(req, res, { env, s }) {
     const ip = addressOf(req);
     const blocked = s.fails.wait(ip);
-    if (blocked) return tooMany(res, blocked);
+    if (blocked) { line(req, { status: 429, reason: SAY.failLimit }); return tooMany(res, blocked); }
     const wait = s.token.hit(ip);
-    if (wait) return tooMany(res, wait);
+    if (wait) { line(req, { status: 429, reason: SAY.tokenLimit }); return tooMany(res, wait); }
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-    const failed = (status, error, description, extra) => { s.fails.hit(ip); return oauthError(res, status, error, description, extra); };
+    // Each refusal has its line; `why` when the description holds more than a fixed sentence (an address).
+    const failed = (status, error, description, extra, why = description) => { s.fails.hit(ip); line(req, { status, reason: SAY.token(why) }); return oauthError(res, status, error, description, extra); };
     const who = clientOf(req, s, body);
     if (who.error) return failed(401, 'invalid_client', who.error, who.basic ? { 'WWW-Authenticate': 'Basic realm="token"' } : {});
     const { client } = who;
@@ -520,7 +543,7 @@ function createOauth(base) {
       const verifier = body.code_verifier;
       if (typeof verifier !== 'string' || !VERIFIER_RE.test(verifier)) return failed(400, 'invalid_grant', 'A code_verifier of 43 to 128 characters is needed.');
       if (!sameText(crypto.createHash('sha256').update(verifier).digest('base64url'), c.challenge)) return failed(400, 'invalid_grant', 'The code_verifier does not match the code_challenge.');
-      if (asked !== undefined && canonicalResource(asked) !== canonicalResource(c.resource)) return failed(400, 'invalid_target', `The code was given for ${c.resource}.`);
+      if (asked !== undefined && canonicalResource(asked) !== canonicalResource(c.resource)) return failed(400, 'invalid_target', `The code was given for ${c.resource}.`, undefined, 'The code was given for another resource.');
       const connection = env.tokens.connectionById(c.connection);
       if (!connection || !env.tokens.live(connection)) return failed(400, 'invalid_grant', 'That connection has ended.');
       c.issued = true;
@@ -537,7 +560,7 @@ function createOauth(base) {
       }
       if (record.client !== client.id) return failed(400, 'invalid_grant', 'That refresh token was given to another app.');
       if (!env.tokens.live(record)) return failed(400, 'invalid_grant', 'That connection has ended.');
-      if (asked !== undefined && canonicalResource(asked) !== canonicalResource(record.resource)) return failed(400, 'invalid_target', `The refresh token was given for ${record.resource}.`);
+      if (asked !== undefined && canonicalResource(asked) !== canonicalResource(record.resource)) return failed(400, 'invalid_target', `The refresh token was given for ${record.resource}.`, undefined, 'The refresh token was given for another resource.');
       const connection = env.tokens.connectionOf(record);
       if (!connection || !env.tokens.live(connection)) return failed(400, 'invalid_grant', 'That connection has ended.');
       return answer(connection);
