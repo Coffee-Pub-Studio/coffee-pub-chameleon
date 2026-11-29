@@ -8,7 +8,9 @@ once each step lands).
 own server and landing on a page the browser blocked, so nobody could see what happened: "what is odd is we do zero
 logging in our manage area to see issues". He chose to plan it first, then build, and on 2026-11-29 decided the four
 forks (decisions 2 to 5). The small choices are in "Taken on the planner's lean". What was built and how far it was seen
-is under "Built", below.
+is under "Built", below. On 2026-11-29, after the build, he accepted `report-uri` (decision 6) and decided two changes
+that are being built: the log is kept across a restore (decision 7) and a GitHub link's step lines are not folded
+(decision 8).
 
 ## Why
 
@@ -64,10 +66,11 @@ page has nothing to quote that matches a line anywhere.
 Thomas, 2026-11-29.
 
 1. **Plan it first, then build.** *Reason:* his choice when he found the manage area had no log.
-2. **The browser reports blocked pages itself.** Our pages send a `Reporting-Endpoints` header and `report-to` in their
+2. **The browser reports blocked pages itself.** Our pages name `report-uri /api/page-report` in their
    Content-Security-Policy, and the browser posts what it blocked to `POST /api/page-report`, which writes a `page`
    line. So the last build step (step 7) exists. *Reason:* it needs no script and works even when the page never ran.
-   It does not cover the browser's own safety pages or extensions.
+   It does not cover the browser's own safety pages or extensions. The mechanism was first `report-to` with a
+   `Reporting-Endpoints` header; on 2026-11-29 Thomas accepted `report-uri` in its place (decision 6).
 3. **The host admin reads every environment's lines, account keys and roles only, never names.** The console's wording
    of its current rule (it reads only usage counts) changes with step 2. *Reason:* the host admin runs the server and
    the request asked for it.
@@ -75,6 +78,19 @@ Thomas, 2026-11-29.
    gets the same tag for a day. *Reason:* repeated sign-in failures from one place show, and no address is kept.
 5. **Failures, plus the begun and finished steps of the GitHub links; no routine successes.** A successful sign-in
    writes no line. *Reason:* fewer lines and less about people.
+
+Thomas, 2026-11-29, after the build (chosen from offered answers):
+
+6. **`report-uri /api/page-report` on the framing policies, in place of `report-to` and `Reporting-Endpoints`.**
+   *Reason:* in headless Chromium 158 `report-to` sent nothing for a framed block, and a policy with both sent it
+   through neither (see "Built"). Decision 2 stands: the browser reports, and there is no script on the pages.
+7. **An environment's server log is kept across a restore.** The live `server-log/` stays; a backup that carries an
+   older log does not overwrite it; the restore's own lines are written into the live log. *Reason:* a restore is
+   when the log matters most, and an older copy would erase what led up to it. Decided, being built.
+8. **A GitHub link's step lines are not folded.** The begun, back and finished lines of each attempt are all written,
+   so an attempt reads start to finish. Failures, refusals and limiter lines still fold (section 5), and a cap for
+   one person or one address stops a flood of steps. *Reason:* folded step lines can hide where a repeated attempt
+   stopped; each attempt should read start to finish. Decided, being built.
 
 ## The shape, with the leans
 
@@ -139,7 +155,8 @@ One JSON line, the same in every log:
   dots, runs of 32 or more hex or base64 characters), a query (`?` and after), `code=`, `state=`, `password`, an e-mail
   address and a URL's userinfo become `[removed]`.
 - Repeats: the same area, reason, route and `who` (or `addr`) within a minute write once; the next line after the minute
-  carries `count`. The map is bounded (10,000 keys, as `note`).
+  carries `count`. The map is bounded (10,000 keys, as `note`). A GitHub link's begun, back and finished lines are
+  not folded; a cap for one person or one address stops a flood instead (decision 8, being built).
 - Cost: lines are written only at the named points, never by a middleware on every response; one `appendFileSync` of
   under 500 bytes for each, as the agent log already does on every agent call. A read takes the newest files' last
   8 MB at most. Nothing runs on an ordinary request.
@@ -218,7 +235,10 @@ routes), the owner's [Manage](../userguides/userguide-environment-settings.md) (
   Chromium 158 (tried by hand, 2026-11-29) a `frame-ancestors` block sent nothing through `report-to`, and a policy with both
   `report-to` and `report-uri` sent it through neither; `report-uri` alone sent it. So the pages' policies name
   `report-uri /api/page-report`, there is no `Reporting-Endpoints` header, and the route also reads the Reporting API's
-  `application/reports+json` body. The route's answers are 204, 400, 413, 415 and 429, not "204 always".
+  `application/reports+json` body. The route's answers are 204, 400, 413, 415 and 429, not "204 always". Thomas
+  accepted this on 2026-11-29 (decision 6).
+- **Being built (decisions 7 and 8, 2026-11-29):** a restore keeps the live `server-log/` and writes its own lines into
+  it; a GitHub link's step lines are written unfolded, under a cap for one person or one address.
 - **The level switch has four buttons:** **All**, **Problems**, **Errors** and **Warnings**; the plan named three.
 - **What was seen.** Checked by a tool against a throwaway server (and, for the GitHub half, a stand-in for GitHub):
   `tools/check-server-log.mjs` (the scrubber, the caps with a fake clock, repeats, the address tag, every GitHub step and
@@ -284,7 +304,8 @@ Thomas may overturn any of these; none blocks step 1.
 
 ## Open questions
 
-None blocks the build. The four forks are decided (decisions 2 to 5).
+None blocks the build. The four forks are decided (decisions 2 to 5), and decisions 6 to 8 settle what the build
+raised.
 
 - Whether an owner should be told, on Manage's front, that the log has new errors (a count beside the tab). Not in
   this plan.
