@@ -453,6 +453,9 @@ function makeAdapter({ id, name, origin, webOrigin = WEB_ORIGIN, terms, allowHtt
       if (got.status === 200) {
         if (typeof j.access_token === 'string' && j.access_token) out.userToken = j.access_token; else out.bad = true;
       }
+      // GitHub answers a refused exchange with 200 and an error word ("bad_verification_code", "redirect_uri_mismatch"): kept, only
+      // when it is such a word, for the server log's line about the refusal.
+      if (!out.userToken && typeof j.error === 'string' && /^[a-z_]{1,40}$/.test(j.error)) out.refusedAs = j.error;
       return out;
     },
     // The installations the signed-in person has explicit access to (GET /user/installations, 100 a page): ids and whether suspended.

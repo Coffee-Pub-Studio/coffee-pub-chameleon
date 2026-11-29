@@ -1191,8 +1191,9 @@ await test('the gate is read from the code, and each part of it matters', () => 
     const refusal = fnOf(text, 'function pulledRefusal(');
     return [
       /if \(!who\.user \|\| who\.user\.agent \|\| !hasOwnerRights\(who\.user\)\) return res\.status\(403\)/.test(put), // only an owner, never an agent
-      /if \(!serviceTerms\.accepted\(adapter\)\) return res\.status\(409\)/.test(put), // the terms first
-      /if \(others\.length\) return res\.status\(409\)/.test(put), // only into an empty plan
+      // refuse(): the route's 4xx, written to the server log too when it is a link's last step (plan-server-log.md).
+      /if \(!serviceTerms\.accepted\(adapter\)\) return refuse\(409, /.test(put) && /return res\.status\(status\)\.json\(\{ error \}\);/.test(put), // the terms first
+      /if \(others\.length\) return refuse\(409, /.test(put), // only into an empty plan
       /issuePullPlace\(req, res, 'own'\)/.test(now), // Pull now: the plan's edit
       /if \(!serviceTerms\.accepted\(adapter\)\)/.test(fnOf(text, 'async function pullIssues(')), // no pull without the terms
       /const pulled = pulledRefusal\(ctx, key, given\);\n  if \(pulled\) return pulled;/.test(fnOf(text, 'function putModuleValue(')), // a person's write refused
@@ -1228,7 +1229,7 @@ await test('the gate is read from the code, and each part of it matters', () => 
   const inPull = (cut) => (t) => t.slice(0, from) + cut(t.slice(from));
   for (const [name, cut, delCut] of [
     ['the owner', inPull((t) => t.replace('if (!who.user || who.user.agent || !hasOwnerRights(who.user)) return', 'if (!who.user) return'))],
-    ['the terms on turning on', inPull((t) => t.replace('if (!serviceTerms.accepted(adapter)) return res.status(409).json({ error: issuesLib.SAY.terms(adapter.name, word(\'module\', { many: true, cap: true })) });\n  // A pulled', '// A pulled'))],
+    ['the terms on turning on', inPull((t) => t.replace('if (!serviceTerms.accepted(adapter)) return refuse(409, issuesLib.SAY.terms(adapter.name, word(\'module\', { many: true, cap: true })));\n  // A pulled', '// A pulled'))],
     ['the empty plan', inPull((t) => t.replace('if (others.length) return', 'if (false) return'))],
     ['the edit for Pull now', inPull((t) => t.replace("issues-pull/now', async (req, res) => {\n  const place = issuePullPlace(req, res, 'own')", "issues-pull/now', async (req, res) => {\n  const place = issuePullPlace(req, res, 'read')"))],
     ['the terms on a pull', inPull((t) => t.replace("if (!serviceTerms.accepted(adapter)) return issuePulls.set", 'if (false) return issuePulls.set'))],

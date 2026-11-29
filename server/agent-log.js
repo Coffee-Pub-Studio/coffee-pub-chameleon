@@ -45,20 +45,17 @@ const path = require('path');
 const net = require('net');
 const { deepFreeze } = require('./deep-freeze');
 const { SETUP_CHANGES, SETUP_ASK_CHANGES, DELETE_ASK_CHANGE } = require('./agent-routes');
+// The day files (reading a file's last 8 MB, the newest-first page, the 30 days' pruning) are the server log's own piece, so
+// both logs keep a day log the same way.
+const { DayFolder, dayOf } = require('./server-log');
 
 const AGENT_LIMITS = deepFreeze({
   read: { perMinute: 60, perDay: 3000 },
   write: { perMinute: 20, perDay: 300 },
 });
-const KEEP_DAYS = 30;
-const PAGE = 100;
 const KINDS = ['read', 'write'];
 const NOTE_MS = 60 * 1000;
-// The most of one day's file ever read: its last 8 MB. The limits keep a real file far under it (a few MB at most); a
-// bigger one (written by hand) is read from its end, never whole.
-const MAX_READ = 8 * 1024 * 1024;
 const KEY_RE = /^[a-z0-9]{4,16}$/;
-const DAY_FILE_RE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 const MESSAGE_ID_RE = /^[a-f0-9]{12}$/;
 const MODULE_RE = /^[a-z0-9-]{1,40}$/;
 // A sign-in connection's lines (`event`).
@@ -76,7 +73,6 @@ const cleanChange = (v) => {
 // each only where a registered route has it (its position). Any other segment (an id, a key, a token, anything a client
 // chose) becomes ":x".
 const ROUTE_MAX = 80;
-const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 // The words of the app's registered routes, by position: a tree of { words: Map(word -> node), any: node|null } built from
 // route patterns ("/api/users/:key/agent-log"). A segment that starts with ":" is a parameter (any value); a route with a
@@ -158,65 +154,20 @@ class AgentLog {
     this.prune();
   }
 
-  fileOf(agent, day) {
-    return path.join(this.dir, agent, `${day}.jsonl`);
+  // The day files of one agent (its folder), or null for a key that is not an account's.
+  folderOf(agent) {
+    return KEY_RE.test(String(agent)) ? new DayFolder(path.join(this.dir, agent)) : null;
   }
 
-  // The lines of one file, oldest first: at most its last MAX_READ bytes; unreadable lines are passed over.
-  readFile(file) {
-    let fd;
-    try {
-      fd = fs.openSync(file, 'r');
-    } catch {
-      return [];
-    }
-    let text;
-    try {
-      const size = fs.fstatSync(fd).size;
-      const length = Math.min(size, MAX_READ);
-      const buf = Buffer.alloc(length);
-      let got = 0;
-      while (got < length) {
-        const n = fs.readSync(fd, buf, got, length - got, size - length + got);
-        if (!n) break;
-        got += n;
-      }
-      text = buf.subarray(0, got).toString('utf8');
-      if (size > length) text = text.slice(text.indexOf('\n') + 1); // the first, cut line
-    } finally {
-      fs.closeSync(fd);
-    }
-    const out = [];
-    for (const raw of text.split('\n')) {
-      if (!raw) continue;
-      let line;
-      try { line = JSON.parse(raw); } catch { continue; }
-      if (!line || typeof line !== 'object' || Array.isArray(line) || typeof line.at !== 'string' || !Number.isFinite(Date.parse(line.at))) continue;
-      out.push(line);
-    }
-    return out;
-  }
-
-  // The days an agent has a file for, newest first.
-  daysOf(agent) {
-    if (!KEY_RE.test(String(agent))) return [];
-    let names;
-    try { names = fs.readdirSync(path.join(this.dir, agent)); } catch { return []; }
-    return names.map((n) => DAY_FILE_RE.exec(n)?.[1]).filter(Boolean).sort().reverse();
-  }
-
-  // Deletes every day's file older than KEEP_DAYS, and an agent's folder left empty.
+  // Deletes every day's file older than 30 days, and an agent's folder left empty.
   prune() {
     const now = this.now();
     this.prunedOn = dayOf(now);
-    const oldest = dayOf(now - KEEP_DAYS * 86400000);
     let agents;
     try { agents = fs.readdirSync(this.dir); } catch { return; }
     for (const agent of agents) {
-      if (!KEY_RE.test(agent)) continue;
-      const days = this.daysOf(agent);
-      for (const day of days) if (day < oldest) { try { fs.rmSync(this.fileOf(agent, day), { force: true }); } catch { /* left for the next day */ } }
-      try { if (!fs.readdirSync(path.join(this.dir, agent)).length) fs.rmdirSync(path.join(this.dir, agent)); } catch { /* not empty, or gone */ }
+      const folder = this.folderOf(agent);
+      if (folder) folder.prune(now, { dropEmpty: true });
     }
   }
 
@@ -234,8 +185,9 @@ class AgentLog {
     let c = this.counts.get(agent);
     if (c) return c;
     c = { read: 0, write: 0, made: 0, changes: 0 };
-    if (KEY_RE.test(String(agent))) {
-      for (const l of this.readFile(this.fileOf(agent, this.today))) {
+    const folder = this.folderOf(agent);
+    if (folder) {
+      for (const l of folder.read(this.today)) {
         if (dayOf(Date.parse(l.at)) !== this.today) continue;
         if (KINDS.includes(l.kind) && l.status !== 429) c[l.kind] += 1;
         const change = cleanChange(l.change);
@@ -322,9 +274,7 @@ class AgentLog {
     };
     if (!line.agent || !KEY_RE.test(line.agent)) return;
     try {
-      const file = this.fileOf(line.agent, dayOf(now));
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.appendFileSync(file, `${JSON.stringify(line)}\n`, { mode: 0o600 });
+      this.folderOf(line.agent).append(dayOf(now), line);
     } catch (err) {
       console.error(`The agents' log could not be written: ${err.message}`);
     }
@@ -343,18 +293,12 @@ class AgentLog {
     return true;
   }
 
-  // The last PAGE lines of `agent`'s, newest first, before `before` (a time in ms) when given: { entries, more }. Reads
+  // The last 100 lines of `agent`'s, newest first, before `before` (a time in ms) when given: { entries, more }. Reads
   // the agent's own day files from the newest, and stops at the first that fills the page.
   entriesOf(agent, { before = null } = {}) {
-    const lastDay = before === null ? null : dayOf(before);
-    const found = [];
-    for (const day of this.daysOf(agent)) {
-      if (lastDay !== null && day > lastDay) continue;
-      const lines = this.readFile(this.fileOf(agent, day)).filter((l) => before === null || Date.parse(l.at) < before);
-      for (let i = lines.length - 1; i >= 0 && found.length <= PAGE; i -= 1) found.push(lines[i]);
-      if (found.length > PAGE) break;
-    }
-    return { entries: found.slice(0, PAGE).map(({ agent: _a, ...rest }) => rest), more: found.length > PAGE };
+    const folder = this.folderOf(agent);
+    const page = folder ? folder.page({ before }) : { entries: [], more: false };
+    return { entries: page.entries.map(({ agent: _a, ...rest }) => rest), more: page.more };
   }
 }
 

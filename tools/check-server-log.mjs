@@ -1,0 +1,699 @@
+#!/usr/bin/env node
+/*
+ * check-server-log.mjs -- the server log (documentation/plans/plan-server-log.md, step 1).
+ *
+ * In this process (server/server-log.js):
+ *   - scrub() takes out every token shape (gh[pousr]_, github_pat_, Bearer and Basic values, a JWT, runs of 32 or more hex or
+ *     base64 characters), a query, code=, state=, password, an e-mail address and a URL's userinfo, and cuts to 200 characters;
+ *   - a line keeps only its named fields, each cleaned; its ref is 6 characters of the alphabet; times only go forward;
+ *   - repeats within a minute are one line (the same ref answered), and the next line after the minute carries `count`;
+ *   - with a fake clock, a day's file older than 30 days is deleted whole and a younger one kept;
+ *   - a day's file stops at 2 MB with exactly one "full" line, and later lines are not written (but still said on the console);
+ *   - the address tag: the same for one address all day, another the next day, never the address, none without a key;
+ *   - the page: newest first, 100 at a time with `more`, `before`, and the area, level and search filters;
+ *   - the agents' log still keeps and pages its day files through the shared piece.
+ * Live, on a single install with the GitHub app and the test stand-in (tools/lib/github-link-fake.mjs for the sign-in half):
+ *   - a person's link: begun, back from GitHub, sent on, linked, each a line of the person's key and role; refused on GitHub,
+ *     GET /user failing, an unknown state and a return with nobody signed in each leave a line, and the reference on the page
+ *     is that line's;
+ *   - a space's link: begun, back, the repositories read, followed; the installations list failing leaves a line and the
+ *     page's reference is its;
+ *   - the pull failing (GitHub's status) and working again, a change GitHub did not accept (never its message nor the text
+ *     sent), and GitHub's rate limit (until when);
+ *   - no code, state, completion secret, link id, user or refresh token, verifier, client secret, installation token,
+ *     password, session, agent or guest token, GitHub login or id, or text sent is in any file under server-log/, any answer
+ *     of the log's routes, any refusal page or the server's output;
+ *   - who reads GET /api/server-log: the admin (200, `Cache-Control: no-store`, no `env`); a member, a guest and an agent get
+ *     403, nobody 401; a bad area, level, q or before is 400.
+ * Live, on a host with environments (BASE_DOMAIN=localhost) and no GitHub app:
+ *   - a refused link in two environments and an unknown back address on the product host: each environment's owner reads only
+ *     their own lines; the host admin reads all of them (log=all), the host's own (log=host) and one environment's
+ *     (log=<slug>), every line with its `env`; an unknown slug is 404, the console signed out 401, a member 403.
+ *
+ * Not checked here: a real GitHub round trip, and a page a real browser blocked (they need a real host and GitHub).
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { linkFake, linkThrough, followFrom, doneOf } from './lib/github-link-fake.mjs';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const LOG = require(path.join(ROOT, 'server', 'server-log.js'));
+const { AgentLog } = require(path.join(ROOT, 'server', 'agent-log.js'));
+
+let n = 0;
+const say = (...a) => console.log('check-server-log:', ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const test = async (name, fn) => { try { await fn(); n += 1; } catch (err) { console.error(`check-server-log: ${name}: ${err.stack || err.message}`); process.exit(1); } };
+const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `check-server-log-${name}-`));
+const walk = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)])) : []);
+const quiet = { log() {}, warn() {}, error() {} };
+const DAY = 86400000;
+
+// --- in this process -----------------------------------------------------------------------------------------------------------
+
+await test('scrub() takes out every shape of a secret', () => {
+  const hex = crypto.randomBytes(20).toString('hex');
+  const b64 = crypto.randomBytes(32).toString('base64url');
+  const shapes = {
+    'a personal token': 'ghp_abcDEF0123456789abcDEF0123456789ab',
+    'an OAuth token': 'gho_Zx9yW8vU7tS6rQ5pO4nM3lK2',
+    'a user token': 'ghu_0011aabbccddeeff',
+    'an installation token': 'ghs_X1Y2Z3',
+    'a refresh token': 'ghr_refreshMe42',
+    'a fine-grained token': 'github_pat_11ABCDEFG0123456789_abcdefghijklmnop',
+    'a bearer value': 'Bearer opensesame42',
+    'a basic value': 'Basic dXNlcjpwYXNz',
+    'a JWT': 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJ4In0.c2lnbmF0dXJl',
+    '40 hex characters': hex,
+    '43 base64 characters': b64,
+  };
+  for (const [what, secret] of Object.entries(shapes)) {
+    const out = LOG.scrub(`failed with ${secret} at the end`);
+    assert.ok(!out.includes(secret) && out.includes('[removed]'), `${what}: ${out}`);
+    assert.ok(out.startsWith('failed with') && out.endsWith('at the end'), `${what}: the rest kept: ${out}`);
+  }
+  const cases = [
+    ['https://api.github.com/user?code=abc123&state=xyz789', ['abc123', 'xyz789']],
+    ['the exchange code=c0de42 was refused', ['c0de42']],
+    ['state=st4te99, and more', ['st4te99']],
+    ['password: hunter2 was wrong', ['hunter2', 'password']],
+    ['client_secret=sh-h-h', ['sh-h-h']],
+    ['sent to someone@example.test today', ['someone@example.test']],
+    ['https://user:pa55@github.example/x', ['user:pa55', 'pa55']],
+    ['done=d0n3 link=x', ['d0n3']],
+  ];
+  for (const [text, gone] of cases) {
+    const out = LOG.scrub(text);
+    for (const g of gone) assert.ok(!out.includes(g), `${text} -> ${out} still has ${g}`);
+  }
+  assert.equal(LOG.scrub('x'.repeat(10) + ' '.repeat(5) + 'word '.repeat(100)).length, 200, 'cut to 200');
+  assert.equal(LOG.scrub('GitHub did not answer.'), 'GitHub did not answer.', 'a plain sentence is kept');
+  assert.equal(LOG.scrub(null), '');
+  assert.equal(LOG.scrub({ token: 'ghp_x' }), '');
+});
+
+await test('a line keeps only its named fields, cleaned; refs from the alphabet; times go forward', () => {
+  const dir = tmp('fields');
+  const said = [];
+  const out = { log: (t) => said.push(t), warn: (t) => said.push(t), error: (t) => said.push(t) };
+  let clock = Date.parse('2026-11-29T10:00:00Z');
+  const log = new LOG.ServerLog(dir, { now: () => clock, env: 'acme', out });
+  const ref = log.write({ area: 'github', level: 'warn', who: 'abcd1234', role: 'owner', method: 'GET', route: '/api/issues-link/back', status: 400, reason: 'A fixed sentence.', detail: 'boom ghu_secretsecret ?code=1', space: 'S1', module: 'schedule', token: 'ghp_planted', body: 'planted body', login: 'octo', ip: '203.0.113.9' });
+  assert.match(ref, LOG.REF_RE);
+  const ref2 = log.write({ area: 'github', level: 'info', who: 'Not A Key!', role: 'king', method: 'get /x', route: '/api/x?token=1', status: 9999, space: 'no spaces here', module: 'Bad Id', reason: 'Another.' });
+  assert.notEqual(ref, ref2);
+  assert.equal(log.write({ area: 'nowhere', level: 'warn', reason: 'x' }), null, 'an unknown area writes nothing');
+  assert.equal(log.write({ area: 'github', level: 'loud', reason: 'x' }), null, 'an unknown level writes nothing');
+  const lines = fs.readFileSync(path.join(dir, 'server-log', '2026-11-29.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2);
+  const keys = ['at', 'ref', 'area', 'level', 'env', 'who', 'role', 'method', 'route', 'status', 'reason', 'detail', 'space', 'module', 'addr', 'count'];
+  for (const l of lines) assert.deepEqual(Object.keys(l), keys, 'exactly the record\'s fields, in order');
+  assert.deepEqual([lines[0].env, lines[0].who, lines[0].role, lines[0].method, lines[0].route, lines[0].status, lines[0].space, lines[0].module, lines[0].addr], ['acme', 'abcd1234', 'owner', 'GET', '/api/issues-link/back', 400, 'S1', 'schedule', null], 'no key, no addr');
+  assert.ok(!lines[0].detail.includes('ghu_') && !lines[0].detail.includes('code=1'), lines[0].detail);
+  assert.deepEqual([lines[1].who, lines[1].role, lines[1].method, lines[1].route, lines[1].status, lines[1].space, lines[1].module], [null, null, null, null, null, null, null], 'every bad value dropped');
+  assert.ok(lines[1].at > lines[0].at, 'a later time for the second line of the same millisecond');
+  const text = fs.readFileSync(path.join(dir, 'server-log', '2026-11-29.jsonl'), 'utf8');
+  for (const planted of ['ghp_planted', 'planted body', 'octo', '203.0.113.9', 'ghu_secret']) assert.ok(!text.includes(planted), `${planted} in the file`);
+  assert.equal(said.length, 2, 'each line said on the console');
+  assert.match(said[0], new RegExp(`^\\[acme\\] github warn ${ref}: A fixed sentence\\.`));
+  for (const planted of ['ghp_planted', 'planted body', 'octo', '203.0.113.9', 'ghu_secret']) assert.ok(!said.join('\n').includes(planted), `${planted} on the console`);
+  const mode = fs.statSync(path.join(dir, 'server-log', '2026-11-29.jsonl')).mode & 0o777;
+  assert.equal(mode, 0o600, 'the file is 0600');
+  clock += 1;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('repeats within a minute are one line; the next after the minute carries count', () => {
+  const dir = tmp('repeats');
+  let clock = Date.parse('2026-11-29T10:00:00Z');
+  const log = new LOG.ServerLog(dir, { now: () => clock, out: quiet });
+  const one = { area: 'github', level: 'warn', reason: 'The same.', route: '/api/me/github', who: 'abcd1234', status: 409 };
+  const first = log.write(one);
+  for (let i = 0; i < 5; i += 1) { clock += 1000; assert.equal(log.write(one), first, 'a repeat answers the first line\'s ref'); }
+  clock += 1000;
+  const other = log.write({ ...one, who: 'efgh5678' });
+  assert.notEqual(other, first, 'another person is another line');
+  clock += 60 * 1000;
+  const after = log.write(one);
+  assert.notEqual(after, first);
+  const lines = log.entries().entries;
+  assert.equal(lines.length, 3);
+  assert.deepEqual([lines[0].ref, lines[0].count], [after, 5], 'the line after the minute says how many were left out');
+  assert.deepEqual([lines[2].ref, lines[2].count], [first, null]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('a day past 30 is deleted whole; a younger one kept', () => {
+  const dir = tmp('days');
+  let clock = Date.parse('2026-10-01T12:00:00Z');
+  const log = new LOG.ServerLog(dir, { now: () => clock, out: quiet });
+  log.write({ area: 'github', level: 'warn', reason: 'Old.' });
+  clock = Date.parse('2026-10-10T12:00:00Z');
+  log.write({ area: 'github', level: 'warn', reason: 'Younger.' });
+  const files = () => fs.readdirSync(path.join(dir, 'server-log')).sort();
+  assert.deepEqual(files(), ['2026-10-01.jsonl', '2026-10-10.jsonl']);
+  clock = Date.parse('2026-11-01T12:00:00Z'); // 31 days after the first
+  log.write({ area: 'github', level: 'warn', reason: 'Now.' });
+  assert.deepEqual(files(), ['2026-10-10.jsonl', '2026-11-01.jsonl'], 'the 31-day-old file went at the day\'s first line');
+  // A server started later prunes at start too.
+  new LOG.ServerLog(dir, { now: () => Date.parse('2026-11-12T00:00:00Z'), out: quiet });
+  assert.deepEqual(files(), ['2026-11-01.jsonl']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('a day\'s file stops at 2 MB with one "full" line; later lines are said but not written', () => {
+  const dir = tmp('full');
+  let clock = Date.parse('2026-11-29T00:00:00Z');
+  const said = [];
+  const log = new LOG.ServerLog(dir, { now: () => clock, out: { log() {}, warn: (t) => said.push(t), error() {} } });
+  const file = path.join(dir, 'server-log', '2026-11-29.jsonl');
+  let i = 0;
+  let refused = 0;
+  while (refused < 3 && i < 20000) {
+    clock += 1;
+    i += 1;
+    const ref = log.write({ area: 'github', level: 'warn', reason: `Line ${i} ${'x'.repeat(250)}`, who: `k${String(i).padStart(7, '0')}` });
+    if (ref === null) refused += 1;
+  }
+  const size = fs.statSync(file).size;
+  assert.ok(size <= LOG.DAY_MAX_BYTES + 400, `the file stopped near 2 MB (${size})`);
+  assert.ok(size > LOG.DAY_MAX_BYTES - 1000, `and used it (${size})`);
+  const lines = fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const full = lines.filter((l) => l.reason === LOG.FULL);
+  assert.equal(full.length, 1, 'exactly one full line');
+  assert.deepEqual([full[0].area, full[0].level], ['storage', 'warn']);
+  assert.equal(lines[lines.length - 1].reason, LOG.FULL, 'the full line is the last');
+  assert.ok(said.some((t) => t.includes(`Line ${i} `)), 'a dropped line is still said on the console');
+  // The next day starts again; a server started later reads the size back and stays full.
+  const again = new LOG.ServerLog(dir, { now: () => clock, out: quiet });
+  assert.equal(again.write({ area: 'github', level: 'warn', reason: 'One more.' }), null, 'a restarted server sees the day is full');
+  assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').filter((l) => l.includes(LOG.FULL)).length, 2, 'and says so once itself');
+  clock += DAY;
+  assert.match(log.write({ area: 'github', level: 'warn', reason: 'A new day.' }), LOG.REF_RE, 'a new day is written');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('the address tag: the same all day, another the next, never the address, none without a key', () => {
+  const dir = tmp('addr');
+  let clock = Date.parse('2026-11-29T01:00:00Z');
+  const key = crypto.randomBytes(32).toString('hex');
+  const log = new LOG.ServerLog(dir, { now: () => clock, addrKey: () => key, out: quiet });
+  const a = log.tag('198.51.100.7', '2026-11-29');
+  assert.match(a, /^[23456789A-HJ-NP-Z]{8}$/);
+  assert.equal(log.tag('198.51.100.7', '2026-11-29'), a, 'the same address, the same day');
+  assert.notEqual(log.tag('198.51.100.8', '2026-11-29'), a, 'another address');
+  assert.notEqual(log.tag('198.51.100.7', '2026-11-30'), a, 'the next day');
+  assert.equal(log.tag('not an address', '2026-11-29'), null);
+  assert.equal(new LOG.ServerLog(dir, { addrKey: null, out: quiet, prune: false }).tag('198.51.100.7', '2026-11-29'), null, 'no key, no tag');
+  log.write({ area: 'github', level: 'warn', reason: 'From an address.', ip: '198.51.100.7' });
+  clock += 3600000;
+  log.write({ area: 'github', level: 'warn', reason: 'From an address again.', ip: '198.51.100.7' });
+  const lines = log.entries().entries;
+  assert.equal(lines[0].addr, lines[1].addr);
+  assert.ok(!fs.readFileSync(path.join(dir, 'server-log', '2026-11-29.jsonl'), 'utf8').includes('198.51.100'), 'never the address');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('the page: newest first, 100 with more, before, and the filters', () => {
+  const dir = tmp('page');
+  let clock = Date.parse('2026-11-27T00:00:00Z');
+  const log = new LOG.ServerLog(dir, { now: () => clock, out: quiet });
+  const refs = [];
+  for (let i = 0; i < 150; i += 1) {
+    clock += 20 * 60 * 1000; // across three days
+    refs.push(log.write({ area: i % 3 ? 'github' : 'storage', level: ['info', 'warn', 'error'][i % 3], reason: `Line ${i}.`, who: `key${String(i).padStart(4, '0')}`, route: i === 7 ? '/api/me/github' : null }));
+  }
+  const first = log.entries();
+  assert.equal(first.entries.length, 100);
+  assert.equal(first.more, true);
+  assert.equal(first.entries[0].ref, refs[149], 'newest first');
+  const next = log.entries({ before: Date.parse(first.entries[99].at) });
+  assert.deepEqual([next.entries.length, next.more], [50, false]);
+  assert.equal(next.entries[49].ref, refs[0]);
+  assert.ok(log.entries({ area: 'storage' }).entries.every((l) => l.area === 'storage'));
+  assert.equal(log.entries({ area: 'storage' }).entries.length, 50);
+  const problems = log.entries({ levels: ['warn', 'error'] }).entries;
+  assert.equal(problems.length, 100);
+  assert.ok(problems.every((l) => l.level !== 'info'));
+  assert.deepEqual(log.entries({ q: refs[42].toLowerCase() }).entries.map((l) => l.ref), [refs[42]], 'by ref, any case');
+  assert.deepEqual(log.entries({ q: 'key0042' }).entries.map((l) => l.ref), [refs[42]], 'by account key');
+  assert.deepEqual(log.entries({ q: 'me/github' }).entries.map((l) => l.ref), [refs[7]], 'by route');
+  assert.deepEqual(log.entries({ q: 'Line 13.' }).entries.map((l) => l.ref), [refs[13]], 'by reason');
+  const merged = LOG.mergePages([log.entries({ area: 'storage' }), log.entries({ area: 'github' })]);
+  assert.deepEqual([merged.entries.length, merged.more], [100, true]);
+  assert.ok(merged.entries.every((l, i) => i === 0 || merged.entries[i - 1].at > l.at), 'merged newest first');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('the agents\' log keeps and pages its day files through the shared piece', () => {
+  const dir = tmp('agentlog');
+  let clock = Date.parse('2026-10-01T00:00:00Z');
+  const log = new AgentLog(dir, { now: () => clock });
+  log.write({ agent: 'abcd1234', method: 'GET', route: '/api/agent/me', status: 200, kind: 'read' });
+  clock = Date.parse('2026-11-01T00:00:00Z');
+  for (let i = 0; i < 120; i += 1) { clock += 1000; log.write({ agent: 'abcd1234', method: 'GET', route: '/api/agent/me', status: 200, kind: 'read' }); }
+  const page = log.entriesOf('abcd1234');
+  assert.deepEqual([page.entries.length, page.more], [100, true]);
+  assert.equal('agent' in page.entries[0], false);
+  assert.equal(new AgentLog(dir, { now: () => clock }).usedToday('abcd1234').read, 120, 'the day\'s reads read back from its file');
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'agent-log', 'abcd1234')), ['2026-11-01.jsonl'], 'the 31-day-old file was pruned on the new day');
+  assert.equal((fs.statSync(path.join(dir, 'agent-log', 'abcd1234', '2026-11-01.jsonl')).mode & 0o777), 0o600);
+  assert.deepEqual(log.entriesOf('../x'), { entries: [], more: false }, 'no folder for a key that is none');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// --- live: a single install with the GitHub app and the stand-in --------------------------------------------------------------
+const CLIENT_ID = 'Iv1.checkserverlog';
+const CLIENT_SECRET = 'checkserverlogclientsecret0123456789abcdef';
+const PEM = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' });
+const INSTALLATION_TOKEN = 'ghs_checkserverloginstallation0123456789';
+const REPO = 'o/linked';
+const MIA_ID = 918273645;
+const MIA_LOGIN = 'octo-mia-logcheck';
+const COMMENT_TEXT = 'Comment text marker 5521';
+const GITHUB_MESSAGE = 'Refused for marker 7781';
+const PASSWORDS = { admin: 'testpass1234', mia: 'memberpass1234' };
+
+const links = linkFake({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+links.state.person.account = { id: MIA_ID, login: MIA_LOGIN };
+links.state.person.installations = [{ id: 7, repositories: [{ id: 777, full_name: REPO, private: false, permissions: { push: true, pull: true }, created_at: '2026-01-01T00:00:00Z' }] }];
+const gh = { issuesFail: false, limit: false, refuseComments: false };
+const issues = [{ number: 1, title: 'Server: one', state: 'open', labels: [], html_url: `https://github.com/${REPO}/issues/1`, created_at: '2026-11-20T00:00:00Z', updated_at: '2026-11-20T00:00:00Z', closed_at: null, milestone: null, body: '', user: { id: 1, login: 'someone' }, assignees: [], comments: 0 }];
+const fake = http.createServer((req, res) => {
+  if (links.handle(req, res)) return;
+  req.resume();
+  req.on('end', () => {
+    const u = new URL(req.url, 'http://x');
+    const json = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(body)); };
+    if (u.pathname === '/app') return json(200, { id: 1, slug: 'log-check', name: 'Log check' });
+    if (/^\/app\/installations\/\d+\/access_tokens$/.test(u.pathname)) return json(201, { token: INSTALLATION_TOKEN, expires_at: new Date(Date.now() + 3600000).toISOString(), repositories: [{ id: 777, full_name: REPO }] });
+    if (/^\/app\/installations\/\d+$/.test(u.pathname)) return json(200, { id: 7, suspended_at: null });
+    if (u.pathname === `/repos/${REPO}/milestones`) return json(200, []);
+    if (u.pathname === `/repos/${REPO}/issues`) {
+      if (gh.limit) return json(403, { message: 'API rate limit exceeded' }, { 'retry-after': '2', 'x-ratelimit-remaining': '0' });
+      if (gh.issuesFail) return json(500, { message: 'Server Error' });
+      return json(200, issues);
+    }
+    if (u.pathname === `/repos/${REPO}/issues/1` && req.method === 'GET') return json(200, issues[0]);
+    if (u.pathname === `/repos/${REPO}/issues/1/comments` && req.method === 'POST') return json(422, { message: GITHUB_MESSAGE });
+    return json(404, { message: 'Not Found' });
+  });
+});
+await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+const ORIGIN = `http://127.0.0.1:${fake.address().port}`;
+const lk = http.createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"participants":[]}'); }); });
+await new Promise((r) => lk.listen(0, '127.0.0.1', r));
+
+const children = [];
+let serverOut = '';
+async function startServer(dataDir, extra) {
+  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+    cwd: ROOT,
+    env: {
+      PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret',
+      LIVEKIT_API_URL: `http://127.0.0.1:${lk.address().port}`, ...extra,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  children.push(child);
+  let out = '';
+  const port = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`the server did not start in time:\n${out}`)), 20000);
+    const onData = (d) => { out += d; serverOut += d; const m = /listening on :(\d+)/.exec(out); if (m) { clearTimeout(timer); resolve(Number(m[1])); } };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`the server stopped (${code}):\n${out}`)); });
+  });
+  return port;
+}
+const stopAll = () => Promise.all(children.map((c) => new Promise((resolve) => { if (c.exitCode !== null) return resolve(); c.once('exit', resolve); c.kill('SIGTERM'); })));
+const fail = async (name, err) => { console.error(`check-server-log: ${name}: ${err.stack || err.message}\n--- server ---\n${serverOut.slice(-3000)}`); await stopAll(); process.exit(1); };
+const live = async (name, fn) => { try { await fn(); n += 1; } catch (err) { await fail(name, err); } };
+
+const dataDir = tmp('single');
+let base = '';
+try {
+  base = `http://127.0.0.1:${await startServer(dataDir, {
+    ADMIN_PASSWORD: PASSWORDS.admin, AGENT_TOKENS: 'true', ISSUES_TEST_STANDIN: ORIGIN, ISSUES_TEST_GAP_MS: '200', ISSUES_TEST_POLL_MS: String(3600 * 1000), ISSUES_TEST_FULL_MS: '0',
+    ISSUES_GITHUB_APP_CLIENT_ID: CLIENT_ID, ISSUES_GITHUB_APP_CLIENT_SECRET: CLIENT_SECRET, ISSUES_GITHUB_APP_KEY: PEM.replace(/\n/g, '\\n'),
+  })}`;
+} catch (err) { await fail('the server starts', err); }
+
+const logAnswers = []; // every answer of the log's routes, and every refusal page
+const call = async (method, urlPath, { body, token, at = base, headers: more = {} } = {}) => {
+  const headers = { accept: 'application/json', ...more };
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (token) headers.authorization = `Bearer ${token}`;
+  const res = await fetch(at + urlPath, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+  const text = await res.text();
+  if (/server-log/.test(urlPath)) logAnswers.push(text);
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: res.status, json, text, headers: res.headers };
+};
+const ok = (r, what, status = 200) => { assert.equal(r.status, status, `${what}: ${r.status} ${r.text.slice(0, 300)}`); return r; };
+const S = {};
+const planted = {}; // what may never be found in a line, a log answer, a refusal page or the server's output
+const logOf = async (token = S.admin, query = '') => ok(await call('GET', `/api/server-log${query}`, { token }), 'the log').json.entries;
+const refOf = (text) => (/<p>Reference: ([23456789A-HJ-NP-Z]{6})<\/p>/.exec(text) || [])[1] || null;
+// The line a refusal page names, by its ref: of the right status and reason.
+async function lineOfPage(text, status, reason) {
+  logAnswers.push(text);
+  const ref = refOf(text);
+  assert.ok(ref, `the page shows a reference: ${text.slice(0, 300)}`);
+  const line = (await logOf(S.admin, `?q=${ref}`)).find((l) => l.ref === ref);
+  assert.ok(line, `a line has the page's reference ${ref}`);
+  assert.equal(line.status, status, `the line's status: ${JSON.stringify(line)}`);
+  if (reason) assert.match(line.reason, reason);
+  return line;
+}
+// The person's sign-in: Link, GitHub's authorize page, the back address. { start, back, backText, to, state }.
+async function signIn(token) {
+  const out = { start: await call('POST', '/api/me/github', { token, body: {} }) };
+  if (out.start.status !== 200) return out;
+  out.state = new URL(out.start.json.url).searchParams.get('state');
+  const authorize = await fetch(out.start.json.url, { redirect: 'manual' });
+  await authorize.arrayBuffer();
+  out.back = await fetch(authorize.headers.get('location'), { redirect: 'manual' });
+  out.backText = await out.back.text();
+  const loc = out.back.headers.get('location');
+  out.to = loc ? new URL(loc, base) : null;
+  return out;
+}
+const finish = async (to, token) => {
+  const r = await fetch(to.href, { redirect: 'manual', headers: token ? { authorization: `Bearer ${token}` } : {} });
+  return { status: r.status, text: await r.text(), location: r.headers.get('location') };
+};
+const plant = (what, value) => { if (value) planted[`${what} (${Object.keys(planted).length})`] = String(value); };
+const since = async (before, token = S.admin) => (await logOf(token)).filter((l) => !before.has(l.ref)).reverse(); // oldest first
+const refsNow = async () => new Set((await logOf()).map((l) => l.ref));
+
+await live('set up: Projects, a member, an agent, a guest link, a space, the terms', async () => {
+  S.admin = ok(await call('POST', '/api/login', { body: { login: 'admin', password: PASSWORDS.admin } }), 'the admin signs in').json.token;
+  S.adminKey = ok(await call('GET', '/api/me', { token: S.admin }), 'me').json.user.key;
+  ok(await call('POST', '/api/modules/bundled/schedule/install', { token: S.admin, body: {} }), 'Projects installs', 201);
+  ok(await call('PATCH', '/api/modules/schedule', { token: S.admin, body: { enabled: true, allSpaces: true } }), 'Projects turns on');
+  ok(await call('PATCH', '/api/settings', { token: S.admin, body: { agents: true } }), 'agents on');
+  S.miaKey = ok(await call('POST', '/api/users', { token: S.admin, body: { login: 'mia', displayName: 'Mia Logcheck', role: 'member', password: PASSWORDS.mia } }), 'mia', 201).json.user.key;
+  const agent = ok(await call('POST', '/api/users', { token: S.admin, body: { agent: true } }), 'an agent', 201).json.user;
+  S.agent = ok(await call('POST', `/api/users/${agent.key}/token`, { token: S.admin }), 'its token', 201).json.token;
+  S.space = ok(await call('POST', '/api/spaces', { token: S.admin, body: { name: 'Bug Squash', members: [S.miaKey, agent.key] } }), 'a space').json.space.id;
+  ok(await call('PATCH', `/api/spaces/${S.space}`, { token: S.admin, body: { members: [S.miaKey, agent.key], entry: 'guests' } }), 'its members');
+  S.guest = ok(await call('POST', `/api/spaces/${S.space}/guest-link`, { token: S.admin, body: {} }), 'a guest link').json.space.guestToken;
+  S.mia = ok(await call('POST', '/api/login', { body: { login: 'mia', password: PASSWORDS.mia } }), 'mia signs in').json.token;
+  ok(await call('PUT', '/api/weather/terms/issues-standin', { token: S.admin, body: { accept: true } }), 'the admin accepts the terms');
+  for (const [w, v] of Object.entries({ 'the admin\'s session': S.admin, 'mia\'s session': S.mia, 'the agent\'s token': S.agent, 'the guest token': S.guest, 'the admin\'s password': PASSWORDS.admin, 'mia\'s password': PASSWORDS.mia, 'mia\'s name': 'Mia Logcheck' })) plant(w, v);
+});
+
+await live('who reads the log: the admin; never a member, a guest, an agent or nobody; bad filters are 400', async () => {
+  const r = ok(await call('GET', '/api/server-log', { token: S.admin }), 'the admin');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(Object.keys(r.json).sort(), ['entries', 'more']);
+  const member = await call('GET', '/api/server-log', { token: S.mia });
+  assert.deepEqual([member.status, member.json.error], [403, 'Only owners can read the server log.']);
+  const guest = await call('GET', `/api/server-log?guest=${encodeURIComponent(S.guest)}`);
+  assert.equal(guest.status, 403, `a guest: ${guest.text}`);
+  const agent = await call('GET', '/api/server-log', { token: S.agent });
+  assert.equal(agent.status, 403, `an agent: ${agent.text}`);
+  const nobody = await call('GET', '/api/server-log');
+  assert.deepEqual([nobody.status, nobody.json.error], [401, 'sign in first']);
+  for (const [q, error] of [
+    ['?area=nowhere', 'area is one of github, signin, refused, server, modules, storage, startup, page.'],
+    ['?area=github&area=page', 'area is one of github, signin, refused, server, modules, storage, startup, page.'],
+    ['?level=loud', 'level is one of error, warn, info and problems.'],
+    [`?q=${'x'.repeat(101)}`, 'q is at most 100 characters.'],
+    ['?before=soon', 'before is a time, like 2026-11-16T10:00:00Z.'],
+  ]) {
+    const bad = await call('GET', `/api/server-log${q}`, { token: S.admin });
+    assert.deepEqual([bad.status, bad.json.error], [400, error], q);
+  }
+});
+
+await live('a person\'s link: begun, back, sent on, linked, each a line of the person', async () => {
+  const before = await refsNow();
+  const t = await signIn(S.mia);
+  ok(t.start, 'Link');
+  plant('a state', t.state);
+  assert.equal(t.back.status, 302, t.backText);
+  plant('a link id', t.to.searchParams.get('link'));
+  plant('a completion secret', t.to.searchParams.get('done'));
+  const done = await finish(t.to, S.mia);
+  assert.equal(done.status, 302);
+  const lines = await since(before);
+  assert.deepEqual(lines.map((l) => l.reason), [
+    'A link of a person\'s own GitHub account began: the person was sent to GitHub to sign in.',
+    'Back from GitHub\'s sign-in for a person\'s link.',
+    'GitHub\'s sign-in worked: the person was sent on to finish the link.',
+    'A person\'s GitHub account was linked.',
+  ]);
+  for (const l of lines) assert.deepEqual([l.area, l.level, l.who, l.role, 'env' in l], ['github', 'info', S.miaKey, 'member', false], JSON.stringify(l));
+  assert.deepEqual(lines.map((l) => l.route), ['/api/me/github', '/api/issues-link/back', '/api/issues-link/back', '/api/me/github/back']);
+  assert.ok(lines.every((l) => /^[23456789A-HJ-NP-Z]{8}$/.test(l.addr)), 'each with the address\'s tag');
+  assert.equal(new Set(lines.map((l) => l.addr)).size, 1, 'one address, one tag');
+  ok(await call('DELETE', '/api/me/github', { token: S.mia }), 'mia unlinks');
+});
+
+await live('a person\'s link refused: each refusal page\'s reference is its line', async () => {
+  links.state.deny = true;
+  const denied = await signIn(S.mia);
+  links.state.deny = false;
+  plant('a state', denied.state);
+  assert.equal(denied.back.status, 400);
+  await lineOfPage(denied.backText, 400, /^GitHub sent the person back without access/);
+  links.state.breakUser = true;
+  const broken = await signIn(S.mia);
+  links.state.breakUser = false;
+  plant('a state', broken.state);
+  assert.equal(broken.back.status, 502);
+  const line = await lineOfPage(broken.backText, 502, /^GitHub did not answer with the person's account\.$/);
+  assert.deepEqual([line.who, line.role, line.detail], [S.miaKey, 'member', 'GitHub answered 500.']);
+  // A code GitHub will not exchange (as when the app's secret or its callback address is wrong): GitHub's own error word is kept.
+  const begun = ok(await call('POST', '/api/me/github', { token: S.mia, body: {} }), 'Link');
+  const bogusState = new URL(begun.json.url).searchParams.get('state');
+  plant('a state', bogusState);
+  const bogus = await fetch(`${base}/api/issues-link/back?code=b0guscode77&state=${encodeURIComponent(bogusState)}`, { redirect: 'manual' });
+  assert.equal(bogus.status, 502);
+  const ex = await lineOfPage(await bogus.text(), 502, /^GitHub refused to exchange the sign-in code\./);
+  assert.equal(ex.detail, 'GitHub answered 200: bad_verification_code.');
+  plant('a code', 'b0guscode77');
+  const unknown = await fetch(`${base}/api/issues-link/back?code=c0dec0dec0de&state=${'s'.repeat(43)}`, { redirect: 'manual' });
+  assert.equal(unknown.status, 400);
+  const u = await lineOfPage(await unknown.text(), 400, /^Back from GitHub with a link this server does not know/);
+  assert.equal(u.who, null, 'nobody named');
+  plant('a code', 'c0dec0dec0de');
+  // A good sign-in, then the return with nobody signed in, then a wrong completion secret.
+  const t = await signIn(S.mia);
+  plant('a state', t.state);
+  plant('a link id', t.to.searchParams.get('link'));
+  plant('a completion secret', t.to.searchParams.get('done'));
+  const nobody = await finish(t.to, null);
+  assert.equal(nobody.status, 401);
+  await lineOfPage(nobody.text, 401, /^The person came back from GitHub not signed in here/);
+  const wrong = new URL(t.to.href);
+  wrong.searchParams.set('done', 'w'.repeat(43));
+  const w = await finish(wrong, S.mia);
+  assert.equal(w.status, 400);
+  const wl = await lineOfPage(w.text, 400, /^The person's link could not be finished here/);
+  assert.equal(wl.who, S.miaKey);
+  // Not on a 409 with no app either: on this server the app is there, so its line is checked on the host below.
+});
+
+const status = async () => ok(await call('GET', `/api/spaces/${S.space}/issues-pull`, { token: S.admin }), 'the status').json;
+const until = async (what, fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const got = await fn(); if (got) return got; if (Date.now() > end) throw new Error(`waited for ${what}`); await sleep(100); } };
+// Pull now answers once the pull is done (200, or 502 when it failed); asked a moment after another it is refused (429) until the
+// gap has passed, and asked again then.
+const pullNow = async () => {
+  let got = null;
+  await until('pull now', async () => { const r = await call('POST', `/api/spaces/${S.space}/issues-pull/now`, { token: S.admin, body: {} }); got = r; return r.status !== 429; });
+  await until('the pull', async () => !(await status()).pulling);
+  return got;
+};
+
+await live('a space\'s link: begun, back, the repositories read, followed; the lists failing has its line', async () => {
+  const via = (method, p, body) => call(method, p, { token: S.admin, body });
+  const before = await refsNow();
+  const t = await linkThrough({ call: via, space: S.space });
+  assert.equal(t.list && t.list.status, 200, 'the list');
+  plant('a state', new URL(t.authorizeUrl).searchParams.get('state'));
+  plant('a link id', t.link);
+  plant('a completion secret', doneOf.get(t.link));
+  ok(await followFrom({ call: via, space: S.space, link: t.link, repositoryId: 777 }), 'follow');
+  const lines = await since(before);
+  assert.deepEqual(lines.map((l) => l.reason), [
+    'A repository link to GitHub began: the person was sent to GitHub to sign in.',
+    'Back from GitHub\'s sign-in for a repository link.',
+    'GitHub\'s sign-in worked and the repositories were read: the person picks one.',
+    'A repository was followed through the GitHub link.',
+  ]);
+  for (const l of lines) assert.deepEqual([l.area, l.level, l.who, l.role, l.space], ['github', 'info', S.adminKey, 'admin', S.space]);
+  assert.equal(lines[2].detail, '1 repository');
+  // The same link again is refused.
+  const again = await followFrom({ call: via, space: S.space, link: t.link, repositoryId: 777 });
+  assert.equal(again.status, 404);
+  const gone = (await logOf()).find((l) => l.status === 404 && l.route === '/api/spaces/:id/issues-pull');
+  assert.ok(gone && gone.level === 'warn', 'the follow of a link that ran out has its line');
+  await until('the first pull', async () => (await status()).last);
+  // Again within the minute, with GitHub's lists failing: the begun and back steps are repeats (one line each, counted at the
+  // next after the minute), and the failure is its own line, the page's reference.
+  links.state.breakLists = true;
+  const failed = await linkThrough({ call: via, space: S.space });
+  links.state.breakLists = false;
+  assert.equal(failed.back.status, 502);
+  plant('a state', new URL(failed.authorizeUrl).searchParams.get('state'));
+  const fl = await lineOfPage(failed.backText, 502, /^GitHub did not list the app's installations for the person\.$/);
+  assert.deepEqual([fl.who, fl.role, fl.space, fl.detail], [S.adminKey, 'admin', S.space, 'GitHub answered 500.']);
+});
+
+await live('the pull failing (GitHub\'s status) and working again', async () => {
+  gh.issuesFail = true;
+  await pullNow();
+  gh.issuesFail = false;
+  const failedLine = (await logOf(S.admin, '?q=pull from GitHub failed')).find((l) => l.space === S.space);
+  assert.ok(failedLine, 'the failed pull has a line');
+  assert.deepEqual([failedLine.level, failedLine.status, failedLine.detail], ['warn', 500, 'Test stand-in (not an issue service) did not answer.']);
+  await pullNow();
+  const again = (await logOf(S.admin, '?q=works again')).find((l) => l.space === S.space);
+  assert.ok(again && again.level === 'info', 'the first good pull after it has a line');
+  const count = (await logOf(S.admin, '?q=works again')).length;
+  await pullNow();
+  assert.equal((await logOf(S.admin, '?q=works again')).length, count, 'an ordinary good pull writes nothing');
+});
+
+await live('a change GitHub did not accept: its status, never its message nor the text sent', async () => {
+  ok(await call('PUT', `/api/spaces/${S.space}/issues-pull`, { token: S.admin, body: { write: true } }), 'writing on');
+  const r = await call('POST', `/api/spaces/${S.space}/issues/1/comments`, { token: S.admin, body: { text: COMMENT_TEXT } });
+  assert.equal(r.status, 502, r.text);
+  const line = (await logOf(S.admin, '?q=did not accept a change')).find((l) => l.space === S.space);
+  assert.ok(line, 'the refused change has a line');
+  assert.deepEqual([line.level, line.status, line.detail], ['warn', 422, null]);
+  plant('the text sent', COMMENT_TEXT);
+  plant('GitHub\'s message', GITHUB_MESSAGE);
+});
+
+await live('GitHub\'s rate limit: a line with until when', async () => {
+  gh.limit = true;
+  await pullNow();
+  gh.limit = false;
+  const line = (await logOf(S.admin, '?q=rate limit')).find((l) => l.space === S.space);
+  assert.ok(line, 'the rate limit has a line');
+  assert.equal(line.status, 403);
+  assert.match(line.detail, /^Until \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\.$/);
+  assert.ok(Date.parse(line.detail.slice(6, -1)) > Date.parse(line.at), 'a time after the line');
+});
+
+await live('nothing secret in any line, log answer, refusal page or the server\'s output', async () => {
+  for (const level of ['', '?level=problems', '?area=github']) await logOf(S.admin, level);
+  for (const [w, v] of Object.entries(links.secrets())) plant(w, v);
+  plant('the installation token', INSTALLATION_TOKEN);
+  plant('the GitHub id', String(MIA_ID));
+  plant('the GitHub login', MIA_LOGIN);
+  const files = walk(path.join(dataDir, 'server-log'));
+  assert.ok(files.length >= 1, 'the log has its file');
+  const texts = { ...Object.fromEntries(files.map((f) => [path.relative(dataDir, f), fs.readFileSync(f, 'utf8')])), 'the log\'s answers and the refusal pages': logAnswers.join('\n'), 'the server\'s output': serverOut };
+  assert.ok(Object.keys(planted).length > 25, `enough planted values (${Object.keys(planted).length})`);
+  for (const [where, text] of Object.entries(texts)) {
+    for (const [what, value] of Object.entries(planted)) assert.ok(!text.includes(value), `${what} in ${where}`);
+  }
+  for (const f of files) assert.equal(fs.statSync(f).mode & 0o777, 0o600, `${f} is 0600`);
+  assert.ok(/github (info|warn) [23456789A-HJ-NP-Z]{6}: /.test(serverOut), 'the lines are said on the server\'s output');
+});
+
+await stopAll();
+children.length = 0;
+
+// --- live: a host with environments ---------------------------------------------------------------------------------------------
+const hostDir = tmp('hosted');
+let port = 0;
+try {
+  port = await startServer(hostDir, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', ISSUES_TEST_STANDIN: ORIGIN });
+} catch (err) { await fail('the host starts', err); }
+function hcall(host, method, urlPath, { body, cookie } = {}) {
+  const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
+  const headers = { host: `${host ? `${host}.` : ''}localhost:${port}`, accept: 'application/json' };
+  if (payload) { headers['content-type'] = 'application/json'; headers['content-length'] = payload.length; }
+  if (cookie) headers.cookie = cookie;
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch { /* not JSON */ }
+        resolve({ status: res.statusCode, json, text, cookie: [].concat(res.headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; '), headers: res.headers });
+      });
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+const H = {};
+await live('a host: each owner reads only their environment\'s lines; the host admin reads them all', async () => {
+  H.host = (await hcall('admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-1' } })).cookie;
+  assert.ok(H.host, 'the host admin signs in');
+  for (const slug of ['acme', 'beta']) {
+    const made = await hcall('admin', 'POST', '/api/host/environments', { cookie: H.host, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } });
+    assert.equal(made.status, 201, made.text);
+    H[slug] = (await hcall(slug, 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } })).cookie;
+    const r = await hcall(slug, 'POST', '/api/me/github', { cookie: H[slug], body: {} });
+    assert.deepEqual([r.status, r.json.error], [409, 'This server has no GitHub app.']);
+  }
+  const member = await hcall('acme', 'POST', '/api/users', { cookie: H.acme, body: { login: 'pat', displayName: 'Pat', role: 'member', password: 'memberpass1234' } });
+  assert.equal(member.status, 201, member.text);
+  H.pat = (await hcall('acme', 'POST', '/api/login', { body: { login: 'pat', password: 'memberpass1234' } })).cookie;
+  const back = await hcall('', 'GET', `/api/issues-link/back?code=abc&state=${'q'.repeat(43)}`);
+  assert.equal(back.status, 400, back.text);
+  const hostRef = refOf(back.text);
+  assert.ok(hostRef, 'the product host\'s page has a reference');
+
+  const acme = await hcall('acme', 'GET', '/api/server-log', { cookie: H.acme });
+  const beta = await hcall('beta', 'GET', '/api/server-log', { cookie: H.beta });
+  assert.equal(acme.status, 200, acme.text);
+  assert.equal(acme.headers['cache-control'], 'no-store');
+  const acmeRefs = acme.json.entries.map((l) => l.ref);
+  const betaRefs = beta.json.entries.map((l) => l.ref);
+  assert.equal(acmeRefs.length, 1, `acme has its one line: ${acme.text}`);
+  assert.equal(betaRefs.length, 1);
+  assert.ok(acme.json.entries.every((l) => !('env' in l)), 'an owner\'s answer has no env');
+  assert.ok(!acmeRefs.includes(betaRefs[0]) && !acmeRefs.includes(hostRef), 'never another environment\'s line, nor the host\'s');
+  assert.equal((await hcall('acme', 'GET', '/api/server-log', { cookie: H.pat })).status, 403, 'a member');
+  assert.equal((await hcall('acme', 'GET', '/api/server-log')).status, 401, 'nobody');
+
+  const all = await hcall('admin', 'GET', '/api/host/server-log', { cookie: H.host });
+  assert.equal(all.status, 200, all.text);
+  assert.equal(all.headers['cache-control'], 'no-store');
+  const byRef = Object.fromEntries(all.json.entries.map((l) => [l.ref, l.env]));
+  assert.deepEqual([byRef[acmeRefs[0]], byRef[betaRefs[0]], byRef[hostRef]], ['acme', 'beta', 'host'], 'all: every log, each line with its env');
+  const ownerKeyOf = all.json.entries.find((l) => l.ref === acmeRefs[0]);
+  assert.deepEqual([typeof ownerKeyOf.who, ownerKeyOf.role], ['string', 'owner'], 'a key and a role');
+  assert.ok(!all.text.includes('"owner-password-1"') && !/"(displayName|name|login)"/.test(all.text), 'never a name or a login');
+  const one = await hcall('admin', 'GET', '/api/host/server-log?log=beta', { cookie: H.host });
+  assert.deepEqual(one.json.entries.map((l) => l.ref), betaRefs);
+  const own = await hcall('admin', 'GET', '/api/host/server-log?log=host', { cookie: H.host });
+  assert.deepEqual(own.json.entries.map((l) => [l.ref, l.env]), [[hostRef, 'host']]);
+  const problems = await hcall('admin', 'GET', '/api/host/server-log?log=all&level=problems&area=github', { cookie: H.host });
+  assert.equal(problems.json.entries.length, 3);
+  const nowhere = await hcall('admin', 'GET', '/api/host/server-log?log=nowhere', { cookie: H.host });
+  assert.deepEqual([nowhere.status, nowhere.json.error], [404, 'no such environment']);
+  assert.equal((await hcall('admin', 'GET', '/api/host/server-log?level=loud', { cookie: H.host })).status, 400);
+  assert.equal((await hcall('admin', 'GET', '/api/host/server-log')).status, 401, 'the console signed out');
+  // Where the files are: each environment's own folder, and the host's.
+  assert.ok(fs.existsSync(path.join(hostDir, 'environments', 'acme', 'server-log')), 'acme\'s folder');
+  assert.ok(fs.existsSync(path.join(hostDir, 'server-log')), 'the host\'s folder');
+});
+
+await stopAll();
+await new Promise((r) => fake.close(r));
+await new Promise((r) => lk.close(r));
+for (const d of [dataDir, hostDir]) fs.rmSync(d, { recursive: true, force: true });
+say(`OK (${n} groups)`);
+process.exit(0);

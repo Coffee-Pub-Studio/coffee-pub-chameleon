@@ -95,6 +95,7 @@ const themeCssLib = require('./theme-css');
 const { eraseSpace } = require('./space-erase');
 const { tokenView, LIFETIMES, DEFAULT_LIFETIME: DEFAULT_TOKEN_LIFETIME } = require('./tokens');
 const { AGENT_LIMITS, routeTrie, refusedRoute, matchRoute, safeModule } = require('./agent-log');
+const serverLogLib = require('./server-log');
 const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor } = require('./agent-routes');
 const { RecordsError, writtenByOthers } = require('./agent-records');
 const { createDeletePath, UNDO_WHY } = require('./delete-path');
@@ -525,6 +526,9 @@ if (BASE_DOMAIN) {
   }
 }
 const hostRegistry = BASE_DOMAIN ? new HostRegistry(DATA_DIR) : null;
+// The host's own server log (plan-server-log.md, section 4): DATA_DIR/server-log/ on a host with environments. On a single
+// install the one environment's log is that folder, so there is no second one.
+const hostServerLog = hostRegistry ? new serverLogLib.ServerLog(DATA_DIR, { env: 'host', addrKey: () => hostRegistry.sessionSecret }) : null;
 if (hostRegistry) {
   hostRegistry.setBaseDomain(BASE_DOMAIN);
   hostRegistry.setPreviousBaseDomains(PREVIOUS_BASE_DOMAINS);
@@ -816,6 +820,8 @@ function environmentFor(slug) {
   env.moduleHooks.runIn = (fn) => envContext.run(env, fn);
   // So is a Clear whose Undo time ran out (server/module-holds.js): finishHold runs in this environment.
   env.moduleHolds.runIn = (fn) => envContext.run(env, fn);
+  // The server log's address tags: one key for the whole host (the host's), so one address has one tag a day in every log.
+  env.serverLog.addrKey = () => (hostRegistry ? hostRegistry.sessionSecret : env.store.sessionSecret);
   env.moduleHolds.onExpire = (hold) => finishHold(hold);
   // An agent's change whose undo time ran out takes its held files with it (server/delete-path.js finishKeyed); an agent's
   // change record that goes takes its hold (server/agent-records.js onDrop).
@@ -3323,6 +3329,24 @@ hostRouter.get('/api/host/settings', requireHostAdmin, (_req, res) => {
     // answers the same field.
     builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST },
   });
+});
+// The server log (documentation/plans/plan-server-log.md, sections 4 and 6): the host's own lines (`log=host`), one
+// environment's (`log=<slug>`, read from its folder whether it is open or not) or all of them merged (`log=all`, the default),
+// newest first, 100 at a time, with the filters of serverLogQuery. Every line carries `env`. Lines hold account keys and roles,
+// never names. 404 for a slug that is no environment here.
+hostRouter.get('/api/host/server-log', requireHostAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const query = serverLogQuery(req);
+  if (query.error) return res.status(400).json({ error: query.error });
+  const which = typeof req.query.log === 'string' && req.query.log ? req.query.log : 'all';
+  const readerOf = (slug) => (environments.get(slug) ? environments.get(slug).serverLog : new serverLogLib.ServerLog(path.join(DATA_DIR, 'environments', slug), { env: slug, prune: false, out: null }));
+  if (which === 'host') return res.json(hostServerLog.entries(query));
+  if (which === 'all') {
+    const logs = [hostServerLog, ...hostRegistry.listEnvironments().map((e) => readerOf(e.slug))];
+    return res.json(serverLogLib.mergePages(logs.map((l) => l.entries(query))));
+  }
+  if (!hostRegistry.findEnvironment(which)) return res.status(404).json({ error: 'no such environment' });
+  res.json(readerOf(which).entries(query));
 });
 // The flight schedule, shared by every environment (documentation/plans/plan-flight-lookup.md): its counts, forgetting one
 // number (?number=WN2483), or clearing it all. The handlers are with the flight lookup's own routes, below.
@@ -6072,6 +6096,37 @@ app.delete('/api/users/:key/token', requireOwner, (req, res) => {
   endAgentAsks(); // what it asked for that no page carried out yet ends with the token
   agentRecordsHere().expire((a) => a.agent === agent.key); // a set-up agent's waiting asks too
   res.set('Cache-Control', 'no-store').json({ ok: true, revoked });
+});
+// The filters of a read of the server log, from the query: { before, area, levels, q } or { error } (400). `area` one of the
+// log's areas; `level` error, warn, info or problems (warn and error); `q` at most 100 characters, found in a line's ref, reason,
+// route or account key; `before` a time, the page before it.
+function serverLogQuery(req) {
+  const one = (name) => (typeof req.query[name] === 'string' ? req.query[name] : req.query[name] === undefined ? '' : null);
+  const area = one('area');
+  const level = one('level');
+  const q = one('q');
+  const before = one('before');
+  if (area === null || (area && !serverLogLib.AREAS.includes(area))) return { error: `area is one of ${serverLogLib.AREAS.join(', ')}.` };
+  if (level === null || (level && level !== 'problems' && !serverLogLib.LEVELS.includes(level))) return { error: 'level is one of error, warn, info and problems.' };
+  if (q === null || q.length > 100) return { error: 'q is at most 100 characters.' };
+  let at = null;
+  if (before === null || (before && (before.length > 40 || !Number.isFinite(Date.parse(before))))) return { error: 'before is a time, like 2026-11-16T10:00:00Z.' };
+  if (before) at = Date.parse(before);
+  return { before: at, area: area || null, levels: level === 'problems' ? ['warn', 'error'] : level ? [level] : null, q };
+}
+// This environment's server log (plan-server-log.md, section 6): its owners, and a single install's admin. The last 100 lines,
+// newest first, with the filters of serverLogQuery: { entries: [{ at, ref, area, level, who, role, method, route, status, reason,
+// detail, space, module, addr, count }], more }. 401 signed out; 403 for anyone else (a member, a moderator, a guest; an agent is
+// refused by the gate first).
+app.get('/api/server-log', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const user = currentUser(req);
+  if (!user && !hasGuestAccess(req)) return res.status(401).json({ error: 'sign in first' });
+  if (!user || !hasOwnerRights(user)) return res.status(403).json({ error: `Only ${word('owner', { many: true })} can read the server log.` });
+  const query = serverLogQuery(req);
+  if (query.error) return res.status(400).json({ error: query.error });
+  const page = currentEnvironment().serverLog.entries(query);
+  res.json({ entries: page.entries.map(({ env: _e, ...rest }) => rest), more: page.more });
 });
 // What the agent did: the last 100 lines of its log, newest first, before `before` (a time) when given:
 // { entries: [{ at, token, method, route, space, action, request, message, status, address, kind, change, event, app, by }],
@@ -14258,12 +14313,16 @@ async function pullIssues(spaceId) {
   const wait = Math.max(adapter.pollMs, got.pollMs || 0);
   if (!got.ok) {
     if (got.status === 401 && rec.via === 'app') issueApp.dropToken(adapter, rec.installation, rec.repositoryId);
+    issuePullFailed.add(issueFlightKey(currentEnvironment(), spaceId));
     if (got.restUntil) {
-      issueRest(cur, got.restUntil);
+      issueRest(cur, got.restUntil, got.status);
       return issuePulls.set(spaceId, { error: got.error, restUntil: isoAt(got.restUntil), next: isoAt(Math.max(got.restUntil, Date.now())) });
     }
+    // GitHub's status and the fixed sentence the space shows (askIssues: no such repository, access refused, no answer...).
+    currentEnvironment().serverLog.write({ area: 'github', level: 'warn', status: got.status, reason: GITHUB_SAY.pullFailed, detail: got.error, space: spaceId });
     return issuePulls.set(spaceId, { error: got.error, next: next(wait) });
   }
+  issuePullWorked(spaceId);
   if (got.notModified) {
     // Nothing changed in the issues; the done window's local trim runs all the same (no request), so work ages out on time, and
     // the milestones are settled from the list just read.
@@ -14286,13 +14345,21 @@ async function pullIssues(spaceId) {
   });
 }
 
+// The pulls whose last try failed on GitHub's side ("<env>|<space>", in memory): the first good pull after one writes a line.
+const issuePullFailed = new Set();
+function issuePullWorked(spaceId) {
+  const key = issueFlightKey(currentEnvironment(), spaceId);
+  if (!issuePullFailed.delete(key)) return;
+  currentEnvironment().serverLog.write({ area: 'github', level: 'info', reason: GITHUB_SAY.pullAgain, space: spaceId });
+}
 // A pull of a space in `env`, after the one under way (one at a time across the server); a pull already asked for that space is
 // the same pull.
 function pullIssuesQueued(env, spaceId) {
   const key = issueFlightKey(env, spaceId);
   if (issuesInFlight.has(key)) return issuesInFlight.get(key);
   const run = issueQueue.then(() => envContext.run(env, () => pullIssues(spaceId))).catch((err) => {
-    console.error(`${env.slug ? `[${env.slug}] ` : ''}The issue pull failed: ${err.message}`);
+    issuePullFailed.add(issueFlightKey(env, spaceId));
+    env.serverLog.write({ area: 'github', level: 'error', reason: GITHUB_SAY.pullStopped, detail: err.message, space: spaceId });
     return null;
   }).finally(() => issuesInFlight.delete(key));
   issuesInFlight.set(key, run);
@@ -14348,7 +14415,10 @@ function inIssueWriteLane(fn) {
 const issueWriteSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // The service rests, for every space of this environment that follows the repository, until `until`.
 // Also for every environment on the host (issueApp.restSet): one installation's limit is shared by all the spaces linked to it.
-function issueRest(rec, until) {
+// A line in the log says so, with GitHub's status (`status`) and until when.
+function issueRest(rec, until, status = null) {
+  const space = [...issuePulls.all()].find(([, r]) => r.provider === rec.provider && r.repo === rec.repo);
+  currentEnvironment().serverLog.write({ area: 'github', level: 'warn', status: Number.isInteger(status) ? status : null, reason: GITHUB_SAY.limited, detail: `Until ${isoAt(until)}.`, space: space ? space[0] : null });
   issueApp.restSet(rec, until);
   for (const [id, r] of [...issuePulls.all()]) if (r.provider === rec.provider && r.repo === rec.repo) issuePulls.set(id, { restUntil: isoAt(until) });
 }
@@ -14377,7 +14447,7 @@ async function issueAuth(rec, adapter, { write = true, quiet = false } = {}) {
   if (got.kind === 'gone') { const e = issuesLib.SAY.appGone(rec.repo); mark(e); return { ok: false, status: 409, error: e }; }
   if (got.kind === 'paused') { const e = issuesLib.SAY.appPaused(rec.repo); mark(e); return { ok: false, status: 409, error: e }; }
   if (got.kind === 'broken') mark(issuesLib.SAY.appBroken);
-  if (got.kind === 'limited' && got.restUntil) issueRest(rec, got.restUntil);
+  if (got.kind === 'limited' && got.restUntil) issueRest(rec, got.restUntil, got.status);
   return { ...got, ok: false, quiet };
 }
 // Why this space may not write through (as { status, error }), or null: not linked through the app (409), linked by someone who
@@ -14392,7 +14462,7 @@ const issueRetry = (adapter, ms) => ({ status: 429, error: issuesLib.SAY.writeWa
 // One call that reads, as writeCall answers; a rest is set on a limit.
 // `call(ask, { repo, token })` makes the one request with the credentials for it. A 401 drops the token (the next call makes a new
 // one); a 301 (the repository moved) is tried once more after a fresh token, which names the repository as GitHub has it now.
-async function issueAsk(rec, adapter, call, { write = true } = {}) {
+async function issueAsk(rec, adapter, call, { write = true, change = false } = {}) {
   let out;
   for (let tries = 0; tries < 2; tries += 1) {
     const auth = await issueAuth(rec, adapter, { write });
@@ -14404,8 +14474,10 @@ async function issueAsk(rec, adapter, call, { write = true } = {}) {
     issueApp.dropToken(adapter, rec.installation, rec.repositoryId);
   }
   if (!out.ok) {
-    console.warn(`${currentEnvironment().slug ? `[${currentEnvironment().slug}] ` : ''}The issue write to ${rec.repo} was not accepted (${out.status}).`);
-    if (out.status === 429 && out.restUntil) { issueRest(rec, out.restUntil); return { ...out, retryAfter: Math.max(1, Math.ceil((out.restUntil - Date.now()) / 1000)) }; }
+    if (out.status === 429 && out.restUntil) { issueRest(rec, out.restUntil, out.served ? out.served.status : 429); return { ...out, retryAfter: Math.max(1, Math.ceil((out.restUntil - Date.now()) / 1000)) }; }
+    // GitHub's own status when it answered (our answer's when it did not); never GitHub's message, which may quote what was sent.
+    const space = [...issuePulls.all()].find(([, r]) => r.provider === rec.provider && r.repo === rec.repo);
+    currentEnvironment().serverLog.write({ area: 'github', level: 'warn', status: out.served && Number.isInteger(out.served.status) && out.served.status ? out.served.status : out.status, reason: change ? GITHUB_SAY.changeRefused : GITHUB_SAY.readRefused, space: space ? space[0] : null });
   }
   return out;
 }
@@ -14414,7 +14486,7 @@ async function issueMutate(rec, adapter, call) {
   const gap = Number.isFinite(adapter.writeGapMs) ? adapter.writeGapMs : 1000;
   const wait = issueLastWrite + gap - Date.now();
   if (wait > 0) await issueWriteSleep(wait);
-  const out = await issueAsk(rec, adapter, call);
+  const out = await issueAsk(rec, adapter, call, { change: true });
   issueLastWrite = Date.now();
   return out;
 }
@@ -14693,19 +14765,26 @@ app.put('/api/spaces/:id/issues-pull', (req, res) => {
   }
   // A repository picked from a link's list (plan-github-app.md, section 6): the installation, the repository and the person's own
   // right on GitHub come from the list the person's own sign-in made, never from the page.
+  // The last step of a space's GitHub link: each refusal of it, and the follow, is a line in the server log (plan-server-log.md).
+  const linking = body.link !== undefined || body.repositoryId !== undefined;
+  const logged = { who: who.user.key, role: logRoleOf(who.user), space: space.id };
+  const refuse = (status, error) => {
+    if (linking) githubLine(currentEnvironment().serverLog, req, { level: 'warn', status, reason: error, ...logged });
+    return res.status(status).json({ error });
+  };
   let picked = null;
-  if (body.link !== undefined || body.repositoryId !== undefined) {
+  if (linking) {
     const made = issueApp.linkFor(typeof body.link === 'string' ? body.link : '', { slug: currentEnvironment().slug || '', spaceId: space.id, person: who.user.key }, body.done);
-    if (!made || made.provider !== adapter.id) return res.status(404).json({ error: issuesLib.SAY.linkEnded });
+    if (!made || made.provider !== adapter.id) return refuse(404, issuesLib.SAY.linkEnded);
     const pick = made.list.repositories.find((r) => r.repositoryId === body.repositoryId);
-    if (!pick || !adapter.validRepo(pick.repo)) return res.status(400).json({ error: issuesLib.SAY.notInList });
+    if (!pick || !adapter.validRepo(pick.repo)) return refuse(400, issuesLib.SAY.notInList);
     picked = { id: made.id, pick };
   }
   const repo = picked ? picked.pick.repo : issuesLib.cleanRepo(adapter, body.repo);
   if (!repo) return res.status(400).json({ error: 'Name the repository as owner/name, or paste its address.' });
   const at = issuePullAt(space);
-  if (at.error) return res.status(409).json({ error: at.error });
-  if (!serviceTerms.accepted(adapter)) return res.status(409).json({ error: issuesLib.SAY.terms(adapter.name, word('module', { many: true, cap: true })) });
+  if (at.error) return refuse(409, at.error);
+  if (!serviceTerms.accepted(adapter)) return refuse(409, issuesLib.SAY.terms(adapter.name, word('module', { many: true, cap: true })));
   // A pulled space owns its plan: anything there that is not this repository's own pulled work must go first. A pulled key whose
   // `source` was dropped (written while the pull was off, by a page that does not keep it) is still the pull's own.
   const others = moduleData.list(found.manifest.id, at.ctx.scopeKey, 'plan:').filter((e) => {
@@ -14713,14 +14792,14 @@ app.put('/api/spaces/:id/issues-pull', (req, res) => {
     const src = e.value && e.value.source;
     return Boolean(src) && (src.repo !== repo || src.from !== adapter.id);
   });
-  if (others.length) return res.status(409).json({ error: `Clear the plan first (in Planner - Projects, Export and import, then Clear), or use a new ${word('space')}.` });
+  if (others.length) return refuse(409, `Clear the plan first (in Planner - Projects, Export and import, then Clear), or use a new ${word('space')}.`);
   const now = Date.now();
   const moved = !had || had.repo !== repo || had.provider !== adapter.id;
   const link = picked ? { via: 'app', installation: picked.pick.installation, repositoryId: picked.pick.repositoryId, writeOk: picked.pick.canWrite === true, linkBy: who.user.key, linkAt: isoAt(now) } : null;
   const writing = body.write === undefined ? Boolean(had && !moved && had.write) : body.write;
   if (writing) {
     const refused = writeCheck(link || (moved ? { via: 'public' } : had));
-    if (refused) return res.status(refused.status).json({ error: refused.error });
+    if (refused) return refuse(refused.status, refused.error);
   }
   issuePulls.set(space.id, {
     // A repository followed here with no link is read as a public one; the app's link (step 2) is made by its own route.
@@ -14742,7 +14821,10 @@ app.put('/api/spaces/:id/issues-pull', (req, res) => {
   } catch (err) {
     console.warn(`The issue pull could not set the board's columns setting: ${err.message}`);
   }
-  if (picked) issueApp.drop(picked.id);
+  if (picked) {
+    issueApp.drop(picked.id);
+    githubLine(currentEnvironment().serverLog, req, { level: 'info', status: 200, reason: GITHUB_SAY.spaceFollowed, ...logged });
+  }
   pullIssuesQueued(currentEnvironment(), space.id);
   res.json(issuePullView(space.id));
 });
@@ -14755,12 +14837,89 @@ function issueLinkAddress(req) {
   if (!PRODUCT_HOST) return `${baseUrl(req)}/api/issues-link/back`;
   return `${scheme}://${PRODUCT_HOST}${PRODUCT_HOST.includes(':') ? '' : requestPort(req)}/api/issues-link/back`;
 }
-// A plain page for a person GitHub sent back to a link that cannot go on: one of our own sentences and a way back. Never the query.
-function issueLinkPage(res, status, sentence, href) {
+// A plain page for a person GitHub sent back to a link that cannot go on: one of our own sentences and a way back, and the reference
+// of the server log's line about it (plan-server-log.md, section 7) when one was written. Never the query.
+function issueLinkPage(res, status, sentence, href, ref = null) {
+  const reference = typeof ref === 'string' && serverLogLib.REF_RE.test(ref) ? `<p>Reference: ${ref}</p>` : '';
   res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...NOT_FRAMED })
-    .send(`<!doctype html><meta charset="utf-8"><title>GitHub</title><body style="font:16px system-ui,sans-serif;margin:2em;text-align:center"><p>${sentence}</p><p><a href="${href}">Back</a></p>`);
+    .send(`<!doctype html><meta charset="utf-8"><title>GitHub</title><body style="font:16px system-ui,sans-serif;margin:2em;text-align:center"><p>${sentence}</p><p><a href="${href}">Back</a></p>${reference}`);
 }
 const issueLinkOwner = (who) => Boolean(who.user && !who.user.agent && hasOwnerRights(who.user));
+
+// --- the server log's GitHub lines (documentation/plans/plan-server-log.md, section 1) ----------------------------------------
+// A link's begun and finished steps and every refusal on the way, for both kinds (a space's repository, a person's own account);
+// a pull that failed and the first good one after; a change GitHub did not accept; a rate limit GitHub set. Never a code, a state,
+// a completion secret, a token, a GitHub login or id, or anything a person wrote: only the fixed sentences below or the one the
+// person was shown, keys, roles, the route and the status.
+const GITHUB_SAY = Object.freeze({
+  spaceBegun: 'A repository link to GitHub began: the person was sent to GitHub to sign in.',
+  personBegun: 'A link of a person\'s own GitHub account began: the person was sent to GitHub to sign in.',
+  spaceBack: 'Back from GitHub\'s sign-in for a repository link.',
+  personBack: 'Back from GitHub\'s sign-in for a person\'s link.',
+  installBack: 'Back from GitHub after installing the app: the person was sent to sign in to GitHub again.',
+  unknownLink: 'Back from GitHub with a link this server does not know: used already, run out (15 minutes), or started before the server restarted.',
+  unknownInstall: 'Back from GitHub after an install with a link this server does not know: used already, run out (15 minutes), or started before the server restarted.',
+  appOffBack: 'Back from GitHub after an install, but the GitHub app is not working on this server.',
+  denied: 'GitHub sent the person back without access: they declined on GitHub, or GitHub refused.',
+  noService: 'Back from GitHub for a service this server no longer has.',
+  app: 'The GitHub app is not fully set up on this server (its client secret or key), so the sign-in could not be finished.',
+  exchange: 'GitHub refused to exchange the sign-in code. Check the app\'s client secret and its callback address on GitHub.',
+  installations: 'GitHub did not list the app\'s installations for the person.',
+  repositories: 'GitHub did not list the repositories of an installation of the app.',
+  account: 'GitHub did not answer with the person\'s account.',
+  notRevoked: 'GitHub did not confirm that the sign-in token was revoked; it runs out on its own.',
+  spaceListed: 'GitHub\'s sign-in worked and the repositories were read: the person picks one.',
+  personSentOn: 'GitHub\'s sign-in worked: the person was sent on to finish the link.',
+  personSignIn: 'The person came back from GitHub not signed in here, so their link could not be finished.',
+  personEnded: 'The person\'s link could not be finished here: it ran out, it is another person\'s, or it came back without its completion secret.',
+  personLinked: 'A person\'s GitHub account was linked.',
+  spaceFollowed: 'A repository was followed through the GitHub link.',
+  pullFailed: 'The pull from GitHub failed.',
+  pullStopped: 'The pull from GitHub stopped on an error.',
+  pullTimer: 'The timer of the pulls from GitHub stopped on an error.',
+  pullAgain: 'The pull from GitHub works again.',
+  changeRefused: 'GitHub did not accept a change sent from here.',
+  readRefused: 'GitHub refused a read of an issue for a change or the issue view.',
+  limited: 'GitHub set a rate limit: the pull and the changes wait.',
+});
+// The log a line goes to: the environment `slug` names (open or not), else, on a host with environments, the host's own (the
+// product host's back address with a link it does not know); on a single install, its one environment's.
+function serverLogFor(slug) {
+  if (slug) {
+    const open = environments.get(slug);
+    if (open) return open.serverLog;
+    if (hostRegistry && hostRegistry.findEnvironment(slug)) { try { return environmentFor(slug).serverLog; } catch { /* it does not open: the host's */ } }
+    if (hostServerLog) return hostServerLog;
+  }
+  if (hostServerLog) return hostServerLog;
+  return environmentFor(DEFAULT_SLUG).serverLog;
+}
+// The role a line keeps for an account: its role then, an agent's kind, or null.
+const logRoleOf = (user) => (!user ? null : user.agent ? 'agent' : user.role);
+// The person's key and role in environment `slug`, for a line about a link that names them.
+function logPersonIn(slug, key) {
+  let user = null;
+  try { user = (slug ? environments.get(slug) || environmentFor(slug) : environmentFor(DEFAULT_SLUG)).store.userByKey(key); } catch { user = null; }
+  return { who: key, role: logRoleOf(user) };
+}
+// One GitHub line in `log`: the request's method, route and address, and `fields`. Answers its ref (null when none was written).
+function githubLine(log, req, fields) {
+  if (!log) return null;
+  return log.write({ area: 'github', ...(req ? { method: req.method, route: req.route && typeof req.route.path === 'string' ? req.route.path : null, ip: req.ip } : {}), ...fields });
+}
+// What GitHub answered for a step that failed, as the line's detail ("GitHub answered 200: bad_verification_code.").
+const githubAnswered = (status, said) => (status ? `GitHub answered ${status}${said ? `: ${said}` : ''}.` : 'GitHub did not answer, or its answer could not be read.');
+// A refusal of the link flow: its line (warn) and the plain page with the line's ref.
+function issueLinkRefuse(req, res, log, { status, sentence, href, reason, detail, who, role, space }) {
+  const ref = githubLine(log, req, { level: 'warn', status, reason: reason || sentence, detail, who, role, space });
+  return issueLinkPage(res, status, sentence, href, ref);
+}
+// The line of a step that failed on GitHub's side (`got` as complete/completePerson answer it), and, when GitHub did not confirm
+// the token's revoke, a line of its own.
+function githubStepLine(log, req, got, fields) {
+  if (got.revoked === false) githubLine(log, req, { level: 'warn', reason: GITHUB_SAY.notRevoked, who: fields.who, role: fields.role, space: fields.space });
+  return githubLine(log, req, { level: 'warn', reason: GITHUB_SAY[got.step] || got.error, detail: got.step === 'app' ? '' : githubAnswered(got.status, got.said), ...fields });
+}
 
 // An owner starts linking a repository ({ provider? }, GitHub when none): answers { url }, the GitHub address to send the person to.
 // 403 for anyone but an owner and for an agent, 409 when the server has no working app, GitHub's terms are not accepted or Planner -
@@ -14769,47 +14928,63 @@ app.post('/api/spaces/:id/issues-link', (req, res) => {
   const place = issuePullPlace(req, res, 'read');
   if (!place) return;
   const { who, space } = place;
-  if (!issueLinkOwner(who)) return res.status(403).json({ error: issuesLib.SAY.linkOwnerOnly(word('owner', { a: true })) });
+  const log = currentEnvironment().serverLog;
+  const person = { who: who.user ? who.user.key : null, role: who.user ? logRoleOf(who.user) : who.guestSpace ? 'guest' : null, space: space.id };
+  const refuse = (status, error) => { githubLine(log, req, { level: 'warn', status, reason: error, ...person }); return res.status(status).json({ error }); };
+  if (!issueLinkOwner(who)) return refuse(403, issuesLib.SAY.linkOwnerOnly(word('owner', { a: true })));
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const adapter = issueAdapterOf(body.provider === undefined ? 'github' : body.provider);
-  if (!adapter || typeof adapter.exchangeCode !== 'function') return res.status(400).json({ error: 'This server has no such service.' });
+  if (!adapter || typeof adapter.exchangeCode !== 'function') return refuse(400, 'This server has no such service.');
   const why = issueApp.refusal();
-  if (why) return res.status(409).json({ error: why });
-  if (!serviceTerms.accepted(adapter)) return res.status(409).json({ error: issuesLib.SAY.terms(adapter.name, word('module', { many: true, cap: true })) });
+  if (why) return refuse(409, why);
+  if (!serviceTerms.accepted(adapter)) return refuse(409, issuesLib.SAY.terms(adapter.name, word('module', { many: true, cap: true })));
   const at = issuePullAt(space);
-  if (at.error) return res.status(409).json({ error: at.error });
+  if (at.error) return refuse(409, at.error);
   const made = issueApp.begin(adapter, { slug: currentEnvironment().slug || '', spaceId: space.id, person: who.user.key, redirectUri: issueLinkAddress(req) });
+  githubLine(log, req, { level: 'info', status: 200, reason: GITHUB_SAY.spaceBegun, ...person });
   res.json({ url: made.url });
 });
 
 // GitHub sends the person back here, with no session (on the product host of a host with environments): with `code` and `state` after
 // the sign-in, or with `state` and an `installation_id` after an install (the setup address). The environment, space and person are
-// the link's own, never read from the address; the `installation_id` is never read at all (GitHub warns it can be forged).
+// the link's own, never read from the address; the `installation_id` is never read at all (GitHub warns it can be forged). Each step
+// and each refusal is a line in the log of the environment the link names (the host's own when the link is unknown).
 app.get('/api/issues-link/back', async (req, res) => {
   const str = (v) => (typeof v === 'string' && v.length <= 300 ? v : '');
   const state = str(req.query.state);
   const slugAddress = (slug) => (BASE_DOMAIN && slug ? `${auth.isSecure(req) ? 'https' : 'http'}://${slug}.${BASE_DOMAIN}${requestPort(req)}` : '');
   const signIn = req.query.code !== undefined || req.query.error !== undefined;
   if (!signIn) {
-    const url = issueApp.refusal() ? null : issueApp.restart(issueAdapterOf, state);
-    return url ? res.set('Referrer-Policy', 'no-referrer').redirect(302, url) : issueLinkPage(res, 400, issuesLib.SAY.linkEnded, '/');
+    const off = issueApp.refusal();
+    const again = off ? null : issueApp.restart(issueAdapterOf, state);
+    if (!again) return issueLinkRefuse(req, res, serverLogFor(''), { status: 400, sentence: issuesLib.SAY.linkEnded, href: '/', reason: off ? GITHUB_SAY.appOffBack : GITHUB_SAY.unknownInstall });
+    githubLine(serverLogFor(again.slug), req, { level: 'info', status: 302, reason: GITHUB_SAY.installBack, ...logPersonIn(again.slug, again.person), space: again.spaceId });
+    return res.set('Referrer-Policy', 'no-referrer').redirect(302, again.url);
   }
   const link = issueApp.claim(state);
-  if (!link) return issueLinkPage(res, 400, issuesLib.SAY.linkEnded, '/');
+  if (!link) return issueLinkRefuse(req, res, serverLogFor(''), { status: 400, sentence: issuesLib.SAY.linkEnded, href: '/', reason: GITHUB_SAY.unknownLink });
+  const log = serverLogFor(link.slug);
+  const person = { ...logPersonIn(link.slug, link.person), ...(link.kind === 'space' ? { space: link.spaceId } : {}) };
   const home = `${slugAddress(link.slug)}/`;
   const adapter = issueAdapterOf(link.provider);
+  githubLine(log, req, { level: 'info', reason: link.kind === 'person' ? GITHUB_SAY.personBack : GITHUB_SAY.spaceBack, ...person });
+  const refused = (sentence, href) => ({ status: 400, sentence, href, reason: adapter ? GITHUB_SAY.denied : GITHUB_SAY.noService, ...person });
   // The other kind: a person linking their own GitHub account on Profile (plan-github-full-sync.md, section 4). The account is read
   // and the user token revoked here; the same person's browser then finishes it in their environment (GET /api/me/github/back).
   if (link.kind === 'person') {
     const profile = `${slugAddress(link.slug)}/profile`;
-    if (str(req.query.error) || !str(req.query.code) || !adapter) { issueApp.drop(link.id); return issueLinkPage(res, 400, issuesLib.SAY.personDenied, profile); }
+    if (str(req.query.error) || !str(req.query.code) || !adapter) { issueApp.drop(link.id); return issueLinkRefuse(req, res, log, refused(issuesLib.SAY.personDenied, profile)); }
     const read = await issueApp.completePerson(adapter, link, str(req.query.code));
-    if (!read.ok) { issueApp.drop(link.id); return issueLinkPage(res, 502, read.error, profile); }
+    if (!read.ok) { issueApp.drop(link.id); return issueLinkPage(res, 502, read.error, profile, githubStepLine(log, req, read, { status: 502, ...person })); }
+    if (read.revoked === false) githubLine(log, req, { level: 'warn', reason: GITHUB_SAY.notRevoked, ...person });
+    githubLine(log, req, { level: 'info', status: 302, reason: GITHUB_SAY.personSentOn, ...person });
     return res.set('Referrer-Policy', 'no-referrer').redirect(302, `${slugAddress(link.slug)}/api/me/github/back?link=${encodeURIComponent(link.id)}&done=${encodeURIComponent(read.done)}`);
   }
-  if (str(req.query.error) || !str(req.query.code) || !adapter) { issueApp.drop(link.id); return issueLinkPage(res, 400, issuesLib.SAY.linkDenied, home); }
+  if (str(req.query.error) || !str(req.query.code) || !adapter) { issueApp.drop(link.id); return issueLinkRefuse(req, res, log, refused(issuesLib.SAY.linkDenied, home)); }
   const done = await issueApp.complete(adapter, link, str(req.query.code));
-  if (!done.ok) { issueApp.drop(link.id); return issueLinkPage(res, 502, done.error, home); }
+  if (!done.ok) { issueApp.drop(link.id); return issueLinkPage(res, 502, done.error, home, githubStepLine(log, req, done, { status: 502, ...person })); }
+  if (done.revoked === false) githubLine(log, req, { level: 'warn', reason: GITHUB_SAY.notRevoked, ...person });
+  githubLine(log, req, { level: 'info', status: 302, reason: GITHUB_SAY.spaceListed, detail: `${done.count} ${done.count === 1 ? 'repository' : 'repositories'}`, ...person });
   res.set('Referrer-Policy', 'no-referrer').redirect(302, `${slugAddress(link.slug)}/?space=${encodeURIComponent(link.spaceId)}&link=${encodeURIComponent(link.id)}&done=${encodeURIComponent(done.done)}`);
 });
 
@@ -14820,9 +14995,12 @@ app.get('/api/spaces/:id/issues-link', async (req, res) => {
   const place = issuePullPlace(req, res, 'read');
   if (!place) return;
   const { who, space } = place;
-  if (!issueLinkOwner(who)) return res.status(403).json({ error: issuesLib.SAY.linkOwnerOnly(word('owner', { a: true })) });
+  const log = currentEnvironment().serverLog;
+  const person = { who: who.user ? who.user.key : null, role: who.user ? logRoleOf(who.user) : who.guestSpace ? 'guest' : null, space: space.id };
+  const refuse = (status, error) => { githubLine(log, req, { level: 'warn', status, reason: error, ...person }); return res.status(status).json({ error }); };
+  if (!issueLinkOwner(who)) return refuse(403, issuesLib.SAY.linkOwnerOnly(word('owner', { a: true })));
   const link = issueApp.linkFor(typeof req.query.link === 'string' ? req.query.link : '', { slug: currentEnvironment().slug || '', spaceId: space.id, person: who.user.key }, req.query.done);
-  if (!link) return res.status(404).json({ error: issuesLib.SAY.linkEnded });
+  if (!link) return refuse(404, issuesLib.SAY.linkEnded);
   const adapter = issueAdapterOf(link.provider);
   if (adapter) await issueApp.ensureApp(adapter, Date.now()).catch(() => null);
   res.json({ repositories: link.list.repositories, more: link.list.more, installUrl: adapter ? issueApp.installUrl(adapter, link) : '' });
@@ -14831,7 +15009,8 @@ app.get('/api/spaces/:id/issues-link', async (req, res) => {
 // --- a person's own GitHub account (documentation/plans/plan-github-full-sync.md, section 4) ---------------------------------
 // A person links the GitHub account that is theirs by signing in to GitHub through the app, so the pull can show their GitHub
 // assignments as them. Only the person reads or changes their own link: it is in no other person's answer, no agent's, no export,
-// no log line, not in issues.json and not in a space's data. Guests and agents never link.
+// no log line (the server log says a link began, came back, stopped or finished, keyed to the account, never the GitHub login or
+// id), not in issues.json and not in a space's data. Guests and agents never link.
 // Why linking can't be started on this server ('' when it can): no app (or an adapter that cannot read the account), the app not
 // working, or GitHub's terms not accepted.
 function githubLinkWhy() {
@@ -14851,10 +15030,11 @@ function githubMeView(user) {
     githubApp: { on: !why, why: why === issuesLib.SAY.appOff ? 'This server has no GitHub app, so a GitHub account can\'t be linked.' : why },
   };
 }
-// A guest (no account) or an agent is refused before anything else: 403 with one sentence.
+// A guest (no account) or an agent is refused before anything else: 403 with one sentence (and a line in the log).
 const githubLinkPerson = (req, res, next) => {
-  if (!currentUser(req) && hasGuestAccess(req)) return res.status(403).json({ error: issuesLib.SAY.personGuest(word('guest', { many: true, cap: true })) });
-  if (req._user && req._user.agent) return res.status(403).json({ error: issuesLib.SAY.personAgent });
+  const refuse = (error, role, who = null) => { githubLine(currentEnvironment().serverLog, req, { level: 'warn', status: 403, reason: error, who, role }); return res.status(403).json({ error }); };
+  if (!currentUser(req) && hasGuestAccess(req)) return refuse(issuesLib.SAY.personGuest(word('guest', { many: true, cap: true })), 'guest');
+  if (req._user && req._user.agent) return refuse(issuesLib.SAY.personAgent, 'agent', req._user.key);
   next();
 };
 
@@ -14862,26 +15042,32 @@ const githubLinkPerson = (req, res, next) => {
 // no GitHub app.", or the app's or the terms' sentence). Nothing of the person goes to GitHub.
 app.post('/api/me/github', githubLinkPerson, requireUser, (req, res) => {
   const user = currentUser(req);
+  const log = currentEnvironment().serverLog;
+  const person = { who: user.key, role: logRoleOf(user) };
   const why = githubLinkWhy();
-  if (why) return res.status(409).json({ error: why });
+  if (why) { githubLine(log, req, { level: 'warn', status: 409, reason: why, ...person }); return res.status(409).json({ error: why }); }
   const made = issueApp.beginPerson(issueAppAdapter(), { slug: currentEnvironment().slug || '', person: user.key, redirectUri: issueLinkAddress(req) });
+  githubLine(log, req, { level: 'info', status: 200, reason: GITHUB_SAY.personBegun, ...person });
   res.set('Cache-Control', 'no-store').json({ url: made.url });
 });
 
 // GitHub's back address sends the person here once it has read their account (GET /api/issues-link/back, a link of kind 'person'),
 // with the link and its completion secret, which only the browser that came back from GitHub holds. Only the person who started it,
 // signed in here, finishes it: the account is stored on them and they are sent to Profile. Every refusal is a plain page with one
-// sentence and a way back to Profile; the link is used once.
+// sentence, a way back to Profile and the reference of its line in the log; the link is used once.
 app.get('/api/me/github/back', (req, res) => {
   const str = (v) => (typeof v === 'string' && v.length <= 300 ? v : '');
+  const log = currentEnvironment().serverLog;
   const user = currentUser(req);
-  if (!user) return issueLinkPage(res, 401, issuesLib.SAY.personSignIn, '/profile');
+  if (!user) return issueLinkRefuse(req, res, log, { status: 401, sentence: issuesLib.SAY.personSignIn, href: '/profile', reason: GITHUB_SAY.personSignIn });
+  const person = { who: user.key, role: logRoleOf(user) };
   const link = issueApp.personLinkFor(str(req.query.link), { slug: currentEnvironment().slug || '', person: user.key }, str(req.query.done));
-  if (!link) return issueLinkPage(res, 400, issuesLib.SAY.personEnded, '/profile');
+  if (!link) return issueLinkRefuse(req, res, log, { status: 400, sentence: issuesLib.SAY.personEnded, href: '/profile', reason: GITHUB_SAY.personEnded, ...person });
   issueApp.drop(link.id);
   const made = store.linkGithub(user.key, link.account);
-  if (!made) return issueLinkPage(res, 403, issuesLib.SAY.personAgent, '/profile');
-  if (!made.ok) return issueLinkPage(res, 409, issuesLib.SAY.personTaken, '/profile');
+  if (!made) return issueLinkRefuse(req, res, log, { status: 403, sentence: issuesLib.SAY.personAgent, href: '/profile', ...person });
+  if (!made.ok) return issueLinkRefuse(req, res, log, { status: 409, sentence: issuesLib.SAY.personTaken, href: '/profile', ...person });
+  githubLine(log, req, { level: 'info', status: 302, reason: GITHUB_SAY.personLinked, ...person });
   res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).redirect(302, '/profile');
 });
 
@@ -15224,7 +15410,7 @@ setInterval(() => {
         for (const [spaceId, rec] of [...issuePulls.all()]) if (rec.on && (!rec.next || Date.parse(rec.next) <= now)) pullIssuesQueued(env, spaceId);
       });
     } catch (err) {
-      console.error(`${env.slug ? `[${env.slug}] ` : ''}The issue pull's timer failed: ${err.message}`);
+      env.serverLog.write({ area: 'github', level: 'error', reason: GITHUB_SAY.pullTimer, detail: err.message });
     }
   }
 }, Number(process.env.ISSUES_TEST_TICK_MS) > 0 ? Number(process.env.ISSUES_TEST_TICK_MS) : 60 * 1000).unref();

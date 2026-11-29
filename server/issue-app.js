@@ -246,7 +246,8 @@ function claim(state, now = Date.now()) {
   return link;
 }
 // The setup address came back (after an install on GitHub) with the install address's `state`: sign the person in again for the same
-// link. Answers the GitHub address, or null when the state is unknown, used or ended. The `installation_id` GitHub adds is never read.
+// link. Answers { url, slug, person, spaceId } (the GitHub address, and whose link it is, for the server log's line), or null when the
+// state is unknown, used or ended. The `installation_id` GitHub adds is never read.
 function restart(adapterOf, installState, now = Date.now()) {
   sweep(now);
   const id = typeof installState === 'string' ? linksByInstall.get(installState) : null;
@@ -257,19 +258,37 @@ function restart(adapterOf, installState, now = Date.now()) {
   link.installState = '';
   link.doneHash = null;
   link.ends = now + LINK_MS;
-  return authorizeUrl(adapter, link);
+  return { url: authorizeUrl(adapter, link), slug: link.slug, person: link.person, spaceId: link.spaceId };
 }
 const drop = (id) => { const l = linksById.get(id); if (l) forget(l); };
+
+// Why a sign-in did not finish, for the server log's line (plan-server-log.md): `step` (app, exchange, installations,
+// repositories, account), GitHub's `status` for it (0 when it did not answer) and `said`, GitHub's own error word for a refused
+// exchange ("bad_verification_code"), or ''. Never a code, a token or anything of the person.
+function stepOf(step, answer) {
+  const a = answer && typeof answer === 'object' ? answer : {};
+  return { step, status: Number.isInteger(a.status) ? a.status : 0, said: typeof a.refusedAs === 'string' && /^[a-z_]{1,40}$/.test(a.refusedAs) ? a.refusedAs : '' };
+}
+// Revokes a user token: true when GitHub confirmed it (204). The caller's line says when it did not.
+async function revokeOnce(adapter, ask, userToken) {
+  try {
+    const r = await adapter.revokeUserToken({ clientId: config.clientId, clientSecret, userToken }, ask);
+    return Boolean(r && r.status === 204);
+  } catch { return false; }
+}
 
 // Exchanges the code, reads the person's installations and the repositories in each, revokes the user token, and keeps the list on
 // the link. { ok: true } or { ok: false, error } with a sentence for the person. The user token never leaves this function.
 async function complete(adapter, link, code, { now = Date.now(), fetchImpl } = {}) {
-  if (!configured() || !clientSecret || typeof adapter.exchangeCode !== 'function') return { ok: false, error: SAY.appBroken };
+  if (!configured() || !clientSecret || typeof adapter.exchangeCode !== 'function') return { ok: false, error: SAY.appBroken, step: 'app', status: 0 };
   const via = (call) => issuesLib.writeCall(adapter, call, { fetchImpl, now }).catch(() => null);
-  const failed = { ok: false, error: SAY.linkFailed };
-  const got = await via((ask) => adapter.exchangeCode({ clientId: config.clientId, clientSecret, code, redirectUri: link.redirectUri, verifier: link.verifier }, ask));
-  if (!got || !got.ok) return failed;
+  const failed = (step, r) => ({ ok: false, error: SAY.linkFailed, ...stepOf(step, r) });
+  const exchanged = {};
+  const got = await via(async (ask) => { const a = await adapter.exchangeCode({ clientId: config.clientId, clientSecret, code, redirectUri: link.redirectUri, verifier: link.verifier }, ask); exchanged.status = a.status; exchanged.refusedAs = a.refusedAs; return a; });
+  if (!got || !got.ok) return failed('exchange', exchanged);
   let userToken = got.answer.userToken;
+  let revoked = false;
+  let failure = null; // the answer when a list fails: the token is revoked first, and whether it was is on it
   try {
     const found = [];
     let more = false;
@@ -277,7 +296,7 @@ async function complete(adapter, link, code, { now = Date.now(), fetchImpl } = {
     let raw = 0;
     for (let page = 1; page <= MAX_PAGES && installations.length <= MAX_INSTALLATIONS; page += 1) {
       const r = await via((ask) => adapter.userInstallations({ userToken, page }, ask));
-      if (!r || !r.ok) return failed;
+      if (!r || !r.ok) return (failure = failed('installations', r && r.served));
       raw += r.answer.installations.length;
       installations.push(...r.answer.installations.filter((i) => !i.suspended));
       if (raw >= r.answer.total || !r.answer.installations.length) break;
@@ -287,7 +306,7 @@ async function complete(adapter, link, code, { now = Date.now(), fetchImpl } = {
     for (const inst of installations) {
       for (let page = 1; page <= MAX_PAGES && found.length < MAX_REPOSITORIES; page += 1) {
         const r = await via((ask) => adapter.userRepositories({ userToken, installation: inst.id, page }, ask));
-        if (!r || !r.ok) return failed;
+        if (!r || !r.ok) return (failure = failed('repositories', r && r.served));
         for (const repo of r.answer.repositories) if (!found.some((f) => f.repositoryId === repo.id)) found.push({ repositoryId: repo.id, repo: repo.repo, private: repo.private, installation: inst.id, canWrite: repo.canWrite, created: repo.created });
         if ((page - 1) * 100 + r.answer.repositories.length >= r.answer.total || !r.answer.repositories.length) break;
         if (page === MAX_PAGES) more = true;
@@ -299,10 +318,9 @@ async function complete(adapter, link, code, { now = Date.now(), fetchImpl } = {
   } finally {
     // The person's own token is no longer needed: revoked whatever happened above, before anything is answered.
     const ask = issuesLib.getter(adapter, { fetchImpl }).ask;
-    let revoked = null;
-    try { revoked = await adapter.revokeUserToken({ clientId: config.clientId, clientSecret, userToken }, ask); } catch { revoked = null; }
+    revoked = await revokeOnce(adapter, ask, userToken);
     userToken = '';
-    if (!revoked || revoked.status !== 204) console.warn('GitHub did not confirm that a sign-in token was revoked; it expires on its own.');
+    if (failure) failure.revoked = revoked;
   }
   link.installState = random();
   linksByInstall.set(link.installState, link.id);
@@ -312,7 +330,7 @@ async function complete(adapter, link, code, { now = Date.now(), fetchImpl } = {
   // their authorize address to someone else never receives it.)
   const done = random();
   link.doneHash = crypto.createHash('sha256').update(done).digest();
-  return { ok: true, done };
+  return { ok: true, done, count: link.list.repositories.length, revoked };
 }
 // The link `id` for this person, space and environment, with its list, inside its 15 minutes; else null.
 function linkFor(id, { slug, spaceId, person }, done, now = Date.now()) {
@@ -328,30 +346,32 @@ function linkFor(id, { slug, spaceId, person }, done, now = Date.now()) {
 // browser finishes it (personLinkFor). { ok: true, done } (`done` the completion secret, as complete() makes it) or { ok: false,
 // error }. The code and the user token never leave this function and are never logged.
 async function completePerson(adapter, link, code, { now = Date.now(), fetchImpl } = {}) {
-  if (!configured() || !clientSecret || typeof adapter.exchangeCode !== 'function' || typeof adapter.whoAmI !== 'function') return { ok: false, error: SAY.appBroken };
+  if (!configured() || !clientSecret || typeof adapter.exchangeCode !== 'function' || typeof adapter.whoAmI !== 'function') return { ok: false, error: SAY.appBroken, step: 'app', status: 0 };
   const via = (call) => issuesLib.writeCall(adapter, call, { fetchImpl, now }).catch(() => null);
-  const failed = { ok: false, error: SAY.personFailed };
-  const got = await via((ask) => adapter.exchangeCode({ clientId: config.clientId, clientSecret, code, redirectUri: link.redirectUri, verifier: link.verifier }, ask));
-  if (!got || !got.ok) return failed;
+  const failed = (step, r, more = {}) => ({ ok: false, error: SAY.personFailed, ...stepOf(step, r), ...more });
+  const exchanged = {};
+  const got = await via(async (ask) => { const a = await adapter.exchangeCode({ clientId: config.clientId, clientSecret, code, redirectUri: link.redirectUri, verifier: link.verifier }, ask); exchanged.status = a.status; exchanged.refusedAs = a.refusedAs; return a; });
+  if (!got || !got.ok) return failed('exchange', exchanged);
   let userToken = got.answer.userToken;
   let account = null;
+  let read = null;
+  let revoked = false;
   try {
     const me = await via((ask) => adapter.whoAmI({ userToken }, ask));
+    read = me && !me.ok ? me.served : null;
     if (me && me.ok && Number.isSafeInteger(me.answer.id) && typeof me.answer.login === 'string') account = { id: me.answer.id, login: me.answer.login };
   } finally {
     // The person's own token is no longer needed: revoked whatever happened above, before anything is answered.
     const ask = issuesLib.getter(adapter, { fetchImpl }).ask;
-    let revoked = null;
-    try { revoked = await adapter.revokeUserToken({ clientId: config.clientId, clientSecret, userToken }, ask); } catch { revoked = null; }
+    revoked = await revokeOnce(adapter, ask, userToken);
     userToken = '';
-    if (!revoked || revoked.status !== 204) console.warn('GitHub did not confirm that a sign-in token was revoked; it expires on its own.');
   }
-  if (!account) return failed;
+  if (!account) return failed('account', read, { revoked });
   link.account = account;
   link.ends = now + LINK_MS;
   const done = random();
   link.doneHash = crypto.createHash('sha256').update(done).digest();
-  return { ok: true, done };
+  return { ok: true, done, revoked };
 }
 // The person link `id` for this person and environment, with the account its sign-in read, inside its 15 minutes and with the
 // completion secret the person's browser was sent back with; else null. Used once: the caller drops it.
