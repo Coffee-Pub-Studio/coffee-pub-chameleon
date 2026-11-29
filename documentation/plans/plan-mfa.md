@@ -6,7 +6,7 @@
 
 ## What sign-in is today
 
-- An account has a login and a password hash (`server/auth.js`: `hashPassword`, `verifyPassword`), or a **personal link** (`linkToken`, `/j/<token>`) that signs the person in with no password.
+- An account has a login and a password hash (`server/auth.js`: `hashPassword`, `checkPassword`), or a **personal link** (`linkToken`, `/j/<token>`) that signs the person in with no password.
 - A session is a signed token in the `app_session` cookie for 30 days (`issueSession`, `readSession`), carrying the user's key and a stamp of their password hash and link token, so changing either signs every browser out.
 - Three doors: the JSON `POST /api/login` (the pages and the Studio app), the form `POST /login` (the product page's sign-in dropdown), and `/j/<token>`. Guests join a space by a guest link and have no account. A host admin signs in at the console (`POST /api/host/login`, the `host_session` cookie), a separate kind of account.
 - A rate limiter counts failed attempts per address.

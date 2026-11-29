@@ -268,7 +268,7 @@ planned and approved in [plan-mcp-oauth](plan-mcp-oauth.md) (an approved connect
 ### The agent account (server)
 
 - A user record with `agent: true`, `role: "member"`, a display name (default "Claude"), no `passwordHash`, no
-  `linkToken`, no second factor, and a login no door accepts (`resolveLoginUser` and `/j/` skip agents).
+  `linkToken`, no second factor, and a login no door accepts (`signInWithPassword` and `/j/` refuse agents).
 - `publicUser` carries `agent: true`. The pages add "(agent)" after the name wherever a name is shown; the name itself
   stays as typed.
 - Refused for an agent, by the routes that change these, with 400 "An agent can't be that.": role `owner` or `admin`

@@ -90,7 +90,7 @@ A part owns a set of routes and the helpers only they use. It lives in `server/p
 | 20 | `agents` | 5604, 360 (the token gate stays in the base) | check-agent-tokens, check-agent-pages |
 | 21 | `guest-door` and `access-requests` | 4711 and 5287, 800 | check-guest-door, check-request-access |
 | 22 | `host-console` and `first-password` | 2152 and 2309, 870 | check-host-console, check-first-password |
-| 23 | `sign-in` | 1672, 370 | check-auth |
+| 23 | `sign-in` | 1672, 370 | check-auth, check-signin-timing |
 | 24 | `templates` and `manage` | 906 and 5517 | check-templates, check-admin-load |
 | 25 | `spaces` | 59 routes under `/api/spaces`, spread through the file | check-space-create, check-space-erase, check-canvas |
 | 26 | `pages` | 3893 to 4248: pages, images, static files | check-start-page, check-guest-pages |

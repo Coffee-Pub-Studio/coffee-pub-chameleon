@@ -71,7 +71,7 @@ An aside is an `ephemeral` row in `rooms` with `members`, `origin` (the space it
 
 ### Roles today
 
-`ROLES = ['admin', 'user']` on each account; `moderator` is a per-space grant (`users[].rooms[id].permissions.moderator`) that gives the whole Moderator column in that space; `guest` is anyone in by a guest link. The host admin signs in to an environment through a stand-in account with `role: 'admin'` and `hostAdmin: true` (`store.js:602-606`, `resolveLoginUser` in `index.js`). On a hosted server the pages show "Owner" for `admin` (`admin.js:1305`, `profile.js:140`); on a single-environment install they show "Admin".
+`ROLES = ['admin', 'user']` on each account; `moderator` is a per-space grant (`users[].rooms[id].permissions.moderator`) that gives the whole Moderator column in that space; `guest` is anyone in by a guest link. The host admin signs in to an environment through a stand-in account with `role: 'admin'` and `hostAdmin: true` (`store.js:602-606`, `signInWithPassword` in `signin.js`). On a hosted server the pages show "Owner" for `admin` (`admin.js:1305`, `profile.js:140`); on a single-environment install they show "Admin".
 
 ## Decisions
 
