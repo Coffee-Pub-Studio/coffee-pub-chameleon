@@ -303,6 +303,7 @@
         { id: 'none', label: 'No rows' },
         { id: 'milestone', label: `By ${kindWord('milestone')}` },
         { id: 'owners', label: 'By person' },
+        ...(state.settings.tags.length ? [{ id: 'tags', label: `By ${label('tag')}` }] : []),
         ...(state.fields.length ? [{ id: 'field', label: 'By field' }] : []),
       ] });
       if (byField) items.push({ type: 'tabs', id: 'board-field', label: 'Field', value: rowsBy, options: ROWS_FIELD_OPTIONS() });
@@ -867,6 +868,7 @@
   function rowsLabels(rowsBy) {
     const f = SC_ROWS_FIELD.test(rowsBy) ? fieldOf(rowsBy.slice(6)) : null;
     if (f) return { noRow: `No ${f.label.toLowerCase()}`, otherRow: `Change the ${f.label.toLowerCase()} in Edit.` };
+    if (rowsBy === 'tags') return { noRow: `No ${label('tag')}`, otherRow: `Change the ${label('tag', { many: true })} in Edit.` };
     return rowsBy === 'owners'
       ? { noRow: 'No one', otherRow: 'Change who is doing it in Edit.' }
       : { noRow: `No ${kindWord('milestone')}`, otherRow: `Change the ${kindWord('milestone')} in Edit.` };
@@ -876,7 +878,7 @@
     const rowsBy = rowsNow(b);
     const rowsKey = `${rowsBy}|${SC_ROWS_FIELD.test(rowsBy) ? fieldOf(rowsBy.slice(6)).label : ''}`;
     const v = boardWork();
-    const { rows, of } = scBoardRows(v.shown, rowsBy, list(), nameOf, 'Someone who left', state.fields);
+    const { rows, of } = scBoardRows(v.shown, rowsBy, list(), nameOf, 'Someone who left', state.fields, state.settings.tags);
     const cards = boardCards(b, v.shown, of);
     const columns = b.columns.map((c) => ({ id: c.id, label: c.label, done: Boolean(c.done), ...(c.color ? { color: c.color } : {}) }));
     // The rows' own words (the no-row row, the line for a drop on another row) are given when the board is made, so a change of rows draws it again.
@@ -909,7 +911,7 @@
   // The Rows switch (the `columns` right; the server refuses anyone else): one board:main write with Undo, as a column change.
   async function setRows(value) {
     const b = currentBoard();
-    const next = value === 'milestone' || value === 'owners' || (SC_ROWS_FIELD.test(String(value)) && fieldOf(value.slice(6))) ? value : '';
+    const next = value === 'milestone' || value === 'owners' || (value === 'tags' && state.settings.tags.length) || (SC_ROWS_FIELD.test(String(value)) && fieldOf(value.slice(6))) ? value : '';
     if (pullOn()) { // the board is the service's: the rows are this person's own view
       if (!canEdit || next === state.rows) return;
       state.rows = next;
@@ -920,7 +922,7 @@
     if (!canColumns() || next === (b.rowsBy || '')) return;
     const board2 = { ...b };
     if (next) board2.rowsBy = next; else delete board2.rowsBy;
-    const what = next === 'owners' ? 'person' : next === 'milestone' ? kindWord('milestone') : next ? fieldOf(next.slice(6)).label.toLowerCase() : '';
+    const what = next === 'owners' ? 'person' : next === 'tags' ? label('tag') : next === 'milestone' ? kindWord('milestone') : next ? fieldOf(next.slice(6)).label.toLowerCase() : '';
     await changeColumns(board2, [], next ? `The board has rows by ${what}.` : 'The board has no rows.');
   }
   async function moveCard(m) {

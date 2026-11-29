@@ -35,7 +35,7 @@
         "id": { "$ref": "#/$defs/columnId" },
         "name": { "type": ["string", "null"], "maxLength": 40 },
         "field": { "const": "column" },
-        "rowsBy": {"anyOf": [{"enum": ["milestone", "owners", null]}, {"type": "string", "pattern": "^field:[a-z][a-z0-9-]{0,40}$"}]},
+        "rowsBy": {"anyOf": [{"enum": ["milestone", "owners", "tags", null]}, {"type": "string", "pattern": "^field:[a-z][a-z0-9-]{0,40}$"}]},
         "columns": {
           "type": "array",
           "minItems": 2,
