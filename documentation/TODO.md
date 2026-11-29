@@ -18,12 +18,12 @@ one is kept, and the run for the other logs `Label "<label>" is no longer on iss
 board were changed.` Any other label logs `Label "<label>" is not a priority label; nothing to do.`
 `tools/check-project-status.mjs` (in `npm run check`, 11 cases) checks the workflow without a network.
 
-The reverse, **Project priority from the board** (`.github/workflows/project-priority-sync.yml`), runs hourly (at minute 17) and on
-demand: from the **Actions** tab (**Run workflow**), or with `POST repos/{owner}/{repo}/actions/workflows/project-priority-sync.yml/dispatches`
+The reverse, **Project priority from the board** (`.github/workflows/project-priority-sync.yml`), runs only on
+demand (its hourly schedule was removed on 2026-11-29, plan-github-two-way step 3): from the **Actions** tab (**Run workflow**), or with `POST repos/{owner}/{repo}/actions/workflows/project-priority-sync.yml/dispatches`
 and `ref=main`. It sets each open issue's `priority:` label to match its column: Now, Next or Later sets that
 label, Inbox or no column clears it, and Done is left alone. It fails without changing any labels when the board's field is missing, isn't single-select, or has no Now, Next or Later option. It reports each change as a notice and in the run
 summary. After the labels it reports the board's order: Now, Next and Later top to bottom as dragged, and Inbox, unranked, if it holds anything, in the run summary ("Order on the board") and as one notice per column, such as `Now: #157, #165, #160, #161`. The managing session reads that order before planning work. If a board view has its own sort, the report follows the manual order, not that sort. `tools/check-project-sync.mjs` (in `npm run check`, 21 cases) checks it without a network. It uses the
-same setup. With no `PROJECT_TOKEN` secret (or no owner or number), an hourly or a manual run ends green with one notice and changes nothing.
+same setup. With no `PROJECT_TOKEN` secret (or no owner or number), a manual run ends green with one notice and changes nothing.
 
 ### Board setup (once)
 
@@ -63,11 +63,11 @@ The open issues labelled `priority: now` or `priority: next`:
 
 ## In progress
 
-- **GitHub pull** ([plan-github-pull](plans/plan-github-pull.md)): steps 0 to 3 are built as try builds (#1172, #1174, #1176, #1177) and documented: the puller with the GitHub adapter and its routes, Planner - Projects 0.1.17 and 0.1.18 (the status line, **Pull now**, read-only pulled work, **Follows GitHub**) and the shared **Service terms** section. Left: step 4 (the board through GraphQL, only if asked); a real pull from `api.github.com`, after an administrator accepts GitHub's terms under **Service terms**; the terms routes still answer at their `weather` paths (`/api/weather/terms`) though they now serve every service; the hourly `project-priority-sync.yml` needs the repository secret `PROJECT_TOKEN` and the variables `PROJECT_OWNER` and `PROJECT_NUMBER` (optionally `PROJECT_FIELD`), which are Thomas's to set. The five choices in the plan's "For Thomas" were built on the leans and are not confirmed.
-- **GitHub two-way** ([plan-github-two-way](plans/plan-github-two-way.md)): steps 1, 2, 4 and 5 are built as try builds (#1182, #1183, #1185, #1186, Planner - Projects 0.1.22) and documented. Left, in the plan's order:
-  - Step 3 (#1184) is a held draft pull request: switching the hourly schedule off in `project-priority-sync.yml`. It waits until Thomas turns writing on for Bug Squash, and until then the hourly sync is the second master the plan warns of.
+- **GitHub pull** ([plan-github-pull](plans/plan-github-pull.md)): steps 0 to 3 are built as try builds (#1172, #1174, #1176, #1177) and documented: the puller with the GitHub adapter and its routes, Planner - Projects 0.1.17 and 0.1.18 (the status line, **Pull now**, read-only pulled work, **Follows GitHub**) and the shared **Service terms** section. Left: step 4 (the board through GraphQL, only if asked); a real pull from `api.github.com`, after an administrator accepts GitHub's terms under **Service terms**; the terms routes still answer at their `weather` paths (`/api/weather/terms`) though they now serve every service; `project-priority-sync.yml` (manual only since 2026-11-29) needs the repository secret `PROJECT_TOKEN` and the variables `PROJECT_OWNER` and `PROJECT_NUMBER` (optionally `PROJECT_FIELD`), which are Thomas's to set. The five choices in the plan's "For Thomas" were built on the leans and are not confirmed.
+- **GitHub two-way** ([plan-github-two-way](plans/plan-github-two-way.md)): steps 1 to 5 are built as try builds (#1182, #1183, #1301 for step 3, #1185, #1186, Planner - Projects 0.1.22) and documented. Step 3 removed the hourly schedule from `project-priority-sync.yml`; it runs only by hand, and Thomas turned writing on for Bug Squash on 2026-11-29. Left, in the plan's order:
   - **An agent cannot make an issue.** `addWork` (and every add action) in a two-way space is still refused with "This comes from GitHub. Change it there."; the plan (section 11) wants it to open an issue.
-  - Steps 6 and 7 (the roadmap fields, **Update by id**, the one import), step 8 (Thomas works from Bug Squash) and step 9 (remove the GitHub board).
+  - Steps 6 and 7 (the roadmap fields, **Update by id**, the one import), step 8 (Thomas works from Bug Squash) and step 9 (remove the GitHub board, the workflow and its secret and variables).
+  - **Not seen yet:** a real write to GitHub from Bug Squash, and a real Actions run of the sync.
   - **At step 8,** `.claude/agents/project-manager.md` (it works from the `priority: now` label) and "How issues are tracked" and "Board setup (once)" above change to read the order from Chameleon; they stay as they are until then.
   - `docker-compose.yml` could show the three GitHub app variables (`ISSUES_GITHUB_APP_CLIENT_ID`, `ISSUES_GITHUB_APP_CLIENT_SECRET` and `ISSUES_GITHUB_APP_KEY_FILE`, with the key mounted as a file) as commented lines under `environment:` (none is there today; not changed by documentation). The settings reference shows the lines to add.
   - Not verified: a real write to GitHub (Thomas's first move, close and reopen, and new issue), GitHub's real limit and 422 answers, and the page and board in a browser. Writing now needs the GitHub app, below.
