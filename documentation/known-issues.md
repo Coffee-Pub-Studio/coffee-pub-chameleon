@@ -555,3 +555,17 @@ Workaround: give the host password only to people you would trust with every env
 The copy leaves out sign-in secrets and private chat, but it still carries logins and display names, module notifications, counts from the AI log (never the text), module setting values (a typed address can carry a key), a space's link, and the Vault's file records (names and sizes). Treat the zip as private.
 
 Workaround: keep the file private and delete it when it is no longer needed.
+
+## Server log: limits that are known
+
+Recorded for the server log of 2026-11-29 ([plan-server-log](plans/plan-server-log.md), [architecture-overview](architecture/architecture-overview.md), "Server log"). None is a defect that loses data; each is a limit of what the log shows.
+
+- **A blocked frame's line names only `/`.** A `page` line made from a browser's report of a page it would not load in a frame names the route `/`, not the page that was framed.
+- **Firefox and Safari reports are from memory.** Only headless Chromium 158 was tried: a frame block was reported through `report-uri` and not through `report-to`. That Firefox and Safari send a `report-uri` report for a frame block is recalled, not seen. Without it, a page those browsers block leaves no `page` line.
+- **A block by `X-Frame-Options` is never reported.** Only the policy's `frame-ancestors` names the report route; the `X-Frame-Options` header has no way to report, so a block it makes alone leaves no line.
+- **Two pages send no reports yet:** the vault share page and the PDF viewer page. A block on either leaves no `page` line.
+- **A page that makes its own raw requests shows no Reference.** The shared pieces (`api()`, the SDK, the module bridge, the share page) add "Reference: XXXXXX" to a failed call; a page that calls `fetch` itself shows the server's sentence without it. The line is in the log all the same.
+- **A restore wipes an environment's log.** A restore replaces the environment's whole folder, so its lines written before it are gone unless the host's backup being restored carries them. The restore writes its own line, in the host's log and in the environment's.
+- **Repeat folding folds a retried GitHub link's `info` steps.** The same step of a link, by the same person within a minute, is written once and counted, so a person who presses **Link your GitHub account** again at once shows one "began" line with a count, not two.
+- **Known and unknown accounts take a different time to refuse at sign-in.** A wrong password for an account that exists takes longer to answer than a sign-in for one that does not, so the time can tell the two apart. This was true before the log and the log does not change it; the answers themselves are the same. Not yet fixed.
+- **Not seen:** the log's lines for a failed second-step code, the host console's refusal of a verify, a disk-full 500 and a few other rare ones were read as code only; see the CHANGELOG entry for what was exercised.
