@@ -156,6 +156,20 @@ function scrub(text) {
   return out.trim().slice(0, DETAIL_MAX);
 }
 
+// What a line keeps of an error that was thrown (a 500, a module's fault): its kind, its code, and its message with anything it
+// quotes taken out first (a JSON parse error quotes the text it read, a file error the path, a property error the name), then
+// through scrub() when the line is written. A message from code that quotes nothing reads as it is.
+const QUOTED = /(^|[\s(,:=[{])(["'`])[^\n]*?\2(?=$|[\s),.:;\]}])/g;
+function errorDetail(err) {
+  if (!err || (typeof err !== 'object' && typeof err !== 'string')) return '';
+  const message = typeof err === 'string' ? err : typeof err.message === 'string' ? err.message : '';
+  const kind = typeof err === 'object' && typeof err.name === 'string' && /^[A-Za-z]{1,40}$/.test(err.name) && err.name !== 'Error' ? err.name : '';
+  const code = typeof err === 'object' && typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code) ? err.code : '';
+  const head = [kind, code && !message.startsWith(code) ? code : ''].filter(Boolean).join(' ');
+  const said = message.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(QUOTED, `$1${REMOVED}`).trim();
+  return head && said ? `${head}: ${said}` : head || said;
+}
+
 // --- the server log ----------------------------------------------------------------------------------------------------------
 
 const AREAS = Object.freeze(['github', 'signin', 'refused', 'server', 'modules', 'storage', 'startup', 'page']);
@@ -312,4 +326,4 @@ function mergePages(pages) {
   return { entries: all.slice(0, PAGE), more: all.length > PAGE || pages.some((p) => p.more) };
 }
 
-module.exports = { ServerLog, DayFolder, scrub, mergePages, dayOf, AREAS, LEVELS, ROLES, REF_ALPHABET, REF_RE, KEEP_DAYS, DAY_MAX_BYTES, PAGE, MAX_READ, FULL };
+module.exports = { ServerLog, DayFolder, scrub, errorDetail, mergePages, dayOf, AREAS, LEVELS, ROLES, REF_ALPHABET, REF_RE, KEEP_DAYS, DAY_MAX_BYTES, PAGE, MAX_READ, FULL };

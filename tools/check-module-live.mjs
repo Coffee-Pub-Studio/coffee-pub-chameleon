@@ -462,17 +462,25 @@ const login = async (name, password) => {
   return r.json.token;
 };
 // Every file under a folder with its size and time, to see that nothing was written.
+// Every file under DATA_DIR but the server log's (server-log/, plan-server-log.md): a refusal worth seeing (a body over the
+// parser's limit) is a line there, by design; serverLogHolds() checks that no line holds a live message's data.
 function snapshot(dir) {
   const files = {};
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);
+      if (e.isDirectory() && path.relative(dir, p) === 'server-log') continue;
       if (e.isDirectory()) walk(p);
       else { const st = fs.statSync(p); files[path.relative(dir, p)] = `${st.size}:${st.mtimeMs}`; }
     }
   };
   walk(dir);
   return files;
+}
+// The server log's lines under DATA_DIR, as one text (none: '').
+function serverLogHolds(dir) {
+  const d = path.join(dir, 'server-log');
+  return fs.existsSync(d) ? fs.readdirSync(d).map((f) => fs.readFileSync(path.join(d, f), 'utf8')).join('') : '';
 }
 // Installs and turns on the three modules (as `cookie`, an owner who may add a zip).
 async function installModules(cookie) {
@@ -902,6 +910,7 @@ try {
   ok(joins.every((r) => r.status === 409 || r.status === 429), 'a flood of joins: 409 or 429');
 
   same(snapshot(dataDir), beforeFlood, 'the flood wrote nothing to DATA_DIR either');
+  ok(!/"topic"|polluted|zzzz/.test(serverLogHolds(dataDir)) && serverLogHolds(dataDir).split('\n').filter(Boolean).every((l) => JSON.parse(l).area === 'refused'), 'the server log holds only refused lines, never a live message\'s data');
   same(lkAsked.length, asked0, 'no call service was set, and nothing was asked of one');
   ok(!/A live stream's listener failed|server error/i.test(out), `the server logged no failure:\n${out.slice(-2000)}`);
   for (const s of open) s.close();

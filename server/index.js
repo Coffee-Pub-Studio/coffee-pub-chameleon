@@ -381,6 +381,7 @@ function listenIn(env, fn) {
       envContext.run(env, () => fn(...args));
     } catch (err) {
       console.error(`${env.slug ? `[${env.slug}] ` : ''}A live stream's listener failed: ${err.stack || err.message}`);
+      environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveFailed, detail: serverLogLib.errorDetail(err) }, env);
     }
   };
 }
@@ -818,6 +819,7 @@ function environmentFor(slug) {
   refusals.delete(key);
   // A fired schedule is told from a timer, outside any request: its listeners run in this environment.
   env.moduleHooks.runIn = (fn) => envContext.run(env, fn);
+  env.moduleHooks.onFault = ({ kind, module, err }) => envContext.run(env, () => environmentLine({ area: 'modules', level: 'error', reason: kind === 'schedules' ? MODULE_SAY.schedulesFailed() : kind === 'notify' ? MODULE_SAY.notifyFailed() : MODULE_SAY.hookFailed(), detail: serverLogLib.errorDetail(err), module }, env));
   // So is a Clear whose Undo time ran out (server/module-holds.js): finishHold runs in this environment.
   env.moduleHolds.runIn = (fn) => envContext.run(env, fn);
   // The server log's address tags: one key for the whole host (the host's), so one address has one tag a day in every log.
@@ -2165,9 +2167,118 @@ function sameOriginOnly(req, res, next) {
   const site = req.get('sec-fetch-site');
   const origin = req.get('origin');
   if ((site && site !== 'same-origin' && site !== 'none') || (origin && origin.toLowerCase() !== baseUrl(req).toLowerCase())) {
+    refusedLine(req, 403, REFUSED_SAY.otherSite);
     return res.status(403).json({ error: 'This request came from another site, so it was refused.' });
   }
   next();
+}
+
+// --- the server log's lines about a request (documentation/plans/plan-server-log.md, step 5) ------------------------------
+// The `server` lines (a 500 or a 502 our code answers, a handler that threw), the `refused` lines (another site's write, a body
+// over its limit, an address or a module over a limiter) and the `modules` lines (a module's fault on the server). Each holds
+// the request's method, its route pattern (else its fixed shape, as the agents' log writes a refused call's), the address's day
+// tag, the account's key and role when someone is signed in, the status and a fixed sentence; a fault's detail is the error's
+// kind and message with anything quoted taken out, then scrubbed (server/server-log.js). Never a body, a query, a path asked
+// for, a token, a cookie or a name. Writing a line never changes what is answered, and never throws.
+const SERVER_SAY = Object.freeze({
+  unexpected: 'A request stopped on an error the server did not expect.',
+  fileRemove: 'A file could not be removed.',
+  fileSave: 'A file could not be saved.',
+  fileRead: 'A file could not be read.',
+  record: 'Something asked for could not be saved.',
+  searchDown: 'A place search failed: the service did not answer, or its answer could not be read.',
+  weatherDown: 'The weather service did not answer, or its answer could not be read.',
+  callDown: 'Voice and video did not answer a change asked of them.',
+  flightLookup: 'A flight lookup failed.',
+  flightClear: 'The flight schedule could not be cleared.',
+  designSources: 'The sources for the Design System could not be read.',
+  shareSave: 'A share link could not be saved.',
+});
+const REFUSED_SAY = Object.freeze({
+  otherSite: 'A write came from another site, so it was refused.',
+  tooLarge: 'A request was over its size limit, so it was refused.',
+  addressChecks: 'An address went over the limit of address checks (120 a minute): more are refused for a while.',
+  signup: 'An address went over the sign-up limit (5 an hour): more are refused for a while.',
+  agreementReads: 'An address went over the limit of reading the agreements (60 in 15 minutes): more are refused for a while.',
+  agreementTries: 'An account went over the limit of agreeing (20 tries in 15 minutes): more are refused for a while.',
+  accessRequests: 'An address went over the limit of requests to enter a day: more are refused until tomorrow.',
+  moduleLimit: (kind) => `A ${word('module')} went over its limit of ${kind} a minute: more are refused for a while.`,
+});
+const MODULE_SAY = Object.freeze({
+  actionFault: (why) => `A ${word('module')}'s action could not be carried out on the server: ${moduleActionFault(why)}.`,
+  writeFailed: () => `A write of a ${word('module')}'s action on the server failed.`,
+  dataRefused: (said) => `A ${word('module')}'s data write was refused: ${said}.`,
+  hookFailed: () => `A ${word('module')}'s listener failed.`,
+  schedulesFailed: () => `The ${word('module', { many: true })}' schedules could not run.`,
+  notifyFailed: () => `A scheduled notification from a ${word('module')} could not be delivered.`,
+  liveFailed: 'A live stream\'s listener failed.',
+  liveAccessFailed: 'A live stream\'s access check failed.',
+});
+// The environment a request is in: the one resolved for it, else (before that step, as sameOriginOnly runs) the one its address
+// names; null for the host's own addresses (the console, the product pages) and for an environment that does not open.
+function environmentOfRequest(req) {
+  const resolved = envContext.getStore();
+  if (resolved) return resolved;
+  if (!BASE_DOMAIN) { try { return environmentFor(DEFAULT_SLUG); } catch { return null; } }
+  const host = String((req && req.hostname) || '').toLowerCase();
+  if (!host.endsWith(`.${BASE_DOMAIN}`) || host === CONSOLE_HOST || host === PRODUCT_HOST) return null;
+  const slug = host.slice(0, host.length - BASE_DOMAIN.length - 1);
+  if (environments.get(slug)) return environments.get(slug);
+  if (!hostRegistry.findEnvironment(slug)) return null;
+  try { return environmentFor(slug); } catch { return null; }
+}
+// The account a request's line names: the host admin's on the console, else the account signed in (or the agent whose token the
+// gate read) in the request's environment. Its key and role only.
+function requestPersonOf(req, env) {
+  if (!env) {
+    const admin = hostRegistry && String(req.hostname || '').toLowerCase() === CONSOLE_HOST ? currentHostAdmin(req) : null;
+    return admin ? { who: admin.key, role: 'admin' } : {};
+  }
+  const user = req._user !== undefined ? req._user : auth.readSession(env.store.sessionSecret, auth.sessionToken(req), (key) => env.store.userByKey(key));
+  return user ? { who: user.key, role: logRoleOf(user) } : {};
+}
+// The route a request's line holds: its pattern when one matched (and is plain), else the path's fixed shape from the words of
+// the app's own routes (refusedRoute), read once.
+let logRouteTrie = null;
+const PLAIN_ROUTE = /^\/[A-Za-z0-9/:._-]{0,79}$/;
+function logRouteOf(req) {
+  const pattern = req.route && req.route.path;
+  if (typeof pattern === 'string' && PLAIN_ROUTE.test(pattern)) return pattern;
+  if (!logRouteTrie) logRouteTrie = routeTrie([...registeredPaths(app.router), ...registeredPaths(hostRouter)]);
+  return refusedRoute(req.path, logRouteTrie);
+}
+// One line about request `req` in the log of its environment (the host's for the console and the product pages). Answers its
+// ref, or null.
+function requestLine(req, fields) {
+  try {
+    const env = environmentOfRequest(req);
+    const log = env ? env.serverLog : hostServerLog;
+    if (!log) return null;
+    let person = {};
+    try { person = requestPersonOf(req, env); } catch { person = {}; }
+    return log.write({ method: req.method, route: logRouteOf(req), ip: req.ip, ...person, ...fields });
+  } catch (err) {
+    console.error(`The server log could not take a line: ${err.message}`);
+    return null;
+  }
+}
+const refusedLine = (req, status, reason, fields = {}) => requestLine(req, { area: 'refused', level: 'warn', status, reason, ...fields });
+const serverFaultLine = (req, status, reason, err = null, fields = {}) => requestLine(req, { area: 'server', level: 'error', status, reason, detail: serverLogLib.errorDetail(err), ...fields });
+// A 5xx answer our code gives after something failed: its `server` line, and on a 500 the line's ref beside the error sentence,
+// so a person can quote it and the log's search finds the line (plan-server-log.md, section 7: the ref is on the refusal pages
+// and the 500s only; a 502, a service that failed, has its line and is answered as before).
+function faultAnswer(req, res, status, error, reason, err = null) {
+  const ref = serverFaultLine(req, status, reason, err);
+  return res.status(status).json({ error, ...(ref && status === 500 ? { ref } : {}) });
+}
+// A line in the current environment's log with no request (a module's listener, a timer): null when there is none.
+function environmentLine(fields, env = envContext.getStore()) {
+  try {
+    return env && env.serverLog ? env.serverLog.write(fields) : null;
+  } catch (err) {
+    console.error(`The server log could not take a line: ${err.message}`);
+    return null;
+  }
 }
 app.use((req, res, next) => (WRITE_METHODS.has(req.method) ? sameOriginOnly(req, res, next) : next()));
 // verify stashes the exact bytes received, alongside the parsed req.body -- the billing webhook's signature
@@ -3468,7 +3579,7 @@ hostRouter.delete('/api/host/shared/:module/:folder/files/:name', requireHostAdm
   try {
     fs.unlinkSync(file);
   } catch (err) {
-    return res.status(500).json({ error: `the file could not be removed: ${err.message}` });
+    return faultAnswer(req, res, 500, `the file could not be removed: ${err.message}`, SERVER_SAY.fileRemove, err);
   }
   res.json({ ok: true });
 });
@@ -3513,7 +3624,7 @@ hostRouter.get('/api/host/shared/:module/:folder/region-cut/find', requireHostAd
     if (found === null) return res.status(404).json({ error: 'no place search is set up on any environment (a module with one, such as Maps, names where to look)' });
     res.json(found.box ? { found: true, name: found.name, box: found.box } : { found: false });
   } catch (err) {
-    res.status(502).json({ error: 'search is not available right now' });
+    faultAnswer(req, res, 502, 'search is not available right now', SERVER_SAY.searchDown, err);
   }
 });
 hostRouter.post('/api/host/shared/:module/:folder/region-cut/estimate', requireHostAdmin, async (req, res) => {
@@ -3606,7 +3717,7 @@ const TOO_MANY_CHECKS = 'Too many checks from this address; try again in a minut
 function productEnvironment(req, res) {
   if (!hostRegistry) return res.status(404).json({ error: 'not found' });
   const ip = req.ip || 'unknown';
-  if (addressLimiter.blocked(ip)) return res.status(429).json({ error: TOO_MANY_CHECKS });
+  if (addressLimiter.blocked(ip)) { refusedLine(req, 429, REFUSED_SAY.addressChecks); return res.status(429).json({ error: TOO_MANY_CHECKS }); }
   addressLimiter.fail(ip);
   let slug;
   try {
@@ -3625,7 +3736,7 @@ hostRouter.get('/api/product/environment', productEnvironment);
 function productAddress(req, res) {
   if (!hostRegistry) return res.status(404).json({ error: 'not found' });
   const ip = req.ip || 'unknown';
-  if (addressLimiter.blocked(ip)) return res.status(429).json({ error: TOO_MANY_CHECKS });
+  if (addressLimiter.blocked(ip)) { refusedLine(req, 429, REFUSED_SAY.addressChecks); return res.status(429).json({ error: TOO_MANY_CHECKS }); }
   addressLimiter.fail(ip);
   const answer = hostRegistry.addressFor(req.query.slug);
   // A folder left on disk with no registry entry is taken too, as sign-up treats it (and says no more than that).
@@ -3680,7 +3791,8 @@ app.get('/design-system/module-sources.js', (req, res) => {
   try {
     res.type('application/javascript').set('Cache-Control', 'no-cache').send(require('./design-system-modules').moduleSourcesJs(path.join(__dirname, '..'), path.dirname(require.resolve('@fortawesome/fontawesome-free/package.json'))));
   } catch (err) {
-    res.status(500).type('text').send('The sources for the Design System could not be read.');
+    const ref = serverFaultLine(req, 500, SERVER_SAY.designSources, err);
+    res.status(500).type('text').send(`The sources for the Design System could not be read.${ref ? ` Reference: ${ref}` : ''}`);
   }
 });
 const designSystemStatic = publicStatic({ index: false }); // static files only, a miss is a plain 404 here
@@ -4087,7 +4199,7 @@ app.post('/api/product/signup', (req, res) => {
   if (!BASE_DOMAIN) return res.status(404).json({ error: 'not found' });
   if (!signupEnabled) return res.status(403).json({ error: CONTACT_EMAIL ? `sign-up is off; write to ${CONTACT_EMAIL} instead` : 'sign-up is off' });
   const ip = req.ip || 'unknown';
-  if (signupLimiter.blocked(ip)) return res.status(429).json({ error: 'too many attempts, try again in a bit' });
+  if (signupLimiter.blocked(ip)) { refusedLine(req, 429, REFUSED_SAY.signup); return res.status(429).json({ error: 'too many attempts, try again in a bit' }); }
   signupLimiter.fail(ip);
   try {
     // No password at sign-up (plan-first-password.md): the owner chooses it on the new environment's own page, through
@@ -4491,7 +4603,7 @@ app.get('/theme.css', (req, res) => {
 
 // A library module's share links (server/vault-share.js): the signed-in routes that make and turn them off, and the
 // public page and routes a link opens, with no session. Ahead of the static files, so /shared.html has its headers too.
-mountVaultShares(app, { express, vault, modules, store, auth, word, libraryAccess, libraryHeaders, dropUploadBody, noteActivity, slugOf: () => currentEnvironment().slug || '', sharePage: page('shared.html'), makerCan: shareMakerCan });
+mountVaultShares(app, { express, vault, modules, store, auth, word, libraryAccess, libraryHeaders, dropUploadBody, noteActivity, slugOf: () => currentEnvironment().slug || '', sharePage: page('shared.html'), makerCan: shareMakerCan, faultLine: (req, status, what, err) => serverFaultLine(req, status, what === 'share' ? SERVER_SAY.shareSave : SERVER_SAY.fileRead, err) });
 
 app.use(publicStatic({ index: false }));
 
@@ -4510,7 +4622,7 @@ app.get('/api/config', (req, res) => res.json({ livekitUrl: HAS_CALL_SERVICE ? l
 const agreementReadLimiter = new auth.LoginLimiter(60, 15 * 60000);
 app.get('/api/agreements', (req, res) => {
   const ip = req.ip || 'unknown';
-  if (agreementReadLimiter.blocked(ip)) return res.status(429).set('X-Content-Type-Options', 'nosniff').json({ error: 'too many requests, try again in a few minutes' });
+  if (agreementReadLimiter.blocked(ip)) { refusedLine(req, 429, REFUSED_SAY.agreementReads); return res.status(429).set('X-Content-Type-Options', 'nosniff').json({ error: 'too many requests, try again in a few minutes' }); }
   agreementReadLimiter.fail(ip);
   res.set('X-Content-Type-Options', 'nosniff');
   const user = currentUser(req);
@@ -4529,9 +4641,9 @@ app.post('/api/agreements/accept', (req, res, next) => {
   const user = currentUser(req);
   if (!user) return res.status(401).json({ error: 'sign in first' });
   const who = `${currentEnvironment().slug || ''}|${user.key}`;
-  if (agreementLimiter.blocked(who)) return res.status(429).json({ error: 'too many attempts, try again in a few minutes' });
+  if (agreementLimiter.blocked(who)) { refusedLine(req, 429, REFUSED_SAY.agreementTries); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
   agreementLimiter.fail(who);
-  if (req.rawBody && req.rawBody.length > AGREEMENT_BODY_BYTES) return res.status(413).json({ error: 'that request is over 1 KB' });
+  if (req.rawBody && req.rawBody.length > AGREEMENT_BODY_BYTES) { refusedLine(req, 413, REFUSED_SAY.tooLarge, { detail: `Its limit is ${AGREEMENT_BODY_BYTES} bytes.` }); return res.status(413).json({ error: 'that request is over 1 KB' }); }
   const given = req.body?.versions;
   if (!given || typeof given !== 'object' || Array.isArray(given)) return res.status(400).json({ error: 'Send the version of each text you agree to.' });
   if (!agreementsLib.versionsMatch(given, agreementTexts.docs)) return res.status(409).json({ error: 'The text has changed. Read it again, then agree.' });
@@ -5197,7 +5309,8 @@ app.post('/api/guest-join', (req, res) => {
   try {
     if (agreementTexts.required) currentEnvironment().guestAgreements.record({ guest: id, name: typed, docs: agreementTexts.docs });
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.status ? err.message : 'could not record your agreement; try again' });
+    if (!err.status) return faultAnswer(req, res, 500, 'could not record your agreement; try again', SERVER_SAY.record, err);
+    return res.status(err.status).json({ error: err.message });
   }
   currentEnvironment().newGuestSessions.count(req.ip || 'unknown');
   const guest = { id, name, pass: makeGuestPass(req.body.token, id, name, agreementTexts.versions) };
@@ -5261,7 +5374,8 @@ app.post('/api/guest-door', (req, res) => {
   try {
     if (agreementTexts.required) env.guestAgreements.record({ guest: id, name: typed, docs: agreementTexts.docs });
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.status ? err.message : 'could not record your agreement; try again' });
+    if (!err.status) return faultAnswer(req, res, 500, 'could not record your agreement; try again', SERVER_SAY.record, err);
+    return res.status(err.status).json({ error: err.message });
   }
   env.newGuestSessions.count(req.ip || 'unknown');
   const token = guestDoorLib.issue(store.sessionSecret, { slug: env.slug || '', id, name, versions: agreementTexts.versions, epoch: guestEpoch() });
@@ -5660,11 +5774,12 @@ app.post('/api/spaces/:id/request', (req, res) => {
   }
   const env = currentEnvironment();
   const ip = req.ip || 'unknown';
-  if (env.accessAddresses.blocked(ip)) return res.status(429).json({ error: 'Too many requests came from this address today. Try again tomorrow.' });
+  if (env.accessAddresses.blocked(ip)) { refusedLine(req, 429, REFUSED_SAY.accessRequests); return res.status(429).json({ error: 'Too many requests came from this address today. Try again tomorrow.' }); }
   try {
     env.accessRequests.create(space.id, asker.who);
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.status ? err.message : 'could not take your request; try again' });
+    if (!err.status) return faultAnswer(req, res, 500, 'could not take your request; try again', SERVER_SAY.record, err);
+    return res.status(err.status).json({ error: err.message });
   }
   env.accessAddresses.count(ip);
   tellOwners(space, asker.name);
@@ -5677,7 +5792,7 @@ app.delete('/api/spaces/:id/request', (req, res) => {
   const asker = requesterOf(req);
   if (asker.refused) return res.status(asker.refused.status).json({ error: asker.refused.error });
   let done = null;
-  try { done = currentEnvironment().accessRequests.withdraw(req.params.id, asker.who); } catch { return res.status(500).json({ error: 'could not take your request back; try again' }); }
+  try { done = currentEnvironment().accessRequests.withdraw(req.params.id, asker.who); } catch (err) { return faultAnswer(req, res, 500, 'could not take your request back; try again', SERVER_SAY.record, err); }
   if (!done) return res.status(404).json({ error: `You have no request for that ${word('space')}.` });
   res.json({ ok: true });
 });
@@ -5708,7 +5823,8 @@ app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) =
     // Same step as the answer (nothing awaits between them), so a second approval never finds the first half done.
     if (result.changed && decision === 'approve' && result.request.key) store.joinSpace(result.request.key, space.id, 'request');
   } catch (err) {
-    return res.status(err.status || 500).json({ error: err.status ? err.message : 'could not save the answer; try again' });
+    if (!err.status) return faultAnswer(req, res, 500, 'could not save the answer; try again', SERVER_SAY.record, err);
+    return res.status(err.status).json({ error: err.message });
   }
   if (result.changed && result.request.key) {
     try {
@@ -7295,7 +7411,7 @@ app.post('/api/users/:key/mute', requireUser, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error(`Muting ${req.params.key} on the call failed: ${err.message}`);
-    res.status(502).json({ error: `Could not ${req.body?.muted === false ? 'unmute' : 'mute'} them. Voice and video are not reachable.` });
+    faultAnswer(req, res, 502, `Could not ${req.body?.muted === false ? 'unmute' : 'mute'} them. Voice and video are not reachable.`, SERVER_SAY.callDown, err);
   }
 });
 
@@ -7898,7 +8014,7 @@ function tagsModule(ctx, from, res, need) {
   return found;
 }
 function tagsBodyOk(req, res) {
-  if (req.rawBody && req.rawBody.length > TAG_BODY_MAX) { res.status(413).json({ error: 'That is too big to be a tag.' }); return false; }
+  if (req.rawBody && req.rawBody.length > TAG_BODY_MAX) { refusedLine(req, 413, REFUSED_SAY.tooLarge, { detail: `Its limit is ${TAG_BODY_MAX} bytes.` }); res.status(413).json({ error: 'That is too big to be a tag.' }); return false; }
   return true;
 }
 // Counts toward the module limits (server/module-limits.js `write`): under the calling module, else under 'tags'.
@@ -8599,6 +8715,7 @@ function tellLivePresence(spaceIds) {
       liveEvents.emit('presence', id);
     } catch (err) {
       console.error(`A live stream's listener failed: ${err.stack || err.message}`);
+      environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveFailed, detail: serverLogLib.errorDetail(err) });
     }
   }
 }
@@ -8612,6 +8729,7 @@ function tellLive(who, space, data) {
     liveEvents.emit('nudge', who, space, data);
   } catch (err) {
     console.error(`A live stream's listener failed: ${err.stack || err.message}`);
+    environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveFailed, detail: serverLogLib.errorDetail(err) });
   }
   return true;
 }
@@ -8850,6 +8968,7 @@ function tellLiveOpen(space, data, skip = null) {
       liveEvents.emit('nudge', p.key, space, data);
     } catch (err) {
       console.error(`A live stream's listener failed: ${err.stack || err.message}`);
+      environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveFailed, detail: serverLogLib.errorDetail(err) });
     }
   }
   return told;
@@ -8907,6 +9026,7 @@ function liveAccessChanged() {
     liveEvents.emit('access');
   } catch (err) {
     console.error(`A live stream's access check failed: ${err.stack || err.message}`);
+    environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveAccessFailed, detail: serverLogLib.errorDetail(err) });
   }
 }
 
@@ -8925,6 +9045,7 @@ function tellChat(spaceId, data) {
     liveEvents.emit('chat', spaceId, { ...data, space: spaceId });
   } catch (err) {
     console.error(`A live stream's listener failed: ${err.stack || err.message}`);
+    environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveFailed, detail: serverLogLib.errorDetail(err) });
   }
 }
 
@@ -10083,7 +10204,12 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
       id: request.id, status: 'done', ok: Boolean(r.ok), ...(r.ok ? {} : { error: oneLineNote(r.error) || `${shown} could not do that.` }), ...(r.ok && r.ref ? { ref: r.ref } : {}), ...(note ? { note } : {}), ...(r.ok && agentData(r.data) !== undefined ? { data: agentData(r.data) } : {}), ...(r.ok && r.effects ? { effects: r.effects } : {}),
     });
   };
-  const fault = (why) => end(why === 'busy' ? 503 : 500, { ok: false, error: `${shown} could not carry that out: ${moduleActionFault(why)}.` });
+  // A fault is the module's code, or the runner, failing on the server: its `modules` line (the action's name beside the module's
+  // id, never the input or the data), then the answer.
+  const fault = (why) => {
+    requestLine(res.req, { area: 'modules', level: why === 'busy' ? 'warn' : 'error', status: why === 'busy' ? 503 : 500, reason: MODULE_SAY.actionFault(why), detail: `The action ${def.name} (${why}).`, module: id, space: space.id });
+    return end(why === 'busy' ? 503 : 500, { ok: false, error: `${shown} could not carry that out: ${moduleActionFault(why)}.` });
+  };
   const first = moduleAccessAt(found, who, 'space', space, 'own');
   if (first.error) return end(first.status, { ok: false, error: first.error });
   const scopeKey = first.ctx.scopeKey;
@@ -10234,9 +10360,10 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
           if (out.error) refusal = { status: out.status, error: out.error };
           else applied.push({ key: w.key, had, item: out.item, at: where });
         } catch (err) {
-          if (err instanceof StoreError) refusal = { status: err.status, error: err.message };
+          if (err instanceof StoreError) { moduleDataRefusedLine(res.req, id, err, space.id); refusal = { status: err.status, error: err.message }; }
           else {
             console.error(`${env.slug ? `[${env.slug}] ` : ''}${id}:${def.name}: a write on the server failed: ${err.stack || err.message}`);
+            requestLine(res.req, { area: 'modules', level: 'error', status: 500, reason: MODULE_SAY.writeFailed(), detail: serverLogLib.errorDetail(err), module: id, space: space.id });
             // putModuleValue may throw after it stored the value (objectSync.afterWrite): put it back too.
             const stored = moduleData.get(id, where.scopeKey, w.key);
             if (stored && stored.version !== (had?.version || 0)) applied.push({ key: w.key, had, item: stored, at: where });
@@ -12474,10 +12601,13 @@ app.get('/api/bus/actions/status', busRoute((who, req) => {
 
 // How often a module may do things through the host (see server/module-limits.js). Over the limit is a 429 and, the
 // first time in a while, a line in the activity list so an admin can see which module is being slowed.
+// What each of a module's limits counts, in the refused line's sentence ("its limit of saves a minute").
+const LIMIT_KIND_WORDS = Object.freeze({ write: 'saves', event: 'published events', action: 'actions', notify: 'notifications', schedule: 'schedules', search: 'searches', weather: 'weather asks', upload: 'uploads', library: 'files', libraryThumb: 'small pictures', libraryAll: 'files for everyone', ai: 'AI asks', check: 'checks', clear: 'clears for everyone', clearPerson: 'clears', clearOrdinary: 'clears' });
 function overLimit(moduleId, by, kind) {
   const r = moduleLimits.take(moduleId, by || 'guest', kind);
   if (r.ok) return null;
   lastLimited = { moduleId, retrySeconds: r.retrySeconds };
+  if (r.first) environmentLine({ area: 'refused', level: 'warn', status: 429, reason: REFUSED_SAY.moduleLimit(LIMIT_KIND_WORDS[kind] || `${kind} asks`), module: moduleId, who: by === '*' ? null : by });
   if (r.first) noteActivity(moduleId, `was slowed: too many ${kind === 'write' ? 'saves' : kind.startsWith('clear') ? 'clears' : kind.startsWith('library') ? 'files' : kind === 'weather' ? 'weather asks' : kind + 's'} in a minute`, by === '*' ? null : by, null);
   return r;
 }
@@ -13369,7 +13499,8 @@ app.get('/api/modules/:id/library', (req, res) => {
 // person's choice, "Remove where it was taken", on by default). Who may see it is everyone unless `visibility` says
 // otherwise (askedVisibility; `people` members of the space, at most 200).
 app.post('/api/modules/:id/library', async (req, res) => {
-  const refuse = (status, error, headers = {}) => { if (!res.headersSent) res.set(headers).status(status).json({ error }); dropUploadBody(req); };
+  // A refusal of the server's own (500) also writes its server line, and the answer carries the line's ref.
+  const refuse = (status, error, headers = {}) => { const ref = status >= 500 ? serverFaultLine(req, status, SERVER_SAY.fileSave) : null; if (!res.headersSent) res.set(headers).status(status).json({ error, ...(ref && status === 500 ? { ref } : {}) }); dropUploadBody(req); };
   const ctx = libraryAccess(req, res, 'add');
   if (!ctx) return dropUploadBody(req);
   const name = cleanName(req.query.name);
@@ -13531,7 +13662,8 @@ function sendLibraryFile(req, res, thumb) {
       return res.status(416).set('Content-Range', `bytes */${size}`).json({ error: 'That part of the file is out of range.' });
     }
     if (err.status === 404 || err.code === 'ENOENT') return res.status(404).json({ error: NO_SUCH_FILE });
-    return res.status(err.status >= 400 && err.status < 600 ? err.status : 500).json({ error: 'The file could not be read.' });
+    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'The file could not be read.' });
+    return faultAnswer(req, res, err.status >= 500 && err.status < 600 ? err.status : 500, 'The file could not be read.', SERVER_SAY.fileRead, err);
   });
 }
 // GET /api/modules/:id/library/:fid/content?space=[&download=1] -- the bytes, inline, or as a download for someone with
@@ -13542,7 +13674,8 @@ app.get('/api/modules/:id/library/:fid/thumb', (req, res) => sendLibraryFile(req
 // PUT /api/modules/:id/library/:fid/thumb?space= -- the small picture the page made for a picture or a video it added:
 // a JPEG, PNG or WebP of at most 300 KB, from the person who added the file. Checked and cleaned like a picture.
 app.put('/api/modules/:id/library/:fid/thumb', async (req, res) => {
-  const refuse = (status, error, headers = {}) => { if (!res.headersSent) res.set(headers).status(status).json({ error }); dropUploadBody(req); };
+  // A refusal of the server's own (500) also writes its server line, and the answer carries the line's ref.
+  const refuse = (status, error, headers = {}) => { const ref = status >= 500 ? serverFaultLine(req, status, SERVER_SAY.fileSave) : null; if (!res.headersSent) res.set(headers).status(status).json({ error, ...(ref && status === 500 ? { ref } : {}) }); dropUploadBody(req); };
   const found = libraryFile(req, res, 'add');
   if (!found) return dropUploadBody(req);
   const { ctx, r } = found;
@@ -13770,7 +13903,7 @@ app.get('/api/modules/:id/geocode', async (req, res) => {
     res.json({ results: [...saved, ...fromService.filter((r) => !seen.has(r.key))].slice(0, 8), configured: true, credit: setup.credit });
   } catch (err) {
     if (saved.length) return res.json({ results: saved, configured: true, credit: setup.credit });
-    res.status(502).json({ error: 'search is not available right now' });
+    faultAnswer(req, res, 502, 'search is not available right now', SERVER_SAY.searchDown, err);
   }
 });
 // Someone picked a result (or saved it as a place): mark it used, which protects it from being purged. Read is enough, as for
@@ -13964,7 +14097,7 @@ async function weatherFinish(res, setup, answer, inWindow, at, count) {
     if (got.failed) failed = true;
     for (const d of r.days) { answer.days[d] = got.days[d]; if (got.days[d].state === 'forecast' || got.days[d].state === 'past') some = true; }
   }));
-  if (failed && !some) return void res.status(502).json({ error: 'weather is not available right now' });
+  if (failed && !some) return void faultAnswer(res.req, res, 502, 'weather is not available right now', SERVER_SAY.weatherDown);
   res.json(answer);
 }
 // The days asked for: `from` and `to`, or the trip's own first and last day (the space's main phase when it has phases,
@@ -15525,7 +15658,7 @@ app.get('/api/modules/:id/flight-lookup', async (req, res) => {
   } catch (err) {
     if (err instanceof FlightLookupError) return res.status(400).json({ error: err.message });
     console.error('The flight lookup failed:', err.message);
-    res.status(500).json({ error: 'server error' });
+    faultAnswer(req, res, 500, 'server error', SERVER_SAY.flightLookup, err);
   }
 });
 // A flight someone saved, in the objects format ({ object }): the schedule keeps its schedule part only (flight-lookup.js says
@@ -15546,7 +15679,7 @@ function flightScheduleCounts(_req, res) { res.json(flightSchedule.stats()); }
 function flightScheduleClear(req, res) {
   if (req.query.number === undefined) {
     const removed = flightSchedule.clear();
-    if (removed === null) return res.status(500).json({ error: 'The flight schedule could not be cleared; the server log says why.' });
+    if (removed === null) return faultAnswer(req, res, 500, 'The flight schedule could not be cleared; the server log says why.', SERVER_SAY.flightClear);
     return res.json({ removed, ...flightSchedule.stats() });
   }
   const number = typeof req.query.number === 'string' ? parseFlightNumber(req.query.number) : null;
@@ -15615,7 +15748,7 @@ app.get('/api/modules/:id/region-cut/find', requireOwner, async (req, res) => {
     if (found === null) return res.status(404).json({ error: `no place search is set up on this server (${word('module', { a: true })} with one, such as Maps, names where to look)` });
     res.json(found.box ? { found: true, name: found.name, box: found.box } : { found: false });
   } catch (err) {
-    res.status(502).json({ error: 'search is not available right now' });
+    faultAnswer(req, res, 502, 'search is not available right now', SERVER_SAY.searchDown, err);
   }
 });
 // How big a cut would be, without downloading it: the admin confirms before "Add a region" commits to anything.
@@ -15786,7 +15919,8 @@ app.get('/api/modules/:id/files/:name', (req, res) => {
       return res.status(416).set('Content-Range', `bytes */${size}`).json({ error: 'That part of the file is out of range.' });
     }
     if (err.status === 404 || err.code === 'ENOENT') return res.status(404).json({ error: 'no such file' });
-    return res.status(err.status >= 400 && err.status < 600 ? err.status : 500).json({ error: 'server error' });
+    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'server error' });
+    return faultAnswer(req, res, err.status >= 500 && err.status < 600 ? err.status : 500, 'server error', SERVER_SAY.fileRead, err);
   });
 });
 // Remove a file an admin placed for the module (a `file`/`files` setting) -- gone for good, so admin only. Also
@@ -15806,7 +15940,7 @@ app.delete('/api/modules/:id/files/:name', requireOwner, (req, res) => {
   try {
     fs.unlinkSync(file);
   } catch (err) {
-    return res.status(500).json({ error: `the file could not be removed: ${err.message}` });
+    return faultAnswer(req, res, 500, `the file could not be removed: ${err.message}`, SERVER_SAY.fileRemove, err);
   }
   const by = currentUser(req)?.key || null;
   const values = moduleSettings.values(found.manifest, 'environment', {});
@@ -15883,7 +16017,7 @@ app.put('/api/modules/:id/files/:folder', requireOwner, async (req, res) => {
       // A part left by an upload that was cut off by a restart goes after an hour.
       for (const n of fs.readdirSync(dir)) if (n.startsWith(UPLOAD_PART_PREFIX) && Date.now() - fs.statSync(path.join(dir, n)).mtimeMs > 3600000) fs.rmSync(path.join(dir, n), { force: true });
     } catch (err) {
-      return res.status(500).json({ error: `The file could not be saved: ${err.message}` });
+      return faultAnswer(req, res, 500, `The file could not be saved: ${err.message}`, SERVER_SAY.fileSave, err);
     }
     const got = await new Promise((resolve) => {
       const out = fs.createWriteStream(part);
@@ -15913,7 +16047,7 @@ app.put('/api/modules/:id/files/:folder', requireOwner, async (req, res) => {
     });
     if (got.over) { dropPart(); return tooBig(); }
     if (got.aborted) { dropPart(); return; }
-    if (got.failed) { dropPart(); return res.status(500).json({ error: `The file could not be saved: ${got.failed}` }); }
+    if (got.failed) { dropPart(); return faultAnswer(req, res, 500, `The file could not be saved: ${got.failed}`, SERVER_SAY.fileSave, got.failed); }
     const info = got.size ? pmtilesInfo(part) : null;
     if (!info) {
       const why = got.size ? pmtilesWhyNot(part) : 'format';
@@ -15940,7 +16074,7 @@ app.put('/api/modules/:id/files/:folder', requireOwner, async (req, res) => {
       dropPart();
       if (placed) { try { fs.rmSync(final, { force: true }); } catch { /* already gone */ } }
       if (hadOld) { try { fs.renameSync(aside, final); } catch { /* nothing more to do */ } }
-      return res.status(500).json({ error: `The file could not be saved: ${err.message}` });
+      return faultAnswer(req, res, 500, `The file could not be saved: ${err.message}`, SERVER_SAY.fileSave, err);
     }
     if (hadOld) { try { fs.rmSync(aside, { force: true }); } catch { /* left for the hourly clean-up */ } }
     if (typeof before === 'string' && before && before !== name && FILE_NAME_RE.test(before)) fs.rmSync(path.join(dir, before), { force: true });
@@ -16286,6 +16420,12 @@ app.get('/api/modules/:id/data/:key', (req, res) => {
   if (!item || copyHiddenAt(ctx, req.params.key)) return res.status(404).json({ error: 'not found' });
   res.json({ item: hideItem(item, ctx.hide) });
 });
+// A module's data write the store refused for its size (413) or its form (400: the key's shape, no value): a `modules` line with
+// the module's id and the store's own sentence. Not a conflict (409), which is someone else's change, not a fault.
+function moduleDataRefusedLine(req, moduleId, err, spaceId = null) {
+  if (!(err instanceof StoreError) || (err.status !== 413 && err.status !== 400)) return null;
+  return requestLine(req, { area: 'modules', level: 'warn', status: err.status, reason: MODULE_SAY.dataRefused(String(err.message).replace(/\.$/, '')), module: moduleId, space: spaceId });
+}
 function sendModuleConflict(err, res, hide = []) {
   if (err.status === 409) return res.status(409).json({ error: err.message, current: hideItem(err.current || null, hide) });
   throw err;
@@ -16322,6 +16462,7 @@ app.put('/api/modules/:id/data/:key', async (req, res) => {
   } catch (err) {
     // A write that stored its value and then threw (object-sync) is not recorded: its hold goes with the rest.
     agentChangesAbandon(ctx, pending);
+    moduleDataRefusedLine(req, ctx.manifest.id, err, ctx.spaceId);
     sendModuleConflict(err, res, ctx.hide);
   }
 });
@@ -17778,6 +17919,7 @@ app.use((err, _req, res, _next) => {
     return res.status(400).json({ error: templateFile.NOT_A_TEMPLATE_FILE });
   }
   if (err.type === 'entity.too.large') {
+    refusedLine(_req, 413, REFUSED_SAY.tooLarge, { detail: Number.isFinite(Number(err.limit)) ? `Its limit is ${Number(err.limit)} bytes.` : '' });
     if (/^\/api\/(modules\/[^/]+|spaces\/[^/]+)\/objects\/check$/.test(_req.path)) return res.status(413).json({ error: 'that is over 256 KB; bring it in in parts' });
     if (EXTRACT_ROUTE.test(_req.path)) return res.status(413).json({ error: EXTRACT_TOO_LONG });
     if (/^\/api\/modules\/[^/]+\/uploads/.test(_req.path)) return res.status(413).json({ error: 'that file is over the size limit' });
@@ -17789,8 +17931,11 @@ app.use((err, _req, res, _next) => {
     return res.status(413).json({ error: `${_req.path.startsWith('/api/modules') ? 'the zip' : 'image'} is larger than ${limit / (1024 * 1024)} MB` });
   }
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad JSON' });
+  // Anything else is the server's own fault: the stack goes to the container's output as before, and the line (with the same
+  // ref) to the log; the answer carries the ref so the person can quote it (plan-server-log.md, section 7).
   console.error(err);
-  res.status(500).json({ error: 'server error' });
+  const ref = serverFaultLine(_req, 500, SERVER_SAY.unexpected, err);
+  res.status(500).json({ error: 'server error', ...(ref ? { ref } : {}) });
 });
 
 // The grace: an environment pastDue for 14 days is degraded to the free plan once an hour, never deleted
