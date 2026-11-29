@@ -7,13 +7,16 @@
  *     base64 characters), a query, code=, state=, password, an e-mail address and a URL's userinfo, and cuts to 200 characters;
  *   - a line keeps only its named fields, each cleaned; its ref is 6 characters of the alphabet; times only go forward;
  *   - repeats within a minute are one line (the same ref answered), and the next line after the minute carries `count`;
+ *   - a GitHub link's step lines (`fold: false`) are each written, three attempts in a minute as three full sets, up to
+ *     UNFOLDED_MAX (20) a minute for one person, then they fold; refusals, other github lines and other areas still fold;
  *   - with a fake clock, a day's file older than 30 days is deleted whole and a younger one kept;
  *   - a day's file stops at 2 MB with exactly one "full" line, and later lines are not written (but still said on the console);
  *   - the address tag: the same for one address all day, another the next day, never the address, none without a key;
  *   - the page: newest first, 100 at a time with `more`, `before`, and the area, level and search filters;
  *   - the agents' log still keeps and pages its day files through the shared piece.
  * Live, on a single install with the GitHub app and the test stand-in (tools/lib/github-link-fake.mjs for the sign-in half):
- *   - a person's link: begun, back from GitHub, sent on, linked, each a line of the person's key and role; refused on GitHub,
+ *   - a person's link: begun, back from GitHub, sent on, linked, each a line of the person's key and role; pressed three times
+ *     in a minute, three full sets of those lines; a Link pressed 25 times in a minute, 20 lines; refused on GitHub,
  *     GET /user failing, an unknown state and a return with nobody signed in each leave a line, and the reference on the page
  *     is that line's;
  *   - a space's link: begun, back, the repositories read, followed; the installations list failing leaves a line and the
@@ -53,7 +56,8 @@
  *   BASE_DOMAIN, agents, set-up agents, agreements), and its configuration warnings are fixed sentences; on a host, an
  *   environment's app.json full of garbage is one `storage` line in its own log naming `app.json`, an access.json set aside is
  *   its owner's line, the GitHub app's key file that can't be read is a host line, and a restore of a copy is a line in the
- *   host's log and the environment's; no planted LiveKit secret, GitHub client secret, key (inline or its file's contents and
+ *   host's log and the environment's, whose own log is kept through it (lines from before and after the backup), through a
+ *   restore that fails half way, never replaced by an older log the host's backup carries, and through an owner's copy's restore; no planted LiveKit secret, GitHub client secret, key (inline or its file's contents and
  *   path), password, session, garbage or absolute path is in any server-log file or log answer (nor the secrets on the output);
  *   a server-log that is a file does not stop the server (said once); a port in use is a `startup` error line; a start that
  *   stops on its configuration in a new data folder writes nothing.
@@ -85,6 +89,8 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOG = require(path.join(ROOT, 'server', 'server-log.js'));
 const { AgentLog } = require(path.join(ROOT, 'server', 'agent-log.js'));
+const { zipFiles } = require(path.join(ROOT, 'server', 'module-build.js'));
+const yauzl = require(path.join(ROOT, 'node_modules', 'yauzl'));
 
 let n = 0;
 const say = (...a) => console.log('check-server-log:', ...a);
@@ -202,6 +208,46 @@ await test('repeats within a minute are one line; the next after the minute carr
   assert.equal(lines.length, 3);
   assert.deepEqual([lines[0].ref, lines[0].count], [after, 5], 'the line after the minute says how many were left out');
   assert.deepEqual([lines[2].ref, lines[2].count], [first, null]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('a GitHub link\'s steps (fold: false) are each a line, up to the cap a minute for one person; then they fold, and other lines fold as before', () => {
+  const dir = tmp('unfolded');
+  let clock = Date.parse('2026-11-29T10:00:00Z');
+  const log = new LOG.ServerLog(dir, { now: () => clock, out: quiet });
+  const step = (reason, who = 'abcd1234') => ({ area: 'github', level: 'info', fold: false, reason, route: '/api/me/github', who, role: 'member' });
+  const steps = ['Begun.', 'Back.', 'Sent on.', 'Linked.'];
+  const refs = [];
+  for (let attempt = 0; attempt < 3; attempt += 1) for (const s of steps) { clock += 500; refs.push(log.write(step(s))); }
+  assert.equal(new Set(refs).size, 12, 'three attempts in a minute: twelve lines, each its own ref');
+  assert.deepEqual(log.entries().entries.reverse().map((l) => l.reason), [...steps, ...steps, ...steps], 'each attempt reads start to finish');
+  // A flood: the cap counts every step line of the person in the minute; past it they fold into the last line like it.
+  const flood = [];
+  for (let i = 0; i < 30; i += 1) { clock += 100; flood.push(log.write(step('Begun.'))); }
+  const written = LOG.UNFOLDED_MAX - 12;
+  assert.equal(new Set(flood.slice(0, written)).size, written, `up to the cap (${LOG.UNFOLDED_MAX}) each is a line`);
+  assert.ok(flood.slice(written).every((r) => r === flood[written - 1]), 'past the cap they fold into the last');
+  assert.equal(log.entries().entries.length, LOG.UNFOLDED_MAX, 'the log holds the cap\'s lines and no more');
+  // Another person has their own cap; a line without fold: false still folds, in github as in any area.
+  clock += 100;
+  const other = log.write(step('Begun.', 'efgh5678'));
+  assert.notEqual(other, flood[0]);
+  const warn = { area: 'github', level: 'warn', reason: 'Refused.', route: '/api/me/github', who: 'efgh5678', status: 403 };
+  const w1 = log.write(warn);
+  clock += 100;
+  assert.equal(log.write(warn), w1, 'a refusal folds');
+  const signin = { area: 'signin', level: 'info', reason: 'Signed in.', route: '/api/login', who: 'efgh5678' };
+  const s1 = log.write(signin);
+  assert.equal(log.write(signin), s1, 'another area\'s info line folds');
+  const plain = { area: 'github', level: 'info', reason: 'A pull works again.', who: 'efgh5678' };
+  const p1 = log.write(plain);
+  assert.equal(log.write(plain), p1, 'a github info line without fold: false folds');
+  // After the minute the cap begins again, and the first line carries the count of those folded.
+  clock += 60 * 1000;
+  const next = log.write(step('Begun.'));
+  const top = log.entries().entries[0];
+  assert.deepEqual([top.ref, top.count], [next, 30 - written], 'the next after the minute counts the folded steps');
+  assert.notEqual(log.write(step('Begun.')), next, 'and the cap is open again');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -564,6 +610,10 @@ await live('set up: Projects, a member, an agent, a guest link, a space, the ter
   ok(await call('PATCH', `/api/spaces/${S.space}`, { token: S.admin, body: { members: [S.miaKey, agent.key], entry: 'guests' } }), 'its members');
   S.guest = ok(await call('POST', `/api/spaces/${S.space}/guest-link`, { token: S.admin, body: {} }), 'a guest link').json.space.guestToken;
   S.mia = ok(await call('POST', '/api/login', { body: { login: 'mia', password: PASSWORDS.mia } }), 'mia signs in').json.token;
+  // Flo presses a link over and over (below); signed in here, before the sign-in limiter's check fills this address's tries.
+  S.floKey = ok(await call('POST', '/api/users', { token: S.admin, body: { login: 'flo', displayName: 'Flo Flood', role: 'member', password: 'flo-password-7781' } }), 'flo', 201).json.user.key;
+  S.flo = ok(await call('POST', '/api/login', { body: { login: 'flo', password: 'flo-password-7781' } }), 'flo signs in').json.token;
+  for (const [w, v] of Object.entries({ 'flo\'s password': 'flo-password-7781', 'flo\'s name': 'Flo Flood', 'flo\'s session': S.flo })) plant(w, v);
   ok(await call('PUT', '/api/weather/terms/issues-standin', { token: S.admin, body: { accept: true } }), 'the admin accepts the terms');
   for (const [w, v] of Object.entries({ 'the admin\'s session': S.admin, 'mia\'s session': S.mia, 'the agent\'s token': S.agent, 'the guest token': S.guest, 'the admin\'s password': PASSWORDS.admin, 'mia\'s password': PASSWORDS.mia, 'mia\'s name': 'Mia Logcheck' })) plant(w, v);
 });
@@ -719,6 +769,42 @@ await live('a person\'s link: begun, back, sent on, linked, each a line of the p
   assert.ok(lines.every((l) => /^[23456789A-HJ-NP-Z]{8}$/.test(l.addr)), 'each with the address\'s tag');
   assert.equal(new Set(lines.map((l) => l.addr)).size, 1, 'one address, one tag');
   ok(await call('DELETE', '/api/me/github', { token: S.mia }), 'mia unlinks');
+});
+
+await live('a person\'s link pressed three times in a minute: three full sets of steps, each line its own ref', async () => {
+  const before = await refsNow();
+  for (let i = 0; i < 3; i += 1) {
+    const t = await signIn(S.mia);
+    ok(t.start, `Link (${i + 1})`);
+    plant('a state', t.state);
+    assert.equal(t.back.status, 302, t.backText);
+    plant('a link id', t.to.searchParams.get('link'));
+    plant('a completion secret', t.to.searchParams.get('done'));
+    assert.equal((await finish(t.to, S.mia)).status, 302);
+    ok(await call('DELETE', '/api/me/github', { token: S.mia }), 'mia unlinks');
+  }
+  const lines = (await since(before)).filter((l) => l.area === 'github' && l.level === 'info');
+  const set = [
+    'A link of a person\'s own GitHub account began: the person was sent to GitHub to sign in.',
+    'Back from GitHub\'s sign-in for a person\'s link.',
+    'GitHub\'s sign-in worked: the person was sent on to finish the link.',
+    'A person\'s GitHub account was linked.',
+  ];
+  assert.deepEqual(lines.map((l) => l.reason), [...set, ...set, ...set], 'each attempt reads start to finish');
+  assert.equal(new Set(lines.map((l) => l.ref)).size, 12, 'each line its own ref');
+  assert.ok(lines.every((l) => l.who === S.miaKey && l.count === null), 'the person\'s, nothing folded');
+});
+
+await live('a link route pressed over and over: at most 20 step lines a minute for the person, then they fold', async () => {
+  const { flo, floKey: floodKey } = S;
+  const before = await refsNow();
+  for (let i = 0; i < 25; i += 1) {
+    const r = ok(await call('POST', '/api/me/github', { token: flo, body: {} }), `Link (${i + 1})`);
+    plant('a state', new URL(r.json.url).searchParams.get('state'));
+  }
+  const lines = (await since(before)).filter((l) => l.who === floodKey);
+  assert.equal(lines.length, 20, `twenty lines for twenty-five presses: ${lines.length}`);
+  assert.ok(lines.every((l) => l.reason === 'A link of a person\'s own GitHub account began: the person was sent to GitHub to sign in.'));
 });
 
 await live('a person\'s link refused: each refusal page\'s reference is its line', async () => {
@@ -1329,6 +1415,34 @@ const rawTo = (host, method, urlPath, { cookie, body, type }) => new Promise((re
   req.on('error', reject);
   req.end(body);
 });
+const getBinary = (host, urlPath, cookie) => new Promise((resolve, reject) => {
+  const req = http.request({ host: '127.0.0.1', port, method: 'GET', path: urlPath, headers: { host: `${host}.localhost:${port}`, cookie } }, (res) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+  });
+  req.on('error', reject);
+  req.end();
+});
+// A zip's files, [name, bytes], in order.
+const unzipAll = (buffer) => new Promise((resolve, reject) => {
+  yauzl.fromBuffer(buffer, { lazyEntries: true }, (err, zip) => {
+    if (err) return reject(err);
+    const files = [];
+    zip.on('error', reject);
+    zip.on('end', () => resolve(files));
+    zip.on('entry', (entry) => {
+      if (entry.fileName.endsWith('/')) return zip.readEntry();
+      zip.openReadStream(entry, (e, stream) => {
+        if (e) return reject(e);
+        const chunks = [];
+        stream.on('data', (c) => chunks.push(c));
+        stream.on('end', () => { files.push([entry.fileName, Buffer.concat(chunks)]); zip.readEntry(); });
+      });
+    });
+    zip.readEntry();
+  });
+});
 const binary = (host, urlPath, cookie) => new Promise((resolve, reject) => {
   const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: urlPath, headers: { host: `${host}.localhost:${port}`, cookie, 'content-length': 0 } }, (res) => {
     const chunks = [];
@@ -1371,16 +1485,48 @@ await live('step 6: a data file that can\'t be read is a storage line naming onl
   assert.equal(started.length, 2, `one start line a start (two starts): ${JSON.stringify(start)}`);
   assert.equal(started[0].detail, `v${VERSION_NOW} (dev). LiveKit: on. GitHub app: off. BASE_DOMAIN: set. Agents: off. Set-up agents: off. Agreements: off.`);
   assert.ok(start.some((l) => l.level === 'warn' && l.reason === 'The GitHub app\'s private key could not be read. The GitHub app is off.'), 'the key file that could not be read');
-  // A restore of a copy: a line in the host's log and in the environment's own, of the host admin.
+  // A restore of a copy: a line in the host's log and in the environment's own, of the host admin, written in beta's own log,
+  // which is kept through the restore (lines from before the backup and after it), never replaced by the backup's older one.
   const backup = await binary('admin', '/api/host/environments/beta/backup', hostCookie);
   assert.equal(backup.status, 200);
-  const restored = await rawTo('admin', 'POST', '/api/host/environments/beta/restore?backup=1', { cookie: hostCookie, body: backup.body, type: 'application/zip' });
+  const backupFiles = await unzipAll(backup.body);
+  assert.ok(backupFiles.some(([name]) => name.startsWith('server-log/')), 'the host\'s backup carries beta\'s log');
+  // A later line, after the backup: a wrong password in beta.
+  plant6('a wrong password typed in beta', 'wrong-pass-restore-6', { onConsole: false });
+  assert.equal((await hcall('beta', 'POST', '/api/login', { body: { login: 'owner', password: 'wrong-pass-restore-6' } })).status, 401);
+  const later = (await read('log=beta&area=signin'))[0];
+  assert.ok(later && later.reason === 'A sign-in with a wrong password.', 'the later line');
+  const betaLog = path.join(host6, 'environments', 'beta', 'server-log');
+  const logRefs = () => new Set(Object.values(logFilesOf(betaLog)).join('').split('\n').filter(Boolean).map((l) => JSON.parse(l).ref));
+  // A restore that fails half way (a file, then a folder of the same name): the log is still there, whole.
+  const broken = zipFiles([...backupFiles, ['zz-half.json', Buffer.from('{}')], ['zz-half.json/inside.json', Buffer.from('{}')]]);
+  const half = await rawTo('admin', 'POST', '/api/host/environments/beta/restore?backup=1', { cookie: hostCookie, body: broken, type: 'application/zip' });
+  assert.equal(half.status, 400, half.text);
+  assert.ok(logRefs().has(beta[0].ref) && logRefs().has(later.ref), 'a restore that failed half way leaves the log as it was');
+  // The backup again, carrying an older log of beta's and a day file the live log does not have: neither is written.
+  const OLD_MARK = 'planted-old-log-line-5531';
+  const older = zipFiles([...backupFiles, ['server-log/2020-01-01.jsonl', Buffer.from(`${JSON.stringify({ at: '2020-01-01T00:00:00.000Z', ref: 'ZZZZZZ', area: 'startup', level: 'info', reason: OLD_MARK })}\n`)]]);
+  const restored = await rawTo('admin', 'POST', '/api/host/environments/beta/restore?backup=1', { cookie: hostCookie, body: older, type: 'application/zip' });
   assert.equal(restored.status, 200, restored.text);
   const hostRestore = (await read('log=host&area=startup')).filter((l) => l.reason === 'A copy of an environment was restored.');
   assert.deepEqual(hostRestore.map((l) => [l.env, l.role, typeof l.who, l.detail]), [['host', 'admin', 'string', 'beta: the host\'s backup.']]);
   const betaRestore = (await read('log=beta&area=startup')).filter((l) => l.reason === 'A copy of this environment was restored.');
   assert.deepEqual(betaRestore.map((l) => [l.env, l.role, l.who]), [['beta', 'admin', hostRestore[0].who]]);
-  assert.ok((await read('log=beta&area=storage')).some((l) => l.ref === beta[0].ref), 'the host\'s backup carried beta\'s log back');
+  assert.ok((await read('log=beta&area=storage')).some((l) => l.ref === beta[0].ref), 'the line from before the backup is kept');
+  assert.ok((await read('log=beta&area=signin')).some((l) => l.ref === later.ref), 'the line from after the backup is kept: the live log, not the backup\'s');
+  assert.ok(!fs.existsSync(path.join(betaLog, '2020-01-01.jsonl')), 'the backup\'s own day file is not written');
+  assert.ok(!Object.values(logFilesOf(betaLog)).join('').includes(OLD_MARK), 'nothing of the backup\'s log is');
+  assert.ok(!fs.existsSync(path.join(host6, 'environments', 'beta', 'zz-half.json')), 'the half-restored files are gone');
+  // An owner's copy carries no log; its restore keeps the live one too, with its own restore line.
+  const ownerCookie = (await hcall('beta', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-6' } })).cookie;
+  const copy = await getBinary('beta', '/api/environment/export', ownerCookie);
+  assert.equal(copy.status, 200);
+  assert.ok(!(await unzipAll(copy.body)).some(([name]) => name.startsWith('server-log/')), 'an owner\'s copy carries no log');
+  const fromCopy = await rawTo('admin', 'POST', '/api/host/environments/beta/restore', { cookie: hostCookie, body: copy.body, type: 'application/zip' });
+  assert.equal(fromCopy.status, 200, fromCopy.text);
+  const kept = await read('log=beta');
+  for (const ref of [beta[0].ref, later.ref, betaRestore[0].ref]) assert.ok(kept.some((l) => l.ref === ref), `the line ${ref} is kept through the owner's copy's restore`);
+  assert.equal(kept.filter((l) => l.reason === 'A copy of this environment was restored.').length, 2, 'and the second restore is its own line');
   scan6(host6);
   for (const [what, value] of Object.entries(planted6.console)) assert.ok(!serverOut.includes(value), `${what} on the server's output`);
 });
