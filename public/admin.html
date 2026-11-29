@@ -31,6 +31,7 @@
       <button class="subtab" data-tab="users" type="button" data-icon="users">Users</button>
       <button class="subtab" data-tab="modules" type="button" data-icon="puzzle-piece" data-fill>{Modules}</button>
       <button class="subtab" data-tab="about" type="button" data-icon="circle-info">About</button>
+      <button class="subtab" data-tab="log" type="button" data-icon="list-ul">Log</button>
     </nav>
 
     <section class="tab-stack" id="tab-users" hidden>
@@ -588,6 +589,16 @@
         <p>Calls run on <a href="https://livekit.io" target="_blank" rel="noopener">LiveKit</a>, an open-source server that runs beside this one, and this server runs on <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>. Each also has its own licence.</p>
         <div id="credits-list"></div>
         <p class="status" id="credits-status" role="status"></p>
+      </div>
+    </section>
+
+    <!-- The Log tab (plan-server-log.md, section 9; step 4): this environment's own server log, drawn by /server-log-view.js (the
+         same list the host console's Log section draws), the first time the tab opens. People by their name, with the account key. -->
+    <section class="tab-stack" id="tab-log" hidden>
+      <div class="panel">
+        <h2 id="log-title">Log</h2>
+        <p class="hint" id="log-hint" data-fill>What went wrong on this server for your {environment}: refusals, failures, and each step of a GitHub link. Lines are kept 30 days. If someone quotes a reference from an error page, search for it to find its line.</p>
+        <div id="server-log"></div>
       </div>
     </section>
 
