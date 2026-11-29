@@ -1,4 +1,4 @@
-import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, escapeHtml, getIcons, setUpdateBadge, setManageBadge, manageBadgeLabel, waitsForApproval, hasOwnerRights, roleLabel, word, setWords, applyWords, themeMode, productName, productMarkSrc, overCall } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, escapeHtml, getIcons, setUpdateBadge, setManageBadge, manageBadgeLabel, waitsForApproval, hasOwnerRights, roleLabel, word, setWords, applyWords, themeMode, productName, productMarkSrc, overCall, showNote } from '/brand.js';
 import { pickBackground } from '/background-picker.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields, showChosenIcon } from '/template-fields.js';
 import { wireFlightSchedule } from '/flight-schedule.js';
@@ -17,6 +17,8 @@ import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig } from '/module-config.js';
 import { nav } from '/nav-bar.js';
 import { mountAiForm } from '/ai-form.js';
+import { openHostMenu } from '/host-menu.js';
+import { mountServerLog } from '/server-log-view.js';
 import { mountSees } from '/ai-sees.js';
 import { drawAiUse } from '/ai-use.js';
 
@@ -76,8 +78,8 @@ function imgUrl(key, slot) {
   return `/img/${encodeURIComponent(key)}/${slot}?v=${Date.now()}`;
 }
 
-// Environment / Template / Theme / Spaces / Roles / Users / Modules / About tabs, remembered in the address
-const TABS = ['environment', 'template', 'theme', 'spaces', 'roles', 'users', 'modules', 'about'];
+// Environment / Template / Theme / Spaces / Roles / Users / Modules / About / Log tabs, remembered in the address
+const TABS = ['environment', 'template', 'theme', 'spaces', 'roles', 'users', 'modules', 'about', 'log'];
 // The Environment tab's parts (#261): General (the plan, the name and icon, the sign-in page), Localization and Stream,
 // each a stack of its own, chosen in the page bar's row (#env-subtabs). The address names the part shown: #general,
 // #localization, #stream (#environment, the tab's own name, opens General).
@@ -182,6 +184,7 @@ function selectTab(name) {
   if (tab === 'template') showTplPart(tpl ? tpl.part : 'main', tpl ? tpl.id : '');
   if (tab === 'modules') showModulePart(modPart); else leaveAiTab();
   if (tab === 'about') showCredits();
+  if (tab === 'log') showLog();
   nav.draw('secondary'); // the page bar's row holds the Environment tab's parts, or the Modules tab's, only while it is shown
   if (tab === 'environment') requestAnimationFrame(() => scrollToChosen($('env-subtabs')));
   if (tab === 'modules') requestAnimationFrame(() => scrollToChosen($('module-subtabs')));
@@ -255,6 +258,28 @@ async function showCredits() {
     status.textContent = "The list of open-source software didn't load. Open this tab again to retry.";
     status.classList.add('error');
   }
+}
+// The Log tab (plan-server-log.md, section 9; step 4): this environment's own server log (GET /api/server-log, owners and the
+// admin only, as Manage is), drawn by the same list the host console's Log section draws. It is made the first time the tab
+// opens once the page has its words and its people (logReady), and reads its lines then. A line names a person by their name,
+// as they are now, with the account key under it, so a key still finds its line in the search.
+let logReady = false;
+let serverLog = null;
+function showLog() {
+  if (!logReady) return;
+  if (!serverLog) {
+    serverLog = mountServerLog($('server-log'), {
+      api,
+      url: '/api/server-log',
+      word,
+      whoName: (key) => (users.find((u) => u.key === key) || {}).displayName || '', // the role is said under it
+      product: productName(),
+      version: (document.querySelector('[data-brand="version"]') || {}).textContent || '',
+      menu: (trigger, items) => openHostMenu(trigger, items),
+      note: (text, kind) => showNote(text, '', kind === 'danger' ? 'danger' : 'info'),
+    });
+  }
+  serverLog.show();
 }
 $('subtabs').addEventListener('click', (event) => {
   const b = event.target.closest('.subtab');
@@ -3117,6 +3142,8 @@ async function init() {
     showStreamKey();
     await loadUsers();
     showAgent(); // an address that names an agent, now the users are in
+    logReady = true;
+    if (tabNow === 'log') showLog(); // an address that opened the Log tab, now the words and the people are in
     await loadEnvironment();
     tplReady = true;
     await loadTemplate();

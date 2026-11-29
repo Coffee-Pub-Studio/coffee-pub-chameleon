@@ -10507,6 +10507,8 @@ a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)
 .slog-route { font-size: var(--text-12); overflow-wrap: anywhere; }
 .slog-route-cell { min-width: 160px; }
 .slog-key { font-size: var(--text-12); }
+.slog-name { overflow-wrap: anywhere; }
+.slog-who-sub { white-space: nowrap; }
 .slog-lines :is(th, td).slog-more-col, .slog-lines td.slog-more-cell { width: 1%; white-space: nowrap; text-align: right; }
 .slog-foot { display: flex; justify-content: center; }
 .slog-foot:has(> [hidden]:only-child) { display: none; }

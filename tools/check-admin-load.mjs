@@ -4,7 +4,7 @@
  * throwaway seeded server, at 1280 and 390. Why: a script that throws while it loads (for example a `let` read before its line
  * runs: "Cannot access 'x' before initialization") leaves a page blank, and no other check fails on it by name.
  *   - /admin, signed in as the owner: every top-level tab (Environment and its three parts, Template, Theme, the spaces tab,
- *     Roles, Users, Modules and each module's tab inside it, AI Assistant's among them, About) is opened;
+ *     Roles, Users, Modules and each module's tab inside it, AI Assistant's among them, About, Log) is opened;
  *   - the Name field holds the environment's name, the Template switch has choices, and the Theme swatches are not all black;
  *   - the Template tab's pages (plan-templates-redesign.md, step 11a), each opened by its button and by its address, with its data
  *     drawn and no sideways scroll: the short Template page (the switch has no "none", the Default template among the choices,
@@ -168,7 +168,7 @@ async function main() {
 
         // Every top-level tab by its own button, and the parts inside Environment and Modules.
         const tabs = await tab.eval(`[...document.querySelectorAll('#subtabs .subtab')].map((b) => b.dataset.tab)`);
-        for (const want of ['environment', 'template', 'theme', 'spaces', 'roles', 'users', 'modules', 'about']) expect(tabs.includes(want), `${size}: no ${want} tab`);
+        for (const want of ['environment', 'template', 'theme', 'spaces', 'roles', 'users', 'modules', 'about', 'log']) expect(tabs.includes(want), `${size}: no ${want} tab`);
         const click = async (sel) => { await tab.eval(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(700); };
         for (const t of tabs) {
           const done = seen(`the ${t} tab`);

@@ -7,9 +7,11 @@
 // Refresh and Copy for support, then the lines as an .sdk-table, newest first, 100 at a time with More. Each row's "..." menu has
 // Copy this line. The filters run on the server (GET <url>?log=&area=&level=&q=&before=), so More keeps them.
 //
-// Options: { api(method, url), url, logs: [{ value, label, group? }] | null, word(key, form), envName(slug), product, version,
-// idPrefix, menu(trigger, items), note(text, kind) }. Answers { show(), refresh(), setLogs(logs), setProduct(name, version) }:
-// show() reads the log the first time it is shown, refresh() reads it again from the newest line.
+// Options: { api(method, url), url, logs: [{ value, label, group? }] | null, word(key, form), envName(slug), whoName(key), product,
+// version, idPrefix, menu(trigger, items), note(text, kind) }. whoName answers a person's name for an account key, or '': given
+// (an owner's Log tab in Manage), a line shows the name with the role and key under it; without it (the host console), the key
+// and role. Answers { show(), refresh(), setLogs(logs), setProduct(name, version) }: show() reads the log the first time it is
+// shown, refresh() reads it again from the newest line.
 //
 // Copy for support copies the lines shown (at most 500) as plain text, one a line, each its time then the line as the server
 // says it on its own output (consoleLine, the same words as ServerLog.say in server/server-log.js; tools/check-server-log-page.mjs
@@ -100,6 +102,7 @@ export function mountServerLog(root, o = {}) {
   const url = o.url;
   const word = typeof o.word === 'function' ? o.word : plainWord;
   const envName = typeof o.envName === 'function' ? o.envName : (slug) => slug;
+  const whoName = typeof o.whoName === 'function' ? o.whoName : () => '';
   const note = typeof o.note === 'function' ? o.note : () => {};
   const id = (name) => `${o.idPrefix || 'log'}-${name}`;
   const withPicker = Array.isArray(o.logs);
@@ -173,7 +176,10 @@ export function mountServerLog(root, o = {}) {
     const [tone, levelWord] = LEVEL_CHIP[l.level] || ['', l.level || ''];
     const chip = `<span class="sdk-status"${tone ? ` data-tone="${tone}"` : ''}>${esc(levelWord)}</span>`;
     const env = l.env === 'host' ? 'Host' : l.env ? envName(l.env) : '';
-    const who = l.who
+    const name = l.who ? String(whoName(l.who) || '') : '';
+    const who = l.who && name
+      ? `<span class="slog-name">${esc(name)}</span><span class="sdk-table-sub slog-who-sub">${l.role ? `${esc(roleWord(l.role))}, ` : ''}<code class="slog-key">${esc(l.who)}</code></span>`
+      : l.who
       ? `<code class="slog-key">${esc(l.who)}</code>${l.role ? `<span class="sdk-table-sub">${esc(roleWord(l.role))}</span>` : ''}`
       : l.addr ? `<span class="sdk-table-dim">Address</span><span class="sdk-table-sub"><code>${esc(l.addr)}</code></span>` : '<span class="sdk-table-dim">No one</span>';
     const where = l.route
