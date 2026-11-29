@@ -45,7 +45,7 @@ const SC_BOARD_ID = /^[a-z][a-z0-9-]{0,40}$/;
 const SC_COLOR = /^#[0-9a-f]{6}$/; // a column's colour: strict, lower case (the picker's answer)
 const SC_COLUMN_LABEL_MAX = 40;
 const SC_COLUMNS_MAX = 12;
-const SC_ROWS_BY = ['milestone', 'owners'];
+const SC_ROWS_BY = ['milestone', 'owners', 'tags'];
 // What a board's `rowsBy` may be: a word above, or `field:<id>` (a row for each choice of that field).
 const scRowsByOk = (v) => typeof v === 'string' && (SC_ROWS_BY.includes(v) || SC_ROWS_FIELD.test(v));
 // The template's default columns (the `boardColumns` setting). Only `done` carries the flag in either set.
@@ -1171,15 +1171,16 @@ function scMilestoneOf(e, byId) {
 function scRowOf(e, rowsBy, byId) {
   if (rowsBy === 'milestone') return scMilestoneOf(e, byId);
   if (rowsBy === 'owners') return e && e.owners && e.owners.length ? e.owners[0] : '';
+  if (rowsBy === 'tags') return e && e.tags && e.tags.length ? e.tags[0] : ''; // one row for a card: its first tag, as the first owner for people
   if (SC_ROWS_FIELD.test(String(rowsBy))) return e && e.fields ? e.fields[rowsBy.slice(6)] || '' : '';
   return '';
 }
 // The rows for the work shown: [{ id, label }] (milestones in outline order, people by name, a field's choices in its order) for the rows
-// that have work, and `of[workId]` its row id ('' for the last row). `nameOf(key)` is a person's name ('' for one who left); `fields`
+// that have work (a tag's rows in the plan's order of tags, each card in its first tag's row), and `of[workId]` its row id ('' for the last row). `nameOf(key)` is a person's name ('' for one who left); `fields`
 // the plan's fields, for rows by a field.
-function scBoardRows(shown, rowsBy, all, nameOf, goneWord, fields) {
+function scBoardRows(shown, rowsBy, all, nameOf, goneWord, fields, tags) {
   const field = SC_ROWS_FIELD.test(String(rowsBy)) ? (Array.isArray(fields) ? fields : []).find((f) => f.id === rowsBy.slice(6)) : null;
-  if (rowsBy !== 'milestone' && rowsBy !== 'owners' && !field) return { rows: [], of: new Map() };
+  if (rowsBy !== 'milestone' && rowsBy !== 'owners' && rowsBy !== 'tags' && !field) return { rows: [], of: new Map() };
   const byId = new Map(all.map((e) => [e.id, e]));
   const of = new Map(shown.map((e) => [e.id, scRowOf(e, rowsBy, byId)]));
   const used = new Set(of.values());
@@ -1187,6 +1188,8 @@ function scBoardRows(shown, rowsBy, all, nameOf, goneWord, fields) {
   let rows;
   if (rowsBy === 'milestone') {
     rows = scOrdered(all).map((x) => x.entry).filter((m) => m.kind === 'milestone' && used.has(m.id)).map((m) => ({ id: m.id, label: m.title }));
+  } else if (rowsBy === 'tags') {
+    rows = (Array.isArray(tags) ? tags : []).filter((t) => used.has(t.id)).map((t) => ({ id: t.id, label: t.label })); // in the plan's order of tags
   } else if (field) {
     rows = field.options.filter((o) => used.has(o.id)).map((o) => ({ id: o.id, label: o.label }));
   } else {

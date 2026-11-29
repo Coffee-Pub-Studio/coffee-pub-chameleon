@@ -245,7 +245,7 @@ await test('the page: the editor, the card, the List, the filters, the rows', ()
   assert.match(html, /data-slot="fields-wrap"/);
   assert.match(page, /className = 'fcell'/, 'a cell for each field in the List');
   assert.match(page, /id: `f-field-\$\{i\}`/, 'a filter for each field');
-  assert.match(page, /scBoardRows\(v\.shown, rowsBy, list\(\), nameOf, 'Someone who left', state\.fields\)/);
+  assert.match(page, /scBoardRows\(v\.shown, rowsBy, list\(\), nameOf, 'Someone who left', state\.fields, state\.settings\.tags\)/);
   assert.match(page, /type: 'tabs', id: 'board-field', label: 'Field'/, 'the field switch, in the toolbar');
   assert.match(page, /if \(byField\) items\.push/, 'and only when Field is picked');
   assert.match(page, /function rowsNow\(b\)/);
