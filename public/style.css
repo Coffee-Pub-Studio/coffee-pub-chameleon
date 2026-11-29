@@ -7079,7 +7079,7 @@ body.chat-window {
 .module-setting .setting-mark { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0 0; }
 .module-setting .setting-mark .btn { --btn-h: 32px; }
 /* The follow control (public/module-settings.js wireFollows): one thing at a time. The repositories are rows (name and Private, then
-   Follow); the public box and the install help are quiet folds. On a phone each row stacks and every control is a 44px target. */
+   Follow); the public box and the install help are quiet folds. On a phone each row stacks and every control is a 44px target (a button's own size class gives it). */
 .follows-pull { display: flex; flex-direction: column; gap: var(--space-2); }
 .follows-pull [data-follows-body] { display: flex; flex-direction: column; gap: var(--space-3); }
 .follows-pull p { margin: 0; }
@@ -7102,8 +7102,9 @@ body.chat-window {
 .follows-public-row input { flex: 1 1 14rem; min-width: 0; }
 .follows-address code { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); background: var(--bg-section); color: var(--text); }
 @media (max-width: 640px) {
-  .follows-pull .btn { --btn-h: 44px; min-height: 44px; }
   .follows-pull input[type="text"] { min-height: 44px; }
+  .follows-pull .btn { --btn-h: 44px; } /* a phone height for the whole control, as the dialogs' foot buttons do; the small look returns at 641px */
+  .follows-pull .btn::after { content: none; } /* the box is the 44px target, so no grown hit area */
   .follows-repo .btn { flex: 1 1 100%; }
 }
 .module-setting[data-locked] input:disabled, .module-setting[data-locked] select:disabled { opacity: 1; cursor: default; }

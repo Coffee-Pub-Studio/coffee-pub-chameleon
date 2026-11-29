@@ -8,6 +8,7 @@ import '/slot-paste.js'; // paste a picture into any image slot
 import { confirmDialog } from '/confirm.js';
 import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, maskPassword, spaceIconId } from '/brand.js';
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
+import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1097,7 +1098,8 @@ function renderGithub(editing) {
 }
 $('github-link').addEventListener('click', () => run(async () => {
   const { url } = await api('POST', '/api/me/github');
-  location.assign(url); // GitHub, then back to this page
+  // GitHub, then back to this page; framed, a new tab, and coming back reads the link again.
+  goToIssueService(url, { status: $('github-status'), onReturn: () => run(async () => { await reload(); render(); }, $('github-status')) });
 }, $('github-status')));
 $('github-unlink').addEventListener('click', () => run(async () => {
   if (!await confirmDialog({ title: 'Unlink your GitHub account?', message: 'Your GitHub assignments show as your GitHub login again from the next pull.', action: 'Unlink', kind: 'destructive' })) return;
