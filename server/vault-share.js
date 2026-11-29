@@ -143,6 +143,8 @@ function pump() {
 
 function mountVaultShares(app, deps) {
   const { express, vault, modules, store, auth, word, libraryAccess, libraryHeaders, dropUploadBody, noteActivity, slugOf, sharePage, makerCan } = deps;
+  // The server log's line for a 5xx this answers (server/index.js serverFaultLine): its ref, or null.
+  const faultLine = typeof deps.faultLine === 'function' ? deps.faultLine : () => null;
   const tries = new Window(WINDOW_MS); // wrong passwords per address, and per link and address
   const linkTries = new Window(WINDOW_MS, Infinity); // per link: its keys are the links that exist, so it can't be pushed out
   const unlocks = new Window(60 * 1000); // unlocks a minute per environment
@@ -156,7 +158,8 @@ function mountVaultShares(app, deps) {
   const refuseShare = (res, err) => {
     if (err && err.status && err.message) return res.status(err.status).json({ error: err.message });
     console.error(`A share link could not be saved: ${err && err.message}`);
-    return res.status(500).json({ error: 'The share link could not be saved. Try again, or ask the admin if it keeps happening.' });
+    const ref = faultLine(res.req, 500, 'share', err);
+    return res.status(500).json({ error: 'The share link could not be saved. Try again, or ask the admin if it keeps happening.', ...(ref ? { ref } : {}) });
   };
   // The access check before any of the body is read, then the small JSON body.
   const shareAccess = (req, res, next) => {
@@ -404,7 +407,10 @@ function mountVaultShares(app, deps) {
         return res.status(416).set('Content-Range', `bytes */${size}`).json({ error: 'That part of the file is out of range.' });
       }
       if (err.status === 404 || err.code === 'ENOENT') return res.status(404).json({ error: NO_SUCH_FILE });
-      return res.status(err.status >= 400 && err.status < 600 ? err.status : 500).json({ error: 'The file could not be read.' });
+      if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'The file could not be read.' });
+      const status = err.status >= 500 && err.status < 600 ? err.status : 500;
+      const ref = faultLine(req, status, 'read', err);
+      return res.status(status).json({ error: 'The file could not be read.', ...(ref && status === 500 ? { ref } : {}) });
     });
   }
   app.get('/api/shared/:token/files/:fid/content', (req, res) => sendSharedFile(req, res, false));

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-server-log.mjs -- the server log (documentation/plans/plan-server-log.md, step 1).
+ * check-server-log.mjs -- the server log (documentation/plans/plan-server-log.md, steps 1, 3 and 5).
  *
  * In this process (server/server-log.js):
  *   - scrub() takes out every token shape (gh[pousr]_, github_pat_, Bearer and Basic values, a JWT, runs of 32 or more hex or
@@ -34,10 +34,16 @@
  * Live, on the host below (step 3): the console's wrong password (the host admin's key) and unknown account (nobody) are the
  *   host's lines and answered alike; an environment's wrong password and first-password link are its owner's only, never
  *   another owner's or a member's; the host admin reads all four; no typed value is in any file, answer or the output.
+ *   - step 5: a body in a charset the parser can't read reaches the last-resort handler: 500 'server error' with a ref that is
+ *     a `server` line (the route's shape, the account, never what was sent); a write from another site is one `refused` line
+ *     for three (403, the answer as it was); a body over 64 KB is a `refused` 413 line; a module's value over 60 KB is a
+ *     `modules` line with the module's id, and a 409 conflict writes nothing; none of what was typed or sent is anywhere.
  * Live, on a host with environments (BASE_DOMAIN=localhost) and no GitHub app:
  *   - a refused link in two environments and an unknown back address on the product host: each environment's owner reads only
  *     their own lines; the host admin reads all of them (log=all), the host's own (log=host) and one environment's
  *     (log=<slug>), every line with its `env`; an unknown slug is 404, the console signed out 401, a member 403.
+ *   - step 5: another site's write in an environment is that environment's line (its owner's role), never another's; on the
+ *     console it is the host's line, of the host admin.
  *
  * Not checked here: a real GitHub round trip, and a page a real browser blocked (they need a real host and GitHub).
  */
@@ -107,6 +113,22 @@ await test('scrub() takes out every shape of a secret', () => {
   assert.equal(LOG.scrub('GitHub did not answer.'), 'GitHub did not answer.', 'a plain sentence is kept');
   assert.equal(LOG.scrub(null), '');
   assert.equal(LOG.scrub({ token: 'ghp_x' }), '');
+});
+
+await test('errorDetail() keeps an error\'s kind, code and words, never what it quotes', () => {
+  let parsed = null;
+  try { JSON.parse('{"text": "typed words here"'); } catch (err) { parsed = err; }
+  const json = LOG.errorDetail(parsed);
+  assert.ok(json.startsWith('SyntaxError: ') && !json.includes('typed words'), json);
+  const file = Object.assign(new Error("ENOENT: no such file or directory, open '/data/people/Ann Marker.json'"), { code: 'ENOENT' });
+  assert.equal(LOG.errorDetail(file), 'ENOENT: no such file or directory, open [removed]');
+  let prop = null;
+  try { null.secretName; } catch (err) { prop = err; }
+  assert.ok(!LOG.errorDetail(prop).includes('secretName') && LOG.errorDetail(prop).startsWith('TypeError: '), LOG.errorDetail(prop));
+  assert.equal(LOG.errorDetail(new Error("The module's data can't be read.")), "The module's data can't be read.", 'an apostrophe is not a quote');
+  assert.equal(LOG.errorDetail('a plain failure'), 'a plain failure');
+  assert.equal(LOG.errorDetail(null), '');
+  assert.equal(LOG.errorDetail(42), '');
 });
 
 await test('a line keeps only its named fields, cleaned; refs from the alphabet; times go forward', () => {
@@ -717,8 +739,95 @@ await live('sign-in: after the minute, the next refusal is a line with the count
   assert.ok(serverOut.includes('(5 more like it before)'), 'the count said on the output');
 });
 
+// --- step 5: the server, refused and modules lines -------------------------------------------------------------------------------
+const SAY5 = {
+  unexpected: 'A request stopped on an error the server did not expect.',
+  otherSite: 'A write came from another site, so it was refused.',
+  tooLarge: 'A request was over its size limit, so it was refused.',
+};
+const MESSAGE_TEXT = 'Chat message body marker 3318';
+const TYPED_VALUE = 'Typed value marker 6642';
+// One request with exactly these headers and this body (fetch would add an Origin and a charset of its own).
+const raw = (method, urlPath, { headers = {}, body = null } = {}) => new Promise((resolve, reject) => {
+  const u = new URL(base + urlPath);
+  const payload = body === null ? null : Buffer.from(body);
+  const req = http.request({ host: u.hostname, port: u.port, method, path: u.pathname + u.search, headers: { accept: 'application/json', ...(payload ? { 'content-length': payload.length } : {}), ...headers } }, (res) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8');
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* not JSON */ }
+      resolve({ status: res.statusCode, json, text });
+    });
+  });
+  req.on('error', reject);
+  if (payload) req.write(payload);
+  req.end();
+});
+const lineByRef = async (ref) => (await logOf(S.admin, `?q=${ref}`)).find((l) => l.ref === ref);
+
+await live('step 5: an error the server did not expect is a 500 whose ref is a server line', async () => {
+  // A body in a charset the parser cannot read is an error no route answers itself: it reaches the last-resort handler, which
+  // answers 500 as it always did, now with the ref of its line.
+  plant('a message body', MESSAGE_TEXT);
+  const r = await raw('POST', `/api/spaces/${S.space}/chat`, { headers: { authorization: `Bearer ${S.mia}`, 'content-type': 'application/json; charset=planted-charset-x' }, body: JSON.stringify({ text: MESSAGE_TEXT }) });
+  assert.equal(r.status, 500, r.text);
+  assert.deepEqual(Object.keys(r.json).sort(), ['error', 'ref']);
+  assert.equal(r.json.error, 'server error', 'the sentence is as it was');
+  assert.match(r.json.ref, /^[23456789A-HJ-NP-Z]{6}$/);
+  logAnswers.push(r.text);
+  const line = await lineByRef(r.json.ref);
+  assert.ok(line, `a line has the answer's ref ${r.json.ref}`);
+  assert.deepEqual([line.area, line.level, line.status, line.reason, line.method, line.route, line.who, line.role], ['server', 'error', 500, SAY5.unexpected, 'POST', '/api/spaces/:x/chat', S.miaKey, 'member']);
+  assert.match(line.addr, /^[23456789A-HJ-NP-Z]{8}$/);
+  assert.ok(line.detail && !line.detail.includes('planted-charset-x'), `the detail quotes nothing it was sent: ${line.detail}`);
+  assert.ok(serverOut.includes(`server error ${r.json.ref}: ${SAY5.unexpected}`), 'said on the server\'s output with the same ref');
+  // A member still reads nothing of it.
+  assert.equal((await call('GET', '/api/server-log?area=server', { token: S.mia })).status, 403, 'a member');
+  assert.equal((await call('GET', '/api/server-log?area=server')).status, 401, 'nobody');
+});
+
+await live('step 5: a write from another site is a refused line of the account, and the answer is as it was', async () => {
+  const before = await refsNow();
+  for (let i = 0; i < 3; i += 1) {
+    const r = await raw('POST', `/api/spaces/${S.space}/chat`, { headers: { cookie: `app_session=${S.mia}`, origin: 'https://elsewhere.example', 'sec-fetch-site': 'cross-site', 'content-type': 'application/json' }, body: JSON.stringify({ text: MESSAGE_TEXT }) });
+    assert.deepEqual([r.status, r.json], [403, { error: 'This request came from another site, so it was refused.' }]);
+  }
+  const lines = (await since(before)).filter((l) => l.area === 'refused');
+  assert.equal(lines.length, 1, `three within the minute are one line: ${JSON.stringify(lines)}`);
+  assert.deepEqual([lines[0].level, lines[0].status, lines[0].reason, lines[0].method, lines[0].route, lines[0].who, lines[0].role, lines[0].detail], ['warn', 403, SAY5.otherSite, 'POST', '/api/spaces/:x/chat', S.miaKey, 'member', null]);
+  assert.ok(!JSON.stringify(lines[0]).includes('elsewhere'), 'never the other site');
+});
+
+await live('step 5: a body over its limit is a refused 413 line, never the body', async () => {
+  const before = await refsNow();
+  const big = JSON.stringify({ text: `${MESSAGE_TEXT} ${'y'.repeat(70 * 1024)}` });
+  const r = await call('POST', `/api/spaces/${S.space}/chat`, { token: S.mia, body: JSON.parse(big) });
+  assert.deepEqual([r.status, r.json], [413, { error: 'that request is over 64 KB' }], 'the answer is as it was');
+  const lines = (await since(before)).filter((l) => l.area === 'refused');
+  assert.equal(lines.length, 1, JSON.stringify(lines));
+  assert.deepEqual([lines[0].level, lines[0].status, lines[0].reason, lines[0].route, lines[0].who, lines[0].detail], ['warn', 413, SAY5.tooLarge, '/api/spaces/:x/chat', S.miaKey, 'Its limit is 65536 bytes.']);
+});
+
+await live('step 5: a module\'s data write refused for its size is a modules line with the module\'s id', async () => {
+  plant('a typed value', TYPED_VALUE);
+  const before = await refsNow();
+  const r = await call('PUT', '/api/modules/schedule/data/log-check-big', { token: S.admin, body: { value: `${TYPED_VALUE} ${'z'.repeat(61 * 1024)}` } });
+  assert.deepEqual([r.status, r.json], [413, { error: 'a value can be at most 60 KB' }], 'the answer is as it was');
+  const lines = (await since(before)).filter((l) => l.area === 'modules');
+  assert.equal(lines.length, 1, JSON.stringify(lines));
+  assert.deepEqual([lines[0].level, lines[0].status, lines[0].module, lines[0].route, lines[0].who, lines[0].role], ['warn', 413, 'schedule', '/api/modules/:id/data/:key', S.adminKey, 'admin']);
+  assert.equal(lines[0].reason, 'A module\'s data write was refused: a value can be at most 60 KB.');
+  // A conflict (someone else's change) is not a fault and writes nothing.
+  ok(await call('PUT', '/api/modules/schedule/data/log-check-small', { token: S.admin, body: { value: { n: 1 } } }), 'a write');
+  const conflict = await call('PUT', '/api/modules/schedule/data/log-check-small', { token: S.admin, body: { value: { n: 2 }, version: 99 } });
+  assert.equal(conflict.status, 409, conflict.text);
+  assert.equal((await since(before)).filter((l) => l.area === 'modules').length, 1, 'no line for a 409');
+});
+
 await live('nothing secret in any line, log answer, refusal page or the server\'s output', async () => {
-  for (const level of ['', '?level=problems', '?area=github']) await logOf(S.admin, level);
+  for (const level of ['', '?level=problems', '?area=github', '?area=server', '?area=refused', '?area=modules']) await logOf(S.admin, level);
   for (const [w, v] of Object.entries(links.secrets())) plant(w, v);
   plant('the installation token', INSTALLATION_TOKEN);
   plant('the GitHub id', String(MIA_ID));
@@ -846,6 +955,22 @@ await live('a host: the console\'s refused sign-ins are the host\'s lines; an en
   const texts = [...walk(path.join(hostDir, 'server-log')), ...walk(path.join(hostDir, 'environments'))].filter((f) => f.includes(`${path.sep}server-log${path.sep}`)).map((f) => fs.readFileSync(f, 'utf8'));
   texts.push(all.text, wrong.text, first.text, serverOut);
   for (const [w, v] of Object.entries(hostPlanted)) for (const t of texts) assert.ok(!t.includes(v), `${w} found`);
+});
+
+await live('a host: another site\'s write is the environment\'s line (its owner\'s, never another\'s), the console\'s the host\'s', async () => {
+  const cross = (host, cookie) => new Promise((resolve, reject) => {
+    const payload = Buffer.from('{}');
+    const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/api/spaces', headers: { host: `${host}.localhost:${port}`, cookie, origin: 'https://elsewhere.example', 'content-type': 'application/json', 'content-length': payload.length } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });
+    req.on('error', reject);
+    req.end(payload);
+  });
+  assert.equal(await cross('acme', H.acme), 403);
+  assert.equal(await cross('admin', H.host), 403);
+  const acme = (await hcall('acme', 'GET', '/api/server-log?area=refused', { cookie: H.acme })).json.entries;
+  assert.deepEqual(acme.map((l) => [l.reason, l.status, l.role, l.route]), [['A write came from another site, so it was refused.', 403, 'owner', '/api/spaces']]);
+  assert.equal((await hcall('beta', 'GET', '/api/server-log?area=refused', { cookie: H.beta })).json.entries.length, 0, 'beta\'s owner reads none of it');
+  const own = (await hcall('admin', 'GET', '/api/host/server-log?log=host&area=refused', { cookie: H.host })).json.entries;
+  assert.deepEqual(own.map((l) => [l.env, l.status, l.role]), [['host', 403, 'admin']], 'the console\'s refusal is the host\'s line, of the host admin');
 });
 
 await stopAll();

@@ -114,6 +114,13 @@ class ModuleHooks extends EventEmitter {
     // Runs the timer's work inside this environment (server/index.js sets it to envContext.run for the environment),
     // so what a fired schedule tells its listeners reads this environment's services, not none.
     this.runIn = (fn) => fn();
+    // Told of each failure below, for the server log (server/index.js sets it): ({ kind, module, err }); never throws back.
+    this.onFault = null;
+  }
+
+  fault(kind, module, err) {
+    if (typeof this.onFault !== 'function') return;
+    try { this.onFault({ kind, module: typeof module === 'string' ? module : null, err }); } catch { /* the log's own trouble */ }
   }
 
   // Tells every listener, each on its own: one that throws is logged and the rest still hear, and nothing already
@@ -124,6 +131,7 @@ class ModuleHooks extends EventEmitter {
         listener(payload);
       } catch (err) {
         console.error(`A ${event} listener failed: ${err.stack || err.message}`);
+        this.fault('listener', payload && payload.module, err);
       }
     }
   }
@@ -134,6 +142,7 @@ class ModuleHooks extends EventEmitter {
       this.runIn(() => this.tick());
     } catch (err) {
       console.error(`Module schedules could not run: ${err.stack || err.message}`);
+      this.fault('schedules', null, err);
     }
   }
 
@@ -267,6 +276,7 @@ class ModuleHooks extends EventEmitter {
         if (s.notify) this.deliver({ module: s.module, scopeKey: s.scopeKey, spaceId: s.spaceId, ref: s.ref || null }, s.notify, { by: 'schedule' });
       } catch (err) {
         console.error(`A scheduled notification from ${s.module} could not be delivered: ${err.stack || err.message}`);
+        this.fault('notify', s.module, err);
       }
       this.tell('fire', { module: s.module, scopeKey: s.scopeKey, key: s.key, payload: s.payload, at: s.at, ref: s.ref || null });
     }
