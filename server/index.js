@@ -98,6 +98,7 @@ const { eraseSpace } = require('./space-erase');
 const { tokenView, LIFETIMES, DEFAULT_LIFETIME: DEFAULT_TOKEN_LIFETIME } = require('./tokens');
 const { AGENT_LIMITS, routeTrie, refusedRoute, matchRoute, safeModule } = require('./agent-log');
 const serverLogLib = require('./server-log');
+const pageReport = require('./page-report');
 const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor } = require('./agent-routes');
 const { RecordsError, writtenByOthers } = require('./agent-records');
 const { createDeletePath, UNDO_WHY } = require('./delete-path');
@@ -2339,6 +2340,7 @@ const REFUSED_SAY = Object.freeze({
   agreementReads: 'An address went over the limit of reading the agreements (60 in 15 minutes): more are refused for a while.',
   agreementTries: 'An account went over the limit of agreeing (20 tries in 15 minutes): more are refused for a while.',
   accessRequests: 'An address went over the limit of requests to enter a day: more are refused until tomorrow.',
+  pageReports: 'An address went over the limit of page reports (30 a minute): more are refused for a while.',
   moduleLimit: (kind) => `A ${word('module')} went over its limit of ${kind} a minute: more are refused for a while.`,
 });
 const MODULE_SAY = Object.freeze({
@@ -3938,6 +3940,43 @@ app.get('/design-system/module-sources.js', (req, res) => {
     res.status(500).type('text').send(`The sources for the Design System could not be read.${ref ? ` Reference: ${ref}` : ''}`);
   }
 });
+// What a browser reports about one of our pages it blocked (server/page-report.js; plan-server-log.md, step 7). Public: no
+// session is read and none is needed, the same on every host, so it sits ahead of the door and the agent gate. A browser
+// sends it with no cookie unless it comes from the page's own origin (a frame block comes as Origin "null", cookieless), so
+// sameOriginOnly passes it as it is. 30 a minute from one address (the limiter's line once when it starts refusing, folded),
+// at most 8 KB, read only as application/csp-report or application/reports+json; 204 for a report that can be read, whether
+// or not it makes a line. A line is written only for one of our own pages: in the log of the environment the host names (the
+// host's own for the console and the product host, none for an address that is no environment), level warn, nobody's, with
+// the address's day tag; one a minute for each route and directive however many send it (server/server-log.js).
+const pageReportLimiter = new auth.LoginLimiter(30, 60000);
+const pageReportBody = express.text({ type: () => true, limit: pageReport.MAX_BYTES });
+function pageReportLog(req) {
+  const host = String(req.hostname || '').toLowerCase();
+  if (BASE_DOMAIN && (host === CONSOLE_HOST || host === PRODUCT_HOST)) return hostServerLog;
+  const env = environmentOfRequest(req);
+  return env ? env.serverLog : null;
+}
+app.post(pageReport.PATH, (req, res) => {
+  const ip = req.ip || 'unknown';
+  if (pageReportLimiter.blocked(ip)) { refusedLine(req, 429, REFUSED_SAY.pageReports); return res.status(429).json({ error: pageReport.ANSWER.tooMany }); }
+  pageReportLimiter.fail(ip);
+  const type = pageReport.typeOf(req.get('content-type'));
+  if (!type) return res.status(415).json({ error: pageReport.ANSWER.type });
+  pageReportBody(req, res, (err) => {
+    if (err) return res.status(err.status === 413 ? 413 : 400).json({ error: err.status === 413 ? pageReport.ANSWER.tooLarge : pageReport.ANSWER.unreadable });
+    const violations = pageReport.read(type, req.body);
+    if (!violations) return res.status(400).json({ error: pageReport.ANSWER.unreadable });
+    const log = violations.length ? pageReportLog(req) : null;
+    if (log) {
+      if (!logRouteTrie) logRouteTrie = routeTrie([...registeredPaths(app.router), ...registeredPaths(hostRouter)]);
+      const host = String(req.hostname || '').toLowerCase();
+      for (const line of pageReport.lines(violations, host, (p) => refusedRoute(p, logRouteTrie))) {
+        log.write({ area: 'page', level: 'warn', ip: req.ip, ...line });
+      }
+    }
+    res.status(204).end();
+  });
+});
 const designSystemStatic = publicStatic({ index: false }); // static files only, a miss is a plain 404 here
 const PRODUCT_HOST_PATHS = ['/start.css', '/start.js', '/theme-head.js', '/style.css', '/theme.css', '/img/site/icon', '/favicon.ico', '/api/product', '/api/product/environment', '/api/product/address', '/api/product/signup', '/api/issues-link/back'];
 if (BASE_DOMAIN) {
@@ -4386,13 +4425,15 @@ mountOldLinks(app);
 
 // The app shell must never load inside a frame (clickjacking). Only these two routes carry it: nothing of ours frames
 // the shell (the overlay, composites and module frames hold /profile, /admin, /modules/..., /calendar, /map, /m/...).
-const NOT_FRAMED = { 'Content-Security-Policy': "frame-ancestors 'none'", 'X-Frame-Options': 'DENY' };
+// Each names POST /api/page-report (report-uri), so a browser that blocks one of these pages from a frame says so, and the
+// server log has a `page` line for it (server/page-report.js; plan-server-log.md, step 7).
+const NOT_FRAMED = { 'Content-Security-Policy': pageReport.NOT_FRAMED_CSP, 'X-Frame-Options': 'DENY' };
 // The pages our own frames hold (the page overlay: /profile, /admin and Manage's own pages; a composite: /calendar,
 // /map; a module's page) and the sign-in pages: framed by this site only. Not the OBS and keyed pages (/<path>/<key>,
 // ?s=), nor a module's own files (/m/..., which set their own frame-ancestors 'self'), nor anything else a person might
 // embed. The same pages by their file names too (express.static serves /admin.html as it is), and the shell's file,
 // /space.html, never framed, as / is.
-const FRAMED_HERE = { 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN' };
+const FRAMED_HERE = { 'Content-Security-Policy': pageReport.FRAMED_HERE_CSP, 'X-Frame-Options': 'SAMEORIGIN' };
 const FRAMED_HERE_PATHS = new Set([
   '/profile', '/admin', '/login', '/login/verify', '/login/enrol', '/register', '/agree',
   '/profile.html', '/admin.html', '/module-config.html', '/login.html', '/login-step.html', '/register.html', '/module.html', '/destination.html',

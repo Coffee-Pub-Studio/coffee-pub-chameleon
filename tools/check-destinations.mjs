@@ -438,7 +438,7 @@ try {
   await test('live: the app shell refuses frames; the pages we frame ourselves are framed by this site only', async () => {
     const refuses = (r, what) => {
       assert.equal(r.status, 200, `${what} is served`);
-      assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'none'", `${what} refuses frames`);
+      assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'none'; report-uri /api/page-report", `${what} refuses frames`);
       assert.equal(r.headers.get('x-frame-options'), 'DENY', `${what} refuses frames (old browsers)`);
     };
     refuses(await call('GET', '/', { token: aliceT }), '/');
@@ -449,7 +449,7 @@ try {
     const sameSite = async (url, token, statuses = [200, 302]) => {
       const r = await call('GET', url, { token });
       assert.ok(statuses.includes(r.status), `${url} answers (${r.status})`);
-      assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'self'", `${url} is framed by this site only`);
+      assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'self'; report-uri /api/page-report", `${url} is framed by this site only`);
       assert.equal(r.headers.get('x-frame-options'), 'SAMEORIGIN', `${url} is framed by this site only (old browsers)`);
     };
     for (const url of ['/calendar', `/calendar?space=${keep}`, '/profile', '/modules/dest-dates', `/modules/dest-dates?space=${keep}`, `/modules/dest-dates?space=${keep}&guest=${encodeURIComponent(guest)}`]) await sameSite(url, aliceT);
@@ -473,7 +473,7 @@ try {
       const r = await call('GET', url, { headers: framed });
       assert.equal(r.status, status, `${url}, framed: ${r.status}`);
       assert.match(r.text, words, `${url}, framed: says so`);
-      assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'self'");
+      assert.equal(r.headers.get('content-security-policy'), "frame-ancestors 'self'; report-uri /api/page-report");
     }
     // Not framed: as before (a guest goes home; the next test pins the redirects).
     assert.equal(await goes('/calendar?guest=not-a-link'), '/');

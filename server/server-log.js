@@ -299,9 +299,12 @@ class ServerLog {
       addr: this.tag(entry.ip, day),
     };
     // Repeats: the same area, level, reason, route, space and person (or address) within a minute are written once.
-    // A storage or start line is told apart by its detail too (which file, which part), so two files are two lines.
-    const told = area === 'storage' || area === 'startup' ? fields.detail || '' : '';
-    const repeatKey = [fields.area, fields.level, fields.reason, fields.route, fields.space, fields.who || fields.addr || '', fields.module || '', told].join('|');
+    // A storage or start line is told apart by its detail too (which file, which part), so two files are two lines. A page line
+    // (what a browser reported, server/page-report.js) is told apart by its detail (the directive) and not by the address: one
+    // page blocked for everyone who opens it in a minute is one line, however many people reported it.
+    const told = area === 'storage' || area === 'startup' || area === 'page' ? fields.detail || '' : '';
+    const by = area === 'page' ? '' : fields.who || fields.addr || '';
+    const repeatKey = [fields.area, fields.level, fields.reason, fields.route, fields.space, by, fields.module || '', told].join('|');
     const seen = this.repeats.get(repeatKey);
     if (seen && clock - seen.at < REPEAT_MS) { seen.left += 1; return seen.ref; }
     const count = seen && seen.left ? seen.left : null;

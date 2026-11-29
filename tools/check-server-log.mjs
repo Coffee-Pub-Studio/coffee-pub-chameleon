@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-server-log.mjs -- the server log (documentation/plans/plan-server-log.md, steps 1, 3, 5 and 6).
+ * check-server-log.mjs -- the server log (documentation/plans/plan-server-log.md, steps 1, 3, 5, 6 and 7).
  *
  * In this process (server/server-log.js):
  *   - scrub() takes out every token shape (gh[pousr]_, github_pat_, Bearer and Basic values, a JWT, runs of 32 or more hex or
@@ -57,7 +57,17 @@
  *   path), password, session, garbage or absolute path is in any server-log file or log answer (nor the secrets on the output);
  *   a server-log that is a file does not stop the server (said once); a port in use is a `startup` error line; a start that
  *   stops on its configuration in a new data folder writes nothing.
- * Not checked here: a real GitHub round trip, and a page a real browser blocked (they need a real host and GitHub).
+ * Step 7, live (POST /api/page-report, server/page-report.js): a csp-report and a reports+json report are each a `page` warn line
+ *   with the fixed reason, our route's shape and the directive (with what was blocked as one word), nobody's, with the address's
+ *   tag; a report about another host's page and a report of another type make none; ten identical reports in a minute are one
+ *   line, and the next after the minute carries the count of the nine; a body over 8 KB is 413, an unreadable one 400, another
+ *   Content-Type 415, none with a line; from 30 a minute an address gets 429 with one `refused` line; the sign-in page, the
+ *   shell and a refusal page carry the framing policy that names the route (report-uri); nobody signed in gets 401 on the log,
+ *   a member 403; the planted token, secret, query, hash, referrer, script sample and other site are in no line, answer or the
+ *   output. On the host: a report is a line in the log of the environment its address names, the console's is the host's, an
+ *   address that is no environment and a report about another environment's page make none.
+ * Not checked here: a real GitHub round trip, and whether a real browser sends a report for a given block (they need a real
+ *   host and GitHub; a frame block was tried by hand in headless Chromium, see server/page-report.js).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -839,6 +849,135 @@ await live('GitHub\'s rate limit: a line with until when', async () => {
   assert.ok(Date.parse(line.detail.slice(6, -1)) > Date.parse(line.at), 'a time after the line');
 });
 
+// --- step 7: what a browser reports about one of our pages it blocked (server/page-report.js) ----------------------------------
+// These reports are sent from this process's one address, so the page-report limiter (30 a minute) counts every one of them:
+// `sent7` keeps the count until the limiter's group.
+const SAY7 = {
+  framed: 'A page was blocked from loading in a frame.',
+  resource: 'A page could not load a resource its policy blocked.',
+  limit: 'An address went over the limit of page reports (30 a minute): more are refused for a while.',
+  tooMany: 'Too many page reports came from this address; try again in a minute.',
+  tooLarge: 'A page report may be at most 8 KB.',
+  unreadable: 'A page report could not be read.',
+  type: 'A page report must be sent as application/csp-report or application/reports+json.',
+};
+const PAGE_CSP = { none: "frame-ancestors 'none'; report-uri /api/page-report", self: "frame-ancestors 'self'; report-uri /api/page-report" };
+const PAGE_TOKEN = `ghp_${crypto.randomBytes(18).toString('hex')}`;
+const PAGE_SECRET = `pagesecret${crypto.randomBytes(12).toString('hex')}`;
+const PAGE_MARKERS = { sample: 'script-sample-marker-5521', referrer: 'referrer-marker-3307.example', other: 'other-site-marker-8812.example' };
+// One report as a browser posts it from a page of another origin (a frame block: Origin "null", no cookie), exactly this
+// Content-Type and body; `headers` for one sent from the page's own origin.
+const pageReportTo = (at, type, body, headers = {}) => new Promise((resolve, reject) => {
+  const u = new URL(`${at}/api/page-report`);
+  const payload = Buffer.from(body);
+  const req = http.request({ host: '127.0.0.1', port: u.port, method: 'POST', path: u.pathname, headers: { host: u.host, 'content-type': type, 'content-length': payload.length, origin: 'null', 'sec-fetch-site': 'cross-site', ...headers } }, (res) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8');
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* not JSON */ }
+      resolve({ status: res.statusCode, json, text });
+    });
+  });
+  req.on('error', reject);
+  req.end(payload);
+});
+const cspReport = (fields) => JSON.stringify({ 'csp-report': fields });
+let sent7 = 0;
+const report7 = async (type, body, headers) => { sent7 += 1; const r = await pageReportTo(base, type, body, headers); logAnswers.push(r.text); return r; };
+const pageLinesSince = async (before) => (await since(before)).filter((l) => l.area === 'page');
+
+await live('step 7: a csp-report and a reports+json report are each a page line: the fixed reason, our route\'s shape, the directive', async () => {
+  for (const [w, v] of Object.entries({ 'a token in a page path': PAGE_TOKEN, 'a secret in a query': PAGE_SECRET, ...PAGE_MARKERS })) plant(w, v);
+  const before = await refsNow();
+  S.page0 = Date.now();
+  const framed = await report7('application/csp-report', cspReport({
+    'document-uri': `${base}/invite/${PAGE_TOKEN}?code=${PAGE_SECRET}#frag-${PAGE_SECRET}`, referrer: `https://${PAGE_MARKERS.referrer}/?q=${PAGE_SECRET}`,
+    'violated-directive': 'frame-ancestors', 'effective-directive': 'frame-ancestors', 'original-policy': PAGE_CSP.self,
+    'blocked-uri': `${base}/invite/${PAGE_TOKEN}`, 'script-sample': PAGE_MARKERS.sample, 'status-code': 200,
+  }));
+  assert.deepEqual([framed.status, framed.text], [204, ''], 'a report that can be read is 204, with nothing in it');
+  const resource = await report7('application/reports+json; charset=utf-8', JSON.stringify([
+    { type: 'csp-violation', age: 3, url: `${base}/profile?token=${PAGE_SECRET}`, user_agent: 'x', body: { documentURL: `${base}/profile?token=${PAGE_SECRET}`, effectiveDirective: 'img-src', blockedURL: `https://u:${PAGE_SECRET}@${PAGE_MARKERS.other}/a.png?token=${PAGE_SECRET}`, referrer: `https://${PAGE_MARKERS.referrer}/`, sample: PAGE_MARKERS.sample, sourceFile: `${base}/profile.js?k=${PAGE_SECRET}`, disposition: 'enforce' } },
+    { type: 'csp-violation', age: 3, url: `${base}/profile`, user_agent: 'x', body: { documentURL: `${base}/profile`, effectiveDirective: 'script-src-elem', blockedURL: 'inline', sample: PAGE_MARKERS.sample } },
+    { type: 'deprecation', age: 3, url: `${base}/`, user_agent: 'x', body: { id: 'x', message: PAGE_MARKERS.sample } },
+  ]), { cookie: `app_session=${S.mia}`, origin: base, 'sec-fetch-site': 'same-origin' }); // as Chromium sends a report from the page's own origin: with its cookie
+  assert.deepEqual([resource.status, resource.text], [204, '']);
+  // A report about a page on another host is read (204) and makes no line.
+  const elsewhere = await report7('application/csp-report', cspReport({ 'document-uri': `https://${PAGE_MARKERS.other}/x`, 'effective-directive': 'img-src', 'blocked-uri': 'inline' }));
+  assert.equal(elsewhere.status, 204);
+  const lines = await pageLinesSince(before);
+  assert.deepEqual(lines.map((l) => [l.area, l.level, l.reason, l.route, l.detail, l.who, l.role, l.method, l.status, l.count]), [
+    ['page', 'warn', SAY7.framed, '/invite/:x', 'frame-ancestors', null, null, null, null, null],
+    ['page', 'warn', SAY7.resource, '/profile', 'img-src, blocked: other', null, null, null, null, null],
+    ['page', 'warn', SAY7.resource, '/profile', 'script-src-elem, blocked: inline', null, null, null, null, null],
+  ], JSON.stringify(lines));
+  assert.ok(lines.every((l) => /^[23456789A-HJ-NP-Z]{8}$/.test(l.addr)), 'each with the address\'s day tag');
+  assert.ok(!/127\.0\.0\.1|https?:|frag|code=|token=/.test(JSON.stringify(lines)), `no host, address, query or hash: ${JSON.stringify(lines)}`);
+  assert.equal((await since(before)).filter((l) => l.area !== 'page').length, 0, 'and no other line');
+  assert.ok(/page warn [23456789A-HJ-NP-Z]{6}: A page was blocked from loading in a frame\. frame-ancestors \/invite\/:x/.test(serverOut), 'said on the server\'s output');
+});
+
+await live('step 7: ten identical reports in a minute are one page line', async () => {
+  const before = await refsNow();
+  const body = cspReport({ 'document-uri': `${base}/login?next=%2F`, 'violated-directive': "style-src-elem 'self'", 'blocked-uri': 'data' });
+  for (let i = 0; i < 10; i += 1) assert.equal((await report7('application/csp-report', body)).status, 204);
+  const lines = await pageLinesSince(before);
+  assert.deepEqual(lines.map((l) => [l.reason, l.route, l.detail, l.count]), [[SAY7.resource, '/login', 'style-src-elem, blocked: data', null]], JSON.stringify(lines));
+  S.pageRef = lines[0].ref;
+  S.pageBody = body;
+  S.pageAt = Date.now();
+});
+
+await live('step 7: a body over 8 KB is 413, an unreadable one 400, another type 415; none writes a line', async () => {
+  const before = await refsNow();
+  const big = await report7('application/csp-report', cspReport({ 'document-uri': `${base}/login`, 'effective-directive': 'img-src', 'script-sample': 'x'.repeat(9000) }));
+  assert.deepEqual([big.status, big.json], [413, { error: SAY7.tooLarge }]);
+  for (const [type, body] of [
+    ['application/csp-report', 'not a report'], ['application/csp-report', '{"csp-report":"x"}'], ['application/csp-report', '{"csp-report":{"effective-directive":"img-src"}}'],
+    ['application/reports+json', '{}'], ['application/reports+json', '[]'], ['application/reports+json', '[{"type":"csp-violation"}]'], ['application/reports+json', '[1]'],
+  ]) {
+    const r = await report7(type, body);
+    assert.deepEqual([r.status, r.json], [400, { error: SAY7.unreadable }], `${type} ${body}`);
+  }
+  for (const type of ['text/plain', 'application/json']) {
+    const r = await report7(type, cspReport({ 'document-uri': `${base}/login`, 'effective-directive': 'img-src' }));
+    assert.deepEqual([r.status, r.json], [415, { error: SAY7.type }], type);
+  }
+  assert.deepEqual(await since(before), [], 'no line of any area');
+});
+
+await live('step 7: from 30 a minute an address is refused (429), with one refused line however many follow', async () => {
+  const before = await refsNow();
+  const body = cspReport({ 'document-uri': `https://${PAGE_MARKERS.other}/`, 'effective-directive': 'img-src' }); // read, no line
+  assert.ok(sent7 < 30, `reports left under the limit (${sent7} sent)`);
+  while (sent7 < 30) assert.equal((await report7('application/csp-report', body)).status, 204, `report ${sent7}`);
+  for (let i = 0; i < 6; i += 1) {
+    const r = await report7('application/csp-report', body);
+    assert.deepEqual([r.status, r.json], [429, { error: SAY7.tooMany }]);
+  }
+  const lines = await since(before);
+  assert.deepEqual(lines.map((l) => [l.area, l.level, l.status, l.reason, l.method, l.route, l.who]), [['refused', 'warn', 429, SAY7.limit, 'POST', '/api/page-report', null]], JSON.stringify(lines));
+  assert.equal(serverOut.split(SAY7.limit).length - 1, 1, 'said once on the output');
+});
+
+await live('step 7: the pages carry the framing policy that names the report route, a refusal page too; nobody reads the log', async () => {
+  const login = await fetch(`${base}/login`, { redirect: 'manual' });
+  await login.arrayBuffer();
+  assert.equal(login.headers.get('content-security-policy'), PAGE_CSP.self, 'the sign-in page');
+  const guest = await fetch(`${base}/guest/not-a-link`, { redirect: 'manual' });
+  await guest.arrayBuffer();
+  assert.equal(guest.headers.get('content-security-policy'), PAGE_CSP.none, 'the shell');
+  const refusal = await fetch(`${base}/api/issues-link/back?code=abc&state=${'q'.repeat(43)}`, { redirect: 'manual' });
+  const text = await refusal.text();
+  logAnswers.push(text);
+  assert.ok(refusal.status >= 400 && /text\/html/.test(refusal.headers.get('content-type') || ''), `a refusal page (${refusal.status})`);
+  assert.equal(refusal.headers.get('content-security-policy'), PAGE_CSP.none, 'the refusal page');
+  assert.equal((await call('GET', '/api/server-log?area=page')).status, 401, 'nobody signed in');
+  assert.equal((await call('GET', '/api/server-log?area=page', { token: S.mia })).status, 403, 'a member');
+});
+
 await live('sign-in: after the minute, the next refusal is a line with the count of those folded', async () => {
   const wait = S.limitAt + 61 * 1000 - Date.now();
   if (wait > 0) { say(`waiting ${Math.ceil(wait / 1000)} s for the minute of repeats to pass`); await sleep(wait); }
@@ -851,6 +990,17 @@ await live('sign-in: after the minute, the next refusal is a line with the count
   assert.equal(limits[0].addr, limits[1].addr);
   assert.equal(serverOut.split(SAY_SIGNIN.limit).length - 1, 2);
   assert.ok(serverOut.includes('(5 more like it before)'), 'the count said on the output');
+});
+
+await live('step 7: after the minute, the next identical report is a line with the count of the nine folded, and reports are let in again', async () => {
+  const wait = Math.max(S.pageAt, S.page0) + 61 * 1000 - Date.now();
+  if (wait > 0) { say(`waiting ${Math.ceil(wait / 1000)} s for the page reports' minute to pass`); await sleep(wait); }
+  const before = await refsNow();
+  assert.equal((await pageReportTo(base, 'application/csp-report', S.pageBody)).status, 204, 'the limiter lets reports in again');
+  const lines = await pageLinesSince(before);
+  assert.deepEqual(lines.map((l) => [l.reason, l.route, l.detail, l.count]), [[SAY7.resource, '/login', 'style-src-elem, blocked: data', 9]], JSON.stringify(lines));
+  assert.notEqual(lines[0].ref, S.pageRef);
+  assert.ok(serverOut.includes('(9 more like it before)'), 'the count said on the output');
 });
 
 // --- step 5: the server, refused and modules lines -------------------------------------------------------------------------------
@@ -1087,6 +1237,23 @@ await live('a host: another site\'s write is the environment\'s line (its owner\
   assert.equal((await hcall('beta', 'GET', '/api/server-log?area=refused', { cookie: H.beta })).json.entries.length, 0, 'beta\'s owner reads none of it');
   const own = (await hcall('admin', 'GET', '/api/host/server-log?log=host&area=refused', { cookie: H.host })).json.entries;
   assert.deepEqual(own.map((l) => [l.env, l.status, l.role]), [['host', 403, 'admin']], 'the console\'s refusal is the host\'s line, of the host admin');
+});
+
+await live('a host, step 7: a page report is a line in the log of the environment its address names; the console\'s the host\'s; none for no environment', async () => {
+  const at = (host) => `http://${host}.localhost:${port}`;
+  const body = (host, p, directive) => cspReport({ 'document-uri': `${at(host)}${p}`, 'effective-directive': directive, 'blocked-uri': `${at(host)}${p}` });
+  for (const [host, p, directive] of [['acme', '/login', 'frame-ancestors'], ['admin', '/', 'frame-ancestors'], ['nowhere', '/login', 'frame-ancestors'], ['acme', '/x', 'img-src']]) {
+    assert.equal((await pageReportTo(at(host), 'application/csp-report', body(host, p, directive))).status, 204, `${host}${p}`);
+  }
+  // A report sent to acme about beta's page is read and makes no line anywhere.
+  assert.equal((await pageReportTo(at('acme'), 'application/csp-report', body('beta', '/login', 'frame-ancestors'))).status, 204);
+  const acme = (await hcall('acme', 'GET', '/api/server-log?area=page', { cookie: H.acme })).json.entries;
+  assert.deepEqual([...acme].reverse().map((l) => [l.reason, l.route, l.detail, l.who]), [[SAY7.framed, '/login', 'frame-ancestors', null], [SAY7.resource, '/:x', 'img-src, blocked: self', null]], JSON.stringify(acme));
+  assert.equal((await hcall('beta', 'GET', '/api/server-log?area=page', { cookie: H.beta })).json.entries.length, 0, 'beta\'s owner reads none of it');
+  const all = (await hcall('admin', 'GET', '/api/host/server-log?log=all&area=page', { cookie: H.host })).json.entries;
+  assert.deepEqual(all.map((l) => l.env).sort(), ['acme', 'acme', 'host'], `the console's report is the host's; the unknown address's is nobody's: ${JSON.stringify(all)}`);
+  assert.equal(all.find((l) => l.env === 'host').route, '/');
+  assert.equal((await hcall('acme', 'GET', '/api/server-log?area=page', { cookie: H.pat })).status, 403, 'a member reads nothing');
 });
 
 await stopAll();
