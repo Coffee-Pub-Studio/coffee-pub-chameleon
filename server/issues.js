@@ -29,6 +29,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const crypto = require('crypto');
 const phaseRule = require('../public/phases.js');
 
@@ -188,7 +189,7 @@ class IssuePulls {
         if (rec) this.spaces.set(id, rec);
       }
     } catch (err) {
-      if (err && err.code !== 'ENOENT') console.error(`could not read ${FILE_NAME}; no pulls are on:`, err.message);
+      if (err && err.code !== 'ENOENT') { console.error(`could not read ${FILE_NAME}; no pulls are on:`, err.message); storageLine({ file: this.file, reason: STORAGE_SAY.readsEmpty, err }); }
     }
     return this.spaces;
   }
@@ -244,6 +245,7 @@ class IssuePulls {
       fs.renameSync(tmp, this.file);
     } catch (err) {
       console.error(`could not save ${FILE_NAME}:`, err.message);
+      storageLine({ file: this.file, reason: writeReason(err), err, level: 'error' });
     }
   }
 }

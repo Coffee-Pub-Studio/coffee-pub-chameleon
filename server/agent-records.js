@@ -32,6 +32,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const { moduleFolders } = require('./module-data');
 const { SETUP_ASKS, AGENT_ASK_DAYS, AGENT_UNDO_DAYS } = require('./agent-routes');
@@ -160,6 +161,7 @@ class AgentRecords {
       const aside = path.join(this.dir, `agent-records.unreadable-${Date.now()}.json`);
       try { fs.renameSync(this.file, aside); } catch { throw new Error("The agents' records file could not be read or moved out of the way."); }
       this.log(`${this.file} could not be read as agents' asks and changes, so it was kept as ${aside} and a new one begun.`);
+      storageLine({ file: this.file, aside, reason: STORAGE_SAY.setAside });
       return;
     }
     const seen = new Set();

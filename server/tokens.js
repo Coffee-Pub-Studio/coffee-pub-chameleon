@@ -22,6 +22,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const crypto = require('crypto');
 const net = require('net');
 
@@ -71,7 +72,8 @@ class Tokens {
     let raw;
     try {
       raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-    } catch {
+    } catch (err) {
+      if (err && err.code !== 'ENOENT') storageLine({ file: this.file, reason: STORAGE_SAY.readsEmpty, err });
       return []; // none yet, or unreadable: no token is accepted, and the next one made writes the file again
     }
     const list = Array.isArray(raw?.tokens) ? raw.tokens : [];
@@ -306,7 +308,7 @@ class Tokens {
     if (this.touchTimer) clearTimeout(this.touchTimer);
     this.touchTimer = null;
     this.touchedAt = this.now();
-    try { this.save(); } catch (err) { console.error(`A token's last use could not be written: ${err.message}`); }
+    try { this.save(); } catch (err) { console.error(`A token's last use could not be written: ${err.message}`); storageLine({ file: this.file, reason: writeReason(err), err, level: 'error' }); }
   }
 }
 

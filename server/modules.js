@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY } = require('./server-log');
 const yauzl = require('yauzl');
 const { productName } = require('./product-name');
 const { StoreError, LOBBY } = require('./store');
@@ -1262,8 +1263,9 @@ class ModuleManager {
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       if (raw && typeof raw.modules === 'object') this.registry = raw;
-    } catch {
-      // first run, or unreadable: start empty (module files are untouched)
+    } catch (err) {
+      // first run, or unreadable: start empty (module files are untouched); unreadable is a storage line
+      if (err && err.code !== 'ENOENT') storageLine({ file: this.file, reason: STORAGE_SAY.readsEmpty, err });
     }
     if (!Array.isArray(this.registry.autoInstalled)) this.registry.autoInstalled = [];
     // Each entry knows its own id (the one check for where a module is on is asked by entry); read, never saved here.

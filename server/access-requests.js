@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 
 const DAY = 24 * 3600000;
@@ -89,6 +90,7 @@ class AccessRequests {
       const aside = path.join(this.dir, `access.unreadable-${Date.now()}.json`);
       try { fs.renameSync(this.file, aside); } catch { throw new Error('The access requests file could not be read or moved out of the way.'); }
       this.log(`${this.file} could not be read as access requests, so it was kept as ${aside} and a new one begun.`);
+      storageLine({ file: this.file, aside, reason: STORAGE_SAY.setAside });
       return;
     }
     const seen = new Set();

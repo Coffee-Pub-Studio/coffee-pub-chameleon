@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-server-log.mjs -- the server log (documentation/plans/plan-server-log.md, steps 1, 3 and 5).
+ * check-server-log.mjs -- the server log (documentation/plans/plan-server-log.md, steps 1, 3, 5 and 6).
  *
  * In this process (server/server-log.js):
  *   - scrub() takes out every token shape (gh[pousr]_, github_pat_, Bearer and Basic values, a JWT, runs of 32 or more hex or
@@ -45,12 +45,25 @@
  *   - step 5: another site's write in an environment is that environment's line (its owner's role), never another's; on the
  *     console it is the host's line, of the host admin.
  *
+ * Step 6, in this process: a start's lines are held until the log is opened, and a start that stops writes them only into a log
+ *   folder that is there already; a log folder that can't be written never throws (said once, lines to the console only), nor
+ *   does a console that throws; storageLine() hands on the file, the reason and the error's code only; the module data, the
+ *   weather (over its cap) and the access requests (set aside) say so, never what the file holds.
+ * Step 6, live: a normal start is one `startup` info line with the version and the on/off flags (LiveKit, the GitHub app,
+ *   BASE_DOMAIN, agents, set-up agents, agreements), and its configuration warnings are fixed sentences; on a host, an
+ *   environment's app.json full of garbage is one `storage` line in its own log naming `app.json`, an access.json set aside is
+ *   its owner's line, the GitHub app's key file that can't be read is a host line, and a restore of a copy is a line in the
+ *   host's log and the environment's; no planted LiveKit secret, GitHub client secret, key (inline or its file's contents and
+ *   path), password, session, garbage or absolute path is in any server-log file or log answer (nor the secrets on the output);
+ *   a server-log that is a file does not stop the server (said once); a port in use is a `startup` error line; a start that
+ *   stops on its configuration in a new data folder writes nothing.
  * Not checked here: a real GitHub round trip, and a page a real browser blocked (they need a real host and GitHub).
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import net from 'node:net';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -298,6 +311,107 @@ await test('the agents\' log keeps and pages its day files through the shared pi
   assert.deepEqual(fs.readdirSync(path.join(dir, 'agent-log', 'abcd1234')), ['2026-11-01.jsonl'], 'the 31-day-old file was pruned on the new day');
   assert.equal((fs.statSync(path.join(dir, 'agent-log', 'abcd1234', '2026-11-01.jsonl')).mode & 0o777), 0o600);
   assert.deepEqual(log.entriesOf('../x'), { entries: [], more: false }, 'no folder for a key that is none');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// --- step 6, in this process: the start's held lines, a log that can't be written, storage lines --------------------------------
+
+await test('step 6: a start\'s lines are held until open(), and close() writes them only where a log folder already is', () => {
+  const said = [];
+  const out = { log: (t) => said.push(t), warn: (t) => said.push(t), error: (t) => said.push(t) };
+  const fresh = path.join(tmp('hold'), 'data');
+  const held = new LOG.ServerLog(fresh, { env: 'host', hold: true, out });
+  const ref = held.write({ area: 'startup', level: 'warn', reason: 'A warning at start.' });
+  assert.ok(LOG.REF_RE.test(ref) && said.some((t) => t.includes(ref)), 'said at once, with its ref');
+  assert.ok(!fs.existsSync(fresh), 'nothing written while held: not even the data folder');
+  held.close();
+  assert.ok(!fs.existsSync(fresh), 'a start that stops makes no folder');
+  const there = tmp('hold-there');
+  fs.mkdirSync(path.join(there, 'server-log'));
+  const stopping = new LOG.ServerLog(there, { hold: true, out: null });
+  stopping.write({ area: 'startup', level: 'error', reason: 'The port is already in use, so the server did not start.' });
+  stopping.close();
+  assert.deepEqual(stopping.entries().entries.map((l) => l.reason), ['The port is already in use, so the server did not start.'], 'into a log folder that is there already');
+  const going = new LOG.ServerLog(fresh, { hold: true, out: null });
+  const first = going.write({ area: 'startup', level: 'warn', reason: 'Before the folder.' });
+  assert.equal(going.open(), true);
+  going.write({ area: 'startup', level: 'info', reason: 'The server started.' });
+  assert.deepEqual(going.entries().entries.map((l) => [l.reason, l.ref === first]), [['The server started.', false], ['Before the folder.', true]], 'the held line written by open(), in order');
+  for (const d of [path.dirname(fresh), there]) fs.rmSync(d, { recursive: true, force: true });
+});
+
+await test('step 6: a log folder that can\'t be written never throws: said once, the lines to the console only', () => {
+  const dir = tmp('unwritable');
+  fs.writeFileSync(path.join(dir, 'server-log'), 'a file where the folder goes');
+  const said = [];
+  const out = { log: (t) => said.push(t), warn: (t) => said.push(t), error: (t) => said.push(t) };
+  const log = new LOG.ServerLog(dir, { hold: true, out });
+  log.write({ area: 'startup', level: 'warn', reason: 'Held.' });
+  assert.equal(log.open(), false, 'open() says it can\'t be written');
+  for (let i = 0; i < 5; i += 1) assert.doesNotThrow(() => log.write({ area: 'storage', level: 'error', reason: `Line ${i}.` }));
+  assert.equal(said.filter((t) => /cannot be written|could not be written/.test(t)).length, 1, `said once: ${said.join(' | ')}`);
+  assert.ok(said.some((t) => t.includes('Line 4.')), 'every line still said on the console');
+  assert.ok(!said.some((t) => t.includes(dir)), 'never the folder\'s path');
+  const unopened = new LOG.ServerLog(dir, { out });
+  assert.doesNotThrow(() => unopened.write({ area: 'storage', level: 'warn', reason: 'Not held.' }), 'a log that is not held fails quietly too');
+  const loud = new LOG.ServerLog(tmp('loud'), { out: { log() { throw new Error('console gone'); }, warn() { throw new Error('console gone'); }, error() { throw new Error('console gone'); } } });
+  assert.doesNotThrow(() => loud.write({ area: 'startup', level: 'info', reason: 'A console that throws.' }), 'nor when the console throws');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('step 6: storageLine() hands its sink the file, the reason and the error\'s code only; a sink that throws is nothing', () => {
+  const got = [];
+  LOG.setStorageSink((line) => got.push(line));
+  const err = Object.assign(new Error("ENOSPC: no space left on device, write '/home/someone/data/app.json' contents-marker-5150"), { code: 'ENOSPC', syscall: 'write' });
+  LOG.storageLine({ file: '/data/app.json', reason: LOG.writeReason(err), err, level: 'error', module: 'todo' });
+  assert.deepEqual(got, [{ file: '/data/app.json', aside: null, reason: LOG.STORAGE_SAY.diskFull, code: 'ENOSPC', level: 'error', module: 'todo', space: null, who: null }]);
+  assert.ok(LOG.diskError(err) && !LOG.diskError(new Error('x')) && LOG.writeReason({ code: 'EROFS' }) === LOG.STORAGE_SAY.locked && LOG.writeReason({}) === LOG.STORAGE_SAY.writeFailed);
+  LOG.setStorageSink(() => { throw new Error('sink gone'); });
+  assert.doesNotThrow(() => LOG.storageLine({ file: '/data/x.json', reason: 'r' }));
+  LOG.setStorageSink(null);
+  assert.doesNotThrow(() => LOG.storageLine({ file: '/data/x.json', reason: 'r' }), 'and none set: nothing');
+});
+
+await test('step 6: the stores tell storageLine of a file they could not read, over its cap, or set aside; never its contents', () => {
+  const got = [];
+  LOG.setStorageSink((line) => got.push(line));
+  const dir = tmp('stores');
+  const GARBAGE6 = 'garbage-module-data-marker-4471 {';
+  const { ModuleData } = require(path.join(ROOT, 'server', 'module-data.js'));
+  fs.mkdirSync(path.join(dir, 'modules', 'todo', 'data'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'modules', 'todo', 'data', 'space-sone1.json'), GARBAGE6);
+  const data = new ModuleData(path.join(dir, 'modules'));
+  assert.equal(data.load('todo', 'space:sone1').size, 0, 'it reads as empty, as before');
+  data.load('todo', 'space:stwo2'); // no file: nothing to say
+  data.load('todo', 'space:Not A Space'); // not a scope at all: nothing to say either
+  assert.deepEqual(got.map((l) => [l.file, l.reason, l.module, l.space, l.code]), [[path.join(dir, 'modules', 'todo', 'data'), LOG.STORAGE_SAY.readsEmpty, 'todo', 'sone1', '']], 'its folder, the module and the space');
+  got.length = 0;
+  const { WeatherCache } = require(path.join(ROOT, 'server', 'weather.js'));
+  fs.writeFileSync(path.join(dir, 'weather.json'), Buffer.alloc(8 * 1048576 + 1, 32));
+  const quietErr = console.error;
+  console.error = () => {};
+  try { new WeatherCache(dir).all(); } finally { console.error = quietErr; }
+  assert.deepEqual(got.map((l) => [path.basename(l.file), l.reason]), [['weather.json', LOG.STORAGE_SAY.tooBig]]);
+  got.length = 0;
+  const { AccessRequests } = require(path.join(ROOT, 'server', 'access-requests.js'));
+  fs.writeFileSync(path.join(dir, 'access.json'), GARBAGE6);
+  new AccessRequests(dir, { log: () => {} });
+  assert.equal(got.length, 1);
+  assert.equal(got[0].reason, LOG.STORAGE_SAY.setAside);
+  assert.match(path.basename(got[0].aside), /^access\.unreadable-\d+\.json$/);
+  assert.ok(!JSON.stringify(got).includes(GARBAGE6), 'never the contents');
+  LOG.setStorageSink(null);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+await test('step 6: two storage lines about two files in a minute are two lines; the same file again is folded', () => {
+  const dir = tmp('storage-fold');
+  const log = new LOG.ServerLog(dir, { out: null });
+  const a = log.write({ area: 'storage', level: 'warn', reason: LOG.STORAGE_SAY.setAside, detail: 'access.json.' });
+  const b = log.write({ area: 'storage', level: 'warn', reason: LOG.STORAGE_SAY.setAside, detail: 'agreements.json.' });
+  assert.notEqual(a, b);
+  assert.equal(log.write({ area: 'storage', level: 'warn', reason: LOG.STORAGE_SAY.setAside, detail: 'access.json.' }), a, 'folded');
+  assert.equal(log.entries().entries.length, 2);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -916,7 +1030,9 @@ await live('a host: each owner reads only their environment\'s lines; the host a
   const one = await hcall('admin', 'GET', '/api/host/server-log?log=beta', { cookie: H.host });
   assert.deepEqual(one.json.entries.map((l) => l.ref), betaRefs);
   const own = await hcall('admin', 'GET', '/api/host/server-log?log=host', { cookie: H.host });
-  assert.deepEqual(own.json.entries.map((l) => [l.ref, l.env]), [[hostRef, 'host']]);
+  // The host's own: the back address's line, and the start's (step 6).
+  assert.deepEqual(own.json.entries.map((l) => [l.ref, l.env, l.area]).filter((l) => l[2] !== 'startup'), [[hostRef, 'host', 'github']]);
+  assert.deepEqual(own.json.entries.filter((l) => l.area === 'startup').map((l) => l.reason), ['The server started.'], 'and the start line');
   const problems = await hcall('admin', 'GET', '/api/host/server-log?log=all&level=problems&area=github', { cookie: H.host });
   assert.equal(problems.json.entries.length, 3);
   const nowhere = await hcall('admin', 'GET', '/api/host/server-log?log=nowhere', { cookie: H.host });
@@ -974,8 +1090,181 @@ await live('a host: another site\'s write is the environment\'s line (its owner\
 });
 
 await stopAll();
+children.length = 0;
+
+// --- step 6, live: the start's lines and the storage lines -----------------------------------------------------------------------
+const VERSION_NOW = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+const STARTED = 'The server started.';
+// What may never be in a line or a log answer: planted variable values and file contents. `console` too: also never on the output.
+const planted6 = { console: {}, files: {} };
+const plant6 = (what, value, { onConsole = true } = {}) => { planted6.files[what] = String(value); if (onConsole) planted6.console[what] = String(value); };
+const answers6 = [];
+// Every server-log file under `dir`, by its path inside it.
+const logFilesOf = (dir) => Object.fromEntries(walk(dir).filter((f) => f.split(path.sep).includes('server-log')).map((f) => [path.relative(dir, f), fs.readFileSync(f, 'utf8')]));
+const scan6 = (dir, extra = []) => {
+  const texts = { ...logFilesOf(dir), 'the log\'s answers': [...answers6, ...extra].join('\n') };
+  assert.ok(Object.keys(texts).length >= 2, 'there are log files to read');
+  for (const [where, text] of Object.entries(texts)) {
+    for (const [what, value] of Object.entries(planted6.files)) assert.ok(!text.includes(value), `${what} in ${where}`);
+    assert.ok(!text.includes(dir) && !text.includes(os.tmpdir()) && !(process.env.HOME && text.includes(process.env.HOME)), `an absolute path in ${where}`);
+  }
+};
+
+const startDir = tmp('start');
+const LK_SECRET = `plantedlivekitsecret${crypto.randomBytes(12).toString('hex')}`;
+const GH_SECRET6 = `plantedghsecret${crypto.randomBytes(12).toString('hex')}`;
+const PEM6 = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' });
+const ADMIN6 = 'planted-admin-pass-6061';
+let at6 = '';
+await live('step 6: a normal start is one startup info line with the version and the on/off flags, never a value', async () => {
+  plant6('the LiveKit secret', LK_SECRET);
+  plant6('the GitHub app\'s client secret', GH_SECRET6);
+  for (const part of PEM6.split('\n').filter((l) => l.length > 40)) plant6('a line of the GitHub app\'s key', part);
+  plant6('the admin\'s password', ADMIN6, { onConsole: false }); // the admin's password is not on the output either, but this is about the log
+  plant6('AGENT_TOKENS\'s value', 'planted-agent-value-3390', { onConsole: false }); // the console says it, as it always has
+  plant6('TRUST_PROXY_HOPS\'s value', 'planted-hops-4471', { onConsole: false });
+  const port6 = await startServer(startDir, {
+    ADMIN_PASSWORD: ADMIN6, LIVEKIT_API_SECRET: LK_SECRET, AGENT_TOKENS: 'planted-agent-value-3390', TRUST_PROXY_HOPS: 'planted-hops-4471',
+    ISSUES_GITHUB_APP_CLIENT_ID: 'Iv1.checkstartup', ISSUES_GITHUB_APP_CLIENT_SECRET: GH_SECRET6, ISSUES_GITHUB_APP_KEY: PEM6.replace(/\n/g, '\\n'),
+  });
+  at6 = `http://127.0.0.1:${port6}`;
+  const admin = ok(await call('POST', '/api/login', { at: at6, body: { login: 'admin', password: ADMIN6 } }), 'the admin signs in').json.token;
+  plant6('the admin\'s session', admin);
+  const got = ok(await call('GET', '/api/server-log?area=startup', { at: at6, token: admin }), 'the start\'s lines');
+  answers6.push(got.text);
+  const started = got.json.entries.filter((l) => l.reason === STARTED);
+  assert.equal(started.length, 1, `one start line: ${got.text}`);
+  assert.equal(started[0].level, 'info');
+  assert.equal(started[0].detail, `v${VERSION_NOW} (dev). LiveKit: on. GitHub app: on. BASE_DOMAIN: not set. Agents: off. Set-up agents: off. Agreements: off.`);
+  assert.deepEqual(got.json.entries.filter((l) => l.level === 'warn').map((l) => l.reason).sort(), [
+    'AGENT_TOKENS is not true or false: agents stay off.',
+    'TRUST_PROXY_HOPS is not a whole number of 0 or more: 1 is used.',
+  ], 'the configuration warnings, each a fixed sentence');
+  assert.ok(/startup info [23456789A-HJ-NP-Z]{6}: The server started\. v/.test(serverOut), 'said on the server\'s output too');
+  scan6(startDir);
+  for (const [what, value] of Object.entries(planted6.console)) assert.ok(!serverOut.includes(value), `${what} on the server's output`);
+});
+await stopAll();
+children.length = 0;
+
+const host6 = tmp('hosted6');
+const GARBAGE = { app: 'garbage-app-contents-marker-7713 {{{', access: 'garbage-access-contents-marker-2290 [' };
+const KEY_FILE_TEXT = 'planted-key-file-contents-8124';
+const keyFile = path.join(tmp('keyfile'), 'app-key.pem');
+fs.writeFileSync(keyFile, KEY_FILE_TEXT);
+// A request to the host with a raw body (a zip).
+const rawTo = (host, method, urlPath, { cookie, body, type }) => new Promise((resolve, reject) => {
+  const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { host: `${host}.localhost:${port}`, cookie, 'content-type': type, 'content-length': body.length } }, (res) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+  });
+  req.on('error', reject);
+  req.end(body);
+});
+const binary = (host, urlPath, cookie) => new Promise((resolve, reject) => {
+  const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: urlPath, headers: { host: `${host}.localhost:${port}`, cookie, 'content-length': 0 } }, (res) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+  });
+  req.on('error', reject);
+  req.end();
+});
+await live('step 6: a data file that can\'t be read is a storage line naming only its file, never its contents or the path', async () => {
+  port = await startServer(host6, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-6' });
+  let hostCookie = (await hcall('admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-6' } })).cookie;
+  for (const slug of ['acme', 'beta']) {
+    const made = await hcall('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-6' } } });
+    assert.equal(made.status, 201, made.text);
+  }
+  await stopAll();
+  children.length = 0;
+  fs.writeFileSync(path.join(host6, 'environments', 'acme', 'app.json'), GARBAGE.app);
+  fs.writeFileSync(path.join(host6, 'environments', 'beta', 'access.json'), GARBAGE.access);
+  for (const [w, v] of Object.entries(GARBAGE)) plant6(`the garbage in ${w}`, v);
+  plant6('the key file\'s contents', KEY_FILE_TEXT);
+  plant6('the key file\'s path', keyFile);
+  plant6('the GitHub app\'s client secret (host)', GH_SECRET6);
+  port = await startServer(host6, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-6', LIVEKIT_API_SECRET: LK_SECRET, ISSUES_GITHUB_APP_CLIENT_ID: 'Iv1.checkstartup', ISSUES_GITHUB_APP_CLIENT_SECRET: GH_SECRET6, ISSUES_GITHUB_APP_KEY_FILE: keyFile });
+  hostCookie = (await hcall('admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-6' } })).cookie;
+  const read = async (query) => { const r = await hcall('admin', 'GET', `/api/host/server-log?${query}`, { cookie: hostCookie }); assert.equal(r.status, 200, r.text); answers6.push(r.text); return r.json.entries; };
+  const acme = await read('log=acme');
+  assert.deepEqual(acme.map((l) => [l.area, l.level, l.env, l.reason, l.detail]), [['storage', 'error', 'acme', 'A data file could not be read, so this environment is not opened.', 'app.json']], 'acme: one line, its file by name');
+  const beta = await read('log=beta&area=storage');
+  assert.equal(beta.length, 1, JSON.stringify(beta));
+  assert.equal(beta[0].reason, 'A data file could not be read, so it was moved out of the way and a new one begun.');
+  assert.match(beta[0].detail, /^access\.json, kept as access\.unreadable-\d+\.json\.$/);
+  const betaOwner = (await hcall('beta', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-6' } })).cookie;
+  const own = await hcall('beta', 'GET', '/api/server-log?area=storage', { cookie: betaOwner });
+  answers6.push(own.text);
+  assert.deepEqual(own.json.entries.map((l) => l.ref), [beta[0].ref], 'beta\'s owner reads it');
+  const start = await read('log=host&area=startup');
+  const started = start.filter((l) => l.reason === STARTED);
+  assert.equal(started.length, 2, `one start line a start (two starts): ${JSON.stringify(start)}`);
+  assert.equal(started[0].detail, `v${VERSION_NOW} (dev). LiveKit: on. GitHub app: off. BASE_DOMAIN: set. Agents: off. Set-up agents: off. Agreements: off.`);
+  assert.ok(start.some((l) => l.level === 'warn' && l.reason === 'The GitHub app\'s private key could not be read. The GitHub app is off.'), 'the key file that could not be read');
+  // A restore of a copy: a line in the host's log and in the environment's own, of the host admin.
+  const backup = await binary('admin', '/api/host/environments/beta/backup', hostCookie);
+  assert.equal(backup.status, 200);
+  const restored = await rawTo('admin', 'POST', '/api/host/environments/beta/restore?backup=1', { cookie: hostCookie, body: backup.body, type: 'application/zip' });
+  assert.equal(restored.status, 200, restored.text);
+  const hostRestore = (await read('log=host&area=startup')).filter((l) => l.reason === 'A copy of an environment was restored.');
+  assert.deepEqual(hostRestore.map((l) => [l.env, l.role, typeof l.who, l.detail]), [['host', 'admin', 'string', 'beta: the host\'s backup.']]);
+  const betaRestore = (await read('log=beta&area=startup')).filter((l) => l.reason === 'A copy of this environment was restored.');
+  assert.deepEqual(betaRestore.map((l) => [l.env, l.role, l.who]), [['beta', 'admin', hostRestore[0].who]]);
+  assert.ok((await read('log=beta&area=storage')).some((l) => l.ref === beta[0].ref), 'the host\'s backup carried beta\'s log back');
+  scan6(host6);
+  for (const [what, value] of Object.entries(planted6.console)) assert.ok(!serverOut.includes(value), `${what} on the server's output`);
+});
+await stopAll();
+children.length = 0;
+
+const blocked = tmp('blocked');
+fs.writeFileSync(path.join(blocked, 'server-log'), 'a file where the log folder goes');
+await live('step 6: a server-log folder that can\'t be written does not stop the server: its lines go to the console, said once', async () => {
+  const before = serverOut.length;
+  const port6 = await startServer(blocked, { ADMIN_PASSWORD: 'testpass1234' });
+  const at = `http://127.0.0.1:${port6}`;
+  const admin = ok(await call('POST', '/api/login', { at, body: { login: 'admin', password: 'testpass1234' } }), 'the admin signs in').json.token;
+  for (let i = 0; i < 3; i += 1) assert.equal((await call('POST', '/api/login', { at, body: { login: 'admin', password: 'wrong-pass-6' } })).status, 401, 'a refusal that writes a line');
+  const got = ok(await call('GET', '/api/server-log', { at, token: admin }), 'the log reads');
+  assert.deepEqual(got.json.entries, [], 'nothing written, nothing read');
+  const out = serverOut.slice(before);
+  assert.equal((out.match(/The server log cannot be written \(server-log in the data folder, E[A-Z]+\), so its lines go to the console only\./g) || []).length, 1, out);
+  assert.ok(!/The server log could not be written/.test(out), 'and not said again on every line');
+  assert.ok(/startup info [23456789A-HJ-NP-Z]{6}: The server started\./.test(out) && /signin warn [23456789A-HJ-NP-Z]{6}: /.test(out), 'the lines are on the console');
+  assert.equal(children[children.length - 1].exitCode, null, 'still running');
+  assert.equal(fs.statSync(path.join(blocked, 'server-log')).isFile(), true, 'the file is left as it is');
+});
+await stopAll();
+children.length = 0;
+
+const portDir = tmp('port');
+await live('step 6: a port in use stops the start with a startup error line, written to the log', async () => {
+  const taken = net.createServer();
+  await new Promise((r) => taken.listen(0, r));
+  let stopped = null;
+  try { await startServer(portDir, { PORT: String(taken.address().port), ADMIN_PASSWORD: 'testpass1234' }); } catch (err) { stopped = err; }
+  await new Promise((r) => taken.close(r));
+  assert.ok(stopped && /the server stopped \(1\)/.test(stopped.message), stopped && stopped.message);
+  assert.ok(/startup error [23456789A-HJ-NP-Z]{6}: The port is already in use, so the server did not start\. EADDRINUSE/.test(stopped.message), stopped.message);
+  const lines = Object.values(logFilesOf(portDir)).join('').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual(lines.filter((l) => l.level === 'error').map((l) => [l.area, l.reason, l.detail]), [['startup', 'The port is already in use, so the server did not start.', 'EADDRINUSE']]);
+  assert.ok(!lines.some((l) => l.reason === STARTED), 'no start line');
+});
+
+await live('step 6: a start that stops on its configuration writes nothing into a data folder with no log yet', async () => {
+  const never = path.join(tmp('never'), 'data');
+  let stopped = null;
+  try { await startServer(never, { PRODUCT_SITE_URL: 'not an address', ADMIN_PASSWORD: 'testpass1234' }); } catch (err) { stopped = err; }
+  assert.ok(stopped && /startup error [23456789A-HJ-NP-Z]{6}: PRODUCT_SITE_URL is not a web address, so the server did not start\./.test(stopped.message), stopped && stopped.message);
+  assert.ok(!fs.existsSync(never), 'nothing written: not even the data folder');
+});
+
+await stopAll();
 await new Promise((r) => fake.close(r));
 await new Promise((r) => lk.close(r));
-for (const d of [dataDir, hostDir]) fs.rmSync(d, { recursive: true, force: true });
+for (const d of [dataDir, hostDir, startDir, host6, blocked, portDir, path.dirname(keyFile)]) fs.rmSync(d, { recursive: true, force: true });
 say(`OK (${n} groups)`);
 process.exit(0);

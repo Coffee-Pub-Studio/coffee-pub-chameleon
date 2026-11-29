@@ -49,6 +49,7 @@ const guestDoorLib = require('./guest-door');
 const { Tokens } = require('./tokens');
 const { AgentLog } = require('./agent-log');
 const { ServerLog } = require('./server-log');
+const { fill: fillWords } = require('./words');
 const { AgentRecords } = require('./agent-records');
 const { agentModuleKeys } = require('./agent-routes');
 const { IssuePulls } = require('./issues');
@@ -56,6 +57,15 @@ const { IssuePulls } = require('./issues');
 // The same read-access guard index.js's route handlers use (its own moduleCan), needed here only for
 // ModuleHooks' resolveRecipients. Duplicated rather than shared, since it is three lines and pure, and this file
 // must not require index.js (index.js requires this one).
+// The fixed sentences of the `startup` lines an environment's build writes (plan-server-log.md, section 1): never a value.
+const START_SAY = Object.freeze({
+  migrated: 'The names migration ran a part over this {environment}\'s data.', // its words are the defaults: none is read yet
+  adminMade: 'No ADMIN_PASSWORD is set, so an admin was made with a password said once on the console.',
+  noAdmin: 'This install has no server admin: ADMIN_LOGIN and ADMIN_PASSWORD are not set.',
+  adminIsAgent: 'ADMIN_LOGIN is an agent\'s login here, so it cannot make the server\'s admin.',
+  adminIsHost: 'ADMIN_LOGIN is the host admin\'s login here, so it cannot make the server\'s admin.',
+});
+
 function moduleCan(manifest, perms, need) {
   const guard = need && manifest.access?.[need];
   return !guard || Boolean(perms[`module.${manifest.id}.${guard}`]);
@@ -80,11 +90,23 @@ function moduleCan(manifest, perms, need) {
 // that does not need it) no key can be kept. `vaultDir` is the folder this environment's library files
 // (server/vault-store.js) keep their bytes in: index.js names it under VAULT_DIR; without it (a test), <dataDir>/vault.
 // `onVaultBytes(delta)` is told every change in what they keep (index.js's total for VAULT_MAX_GB).
-function buildEnvironment(dataDir, { slug = null, admin = null, log = console.log, managed = () => null, secretsKey = null, vaultDir = null, onVaultBytes = () => {}, vaultSweepMs = 10000 } = {}) {
+//
+// `serverLog`, when given, is the server log this environment writes to (index.js hands a single install's host log in, the
+// same folder); without it, one of its own in its server-log/ folder.
+function buildEnvironment(dataDir, { slug = null, admin = null, log = console.log, managed = () => null, secretsKey = null, vaultDir = null, onVaultBytes = () => {}, vaultSweepMs = 10000, serverLog: givenServerLog = null } = {}) {
+  // The server log (plan-server-log.md): this environment's own lines, in its server-log/ folder. The key its address tags are
+  // made with is set by index.js (the host's, on a host with environments). Made first, so the migration's result is a line.
+  const serverLog = givenServerLog || new ServerLog(dataDir, { env: slug || '' });
+  const startLine = (level, reason, detail = null) => serverLog.write({ area: 'startup', level, reason: fillWords(reason), detail });
   // The Names migration (documentation/plans/plan-names.md, "The migration") runs before Store reads app.json, so
   // every service below reads this environment's data in its current shape. Throws a MigrationError naming the
-  // file when a part cannot finish, and nothing is built.
-  migrateEnvironment(dataDir, { log });
+  // file when a part cannot finish, and nothing is built. Each part that ran is a `startup` line (its id, how many files moved).
+  migrateEnvironment(dataDir, {
+    log: (message, ran) => {
+      log(message);
+      if (ran && typeof ran.part === 'string') startLine('info', START_SAY.migrated, `Part ${ran.part}, ${ran.moved} file${ran.moved === 1 ? '' : 's'} moved.`);
+    },
+  });
   const store = new Store(dataDir);
   // Which spaces pull a repository's issues into Planner - Projects (server/issues.js): issues.json, this environment's own.
   const issuePulls = new IssuePulls(dataDir);
@@ -155,9 +177,6 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // (the agent-log/ folder), so a token made here is never found in another environment.
   const tokens = new Tokens(dataDir);
   const agentLog = new AgentLog(dataDir);
-  // The server log (plan-server-log.md): this environment's own lines, in its server-log/ folder. The key its address tags are
-  // made with is set by index.js (the host's, on a host with environments).
-  const serverLog = new ServerLog(dataDir, { env: slug || '' });
   // Agents' asks and the undo records of their changes, both kinds (plan-agent-edit-delete.md, "The contract", 4; agent-records.json).
   const agentRecords = new AgentRecords(dataDir, { log });
 
@@ -173,13 +192,17 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
         const made = store.addUser({ login, displayName: login, role: 'member', passwordHash: auth.hashPassword(given) });
         store.setServerAdmin(made.key);
         log(`No admin yet and no ADMIN_PASSWORD set. Created "${login}" with password: ${given}`);
+        startLine('warn', START_SAY.adminMade); // never the password, which only the console has
       } else if (store.serverAdmins().length === 0) {
         log('This install has no server admin. Set ADMIN_LOGIN and ADMIN_PASSWORD, then restart, to have one.');
+        startLine('warn', START_SAY.noAdmin);
       }
     } else if (existing && existing.agent) {
       log(`"${login}" is an agent's login here, so ADMIN_LOGIN cannot make it the server's admin. Choose another ADMIN_LOGIN.`);
+      startLine('warn', START_SAY.adminIsAgent);
     } else if (existing && existing.hostAdmin) {
       log(`"${login}" is the host admin's account here, so ADMIN_LOGIN cannot make it the server's admin. Choose another ADMIN_LOGIN.`);
+      startLine('warn', START_SAY.adminIsHost);
     } else if (existing) {
       // Made (again) the admin: an install upgraded by step 4 had made this account an owner. The password is set only
       // when it differs, so a restart with the same ADMIN_PASSWORD signs nobody out.

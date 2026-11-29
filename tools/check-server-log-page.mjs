@@ -301,10 +301,10 @@ try {
 
       // More: the rest, then no More.
       await tab.evaluate("document.getElementById('log-more').click()");
-      await tab.waitFor("document.querySelectorAll('#log-rows tr[data-ref]').length === 132 && document.getElementById('log-more').hidden", 'the rest');
-      assert.equal(await countOf(tab), '132 lines');
+      await tab.waitFor("document.querySelectorAll('#log-rows tr[data-ref]').length === 133 && document.getElementById('log-more').hidden", 'the rest');
+      assert.equal(await countOf(tab), '133 lines'); // the 130 seeded, the two links' and the start's (step 6)
       const refs = (await rowsOf(tab)).map((r) => r.ref);
-      assert.equal(new Set(refs).size, 132, 'no line twice');
+      assert.equal(new Set(refs).size, 133, 'no line twice');
       assert.ok(refs.includes('SEED22'), 'the oldest seeded line');
       assert.equal(await tab.evaluate("[...document.querySelectorAll('#log-rows .slog-repeat')].map((e) => e.textContent).join()"), 'And 3 more like it in the minute before', 'a folded repeat says how many');
 
