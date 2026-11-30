@@ -10,6 +10,7 @@
   const host = (document.currentScript && document.currentScript.host) || window.host;
   const root = host.root;
   const word = host.util.word;
+  const searchText = host.util.text;
   const $ = (id) => root.getElementById(id);
   function showMsg(title, text, retry) {
     $('loading').hidden = true;
@@ -329,8 +330,8 @@
   // The toolbar's search (what the person types, 80 characters at most): the Board, the List and the Timeline show what matches, as the Filters do
   // (the Filters stay the Board's own). Typing waits a moment before the views are drawn again.
   const searchCtx = () => ({ nameOf: (k) => nameOf(k), tagLabel: (t) => (tagOf(t) || {}).label || '', fieldWords: (e) => scFieldWords(e, state.fields).map((w) => w.label) });
-  const searching = () => scSearchWords(state.search).length > 0;
-  const searchHits = (e) => scSearchHit(e, scSearchWords(state.search), searchCtx());
+  const searching = () => scSearchOn(state.search);
+  const searchHits = (e) => scSearchHit(e, state.search, searchCtx());
   let searchTimer = 0;
   function setSearch(value) {
     state.search = String(value == null ? '' : value).slice(0, 80);

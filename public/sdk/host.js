@@ -2216,6 +2216,31 @@
     const text = o && o.a ? (typeof w.a === 'string' && w.a ? w.a : `${/^[aeiou]/i.test(w.one) ? 'an' : 'a'} ${w.one}`) : o && o.many ? w.many : w.one;
     return o && o.cap ? text.charAt(0).toLocaleUpperCase('en') + text.slice(1) : text;
   }
+  // host.util.text: the one way a module's search box matches what was typed (plan: issue #1323). Every word typed must be found,
+  // in any case, in the fields given. Pure and frozen, so a check can run it without a page. `words(query, o)`: the words typed,
+  // lower-cased, from at most `o.max` characters (default 80); with `o.hashNumber` a lone "#" is no word. `matchAll(query, fields, o)`:
+  // true when every word is in the joined text of `fields` (strings and numbers; anything else is skipped). With
+  // `o.hashNumber` a word that starts with "#" (`#12`) is not looked for inside the text: it matches only a field that is exactly
+  // `12` or `#12`. No words (an empty query) matches everything.
+  const utilText = Object.freeze((() => {
+    const MAX = 80;
+    const words = (query, o) => {
+      const max = o && Number.isFinite(o.max) ? o.max : MAX;
+      const list = String(query == null ? '' : query).slice(0, max).toLowerCase().split(/\s+/).filter(Boolean);
+      return o && o.hashNumber ? list.filter((w) => w !== '#') : list;
+    };
+    const matchAll = (query, fields, o) => {
+      const need = words(query, o);
+      if (!need.length) return true;
+      const own = (Array.isArray(fields) ? fields : [fields])
+        .filter((f) => typeof f === 'string' || (typeof f === 'number' && Number.isFinite(f)))
+        .map((f) => String(f).toLowerCase());
+      const hay = own.join('\n');
+      const hash = Boolean(o && o.hashNumber);
+      return need.every((w) => (hash && w[0] === '#' ? own.some((f) => { const t = f.trim(); return t === w || t === w.slice(1); }) : hay.includes(w)));
+    };
+    return { words, matchAll };
+  })());
   // host.util.geo and a library's ctx.util.geo: places on the earth, for the modules that have them (a place, a map): coordinates
   // checked and read, and the link that opens a spot in the person's own maps app. Pure (no network, no page), so a check and the
   // server's runner can run it; frozen, since every module and library shares this one copy.
@@ -4907,6 +4932,9 @@
       // Places on the earth, for the modules that have them (a place, a map): coordinates checked and read, and the link
       // that opens a spot in the person's own maps app. Pure, so a check can run it without a browser.
       geo: utilGeo,
+      // Matching what was typed in a search box: text.matchAll(query, fields, { max, hashNumber }) and text.words(query, opts).
+      // Every word must be found, in any case. Pure, so a check can run it without a browser.
+      text: utilText,
     },
 
     // Interface the modules share, drawn the same everywhere and following the theme.

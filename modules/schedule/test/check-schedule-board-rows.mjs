@@ -17,9 +17,15 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
+// The SDK's search matcher, as a page hands it to the library (host.util.text).
+const sdkSrc = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'public', 'sdk', 'host.js'), 'utf8');
+const sdkWin = { addEventListener() {}, location: { search: '' } };
+sdkWin.parent = sdkWin;
+new Function('window', 'document', sdkSrc)(sdkWin, { createElement: (tag) => ({ tag }) });
+const searchText = sdkWin.createHost({ call: async () => ({}), root: { appendChild() {} }, rootElement: {} }).host.util.text;
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(dir, ...p), 'utf8');
-const L = new Function(`${read('src', 'schedule-lib.js')}\nreturn { scClean, scRowsByOk, scSearchWords, scSearchHit, scSearchView, scBoardRows, scRowOf, scMilestoneOf, scFilterEmpty, scFilterOn, scFilterClean, scFilterMatch, scFilterSeed, SC_NONE, scDefaultBoard, scBoardValue, scBoardFrom, scRenameColumn, scMoveColumn, scAddColumn, scSetColumnFlag, scDeleteColumn };`)();
+const L = new Function('searchText', `${read('src', 'schedule-lib.js')}\nreturn { scClean, scRowsByOk, scSearchOn, scSearchHit, scSearchView, scBoardRows, scRowOf, scMilestoneOf, scFilterEmpty, scFilterOn, scFilterClean, scFilterMatch, scFilterSeed, SC_NONE, scDefaultBoard, scBoardValue, scBoardFrom, scRenameColumn, scMoveColumn, scAddColumn, scSetColumnFlag, scDeleteColumn };`)(searchText);
 const page = read('src', 'schedule.js');
 const html = read('src', 'schedule.html');
 
@@ -182,7 +188,8 @@ await test('search: every word in the title, number, a person, a tag or a field 
   assert.deepEqual(ids('cake'), ['w3'], 'work under no milestone');
   assert.equal(L.scSearchView(all, 'a', ctx).hits, 3, 'hits count work only');
   assert.equal(L.scSearchView(all, 'x'.repeat(200), ctx).on, true);
-  assert.equal(L.scSearchWords('x'.repeat(200)).join('').length, 80, 'at most 80 characters');
+  assert.equal(L.scSearchOn('#'), false, 'a lone # is no word');
+  assert.equal(L.scSearchHit({ id: 'z', title: `${'x'.repeat(80)}y`, owners: [], tags: [] }, 'x'.repeat(200), {}), true, 'only the first 80 characters are read');
 });
 await test('the page: rows and the words people read go to the board', () => {
   assert.match(page, /scBoardRows\(v\.shown, rowsBy, list\(\), nameOf/);

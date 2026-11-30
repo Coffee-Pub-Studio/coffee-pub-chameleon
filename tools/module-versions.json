@@ -28,12 +28,12 @@
     "hash": "9619d41f6445a4fb"
   },
   "research": {
-    "version": "0.4.41",
-    "hash": "28d09f297a0b993c"
+    "version": "0.4.42",
+    "hash": "6fffdaaee3e22a97"
   },
   "schedule": {
-    "version": "0.1.51",
-    "hash": "40994a33490386fb"
+    "version": "0.1.52",
+    "hash": "33ac9dd3553255b3"
   },
   "stream": {
     "version": "0.1.16",
