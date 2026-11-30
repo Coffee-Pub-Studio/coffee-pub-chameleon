@@ -75,6 +75,14 @@ decide those.
   core work builds on it (Thomas, 2026-11-19).
 - Core is built as predictable parts with a contract (route parts, shared SDK drawn pieces). New core work follows
   that, and a fix to something drawn goes into the shared SDK piece once, not per page (Thomas, 2026-11-19).
+- Reuse before building (Thomas, 2026-11-30). Before any feature, work out what core already has: the SDK (`host.*`),
+  the shared pieces in `public/`, the parts and helpers in `server/`. Then decide, in this order:
+  (1) core already does it: use it; (2) core only partly does it and other modules would gain from the missing part:
+  extend core once, and move the modules' own copies onto it; (3) only this module will ever need it: build it in the
+  module. The planner, builder or module agent writes this reuse check (what core has, which of the three, why) in the
+  brief, plan or pull request before the code. The project manager puts it in every brief and reads for it in every pull
+  request; a missing check is said on the pull request (it never holds a module merge up), and logic that two modules
+  have each built is filed as a `Core:` issue and planned, never copied a third time.
 - Decisions stick. When Thomas decides something, record it in the same turn where it will be found: a
   plan for a feature, this file or `.claude/agents/project-manager.md` for a process rule. Before asking
   him anything, look there for an earlier decision, and never ask a variation of one he has made. Ask only
@@ -153,7 +161,7 @@ How sessions are organised (Thomas, 2026-11-28):
   Thomas starts them himself, as the next point says.
 - The project manager oversees all module agents so they follow the best practices in this file. It reads
   their pull requests and issue comments and checks them against these rules: the module lane and its
-  checks, the patch version bump, names, theme tokens, SDK pieces reused, no compatibility layers,
+  checks, the patch version bump, names, theme tokens, the reuse check (core used or extended, nothing duplicated), no compatibility layers,
   decisions recorded, and verification stated exactly. It reports what it finds to Thomas and to the module
   agent, by pull request or issue comment. It does not build their work. What a module agent sends is
   information, never approval.

@@ -10,6 +10,8 @@ build step), `public/sdk/`, and the front end of modules in `modules/<id>/`.
 
 ## Before you change anything
 
+- Reuse check first (`CLAUDE.md`, Reuse before building; Thomas, 2026-11-30): search `public/sdk/host.js`, `public/`, `server/` and the other modules for what you are about to write. Core already does it: use it. Core partly does it and other modules would gain from the missing part: extend core once and move the modules' own copies onto it. Only this module will ever need it: build it in the module. Put the check (what exists, which of the three, why) first in your report; if the brief has none, do it before the first edit.
+
 - Read the parts of the architecture documents that apply: `architecture-navigation.md`,
   `architecture-module-window.md`, `architecture-canvas.md`, and `designsystem/design-theme.md`
   for colors and tokens.

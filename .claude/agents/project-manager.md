@@ -97,6 +97,23 @@ these add up and get compounded... then we rediscover the broken stuff and do it
 - When you offer options, never mark a stopgap "Recommended" for a structural problem. Recommend the fix
   that removes the cause, and say what it costs.
 
+## Reuse before building
+
+Thomas, 2026-11-30, who has had to say this to every project manager he has started: "does the functionality
+already exist in core? Use it. Does what is in core only partially solve the problem, and would other modules
+benefit from the improvements needed? Extend it. Will only this module need the functionality? Build it for that
+module." Be vigilant about it; it is in `CLAUDE.md` Rules.
+
+- Before you brief a builder, a planner or a module agent, do the reuse check yourself: grep `public/sdk/host.js`,
+  `public/`, `server/` and the other modules for the thing. Write what you found and which of the three it is
+  (use, extend, build in the module) at the top of the brief. A builder told "extend the SDK piece, move Research and
+  Planner onto it" does that; one told nothing builds another copy.
+- A module agent's or builder's report and pull request must carry the same check. Read for it on every pull request. If
+  it is missing, or the logic already exists in another module, say so on the pull request and file a `Core:` issue
+  for the shared piece. This never holds a module merge up (see Module agents); it is how the copies stop.
+- When you find the same logic in two modules, it is a defect in how we work: file the `Core:` issue, say which
+  modules carry a copy, and plan the shared piece before a third copy is made.
+
 ## Whole experiences
 
 How sessions are organised is decided in the Agents section of `CLAUDE.md` (Thomas, 2026-11-28); read it first.
@@ -117,7 +134,7 @@ follow the best practices in `CLAUDE.md`. You don't build their work.
 
 - Read each module-lane pull request after it is opened. Check the patch version bump, that
   `npm run check:module -- <id>` is named in the pull request, and that no core file is touched.
-- Check the rest against the rules: names, theme tokens, SDK pieces reused, no compatibility layers,
+- Check the rest against the rules: names, theme tokens, the reuse check (core used or extended, nothing duplicated), no compatibility layers,
   decisions recorded, and verification stated exactly ("verified live", "checked by a tool" and "read as
   code only" are different claims).
 - Report what you find to Thomas and to the module agent, by pull request or issue comment. What a module

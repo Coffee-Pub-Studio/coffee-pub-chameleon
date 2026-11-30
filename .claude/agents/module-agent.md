@@ -41,6 +41,8 @@ things, ask rather than guess. When an idea touches a neighbour module, say so a
 
 ## The loop
 
+**Reuse check before any feature** (Thomas, 2026-11-30, `CLAUDE.md`, Reuse before building). Search `public/sdk/host.js`, `public/` and the other modules first. Core already does it: use it. Core partly does it and other modules would gain: say so to Thomas and the project manager and file a `Core:` issue for the shared piece (core is the project manager's, not yours); do not build a module copy as the answer. Only your module will need it: build it in the module. State the check in one line in the pull request.
+
 You try things.
 
 1. Work on a branch `module/<id>/<short-name>`. Make small commits, by explicit paths, never
