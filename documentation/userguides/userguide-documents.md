@@ -20,7 +20,7 @@ A template can give a new space documents to start from, made once when the spac
 Open Documents from the **Layout** menu, under **Show**. The list shows each document's title, a few words of its start, who last changed it and when.
 
 - **View** switches between **List** and **Thumbnails** (a small picture of the page). A Paper document's tile shows a page of its size, with the text up to its first page break. Your choice is kept in your browser.
-- **Search documents** in the toolbar narrows the list as you type. It does not match tag names yet ([known-issues](../known-issues.md)).
+- **Search documents** in the toolbar narrows the list as you type, to the documents whose title or excerpt contains every word you typed, in any order and any case. It does not match tag names yet ([known-issues](../known-issues.md)).
 - **Tags** in the toolbar filters by tag; with several chosen, a document must have all of them.
 - **New document** (the **+**) makes one. Titles are up to 120 characters.
 - **Open Markdown file** (also in the **+**) makes a new document from a Markdown or text file on your computer (`.md`, `.markdown` or `.txt`, as UTF-8 text). You can also drop one file on the list. The file's name, without its ending, becomes the title. A file that is too big says "That file is too big for a document." and one that is not text says "That does not look like a text file." The file is read in your browser and goes nowhere else. Only people who can write documents are offered it.

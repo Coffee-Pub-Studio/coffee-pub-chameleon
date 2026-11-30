@@ -32,7 +32,7 @@ Click a card to open it where it is and read all of it; click it again to close 
 
 ## Find things
 
-The search box matches the title, the text, the site and the tags. The row under it filters by kind (notes, links, photos, answers). Tags are chosen from the **Tags** button in the toolbar: it lists every tag in use with how many objects carry it; pick one and it appears beside the kinds as a filter, with an x to drop it. Pick several to narrow further (an object must carry all of them), and **Clear tags** at the top of the menu drops them all.
+The search box matches the title, the text, the site and the tags. An object matches when it contains every word you typed, in any order and any case; the box reads the first 80 characters you type. The row under it filters by kind (notes, links, photos, answers). Tags are chosen from the **Tags** button in the toolbar: it lists every tag in use with how many objects carry it; pick one and it appears beside the kinds as a filter, with an x to drop it. Pick several to narrow further (an object must carry all of them), and **Clear tags** at the top of the menu drops them all.
 
 ## Research this
 

@@ -34,7 +34,8 @@ Choose a view with the switch at the top of the module.
   each cost on its date, with the space's phases drawn behind it. A cost with no date comes off before the first day. A
   space with no target shows what is planned and paid and no bar or burndown.
 - **Costs.** Every cost, grouped **By day** or **By category**, sorted by date, amount or title. Narrow it with the search
-  box, a category, or who paid ("Nobody paid yet" finds the costs still to pay). Open a cost to change it.
+  box, a category, or who paid ("Nobody paid yet" finds the costs still to pay). The search finds a cost whose title or
+  notes contain every word you typed, in any order and any case. Open a cost to change it.
 - **Settle up.** Each person's share of what was paid, what they paid and the difference, then the fewest payments that
   settle everyone ("Bob pays Ann 175.00"). Odd cents are handed out so nothing is lost. It counts costs that have an
   amount paid and a person who paid, and it appears only when at least one cost has a payer and the space has more than
