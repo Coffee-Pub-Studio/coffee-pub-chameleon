@@ -1287,6 +1287,41 @@ function scFilterMatch(e, f, byId) {
   for (const [fid, want] of Object.entries(f.fields || {})) { const has = e.fields ? e.fields[fid] : ''; if (want === SC_NONE ? has : has !== want) return false; }
   return true;
 }
+// --- search: the words typed in the toolbar's search --------------------------------------------------------------------------------
+// Every word must be in the work's title, its issue number (`377`, or exactly `#377`), a person's name, a tag's name, or the choice of a field
+// (case does not matter). `ctx`: { nameOf(key), tagLabel(id), fieldWords(e) } (the page's own lookups). The words come from the text
+// typed, at most 80 characters.
+const SC_SEARCH_MAX = 80;
+const scSearchWords = (q) => String(q == null ? '' : q).slice(0, SC_SEARCH_MAX).toLowerCase().split(/\s+/).filter((w) => w && w !== '#');
+function scSearchHit(e, words, ctx) {
+  if (!words.length) return true;
+  const c = ctx || {};
+  const hay = [
+    e.title,
+    e.source && e.source.number ? String(e.source.number) : '',
+    ...(e.owners || []).map((k) => (c.nameOf ? c.nameOf(k) : '') || ''),
+    ...(e.tags || []).map((t) => (c.tagLabel ? c.tagLabel(t) : '') || ''),
+    ...(c.fieldWords ? c.fieldWords(e) : []),
+  ].join('\n').toLowerCase();
+  const number = e.source && e.source.number ? String(e.source.number) : '';
+  return words.every((w) => (w[0] === '#' ? number === w.slice(1) : hay.includes(w)));
+}
+// The plan as the List and the Timeline draw it while a search is on: the entries that match, and the milestone each one is under
+// (so the outline keeps its shape). Answers { shown, hits } with `hits` the number of work that match, or the whole plan when no words.
+function scSearchView(all, query, ctx) {
+  const words = scSearchWords(query);
+  if (!words.length) return { shown: all, hits: all.filter((e) => e.kind === 'work').length, on: false };
+  const byId = new Map(all.map((e) => [e.id, e]));
+  const keep = new Set();
+  let hits = 0;
+  for (const e of all) {
+    if (!scSearchHit(e, words, ctx)) continue;
+    keep.add(e.id);
+    if (e.kind === 'work') hits += 1;
+    if (e.parent && byId.has(e.parent)) keep.add(e.parent);
+  }
+  return { shown: all.filter((e) => keep.has(e.id)), hits, on: true };
+}
 // What a new piece of work starts with while the filter is on: the chosen milestone and phase, the one person when exactly one is
 // chosen, the tags, and the choice of each field that has one.
 function scFilterSeed(f) {

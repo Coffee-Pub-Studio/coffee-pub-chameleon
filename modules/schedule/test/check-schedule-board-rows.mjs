@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...p) => fs.readFileSync(path.join(dir, ...p), 'utf8');
-const L = new Function(`${read('src', 'schedule-lib.js')}\nreturn { scClean, scRowsByOk, scBoardRows, scRowOf, scMilestoneOf, scFilterEmpty, scFilterOn, scFilterClean, scFilterMatch, scFilterSeed, SC_NONE, scDefaultBoard, scBoardValue, scBoardFrom, scRenameColumn, scMoveColumn, scAddColumn, scSetColumnFlag, scDeleteColumn };`)();
+const L = new Function(`${read('src', 'schedule-lib.js')}\nreturn { scClean, scRowsByOk, scSearchWords, scSearchHit, scSearchView, scBoardRows, scRowOf, scMilestoneOf, scFilterEmpty, scFilterOn, scFilterClean, scFilterMatch, scFilterSeed, SC_NONE, scDefaultBoard, scBoardValue, scBoardFrom, scRenameColumn, scMoveColumn, scAddColumn, scSetColumnFlag, scDeleteColumn };`)();
 const page = read('src', 'schedule.js');
 const html = read('src', 'schedule.html');
 
@@ -159,6 +159,30 @@ await test('the page: the status line says what the rows are made from, only on 
   const fn = page.slice(page.indexOf('function rowsStatus'), page.indexOf('function rowsLabels'));
   for (const w of ['person', 'label(\'tag\')', "kindWord('milestone')", 'f.label']) assert.ok(fn.includes(w), w);
   assert.match(fn, /slice\(0, 60\)/, 'a status item holds 60 characters');
+});
+await test('search: every word in the title, number, a person, a tag or a field choice; a match keeps its milestone', () => {
+  const ctx = { nameOf: (k) => ({ p1: 'Mia Alvarez', p2: 'Thomas' }[k] || ''), tagLabel: (t) => ({ a: 'Alpha', b: 'critical' }[t] || ''), fieldWords: (e) => (e.fields && e.fields.area === 'web' ? ['Web'] : []) };
+  const ms = { id: 'm1', kind: 'milestone', title: 'Launch day', owners: [], tags: [] };
+  const w1 = { id: 'w1', kind: 'work', title: 'Server: slow start', parent: 'm1', owners: ['p1'], tags: ['a'], fields: { area: 'web' }, source: { number: 377 } };
+  const w2 = { id: 'w2', kind: 'work', title: 'Chat: no sound', parent: 'm1', owners: ['p2'], tags: ['b'], fields: {} };
+  const w3 = { id: 'w3', kind: 'work', title: 'Order cake', owners: [], tags: [], fields: {} };
+  const all = [ms, w1, w2, w3];
+  const ids = (q) => L.scSearchView(all, q, ctx).shown.map((e) => e.id);
+  assert.deepEqual(ids(''), ['m1', 'w1', 'w2', 'w3'], 'no words: the whole plan');
+  assert.deepEqual(ids('slow'), ['m1', 'w1'], 'a title word, with its milestone');
+  assert.deepEqual(ids('#377'), ['m1', 'w1'], 'the issue number');
+  assert.deepEqual(ids('#37'), [], 'a # number is exactly that number');
+  assert.deepEqual(ids('37'), ['m1', 'w1'], 'a plain number is found anywhere');
+  assert.deepEqual(ids('377'), ['m1', 'w1']);
+  assert.deepEqual(ids('mia'), ['m1', 'w1'], 'a person\'s name');
+  assert.deepEqual(ids('CRITICAL'), ['m1', 'w2'], 'a tag, any case');
+  assert.deepEqual(ids('web'), ['m1', 'w1'], 'a field choice');
+  assert.deepEqual(ids('server web'), ['m1', 'w1'], 'every word must match');
+  assert.deepEqual(ids('server chat'), [], 'no work has both');
+  assert.deepEqual(ids('cake'), ['w3'], 'work under no milestone');
+  assert.equal(L.scSearchView(all, 'a', ctx).hits, 3, 'hits count work only');
+  assert.equal(L.scSearchView(all, 'x'.repeat(200), ctx).on, true);
+  assert.equal(L.scSearchWords('x'.repeat(200)).join('').length, 80, 'at most 80 characters');
 });
 await test('the page: rows and the words people read go to the board', () => {
   assert.match(page, /scBoardRows\(v\.shown, rowsBy, list\(\), nameOf/);
