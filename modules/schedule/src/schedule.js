@@ -322,6 +322,7 @@
     }
     if (canColumns()) items.push({ type: 'button', id: 'col-add', icon: 'plus', label: 'Add a column' });
     if (canFields()) items.push({ type: 'button', id: 'fields-edit', icon: 'sliders', label: 'Edit fields' });
+    if (canFields() && state.fields.length) items.push({ type: 'button', id: 'fields-set', icon: 'pen', label: 'Set a field' });
     return items;
   }
   const ADDS = () => (canAdd() ? SC_KINDS.map((k) => ({ id: k, label: cap(`Add ${kindWord(k, { a: true })}`), icon: KIND_ICON[k] })) : []);
@@ -1928,6 +1929,52 @@
     takeField(key, null, 0, true);
   }
 
+  // --- Set a field on everything the Filters show -------------------------------------------------------------------------------------
+  // The one place a field is set on many pieces of work at once: a field and a choice (or no choice) from a menu, then every piece of
+  // work the Board shows (so the Filters pick them) gets it. It says how many first, writes one after another with the host's pace, and
+  // offers Undo, as an import does. A field is the space's own: in a followed plan nothing here goes to GitHub.
+  function setFieldMenu(x) {
+    if (!canFields() || importing) return;
+    const items = [];
+    for (const f of state.fields) {
+      for (const o of f.options) items.push({ id: `${f.id}:${o.id}`, label: `${f.label}: ${o.label}`, onClick: () => setFieldOnShown(f, o) });
+      items.push({ id: `${f.id}:`, label: `${f.label}: no choice`, onClick: () => setFieldOnShown(f, null) });
+    }
+    host.menu.show({ id: 'fields-set', at: { x, y: 4 }, items });
+  }
+  async function setFieldOnShown(f, o) {
+    const work = boardWork();
+    const targets = work.shown.filter((e) => canSetFields(e) && (e.fields && e.fields[f.id] || '') !== (o ? o.id : ''));
+    const what = o ? `${f.label} to ${o.label}` : `no ${f.label}`;
+    if (!targets.length) { say(`Nothing to change: everything shown already has ${what}.`); return; }
+    const n = targets.length;
+    const word = kindWord('work', { many: n !== 1 });
+    let ok = false;
+    try { ok = await host.ui.confirm({ title: `Set ${what}?`, message: `${work.on ? 'The Filters show' : 'The Board shows'} ${n} ${word} that would change.${work.on ? '' : ' Turn on a filter first to set fewer.'} You can undo it.`, action: 'Set it' }); } catch (err) { ok = false; }
+    if (!ok) return;
+    importing = true;
+    const plan = { created: [], was: [], fields: [] };
+    let done = 0;
+    let failure = '';
+    const progress = () => `Setting ${what}: ${done} of ${n}.`;
+    try {
+      for (const t of targets) {
+        const had = storedNow(t.id);
+        if (!had) { done += 1; continue; }
+        const fields = { ...(t.fields || {}) };
+        if (o) fields[f.id] = o.id; else delete fields[f.id];
+        try { await paced(() => write({ ...t, fields }, (storedNow(t.id) || {}).version), progress); } catch (err) { failure = (err && err.message) || 'It could not be written.'; break; }
+        plan.was.push({ id: t.id, value: had.value });
+        done += 1;
+        if (n >= PACE_SHOW_FROM) showProgress(progress());
+      }
+    } finally { importing = false; endProgress(); }
+    render();
+    const set = plan.was.length;
+    if (failure) say(`Set ${what} on ${set} of ${n} ${word}. ${failure}`, 'danger');
+    if (set) offerUndo(plan, `Set ${what} on ${set} ${kindWord('work', { many: set !== 1 })}.`);
+  }
+
   // --- what other modules may ask of this one ----------------------------------------------------------------------------------
   // The actions library's handlers (ACTION_HANDLERS in schedule-lib-actions.js: addMilestone, addWork, addNote, setDone,
   // updateEntry), carried out here by the SDK (host.actions.fromLibrary) when a person's page carries a request, as the server's
@@ -2245,6 +2292,7 @@
     if (e.id === 'plan-pull') { pullNow(); return; }
     if (e.id === 'col-add') { addColumn(); return; }
     if (e.id === 'fields-edit') { openFieldsEditor(); return; }
+    if (e.id === 'fields-set') { setFieldMenu(Number(e.x) || 0); return; }
     if (e.id === 'board-rows') { setRows(e.value === 'field' && state.fields.length ? `field:${state.fields[0].id}` : e.value === 'none' ? '' : String(e.value || '')); return; }
     if (e.id === 'board-field') { setRows(String(e.value || '')); return; }
     if (e.id !== 'plan-more') return;
