@@ -72,9 +72,14 @@ test('the stylesheet uses theme tokens only: no colour of its own', () => {
 });
 
 // --- the model ------------------------------------------------------------------------------------------------------
-const lib = new Function('word', `${read('modules/budget/src/budget-lib.js')}
+// The page's `searchText` (host.util.text), the SDK's own matcher.
+const sdkWin = { addEventListener() {}, location: { search: '' } };
+sdkWin.parent = sdkWin;
+new Function('window', 'document', read('public/sdk/host.js'))(sdkWin, { createElement: (tag) => ({ tag }) });
+const searchText = sdkWin.createHost({ call: async () => ({}), root: { appendChild() {} }, rootElement: {} }).host.util.text;
+const lib = new Function('word', 'searchText', `${read('modules/budget/src/budget-lib.js')}
 return { cleanAmount, readAmount, isDay, dayNum, dayOf, cleanCost, costValue, costFromRequest, DEFAULT_CATS, cleanCategories, catRow, toneOf,
-  totals, byCategory, filterCosts, sortCosts, groupCosts, balances, settleShows, burndown, burndownWords, targetView, targetToSend, stripFacts, statusWords, cutText, pulledCosts, allCosts, withheldNote, categoryByName };`)((key, o) => (o && o.a ? `a ${key}` : key)); // the page's `word`, a stand-in
+  totals, byCategory, filterCosts, sortCosts, groupCosts, balances, settleShows, burndown, burndownWords, targetView, targetToSend, stripFacts, statusWords, cutText, pulledCosts, allCosts, withheldNote, categoryByName };`)((key, o) => (o && o.a ? `a ${key}` : key), searchText); // the page's `word`, a stand-in
 const {
   cleanAmount, readAmount, isDay, cleanCost, costValue, costFromRequest, DEFAULT_CATS, cleanCategories, toneOf, totals, byCategory, filterCosts, sortCosts, groupCosts,
   balances, settleShows, burndown, burndownWords, targetView, targetToSend, stripFacts, statusWords, cutText, pulledCosts, allCosts, withheldNote, categoryByName,
@@ -196,6 +201,7 @@ test('the list: filter by category, payer and words; sort; group by day or categ
   assert.equal(ids(filterCosts(costs, cats, { payer: 'u2' })), 'c');
   assert.equal(ids(filterCosts(costs, cats, { payer: '-' })), 'bd', 'nobody paid yet');
   assert.equal(ids(filterCosts(costs, cats, { text: 'PIER' })), 'b', 'words, in the title or the notes');
+  assert.equal(ids(filterCosts(costs, cats, { text: 'pier hotel' })), 'b', 'every word, in any order');
   assert.equal(ids(sortCosts(costs, 'date-asc')), 'cabd', 'earliest first, no date last');
   assert.equal(ids(sortCosts(costs, 'date-desc')), 'abcd');
   assert.equal(ids(sortCosts(costs, 'amount-desc')), 'bacd');

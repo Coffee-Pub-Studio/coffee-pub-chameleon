@@ -11,6 +11,7 @@
   const root = host.root;
   const $ = (id) => root.getElementById(id);
   const doc = root.ownerDocument || document;
+  const searchText = host.util.text; // the SDK's search matcher: every word typed must be found
 
   /*__LIB__*/
 
@@ -340,11 +341,11 @@
   function render() {
     if (showTrash) $('make').hidden = true;
     renderChrome();
-    const q = query.trim().toLowerCase();
+    const q = query.trim();
     const recs = showTrash ? [...trash.values()].sort((a, b) => b.at.localeCompare(a.at)).map((t) => ({ rec: t.doc, t }))
       : [...docs.values()].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).map((rec) => ({ rec }));
     const byTag = (rec) => showTrash || dlTagsMatch(tagsOf.get(rec.id) || [], filterTags, knownTags);
-    const shown = recs.filter(({ rec }) => byTag(rec) && (!q || rec.title.toLowerCase().includes(q) || rec.excerpt.toLowerCase().includes(q)));
+    const shown = recs.filter(({ rec }) => byTag(rec) && searchText.matchAll(q, [rec.title, rec.excerpt]));
     const thumbs = listView === 'thumbs';
     $('rows').className = thumbs ? 'thumbs' : 'rows';
     const items = shown.map(({ rec, t }) => (thumbs ? thumbItem(rec, t) : row(rec, t)));

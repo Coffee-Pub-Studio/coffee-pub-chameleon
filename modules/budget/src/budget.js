@@ -12,6 +12,7 @@
   const host = (document.currentScript && document.currentScript.host) || window.host;
   const root = host.root;
   const word = host.util.word; // the environment's word for a level or role (host.locale().words)
+  const searchText = host.util.text; // the SDK's search matcher (the library reads it): every word typed must be found
   const $ = (id) => root.getElementById(id);
   // States: loading is the skeleton in #loading; a failure or a plain notice is the block in #msg (.sdk-empty: an icon, a heading, a line,
   // and Retry on a failure, data-kind="error").

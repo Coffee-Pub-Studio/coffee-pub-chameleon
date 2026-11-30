@@ -7,6 +7,8 @@
   // space's one currency, positive, at most 12 digits, rounded to cents. The page defines `word` (host.util.word) ahead of this
   // code, as the check does. Money is worked out in whole cents so the
   // totals and the settle-up never drift.
+  // `bgSearch` is the SDK's search matcher (host.util.text): the page defines `searchText` ahead of this code, as the check does.
+  const bgSearch = typeof searchText !== 'undefined' ? searchText : null;
   const COST_PREFIX = 'cost:';
   const CATEGORY_ID = /^[a-z][a-z0-9-]{0,29}$/;
   const MAX_AMOUNT = 1e12;
@@ -249,10 +251,10 @@
 
   // --- the list: filter, sort, group ---------------------------------------------------------------------------------
   function filterCosts(costs, cats, f) {
-    const q = String((f && f.text) || '').trim().toLowerCase();
+    const q = String((f && f.text) || '').trim();
     return costs.filter((c) => (!f || !f.category || catRow(cats, c.category).id === f.category)
       && (!f || !f.payer || (f.payer === '-' ? !c.paidBy : c.paidBy === f.payer))
-      && (!q || [c.title, c.notes].some((t) => String(t).toLowerCase().includes(q))));
+      && (!q || bgSearch.matchAll(q,[c.title, c.notes])));
   }
   const SORTS = ['date-asc', 'date-desc', 'amount-desc', 'amount-asc', 'title'];
   function sortCosts(costs, how) {

@@ -4,24 +4,24 @@
     "hash": "78fa61c739d6f431"
   },
   "budget": {
-    "version": "0.1.33",
-    "hash": "f319e5d2e08ada96"
+    "version": "0.1.34",
+    "hash": "f91d538d06db14ec"
   },
   "calendar": {
     "version": "1.24.55",
     "hash": "e387a88e6407a914"
   },
   "documents": {
-    "version": "0.11.37",
-    "hash": "5be98936890517ef"
+    "version": "0.11.38",
+    "hash": "0f4a78f2073480ec"
   },
   "goals": {
     "version": "0.1.12",
     "hash": "752d79518251b496"
   },
   "maps": {
-    "version": "0.10.19",
-    "hash": "641676014d0fcb33"
+    "version": "0.10.20",
+    "hash": "351063de71eb88af"
   },
   "polls": {
     "version": "1.15.35",
@@ -48,8 +48,8 @@
     "hash": "67851c55ef2a6857"
   },
   "vault": {
-    "version": "0.4.9",
-    "hash": "39298b89f8c6e08e"
+    "version": "0.4.10",
+    "hash": "395521f716537ccc"
   },
   "weather": {
     "version": "0.1.0",
