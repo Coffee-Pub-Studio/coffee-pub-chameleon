@@ -420,7 +420,7 @@ A space can follow a repository's issues, pulled into Planner - Projects by the 
 ```js
 const v = await host.issues.status();   // { on, provider, name, repo, last, next, error, counts, pulling, write, canWrite }
 const w = await host.issues.pullNow();  // the same after a pull, for someone with the plan's edit
-const made = await host.issues.create({ title: 'Docs: fix the intro', column: 'now' }); // { key, value, version }
+const made = await host.issues.create({ title: 'Core: fix the intro', column: 'now' }); // { key, value, version }
 ```
 
 `last` and `next` are ISO times or `''`, `error` is one sentence or `''`, and `counts` is `{ total, open, done, written, removed }` or `null` before the first pull. `pullNow` throws with the server's status and sentence: 429 when a pull ran in the last minute or the service asked to wait, 409 when no pull is on or the service's terms are not accepted, 502 when the service failed. There is no call to turn a pull on or off: that is the owner's, in the module's settings (a text setting that `follows` the pull, see [api-modules](api-modules.md), "The setting that follows a pull"); `host.setup` opens that panel.

@@ -121,7 +121,7 @@ Most small changes to how something looks or reads are not worth a plan, a quali
 
 - **A user-interface tweak is a try build by default.** One builder, one pass, its own checks, pushed at once, no QA, no documents, no changelog entry. If it changes a module, it still bumps that module's patch version.
 - **Tweaks are batched.** The project manager gathers Thomas's small notes and hands them to one builder together, rather than launching an agent per note.
-- **Issues are for ideas and bigger work.** A tweak does not get a GitHub issue. An idea, or work too large for a batch, does, with the title started by its area and a colon (`Calendar: Show week numbers`). The areas are in `CLAUDE.md`.
+- **Issues are for ideas and bigger work.** A tweak does not get a GitHub issue. An idea, or work too large for a batch, does, with the title started by its area and a colon (`Calendar: Show week numbers`). An area is a module, Settings, Core or Admin; Server, Layout, Design, Home, Docs, Verify, Ideas and Demo are not areas, and the kind (`idea`, `verify`, `documentation`, `demo`) is a label. The rule is in `CLAUDE.md`.
 - **A shared piece makes it a feedback build.** If the change touches something many modules use (the module frame, the theme tokens, the toolbar), it gets one short quality pass for regressions, fixes only what must be fixed, and a changelog line.
 - **A new design goes to the Prototype first.** Something Thomas has not seen drawn is drawn on the Prototype, and the product is changed only after Thomas has looked at it.
 
