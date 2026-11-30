@@ -95,6 +95,7 @@
 /* the rendered document */
 .page { color: var(--doc-ink); font-size: var(--doc-text, var(--text-14)); line-height: var(--leading-body, 1.6); overflow-wrap: anywhere; min-width: 0; }
 .page:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page.quiet:focus-visible { outline: none; } /* focus set by code when a document opens; the ring is for a person tabbing to it */
 .page > :first-child { margin-top: 0; }
 .page h1, .page h2, .page h3, .page h4 { margin: var(--space-4) 0 var(--space-2); line-height: 1.25; font-weight: var(--weight-strong); }
 .page h1 { font-size: calc(var(--doc-text, var(--text-14)) * 1.5714); }

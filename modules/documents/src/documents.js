@@ -706,8 +706,12 @@
     paintPage($('read').querySelector('.sheet'), docs.get(id));
     draw(id).catch(() => { clearPage(el('p', null, 'This document could not be loaded. Try again.')); });
     renderChrome();
-    $('page').focus();
+    focusPage();
   }
+  // The reading sheet takes the keyboard when a document opens, so the arrows and Space scroll it. Focus set by code draws no
+  // ring (#778); the ring comes back once the person tabs away and back to the sheet.
+  function focusPage() { const p = $('page'); p.classList.add('quiet'); p.focus(); }
+  $('page').addEventListener('blur', () => $('page').classList.remove('quiet'));
   function closeDoc() { closeTagPicker(); openId = null; otherWindow = null; clearTimeout(otherTimer); $('read').hidden = true; $('list').hidden = false; render(); }
 
   // ---- wiring --------------------------------------------------------------------------------------------------------------
@@ -1651,7 +1655,7 @@
     updateEditButton();
     draw(mine.id).catch(() => {});
     renderChrome();
-    $('page').focus();
+    focusPage();
   }
 
   // The bar: each button runs its action in the editor, which keeps the browser's undo where it can.
@@ -1830,6 +1834,45 @@
       onClose: () => { if (ed && !ed.lost) ed.editor.focus(); }, // Escape or a press outside: the keyboard goes back to the editor
     });
   }
+  // ---- the right-click menu (#803): in the rich editor, for a person who may type -------------------------------------------
+  // The browser's own menu stays in the Markdown text box, the reading sheet and a locked or read-only page. Here: the clipboard, the
+  // formats a bar button has, Insert's Table and Page break, and Delete page break when the click is on one. Also the menu key and Shift F10
+  // (no mouse: the menu opens at the caret).
+  function contextMenu(e) {
+    if (!ed || ed.lost || joining() || !ed.editor.hasRange || (ed.co && coReadOnly())) return; // the browser's menu
+    e.preventDefault();
+    const mine = ed;
+    const editor = ed.editor;
+    const live = () => ed === mine && !mine.lost && mine.editor === editor;
+    const box = host.rootElement.getBoundingClientRect();
+    let x = e.clientX; let y = e.clientY;
+    if (!(e.button === 2 || e.clientX || e.clientY)) { const c = editor.caretBox(); if (c) { x = c.left; y = c.bottom; } } // the menu key: at the caret
+    const at = { x: x - box.left, y: y - box.top };
+    const pos = editor.breakAt(x, y);
+    const range = editor.hasRange();
+    const clip = (id) => () => { if (!live()) return; editor.focus(); if (!(doc.execCommand && doc.execCommand(id))) note(`Use ${MOD} ${id === 'cut' ? 'X' : 'C'}.`); };
+    const paste = async () => {
+      if (!live()) return;
+      let text = '';
+      try { text = await navigator.clipboard.readText(); } catch (err) { note(`Use ${MOD} V.`); return; } // the browser would not hand the clipboard over
+      if (live() && text) editor.paste(text);
+    };
+    const entry = (id, label, icon, key) => ({ id, label, icon, ...(key && KEYS ? { hint: `${MOD} ${key}` } : {}), ...(!editor.can(id) ? { disabled: true } : {}), onClick: () => applyFormat(id) });
+    const items = [
+      { id: 'cut', label: 'Cut', icon: 'scissors', ...(KEYS ? { hint: `${MOD} X` } : {}), ...(range ? {} : { disabled: true }), onClick: clip('cut') },
+      { id: 'copy', label: 'Copy', icon: 'copy', ...(KEYS ? { hint: `${MOD} C` } : {}), ...(range ? {} : { disabled: true }), onClick: clip('copy') },
+      { id: 'paste', label: 'Paste', icon: 'paste', ...(KEYS ? { hint: `${MOD} V` } : {}), onClick: paste },
+      { id: 'all', label: 'Select all', icon: 'object-group', ...(KEYS ? { hint: `${MOD} A` } : {}), onClick: () => { if (live()) editor.selectAll(); } },
+      { separator: true },
+      entry('bold', 'Bold', 'bold', 'B'), entry('italic', 'Italic', 'italic', 'I'), entry('link', 'Link', 'link', 'K'),
+      { separator: true },
+      entry('grid', 'Table', 'table-cells'),
+      { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') },
+    ];
+    if (pos >= 0) items.unshift({ id: 'delete-break', label: 'Delete page break', icon: 'trash', onClick: () => { if (live()) editor.removeBreak(pos); } }, { separator: true });
+    host.menu.show({ id: 'context', at, items, onClose: () => { if (live()) editor.focus(); } });
+  }
+  $('edit-rich').addEventListener('contextmenu', contextMenu);
   // Zoom is the window's, in the title bar, as in the Whiteboard: Zoom out and Zoom in as icons, and a menu with the rest.
   // They are the title bar's own icons (host.header.set), not toolbar items: the edit row (Tags, the formats, Insert, two
   // switches, Page, Done) fills the toolbar's 16 items, which dropped Zoom in and the Zoom menu.
@@ -1994,7 +2037,6 @@
     if (id === 'search') { query = String(e.value || ''); render(); return; }
     if (id === 'tag-filter' && typeof e.value === 'string') { filterTags = e.on ? [...new Set([...filterTags, e.value])] : filterTags.filter((t) => t !== e.value); render(); return; }
     if (id === 'trash') { showTrash = !showTrash; render(); return; }
-    if (id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }
     if (id === 'edit') { startEdit(); return; }
     if (id === 'done') { finish(); return; }
     if (id === 'save-md') { output.save(); return; }
