@@ -366,6 +366,7 @@
   {"kind":"route","method":"GET","path":"/modules/:id","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/calendar","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/map","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/todo","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/m/:id/:version/*path","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/modules/:id/data","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/modules/:id/data/:key","name":null,"part":null},

@@ -18,6 +18,7 @@ const words = require('./words');
 const { shortProductName } = require('./product-name');
 const { Layouts, SYSTEM_IDS: LAYOUT_SYSTEM_IDS, cleanTabs } = require('./layouts');
 const { Workspaces } = require('./workspaces');
+const { DESTINATIONS } = require('./destinations');
 const { LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
 const { DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST } = require('./default-lists');
 const { deepFreeze } = require('./deep-freeze');
@@ -334,14 +335,13 @@ const DEFAULT_SETTINGS = {
   // The video and voice conference. Off, nobody (an admin included) has the "See and join the conference" permission, so joins carry
   // no media and the space page shows no conference; chat, presence and the modules carry on.
   conferenceEnabled: true,
-  // The top bar's Calendar destination (plan-calendar-destination.md, decision 12): off until an owner turns it on (or a
-  // template does, as Travel's does when an environment is made from it).
-  showCalendar: false,
+  // Each destination's top-bar switch (showCalendar, showMap, showTodo ...) is named by DESTINATIONS (server/destinations.js)
+  // and starts off, until an owner turns it on (or a template does, as Travel's does when an environment is made from it):
+  // plan-calendar-destination.md decision 12, plan-map-destination.md decision 17 (shown only while a map file is set, too),
+  // plan-todo-list.md decision 5 (To-do's is off in every template).
+  ...Object.fromEntries(DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, false])),
   // The welcome note (GitHub #870): null until the owner writes one, then { text, updatedAt, by } (server/welcome-note.js).
   welcomeNote: null,
-  // The top bar's Map destination (plan-map-destination.md, decision 17): off until an owner or a template turns it on;
-  // shown only while a map file is set, too.
-  showMap: false,
   // Calendar feeds (plan-google-calendar.md, decision 4): whether people may make a private address that shares the
   // events they can read with their own calendar app. Off by default; off, every address answers 404 without being
   // deleted.
@@ -1696,8 +1696,7 @@ class Store {
     if (patch.allowPrivate !== undefined) s.allowPrivate = Boolean(patch.allowPrivate);
     if (patch.allowReactions !== undefined) s.allowReactions = Boolean(patch.allowReactions);
     if (patch.conferenceEnabled !== undefined) s.conferenceEnabled = Boolean(patch.conferenceEnabled);
-    if (patch.showCalendar !== undefined) s.showCalendar = Boolean(patch.showCalendar);
-    if (patch.showMap !== undefined) s.showMap = Boolean(patch.showMap);
+    for (const { setting } of DESTINATIONS) if (setting && patch[setting] !== undefined) s[setting] = Boolean(patch[setting]);
     if (patch.calendarFeeds !== undefined) {
       if (typeof patch.calendarFeeds !== 'boolean') throw new StoreError('calendarFeeds is true or false');
       s.calendarFeeds = patch.calendarFeeds;

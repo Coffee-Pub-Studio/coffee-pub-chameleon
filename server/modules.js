@@ -1015,7 +1015,7 @@ function cleanDestinationParts(raw, files, scope) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw new ModuleError(`${what}: write each part as { "id", "part", "entry" }`);
     const extra = Object.keys(p).find((k) => !DESTINATION_PART_KEYS.includes(k));
     if (extra) throw new ModuleError(`${what}: "${extra}" is not a part's field; the fields are ${DESTINATION_PART_KEYS.join(', ')}`);
-    if (!DESTINATION_IDS.includes(p.id)) throw new ModuleError(`${what}: "${String(p.id ?? '').slice(0, 40)}" is not a destination; the destinations are ${DESTINATION_IDS.join(' and ')}`);
+    if (!DESTINATION_IDS.includes(p.id)) throw new ModuleError(`${what}: "${String(p.id ?? '').slice(0, 40)}" is not a destination; the destinations are ${DESTINATION_IDS.slice(0, -1).join(', ')} and ${DESTINATION_IDS[DESTINATION_IDS.length - 1]}`);
     if (!DESTINATION_PARTS.includes(p.part)) throw new ModuleError(`${what}: a part must be "main" or "panel"`);
     if (seen.has(`${p.id}:${p.part}`)) throw new ModuleError(`${what}: only one ${p.part} part for ${p.id}`);
     seen.add(`${p.id}:${p.part}`);

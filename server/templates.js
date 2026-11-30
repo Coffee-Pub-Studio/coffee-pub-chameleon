@@ -24,6 +24,7 @@ const crypto = require('crypto');
 const words = require('./words');
 const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, LOBBY, displayNameProblem } = require('./store');
 const { deepFreeze } = require('./deep-freeze');
+const { DESTINATIONS } = require('./destinations');
 const { SYSTEM_IDS } = require('./layouts');
 const { bundledModules, buildModule } = require('./module-build');
 const { cleanValue } = require('./module-settings');
@@ -122,8 +123,7 @@ const SETTINGS = {
   allowAsides: bool,
   allowPrivate: bool,
   allowReactions: bool,
-  showCalendar: bool,
-  showMap: bool,
+  ...Object.fromEntries(DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, bool])), // showCalendar, showMap, showTodo ...
   calendarFeeds: bool,
   otherCalendars: bool,
   publishedCalendar: bool,

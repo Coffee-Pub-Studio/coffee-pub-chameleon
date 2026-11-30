@@ -93,7 +93,7 @@ const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-destinations-'));
   });
 
   await test('manifest: each refusal says why', () => {
-    refused([{ id: 'agenda', part: 'main', entry: 'page.html' }], 'module.json: surfaces.destination: "agenda" is not a destination; the destinations are calendar and map');
+    refused([{ id: 'agenda', part: 'main', entry: 'page.html' }], 'module.json: surfaces.destination: "agenda" is not a destination; the destinations are calendar, map and todo');
     refused([{ id: 'calendar', part: 'main', entry: 'page.html' }, { id: 'calendar', part: 'main', entry: 'canvas.html' }], 'module.json: surfaces.destination: only one main part for calendar');
     refused([{ id: 'calendar', part: 'main', entry: 'gone.html' }], "surfaces.destination (calendar main) entry gone.html isn't in the zip");
     refused([{ id: 'calendar', part: 'main', entry: 'page.html' }, { id: 'calendar', part: 'panel', entry: 'page.html' }, { id: 'map', part: 'panel', entry: 'page.html' }], 'module.json: surfaces.destination lists at most two parts');
@@ -145,11 +145,31 @@ const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-destinations-'));
     assert.equal(destinations.destinationOfModule('todo', { settings: on, enabled, canRead: all }).dest.path, '/calendar');
   });
 
+  // plan-todo-list.md, step 1: the todo destination, and a module's page leads to the destination where it is the main.
+  await test('rules: todo is a destination of its own; a module leads to the destination where it is the main, else where it is a panel', () => {
+    const todoMain = { id: 'todo', part: 'main', entry: 'p.html' };
+    const enabled = [mod('cal', [main]), mod('list', [todoMain, panel(2)])];
+    const ctx = (settings, canRead = all) => ({ settings, enabled, canRead });
+    assert.deepEqual(destinations.DESTINATIONS.find((d) => d.id === 'todo'), { id: 'todo', setting: 'showTodo', path: '/todo' });
+    assert.equal(destinations.resolveDestination('todo', ctx({ showCalendar: true })), null, 'Show To-do off');
+    assert.equal(destinations.resolveDestination('todo', ctx({ showTodo: 'yes' })), null, 'only true turns it on');
+    assert.equal(destinations.resolveDestination('todo', ctx({ showTodo: true }, (m) => m.id !== 'list')), null, 'the main unreadable');
+    assert.equal(destinations.resolveDestination('todo', { settings: { showTodo: true }, enabled: [mod('cal', [main])], canRead: all }), null, 'no main');
+    assert.deepEqual(destinations.blockerOf('todo', { enabled: [mod('cal', [main])] }), { why: 'no-main' });
+    assert.equal(destinations.blockerOf('todo', { enabled }), null);
+    assert.deepEqual(destinations.shownDestinations(ctx({ showCalendar: true, showTodo: true })).map((x) => x.dest.id), ['calendar', 'todo']);
+    assert.equal(destinations.destinationOfModule('list', ctx({ showCalendar: true, showTodo: true })).dest.path, '/todo', 'the main wins over the earlier destination with its panel');
+    assert.equal(destinations.destinationOfModule('list', ctx({ showCalendar: true })).dest.path, '/calendar', 'with /todo off, its panel');
+    assert.equal(destinations.destinationOfModule('list', ctx({ showTodo: true })).dest.path, '/todo');
+    assert.equal(destinations.destinationOfModule('cal', ctx({ showCalendar: true, showTodo: true })).dest.path, '/calendar', 'Calendar unchanged');
+    assert.equal(destinations.destinationOfModule('list', ctx({})), null);
+  });
+
   await test('rules: map needs Show Map and a file for its main; the calendar never asks for a file', () => {
     const mapMain = { id: 'map', part: 'main', entry: 'p.html' };
     const enabled = [mod('globe', [mapMain]), mod('pins', [{ id: 'map', part: 'panel', entry: 'p.html' }]), mod('cal', [main])];
     const ctx = (settings, hasFile) => ({ settings, enabled, canRead: all, hasFile });
-    assert.deepEqual(destinations.DESTINATION_IDS, ['calendar', 'map']);
+    assert.deepEqual(destinations.DESTINATION_IDS, ['calendar', 'map', 'todo']);
     assert.equal(destinations.resolveDestination('map', ctx({ showCalendar: true }, () => true)), null, 'Show Map off');
     assert.equal(destinations.resolveDestination('map', ctx({ showMap: true }, () => false)), null, 'no file');
     assert.equal(destinations.resolveDestination('map', { settings: { showMap: true }, enabled, canRead: all }), null, 'nobody said there is a file');
@@ -188,6 +208,8 @@ const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-destinations-'));
 
 // --- a real server ------------------------------------------------------------------------------------------------
 // A copy of the app whose public/ holds links to the real files, plus (or minus) a stand-in destination page.
+// What Manage says about To-do while no installed module declares its main part (the fixtures have none).
+const NO_TODO_MAIN = 'No installed module offers this page yet.';
 const STAND_IN = '<!DOCTYPE html><title>stand-in destination</title>';
 function appCopy(name, { page }) {
   const root = path.join(base, name);
@@ -268,6 +290,8 @@ const tasksZip = writeModule('dest-tasks', [{ id: 'calendar', part: 'panel', ent
     { name: 'putAfter', label: 'Put this task after that one', input: { task: 'ref:dest-tasks:task', after: 'ref:dest-tasks:task' } },
   ] },
 });
+// To-do's own: the main of the todo destination and a panel in the Calendar.
+const listZip = writeModule('dest-list', [{ id: 'todo', part: 'main', entry: 'dest-list.html' }, { id: 'calendar', part: 'panel', entry: 'dest-list.html', label: 'List', order: 30 }]);
 // The map's two: a main that draws from a map file (an environment `files` setting) and reads others' objects, with no
 // tile; a panel that keeps pins (a kind with a place), with a tile.
 const globeZip = writeModule('dest-globe', [{ id: 'map', part: 'main', entry: 'dest-globe.html' }], {
@@ -338,7 +362,7 @@ try {
     assert.equal(await goes('/map', aliceT), '/', 'Show Map is off');
     const settings = (await call('GET', '/api/settings', { token: admin })).json.settings;
     assert.equal(settings.showMap, false, 'Show Map off by default');
-    assert.deepEqual(settings.topBarReasons, { calendar: null, map: 'Turn on dest-globe on the Modules tab first.' });
+    assert.deepEqual(settings.topBarReasons, { calendar: null, map: 'Turn on dest-globe on the Modules tab first.', todo: NO_TODO_MAIN });
   });
 
   // plan-calendar-todo.md and plan-map-places.md, step 1: the destination as a view of one space (?space=<id>), with the
@@ -668,12 +692,12 @@ try {
     assert.deepEqual(await shown(admin), []);
     assert.equal(await goes('/map', aliceT), '/');
     assert.equal(await goes('/modules/dest-globe', aliceT), 200);
-    assert.deepEqual(await reasons(), { calendar: null, map: 'Choose a file for "Map files" in dest-globe\'s settings first.' });
+    assert.deepEqual(await reasons(), { calendar: null, map: 'Choose a file for "Map files" in dest-globe\'s settings first.', todo: NO_TODO_MAIN });
     fs.mkdirSync(path.dirname(mapFile), { recursive: true });
     fs.writeFileSync(mapFile, Buffer.from('PMTiles stand-in, not a real map'));
     assert.deepEqual(await shown(aliceT), [], 'a file in the folder, not ticked: still none on a single install');
     await tick(['world.pmtiles']);
-    assert.deepEqual(await reasons(), { calendar: null, map: null });
+    assert.deepEqual(await reasons(), { calendar: null, map: null, todo: NO_TODO_MAIN });
   });
 
   await test('map: with a file ticked it shows, under its main module\'s name, with its panel', async () => {
@@ -1005,6 +1029,43 @@ try {
     assert.equal(await goes('/modules/dest-globe', aliceT), 200);
     assert.equal(await goes('/modules/dest-pins', aliceT), 200);
     assert.equal((await hrefs(aliceT))['dest-pins'], '/modules/dest-pins');
+  });
+  // plan-todo-list.md, step 1: the todo destination, live. A module that is To-do's main (todo) and a panel in the Calendar.
+  await test('todo: /todo and its entry only while Show To-do is on and a main is enabled; its module page leads there', async () => {
+    const r0 = (await call('GET', '/api/settings', { token: admin })).json.settings;
+    assert.equal(r0.showTodo, false, 'Show To-do off by default');
+    assert.equal(r0.topBarReasons.todo, NO_TODO_MAIN);
+    const on = await call('PATCH', '/api/settings', { token: admin, body: { showTodo: true } });
+    assert.equal(on.status, 200, on.text);
+    assert.equal(on.json.settings.showTodo, true);
+    assert.equal(await goes('/todo', aliceT), '/', 'no main yet: sent home');
+    assert.equal((await call('GET', '/api/destinations/todo', { token: aliceT })).status, 404);
+    assert.equal((await call('PATCH', '/api/settings', { token: aliceT, body: { showTodo: false } })).status, 403, 'only an owner');
+    const up = await call('POST', '/api/modules', { token: admin, body: listZip, type: 'application/zip' });
+    assert.equal(up.status, 201, up.text);
+    assert.equal((await call('PATCH', '/api/modules/dest-list', { token: admin, body: { enabled: true, allSpaces: true } })).status, 200);
+    assert.equal((await call('GET', '/api/settings', { token: admin })).json.settings.topBarReasons.todo, null);
+    assert.equal(await goes('/todo', aliceT), 200);
+    assert.equal(await goes('/todo', null), '/login?next=%2Ftodo', 'nobody signed in goes to sign in');
+    const list = (await call('GET', '/api/destinations', { token: aliceT })).json.destinations;
+    assert.deepEqual(list.map((d) => [d.id, d.href, d.name]), [['todo', '/todo', 'dest-list']]);
+    const one = await call('GET', '/api/destinations/todo', { token: aliceT });
+    assert.equal(one.status, 200, one.text);
+    assert.deepEqual([one.json.id, one.json.main.module.id, one.json.main.part], ['todo', 'dest-list', 'main']);
+    assert.equal((await call('GET', `/api/destinations/todo?space=${keep}`, { token: aliceT })).status, 200);
+    assert.equal(await goes(`/todo?space=${keep}`, aliceT), 200);
+    assert.equal((await hrefs(aliceT))['dest-list'], '/todo', 'its tile leads to /todo');
+    // With the Calendar shown too, the module still leads to /todo (its main), not to its panel in the Calendar.
+    await setOption(true);
+    assert.deepEqual(await shown(aliceT), ['calendar', 'todo']);
+    assert.equal((await hrefs(aliceT))['dest-list'], '/todo');
+    assert.equal((await hrefs(aliceT))['dest-tasks'], '/calendar#panel=dest-tasks', 'a panel-only module still leads to the Calendar');
+    await setOption(false);
+    assert.equal((await call('PATCH', '/api/settings', { token: admin, body: { showTodo: false } })).status, 200);
+    assert.deepEqual(await shown(aliceT), []);
+    assert.equal(await goes('/todo', aliceT), '/');
+    assert.equal((await hrefs(aliceT))['dest-list'], '/modules/dest-list');
+    assert.equal((await call('GET', `/api/destinations/todo?space=${keep}`, { token: aliceT })).status, 200, 'the view of a space does not ask the option');
   });
 } finally {
   await server?.stop();
