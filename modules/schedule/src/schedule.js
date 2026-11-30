@@ -86,7 +86,8 @@
     entries: new Map(), // id -> { e, version }
     boardRaw: null, // the stored `board:main` (null: the template's default columns), and its version
     boardVersion: undefined,
-    fields: [], // the plan's fields (scFieldsFrom), in order
+    fields: [], // the plan's fields (scFieldsFrom), in order, with the Area made from titles when none is stored
+    stored: [], areaField: null, areaSaid: false,
     fieldRows: new Map(), // key -> { value, version }: what is stored under `field:`
     thread: null, // the open issue's comments: { id, number, comments, older } once GitHub's thread has been read
     desc: null, // the open issue's description: { id, number, base, opened } once GitHub's whole text has been read
@@ -154,8 +155,17 @@
     if (!value || typeof value !== 'object') { state.entries.delete(id); return; }
     const e = scClean(id, value);
     if (!e.title) e.title = 'Untitled'; // stored without a title (written some other way): never an empty row or chip
-    state.entries.set(id, { e, version });
+    state.entries.set(id, { e: scAreaApply(e, state.areaField), base: e, version });
+    if (state.loaded && state.entries.get(id).e === e && scAreaOf(e, 'area') && scAreaPrefix(e.title)) deriveArea(); // a prefix with no choice yet
   };
+  // Area from the title (schedule-lib.js, scAreaApply): worked out from the stored work each time, never written.
+  function deriveArea() {
+    const r = scAreaFields(state.stored, [...state.entries.values()].map((x) => x.base));
+    state.fields = r.fields.filter((f) => !f.size);
+    state.areaField = r.field;
+    for (const x of state.entries.values()) x.e = scAreaApply(x.base, r.field);
+    if (r.capped && !state.areaSaid) { state.areaSaid = true; say('Some areas from the titles have no choice: the plan is at its limit of fields or choices.'); }
+  }
   async function loadEntries() {
     state.entries.clear();
     state.boardRaw = null;
@@ -165,6 +175,7 @@
     for (const it of rows) remember(it.key.slice(SC_PREFIX.length), it.value, it.version);
     for (const it of boards) takeBoard(it.key, it.value, it.version, false);
     for (const it of fields) takeField(it.key, it.value, it.version, false);
+    deriveArea();
   }
   const BOARD_KEY = `${SC_BOARD_PREFIX}main`;
   // The board the space has: the stored one when it reads, else the template's default columns in the template's words (the
@@ -179,7 +190,8 @@
   // The fields the page shows and edits. A size field is never shown: nothing counts sizes yet (the Burndown, sizing
   // step 4), so a size would be a field that changes nothing. Its stored record and each piece of work's choice are left as they are.
   function setFields(all) {
-    state.fields = all.filter((f) => !f.size);
+    state.stored = all.filter((f) => !f.size);
+    deriveArea();
   }
   // A `field:<id>` record, as stored; false when the key is not one.
   function takeField(key, value, version, deleted) {
@@ -214,7 +226,7 @@
 
   async function write(e, version) {
     const saved = await host.storage.set(SC_PREFIX + e.id, scValue(e), version === undefined ? {} : { version });
-    state.entries.set(e.id, { e: scClean(e.id, scValue(e)), version: saved && saved.version });
+    remember(e.id, scValue(e), saved && saved.version);
     return saved;
   }
   // A milestone is done when it is ticked or when everything under it is; its progress is how much of that is done. Kept in
@@ -1729,8 +1741,8 @@
       const r = await sendPulled(ed.id, (e) => {
         const owned = ownersNow && !sameSet(ownersNow, e.owners || []) ? { owners: ownersNow } : {};
         const placed = parentNow !== undefined && (parentNow || null) !== (e.parent || null) ? { parent: parentNow } : {};
-        if (ed.fieldsOnly) return { ...e, fields: fieldsFromForm(e.fields), end: endOf(e), ...owned };
-        let next = { ...e, title, tags: [...e.tags.filter((t) => !tagOf(t)), ...picked], fields: fieldsFromForm(e.fields), end: endOf(e), ...owned, ...placed }; // a tag the plan no longer lists stays as it is
+        if (ed.fieldsOnly) return { ...e, fields: fieldsFromForm(e.fields), auto: undefined, end: endOf(e), ...owned };
+        let next = { ...e, title, tags: [...e.tags.filter((t) => !tagOf(t)), ...picked], fields: fieldsFromForm(e.fields), auto: undefined, end: endOf(e), ...owned, ...placed }; // a tag the plan no longer lists stays as it is
         if (done !== Boolean(e.done)) { const d = scSetDone(next, done, { label: (k) => kindWord(k), board: currentBoard(), today: today() }); if (d.entry) next = d.entry; }
         return next;
       });
@@ -2093,7 +2105,7 @@
       const x = state.entries.get(w.id);
       try {
         const saved = await paced(() => host.storage.set(SC_PREFIX + w.id, w.value, x ? { version: x.version } : {}), progress);
-        state.entries.set(w.id, { e: scClean(w.id, w.value), version: saved && saved.version });
+        remember(w.id, w.value, saved && saved.version);
         host.objects.setLinks(pointer(w.id), w.value.ref ? [w.value.ref] : []).catch(() => {});
       } catch (err) { rest.was.push(w); fail(err); }
       step();

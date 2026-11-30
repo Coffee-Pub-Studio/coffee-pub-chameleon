@@ -265,7 +265,7 @@ await test('the page: Set a field sets one choice on everything the Board shows,
 await test('the page: Edit fields is for the columns right, one write with Undo, and a gone choice is taken off the work', () => {
   assert.match(page, /const canFields = \(\) => host\.can\('columns'\)/);
   assert.match(page, /if \(canFields\(\)\) items\.push\(\{ type: 'button', id: 'fields-edit', icon: 'sliders', label: 'Edit fields' \}\)/);
-  assert.match(page, /state\.fields = all\.filter\(\(f\) => !f\.size\)/, 'a size field is never shown: nothing counts sizes yet');
+  assert.match(page, /state\.stored = all\.filter\(\(f\) => !f\.size\)/, 'a size field is never shown: nothing counts sizes yet');
   assert.match(page, /function openFieldsEditor\(\) \{\s*if \(!canFields\(\)\) return;/);
   const save = page.slice(page.indexOf("$('fields-form').addEventListener('submit'"), page.indexOf('async function writeField'));
   assert.ok(save.indexOf('await writeField(') < save.indexOf('await write(e,'), 'the fields are written first, then the work');
@@ -277,7 +277,7 @@ await test('the page: Edit fields is for the columns right, one write with Undo,
 
 await test('the page: a choice is the space\'s own, set with edit, never sent to GitHub, and a followed plan\'s days can be late', () => {
   assert.match(page, /const canSetFields = \(e\) => canEdit && \(!pulled\(e\) \|\| \(writeOn\(\) && isIssue\(e\)\)\)/);
-  assert.match(page, /if \(ed\.fieldsOnly\) return \{ \.\.\.e, fields: fieldsFromForm\(e\.fields\), end: endOf\(e\), \.\.\.owned \}/, 'someone who may not change GitHub still sets the choices (and the target date, the space\'s own, and Owners)');
+  assert.match(page, /if \(ed\.fieldsOnly\) return \{ \.\.\.e, fields: fieldsFromForm\(e\.fields\), auto: undefined, end: endOf\(e\), \.\.\.owned \}/, 'someone who may not change GitHub still sets the choices (and the target date, the space\'s own, and Owners)');
   assert.match(page, /const pageLate = \(e\) => !\(e\.source && \(!writeOn\(\) \|\| !\(e\.end > e\.start\)\)\) && scLate\(e, today\(\)\)/, 'followed days are late only where changes go back, and only past a target after the start (check-schedule-late.mjs runs it)');
   assert.doesNotMatch(page, /host\.issues\.[a-z]+\([^)]*fields/, 'no call to the service names a field');
 });
