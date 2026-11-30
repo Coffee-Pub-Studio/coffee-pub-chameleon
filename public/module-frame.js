@@ -418,7 +418,10 @@ export function createModuleFrame(opts = {}) {
       // The clear (x): there only while the field has text; it empties the field, tells the module as typing would, and keeps the keyboard in the field.
       const clear = button('mf-icon-btn mf-search-clear', { label: 'Clear', iconName: 'xmark', words: false });
       clear.hidden = true;
-      form.append(icon('magnifying-glass', 'mf-search-glyph'), input, clear);
+      // Close search (a back arrow at the field's start, where a phone puts "go back"): only while the folded field is open, so it is not the clear's twin.
+      const shut = button('mf-icon-btn mf-search-close', { label: 'Close search', iconName: 'arrow-left', words: false });
+      shut.addEventListener('click', () => stopSearching());
+      form.append(shut, icon('magnifying-glass', 'mf-search-glyph'), input, clear);
       k = { form, input, clear, given: null, it };
       const syncClear = () => { clear.hidden = !input.value; };
       k.syncClear = syncClear;
@@ -430,12 +433,9 @@ export function createModuleFrame(opts = {}) {
         if (input.value) { input.value = ''; k.it.value = ''; syncClear(); fire({ id: k.it.id, value: '' }); e.preventDefault(); e.stopPropagation(); return; }
         if (searching) { e.preventDefault(); stopSearching(); }
       });
-      // Folded: a magnifier that opens the field over the whole row, with a button to close it again.
+      // Folded: a magnifier that opens the field over the whole row (the back arrow in it closes it again).
       k.open = button('mf-icon-btn mf-search-open', { label: it.label || 'Search', iconName: 'magnifying-glass', words: false });
       k.open.addEventListener('click', () => startSearching(input));
-      const shut = button('mf-icon-btn mf-search-close', { label: 'Close search', iconName: 'xmark', words: false });
-      shut.addEventListener('click', () => stopSearching());
-      form.append(shut);
       kept.set(key, k);
     }
     k.it = it;
