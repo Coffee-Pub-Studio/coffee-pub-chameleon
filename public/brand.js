@@ -140,12 +140,17 @@ export function productLockup(name = product, { large = false } = {}) {
   return box;
 }
 
+// The host console (public/host.html) is the deployment's own door: no environment, no account of an environment, so the
+// bar asks it nothing (no /api/me, /api/branding, /api/notifications, /api/presence) and the page links no /theme.css.
+const onHostConsole = () => document.body.classList.contains('host-console');
+
 // Fills in the environment's name and icon on every page from /api/branding.
 export async function loadBranding() {
   let b = { environmentName: 'Coffee Pub', loginText: '', hasIcon: false };
   try {
-    const res = await fetch('/api/branding');
-    if (res.ok) b = await res.json();
+    // The host console has no environment, so no /api/branding: it keeps the defaults and asks nothing.
+    const res = onHostConsole() ? null : await fetch('/api/branding');
+    if (res?.ok) b = await res.json();
   } catch (err) {
     // keep the defaults
   }
@@ -1382,7 +1387,9 @@ const isGuestPage = () => location.pathname.startsWith('/guest/') || new URLSear
 let mePromise = null;
 function loadMe(fresh = false) {
   if (!mePromise || fresh) {
-    mePromise = isGuestPage()
+    mePromise = onHostConsole()
+      ? Promise.resolve(undefined) // not asked: the console has no environment's account
+      : isGuestPage()
       ? Promise.resolve(null)
       : fetch('/api/me').then((res) => (res.ok ? res.json() : res.status === 401 ? null : undefined)).catch(() => undefined);
     mePromise.then((me) => {
@@ -1402,6 +1409,7 @@ async function loadAccountMode(fresh = false) {
 }
 
 async function startNotifications() {
+  if (onHostConsole()) return; // no notices, no stream, no theme to watch
   // A guest has no notices and no stream: it asks after the theme now and then.
   if (isGuestPage()) {
     watchThemeWithoutStream();
@@ -1499,6 +1507,7 @@ async function startNotifications() {
 // Who's around can show who is online, not only who is in a space. Not in an overlay over a call: that page's
 // own page is already doing it.
 function startPresence() {
+  if (onHostConsole()) return; // the console's admin is not in an environment to show as online
   if (new URLSearchParams(window.location.search).get('from') === 'space') return;
   if (isGuestPage()) return; // a guest has no account to mark online (the guest door's would be refused: 401)
   const beat = () => {
