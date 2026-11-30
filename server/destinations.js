@@ -17,6 +17,7 @@
 const DESTINATIONS = [
   { id: 'calendar', setting: 'showCalendar', path: '/calendar' },
   { id: 'map', setting: 'showMap', path: '/map', needsFile: true },
+  { id: 'todo', setting: 'showTodo', path: '/todo' },
 ];
 const DESTINATION_IDS = DESTINATIONS.map((d) => d.id);
 const DESTINATION_PARTS = ['main', 'panel'];
@@ -97,10 +98,12 @@ function resolveDestinationInSpace(id, { enabled, canRead, hasFile = () => false
 // Every destination shown for the viewer, in the bar's order.
 const shownDestinations = (ctx) => DESTINATIONS.map((d) => resolveDestination(d.id, ctx)).filter(Boolean);
 
-// The shown destination a module is a part of (its main, or a readable panel), or null: where its environment page leads
-// while the destination is shown (decision 16).
+// The shown destination a module is a part of, or null: where its environment page leads while the destination is shown
+// (decision 16). The one where the module is the main part comes first (plan-todo-list.md: To-do leads to /todo, not to
+// its panel in the Calendar), else the first where it is a readable panel.
 function destinationOfModule(moduleId, ctx) {
-  return shownDestinations(ctx).find((d) => d.main.manifest.id === moduleId || d.panels.some((p) => p.manifest.id === moduleId)) || null;
+  const shown = shownDestinations(ctx);
+  return shown.find((d) => d.main.manifest.id === moduleId) || shown.find((d) => d.panels.some((p) => p.manifest.id === moduleId)) || null;
 }
 
 // Why a destination cannot show for anyone whatever its option, for Manage's switch (plan-map-destination.md, decision
