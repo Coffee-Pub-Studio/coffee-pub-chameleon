@@ -1,16 +1,18 @@
 # To-do List Plan: a dedicated To-do, with an optional place in the Calendar
 
-**Audience:** Thomas decides the open questions at the end. If he approves, server-development builds the host's side
-(the destination, the setting, the panel rule, the templates and the checks) and experience-design builds To-do's side
-(the main part, its settings and the pages). content-manager documents after.
+**Audience:** Thomas has decided every open question (decisions 1 to 7). server-development builds the host's side
+(the destination, its switch, the layout lists and the checks), the To-do module's own part is built in the module lane
+(experience-design or the To-do module agent), and experience-design builds the Manage switch. content-manager documents
+after, on a production build only.
 
-**Status:** Draft for Thomas, 2026-11-12, by product-planner. Updated 2026-11-20: partly built. Thomas decided the shape on 2026-11-12 (a real To-do destination, plus a
-"show in the calendar" module setting that decides the Calendar's panel) and answered questions 1 and 2 the same day
-(decisions 2 and 3 below). Questions 3, 4 and 5 are still open.
-
-**Built (merged on `main`, 2026-11-20).** #957: To-do is its own module window again; `dest:calendar` in `public/composites.js` has parts `['calendar']` only; the Calendar's To-do panel still follows the `inCalendar` setting; To-do can sit in a stacked area (layout shapes 5 and 6) with the Calendar on or off, and only Calendar and Maps are refused there. #958: Mentoring opens `wide-split` with `["documents", "todo", "goals"]` and Travel opens `wide-split` with `["travel", "vault", "todo"]` (see [plan-layout-picker](plan-layout-picker.md), decision 24).
-
-**Not built.** The `/todo` destination page, the top-bar entry and `showTodo` (medium).
+**Status:** Draft for Thomas, 2026-11-12, by product-planner. Partly built. Updated 2026-11-30 by product-planner, from
+Thomas's request the same day: "plan the to-do list work for #730". Thomas decided the shape on 2026-11-12 and answered
+questions 1 and 2 the same day (decisions 1 to 3). The panel rule and the `inCalendar` setting are built (#783), To-do
+is its own module window again (#957, decision 4) and Mentoring and Travel open with To-do beside their other modules
+(#958). The `/todo` page, its top-bar entry and `showTodo` are not built. Question 3 is taken as built (default on).
+Thomas answered questions 4, 5 and 6 on 2026-11-30, all on the planner's leans (decisions 5 to 7), so steps 1 to 5 are
+unblocked; step 6, the documentation, waits for a production build. GitHub issue #730; the core clean-ups it leans on
+are #1325, #1326 and #1327.
 
 ## The brief
 
@@ -19,175 +21,180 @@ Thomas, 2026-11-12:
 > "We need to put back the ability for the user to have a dedicated todo list. Inside of the todo config we should have "show in the calendar" if the calendar module is installed. Some people like lists."
 
 Earlier, 2026-11-12, in the workspaces thread: "There is no "todo" without calendar, right? It is part of calendars now."
-That is how it is built today; this plan reverses it for people who want a list alone. Related, not designed here:
-[plan-workspaces](plan-workspaces.md) lists a fixed set of layouts (Workspace, Conference, Calendar, Map, Whiteboards,
-Documents) and says a returning To-do is one more row with the id `todo`.
+This plan reverses that for people who want a list alone. Related: [plan-workspaces](plan-workspaces.md) says a returning
+To-do is one more layout row with the id `todo`, listed only while the module is on.
 
 ## Why
 
-Since [plan-calendar-todo](plan-calendar-todo.md) the To-do has no page or canvas of its own where the Calendar is on: its
-list is a panel inside the Calendar. Some people want a list with no calendar around it. They should have one, and
-people who use both should choose whether the list also sits in the Calendar.
+Since [plan-calendar-todo](plan-calendar-todo.md) the To-do had no page of its own where the Calendar is on: its list was
+a panel inside the Calendar. Some people want a list with no calendar around it. They should have one, and people who use
+both should choose whether the list also sits in the Calendar.
 
 ## Names
 
-Module: To-do (`todo`). Its objects are tasks (kind `task`, an object). The new place is the **To-do** destination
-(`todo`), shown in the top bar and as a layout like Calendar and Map. The Calendar is `calendar`. No "room", "table",
-"stage", "pane" or "item"; say "task", not "item".
+Module: To-do (`todo`). Its objects are tasks (kind `task`). The new place is the **To-do** destination (`todo`), shown
+in the top bar like Calendar and Map. The Calendar is `calendar`. No "room", "table", "stage", "pane" or "item"; say
+"task", not "item".
 
-## What it is today
+## Where it stands
 
-Read as code on 2026-11-12 (the spike; I re-checked `server/destinations.js` and `server/modules.js` myself).
+Read as code on `main` on 2026-11-30 (`server/destinations.js`, `server/store.js`, `server/templates.js`,
+`server/index.js`, `server/layouts.js`, `public/primary-nav.js`, `public/composites.js`, `public/module-config.js`,
+`public/destination.js`, `modules/todo/module.json`, `modules/todo/src/todo.js`, `templates/*.json`). Nothing was run.
 
-- **To-do 1.15.29** (`modules/todo`): scope environment and space. Surfaces: a destination panel
-  `{ id: "calendar", part: "panel", label: "To-do", order: 20 }`, a page (nav default true), a canvas 380x540 that docks
-  and floats, a widget "Due soon" (small, order 20). Permissions `view`, `edit`. Hooks `schedule`, `notify`. Subscribes to
-  `*`. Actions `createTask`, `linkTask`, `setTaskDue`, and the local `addTask`. The command `/t`. Kind `task` (dated,
-  marker). **No `settings` array**, so it has no config. Tasks are `task:<id>` at environment and space scope.
-- **The destinations are a hard-coded host list** in `server/destinations.js` (103 lines): `calendar` (setting
-  `showCalendar`, path `/calendar`) and `map` (`showMap`, `/map`, needs a file). Modules only declare parts. `partOf`,
-  `mainOf` and `panelsOf` read `manifest.surfaces.destination`; panels sort by `order` then module id. In
-  `server/modules.js` `cleanDestinationParts` (about 819 to 839) allows only ids in the host's list, at most two parts, one
-  main and one panel per destination, and requires environment scope.
-- **The page side:** `public/composites.js` has `dest:calendar` with parts `['calendar', 'todo']` and main `calendar`.
-  `public/destination.js` (788 lines) draws the page and mounts the parts from `GET /api/destinations/<dest>`. The top bar
-  entries come from `GET /api/destinations` (`primary-nav.js`, `brand.js`) as `dest-<id>` with the main module's name and
-  icon.
-- **`showCalendar`** appears in 15 files: `store.js` 2, `destinations.js` 1, `templates.js` 1 (`showCalendar: bool`,
-  line 85), `index.js` 2, `public/module-config.js` 1, `check-destinations` 11, `check-templates` 3, `check-feed` 2, and
-  five more tools with 1 each.
-- **Settings types** (`SETTING_TYPES`, `modules.js` 614): boolean, choice, number, text, url, file, files, list, color,
-  note. `showWhen` takes `{ key, value }` or `{ key, not }` and **only names another setting of the same module**.
-- **There is no way today** for a module setting to decide whether a panel part appears. Panel parts are static manifest
-  data; `panelsOf` filters only on enabled and readable.
+**Built.**
 
-## What changes for a person
+- **The panel rule (J4, #783, independently read).** A destination panel may carry `showWhenSetting`, and a setting may
+  carry `needsModule`: `flagAllows` and `panelsOf` in `server/destinations.js`, `cleanDestinationParts` and
+  `cleanSettings` in `server/modules.js`, the form's rule in `public/module-config.js`.
+- **To-do's setting (part of J3).** To-do 1.15.39 declares `inCalendar` ("Show in the Calendar", boolean, environment,
+  default `true`, `needsModule: "calendar"`), and its `calendar` panel part carries `showWhenSetting: "inCalendar"`. The
+  learning, mentoring and project templates set `inCalendar: true`.
+- **The Fixed Workspace switch.** `server/fixed-workspaces.js` offers `todo` / `inCalendar` on the Calendar layout's
+  Modules tab ([plan-workspaces](plan-workspaces.md), step 12).
+- **To-do's own window (#957, decision 4).** `dest:calendar` in `public/composites.js` has parts `['calendar']` only, so
+  a stored `todo` in a layout or an Opens with list opens To-do's own window. To-do may sit in a stacked area; only
+  Calendar and Maps are refused there (`server/layout-shapes.js`, `public/layouts.js`).
+- **Mentoring and Travel (#958).** Mentoring opens `wide-split` with `["documents", "todo", "goals"]` and Travel with
+  `["travel", "vault", "todo"]` ([plan-layout-picker](plan-layout-picker.md), decision 24).
 
-- **A To-do destination.** When the owner turns it on, a **To-do** entry joins the top bar like Calendar and Map and opens
-  `/todo`: the task list as a page. It is also a layout (see "Workspaces").
-- **A setting in To-do's config: "Show in the Calendar".** On means the list is also the Calendar's panel, as now. Off means
-  the Calendar has no To-do panel (tasks still show as markers on the days, since that is the Calendar reading the `task`
-  kind, not the panel). The setting is shown only when the Calendar module is installed.
-- **Calendar off or missing:** the To-do stands alone as page, canvas and widget, as it does today where the Calendar is off.
+**Not built.**
+
+- **No `todo` destination.** `DESTINATIONS` in `server/destinations.js` holds `calendar` and `map` only. No `showTodo`
+  anywhere in `server/`, `public/`, `tools/` or `templates/`.
+- **No main part.** To-do's manifest declares only the `calendar` panel. `todo.js` knows `part === 'panel'` and nothing
+  else.
+- **No Manage switch.** The `DESTINATIONS` list in `public/module-config.js` has Calendar and Map rows only.
+- **No `todo` layout tab.** It is not in the layout id lists (decision 7 asks for one). There is no `dest:todo`
+  composite in `public/composites.js`, and by decision 6 there will not be one.
 
 ## Decisions
 
 1. **The shape (Thomas, 2026-11-12):** a real destination, a Manage switch like Calendar and Map, a composite entry,
-   and the "show in the calendar" setting.
-2. **The setting is tied to the To-do panel by a flag on the panel part that names the module's setting** (question 1,
-   option A; Thomas took the suggested option). The part reads `{ id: "calendar", part: "panel", showWhenSetting: "inCalendar" }`.
-   `panelsOf` reads that module's environment settings and drops the part when the value is false. `cleanDestinationParts`
-   checks that the name is a boolean setting of the same manifest. Reason: one rule in the host that any module can use
-   later, and no special case for the Calendar.
-3. **"Only when the Calendar is installed" is a `needsModule` field on the setting** (question 2, option 2; Thomas took
-   the suggested option). The setting reads `needsModule: "calendar"`. The settings form and the module-config route hide
-   it, and count it as off, when that module is not installed. Reason: it says what it means, and the route already knows
-   which modules are installed.
+   and the "show in the calendar" setting. (The composite entry is withdrawn by decision 6.)
+2. **The setting is tied to the To-do panel by a flag on the panel part that names the module's setting** (Thomas,
+   2026-11-12, question 1, option A). The part reads `{ id: "calendar", part: "panel", showWhenSetting: "inCalendar" }`.
+   Reason: one rule in the host that any module can use later, and no special case for the Calendar. Built (#783).
+3. **"Only when the Calendar is installed" is a `needsModule` field on the setting** (Thomas, 2026-11-12, question 2,
+   option 2). Reason: it says what it means, and the route already knows which modules are installed. Built (#783).
+4. **To-do is its own module window again, not part of the Calendar composite** (Thomas, 2026-11-20, #957; recorded in
+   [plan-layout-picker](plan-layout-picker.md)). The Calendar's To-do panel still follows `inCalendar`.
+5. **The To-do top-bar entry is off in every template; an owner turns it on in Manage** (Thomas, 2026-11-30, question 4,
+   option a). Reason: every shipped template that has To-do also has the Calendar with the list in its panel, so an
+   entry on by default would be a second way to the same list. `showTodo` stays off as the store default and no
+   template sets it.
+6. **`todo` in a saved layout opens To-do's own window; there is no `dest:todo` composite** (Thomas, 2026-11-30,
+   question 5, option a). Reason: the `/todo` page has one part, so a composite would only show the same list in a
+   frame, and composites cannot sit in stacked areas, so it would take To-do out of Mentoring's and Travel's layouts
+   (#958). This withdraws the composite named in decision 1.
+7. **To-do gets its own layout tab, like Whiteboards, Documents and Projects, hidden in the shipped templates**
+   (Thomas, 2026-11-30, question 6, option a). It is listed while To-do is on in the space; an owner shows it. Reason:
+   it is the row [plan-workspaces](plan-workspaces.md) kept for To-do, and hidden by default it changes nothing for
+   anyone until asked.
 
-**This is a core change.** Decisions 2 and 3 touch `server/modules.js` (`cleanDestinationParts`, `cleanSettings`),
-`server/destinations.js` (`panelsOf`) and `public/module-config.js`. Under CLAUDE.md that is not a module-lane change: it
-is held for an independent read before it is called done, and the full `npm run check` applies.
+## Small choices taken by the planner
 
-What these change in the build:
+Taken under the "Decisions stick" rule (2026-11-30, product-planner). Thomas may overturn any of them; until he does,
+they are built as written. Questions 4, 5 and 6 are no longer here: Thomas decided them (decisions 5 to 7).
 
-- **J4** is now fixed: add `showWhenSetting` on destination parts (read by `panelsOf`, checked by `cleanDestinationParts`)
-  and `needsModule` on settings (checked by `cleanSettings`: a known module id). Both need cases in `check-destinations`
-  and `check-modules`, including that the Calendar's Agenda stays when the flag is absent. It is followed by the
-  independent read.
-- **J3** declares the boolean setting `inCalendar` in To-do's manifest with `needsModule: "calendar"`, and puts
-  `showWhenSetting: "inCalendar"` on the `calendar` panel part. Its default is not decided (question 3); build it with
-  the suggested default, on, and change it if Thomas says otherwise.
-- **J2** reads `needsModule` in `public/module-config.js` so the setting is hidden when the Calendar is missing.
-- Options B and C under "The setting" are dropped, and so is the `showWhen` form named in option (1) there.
+- **Question 3, the default of `inCalendar`: on.** It is built that way, it keeps the list where people find it today,
+  and three templates already set it on. Changing it later is one value in the manifest and a patch version.
+- **Where To-do's environment page and its "Due soon" heading lead** while both the Calendar and `/todo` are shown:
+  `/todo`. Today `destinationOfModule` in `server/destinations.js` takes the first shown destination that has the module
+  as main or panel, which is the Calendar (`/calendar#panel=todo`). It should prefer the destination where the module is
+  the main part. One line in core, and it is right for any module with a main part and a panel elsewhere.
+- **The `/todo` page's space filter is the destination page's own**, not To-do's. As the main part, To-do takes the
+  filter from `host.destination.onState`, as its panel already does.
+- **The Manage switch's line:** "tasks from every {space} in one list.", in lower case like the Calendar's "events and
+  tasks from every {space} in one place."
 
 ## The contract
 
-### Server half (server-development)
+### Server half (core; server-development)
 
-- `server/destinations.js`: add `{ id: 'todo', setting: 'showTodo', path: '/todo' }` to `DESTINATIONS`. `cleanDestinationParts`
-  allows the id automatically because it reads the list.
-- `server/store.js`: the environment setting `showTodo` next to `showCalendar` and `showMap`; `server/index.js`
-  `ownerSettings` (about line 11642) accepts it; `server/templates.js` carries `showTodo: bool` and each template file sets
-  its default (see "Templates").
-- The `/todo` page route serves `public/destination.html`, which is generic; the page reads `GET /api/destinations/todo`.
-- `GET /api/destinations` lists `todo` with the main module's name and icon when `showTodo` is on and the module is on and
-  readable for the person.
-- The panel rule (see the options below).
+- `server/destinations.js`: add `{ id: 'todo', setting: 'showTodo', path: '/todo' }` to `DESTINATIONS`, after `map`.
+  That one row gives, with no other change: the `/todo` route serving `public/destination.html` (the loop in
+  `server/index.js`), its framing headers (`FRAMED_HERE_PATHS`), `GET /api/destinations` and `/api/destinations/todo`,
+  the `?space=<id>` view, `topBarReasons.todo` ("Turn on To-do on the Modules tab first." while no main part is
+  enabled) and `cleanDestinationParts` accepting `id: "todo"`.
+- `showTodo`: off by default in `server/store.js`, accepted by the settings patch, answered in `ownerSettings`, allowed
+  in a template as `showTodo: bool` (`server/templates.js`). See the Reuse check: these four places read the setting
+  names from `DESTINATIONS` instead of listing each by hand (#1326). No shipped template sets `showTodo` (decision 5).
+- `destinationOfModule`: prefer the shown destination whose main part is the module; else the first with it as a panel.
+  `widgetHref` and `destinationPathOf` follow it.
+- `GET /api/destinations` lists `todo` only while `showTodo` is on, To-do is enabled and the viewer may read it at
+  environment level (To-do's `view`). Anyone else gets `/todo` sent home, as `/calendar` does today. Status codes are
+  the Calendar's: a page redirect for a person, 401 or 403 in a frame.
 
-### Pages half (experience-design)
+### To-do's half (module lane; `modules/todo/` only)
 
-- `modules/todo/module.json` gains a `main` part: `{ id: "todo", part: "main", entry: ... }`, and keeps its
-  `calendar` panel (a module may hold a main and a panel for different ids; one main per destination). It then holds two
-  parts, which is the limit.
-- `todo.js` reads `info.context.destination.part` (as `calendar.js` does at line 30) and draws the full list when it is
-  `main` and the compact panel when it is `panel`.
-- `public/module-config.js`: the Manage switch **To-do** next to Calendar and Map (same pattern as `showCalendar`).
-- `public/composites.js`: a `dest:todo` entry `{ id: 'dest:todo', dest: 'todo', path: '/todo', main: 'todo', parts: ['todo'] }`.
-  The existing `dest:calendar` entry keeps its parts; whether `todo` stays in its list is decided by the setting below.
-- `public/opens-with.js` and `layouts.js`: `todo` maps to `dest:todo` when the destination is on, and to `dest:calendar`
-  only while the setting puts the list into the Calendar (the open question on that mapping).
-- Nav icon: the To-do module's own icon. The builder picks one that exists in the icon set; no new colours.
+- `module.json` gains `{ "id": "todo", "part": "main", "entry": "page.html" }` beside the `calendar` panel: two parts,
+  one main and one panel, for different ids, which `cleanDestinationParts` allows. Patch version bump.
+- `todo.js`: when `part === 'main'`, draw the full list as the environment page does today (the environment's own list and
+  every space's list), with the space filter taken from `host.destination.onState` like the panel, not drawn by the
+  module. Open and Done stay in the module's own toolbar items, which the page puts in its row.
+- `/t`: the builder checks that `/t` still finds its target on `/todo`, on the Calendar with the panel and with only the
+  Calendar open. If not, `commands[].action` points at `createTask`.
 
-## The "show in the Calendar" setting: options
+### Pages half (core; experience-design)
 
-The setting is To-do's first. Its job is to decide whether the Calendar's panel appears. There is no mechanism today.
-Decided (decisions 2 and 3): option A, and `needsModule` for the install rule. B, C and the other install forms are
-kept so the reasoning stays visible.
+- `public/module-config.js`: one row in its `DESTINATIONS` list:
+  `{ id: 'todo', key: 'showTodo', hint: () => fill('tasks from every {space} in one list.') }`. The reason line and
+  the disabled state come from `topBarReasons` as for Calendar and Map.
+- The top bar needs no change: `public/primary-nav.js` already draws a `dest-<id>` entry (and `menu-dest-<id>`) for each
+  id `GET /api/destinations` lists, with the main module's name and icon (To-do's `list-check`, or the template's).
+- `public/destination.js`: the `KINDS` table has no `todo` row and falls back to `{ views: [] }`, which still shows the
+  spaces filter on the environment page. No row is needed unless the builder finds the row empty; read as code only.
+- No `dest:todo` composite (decision 6): `public/composites.js`, `public/layouts.js` and `server/layout-shapes.js`
+  are unchanged, and a `todo` in a layout keeps opening To-do's own window.
 
-**Option A. A flag on the panel part naming a module setting (decided).** The manifest part reads
-`{ id: "calendar", part: "panel", showWhenSetting: "inCalendar" }`. `panelsOf` reads that module's environment settings
-and drops the part when the value is false. `cleanDestinationParts` checks the name is a boolean setting of the same
-manifest. Cost: S to M; one rule in the host, usable by any module later. Rules out: nothing. Weakness: `panelsOf` now
-needs settings, which it does not read today.
+### The `todo` layout tab (core; server-development, then experience-design)
 
-**Option B. A host rule.** The host knows the setting name `calendarPanel` for any module with a Calendar panel and
-reads it. Cost: S. Rules out: a module cannot name its own setting; it is a special case, which the module system avoids.
+- First one layout id list per side (#1327; see the Reuse check), then `todo` added to it as a module layout beside
+  `whiteboard`, `documents` and `schedule`: listed while To-do is on in the space, To-do docked large, as
+  `systemLayoutOn` and `systemLayoutsFor` in `server/index.js` do for those three (decision 7).
+- Hidden in the shipped templates: each template that lists its tabs gains `{ "id": "todo", "show": false }` beside its
+  `whiteboard` and `schedule` rows, and its version rises in `tools/template-versions.json`. If a tab missing from a
+  template's list is already hidden, the builder says so and leaves the files alone.
 
-**Option C. No filter; hide the panel in the page.** The panel is always declared; `destination.js` reads the setting
-through the SDK and hides it. Cost: S, but the server still lists the part, so the Show list, feeds and `check-destinations`
-disagree with the screen. Not suggested.
+## Reuse check
 
-**Where it is stored (A and B).** In To-do's environment settings, `DATA_DIR/modules/todo/` through the usual settings
-store (a boolean setting `inCalendar`, default true so the list stays in the Calendar as it is now). Not a host setting,
-because it is To-do's choice.
+Thomas's rule of 2026-11-30 (Reuse before building), piece by piece. "Use" means core already does it; "extend" means
+core does part of it and other modules gain; "module" means only To-do needs it. The three core clean-ups are filed as
+`Core:` issues: #1325 (a shared "every space's list with a spaces filter"), #1326 (destination setting names read from
+`DESTINATIONS`) and #1327 (one layout id list per side).
 
-**"Only shown when Calendar is installed".** `showWhen` cannot express this: it names only a setting of the same module.
-Options: (1) a new `showWhen` form `{ module: "calendar", enabled: true }` handled by the settings form (the module's
-server answer already knows the registry); (2) a manifest field `settings[].needsModule: "calendar"`, which the form and
-the module-config route read; (3) always show it and add a help line "Needs the Calendar". Thomas chose (2): it says what
-it means, and the form's route already knows which modules are installed. This is a small new thing in
-`cleanSettings` and `public/module-config.js`.
+| Piece | What core has | Choice | Why |
+|---|---|---|---|
+| The `/todo` page | The destinations: `server/destinations.js`, the route loop, framing and `/api/destinations` in `server/index.js`, the page `public/destination.html` and `public/destination.js` | Use | One `DESTINATIONS` row gives the route, the answer, the space view and the reasons. Nothing new is drawn. |
+| The top-bar entry | The nav registry: `public/primary-nav.js` builds `dest-<id>` entries from `GET /api/destinations` | Use | Generic already; no To-do code. |
+| The `showTodo` setting | `showCalendar` and `showMap`, each listed by hand in `server/store.js` (default and patch), `ownerSettings` in `server/index.js` and `server/templates.js` | Extend (#1326) | A third hand-copied name is the pattern the rule stops. Read the names from `DESTINATIONS[].setting` in those three files, and move `showCalendar` and `showMap` onto it. `check-destinations` already reads `DESTINATIONS`. |
+| The Manage switch | The row list in `public/module-config.js`, with `topBarReasons` | Use | One row. |
+| The panel's switch | `showWhenSetting` and `needsModule` (#783) | Use | Built for any module; nothing more. |
+| The space filter on `/todo` | The destination page's filter, sent to parts by `host.destination.onState` | Use | To-do's panel already uses it. Calendar, Polls and To-do each also carry their own copy of "every space's list with a spaces filter" on their environment pages (`spaceInfo`, `hiddenSpaces` in `calendar.js`, `polls.js`, `todo.js`). That is three copies, and #1325 asks for one shared SDK piece they move onto. This plan does not add a fourth and does not wait on #1325. |
+| Where a module's page leads | `destinationOfModule` in `server/destinations.js` | Extend | Prefer the destination whose main part is the module. Any module with a main part and a panel elsewhere gains. |
+| Drawing the list as a main part | `todo.js` already draws the environment page and the panel by `info.context.destination.part`, as `calendar.js` and `maps.js` do | Module | Only To-do draws its tasks. |
+| A `todo` layout tab (decision 7) | Whiteboards, Documents and Projects (`schedule`) are module layouts: listed while the module is on in the space, the module docked large (`systemLayoutOn` and `systemLayoutsFor` in `server/index.js`) | Extend (#1327) | Use that pattern, not a composite (decision 6: no `dest:todo`). The layout id list is copied four times (`SYSTEM_IDS` in `server/layouts.js`, `SYSTEM_TABS` in `public/opens-with.js`, `LAYOUT_IDS` in `public/space-setup.js`, `TAB_IDS` in `public/tab-list.js`), and the module layouts `['whiteboard', 'documents', 'schedule']` twice in `server/index.js`. Make one list on each side, held together by `check-layouts`, before adding `todo`. |
+| Reminders, markers, the `task` kind, `createTask` | The `schedule` and `notify` hooks, `refs.produces` with `dated` and `marker` | Use | Unchanged. |
 
-## What the stand-alone canvas, page and widget do
+## What changes for a person
 
-- **Calendar on, setting on (default):** To-do is the Calendar's panel. Its own canvas and page open the combined
-  Calendar, as now. The `/todo` destination, if turned on, shows the list alone as well. Both can be on.
-- **Calendar on, setting off:** the Calendar has no To-do panel. To-do's own canvas and page stay offered (no longer
-  redirected to the Calendar), plus `/todo` if on. Markers for dated tasks still show on the Calendar.
-- **Calendar off or not installed:** the setting is hidden and counts as off. To-do stands alone, as today.
-- **The widget "Due soon"** is unchanged in all three.
-- **The `/t` command:** `addTask` is local and needs an open To-do page. With the destination, the `/todo` page counts; the
-  builder checks that `/t` still works with only the Calendar open (as `plan-calendar-todo` step 3 left it) and, if not,
-  points `commands[].action` at `createTask`.
-
-## Workspaces
-
-[plan-workspaces](plan-workspaces.md) has a fixed set and says a To-do row would be one more row with the id `todo`,
-listed only while the module is on. This plan fits that: `todo` is a layout id of the code list; the layout opens the
-composite `dest:todo`. The Calendar layout shows task entries when the setting is on, and the markers always. Nothing
-here edits that plan; its owner picks the final order.
+- **A To-do destination.** Off in every new environment (decision 5). When the owner turns it on in Manage, a **To-do** entry joins the top bar like Calendar and
+  Map and opens `/todo`: every task the person can see, in one list, with the page's space filter.
+- **"Show in the Calendar" in To-do's settings** (built). On: the list is also the Calendar's side panel. Off: the
+  Calendar has no To-do panel; dated tasks still show on the Calendar's days, because that is the Calendar reading the
+  `task` kind. The setting shows only while the Calendar module is on.
+- **Calendar off or missing:** the setting is hidden and counts as off. To-do stands alone as page, window and widget,
+  as now.
+- **In a space:** To-do is its own window, as now (#957), also when a saved layout names it (decision 6). The widget
+  "Due soon" is unchanged.
+- **A To-do layout tab** (decision 7), offered while To-do is on in the space and hidden in the shipped templates until
+  an owner shows it.
 
 ## Roles and permissions
 
 `view` and `edit` stay. The `todo` destination is listed only to those who may `view` To-do. Guests with view see the list
-and cannot edit, as in the module now. Manage switches are the owner's, like Calendar and Map.
-
-## Templates
-
-Each environment template sets `showTodo`. Suggested defaults (a decision for Thomas): travel and games off (the list is
-in the Calendar), a plain Workspace template on if it has no Calendar. Each template file's version rises
-(`tools/template-versions.json`); existing environments keep what they chose, since changing a template does not reset
-an owner's choice (as today).
+and cannot edit, as in the module now. The Manage switch is the owner's, like Calendar and Map.
 
 ## Phones
 
@@ -196,75 +203,71 @@ Targets stay 44 px. In the Calendar the panel stays under the grid on a phone as
 
 ## Accessibility
 
-Ticking a task is a checkbox with the task's name; the switch for Manage has a label; the setting's help line says
-"The list also appears in the Calendar's side panel." The Calendar-needs-line is text, not colour.
+Ticking a task is a checkbox with the task's name; the Manage switch has a label; the setting's help line says "The list
+also appears in the Calendar's side panel." The needs-the-Calendar rule is text, not colour.
 
-## What changes in code, by job
+## Left to build, in order
 
-| Job | Who | Files | Size |
-|---|---|---|---|
-| J1 Destination | server-development | `destinations.js`, `store.js`, `index.js`, `templates.js`, `templates/*.json`, `template-versions.json` | S |
-| J2 Manage switch and nav | experience-design | `module-config.js`, `primary-nav.js`, `brand.js` (read only if no change), `composites.js` | S |
-| J3 To-do main part and settings | experience-design | `modules/todo/module.json`, `todo.js`, `todo.html`, `page.html` | M |
-| J4 The panel rule | server-development | `modules.js` (`cleanDestinationParts`, `cleanSettings`), `destinations.js` (`panelsOf`) | M |
-| J5 Layouts and Show list | experience-design | `opens-with.js`, `layouts.js`, `canvas.js` read | S |
-| J6 Checks | server-development | `check-destinations`, `check-templates`, `check-feed`, `check-layouts`, `check-canvas`, `check-module-versions` | S |
-| J7 Docs | content-manager | guides, architecture | S |
+J4 is done, J3 is half done. Each step can be built and checked on its own. No step waits on Thomas. The `dest:todo`
+composite step is dropped (decision 6): composites cannot sit in stacked areas, and it would take To-do out of
+Mentoring's and Travel's layouts from #958. No template step for `showTodo` is needed either (decision 5).
 
-## Build order
-
-1. **J1** (server only). Check: `check-destinations` (new cases for `todo`: 404 or empty when off), `check-templates`.
-   Live with `curl` on a throwaway server (`PORT=`, `DATA_DIR=/tmp/<name>`).
-2. **J4** (the panel rule, server). Check with a test manifest; `check-destinations`, `check-modules`.
-3. **J3** (To-do's parts and settings). Live in headless Chromium at `/todo`; the setting toggled; the Calendar's panel
-   present and absent.
-4. **J2** and **J5** (nav, switch, composite, layouts). Live: the top bar entry, the Manage switch, a saved layout that
-   names `todo`.
-5. **J6**, then `npm run check`; **J7** on production builds only.
+| Step | What | Lane | Who | Size | Waits on |
+|---|---|---|---|---|---|
+| 1 (J1) | The `todo` destination and `showTodo`, with the setting names read from `DESTINATIONS` (#1326); `destinationOfModule` prefers the main | Core | server-development | S to M | Nothing |
+| 2 (J3) | To-do's main part, `todo.js` drawing it, `/t` checked; patch bump | Module lane (`modules/todo/`) | experience-design or the To-do module agent | S to M | Step 1 (the manifest is refused until the host knows `todo`) |
+| 3 (J2) | The Manage switch row | Core | experience-design | S | Step 1 |
+| 4 (J5) | One layout id list per side (#1327), then the `todo` module layout | Core | server-development, then experience-design | M | Nothing |
+| 5 (J5, templates) | The `todo` tab hidden in the shipped templates, and their versions rise | Core | server-development | S | Step 4 |
+| 6 (J7) | Guides and architecture | Docs | content-manager | S | Production build only |
 
 ## Verify
 
-- **Checked by a tool:** `check-destinations`, `check-templates`, `check-feed`, `check-modules`, `check-layouts`,
-  `check-canvas`, `check-module-versions`, `check-one-input` (for `/t`), `check-names`, `check-docs`.
-- **Live in headless Chromium:** the three Calendar states, the page at 1280 px and at a phone width, the Manage switch
-  saved and read back.
-- **Only Thomas:** the feel on a real phone; a real Google subscription still showing task markers (task markers use the
-  feed; the feed is not changed).
-- No LiveKit call is involved.
+No LiveKit call is involved anywhere in this plan; nothing waits on a real call.
+
+- **Step 1, checked by a tool:** `check-destinations` (new cases: `todo` not listed and `/todo` sent home while
+  `showTodo` is off or To-do is off; listed with To-do's name and icon once on; `topBarReasons.todo` says to turn To-do
+  on; `destinationOfModule('todo')` answers `/todo` when both are shown; Calendar and Map unchanged), `check-templates`
+  (the schema takes `showTodo`), `check-route-table`, `check-nav`. Live with `curl` on a throwaway server (`PORT=`,
+  `DATA_DIR=/tmp/<name>`): `GET /api/settings`, `PUT` `showTodo`, `GET /api/destinations`.
+- **Step 2, checked by a tool:** `npm run check:module -- todo`, `check-module-versions`, `check-one-input` (for `/t`).
+  Live in headless Chromium: `/todo` at 1280 px and at phone width, the filter, add and tick a task; the Calendar with
+  `inCalendar` on and off, the panel present and absent and the Agenda still there.
+- **Step 3:** live in headless Chromium: the Manage switch saved and read back, the top-bar entry appearing and going,
+  the reason line while To-do is off.
+- **Step 4:** `check-layouts`, `check-fixed-workspaces`, `check-setup-tabs`, `check-canvas`; live, the tab listed only
+  while To-do is on in the space, and Mentoring and Travel still opening a new space with To-do in its stacked area.
+- **Step 5:** `check-templates` and `tools/template-versions.json`; live, a new environment from a shipped template has
+  the `todo` tab hidden and the To-do top-bar entry off.
+- **Only Thomas:** the feel on a real phone; a real Google subscription still showing task markers (the feed is not
+  changed).
 
 ## Risks, ranked
 
-1. **J4 changes how panels are chosen** for every destination; a mistake could hide the Calendar's Agenda. Cover with
-   cases in `check-destinations`.
-2. **Two ways to reach the list** (Calendar panel and `/todo`) may confuse; the words in Manage must say which is which.
-3. **The `/t` command** may lose its target; see above.
-4. **Templates:** a changed default does not reach environments that already exist; this is by design but must be said.
-5. **Names:** `todo` the module and `todo` the destination share a word; a lookup that confuses them (as `dest:map`
-   and `maps` already can) is the likely bug.
+1. **Two ways to reach the list** (the Calendar's panel and `/todo`) may confuse; the Manage words must say which is which.
+2. **`todo` the module and `todo` the destination share a word;** a lookup that confuses them (as `dest:map` and `maps`
+   can) is the likely bug. `destinationOfModule` is where it shows first.
+3. **The `/t` command** may lose its target; see the To-do half.
+4. **Templates:** a changed default does not reach environments that already exist. This is by design but must be said.
 
 ## Not in v1
 
-Several lists, lists per person, sharing a list, drag between lists, a To-do that works with no Calendar installed beyond
-what it does now, Google or other sync of tasks, any redesign of the Calendar page, anything in
-[plan-workspaces](plan-workspaces.md).
+Several lists, lists per person, sharing a list, drag between lists, Google or other sync of tasks, any redesign of the
+Calendar page, anything else in [plan-workspaces](plan-workspaces.md).
 
 ## Doc facts
 
-New: setting `showTodo`; path `/todo`; destination `todo`; setting `inCalendar` (name suggested) of To-do. Words a person
-reads: "To-do", "Show in the Calendar", "Needs the Calendar". Names in code: `todo`, `task`, `dest:todo`.
+New: setting `showTodo`; path `/todo`; destination `todo`; the main part of To-do. Built: setting `inCalendar` of To-do,
+default on, offered only while the Calendar is on; its stored value is kept while the Calendar is off and counts again
+when it comes back. Words a person reads: "To-do", "Show in the Calendar", "tasks from every {space} in one list."
+Names in code: `todo`, `task`. There is no `dest:todo` (decision 6).
 
 ## Open questions for Thomas
 
-Questions 1 and 2 are answered (decisions 2 and 3) and removed. The numbers of the rest are kept so earlier messages
-still match. The suggested options below are not yet confirmed.
+None. The numbers are kept so earlier messages still match:
 
-3. **The default.** (a) On, so the list stays in the Calendar as it is now (suggested). (b) Off, so a new install gets a
-   plain list.
-4. **The `/todo` destination in new environments.** (a) Off for travel and games, on for others (suggested). (b) Off
-   everywhere until an owner turns it on. (c) On everywhere.
-5. **A saved layout that names `todo` while the setting is on.** (a) Opens the Calendar, as now (suggested). (b) Opens
-   `dest:todo`, the list alone.
-
-What the open questions block: question 3 blocks nothing in J1 to J4; it sets the default value of `inCalendar` in J3
-(built as on until Thomas says). Question 4 blocks J1's template files and their version rises. Question 5 blocks J5
-(the layout mapping in `opens-with.js` and `layouts.js`). The mechanism and the install rule are settled, so J4 can start.
+- Questions 1 and 2: answered 2026-11-12 (decisions 2 and 3).
+- Question 3, the default of `inCalendar`: taken as built, on (see "Small choices").
+- Question 4, the top-bar entry in new environments: answered 2026-11-30, off in every template (decision 5).
+- Question 5, `todo` in a layout: answered 2026-11-30, To-do's own window, no `dest:todo` composite (decision 6).
+- Question 6, a layout tab of its own: answered 2026-11-30, yes, hidden in the shipped templates (decision 7).
