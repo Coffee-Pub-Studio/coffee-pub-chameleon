@@ -55,6 +55,7 @@
   }
   const inSpace = info.context.scope === 'space';
   const geo = host.util.geo;
+  const searchText = host.util.text;
   /*__LIB__*/
 
   // Mine is the person's own: anyone signed in may keep private notes there, whatever the role says about this space's research.

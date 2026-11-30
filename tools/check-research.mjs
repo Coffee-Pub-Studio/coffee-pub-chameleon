@@ -12,7 +12,9 @@ const sdk = fs.readFileSync(new URL('../public/sdk/host.js', import.meta.url), '
 const win = { addEventListener() {}, location: { search: '' } };
 win.parent = win;
 new Function('window', 'document', sdk)(win, { createElement: (tag) => ({ tag }) }); // ready() adds the SDK's shared styles: a <style> stand-in
-const geo = win.createHost({ call: async () => ({}), root: { appendChild() {} }, rootElement: {} }).host.util.geo;
+const host0 = win.createHost({ call: async () => ({}), root: { appendChild() {} }, rootElement: {} }).host;
+const geo = host0.util.geo;
+const searchText = host0.util.text;
 
 const names = ['KINDS', 'cleanItem', 'itemValue', 'textOf', 'parseTags', 'cleanTags', 'cleanUrl', 'readEntry', 'filterItems', 'tagCounts', 'fitSize', 'captionOf', 'noteIcon', 'createResearch', 'objectNote', 'objectLink', 'objectDay'];
 // The SDK's own text helpers (host.util.plain, localWhen and detailLines), which an object handed in is mapped with.
@@ -20,7 +22,7 @@ const { plain, localWhen, detailLines } = win.hostText;
 const util = { plain, localWhen, detailLines };
 // The model and its actions library (research-lib-actions.js), as the build puts them together.
 const libText = ['research-lib.js', 'research-lib-actions.js'].map((f) => fs.readFileSync(new URL(`../modules/research/src/${f}`, import.meta.url), 'utf8')).join('\n');
-const lib = new Function('geo', `${libText}\nreturn { ${names.join(', ')}, ACTION_HANDLERS };`)(geo);
+const lib = new Function('geo', 'searchText', `${libText}\nreturn { ${names.join(', ')}, ACTION_HANDLERS };`)(geo, searchText);
 
 function fakeHost() {
   const data = new Map();

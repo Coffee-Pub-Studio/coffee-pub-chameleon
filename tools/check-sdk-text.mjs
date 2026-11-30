@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+/*
+ * check-sdk-text.mjs -- the SDK's search matcher (host.util.text, public/sdk/host.js; issue #1323) and the rule that a bundled module
+ * does not carry its own copy of it:
+ *   - matchAll: every word typed must be found, in any case, with extra spaces; an empty query matches all; the length cap (80 by
+ *     default, `max` to change it); `#12` against `12` with `hashNumber`; numbers are searched; nullish fields are skipped;
+ *   - words: the words typed, lower-cased, capped, a lone # dropped with hashNumber;
+ *   - no module under modules/<id>/src splits a typed query into words and lower-cases it itself (the allow-list below is the modules
+ *     that still match a phrase; they have no such code yet).
+ * Usage: node tools/check-sdk-text.mjs. Exits 1 on any failure.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const sdk = fs.readFileSync(path.join(ROOT, 'public', 'sdk', 'host.js'), 'utf8');
+const win = { addEventListener() {}, location: { search: '' } };
+win.parent = win;
+new Function('window', 'document', sdk)(win, { createElement: (tag) => ({ tag }) });
+const text = win.createHost({ call: async () => ({}), root: { appendChild() {} }, rootElement: {} }).host.util.text;
+
+// Modules allowed to carry their own matcher. Part 2 of #1323 moves them onto host.util.text and removes this list.
+const ALLOWED = new Set(['maps', 'vault', 'documents', 'budget']); // part 2 moves them
+// A module's own word-splitting matcher: in a few lines, a split on whitespace, a lower-case, and a search, filter or query word.
+const OWN_MATCHER = /split\(\s*\/\\s\+\/\s*\)/;
+export function ownMatcherLines(src) {
+  const lines = src.split('\n');
+  const hits = [];
+  lines.forEach((line, i) => {
+    if (!OWN_MATCHER.test(line)) return;
+    const near = lines.slice(Math.max(0, i - 2), i + 3).join('\n');
+    if (/toLowerCase\(\)|toLocaleLowerCase\(/.test(near) && /search|query|filter|\bq\b/i.test(near)) hits.push(i + 1);
+  });
+  return hits;
+}
+
+let passed = 0;
+const fails = [];
+function test(name, fn) { try { fn(); passed += 1; } catch (err) { fails.push(`${name}: ${err.message}`); } }
+
+test('the helper is on host.util and frozen', () => {
+  assert.equal(typeof text.matchAll, 'function');
+  assert.equal(typeof text.words, 'function');
+  assert.ok(Object.isFrozen(text));
+});
+test('every word must be found, in any case', () => {
+  const f = ['Quiet hotel', 'near the Station'];
+  assert.equal(text.matchAll('hotel', f), true);
+  assert.equal(text.matchAll('QUIET station', f), true);
+  assert.equal(text.matchAll('hotel airport', f), false, 'one word missing');
+  assert.equal(text.matchAll('tel', f), true, 'a word is found inside text');
+  assert.equal(text.matchAll('station quiet', f), true, 'order does not matter');
+});
+test('extra spaces and an empty query', () => {
+  assert.equal(text.matchAll('  hotel   quiet  ', ['Quiet hotel']), true);
+  assert.equal(text.matchAll('', ['x']), true);
+  assert.equal(text.matchAll('   ', ['x']), true);
+  assert.equal(text.matchAll(null, []), true);
+  assert.equal(text.matchAll(undefined, null), true);
+  assert.equal(text.matchAll('a', []), false);
+});
+test('the length cap', () => {
+  assert.equal(text.matchAll('x'.repeat(200), [`${'x'.repeat(80)}y`]), true, 'only 80 characters are read');
+  assert.equal(text.words('x'.repeat(200)).join('').length, 80);
+  assert.equal(text.words('x'.repeat(200), { max: 10 }).join('').length, 10);
+  assert.equal(text.matchAll(`${'a'.repeat(80)} zzz`, ['a'.repeat(80)]), true, 'the words past the cap are not read');
+});
+test('#12 against 12', () => {
+  const o = { hashNumber: true };
+  assert.equal(text.matchAll('#12', ['Fix it', 12], o), true);
+  assert.equal(text.matchAll('#12', ['Fix it', '12'], o), true);
+  assert.equal(text.matchAll('#12', ['Fix it', '#12'], o), true);
+  assert.equal(text.matchAll('#1', ['Fix it', 12], o), false, 'exactly that number');
+  assert.equal(text.matchAll('#12', ['Fix issue 123', 123], o), false);
+  assert.equal(text.matchAll('#12', ['Fix issue 12 now'], o), false, 'not inside a longer field');
+  assert.equal(text.matchAll('12', ['Fix it', 123], o), true, 'a plain number is found anywhere');
+  assert.equal(text.matchAll('fix #12', ['Fix it', 12], o), true, 'with other words');
+  assert.equal(text.matchAll('#12', ['x', 12]), false, 'without hashNumber # is just a character');
+  assert.equal(text.matchAll('#', ['x'], o), true, 'a lone # is no word');
+  assert.deepEqual(text.words('# a #', o), ['a']);
+  assert.deepEqual(text.words('# a'), ['#', 'a']);
+});
+test('numbers and nullish fields', () => {
+  assert.equal(text.matchAll('42', [42]), true);
+  assert.equal(text.matchAll('0', [0]), true);
+  assert.equal(text.matchAll('hotel', [null, undefined, 'Hotel', NaN]), true);
+  assert.equal(text.matchAll('null', [null]), false);
+  assert.equal(text.matchAll('undefined', [undefined]), false);
+  assert.equal(text.matchAll('nan', [NaN]), false);
+  assert.equal(text.matchAll('hotel', 'Hotel'), true, 'one string is one field');
+  assert.equal(text.matchAll('a b', ['a', 'b']), true, 'words may sit in different fields');
+});
+test('the detector sees a module\'s own matcher', () => {
+  assert.equal(ownMatcherLines("const words = String(q || '').toLowerCase().split(/\\s+/).filter(Boolean);").length, 1);
+  assert.equal(ownMatcherLines("const parts = name.split(/\\s+/);").length, 0);
+});
+test('no bundled module carries its own search matcher', () => {
+  const found = [];
+  for (const id of fs.readdirSync(path.join(ROOT, 'modules'))) {
+    const src = path.join(ROOT, 'modules', id, 'src');
+    if (!fs.existsSync(src) || ALLOWED.has(id)) continue;
+    for (const f of fs.readdirSync(src, { recursive: true })) {
+      if (!/\.(js|mjs)$/.test(f)) continue;
+      const lines = ownMatcherLines(fs.readFileSync(path.join(src, f), 'utf8'));
+      if (lines.length) found.push(`modules/${id}/src/${f}:${lines.join(',')}`);
+    }
+  }
+  assert.deepEqual(found, [], `use host.util.text.matchAll instead: ${found.join(' ')}`);
+});
+
+if (fails.length) {
+  console.error(`check-sdk-text: ${fails.length} failed`);
+  for (const f of fails) console.error(`  - ${f}`);
+  process.exit(1);
+}
+console.log(`check-sdk-text: ${passed} tests passed`);

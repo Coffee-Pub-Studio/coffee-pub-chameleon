@@ -6,6 +6,8 @@
   // `rsGeo` is the SDK's place helpers (host.util.geo): the page defines `geo` ahead of this code, as the checks do; on the
   // server's runner there is none, and each action's handler takes ctx.util.geo, the same helpers (research-lib-actions.js rsStart).
   let rsGeo = typeof geo !== 'undefined' ? geo : null;
+  // `rsSearch` is the SDK's search matcher (host.util.text): the page defines `searchText` ahead of this code, as the checks do.
+  const rsSearch = typeof searchText !== 'undefined' ? searchText : null;
   const KINDS = ['note', 'link', 'photo', 'answer'];
   const KIND_LABEL = { note: 'Note', link: 'Link', photo: 'Photo', answer: 'Answer' };
   const KIND_ICON = { note: 'note-sticky', link: 'link', photo: 'camera', answer: 'wand-magic-sparkles' };
@@ -368,10 +370,9 @@
 
   // Search text, a kind and tags (all of them) over the items, newest first.
   function filterItems(items, { q, kind, tags }) {
-    const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
     const need = (tags || []).filter(Boolean);
     return items
-      .filter((it) => (!kind || it.kind === kind) && need.every((t) => it.tags.includes(t)) && words.every((w) => `${it.title} ${textOf(it)} ${it.site} ${it.tags.join(' ')}`.toLowerCase().includes(w)))
+      .filter((it) => (!kind || it.kind === kind) && need.every((t) => it.tags.includes(t)) && rsSearch.matchAll(q, [it.title, textOf(it), it.site, ...it.tags]))
       .sort((a, b) => String(b.at).localeCompare(String(a.at)) || a.title.localeCompare(b.title));
   }
   // The tags in use, most used first: [{ tag, count }].
