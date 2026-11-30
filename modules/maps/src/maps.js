@@ -15,6 +15,7 @@
   const rawHost = (document.currentScript && document.currentScript.host) || window.host;
   // What the libraries below share: the SDK's geo helpers (the map's libraries and the list's model read them).
   const geo = rawHost.util.geo;
+  const searchText = rawHost.util.text; // the SDK's search matcher: every word typed must be found (the saved places' text filter)
   const { round6, oneLine, parsePoint, coordsText, mapsLink } = geo;
   /*__LIB__*/
 
@@ -255,7 +256,7 @@
     });
   }
   // A pin the search text does not match is dimmed, not hidden: by its title and where it is.
-  const dimmed = (c) => Boolean(state.q) && !`${c.title} ${c.subtitle || ''}`.toLowerCase().includes(state.q);
+  const dimmed = (c) => Boolean(state.q) && !searchText.matchAll(state.q, [c.title, c.subtitle]);
   // What the module that keeps places offers: a dialog for a new place at a position (`newPlace`) and a search by name
   // (`searchPlaces`, which answers with a few results). Found by what they offer, never by name.
   // Places' category colours ({ <category id>: '#rrggbb' }, only those the owner chose), kept in this browser for a map with no
@@ -695,8 +696,8 @@
   // here, by title and where they are. The first match is selected; several are listed under the field to pick from.
   const NO_SAVED_MATCH = 'No saved places match.';
   const savedMatches = (text) => {
-    const q = String(text || '').trim().toLowerCase();
-    return q ? state.found.filter((c) => `${c.title} ${c.subtitle || ''}`.toLowerCase().includes(q)) : [];
+    const q = String(text || '').trim();
+    return q ? state.found.filter((c) => searchText.matchAll(q, [c.title, c.subtitle])) : [];
   };
   function searchSaved(text) {
     searchToken += 1;

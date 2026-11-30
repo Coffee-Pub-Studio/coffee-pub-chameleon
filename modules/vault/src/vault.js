@@ -11,6 +11,7 @@
   const host = (document.currentScript && document.currentScript.host) || window.host;
   const root = host.root;
   const word = host.util.word;
+  const searchText = host.util.text; // the SDK's search matcher: every word typed must be found
   const $ = (id) => root.getElementById(id);
 
   // ---- small helpers ------------------------------------------------------------------------------------------------------------
@@ -190,7 +191,7 @@
   const byWord = (f) => (f.by === me ? 'You' : nameOf(f.by));
 
   // ---- the files, as the person sees them now ---------------------------------------------------------------------------------------
-  const matches = (f, q) => f.name.toLowerCase().includes(q) || nameOf(f.by).toLowerCase().includes(q) || KINDS[kindOf(f)].word.toLowerCase().includes(q);
+  const matches = (f, q) => searchText.matchAll(q, [f.name, nameOf(f.by), KINDS[kindOf(f)].word]);
   function filtered() {
     let out = state.files;
     if (state.types.size) out = out.filter((f) => state.types.has(f.group));
@@ -198,7 +199,7 @@
     else if (state.by !== 'all') out = out.filter((f) => f.by === state.by);
     if (state.linked.size === 1) out = out.filter((f) => (state.linked.has('linked') ? f.uses > 0 : !f.uses));
     if (state.shared) out = out.filter((f) => f.shared === true);
-    const q = state.query.trim().toLowerCase();
+    const q = state.query.trim();
     if (q) out = out.filter((f) => matches(f, q));
     const cmp = (SORTS.find((s) => s[0] === state.sort) || SORTS[0])[2];
     return [...out].sort(cmp);

@@ -297,13 +297,13 @@ async function runList(env) {
   // --- the list -----------------------------------------------------------------------------------------------------
 
   // The filter looks at the title, address and notes, and at the type's name and the other words it is found by.
+  // Every word typed must be found (host.util.text), in any order.
   const matches = (p, q) => {
-    if (!q) return true;
     const t = typeOf(p.type);
-    return [p.title, p.address, p.notes, ...(t ? [t.label, ...t.aliases] : [])].some((x) => x.toLowerCase().includes(q));
+    return searchText.matchAll(q, [p.title, p.address, p.notes, ...(t ? [t.label, ...t.aliases] : [])]);
   };
   const visible = () => {
-    const q = state.filter.trim().toLowerCase();
+    const q = state.filter;
     return entries().filter((x) => matches(x.p, q));
   };
 

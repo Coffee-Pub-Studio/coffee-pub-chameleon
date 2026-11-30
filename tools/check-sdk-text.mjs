@@ -5,8 +5,7 @@
  *   - matchAll: every word typed must be found, in any case, with extra spaces; an empty query matches all; the length cap (80 by
  *     default, `max` to change it); `#12` against `12` with `hashNumber`; numbers are searched; nullish fields are skipped;
  *   - words: the words typed, lower-cased, capped, a lone # dropped with hashNumber;
- *   - no module under modules/<id>/src splits a typed query into words and lower-cases it itself (the allow-list below is the modules
- *     that still match a phrase; they have no such code yet).
+ *   - no module under modules/<id>/src splits a typed query into words and lower-cases it itself.
  * Usage: node tools/check-sdk-text.mjs. Exits 1 on any failure.
  */
 import fs from 'node:fs';
@@ -21,8 +20,6 @@ win.parent = win;
 new Function('window', 'document', sdk)(win, { createElement: (tag) => ({ tag }) });
 const text = win.createHost({ call: async () => ({}), root: { appendChild() {} }, rootElement: {} }).host.util.text;
 
-// Modules allowed to carry their own matcher. Part 2 of #1323 moves them onto host.util.text and removes this list.
-const ALLOWED = new Set(['maps', 'vault', 'documents', 'budget']); // part 2 moves them
 // A module's own word-splitting matcher: in a few lines, a split on whitespace, a lower-case, and a search, filter or query word.
 const OWN_MATCHER = /split\(\s*\/\\s\+\/\s*\)/;
 export function ownMatcherLines(src) {
@@ -100,7 +97,7 @@ test('no bundled module carries its own search matcher', () => {
   const found = [];
   for (const id of fs.readdirSync(path.join(ROOT, 'modules'))) {
     const src = path.join(ROOT, 'modules', id, 'src');
-    if (!fs.existsSync(src) || ALLOWED.has(id)) continue;
+    if (!fs.existsSync(src)) continue;
     for (const f of fs.readdirSync(src, { recursive: true })) {
       if (!/\.(js|mjs)$/.test(f)) continue;
       const lines = ownMatcherLines(fs.readFileSync(path.join(src, f), 'utf8'));
