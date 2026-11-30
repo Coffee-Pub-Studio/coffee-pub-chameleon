@@ -86,6 +86,7 @@
     entries: new Map(), // id -> { e, version }
     boardRaw: null, // the stored `board:main` (null: the template's default columns), and its version
     boardVersion: undefined,
+    search: '', // the words typed in the toolbar's search: a find, not kept
     fields: [], // the plan's fields (scFieldsFrom), in order, with the Area made from titles when none is stored
     stored: [], areaField: null, areaSaid: false,
     fieldRows: new Map(), // key -> { value, version }: what is stored under `field:`
@@ -325,11 +326,23 @@
     if (canFields() && state.fields.length) items.push({ type: 'button', id: 'fields-set', icon: 'pen', label: 'Set a field' });
     return items;
   }
+  // The toolbar's search (what the person types, 80 characters at most): the Board, the List and the Timeline show what matches, as the Filters do
+  // (the Filters stay the Board's own). Typing waits a moment before the views are drawn again.
+  const searchCtx = () => ({ nameOf: (k) => nameOf(k), tagLabel: (t) => (tagOf(t) || {}).label || '', fieldWords: (e) => scFieldWords(e, state.fields).map((w) => w.label) });
+  const searching = () => scSearchWords(state.search).length > 0;
+  const searchHits = (e) => scSearchHit(e, scSearchWords(state.search), searchCtx());
+  let searchTimer = 0;
+  function setSearch(value) {
+    state.search = String(value == null ? '' : value).slice(0, 80);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(render, 180);
+  }
   const ADDS = () => (canAdd() ? SC_KINDS.map((k) => ({ id: k, label: cap(`Add ${kindWord(k, { a: true })}`), icon: KIND_ICON[k] })) : []);
   function chrome() {
     host.add.set(ADDS()).catch(() => {});
     const onBoard = state.view === 'board' && state.entries.size > 0;
     host.toolbar.set([
+      ...(state.entries.size ? [{ type: 'search', id: 'plan-search', value: state.search, placeholder: `Find in the ${label('plan')}`, label: `Find in the ${label('plan')}` }] : []),
       ...(pullOn() && canEdit ? [{ type: 'button', id: 'plan-pull', icon: 'rotate', label: pulling ? 'Pulling' : 'Pull now', zone: 'end' }] : []),
       { type: 'button', id: 'plan-more', icon: 'right-left', label: 'Export and import', zone: 'end' },
       ...(onBoard ? boardBarItems() : []),
@@ -339,6 +352,7 @@
     const what = state.settings.progressBy === 'work' ? kindWord('work', { many: true }) : kindWord('milestone', { many: true });
     const status = p.total ? [{ text: `${p.done} of ${p.total} ${what} done`, icon: 'diagram-project' }] : [];
     const v = onBoard ? boardWork() : null;
+    if (!onBoard && searching() && state.entries.size) { const s = scSearchView(list(), state.search, searchCtx()); status.push({ text: `Found ${s.hits} of ${list().filter((e) => e.kind === 'work').length} ${kindWord('work', { many: true })}`, icon: 'filter' }); }
     if (v && v.on) status.push({ text: `Showing ${v.shown.length} of ${v.works.length} ${kindWord('work', { many: v.works.length !== 1 })}`, icon: 'filter' });
     // What the rows are made from, as words: on a phone the toolbar folds, and the switch shows only the choice that is on.
     if (onBoard && rowsNow(currentBoard())) status.push({ text: rowsStatus(rowsNow(currentBoard())), icon: 'table-columns' });
@@ -436,13 +450,24 @@
     if (!state.loaded) return;
     viewSwitch.set(state.view, VIEW_OPTIONS());
     const empty = state.entries.size === 0;
-    hide($('body'), empty); // the empty notice sits at the top, with no empty block above it
-    hide($('view-timeline'), empty || state.view !== 'timeline');
-    hide($('view-list'), empty || state.view !== 'list');
+    // A search that finds nothing, on the List or the Timeline: a line says so (the Board says it in its own empty columns).
+    const nothing = !empty && state.view !== 'board' && searching() && !scSearchView(list(), state.search, searchCtx()).hits;
+    hide($('body'), empty || nothing); // the notice sits at the top, with no empty block above it
+    hide($('view-timeline'), empty || nothing || state.view !== 'timeline');
+    hide($('view-list'), empty || nothing || state.view !== 'list');
     hide($('view-board'), empty || state.view !== 'board');
-    if (empty) renderEmpty(); else { $('msg').hidden = true; if (state.view === 'timeline') renderTimeline(); else if (state.view === 'board') renderBoard(); else renderList(); }
+    if (nothing) renderNoMatch();
+    else if (empty) renderEmpty(); else { $('msg').hidden = true; if (state.view === 'timeline') renderTimeline(); else if (state.view === 'board') renderBoard(); else renderList(); }
     hydrate(root);
     chrome();
+  }
+  function renderNoMatch() {
+    const el = clone('tpl-state');
+    fill(el, { title: 'Nothing matches', text: `Nothing in the ${label('plan')} has all of "${state.search.trim()}" in its title, number, people, ${label('tag', { many: true })} or fields.` });
+    slot(el, 'actions-wrap').hidden = true;
+    $('msg').replaceChildren(...el.childNodes);
+    delete $('msg').dataset.kind;
+    $('msg').hidden = false;
   }
   function renderEmpty() {
     const el = clone('tpl-state');
@@ -553,8 +578,9 @@
     else progressBar.set(p);
     hide($('list-progress'), !p.total);
     lastRolled = host.util.rollup(all.filter((e) => e.kind !== 'note'));
+    const view = scSearchView(all, state.search, searchCtx());
     const opts = {
-      entries: all,
+      entries: view.shown,
       depth: 2,
       name: cap(label('plan')),
       canEdit: canAdd(),
@@ -566,7 +592,7 @@
       onMove: (m) => moveEntry(m),
     };
     if (!outline) outline = host.ui.outline($('outline'), opts);
-    else outline.set(all);
+    else outline.set(view.shown);
   }
   let lastRolled = {};
   function drawLine(e, content) {
@@ -732,7 +758,8 @@
     const f = currentFilter();
     const byId = new Map(list().map((e) => [e.id, e]));
     const works = list().filter((e) => e.kind === 'work');
-    return { f, byId, works, shown: works.filter((e) => scFilterMatch(e, f, byId)), on: scFilterOn(f) };
+    const find = searching();
+    return { f, byId, works, shown: works.filter((e) => scFilterMatch(e, f, byId) && (!find || searchHits(e))), on: scFilterOn(f) || find };
   }
   function filterItems() {
     const { f, byId, works } = boardWork();
@@ -1104,7 +1131,7 @@
   const svgEl = (tag, attrs) => { const el = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v)); return el; };
   let narrow = false;
   function renderTimeline() {
-    const all = list();
+    const all = scSearchView(list(), state.search, searchCtx()).shown;
     const dayWidth = narrow ? 10 : 16;
     const t = scTimeline(all, { dayWidth, today: today() });
     const grid = $('tl-grid');
@@ -1944,7 +1971,10 @@
   }
   async function setFieldOnShown(f, o) {
     const work = boardWork();
-    const targets = work.shown.filter((e) => canSetFields(e) && (e.fields && e.fields[f.id] || '') !== (o ? o.id : ''));
+    // An Area worked out from the title (`auto`) is read, never stored: setting a choice stores it (and takes the `auto` mark off that field), but
+    // "no choice" cannot take it off, the title would give it back, so that work is left out.
+    const derived = (e) => Boolean(e.auto && e.auto.includes(f.id));
+    const targets = work.shown.filter((e) => canSetFields(e) && (e.fields && e.fields[f.id] || '') !== (o ? o.id : '') && (o || !derived(e)));
     const what = o ? `${f.label} to ${o.label}` : `no ${f.label}`;
     if (!targets.length) { say(`Nothing to change: everything shown already has ${what}.`); return; }
     const n = targets.length;
@@ -1963,7 +1993,8 @@
         if (!had) { done += 1; continue; }
         const fields = { ...(t.fields || {}) };
         if (o) fields[f.id] = o.id; else delete fields[f.id];
-        try { await paced(() => write({ ...t, fields }, (storedNow(t.id) || {}).version), progress); } catch (err) { failure = (err && err.message) || 'It could not be written.'; break; }
+        const auto = t.auto ? t.auto.filter((id) => id !== f.id) : undefined;
+        try { await paced(() => write({ ...t, fields, auto: auto && auto.length ? auto : undefined }, (storedNow(t.id) || {}).version), progress); } catch (err) { failure = (err && err.message) || 'It could not be written.'; break; }
         plan.was.push({ id: t.id, value: had.value });
         done += 1;
         if (n >= PACE_SHOW_FROM) showProgress(progress());
@@ -2289,6 +2320,7 @@
   }
   host.on('toolbar', (e) => {
     if (takeFilter(e)) return;
+    if (e.id === 'plan-search') { setSearch(e.value); return; }
     if (e.id === 'plan-pull') { pullNow(); return; }
     if (e.id === 'col-add') { addColumn(); return; }
     if (e.id === 'fields-edit') { openFieldsEditor(); return; }

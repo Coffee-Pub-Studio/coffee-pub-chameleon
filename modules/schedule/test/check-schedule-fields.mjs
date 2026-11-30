@@ -260,6 +260,8 @@ await test('the page: Set a field sets one choice on everything the Board shows,
   assert.match(fn, /plan\.was\.push\(\{ id: t\.id, value: had\.value \}\)/, 'what was there is kept for Undo');
   assert.match(fn, /offerUndo\(plan, /);
   assert.match(fn, /delete fields\[f\.id\]/, 'no choice takes the field off');
+  assert.match(fn, /const auto = t\.auto \? t\.auto\.filter\(\(id\) => id !== f\.id\) : undefined;/, 'a choice set on an Area worked out from the title takes the auto mark off that field, or it is not stored');
+  assert.match(fn, /\(o \|\| !derived\(e\)\)/, 'no choice leaves out work whose Area the title gives');
 });
 
 await test('the page: Edit fields is for the columns right, one write with Undo, and a gone choice is taken off the work', () => {
