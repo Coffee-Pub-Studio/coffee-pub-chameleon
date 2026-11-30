@@ -251,6 +251,17 @@ await test('the page: the editor, the card, the List, the filters, the rows', ()
   assert.match(page, /function rowsNow\(b\)/);
 });
 
+await test('the page: Set a field sets one choice on everything the Board shows, with a count, the pace and Undo', () => {
+  assert.match(page, /if \(canFields\(\) && state\.fields\.length\) items\.push\(\{ type: 'button', id: 'fields-set', icon: 'pen', label: 'Set a field' \}\)/, 'a toolbar button, for the columns right, when there are fields');
+  const fn = page.slice(page.indexOf('async function setFieldOnShown'), page.indexOf('// --- what other modules may ask of this one'));
+  assert.match(fn, /work\.shown\.filter\(\(e\) => canSetFields\(e\)/, 'only what is shown, and only what this person may set');
+  assert.match(fn, /host\.ui\.confirm\(\{ title: `Set \$\{what\}\?`/, 'it says how many first');
+  assert.match(fn, /await paced\(\(\) => write\(/, 'each write waits out the host\'s limit');
+  assert.match(fn, /plan\.was\.push\(\{ id: t\.id, value: had\.value \}\)/, 'what was there is kept for Undo');
+  assert.match(fn, /offerUndo\(plan, /);
+  assert.match(fn, /delete fields\[f\.id\]/, 'no choice takes the field off');
+});
+
 await test('the page: Edit fields is for the columns right, one write with Undo, and a gone choice is taken off the work', () => {
   assert.match(page, /const canFields = \(\) => host\.can\('columns'\)/);
   assert.match(page, /if \(canFields\(\)\) items\.push\(\{ type: 'button', id: 'fields-edit', icon: 'sliders', label: 'Edit fields' \}\)/);
