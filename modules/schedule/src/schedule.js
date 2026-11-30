@@ -1944,7 +1944,10 @@
   }
   async function setFieldOnShown(f, o) {
     const work = boardWork();
-    const targets = work.shown.filter((e) => canSetFields(e) && (e.fields && e.fields[f.id] || '') !== (o ? o.id : ''));
+    // An Area worked out from the title (`auto`) is read, never stored: setting a choice stores it (and takes the `auto` mark off that field), but
+    // "no choice" cannot take it off, the title would give it back, so that work is left out.
+    const derived = (e) => Boolean(e.auto && e.auto.includes(f.id));
+    const targets = work.shown.filter((e) => canSetFields(e) && (e.fields && e.fields[f.id] || '') !== (o ? o.id : '') && (o || !derived(e)));
     const what = o ? `${f.label} to ${o.label}` : `no ${f.label}`;
     if (!targets.length) { say(`Nothing to change: everything shown already has ${what}.`); return; }
     const n = targets.length;
@@ -1963,7 +1966,8 @@
         if (!had) { done += 1; continue; }
         const fields = { ...(t.fields || {}) };
         if (o) fields[f.id] = o.id; else delete fields[f.id];
-        try { await paced(() => write({ ...t, fields }, (storedNow(t.id) || {}).version), progress); } catch (err) { failure = (err && err.message) || 'It could not be written.'; break; }
+        const auto = t.auto ? t.auto.filter((id) => id !== f.id) : undefined;
+        try { await paced(() => write({ ...t, fields, auto: auto && auto.length ? auto : undefined }, (storedNow(t.id) || {}).version), progress); } catch (err) { failure = (err && err.message) || 'It could not be written.'; break; }
         plan.was.push({ id: t.id, value: had.value });
         done += 1;
         if (n >= PACE_SHOW_FROM) showProgress(progress());
