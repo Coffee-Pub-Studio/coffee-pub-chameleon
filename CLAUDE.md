@@ -80,10 +80,14 @@ decide those.
   him anything, look there for an earlier decision, and never ask a variation of one he has made. Ask only
   when blocked; for a small choice take the planner's lean, write it down and say so (Thomas, 2026-11-19).
 - Start every GitHub issue title with its area and a colon, then the title (`Settings: Profile photo won't save`).
-  The areas: Settings, Chat, Call, Home, Phases, Planner, Calendar, Places, Maps, Budget, Research, To-do,
-  Polls, Forms, Whiteboard, Documents, Design, Layout, Server, Docs, Verify, Ideas. Settings covers anything about configuring
+  An area is a module (Chat, Call, Phases, Planner, Calendar, Places, Maps, Budget, Research, To-do, Polls, Forms,
+  Whiteboard, Documents and the like), **Settings**, **Core** or **Admin**. Settings covers anything about configuring
   things: Set up, Manage, Profile, module and template settings, overridable words, permissions settings
-  and the Modules page. Every agent files issues this way (Thomas, 2026-10-15).
+  and the Modules page. Core is the platform: the server, the API, the SDK, layout, the design system and Home (the
+  environment's page of spaces). Admin is the host console. The old prefixes Server, Layout, Design, Home, Docs,
+  Verify, Ideas and Demo are not areas (Thomas, 2026-11-30): the title takes the real area, and the kind is a label
+  (`idea`, `verify`, `documentation`, `demo`). Every agent files issues this way (Thomas, 2026-10-15; areas changed
+  2026-11-30).
 - The project manager picks the smaller model for small jobs and a larger one only for risky work (layout and
   canvas, migrations, security, planning); see `.claude/agents/project-manager.md`.
 - For a production build, commit each finished piece of work once it has passed QA and has its documentation, by explicit
