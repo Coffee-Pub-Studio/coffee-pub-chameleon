@@ -27,7 +27,7 @@ The line at the bottom says how many files there are and how much of the space's
 
 ## Find a file
 
-1. Type in **Search files** to find files by name. The matching letters are marked.
+1. Type in **Search files** to find files by name. It finds a file whose name, the person who added it or its kind contains every word you typed, in any order and any case. The matching letters are marked.
 2. Choose **Filters** to narrow the list. **Sort by** gives **Newest first**, **Oldest first**, **Name, A to Z**, **Largest first** and **Type**. **Type** keeps Pictures, Audio, Video or Documents. **Added by** keeps Everyone's, Mine, or one person's. **Linked** keeps files that are linked from other tools, or files that are not. People who can make share links also see **Shared**, which keeps the files that are in a link that still opens.
 3. When nothing matches, the Vault says "No files match." and offers **Clear filters**.
 
