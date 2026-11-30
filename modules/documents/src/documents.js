@@ -706,8 +706,12 @@
     paintPage($('read').querySelector('.sheet'), docs.get(id));
     draw(id).catch(() => { clearPage(el('p', null, 'This document could not be loaded. Try again.')); });
     renderChrome();
-    $('page').focus();
+    focusPage();
   }
+  // The reading sheet takes the keyboard when a document opens, so the arrows and Space scroll it. Focus set by code draws no
+  // ring (#778); the ring comes back once the person tabs away and back to the sheet.
+  function focusPage() { const p = $('page'); p.classList.add('quiet'); p.focus(); }
+  $('page').addEventListener('blur', () => $('page').classList.remove('quiet'));
   function closeDoc() { closeTagPicker(); openId = null; otherWindow = null; clearTimeout(otherTimer); $('read').hidden = true; $('list').hidden = false; render(); }
 
   // ---- wiring --------------------------------------------------------------------------------------------------------------
@@ -1651,7 +1655,7 @@
     updateEditButton();
     draw(mine.id).catch(() => {});
     renderChrome();
-    $('page').focus();
+    focusPage();
   }
 
   // The bar: each button runs its action in the editor, which keeps the browser's undo where it can.
@@ -1994,7 +1998,6 @@
     if (id === 'search') { query = String(e.value || ''); render(); return; }
     if (id === 'tag-filter' && typeof e.value === 'string') { filterTags = e.on ? [...new Set([...filterTags, e.value])] : filterTags.filter((t) => t !== e.value); render(); return; }
     if (id === 'trash') { showTrash = !showTrash; render(); return; }
-    if (id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }
     if (id === 'edit') { startEdit(); return; }
     if (id === 'done') { finish(); return; }
     if (id === 'save-md') { output.save(); return; }
