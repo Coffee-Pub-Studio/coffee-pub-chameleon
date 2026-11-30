@@ -756,7 +756,7 @@ answered slice 1 or the read tools yet.
 12. Search `DATA_DIR/ai-log.jsonl` for the key, a question's words and a note's text: none found.
 13. Repeat 2, 3 and 5 with the second provider, and with the `compatible` service if there is one.
 
-Anything wrong becomes an issue under `Server:` or `Chat:`.
+Anything wrong becomes an issue under `Core:` or `Chat:`.
 
 ### Decisions for Thomas (slice 2), all answered
 
