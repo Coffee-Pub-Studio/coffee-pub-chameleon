@@ -680,6 +680,22 @@
       caretBox: () => { try { return view ? view.coordsAtPos(now().selection.head) : null; } catch (err) { return null; } },
       // Copy's fallback for a browser without the clipboard: select what is there.
       selectAll: () => { dispatch(now().tr.setSelection(new PM.AllSelection(now().doc))); if (view) view.focus(); },
+      // THE RIGHT-CLICK MENU (#803). hasRange() says whether words are selected (Cut and Copy need them). breakAt(x, y) gives the
+      // position of the page break under that point of the screen, or -1; removeBreak(pos) takes that break out -> true when it did.
+      hasRange: () => !now().selection.empty,
+      breakAt: (x, y) => {
+        if (!view) return -1;
+        const at = view.posAtCoords({ left: x, top: y });
+        const node = at && at.inside >= 0 ? now().doc.nodeAt(at.inside) : null;
+        return node && node.type === N.page_break ? at.inside : -1;
+      },
+      removeBreak: (pos) => {
+        const node = !readOnly && Number.isInteger(pos) ? now().doc.nodeAt(pos) : null;
+        if (!node || node.type !== N.page_break) return false;
+        dispatch(now().tr.delete(pos, pos + node.nodeSize));
+        if (view) view.focus();
+        return true;
+      },
       // PAGES (documents-lib-t-editor-pages.js). setPaged(on, sizeKey): Paper above the narrow floor shows real pages while typing (spacers, decorations only); off
       // (Fluid, narrow) holds none. pagesInfo() -> { pages, spacers } as last measured. measurePages() reads now (tests and fonts).
       setPaged: (flag, size) => pages.setPaged(view, flag, size),
