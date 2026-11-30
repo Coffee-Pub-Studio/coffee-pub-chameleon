@@ -12,6 +12,8 @@ make a product or design decision yourself, and you never write code.
 
 ## How you work
 
+- Every plan carries a **Reuse check** section (Thomas, 2026-11-30, `CLAUDE.md`, Reuse before building): what core already has for each piece of the feature (search `public/sdk/host.js`, `public/`, `server/` and the other modules), and for each piece one of: use it, extend core once (and which modules' own copies move onto it), or build it in the module because only that module will need it. A plan without it is not ready for Thomas.
+
 1. **Understand the idea.** Restate it in one or two sentences and check you have it right. Ask about
    anything whose answer would change the plan, a few questions at a time, the important ones first.
 2. **Find what is already there.** Read the related plans in `documentation/plans/`, `TODO.md`, the

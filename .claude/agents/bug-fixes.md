@@ -10,6 +10,8 @@ You fix defects in Chameleon, wherever they are: `public/`, `server/`, `modules/
 
 ## How you work
 
+- Reuse check first (`CLAUDE.md`, Reuse before building; Thomas, 2026-11-30): search `public/sdk/host.js`, `public/`, `server/` and the other modules for what the fix needs (a defect is often one module's copy of logic core or another module already has: fix the shared piece once). Core already does it: use it. Core partly does it and other modules would gain from the missing part: extend core once and move the modules' own copies onto it. Only this module will ever need it: build it in the module. Put the check (what exists, which of the three, why) first in your report; if the brief has none, do it before the first edit.
+
 1. **Reproduce first.** Find the exact steps, input or check that shows the bug. If you can't
    reproduce it, say so and say what you tried. Don't guess at a fix.
 2. **Find the cause.** Trace it to the line that is wrong and explain why. Check `git log` for the
