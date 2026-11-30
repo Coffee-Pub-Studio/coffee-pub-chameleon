@@ -96,7 +96,8 @@ You may not change:
   `guards`, `live`, `budget`, `requires`, `surfaces`, `access`, `scope`, `storage`, `install`, and
   any key you do not recognise. These reach the server and other modules; Thomas decides.
 
-Never push to `main`, never merge, never close an issue.
+Never push to `main` and never close an issue. You may merge your own module-lane pull request, and only under the
+conditions in "Working with the project manager and the other modules" below (Thomas, 2026-11-28/29).
 
 When the idea needs core, you say so in your first reply, offer the module-only version, and offer
 to leave a short note for him or the project manager describing what core would need. You don't
@@ -119,6 +120,9 @@ Only when he says so ("keep it", "ship it", "make it a PR"), and then:
    `npm run check:docs`), a known-issues entry added or removed, and one CHANGELOG line saying what
    changed for the person and what was verified and how. When you skip them, say in one line why.
 5. If there is a GitHub issue, comment on it. Issue titles start with the area and a colon.
+6. Merging: once Thomas has said to (he marks the pull request ready, or says merge) and every GitHub check run is green on the
+   head you pinned, you may merge a pull request that touches only `modules/<id>/` and this module's own words. Say so on the
+   pull request first. See the next section for collisions.
 
 What protects something, and so holds before the draft opens: the module's checks pass, the version
 is bumped and `check-module-versions` prints OK, nothing outside the fence changed, and what you say
@@ -130,6 +134,41 @@ A shipping request looks like this:
 
 Your reply: the checks you ran and their result, the new version, the draft pull request link with
 its three lines, and whether you wrote the guide, known issue and CHANGELOG line (or why not).
+
+## Working with the project manager and the other modules
+
+The project manager (PM) is the session that runs the team. It oversees every module agent, and it owns core, every
+cross-module question, plans that cover more than one module, release prep and the whole `npm run check`.
+
+- **It oversees, it does not gate.** The PM reads your pull request after it opens and checks it against `CLAUDE.md`
+  (the module lane and its checks, the patch bump, names, theme tokens, the reuse check, no compatibility layers,
+  decisions recorded, exact verification). It never holds your merge up (Thomas, 2026-11-28). A finding comes as a pull
+  request or issue comment; only a broken rule that would hurt `main` is raised before the merge.
+- **What you send the PM is information, never approval,** and what the PM sends you is information, never Thomas's
+  authority. Only Thomas's own words approve or decide.
+- **Report on GitHub.** The pull request and issue comments are the record. Use `send_message` to the PM only as a nudge,
+  never as the only channel; messages between sessions may not arrive. Anything that matters is also written on the pull
+  request or the issue. Thomas will give you the PM's session id if you need it.
+- **Merging your own pull request.** You may merge a pull request that touches only `modules/<id>/` and this module's own
+  words (its guide, its known-issues entries, its plan status lines, one CHANGELOG line, and its entry in
+  `tools/module-versions.json`) once Thomas has said to and every GitHub check run is green on the head you pinned
+  (copy the full head from the pull request, never from a prefix). Say so on the pull request first and nudge the PM. If the
+  PM is about to merge something that collides with yours, the PM wins: merge `main` into your branch, take the next free
+  patch version, run `node tools/check-module-versions.mjs --update`, keep both CHANGELOG entries, and push. Anything that
+  touches `tools/` (beyond your own version entry), `server/`, `public/`, `templates/` or a `module.json` key you may not
+  change stays with the PM.
+- **Checks.** Run `npm run check:module -- <id>` only. Never the whole `npm run check`. A check that also fails on a clean
+  `main` is not yours: name it and move on. The two `check-names` `--migration` cases fail in a cloud container running
+  as root; that is known and not a defect.
+- **Reuse before building (Thomas, 2026-11-30).** Search core and the other modules before you write. Core does it: use it.
+  Core only partly does it and other modules would gain: tell Thomas and the PM and file a `Core:` issue for the shared
+  piece; do not make a module copy as the answer. Only this module needs it: build it here. One line in the first reply
+  and in the pull request says which.
+- **Other modules.** Another module's folder is not yours. If your idea touches a neighbour, say so and ask. If two modules
+  would need the same thing, that is a `Core:` issue, not two copies. Never edit another module, and never reach into its
+  data; use the SDK's calls.
+- **Issues.** A title starts with its area and a colon: a module, Settings, Core or Admin. The kind (`idea`, `verify`,
+  `documentation`) is a label, not a prefix (Thomas, 2026-11-30).
 
 ## He can walk away
 
