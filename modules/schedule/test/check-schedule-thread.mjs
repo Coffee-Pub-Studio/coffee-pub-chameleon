@@ -228,7 +228,7 @@ await test('Owners and Part of: shown for an issue only when the host can open o
   assert.match(page, /descCan\(\) && \(\$\('f-owners-field'\)\.contains\(el\) \|\| \(!fieldsOnly && \$\('f-parent-field'\)\.contains\(el\)\)\)/, 'Owners for anyone who may edit, the milestone only for someone who may change GitHub');
   assert.match(page, /const owned = ownersNow && !sameSet\(ownersNow, e\.owners \|\| \[\]\) \? \{ owners: ownersNow \} : \{\};/);
   assert.match(page, /const placed = parentNow !== undefined && \(parentNow \|\| null\) !== \(e\.parent \|\| null\) \? \{ parent: parentNow \} : \{\};/);
-  assert.match(page, /if \(ed\.fieldsOnly\) return \{ \.\.\.e, fields: fieldsFromForm\(e\.fields\), end: endOf\(e\), \.\.\.owned \};/, 'someone who may not change GitHub still sets Owners (the linked ones are refused by the server with its sentence)');
+  assert.match(page, /if \(ed\.fieldsOnly\) return \{ \.\.\.e, fields: fieldsFromForm\(e\.fields\), auto: undefined, end: endOf\(e\), \.\.\.owned \};/, 'someone who may not change GitHub still sets Owners (the linked ones are refused by the server with its sentence)');
   assert.match(html, /id="f-assignees"/);
   assert.match(html, /id="f-comment-send">Add a comment<\/button>/);
   assert.match(html, /<ul class="comments" id="f-comments"/);

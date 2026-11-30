@@ -206,7 +206,10 @@ function scValue(e) {
   if (e.rank) out.rank = e.rank;
   if (e.kind === 'work' && e.column) out.column = e.column;
   if (e.kind === 'work' && e.done && e.doneOn) out.doneOn = e.doneOn;
-  if (e.kind === 'work' && e.fields && Object.keys(e.fields).length) out.fields = { ...e.fields };
+  if (e.kind === 'work' && e.fields) { // a choice scAreaApply derived from the title (`auto`) is read, never stored
+    const own = Object.fromEntries(Object.entries(e.fields).filter(([k]) => !(e.auto && e.auto.includes(k))));
+    if (Object.keys(own).length) out.fields = own;
+  }
   return out;
 }
 
@@ -972,6 +975,49 @@ function scFieldsParse(text, defs) {
   }
   return { values, all: false };
 }
+// --- Area from the title (plan-github-pull.md, "area tags from the title") ----------------------------------------------------------
+// Pulled work whose title starts `Area: ...` and has no Area choice of its own shows that prefix as its Area. Read, never written: the
+// choice is worked out here each time the page reads (so a retitled issue follows its title) and scValue leaves it out (`auto`); a
+// choice a person set is stored and never touched. With no Area field the space gets one the same way (`virtual`, stored when someone
+// edits the fields), with a choice for each prefix. Never sent anywhere.
+const SC_AREA_PREFIX_MAX = 24;
+// The area a title starts with, or '': the text before the first colon, one or two plain words, at most 24 characters.
+function scAreaPrefix(title) {
+  const m = /^([^:]*):(?!\/\/)/.exec(String(title || ''));
+  const p = m ? m[1].trim() : '';
+  return p && p.length <= SC_AREA_PREFIX_MAX && /^[A-Za-z0-9][A-Za-z0-9&-]*( [A-Za-z0-9&-]+)?$/.test(p) ? p : '';
+}
+const scAreaSlug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 40).replace(/-+$/, '');
+const scAreaOf = (e, f) => Boolean(e && e.kind === 'work' && e.source && !(e.fields && e.fields[f]));
+// `stored` the plan's fields (scFieldsFrom); `bases` the entries as stored. Answers { fields, field, capped }: `fields` is `stored` plus,
+// when none is the Area, one made from the prefixes (`capped`: a prefix has no choice because the plan is at its limit).
+function scAreaFields(stored, bases) {
+  const list = Array.isArray(stored) ? stored : [];
+  const has = list.find((f) => f.id === 'area' || f.label.toLowerCase() === 'area');
+  if (has) return { fields: list, field: has, capped: false };
+  const seen = new Map();
+  let capped = false;
+  for (const e of Array.isArray(bases) ? bases : []) {
+    if (!scAreaOf(e, 'area')) continue;
+    const p = scAreaPrefix(e.title);
+    const id = p ? scAreaSlug(p) : '';
+    if (!id || seen.has(id)) continue;
+    if (seen.size >= SC_FIELD_OPTIONS_MAX) { capped = true; continue; }
+    seen.set(id, p);
+  }
+  if (!seen.size) return { fields: list, field: null, capped: false };
+  if (list.length >= SC_FIELDS_MAX) return { fields: list, field: null, capped: true };
+  const field = { id: 'area', label: 'Area', options: [...seen].map(([id, label]) => ({ id, label })), order: 998, virtual: true };
+  return { fields: list.concat([field]), field, capped };
+}
+// The entry with its Area worked out from its title (`field` is scAreaFields' `field`); the entry itself when it has an Area or none fits.
+function scAreaApply(e, field) {
+  if (!field || !scAreaOf(e, field.id)) return e;
+  const p = scAreaPrefix(e.title).toLowerCase();
+  const o = p ? field.options.find((x) => x.label.toLowerCase() === p || x.id === scAreaSlug(p)) : null;
+  return o ? { ...e, fields: { ...e.fields, [field.id]: o.id }, auto: [field.id] } : e;
+}
+
 // The work's choices with `parsed` (scFieldsParse's answer) applied.
 function scFieldsApplied(current, parsed) {
   if (parsed.all) return {};
