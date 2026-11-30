@@ -26,6 +26,7 @@ function say(el, text, error = false) {
 const DESTINATIONS = [
   { id: 'calendar', key: 'showCalendar', hint: () => fill('events and tasks from every {space} in one place.') },
   { id: 'map', key: 'showMap', hint: () => fill('places from every {space} on one map.') },
+  { id: 'todo', key: 'showTodo', hint: () => fill('tasks from every {space} in one list.') },
 ];
 const SHARING = [
   { key: 'calendarFeeds', input: 'set-calendar-feeds', hint: 'calendar-feeds-hint' },

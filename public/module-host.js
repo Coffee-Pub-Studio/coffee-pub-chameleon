@@ -600,6 +600,7 @@ const DESTINATION_FIELDS = {
 const DESTINATIONS = {
   calendar: { main: ['day', 'from', 'to', 'markerKinds'] },
   map: { main: ['selected', 'reveal', 'mapOn'], panel: ['selected', 'reveal', 'changed'] },
+  todo: {}, // the To-do's main part sets no state; the page's own fields still pass to it
 };
 const DESTINATION_PARTS = ['main', 'panel'];
 export function createDestination(id, initial = {}) {

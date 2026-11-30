@@ -1,5 +1,5 @@
 // To-do module. One file of code for every place it shows: the environment's own page, a
-// space's canvas (docked or floating), a window of its own, and the Calendar destination's panel. Each place has its
+// space's canvas (docked or floating), a window of its own, the To-do destination's page and the Calendar destination's panel. Each place has its
 // own list. On the environment page (and as the panel) the viewer's spaces' lists are shown too, each with its
 // space's icon, and editable where the viewer may change tasks in that space (`write` from host.spaces()); a new task
 // there asks where it goes, every time. As the panel in a space (/calendar?space=<id>; plan-calendar-todo.md) it holds
@@ -64,9 +64,12 @@
   }
   const inSpace = info.context.scope === 'space';
   const canEdit = host.can('edit'); // in this frame's own place: the space it is in, else the environment
-  // The Calendar destination's panel ('panel'), or null on every other surface. As the panel it draws no filter of
+  // The destination part this runs as ('panel' in the Calendar, 'main' on /todo), or null on every other surface. As the panel it draws no filter of
   // its own (the page's bar has it, through host.destination) and groups the tasks by when they are due.
   const part = (info.context.destination && info.context.destination.part) || null;
+  // As the To-do destination's main part ('main') it draws the whole list, grouped by place as the environment page does,
+  // with the page's filter too; only the panel groups by due date.
+  const inCalendarTab = Boolean(part) && part !== 'main';
   const DAY = 24 * 60 * 60 * 1000;
 
   // Every task we know of, by key. `scope` is 'own' (this place's list) or 'spaces' (another space's, read-only).
@@ -326,7 +329,7 @@
     const links = (t.links || []).length ? `<span class="links">${t.links.map((r) => linkChip(r, false)).join('')}</span>` : '';
     return `<div class="sdk-row task ${t.done ? 'done' : ''}" data-task="${esc(x.key)}">
       <label class="sdk-row-tick"><input class="tick" type="checkbox" data-tick="${esc(x.key)}" ${t.done ? 'checked' : ''} ${editable ? '' : 'disabled'} aria-label="Done"></label>
-      <button class="sdk-open text" type="button" data-open="${esc(x.key)}">${part && x.scope === 'spaces' ? spaceIcon(x.spaceId) : ''}<span class="t-title">${esc(t.title)}</span>${notes}${links}</button>
+      <button class="sdk-open text" type="button" data-open="${esc(x.key)}">${inCalendarTab && x.scope === 'spaces' ? spaceIcon(x.spaceId) : ''}<span class="t-title">${esc(t.title)}</span>${notes}${links}</button>
       ${due && !t.done ? `<span class="due ${due.cls}">${esc(due.text)}</span>` : ''}
     </div>`;
   }
@@ -390,13 +393,13 @@
 
   function render() {
     syncStatus();
-    if (part) return renderByDue();
+    if (inCalendarTab) return renderByDue();
     const own = [...tasks.values()].filter((x) => x.scope === 'own');
     const openCount = own.filter((x) => !x.t.done).length;
     syncToolbar();
     filterSwitch.set(show, FILTERS.map((f) => (f.id === 'open' && openCount ? { ...f, count: openCount } : f)));
 
-    let html = groupHtml(spaceInfo.size ? esc(envName()) : '', own);
+    let html = hideOwn ? '' : groupHtml(spaceInfo.size ? esc(envName()) : '', own);
     for (const r of spaceInfo.values()) {
       if (hiddenSpaces.has(r.id)) continue;
       html += groupHtml(`${spaceIcon(r.id)} ${esc(r.name)}`, [...tasks.values()].filter((x) => x.scope === 'spaces' && x.spaceId === r.id));
