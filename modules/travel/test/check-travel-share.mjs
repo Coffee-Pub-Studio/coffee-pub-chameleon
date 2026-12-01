@@ -27,11 +27,13 @@ const days = ['2026-10-03', '2026-10-04', '2026-10-05', '2026-10-06'];
 const raw = [
   { id: 'fl', kind: 'journey', mode: 'flight', title: 'Flight to Lisbon', date: '2026-10-03', time: '09:30', minutes: 420, operator: 'TAP', number: 'TP 205', fromCode: 'JFK', from: 'New York', toCode: 'LIS', to: 'Lisbon', seat: '14C', confirm: 'QX81ZP', cost: 640, paidBy: 'k1', notes: 'Window seat', owners: ['k1', 'k2'], files: [{ module: 'vault', kind: 'file', id: 'f1', scope: 'space', space: 's1' }] },
   { id: 'back', kind: 'journey', mode: 'flight', title: 'Flight home', date: '2026-10-06', time: '18:00', legOf: 'fl', operator: 'TAP', number: 'TP 206', owners: ['k1'] },
-  { id: 'ht', kind: 'stay', type: 'hotel', title: 'Hotel Avenida Palace', address: 'Rua 1 de Dezembro 123', date: '2026-10-03', time: '15:00', checkOut: '2026-10-06', checkOutTime: '11:00', confirm: 'HAP-4471', estimate: 900 },
+  { id: 'ht', kind: 'stay', type: 'hotel', title: 'Hotel Avenida Palace', address: 'Rua 1 de Dezembro 123', date: '2026-10-03', time: '15:00', checkOut: '2026-10-06', checkOutTime: '11:00', confirm: 'HAP-4471', roomType: 'Double', estimate: 900 },
   { id: 'din', kind: 'stop', type: 'restaurant', title: 'Dinner at Ramiro', address: 'Av. Almirante Reis 1', date: '2026-10-04', time: '20:00', minutes: 90, partySize: 4, reservationName: 'Mia', notes: 'Ask for the prawns', cost: 120 },
   { id: 'mus', kind: 'stop', type: 'museum', title: 'Gulbenkian', date: '2026-10-04', order: 1000 },
   { id: 'idea', kind: 'note', title: 'Day trip to Sintra?', after: '' },
-  { id: 'rest', kind: 'lane', type: 'rest', title: 'Rest days', after: '2026-10-04' },
+  { id: 'rest', kind: 'lane', type: 'rest', title: 'Rest days', after: '2026-10-04', notes: 'No plans' },
+  { id: 'meet', kind: 'lane', type: 'meet-up', title: 'Meet at the airport', after: '' },
+  { id: 'home', kind: 'lane', type: 'rest', after: '2026-10-06' },
   { id: 'free', kind: 'block', type: 'free-time', date: '2026-10-05', time: '14:00', minutes: 120 },
   { id: 'cal', kind: 'link', title: 'Old title', ref: { module: 'calendar', kind: 'event', id: 'e1', scope: 'space', space: 's1' }, date: '2026-10-05', time: '10:00' },
   { id: 'secret', kind: 'link', title: 'Private thing', ref: { module: 'notes', kind: 'note', id: 'n1', scope: 'space', space: 's1' }, date: '2026-10-05' },
@@ -45,7 +47,7 @@ const plan = {
   markers: { 'free-time': 'Free time', rest: 'Rest' },
   bands: [{ id: 'planning', label: 'Planning', dated: true, start: '2026-09-01', end: '2026-10-02' }, { id: 'trip', label: 'Trip', main: true, dated: true, start: '2026-10-03', end: '2026-10-06' }],
 };
-const all = (v) => [...v.days.flatMap((d) => d.entries), ...v.unscheduled];
+const all = (v) => [...v.days.flatMap((d) => d.entries), ...v.joints.flatMap((j) => j.entries), ...v.unscheduled];
 const byId = (v, id) => all(v).filter((e) => e.id === id);
 
 test('the details: booking references and people start on, notes and costs off', () => {
@@ -75,17 +77,16 @@ test('the defaults print every object the viewer can read, by day, with referenc
   assert.deepEqual(fl.people, ['Mia Alvarez', 'Sam Okafor']);
   assert.equal(fl.notes, undefined);
   assert.equal(fl.cost, undefined);
-  assert.equal(v.count, 8);
+  assert.equal(v.count, 11);
   assert.equal(v.left, 0);
 });
 
-test('never printed: a pointer the viewer cannot read, files, markers between the days', () => {
+test('never printed: a pointer the viewer cannot read, or a file', () => {
   const v = shareView(plan, { ...shareDefaults(), details: { refs: true, people: true, notes: true, costs: true } });
   assert.equal(byId(v, 'secret').length, 0, 'a pointer with no readable summary');
-  assert.equal(byId(v, 'rest').length, 0, 'a marker between days');
   assert.ok(!JSON.stringify(v).includes('vault') && !JSON.stringify(v).includes('"files"'), 'no file, not even its pointer');
   assert.ok(!JSON.stringify(v).includes('Private thing'));
-  assert.ok(!shareList(plan, shareDefaults()).days.flatMap((d) => d.objects).some((o) => o.id === 'secret' || o.id === 'rest'), 'nor listed in the sheet');
+  assert.ok(!shareList(plan, shareDefaults()).days.flatMap((d) => d.objects).some((o) => o.id === 'secret'), 'nor listed in the sheet');
   const cal = byId(v, 'cal')[0];
   assert.equal(cal.title, 'Fado night', 'a readable pointer is drawn from its summary');
   assert.equal(cal.label, 'from Calendar');
@@ -113,7 +114,7 @@ test('a ticked-off object is left out everywhere, a stay on every night it cover
   assert.equal(byId(v, 'ht').length, 0);
   assert.equal(v.unscheduled.length, 0);
   assert.equal(v.left, 2);
-  assert.equal(v.count, 6);
+  assert.equal(v.count, 9);
 });
 
 test('a stay: check-in on its first day, its nights, check-out on its last', () => {
@@ -170,7 +171,41 @@ test('the phases: each day says its phase, and the first printed day of a phase 
 test('a day with nothing left on it is not printed; an empty plan prints nothing', () => {
   const v = shareView(plan, { leave: ['ht', 'cal', 'free'] });
   assert.ok(!v.days.some((d) => d.day === '2026-10-05'));
-  assert.deepEqual(shareView({}, {}), { from: null, to: null, details: { refs: false, people: false, notes: false, costs: false }, days: [], unscheduled: [], count: 0, left: 0 });
+  assert.deepEqual(shareView({}, {}), { from: null, to: null, details: { refs: false, people: false, notes: false, costs: false }, days: [], joints: [], unscheduled: [], count: 0, left: 0 });
+});
+
+test('the markers between the days: at the head, between two days and at the end, in line order', () => {
+  const v = shareView(plan, shareDefaults());
+  assert.deepEqual(v.joints.map((j) => [j.place, j.after, j.next, j.entries.map((e) => e.id).join()]),
+    [['head', '', null, 'meet'], ['between', '2026-10-04', '2026-10-05', 'rest'], ['end', '2026-10-06', null, 'home']]);
+  const home = byId(v, 'home')[0];
+  assert.equal(home.title, 'Rest', 'a marker with no label takes its type\'s');
+  assert.equal(home.label, 'Rest');
+  assert.equal(byId(v, 'rest')[0].notes, undefined, 'its note follows the Notes switch');
+  assert.equal(byId(shareView(plan, { details: { notes: true } }), 'rest')[0].notes, 'No plans');
+  const list = shareList(plan, shareDefaults());
+  assert.deepEqual(list.joints.map((j) => [j.place, j.objects.map((o) => o.id).join()]), [['head', 'meet'], ['between', 'rest'], ['end', 'home']]);
+});
+
+test('a marker between the days: unticked is left out, and so is one outside the range', () => {
+  const v = shareView(plan, { ...shareDefaults(), leave: ['rest'] });
+  assert.equal(byId(v, 'rest').length, 0);
+  assert.deepEqual(v.joints.map((j) => j.place), ['head', 'end']);
+  assert.equal(v.left, 1);
+  const mid = shareView(plan, { ...shareDefaults(), from: '2026-10-04', to: '2026-10-05' });
+  assert.deepEqual(mid.joints.map((j) => j.entries[0].id), ['rest'], 'only the joint with both its days in the range');
+  assert.equal(mid.left, 0, 'outside the range is not counted as unticked');
+  const edge = shareView(plan, { ...shareDefaults(), from: '2026-10-05' });
+  assert.deepEqual(edge.joints.map((j) => j.entries[0].id), ['home'], 'a range starting later has no head, and the joint before its first day is outside');
+  assert.deepEqual(shareList(plan, { to: '2026-10-04' }).joints.map((j) => j.place), ['head']);
+});
+
+test('a stay\'s kind of accommodation follows its place, on its first day only', () => {
+  const v = shareView(plan, shareDefaults());
+  const [first, ...rest] = byId(v, 'ht');
+  assert.equal(first.place, 'Rua 1 de Dezembro 123 · Double');
+  assert.ok(rest.every((e) => !e.place.includes('Double')));
+  assert.deepEqual(byId(v, 'din')[0].facts, [['Party of', '4']]);
 });
 
 // The page's wiring: Print is the standard action in the title bar's menu (host.standard.set), the sheet is the SDK's editor,

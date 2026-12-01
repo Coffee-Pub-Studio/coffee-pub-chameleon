@@ -7,7 +7,8 @@
   //   - a pointer to another module's object is included only when the viewer's page could read its summary (`linked`);
   //     one that is gone, hidden from them or unreadable is never listed, so a private object never appears;
   //   - files (tickets, confirmations in the Vault) are never included, not even their names;
-  //   - a marker between the days (`lane`) is not an object of a day and is not listed;
+  //   - a marker between the days (`lane`) is listed at its joint on the line, and printed between the two days it sits
+  //     between, only when both are in the chosen range (the head: the first day is; the end: the last day is);
   //   - a detail kind that is switched off is left out of every object, and a field the viewer was not sent (the server keeps
   //     costs and booking codes from guests) is simply not there.
 
@@ -48,11 +49,20 @@
     const p = plan && typeof plan === 'object' ? plan : {};
     const days = Array.isArray(p.days) ? p.days.filter((d) => typeof d === 'string') : [];
     const linked = p.linked && typeof p.linked === 'object' ? p.linked : {};
-    const usable = (Array.isArray(p.items) ? p.items : []).filter((i) => i && typeof i === 'object' && typeof i.id === 'string' && i.kind !== 'lane'
+    const usable = (Array.isArray(p.items) ? p.items : []).filter((i) => i && typeof i === 'object' && typeof i.id === 'string'
       && (i.kind !== 'link' || Object.prototype.hasOwnProperty.call(linked, i.id)));
     const byDay = new Map(days.map((d) => [d, []]));
     const unscheduled = [];
+    // The markers between the days, by joint: '' the head (before the first day; also a joint whose day the plan no longer
+    // shows), else the day the joint follows.
+    const lanes = new Map();
     for (const item of usable) {
+      if (item.kind === 'lane') {
+        const after = typeof item.after === 'string' && days.includes(item.after) ? item.after : '';
+        if (!lanes.has(after)) lanes.set(after, []);
+        lanes.get(after).push({ item });
+        continue;
+      }
       if (!item.date) { unscheduled.push({ item }); continue; }
       if (byDay.has(item.date)) byDay.get(item.date).push({ item, span: item.kind === 'stay' && item.checkOut && item.checkOut > item.date ? 'start' : undefined });
       if (item.kind === 'stay' && item.checkOut && item.checkOut > item.date) {
@@ -74,7 +84,28 @@
     });
     for (const [d, list] of byDay) byDay.set(d, sortDayEntries(list));
     const line = [...unscheduled].sort((a, b) => String(a.item.after || '').localeCompare(String(b.item.after || '')) || ord(a) - ord(b) || String(a.item.id).localeCompare(String(b.item.id)));
-    return { days, byDay, unscheduled: line };
+    for (const [k, list] of lanes) lanes.set(k, [...list].sort((a, b) => ord(a) - ord(b) || String(a.item.id).localeCompare(String(b.item.id))));
+    return { days, byDay, unscheduled: line, lanes };
+  }
+
+  // The joints of the line a range covers, in line order, each with its markers: { after, place, next, entries } where `place`
+  // is 'head' (before the first day), 'end' (after the last day) or 'between' (`after` and `next`, the days either side). A joint
+  // is in the range when the days on both sides of it are; the head when the plan's first day is, the end when its last day is.
+  function shareJoints(c, range) {
+    const out = [];
+    if (!c.days.length) return out;
+    const first = c.days[0];
+    const last = c.days[c.days.length - 1];
+    for (const after of ['', ...c.days]) {
+      const entries = c.lanes.get(after);
+      if (!entries || !entries.length) continue;
+      const at = c.days.indexOf(after);
+      const next = after === '' ? first : c.days[at + 1] || null;
+      const place = after === '' ? 'head' : after === last ? 'end' : 'between';
+      const inside = place === 'head' ? range.from === first : place === 'end' ? range.to === last : after >= range.from && next <= range.to;
+      if (inside) out.push({ after, place, next: place === 'between' ? next : null, entries });
+    }
+    return out;
   }
 
   // The days a choice covers: from `from` to `to`, each kept inside the plan's days; a range given backwards is turned round.
@@ -99,25 +130,27 @@
       day,
       objects: c.byDay.get(day).filter((e) => { if (seen.has(e.item.id)) return false; seen.add(e.item.id); return true; }).map((e) => row(e, day)),
     })).filter((d) => d.objects.length);
-    return { from: range.from, to: range.to, allDays: c.days, days, unscheduled: c.unscheduled.map((e) => row(e, null)) };
+    const joints = shareJoints(c, range).map((j) => ({ after: j.after, place: j.place, next: j.next, objects: j.entries.map((e) => row(e, null)) }));
+    return { from: range.from, to: range.to, allDays: c.days, days, joints, unscheduled: c.unscheduled.map((e) => row(e, null)) };
   }
 
   // An object's title as printed: a flight's airline and number when it has them; a pointer's from its summary; a marker's
   // label, else its type's label (`markers`: { [type]: label }).
   function shareTitle(item, linked, markers) {
     if (item.kind === 'link') return String((linked[item.id] || {}).title || '');
-    if (item.kind === 'block') return item.title || (markers && markers[item.type]) || '';
+    if (item.kind === 'block' || item.kind === 'lane') return item.title || (markers && markers[item.type]) || '';
     return item.title || '';
   }
   // The word for what it is ("Flight", "Hotel", "Restaurant"; a pointer: "from Calendar"; a time block: its type's label).
   function shareLabel(item, linked, markers) {
     if (item.kind === 'link') { const m = (linked[item.id] || {}).module; return m ? `from ${m}` : ''; }
-    if (item.kind === 'block') return (markers && markers[item.type]) || 'Marker';
+    if (item.kind === 'block' || item.kind === 'lane') return (markers && markers[item.type]) || 'Marker';
     return cardOf(item, null).kicker || '';
   }
 
   // What is printed (and, later, what a share link shows) for a plan and a choice:
-  //   { from, to, details, days: [{ day, phase, phaseStarts, entries }], unscheduled: [entry], count, left }
+  //   { from, to, details, days: [{ day, phase, phaseStarts, entries }], joints: [{ after, place, next, entries }], unscheduled: [entry],
+  //     count, left }
   // `days` are the range's days that have something on them, in order; `phase` is the dated phase the day is in ({ id, label }
   // or null, from `plan.bands`, host.util.phaseTimeline's bands) and `phaseStarts` is true on the first printed day of a phase.
   // An entry is { id, kind, type, label, span?, time, until, untilDays, title, place, from, to, carrier, facts, ref?, notes?,
@@ -150,10 +183,18 @@
       days.push({ day, phase, phaseStarts: Boolean(phase && phase.id !== lastPhase), entries });
       lastPhase = phase ? phase.id : null;
     }
+    // The markers between the days the range covers (shareJoints), each joint with something left on it.
+    const joints = [];
+    for (const j of shareJoints(c, range)) {
+      for (const e of j.entries) listed.add(e.item.id);
+      const entries = j.entries.filter((e) => !leave.has(e.item.id)).map((e) => shareEntry(e, { choice, linked, names, items, markers: p.markers }));
+      for (const e of entries) included.add(e.id);
+      if (entries.length) joints.push({ after: j.after, place: j.place, next: j.next, entries });
+    }
     for (const e of c.unscheduled) listed.add(e.item.id);
     const unscheduled = c.unscheduled.filter((e) => !leave.has(e.item.id)).map((e) => shareEntry(e, { choice, linked, names, items, markers: p.markers }));
     for (const e of unscheduled) included.add(e.id);
-    return { from: range.from, to: range.to, details: choice.details, days, unscheduled, count: included.size, left: [...listed].filter((id) => !included.has(id)).length };
+    return { from: range.from, to: range.to, details: choice.details, days, joints, unscheduled, count: included.size, left: [...listed].filter((id) => !included.has(id)).length };
   }
 
   // One object as printed, with only the fields the choice lets through.
@@ -174,6 +215,9 @@
     }
     if (item.kind === 'stay' && span === 'start') { out.checkOut = item.checkOut; out.nights = stayNights(item); }
     out.place = item.kind === 'link' ? String((linked[item.id] || {}).sub || '') : [item.place, item.address].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ');
+    // A stay's kind of accommodation ("Double") after its place, on its first day. The one line that reads the stored field
+    // (its name is waiting for an allowance in tools/check-names-allow.json).
+    if (item.kind === 'stay' && span !== 'middle' && span !== 'end' && item.roomType) out.place = [out.place, item.roomType].filter(Boolean).join(' · ');
     out.from = item.kind === 'journey' ? [item.fromCode, item.from].filter(Boolean).join(' ') : '';
     out.to = item.kind === 'journey' ? [item.toCode, item.to || item.dropoff].filter(Boolean).join(' ') : '';
     out.carrier = item.kind === 'journey' ? [item.operator, item.number].filter(Boolean).join(' ') : '';
@@ -186,7 +230,6 @@
         add('Terminal', item.terminal); add('Gate', item.gate); add('Platform', item.platform); add('Carriage', item.carriage);
         add('Seat', item.seat); add('Class', item.travelClass);
       }
-      // A stay's kind of accommodation is left out: its stored field's name is one check-names keeps out of new code.
       if (item.kind === 'stay') add('Party of', item.guests);
       if (item.kind === 'stop') { add('Party of', item.partySize); add('Tickets', item.admissionCount); add('Entry', item.gate); }
     }

@@ -1192,7 +1192,17 @@
     const box = $('print-list');
     box.replaceChildren();
     const leave = new Set(printChoice.leave);
-    const groups = [...list.days.map((d) => ({ label: longDay(d.day), objects: d.objects })), ...(list.unscheduled.length ? [{ label: 'Unscheduled', objects: list.unscheduled }] : [])];
+    // In line order: the markers before the first day, then each day and the markers after it, then Unscheduled.
+    const groups = [];
+    const jointAt = (after) => list.joints.find((j) => j.after === after);
+    const addJoint = (j) => { if (j) groups.push({ label: jointLabel(j.after), objects: j.objects }); };
+    addJoint(jointAt(''));
+    for (const day of list.allDays) {
+      const d = list.days.find((x) => x.day === day);
+      if (d) groups.push({ label: longDay(d.day), objects: d.objects });
+      addJoint(jointAt(day));
+    }
+    if (list.unscheduled.length) groups.push({ label: 'Unscheduled', objects: list.unscheduled });
     for (const g of groups) {
       const group = clone('tpl-print-group');
       fill(group, { day: g.label });
@@ -1343,7 +1353,23 @@
       for (const e of entries) ol.append(entryEl(e));
       page.append(el);
     };
-    for (const d of v.days) block(longDay(d.day), d.phase ? (d.phaseStarts ? `${d.phase.label} starts` : d.phase.label) : '', d.entries, d.day);
+    // A marker between the days is a plain line between the two day blocks: where it is, its name, and its note when Notes is on.
+    const lanes = (after) => {
+      const j = v.joints.find((x) => x.after === after);
+      if (!j) return;
+      for (const e of j.entries) {
+        const el = clone('tpl-print-lane');
+        el.dataset.place = j.place;
+        fill(el, { where: jointLabel(j.after), title: e.title, label: e.label !== e.title ? e.label : '', notes: e.notes || '', people: e.people ? `For ${listWords(e.people)}` : '' });
+        page.append(el);
+      }
+    };
+    lanes('');
+    for (const day of facts.days) {
+      const d = v.days.find((x) => x.day === day);
+      if (d) block(longDay(d.day), d.phase ? (d.phaseStarts ? `${d.phase.label} starts` : d.phase.label) : '', d.entries, d.day);
+      lanes(day);
+    }
     if (v.unscheduled.length) block('Unscheduled', '', v.unscheduled, '');
     $('app').classList.add('printing');
   }
