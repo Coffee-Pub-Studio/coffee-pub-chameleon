@@ -48,9 +48,6 @@
 /* ---- markers, the line that joins the boxes, the days-between badge ---- */
 /* A marker is the Markers block of system.css: a line chip (.sdk-mk-line) on the line between the days, a day row (.sdk-mk-row) in a
    day and a day tag (.sdk-mk-tag) in the day's head. Its one colour (--marker) is set by the script from the settings. */
-/* the plan-wide markers sit between the day blocks, on the line */
-.timeline.ends { --tl-pl: 9px; --tl-pr: 14px; margin: 0 0 12px; padding: 0 var(--tl-pr) 0 var(--tl-pl); }
-.timeline.ends .rail::before { display: none; }
 .row.marker { align-items: center; }
 .row.marker .when { padding-top: 0; }
 .row.marker .when b { font-size: var(--text-12); font-weight: var(--weight-medium); color: var(--text-muted); }
@@ -60,7 +57,7 @@
 .days::before { content: ""; position: absolute; left: var(--spine-x); top: 0; bottom: 0; width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--text-primary) 18%, transparent); }
 .days > * { position: relative; z-index: 1; }
 .app.narrow .days { --spine-x: 14px; }
-.app.narrow .timeline.ends, .app.narrow .timeline.between { --tl-pl: 6px; --tl-pr: 10px; }
+.app.narrow .timeline.between { --tl-pl: 6px; --tl-pr: 10px; }
 /* the days that are the trip itself: a green badge */
 /* the days between (the Day cards block's count, on the line: its middle is the line), its words, and a + that opens what can be added there */
 .gap { margin: 0 0 14px; padding-left: calc(var(--spine-x) - 12px); }
@@ -296,13 +293,8 @@
    colour (never a phase's) over the day, and smaller words. Until the script sets a type's colour, a marker is the muted ink. */
 :is(.sdk-mk-line, .sdk-mk-tag, .sdk-mk-row) { --marker: var(--text-muted); }
 .slot > .sdk-mk-row { --s: color-mix(in srgb, var(--marker, var(--text-muted)) 12%, var(--surface-panel)); min-height: 34px; padding-block: var(--space-1); border-color: transparent; box-shadow: none; font-size: var(--text-13); }
-/* A plan-wide marker is one banner-like pill with nothing beside its date: stacking the date in its own
-   full-width row above it (the way every other row does on a phone) leaves it stranded with empty space
-   beside it. mk-date carries the same date inside the chip for a phone to show instead (see buildMarker); the
-   rail stays exactly where every other row's does, since .when is simply hidden here, not moved. */
-.mk-date { display: none; }
+/* On a phone a line chip has no time above it: .when is hidden, not moved, so the rail stays where every other row's does. */
 .app.narrow .row.marker .when { display: none; }
-.app.narrow .row.marker .mk-date:not(:empty) { display: inline; }
 
 /* items at a joint on the line between the day blocks: a marker as its pill, anything else as the card it would be in a day, with
    no time. The head of the line (data-after="") is before the first day. A list being dropped on is .drop-target. */

@@ -65,7 +65,7 @@ test('on a joint the caps come first, then what hangs on the line and its +; end
   assert.ok(render.indexOf('caps(day);') > render.indexOf('put(buildDay(day, i, days, by));') && render.indexOf('caps(day);') < render.indexOf('put(...buildBetween(day,'), 'after a day');
   assert.ok(/for \(const b of g\.ends\)[^\n]*\n\s*for \(const b of g\.starts\)/.test(render), 'the ending cap, then the starting one');
   assert.ok(render.includes('phaseJoints(days, shownBands(days, plan.bands()))'), 'only the phases with a shown day');
-  assert.ok(render.includes('phasedLine && !found'), 'a search shows no caps and no rails');
+  assert.ok(render.includes('const joints = !found ? phaseJoints('), 'a search shows no caps and no rails');
 });
 
 test('the rail is decoration: hidden from a screen reader, not focusable, measured from the drawn list', () => {
