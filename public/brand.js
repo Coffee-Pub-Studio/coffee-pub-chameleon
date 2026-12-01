@@ -598,8 +598,8 @@ function openHostConsole() {
   win.location.href = url;
 }
 
-// The space switcher (decision 15): the spaces you belong to, a mark and "You are here" on the one you are present in,
-// "N here" when anyone is, then "+ New <space>" for owners and the admin, and last, while present in one, Leave <space>
+// The space switcher (decision 15): the spaces you belong to, the selected look on the one you are present in,
+// the portraits of whoever is in each, then "+ New <space>" for owners and the admin, and last, while present in one, Leave <space>
 // (plan-one-bar.md, step 5: the entry switcherEntries() marks `leave`; the space page does what its Leave button did).
 async function presenceNow() {
   try {
@@ -609,6 +609,7 @@ async function presenceNow() {
     return null;
   }
 }
+// The phone menu's rows are words alone (no room for portraits there), so they keep the words; the space menu shows the people instead.
 const hereHint = (e) => [e.here ? 'You are here' : '', e.count ? `${e.count} here` : ''].filter(Boolean).join(' · ');
 // Join a space from the menu, then enter it like any of mine.
 async function joinFromMenu(id) {
@@ -644,7 +645,7 @@ export async function openSwitcher(trigger) {
   const leave = entries.find((e) => e.leave);
   const items = entries.filter((e) => !e.leave).map((e) => (e.join
     ? { icon: entryIcon(e.icon), label: e.name, hint: 'Join', onPick: () => joinFromMenu(e.id) }
-    : { icon: entryIcon(e.icon), label: e.name, hint: hereHint(e), onPick: () => pickSpace(e.id) }));
+    : { icon: entryIcon(e.icon), label: e.name, current: e.here, people: e.people, onPick: () => pickSpace(e.id) }));
   items.push(...askRows(data).map(askItem));
   if (!data) items.push({ label: "Couldn't load the list. Try again.", disabled: true });
   if (mayMakeSpace(account?.role)) items.push(...(items.length ? [{ divider: true }] : []), { icon: 'plus', label: `New ${envWord('space')}`, onPick: newSpace });

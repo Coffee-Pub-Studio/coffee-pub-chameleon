@@ -36,6 +36,20 @@
 .thumb-wrap { position: relative; }
 .thumb-portrait { position: absolute; left: var(--space-2); bottom: var(--space-2); z-index: 1; box-shadow: 0 0 0 2px var(--surface-card); }
 .row-portrait { margin-top: var(--space-1); }
+/* the people editing now: each picture rings in the person's own colour, the same eight tints as the chips of a shared document */
+.doc-portrait { box-shadow: 0 0 0 2px var(--tint, var(--edge-hairline)); }
+.doc-portrait[data-tint="blue"] { --tint: var(--tint-blue); }
+.doc-portrait[data-tint="green"] { --tint: var(--tint-green); }
+.doc-portrait[data-tint="teal"] { --tint: var(--tint-teal); }
+.doc-portrait[data-tint="purple"] { --tint: var(--tint-purple); }
+.doc-portrait[data-tint="orange"] { --tint: var(--tint-orange); }
+.doc-portrait[data-tint="pink"] { --tint: var(--tint-pink); }
+.doc-portrait[data-tint="gold"] { --tint: var(--tint-gold); }
+.doc-portrait[data-tint="red"] { --tint: var(--tint-red); }
+.doc-live .sdk-badge-micro { margin-left: var(--space-1); align-self: center; }
+.co-chip .co-portrait { box-shadow: none; }
+.doc-live.thumb-portrait, .doc-live.row-portrait { box-shadow: none; }
+.read-live { display: flex; align-items: center; gap: var(--space-2); margin: 0 auto var(--space-2); }
 .row-more { align-self: center; }
 .thumb-item.unreadable { opacity: 0.7; }
 .thumb-main { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--text-primary); font: inherit; cursor: pointer; }

@@ -67,9 +67,10 @@ export function switcherEntries({ spaces = [], users = [], present = null } = {}
       icon: s.icon || 'folder',
       here: s.id === present,
       count: users.filter((u) => isHere(u, s.id)).length,
+      people: users.filter((u) => isHere(u, s.id)).map((u) => ({ key: u.key, name: u.displayName || u.name || '' })),
     }));
   // Spaces I may enter but have not joined come after mine, to be joined from the menu (`join: true`).
-  for (const s of spaces) if (s && !s.mine && s.entry && !s.isAside && !s.isLobby) out.push({ id: s.id, name: s.name, icon: s.icon || 'folder', here: false, count: 0, join: true });
+  for (const s of spaces) if (s && !s.mine && s.entry && !s.isAside && !s.isLobby) out.push({ id: s.id, name: s.name, icon: s.icon || 'folder', here: false, count: 0, people: [], join: true });
   if (present && out.some((e) => e.here)) out.push({ id: present, leave: true });
   return out;
 }

@@ -1,5 +1,5 @@
 // One environment's own services: everything under the seam server/index.js reaches by name (store, modules,
-// moduleData, moduleHooks, chatHistory, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, geocodeCache,
+// moduleData, moduleHooks, chatHistory, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, geocodeCache,
 // regionCutJobs, and the smaller in-memory state beside them), built once from one data directory. This is
 // phase 1 of documentation/plans/plan-environments.md: with no BASE_DOMAIN there is exactly one environment, built
 // from DATA_DIR directly -- this file is what that construction always was, factored out so index.js can build
@@ -32,6 +32,7 @@ const { ModuleSettings } = require('./module-settings');
 const { Ai } = require('./ai');
 const { ModuleUploads } = require('./module-uploads');
 const { VaultStore } = require('./vault-store');
+const { LinkRecords } = require('./share-links');
 const { GUEST_LOCKED } = require('./vault-types');
 const { GeocodeCache } = require('./geocode');
 const { RegionCutJobs } = require('./region-cut');
@@ -117,7 +118,12 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   store.extraPermissions = () => modules.permissionList(); // enabled modules' permissions join the Roles grid
   // The permissions guests never have, whatever is stored for them: a library module's (server/vault-types.js) and changing the
   // space's tags (server/tags.js).
-  store.guestLocked = () => [...modules.enabledAll().filter(({ manifest }) => manifest.library).flatMap(({ manifest }) => GUEST_LOCKED.map((k) => `module.${manifest.id}.${k}`)), 'manageTags'];
+  store.guestLocked = () => [
+    ...modules.enabledAll().filter(({ manifest }) => manifest.library).flatMap(({ manifest }) => GUEST_LOCKED.map((k) => `module.${manifest.id}.${k}`)),
+    // and a module's `share` when it shares a page (plan-share-link.md, decision 4): never a guest's.
+    ...modules.enabledAll().filter(({ manifest }) => manifest.share && manifest.share.page && !manifest.library).map(({ manifest }) => `module.${manifest.id}.share`),
+    'manageTags',
+  ];
   // The module rows the Roles grid's Agent column may tick: those guarding what an agent can reach (server/agent-routes.js).
   store.agentModuleKeys = () => modules.enabledAll().flatMap(({ manifest }) => agentModuleKeys(manifest));
   // A manifest's text in this environment's words, and a module's display name and icon (server/store.js).
@@ -287,6 +293,13 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     ].filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : (many || `${one}s`)}`);
     if (found.length) log(`Library sweep of ${vaultDir || path.join(dataDir, 'vault')}: ${found.join(', ')}${w.partial ? ' (stopped early; the rest on the next start)' : ''}.`);
   }
+  // A module's shared pages (server/page-share.js, plan-share-link.md): its links and their stored copies, one file per
+  // module and space in DATA_DIR/modules/<id>/shared-pages/, never in the module's data. A page link may never end.
+  const pageLinks = new LinkRecords({ modulesDir: modules.dir, folder: 'shared-pages', never: true });
+  {
+    const gone = pageLinks.sweep((id) => Boolean(store.spaceById(id)));
+    if (gone) log(`Removed the shared pages of ${gone} deleted ${gone === 1 ? store.word('space') : store.word('space', { many: true })}.`);
+  }
   const geocodeCache = new GeocodeCache(modules.dir);
   const regionCutJobs = new RegionCutJobs(dataDir);
 
@@ -361,7 +374,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
 
   return {
     slug, dataDir,
-    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault,
+    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
     tokens, agentLog, agentRecords, issuePulls, serverLog,

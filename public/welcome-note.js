@@ -68,15 +68,17 @@ export function welcomeOnArrival(link = null) {
   return arrival;
 }
 
-// --- a space's own welcome note (plan-entering.md, "The space's welcome note, 2026-12-01") ------------------------------
-// One short text the space's owner writes in Set up (Details > Welcome note), shown once, the first time a person enters
-// that space, in the same dialog as the environment's note and never over it: the environment's note (asked first, here)
-// is closed before this one opens.
-//   spaceWelcomeOnEnter(space, { link, stillIn })   called by space.js each time a space is entered. `space`: { id, name };
-//                        `stillIn()`: whether the person is still in that space (they may have left while a note was open).
-//   previewSpaceWelcome(name, text)   Set up's Preview: the same dialog, marking nothing.
-// GET /api/spaces/:id/welcome answers { note, seen, guest, maxLength }; closing the dialog posts .../welcome/seen. A guest's
-// mark is kept in sessionStorage per space, as the environment's is.
+// --- a space's own welcome note (plan-entering.md, "The space's welcome note, 2026-12-01" and "How often") ------------------
+// One short text the space's owner writes in Set up (Details > Welcome note), shown in the same dialog as the environment's
+// note and never over it: the environment's note (asked first, here) is closed before this one opens. How often it shows is
+// the owner's choice: off, every visit, once (the default; again when the text changes) or every few visits.
+//   spaceWelcomeOnEnter(space, { link, stillIn })   called by space.js each time a space is entered; one entry is one visit.
+//                        `space`: { id, name }; `stillIn()`: whether the person is still in that space (they may have left
+//                        while a note was open).
+//   previewSpaceWelcome(name, text)   Set up's Preview: the same dialog, marking and counting nothing, whatever the choice.
+// GET /api/spaces/:id/welcome?visit=1 counts the visit and answers { note, seen, guest, show, how, every, version, maxLength };
+// for an account `show` is the verdict. Closing the dialog posts .../welcome/seen (the person has read this text). A guest has
+// nothing stored: the page keeps { v: the text's version, n: visits } per space in sessionStorage and applies the same rule.
 const spaceKey = (id) => `${KEY}-space-${id}`;
 const spaceTitle = (name) => (name ? `Welcome to ${name}` : 'Welcome');
 let spaceShowing = Promise.resolve(); // one dialog at a time: a second space entered meanwhile waits its turn
@@ -85,27 +87,45 @@ function drawSpaceNote(name, text) {
   return confirmDialog({ title: spaceTitle(name), html: window.hostText.markdown(text), action: 'Got it', single: true });
 }
 
+const readGuestMark = (id) => {
+  try { const m = JSON.parse(sessionStorage.getItem(spaceKey(id)) || 'null'); return m && typeof m === 'object' ? m : {}; } catch { return {}; }
+};
+const writeGuestMark = (id, mark) => { try { sessionStorage.setItem(spaceKey(id), JSON.stringify(mark)); } catch { /* the page works without it */ } };
+
+// Whether a guest is due the note on this entry, by the same rule the server applies to an account: `mark` is what the browser
+// session has kept ({ v, n }), already counted for this visit.
+export function guestDue(view, mark) {
+  if (view.how === 'off') return false;
+  if (view.how === 'always') return true;
+  if (mark.v !== view.version) return true; // not read, or the text changed
+  return view.how === 'every' && ((mark.n || 1) - 1) % (view.every || 5) === 0;
+}
+
 export function spaceWelcomeOnEnter(space, { link = null, stillIn = () => true } = {}) {
   if (!space || !space.id) return spaceShowing;
   const id = String(space.id);
   spaceShowing = spaceShowing.then(async () => {
     try { await welcomeOnArrival(link); } catch { /* the environment's note is its own; this one is still asked */ }
     if (!stillIn() || !window.hostText || typeof window.hostText.markdown !== 'function') return;
-    const q = link && link.token ? `?${new URLSearchParams({ guest: link.token, pass: link.pass || '' })}` : '';
+    const q = link && link.token ? `&${new URLSearchParams({ guest: link.token, pass: link.pass || '' })}` : '';
     const url = `/api/spaces/${encodeURIComponent(id)}/welcome`;
     let v = null;
     try {
-      const res = await fetch(`${url}${q}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
+      const res = await fetch(`${url}?visit=1${q}`, { headers: { accept: 'application/json' }, cache: 'no-store' });
       if (res.ok) v = await res.json();
     } catch { /* asked again at the next entry */ }
     const text = v && v.note && typeof v.note.text === 'string' ? v.note.text : '';
     if (!text || !stillIn()) return;
-    let seenHere = false;
-    try { seenHere = sessionStorage.getItem(spaceKey(id)) === '1'; } catch { /* no storage */ }
-    if (v.guest ? seenHere : v.seen) return;
+    let mark = null;
+    if (v.guest) {
+      mark = readGuestMark(id);
+      mark.n = (mark.n || 0) + 1; // this entry is a visit
+      writeGuestMark(id, mark);
+      if (!guestDue(v, mark)) return;
+    } else if (!v.show) return;
     try { await drawSpaceNote(space.name, text); } catch { return; } // the dialog could not be drawn: not marked seen
-    if (v.guest) { try { sessionStorage.setItem(spaceKey(id), '1'); } catch { /* the page works without it */ } return; }
-    try { await fetch(`${url}/seen${q}`, { method: 'POST' }); } catch { /* it is asked again at the next entry */ }
+    if (v.guest) { writeGuestMark(id, { ...mark, v: v.version }); return; }
+    try { await fetch(`${url}/seen${q ? `?${q.slice(1)}` : ''}`, { method: 'POST' }); } catch { /* it is asked again at the next entry */ }
   }).catch(() => {});
   return spaceShowing;
 }

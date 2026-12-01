@@ -1360,10 +1360,10 @@ test('the space switcher: your spaces in the list\'s order, never an aside, a ma
     { id: 'disney', name: 'Disneyland', mine: true, icon: 'suitcase' },
     { id: 'aside1', name: 'Aside', mine: true, isAside: true },
   ];
-  const users = [{ key: 'a', online: true, space: 'disney' }, { key: 'b', online: true, space: 'disney' }, { key: 'c', online: false, space: 'disney' }, { key: 'd', online: true, space: 'lobby' }];
+  const users = [{ key: 'a', displayName: 'Ann', online: true, space: 'disney' }, { key: 'b', displayName: 'Bo', online: true, space: 'disney' }, { key: 'c', online: false, space: 'disney' }, { key: 'd', displayName: 'Di', online: true, space: 'lobby' }];
   assert.deepEqual(switcherEntries({ spaces, users, present: 'disney' }), [
-    { id: 'lobby', name: 'Lobby', icon: 'house', here: false, count: 1 },
-    { id: 'disney', name: 'Disneyland', icon: 'suitcase', here: true, count: 2 },
+    { id: 'lobby', name: 'Lobby', icon: 'house', here: false, count: 1, people: [{ key: 'd', name: 'Di' }] },
+    { id: 'disney', name: 'Disneyland', icon: 'suitcase', here: true, count: 2, people: [{ key: 'a', name: 'Ann' }, { key: 'b', name: 'Bo' }] },
     { id: 'disney', leave: true },
   ], 'present in Disneyland: Leave for it last (plan-one-bar.md, step 5)');
   assert.deepEqual(switcherEntries({ spaces, users, present: null }).map((e) => e.id), ['lobby', 'disney'], 'present nowhere: no Leave');
@@ -1398,6 +1398,15 @@ test('Leave in the switcher (plan-one-bar.md, step 5): the top bar draws it last
   assert.match(switcher, /entries\.filter\(\(e\) => !e\.leave\)\.map\(/, 'the Leave entry is not drawn as a space');
   const lines = switcher.split('\n').filter((l) => l.includes('items.push'));
   assert.match(lines[lines.length - 1], /if \(leave\) items\.push\([^\n]*icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => pickSpace\(leave\.id, 'leave'\)/, 'Leave <space> is the last entry, after New <space>');
+  // The space menu shows who is in each space as portraits, not "You are here · N here" words (#1380).
+  const hostMenuSrc = fs.readFileSync(path.join(ROOT, 'public/host-menu.js'), 'utf8');
+  assert.match(switcher, /label: e\.name, current: e\.here, people: e\.people, onPick: \(\) => pickSpace\(e\.id\) \}\)\);/, 'the space menu: the current row selected, the people as portraits');
+  assert.doesNotMatch(switcher, /hereHint/, 'and no "You are here" or "N here" words');
+  assert.match(hostMenuSrc, /makePortrait\(doc, \{ key: p\.key, name: p\.name \}, 20/, 'the menu draws the shared portrait piece');
+  assert.match(hostMenuSrc, /people\.length > MENU_FACES \? people\.slice\(0, MENU_FACES - 1\)/, 'four at most, else three and +N');
+  assert.match(hostMenuSrc, /group\.setAttribute\('aria-label'/, 'the group is named by the names');
+  assert.match(hostMenuSrc, /face\.title = p\.name/, 'each portrait has its name as its tooltip');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /\.host-menu-faces \{[^}]*flex: none; margin-left: auto; \}/, 'the portraits sit at the row end and do not shrink');
   assert.match(brand, /async function refreshMenuSpaces\(\) \{[\s\S]*?switcherEntries\([^\n]*\)\.filter\(\(e\) => !e\.leave\);/, 'the phone menu lists no Leave (decision 3: the tab bar keeps it)');
   assert.match(brand, /function pickSpace\(id, action = switchPick\(presentSpaceNow\(\), id\)\)/);
   assert.match(brand, /if \(!unhandled \|\| action === 'leave'\) return;/, 'with no space page to take it, Leave goes nowhere');
