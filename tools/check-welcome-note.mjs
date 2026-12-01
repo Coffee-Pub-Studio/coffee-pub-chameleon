@@ -7,7 +7,9 @@
  *   - the seen mark is per person and survives a restart; saving a new note does not clear it;
  *   - two environments (BASE_DOMAIN=localhost) keep their own note and marks; a single install (no BASE_DOMAIN) works alike;
  *   - a space's own note: owners write it with PATCH /api/spaces/:id, those who may enter read it and mark it once, a person
- *     who may not enter is answered as for an unknown id, a door guest is not stored, a deleted space takes its marks.
+ *     who may not enter is answered as for an unknown id, a door guest is not stored, a deleted space takes its marks;
+ *   - how often a space's note shows (welcomeShow, welcomeEvery): each mode, "once" starting over when the text changes, every-N
+ *     counting, owners only, bad values, defaults stored as nothing, the copy's field lists.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -362,7 +364,7 @@ try {
     assert.equal(made.status, 200, made.text);
     const id = made.json.space.id;
     const W = `/api/spaces/${id}/welcome`;
-    const none = { note: null, seen: false, guest: false, maxLength: 4000 };
+    const none = { note: null, seen: false, guest: false, maxLength: 4000, how: 'once', every: 5, version: null, show: false };
     assert.deepEqual((await call(single, null, 'GET', W, { cookie: sam })).json, none, 'off by default');
     // who may not: a member who is not in the space is answered as for an id that does not exist; signed out is 401
     const out = await call(single, null, 'GET', W, { cookie: tess });
@@ -404,8 +406,10 @@ try {
     assert.equal((await call(single, null, 'POST', `${W}/seen`, { cookie: sam })).json.seen, true);
     assert.equal((await call(single, null, 'GET', W, { cookie: sam })).json.seen, true);
     assert.equal((await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: owner, body: { welcomeNote: 'Second' } })).status, 200);
+    // the "once" resets when the text changes (the earlier rule, that editing shows nothing again, is reversed)
     const again = await call(single, null, 'GET', W, { cookie: sam });
-    assert.deepEqual([again.json.note.text, again.json.seen], ['Second', true]);
+    assert.deepEqual([again.json.note.text, again.json.seen, again.json.show], ['Second', false, true], 'a changed text is a new note');
+    assert.equal((await call(single, null, 'GET', W, { cookie: owner })).json.seen, true, 'the writer has read what they saved');
     const other = await call(single, null, 'POST', '/api/spaces', { cookie: owner, body: { name: 'Attic', members: [samKey] } });
     keptSpace = other.json.space.id;
     assert.equal((await call(single, null, 'PATCH', `/api/spaces/${keptSpace}`, { cookie: owner, body: { welcomeNote: 'Attic note' } })).status, 200);
@@ -416,7 +420,8 @@ try {
     assert.equal(door.status, 201, door.text);
     const g = cookieOf(door);
     const gr = await call(single, null, 'GET', W, { cookie: g });
-    assert.deepEqual([gr.status, gr.json?.note?.text, gr.json?.seen, gr.json?.guest], [200, 'Second', false, true], gr.text);
+    assert.deepEqual([gr.status, gr.json?.note?.text, gr.json?.seen, gr.json?.guest, gr.json?.show, gr.json?.how], [200, 'Second', false, true, true, 'once'], gr.text);
+    assert.match(gr.json.version, /^[0-9a-f]{12}$/, 'a guest is told the text\'s version, to keep for the session');
     assert.equal((await call(single, null, 'POST', `${W}/seen`, { cookie: g })).json.seen, true);
     assert.equal((await call(single, null, 'GET', W, { cookie: g })).json.seen, false, 'a guest\'s mark is not stored');
     assert.equal((await call(single, null, 'GET', `/api/spaces/${keptSpace}/welcome`, { cookie: g })).status, 404);
@@ -436,8 +441,110 @@ try {
     assert.equal((await call(single, null, 'GET', W, { cookie: sam })).json.note, null);
     assert.equal((await call(single, null, 'DELETE', `/api/spaces/${id}`, { cookie: owner })).status, 200);
     const stored = JSON.parse(fs.readFileSync(path.join(base, 'single', 'app.json'), 'utf8'));
-    assert.ok(stored.users.every((u) => !(u.welcomeSeenSpaces || []).includes(id)), 'a deleted space leaves no mark behind');
+    assert.ok(stored.users.every((u) => !(u.welcomeSpaces && id in u.welcomeSpaces)), 'a deleted space leaves no mark or count behind');
     assert.equal((await call(single, null, 'GET', W, { cookie: sam })).status, 404);
+  });
+
+  // How often a space's note shows: off, always, once (reset by a changed text), every N visits.
+  await test('how often: each mode, the reset on a changed text, every-N counting, owners only, bad values', async () => {
+    const owner = await signIn(single, null, 'admin', 'testpass1234');
+    const sam = await signIn(single, null, 'sam', 'member-password-1');
+    const samKey = (await call(single, null, 'GET', '/api/me', { cookie: sam })).json.user.key;
+    const made = await call(single, null, 'POST', '/api/spaces', { cookie: owner, body: { name: 'Hall', members: [samKey] } });
+    const id = made.json.space.id;
+    const S = `/api/spaces/${id}`;
+    const W = `${S}/welcome`;
+    const patch = (body, cookie = owner) => call(single, null, 'PATCH', S, { cookie, body });
+    const visit = async (cookie = sam) => (await call(single, null, 'GET', `${W}?visit=1`, { cookie })).json;
+    const read = async (cookie = sam) => (await call(single, null, 'POST', `${W}/seen`, { cookie })).json;
+    assert.equal((await patch({ welcomeNote: 'Rules one' })).status, 200);
+    // the owner's Set up read says the defaults
+    const setUp = (await call(single, null, 'GET', S, { cookie: owner })).json.space;
+    assert.deepEqual([setUp.welcomeShow, setUp.welcomeEvery], ['once', 5]);
+    // once (the default): shown at the first visit, not after it is read, again when the text changes, not when the show is re-saved
+    let v = await visit();
+    assert.deepEqual([v.how, v.every, v.show, v.seen], ['once', 5, true, false]);
+    await read();
+    v = await visit();
+    assert.deepEqual([v.show, v.seen], [false, true]);
+    assert.equal((await patch({ welcomeNote: 'Rules one' })).status, 200);
+    assert.equal((await visit()).show, false, 'the same text saved again is not a change');
+    assert.equal((await patch({ welcomeNote: 'Rules two' })).status, 200);
+    v = await visit();
+    assert.deepEqual([v.show, v.seen], [true, false], 'the text changed: it shows again');
+    await read();
+    assert.equal((await visit()).show, false);
+    assert.equal((await visit(owner)).show, false, 'the writer has read what they saved');
+    assert.equal((await patch({ welcomeNote: 'Rules three' }, owner)).status, 200);
+    assert.equal((await visit(owner)).show, false, 'and the next text they save');
+    assert.equal((await visit()).show, true);
+    await read();
+    // off: kept, never shown, whatever the text does
+    const off = await patch({ welcomeShow: 'off' });
+    assert.deepEqual([off.status, off.json.space.welcomeShow], [200, 'off']);
+    assert.equal((await patch({ welcomeNote: 'Rules four' })).status, 200);
+    v = await visit();
+    assert.deepEqual([v.show, v.note.text, v.how], [false, 'Rules four', 'off'], 'the note is kept');
+    // always: every visit, read or not, the writer too
+    assert.equal((await patch({ welcomeShow: 'always' })).status, 200);
+    await read();
+    assert.deepEqual([(await visit()).show, (await visit()).show, (await visit(owner)).show], [true, true, true]);
+    // every N: the first visit, then every Nth; a changed text shows it at once; N changes reset nothing
+    assert.equal((await patch({ welcomeShow: 'every', welcomeEvery: 3 })).status, 200);
+    const shown = [];
+    for (let i = 0; i < 7; i += 1) shown.push((await visit()).show);
+    // the earlier modes counted nothing, so the first visit under 'every' is visit 1
+    assert.deepEqual(shown, [true, false, false, true, false, false, true], shown.join());
+    await read();
+    assert.equal((await visit()).show, false); // visit 8
+    assert.equal((await patch({ welcomeNote: 'Rules five' })).status, 200);
+    assert.equal((await visit()).show, true, 'a changed text shows between the Nth visits'); // visit 9
+    await read();
+    assert.equal((await patch({ welcomeEvery: 2 })).status, 200);
+    assert.deepEqual([(await visit()).show, (await visit()).show], [false, true], 'visits 10 and 11 under every 2: the count kept running');
+    // the stored fields: defaults are stored as nothing, and a deleted space prunes the person's count
+    const file = path.join(base, 'single', 'app.json');
+    const read1 = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual([read1().spaces.find((x) => x.id === id).welcomeShow, read1().spaces.find((x) => x.id === id).welcomeEvery], ['every', 2]);
+    assert.ok(read1().users.find((u) => u.key === samKey).welcomeSpaces[id].n >= 11, 'the count is kept on the person');
+    assert.equal((await patch({ welcomeShow: 'once', welcomeEvery: 5 })).status, 200);
+    const back = read1().spaces.find((x) => x.id === id);
+    assert.ok(!('welcomeShow' in back) && !('welcomeEvery' in back), 'the defaults are stored as nothing');
+    // owners only, with the same refusal as the text; nothing changes
+    assert.equal((await patch({ welcomeShow: 'off' }, sam)).status, 403);
+    assert.equal((await patch({ welcomeEvery: 9 }, sam)).status, 403);
+    assert.equal((await visit()).how, 'once');
+    // a bad value: one plain sentence each, 400, and a refused field changes nothing else in the same request
+    for (const bad of ['sometimes', '', 5, null, true]) {
+      const r = await patch({ welcomeShow: bad, description: 'not saved' });
+      assert.deepEqual([r.status, r.json.error], [400, 'The welcome note shows off, every time, once or every few visits.'], JSON.stringify(bad));
+    }
+    for (const bad of [1, 100, 0, -3, 2.5, '7', 'x', null, '', true, 1e9]) {
+      const r = await patch({ welcomeEvery: bad, description: 'not saved' });
+      assert.deepEqual([r.status, r.json.error], [400, 'How many visits must be a whole number from 2 to 99.'], JSON.stringify(bad));
+    }
+    assert.notEqual((await call(single, null, 'GET', S, { cookie: owner })).json.space.description, 'not saved');
+    const lobby = await call(single, null, 'PATCH', '/api/spaces/lobby', { cookie: owner, body: { welcomeShow: 'off' } });
+    assert.deepEqual([lobby.status, lobby.json.error], [400, 'The Lobby has no welcome note.']);
+    // a member's general view of the space never carries the choice
+    const listed = (await call(single, null, 'GET', '/api/spaces', { cookie: sam })).json.spaces.find((x) => x.id === id);
+    assert.ok(listed && !('welcomeShow' in listed) && !('welcomeEvery' in listed));
+    // a guest by the door is told how and the version, and nothing is counted for them on the server
+    assert.equal((await patch({ welcomeShow: 'every', welcomeEvery: 2, entry: 'guests' })).status, 200);
+    const door = await call(single, null, 'POST', '/api/guest-door', { body: { name: 'Hal' } });
+    const g = cookieOf(door);
+    const gv = (await call(single, null, 'GET', `${W}?visit=1`, { cookie: g })).json;
+    assert.deepEqual([gv.guest, gv.how, gv.every, gv.show], [true, 'every', 2, true]);
+    assert.equal((await patch({ welcomeShow: 'off' })).status, 200);
+    assert.equal((await call(single, null, 'GET', W, { cookie: g })).json.show, false, 'off: not shown to a guest either');
+  });
+
+  // The choice and the marks in an owner's copy: the choice goes with the space, the marks and counts stay behind.
+  await test('export and restore: the choice travels with the space, the marks and counts do not', async () => {
+    const { SPACE_FIELDS, USER_LEFT_OUT } = require(path.join(ROOT, 'server', 'environment-export.js'));
+    assert.ok(SPACE_FIELDS.includes('welcomeShow') && SPACE_FIELDS.includes('welcomeEvery'));
+    assert.ok(USER_LEFT_OUT.includes('welcomeSpaces'));
+    // the copy itself (the zip, a restore) is driven by tools/check-environment-export.mjs, which also carries these fields
   });
 
   await test('a stored note is cleaned on load: markup, oversize and wrong types never reach a reader', async () => {
@@ -448,7 +555,9 @@ try {
     const attic = app.spaces.find((x) => x.id === keptSpace);
     attic.welcomeNote = { text: '<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1)) kept', updatedAt: { evil: 1 }, by: ['x'] };
     app.spaces.find((x) => x.id === 'lobby').welcomeNote = { text: 'never' };
-    app.users.find((u) => u.login === 'sam').welcomeSeenSpaces = [{ evil: 1 }, '../x', keptSpace, keptSpace];
+    app.users.find((u) => u.login === 'sam').welcomeSpaces = { '../x': { v: 'abcdef012345' }, [keptSpace]: { v: 'abcdef012345', n: 3.5, evil: 1 }, zzzz9999: 'x', abcd1234: { v: '<script>', n: -4 } };
+    attic.welcomeShow = 'sometimes';
+    attic.welcomeEvery = 500;
     app.settings.welcomeNote = { text: `<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1))${'z'.repeat(20000)}`, updatedAt: { evil: 1 }, by: ['x'] };
     fs.writeFileSync(file, JSON.stringify(app));
     single = await startServer(path.join(base, 'single'), { ADMIN_PASSWORD: 'testpass1234', ENABLE_GUEST_DOOR: 'true' });
@@ -456,7 +565,8 @@ try {
     let r = await call(single, null, 'GET', URL_, { cookie: owner });
     assert.deepEqual(r.json.note, null, 'an oversize stored note is dropped');
     const atticRead = await call(single, null, 'GET', `/api/spaces/${keptSpace}/welcome`, { cookie: await signIn(single, null, 'sam', 'member-password-1') });
-    assert.deepEqual(atticRead.json, { note: { text: 'H\nj kept', updatedAt: null }, seen: true, guest: false, maxLength: 4000 });
+    // a bad stored choice falls back to the defaults; the person's mark keeps a good version only (and it is not this text's)
+    assert.deepEqual(atticRead.json, { note: { text: 'H\nj kept', updatedAt: null }, seen: false, guest: false, maxLength: 4000, how: 'once', every: 5, version: atticRead.json.version, show: true });
     assert.ok(!('welcomeNote' in (await call(single, null, 'GET', '/api/spaces/lobby', { cookie: owner })).json.space), 'the Lobby keeps no note');
     await single.stop();
     app.settings.welcomeNote = { text: `<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1)) ${'z'.repeat(20)}`, updatedAt: { evil: 1 }, by: ['x'] };

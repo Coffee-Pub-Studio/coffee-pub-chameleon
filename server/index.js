@@ -2072,8 +2072,8 @@ function maySeeGuestLink(user, space) {
 // The space's welcome note is left out the same way: it is read through its own route (GET /api/spaces/:id/welcome), by
 // someone who may enter the space, and by its owners through Set up's read and their PATCH's answer.
 function withoutBudget(space) {
-  if (!space || (!('budget' in space) && !('welcomeNote' in space))) return space;
-  const { budget: _budget, welcomeNote: _note, ...rest } = space;
+  if (!space || (!('budget' in space) && !('welcomeNote' in space) && !('welcomeShow' in space) && !('welcomeEvery' in space))) return space;
+  const { budget: _budget, welcomeNote: _note, welcomeShow: _show, welcomeEvery: _every, ...rest } = space;
   return rest;
 }
 // The spaces `viewer` is told of (plan-access-bundle.md, step 3): only the ones spaceAccess.mayEnter lets them in. One
@@ -2114,8 +2114,14 @@ function moderates(user, space) {
 // of that space), without the budget for anyone else (a member's guest link).
 const answeredSpace = (req, space) => {
   const user = currentUser(req);
-  return hasOwnerRights(user) || moderates(user, space) ? space : withoutBudget(space);
+  return hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(space) : withoutBudget(space);
 };
+// A space as its editors read it: the welcome note's "how often" always stated, the default ones too (stored as nothing).
+function withWelcomeChoice(space) {
+  if (!space || space.isLobby || space.id === LOBBY) return space;
+  const how = store.spaceWelcomeHow(space.id);
+  return { ...space, welcomeShow: how.show, welcomeEvery: how.every };
+}
 
 // The environment's default mode (Manage > Theme), and the fingerprint of its /theme.css (server/theme-css.js).
 const environmentThemeMode = () => (store.settings.themeMode === 'light' ? 'light' : 'dark');
@@ -6097,7 +6103,7 @@ app.post('/api/spaces/order', requireOwner, (req, res) => {
 app.get('/api/spaces/:id', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
-  if (isOwner(req)) return res.json({ space: { ...space, template: space.template || null }, look: lookView(space.id) });
+  if (isOwner(req)) return res.json({ space: withWelcomeChoice({ ...space, template: space.template || null }), look: lookView(space.id) });
   if (!moderates(currentUser(req), space)) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
   const theirs = { id: space.id, template: space.template || null }; // a moderator reads the template and does not choose it
   // The name of that same template (the one the owner's list shows), so Set up can say it: never another template's, and none when the space has none or the server no longer has it.
@@ -6122,10 +6128,12 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   }
   const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key });
   if (body.welcomeNote !== undefined) {
-    // The person who wrote the note has read it: it is not shown to them on their next visit (they have Preview in Set up).
+    // The person who wrote the note has read this text: it is not forced on them at once (they have Preview in Set up). With
+    // "every time" or "every few visits" they see it on later visits like anyone else.
     if (space.welcomeNote) store.markSpaceWelcomeSeen(currentUser(req).key, space.id);
     console.log(`[welcome] ${currentUser(req).key} ${space.welcomeNote ? 'saved' : 'removed'} the welcome note of ${space.id}`);
   }
+  if (body.welcomeShow !== undefined || body.welcomeEvery !== undefined) console.log(`[welcome] ${currentUser(req).key} set how often the welcome note of ${space.id} shows`);
   if (body.members !== undefined) endAgentAsks(); // an agent taken off the members: its waiting requests here end
   if (body.members !== undefined || body.madeBy !== undefined) tidySetupAsks(); // a set-up agent's asks end with its reach (Keep, taken off)
   liveAccessChanged(); // guests turned off, say: their live streams end now
@@ -6214,7 +6222,8 @@ app.put('/api/spaces/:id/phases/:phase/done', requireUser, (req, res) => {
   res.json({ measure, phases });
 });
 // A space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): one text its owner writes in Set up
-// (PATCH /api/spaces/:id { welcomeNote }), shown once to a person the first time they enter that space. Read by anyone who
+// (PATCH /api/spaces/:id { welcomeNote }), shown as the owner chose (welcomeShow: off, every visit, once, or every welcomeEvery
+// visits; once is the default and shows again to someone who read it when the text changes). Read by anyone who
 // may enter the space (an account, a guest by that space's link, a guest from the door); anyone else, and an unknown id, gets
 // the same 404, so the route tells nobody that a space exists. Marked read by the person themself, kept on their account;
 // a guest has no record, so theirs is not stored (the page keeps it for the browser session, as for the environment's note).
@@ -6223,14 +6232,22 @@ function spaceForWelcome(req) {
   const viewer = space && !space.isLobby && space.id !== LOBBY ? presenceViewer(req) : null;
   return space && viewer && !viewer.all && spaceAccess.mayEnter(viewer, space) ? space : null;
 }
-const spaceWelcomeView = (req, space) => {
+// `show`: whether it is due for this person now. An account's is decided here (the person's marks and visit count; `visit`
+// counts one entry for "every few visits"); a guest has nothing stored, so for a guest it only says a note is on and not off, and
+// the page applies the rule for the browser session with `how`, `every` and `version` (the text's version).
+const spaceWelcomeView = (req, space, { visit = false } = {}) => {
   const user = currentUser(req);
   const note = store.spaceWelcomeNote(space.id);
+  const how = store.spaceWelcomeHow(space.id);
   return {
     note: note ? { text: note.text, updatedAt: note.updatedAt } : null,
     seen: user ? store.spaceWelcomeSeen(user.key, space.id) : false,
     guest: !user,
     maxLength: welcomeNote.MAX_NOTE,
+    how: how.show,
+    every: how.every,
+    version: store.spaceWelcomeVersion(space.id),
+    show: user ? store.spaceWelcomeDue(user.key, space.id, { visit }) : Boolean(note) && how.show !== 'off',
   };
 };
 app.get('/api/spaces/:id/welcome', (req, res) => {
@@ -6238,7 +6255,7 @@ app.get('/api/spaces/:id/welcome', (req, res) => {
   if (!currentUser(req) && !hasGuestAccess(req)) return res.status(401).json({ error: 'sign in first' });
   const space = spaceForWelcome(req);
   if (!space) return res.status(404).json({ error: `no such ${word('space')}` });
-  res.json(spaceWelcomeView(req, space));
+  res.json(spaceWelcomeView(req, space, { visit: req.query.visit === '1' }));
 });
 app.post('/api/spaces/:id/welcome/seen', (req, res) => {
   res.set('Cache-Control', 'no-store');

@@ -93,7 +93,7 @@ export function saveCue(id, { done = false } = {}) {
 
 // Which tab each saved field lives on (the dirty dots, and the tab a refusal opens).
 export const FIELD_TAB = Object.freeze({
-  name: 'details', description: 'details', welcomeNote: 'details', template: 'details', link: 'details', linkIcon: 'details', publishCalendar: 'details', image: 'details', imageRemoved: 'details', budget: 'phases',
+  name: 'details', description: 'details', welcomeNote: 'details', welcomeShow: 'details', welcomeEvery: 'details', template: 'details', link: 'details', linkIcon: 'details', publishCalendar: 'details', image: 'details', imageRemoved: 'details', budget: 'phases',
   members: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members',
   phases: 'phases',
   call: 'call', profile: 'call',
@@ -320,6 +320,13 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
   if (typeof after.description === 'string' && text(after.description) !== text(before.description)) patch.description = text(after.description);
   // The space's welcome note goes as its text; '' removes it. Line ends are compared as the server stores them.
   if (typeof after.welcomeNote === 'string' && noteText(after.welcomeNote) !== noteText(before.welcomeNote)) patch.welcomeNote = noteText(after.welcomeNote);
+  // How often the note shows, and every how many visits. The count goes only when it changed; text that is not a whole
+  // number goes as it is, so the server says why it is refused.
+  if (typeof after.welcomeShow === 'string' && after.welcomeShow !== (before.welcomeShow || 'once')) patch.welcomeShow = after.welcomeShow;
+  if (after.welcomeEvery !== undefined && String(after.welcomeEvery).trim() !== String(before.welcomeEvery ?? 5)) {
+    const every = String(after.welcomeEvery).trim();
+    patch.welcomeEvery = /^\d{1,6}$/.test(every) ? Number(every) : every;
+  }
   if (typeof after.template === 'string' && after.template !== (before.template || SAME)) patch.template = after.template || null; // '' is the environment's: null clears
   if (after.profile !== undefined && after.profile !== (before.profile || 'participants')) patch.profile = after.profile;
   if (typeof after.link === 'string' && text(after.link) !== text(before.link)) patch.link = text(after.link);
@@ -355,6 +362,8 @@ export function dirtyTabs(patch = {}, { image = false, modules = false, tabs: ha
 
 // Which field of a refused PATCH the server's sentence is about (store.updateSpace's sentences), else its first.
 const PROBLEM_FIELDS = [
+  [/how many visits/i, 'welcomeEvery'],
+  [/welcome note shows/i, 'welcomeShow'],
   [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
   [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/icon/i, 'linkIcon'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
@@ -371,7 +380,7 @@ export function problemField(patch = {}, problem = '') {
 // that did not with the server's sentence. `words` names a field in this environment's words: the panel always gives
 // the members ("the players") and the guest link switch, which are role words, and each module's settings by its name.
 const FIELD_WORDS = {
-  name: 'the name', description: 'the description', welcomeNote: 'the welcome note', template: 'the template', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon',
+  name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon',
   publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Turn AI off', aiSees: 'What AI may see',
   defaultLayout: 'the first visit', tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
@@ -396,6 +405,8 @@ function beforeOf(space = {}) {
     name: space.name || '',
     description: typeof space.description === 'string' ? space.description : '',
     welcomeNote: space.welcomeNote && typeof space.welcomeNote.text === 'string' ? space.welcomeNote.text : '', // the note's text; '' is none
+    welcomeShow: ['off', 'always', 'every'].includes(space.welcomeShow) ? space.welcomeShow : 'once', // how often the note shows
+    welcomeEvery: Number.isInteger(space.welcomeEvery) ? space.welcomeEvery : 5, // for 'every': every how many visits
     template: typeof space.template === 'string' ? space.template : SAME, // the space's own template; '' follows the environment's
     // 'roleplaying' is the older name of the participants' pictures (server/store.js), so it reads as that here.
     profile: space.profile === 'characters' ? 'characters' : 'participants',
@@ -480,8 +491,15 @@ export function createSpaceSetup(deps) {
         <p class="hint">Shown with its name on Home.</p>`));
     parts.push(sectionHtml('name', 'Name', '<label class="setup-field"><span class="visually-hidden">Name</span><input type="text" id="setup-name" maxlength="40" autocomplete="off"></label><p class="hint">Shown in the bar and on Home.</p>'));
     parts.push(sectionHtml('description', 'Description <span class="sdk-optional">(optional)</span>', `<label class="setup-field"><span class="visually-hidden">Description</span><textarea id="setup-description" rows="3" maxlength="300"></textarea></label><p class="hint">A line or two about this ${esc(spaceWord())}.</p>`));
-    // The space's welcome note (welcome-note.js): shown once, the first time a person enters. Not the Lobby, which is never entered.
-    if (!space.isLobby) parts.push(sectionHtml('welcome', 'Welcome note <span class="sdk-optional">(optional)</span>', `<label class="setup-field"><span class="visually-hidden">Welcome note</span><textarea id="setup-welcome" rows="6" aria-describedby="setup-welcome-count" placeholder="A few lines for people the first time they come in"></textarea></label><p class="hint" id="setup-welcome-count" aria-live="polite"></p><p class="hint">Shown once to each person, the first time they enter this ${esc(spaceWord())}. Leave it empty for no note. Plain text, with <code>**bold**</code>, <code>*italic*</code>, lines that start with <code>- </code> for a list, and <code>[words](https://address)</code> for a link; anything else is saved as plain text.</p><p><button type="button" class="btn btn-small" id="setup-welcome-preview"><i class="fa-solid fa-eye fa-fw" aria-hidden="true"></i> Preview</button></p>`));
+    // The space's welcome note (welcome-note.js), shown as How often says. Not the Lobby, which is never entered.
+    if (!space.isLobby) parts.push(sectionHtml('welcome', 'Welcome note <span class="sdk-optional">(optional)</span>', `<label class="setup-field"><span class="visually-hidden">Welcome note</span><textarea id="setup-welcome" rows="6" aria-describedby="setup-welcome-count" placeholder="A few lines for people the first time they come in"></textarea></label><p class="hint" id="setup-welcome-count" aria-live="polite"></p><p class="hint">Shown when someone enters this ${esc(spaceWord())}, as How often, below, says. Leave it empty for no note. Plain text, with <code>**bold**</code>, <code>*italic*</code>, lines that start with <code>- </code> for a list, and <code>[words](https://address)</code> for a link; anything else is saved as plain text.</p><p><button type="button" class="btn btn-small" id="setup-welcome-preview"><i class="fa-solid fa-eye fa-fw" aria-hidden="true"></i> Preview</button></p>
+      <fieldset class="setup-first-visit" id="setup-welcome-how" aria-describedby="setup-welcome-how-hint"><legend class="setup-welcome-legend">How often</legend>
+        <label class="setup-choice"><input type="radio" name="setup-welcome-how" value="off"><span class="setup-choice-name">Off</span></label>
+        <label class="setup-choice"><input type="radio" name="setup-welcome-how" value="always"><span class="setup-choice-name">Every visit</span></label>
+        <label class="setup-choice"><input type="radio" name="setup-welcome-how" value="once"><span class="setup-choice-name">Once</span></label>
+        <label class="setup-choice"><input type="radio" name="setup-welcome-how" value="every"><span class="setup-choice-name">Every</span><input type="number" class="setup-welcome-every" id="setup-welcome-every" min="2" max="99" step="1" inputmode="numeric" autocomplete="off" aria-label="Every how many visits"><span class="setup-choice-name">visits</span></label>
+      </fieldset>
+      <p class="hint" id="setup-welcome-how-hint">Off keeps the note but never shows it. Once shows it the first time each person enters, and again to anyone who read it when you change the text. Every N visits shows it on the first visit and then on every Nth one after, from 2 to 99.</p>`));
     if (!space.isLobby) parts.push(sectionHtml('template', 'Template', `<label class="setup-field"><span class="visually-hidden">Template</span><select id="setup-template"></select></label><p class="hint" id="setup-template-about"></p><p class="hint">Its words, phases and ${esc(word('module'))} names in this ${esc(spaceWord())}.</p>`, { hidden: true }));
     const enter = typeof deps.verb === 'function' ? deps.verb('enter') : 'Enter';
     parts.push(sectionHtml('link', 'Launch link <span class="sdk-optional">(optional)</span>', `<label class="setup-field"><span class="visually-hidden">Launch link</span><input type="url" id="setup-link" maxlength="500" placeholder="https://your-game-or-site.example" autocomplete="off" inputmode="url"></label><p class="hint">A button next to ${esc(enter)} and in the call's toolbar opens it.</p>`));
@@ -1073,6 +1091,8 @@ export function createSpaceSetup(deps) {
     set('#setup-description', draft.description);
     set('#setup-welcome', draft.welcomeNote);
     countWelcome();
+    for (const r of el.querySelectorAll('input[name="setup-welcome-how"]')) r.checked = r.value === draft.welcomeShow;
+    set('#setup-welcome-every', String(draft.welcomeEvery));
     paintTemplate();
     set('#setup-profile', draft.profile);
     set('#setup-link', draft.link);
@@ -1692,6 +1712,15 @@ export function createSpaceSetup(deps) {
     field('#setup-welcome', 'welcomeNote');
     const welcome = q('#setup-welcome');
     if (welcome) welcome.addEventListener('input', countWelcome);
+    for (const r of el.querySelectorAll('input[name="setup-welcome-how"]')) r.addEventListener('change', () => { if (r.checked) { state.draft.welcomeShow = r.value; refresh(); } });
+    const every = q('#setup-welcome-every');
+    if (every) {
+      every.addEventListener('input', () => { state.draft.welcomeEvery = every.value; refresh(); });
+      every.addEventListener('focus', () => { // typing a count means "every N visits"
+        const r = el.querySelector('input[name="setup-welcome-how"][value="every"]');
+        if (r && !r.checked) { r.checked = true; state.draft.welcomeShow = 'every'; refresh(); }
+      });
+    }
     const preview = q('#setup-welcome-preview');
     if (preview) preview.addEventListener('click', () => previewSpaceWelcome(state.draft.name || state.space.name, state.draft.welcomeNote.trim()));
     field('#setup-link', 'link');
@@ -2141,7 +2170,7 @@ export function createSpaceSetup(deps) {
   // A refusal: the panel stays, on the field's tab, with the sentence and the keyboard on the field. What went through
   // before it stays saved and is said.
   const FIELD_INPUT = {
-    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]',
+    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how input:checked', welcomeEvery: '#setup-welcome-every', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]',
     publishCalendar: '#setup-publish-calendar', members: '#setup-members input', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
     defaultLayout: 'input[name="setup-first-visit"]:checked', tabs: '#setup-layout-rows [data-layout-show]:not(:disabled)', image: '.setup-picture-pick input', imageRemoved: '.setup-picture-pick input',
     phases: '#setup-phase-list input:not(:disabled)', aiOff: '#setup-ai-off', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',

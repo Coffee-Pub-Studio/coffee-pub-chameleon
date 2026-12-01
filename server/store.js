@@ -218,11 +218,22 @@ const ROLE_DEFAULTS = {
   guest: { conference: true, chatRead: true, chat: true, sendPictures: true, react: true, shareScreen: true, privateCall: false, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, useAi: false, ...imageDefaults(false) },
 };
 deepFreeze(ROLE_DEFAULTS);
-// The ids of the spaces whose welcome note a person has read, as stored on their account: short strings, each once.
+// What a person's account keeps of each space's welcome note, `{ <space id>: { v, n } }`: `v` the version of the text they last
+// read (welcomeNoteLib.version), `n` how many visits were counted for "every few visits". Either may be missing.
 const SEEN_SPACES_MAX = 2000;
-function cleanSeenSpaces(list) {
-  if (!Array.isArray(list)) return [];
-  return [...new Set(list.filter((id) => typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)))].slice(-SEEN_SPACES_MAX);
+const VISITS_MAX = 1000000;
+function cleanWelcomeSpaces(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [id, rec] of Object.entries(raw)) {
+    if (!/^[a-z0-9]{4,16}$/.test(id) || !rec || typeof rec !== 'object') continue;
+    const v = typeof rec.v === 'string' && /^[0-9a-f]{12}$/.test(rec.v) ? rec.v : null;
+    const n = Number.isInteger(rec.n) && rec.n > 0 ? Math.min(rec.n, VISITS_MAX) : 0;
+    if (v || n) out[id] = { ...(v ? { v } : {}), ...(n ? { n } : {}) };
+  }
+  const keys = Object.keys(out);
+  for (const k of keys.slice(0, Math.max(0, keys.length - SEEN_SPACES_MAX))) delete out[k];
+  return out;
 }
 
 function cleanSpacePermissions(p) {
@@ -995,6 +1006,9 @@ class Store {
       // The space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): { text, updatedAt, by }, cleaned as
       // the environment's is (server/welcome-note.js); absent while there is none. Not the Lobby, which is never entered.
       ...(id !== LOBBY && welcomeNoteLib.cleanStored(r.welcomeNote) ? { welcomeNote: welcomeNoteLib.cleanStored(r.welcomeNote) } : {}),
+      // How often it is shown: 'off', 'always' or 'every' (with `welcomeEvery`, 2 to 99); absent means once, the default.
+      ...(id !== LOBBY && welcomeNoteLib.cleanShow(r.welcomeShow) !== welcomeNoteLib.DEFAULT_SHOW ? { welcomeShow: welcomeNoteLib.cleanShow(r.welcomeShow) } : {}),
+      ...(id !== LOBBY && welcomeNoteLib.cleanEvery(r.welcomeEvery) !== welcomeNoteLib.DEFAULT_EVERY ? { welcomeEvery: welcomeNoteLib.cleanEvery(r.welcomeEvery) } : {}),
       // Closed for set up: only owners, the admin and the space's moderators enter it (space-access.js); absent while open. Not the Lobby.
       ...(id !== LOBBY && r.closed === true ? { closed: true } : {}),
       // What the space opens with is its template's (lookOf(...).workspace.layout); the record keeps no list of its own.
@@ -1152,9 +1166,9 @@ class Store {
       ...(cleanAgreed(u.agreed).length ? { agreed: cleanAgreed(u.agreed) } : {}),
       // When they marked the welcome note read (GitHub #870): an ISO time; left off until they have.
       ...(typeof u.welcomeSeen === 'string' && !Number.isNaN(Date.parse(u.welcomeSeen)) ? { welcomeSeen: new Date(u.welcomeSeen).toISOString() } : {}),
-      // The spaces whose own welcome note they have read: the spaces' ids; left off until there is one. A deleted space's
-      // id goes with the space (removeSpace).
-      ...(cleanSeenSpaces(u.welcomeSeenSpaces).length ? { welcomeSeenSpaces: cleanSeenSpaces(u.welcomeSeenSpaces) } : {}),
+      // What they have read of each space's own welcome note and how many visits were counted (cleanWelcomeSpaces); left off
+      // until there is one. A deleted space's entry goes with the space (removeSpace).
+      ...(Object.keys(cleanWelcomeSpaces(u.welcomeSpaces)).length ? { welcomeSpaces: cleanWelcomeSpaces(u.welcomeSpaces) } : {}),
       // Their linked GitHub account (plan-github-full-sync.md, section 4): GitHub's account id, its login as last seen, and when
       // they linked it. Only ever from a verified sign-in (POST /api/me/github); never on an agent; left off while they have none.
       // At most one person per GitHub id in an environment (load keeps the first, linkGithub refuses a second).
@@ -2293,18 +2307,55 @@ class Store {
     return n && typeof n.text === 'string' && n.text ? n : null;
   }
 
-  // Whether this person has marked that space's note read.
-  spaceWelcomeSeen(key, id) {
-    const seen = this.userByKey(key)?.welcomeSeenSpaces;
-    return Array.isArray(seen) && seen.includes(id);
+  // How often the space's note is shown: { show: 'off'|'always'|'once'|'every', every: 2..99 }, the defaults when none is stored.
+  spaceWelcomeHow(id) {
+    const s = this.spaceById(id);
+    return { show: welcomeNoteLib.cleanShow(s?.welcomeShow), every: welcomeNoteLib.cleanEvery(s?.welcomeEvery) };
   }
 
+  // The version of the space's current note text, or null with no note.
+  spaceWelcomeVersion(id) {
+    const n = this.spaceWelcomeNote(id);
+    return n ? welcomeNoteLib.version(n.text) : null;
+  }
+
+  // Whether this person has read the space's current text (a changed text is not read).
+  spaceWelcomeSeen(key, id) {
+    const v = this.spaceWelcomeVersion(id);
+    return Boolean(v) && this.userByKey(key)?.welcomeSpaces?.[id]?.v === v;
+  }
+
+  // Whether the note is due for this person now, by the space's choice (the rule is in plan-entering.md, "How often").
+  // `visit`: this call is one entry into the space, so a visit is counted first (only for 'every'; the others keep no count).
+  spaceWelcomeDue(key, id, { visit = false } = {}) {
+    const note = this.spaceWelcomeNote(id);
+    const user = this.userByKey(key);
+    if (!note || !user) return false;
+    const { show, every } = this.spaceWelcomeHow(id);
+    if (show === 'off') return false;
+    if (show === 'always') return true;
+    if (show === 'once') return !this.spaceWelcomeSeen(key, id);
+    let rec = user.welcomeSpaces?.[id];
+    if (visit) {
+      if (!user.welcomeSpaces) user.welcomeSpaces = {};
+      rec = user.welcomeSpaces[id] = { ...(rec || {}), n: Math.min((rec?.n || 0) + 1, VISITS_MAX) };
+      this.save();
+    }
+    if (!this.spaceWelcomeSeen(key, id)) return true; // a text they have not read is shown at once
+    return ((rec?.n || 1) - 1) % every === 0; // the first visit, then every Nth
+  }
+
+  // Marks the current text read by this person; the visit count is kept.
   markSpaceWelcomeSeen(key, id) {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
     if (!this.spaceById(id)) throw new StoreError(`no such ${this.word('space')}`, 404);
-    const seen = Array.isArray(user.welcomeSeenSpaces) ? user.welcomeSeenSpaces : [];
-    if (!seen.includes(id)) { user.welcomeSeenSpaces = cleanSeenSpaces([...seen, id]); this.save(); }
+    const v = this.spaceWelcomeVersion(id);
+    if (!v) return true;
+    if (user.welcomeSpaces?.[id]?.v !== v) {
+      user.welcomeSpaces = cleanWelcomeSpaces({ ...(user.welcomeSpaces || {}), [id]: { ...(user.welcomeSpaces?.[id] || {}), v } });
+      this.save();
+    }
     return true;
   }
 
@@ -2674,6 +2725,22 @@ class Store {
       if (!text) delete draft.welcomeNote;
       else if (!draft.welcomeNote || draft.welcomeNote.text !== text) draft.welcomeNote = { text, updatedAt: new Date().toISOString(), by: typeof by === 'string' ? by : null };
     }
+    // How often the note is shown (welcomeShow) and every how many visits (welcomeEvery, 2 to 99). The defaults, once and 5,
+    // are stored as nothing. Marks nobody as seen or unseen and resets no count.
+    if (patch.welcomeShow !== undefined || patch.welcomeEvery !== undefined) {
+      if (id === LOBBY) throw new StoreError('The Lobby has no welcome note.');
+      try {
+        if (patch.welcomeShow !== undefined) {
+          if (welcomeNoteLib.checkShow(patch.welcomeShow) === welcomeNoteLib.DEFAULT_SHOW) delete draft.welcomeShow; else draft.welcomeShow = patch.welcomeShow;
+        }
+        if (patch.welcomeEvery !== undefined) {
+          if (welcomeNoteLib.checkEvery(patch.welcomeEvery) === welcomeNoteLib.DEFAULT_EVERY) delete draft.welcomeEvery; else draft.welcomeEvery = patch.welcomeEvery;
+        }
+      } catch (err) {
+        if (err instanceof welcomeNoteLib.NoteError) throw new StoreError(err.message);
+        throw err;
+      }
+    }
     if (patch.name !== undefined) draft.name = cleanText(patch.name, SPACE_NAME_MAX) || draft.name;
     if (patch.description !== undefined) draft.description = String(patch.description ?? '').trim().slice(0, 300);
     // Keep (plan-admin-agent.md, "Marked"): `madeBy: null` clears the set-up agent's mark, and with it the agent's reach over
@@ -2841,6 +2908,8 @@ class Store {
     Object.assign(space, draft);
     if (!('madeBy' in draft)) delete space.madeBy;
     if (!('welcomeNote' in draft)) delete space.welcomeNote;
+    if (!('welcomeShow' in draft)) delete space.welcomeShow;
+    if (!('welcomeEvery' in draft)) delete space.welcomeEvery;
     if (!('budget' in draft)) delete space.budget;
     if (!('defaultLayout' in draft)) delete space.defaultLayout;
     if (!('tabs' in draft)) delete space.tabs;
@@ -2917,9 +2986,9 @@ class Store {
     // What each person kept for this space (its pictures, permissions, address) and the invites naming it.
     for (const u of this.data.users) {
       delete u.spaces?.[id];
-      if (Array.isArray(u.welcomeSeenSpaces)) {
-        u.welcomeSeenSpaces = u.welcomeSeenSpaces.filter((s) => s !== id);
-        if (!u.welcomeSeenSpaces.length) delete u.welcomeSeenSpaces;
+      if (u.welcomeSpaces && id in u.welcomeSpaces) {
+        delete u.welcomeSpaces[id];
+        if (!Object.keys(u.welcomeSpaces).length) delete u.welcomeSpaces;
       }
       fs.rmSync(path.join(this.imageDir(u.key, id)), { recursive: true, force: true });
     }
