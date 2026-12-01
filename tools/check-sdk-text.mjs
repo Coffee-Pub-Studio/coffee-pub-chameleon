@@ -5,6 +5,8 @@
  *   - matchAll: every word typed must be found, in any case, with extra spaces; an empty query matches all; the length cap (80 by
  *     default, `max` to change it); `#12` against `12` with `hashNumber`; numbers are searched; nullish fields are skipped;
  *   - words: the words typed, lower-cased, capped, a lone # dropped with hashNumber;
+ *   - ranges: where the words typed stand in one text (for a find bar, host.ui.findBar): together, in order, any case, any white
+ *     space between, never a pattern, never overlapping, capped;
  *   - no module under modules/<id>/src splits a typed query into words and lower-cases it itself.
  * Usage: node tools/check-sdk-text.mjs. Exits 1 on any failure.
  */
@@ -88,6 +90,24 @@ test('numbers and nullish fields', () => {
   assert.equal(text.matchAll('nan', [NaN]), false);
   assert.equal(text.matchAll('hotel', 'Hotel'), true, 'one string is one field');
   assert.equal(text.matchAll('a b', ['a', 'b']), true, 'words may sit in different fields');
+});
+test('ranges: where the words stand in a text', () => {
+  assert.equal(typeof text.ranges, 'function');
+  assert.deepEqual(text.ranges('cat', 'The cat and the CAT.'), [{ start: 4, end: 7 }, { start: 16, end: 19 }], 'any case, in reading order');
+  assert.deepEqual(text.ranges('the  cat', 'The\ncat, the cat'), [{ start: 0, end: 7 }, { start: 9, end: 16 }], 'the words together, any white space between');
+  assert.deepEqual(text.ranges('cat the', 'the cat'), [], 'in the order typed');
+  assert.deepEqual(text.ranges('aa', 'aaaa'), [{ start: 0, end: 2 }, { start: 2, end: 4 }], 'never overlapping');
+  assert.deepEqual(text.ranges('a.c (x) [y] $1 ^ * + ? | \\', 'a.c (x) [y] $1 ^ * + ? | \\ abc'), [{ start: 0, end: 26 }], 'what was typed is text, never a pattern');
+  assert.deepEqual(text.ranges('', 'x'), []);
+  assert.deepEqual(text.ranges('   ', 'x'), []);
+  assert.deepEqual(text.ranges('x', ''), []);
+  assert.deepEqual(text.ranges('x', null), []);
+  assert.deepEqual(text.ranges(null, 'x'), []);
+  assert.equal(text.ranges('a', 'a'.repeat(5000)).length, 1000, 'at most 1000 places');
+  assert.equal(text.ranges('a', 'aaaa', { limit: 2 }).length, 2);
+  assert.deepEqual(text.ranges('é', 'CAFÉ café'), [{ start: 3, end: 4 }, { start: 8, end: 9 }]);
+  assert.deepEqual(text.ranges('😀', 'a 😀 b'), [{ start: 2, end: 4 }], 'places count as the text\'s own string does');
+  assert.equal(text.ranges('x'.repeat(200), 'x'.repeat(80)).length, 1, 'only 80 characters of the words are read');
 });
 test('the detector sees a module\'s own matcher', () => {
   assert.equal(ownMatcherLines("const words = String(q || '').toLowerCase().split(/\\s+/).filter(Boolean);").length, 1);
