@@ -416,9 +416,9 @@ try {
   await fieldsSave(tab);
   same(((await B.call('GET', `/api/modules/schedule/data/${key('field:phase')}?scope=space&space=${SB}`)).json.item || {}).value.options.map((o) => o.label), ['First', 'After first release (Thomas, 2026-11-15)'], 'a field is defined in a followed plan, a 40-character choice too');
   await editorOpen(tab, 'Chat: no sound');
-  ok((await ev(tab, `${all('#f-readonly')}[0].textContent`)).includes('The title, '), 'the editor says what changes on GitHub');
-  ok(/The title, tags, Done[^.]* change on /.test(await ev(tab, `${all('#f-readonly')}[0].textContent`)), 'the title, tags and Done, and what else the window can send');
-  ok((await ev(tab, `${all('#f-readonly')}[0].textContent`)).includes('The fields stay here.'), 'and that the fields stay here');
+  ok((await ev(tab, `${all('#editor-info')}[0].dataset.tip`)).includes('The title, '), 'the editor says what changes on GitHub');
+  ok(/The title, tags, Done[^.]* change on /.test(await ev(tab, `${all('#editor-info')}[0].dataset.tip`)), 'the title, tags and Done, and what else the window can send');
+  ok((await ev(tab, `${all('#editor-info')}[0].dataset.tip`)).includes('The fields stay here.'), 'and that the fields stay here');
   same(await ev(tab, `(() => { const d = ${all('#f-done')}[0]; return [d.tagName, d.textContent, d.hidden, Boolean(d.closest('#f-actions .sdk-actions-start'))]; })()`), ['BUTTON', 'Mark done', false, true], 'Done is Mark done, a button on the left of the foot');
   same(await ev(tab, `${all('#f-fields select')}.map((s) => s.disabled)`), [false, false], 'the choices can be set');
   same(await ev(tab, `${all('#f-notes')}[0].disabled`), true, 'the rest stays GitHub\'s');

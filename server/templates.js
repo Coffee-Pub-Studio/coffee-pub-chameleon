@@ -26,7 +26,7 @@ const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, 
 const { deepFreeze } = require('./deep-freeze');
 const { DESTINATIONS } = require('./destinations');
 const { SYSTEM_IDS } = require('./layouts');
-const { bundledModules, buildModule } = require('./module-build');
+const { bundledModules, bundledBuild } = require('./module-build');
 const { cleanValue } = require('./module-settings');
 const { CALL_KEYS, CALL_POSITIONS, CALL_LAYOUTS } = require('./call-settings');
 const { cleanShape } = require('./layout-shapes');
@@ -604,7 +604,7 @@ async function turnOnModules(env, ids, { allowed = () => true, modulesDir = MODU
       // set up) stays in every space, off, and is recorded with why, so turning it on later is all the owner does.
       try {
         if (!modules.isInstalled(id)) {
-          const { zip } = buildModule(path.join(modulesDir, id));
+          const { zip } = bundledBuild(path.join(modulesDir, id));
           await modules.install(zip, { source: 'bundled' });
         }
         modules.update(id, { enabled: true });

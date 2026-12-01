@@ -168,6 +168,32 @@ function buildModule(dir) {
   return { manifest, fileCount: files.length, zip: zipFiles(files) };
 }
 
+// A bundled module's build, made once and kept for as long as its source folder stays as it was (GitHub #1343): { manifest,
+// fileCount, zip }, the same answer as buildModule(dir). Every environment on this server installs a bundled module from the
+// same zip, so the server builds it once, not once per environment, per template apply and per update. Kept in memory only
+// (every bundled module together is a few megabytes), keyed by the folder and held to a stamp of module.json and each file in
+// src/ (name, size, time changed): a changed, added or removed file builds it again, and a restart starts empty. The answer is
+// shared: a caller reads it and never changes it.
+const builds = new Map(); // dir -> { stamp, built }
+const buildCount = { built: 0, reused: 0 };
+function sourceStamp(dir) {
+  const one = (file) => { const s = fs.statSync(file); return `${path.basename(file)}:${s.size}:${s.mtimeMs}`; };
+  const src = path.join(dir, 'src');
+  return [one(path.join(dir, 'module.json')), ...fs.readdirSync(src).sort().map((f) => one(path.join(src, f)))].join('|');
+}
+function bundledBuild(dir) {
+  const key = path.resolve(dir);
+  const stamp = sourceStamp(key); // throws, as buildModule does, when the folder is not a module
+  const kept = builds.get(key);
+  if (kept && kept.stamp === stamp) { buildCount.reused += 1; return kept.built; }
+  const built = buildModule(key);
+  builds.set(key, { stamp, built });
+  buildCount.built += 1;
+  return built;
+}
+// How many bundled builds this process made and how many it answered from the kept ones, for the checks and the log.
+const bundledBuildCount = () => ({ ...buildCount });
+
 // The modules that ship with this deployment: a folder under modules/ with a module.json and a src/.
 function bundledModules(rootDir) {
   const out = [];
@@ -189,4 +215,4 @@ function bundledModules(rootDir) {
   return out;
 }
 
-module.exports = { libraryOf, libraryFrom, serverLibraryOf, libraryHash, buildModule, bundledModules, zipFiles };
+module.exports = { libraryOf, libraryFrom, serverLibraryOf, libraryHash, buildModule, bundledBuild, bundledBuildCount, bundledModules, zipFiles };
