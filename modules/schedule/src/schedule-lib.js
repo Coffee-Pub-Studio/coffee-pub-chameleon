@@ -1020,7 +1020,7 @@ function scAreaFields(stored, bases) {
   }
   if (!seen.size) return { fields: list, field: null, capped: false };
   if (list.length >= SC_FIELDS_MAX) return { fields: list, field: null, capped: true };
-  const field = { id: 'area', label: 'Area', options: [...seen].map(([id, label]) => ({ id, label })), order: 998, virtual: true };
+  const field = { id: 'area', label: 'Area', options: [...seen].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })), order: 998, virtual: true }; // alphabetical, whatever order the issues came in
   return { fields: list.concat([field]), field, capped };
 }
 // The entry with its Area worked out from its title (`field` is scAreaFields' `field`); the entry itself when it has an Area or none fits.
@@ -1029,6 +1029,14 @@ function scAreaApply(e, field) {
   const p = scAreaPrefix(e.title).toLowerCase();
   const o = p ? field.options.find((x) => x.label.toLowerCase() === p || x.id === scAreaSlug(p)) : null;
   return o ? { ...e, fields: { ...e.fields, [field.id]: o.id }, auto: [field.id] } : e;
+}
+// Which of an entry's title-given choices (`auto`) stay the title's when its form is saved: the ones the person left as the form showed them. A choice
+// they changed is theirs (it is stored and follows the title no more); one they left alone is not stored, so a retitled issue still follows its title.
+// `picks` is { fieldId: optionId } as the form has them (a field with no choice is not in it). Answers the list for `auto`, or undefined.
+function scKeepAuto(e, picks) {
+  const own = picks && typeof picks === 'object' ? picks : {};
+  const keep = (e && Array.isArray(e.auto) ? e.auto : []).filter((id) => own[id] !== undefined && own[id] === (e.fields || {})[id]);
+  return keep.length ? keep : undefined;
 }
 
 // The work's choices with `parsed` (scFieldsParse's answer) applied.

@@ -287,6 +287,10 @@ function cleanDetails(kind, raw) {
   return Object.keys(details).length ? details : null;
 }
 
+// An object's optional status, how settled it is (an itinerary entry's). Any other word is no status; an action's `object` input
+// that names one refuses it (server/index.js).
+const STATUSES = Object.freeze(['action', 'tentative', 'locked']);
+
 const kindOf = (raw, handoff) => (KINDS.includes(raw.kind) || (handoff && HANDOFF_KINDS.includes(raw.kind)) ? raw.kind : undefined);
 
 // A title that is only a placeholder in angle brackets, as the prompt's example writes them. No real title is.
@@ -295,7 +299,7 @@ const isPlaceholder = (title) => typeof title === 'string' && /^<[^<>]+>$/.test(
 // One object as kept. `imported`: from a paste or file (basis "imported", no sources). `handoff`: from another page, so a
 // handoff kind (image) is kept; never set for an AI's answer or an import. `content` may be left out when details are kept.
 // `patch`: a change to an object already there (an edit action's patch): the title, the content and the details may each be
-// left out, but something must be given (a title, content, details, a date, a place or links).
+// left out, but something must be given (a title, content, details, a date, a place, links or a status).
 function cleanObject(raw, { count = 0, imported = false, handoff = false, patch = false } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (isPlaceholder(raw.title)) return null; // the prompt's own example, written back as it was
@@ -304,11 +308,13 @@ function cleanObject(raw, { count = 0, imported = false, handoff = false, patch 
   const kind = kindOf(raw, handoff);
   const details = kind ? cleanDetails(kind, raw.details) : null;
   if (!patch && (!title || (!content && !details))) return null;
+  const status = STATUSES.includes(raw.status) ? raw.status : undefined;
   const basis = imported ? 'imported' : (BASES.includes(raw.basis) ? raw.basis : count > 0 ? 'items' : 'general');
   const summary = { icon: ICONS.includes(raw.icon) ? raw.icon : ICONS[0], ...(title ? { title } : {}) };
   if (content) summary.content = content;
   summary.basis = basis;
   if (kind) summary.kind = kind;
+  if (status) summary.status = status;
   const tags = [];
   for (const t of Array.isArray(raw.tags) ? raw.tags : []) {
     const tag = String(t == null ? '' : t).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, MAX_TAG);
@@ -341,7 +347,7 @@ function cleanObject(raw, { count = 0, imported = false, handoff = false, patch 
     const sources = [...new Set((Array.isArray(raw.sources) ? raw.sources : []).filter((n) => Number.isInteger(n) && n >= 1 && n <= count))].slice(0, MAX_SOURCES);
     if (sources.length) summary.sources = sources;
   }
-  if (patch && !title && !content && !details && !summary.date && !summary.place && !summary.links) return null;
+  if (patch && !title && !content && !details && !summary.date && !summary.place && !summary.links && !summary.status) return null;
   return summary;
 }
 
@@ -660,6 +666,7 @@ module.exports = {
   cleanObject,
   cleanDetails,
   cleanHandoff,
+  STATUSES,
   kindA,
   takersOf,
   kindsTaken,
