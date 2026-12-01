@@ -5,7 +5,9 @@
  * registry in a throwaway DATA_DIR: every path of signInWithPassword and hostSignIn (server/signin.js), success or
  * refusal, adds exactly one to auth.scryptRuns() (decision 1: the work is counted, not the wall clock). Then the same
  * DATA_DIRs served by a real server: the answers to an unknown login and to a known one with a wrong password are the
- * same (status, body, whether a cookie is set, every header but Date), and a right password still signs in.
+ * same (status, body, whether a cookie is set, every header but Date), and a right password still signs in. A password or
+ * a login that is not text (a list, an object, a number) is one more wrong sign-in: one run, the same 401, counted by the
+ * limiter (10, then 429), and no error in the server's output.
  * Not checked here: that the wall-clock times match over a network (done once by hand on a real host).
  */
 import assert from 'node:assert/strict';
@@ -51,6 +53,10 @@ function seed(store) {
   return store.addAgent({ displayName: 'Claude' });
 }
 
+// What a JSON body can carry for a password or a login that is not text. An object with its own toString is the one
+// String() throws on.
+const NOT_TEXT = [['a number', 12345678], ['true', true], ['a list', ['a', 'b']], ['an object', { a: 1 }], ['an object with its own toString', { toString: 1 }]];
+
 // The paths every environment shares, with or without a host registry.
 function environmentPaths(label, store, hostRegistry) {
   const signIn = (login, password) => signInWithPassword({ store, hostRegistry, login, password });
@@ -59,6 +65,12 @@ function environmentPaths(label, store, hostRegistry) {
   once(`${label}: an empty login`, () => signIn('', 'whatever-1'), (r) => assert.equal(r, null));
   once(`${label}: no login at all`, () => signIn(undefined, ''), (r) => assert.equal(r, null));
   once(`${label}: a login that is not text`, () => signIn({ login: 'sam' }, SAM_PASSWORD), (r) => assert.equal(r, null));
+  once(`${label}: a login that is a list of the right one`, () => signIn(['sam'], SAM_PASSWORD), (r) => assert.equal(r, null));
+  once(`${label}: a password that is a list of the right one`, () => signIn('sam', [SAM_PASSWORD]), (r) => assert.equal(r, null));
+  for (const [what, value] of NOT_TEXT) {
+    once(`${label}: a password that is ${what}`, () => signIn('sam', value), (r) => assert.equal(r, null));
+    once(`${label}: a login that is ${what}`, () => signIn(value, SAM_PASSWORD), (r) => assert.equal(r, null));
+  }
   once(`${label}: an agent's account`, () => signIn(agentLogin, 'whatever-1'), (r) => assert.equal(r, null));
   once(`${label}: an account with no password yet`, () => signIn('olive', 'whatever-1'), (r) => assert.equal(r, null));
   once(`${label}: an account with no password yet, an empty password`, () => signIn('olive', ''), (r) => assert.equal(r, null));
@@ -103,6 +115,12 @@ try {
   once('host console: an unknown login', () => host('nobody-here', 'whatever-1'), (r) => assert.equal(r, null));
   once('host console: an empty login', () => host('', ''), (r) => assert.equal(r, null));
   once('host console: no login at all', () => host(undefined, ''), (r) => assert.equal(r, null));
+  once('host console: a password that is a list of the right one', () => host('admin', [ADMIN_PASSWORD]), (r) => assert.equal(r, null));
+  once('host console: a login that is a list of the right one', () => host(['admin'], ADMIN_PASSWORD), (r) => assert.equal(r, null));
+  for (const [what, value] of NOT_TEXT) {
+    once(`host console: a password that is ${what}`, () => host('admin', value), (r) => assert.equal(r, null));
+    once(`host console: a login that is ${what}`, () => host(value, ADMIN_PASSWORD), (r) => assert.equal(r, null));
+  }
   once('host console: a known login, a wrong password', () => host('admin', 'wrong-password-1'), (r) => assert.equal(r, null));
   once('host console: a malformed stored hash', () => host('oddadmin', 'not-a-hash'), (r) => assert.equal(r, null));
   once('host console: the right password', () => host('admin', ADMIN_PASSWORD), (r) => assert.equal(r?.login, 'admin'));
@@ -132,6 +150,9 @@ async function withServer(dataDir, extraEnv, fn) {
       child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`the server stopped (${code}):\n${out}`)); });
     });
     await fn(`http://127.0.0.1:${port}`);
+    // Nothing a sign-in did threw: no 500 was written, with or without its stack.
+    assert.doesNotMatch(out, /TypeError|\n\s+at .+:\d+:\d+\)?/, `the server's output has an error:\n${out}`);
+    n += 1;
   } finally {
     await new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once('exit', resolve); child.kill('SIGTERM'); });
     fs.rmSync(dataDir, { recursive: true, force: true });
@@ -140,7 +161,7 @@ async function withServer(dataDir, extraEnv, fn) {
 // Each sign-in from its own address (the rightmost X-Forwarded-For, the default one trusted proxy), so no limiter is near.
 let address = 0;
 async function post(base, url, body, headers = {}) {
-  address += 1;
+  if (!headers['x-forwarded-for']) address += 1;
   const res = await fetch(base + url, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json', accept: 'application/json', 'x-forwarded-for': `192.0.2.${address}`, ...headers }, body: JSON.stringify(body) });
   const text = await res.text();
   const shown = Object.fromEntries([...res.headers].filter(([k]) => k !== 'date' && k !== 'set-cookie'));
@@ -157,11 +178,35 @@ function refused(name, r) {
   n += 1;
 }
 
+// A body that is not text is a wrong sign-in like any other: answered as an unknown login is, and counted by the limiter, so
+// ten from one address are refused with 401 and the eleventh with 429. `from` is that address, one per case.
+const LIMITED = { status: 429, text: JSON.stringify({ error: 'too many attempts, try again in a few minutes' }), cookie: false };
+let limited = 0;
+async function notText(label, send, unknown, known, password) {
+  for (const [what, value] of NOT_TEXT) {
+    sameAnswer(`${label}: a password that is ${what}`, unknown, await send({ login: known, password: value }));
+    sameAnswer(`${label}: a login that is ${what}`, unknown, await send({ login: value, password }));
+  }
+  for (const [what, body] of [
+    ['a password that is a list of the right one', { login: known, password: [password] }],
+    ['a login that is a list of the right one', { login: [known], password }],
+    ['a password that is an object with its own toString', { login: known, password: { toString: 1 } }],
+    ['a login that is an object with its own toString', { login: { toString: 1 }, password }],
+  ]) {
+    limited += 1;
+    const from = { 'x-forwarded-for': `198.51.100.${limited}` };
+    for (let i = 1; i <= 10; i += 1) sameAnswer(`${label}: ${what}, try ${i}`, unknown, await send(body, from));
+    const next = await send(body, from);
+    assert.deepEqual([next.status, next.text, next.cookie], [LIMITED.status, LIMITED.text, LIMITED.cookie], `${label}: ${what}, the eleventh try is limited: ${next.status} ${next.text}`);
+    n += 1;
+  }
+}
+
 const agentLoginOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8')).users.find((u) => u.agent).login;
 
 const singleAgent = agentLoginOf(single);
 await withServer(single, {}, async (base) => {
-  const login = (body) => post(base, '/api/login', body);
+  const login = (body, from = {}) => post(base, '/api/login', body, from);
   const unknown = await login({ login: 'nobody-here', password: 'whatever-1' });
   refused('single: an unknown login', unknown);
   for (const [name, body] of [
@@ -172,6 +217,7 @@ await withServer(single, {}, async (base) => {
     ['the admin, a wrong password', { login: 'admin', password: 'wrong-password-1' }],
     ['no login at all', { password: 'whatever-1' }],
   ]) sameAnswer(`single: ${name}`, unknown, await login(body));
+  await notText('single', login, unknown, 'sam', SAM_PASSWORD);
   const right = await login({ login: 'sam', password: SAM_PASSWORD });
   assert.deepEqual([right.status, right.cookie, JSON.parse(right.text).user?.login], [200, true, 'sam'], `single: the right password signs in: ${right.text}`);
   n += 1;
@@ -181,7 +227,7 @@ const hostedAgent = agentLoginOf(path.join(hosted, 'environments', 'alpha'));
 await withServer(hosted, { BASE_DOMAIN: 'example.test' }, async (base) => {
   const at = { 'x-forwarded-host': 'alpha.example.test' };
   const consoleHost = { 'x-forwarded-host': 'admin.example.test' };
-  const login = (body) => post(base, '/api/login', body, at);
+  const login = (body, from = {}) => post(base, '/api/login', body, { ...at, ...from });
   const unknown = await login({ login: 'nobody-here', password: 'whatever-1' });
   refused('hosted: an unknown login', unknown);
   for (const [name, body] of [
@@ -192,6 +238,7 @@ await withServer(hosted, { BASE_DOMAIN: 'example.test' }, async (base) => {
     ['the host admin\'s login, a wrong password', { login: 'admin', password: 'wrong-password-1' }],
     ['a host admin\'s password for a login a member owns', { login: 'sam', password: 'host-sam-password-1' }],
   ]) sameAnswer(`hosted: ${name}`, unknown, await login(body));
+  await notText('hosted', login, unknown, 'sam', SAM_PASSWORD);
   const right = await login({ login: 'sam', password: SAM_PASSWORD });
   assert.deepEqual([right.status, right.cookie, JSON.parse(right.text).user?.login], [200, true, 'sam'], `hosted: the right password signs in: ${right.text}`);
   n += 1;
@@ -199,11 +246,12 @@ await withServer(hosted, { BASE_DOMAIN: 'example.test' }, async (base) => {
   assert.deepEqual([hostIn.status, hostIn.cookie, JSON.parse(hostIn.text).user?.hostAdmin], [200, true, true], `hosted: the host admin signs in at the environment: ${hostIn.text}`);
   n += 1;
 
-  const hostLogin = (body) => post(base, '/api/host/login', body, consoleHost);
+  const hostLogin = (body, from = {}) => post(base, '/api/host/login', body, { ...consoleHost, ...from });
   const hostUnknown = await hostLogin({ login: 'nobody-here', password: 'whatever-1' });
   refused('host console: an unknown login', hostUnknown);
   sameAnswer('host console: a known login, a wrong password', hostUnknown, await hostLogin({ login: 'admin', password: 'wrong-password-1' }));
   sameAnswer('host console: a malformed stored hash', hostUnknown, await hostLogin({ login: 'oddadmin', password: 'not-a-hash' }));
+  await notText('host console', hostLogin, hostUnknown, 'admin', ADMIN_PASSWORD);
   const hostRight = await hostLogin({ login: 'admin', password: ADMIN_PASSWORD });
   assert.deepEqual([hostRight.status, hostRight.cookie, JSON.parse(hostRight.text).admin?.login], [200, true, 'admin'], `host console: the right password signs in: ${hostRight.text}`);
   n += 1;

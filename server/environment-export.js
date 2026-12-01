@@ -49,12 +49,12 @@ const APP_LEFT_OUT = ['secrets', 'invites'];
 // `agent` and `off` mark an agent account and whether it is turned off
 // (plan-agent-access.md), and `kind` a set-up agent (plan-admin-agent.md): kept, its token is not (tokens.json).
 const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'off', 'createdAt'];
-const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'github'];
+const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'welcomeSeenSpaces', 'github'];
 // A person's own record for one space (user.spaces[<space id>]).
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'permissions', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];
 // A space (Store#sanitizeSpace). `madeBy`: the set-up agent that made it, until an owner chose Keep (plan-admin-agent.md).
-const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'allowGuests', 'entry', 'requestAccess', 'closed', 'defaultLayout', 'tabs', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'phases', 'phaseDone', 'budget', 'template', 'starterDone'];
+const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'defaultLayout', 'tabs', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'phases', 'phaseDone', 'budget', 'template', 'starterDone'];
 const SPACE_LEFT_OUT = ['guestToken'];
 // An aside (Store#sanitizeAside).
 const ASIDE_FIELDS = ['id', 'members', 'origin', 'private', 'createdAt'];

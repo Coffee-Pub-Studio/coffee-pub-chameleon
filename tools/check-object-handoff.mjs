@@ -67,6 +67,10 @@ await test('the bus\'s object: kept as the checker keeps it, a picture kept, no 
   assert.deepEqual(picture, { icon: 'note', title: 'beach.jpg', kind: 'image', details: { upload: 'a'.repeat(24), name: 'beach.jpg' } });
   assert.equal(cleanHandoff({ kind: 'image', title: 'x', details: { upload: '../../etc' } }), null, 'a picture with no file is nothing');
   assert.equal(cleanHandoff({ title: 'no content' }), null);
+  for (const st of ['action', 'tentative', 'locked']) assert.equal(cleanHandoff({ title: 'Dinner', content: 'x', status: st }).status, st, `status ${st} kept`);
+  assert.equal('status' in cleanHandoff({ title: 'Dinner', content: 'x', status: 'maybe' }), false, 'an unknown status is not kept');
+  assert.deepEqual(cleanHandoff({ status: 'locked' }, { patch: true }), { icon: 'note', status: 'locked' }, 'a patch of only a status is a change');
+  assert.equal(cleanHandoff({ status: 'maybe' }, { patch: true }), null, 'a patch of only an unknown status is nothing');
   assert.equal(cleanHandoff(null), null);
   assert.equal(cleanHandoff({ title: 'T', content: 'c', basis: 'imported' }).basis, 'imported');
 });

@@ -1274,7 +1274,8 @@ export function createFrameLift(frame, { mount, tell, onLift = null, takeOpener 
 // share (share) or that it is ready (print) within a minute of the pick, never unasked.
 // Used by mountModule, by canvas.js for a composite and by destination.js for its page.
 // Returns { add(entries), header(items), toolbar(items) -> the cleaned items, status(items) -> true, standard(spec),
-// share(result) -> true, print({ iframe, height }) -> a promise, event(e), destroy() }.
+// share(result) -> true, print({ iframe, height }) -> a promise, findOffer, findOpen, findState, findClose (the find bar),
+// event(e), destroy() }.
 export function createFrameBands(frame, { send, box = null, statusLimit = undefined }) {
   const win = frame.el.ownerDocument.defaultView || window;
   let header = [];
@@ -1293,7 +1294,13 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
   };
   const to = (item, event, data, el) => (item && item.send ? item.send(data, el) : send(event, data));
   let asked = null; // { id, at, el }: the standard action picked last, which the module answers (share, print)
-  const answering = (id) => asked && asked.id === id && Date.now() - asked.at < 60000;
+  // Share and Print are answered within a minute of the pick. Print also for ten minutes when the person has just clicked in the
+  // page (the browser's own user activation, which a module cannot fake): a sheet the module opened to choose first, and its Print button.
+  const answering = (id) => {
+    if (!asked || asked.id !== id) return false;
+    const age = Date.now() - asked.at;
+    return age < 60000 || (id === 'print' && age < 600000 && Boolean(win.navigator && win.navigator.userActivation && win.navigator.userActivation.isActive));
+  };
   return {
     standard(spec) {
       const clean = cleanStandardActions(spec);
@@ -1332,8 +1339,22 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
       announcer.update(statusSpoken(clean));
       return true;
     },
+    // The find bar (host.ui.findBar; module-frame.js draws it): the module offers a find or takes it back, asks for the bar,
+    // says what it found, or closes it. The bar's own events go to the module as 'find' ({ op, value?, text? }).
+    // False from each where the frame draws no find bar.
+    findOffer({ on, replace } = {}) { if (!frame.find) return false; frame.find.offer({ on: on !== false, replace: replace === true }); return true; },
+    findOpen({ query } = {}) { if (!frame.find) return false; frame.find.open({ query: typeof query === 'string' ? query : '' }); return true; },
+    findState(state) { if (!frame.find || !frame.find.isOpen()) return false; frame.find.set(state); return true; },
+    findClose() { if (!frame.find) return false; frame.find.close({ quiet: true }); return true; },
     event(e) {
       if (!e) return;
+      if (e.area === 'find') {
+        const data = { op: e.id };
+        if (typeof e.value === 'string') data.value = e.value;
+        if (typeof e.text === 'string') data.text = e.text;
+        send('find', data);
+        return;
+      }
       if (e.area === 'titlebar') {
         if (e.id === 'add') { if (e.value !== undefined) send('add', { id: e.value }); return; }
         const a = actions.find((x) => x.id === e.id);
@@ -1352,7 +1373,7 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
       if (item && item.type === 'button' && e.el) data.x = xOf(e.el);
       to(item, 'toolbar', data, e.el);
     },
-    destroy() { announcer.stop(); },
+    destroy() { announcer.stop(); if (frame.find) frame.find.offer({ on: false }); },
   };
 }
 
@@ -1485,6 +1506,8 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   // The standard actions this module handles (host.standard.set), drawn in its frame's menu. A destination's part and a
   // dashboard widget have none (their page's frame is the page's).
   const standardOut = destination ? null : bands;
+  // The find bar (host.ui.findBar) is drawn in the module's own frame, so likewise: not for a destination's part or a widget.
+  const findOut = destination ? null : bands;
   // How the content fills its slot (the manifest's `content`): "flush" for content edge to edge (a map), else the slot's
   // padding. The holder carries it for the page's stylesheet; the module's own document hears it in its hello.
   const contentFit = module.content === 'flush' ? 'flush' : 'padded';
@@ -2514,6 +2537,13 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       done.then(() => send('printed', {}));
       return true;
     },
+    // The find bar (host.ui.findBar): find.offer says the module has a find (and whether it can replace), so Ctrl+F in its
+    // frame opens the bar; find.open asks for the bar; find.state says what was found; find.close closes it. False where
+    // the module has no frame of its own (a destination's part, a dashboard widget).
+    async 'find.offer'(p) { return findOut ? findOut.findOffer(p) : false; },
+    async 'find.open'(p) { return findOut ? findOut.findOpen(p) : false; },
+    async 'find.state'(p) { return findOut ? findOut.findState(p) : false; },
+    async 'find.close'() { return findOut ? findOut.findClose() : false; },
     // The one toolbar row under the title bar (createFrameBands, above): the view switches, a title, buttons, a search,
     // the filters -- see host.toolbar.set. A destination's part hands its items to the page, which draws them in the
     // page's one row with its own.
@@ -2794,6 +2824,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   // policy sets form-action 'none', so nothing can actually be submitted anywhere.
   if (!pageMode) {
     frame.addEventListener('load', () => releaseLift()); // the module started over: no editor is open in it
+    frame.addEventListener('load', () => { if (findOut) findOut.findClose(); }); // nor is its find bar
     frame.setAttribute('sandbox', 'allow-scripts allow-forms');
     frame.setAttribute('referrerpolicy', 'no-referrer');
     frame.src = `/m/${encodeURIComponent(module.id)}/${encodeURIComponent(module.version)}/${entry}?tk=${secret}`;

@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { findBrowser, launch, freePort, sleep } from './shots.mjs';
+import { pageWaiter } from './lib/page-wait.mjs';
 import { seed, stopServer, HOST_LOGIN, HOST_PASSWORD } from './host-console-seed.mjs';
 
 const bin = findBrowser();
@@ -46,13 +47,7 @@ try {
   await s('Runtime.enable');
   await s('Network.enable');
   const evaluate = async (expr) => (await s('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true })).result.value;
-  const waitFor = async (expr, what) => {
-    const end = Date.now() + 20000;
-    while (!(await evaluate(expr).catch(() => false))) {
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-      await sleep(80);
-    }
-  };
+  const waitFor = pageWaiter(evaluate); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
   const shown = (sel) => `(() => { const el = document.querySelector('${sel}'); return Boolean(el) && !el.closest('[hidden]') && el.getClientRects().length > 0; })()`;
   const load = async (what, ready) => {
     await s('Page.navigate', { url: `http://admin.localhost:${port}/` });

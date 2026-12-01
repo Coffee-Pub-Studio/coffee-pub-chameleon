@@ -14,6 +14,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const say = (...a) => console.log('check-vault-module:', ...a);
@@ -123,7 +124,7 @@ async function main() {
       await sleep(600);
       return tab;
     };
-    const until = async (tab, expr, want, ms = 6000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await tab.eval(expr); if (want(v)) return v; await sleep(150); } return v; };
+    const until = (tab, expr, want, ms) => waitForPage(tab, () => tab.eval(expr), { test: want, timeoutMs: ms, soft: true }); // tools/lib/page-wait.mjs, 30 s; the last value when it never came
 
 
     // An empty space says so in the module's shown name (the Vault's own name, Vault: no template renames it, #855).
@@ -206,7 +207,7 @@ async function main() {
       const give = (name, type, text) => `(() => { ${ROOTS} for (const r of roots) { const i = r.querySelector('#picker'); if (i) { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} })); i.files = dt.files; i.dispatchEvent(new Event('change', { bubbles: true })); return true; } } return false; })()`;
       await tab.eval(give('From the page.md', 'text/markdown', '# Hello\n'));
       await tab.eval(give('program.exe', 'application/octet-stream', 'MZ'));
-      const queue = await until(tab, TEXT('.vt-queue'), (v) => /can't be added here/.test(v) && /Added/.test(v), 8000);
+      const queue = await until(tab, TEXT('.vt-queue'), (v) => /can't be added here/.test(v) && /Added/.test(v));
       if (!/can't be added here/.test(queue)) fail(`a program was not refused with the server's sentence ("${queue}")`);
       if (!(await names()).includes('From the page.md')) fail('Add files did not put the Markdown file in the Vault');
       say('Add files: a Markdown file added, a program refused');
@@ -332,7 +333,7 @@ async function main() {
       try {
         const t0 = Date.now();
         await tab.click('.mf-switch-btn', 'Grid');
-        await until(tab, COUNT('.vt-card'), (v) => v >= 1, 20000);
+        await until(tab, COUNT('.vt-card'), (v) => v >= 1);
         const took = Date.now() - t0;
         const drawn = await tab.eval(COUNT('.vt-card'));
         if (took > 1500) fail(`with 300 files the Grid took ${took} ms to appear (1500 at most)`);

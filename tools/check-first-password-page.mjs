@@ -41,6 +41,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, sleep } from './shots.mjs';
+import { pageWaiter } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEAD = 'This link has expired or was already used. Ask whoever runs this host for a new one.';
@@ -148,13 +149,7 @@ async function openTab({ width = 1280, mode = 'light', from = nextIp(), mutate =
     if (r.exceptionDetails) throw new Error(`page error: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
     return r.result.value;
   };
-  const waitFor = async (expr, what, ms = 15000) => {
-    const end = Date.now() + ms;
-    while (!(await evaluate(expr).catch(() => false))) {
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what} (at ${await evaluate('location.href').catch(() => '?')})`);
-      await sleep(80);
-    }
-  };
+  const waitFor = pageWaiter(evaluate); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
   const go = async (url) => { await s('Page.navigate', { url }); };
   const visible = (id) => `(() => { const el = document.getElementById(${JSON.stringify(id)}); return Boolean(el) && !el.closest('[hidden]') && el.getClientRects().length > 0; })()`;
   const type = async (selector, text) => {

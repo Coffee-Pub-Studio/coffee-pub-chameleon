@@ -2063,9 +2063,11 @@ function maySeeGuestLink(user, space) {
 // that module there; a guest gets null). Those who edit it (owners, the admin and that space's moderators) also read it
 // through Set up's read (GET /api/spaces/:id) and their own PATCH's answer. Every other view of a space (the presence
 // list, GET /api/spaces, the stream's status, an access key's or a guest's) leaves it out.
+// The space's welcome note is left out the same way: it is read through its own route (GET /api/spaces/:id/welcome), by
+// someone who may enter the space, and by its owners through Set up's read and their PATCH's answer.
 function withoutBudget(space) {
-  if (!space || !('budget' in space)) return space;
-  const { budget: _budget, ...rest } = space;
+  if (!space || (!('budget' in space) && !('welcomeNote' in space))) return space;
+  const { budget: _budget, welcomeNote: _note, ...rest } = space;
   return rest;
 }
 // The spaces `viewer` is told of (plan-access-bundle.md, step 3): only the ones spaceAccess.mayEnter lets them in. One
@@ -2528,7 +2530,7 @@ hostRouter.post('/api/host/login', (req, res) => {
   if (!found) {
     hostLimiter.fail(ip);
     // Who it was, for the line only, asked after the refusal is decided (as loginRefusalOf does): it changes nothing answered.
-    const known = hostRegistry.findAdminByLogin(req.body?.login);
+    const known = typeof req.body?.login === 'string' ? hostRegistry.findAdminByLogin(req.body.login) : null;
     signinLine(req, { status: 401, ...(known ? { reason: SIGNIN_SAY.hostWrongPassword, who: known.key, role: 'admin' } : { reason: SIGNIN_SAY.hostUnknown }) }, hostServerLog);
     return res.status(401).json({ error: 'wrong username or password' });
   }
@@ -6089,7 +6091,12 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
     const onlyTheirs = Object.keys(body).every((k) => MODERATOR_SPACE_FIELDS.includes(k));
     if (!moderates(currentUser(req), space) || !onlyTheirs) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
   }
-  const space = store.updateSpace(req.params.id, body);
+  const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key });
+  if (body.welcomeNote !== undefined) {
+    // The person who wrote the note has read it: it is not shown to them on their next visit (they have Preview in Set up).
+    if (space.welcomeNote) store.markSpaceWelcomeSeen(currentUser(req).key, space.id);
+    console.log(`[welcome] ${currentUser(req).key} ${space.welcomeNote ? 'saved' : 'removed'} the welcome note of ${space.id}`);
+  }
   if (body.members !== undefined) endAgentAsks(); // an agent taken off the members: its waiting requests here end
   if (body.members !== undefined || body.madeBy !== undefined) tidySetupAsks(); // a set-up agent's asks end with its reach (Keep, taken off)
   liveAccessChanged(); // guests turned off, say: their live streams end now
@@ -6176,6 +6183,42 @@ app.put('/api/spaces/:id/phases/:phase/done', requireUser, (req, res) => {
   store.setPhaseDone(space.id, phase.id, req.body.done);
   const { phases } = phaseStatesOf(space.id);
   res.json({ measure, phases });
+});
+// A space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): one text its owner writes in Set up
+// (PATCH /api/spaces/:id { welcomeNote }), shown once to a person the first time they enter that space. Read by anyone who
+// may enter the space (an account, a guest by that space's link, a guest from the door); anyone else, and an unknown id, gets
+// the same 404, so the route tells nobody that a space exists. Marked read by the person themself, kept on their account;
+// a guest has no record, so theirs is not stored (the page keeps it for the browser session, as for the environment's note).
+function spaceForWelcome(req) {
+  const space = store.spaceById(req.params.id);
+  const viewer = space && !space.isLobby && space.id !== LOBBY ? presenceViewer(req) : null;
+  return space && viewer && !viewer.all && spaceAccess.mayEnter(viewer, space) ? space : null;
+}
+const spaceWelcomeView = (req, space) => {
+  const user = currentUser(req);
+  const note = store.spaceWelcomeNote(space.id);
+  return {
+    note: note ? { text: note.text, updatedAt: note.updatedAt } : null,
+    seen: user ? store.spaceWelcomeSeen(user.key, space.id) : false,
+    guest: !user,
+    maxLength: welcomeNote.MAX_NOTE,
+  };
+};
+app.get('/api/spaces/:id/welcome', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!currentUser(req) && !hasGuestAccess(req)) return res.status(401).json({ error: 'sign in first' });
+  const space = spaceForWelcome(req);
+  if (!space) return res.status(404).json({ error: `no such ${word('space')}` });
+  res.json(spaceWelcomeView(req, space));
+});
+app.post('/api/spaces/:id/welcome/seen', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const user = currentUser(req);
+  if (!user && !hasGuestAccess(req)) return res.status(401).json({ error: 'sign in first' });
+  const space = spaceForWelcome(req);
+  if (!space) return res.status(404).json({ error: `no such ${word('space')}` });
+  if (user) store.markSpaceWelcomeSeen(user.key, space.id);
+  res.json({ ...spaceWelcomeView(req, space), seen: true });
 });
 app.delete('/api/spaces/:id', requireOwner, (req, res) => {
   eraseSpace(currentEnvironment(), req.params.id); // everything kept for it, then the space; throws 500 if a step fails (server/space-erase.js)
@@ -12690,10 +12733,11 @@ function busInput(who, def, input, taker) {
     } else if (base === 'object') {
       if (typeof v !== 'object' || Array.isArray(v)) throw refError(400, `${field} must be ${word('object', { a: true })}`);
       const patch = def.patch === true;
+      if (v.status !== undefined && !objectFormat.STATUSES.includes(v.status)) throw refError(400, `${field}.status must be ${objectFormat.STATUSES.slice(0, -1).join(', ')} or ${objectFormat.STATUSES[objectFormat.STATUSES.length - 1]}`);
       const kept = objectFormat.cleanHandoff(v, { patch });
       if (v.kind === 'image' && !(kept && kept.details && kept.details.upload)) throw refError(400, `${field} is a picture, so its details.upload must be the id of a file uploaded to the ${word('module')}`);
       if (patch && v.details !== undefined && v.details !== null && !(kept && kept.kind)) throw refError(400, `${field} changes details, so it needs its kind, such as "flight"`);
-      if (!kept) throw refError(400, patch ? `${field} must say what to change: a title, content, details, a date or a place` : `${field} needs a title, and content or details`);
+      if (!kept) throw refError(400, patch ? `${field} must say what to change: a title, content, details, a date, a place or a status` : `${field} needs a title, and content or details`);
       // A patch with no kind keeps the object's own, which it already is: no kind to check against `takes`.
       if (patch && !kept.kind) { out[field] = kept; continue; }
       const entries = objectFormat.takersOf(taker && taker.takes, kept.kind);
