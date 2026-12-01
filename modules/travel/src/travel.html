@@ -104,6 +104,10 @@
      (.sdk-mk-line) with its menu beside it. The script sets data-type, --marker, the icon and the title, as for a time block. -->
 <template id="tpl-row-lane"><li class="row entry marker lane" data-kind="lane"><div class="when"><b data-slot="time"></b></div><div class="rail"><span class="dot"></span></div><div class="slot"><div class="sdk-mk-line"><span class="sdk-mk-ic"><span class="ic" data-icon=""></span></span><span class="sdk-mk-label" data-slot="title"></span><span class="sdk-mk-note" data-slot="body"></span></div><button class="menu-btn sdk-icon-btn btn-quiet btn-small" type="button" data-action="move-menu" aria-label="Menu"><span class="ic" data-icon="ellipsis-vertical"></span></button></div></li></template>
 <!-- The joint between two days (and after the last, and before the first): a + on the line, quiet until pointed at, that opens host.menu.show to add a marker there. -->
+<!-- A phase's cap: above its first shown day ("Booking begins" and its date and length) or below its last ("Booking ends"), on a fill of
+     the phase's colour (--ph) with the phase's own icon. A heading at the days' level, so a screen reader meets the chapter before its
+     days. data-cap is begin or end, data-phase the phase's id. The rail beside the days is drawn apart (.phase-rails, aria-hidden). -->
+<template id="tpl-phase-cap"><div class="phase-cap"><h2 class="phase-cap-title"><span class="phase-cap-ic" aria-hidden="true"><span class="ic" data-icon=""></span></span><span class="phase-cap-name" data-slot="title"></span><span class="phase-cap-meta" data-slot="meta"></span></h2></div></template>
 <template id="tpl-joint"><div class="joint"><button class="jointadd" type="button" data-action="gap-add" aria-haspopup="menu" aria-label="Add a marker here" data-tip="Add a marker here"><span class="ic" data-icon="plus"></span></button></div></template>
 <!-- Where empty days are hidden: one badge for the run of hidden days, on the line that joins the boxes. The circle is how many days; the + opens
      the same menu (what can be added there, a marker for instance, and "Show these days"). data-from and data-to are the first and last hidden day. -->
