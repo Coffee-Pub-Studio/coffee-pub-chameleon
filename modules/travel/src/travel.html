@@ -50,7 +50,7 @@
 
   <!-- the printed page: filled from shareView (travel-lib-share.js) once the sheet's Print is pressed, shown only on paper
        (travel-lib-print.css) and emptied once the host has printed -->
-  <section id="print" class="print-view" aria-hidden="true"></section>
+  <section id="print" class="print-view tdoc" aria-hidden="true"></section>
 </div>
 <p id="msg" class="hint msg">Loading...</p>
 
@@ -367,10 +367,16 @@
 <template id="tpl-print-detail"><label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="label"></span><span class="sdk-choice-desc" data-slot="hint"></span></span><input type="checkbox" class="sdk-switch" role="switch"></label></template>
 <template id="tpl-print-group"><div class="print-group"><label class="sdk-choice-row print-group-pick"><input type="checkbox"><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="day"></span></span></label><div class="sdk-choice-list print-picks"></div></div></template>
 <template id="tpl-print-pick"><label class="sdk-choice-row print-pick"><input type="checkbox" checked><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="title"></span><span class="sdk-choice-desc" data-slot="sub"></span></span></label></template>
-<template id="tpl-print-head"><div class="print-head"><h1 data-slot="print-name"></h1><p data-slot="print-range"></p></div></template>
-<template id="tpl-print-day"><section class="print-day"><h2 class="print-day-head"><span data-slot="day"></span><span class="print-day-phase" data-slot="phase"></span></h2><ol class="print-entries"></ol></section></template>
-<template id="tpl-print-lane"><p class="print-lane"><span class="print-lane-where" data-slot="where"></span><b class="print-lane-title" data-slot="title"></b><span class="print-lane-more" data-slot="label"></span><span class="print-lane-more" data-slot="people"></span><span class="print-lane-more" data-slot="notes"></span></p></template>
-<template id="tpl-print-entry"><li class="print-entry"><span class="print-when"><b data-slot="time"></b><span data-slot="until"></span></span><span class="print-main"><span class="print-kind" data-slot="label"></span><b class="print-title" data-slot="title"></b><span class="print-line" data-slot="route"></span><span class="print-line" data-slot="place"></span><span class="print-line" data-slot="facts"></span><span class="print-line" data-slot="ref"></span><span class="print-line" data-slot="people"></span><span class="print-line" data-slot="cost"></span><span class="print-notes" data-slot="notes"></span></span></li></template>
+<!-- The trip document (tdoc-*): the printed page, built to be the share view's page too. One structure: .tdoc > .tdoc-head, then
+     .tdoc-day (a .tdoc-dayhead date lockup and ol.tdoc-entries of li.tdoc-entry) and .tdoc-divider (a marker between days).
+     An entry: .tdoc-when (the time), .tdoc-rail (a round .tdoc-badge with the kind's icon), .tdoc-body (.tdoc-kind, .tdoc-name,
+     .tdoc-sub, a .tdoc-pass for a journey, a .tdoc-stay for a stay's first day, .tdoc-chips of .tdoc-chip, .tdoc-people,
+     .tdoc-notes). travel-lib-print.css styles it, on paper and on screen. -->
+<template id="tpl-print-head"><div class="tdoc-head"><p class="tdoc-eyebrow" data-slot="eyebrow"></p><h1 class="tdoc-title" data-slot="name"></h1><p class="tdoc-dates" data-slot="dates"></p><p class="tdoc-meta" data-slot="facts"></p></div></template>
+<template id="tpl-print-day"><section class="tdoc-day"><div class="tdoc-dayhead"><div class="tdoc-date" aria-hidden="true"><b class="tdoc-date-num" data-slot="num"></b><span class="tdoc-date-mo" data-slot="month"></span></div><div class="tdoc-dayinfo"><p class="tdoc-dayline"><span class="tdoc-daypos" data-slot="position"></span><span class="tdoc-phase" data-slot="phase"></span></p><h2 class="tdoc-dayname" data-slot="name"></h2><p class="tdoc-daysum" data-slot="summary"></p></div></div><ol class="tdoc-entries"></ol></section></template>
+<template id="tpl-print-lane"><div class="tdoc-divider"><span class="tdoc-divider-mark"><span class="ic" data-icon=""></span><span class="tdoc-divider-where" data-slot="where"></span><b class="tdoc-divider-title" data-slot="title"></b><span class="tdoc-divider-note" data-slot="notes"></span></span></div></template>
+<template id="tpl-print-entry"><li class="tdoc-entry"><div class="tdoc-when"><b data-slot="time"></b><span data-slot="until"></span></div><div class="tdoc-rail"><span class="tdoc-badge sdk-card-icon"><span class="ic" data-icon=""></span></span></div><div class="tdoc-body"><span class="tdoc-kind" data-slot="label"></span><h3 class="tdoc-name" data-slot="title"></h3><p class="tdoc-sub" data-slot="place"></p><div class="tdoc-pass" hidden><div class="tdoc-end"><b data-slot="fromCode"></b><span data-slot="fromName"></span></div><div class="tdoc-flight"><span class="tdoc-flight-line"><span class="ic" data-icon=""></span></span><span data-slot="duration"></span></div><div class="tdoc-end tdoc-end-to"><b data-slot="toCode"></b><span data-slot="toName"></span></div></div><div class="tdoc-stay" hidden><div class="tdoc-stay-cell"><span class="tdoc-k">Check in</span><b data-slot="in"></b></div><span class="tdoc-nights" data-slot="nights"></span><div class="tdoc-stay-cell tdoc-stay-out"><span class="tdoc-k">Check out</span><b data-slot="out"></b></div></div><div class="tdoc-chips"></div><p class="tdoc-people" data-slot="people"></p><p class="tdoc-notes" data-slot="notes"></p></div></li></template>
+<template id="tpl-print-chip"><span class="tdoc-chip"><span class="tdoc-k" data-slot="k"></span><span class="tdoc-v" data-slot="v"></span></span></template>
 
 <script>
 /*__JS__*/

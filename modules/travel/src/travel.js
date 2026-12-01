@@ -1165,10 +1165,10 @@
       if (i.kind !== 'link' || !i.ref) continue;
       const s = plan.summaries.get(host.util.objectKey(i.ref));
       if (!s || s.error) continue;
-      linked[i.id] = { title: s.title || i.title, sub: i.result ? `Result: ${i.result}` : s.subtitle || '', module: (s.module && s.module.name) || '' };
+      linked[i.id] = { title: s.title || i.title, sub: i.result ? `Result: ${i.result}` : s.subtitle || '', module: (s.module && s.module.name) || '', icon: (s.module && s.module.icon) || '' };
     }
     const markers = {};
-    for (const t of [...DEFAULT_MARKER_TYPES, ...state.markerTypes]) markers[t.id] = t.label;
+    for (const t of [...DEFAULT_MARKER_TYPES, ...state.markerTypes]) markers[t.id] = { label: t.label, icon: t.icon };
     return { items, days: plan.days(), linked, names: Object.fromEntries(state.people.map((p) => [p.key, p.name])), markers, bands: plan.bands() };
   }
   const longDay = (d) => parseYmd(d).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
@@ -1305,73 +1305,131 @@
         $('print-error').hidden = false;
         return;
       }
-      fillPrint(facts);
       const ask = printAsk;
       printAsk = null;
-      printEditor.close();
-      ask.resolve(true);
+      $('print-go').disabled = true;
+      fillPrint(facts).then(() => { printEditor.close(); ask.resolve(true); }, () => { printEditor.close(); ask.resolve(false); });
     });
     printEditor.open({ focus: $('print-go') });
   }
-  // The printed page: the plan's name and the range, then a block for each day (its phase named, and where a phase starts, that it
-  // starts), then the objects with no day. Each object: its time, what it is, its name, then a line for each thing let through.
-  function fillPrint(facts) {
+  // The printed page, the trip document (tdoc-*, travel-lib-print.css): a header (the module's name, the plan's name, its dates,
+  // how many days and who is on it), then each day as a block with its date lockup and its objects on a time rail, the markers
+  // between the days as quiet dividers, and the objects with no day last. Everything in it comes from shareView. The icons are
+  // waited for before it is handed to the host, so the paper never shows an empty badge.
+  async function fillPrint(facts) {
     const v = shareView(facts, printChoice);
     const page = $('print');
     page.replaceChildren(clone('tpl-print-head'));
-    fill(page, { 'print-name': planName(plan.trip, spaceOf()) || 'Trip', 'print-range': v.from ? (v.from === v.to ? longDay(v.from) : `${longDay(v.from)} to ${longDay(v.to)}`) : '' });
+    const span = v.from ? (v.from === v.to ? longDay(v.from) : rangeWords(v.from, v.to)) : '';
+    fill(page, {
+      eyebrow: info.module.name,
+      name: planName(plan.trip, spaceOf()) || 'Trip',
+      dates: span,
+      facts: [v.dayCount ? words(v.dayCount, 'day', 'days') : '', v.people.length ? `${words(v.people.length, 'traveller', 'travellers')}: ${listWords(v.people)}` : ''].filter(Boolean).join(' · '),
+    });
     const money = (n) => host.util.money(n, planCurrency());
+    const icons = new Set();
+    const chip = (box, k, val, code) => {
+      const c = clone('tpl-print-chip');
+      if (code) c.classList.add('tdoc-chip-code');
+      fill(c, { k, v: val });
+      box.append(c);
+    };
     const entryEl = (e) => {
       const li = clone('tpl-print-entry');
       li.dataset.kind = e.kind;
       if (e.span) li.dataset.span = e.span;
+      setIcon(li.querySelector('.tdoc-badge [data-icon]'), e.icon);
+      icons.add(e.icon);
       const later = e.untilDays ? ` ${laterText(e.untilDays)}` : '';
-      const until = e.span === 'start' ? 'check in' : e.span === 'end' ? 'check out' : e.until ? `to ${tt(e.until)}${later}` : '';
-      const lines = e.facts.map(([k, val]) => `${k} ${val}`);
-      if (e.span === 'start' && e.checkOut) lines.unshift(`Until ${dayLong(e.checkOut)}${e.nights ? `, ${words(e.nights, 'night', 'nights')}` : ''}`);
-      const cost = e.cost ? [e.cost.amount ? `Cost ${money(e.cost.amount)}` : '', e.cost.estimate ? `${e.cost.amount ? 'estimated' : 'Estimated'} ${money(e.cost.estimate)}` : '', e.cost.paidBy ? `paid by ${e.cost.paidBy}` : ''].filter(Boolean).join(', ') : '';
+      // The boarding pass needs both ends; with one, the sub-line says where it goes or where it leaves from.
+      const pass = Boolean(e.route && (e.route.fromCode || e.route.from) && (e.route.toCode || e.route.to));
+      const oneEnd = e.route && !pass ? (e.route.to || e.route.toCode ? `To ${e.route.to || e.route.toCode}` : `From ${e.route.from || e.route.fromCode}`) : '';
       fill(li, {
         time: tt(e.time),
-        until,
-        label: e.label,
-        title: e.span === 'middle' ? `Staying at ${e.title}` : [e.title, e.carrier && e.carrier !== e.title ? e.carrier : ''].filter(Boolean).join(' · '),
-        route: e.from && e.to ? `${e.from} to ${e.to}` : e.from ? `From ${e.from}` : e.to ? `To ${e.to}` : '',
-        place: e.span === 'middle' ? '' : e.place,
-        facts: lines.join(' · '),
-        ref: e.ref ? `Booking ${e.ref}${e.reservedAs ? `, under ${e.reservedAs}` : ''}` : e.reservedAs ? `Booked under ${e.reservedAs}` : '',
+        until: e.span === 'start' ? 'check in' : e.span === 'end' ? 'check out' : e.until ? `to ${tt(e.until)}${later}` : '',
+        label: e.span === 'middle' ? '' : e.span === 'end' ? `${e.label} · check out` : e.label,
+        title: e.span === 'middle' ? `Staying at ${e.title}` : e.title,
+        place: e.span === 'middle' ? '' : [e.carrier && e.carrier !== e.title ? e.carrier : '', oneEnd, e.place].filter(Boolean).join(' · '),
         people: e.people ? `For ${listWords(e.people)}` : '',
-        cost,
         notes: e.notes || '',
       });
+      // A journey reads like a boarding pass: the two ends (the code large, the place under it) and the time between them.
+      if (pass) {
+        const box = li.querySelector('.tdoc-pass');
+        box.hidden = false;
+        const end = (code, name) => ({ code: code || name, name: code ? name : '' });
+        const a = end(e.route.fromCode, e.route.from);
+        const b = end(e.route.toCode, e.route.to);
+        fill(box, { fromCode: a.code, fromName: [a.name, tt(e.time)].filter(Boolean).join(' · '), toCode: b.code, toName: [b.name, e.until ? `${tt(e.until)}${later}` : ''].filter(Boolean).join(' · '), duration: e.minutes ? lengthText(e.minutes) : '' });
+        setIcon(box.querySelector('.tdoc-flight [data-icon]'), e.icon);
+      }
+      // A stay's first day: check in, the nights, check out.
+      if (e.span === 'start' && e.checkOut) {
+        const box = li.querySelector('.tdoc-stay');
+        box.hidden = false;
+        fill(box, { in: [dayLong(e.checkIn), tt(e.time)].filter(Boolean).join('\n'), nights: e.nights ? words(e.nights, 'night', 'nights') : '', out: [dayLong(e.checkOut), tt(e.checkOutTime)].filter(Boolean).join('\n') });
+      }
+      const chips = li.querySelector('.tdoc-chips');
+      if (e.ref) chip(chips, 'Booking', e.ref, true);
+      if (e.reservedAs) chip(chips, 'Under', e.reservedAs);
+      for (const [k, val] of e.facts) chip(chips, k, val);
+      if (e.cost) {
+        if (e.cost.amount) chip(chips, 'Cost', money(e.cost.amount));
+        if (e.cost.estimate) chip(chips, 'Estimate', money(e.cost.estimate));
+        if (e.cost.paidBy) chip(chips, 'Paid by', e.cost.paidBy);
+      }
+      chips.hidden = !chips.children.length;
       return li;
     };
-    const block = (label, phase, entries, day) => {
+    const dayEl = (d) => {
       const el = clone('tpl-print-day');
-      el.dataset.day = day;
-      fill(el, { day: label, phase });
-      const ol = el.querySelector('.print-entries');
-      for (const e of entries) ol.append(entryEl(e));
+      el.dataset.day = d ? d.day : '';
+      const date = d ? parseYmd(d.day) : null;
+      const own = d ? d.entries.filter((e) => !e.span || e.span === 'start') : [];
+      const times = own.map((e) => e.time).filter(Boolean).sort();
+      fill(el, {
+        num: date ? String(date.getDate()) : '',
+        month: date ? date.toLocaleDateString([], { month: 'short' }) : '',
+        position: d ? `Day ${d.n} of ${v.total}` : '',
+        phase: d && d.phase ? (d.phaseStarts ? `${d.phase.label} starts` : d.phase.label) : '',
+        name: date ? date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) : 'Unscheduled',
+        summary: [times.length ? (times.length > 1 ? `${tt(times[0])} to ${tt(times[times.length - 1])}` : tt(times[0])) : '', words(own.length, host.util.word('object'), host.util.word('object', { many: true }))].filter(Boolean).join(' · '),
+      });
+      if (!d) el.classList.add('tdoc-day-undated');
+      const ol = el.querySelector('.tdoc-entries');
+      for (const e of d ? d.entries : v.unscheduled) ol.append(entryEl(e));
       page.append(el);
     };
-    // A marker between the days is a plain line between the two day blocks: where it is, its name, and its note when Notes is on.
-    const lanes = (after) => {
+    const dividers = (after) => {
       const j = v.joints.find((x) => x.after === after);
       if (!j) return;
       for (const e of j.entries) {
         const el = clone('tpl-print-lane');
         el.dataset.place = j.place;
-        fill(el, { where: jointLabel(j.after), title: e.title, label: e.label !== e.title ? e.label : '', notes: e.notes || '', people: e.people ? `For ${listWords(e.people)}` : '' });
+        setIcon(el.querySelector('[data-icon]'), e.icon);
+        icons.add(e.icon);
+        fill(el, { where: jointLabel(j.after), title: e.title, notes: [e.notes, e.people ? `For ${listWords(e.people)}` : ''].filter(Boolean).join(' · ') });
         page.append(el);
       }
     };
-    lanes('');
+    dividers('');
     for (const day of facts.days) {
       const d = v.days.find((x) => x.day === day);
-      if (d) block(longDay(d.day), d.phase ? (d.phaseStarts ? `${d.phase.label} starts` : d.phase.label) : '', d.entries, d.day);
-      lanes(day);
+      if (d) dayEl(d);
+      dividers(day);
     }
-    if (v.unscheduled.length) block('Unscheduled', '', v.unscheduled, '');
+    if (v.unscheduled.length) dayEl(null);
+    await Promise.all([...icons].map(wantIcon));
+    hydrate(page);
     $('app').classList.add('printing');
+  }
+  // "Sunday, October 25 to Tuesday, November 3, 2026"
+  function rangeWords(from, to) {
+    const a = parseYmd(from);
+    const b = parseYmd(to);
+    const o = { weekday: 'long', day: 'numeric', month: 'long' };
+    return `${a.toLocaleDateString([], a.getFullYear() === b.getFullYear() ? o : { ...o, year: 'numeric' })} to ${b.toLocaleDateString([], { ...o, year: 'numeric' })}`;
   }
   function endPrint() { $('app').classList.remove('printing'); $('print').replaceChildren(); }
   function preparePrint() { return new Promise((resolve) => openPrintSheet(resolve)); }

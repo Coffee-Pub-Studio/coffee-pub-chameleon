@@ -1,6 +1,7 @@
-/* Print (issue #339): the "What to include" sheet and the printed page. The sheet's colours are theme tokens only. The printed
-   page (#print) is shown only on paper, while the page is printing (.app.printing): the host shows its light colours then, and
-   the page keeps to plain text, hairlines and no fills, one block per day with a page break between days. */
+/* Print (issue #339): the "What to include" sheet and the trip document (tdoc-*). Colours and fonts are theme tokens only.
+   The document (#print.tdoc) is shown only on paper, while the page is printing (.app.printing), in the light colours the host
+   switches to; its look is not tied to print, so a share view can show the same structure on a screen. It reads in black and
+   white: every kind is an icon and a word, never a colour alone. */
 
 /* ---- the sheet ---- */
 .print-lead { margin: 0; color: var(--text-muted); font-size: var(--text-13); }
@@ -13,36 +14,125 @@
 .print-actions { flex-wrap: wrap; align-items: center; }
 .print-summary { flex: 1 1 16em; min-width: 0; margin: 0 auto 0 0; color: var(--text-primary); font-size: var(--text-13); line-height: 1.4; }
 
-/* ---- the printed page ---- */
+/* ---- the trip document ---- */
 .print-view { display: none; }
+.tdoc {
+  --tdoc-when: 76px;
+  --tdoc-rail: 36px;
+  --tdoc-ink: var(--text-primary);
+  --tdoc-muted: var(--text-muted);
+  --tdoc-line: var(--edge-hairline);
+  box-sizing: border-box;
+  max-width: 760px;
+  margin: 0 auto;
+  color: var(--tdoc-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-13);
+  line-height: 1.45;
+}
+.tdoc p, .tdoc h1, .tdoc h2, .tdoc h3, .tdoc ol { margin: 0; padding: 0; }
+.tdoc .ic { display: inline-flex; }
+.tdoc .ic svg { width: 1em; height: 1em; }
+.tdoc [hidden] { display: none !important; }
+
+/* the header: the plan's name large, its dates, how long and who; a strong rule under it */
+.tdoc-head { padding: 0 0 var(--space-5); margin-bottom: var(--space-6); border-bottom: 2px solid var(--tdoc-ink); }
+.tdoc-eyebrow { color: var(--accent); font-size: var(--text-11); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.tdoc-title { margin-top: var(--space-1); font-family: var(--font-display); font-size: var(--text-40); font-weight: var(--weight-strong); line-height: 1.1; overflow-wrap: anywhere; }
+.tdoc-dates { margin-top: var(--space-3); font-size: var(--text-16); font-weight: var(--weight-medium); }
+.tdoc-meta { margin-top: var(--space-1); color: var(--tdoc-muted); font-size: var(--text-13); }
+
+/* a day: the date lockup, then its objects on a time rail */
+.tdoc-day { margin-bottom: var(--space-7); }
+.tdoc-dayhead { display: flex; align-items: center; gap: var(--space-4); padding-bottom: var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--tdoc-line); }
+.tdoc-date { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 64px; height: 64px; border: 1.5px solid var(--tdoc-ink); border-radius: var(--radius-medium); }
+.tdoc-date-num { font-family: var(--font-display); font-size: var(--text-28); font-weight: var(--weight-strong); line-height: 1; }
+.tdoc-date-mo { margin-top: 2px; font-size: var(--text-11); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.tdoc-dayinfo { min-width: 0; }
+.tdoc-dayline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--tdoc-muted); font-size: var(--text-11); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.tdoc-phase { padding: 1px var(--space-2); border-radius: var(--radius-min); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--tdoc-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.tdoc-dayname { margin-top: 2px; font-family: var(--font-display); font-size: var(--text-22); font-weight: var(--weight-strong); line-height: 1.2; }
+.tdoc-daysum { margin-top: 2px; color: var(--tdoc-muted); font-size: var(--text-12); }
+.tdoc-day-undated .tdoc-date { display: none; }
+
+/* an object: the time, a round badge on the rail, then the words */
+.tdoc-entries { list-style: none; }
+.tdoc-entry { position: relative; display: grid; grid-template-columns: var(--tdoc-when) var(--tdoc-rail) minmax(0, 1fr); column-gap: var(--space-2); padding: var(--space-3) 0; }
+.tdoc-entry + .tdoc-entry { border-top: 1px solid var(--tdoc-line); }
+.tdoc-entry::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--tdoc-when) + var(--space-2) + var(--tdoc-rail) / 2); border-left: 1px dotted var(--tdoc-muted); }
+.tdoc-entry:first-child::before { top: var(--space-4); }
+.tdoc-entry:last-child::before { bottom: auto; height: var(--space-4); }
+.tdoc-entry:only-child::before { display: none; }
+.tdoc-when { display: flex; flex-direction: column; align-items: flex-end; padding-top: var(--space-1); text-align: right; }
+.tdoc-when b { font-size: var(--text-14); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tdoc-when span { color: var(--tdoc-muted); font-size: var(--text-11); }
+.tdoc-rail { position: relative; z-index: 1; display: flex; justify-content: center; }
+/* the round badge is the SDK's card icon disc (.sdk-card-icon), drawn here as an outline on paper */
+.tdoc .tdoc-badge { box-sizing: border-box; width: 28px; height: 28px; border: 1.5px solid var(--tdoc-ink); background: var(--surface-page); color: var(--tdoc-ink); font-size: var(--text-13); }
+.tdoc-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tdoc-kind { color: var(--accent); font-size: var(--text-11); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.tdoc-name { font-size: var(--text-16); font-weight: var(--weight-strong); line-height: 1.3; overflow-wrap: anywhere; }
+.tdoc-sub { color: var(--tdoc-muted); overflow-wrap: anywhere; }
+
+/* a journey, as a boarding pass: the two ends and the time between */
+.tdoc-pass { display: grid; grid-template-columns: minmax(0, auto) minmax(60px, 1fr) minmax(0, auto); align-items: center; gap: var(--space-3); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--tdoc-line); border-radius: var(--radius-medium); }
+.tdoc-end { display: flex; flex-direction: column; min-width: 0; }
+.tdoc-end b { font-size: var(--text-22); font-weight: var(--weight-strong); line-height: 1.1; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.tdoc-end span { color: var(--tdoc-muted); font-size: var(--text-12); }
+.tdoc-end-to { text-align: right; }
+.tdoc-flight { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--tdoc-muted); font-size: var(--text-11); }
+.tdoc-flight-line { position: relative; display: flex; justify-content: center; width: 100%; color: var(--tdoc-ink); }
+.tdoc-flight-line::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed var(--tdoc-muted); }
+.tdoc-flight-line .ic { position: relative; padding: 0 var(--space-1); background: var(--surface-page); }
+
+/* a stay's first day: check in, the nights, check out */
+.tdoc-stay { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--space-3); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--tdoc-line); border-radius: var(--radius-medium); }
+.tdoc-stay-cell { display: flex; flex-direction: column; min-width: 0; }
+.tdoc-stay-cell b { font-weight: var(--weight-strong); white-space: pre-line; }
+.tdoc-stay-out { text-align: right; }
+.tdoc-nights { padding: 1px var(--space-2); border: 1px solid var(--tdoc-ink); border-radius: var(--radius-small); font-size: var(--text-11); font-weight: var(--weight-strong); white-space: nowrap; }
+.tdoc-entry[data-span="middle"] { padding: var(--space-2) 0; }
+.tdoc-entry[data-span="middle"] .tdoc-name { color: var(--tdoc-muted); font-size: var(--text-13); font-weight: var(--weight-medium); }
+.tdoc .tdoc-entry[data-span="middle"] .tdoc-badge { width: 22px; height: 22px; border-width: 1px; color: var(--tdoc-muted); font-size: var(--text-11); }
+
+/* small labelled facts; the booking reference in a monospace chip */
+.tdoc-k { color: var(--tdoc-muted); font-size: var(--text-11); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.tdoc-chips { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }
+.tdoc-chip { display: inline-flex; align-items: baseline; gap: var(--space-1); padding: 1px var(--space-2); border: 1px solid var(--tdoc-line); border-radius: var(--radius-small); }
+.tdoc-chip .tdoc-k { font-size: var(--text-9); }
+.tdoc-v { font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.tdoc-chip-code { border-color: var(--tdoc-ink); }
+.tdoc-chip-code .tdoc-v { font-family: ui-monospace, Menlo, monospace; font-weight: var(--weight-strong); letter-spacing: 0.06em; }
+.tdoc-people { margin-top: var(--space-1); color: var(--tdoc-muted); font-size: var(--text-12); }
+.tdoc-notes { margin-top: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--tdoc-line); white-space: pre-line; overflow-wrap: anywhere; font-style: italic; }
+
+/* a marker between the days: a quiet divider with a small label, never a row of its own */
+.tdoc-divider { display: flex; align-items: center; gap: var(--space-3); margin: calc(-1 * var(--space-3)) 0 var(--space-6); color: var(--tdoc-muted); }
+.tdoc-divider::before, .tdoc-divider::after { content: ""; flex: 1 1 var(--space-6); border-top: 1px dashed var(--tdoc-muted); }
+.tdoc-divider-mark { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 var(--space-2); max-width: 75%; text-align: center; font-size: var(--text-12); }
+.tdoc-divider-mark .ic { align-self: center; color: var(--tdoc-ink); }
+.tdoc-divider-where { font-size: var(--text-9); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+.tdoc-divider-title { color: var(--tdoc-ink); font-weight: var(--weight-strong); }
+.tdoc-head + .tdoc-divider { margin-top: 0; }
+
+/* narrow (a phone, as the share view will be): the time goes beside the kind, over the words; the rail stays */
+@media (max-width: 520px) {
+  .tdoc { --tdoc-rail: 30px; }
+  .tdoc-title { font-size: var(--text-28); }
+  .tdoc-entry { grid-template-columns: var(--tdoc-rail) minmax(0, 1fr); }
+  .tdoc-entry::before { left: calc(var(--tdoc-rail) / 2); }
+  .tdoc-when { grid-column: 2; grid-row: 1; flex-direction: row; align-items: baseline; gap: var(--space-2); padding: 0; text-align: left; }
+  .tdoc-rail { grid-column: 1; grid-row: 1 / span 2; }
+  .tdoc-body { grid-column: 2; }
+  .tdoc-end b { font-size: var(--text-18); }
+}
+
+/* on paper: the document alone, each day starting a new page, nothing split, no day heading left alone */
 @media print {
   .app.printing { display: block; height: auto; overflow: visible; padding: 0; background: none; }
   .app.printing > :not(#print) { display: none !important; }
-  .app.printing > #print { display: block; color: var(--text-primary); font-size: 10.5pt; line-height: 1.35; }
-  .print-head { margin: 0 0 12pt; padding-bottom: 6pt; border-bottom: 1px solid var(--edge-hairline); }
-  .print-head h1 { margin: 0; font-size: 18pt; font-weight: var(--weight-strong); }
-  .print-head p { margin: 2pt 0 0; color: var(--text-muted); }
-  .print-day { break-inside: auto; }
-  .print-day ~ .print-day { break-before: page; }
-  /* a marker between the days: one light line between the day blocks, never a page of its own */
-  .print-lane { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8pt; margin: 8pt 0; padding: 4pt 8pt; border: 1px dashed var(--edge-hairline); border-radius: var(--radius-small); break-inside: avoid; break-after: avoid; }
-  .print-lane-where { color: var(--text-muted); font-size: 8.5pt; letter-spacing: var(--tracking-caps); text-transform: uppercase; }
-  .print-lane-title { font-weight: var(--weight-strong); }
-  .print-lane-more { color: var(--text-muted); }
-  .print-lane > [hidden] { display: none; }
-  .print-day-head { display: flex; align-items: baseline; gap: 10pt; margin: 0 0 6pt; padding-bottom: 3pt; border-bottom: 1px solid var(--edge-hairline); font-size: 13pt; font-weight: var(--weight-strong); break-after: avoid; }
-  .print-day-phase { margin-left: auto; color: var(--text-muted); font-size: 9.5pt; font-weight: var(--weight-regular); }
-  .print-entries { list-style: none; margin: 0; padding: 0; }
-  .print-entry { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 0 10pt; padding: 5pt 0; border-bottom: 1px solid var(--edge-hairline); break-inside: avoid; }
-  .print-entry:last-child { border-bottom: 0; }
-  .print-entry[data-span="middle"] { padding: 2pt 0; color: var(--text-muted); }
-  .print-when { display: flex; flex-direction: column; }
-  .print-when b { font-weight: var(--weight-strong); }
-  .print-when span { color: var(--text-muted); font-size: 9pt; }
-  .print-main { display: flex; flex-direction: column; min-width: 0; }
-  .print-kind { color: var(--text-muted); font-size: 8.5pt; letter-spacing: var(--tracking-caps); text-transform: uppercase; }
-  .print-title { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
-  .print-line { overflow-wrap: anywhere; }
-  .print-notes { margin-top: 2pt; white-space: pre-line; overflow-wrap: anywhere; font-style: italic; }
-  .print-main > [hidden], .print-when > [hidden] { display: none; }
+  .app.printing > #print { display: block; max-width: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .tdoc-day ~ .tdoc-day { break-before: page; }
+  .tdoc-head, .tdoc-dayhead, .tdoc-entry, .tdoc-divider { break-inside: avoid; }
+  .tdoc-dayhead { break-after: avoid; }
 }

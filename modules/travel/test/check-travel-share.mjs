@@ -44,7 +44,7 @@ const plan = {
   days,
   linked: { cal: { title: 'Fado night', sub: 'Clube de Fado', module: 'Calendar' } }, // `secret` is not: this viewer cannot read it
   names: { k1: 'Mia Alvarez', k2: 'Sam Okafor' },
-  markers: { 'free-time': 'Free time', rest: 'Rest' },
+  markers: { 'free-time': { label: 'Free time', icon: 'face-smile' }, rest: 'Rest' },
   bands: [{ id: 'planning', label: 'Planning', dated: true, start: '2026-09-01', end: '2026-10-02' }, { id: 'trip', label: 'Trip', main: true, dated: true, start: '2026-10-03', end: '2026-10-06' }],
 };
 const all = (v) => [...v.days.flatMap((d) => d.entries), ...v.joints.flatMap((j) => j.entries), ...v.unscheduled];
@@ -64,12 +64,18 @@ test('a choice is read strictly: a missing or odd detail is off, odd ids and day
 test('the defaults print every object the viewer can read, by day, with references and people', () => {
   const v = shareView(plan, shareDefaults());
   assert.deepEqual(v.days.map((d) => d.day), days);
+  assert.deepEqual(v.days.map((d) => d.n), [1, 2, 3, 4]);
+  assert.equal(v.dayCount, 4);
+  assert.equal(v.total, 4);
+  assert.deepEqual(v.people, ['Mia Alvarez', 'Sam Okafor']);
+  assert.deepEqual(shareView(plan, { details: {} }).people, [], 'no names without Who is on it');
   const fl = byId(v, 'fl')[0];
   assert.equal(fl.title, 'Flight to Lisbon');
   assert.equal(fl.label, 'Flight');
   assert.equal(fl.carrier, 'TAP TP 205');
-  assert.equal(fl.from, 'JFK New York');
-  assert.equal(fl.to, 'LIS Lisbon');
+  assert.deepEqual(fl.route, { fromCode: 'JFK', from: 'New York', toCode: 'LIS', to: 'Lisbon' });
+  assert.equal(fl.minutes, 420);
+  assert.equal(fl.icon, 'plane');
   assert.equal(fl.time, '09:30');
   assert.equal(fl.until, '16:30');
   assert.deepEqual(fl.facts, [['Seat', '14C']]);
@@ -124,6 +130,7 @@ test('a stay: check-in on its first day, its nights, check-out on its last', () 
   const first = byId(v, 'ht')[0];
   assert.equal(first.nights, 3);
   assert.equal(first.checkOut, '2026-10-06');
+  assert.equal(first.checkOutTime, '11:00');
   assert.equal(first.ref, 'HAP-4471');
   assert.equal(v.days[1].entries[0].id, 'ht', 'the nights come first in the day');
   const mid = byId(v, 'ht')[1];
@@ -158,6 +165,8 @@ test('a day\'s order: the nights first, then untimed by hand order, then by time
   assert.equal(free.title, 'Free time', 'a time block with no label takes its type\'s');
   assert.equal(free.label, 'Free time');
   assert.equal(free.until, '16:00');
+  assert.equal(free.icon, 'face-smile', 'a marker wears its type\'s icon');
+  assert.equal(byId(v, 'rest')[0].icon, 'clock', 'or the clock when its type gives none');
   assert.deepEqual(v.unscheduled.map((e) => e.id), ['idea']);
 });
 
@@ -171,7 +180,7 @@ test('the phases: each day says its phase, and the first printed day of a phase 
 test('a day with nothing left on it is not printed; an empty plan prints nothing', () => {
   const v = shareView(plan, { leave: ['ht', 'cal', 'free'] });
   assert.ok(!v.days.some((d) => d.day === '2026-10-05'));
-  assert.deepEqual(shareView({}, {}), { from: null, to: null, details: { refs: false, people: false, notes: false, costs: false }, days: [], joints: [], unscheduled: [], count: 0, left: 0 });
+  assert.deepEqual(shareView({}, {}), { from: null, to: null, details: { refs: false, people: false, notes: false, costs: false }, days: [], joints: [], unscheduled: [], people: [], dayCount: 0, total: 0, count: 0, left: 0 });
 });
 
 test('the markers between the days: at the head, between two days and at the end, in line order', () => {
@@ -217,7 +226,7 @@ test('the page: Print through host.standard, the sheet through host.ui.editor, t
   assert.match(js, /host\.on\('printed', endPrint\)/, 'the page is put back once printed');
   assert.match(js, /host\.ui\.editor\(\$\('print-dialog'\)/, 'the sheet is the SDK\'s editor window');
   assert.ok(html.includes('<dialog id="print-dialog" class="sdk-editor"></dialog>'));
-  assert.ok(html.includes('<template id="tpl-print-sheet">') && html.includes('<section id="print" class="print-view"'));
+  assert.ok(html.includes('<template id="tpl-print-sheet">') && html.includes('<section id="print" class="print-view tdoc"'));
   assert.ok((js.match(/shareView\(/g) || []).length >= 2, 'the summary and the printed page use the one rule');
   assert.ok(!/fetch\(|host\.storage\.(get|list)\(/.test(js.slice(js.indexOf('// --- Print'), js.indexOf('// --- end of Print'))), 'printing reads nothing more');
 });

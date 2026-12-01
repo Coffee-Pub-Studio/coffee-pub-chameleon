@@ -42,7 +42,7 @@
 
   // The plan's objects the rule may list, each where it sits: { days: Map(day -> [entry]), unscheduled: [entry] }, where an entry
   // is { item, span } (`span` 'start', 'middle' or 'end' on a stay's nights; a stay is listed once, on its first day, and its
-  // later days carry it). `plan` is { items, days, linked }: `items` the objects as the viewer's page holds them, each with `date`
+  // later days carry it; its check-out sorts by its check-out time). `plan` is { items, days, linked }: `items` the objects as the viewer's page holds them, each with `date`
   // the day it is on (a pointer: its object's day, as the page reads it) or null, and `time` (a pointer: its object's time);
   // `days` the plan's days in order; `linked` { [id]: { title, sub, module } } for each pointer whose summary the viewer could read.
   function shareCandidates(plan) {
@@ -74,11 +74,11 @@
     const mins = (t) => (typeof t === 'string' && /^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : -1);
     const ord = (e) => (Number.isFinite(e.item.order) ? e.item.order : 0);
     const sortDayEntries = (list) => [...list].sort((a, b) => {
-      const ca = a.span === 'middle' || a.span === 'end' ? 0 : 1;
-      const cb = b.span === 'middle' || b.span === 'end' ? 0 : 1;
+      const ca = a.span === 'middle' ? 0 : 1;
+      const cb = b.span === 'middle' ? 0 : 1;
       if (ca !== cb) return ca - cb;
-      const ta = a.span === 'end' ? -1 : mins(a.item.time);
-      const tb = b.span === 'end' ? -1 : mins(b.item.time);
+      const ta = mins(a.span === 'end' ? a.item.checkOutTime : a.item.time);
+      const tb = mins(b.span === 'end' ? b.item.checkOutTime : b.item.time);
       if ((ta < 0) !== (tb < 0)) return ta < 0 ? -1 : 1;
       return ta - tb || ord(a) - ord(b) || String(a.item.id).localeCompare(String(b.item.id));
     });
@@ -136,15 +136,27 @@
 
   // An object's title as printed: a flight's airline and number when it has them; a pointer's from its summary; a marker's
   // label, else its type's label (`markers`: { [type]: label }).
+  // A marker type's words and icon: `markers` maps a type to its label, or to { label, icon }.
+  function shareMarker(markers, type) {
+    const m = markers && markers[type];
+    return m && typeof m === 'object' ? { label: String(m.label || ''), icon: String(m.icon || '') } : { label: typeof m === 'string' ? m : '', icon: '' };
+  }
+  // The icon an object wears, the same one its card has: the kind's, a marker type's own, a pointer's module's.
+  function shareIcon(item, linked, markers) {
+    if (item.kind === 'link') return String((linked[item.id] || {}).icon || 'link');
+    if (item.kind === 'block' || item.kind === 'lane') return shareMarker(markers, item.type).icon || 'clock';
+    if (item.kind === 'note') return 'note-sticky';
+    return cardOf(item, null).badge || 'location-dot';
+  }
   function shareTitle(item, linked, markers) {
     if (item.kind === 'link') return String((linked[item.id] || {}).title || '');
-    if (item.kind === 'block' || item.kind === 'lane') return item.title || (markers && markers[item.type]) || '';
+    if (item.kind === 'block' || item.kind === 'lane') return item.title || shareMarker(markers, item.type).label;
     return item.title || '';
   }
   // The word for what it is ("Flight", "Hotel", "Restaurant"; a pointer: "from Calendar"; a time block: its type's label).
   function shareLabel(item, linked, markers) {
     if (item.kind === 'link') { const m = (linked[item.id] || {}).module; return m ? `from ${m}` : ''; }
-    if (item.kind === 'block' || item.kind === 'lane') return (markers && markers[item.type]) || 'Marker';
+    if (item.kind === 'block' || item.kind === 'lane') return shareMarker(markers, item.type).label || 'Marker';
     return cardOf(item, null).kicker || '';
   }
 
@@ -180,7 +192,7 @@
       if (!entries.length) continue;
       const ph = phaseOnDay(bands, day);
       const phase = ph ? { id: ph.id, label: ph.label } : null;
-      days.push({ day, phase, phaseStarts: Boolean(phase && phase.id !== lastPhase), entries });
+      days.push({ day, n: c.days.indexOf(day) + 1, phase, phaseStarts: Boolean(phase && phase.id !== lastPhase), entries });
       lastPhase = phase ? phase.id : null;
     }
     // The markers between the days the range covers (shareJoints), each joint with something left on it.
@@ -194,7 +206,9 @@
     for (const e of c.unscheduled) listed.add(e.item.id);
     const unscheduled = c.unscheduled.filter((e) => !leave.has(e.item.id)).map((e) => shareEntry(e, { choice, linked, names, items, markers: p.markers }));
     for (const e of unscheduled) included.add(e.id);
-    return { from: range.from, to: range.to, details: choice.details, days, joints, unscheduled, count: included.size, left: [...listed].filter((id) => !included.has(id)).length };
+    // Who the printed objects are for (only with Who is on it on), in the order they first appear.
+    const people = [...new Set([...days.flatMap((d) => d.entries), ...joints.flatMap((j) => j.entries), ...unscheduled].flatMap((e) => e.people || []))];
+    return { from: range.from, to: range.to, dayCount: range.days.length, total: c.days.length, details: choice.details, days, joints, unscheduled, people, count: included.size, left: [...listed].filter((id) => !included.has(id)).length };
   }
 
   // One object as printed, with only the fields the choice lets through.
@@ -202,6 +216,7 @@
     const on = choice.details;
     const out = { id: item.id, kind: item.kind, type: item.kind === 'journey' ? item.mode : item.type || null, label: shareLabel(item, linked, markers), title: shareTitle(item, linked, markers) };
     if (span) out.span = span;
+    out.icon = shareIcon(item, linked, markers);
     // When: a stay's first day its check-in, its last its check-out, the nights between none; a journey its departure and arrival.
     out.time = span === 'middle' ? '' : span === 'end' ? item.checkOutTime || '' : item.time || '';
     out.until = '';
@@ -218,8 +233,12 @@
     // A stay's kind of accommodation ("Double") after its place, on its first day. The one line that reads the stored field
     // (its name is waiting for an allowance in tools/check-names-allow.json).
     if (item.kind === 'stay' && span !== 'middle' && span !== 'end' && item.roomType) out.place = [out.place, item.roomType].filter(Boolean).join(' · ');
-    out.from = item.kind === 'journey' ? [item.fromCode, item.from].filter(Boolean).join(' ') : '';
-    out.to = item.kind === 'journey' ? [item.toCode, item.to || item.dropoff].filter(Boolean).join(' ') : '';
+    // A journey's two ends (a code like JFK, and a name) and how long it takes, for a boarding-pass line.
+    out.route = item.kind === 'journey' && span !== 'end' && (item.fromCode || item.from || item.toCode || item.to || item.dropoff)
+      ? { fromCode: item.fromCode || '', from: item.from || '', toCode: item.toCode || '', to: item.to || item.dropoff || '' }
+      : null;
+    out.minutes = (item.kind === 'journey' || item.kind === 'stop' || item.kind === 'block') && !span ? item.minutes || null : null;
+    if (item.kind === 'stay' && span === 'start') { out.checkIn = item.date; out.checkOutTime = item.checkOutTime || ''; }
     out.carrier = item.kind === 'journey' ? [item.operator, item.number].filter(Boolean).join(' ') : '';
     // The ticket's own lines: what a person needs on the day, kept whatever is switched off. Not on a stay's later nights.
     const facts = [];
