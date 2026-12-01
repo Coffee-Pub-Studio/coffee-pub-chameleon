@@ -124,6 +124,7 @@
     for (const item of await host.storage.list('tags:')) remember(item);
     for (const item of await host.storage.list('_lock:')) remember(item);
     for (const item of await host.storage.list('_trash:')) remember(item);
+    loadLeases().catch(() => {}); // who is editing what now (after the list: it reads for each document)
     if (canEdit) purgeOld();
   }
   // An editor opening the list deletes what has been in the trash for a week, with its text.
@@ -267,7 +268,7 @@
     li.setAttribute('data-id', rec.id);
     const main = el(trashRec ? 'div' : 'button', 'row-main');
     if (!trashRec) { main.type = 'button'; main.addEventListener('click', () => openDoc(rec.id)); }
-    if (!trashRec) li.append(portrait(rec.editedBy, rec.editedByName, 'row-portrait'));
+    if (!trashRec) { const live = liveStack(rec.id, 'row-portrait'); if (live) li.append(live); }
     main.append(el('span', 'row-title', rec.title));
     if (rec.excerpt) main.append(el('span', 'row-excerpt', rec.excerpt));
     main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
@@ -298,6 +299,7 @@
     a.style.setProperty('--av-surface', 'var(--surface-card)');
     a.setAttribute('aria-hidden', 'true');
     a.title = name || '';
+    a.dataset.tint = dlCoTintOf(key); // the ring of a person's own colour, as the chips of a shared document wear
     a.append(el('span', 'sdk-avatar-ini', (String(name || '?').trim()[0] || '?').toUpperCase()));
     const show = (url) => { if (!url) return; const img = doc.createElement('img'); img.alt = ''; img.src = url; a.textContent = ''; a.append(img); };
     if (portraits.has(key)) show(portraits.get(key));
@@ -337,7 +339,7 @@
     thumb.append(page);
     const wrap = el('div', 'thumb-wrap');
     wrap.append(thumb);
-    if (!trashRec) wrap.append(portrait(rec.editedBy, rec.editedByName, 'thumb-portrait'));
+    if (!trashRec) { const live = liveStack(rec.id, 'thumb-portrait'); if (live) wrap.append(live); }
     main.append(wrap, el('span', 'row-title', rec.title));
     main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
     const tagRow = !trashRec && tagsOn && chipRow(rec.id);
@@ -772,6 +774,7 @@
   // Another person's change: the small record is the signal. A change to a chunk alone is not heard.
   function applyChange(e) {
     const key = String(e.key || '');
+    if (LEASE_KEY.test(key)) return hearLease(key, Boolean(e.deleted)) ? 'editors' : false; // a window that edits renews its key every 5 s: who is editing now
     if (!/^(doc|_trash|_lock|tags):/.test(key)) return false;
     if (e.deleted) forget(key); else if (e.value !== undefined) remember({ key, value: e.value, version: e.version, heard: true }); else return 'reload';
     return true;
@@ -791,14 +794,83 @@
   host.on('change', (e) => { const r = applyChange(e); if (r === 'reload') reload(); else if (r) afterChange(); });
   host.on('changes', (e) => {
     const list = Array.isArray(e.changes) ? e.changes : [];
-    if (!list.some((c) => /^(doc|_trash|_lock|tags):/.test(String(c.key)))) return;
-    if (list.some((c) => !c.deleted && c.value === undefined)) { reload(); return; }
-    for (const c of list) applyChange(c);
-    afterChange();
+    if (!list.some((c) => /^(doc|_trash|_lock|tags):/.test(String(c.key)) || LEASE_KEY.test(String(c.key)))) return;
+    if (list.some((c) => !c.deleted && c.value === undefined && !LEASE_KEY.test(String(c.key)))) { reload(); return; }
+    let any = false;
+    for (const c of list) if (applyChange(c)) any = true;
+    if (any) afterChange();
   });
   // A tag added, renamed, recoloured or deleted in the space: the list is kept by the SDK; draw again.
   if (tagsOn) host.on('tags', () => { loadTags().then(() => { if (openId) { paintTags(); if (tagPicker) tagPicker.set(shownTags(openId)); } else if (!ed) { render(); } }).catch(() => {}); });
   function reload() { load().then(afterChange).catch(() => {}); }
+
+  // ---- who is editing a document now -------------------------------------------------------------------------------------------------
+  // Each window that edits keeps a key, ydoc:<doc>:w:<person>, and renews it every 5 s (the edit window, documents-lib-x-coedit-meta.js). A page that hears one
+  // knows that person is editing that document; one not heard for 20 s, or deleted, is not. That is all the list and the reading view need: no new key, no new write.
+  const LEASE_KEY = /^ydoc:([a-z0-9]+):w:([a-z0-9]+)$/;
+  const EDITING_FRESH = 20000;
+  const editingNow = new Map(); // doc id -> Map(person key -> when it was heard)
+  const peopleNames = new Map(); // person key -> name (the space's people)
+  const nameOfPerson = (k) => (k === me ? myName : peopleNames.get(k) || 'Someone');
+  function hearLease(key, gone) { // -> true when the set of people editing that document changed
+    const m = LEASE_KEY.exec(key);
+    if (!m) return false;
+    const [, id, who] = m;
+    let s = editingNow.get(id);
+    if (gone) { if (!s || !s.delete(who)) return false; if (!s.size) editingNow.delete(id); return true; }
+    if (!s) { s = new Map(); editingNow.set(id, s); }
+    const had = s.has(who);
+    s.set(who, Date.now());
+    return !had;
+  }
+  const editorsOf = (id) => { const s = editingNow.get(id); return s ? [...s.keys()].sort() : []; };
+  function sweepEditors() {
+    let changed = false;
+    const now = Date.now();
+    for (const [id, s] of editingNow) {
+      for (const [who, at] of s) if (now - at > EDITING_FRESH) { s.delete(who); changed = true; }
+      if (!s.size) editingNow.delete(id);
+    }
+    if (changed) liveChanged();
+  }
+  // The leases at the start (or after a gap): one small read for each document, not a read of every stored key.
+  async function loadLeases() {
+    if (!coediting) return;
+    const ids = [...docs.keys()].slice(0, 60);
+    await Promise.all(ids.map(async (id) => {
+      let items = [];
+      try { items = await host.storage.list(`ydoc:${id}:w:`); } catch (err) { return; }
+      for (const it of items) {
+        const v = it && dlCleanLease(it.value);
+        if (v && Date.now() - Date.parse(v.at) < EDITING_FRESH && LEASE_KEY.test(String(it.key))) hearLease(String(it.key), false);
+      }
+    }));
+    liveChanged();
+  }
+  const liveChanged = () => { if (!ed && !openId) render(); else paintLive(); };
+  const sweepTimer = setInterval(sweepEditors, 5000);
+  window.addEventListener('pagehide', () => clearInterval(sweepTimer));
+  try { if (typeof host.people === 'function') Promise.resolve(host.people()).then((list) => { for (const p of list || []) if (p && typeof p.key === 'string' && typeof p.name === 'string') peopleNames.set(p.key, p.name.slice(0, 60)); }).catch(() => {}); } catch (err) { /* names stay "Someone" */ }
+  // The pictures of the people editing: the SDK's overlapping stack, at most three, a count for the rest. Nothing when nobody is.
+  function liveStack(id, extra) {
+    const keys = editorsOf(id);
+    if (!keys.length) return null;
+    const wrap = el('span', `sdk-avatar-stack doc-live${extra ? ` ${extra}` : ''}`);
+    const words = `${keys.map(nameOfPerson).join(', ')} ${keys.length === 1 ? 'is' : 'are'} editing now`;
+    wrap.title = words;
+    wrap.setAttribute('role', 'img');
+    wrap.setAttribute('aria-label', words);
+    for (const k of keys.slice(0, 3)) wrap.append(portrait(k, nameOfPerson(k)));
+    if (keys.length > 3) wrap.append(el('span', 'sdk-badge-micro', `+${keys.length - 3}`));
+    return wrap;
+  }
+  // The reading view: "Editing now" with the same stack, over the page.
+  function paintLive() {
+    const box = $('read-live');
+    const stack = openId && !ed ? liveStack(openId) : null;
+    box.hidden = !stack;
+    box.replaceChildren(...(stack ? [stack, el('span', 'meta', 'Editing now')] : []));
+  }
 
   // ---- catching up after a dropped connection ---------------------------------------------------------------------------------
   // When the live stream is back, the browser is online again, or the page shows after a while hidden, read the lists again (reads
@@ -1317,7 +1389,7 @@
       const li = el('li', 'co-chip'); li.title = x.label; li.setAttribute('aria-label', x.label);
       li.dataset.tint = x.tint;
       if (x.me) li.classList.add('is-me');
-      li.append(el('span', 'co-initials', x.initials));
+      li.append(portrait(x.key, x.name, 'co-portrait'));
       if (x.locker) {
         const badge = el('span', 'co-badge', '');
         li.append(badge);
@@ -2211,6 +2283,7 @@
     host.toolbar.set(items).catch(() => {});
     paintHeader();
     findSoon(); // what is shown may have changed (a document opened or left, the editor switched)
+    paintLive();
     if (host.add) host.add.set(!ed && !openId && canEdit && !showTrash ? [{ id: 'new', label: `New ${host.util.label('document')}`, icon: 'plus' }, { id: 'open', label: 'Open Markdown file', icon: 'file-import' }] : []).catch(() => {});
     output.offerPrint(viewShown());
     renderStatus();

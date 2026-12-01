@@ -5,11 +5,17 @@
 //
 //   shareFiles({ doc, place, ids, onChange, returnFocus })   the sheet for these files (ids in the library); Make link shows the address once
 //   shareLinks({ doc, place, onChange, returnFocus })        the list of the space's share links: Turn off, Edit (name and files), Make a link
+//   sharePage({ doc, place, spec, link?, onChange, onDone, returnFocus })   the sheet for a page of a module (host.share.page; plan-share-link.md): what is
+//                                                            included, the preview, Make link; with `link`, Update the shared copy of that link
+//   pageLinks({ doc, place, spec, onChange, returnFocus })   the list of a module's page links: Update the shared copy, Turn off
+//   `spec` is { title, list: [{ id, label, note, icon, on }], words: { section, row }, build({ included, leftOut }) -> document }.
 // `place` is { module, space }. The routes are the server's (server/vault-share.js, "the seam"); the sentences it sends are shown as written.
 import { api, showNote } from '/brand.js';
 import { actionBar } from '/action-bar.js';
 import { confirmDialog } from '/confirm.js';
 import { KINDS, kindOf, size, h, fa, btn } from '/file-viewer-views.js';
+import { switchListHtml, wireSwitchList } from '/switch-list.js';
+import { drawDocument, keep } from '/shared-document.js';
 
 const enc = encodeURIComponent;
 const DAYS = [1, 7, 30];
@@ -29,15 +35,15 @@ const shortDay = (iso) => {
 const styled = new WeakMap();
 function styles(doc) {
   if (styled.has(doc)) return styled.get(doc);
-  const done = new Promise((resolve) => {
+  const done = Promise.all(['/share-sheet.css', '/shared-document.css'].map((href) => new Promise((resolve) => {
     const link = doc.createElement('link');
     link.rel = 'stylesheet';
-    link.href = '/share-sheet.css';
+    link.href = href;
     link.addEventListener('load', resolve);
     link.addEventListener('error', resolve);
     doc.head.append(link);
     setTimeout(resolve, 1500);
-  });
+  })));
   styled.set(doc, done);
   return done;
 }
@@ -122,9 +128,80 @@ function filesStrip(place, files) {
   sum.append(strip, h('p', 'sh-line', files.length === 1 ? first.name : `${first.name} and ${plural(files.length - 1, 'other file')}`));
   return sum;
 }
+// "Ends": one choice of a few, as the segmented switch (a radio group, arrow keys move). `options` are days (null is Never); `initial` the one chosen first.
+const dayWord = (d) => (d === null ? 'Never' : d === 1 ? '1 day' : `${d} days`);
+function endChoice(options, initial, hint) {
+  let now = initial;
+  const field = h('div', 'sdk-field');
+  field.append(h('span', 'sdk-label', 'Ends'));
+  const sw = h('div', 'mf-switch');
+  sw.setAttribute('role', 'radiogroup');
+  sw.setAttribute('aria-label', 'Ends');
+  const radios = options.map((d) => {
+    const b = h('button', 'mf-switch-btn');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.append(h('span', '', dayWord(d)));
+    b.addEventListener('click', () => choose(d, true));
+    sw.append(b);
+    return b;
+  });
+  function choose(d, focus) {
+    now = d;
+    radios.forEach((b, i) => { const on = options[i] === d; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+  }
+  sw.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    choose(options[(options.indexOf(now) + step + options.length) % options.length], true);
+  });
+  choose(initial, false);
+  field.append(sw, h('span', 'sdk-hint', hint));
+  return { field, value: () => now };
+}
+// The question before a link is turned off, one for every kind of link.
+async function confirmTurnOff(doc, name) {
+  const shown = name.length > 60 ? `${name.slice(0, 59)}…` : name;
+  return confirmDialog({ title: `Turn off "${shown}"?`, message: 'The link stops working at once. People who have it will read "This link has ended."\n\nYou can make a new link any time.', action: 'Turn off', kind: 'destructive' }, doc);
+}
 async function copyText(doc, text, input) {
   try { await doc.defaultView.navigator.clipboard.writeText(text); return true; } catch { /* fall back to the old way */ }
   try { input.focus(); input.select(); return doc.execCommand('copy'); } catch { return false; }
+}
+
+// "Link made": the address, shown once (the server keeps only a hash of it), with Copy, for every kind of link.
+function madeView(doc, { dlg, form, finish, made, above = [], lead, facts = [], note = '' }) {
+  const address = new URL(made.url, doc.defaultView.location.origin).href;
+  form.replaceChildren();
+  const title = h('h3', '', 'Link made');
+  dlg.setAttribute('aria-labelledby', 'sh-made-title');
+  title.id = 'sh-made-title';
+  form.append(title, ...above);
+  form.append(h('p', '', lead));
+  const field = h('label', 'sdk-field');
+  const input = h('input', 'sh-address');
+  input.type = 'text'; input.readOnly = true; input.value = address; input.spellcheck = false;
+  const hint = h('span', 'sdk-hint', '');
+  hint.setAttribute('role', 'status');
+  field.append(h('span', 'sdk-label', 'Address'), input, hint);
+  form.append(field);
+  const cluster = h('div', 'sdk-cluster');
+  cluster.append(...facts);
+  form.append(cluster);
+  if (note) form.append(h('p', 'sdk-hint', note));
+  const close = btn('btn', { label: 'Close' });
+  close.addEventListener('click', finish);
+  const copy = btn('btn btn-primary', { label: 'Copy address', icon: 'copy' });
+  copy.addEventListener('click', async () => {
+    const ok = await copyText(doc, address, input);
+    hint.textContent = ok ? 'Copied. Paste it wherever you want to share it.' : 'Select the address and copy it.';
+    if (!ok) input.select();
+  });
+  input.addEventListener('focus', () => input.select());
+  form.append(actions(doc, close, copy));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(); });
+  copy.focus();
 }
 
 // ---- the sheet to make a link ---------------------------------------------------------------------------------------------------------
@@ -148,34 +225,8 @@ export async function shareFiles({ doc = document, place, ids, onChange, returnF
   const nameHint = h('span', 'sdk-hint', 'Only you and the people with the link see it.');
   nameField.append(h('span', 'sdk-label', 'Name'), nameIn, nameHint);
 
-  let days = 7;
-  const endField = h('div', 'sdk-field');
-  const swLabel = h('span', 'sdk-label', 'Ends');
-  endField.append(swLabel);
-  const sw = h('div', 'mf-switch');
-  sw.setAttribute('role', 'radiogroup');
-  sw.setAttribute('aria-label', 'Ends');
-  const radios = DAYS.map((d) => {
-    const b = h('button', 'mf-switch-btn');
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.append(h('span', '', d === 1 ? '1 day' : `${d} days`));
-    b.addEventListener('click', () => choose(d, true));
-    sw.append(b);
-    return b;
-  });
-  function choose(d, focus) {
-    days = d;
-    radios.forEach((b, i) => { const on = DAYS[i] === d; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
-  }
-  sw.addEventListener('keydown', (e) => {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    choose(DAYS[(DAYS.indexOf(days) + step + DAYS.length) % DAYS.length], true);
-  });
-  choose(7, false);
-  endField.append(sw, h('span', 'sdk-hint', 'A link always ends. You can turn it off sooner.'));
+  const end = endChoice(DAYS, 7, 'A link always ends. You can turn it off sooner.');
+  const endField = end.field;
 
   const pwField = h('label', 'sdk-field');
   const pwLabel = h('span', 'sdk-label', 'Password ');
@@ -213,7 +264,7 @@ export async function shareFiles({ doc = document, place, ids, onChange, returnF
       failure.hidden = true;
       if (!name) { nameIn.setAttribute('aria-invalid', 'true'); nameHint.className = 'sdk-error'; nameHint.textContent = 'Give the link a name.'; nameIn.focus(); return false; }
       try {
-        const made = await api('POST', sharesUrl(place), { name, files: files.map((f) => f.id), days, download: Boolean(dlIn && dlIn.checked), ...(pw.value ? { password: pw.value } : {}) });
+        const made = await api('POST', sharesUrl(place), { name, files: files.map((f) => f.id), days: end.value(), download: Boolean(dlIn && dlIn.checked), ...(pw.value ? { password: pw.value } : {}) });
         if (onChange) onChange();
         made_(made);
         return true;
@@ -232,37 +283,9 @@ export async function shareFiles({ doc = document, place, ids, onChange, returnF
 
   // The address, shown once (the server keeps only a hash of it).
   function made_(made) {
-    const address = new URL(made.url, doc.defaultView.location.origin).href;
-    form.replaceChildren();
-    const title = h('h3', '', 'Link made');
-    dlg.setAttribute('aria-labelledby', 'sh-made-title');
-    title.id = 'sh-made-title';
-    form.append(title, filesStrip(place, files));
-    if (restricted(files)) form.append(restrictLine(true));
-    form.append(h('p', '', 'Anyone with this address can open these files, without an account. This is the only time it is shown. Copy it now.'));
-    const field = h('label', 'sdk-field');
-    const input = h('input', 'sh-address');
-    input.type = 'text'; input.readOnly = true; input.value = address; input.spellcheck = false;
-    const hint = h('span', 'sdk-hint', '');
-    hint.setAttribute('role', 'status');
-    field.append(h('span', 'sdk-label', 'Address'), input, hint);
-    form.append(field);
-    const facts = h('div', 'sdk-cluster');
     const s = made.share;
-    facts.append(tag('clock', `Ends ${longDay(s.ends)}`), tag(s.hasPassword ? 'key' : 'lock-open', s.hasPassword ? 'Password on' : 'No password'), tag(s.download ? 'download' : 'eye', s.download ? 'Download allowed' : 'View only'));
-    form.append(facts);
-    const close = btn('btn', { label: 'Close' });
-    close.addEventListener('click', finish);
-    const copy = btn('btn btn-primary', { label: 'Copy address', icon: 'copy' });
-    copy.addEventListener('click', async () => {
-      const ok = await copyText(doc, address, input);
-      hint.textContent = ok ? 'Copied. Paste it wherever you want to share it.' : 'Select the address and copy it.';
-      if (!ok) input.select();
-    });
-    input.addEventListener('focus', () => input.select());
-    form.append(actions(doc, close, copy));
-    dlg.addEventListener('cancel', (e) => { e.preventDefault(); finish(); });
-    copy.focus();
+    madeView(doc, { dlg, form, finish, made, above: [filesStrip(place, files), ...(restricted(files) ? [restrictLine(true)] : [])], lead: 'Anyone with this address can open these files, without an account. This is the only time it is shown. Copy it now.',
+      facts: [tag('clock', `Ends ${longDay(s.ends)}`), tag(s.hasPassword ? 'key' : 'lock-open', s.hasPassword ? 'Password on' : 'No password'), tag(s.download ? 'download' : 'eye', s.download ? 'Download allowed' : 'View only')] });
   }
 
   openDialog(doc, dlg, { focus: nameIn, returnFocus });
@@ -348,8 +371,7 @@ export async function shareLinks({ doc = document, place, onChange, returnFocus,
   }
 
   async function turnOff(s, from) {
-    const name = s.name.length > 60 ? `${s.name.slice(0, 59)}…` : s.name;
-    const ok = await confirmDialog({ title: `Turn off "${name}"?`, message: 'The link stops working at once. People who have it will read "This link has ended."\n\nYou can make a new link any time.', action: 'Turn off', kind: 'destructive' }, doc);
+    const ok = await confirmTurnOff(doc, s.name);
     if (!ok) { if (from.isConnected) from.focus({ preventScroll: true }); return; }
     try {
       await api('DELETE', sharesUrl(place, `/${enc(s.id)}`));
@@ -426,5 +448,281 @@ export async function shareLinks({ doc = document, place, onChange, returnFocus,
   draw();
   openDialog(doc, dlg, { focus: close, returnFocus });
   await reload();
+  return true;
+}
+
+// ---- a page of a module, shared by a link (host.share.page; documentation/plans/plan-share-link.md) ----------------------------------------------
+const pageUrl = (p, path = '') => `${base(p)}/shared-pages${path}?${q(p)}`;
+const listOf = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const PAGE_DAYS = [null, 7, 30, 90];
+const mayNot = (err) => (err.status === 403 || err.status === 404 ? 'You can\'t share this page here.' : err.message);
+
+// The sheet: what is included (a switch for each kind of detail, a Leave out for each object), the preview of exactly what leaves the server, then
+// the name, the end, an optional password and Make link. With `link` it updates that link's copy instead (the address stays the same).
+export async function sharePage({ doc = document, place, spec, link = null, onChange, onDone, returnFocus }) {
+  let links;
+  try { const [got] = await Promise.all([api('GET', pageUrl(place)), styles(doc)]); links = got.links || []; } catch (err) { showNote(mayNot(err)); return false; }
+  const kinds = spec.list || [];
+  const words = spec.words || { section: 'section', row: 'thing' };
+  const included = new Set(link ? (link.included || []).filter((id) => kinds.some((k) => k.id === id)) : kinds.filter((k) => k.on).map((k) => k.id));
+  const leftOut = new Set();
+  const seen = new Map(); // a row's id -> its title, for the list of what was left out
+  let current = null;
+  let ticket = 0;
+
+  const { dlg, form } = makeDialog(doc, link ? 'Update the shared copy' : 'Share a copy', 'sh-page-sheet');
+  const cols = h('div', 'sh-cols');
+  const side = h('div', 'sh-side');
+  const view = h('div', 'sh-view');
+  cols.append(side, view);
+  form.append(cols);
+
+  side.append(h('p', 'sh-intro', link ? `Update "${link.name}" to the page as it is now. The address stays the same, and people who have it see the new copy.` : 'Anyone with the link can read a copy of this page, with no account. Only what is switched on goes out.'));
+  let linksButton = null;
+  if (!link && links.length) {
+    linksButton = btn('btn btn-small', { label: `Links already made (${links.length})`, icon: 'link' });
+    linksButton.addEventListener('click', () => pageLinks({ doc, place, spec, onChange, returnFocus: () => linksButton }));
+    side.append(linksButton);
+  }
+  const kindsBox = h('div', 'sh-kinds');
+  if (kinds.length) {
+    kindsBox.setAttribute('role', 'group');
+    kindsBox.setAttribute('aria-label', 'What is included');
+    kindsBox.innerHTML = switchListHtml(kinds.map((k) => ({ id: k.id, icon: k.icon, name: k.label, note: k.note, on: included.has(k.id) })), 'kind'); // every word escaped by switchRowHtml
+    wireSwitchList(kindsBox);
+    kindsBox.addEventListener('change', (e) => {
+      const box = e.target.closest && e.target.closest('input[data-kind]');
+      if (!box) return;
+      if (box.checked) included.add(box.dataset.kind); else included.delete(box.dataset.kind);
+      refresh();
+    });
+    const wrap = h('div', 'sdk-field');
+    wrap.append(h('span', 'sdk-label', 'What is included'), kindsBox);
+    side.append(wrap);
+  }
+
+  const nameField = h('label', 'sdk-field');
+  const nameIn = h('input');
+  nameIn.type = 'text'; nameIn.maxLength = 80; nameIn.autocomplete = 'off';
+  nameIn.value = link ? link.name : '';
+  const nameHint = h('span', 'sdk-hint', 'Only you and the people with the link see it.');
+  nameField.append(h('span', 'sdk-label', 'Name'), nameIn, nameHint);
+  side.append(nameField);
+  let end = null; let pw = null;
+  if (!link) {
+    end = endChoice(PAGE_DAYS, 30, 'You can turn the link off at any time.');
+    const pwField = h('label', 'sdk-field');
+    const pwLabel = h('span', 'sdk-label', 'Password ');
+    pwLabel.append(h('span', 'sdk-optional', 'optional'));
+    pw = h('input');
+    pw.type = 'password'; pw.autocomplete = 'new-password'; pw.maxLength = 200; pw.minLength = 8;
+    pwField.append(pwLabel, pw, h('span', 'sdk-hint', 'At least 8 characters. People need it to open the link. Tell them another way.'));
+    side.append(end.field, pwField);
+  }
+
+  // The preview: the page as a reader will see it, from the same document and the same drawing piece, with the sentence that says what it is.
+  const summary = h('p', 'sh-summary');
+  summary.setAttribute('role', 'status');
+  const docBox = h('div', 'sh-doc');
+  docBox.setAttribute('aria-label', 'Preview');
+  docBox.setAttribute('role', 'region');
+  const outBox = h('div', 'sh-leftout');
+  view.append(summary, docBox, outBox);
+
+  const failure = h('p', 'sdk-form-error');
+  failure.hidden = true;
+  failure.setAttribute('role', 'alert');
+  form.append(failure);
+
+  function say_() {
+    const sections = current.sections.length;
+    const rows = current.sections.reduce((n, s) => n + s.rows.length, 0);
+    const off = kinds.filter((k) => !included.has(k.id)).map((k) => k.label.toLowerCase());
+    if (leftOut.size) off.push(plural(leftOut.size, words.row));
+    summary.textContent = `Anyone with the link can read this. It shows ${plural(sections, words.section)} and ${plural(rows, words.row)}. ${off.length ? `It leaves out ${listOf(off)}.` : 'It leaves nothing out.'}`;
+  }
+  function drawOut() {
+    outBox.replaceChildren();
+    if (!leftOut.size) return;
+    outBox.append(h('span', 'sdk-label', `Left out (${leftOut.size})`));
+    const ul = h('ul', 'sh-leftlist');
+    for (const id of leftOut) {
+      const li = h('li', 'sh-leftrow');
+      li.dataset.id = id;
+      const name = (seen.get(id) || {}).title || 'Something that is no longer there';
+      const back = btn('btn btn-small', { label: 'Put back', icon: 'rotate-left', aria: `Put back ${name}` });
+      back.addEventListener('click', () => { leftOut.delete(id); refresh(`row:${id}`); });
+      li.append(h('span', 'sh-leftname', name), back);
+      ul.append(li);
+    }
+    outBox.append(ul);
+  }
+  async function refresh(focus) {
+    const mine = ++ticket;
+    let raw;
+    try {
+      raw = await spec.build({ included: [...included], leftOut: [...leftOut] });
+      if (!raw || typeof raw !== 'object' || !Array.isArray(raw.sections)) throw new Error('The page could not be built.');
+    } catch (err) {
+      if (mine !== ticket) return;
+      current = null;
+      docBox.replaceChildren(h('p', 'sdk-form-error', err.message || 'The page could not be built.'));
+      summary.textContent = '';
+      return;
+    }
+    if (mine !== ticket) return;
+    for (const s of raw.sections) for (const r of s.rows || []) if (r && typeof r.id === 'string') seen.set(r.id, { title: String(r.title) });
+    current = keep(raw, [...included], [...leftOut]);
+    docBox.replaceChildren(drawDocument(current, {
+      level: 4,
+      row: (li, r, body) => {
+        li.dataset.id = r.id;
+        const leave = btn('btn btn-small btn-quiet sh-leave', { label: 'Leave out', icon: 'eye-slash', aria: `Leave out ${r.title}` });
+        leave.addEventListener('click', () => { leftOut.add(r.id); refresh(`out:${r.id}`); });
+        body.append(leave);
+      },
+    }));
+    say_();
+    drawOut();
+    if (!link && !nameIn.value) nameIn.value = String(raw.title || '').slice(0, 80);
+    if (bar) bar.refresh();
+    if (focus) {
+      const [kind, id] = [focus.slice(0, focus.indexOf(':')), focus.slice(focus.indexOf(':') + 1)];
+      const to = kind === 'row' ? [...docBox.querySelectorAll('li')].find((li) => li.dataset.id === id) : outBox.querySelector('.sh-leftrow button');
+      const target = kind === 'row' ? to && to.querySelector('.sh-leave') : (to || docBox.querySelector('.sh-leave'));
+      if (target) target.focus({ preventScroll: true });
+    }
+  }
+
+  const finish = () => { dlg.close(); };
+  let bar = null;
+  bar = actionBar({
+    label: link ? 'Update' : 'Share', doc, saveLabel: link ? 'Update the shared copy' : 'Make link', submit: true, discardWords: link ? 'Discard this update?' : 'Discard this link?',
+    dirty: () => (link ? true : nameIn.value.trim().length > 0),
+    onCancel: finish,
+    onSave: async () => {
+      failure.hidden = true;
+      const name = nameIn.value.trim();
+      if (!name) { nameIn.setAttribute('aria-invalid', 'true'); nameHint.className = 'sdk-error'; nameHint.textContent = 'Give the link a name.'; nameIn.focus(); return false; }
+      if (!current) { failure.textContent = 'The page is not ready yet. Wait a moment, then try again.'; failure.hidden = false; return false; }
+      const body = { included: [...included], leftOut: [...leftOut], document: current };
+      try {
+        if (link) {
+          await api('PUT', pageUrl(place, `/${enc(link.id)}`), { ...body, name });
+          if (onChange) onChange();
+          if (onDone) onDone();
+          dlg.close();
+          showNote('Shared copy updated', name);
+          return true;
+        }
+        const made = await api('POST', pageUrl(place), { ...body, name, days: end.value(), ...(pw.value ? { password: pw.value } : {}) });
+        if (onChange) onChange();
+        const l = made.link;
+        madeView(doc, { dlg, form, finish, made, lead: 'Anyone with this address can read this copy, without an account. This is the only time it is shown. Copy it now.',
+          facts: [tag('clock', l.ends ? `Ends ${longDay(l.ends)}` : 'Never ends'), tag(l.hasPassword ? 'key' : 'lock-open', l.hasPassword ? 'Password on' : 'No password'), tag('camera', 'A copy as of today')],
+          note: 'This is a copy as of today. Changes to the page do not appear until you update the shared copy.' });
+        return true;
+      } catch (err) {
+        failure.textContent = err.message;
+        failure.hidden = false;
+        return false;
+      }
+    },
+  });
+  form.append(bar.el);
+  bar.bindEscape(dlg);
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); bar.requestCancel(); });
+  for (const el of [nameIn, pw].filter(Boolean)) el.addEventListener('input', () => { bar.refresh(); if (el === nameIn && nameIn.hasAttribute('aria-invalid')) { nameIn.removeAttribute('aria-invalid'); nameHint.className = 'sdk-hint'; nameHint.textContent = 'Only you and the people with the link see it.'; } });
+  form.addEventListener('submit', (e) => { e.preventDefault(); bar.save(); });
+
+  summary.textContent = 'Getting the page ready…';
+  openDialog(doc, dlg, { focus: kindsBox.querySelector('input') || nameIn, returnFocus });
+  await refresh();
+  return true;
+}
+
+// The list of a module's page links: when each ends, what it shares and leaves out, how often it was opened; Update the shared copy (its maker) and Turn off.
+export async function pageLinks({ doc = document, place, spec = null, onChange, returnFocus }) {
+  let cx; let names; let got;
+  try { [cx, names, got] = await Promise.all([api('GET', `${base(place)}/context?scope=space&space=${enc(place.space)}`), peopleNames(), api('GET', pageUrl(place)), styles(doc)]); } catch (err) { showNote(mayNot(err)); return false; }
+  const me = (cx.user && cx.user.key) || '';
+  const labels = new Map(((spec && spec.list) || []).map((k) => [k.id, k.label.toLowerCase()]));
+  let shares = got.links || [];
+  const { dlg, form } = makeDialog(doc, 'Links made', 'sh-list-sheet');
+  const body = h('div', 'sh-list-body');
+  form.append(body);
+  const close = btn('btn', { label: 'Close' });
+  close.type = 'button';
+  close.addEventListener('click', () => dlg.close());
+  const more = btn('btn btn-primary', { label: 'Make a link', icon: 'link' });
+  more.type = 'button';
+  more.hidden = !spec;
+  more.addEventListener('click', () => { dlg.close(); sharePage({ doc, place, spec, onChange, returnFocus }); });
+  form.append(actions(doc, close, more));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); dlg.close(); });
+  const byWord = (key) => (key === me ? 'You' : names.get(key) || 'someone who left');
+
+  async function reload(keep_) {
+    try { shares = (await api('GET', pageUrl(place))).links || []; } catch (err) { body.replaceChildren(h('p', 'sdk-form-error', err.message)); return; }
+    draw(keep_);
+  }
+  function draw(keepId) {
+    body.replaceChildren();
+    if (!shares.length) {
+      const e = h('div', 'sdk-empty');
+      e.append(fa('share-nodes'), h('p', 'sdk-empty-title', 'No links yet.'), h('p', 'sdk-empty-text', 'Press Share, then Make link, to send a copy of this page to people outside.'));
+      body.append(e);
+      return;
+    }
+    const ul = h('ul', 'sdk-card-list sh-links');
+    ul.setAttribute('aria-label', 'Links made');
+    for (const s of [...shares].sort((a, b) => (a.at < b.at ? 1 : -1))) {
+      const li = h('li', 'sdk-card-banded sh-link');
+      li.dataset.id = s.id;
+      const head = h('header', 'sdk-card-head');
+      const main = h('div', 'sdk-card-main');
+      const ic = h('span', 'sdk-card-icon');
+      ic.dataset.tint = 'blue';
+      ic.append(fa('link'));
+      main.append(ic, h('h4', 'sdk-card-title', s.name), h('span', 'sdk-card-sub sdk-tint-text', 'Active'));
+      head.append(main);
+      const cardBody = h('div', 'sdk-card-body sh-link-body');
+      const tags = h('div', 'sdk-cluster');
+      tags.append(tag('clock', s.ends ? `Ends ${longDay(s.ends)}` : 'Never ends'), tag(s.hasPassword ? 'key' : 'lock-open', s.hasPassword ? 'Password' : 'No password'), tag('eye', s.opened === 1 ? 'Opened 1 time' : `Opened ${s.opened} times`));
+      cardBody.append(tags, h('p', 'sdk-card-sub', `Made by ${byWord(s.by)}, ${shortDay(s.at)}. A copy as of ${shortDay(s.updated || s.at)}.`));
+      if (spec) {
+        const on = (s.included || []).map((id) => labels.get(id) || id);
+        const off = [...labels].filter(([id]) => !(s.included || []).includes(id)).map(([, l]) => l);
+        if (s.leftOutCount) off.push(plural(s.leftOutCount, (spec.words && spec.words.row) || 'thing'));
+        cardBody.append(h('p', 'sdk-card-sub', `Shares ${on.length ? listOf(on) : 'the basics only'}. ${off.length ? `Leaves out ${listOf(off)}.` : 'Leaves nothing out.'}`));
+      }
+      const row = h('div', 'sh-link-actions');
+      if (spec && s.by === me) {
+        const upd = btn('btn btn-small', { label: 'Update the shared copy', icon: 'rotate', aria: `Update the shared copy of ${s.name}` });
+        upd.addEventListener('click', () => sharePage({ doc, place, spec, link: s, onChange, onDone: () => reload(s.id), returnFocus: () => (upd.isConnected ? upd : null) }));
+        row.append(upd);
+      }
+      if (s.canTurnOff) {
+        const off = btn('btn btn-small', { label: 'Turn off', icon: 'link-slash', aria: `Turn off ${s.name}` });
+        off.addEventListener('click', () => turnOff(s, off));
+        row.append(off);
+      }
+      if (row.childElementCount) cardBody.append(row);
+      li.append(head, cardBody);
+      ul.append(li);
+    }
+    body.append(ul);
+    if (keepId) { const to = body.querySelector(`[data-id="${keepId}"] button`); if (to) to.focus({ preventScroll: true }); }
+  }
+  async function turnOff(s, from) {
+    if (!(await confirmTurnOff(doc, s.name))) { if (from.isConnected) from.focus({ preventScroll: true }); return; }
+    try { await api('DELETE', pageUrl(place, `/${enc(s.id)}`)); } catch (err) { if (err.status !== 404) { showNote(err.message); return; } }
+    showNote('Link turned off', s.name);
+    if (onChange) onChange();
+    await reload();
+    const first = body.querySelector('button'); if (first) first.focus({ preventScroll: true }); else close.focus({ preventScroll: true });
+  }
+  draw();
+  openDialog(doc, dlg, { focus: close, returnFocus });
   return true;
 }
