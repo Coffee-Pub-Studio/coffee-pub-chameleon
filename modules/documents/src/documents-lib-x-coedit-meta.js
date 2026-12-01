@@ -180,9 +180,26 @@ const DL_LEASE = Object.freeze({
   watchMs: 7500, // a window that finds a key it does not own looks again after this long
   staleMs: 60000, // a key whose time is older than this (by this window's clock) is dead at once, with no wait
   failMs: 20000, // a holder whose renewals have failed this long says it is offline (it keeps editing and keeps asking)
+  askMs: 30000, // a request to take the editing over ("Edit here instead") is heard for this long, then it is dead
   forgeMs: 8000, // another token that has not changed for this long (a renewing window changes it every renewMs) is forged or dead: it is taken back
 });
 const dlLeaseKey = (doc, me) => `ydoc:${doc}:w:${me}`;
+// "Edit here instead": the window that is only reading leaves this request, the same two fields as the lease (its own token and the time);
+// the window that edits finds it on its next beat, saves, leaves, and so frees the lease. Any editor can write any key (as with the lease):
+// the worst a forged request does is make its person's editing window leave, saving first.
+const dlAskKey = (doc, me) => `ydoc:${doc}:ask:${me}`;
+// Leaves (or renews) the request. -> true when it is written.
+async function dlAskSend(store, o) {
+  const key = dlAskKey(o.doc, o.me);
+  const mine = () => ({ t: o.tab, at: new Date(o.now()).toISOString() });
+  try {
+    try { await store.set(key, mine(), { version: 0 }); return true; } catch (err) { if (!err || err.status !== 409) throw err; }
+    const cur = await store.get(key);
+    if (!cur) return false;
+    await store.set(key, mine(), { version: cur.version });
+    return true;
+  } catch (err) { return false; }
+}
 // The key's value, or null. Anything else is no lease.
 function dlCleanLease(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -228,6 +245,7 @@ function dlLeaseHold(store, o) {
   const key = dlLeaseKey(o.doc, o.me);
   let version = o.version; let timer = null; let done = false; let lost = false; let failedSince = 0; let busy = false; let offline = false; let other = null; let said = false;
   const takeovers = [];
+  let asked = false;
   const mine = () => ({ t: o.tab, at: new Date(o.now()).toISOString() });
   const lose = () => { if (lost || done) return; lost = true; if (timer !== null) { o.clear(timer); timer = null; } if (o.onLost) o.onLost(); };
   const setOffline = (v) => { if (offline === v) return; offline = v; if (o.onOffline) o.onOffline(v); };
@@ -247,6 +265,17 @@ function dlLeaseHold(store, o) {
     takeovers.push(n);
     try { const r = await store.set(key, mine(), { version: cur.version }); version = r && r.version; other = null; } catch (err) { if (!err || err.status !== 409) throw err; other = null; }
   }
+  // Another window of this person asked to edit here: the request is taken off the key (heard, or too old, or from this window) and, when fresh, onAsked() fires once.
+  async function heard() {
+    try {
+      const key = dlAskKey(o.doc, o.me);
+      const a = await store.get(key);
+      if (!a) return;
+      const v = dlCleanLease(a.value);
+      Promise.resolve(store.delete(key, { version: a.version })).catch(() => {});
+      if (v && v.t !== o.tab && o.now() - Date.parse(v.at) < DL_LEASE.askMs) { asked = true; o.onAsked(); }
+    } catch (err) { /* the next beat asks again */ }
+  }
   async function renew() {
     timer = null;
     if (done || lost || busy) return;
@@ -261,6 +290,7 @@ function dlLeaseHold(store, o) {
         } else await contested(cur, v);
       }
       worked();
+      if (o.onAsked && !asked) heard(); // not waited for: the beat keeps its own rhythm
     } catch (err) { failed(); } finally { busy = false; }
     if (!done && !lost) timer = o.set(renew, DL_LEASE.renewMs);
   }

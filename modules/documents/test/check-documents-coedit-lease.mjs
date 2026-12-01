@@ -31,10 +31,10 @@ const iso = (W) => new Date(W.clock.now()).toISOString();
 const windowOf = (W, me, tab) => ({ handle: W.store.as(me), tab, o: { doc: ID, me, tab, now: () => W.clock.now(), sleep: (ms) => new Promise((r) => W.clock.set(r, ms)) } });
 // A window that holds the key, as openCoEditor wires it.
 async function holder(W, me = 'aaaa1111', tab = 'tab1tab1tab1') {
-  const w = windowOf(W, me, tab); w.lost = 0; w.offline = []; w.notes = [];
+  const w = windowOf(W, me, tab); w.lost = 0; w.asked = 0; w.offline = []; w.notes = [];
   w.res = await L.dlLeaseAcquire(w.handle, w.o);
   assert.equal(w.res.won, true);
-  w.hold = L.dlLeaseHold(w.handle, { doc: ID, me, tab, version: w.res.version, now: w.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => { w.lost += 1; }, onOffline: (v) => w.offline.push(v), onNote: () => w.notes.push('said') });
+  w.hold = L.dlLeaseHold(w.handle, { doc: ID, me, tab, version: w.res.version, now: w.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => { w.lost += 1; }, onAsked: () => { w.asked += 1; }, onOffline: (v) => w.offline.push(v), onNote: () => w.notes.push('said') });
   return w;
 }
 const down = (W, who) => { W.store.fault = (op, key, by) => (by === who ? Object.assign(new Error('Failed to fetch'), { status: 0 }) : null); };
@@ -158,6 +158,52 @@ await test('Rename and Delete with the switch on (F4): who may, the locked rule,
   assert.ok(page.includes("if (v === 'rename') { if (!canEdit) return; if (ed && ed.co) coRename();") && page.includes("if (ed && ed.co) coRemove();"), 'the title bar\'s select holds them (the shared paths coRename and coRemove)');
   assert.ok(!page.includes("coEntries(coLockNow()).map((e) => ({ ...e, onClick: () => (e.id === 'rename'"), 'the Page menu no longer repeats them');
   assert.ok(/function coRowMore\(li, rec\) \{\n    if \(!coediting \|\| !canEdit\) return;/.test(page), 'the list\'s More button exists only with the switch on');
+});
+
+// ---- 5. "Edit here instead": the request the reading window leaves and the editing window hears --------------------------------------
+const ASK = L.dlAskKey(ID, 'aaaa1111');
+await test('a request from the same person\'s other window is heard once, on the next beat, and taken off the key', async () => {
+  const W = world(src); W.make();
+  const w = await holder(W);
+  const other = windowOf(W, 'aaaa1111', 'tab2tab2tab2');
+  assert.equal(await L.dlAskSend(other.handle, other.o), true, 'the request is written');
+  assert.ok(W.store.peek(ASK), 'it is on the key');
+  await W.run(6000);
+  assert.equal(w.asked, 1, 'heard once');
+  assert.equal(W.store.peek(ASK), null, 'taken off the key');
+  await W.run(20000);
+  assert.equal(w.asked, 1, 'not again');
+  assert.equal(w.hold.held(), true, 'the lease is the page\'s to give up: the hold itself stays until release');
+});
+await test('a request that is too old, from this window itself, or garbage is not an ask; it is taken off the key', async () => {
+  const W = world(src); W.make();
+  const w = await holder(W);
+  put(W, ASK, { t: 'tab2tab2tab2', at: new Date(W.clock.now() - 31000).toISOString() });
+  await W.run(6000);
+  assert.equal(w.asked, 0, 'too old'); assert.equal(W.store.peek(ASK), null);
+  put(W, ASK, { t: 'tab1tab1tab1', at: iso(W) });
+  await W.run(6000);
+  assert.equal(w.asked, 0, 'this window\'s own'); assert.equal(W.store.peek(ASK), null);
+  put(W, ASK, { nonsense: true });
+  await W.run(6000);
+  assert.equal(w.asked, 0, 'garbage'); assert.equal(W.store.peek(ASK), null);
+});
+await test('a request again over an old one renews it, and another person\'s key is a different key', async () => {
+  const W = world(src); W.make();
+  const other = windowOf(W, 'aaaa1111', 'tab2tab2tab2');
+  assert.equal(await L.dlAskSend(other.handle, other.o), true);
+  await W.run(2000);
+  assert.equal(await L.dlAskSend(other.handle, other.o), true, 'written over the old request');
+  assert.equal(W.store.peek(ASK).value.t, 'tab2tab2tab2');
+  assert.notEqual(L.dlAskKey(ID, 'bbbb2222'), ASK);
+});
+await test('the page: a banner with Edit here instead for a read-only window, and the editing window saves and leaves when asked', () => {
+  const page = fs.readFileSync(path.join(src, 'documents.js'), 'utf8');
+  const html = fs.readFileSync(path.join(src, 'documents.html'), 'utf8');
+  assert.ok(html.includes('id="other"') && html.includes('id="other-take"') && html.includes('Edit here instead'), 'the banner and its button');
+  assert.ok(page.includes('dlAskSend(host.storage,'), 'the button leaves the request');
+  assert.ok(page.includes('onAsked: () => coAsked(c)') && /function coAsked\(c\) \{[^}]*leaveCo\(\)/.test(page), 'the editing window leaves (which saves and frees the key)');
+  assert.ok(!/openDoc\(id, true\);\n\s*note\(otherWhy\)/.test(page), 'the plain red line is gone: the banner says it');
 });
 
 console.log(`documents coedit lease: ${passed} tests passed in ${((Date.now() - t0) / 1000).toFixed(1)} s${facts.length ? ` (${facts.join('; ')})` : ''}`);
