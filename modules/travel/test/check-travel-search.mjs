@@ -71,6 +71,24 @@ test('the search library does not write its own word-splitting matcher (tools/ch
   assert.ok(!/split\(\s*\/\\s\+\/\s*\)/.test(read('travel-lib-search.js')));
 });
 
+// Move up and Move down while a search narrows the list swap with the nearest object still shown, not with a hidden one.
+const lib = new Function('ymd', 'parseYmd', `${read('travel-lib.js')}\nreturn { nudge };`)((d) => d, (s) => s);
+test('Move up and Move down skip the objects a search hides', () => {
+  const o = (id, order) => ({ id, order, time: null });
+  const list = [o('n1', 10), o('n2', 20), o('n3', 30)];
+  const shown = (i) => i.id !== 'n2';
+  assert.deepEqual(lib.nudge(list, list[2], -1), { n3: { order: 20 }, n2: { order: 30 } }, 'with nothing hidden it swaps with the one above');
+  assert.deepEqual(lib.nudge(list, list[2], -1, shown), { n3: { order: 10 }, n1: { order: 30 } }, 'with n2 hidden it swaps with n1');
+  assert.deepEqual(lib.nudge(list, list[0], 1, shown), { n1: { order: 30 }, n3: { order: 10 } }, 'and downwards');
+  assert.equal(lib.nudge(list, list[0], -1, shown), null, 'nothing visible above the first');
+  assert.deepEqual(lib.nudge(list, { id: 't', order: 1, time: '09:00' }, 1, shown), { t: { time: '09:30' } }, 'a timed object still moves by half an hour');
+});
+test('the page passes the search to Move up and Move down', () => {
+  const js = read('travel.js');
+  assert.ok(js.includes('plan.nudgeItem(id, -1, hit)') && js.includes('plan.nudgeItem(id, 1, hit)'));
+  assert.ok(read('travel-lib-plan.js').includes('async function nudgeItem(id, direction, keep)'));
+});
+
 test('the page wires the search: the helper, the toolbar item, the filters and the notice', () => {
   const js = read('travel.js');
   assert.ok(js.indexOf('const searchText = host.util.text;') > 0 && js.indexOf('const searchText = host.util.text;') < js.indexOf('/*__LIB__*/'), 'searchText before the lib');
