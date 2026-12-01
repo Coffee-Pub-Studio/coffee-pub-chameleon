@@ -12,8 +12,8 @@
     "hash": "ee965904a1938adb"
   },
   "documents": {
-    "version": "0.11.48",
-    "hash": "bab1767bb0eb8e49"
+    "version": "0.11.49",
+    "hash": "0591297c43a03f7a"
   },
   "goals": {
     "version": "0.1.12",
@@ -32,8 +32,8 @@
     "hash": "6fffdaaee3e22a97"
   },
   "schedule": {
-    "version": "0.1.54",
-    "hash": "c298f1c0f5e800a7"
+    "version": "0.1.55",
+    "hash": "919c50193ba3700f"
   },
   "stream": {
     "version": "0.1.16",

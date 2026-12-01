@@ -1531,13 +1531,23 @@
     const b = $('editor-info');
     b.hidden = !info;
     b.replaceChildren();
+    // The sentence is the icon's tooltip, and also a line the icon opens and closes (a tooltip needs a long press on a phone).
+    $('editor-info-text').textContent = info || '';
+    hide($('editor-info-text'), true);
+    b.setAttribute('aria-expanded', 'false');
     if (info) {
       b.dataset.tip = info;
       b.setAttribute('aria-label', info);
+      b.setAttribute('aria-controls', 'editor-info-text');
       b.append(icon('circle-info'));
       hydrate(b);
-    } else { delete b.dataset.tip; b.removeAttribute('aria-label'); }
+    } else { delete b.dataset.tip; b.removeAttribute('aria-label'); b.removeAttribute('aria-controls'); }
   }
+  $('editor-info').addEventListener('click', () => {
+    const open = $('editor-info-text').hidden;
+    hide($('editor-info-text'), !open);
+    $('editor-info').setAttribute('aria-expanded', String(open));
+  });
   function showIssueView(shown, on) {
     for (const el of [$('f-kind').closest('label'), $('f-notes-field')]) hide(el, on);
     if (on) for (const id of ['f-dates', 'f-waits-field', 'f-phase-field']) hide($(id), true);

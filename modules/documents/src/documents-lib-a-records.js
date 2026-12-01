@@ -122,12 +122,20 @@
   ]);
   const DL_FONT_DEFAULT = 'sans';
   const dlCleanFont = (v) => (DL_FONTS.some((f) => f.id === v) ? v : DL_FONT_DEFAULT);
-  // The five together: -> { layout, pageSize, pageNumbers, textSize, font } from any record or nothing.
-  const dlCleanPage = (v) => ({ font: dlCleanFont(v && v.font), layout: dlCleanLayout(v && v.layout), pageSize: dlCleanPageSize(v && v.pageSize), pageNumbers: dlCleanPageNumbers(v && v.pageNumbers), textSize: dlCleanTextSize(v && v.textSize) });
+  // The margins of a Paper page (#688): top, right, bottom and left, each in inches from 0.25 to 3 in steps of 0.05, kept as one string
+  // "top right bottom left" ("1 1 1 1" is the one inch the page always had). The document's own, like the size; a missing or unknown value is 1 all round.
+  // 3 at most keeps a text area of more than two inches on Letter and on A4.
+  const DL_MARGIN = Object.freeze({ min: 0.25, max: 3, step: 0.05, def: 1 });
+  const dlCleanMarginIn = (v) => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? Math.min(DL_MARGIN.max, Math.max(DL_MARGIN.min, Math.round(n / DL_MARGIN.step) * DL_MARGIN.step)) : DL_MARGIN.def; };
+  const dlMarginsOf = (v) => { const parts = typeof v === 'string' ? v.trim().split(/\s+/) : []; return parts.length === 4 ? parts.map(dlCleanMarginIn) : [1, 1, 1, 1]; }; // -> [top, right, bottom, left] in inches
+  const dlMarginsText = (four) => four.map((n) => String(Math.round(dlCleanMarginIn(n) * 100) / 100)).join(' ');
+  const dlCleanMargins = (v) => dlMarginsText(dlMarginsOf(v));
+  // The six together: -> { layout, pageSize, pageNumbers, textSize, font, margins } from any record or nothing.
+  const dlCleanPage = (v) => ({ margins: dlCleanMargins(v && v.margins), font: dlCleanFont(v && v.font), layout: dlCleanLayout(v && v.layout), pageSize: dlCleanPageSize(v && v.pageSize), pageNumbers: dlCleanPageNumbers(v && v.pageNumbers), textSize: dlCleanTextSize(v && v.textSize) });
   const dlSamePage = (a, b) => {
     const x = dlCleanPage(a);
     const y = dlCleanPage(b);
-    return x.layout === y.layout && x.pageSize === y.pageSize && x.pageNumbers === y.pageNumbers && x.textSize === y.textSize && x.font === y.font;
+    return x.layout === y.layout && x.pageSize === y.pageSize && x.pageNumbers === y.pageNumbers && x.textSize === y.textSize && x.font === y.font && x.margins === y.margins;
   };
 
   const dlIsRecord = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
