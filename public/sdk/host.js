@@ -6812,6 +6812,40 @@
       links: () => call('share.links'),
     },
 
+    // Booking pages (documentation/plans/plan-booking-pages.md): a person publishes when they are free, and a visitor with no account picks a
+    // time and books it. For a module whose manifest says `"booking": true` and that asks for the `booking` hook (the Calendar's set-up view).
+    // These wrap the signed-in routes; the server holds every rule, so each call resolves with the server's answer or rejects with its one plain
+    // sentence (`err.message`, `err.status`): booking pages are off in this environment, the hook is not approved yet, the person's role
+    // can't publish, a guest, an agent or the access key can't, 10 pages at most, or a field that is not allowed. Plain text only: a title,
+    // a description or an answer can't hold HTML. A person's own pages and bookings only; nothing here reaches another person's.
+    //   pages()                 -> { pages: [page] }
+    //   create(page)            -> { page, url }      `page` the fields below (title and showAs given or defaulted: showAs starts as the
+    //                                                  person's first name); `url` is the address to give out, an absolute address
+    //                                                  (https://host/shared/...), shown to the person as it is made
+    //   update(id, patch)       -> { page }           any of the fields below; bookings already made never move
+    //   remember(id)            -> { url }            the address again, for the person who made it (Copy address); rejects when it can't
+    //                                                  be shown again (use newAddress)
+    //   newAddress(id)          -> { url }            a new address; the old one stops working at once
+    //   remove(id)              -> { ok: true }       deletes the page; bookings made stay, and their private links still work
+    //   bookings({ from, to })  -> { bookings: [booking] }   `from` and `to` are days, YYYY-MM-DD, both optional; sorted by start
+    //   cancel(id, note?)       -> { ok: true }       cancels a booking; `note` (up to 300 characters) shows on the visitor's link
+    // page:    { id, title, description, showAs, on, lengths: [minutes], step: 15|30|60, tz, hours: { mon: [["09:00", "17:00"]], ..., sun: [] },
+    //          before, after (minutes), notice (minutes), ahead (days), perDay (number or null), blocks: { external: [calendar ids],
+    //          spaces: [space ids] }, place, questions: [{ id, label, long, needed }], origins: [], at, updated, opened, coming }
+    //          `at`, `updated`, `opened` (how many times the page was opened) and `coming` (booked meetings still ahead) are read only.
+    // booking: { id, page, pageTitle, start, end, name, email, answers: [{ label, text }], state: 'booked'|'cancelled', by: 'person'|'visitor'|null, note }
+    //          `start` and `end` are ISO instants. A visitor's name, email and answers are kept 30 days after the meeting, then go.
+    booking: {
+      pages: () => call('booking.pages'),
+      create: (page) => call('booking.create', { page }),
+      update: (id, patch) => call('booking.update', { id, patch }),
+      remember: (id) => call('booking.remember', { id }),
+      newAddress: (id) => call('booking.newAddress', { id }),
+      remove: (id) => call('booking.remove', { id }),
+      bookings: (range) => call('booking.bookings', { from: range && range.from, to: range && range.to }),
+      cancel: (id, note) => call('booking.cancel', { id, note }),
+    },
+
     // The one row under the title bar, above the content: the tools about the module's current state -- a view switch,
     // the period's title, the way through it (back, Today, forward), a search, the filters -- not window-level actions
     // (those are the title bar's) and not the module's add actions (the title bar's "+"). The host draws it wherever the

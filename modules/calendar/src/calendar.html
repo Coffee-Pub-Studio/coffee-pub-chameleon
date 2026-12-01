@@ -65,6 +65,32 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="bk-editor" class="sdk-editor">
+    <form id="bk-form" class="sdk-form" novalidate>
+      <h3 id="bk-editor-title">New booking page</h3>
+      <p class="sdk-hint bk-promise" id="bk-promise"></p>
+      <div id="bk-fields" class="bk-fields"></div>
+      <div class="sdk-form-error" id="bk-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions">
+        <button class="btn btn-quiet" type="button" id="bk-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="bk-save">Make page</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="bk-detail" class="sdk-editor">
+    <form id="bk-detail-form" class="sdk-form" novalidate>
+      <h3 id="bk-detail-title">Booking</h3>
+      <div class="summary" id="bk-detail-body"></div>
+      <label class="sdk-field" id="bk-note-wrap" hidden><span class="sdk-label">Note for the visitor <span class="sdk-optional">(optional)</span></span><textarea id="bk-note" rows="3" maxlength="300"></textarea><span class="sdk-hint">They see it when they open their link. Up to 300 characters.</span></label>
+      <div class="sdk-form-error" id="bk-detail-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions">
+        <button class="btn btn-danger" type="button" id="bk-cancel-booking" hidden>Cancel booking</button>
+        <button class="btn btn-quiet" type="button" id="bk-close">Close</button>
+      </div>
+    </form>
+  </dialog>
 </div>
 <p id="note" class="hint note" hidden></p>
 <p id="msg" class="hint msg">Loading...</p>

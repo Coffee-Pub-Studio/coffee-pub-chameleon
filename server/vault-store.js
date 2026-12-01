@@ -340,7 +340,7 @@ class VaultStore extends EventEmitter {
 
   // The spaces a module has share links in.
   shareSpacesOf(moduleId) {
-    return this.links.spacesOf(moduleId);
+    return this.links.holdersOf(moduleId);
   }
 
   // A file removed is taken out of every share of its space; a share left with no file ends.

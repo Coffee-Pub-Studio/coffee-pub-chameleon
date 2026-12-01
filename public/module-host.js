@@ -1377,6 +1377,16 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
   };
 }
 
+// Booking pages (host.booking): an id is the server's own (letters, digits, - and _); a page's fields are an object, the server checks each.
+function bookingId(id) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw Object.assign(new Error('There is no such booking page or booking.'), { status: 400 });
+  return id;
+}
+function bookingFields(page) {
+  if (!page || typeof page !== 'object' || Array.isArray(page)) throw Object.assign(new Error('Send the booking page as an object of its fields.'), { status: 400 });
+  return page;
+}
+
 // What a module may hand host.share.page as its kinds of detail: [{ id, label, note?, icon?, on? }], plain text, bounded (the server checks the ids again).
 function cleanShareKinds(list) {
   const out = [];
@@ -2279,6 +2289,42 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       const holder = pageMode ? container : frame;
       const { pageLinks } = await import('/share-sheet.js');
       return pageLinks({ doc: holder.ownerDocument, place: { module: module.id, space: spaceId }, spec: lastShareSpec, onChange: () => send('sharechanged', {}), returnFocus: () => holder });
+    },
+    // Booking pages (plan-booking-pages.md; host.booking): the signed-in person's own pages and bookings, through the module's own routes. The
+    // server holds every rule (the owner's switch, the approved `booking` hook, the `booking` permission, never a guest, an agent or the access
+    // key) and answers a refusal in one plain sentence, which api() passes on; nothing is kept here. The id of a page or a booking is checked
+    // for its shape, and a page's fields are the server's to check.
+    async 'booking.pages'() {
+      return api('GET', `${base}/booking-pages`);
+    },
+    async 'booking.create'({ page }) {
+      const r = await api('POST', `${base}/booking-pages`, bookingFields(page));
+      return { ...r, url: new URL(r.url, location.origin).href };
+    },
+    async 'booking.update'({ id, patch }) {
+      return api('PUT', `${base}/booking-pages/${bookingId(id)}`, bookingFields(patch));
+    },
+    // The address of a page, opened again for its maker: copied here, so the clipboard is the page's own.
+    async 'booking.remember'({ id }) {
+      const r = await api('GET', `${base}/booking-pages/${bookingId(id)}/address`);
+      return { url: new URL(r.url, location.origin).href };
+    },
+    async 'booking.newAddress'({ id }) {
+      const r = await api('POST', `${base}/booking-pages/${bookingId(id)}/new-address`, {});
+      return { url: new URL(r.url, location.origin).href };
+    },
+    async 'booking.remove'({ id }) {
+      return api('DELETE', `${base}/booking-pages/${bookingId(id)}`);
+    },
+    async 'booking.bookings'({ from, to }) {
+      const day = (v) => (v === undefined || v === null || v === '' ? '' : String(v).slice(0, 10));
+      const p = new URLSearchParams();
+      if (day(from)) p.set('from', day(from));
+      if (day(to)) p.set('to', day(to));
+      return api('GET', `${base}/bookings${p.size ? `?${p}` : ''}`);
+    },
+    async 'booking.cancel'({ id, note }) {
+      return api('DELETE', `${base}/bookings/${bookingId(id)}`, { note: typeof note === 'string' ? note : '' });
     },
     async 'share.built'({ id, document, error }) {
       const p = shareBuilds.get(id);

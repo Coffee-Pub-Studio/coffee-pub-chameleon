@@ -29,7 +29,7 @@
       <p id="cfg-desc"></p>
       <!-- Drawn by the host, not the module (plan-space-calendars.md, section 4), above the module's own settings and
            stored in the environment's settings: for a module that takes part in calendar sharing (GET /api/modules'
-           `sharing`), the three switches, each saved as it is flipped; one whose hook waits for approval is off and
+           `sharing`), the switches, each saved as it is flipped; one whose hook waits for approval is off and
            disabled with the reason (`sharingReasons`). -->
       <div class="host-section" id="cfg-sharing" hidden>
         <h3>Calendar sharing</h3>
@@ -39,6 +39,8 @@
           <p class="hint" id="calendar-feeds-hint" data-fill>Lets each person add this {environment}'s events, or one {space}'s, to their own calendar app with a private address.</p>
           <label class="sdk-choice-row"><input id="set-other-calendars" type="checkbox" class="sdk-switch" role="switch" aria-describedby="other-calendars-hint"><span class="sdk-choice-text">Other calendars and busy times</span></label>
           <p class="hint" id="other-calendars-hint" data-fill>Lets each person see their own calendars beside these events, only to them, and share when they are busy with {a space}'s {members}, never what they are doing.</p>
+          <label class="sdk-choice-row"><input id="set-booking-pages" type="checkbox" class="sdk-switch" role="switch" aria-describedby="booking-pages-hint"><span class="sdk-choice-text">Booking pages</span></label>
+          <p class="hint" id="booking-pages-hint" data-fill>Lets people publish a page where anyone with the link can pick a free time and book it. Visitors see when a person is free, never what they are doing.</p>
           <label class="sdk-choice-row"><input id="set-published-calendar" type="checkbox" class="sdk-switch" role="switch" aria-describedby="published-calendar-hint"><span class="sdk-choice-text">Published calendar</span></label>
           <p class="hint" id="published-calendar-hint" data-fill>One address with every {space}'s events, for anyone you give it to.</p>
         </div>

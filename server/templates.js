@@ -127,6 +127,7 @@ const SETTINGS = {
   calendarFeeds: bool,
   otherCalendars: bool,
   publishedCalendar: bool,
+  bookingPages: bool,
 };
 const LOBBY_NAME_MAX = 40;
 const LOBBY_DESCRIPTION_MAX = 300;
