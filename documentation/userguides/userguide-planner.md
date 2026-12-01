@@ -211,6 +211,16 @@ In the Vault, the file's **Where it is used** names the stay or journey, and rem
 
 The **Bookings** view lists the stays and journeys in date order, each with its dates (a stay as a range from its check-in day to its check-out day, with how many nights; a round trip as one row with both days and the route both ways, such as "LHR ⇄ JFK"), where, and its booking reference, and an **Open** button to edit it: everything you need at the front desk or the airport, in one place.
 
+## Find something
+
+The toolbar's search box, **Find in the plan**, narrows the **Days**, **Bookings** and **Decisions** views to what matches what you type. Every word you type must be somewhere in the object's title, place, address, notes, booking reference, from or to, airline, flight or train number, or an owner's name, in any case: `lisbon mia` finds what has both. It reads the first 80 characters you type.
+
+1. Type in the search box. On a phone, tap the magnifier first.
+2. The days show only the matching objects, and days with none are left out. The status line says how many it found ("Found 1 of 15"). When nothing matches, a line says so.
+3. Press Escape, or the box's cross, to clear it. The search is not kept: it starts empty next time.
+
+It does not look inside other modules' suggestions, and it does not change what is stored. The **Money** view is not searched.
+
 ## Trip dates and time zone
 
 The trip's own form (**Edit dates**, or **Edit time zone and currency** when the space has phases, because then the dates are the phase bar's) has **Time zone**: "Where the trip is. Its copies on the calendar use it." Choose a zone from the list, or **Each person's own time zone** (the first choice, and the default) to read every time in the viewer's own zone. A trip with a zone shows the Calendar's copies of its timed stops in that zone. Changing it writes each timed stop again, so its Calendar copy moves; if some could not be written the form says how many.

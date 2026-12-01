@@ -28,6 +28,7 @@
     return;
   }
 
+  const searchText = host.util.text; // the SDK's search matcher: the lib's search functions use it
   /*__LIB__*/
 
   const canEdit = host.can('edit');
@@ -53,10 +54,20 @@
     currentDay: null, // the day in view (where a quick add goes)
     expanded: new Set(), // item ids whose card's "More" is open
     markerTypes: [],
+    search: '', // the words typed in the toolbar's search: a find, not kept
     flightLookup: false, // the server offers the flight lookup here (host.lookup.available)
     hideEmpty: (() => { try { return localStorage.getItem('planner-hide-empty') === '1'; } catch (err) { return false; } })(), // per person, off by default
   };
   const nameOf = (key) => (state.people.find((p) => p.key === key) || {}).name || 'Someone';
+  // The search (plan: issue #1329): on the Days, Bookings and Decisions views, what is typed narrows what is drawn. `found` is the ids of
+  // the objects it finds, worked out once for each draw; null when nothing is typed (or on a view the search does not touch).
+  const SEARCH_VIEWS = ['days', 'bookings', 'decisions'];
+  const SEARCH_MAX = 80;
+  let found = null;
+  const hit = (item) => !found || found.has(item.id);
+  const searching = () => state.loaded && SEARCH_VIEWS.includes(state.view) && searchOn(state.search);
+  const decisionShown = (c) => !searching() || decisionHit(state.search, c);
+  const noMatch = () => `Nothing matches "${state.search.trim()}". Fewer words find more.`;
 
   // --- small helpers -----------------------------------------------------------------------------------------
 
@@ -402,11 +413,11 @@
 
   // The entries of a day: its items in order, and the stays that cover it.
   function entriesFor(day, days, by) {
-    const list = by.get(day) || [];
+    const list = (by.get(day) || []).filter(hit);
     const out = list.map((item) => ({ item, span: item.kind === 'stay' && item.checkOut && item.checkOut > day ? 'start' : undefined }));
     // The nights a stay covers (and its check-out) sit at the top of the day, like a banner, before the day's own items.
     const covering = [];
-    for (const s of plan.list().filter((i) => i.kind === 'stay' && i.date && i.checkOut)) {
+    for (const s of plan.list().filter((i) => i.kind === 'stay' && i.date && i.checkOut && hit(i))) {
       if (day > s.date && day <= s.checkOut) covering.push({ item: s, span: day === s.checkOut ? 'end' : 'middle' });
     }
     return [...covering, ...out];
@@ -499,6 +510,7 @@
   }
 
   function timelineMarkers(day, position, days, by, joints) {
+    if (found) return null; // the plan's own markers are not objects a search finds
     // With phases the markers are the bar's: every phase's start and end, and the trip's own are the main phase's.
     if (joints && joints.size) {
       const groups = joints.get(position === 'before' ? (day === days[0] ? '' : null) : day);
@@ -636,7 +648,7 @@
     // What other modules hold on this day that the plan could take in.
     const box = el.querySelector('.suggestions');
     const list2 = box.querySelector('.suggestions-list');
-    const mine = canEdit ? plan.suggestions.filter((c) => (summaryWhen(c) || {}).day === day) : [];
+    const mine = canEdit && !found ? plan.suggestions.filter((c) => (summaryWhen(c) || {}).day === day) : []; // other modules' suggestions are not found by a search
     hide(box, !mine.length);
     for (const c of mine) {
       const s = clone('tpl-suggestion');
@@ -672,7 +684,7 @@
     return Boolean(stored && (stored.kind === 'lane' || stored.after === '' || (stored.after && stored.after !== null)));
   };
   function buildBetween(after, withJoint = true) {
-    const mine = plan.atJoint(after).filter(placedOnLine);
+    const mine = plan.atJoint(after).filter(placedOnLine).filter(hit);
     const out = [];
     if (mine.length) {
       const list = document.createElement('ol');
@@ -1317,7 +1329,7 @@
     state.bounds = tripBounds(plan.list());
     const empties = emptyDays();
     // Empty days can be hidden, unless every day is empty (then there would be nothing to show).
-    const hiding = state.hideEmpty && empties.size > 0 && empties.size < days.length;
+    const hiding = (state.hideEmpty || found) && empties.size > 0 && empties.size < days.length; // a search hides the days it finds nothing on
     $('app').classList.toggle('hide-empty', hiding);
     // With phases the line carries a marker at each phase's start and end (phaseJoints), in place of the old phase headings.
     const joints = phaseJoints(days, plan.bands());
@@ -1325,7 +1337,7 @@
     if (canEdit && !plan.phased()) wrap.append(buildEdge('before'));
     // One badge for each run of hidden days, standing in for them on the line.
     const runs = new Map(); // first hidden day of a run -> the days in it
-    if (hiding) {
+    if (hiding && !found) {
       let run = null;
       for (const d of days) {
         if (empties.has(d)) { if (!run) { run = []; runs.set(d, run); } run.push(d); } else run = null;
@@ -1335,16 +1347,17 @@
       const above = timelineMarkers(day, 'before', days, by, joints);
       if (above) wrap.append(above);
       if (runs.has(day)) wrap.append(buildGap(runs.get(day)));
-      if (i === 0) wrap.append(...buildBetween(''));
+      if (i === 0) wrap.append(...buildBetween('', !found));
       wrap.append(buildDay(day, i, days, by));
       // A hidden day's own joint has nowhere meaningful to point (its day is not shown) and only piles up on
       // the gap badge standing in for it; the badge's own + already opens the same menu for the run. What is at
       // that joint is still drawn, after the badge, so nothing on the line disappears with the day.
-      wrap.append(...buildBetween(day, !(hiding && empties.has(day))));
+      wrap.append(...buildBetween(day, !found && !(hiding && empties.has(day))));
       const below = timelineMarkers(day, 'after', days, by, joints);
       if (below) wrap.append(below);
     });
     if (canEdit) wrap.append(buildEdge('after'));
+    for (const edge of found ? wrap.querySelectorAll('[data-edge]') : []) edge.remove(); // a search shows no add-days forms
     return wrap;
   }
 
@@ -1389,7 +1402,7 @@
     body.replaceChildren();
     const groups = new Map();
     for (const first of Object.values(DECISION_GROUPS)) groups.set(first, []); // polls, then tasks, then whatever else is linked
-    for (const c of openDecisions()) {
+    for (const c of openDecisions().filter(decisionShown)) {
       const k = DECISION_GROUPS[c.kind] || c.kindName || (c.module && c.module.name) || 'Other';
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(c);
@@ -1397,7 +1410,7 @@
     for (const [k, list] of groups) if (!list.length) groups.delete(k);
     if (!groups.size) {
       const empty = clone('tpl-day-empty');
-      empty.textContent = 'Nothing is waiting on anyone. Open polls and tasks due before the trip appear here.';
+      empty.textContent = searching() ? noMatch() : 'Nothing is waiting on anyone. Open polls and tasks due before the trip appear here.';
       const ul = document.createElement('ul');
       ul.className = 'decisions';
       ul.append(empty);
@@ -1450,8 +1463,8 @@
   function renderBookings() {
     const body = $('body');
     body.replaceChildren();
-    const list = bookings(plan.list());
-    if (!list.length) return nothing(body, 'No stays or journeys yet. Add one to a day and it is listed here with its booking reference.');
+    const list = bookings(plan.list()).filter(hit);
+    if (!list.length) return nothing(body, found ? noMatch() : 'No stays or journeys yet. Add one to a day and it is listed here with its booking reference.');
     for (const [kind, title] of [['stay', 'Stays'], ['journey', 'Journeys']]) {
       const mine = list.filter((i) => i.kind === kind);
       if (!mine.length) continue;
@@ -1539,6 +1552,16 @@
     headerSig = sig;
     host.header.set(items).catch(() => {});
   }
+  // What is typed in the toolbar's search: kept (80 characters at most) and drawn again a moment after the last key. Escape sends ''.
+  let searchTimer = 0;
+  host.on('toolbar', (e) => {
+    if (e.id !== 'plan-search' || typeof e.value !== 'string') return;
+    const value = e.value.slice(0, SEARCH_MAX);
+    if (value === state.search) return;
+    state.search = value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(render, 180);
+  });
   host.on('header', (e) => {
     if (e.id === 'toggle-empty') {
       state.hideEmpty = !state.hideEmpty;
@@ -1559,7 +1582,7 @@
   // (past its 60 days, saved before such an object went there itself), rather than showing nowhere.
   const undatedItems = () => {
     const shownDays = new Set(plan.days());
-    return plan.list().filter((i) => i.kind !== 'lane' && (i.after === null || i.after === undefined) && (!i.date || !shownDays.has(i.date)));
+    return plan.list().filter((i) => i.kind !== 'lane' && (i.after === null || i.after === undefined) && (!i.date || !shownDays.has(i.date)) && hit(i));
   };
   function undatedRow(ul, item) {
     row(ul, { icon: cardOf(item).badge || 'note-sticky', title: item.title, sub: item.date ? `Dated ${dayShort(item.date)}, outside the plan` : '', button: canEdit ? 'Edit' : '', id: item.id });
@@ -1612,6 +1635,8 @@
     const name = planName(trip, spaceOf()) || 'Trip';
     const dates = tripDates(trip);
     const items = state.loaded ? [{ type: 'title', text: dates ? `${name} · ${dates}` : name }] : [];
+    // The search: on the views it narrows, once the plan has anything in it. The query goes back with every set, so a redraw keeps it.
+    if (state.loaded && SEARCH_VIEWS.includes(state.view) && plan.list().length) items.push({ type: 'search', id: 'plan-search', value: state.search, placeholder: 'Find in the plan', label: 'Find in the plan' });
     const sig = JSON.stringify(items);
     if (sig !== toolbarSig) { toolbarSig = sig; host.toolbar.set(items).catch(() => { toolbarSig = ''; }); }
     const openCount = openDecisions().length;
@@ -1630,7 +1655,12 @@
       const bands = plan.bands();
       const phase = bands.length && host.util.phaseWords ? host.util.phaseWords(bands, ymd(new Date())) : '';
       if (phase) items.push({ text: phase });
-      if (state.view === 'days') {
+      if (searching()) {
+        // While a search narrows the view the line says how many it found, not the day's own numbers.
+        const all = state.view === 'bookings' ? bookings(plan.list()) : state.view === 'decisions' ? openDecisions() : plan.list();
+        const some = state.view === 'bookings' ? all.filter(hit) : state.view === 'decisions' ? all.filter(decisionShown) : all.filter(hit);
+        items.push({ text: `Found ${some.length} of ${all.length}` });
+      } else if (state.view === 'days') {
         const days = plan.days();
         const day = days.includes(state.currentDay) ? state.currentDay : null;
         if (day) {
@@ -1668,6 +1698,7 @@
       $('body').replaceChildren(clone('tpl-state-loading'));
       return;
     }
+    found = searching() ? new Set(plan.list().filter((i) => searchHit(state.search, i, nameOf)).map((i) => i.id)) : null;
     const kept = keepInputs();
     const scroller = $('body');
     const top = scroller.scrollTop;
@@ -1675,6 +1706,15 @@
     if (state.view !== 'days') {
       $('stripbar').hidden = true;
       ({ decisions: renderDecisions, bookings: renderBookings, money: renderMoney })[state.view]();
+    } else if (found && !found.size) {
+      // A search that finds nothing on the days: a line says so, and no days are drawn.
+      $('stripbar').hidden = true;
+      const ul = document.createElement('ul');
+      ul.className = 'decisions';
+      const e = clone('tpl-day-empty');
+      e.textContent = noMatch();
+      ul.append(e);
+      $('body').replaceChildren(ul);
     } else if (!plan.days().length && !undatedItems().length) {
       $('stripbar').hidden = true;
       const s = clone('tpl-state-empty-trip');
