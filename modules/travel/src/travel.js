@@ -55,6 +55,7 @@
     expanded: new Set(), // item ids whose card's "More" is open
     markerTypes: [],
     search: '', // the words typed in the toolbar's search: a find, not kept
+    status: '', // the toolbar's status filter (issue #12): '' every object, a status, or 'none'; not kept
     flightLookup: false, // the server offers the flight lookup here (host.lookup.available)
     hideEmpty: (() => { try { return localStorage.getItem('planner-hide-empty') === '1'; } catch (err) { return false; } })(), // per person, off by default
   };
@@ -67,7 +68,18 @@
   const hit = (item) => !found || found.has(item.id);
   const searching = () => state.loaded && SEARCH_VIEWS.includes(state.view) && searchOn(state.search);
   const decisionShown = (c) => !searching() || decisionHit(state.search, c);
-  const noMatch = () => `Nothing matches "${state.search.trim()}". Fewer words find more.`;
+  // The status filter narrows Days and Bookings with the search (both must find an object). Decisions has polls and tasks, which
+  // have no status, so it is not filtered there.
+  const STATUS_VIEWS = ['days', 'bookings'];
+  const statusOn = () => state.loaded && STATUS_VIEWS.includes(state.view) && Boolean(state.status);
+  const narrowing = () => searching() || statusOn();
+  const statusWord = (s) => (STATUS_INFO[s] ? STATUS_INFO[s].label : s === 'none' ? 'No status' : '');
+  const noMatch = () => {
+    const q = state.search.trim();
+    if (!statusOn()) return `Nothing matches "${q}". Fewer words find more.`;
+    const what = state.status === 'none' ? 'with no status' : `marked ${statusWord(state.status)}`;
+    return searching() ? `Nothing ${what} matches "${q}".` : state.status === 'none' ? 'Everything has a status.' : `Nothing is ${what}.`;
+  };
 
   // --- small helpers -----------------------------------------------------------------------------------------
 
@@ -238,6 +250,7 @@
       hide(el.querySelector('[data-action="remove-link"]'), !broken || !canEdit);
     }
     placeChipInto(el, item);
+    if (span !== 'middle' && span !== 'end') statusChipInto(el, item);
     filesInto(el, item, span);
     ownersInto(el, item);
     moreInto(el, item);
@@ -267,6 +280,26 @@
     chip.setAttribute('aria-label', `Open ${text}`);
     let box = el.querySelector('.chips2');
     if (!box) { box = document.createElement('div'); box.className = 'chips2'; (el.querySelector('.sdk-card-body') || el).append(box); }
+    box.prepend(chip);
+  }
+
+  // The object's status (issue #12) as the first chip on its card: its icon and its word, in the SDK chip's own tone.
+  function statusChip(status) {
+    const s = STATUS_INFO[status];
+    if (!s) return null;
+    const chip = clone('tpl-status-chip');
+    chip.dataset.tone = s.tone;
+    chip.dataset.status = status;
+    setIcon(chip.querySelector('[data-icon]'), s.icon);
+    fill(chip, { 'status-text': s.label });
+    return chip;
+  }
+  function statusChipInto(el, item) {
+    const chip = statusChip(item.status);
+    if (!chip) return;
+    // A card with no line of chips gets one, inside its main column where it has one (a flight's, beside the stub).
+    let box = el.querySelector('.chips2');
+    if (!box) { box = document.createElement('div'); box.className = 'chips2'; (el.querySelector('.pass-main, .sdk-card-body > .main') || el.querySelector('.sdk-card-body') || el).append(box); }
     box.prepend(chip);
   }
 
@@ -1408,9 +1441,10 @@
       groups.get(k).push(c);
     }
     for (const [k, list] of groups) if (!list.length) groups.delete(k);
-    if (!groups.size) {
+    const gaps = gapsShown();
+    if (!groups.size && !gaps.length) {
       const empty = clone('tpl-day-empty');
-      empty.textContent = searching() ? noMatch() : 'Nothing is waiting on anyone. Open polls and tasks due before the trip appear here.';
+      empty.textContent = searching() ? noMatch() : 'Nothing is waiting on anyone. Open polls and tasks due before the trip appear here, and anything the plan seems to be missing.';
       const ul = document.createElement('ul');
       ul.className = 'decisions';
       ul.append(empty);
@@ -1436,6 +1470,55 @@
         list.append(row);
       }
       body.append(title, list);
+    }
+    if (gaps.length) renderGaps(body, gaps);
+  }
+
+  // The plan's audit (issue #65): "Gaps to check", worked out from the plan each time it is drawn (travel-lib-audit.js), never
+  // saved. They are suggestions, not decisions: the tab's "(n open)" does not count them; the status line does, beside it. A search
+  // keeps the gaps whose object it finds (a night with no stay has none, and is left out while searching).
+  function gapsShown() {
+    if (!state.loaded) return [];
+    const all = auditPlan(plan.list(), plan.days());
+    if (!searching()) return all;
+    return all.filter((f) => { const it = f.id && plan.list().find((i) => i.id === f.id); return Boolean(it) && searchHit(state.search, it, nameOf); });
+  }
+  function renderGaps(body, gaps) {
+    const ul = section(body, 'Gaps to check');
+    const itemOf = (id) => plan.list().find((i) => i.id === id) || null;
+    const dayWords = (d) => parseYmd(d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    for (const f of gaps) {
+      const it = f.id ? itemOf(f.id) : null;
+      const w = auditWords(f, { item: itemOf, day: dayWords });
+      const r = clone('tpl-decision');
+      r.classList.add('gap-row');
+      r.dataset.rule = f.rule;
+      setIcon(r.querySelector('[data-icon]'), w.icon);
+      fill(r, { title: w.title, sub: w.sub });
+      if (it && it.status) { const chip = statusChip(it.status); if (chip) r.querySelector('.decision-main').append(chip); }
+      const btn = r.querySelector('[data-action="open"]');
+      // The first button opens the object, or adds what is missing on that day; the second marks the object, when there is one.
+      if (f.rule === 'night' || f.rule === 'transfer') {
+        btn.textContent = f.rule === 'night' ? 'Add a stay' : 'Add a journey';
+        btn.dataset.action = 'audit-add';
+        btn.dataset.date = f.date;
+        if (f.rule === 'night') btn.dataset.tile = 'hotel';
+      } else {
+        btn.textContent = 'Edit';
+        btn.dataset.action = 'edit-item';
+        btn.dataset.id = f.id;
+      }
+      if (!canEdit) btn.remove(); // someone who cannot edit the plan sees what is missing, and nothing to press
+      const mark = f.rule === 'booked' ? 'locked' : it && it.status !== 'action' ? 'action' : '';
+      if (canEdit && it && mark) {
+        const m = clone('tpl-gap-mark');
+        m.dataset.id = it.id;
+        m.dataset.status = mark;
+        setIcon(m.querySelector('[data-icon]'), STATUS_INFO[mark].icon);
+        fill(m, { label: mark === 'locked' ? 'Mark Locked in' : 'Mark Action required' });
+        r.append(m);
+      }
+      ul.append(r);
     }
   }
 
@@ -1555,6 +1638,12 @@
   // What is typed in the toolbar's search: kept (80 characters at most) and drawn again a moment after the last key. Escape sends ''.
   let searchTimer = 0;
   host.on('toolbar', (e) => {
+    if (e.id === 'plan-status' && typeof e.value === 'string') {
+      const value = e.value === 'all' || !(STATUSES.includes(e.value) || e.value === 'none') ? '' : e.value;
+      if (value === state.status) return;
+      state.status = value;
+      return render();
+    }
     if (e.id !== 'plan-search' || typeof e.value !== 'string') return;
     const value = e.value.slice(0, SEARCH_MAX);
     if (value === state.search) return;
@@ -1637,6 +1726,11 @@
     const items = state.loaded ? [{ type: 'title', text: dates ? `${name} · ${dates}` : name }] : [];
     // The search: on the views it narrows, once the plan has anything in it. The query goes back with every set, so a redraw keeps it.
     if (state.loaded && SEARCH_VIEWS.includes(state.view) && plan.list().length) items.push({ type: 'search', id: 'plan-search', value: state.search, placeholder: 'Find in the plan', label: 'Find in the plan' });
+    // The status filter (issue #12), in the row's Filters menu: one status at a time, each with how many have it.
+    if (state.loaded && STATUS_VIEWS.includes(state.view) && plan.list().some(canHaveStatus)) {
+      const n = statusCounts(state.view === 'bookings' ? bookings(plan.list()) : plan.list());
+      items.push({ type: 'chips', id: 'plan-status', label: 'Status', single: true, value: state.status || 'all', options: [{ id: 'all', label: 'Any status' }, ...STATUSES.map((s) => ({ id: s, label: STATUS_INFO[s].label, icon: STATUS_INFO[s].icon, count: n[s] })), { id: 'none', label: 'No status', count: n.none }] });
+    }
     const sig = JSON.stringify(items);
     if (sig !== toolbarSig) { toolbarSig = sig; host.toolbar.set(items).catch(() => { toolbarSig = ''; }); }
     const openCount = openDecisions().length;
@@ -1655,11 +1749,12 @@
       const bands = plan.bands();
       const phase = bands.length && host.util.phaseWords ? host.util.phaseWords(bands, ymd(new Date())) : '';
       if (phase) items.push({ text: phase });
-      if (searching()) {
-        // While a search narrows the view the line says how many it found, not the day's own numbers.
+      if (state.view === 'decisions' ? searching() : narrowing()) {
+        // While a search or the status filter narrows the view the line says how many it found, not the day's own numbers.
         const all = state.view === 'bookings' ? bookings(plan.list()) : state.view === 'decisions' ? openDecisions() : plan.list();
         const some = state.view === 'bookings' ? all.filter(hit) : state.view === 'decisions' ? all.filter(decisionShown) : all.filter(hit);
         items.push({ text: `Found ${some.length} of ${all.length}` });
+        if (statusOn()) items.push({ text: statusWord(state.status) });
       } else if (state.view === 'days') {
         const days = plan.days();
         const day = days.includes(state.currentDay) ? state.currentDay : null;
@@ -1674,6 +1769,8 @@
       } else if (state.view === 'decisions') {
         const n = openDecisions().length;
         if (n) items.push({ text: `${n} open` });
+        const g = auditPlan(plan.list(), plan.days()).length;
+        if (g) items.push({ text: words(g, 'gap to check', 'gaps to check') });
       } else if (state.view === 'bookings') {
         const list = bookings(plan.list());
         if (list.length) items.push({ text: `${list.filter((i) => i.confirm).length} of ${list.length} booked` });
@@ -1698,7 +1795,7 @@
       $('body').replaceChildren(clone('tpl-state-loading'));
       return;
     }
-    found = searching() ? new Set(plan.list().filter((i) => searchHit(state.search, i, nameOf)).map((i) => i.id)) : null;
+    found = narrowing() ? new Set(plan.list().filter((i) => (!searching() || searchHit(state.search, i, nameOf)) && (!statusOn() || statusHit(state.status, i))).map((i) => i.id)) : null;
     const kept = keepInputs();
     const scroller = $('body');
     const top = scroller.scrollTop;
@@ -1929,6 +2026,7 @@
       anchor: button,
       items: [
         unreadable ? null : { id: 'edit', label: 'Edit', icon: 'pen', onClick: () => openItemEditor(id) },
+        canHaveStatus(item) ? { id: 'status', label: 'Mark as', icon: 'flag', items: statusMenuItems(item) } : null,
         { id: 'earlier', label: timedNow ? '30 minutes earlier' : 'Move up', icon: 'arrow-up', tip: timedNow ? 'Changes the time, half an hour earlier. It stays on the same day.' : 'Swaps places with the one above it. It stays on the same day.', onClick: () => attempt(() => plan.nudgeItem(id, -1, hit)) },
         { id: 'later', label: timedNow ? '30 minutes later' : 'Move down', icon: 'arrow-down', tip: timedNow ? 'Changes the time, half an hour later. It stays on the same day.' : 'Swaps places with the one below it. It stays on the same day.', onClick: () => attempt(() => plan.nudgeItem(id, 1, hit)) },
         { id: 'move-to', label: 'Move to another day…', icon: 'calendar-days', tip: 'Choose another day, or unscheduled', onClick: () => setTimeout(() => openMoveTo(id, button), 0) }, // after this menu has closed and given focus back
@@ -1939,6 +2037,14 @@
         { id: 'delete', label: isBlock ? 'Remove' : 'Delete', icon: 'trash', danger: true, onClick: () => setTimeout(() => askDelete(id, button, isBlock), 0) },
       ],
     });
+  }
+  // "Mark as": the three statuses (the one it has ticked), and No status to clear it. A person sets it; the plan never does.
+  function statusMenuItems(item) {
+    const set = (status) => () => attempt(() => plan.updateItem(item.id, { status }));
+    return [
+      ...STATUSES.map((s) => ({ id: `status-${s}`, label: STATUS_INFO[s].label, icon: STATUS_INFO[s].icon, current: item.status === s, onClick: set(s) })),
+      { id: 'status-none', label: 'No status', icon: 'xmark', current: !item.status, onClick: set('') },
+    ];
   }
   // Only the date field of "Pick a date…" is still a layer of this module's own; the menus are the SDK's.
   const closeMenu = () => { $('date-pop').hidden = true; state.menuFor = null; };
@@ -2799,6 +2905,7 @@
       setVal('f-address-stop', v.address);
       placeFieldInit(src);
       setVal('f-confirm', v.confirm);
+      setVal('f-status', STATUS_INFO[v.status] ? v.status : '');
       $('f-notes').value = v.notes || '';
       $('f-cost').value = v.cost || '';
       $('f-estimate').value = v.estimate || '';
@@ -3219,6 +3326,7 @@
         travelMinutes: lengthOf('f-travelHours', 'f-travelMinutes'),
         cost,
         estimate,
+        status: shown('f-status') ? $('f-status').value : (item && item.status) || '',
       };
       common.paidBy = common.cost ? paidByValue() : '';
       let fields;
@@ -3477,6 +3585,11 @@
       const c = state.conflicts.get(li.dataset.id);
       if (!c) return;
       attempt(async () => { await plan.updateItem(li.dataset.id, c.patch); state.conflicts.delete(li.dataset.id); redraw(); });
+    } else if (action === 'audit-add') {
+      if (canEdit) openEditor('item', null, { date: b.dataset.date, ...(b.dataset.tile ? { tile: b.dataset.tile } : {}) }, b);
+    } else if (action === 'mark-status') {
+      const { id, status } = b.dataset;
+      if (canEdit && id && STATUSES.includes(status)) attempt(() => plan.updateItem(id, { status }));
     } else if (action === 'add-suggestion') {
       const s = b.closest('.suggestion');
       const day = b.closest('.sdk-day');
