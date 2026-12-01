@@ -1037,6 +1037,7 @@ async function toggleNotices(bell) {
   } };
   list.focus();
   let notices = [];
+  if (account && seesUpdates(account.role)) await loadUpdateBadge(); // the two summary lines are read as they are now
   try {
     const res = await fetch('/api/notifications');
     if (res.ok) notices = (await res.json()).notifications || [];
@@ -1578,6 +1579,16 @@ export function setManageBadge(updates, fresh, approvals = 0) {
 }
 // A module that is on with an update that asks for something new nobody has approved (what Manage > Modules marks "Needs approval").
 export const waitsForApproval = (m) => Boolean(m && m.enabled && m.needsApproval);
+// The counts follow the real state without a reload: the server's 'modules' event (an update installed, approved,
+// turned on or off, removed; also sent again when the stream reconnects), the window coming back into view, and the
+// bell opening each read them again. The notices' own unread counts come with them (the settled ones are left out).
+async function refreshModuleCounts() {
+  if (!account || !seesUpdates(account.role)) return;
+  await Promise.all([loadUpdateBadge(), refreshNotices()]);
+}
+document.addEventListener('app:modules-changed', () => { refreshModuleCounts(); });
+window.addEventListener('focus', () => { refreshModuleCounts(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshModuleCounts(); });
 async function loadUpdateBadge() {
   try {
     const res = await fetch('/api/modules');
