@@ -12750,10 +12750,11 @@ function busInput(who, def, input, taker) {
     } else if (base === 'object') {
       if (typeof v !== 'object' || Array.isArray(v)) throw refError(400, `${field} must be ${word('object', { a: true })}`);
       const patch = def.patch === true;
+      if (v.status !== undefined && !objectFormat.STATUSES.includes(v.status)) throw refError(400, `${field}.status must be ${objectFormat.STATUSES.slice(0, -1).join(', ')} or ${objectFormat.STATUSES[objectFormat.STATUSES.length - 1]}`);
       const kept = objectFormat.cleanHandoff(v, { patch });
       if (v.kind === 'image' && !(kept && kept.details && kept.details.upload)) throw refError(400, `${field} is a picture, so its details.upload must be the id of a file uploaded to the ${word('module')}`);
       if (patch && v.details !== undefined && v.details !== null && !(kept && kept.kind)) throw refError(400, `${field} changes details, so it needs its kind, such as "flight"`);
-      if (!kept) throw refError(400, patch ? `${field} must say what to change: a title, content, details, a date or a place` : `${field} needs a title, and content or details`);
+      if (!kept) throw refError(400, patch ? `${field} must say what to change: a title, content, details, a date, a place or a status` : `${field} needs a title, and content or details`);
       // A patch with no kind keeps the object's own, which it already is: no kind to check against `takes`.
       if (patch && !kept.kind) { out[field] = kept; continue; }
       const entries = objectFormat.takersOf(taker && taker.takes, kept.kind);
