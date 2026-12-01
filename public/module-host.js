@@ -1293,7 +1293,13 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
   };
   const to = (item, event, data, el) => (item && item.send ? item.send(data, el) : send(event, data));
   let asked = null; // { id, at, el }: the standard action picked last, which the module answers (share, print)
-  const answering = (id) => asked && asked.id === id && Date.now() - asked.at < 60000;
+  // Share and Print are answered within a minute of the pick. Print also for ten minutes when the person has just clicked in the
+  // page (the browser's own user activation, which a module cannot fake): a sheet the module opened to choose first, and its Print button.
+  const answering = (id) => {
+    if (!asked || asked.id !== id) return false;
+    const age = Date.now() - asked.at;
+    return age < 60000 || (id === 'print' && age < 600000 && Boolean(win.navigator && win.navigator.userActivation && win.navigator.userActivation.isActive));
+  };
   return {
     standard(spec) {
       const clean = cleanStandardActions(spec);

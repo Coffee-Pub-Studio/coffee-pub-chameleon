@@ -1030,6 +1030,9 @@ try {
     assert.equal((await travelData())[`plan:${flight.id}`].value.title, 'Home, United');
     const notTaken = await askIn('travel:updatePlan', { entry: flight, object: { kind: 'task', details: { due: '2026-10-03' } } });
     ok(notTaken, 'a patch of a kind the action does not take', 400);
+    const badStatus = await askIn('travel:updatePlan', { entry: flight, object: { title: 'Home, United', status: 'maybe' } });
+    ok(badStatus, 'a patch with a status that is not one', 400);
+    assert.equal(badStatus.json.error, 'object.status must be action, tentative or locked');
     const whole = await askIn('travel:acceptSuggestion', { title: 'X', object: { kind: 'flight', details: { gate: 'C1' } } });
     ok(whole, 'an object that is not a patch still needs its title', 400);
     assert.equal(whole.json.error, 'object needs a title, and content or details');
