@@ -1,5 +1,6 @@
 // One environment's own services: everything under the seam server/index.js reaches by name (store, modules,
-// moduleData, moduleHooks, chatHistory, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, geocodeCache,
+// moduleData, moduleHooks, chatHistory, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages,
+// bookings, geocodeCache,
 // regionCutJobs, and the smaller in-memory state beside them), built once from one data directory. This is
 // phase 1 of documentation/plans/plan-environments.md: with no BASE_DOMAIN there is exactly one environment, built
 // from DATA_DIR directly -- this file is what that construction always was, factored out so index.js can build
@@ -122,6 +123,8 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     ...modules.enabledAll().filter(({ manifest }) => manifest.library).flatMap(({ manifest }) => GUEST_LOCKED.map((k) => `module.${manifest.id}.${k}`)),
     // and a module's `share` when it shares a page (plan-share-link.md, decision 4): never a guest's.
     ...modules.enabledAll().filter(({ manifest }) => manifest.share && manifest.share.page && !manifest.library).map(({ manifest }) => `module.${manifest.id}.share`),
+    // and a module's `booking` (plan-booking-pages.md, "Who may publish"): never a guest's.
+    ...modules.enabledAll().filter(({ manifest }) => manifest.booking).map(({ manifest }) => `module.${manifest.id}.booking`),
     'manageTags',
   ];
   // The module rows the Roles grid's Agent column may tick: those guarding what an agent can reach (server/agent-routes.js).
@@ -300,6 +303,35 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     const gone = pageLinks.sweep((id) => Boolean(store.spaceById(id)));
     if (gone) log(`Removed the shared pages of ${gone} deleted ${gone === 1 ? store.word('space') : store.word('space', { many: true })}.`);
   }
+  // Booking pages (server/booking.js, plan-booking-pages.md): a person's pages and the bookings strangers made on them, one
+  // file per module and person in DATA_DIR/modules/<id>/booking-pages/ and .../bookings/, never in the module's data. A
+  // page never ends, and its token is kept sealed beside its hash so its maker can copy the address again; a booking's
+  // link ends when its visitor's details are to be removed (30 days after the meeting or its cancelling). Both go with
+  // their person.
+  const bookingPages = new LinkRecords({
+    modulesDir: modules.dir, folder: 'booking-pages', holder: 'person', never: true,
+    seal: (token) => (secretsKey ? auth.encryptSecret(token, secretsKey()) : null),
+    open: (sealed) => (secretsKey ? auth.decryptSecret(sealed, secretsKey()) : null),
+  });
+  const bookings = new LinkRecords({ modulesDir: modules.dir, folder: 'bookings', holder: 'person', never: false });
+  {
+    const people = (key) => Boolean(store.userByKey(key));
+    const gone = bookingPages.sweep(people) + bookings.sweep(people);
+    const old = bookings.dropAllEnded();
+    if (gone) log(`Removed the booking pages and bookings of ${gone === 1 ? 'a person' : `${gone} people`} no longer here.`);
+    if (old) log(`Removed ${old} ${old === 1 ? 'booking' : 'bookings'} whose visitor's details were due to go.`);
+  }
+  // A person with a live booking page whose free times their other calendars shape is read on the timer while away.
+  externalCalendars.keepFresh = () => {
+    if (store.settings.bookingPages !== true) return [];
+    const keys = new Set();
+    for (const moduleId of bookingPages.modulesWith()) {
+      for (const key of bookingPages.holdersOf(moduleId)) {
+        if ([...bookingPages.map(moduleId, key).values()].some((p) => p.on !== false && Array.isArray(p.blocks?.external) && p.blocks.external.length)) keys.add(key);
+      }
+    }
+    return [...keys];
+  };
   const geocodeCache = new GeocodeCache(modules.dir);
   const regionCutJobs = new RegionCutJobs(dataDir);
 
@@ -374,7 +406,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
 
   return {
     slug, dataDir,
-    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks,
+    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
     tokens, agentLog, agentRecords, issuePulls, serverLog,

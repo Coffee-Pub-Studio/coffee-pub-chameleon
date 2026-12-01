@@ -411,10 +411,11 @@ function durationMs(text) {
 // Each value of a list property (EXDATE, RDATE), read with its line's own parameters.
 const listValues = (lines, zoneFor) => (lines || []).flatMap((l) => (String(l.params.VALUE || '').toUpperCase() === 'PERIOD' ? [] : l.value.split(',').map((v) => readValue(v, l.params, zoneFor)))).filter(Boolean);
 
-// Reads a calendar file into the events between `from` and `to` (milliseconds): [{ uid, title, start, end, allDay }],
+// Reads a calendar file into the events between `from` and `to` (milliseconds): [{ uid, title, start, end, allDay, show? }],
 // all day as 'YYYY-MM-DD' (end the last day, inclusive), timed as ISO instants (end null when the event has none). Each
 // occurrence of a repeat is its own event, its uid the event's UID and the occurrence's original start. At most 2000,
-// those from now on kept first. Throws CalendarFileError when the text is not a calendar.
+// those from now on kept first. `show`: 'free' or 'busy' where the file says (TRANSP), else left out. Throws
+// CalendarFileError when the text is not a calendar.
 function readCalendar(text, { from, to, now = Date.now(), tz = serverZone(), limit = MAX_EVENTS } = {}) {
   const { calendar, events, zones } = components(text);
   const budget = { left: WORK_PERIODS, deadline: Date.now() + WORK_MS };
@@ -444,19 +445,19 @@ function readCalendar(text, { from, to, now = Date.now(), tz = serverZone(), lim
   // Moved or cancelled occurrences, by UID and the original start they replace.
   const replaced = new Map();
   const out = [];
-  const push = (uid, title, startV, endV) => {
+  const push = (uid, title, startV, endV, show) => {
     if (startV.allDay) {
       const startDay = startV.wall / DAY;
       const endExclusive = endV && endV.allDay ? endV.wall / DAY : startDay + 1;
       const lastDay = Math.max(startDay, endExclusive - 1);
       if (lastDay * DAY + DAY <= from || startDay * DAY >= to) return;
-      out.push({ uid, title, allDay: true, start: ymdOfDay(startDay), end: ymdOfDay(lastDay), sortAt: startDay * DAY, endAt: lastDay * DAY + DAY });
+      out.push({ uid, title, allDay: true, start: ymdOfDay(startDay), end: ymdOfDay(lastDay), show, sortAt: startDay * DAY, endAt: lastDay * DAY + DAY });
       return;
     }
     const start = instantOf(startV);
     const end = endV ? instantOf(endV) : null;
     if ((end !== null && end > start ? end : start) < from || start >= to) return;
-    out.push({ uid, title, allDay: false, start: new Date(start).toISOString(), end: end !== null && end > start ? new Date(end).toISOString() : null, sortAt: start, endAt: end !== null && end > start ? end : start });
+    out.push({ uid, title, allDay: false, start: new Date(start).toISOString(), end: end !== null && end > start ? new Date(end).toISOString() : null, show, sortAt: start, endAt: end !== null && end > start ? end : start });
   };
 
   const masters = [];
@@ -475,7 +476,10 @@ function readCalendar(text, { from, to, now = Date.now(), tz = serverZone(), lim
     if (end && (end.allDay || end.zone === start.zone)) length = end.wall - start.wall;
     else if (!end && ev.DURATION) length = durationMs(ev.DURATION[0].value);
     const exact = end && !end.allDay && end.zone !== start.zone ? instantOf(end) - instantOf(start) : null;
-    const event = { uid, title, start, length, exact, cancelled, ev };
+    // "Show as": TRANSP, free (TRANSPARENT) or busy (OPAQUE) when the file says, else null (server/busy-times.js reads it).
+    const transp = String(ev.TRANSP?.[0]?.value || '').trim().toUpperCase();
+    const show = transp === 'TRANSPARENT' ? 'free' : transp === 'OPAQUE' ? 'busy' : null;
+    const event = { uid, title, start, length, exact, cancelled, show, ev };
     const recurrence = ev['RECURRENCE-ID']?.[0];
     if (recurrence) {
       const original = readValue(recurrence.value, recurrence.params, zoneFor);
@@ -495,7 +499,7 @@ function readCalendar(text, { from, to, now = Date.now(), tz = serverZone(), lim
     if (event.length === null || event.length <= 0) return null;
     return { allDay: startV.allDay, wall: startV.wall + event.length, zone: startV.zone };
   };
-  const pushOne = (uid, event, startV) => push(uid, event.title, startV, endOf(event, startV));
+  const pushOne = (uid, event, startV) => push(uid, event.title, startV, endOf(event, startV), event.show);
 
   for (const event of masters) {
     if (out.length >= limit * 4) break;
@@ -540,7 +544,7 @@ function readCalendar(text, { from, to, now = Date.now(), tz = serverZone(), lim
     kept = [...upcoming.slice(0, limit), ...past.slice(0, Math.max(0, limit - upcoming.length))];
   }
   kept.sort((a, b) => a.sortAt - b.sortAt || (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0));
-  return kept.map(({ uid, title, allDay, start, end }) => ({ uid, title, start, end, allDay }));
+  return kept.map(({ uid, title, allDay, start, end, show }) => ({ uid, title, start, end, allDay, ...(show ? { show } : {}) }));
 }
 
 // Whether a start (wall clock, in the event's zone) is past the rule's UNTIL: a date is its whole day, a time in UTC an

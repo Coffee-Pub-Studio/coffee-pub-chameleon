@@ -161,12 +161,12 @@ await test('code: reserved folders, a set-aside environment stops its holds, the
   const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
   const { cleanManifest } = require('../server/modules.js');
   const manifest = (folder) => [{ id: 'mapsy', name: 'Mapsy', version: '1.0.0', sdk: 1, scope: ['environment'], surfaces: { page: { entry: 'index.html' } }, settings: [{ key: 'tiles', type: 'file', scope: 'environment', folder, label: 'Tiles' }] }, new Set(['index.html'])];
-  for (const folder of ['trash', 'data', 'uploads', 'versions', 'library', 'shared-pages']) {
-    assert.throws(() => cleanManifest(...manifest(folder)), (err) => /folder must be lowercase letters, digits and dashes, and not "versions", "library", "data", "uploads", "trash", "shared-pages"$/.test(err.message), `"${folder}" refused`);
+  for (const folder of ['trash', 'data', 'uploads', 'versions', 'library', 'shared-pages', 'booking-pages', 'bookings']) {
+    assert.throws(() => cleanManifest(...manifest(folder)), (err) => /folder must be lowercase letters, digits and dashes, and not "versions", "library", "data", "uploads", "trash", "shared-pages", "booking-pages", "bookings"$/.test(err.message), `"${folder}" refused`);
   }
   assert.doesNotThrow(() => cleanManifest(...manifest('map-tiles')), 'a folder of its own is fine');
   const modulesJs = fs.readFileSync(path.join(ROOT, 'server/modules.js'), 'utf8');
-  assert.ok(modulesJs.includes("const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash', 'shared-pages'];"), 'the host\'s folders are reserved');
+  assert.ok(modulesJs.includes("const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash', 'shared-pages', 'booking-pages', 'bookings'];"), 'the host\'s folders are reserved');
   const index = fs.readFileSync(path.join(ROOT, 'server/index.js'), 'utf8');
   assert.equal(index.match(/setAsideEnvironment\(env\); environments\.delete\(req\.params\.slug\)/g)?.length, 2, 'deleting an environment and restoring its backup both stop its holds');
   assert.ok(/env\.moduleHolds\.stop\(\)/.test(fs.readFileSync(path.join(ROOT, 'server/environment.js'), 'utf8')));

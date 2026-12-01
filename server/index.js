@@ -60,6 +60,7 @@ const pdfViewer = require('./pdf-viewer');
 const { mountVaultShares } = require('./vault-share');
 const { mountSharedDoor } = require('./share-links');
 const { mountPageShares } = require('./page-share');
+const { mountBooking } = require('./booking');
 const { mountWorkspaces } = require('./workspaces');
 const { watchArrival, slowSenders } = require('./arrival');
 const { Ai, AiError, listModelsFor, managedOffer, MANAGED_PROVIDERS } = require('./ai');
@@ -546,6 +547,8 @@ const ai = proxyFor('ai');
 const moduleUploads = proxyFor('moduleUploads');
 const vault = proxyFor('vault');
 const pageLinks = proxyFor('pageLinks');
+const bookingPages = proxyFor('bookingPages');
+const bookings = proxyFor('bookings');
 const geocodeCache = proxyFor('geocodeCache');
 const regionCutJobs = proxyFor('regionCutJobs');
 const moduleLimits = proxyFor('moduleLimits');
@@ -2319,6 +2322,7 @@ const SERVER_SAY = Object.freeze({
   flightClear: 'The flight schedule could not be cleared.',
   designSources: 'The sources for the Design System could not be read.',
   shareSave: 'A share link could not be saved.',
+  bookingSave: 'A booking page or a booking could not be saved.',
 });
 const REFUSED_SAY = Object.freeze({
   otherSite: 'A write came from another site, so it was refused.',
@@ -4815,7 +4819,17 @@ const shareFirstName = (key) => {
 const vaultShareKind = mountVaultShares(app, { express, vault, modules, store, word, libraryAccess, libraryHeaders, dropUploadBody, noteActivity, slugOf: shareSlug, makerCan: shareMakerCan, firstName: shareFirstName, faultLine: (req, status, what, err) => serverFaultLine(req, status, what === 'share' ? SERVER_SAY.shareSave : SERVER_SAY.fileRead, err) });
 // A module's shared pages (server/page-share.js, plan-share-link.md): its signed-in routes and the page kind of link.
 const pageShareKind = mountPageShares(app, { express, pageLinks, modules, store, word, pageAccess: (req, res) => pageShareAccess(req, res), dropUploadBody, noteActivity, makerCan: (key, spaceId, moduleId, keys) => Boolean(shareMakerHolds(key, spaceId, moduleId, keys)), firstName: shareFirstName, cleanName, faultLine: (req, status, err) => serverFaultLine(req, status, SERVER_SAY.shareSave, err) });
-mountSharedDoor(app, { kinds: [vaultShareKind, pageShareKind], store, auth, slugOf: shareSlug, sharePage: page('shared.html') });
+// Booking pages (server/booking.js, plan-booking-pages.md): a person's signed-in routes, and two kinds of link, a booking
+// page's and a visitor's own. A ticked space's events are read with the person's own rights, the module's own kinds only.
+const bookingKinds = mountBooking(app, {
+  bookingPages, bookings, modules, store, word, moduleViewer, hookGranted, hookNotApproved: (hook) => hookNotApproved(hook), hasOwnerRights, agentCant: AGENT_CANT,
+  externalCalendars, userIsIn, noteActivity, slugOf: shareSlug, firstName: shareFirstName,
+  spaceEvents: (req, moduleId, userKey, spaceIds) => bookingSpaceEvents(req, moduleId, userKey, spaceIds),
+  notify: (moduleId, userKey, title, body) => moduleHooks.put({ module: moduleId, scopeKey: 'environment', spaceId: null }, [userKey], { title, body }, 'booking'),
+  logLine: (req, status, reason, moduleId) => requestLine(req, { area: 'modules', level: 'info', status, reason, module: moduleId }),
+  faultLine: (req, status, err) => serverFaultLine(req, status, SERVER_SAY.bookingSave, err),
+});
+mountSharedDoor(app, { kinds: [vaultShareKind, pageShareKind, bookingKinds.pageKind, bookingKinds.bookingKind], store, auth, slugOf: shareSlug, sharePage: page('shared.html') });
 
 app.use(publicStatic({ index: false }));
 
@@ -6337,6 +6351,8 @@ app.patch('/api/users/:key', requireOwner, (req, res) => {
 app.delete('/api/users/:key', requireOwner, (req, res) => {
   if (currentUser(req).key === req.params.key) return res.status(400).json({ error: 'you cannot delete yourself' });
   store.removeUser(req.params.key);
+  bookingPages.forgetPerson(req.params.key); // their booking pages, and the bookings made on them, with the visitors' details
+  bookings.forgetPerson(req.params.key);
   currentEnvironment().tokens.revoke(req.params.key); // an agent's token goes with it; its objects and messages keep their `by`
   endAgentAsks(); // and what it asked for that no page carried out yet
   currentEnvironment().agentRecords.forgetAgent(req.params.key); // a set-up agent's asks and undo records go with it
@@ -7718,21 +7734,34 @@ function bundledList() {
 // Calendar sharing (plan-space-calendars.md, section 4): a module takes part when it offers a dated kind to the addresses
 // ("feed": true) or asks for the `external` or `busy` hook, in its running version or in a newer one that ships here
 // and waits to be updated. `sharingReasons` names each switch it takes part in -- `calendarFeeds` and
-// `publishedCalendar` with a feed kind, `otherCalendars` with either hook -- as null when it can be used, else
+// `publishedCalendar` with a feed kind, `otherCalendars` with either hook, `bookingPages` with the `booking` hook -- as
+// null when it can be used, else
 // { hooks: [the hooks it waits on], reason: one sentence }. Nothing here names a module. Only owners and admins read it
 // (GET /api/modules is owner-only) and they can approve, so the reason tells them to.
 const SHARING_HOOKS = ['external', 'busy'];
+// A newer bundled version of the module, waiting to be updated, that asks for the `booking` hook its running one lacks.
+const bookingComingOf = (view, bundledById) => {
+  const bundled = view.source === 'bundled' ? bundledById.get(view.id) : null;
+  return Boolean(bundled && !view.hooks?.booking && bundled.hooks?.booking && compareVersions(bundled.version, view.version) > 0 && !(view.versions || []).includes(bundled.version));
+};
 function sharingOf(view, bundledById = new Map(bundledModules(BUNDLED_DIR).map((b) => [b.id, b]))) {
   const feed = (view.refs?.produces || []).some((p) => p.feed && p.dated);
   const running = SHARING_HOOKS.filter((h) => view.hooks?.[h]);
   const bundled = view.source === 'bundled' ? bundledById.get(view.id) : null;
   const coming = bundled && compareVersions(bundled.version, view.version) > 0 && !(view.versions || []).includes(bundled.version) ? SHARING_HOOKS.filter((h) => bundled.hooks?.[h] && !running.includes(h)) : [];
-  if (!feed && !running.length && !coming.length) return { sharing: false, sharingReasons: null };
+  if (!feed && !running.length && !coming.length && !view.hooks?.booking && !bookingComingOf(view, bundledById)) return { sharing: false, sharingReasons: null };
   const reasons = {};
   if (feed) Object.assign(reasons, { calendarFeeds: null, publishedCalendar: null });
   if (running.length || coming.length) {
     const waits = [...running.filter((h) => (view.pending?.hooks || []).includes(h)), ...coming];
     reasons.otherCalendars = waits.length ? { hooks: waits, reason: `Approve ${view.displayName || view.name}'s update in Manage > ${word('module', { many: true, cap: true })} first.` } : null;
+  }
+  // Booking pages (plan-booking-pages.md): a module with the `booking` hook takes part in the `bookingPages` switch.
+  const bookingRunning = Boolean(view.hooks?.booking);
+  const bookingComing = !bookingRunning && Boolean(bookingComingOf(view, bundledById));
+  if (bookingRunning || bookingComing) {
+    const waits = bookingComing || (view.pending?.hooks || []).includes('booking') ? ['booking'] : [];
+    reasons.bookingPages = waits.length ? { hooks: waits, reason: `Approve ${view.displayName || view.name}'s update in Manage > ${word('module', { many: true, cap: true })} first.` } : null;
   }
   return { sharing: true, sharingReasons: reasons };
 }
@@ -7889,6 +7918,8 @@ app.delete('/api/modules/:id', requireOwner, (req, res) => {
   if (req.query.keepData === '0') vault.forgetModule(req.params.id);
   else vault.dropSharesOf(req.params.id); // kept files, but their links end for good
   pageLinks.dropModule(req.params.id); // its shared pages end for good, whether or not its data is kept
+  bookingPages.dropModule(req.params.id); // and its booking pages and their bookings, with the visitors' details
+  bookings.dropModule(req.params.id);
   modules.uninstall(req.params.id, { keepData: req.query.keepData !== '0' });
   moduleData.forget(req.params.id);
   if (req.query.keepData === '0') {
@@ -11180,6 +11211,21 @@ function spaceFeedEvents(req, user, space) {
   const ctx = destinationContext(who);
   const sources = feedModulesFor(who, space).map((found) => ({ ...found, places: [spacePlace(space)] }));
   return readFeed(req, sources, { destinationFor: (id) => destinationPathOf(id, ctx), nameSpaces: false, who });
+}
+// The timed events of the spaces a booking page ticks (server/booking.js): each space the person is still in, read with
+// their own rights there, of the booking page's own module only. Only times are used; nothing else leaves the server.
+function bookingSpaceEvents(req, moduleId, userKey, spaceIds) {
+  const user = store.userByKey(userKey);
+  if (!user) return { events: [], tz: ics.serverZone() };
+  const who = { user, guestSpace: null };
+  const sources = [];
+  for (const id of spaceIds) {
+    const space = store.spaceById(id);
+    if (!space || space.isLobby || !userIsIn(user, space)) continue;
+    for (const found of feedModulesFor(who, space)) if (found.manifest.id === moduleId) sources.push({ ...found, places: [spacePlace(space)] });
+  }
+  if (!sources.length) return { events: [], tz: ics.serverZone() };
+  return readFeed(req, sources, { destinationFor: () => null, nameSpaces: false, who });
 }
 // The published calendar: no person's rights. The environment's own events and every space's (never the Lobby, which
 // has no members of its own; asides hold no modules) where the module is on, except spaces left out
@@ -17798,10 +17844,11 @@ app.get('/api/currencies', requireUser, (_req, res) => res.json({ currencies: cu
 // Calendar, Map and To-do, plan-calendar-destination.md, plan-map-destination.md, plan-todo-list.md),
 // off unless an owner or a template turned them on. `calendarFeeds`, `otherCalendars` and `publishedCalendar`: Calendar
 // sharing's three switches (plan-space-calendars.md, decision 7); `otherCalendars` as it reads (store.otherCalendarsOn:
-// calendarFeeds until an owner sets it); `publishedCalendarFeed`: { on, made, readAt }, the published calendar's one
+// calendarFeeds until an owner sets it); `bookingPages`: whether booking pages may be published (plan-booking-pages.md, off
+// at first); `publishedCalendarFeed`: { on, made, readAt }, the published calendar's one
 // address as it stands (plan-space-calendars.md, section 2), never its hash. `topBarReasons`: { <destination id>: ... }, why
 // each cannot show whatever its switch (one sentence), or null.
-const ownerSettings = () => ({ ...branding(), guestDoorHost: hostGuestDoorOn(), guestDoorOpen: guestDoorHasOpenSpace(), guestHours: currentEnvironment().guestLimits.hours, ownWords: store.ownWords(), ownHomeIcon: store.settings.homeIcon || null, ownReactions: store.settings.reactions, ownIcons: store.settings.icons, builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST }, template: templateView(store, currentEnvironment()), templateWords: store.templateWordsView(), templateHomeIcon: store.templateHomeIcon || null, spaceDefaults: store.settings.spaceDefaults || null, ...Object.fromEntries(destinations.DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, store.settings[d.setting] === true])), calendarFeeds: store.settings.calendarFeeds === true, otherCalendars: store.otherCalendarsOn(), publishedCalendar: store.settings.publishedCalendar === true, publishedCalendarFeed: feedView(store.publishedCalendarFeed), topBarReasons: destinationReasons(), agentTokens: agentTokensOn, agents: store.settings.agents === true, agentSetup: setupOn, setupAgents: store.settings.setupAgents === true });
+const ownerSettings = () => ({ ...branding(), guestDoorHost: hostGuestDoorOn(), guestDoorOpen: guestDoorHasOpenSpace(), guestHours: currentEnvironment().guestLimits.hours, ownWords: store.ownWords(), ownHomeIcon: store.settings.homeIcon || null, ownReactions: store.settings.reactions, ownIcons: store.settings.icons, builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST }, template: templateView(store, currentEnvironment()), templateWords: store.templateWordsView(), templateHomeIcon: store.templateHomeIcon || null, spaceDefaults: store.settings.spaceDefaults || null, ...Object.fromEntries(destinations.DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, store.settings[d.setting] === true])), calendarFeeds: store.settings.calendarFeeds === true, otherCalendars: store.otherCalendarsOn(), publishedCalendar: store.settings.publishedCalendar === true, bookingPages: store.settings.bookingPages === true, publishedCalendarFeed: feedView(store.publishedCalendarFeed), topBarReasons: destinationReasons(), agentTokens: agentTokensOn, agents: store.settings.agents === true, agentSetup: setupOn, setupAgents: store.settings.setupAgents === true });
 app.get('/api/settings', requireOwner, (_req, res) => res.json({ settings: ownerSettings(), streamKey: store.streamKey }));
 // `template` (an id) switches the environment's template (the switching addendum): taken out of the body before the
 // settings; an unknown one refuses the whole change. With it, the answer also carries `template` and `offer`.
@@ -18229,6 +18276,18 @@ if (BASE_DOMAIN) {
   sweepStalePastDue();
   setInterval(sweepStalePastDue, 3600000);
 }
+// Booking pages (server/booking.js): once a day, each environment removes the bookings whose visitors' details are due to
+// go (30 days after the meeting or its cancelling); the same runs when an environment is built (server/environment.js).
+setInterval(() => {
+  for (const env of environments.values()) {
+    try {
+      const gone = env.bookings.dropAllEnded();
+      if (gone) console.log(`${env.slug ? `[${env.slug}] ` : ''}Removed ${gone} ${gone === 1 ? 'booking' : 'bookings'} whose visitor's details were due to go.`);
+    } catch (err) {
+      console.error(`${env.slug ? `[${env.slug}] ` : ''}Removing old bookings failed: ${err.message}`);
+    }
+  }
+}, 24 * 60 * 60 * 1000).unref();
 // Other calendars (plan-google-calendar.md, Part 2): every five minutes, each environment reads again those of its
 // calendars last tried 30 minutes ago or more, for people seen in the last 14 days, while the switch allows it.
 setInterval(() => {

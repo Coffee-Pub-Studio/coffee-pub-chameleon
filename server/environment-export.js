@@ -27,6 +27,7 @@
 //              uploads (modules/<id>/data/person-<key>.json, modules/<id>/trash/person-<key>.json,
 //              modules/<id>/uploads/person-<key>/...: private to that person), a library module's share links
 //              (modules/<id>/library/*.shares.json), a module's shared pages and their links (modules/<id>/shared-pages/),
+//              each person's booking pages and the bookings made on them (modules/<id>/booking-pages/, modules/<id>/bookings/),
 //              and half-written files (*.tmp, *.part, names starting with a dot).
 //              A left-out file is never in the copy, even where a rule above would allow it.
 // The zip's layout is otherwise the backup's, so the host console's restore reads it the same way.
@@ -176,6 +177,7 @@ const FILE_LEFT_OUT = [
   /^workspaces\.json$/, // each person's own workspaces and arrangements (server/workspaces.js): personal state, the host's backup only
   new RegExp(`^modules/${MODULE_ID}/library/[^/]+\\.shares\\.json$`),
   new RegExp(`^modules/${MODULE_ID}/shared-pages/`), // a module's shared pages and their links (server/page-share.js): left out as a library's links are
+  new RegExp(`^modules/${MODULE_ID}/(booking-pages|bookings)/`), // a person's booking pages and the visitors' details (server/booking.js): the host's backup only
   // Each person's own module data, held clears and uploads: private to that person, so not the owner's to carry.
   new RegExp(`^modules/${MODULE_ID}/(data|trash)/person-[^/]+$`),
   new RegExp(`^modules/${MODULE_ID}/uploads/person-[^/]+/.+$`),

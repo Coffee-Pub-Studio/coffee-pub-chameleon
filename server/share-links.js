@@ -4,9 +4,11 @@
 //
 // Here:
 //   - the token (32 random bytes, base64url, given to its maker once) and its SHA-256, the only thing kept;
-//   - LinkRecords: a kind's links on disk, one file per module and space, each { id, name, by, at, ends, passwordHash?,
-//     tokenHash, opened, ...the kind's own fields }; the end (an ISO time, or null for a link that never ends where the
-//     kind allows it), Turn off, the opened count, finding a link by its token with every hash compared in constant time;
+//   - LinkRecords: a kind's links on disk, one file per module and holder (a space, or a person for the booking kinds,
+//     server/booking.js), each { id, name, by, at, ends, passwordHash?, tokenHash, tokenSealed?, opened, ...the kind's own
+//     fields }; the end (an ISO time, or null for a link that never ends where the kind allows it), Turn off, the opened
+//     count, finding a link by its token with every hash compared in constant time; for a kind whose maker copies the
+//     address again (a booking page), the token also kept sealed with the secrets key beside its hash, and New address;
 //   - the password: its length rule, kept only as scrypt (server/auth.js), checked off the main thread in a queue;
 //   - the limits (Window), counted across every kind of link, so a stranger gets no more tries for there being two;
 //   - the public door (mountSharedDoor): GET /shared/<token> (the same page for every token), GET /api/shared/<token>,
@@ -96,41 +98,50 @@ function writeAtomic(file, data) {
   }
 }
 
-// One kind's links on disk: <modulesDir>/<module id>/<folder>/space-<space id><suffix>, { <link id>: link }. `never`:
-// whether a link of this kind may have no end (ends: null); where it may not, a link without a good end is ended.
+// One kind's links on disk: <modulesDir>/<module id>/<folder>/<holder>-<holder id><suffix>, { <link id>: link }. `holder`:
+// whose the links are, 'space' (a space's id) or 'person' (a person's key; both are 4 to 16 lowercase letters and digits).
+// `never`: whether a link of this kind may have no end (ends: null); where it may not, a link without a good end is ended.
+// `seal(token)` and `open(sealed)`: given for a kind whose maker may copy its address again, so the token is kept sealed
+// beside its hash (tokenOf answers it); a link is still only ever found by its hash.
 class LinkRecords {
-  constructor({ modulesDir, folder, suffix = '.json', never = false, now = () => Date.now() }) {
+  constructor({ modulesDir, folder, suffix = '.json', holder = 'space', never = false, seal = null, open = null, now = () => Date.now() }) {
+    if (holder !== 'space' && holder !== 'person') throw new Error(`unknown link holder: ${holder}`);
     this.modulesDir = modulesDir;
     this.folder = folder;
     this.suffix = suffix;
+    this.holder = holder;
     this.never = never;
+    this.seal = typeof seal === 'function' ? seal : null;
+    this.open = typeof open === 'function' ? open : null;
     this.now = now;
-    this.cache = new Map(); // "<module>|<space>" -> Map(link id -> link)
+    this.cache = new Map(); // "<module>|<holder id>" -> Map(link id -> link)
     this.openedPending = new Set();
     const esc = suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    this.fileRe = new RegExp(`^space-([a-z0-9]{4,16})${esc}$`);
+    this.fileRe = new RegExp(`^${holder}-([a-z0-9]{4,16})${esc}$`);
+    // What findByToken calls the holder: { spaceId } or { personKey }.
+    this.holderField = holder === 'space' ? 'spaceId' : 'personKey';
   }
 
-  file(moduleId, spaceId) {
-    if (!MODULE_RE.test(String(moduleId)) || !SPACE_RE.test(String(spaceId))) throw new LinkError('not a valid id');
-    return path.join(this.modulesDir, moduleId, this.folder, `space-${spaceId}${this.suffix}`);
+  file(moduleId, holderId) {
+    if (!MODULE_RE.test(String(moduleId)) || !SPACE_RE.test(String(holderId))) throw new LinkError('not a valid id');
+    return path.join(this.modulesDir, moduleId, this.folder, `${this.holder}-${holderId}${this.suffix}`);
   }
 
-  map(moduleId, spaceId) {
-    const key = `${moduleId}|${spaceId}`;
+  map(moduleId, holderId) {
+    const key = `${moduleId}|${holderId}`;
     let map = this.cache.get(key);
     if (map) return map;
     map = new Map();
     let raw = null;
-    try { raw = JSON.parse(fs.readFileSync(this.file(moduleId, spaceId), 'utf8')); } catch (err) { if (err instanceof LinkError) throw err; }
+    try { raw = JSON.parse(fs.readFileSync(this.file(moduleId, holderId), 'utf8')); } catch (err) { if (err instanceof LinkError) throw err; }
     if (raw && typeof raw === 'object') for (const [id, s] of Object.entries(raw)) if (LINK_ID_RE.test(id) && s && typeof s === 'object' && HASH_RE.test(String(s.tokenHash))) map.set(id, s);
     this.cache.set(key, map);
     return map;
   }
 
-  save(moduleId, spaceId) {
-    const map = this.map(moduleId, spaceId);
-    const file = this.file(moduleId, spaceId);
+  save(moduleId, holderId) {
+    const map = this.map(moduleId, holderId);
+    const file = this.file(moduleId, holderId);
     if (!map.size) return void fs.rmSync(file, { force: true });
     writeAtomic(file, JSON.stringify(Object.fromEntries(map)));
   }
@@ -142,22 +153,33 @@ class LinkRecords {
     return Date.parse(link.ends) > this.now();
   }
 
-  // A new link: { link (the stored record), token } -- the token only here, never again. `days` a number of days, or
-  // null for no end (the caller has checked it is one its kind allows); `fields` the kind's own fields.
-  add(moduleId, spaceId, { name, by, days, password = '', fields = {} }) {
+  // A token's hash, and for a kind that keeps it, its sealed copy: the fields a link keeps of its token.
+  tokenFields(token) {
+    if (!this.seal) return { tokenHash: tokenHash(token) };
+    const sealed = this.seal(token);
+    if (typeof sealed !== 'string' || !sealed) throw new LinkError('The address could not be kept. Ask the admin to check the server\'s secrets key.', 500);
+    return { tokenHash: tokenHash(token), tokenSealed: sealed };
+  }
+
+  // A new link: { link (the stored record), token } -- for a kind that does not seal it, the token only here, never again.
+  // `days` a number of days, or null for no end (the caller has checked it is one its kind allows), or `ends` an exact end
+  // (milliseconds) instead; `fields` the kind's own fields.
+  add(moduleId, holderId, { name, by, days, ends, password = '', fields = {} }) {
     checkPasswordText(password);
-    if (days === null && !this.never) throw new LinkError('A link needs an end.');
-    const map = this.map(moduleId, spaceId);
-    const token = newToken();
     const at = this.now();
+    const endsAt = ends !== undefined ? ends : days === null ? null : at + days * 86400000;
+    if (endsAt === null && !this.never) throw new LinkError('A link needs an end.');
+    if (endsAt !== null && !Number.isFinite(endsAt)) throw new LinkError('A link needs an end.');
+    const map = this.map(moduleId, holderId);
+    const token = newToken();
     const link = {
       id: crypto.randomBytes(9).toString('hex'), name, ...fields, by: String(by), at: new Date(at).toISOString(),
-      ends: days === null ? null : new Date(at + days * 86400000).toISOString(),
-      ...(password ? { passwordHash: hashPassword(password) } : {}), tokenHash: tokenHash(token), opened: 0,
+      ends: endsAt === null ? null : new Date(endsAt).toISOString(),
+      ...(password ? { passwordHash: hashPassword(password) } : {}), ...this.tokenFields(token), opened: 0,
     };
     map.set(link.id, link);
     try {
-      this.save(moduleId, spaceId);
+      this.save(moduleId, holderId);
     } catch (err) {
       map.delete(link.id);
       throw err;
@@ -165,35 +187,57 @@ class LinkRecords {
     return { link, token };
   }
 
-  // The links of a space that still open by their end, oldest first (the ended ones go first).
-  list(moduleId, spaceId) {
-    this.dropEnded(moduleId, spaceId);
-    return [...this.map(moduleId, spaceId).values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  // The token of a link whose kind keeps it sealed, for its maker to copy again; null when it can't be opened (no key,
+  // or another key) or the kind does not keep it.
+  tokenOf(moduleId, holderId, id) {
+    const s = this.get(moduleId, holderId, id);
+    if (!s || !this.live(s) || !this.open || typeof s.tokenSealed !== 'string') return null;
+    const token = this.open(s.tokenSealed);
+    // Only a token that is still this link's: a sealed copy that does not match its hash is no token.
+    return typeof token === 'string' && TOKEN_RE.test(token) && tokenHash(token) === s.tokenHash ? token : null;
   }
 
-  // A link past its end opens nothing and can't be made to again, so it goes: from the list, and from the cap.
-  dropEnded(moduleId, spaceId) {
-    const map = this.map(moduleId, spaceId);
-    let changed = false;
-    for (const [id, s] of map) if (!this.live(s)) { map.delete(id); changed = true; }
-    if (changed) this.save(moduleId, spaceId);
+  // New address: a new token for a live link, the old one ending at once. Answers { link, token }; put back as it was
+  // if the save fails.
+  rotate(moduleId, holderId, id, missing = 'There is no such share link.') {
+    const s = this.get(moduleId, holderId, id);
+    if (!s || !this.live(s)) throw new LinkError(missing, 404);
+    const token = newToken();
+    const link = this.change(moduleId, holderId, id, this.tokenFields(token), missing);
+    return { link, token };
+  }
+
+  // The links of a holder that still open by their end, oldest first (the ended ones go first).
+  list(moduleId, holderId) {
+    this.dropEnded(moduleId, holderId);
+    return [...this.map(moduleId, holderId).values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  }
+
+  // A link past its end opens nothing and can't be made to again, so it goes: from the list, and from the cap. Answers how
+  // many went.
+  dropEnded(moduleId, holderId) {
+    const map = this.map(moduleId, holderId);
+    let gone = 0;
+    for (const [id, s] of map) if (!this.live(s)) { map.delete(id); gone += 1; }
+    if (gone) this.save(moduleId, holderId);
+    return gone;
   }
 
   // The stored link by its id, or null.
-  get(moduleId, spaceId, id) {
+  get(moduleId, holderId, id) {
     if (!LINK_ID_RE.test(String(id))) return null;
-    return this.map(moduleId, spaceId).get(String(id)) || null;
+    return this.map(moduleId, holderId).get(String(id)) || null;
   }
 
   // Sets `changes` on a live link and saves; put back as it was if the save fails. Answers the stored link.
-  change(moduleId, spaceId, id, changes, missing = 'There is no such share link.') {
-    const s = this.get(moduleId, spaceId, id);
+  change(moduleId, holderId, id, changes, missing = 'There is no such share link.') {
+    const s = this.get(moduleId, holderId, id);
     if (!s || !this.live(s)) throw new LinkError(missing, 404);
     const before = {};
     for (const k of Object.keys(changes)) before[k] = s[k];
     Object.assign(s, changes);
     try {
-      this.save(moduleId, spaceId);
+      this.save(moduleId, holderId);
     } catch (err) {
       Object.assign(s, before);
       throw err;
@@ -202,46 +246,47 @@ class LinkRecords {
   }
 
   // One more opening (its maker sees the count; no address or person is kept). Written a few seconds later, once for a
-  // burst of openings; the count in memory is what the maker reads. A space forgotten meanwhile writes nothing back.
-  noteOpened(moduleId, spaceId, id) {
-    const s = this.get(moduleId, spaceId, id);
+  // burst of openings; the count in memory is what the maker reads. A holder forgotten meanwhile writes nothing back.
+  noteOpened(moduleId, holderId, id) {
+    const s = this.get(moduleId, holderId, id);
     if (!s) return;
     s.opened = (Number(s.opened) || 0) + 1;
-    const key = `${moduleId}|${spaceId}`;
+    const key = `${moduleId}|${holderId}`;
     if (this.openedPending.has(key)) return;
     this.openedPending.add(key);
     setTimeout(() => {
       this.openedPending.delete(key);
       if (!this.cache.has(key)) return;
-      try { this.save(moduleId, spaceId); } catch { /* a count is not worth an error */ }
+      try { this.save(moduleId, holderId); } catch { /* a count is not worth an error */ }
     }, 5000).unref();
   }
 
   // Turn a link off: true when there was one.
-  revoke(moduleId, spaceId, id) {
-    const map = this.map(moduleId, spaceId);
+  revoke(moduleId, holderId, id) {
+    const map = this.map(moduleId, holderId);
     if (!map.delete(String(id))) return false;
-    this.save(moduleId, spaceId);
+    this.save(moduleId, holderId);
     return true;
   }
 
-  // The link a token opens among a module's spaces: { spaceId, link } (the stored record), or null for a wrong or ended
-  // one. Every link's hash is compared in constant time, so how long it takes says nothing about the token.
+  // The link a token opens among a module's holders: { spaceId, link } (a space's) or { personKey, link } (a person's),
+  // the stored record, or null for a wrong or ended one. Every link's hash is compared in constant time, so how long it
+  // takes says nothing about the token.
   findByToken(moduleId, token) {
     if (typeof token !== 'string' || !TOKEN_RE.test(token)) return null;
     const want = Buffer.from(tokenHash(token), 'hex');
     let found = null;
-    for (const spaceId of this.spacesOf(moduleId)) {
-      for (const s of this.map(moduleId, spaceId).values()) {
-        if (crypto.timingSafeEqual(want, Buffer.from(s.tokenHash, 'hex')) && !found) found = { spaceId, link: s };
+    for (const holderId of this.holdersOf(moduleId)) {
+      for (const s of this.map(moduleId, holderId).values()) {
+        if (crypto.timingSafeEqual(want, Buffer.from(s.tokenHash, 'hex')) && !found) found = { [this.holderField]: holderId, link: s };
       }
     }
     if (!found || !this.live(found.link)) return null;
     return found;
   }
 
-  // The spaces a module has links of this kind in.
-  spacesOf(moduleId) {
+  // The spaces (or people) a module has links of this kind for.
+  holdersOf(moduleId) {
     let names = [];
     try { names = fs.readdirSync(path.join(this.modulesDir, moduleId, this.folder)); } catch { /* none */ }
     return names.map((n) => this.fileRe.exec(n)?.[1]).filter(Boolean);
@@ -251,14 +296,14 @@ class LinkRecords {
   modulesWith() {
     let names = [];
     try { names = fs.readdirSync(this.modulesDir, { withFileTypes: true }).filter((d) => d.isDirectory() && MODULE_RE.test(d.name)).map((d) => d.name); } catch { /* none */ }
-    return names.filter((id) => this.spacesOf(id).length);
+    return names.filter((id) => this.holdersOf(id).length);
   }
 
-  // One space's links of a module go: its file and what is kept of it in memory. Answers how many went.
-  forget(moduleId, spaceId) {
-    const key = `${moduleId}|${spaceId}`;
-    const file = this.file(moduleId, spaceId);
-    const gone = fs.existsSync(file) ? this.map(moduleId, spaceId).size : 0;
+  // One holder's links of a module go: its file and what is kept of it in memory. Answers how many went.
+  forget(moduleId, holderId) {
+    const key = `${moduleId}|${holderId}`;
+    const file = this.file(moduleId, holderId);
+    const gone = fs.existsSync(file) ? this.map(moduleId, holderId).size : 0;
     fs.rmSync(file, { force: true });
     this.cache.delete(key);
     return gone;
@@ -269,33 +314,52 @@ class LinkRecords {
     for (const key of [...this.cache.keys()]) if (key.startsWith(`${moduleId}|`)) this.cache.delete(key);
   }
 
-  // Every link of a module ends for good (it was turned off or uninstalled): each space's file goes. Answers how many.
+  // Every link of a module ends for good (it was turned off or uninstalled): each holder's file goes. Answers how many.
   dropModule(moduleId) {
     if (!MODULE_RE.test(String(moduleId))) return 0;
     let gone = 0;
-    for (const spaceId of this.spacesOf(moduleId)) gone += this.forget(moduleId, spaceId);
+    for (const holderId of this.holdersOf(moduleId)) gone += this.forget(moduleId, holderId);
     this.uncache(moduleId);
     return gone;
   }
 
-  // A deleted space takes its links, in every module. Answers how many went.
-  forgetSpace(spaceId) {
-    if (!SPACE_RE.test(String(spaceId))) return 0;
+  // A deleted holder (a space for a space's links, a person for a person's) takes its links, in every module. Answers how
+  // many went.
+  forgetHolder(holderId) {
+    if (!SPACE_RE.test(String(holderId))) return 0;
     let gone = 0;
-    for (const moduleId of this.modulesWith()) gone += this.forget(moduleId, spaceId);
+    for (const moduleId of this.modulesWith()) gone += this.forget(moduleId, holderId);
     return gone;
   }
 
-  // Once at start: half-written files and the links of spaces that no longer exist go. Answers how many spaces' links went.
-  sweep(spaceExists) {
+  // A deleted space takes its links, in every module (nothing for a kind held by people). Answers how many went.
+  forgetSpace(spaceId) {
+    return this.holder === 'space' ? this.forgetHolder(spaceId) : 0;
+  }
+
+  // A deleted person takes their links, in every module (nothing for a kind held by spaces). Answers how many went.
+  forgetPerson(personKey) {
+    return this.holder === 'person' ? this.forgetHolder(personKey) : 0;
+  }
+
+  // Once at start: half-written files and the links of holders that no longer exist go. Answers how many holders' links went.
+  sweep(holderExists) {
     let gone = 0;
     let names = [];
     try { names = fs.readdirSync(this.modulesDir, { withFileTypes: true }).filter((d) => d.isDirectory() && MODULE_RE.test(d.name)).map((d) => d.name); } catch { /* none */ }
     for (const moduleId of names) {
       const dir = path.join(this.modulesDir, moduleId, this.folder);
       try { for (const n of fs.readdirSync(dir)) if (n.endsWith('.tmp')) fs.rmSync(path.join(dir, n), { force: true }); } catch { /* none */ }
-      for (const spaceId of this.spacesOf(moduleId)) if (spaceExists && !spaceExists(spaceId)) { this.forget(moduleId, spaceId); gone += 1; }
+      for (const holderId of this.holdersOf(moduleId)) if (holderExists && !holderExists(holderId)) { this.forget(moduleId, holderId); gone += 1; }
     }
+    return gone;
+  }
+
+  // Every holder's links past their end go, in every module (a kind whose ended links must not stay on disk, such as a
+  // visitor's details, runs this on a timer). Answers how many went.
+  dropAllEnded() {
+    let gone = 0;
+    for (const moduleId of this.modulesWith()) for (const holderId of this.holdersOf(moduleId)) gone += this.dropEnded(moduleId, holderId);
     return gone;
   }
 }
@@ -354,7 +418,7 @@ function pump() {
 // --- the public door ------------------------------------------------------------------------------------------------
 // mountSharedDoor(app, { kinds, store, auth, slugOf, sharePage }) mounts the public routes every kind of link shares.
 // A kind: { name, open(token) -> found | null, answer(req, res, found), routes?(app, access) }. `found` holds at least
-// { moduleId, spaceId, link } (the stored record: id, tokenHash, passwordHash?, ends). `access(req, res)` answers a kind's
+// { moduleId, spaceId (or personKey, for a kind held by a person), link } (the stored record: id, tokenHash, passwordHash?, ends). `access(req, res)` answers a kind's
 // own route the same way: the headers, the token (a link of that kind only), then the password; null after the refusal
 // is sent. Of its maker a kind's answer names only a first name (one who left shows none). No route here reads a session:
 // a cookie that comes along is never looked at but for the link's own unlock cookie.
@@ -383,7 +447,7 @@ function mountSharedDoor(app, deps) {
 
   const endsAt = (link) => (link.ends === null ? Infinity : Date.parse(link.ends));
   const cookieMac = (found, exp) => crypto.createHmac('sha256', store.sessionSecret)
-    .update(`${COOKIE}\n${slugOf()}\n${found.moduleId}\n${found.spaceId}\n${found.link.id}\n${found.link.tokenHash}\n${found.link.passwordHash || ''}\n${found.link.ends === null ? 'never' : found.link.ends}\n${exp}`)
+    .update(`${COOKIE}\n${slugOf()}\n${found.moduleId}\n${found.spaceId || `person-${found.personKey}`}\n${found.link.id}\n${found.link.tokenHash}\n${found.link.passwordHash || ''}\n${found.link.ends === null ? 'never' : found.link.ends}\n${exp}`)
     .digest('base64url');
   function unlocked(req, found) {
     if (!found.link.passwordHash) return true;
@@ -467,7 +531,8 @@ function mountSharedDoor(app, deps) {
   });
 
   // A kind's own routes under /api/shared/<token>/..., each opened through `access`.
-  for (const kind of kinds) if (typeof kind.routes === 'function') kind.routes(app, (req, res, o = {}) => access(req, res, { ...o, only: kind }));
+  // `address(req)` is the key a kind counts its own limits by (the environment and the address, as these windows do).
+  for (const kind of kinds) if (typeof kind.routes === 'function') kind.routes(app, (req, res, o = {}) => access(req, res, { ...o, only: kind }), { address });
   // Anything else under /api/shared/ answers as a link that has ended, so no other route is reachable from a link.
   app.use('/api/shared', (req, res) => res.status(404).set(API_HEADERS).json({ error: ENDED, ended: true }));
 }

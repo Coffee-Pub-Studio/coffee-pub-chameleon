@@ -355,6 +355,10 @@ const DEFAULT_SETTINGS = {
   // for anyone an owner gives it to. Off by default. (settings.otherCalendars is deliberately not here: absent, it reads
   // as calendarFeeds; see otherCalendarsOn.)
   publishedCalendar: false,
+  // Booking pages (plan-booking-pages.md, "Who may publish"): whether people given the Calendar's `booking` permission
+  // (owners and the admin always) may publish pages strangers book times on. Off by default; off, every booking page and
+  // every visitor's link answers as ended, and nothing is deleted.
+  bookingPages: false,
   // Language, time and money: how the server and every module show them. The clock is 12-hour by default; the
   // currency is the one amounts are shown in unless a trip says otherwise; only English is available so far.
   language: 'en',
@@ -1725,6 +1729,10 @@ class Store {
     if (patch.publishedCalendar !== undefined) {
       if (typeof patch.publishedCalendar !== 'boolean') throw new StoreError('publishedCalendar is true or false');
       s.publishedCalendar = patch.publishedCalendar;
+    }
+    if (patch.bookingPages !== undefined) {
+      if (typeof patch.bookingPages !== 'boolean') throw new StoreError('bookingPages is true or false');
+      s.bookingPages = patch.bookingPages;
     }
     if (patch.language !== undefined) s.language = LANGUAGES.includes(patch.language) ? patch.language : DEFAULT_SETTINGS.language;
     if (patch.clock !== undefined) s.clock = String(patch.clock) === '24' ? '24' : '12';
