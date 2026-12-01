@@ -27,7 +27,7 @@ Open Documents from the **Layout** menu, under **Show**. The list shows each doc
 
 ## Read a document
 
-Open a document from the list. It shows as a page, in the page colour chosen for it. **Back to the documents** (the arrow in the title bar) returns to the list.
+Open a document from the list. It shows as a page, in the page colour chosen for it. **Back to all documents** (the arrow at the left of the title bar, before the title) returns to the list.
 
 The title bar shows the open document's title as a dropdown. Its menu lists the space's documents, the most recently changed first, and choosing one opens it. It lists at most 40; past that a grey line says how many more exist, and you find them in the list. People who can write documents also find **New document**, **Rename** and **Delete** there.
 

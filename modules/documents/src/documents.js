@@ -1976,9 +1976,9 @@
     if (!host.header) return;
     const open = Boolean(openId || (ed && !ed.lost));
     const select = open ? [{ kind: 'select', id: 'doc-select', label: titleNow() || 'Document', title: 'Documents', items: docsSelect() }] : [];
-    // Back is the title bar's, not the toolbar's: the toolbar belongs to the document being edited. In a shared document it leaves
+    // Back is the title bar's, not the toolbar's, and draws before the title ('start'): the toolbar belongs to the document being edited. In a shared document it leaves
     // (saving first); in the reading view it returns to the list. Not while a document is edited alone (Done is its way out).
-    const back = Boolean((openId && !ed) || (ed && ed.co)) ? [{ id: 'back', title: 'Back to the documents', icon: 'arrow-left' }] : [];
+    const back = Boolean((openId && !ed) || (ed && ed.co)) ? [{ id: 'back', title: 'Back to all documents', icon: 'arrow-left', zone: 'start' }] : []; // the title bar's leading slot, before the title (core #1359)
     const items = open ? [...back, ...select, ...zoomItems()] : [];
     const key = JSON.stringify(items);
     if (key === headerKey) return;
