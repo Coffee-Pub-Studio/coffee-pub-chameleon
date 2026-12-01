@@ -399,14 +399,16 @@
 
   // Earlier and later, for the item menu (the way to move on a phone): an untimed item swaps with its neighbour;
   // a timed one moves by half an hour. Returns the changes as { id: { time | order } }, or null at the edge.
-  function nudge(dayItems, item, direction) {
+  // `keep(item)` (optional) says which of the others count as neighbours: while a search narrows the list, an object swaps with the
+  // nearest one still shown, not with one the search hides.
+  function nudge(dayItems, item, direction, keep) {
     if (item.time) {
       const m = minutesOfDay(item.time) + direction * 30;
       if (m < 0 || m >= 24 * 60) return null;
       const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
       return { [item.id]: { time: t } };
     }
-    const untimed = sortDay(dayItems.filter((i) => !i.time));
+    const untimed = sortDay(dayItems.filter((i) => !i.time && (i.id === item.id || !keep || keep(i))));
     const at = untimed.findIndex((i) => i.id === item.id);
     const other = untimed[at + direction];
     if (at < 0 || !other) return null;

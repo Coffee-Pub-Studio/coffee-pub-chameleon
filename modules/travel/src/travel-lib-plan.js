@@ -473,18 +473,18 @@
     }
     // Earlier or later: on a day, the day's own rule (nudge); on the line, a swap with the neighbour at the joint, and at
     // either end of a joint a hop to the next one.
-    async function nudgeItem(id, direction) {
+    async function nudgeItem(id, direction, keep) {
       const cur = items.get(id);
       if (!cur) return;
       const joint = jointOf(cur.item);
       if (joint === null) {
         const day = dayOf(cur.item);
-        const changes = nudge(sortDay(sortable().filter((i) => dayOf(i) === day)), timed(cur.item), direction);
+        const changes = nudge(sortDay(sortable().filter((i) => dayOf(i) === day)), timed(cur.item), direction, keep);
         if (changes) await applyChanges(changes);
         return;
       }
       const here = atJoint(joint);
-      const changes = nudge(here, { ...cur.item, time: null }, direction);
+      const changes = nudge(here, { ...cur.item, time: null }, direction, keep);
       if (changes) return void (await applyChanges(changes));
       const all = joints(days());
       const next = all[all.indexOf(joint) + direction];
