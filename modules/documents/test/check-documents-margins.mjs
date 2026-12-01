@@ -43,6 +43,10 @@ test('the ruler: both axes, handles you can drag or move with the arrows, saved 
   assert.ok(page.includes("sheet.dataset.layout === 'paper' && !sheet.hasAttribute('data-narrow')"), 'only where there is a page');
   assert.ok(page.includes("id: 'ruler'") && page.includes('toggleRuler'), 'the Page menu\'s Ruler switch');
   assert.ok(/total - 2 - opposite/.test(page), 'a page always keeps two inches of text');
+  assert.ok(page.includes('view.prepend(r.h); view.append(r.v);') && !/sheet\.append\(r\./.test(page), 'the strips are in the view, outside the sheet: tools, not document');
+  assert.ok(page.includes('rulerPage(sheet)') && page.includes('const step = ppi >= 120 ? 1 / 8 : ppi >= 60 ? 1 / 4 : ppi >= 30 ? 1 / 2 : 1;'), 'positions follow the page\'s scale and the ticks thin out as it gets small; the strips never scale');
+  assert.ok(page.includes('new ResizeObserver') && page.includes("view.classList.add('has-ruler')"), 'follows the page when its size changes, and keeps its gutter');
+  assert.ok(css.includes('#editor.has-ruler') && css.includes('.dl-ruler-h { position: sticky;') && css.includes('clip-path: polygon'), 'a sticky strip above, a gutter strip beside, small grips');
 });
 
 console.log(`documents margins: ${passed} tests passed`);
