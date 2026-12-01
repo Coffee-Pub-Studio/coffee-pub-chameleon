@@ -1323,7 +1323,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // or the environment's "join the call on entering", GitHub #199) and by the space bar's Join the call, nothing else.
   if (!/^function joinTheCall\(\) \{\n  if \(!canvas\.showBuiltin\('conference'\)\) return;\n  startCall\(\)/m.test(spaceJs)) fail('public/space.js', 'joinTheCall() shows the conference (canvas.showBuiltin) and then joins (startCall)');
   const sharedCallers = [...spaceJs.matchAll(/^.*\bjoinTheCall\(\).*$/gm)].map((m) => m[0].trim()).filter((line) => !line.startsWith('//') && !line.startsWith('function joinTheCall('));
-  if (sharedCallers.length !== 3 || !sharedCallers.includes('if (joinCall) joinTheCall();') || !sharedCallers.includes('else { quietJoin = true; joinTheCall(); }') || !sharedCallers.some((l) => l.startsWith('joinCallButton.addEventListener('))) fail('public/space.js', `joinTheCall() is called from enterSpace() (a pull, or the setting) and the space bar's Join the call alone (found ${JSON.stringify(sharedCallers)})`);
+  if (sharedCallers.length !== 4 || !sharedCallers.some((l) => l.startsWith('tapToast = actionToast(') && l.includes("onAction: () => { joinTheCall(); }")) || !sharedCallers.includes('if (joinCall) joinTheCall();') || !sharedCallers.includes('else { quietJoin = true; joinTheCall(); }') || !sharedCallers.some((l) => l.startsWith('joinCallButton.addEventListener('))) fail('public/space.js', `joinTheCall() is called from enterSpace() (a pull, or the setting) the space bar's Join the call and the tap notice's Tap to join alone (found ${JSON.stringify(sharedCallers)})`);
   const confDef = spaceJs.slice(spaceJs.indexOf("id: 'conference',"), spaceJs.indexOf("$('conf-close').addEventListener"));
   if (/startCall/.test(confDef)) fail('public/space.js', 'showing the conference (its onChange) must never join the call');
 }
@@ -2320,7 +2320,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   }
   if ((spaceJs.match(/currentLayoutTab = 'workspace'; \/\/[^\n]*\n  syncConferenceView\(\);/g) || []).length !== 2) fail(F, 'leaving a space and entering one drop the Conference layout with the tab');
   if (!/beside: \{ \.\.\.pick, checked: on\('beside'\), icon: 'table-columns', label: 'Beside the chat'/.test(spaceJs) || !/const from = conference \? conferenceItems : columnItems;/.test(spaceJs)) fail(F, 'on the Conference layout Call position offers its own choices (Beside the chat first) and Its own window; nothing floats there');
-  if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = tapPending \? TAP_SAID : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, or that one is running');
+  if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = tapPending \? `\$\{TAP_SAID\} \$\{TAP_WHY\}` : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, or that one is running');
   {
     const from = css.indexOf('/* The Conference layout (plan-workspaces.md, step 4');
     const block = from < 0 ? '' : css.slice(from, css.indexOf('/* side-column:end */', from));

@@ -1184,8 +1184,9 @@ function placeToast(spec) {
   const head = `<span class="sdk-toast-title">${escapeHtml(spec.title || '')}</span>${spec.text ? `<span class="sdk-toast-text">${escapeHtml(spec.text)}</span>` : ''}${spec.from ? `<span class="sdk-toast-text">${escapeHtml(spec.from)}</span>` : ''}`;
   el.innerHTML = `<span class="sdk-toast-icon" aria-hidden="true"><i class="fa-solid fa-${escapeHtml(spec.icon || 'circle-info')}"></i></span>`
     + (spec.onOpen ? `<button type="button" class="sdk-toast-body" data-toast-open>${head}</button>` : `<div class="sdk-toast-body">${head}</div>`)
-    + `<div class="sdk-toast-end">${toastCloseHtml}</div>`
-    + (spec.actions ? `<div class="sdk-toast-actions">${spec.actions}</div>` : '');
+    // Buttons come before the close in the tab order (the close stays top right: system.css places both by row).
+    + (spec.actions ? `<div class="sdk-toast-actions">${spec.actions}</div>` : '')
+    + `<div class="sdk-toast-end">${toastCloseHtml}</div>`;
   // `until` (a time in ms): the toast goes then, held or not (an Undo that can't work after it); else after `ms` of its own clock.
   const fixed = Number.isFinite(spec.until);
   const t = { el, left: fixed ? Math.max(0, spec.until - Date.now()) : spec.ms, started: 0, timer: 0, held: false, gone: false };

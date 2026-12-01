@@ -354,6 +354,7 @@
 /* A touch screen: a small icon button is still a 44px target (the icon stays small). */
 @media (pointer: coarse) {
   .sdk-icon-btn.btn-small { min-width: 44px; min-height: 44px; }
+  .sdk-toast-actions .btn { min-height: 44px; }
 }
 
 .sdk-icon-btn :is(i, svg, .ic) {
@@ -5198,9 +5199,9 @@ button.sdk-toast-body { margin: 0; border: 0; background: none; color: inherit; 
 button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-small); }
 .sdk-toast-title { color: var(--text-primary); font-size: var(--text-14); font-weight: var(--weight-strong); line-height: 18px; overflow-wrap: anywhere; }
 .sdk-toast-text { color: var(--text-muted); font-size: var(--text-13); line-height: 18px; overflow-wrap: anywhere; }
-.sdk-toast > .sdk-toast-end { display: flex; align-items: center; gap: var(--space-1); margin: -1px -4px 0 0; }
+.sdk-toast > .sdk-toast-end { grid-row: 1; grid-column: 3; display: flex; align-items: center; gap: var(--space-1); margin: -1px -4px 0 0; }
 /* Join and Decline sit under the text, in the text's column. */
-.sdk-toast-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.sdk-toast-actions { grid-row: 2; grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 
 /* ---- The banner ----
    The row's first line is as tall as a small button (the action and the close) and every part is centred on it: the icon, the first line of
