@@ -935,7 +935,7 @@
       bookingPageList = (await host.booking.pages()).pages || [];
     } catch (err) {
       bookingPageList = null;
-      bookingPageError = bkRefusal(err.message);
+      bookingPageError = bkRefusal(err.message, word('owner', { a: true }));
     }
     if (bookingView) render();
   }

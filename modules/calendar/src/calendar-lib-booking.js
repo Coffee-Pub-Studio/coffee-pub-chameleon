@@ -149,9 +149,9 @@
   }
   // A refusal of the whole feature, in the person's words with where to turn it on: the server says it is off or not approved; this adds
   // where the owner finds the switch. Anything else is shown as the server said it.
-  function bkRefusal(message) {
+  function bkRefusal(message, ownerWord) { // ownerWord: the environment's word for the owner with its article, e.g. word('owner', { a: true })
     const s = String(message || '');
-    if (/^Booking pages are off/i.test(s)) return `${s} An owner turns them on in the Calendar's settings, under Calendar sharing.`;
+    if (/^Booking pages are off/i.test(s)) return `${s} ${String(ownerWord || '').replace(/^./, (c) => c.toUpperCase())} turns them on in the Calendar's settings, under Calendar sharing.`;
     if (/not approved for the booking hook/i.test(s)) return `${s.charAt(0).toUpperCase()}${s.slice(1).replace(/\.?$/, '.')}`;
     return s || 'Booking pages could not be reached just now. Try again.';
   }

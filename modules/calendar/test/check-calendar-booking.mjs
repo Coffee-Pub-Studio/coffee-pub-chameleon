@@ -90,8 +90,8 @@ test('what can be said before asking, and at which field', () => {
 });
 
 test('a refusal of the whole feature says where to turn it on', () => {
-  assert.match(L.bkRefusal('Booking pages are off in this environment.'), /off in this environment\. An owner turns them on in the Calendar's settings, under Calendar sharing\.$/);
-  assert.match(L.bkRefusal('this module is not approved for the booking hook yet; an owner approves its update in Manage > Modules'), /^This module is not approved for the booking hook yet; an owner approves its update in Manage > Modules\.$/);
+  assert.match(L.bkRefusal('Booking pages are off in this environment.', 'an owner'), /off in this environment\. An owner turns them on in the Calendar's settings, under Calendar sharing\.$/);
+  assert.match(L.bkRefusal('this module is not approved for the booking hook yet; an owner approves its update in Manage > Modules', 'an owner'), /^This module is not approved for the booking hook yet; an owner approves its update in Manage > Modules\.$/);
   assert.equal(L.bkRefusal('Your role can\'t publish booking pages in Calendar.'), 'Your role can\'t publish booking pages in Calendar.');
 });
 
