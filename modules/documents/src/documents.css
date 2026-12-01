@@ -30,10 +30,15 @@
 .lock-tag { color: var(--accent); font-size: var(--text-12); font-weight: var(--weight-strong); }
 
 /* thumbnails: each one is a small copy of the page, in its own colour, with its first lines at a small scale */
-.thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr)); gap: var(--space-3); }
-.thumb-item { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.thumb-item.unreadable { opacity: 0.7; padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-card); }
-.thumb-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--text-primary); font: inherit; cursor: pointer; }
+.thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--space-4); }
+.thumb-item { position: relative; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-card); }
+.thumb-item .row-more { position: absolute; top: var(--space-4); right: var(--space-4); background: color-mix(in srgb, var(--surface-card) 85%, transparent); }
+.thumb-wrap { position: relative; }
+.thumb-portrait { position: absolute; left: var(--space-2); bottom: var(--space-2); z-index: 1; box-shadow: 0 0 0 2px var(--surface-card); }
+.row-portrait { margin-top: var(--space-1); }
+.row-more { align-self: center; }
+.thumb-item.unreadable { opacity: 0.7; }
+.thumb-main { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--text-primary); font: inherit; cursor: pointer; }
 .thumb-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-medium); }
 .sheet.thumb { zoom: 1; width: 100%; max-width: 100%; height: 11rem; padding: var(--space-3); margin: 0 0 var(--space-1); overflow: hidden; position: relative; pointer-events: none; }
 .thumb-main:hover .thumb { border-color: color-mix(in srgb, var(--accent) 40%, var(--doc-edge)); }
@@ -93,7 +98,9 @@
 @container (min-width: 50rem) { .sheet { padding: var(--space-7) var(--space-8); } }
 
 /* the rendered document */
-.page { color: var(--doc-ink); font-size: var(--doc-text, var(--text-14)); line-height: var(--leading-body, 1.6); overflow-wrap: anywhere; min-width: 0; }
+.sheet[data-font="serif"] { --doc-font: var(--font-display); }
+.sheet[data-font="mono"] { --doc-font: var(--font-mono, monospace); }
+.page { font-family: var(--doc-font, inherit); color: var(--doc-ink); font-size: var(--doc-text, var(--text-14)); line-height: var(--leading-body, 1.6); overflow-wrap: anywhere; min-width: 0; }
 .page:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .page.quiet:focus-visible { outline: none; } /* focus set by code when a document opens; the ring is for a person tabbing to it */
 .page > :first-child { margin-top: 0; }

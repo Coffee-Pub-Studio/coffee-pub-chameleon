@@ -263,6 +263,7 @@
     li.setAttribute('data-id', rec.id);
     const main = el(trashRec ? 'div' : 'button', 'row-main');
     if (!trashRec) { main.type = 'button'; main.addEventListener('click', () => openDoc(rec.id)); }
+    if (!trashRec) li.append(portrait(rec.editedBy, rec.editedByName, 'row-portrait'));
     main.append(el('span', 'row-title', rec.title));
     if (rec.excerpt) main.append(el('span', 'row-excerpt', rec.excerpt));
     main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
@@ -285,6 +286,20 @@
     if (!trashRec) coRowMore(li, rec);
     return li;
   }
+  // Who last edited a document: their profile picture in a small circle (the SDK's avatar), on the thumbnail's corner or inline in the
+  // list. The initials show until the picture comes; a person's picture is asked for once.
+  const portraits = new Map(); // person key -> the picture's address, or null
+  function portrait(key, name, extra) {
+    const a = el('span', `sdk-avatar sdk-avatar-24 doc-portrait${extra ? ` ${extra}` : ''}`);
+    a.style.setProperty('--av-surface', 'var(--surface-card)');
+    a.setAttribute('aria-hidden', 'true');
+    a.title = name || '';
+    a.append(el('span', 'sdk-avatar-ini', (String(name || '?').trim()[0] || '?').toUpperCase()));
+    const show = (url) => { if (!url) return; const img = doc.createElement('img'); img.alt = ''; img.src = url; a.textContent = ''; a.append(img); };
+    if (portraits.has(key)) show(portraits.get(key));
+    else if (host.images && key) host.images.get(key, 'profile').then((url) => { portraits.set(key, url || null); show(url); }).catch(() => { portraits.set(key, null); });
+    return a;
+  }
   // A thumbnail: a small copy of the page in the document's own colour, its first lines through the same safe reader
   // (tokens to elements, no HTML), the title and who edited it. The description is kept per revision, the elements made fresh.
   const described = new Map();
@@ -305,6 +320,7 @@
     paintPaper(thumb, rec.paper);
     thumb.setAttribute('aria-hidden', 'true');
     const pg = dlCleanPage(rec);
+    thumb.dataset.font = pg.font;
     if (pg.layout === 'paper') { // the page's shape, its margins scaled to the tile, the top of the first page
       const g = dlPageGeometry(pg.pageSize);
       thumb.dataset.layout = 'paper';
@@ -315,7 +331,10 @@
     page.append(dlBuild(pg.layout === 'paper' ? dlDescribe(dlThumbPreview(dlThumbText(rec)), lex) : thumbDesc(rec), doc));
     for (const a of page.querySelectorAll('a')) { a.removeAttribute('href'); a.removeAttribute('target'); }
     thumb.append(page);
-    main.append(thumb, el('span', 'row-title', rec.title));
+    const wrap = el('div', 'thumb-wrap');
+    wrap.append(thumb);
+    if (!trashRec) wrap.append(portrait(rec.editedBy, rec.editedByName, 'thumb-portrait'));
+    main.append(wrap, el('span', 'row-title', rec.title));
     main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
     const tagRow = !trashRec && tagsOn && chipRow(rec.id);
     if (tagRow) main.append(tagRow);
@@ -425,6 +444,7 @@
     sheet.dataset.layout = p.layout;
     sheet.dataset.size = p.pageSize;
     sheet.dataset.numbers = p.pageNumbers ? 'on' : 'off';
+    sheet.dataset.font = p.font;
     sheet.style.setProperty('--doc-text', `${p.textSize}px`);
     sheet.style.setProperty('--doc-page-w', `${g.w}px`);
     sheet.style.setProperty('--doc-page-h', `${g.h}px`);
@@ -519,7 +539,7 @@
   }
   function pageChanged() {
     paintPage($('editor').querySelector('.sheet'), ed.page);
-    coMetaPush({ layout: ed.page.layout, pageSize: ed.page.pageSize, pageNumbers: ed.page.pageNumbers, textSize: ed.page.textSize });
+    coMetaPush({ layout: ed.page.layout, pageSize: ed.page.pageSize, pageNumbers: ed.page.pageNumbers, textSize: ed.page.textSize, font: ed.page.font });
     typed();
     renderChrome();
     ed.editor.focus();
@@ -532,6 +552,11 @@
   function chooseTextSize(px) {
     if (!ed || ed.lost || coReadOnly() || ed.page.textSize === dlCleanTextSize(px)) return;
     ed.page = { ...ed.page, textSize: dlCleanTextSize(px) };
+    pageChanged();
+  }
+  function chooseFont(id) {
+    if (!ed || ed.lost || coReadOnly() || ed.page.font === dlCleanFont(id)) return;
+    ed.page = { ...ed.page, font: dlCleanFont(id) };
     pageChanged();
   }
   function togglePageNumbers() {
@@ -548,6 +573,7 @@
       if (m.kind === 'heading') return { heading: m.label };
       if (m.kind === 'size') return { id: m.id, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'ruler-combined', ...(ro ? { disabled: true } : {}), onClick: () => choosePageSize(m.id) };
       if (m.kind === 'text') return { id: `text${m.id}`, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'text-height', ...(ro ? { disabled: true } : {}), onClick: () => chooseTextSize(m.px) };
+      if (m.kind === 'font') return { id: `font-${m.id}`, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'font', ...(ro ? { disabled: true } : {}), onClick: () => chooseFont(m.id) };
       if (m.kind === 'numbers') return { id: m.id, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', on' : ', off'}`, icon: 'arrow-down-1-9', ...(ro ? { disabled: true } : {}), onClick: togglePageNumbers };
       return null;
     }).filter(Boolean)];
@@ -1324,12 +1350,11 @@
       if (ed === mine) { stopEditing(); closeDoc(); } // the other editors hear the record go: 'This document was deleted.'
     } catch (err) { note(cleanMsg(err)); }
   }
-  // The list: a More button on each document (only with the switch on, for a person who may edit).
+  // The list: the three dots on each document open its menu (only with the switch on, for a person who may edit).
   function coRowMore(li, rec) {
     if (!coediting || !canEdit) return;
-    const more = el('button', 'btn btn-quiet btn-small', 'More');
-    more.type = 'button';
-    more.setAttribute('aria-label', `More for ${rec.title}`);
+    const more = host.ui.moreButton(null, { label: `More for ${rec.title}` }); // the shared three dots (#803 review)
+    more.classList.add('row-more');
     more.addEventListener('click', () => {
       const lock = dlCoLockClean(rec.lock);
       const go = {
@@ -1808,7 +1833,6 @@
   let paperButton = null;
   let tagButton = null;
   let chromeMade = ''; // which shared buttons and switches are made (renderChrome)
-  let backButton = null;
   function formatWith(f, e) {
     if (!ed || ed.lost || joining()) return;
     if (f.id === 'heading') {
@@ -1917,7 +1941,10 @@
     if (!host.header) return;
     const open = Boolean(openId || (ed && !ed.lost));
     const select = open ? [{ kind: 'select', id: 'doc-select', label: titleNow() || 'Document', title: 'Documents', items: docsSelect() }] : [];
-    const items = open ? [...select, ...zoomItems()] : [];
+    // Back is the title bar's, not the toolbar's: the toolbar belongs to the document being edited. In a shared document it leaves
+    // (saving first); in the reading view it returns to the list. Not while a document is edited alone (Done is its way out).
+    const back = Boolean((openId && !ed) || (ed && ed.co)) ? [{ id: 'back', title: 'Back to the documents', icon: 'arrow-left' }] : [];
+    const items = open ? [...back, ...select, ...zoomItems()] : [];
     const key = JSON.stringify(items);
     if (key === headerKey) return;
     headerKey = key;
@@ -1937,6 +1964,7 @@
   }
   const leaveThen = async (fn) => { if (ed && ed.co) { await leaveCo(); if (ed) return; } await fn(); }; // a shared document is left first (it saves), then the next opens
   host.on('header', (e) => {
+    if (e && e.id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }
     if (!e || e.id !== 'doc-select') return;
     const v = String(e.value || '');
     if (v === 'new') { if (canEdit && (!ed || ed.co)) newDoc().catch((err) => note(cleanMsg(err))); return; }
@@ -1979,16 +2007,14 @@
     const wantFmt = Boolean(ed && !ed.lost && (!ed.co || joining() || !coReadOnly()));
     // (A locked shared document keeps the Page button for a person who can type: its menu holds Unlock.)
     const wantPage = wantFmt || Boolean(ed && ed.co && ed.co.ready && !ed.lost && ed.co.editor && coLocked());
-    const wantBack = Boolean((openId && !ed) || (ed && ed.co));
     const wantTags = Boolean(tagsOn && canEdit && !(ed && ed.lost) && (openId || (ed && (!ed.co || joining() || !coReadOnly())))); // gone with the formatting once this page can no longer edit (#634)
     const wantSwitch = !ed && !openId; // the list's look switch is there only while the list is
-    const made = [wantBack, wantTags, wantFmt, wantPage, wantSwitch].join();
+    const made = [wantTags, wantFmt, wantPage, wantSwitch].join();
     if (made !== chromeMade) {
       chromeMade = made;
-      for (const b of [backButton, tagButton, insertButton, paperButton, richSwitch, layoutSwitch, listSwitch, ...fmtButtons]) if (b) b.destroy();
-      backButton = tagButton = insertButton = paperButton = richSwitch = layoutSwitch = listSwitch = null; fmtButtons = []; fmtFor = null; fmtOn = [];
+      for (const b of [tagButton, insertButton, paperButton, richSwitch, layoutSwitch, listSwitch, ...fmtButtons]) if (b) b.destroy();
+      tagButton = insertButton = paperButton = richSwitch = layoutSwitch = listSwitch = null; fmtButtons = []; fmtFor = null; fmtOn = [];
       if (!wantTags) closeTagPicker();
-      if (wantBack) backButton = host.ui.toolbarButton({ id: 'back', label: 'Back to the documents', icon: 'arrow-left', iconOnly: true, onClick: () => { if (!ed) closeDoc(); else if (ed.co) leaveCo(); } });
       if (wantTags) tagButton = host.ui.toolbarButton({ id: 'tags', label: 'Tags', icon: 'tags', iconOnly: true, onClick: (e) => tagsMenu(e) });
       if (wantFmt) {
         fmtButtons = FORMATS.map((f) => host.ui.toolbarButton({ id: `fmt-${f.id}`, label: f.title, icon: f.icon, iconOnly: true, onClick: (e) => formatWith(f, e) }));

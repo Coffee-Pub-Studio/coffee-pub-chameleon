@@ -101,5 +101,7 @@ function dlPageMenuModel(page) {
     { kind: 'numbers', id: 'numbers', label: 'Page numbers', current: p.pageNumbers },
     { kind: 'heading', label: 'Text size' },
     ...DL_TEXT_SIZES.map((s) => ({ kind: 'text', id: String(s.px), px: s.px, label: s.label, current: p.textSize === s.px })),
+    { kind: 'heading', label: 'Font' },
+    ...DL_FONTS.map((f) => ({ kind: 'font', id: f.id, label: f.label, current: p.font === f.id })),
   ];
 }
