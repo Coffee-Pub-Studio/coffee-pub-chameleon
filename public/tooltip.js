@@ -45,6 +45,15 @@
     return null;
   }
 
+  // An open modal dialog is in the browser's top layer, above every z-index of the body, so a label kept in the body is drawn under it.
+  // The label lives in the nearest open dialog of the control (through shadow roots), else in the body.
+  function home(el) {
+    for (let n = el; n; n = n.parentNode || (n.getRootNode && n.getRootNode().host) || null) {
+      if (n.nodeName === 'DIALOG' && n.open) return n;
+    }
+    return document.body;
+  }
+
   function place(el) {
     const t = label();
     const r = el.getBoundingClientRect();
@@ -73,6 +82,8 @@
     const t = label();
     hide();
     cur = el;
+    const dest = home(el);
+    if (t.parentNode !== dest) dest.appendChild(t);
     t.innerHTML = esc(words) + (el.dataset.tipKeys ? `<kbd>${esc(el.dataset.tipKeys)}</kbd>` : '');
     place(el);
     el.setAttribute('aria-describedby', 'sdk-tip');
@@ -83,7 +94,10 @@
     clearTimeout(timer);
     clearTimeout(touchTimer);
     if (cur) cur.removeAttribute('aria-describedby');
-    if (tip) tip.removeAttribute('data-show');
+    if (tip) {
+      tip.removeAttribute('data-show');
+      if (tip.parentNode !== document.body) document.body.appendChild(tip); // never left in a dialog that may close
+    }
     cur = null;
   }
 
@@ -109,6 +123,7 @@
     if (target instanceof Element && target.matches(':focus-visible')) show(el);
   });
   document.addEventListener('focusout', hide);
+  document.addEventListener('close', hide, true); // a dialog closing (close does not bubble): the label goes back to the body
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && cur) hide(); }, true);
   document.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') {
