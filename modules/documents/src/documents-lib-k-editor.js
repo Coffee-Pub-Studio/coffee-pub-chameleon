@@ -37,7 +37,18 @@
       e.preventDefault();
       if (opts.onTooBig) opts.onTooBig();
     };
-    ta.addEventListener('paste', guard);
+    ta.addEventListener('paste', (e) => {
+      // A clipboard that carries structure (Word, Docs, a web page) is pasted as Markdown (#800); one that does not, and the plain text, as it always was.
+      const data = e && e.clipboardData;
+      let html = '';
+      try { html = data && typeof data.getData === 'function' ? String(data.getData('text/html') || '') : ''; } catch (err) { html = ''; }
+      const made = !ta.readOnly && html && opts && opts.PM ? dlClipMarkdown(opts.PM, html, doc && doc.defaultView) : null;
+      if (!made || !made.structured || !made.markdown) { guard(e); return; }
+      e.preventDefault();
+      const max = opts && opts.sizeMax;
+      if (max && ta.value.length - (ta.selectionEnd - ta.selectionStart) + made.markdown.length > max) { if (opts.onTooBig) opts.onTooBig(); return; }
+      if (!doc.execCommand || !doc.execCommand('insertText', false, made.markdown)) { ta.setRangeText(made.markdown, ta.selectionStart, ta.selectionEnd, 'end'); bump(); } // execCommand keeps the box's undo
+    });
     return {
       getText: () => ta.value,
       setText: (text) => { ta.value = text; rev += 1; },
