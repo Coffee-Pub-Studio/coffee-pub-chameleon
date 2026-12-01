@@ -346,7 +346,7 @@ const refused = (input, pattern, label, options) => {
 // --- layout views, step 1: kind and icon; the system layouts store nothing per person -----------------------------------
 
 {
-  assert.deepEqual([...SYSTEM_IDS], ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule']);
+  assert.deepEqual([...SYSTEM_IDS], ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule', 'todo']);
   // cleanLayout takes an icon (an id from the list it is given); the rest is as before.
   assert.equal(cleanLayout({ ...G(), icon: 'couch' }, { icons: ['couch', 'columns'] }).layout.icon, 'couch', 'an icon from the list');
   assert.equal(cleanLayout({ ...G(), icon: 'couch' }).layout.icon, 'couch', 'any well-formed id when no list is given');
@@ -610,8 +610,8 @@ try {
   const workspace = { id: 'workspace', kind: 'system', name: 'Workspace', icon: 'columns', tab: true, shown: true, pinned: true, defaultName: 'Workspace', defaultIcon: 'columns', modules: [] };
   const empty = await expect('member reads', 200, 'GET', L, { cookie: pat });
   assert.deepEqual(empty.json, { shared: [], system: [workspace], defaultLayout: null, firstVisit: { layout: 'workspace', shape: ONE }, canShare: false, canSetDefault: false });
-  assert.deepEqual((await expect('moderator reads', 200, 'GET', L, { cookie: sam })).json, { shared: [], system: [workspace], defaultLayout: null, firstVisit: { layout: 'workspace', shape: ONE }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, tabs: { order: [...SYSTEM_IDS], hide: [] } }, 'the moderator sets the tabs too');
-  assert.deepEqual((await expect('owner reads', 200, 'GET', L, { cookie: owner })).json, { shared: [], system: [workspace], defaultLayout: null, firstVisit: { layout: 'workspace', shape: ONE }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, tabs: { order: [...SYSTEM_IDS], hide: [] } });
+  assert.deepEqual((await expect('moderator reads', 200, 'GET', L, { cookie: sam })).json, { shared: [], system: [workspace], defaultLayout: null, firstVisit: { layout: 'workspace', shape: ONE }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, tabs: { order: [...SYSTEM_IDS], hide: ['todo'] } }, 'the moderator sets the tabs too');
+  assert.deepEqual((await expect('owner reads', 200, 'GET', L, { cookie: owner })).json, { shared: [], system: [workspace], defaultLayout: null, firstVisit: { layout: 'workspace', shape: ONE }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, tabs: { order: [...SYSTEM_IDS], hide: ['todo'] } });
   assert.deepEqual((await expect('guest reads', 200, 'GET', `${L}${asGuest}`)).json, { shared: [], system: [], defaultLayout: null, firstVisit: { layout: 'workspace', shape: ONE }, canShare: false, canSetDefault: false });
   await expect('nobody signed in', 401, 'GET', L);
   await expect('a member of another space', 404, 'GET', L, { cookie: out });
@@ -1089,7 +1089,7 @@ try {
   // The template's Fixed Workspaces (`tabs`) are not a guest's: they have none, so their look lists the Workspace alone. A member's and a maker's look keep what the template says.
   const memberLook = (await call('GET', `/api/spaces/${proj.id}/look`, { cookie: pat4 })).json.look.workspace;
   // The Projects template's list: Projects (`schedule`) second, as the file writes it.
-  const projectTabs = ['workspace', 'schedule', 'calendar', 'map', 'conference', 'whiteboard', 'documents'].map((id) => ({ id, show: ['workspace', 'schedule', 'calendar', 'conference', 'documents'].includes(id) }));
+  const projectTabs = ['workspace', 'schedule', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'todo'].map((id) => ({ id, show: ['workspace', 'schedule', 'calendar', 'conference', 'documents'].includes(id) }));
   assert.deepEqual(memberLook.tabs, projectTabs, 'a member: as the template says');
   assert.deepEqual((await call('GET', `/api/spaces/${proj.id}/look`, { cookie: owner2 })).json.look.workspace.tabs, projectTabs, 'a maker: as the template says');
   const linkLook = (await call('GET', `/api/guest-link/${encodeURIComponent(projGuest)}`)).json.look.workspace;

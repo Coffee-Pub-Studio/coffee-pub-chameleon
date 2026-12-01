@@ -2,7 +2,7 @@
   "id": "default",
   "name": "Default",
   "description": "Every module this server has, with the usual words. Copy it to make your own.",
-  "version": 4,
+  "version": 5,
   "modules": "*",
   "workspace": {
     "layout": { "shape": "one", "areas": [null] },
@@ -13,7 +13,8 @@
       { "id": "conference", "show": true },
       { "id": "whiteboard", "show": true },
       { "id": "documents", "show": true },
-      { "id": "schedule", "show": true }
+      { "id": "schedule", "show": true },
+      { "id": "todo", "show": false }
     ]
   },
   "call": { "joinOnEntry": false, "position": "top", "layout": "grid" }
