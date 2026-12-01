@@ -401,6 +401,10 @@ test('a toolbar redraw puts focus back on the same control', () => {
   // The clear (x): one shared piece for every module's search; shown only with text, fires as typing does, keeps the field focused.
   const search = frameJs.slice(frameJs.indexOf('  function drawSearch('), frameJs.indexOf('  function chipsMenu('));
   assert.match(search, /button\('mf-icon-btn mf-search-clear', \{ label: 'Clear', iconName: 'xmark', words: false \}\)/, 'the clear is a button named Clear, its tooltip the same');
+  // Close search is a back arrow at the field's start, never a second X: the two must not look alike.
+  assert.match(search, /button\('mf-icon-btn mf-search-close', \{ label: 'Close search', iconName: 'arrow-left', words: false \}\)/, 'Close search is a button named Close search with the arrow-left icon');
+  assert.match(search, /form\.append\(shut, [^\n]*, input, clear\)/, 'Close search is the form\'s first child, before the input; the Clear (the X) is after it');
+  assert.ok(!/mf-search-close', \{[^}]*xmark/.test(search), 'Close search never wears the X');
   assert.match(search, /clear\.hidden = true;/, 'the clear starts hidden');
   assert.match(search, /syncClear = \(\) => \{ clear\.hidden = !input\.value; \}/, 'the clear shows only while the field has text');
   assert.match(search, /clear\.addEventListener\('click', \(\) => \{ input\.value = ''; k\.it\.value = ''; syncClear\(\); fire\(\{ id: k\.it\.id, value: '' \}\); input\.focus\(\); \}\);/, 'the clear empties the field, fires {id, value: ""} as typing does, and returns the focus to the field');
