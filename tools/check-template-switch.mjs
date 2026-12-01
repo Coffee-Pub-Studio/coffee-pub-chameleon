@@ -370,7 +370,8 @@ try {
     assert.equal(made.status, 201, made.text);
     const owner = cookieOf(await call(server, 'dice', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
     const asOwner = (method, url, body) => call(server, 'dice', method, url, { cookie: owner, body });
-    // Applying builds and installs a dozen modules, about 6 s on a slow machine: wait for the line (30 s by default), not a fixed 5 s.
+    // Applying installs a dozen modules after the answer is sent (well under a second since GitHub #1343; tools/check-templates.mjs
+    // holds the time): wait for the line, never a fixed time.
     await waitForOutput(server, '[dice] Applied the "games" template');
     const b = (await asOwner('GET', '/api/branding')).json;
     assert.deepEqual([b.words.environment.one, b.words.space.one, b.words.home.many, b.words.owner.one, b.words.aside.one, b.words.member.one, b.words.moderator.one, b.words.guest.one], ['environment', 'campaign', 'Campaigns', 'owner', 'aside', 'player', 'moderator', 'guest'], 'environment, owner and aside are locked');

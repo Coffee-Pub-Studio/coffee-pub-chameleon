@@ -79,6 +79,11 @@ function syntaxLine(err, filename) {
 // library is this repository's code, held by tools/check-modules.mjs, which runs every one through this check without the option;
 // the option is for the repository's own hostile test library (tools/fixtures/module-actions), which names every one of them on
 // purpose to prove the worker refuses it. Parsing, the declared file and the library set are still checked.
+// `o.advise: false` (the server's own bundled install, GitHub #1343): leave out the three checks that read every text file and
+// only ever advise (colours, words, host reuse). They are most of the check's time (Maps: over four seconds of scanning its
+// built pages), and a bundled install keeps and shows none of their findings; tools/check-modules.mjs runs every bundled module
+// through them. What refuses (the manifest, the action library), the permissions listing and the library hash are the same
+// with or without the option.
 function checkModule(given, o = {}) {
   const files = unwrap(given instanceof Map ? given : new Map(Object.entries(given || {})));
   const findings = [];
@@ -145,7 +150,7 @@ function checkModule(given, o = {}) {
   }
 
   // --- the text files of the zip, for the checks that read them -------------------------------------------------------
-  const texts = [...files].filter(([name]) => TEXT_FILE.test(name) && !VENDORED.test(name)).map(([name, data]) => ({ name, text: bytesText(data) }));
+  const texts = o.advise === false ? [] : [...files].filter(([name]) => TEXT_FILE.test(name) && !VENDORED.test(name)).map(([name, data]) => ({ name, text: bytesText(data) }));
   const kindOf = (name) => (/\.css$/i.test(name) ? 'css' : /\.html?$/i.test(name) ? 'html' : 'js');
 
   // --- 3. colours (advise) ---------------------------------------------------------------------------------------------
@@ -166,7 +171,7 @@ function checkModule(given, o = {}) {
     const { hits } = vocabularyScan(f.name, f.text);
     for (const h of hits) wordHit(f.name, h.token, h.line, say("is typed where a person reads it; take it from the SDK (host.util.word, data-word or a {space}-style placeholder) so it follows the {environment}'s words"));
   }
-  if (manifestFile && raw !== null) {
+  if (o.advise !== false && manifestFile && raw !== null) {
     const { manifestTexts } = require('./modules');
     const { hits } = manifestVocabularyScan(bytesText(manifestFile), manifestTexts);
     for (const h of hits) wordHit('module.json', h.token, h.line, 'is typed in module.json text; write a {space}-style placeholder so it follows the environment\'s words');
