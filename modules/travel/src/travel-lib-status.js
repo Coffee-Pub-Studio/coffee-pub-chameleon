@@ -25,3 +25,9 @@
     }
     return out;
   }
+  // The objects marked Action required, for the Decisions view's group of that name (Thomas, 2026-12-01): they count as open there.
+  // By day, then time, no day last.
+  function actionRequired(items) {
+    return (Array.isArray(items) ? items : []).filter((i) => canHaveStatus(i) && i.status === 'action')
+      .sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || String(a.time || '99').localeCompare(String(b.time || '99')) || String(a.id).localeCompare(String(b.id)));
+  }

@@ -1442,9 +1442,10 @@
     }
     for (const [k, list] of groups) if (!list.length) groups.delete(k);
     const gaps = gapsShown();
-    if (!groups.size && !gaps.length) {
+    const marked = actionShown();
+    if (!groups.size && !gaps.length && !marked.length) {
       const empty = clone('tpl-day-empty');
-      empty.textContent = searching() ? noMatch() : 'Nothing is waiting on anyone. Open polls and tasks due before the trip appear here, and anything the plan seems to be missing.';
+      empty.textContent = searching() ? noMatch() : 'Nothing is waiting on anyone. Open polls, tasks due before the trip, what is marked Action required, and anything the plan seems to be missing appear here.';
       const ul = document.createElement('ul');
       ul.className = 'decisions';
       ul.append(empty);
@@ -1471,15 +1472,43 @@
       }
       body.append(title, list);
     }
+    if (marked.length) renderActionRequired(body, marked);
     if (gaps.length) renderGaps(body, gaps);
   }
 
+  // "Action required" (Thomas, 2026-12-01): the objects a person marked so. They are open, as polls and tasks are, and count in the
+  // tab's "(n open)". A search keeps the ones it finds. Each row: Edit, and Mark Locked in to move it on.
+  const actionShown = () => (state.loaded ? actionRequired(plan.list()).filter((i) => !searching() || searchHit(state.search, i, nameOf)) : []);
+  const openCount = () => openDecisions().length + (state.loaded ? actionRequired(plan.list()).length : 0);
+  function markButton(r, id, status) {
+    const m = clone('tpl-gap-mark');
+    m.dataset.id = id;
+    m.dataset.status = status;
+    setIcon(m.querySelector('[data-icon]'), STATUS_INFO[status].icon);
+    fill(m, { label: `Mark ${STATUS_INFO[status].label}` });
+    r.append(m);
+  }
+  function renderActionRequired(body, items) {
+    const ul = section(body, 'Action required');
+    for (const it of items) {
+      const r = clone('tpl-decision');
+      r.classList.add('gap-row', 'action-row');
+      r.dataset.id = it.id;
+      setIcon(r.querySelector('[data-icon]'), it.kind === 'link' ? 'link' : cardOf(it).badge || (it.kind === 'stay' ? 'bed' : 'note-sticky'));
+      fill(r, { title: it.title || word('object', { cap: true }), sub: dayTime(it) });
+      const btn = r.querySelector('[data-action="open"]');
+      if (canEdit) { btn.textContent = 'Edit'; btn.dataset.action = 'edit-item'; btn.dataset.id = it.id; markButton(r, it.id, 'locked'); } else btn.remove();
+      ul.append(r);
+    }
+  }
+
   // The plan's audit (issue #65): "Gaps to check", worked out from the plan each time it is drawn (travel-lib-audit.js), never
-  // saved. They are suggestions, not decisions: the tab's "(n open)" does not count them; the status line does, beside it. A search
-  // keeps the gaps whose object it finds (a night with no stay has none, and is left out while searching).
+  // saved, one row per object (auditRows). They are suggestions, not decisions: the tab's "(n open)" does not count them; the status
+  // line does, beside it. A search keeps the gaps whose object it finds (a night with no stay has none, and is left out while searching).
+  const gapRows = () => (state.loaded ? auditRows(auditPlan(plan.list(), plan.days())) : []);
   function gapsShown() {
     if (!state.loaded) return [];
-    const all = auditPlan(plan.list(), plan.days());
+    const all = gapRows();
     if (!searching()) return all;
     return all.filter((f) => { const it = f.id && plan.list().find((i) => i.id === f.id); return Boolean(it) && searchHit(state.search, it, nameOf); });
   }
@@ -1509,15 +1538,8 @@
         btn.dataset.id = f.id;
       }
       if (!canEdit) btn.remove(); // someone who cannot edit the plan sees what is missing, and nothing to press
-      const mark = f.rule === 'booked' ? 'locked' : it && it.status !== 'action' ? 'action' : '';
-      if (canEdit && it && mark) {
-        const m = clone('tpl-gap-mark');
-        m.dataset.id = it.id;
-        m.dataset.status = mark;
-        setIcon(m.querySelector('[data-icon]'), STATUS_INFO[mark].icon);
-        fill(m, { label: mark === 'locked' ? 'Mark Locked in' : 'Mark Action required' });
-        r.append(m);
-      }
+      const mark = f.rules && f.rules.includes('booked') ? 'locked' : it && it.status !== 'action' ? 'action' : '';
+      if (canEdit && it && mark) markButton(r, it.id, mark);
       ul.append(r);
     }
   }
@@ -1733,9 +1755,9 @@
     }
     const sig = JSON.stringify(items);
     if (sig !== toolbarSig) { toolbarSig = sig; host.toolbar.set(items).catch(() => { toolbarSig = ''; }); }
-    const openCount = openDecisions().length;
+    const open = openCount(); // open polls and tasks, and the objects marked Action required; never the gaps
     if (state.view === 'money' && !viewsNow().some((v) => v.id === 'money')) state.view = 'days';
-    viewSwitch.set(state.view, viewsNow().map((v) => (v.id === 'decisions' && openCount ? { ...v, label: `Decisions (${openCount} open)` } : v)));
+    viewSwitch.set(state.view, viewsNow().map((v) => (v.id === 'decisions' && open ? { ...v, label: `Decisions (${open} open)` } : v)));
     syncHeader();
     syncStatus();
   }
@@ -1751,8 +1773,8 @@
       if (phase) items.push({ text: phase });
       if (state.view === 'decisions' ? searching() : narrowing()) {
         // While a search or the status filter narrows the view the line says how many it found, not the day's own numbers.
-        const all = state.view === 'bookings' ? bookings(plan.list()) : state.view === 'decisions' ? openDecisions() : plan.list();
-        const some = state.view === 'bookings' ? all.filter(hit) : state.view === 'decisions' ? all.filter(decisionShown) : all.filter(hit);
+        const all = state.view === 'bookings' ? bookings(plan.list()) : state.view === 'decisions' ? [...openDecisions(), ...actionRequired(plan.list())] : plan.list();
+        const some = state.view === 'bookings' ? all.filter(hit) : state.view === 'decisions' ? [...openDecisions().filter(decisionShown), ...actionShown()] : all.filter(hit);
         items.push({ text: `Found ${some.length} of ${all.length}` });
         if (statusOn()) items.push({ text: statusWord(state.status) });
       } else if (state.view === 'days') {
@@ -1767,9 +1789,9 @@
           if (state.people.length) items.push({ text: words(state.people.length, 'traveller', 'travellers') });
         }
       } else if (state.view === 'decisions') {
-        const n = openDecisions().length;
+        const n = openCount();
         if (n) items.push({ text: `${n} open` });
-        const g = auditPlan(plan.list(), plan.days()).length;
+        const g = gapRows().length;
         if (g) items.push({ text: words(g, 'gap to check', 'gaps to check') });
       } else if (state.view === 'bookings') {
         const list = bookings(plan.list());

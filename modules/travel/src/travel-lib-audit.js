@@ -103,6 +103,24 @@
     return out.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || AUDIT_RULES.indexOf(a.rule) - AUDIT_RULES.indexOf(b.rule) || a.key.localeCompare(b.key));
   }
 
+  // The rows "Gaps to check" draws (Thomas, 2026-12-01): one row per object, whatever it is missing, its gaps in one line; a night
+  // with no stay and a journey that does not connect are about the plan, not one object, and stay a row each. An object's row:
+  // { rule: 'object', key, id, date, rules: [...] } with its rules in AUDIT_RULES order, placed where its first finding was.
+  function auditRows(findings) {
+    const out = [];
+    const byId = new Map();
+    for (const f of Array.isArray(findings) ? findings : []) {
+      if (f.rule === 'night' || f.rule === 'transfer' || !f.id) { out.push(f); continue; }
+      let row = byId.get(f.id);
+      if (!row) { row = { rule: 'object', key: `object:${f.id}`, id: f.id, date: f.date || null, rules: [] }; byId.set(f.id, row); out.push(row); }
+      if (!row.rules.includes(f.rule)) row.rules.push(f.rule);
+    }
+    for (const row of byId.values()) row.rules.sort((a, b) => AUDIT_RULES.indexOf(a) - AUDIT_RULES.indexOf(b));
+    return out;
+  }
+  // The plain words of each gap an object can have, in one line ("Not on a day yet · No booking reference yet").
+  const AUDIT_OBJECT_WORDS = { undated: 'Not on a day yet', unbooked: 'No booking reference yet', booked: 'Has a booking reference now. Locked in?' };
+
   // What a finding says: { title, sub, icon }. `item(id)` finds an object of the plan, `day(ymd)` words a day ("Tue, Oct 6").
   function auditWords(f, { item = () => null, day = (d) => d } = {}) {
     const it = f.id ? item(f.id) : null;
@@ -112,6 +130,11 @@
     }
     if (f.rule === 'transfer') {
       return { title: `How do you get from ${f.at} to ${f.from}?`, sub: `${name} leaves from ${f.from} on ${day(f.date)}, but the journey before it arrives in ${f.at}.`, icon: 'route' };
+    }
+    if (f.rule === 'object') {
+      const said = f.rules.map((r) => (r === 'booked' && STATUS_INFO[it && it.status] ? `Marked ${STATUS_INFO[it.status].label}, and has a booking reference now. Locked in?` : AUDIT_OBJECT_WORDS[r])).filter(Boolean);
+      const icon = it && it.kind === 'stay' ? 'bed' : f.rules.includes('unbooked') ? 'ticket' : f.rules.includes('booked') ? 'lock' : 'route';
+      return { title: name, sub: [f.date ? day(f.date) : '', ...said].filter(Boolean).join(' · '), icon };
     }
     if (f.rule === 'undated') return { title: name, sub: 'Not on a day yet.', icon: it && it.kind === 'stay' ? 'bed' : 'route' };
     if (f.rule === 'unbooked') return { title: name, sub: `${f.date ? `${day(f.date)} · ` : ''}No booking reference yet.`, icon: 'ticket' };

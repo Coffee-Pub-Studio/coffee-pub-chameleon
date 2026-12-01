@@ -18,8 +18,8 @@ const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseYmd = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
 const src = [read('travel-lib.js'), read('travel-lib-audit.js'), read('travel-lib-status.js')].join('\n');
-const lib = new Function('ymd', 'parseYmd', `${src}\nreturn { cleanItem, STATUSES, STATUS_INFO, statusHit, statusCounts, canHaveStatus, auditPlan, auditWords };`)(ymd, parseYmd);
-const { cleanItem, STATUSES, STATUS_INFO, statusHit, statusCounts, auditPlan, auditWords } = lib;
+const lib = new Function('ymd', 'parseYmd', `${src}\nreturn { cleanItem, STATUSES, STATUS_INFO, statusHit, statusCounts, canHaveStatus, actionRequired, auditPlan, auditRows, auditWords };`)(ymd, parseYmd);
+const { cleanItem, STATUSES, STATUS_INFO, statusHit, statusCounts, actionRequired, auditPlan, auditRows, auditWords } = lib;
 
 let failures = 0;
 const test = (name, fn) => {
@@ -59,6 +59,18 @@ test('the status filter: every object, one status, or none', () => {
   assert.ok(statusHit('action', a) && !statusHit('locked', a) && !statusHit('action', n));
   assert.ok(statusHit('none', n) && !statusHit('none', a) && !statusHit('none', m), 'a marker is not "no status"');
   assert.deepEqual(statusCounts([a, n, m, { id: 'x', kind: 'stay', status: 'locked' }]), { action: 1, tentative: 0, locked: 1, none: 1 });
+});
+
+test('the objects marked Action required, by day, no day last; never a marker', () => {
+  const list = [
+    { id: 'c', kind: 'stop', title: 'C', status: 'action' },
+    { id: 'b', kind: 'stay', title: 'B', date: '2026-10-05', status: 'action' },
+    { id: 'a', kind: 'journey', title: 'A', date: '2026-10-02', time: '09:00', status: 'action' },
+    { id: 'd', kind: 'stop', title: 'D', date: '2026-10-01', status: 'tentative' },
+    { id: 'm', kind: 'block', type: 'free', date: '2026-10-01', status: 'action' },
+  ];
+  assert.deepEqual(actionRequired(list).map((i) => i.id), ['a', 'b', 'c']);
+  assert.deepEqual(actionRequired(null), []);
 });
 
 // --- the audit --------------------------------------------------------------------------------------------------------------
@@ -148,6 +160,26 @@ test('the findings are in day order, with no day last; bad input is no finding',
   assert.deepEqual(auditPlan([null, 3, {}], trip), []);
 });
 
+test('one row per object: its gaps in one line, in rule order; nights and transfers stay a row each', () => {
+  const items = [
+    stay('s1', null, null, { confirm: '' }),
+    flight('f1', '2026-10-01', 'New York', 'Lisbon', { confirm: '' }),
+    train('t1', '2026-10-05', 'Porto', 'Madrid', { confirm: '' }),
+    stay('s2', '2026-10-01', '2026-10-03'),
+    stay('s3', '2026-10-04', '2026-10-06', { status: 'action' }),
+  ];
+  const rows = auditRows(auditPlan(items, trip));
+  assert.deepEqual(rows.map((r) => r.key), ['object:f1', 'night:2026-10-03', 'object:s3', 'transfer:t1', 'object:t1', 'object:s1']);
+  const s1 = rows.find((r) => r.id === 's1');
+  assert.deepEqual(s1.rules, ['undated', 'unbooked']);
+  const item = (id) => items.find((i) => i.id === id);
+  assert.equal(auditWords(s1, { item }).sub, 'Not on a day yet · No booking reference yet');
+  assert.equal(auditWords(s1, { item }).title, 'Hotel s1');
+  assert.equal(auditWords(rows.find((r) => r.id === 'f1'), { item, day: (d) => d }).sub, '2026-10-01 · No booking reference yet');
+  assert.equal(auditWords(rows.find((r) => r.key === 'object:s3'), { item, day: (d) => d }).sub, '2026-10-04 · Marked Action required, and has a booking reference now. Locked in?');
+  assert.deepEqual(auditRows(null), []);
+});
+
 // --- the page's wiring --------------------------------------------------------------------------------------------------------
 
 const js = read('travel.js');
@@ -160,10 +192,13 @@ test('the card, the menu, the editor and the toolbar use the status', () => {
   for (const s of STATUSES) has(html, `<option value="${s}">${STATUS_INFO[s].label}</option>`, `the editor says ${s} in the same words`);
   has(js, "type: 'chips', id: 'plan-status'", 'the toolbar filters by it');
 });
-test('the Decisions view has the gaps, and the count says only what is open', () => {
+test('the Decisions view: Action required above the gaps, and the count is what is open', () => {
+  has(js, "section(body, 'Action required')");
   has(js, "section(body, 'Gaps to check')");
-  has(js, 'auditPlan(plan.list(), plan.days())');
-  has(js, 'Decisions (${openCount} open)', 'the tab counts the open decisions, not the gaps');
+  assert.ok(js.indexOf('if (marked.length) renderActionRequired(body, marked);') < js.indexOf('if (gaps.length) renderGaps(body, gaps);'), 'Action required comes before the gaps');
+  has(js, 'auditRows(auditPlan(plan.list(), plan.days()))', 'one gap row per object');
+  has(js, 'const openCount = () => openDecisions().length + (state.loaded ? actionRequired(plan.list()).length : 0);', 'open polls and tasks plus what is marked Action required, never the gaps');
+  has(js, 'Decisions (${open} open)');
 });
 
 if (failures) { console.log(`check-travel-status-audit: ${failures} failed`); process.exit(1); }
