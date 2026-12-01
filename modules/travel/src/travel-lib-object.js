@@ -207,6 +207,8 @@
     if (notes.length + suffix.length > MAX_NOTES) notes = `${notes.slice(0, Math.max(0, MAX_NOTES - suffix.length - 1))}…`;
     fields.notes = (notes + suffix).trim();
     // Which details went into a field of the plan's own (objectPatch reads it): the rest are notes lines.
+    // How settled it is, when the object says (an agent's status: action, tentative or locked); any other word is none.
+    if (STATUSES.includes(o.status)) fields.status = o.status;
     if (report && typeof report === 'object') report.used = [...used];
     return fields;
   }
@@ -252,6 +254,7 @@
     if (typeof o.title === 'string' && o.title.trim()) patch.title = full.title;
     if (named && tileOf(item) !== tileOf(full)) for (const f of ['kind', 'mode', 'type', 'category']) if (has(f)) patch[f] = full[f];
     for (const name of report.used || []) for (const f of PATCH_FIELDS[name] || []) if (has(f)) patch[f] = full[f];
+    if (STATUSES.includes(o.status)) patch.status = o.status;
     if (isYmd(o.date) && patch.date === undefined) patch.date = o.date;
     if (patch.date !== undefined) patch.after = null;
     if (o.place && typeof o.place.name === 'string' && o.place.name.trim()) patch.place = full.place;
