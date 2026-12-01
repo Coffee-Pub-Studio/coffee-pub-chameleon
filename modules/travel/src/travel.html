@@ -61,6 +61,10 @@
   <div class="sdk-group-head" data-slot="tasks-title">Tasks due before the trip</div><ul class="decisions" data-slot="tasks"></ul>
 </template>
 <template id="tpl-decision"><li class="sdk-row decision"><span class="ic" data-icon=""></span><div class="decision-main"><div class="decision-title" data-slot="title"></div><div class="decision-sub" data-slot="sub"></div><span class="code" data-slot="code"></span></div><button class="btn btn-small" type="button" data-action="open"></button></li></template>
+<!-- an object's status (issue #12): its icon and its word, never colour alone; the script sets data-tone and data-status -->
+<template id="tpl-status-chip"><span class="sdk-chip-tag status-chip"><span class="ic" data-icon=""></span><span data-slot="status-text"></span></span></template>
+<!-- a gap's second button (issue #65): marks the object it is about -->
+<template id="tpl-gap-mark"><button class="btn btn-small gap-mark" type="button" data-action="mark-status"><span class="ic" data-icon="" aria-hidden="true"></span> <span data-slot="label"></span></button></template>
 
 <template id="tpl-state-loading"><div class="sdk-skel-list" aria-busy="true"><div class="sdk-skel sdk-skel-block"></div><div class="sdk-skel sdk-skel-block"></div><div class="sdk-skel sdk-skel-block"></div><div class="sdk-skel sdk-skel-block"></div></div></template>
 <template id="tpl-state-empty-trip"><div class="sdk-empty" id="state-empty-trip"><p class="sdk-empty-text">Nothing on the plan yet.</p><button class="btn btn-primary" type="button" data-action="add-first">Add plan</button></div></template>
@@ -295,6 +299,7 @@
       </div>
     </fieldset>
 
+    <label class="sdk-field sdk-m" id="f-status-field" data-types="note flight train ferry bus car taxi rideshare shuttle hotel restaurant cafe bar winery sight museum tour show attraction"><span class="sdk-label">Status</span><select id="f-status" name="status"><option value="">No status</option><option value="action">Action required</option><option value="tentative">Tentative</option><option value="locked">Locked in</option></select><span class="sdk-hint"></span></label>
     <div class="sdk-field sdk-full" role="group" aria-labelledby="f-owners-label"><span class="sdk-label" id="f-owners-label">Whose is it</span><div class="sdk-people" id="f-owners"></div></div>
     <p class="sdk-hint" id="f-by"></p>
     <p class="sdk-form-error" id="f-error" role="alert" hidden></p>
