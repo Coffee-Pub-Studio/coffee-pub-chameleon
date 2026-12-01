@@ -715,6 +715,7 @@
       return null;
     }).filter(Boolean)];
     items.push({ heading: 'This browser' }, { id: 'ruler', label: 'Ruler', icon: 'ruler-horizontal', current: rulerOn, ariaLabel: `Ruler${rulerOn ? ', shown' : ', hidden'}`, onClick: toggleRuler });
+    if (ed.co) items.push({ id: 'cursors', label: 'Show cursors', icon: 'i-cursor', current: cursorsOn, ariaLabel: `Show cursors${cursorsOn ? ', on' : ', off'}`, onClick: toggleCursors });
     if (ed.co) { // the lock: any editor can lock; the person who locked and an owner or admin can unlock (a courtesy guard in this page, not a server rule)
       // (Rename and Delete are in the title bar's select, with the same rules.)
       const rules = coLockRules();
@@ -1160,6 +1161,7 @@
     ed.editor.onChange(typed);
     ed.editor.onChange(() => { sizeEditSoon(); keepCaret(); });
     if (ed.editor.onSelect) ed.editor.onSelect(paintActive);
+    if (ed.co && ed.editor.cursorOut) { ed.editor.onSelect(() => coCursorSoon(ed.co)); ed.editor.onChange(() => coCursorPaintSoon(ed.co)); } // a shared document: my cursor goes out, theirs are drawn again as the text moves
     if (ed.editor.onLink) ed.editor.onLink(() => linkWith(null));
     ed.editor.setText(text); ed.editor.setReadOnly(Boolean(ed.lost));
     pageEditor();
@@ -1312,6 +1314,8 @@
     }
     c.saver = coSaver(c);
     c.snap = coSnapSaver(c);
+    const curBeat = setInterval(() => { if (!$('app')) return void clearInterval(curBeat); coCursorPaint(c); coCursorSend(c, true); }, 8000); // the beat: my cursor again while it stays, theirs not heard for 20 s taken away
+    c.curTimer = curBeat;
     const snapJoin = dlSnapJoin(DlPM, { store: c.store, id, lex, storedText: got.text, storedRev: rec.textRev || 0, storedRec: rec, me, now: () => Date.now() });
     rich = true;
     c.session = dlSyncSession(DlPM, {
@@ -1324,6 +1328,7 @@
       onLineage: () => coLineage(c),
       lineageOk: () => Date.now() - (lineageAt.get(id) || -Infinity) >= 60000, // a document reopens under a page at most once a minute (any editor can write the marker)
       onMend: () => note(MEND_NOTE),
+      onCursor: (key, a, h) => coCursorHear(c, key, a, h),
       onChannel: (s) => { c.channel = s; if (s === 'open') c.session.reconnected(); coChanged(); },
     });
     $('read').hidden = true; $('list').hidden = true; $('editor').hidden = false;
@@ -1522,6 +1527,7 @@
       li.dataset.tint = x.tint;
       if (x.me) li.classList.add('is-me');
       li.append(portrait(x.key, x.name, 'co-portrait'));
+      if (!x.me) { li.classList.add('is-jump'); li.tabIndex = 0; li.setAttribute('role', 'button'); li.setAttribute('aria-label', `${x.label}: go to their cursor`); li.addEventListener('click', () => coCursorGo(c, x.key)); li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); coCursorGo(c, x.key); } }); }
       if (x.locker) {
         const badge = el('span', 'co-badge', '');
         li.append(badge);
@@ -1530,6 +1536,44 @@
       return li;
     }));
   }
+  // ---- other people's cursors in a shared document ---------------------------------------------------------------------------------------
+  // Each editing page tells the others where its selection is (a small message on the document's own topic, documents-lib-u-coedit-sync.js: at most 8 a second while it moves,
+  // again every 8 seconds while it stays, and "none" when the page loses focus or leaves). The position is a Yjs relative one, so it follows the words as people edit around it.
+  // A page draws the others' cursors (a caret with the name, the selected words) in each person's own colour, and takes one away after 20 seconds without news, or when the person leaves.
+  // The Page menu's Show cursors switch hides them (this browser's choice); a click on a person's picture above the page scrolls to their cursor.
+  const CURSOR_FRESH = 20000;
+  const CURSORS_KEY = 'documents-cursors';
+  let cursorsOn = true;
+  try { cursorsOn = window.localStorage.getItem(CURSORS_KEY) !== '0'; } catch { /* no browser storage: shown */ }
+  function coCursorHear(c, key, a, h) {
+    if (!c.cursors) c.cursors = new Map();
+    if (!a || !h) c.cursors.delete(key); else c.cursors.set(key, { a, h, at: Date.now() });
+    coCursorPaintSoon(c);
+  }
+  function coCursorPaint(c) {
+    if (!ed || ed.co !== c || !c.ready || c.dead || !ed.editor || !ed.editor.cursorMark) return;
+    const list = [];
+    if (cursorsOn && c.cursors) for (const [key, v] of c.cursors) { if (Date.now() - v.at > CURSOR_FRESH) { c.cursors.delete(key); continue; } list.push({ key, name: (c.names && c.names[key]) || nameOfPerson(key), tint: dlCoTintOf(key), a: v.a, h: v.h }); }
+    ed.editor.cursorMark(list);
+  }
+  function coCursorPaintSoon(c) { if (c.curPaint) return; c.curPaint = setTimeout(() => { c.curPaint = 0; coCursorPaint(c); }, 60); }
+  function coCursorSend(c, beat) {
+    if (!ed || ed.co !== c || !c.ready || c.dead || !c.editor || !c.session || !ed.editor || !ed.editor.cursorOut) return;
+    const out = ed.editor.cursorOut();
+    const sig = out ? JSON.stringify(out) : '';
+    if (sig === c.curSig && (!beat || !sig)) return; // the same place: only a beat repeats it, and "none" is said once
+    c.curSig = sig;
+    c.session.sendCursor(out && out.a, out && out.h);
+  }
+  function coCursorSoon(c) { if (c.curSend) return; c.curSend = setTimeout(() => { c.curSend = 0; coCursorSend(c, false); }, 125); }
+  function coCursorGo(c, key) { if (!ed || ed.co !== c || !ed.editor || !ed.editor.cursorReveal || !ed.editor.cursorReveal(key)) note('Their cursor is not on the page right now.'); }
+  function toggleCursors() {
+    cursorsOn = !cursorsOn;
+    try { window.localStorage.setItem(CURSORS_KEY, cursorsOn ? '1' : '0'); } catch { /* kept for this visit only */ }
+    if (ed && ed.co) coCursorPaint(ed.co);
+  }
+  $('edit-rich').addEventListener('focusin', () => { if (ed && ed.co) coCursorSoon(ed.co); });
+  $('edit-rich').addEventListener('focusout', () => { if (ed && ed.co) setTimeout(() => { if (ed && ed.co) coCursorSoon(ed.co); }, 0); });
   // ---- Rename and Delete with the switch on (the read view, where they live with it off, is not shown to an editor of a shared document) ------------------
   // Whoever may edit may rename and delete, as in the read view. A locked document is renamed or deleted only by a person who may unlock it (the locker, an owner, an admin);
   // for anyone else the entries are there, off, with the reason.
@@ -1752,7 +1796,7 @@
     leaveCo().catch(() => {});
   }
   function coClose(c) {
-    clearInterval(c.statsTimer); clearInterval(c.snapTimer);
+    clearInterval(c.statsTimer); clearInterval(c.snapTimer); clearInterval(c.curTimer); clearTimeout(c.curSend); clearTimeout(c.curPaint);
     if (c.metaOff) { try { c.metaOff(); } catch (err) { /* gone */ } c.metaOff = null; }
     if (c.peopleOff) { try { c.peopleOff(); } catch (err) { /* gone */ } c.peopleOff = null; }
     if (c.lease) c.lease.release();
