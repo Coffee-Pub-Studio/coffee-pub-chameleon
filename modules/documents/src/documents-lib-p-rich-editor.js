@@ -532,6 +532,9 @@
     } catch (err) { return c.textBetween(0, c.size, '\n\n'); }
   }
 
+  // A Yjs relative position as the small object the cursor message carries, and back (the library's own JSON helpers are not in the bundle).
+  const dlCursorPack = (r) => ({ t: r.type ? [r.type.client, r.type.clock] : null, n: typeof r.tname === 'string' ? r.tname : null, i: r.item ? [r.item.client, r.item.clock] : null, s: r.assoc < 0 ? -1 : 0 });
+  const dlCursorUnpack = (p) => ({ type: p.t ? { client: p.t[0], clock: p.t[1] } : null, tname: p.n === undefined ? null : p.n, item: p.i ? { client: p.i[0], clock: p.i[1] } : null, assoc: p.s || 0 });
   function dlRichEditor(PM, doc, lex, element, env) {
     const schema = dlRichSchema(PM);
     const N = schema.nodes;
@@ -546,6 +549,35 @@
     let rev = 0;
     let readOnly = false;
     let found = null; // the find bar's matches on show: { list, current }
+    let cursors = []; // other people's cursors on show: [{ key, name, tint, a, h }]
+    // Everything drawn over the text, from the find bar's matches and from other people's cursors: one set of decorations (a view has one decorations prop).
+    const drawn = () => view.setProps({ decorations: (state) => {
+      const size = state.doc.content.size;
+      const decos = [];
+      if (found) for (const [i, m] of found.list.entries()) if (m.to <= size) decos.push(PM.Decoration.inline(m.from, m.to, { class: i === found.current ? 'dl-find dl-find-current' : 'dl-find' }));
+      const ys = cursors.length && shared && PM.ySyncPluginKey ? PM.ySyncPluginKey.getState(state) : null;
+      if (ys && ys.type && ys.binding) {
+        for (const c of cursors) {
+          let anchor; let head;
+          try { anchor = PM.relativePositionToAbsolutePosition(ys.doc, ys.type, dlCursorUnpack(c.a), ys.binding.mapping); head = PM.relativePositionToAbsolutePosition(ys.doc, ys.type, dlCursorUnpack(c.h), ys.binding.mapping); } catch (err) { continue; }
+          if (!Number.isInteger(anchor) || !Number.isInteger(head) || anchor < 0 || head < 0 || anchor > size || head > size) continue;
+          const tint = /^[a-z]{3,8}$/.test(String(c.tint)) ? c.tint : 'blue';
+          if (anchor !== head) decos.push(PM.Decoration.inline(Math.min(anchor, head), Math.max(anchor, head), { class: `dl-cur-sel dl-tint-${tint}` }));
+          decos.push(PM.Decoration.widget(head, () => {
+            const el = doc.createElement('span');
+            el.className = `dl-cursor dl-tint-${tint}`;
+            el.setAttribute('contenteditable', 'false');
+            el.setAttribute('data-key', String(c.key).replace(/[^A-Za-z0-9_-]/g, ''));
+            const flag = doc.createElement('span');
+            flag.className = 'dl-cursor-flag';
+            flag.textContent = String(c.name || 'Someone').slice(0, 40);
+            el.append(flag);
+            return el;
+          }, { side: 1, ignoreSelection: true, key: `cur-${c.key}-${head}-${c.name}-${tint}`, stopEvent: () => true }));
+        }
+      }
+      return decos.length ? PM.DecorationSet.create(state.doc, decos) : null;
+    } });
     let stored = null;
     let last = null; // what the last getText made: { text, changed, same, whole, ... } (dlRichText)
     let state = null; // the editor's state when there is no page
@@ -728,11 +760,33 @@
       findMark: (list, current) => {
         found = list && list.length ? { list, current } : null;
         if (!view) return;
-        view.setProps({ decorations: (state) => (found ? PM.DecorationSet.create(state.doc, found.list.filter((m) => m.to <= state.doc.content.size).map((m, i) => PM.Decoration.inline(m.from, m.to, { class: i === found.current ? 'dl-find dl-find-current' : 'dl-find' }))) : null) });
+        drawn();
         const here = found && view.dom.querySelector('.dl-find-current');
         if (here && here.scrollIntoView) here.scrollIntoView({ block: 'center', inline: 'nearest' });
       },
-      findClear: () => { found = null; if (view) view.setProps({ decorations: () => null }); },
+      findClear: () => { found = null; if (view) drawn(); },
+      // OTHER PEOPLE'S CURSORS (a shared document only). cursorOut() -> { a, h } this selection's two ends as compact Yjs relative positions (they follow the words as others
+      // edit), or null; cursorMark(list) draws [{ key, name, tint, a, h }] (a caret with the name, and the selected words); cursorReveal(key) scrolls to one and flashes it.
+      cursorOut: () => {
+        const ys = shared && PM.ySyncPluginKey ? PM.ySyncPluginKey.getState(now()) : null;
+        if (!ys || !ys.type || !ys.binding || !view || !view.hasFocus()) return null;
+        try {
+          const sel = now().selection;
+          return { a: dlCursorPack(PM.absolutePositionToRelativePosition(sel.anchor, ys.type, ys.binding.mapping)), h: dlCursorPack(PM.absolutePositionToRelativePosition(sel.head, ys.type, ys.binding.mapping)) };
+        } catch (err) { return null; }
+      },
+      cursorMark: (list) => {
+        cursors = Array.isArray(list) ? list : [];
+        if (view) drawn();
+      },
+      cursorReveal: (key) => {
+        if (!view) return false;
+        const at = view.dom.querySelector(`.dl-cursor[data-key="${String(key).replace(/[^A-Za-z0-9_-]/g, '')}"]`);
+        if (!at) return false;
+        if (at.scrollIntoView) at.scrollIntoView({ block: 'center', inline: 'nearest' });
+        at.classList.remove('is-flash'); void at.offsetWidth; at.classList.add('is-flash'); // the flash again each time
+        return true;
+      },
       findNear: (list) => { const at = now().selection.from; const i = list.findIndex((m) => m.to > at); return i < 0 ? 0 : i; },
       findReplace: (match, text) => {
         const clean = dlRichFindText(text);
