@@ -2619,6 +2619,9 @@
     ed.tile = tile;
     const key = tile.startsWith('block:') ? 'block' : tile.startsWith('lane:') ? 'lane' : tile; // every marker shows the same fields
     for (const el of $('form').querySelectorAll('[data-types]')) el.classList.toggle('on-type', el.dataset.types.split(/\s+/).includes(key));
+    // A flight, a train, a ferry or a bus: its info, then Depart, then Arrive (travel-lib-editor-layout.js); before the rows are sized.
+    tvPlaceJourneyFields($('form'), key);
+    if ($('f-info-title')) $('f-info-title').textContent = tvInfoTitle(key);
     // A row that shows one field for this kind gives it the whole row, so no gap is left beside it.
     for (const row of $('form').querySelectorAll('.sdk-form-row[data-grow]')) {
       const fields = [...row.children].filter((c) => c.classList.contains('sdk-field') && !c.matches('[data-types]:not(.on-type)'));
@@ -2638,6 +2641,9 @@
     // The same fields in each kind's own words (a stay's day is its check-in, a flight's time its departure).
     const labels = { ...FIELD_DEFAULTS, ...(FIELD_WORDS[key] || {}) };
     for (const [name, id] of [['date', 'f-date-label'], ['time', 'f-time-label'], ['length', 'f-minutes-label'], ['operator', 'f-operator-label'], ['number', 'f-number-label'], ['from', 'f-from-label'], ['to', 'f-to-label'], ['checkout', 'f-checkout-label'], ['time', 'f-back-time-label'], ['length', 'f-back-minutes-label'], ['number', 'f-back-number-label'], ['from', 'f-back-from-label'], ['to', 'f-back-to-label']]) if ($(id)) $(id).textContent = labels[name];
+    // Inside Depart and Arrive the section says which end: "Airport", "Station".
+    const inSection = tvSectionWords(key);
+    if (inSection) for (const [name, id] of [['from', 'f-from-label'], ['to', 'f-to-label']]) if ($(id)) $(id).textContent = inSection[name];
     if ($('f-checkout') && ed.tile) checkoutOptions();
     roundTripShown();
     showArrival();
@@ -2680,8 +2686,9 @@
     }) : null;
     return kindField;
   }
-  // How you get there: the segmented switch (a radio group; the arrows move and choose, the SDK's keyboard). The chosen one is
-  // the one Tab stop, the first while none is; pressing the chosen one again clears it (the leg has no way set).
+  // How you get there (in the way's own window, tpl-leg-editor): the segmented switch (a radio group; the arrows move and choose,
+  // the SDK's keyboard). The chosen one is the one Tab stop, the first while none is; pressing the chosen one again clears it (the
+  // way has no mode set).
   const setModeOn = (b, on) => { b.setAttribute('aria-checked', String(on)); };
   const roveModes = () => {
     const all = [...$('f-travelMode').querySelectorAll('.mode')];
@@ -2698,7 +2705,7 @@
     const ed = state.editing;
     if (!form || !ed) return '';
     const fields = [...form.querySelectorAll('input, select, textarea')].map((el, i) => `${el.id || el.name || i}${el.type === 'radio' ? `:${el.value}` : ''}=${el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value}`);
-    return `${ed.tile}|${chosenMode()}|${ed.placeRef ? host.util.objectKey(ed.placeRef) : ''}|${(ed.files || []).map(host.util.objectKey).join()}|${fields.join('\n')}`;
+    return `${ed.tile}|${ed.leg ? `${ed.leg.mode}/${ed.leg.minutes}` : ''}|${ed.placeRef ? host.util.objectKey(ed.placeRef) : ''}|${(ed.files || []).map(host.util.objectKey).join()}|${fields.join('\n')}`;
   };
   const editorOpened = () => { if (state.editing) state.editing.opened = formSnapshot(); };
   const editorDirty = () => Boolean(state.editing && state.editing.opened !== undefined && formSnapshot() !== state.editing.opened);
@@ -2933,9 +2940,9 @@
       $('f-estimate').value = v.estimate || '';
       paidByOptions(item ? item.paidBy : info.user.key);
       ownerBoxes(v.owners || []);
-      for (const b of $('f-travelMode').querySelectorAll('.mode')) setModeOn(b, b.dataset.mode === v.travelMode);
-      roveModes();
-      setLength('f-travelHours', 'f-travelMinutes', v.travelMinutes);
+      // The way here is kept with the form until Save; its own window changes it (openLegEditor).
+      state.editing.leg = { mode: LEG_MODES.includes(v.travelMode) ? v.travelMode : null, minutes: v.travelMinutes || null };
+      legButtonSync();
       openReturn(item);
       showLookups();
       seedLookup('out');
@@ -3337,15 +3344,15 @@
       if (Number.isNaN(estimate)) return fieldError('f-estimate', 'Enter an amount, like 12.50.');
       const endSaid = endProblem();
       if (endSaid) { fail(endSaid); $(LENS.out.end).focus(); return; }
-      if (tooLong('f-hours', 'f-minutes') || tooLong('f-travelHours', 'f-travelMinutes') || (roundTripOn() && tooLong('f-back-hours', 'f-back-minutes'))) return fail('A length can be at most 7 days (168 hours).');
+      if (tooLong('f-hours', 'f-minutes') || (roundTripOn() && tooLong('f-back-hours', 'f-back-minutes'))) return fail('A length can be at most 7 days (168 hours).');
       const common = {
         title: $('f-title').value.trim(),
         ...placeFields(parsePlace($('f-date').value)),
         notes: $('f-notes').value.trim(),
         ...($('f-phase-row') && !$('f-phase-row').hidden ? { phase: $('f-phase').value || null } : {}),
         owners: [...$('f-owners').querySelectorAll('input:checked')].map((i) => i.value),
-        travelMode: shown('f-travelMode') ? chosenMode() : null,
-        travelMinutes: lengthOf('f-travelHours', 'f-travelMinutes'),
+        travelMode: shown('f-leg-open') && ed.leg ? ed.leg.mode : null,
+        travelMinutes: shown('f-leg-open') && ed.leg ? ed.leg.minutes : null,
         cost,
         estimate,
         status: shown('f-status') ? $('f-status').value : (item && item.status) || '',
@@ -3532,13 +3539,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'f-cancel') return cancelEditor();
-    if (b.classList.contains('mode')) {
-      const was = b.getAttribute('aria-checked') === 'true';
-      for (const m of $('f-travelMode').querySelectorAll('.mode')) setModeOn(m, false);
-      if (!was) setModeOn(b, true);
-      roveModes();
-      return;
-    }
+    if (b.id === 'f-leg-open') return openLegEditor({ form: true, from: b });
     if (b.id === 'f-extra-delete') {
       const ed = state.editing;
       const extra = ed && ed.id ? plan.extraReturns(ed.id) : [];
@@ -3552,6 +3553,100 @@
       if (askDeleteLegs(ed.openedId || ed.id, b, closeEditor)) return;
       confirmPlanDelete(ed, b);
       return;
+    }
+  });
+
+  // --- the way to an object, in its own window (#215) ---
+  // "Getting to this stop" (travelMode, travelMinutes, stored on the object the way leads to) is its own small window over the plan.
+  // Opened from an object's form, it changes what that form keeps (state.editing.leg) and the form's Save stores it with the rest;
+  // opened from the way's row on the plan, its Save stores the way on that object at once.
+  let legState = null; // { form: true } or { id, version }, and what it held when it opened
+  function legButtonSync() {
+    const ed = state.editing;
+    if (!ed || !ed.leg || !$('f-leg-text')) return;
+    $('f-leg-text').textContent = tvLegText(ed.leg.mode, ed.leg.minutes, lengthText);
+  }
+  const legSnapshot = () => `${chosenMode()}|${$('f-travelHours') ? $('f-travelHours').value : ''}|${$('f-travelMinutes') ? $('f-travelMinutes').value : ''}`;
+  const legEditor = host.ui.editor($('leg-dialog'), {
+    size: 'medium',
+    isDirty: () => Boolean(legState && legState.opened !== undefined && legSnapshot() !== legState.opened),
+    onClose: () => { $('leg-dialog').replaceChildren(); legState = null; },
+  });
+  // The title of the object drawn before `id` on its day, if any: the way starts there.
+  function objectBefore(id) {
+    const row = root.querySelector(`li.row.entry[data-id="${CSS.escape(id)}"]`);
+    let prev = row && row.previousElementSibling;
+    while (prev && !(prev.matches('li.row.entry[data-id]'))) prev = prev.previousElementSibling;
+    const item = prev ? plan.list().find((i) => i.id === prev.dataset.id) : null;
+    return item ? item.title : '';
+  }
+  function openLegEditor({ form, id, from }) {
+    if (!canEdit) return;
+    let leg;
+    let title;
+    let whose = id;
+    if (form) {
+      const ed = state.editing;
+      if (!ed) return;
+      leg = ed.leg || { mode: null, minutes: null };
+      title = $('f-title') ? $('f-title').value.trim() : '';
+      whose = ed.openedId || ed.id;
+      legState = { form: true };
+    } else {
+      const item = plan.list().find((i) => i.id === id);
+      if (!item) return;
+      leg = { mode: LEG_MODES.includes(item.travelMode) ? item.travelMode : null, minutes: item.travelMinutes || null };
+      title = item.title;
+      legState = { id, version: plan.versionOf(id) };
+    }
+    $('leg-dialog').replaceChildren(clone('tpl-leg-editor'));
+    const before = whose ? objectBefore(whose) : '';
+    $('leg-sub').textContent = [before ? `From ${before}` : '', title ? `${before ? 'to' : 'To'} ${title}` : ''].filter(Boolean).join(' ');
+    hide($('leg-sub'), !$('leg-sub').textContent);
+    for (const b of $('f-travelMode').querySelectorAll('.mode')) setModeOn(b, b.dataset.mode === leg.mode);
+    roveModes();
+    setLength('f-travelHours', 'f-travelMinutes', leg.minutes);
+    // Opened from a form, Save hands the way back to it; nothing is stored until that form is saved.
+    $('leg-save').textContent = form ? 'Done' : 'Save';
+    hydrate($('leg-dialog'));
+    legState.opened = legSnapshot();
+    const chosen = $('f-travelMode').querySelector('.mode[aria-checked="true"]');
+    legEditor.open({ focus: chosen || $('f-travelMode').querySelector('.mode'), returnTo: () => (from && from.isConnected ? from : null) });
+  }
+  $('leg-dialog').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'leg-cancel') return legEditor.cancel();
+    if (b.classList.contains('mode')) {
+      const was = b.getAttribute('aria-checked') === 'true';
+      for (const m of $('f-travelMode').querySelectorAll('.mode')) setModeOn(m, false);
+      if (!was) setModeOn(b, true);
+      roveModes();
+    }
+  });
+  $('leg-dialog').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ls = legState;
+    if (!ls) return;
+    const fail = (text) => { $('leg-error').textContent = text; $('leg-error').hidden = false; };
+    if (tooLong('f-travelHours', 'f-travelMinutes')) return fail('A length can be at most 7 days (168 hours).');
+    const leg = { mode: chosenMode(), minutes: lengthOf('f-travelHours', 'f-travelMinutes') };
+    if (ls.form) {
+      if (state.editing) { state.editing.leg = leg; legButtonSync(); }
+      legEditor.close();
+      return;
+    }
+    const cur = plan.list().find((i) => i.id === ls.id);
+    if (!cur) return fail(`That ${word('object')} is not here any more.`);
+    if (plan.versionOf(ls.id) !== ls.version) return fail('Someone changed this while you were editing. Close it and open it again.');
+    $('leg-save').disabled = true;
+    try {
+      await plan.updateItem(ls.id, { travelMode: leg.mode, travelMinutes: leg.minutes });
+      legEditor.close();
+    } catch (err) {
+      fail(err.conflict ? 'Someone changed this while you were editing. Close it and open it again.' : err.message);
+    } finally {
+      if ($('leg-save')) $('leg-save').disabled = false;
     }
   });
 
@@ -3580,7 +3675,7 @@
     } else if (action === 'edit-item') {
       openItemEditor(b.dataset.id, b);
     } else if (action === 'edit-leg' && li) {
-      openItemEditor(li.dataset.id, b);
+      openLegEditor({ id: li.dataset.id, from: b });
     } else if (action === 'day-menu') {
       const dayEl = b.closest('.sdk-day');
       if (dayEl) openAddMenu(b, { date: dayEl.dataset.day });
