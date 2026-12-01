@@ -33,6 +33,7 @@ const { peopleFromPresence, liveRetryDelay, liveStreamUrl } = await import(pathT
 // Whether the conference may show (the call service, the environment's switch, the permission): Join the call runs it.
 const opensCopy = path.join(tmp, 'opens-with.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/opens-with.js'), opensCopy);
+fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(tmp, 'layout-ids.js')); // opens-with.js and primary-nav.js import the one list from beside them
 const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
@@ -2615,11 +2616,11 @@ test('Set up: one PATCH of what changed; Opens with is never sent (the template\
 });
 
 test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide as pure steps on a draft, the Workspace never hidden, unknown ids dropped, the default a shown layout, one PATCH of only what changed', () => {
-  const ALL = ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule'];
-  assert.deepEqual([...LAYOUT_IDS], ALL, 'the fixed layouts, in their default order (server/layouts.js SYSTEM_IDS)');
+  const ALL = ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+  assert.deepEqual([...LAYOUT_IDS], ALL, 'the fixed layouts, in their default order (server/layouts.js SYSTEM_IDS; public/layout-ids.js)');
   // tabs whole
   assert.deepEqual(tabsWhole(undefined), { order: ALL, hide: [] }, 'unset reads as the defaults');
-  assert.deepEqual(tabsWhole({ order: ['conference', 'nope', 'conference', 'map'], hide: ['workspace', 'documents', 'zzz'] }), { order: ['conference', 'map', 'workspace', 'calendar', 'whiteboard', 'documents', 'schedule'], hide: ['documents'] }, 'unknown and repeated ids dropped, the rest added at the end, no Workspace in hide');
+  assert.deepEqual(tabsWhole({ order: ['conference', 'nope', 'conference', 'map'], hide: ['workspace', 'documents', 'zzz'] }), { order: ['conference', 'map', 'workspace', 'calendar', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['documents'] }, 'unknown and repeated ids dropped, the rest added at the end, no Workspace in hide');
   // rows: the layouts this space can show, in the owner\'s order
   const system = [{ id: 'workspace', name: 'My place', defaultName: 'Workspace', defaultIcon: 'columns' }, { id: 'map', name: 'Map', defaultName: 'Map', defaultIcon: 'map-location-dot' }, { id: 'conference', name: 'Conference', defaultName: 'Conference', defaultIcon: 'video' }, { id: 'documents', name: 'Documents', defaultName: 'Documents', defaultIcon: 'file-lines' }];
   const rows = layoutRows({ order: ['conference', 'calendar', 'workspace'], hide: ['documents'] }, system);
@@ -2640,7 +2641,7 @@ test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide a
   // moves, among what is available; the ones that are not keep their places
   const avail = ['workspace', 'map', 'conference', 'documents'];
   const moved = withLayoutMoved(base, 'conference', -1, avail);
-  assert.deepEqual(moved.tabs.order, ['workspace', 'calendar', 'conference', 'map', 'whiteboard', 'documents', 'schedule'], 'Conference past Map; Calendar and Whiteboards stay where they were');
+  assert.deepEqual(moved.tabs.order, ['workspace', 'calendar', 'conference', 'map', 'whiteboard', 'documents', 'schedule', 'todo'], 'Conference past Map; Calendar and Whiteboards stay where they were');
   assert.equal(withLayoutMoved(base, 'workspace', -1, avail), base, 'the first cannot go up');
   assert.equal(withLayoutMoved(base, 'documents', 1, avail), base, 'the last cannot go down');
   assert.equal(withLayoutMoved(base, 'calendar', 1, avail), base, 'one this space cannot show cannot be moved');
@@ -2653,7 +2654,7 @@ test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide a
   assert.deepEqual([pRows.at(-1).name, pRows.at(-1).icon, pRows.at(-1).shown, pRows.at(-1).locked], ['Planner - Projects', 'diagram-project', true, false], 'its own name and icon, shown, not locked');
   assert.ok(!layoutRows(null, system).some((r) => r.id === 'schedule'), 'no row where the space does not have it (the module off)');
   const availP = [...avail, 'schedule'];
-  assert.deepEqual(withLayoutMoved(base, 'schedule', -1, availP).tabs.order, ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'schedule', 'documents'], 'Projects moves up past Documents');
+  assert.deepEqual(withLayoutMoved(base, 'schedule', -1, availP).tabs.order, ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'schedule', 'documents', 'todo'], 'Projects moves up past Documents');
   assert.equal(withLayoutMoved(base, 'schedule', 1, availP), base, 'and, last, cannot go down');
   assert.equal(movedWords(withLayoutMoved(base, 'schedule', -1, availP), 'schedule', 'Planner - Projects', availP), 'Planner - Projects moved to position 4.', 'said with its name');
   assert.deepEqual(withLayoutShown(base, 'schedule', false).tabs.hide, ['schedule'], 'Projects can be hidden');

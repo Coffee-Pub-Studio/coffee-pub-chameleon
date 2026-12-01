@@ -2,6 +2,7 @@
 // profile menu has for an account, the host console's address, the space switcher's entries and what a pick does, the
 // bell's count and words, and the breadcrumb's segments. brand.js and space.js draw them; nothing here touches a
 // document, so tools/check-nav.mjs runs them in node.
+import { LAYOUT_IDS, LAYOUT_NAMES, LAYOUT_ICONS } from './layout-ids.js';
 
 // The profile menu's entries, in order, as a pure function of the account, the install and the browser's offer
 // (decisions 4 and 17):
@@ -278,7 +279,8 @@ export function destinationTools(list, { path = '', present = false } = {}) {
 // ids are the tabs' element ids.
 const TAB_ICON = /^[a-z0-9-]{1,40}$/;
 const OWN_ID = /^w[a-z0-9]{6}$/; // a workspace a person added (server/workspaces.js)
-const SYSTEM_TAB_DEFAULTS = { workspace: ['Workspace', 'columns'], calendar: ['Calendar', 'calendar-days'], map: ['Map', 'map-location-dot'], conference: ['Conference', 'video'], whiteboard: ['Whiteboards', 'chalkboard'], documents: ['Documents', 'file-lines'], schedule: ['Projects', 'diagram-project'] };
+// A fixed layout's word and icon until the server names it: public/layout-ids.js, the one list.
+const SYSTEM_TAB_DEFAULTS = Object.fromEntries(LAYOUT_IDS.map((id) => [id, [LAYOUT_NAMES[id], LAYOUT_ICONS[id]]]));
 export function layoutTabs({ system = [], own = [], layouts = [], current = 'workspace', guest = false, aside = false, space = '' } = {}) {
   if (aside || !space) return [];
   const name = (s, fallback) => String((s && s.name) || '').trim().slice(0, 40) || fallback;

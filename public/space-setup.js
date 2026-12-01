@@ -37,6 +37,7 @@
 // budgetEntryProblem, budgetWanted, fixedRows, saveCue) touch no document, so tools/check-nav.mjs runs them in node; the
 // page hands the panel what it needs (createSpaceSetup's `deps`).
 import { actionBar } from './action-bar.js';
+import { LAYOUT_IDS } from './layout-ids.js';
 import { groupOf } from './composites.js';
 import { confirmDialog } from './confirm.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
@@ -231,7 +232,7 @@ const sameBudget = (a, b) => JSON.stringify(budgetSent(a)) === JSON.stringify(bu
 // The owner's tabs (plan-workspaces.md, "Owner controls"; server/layouts.js cleanTabs and tabsOf): the fixed layouts' ids in
 // their default order, and `tabs` whole as { order: [every id], hide: [ids] }. The Layouts section works on a draft that holds
 // `tabs` and `defaultLayout`; each helper answers a new draft and never changes the one it was given. Pure, for check-nav.
-export const LAYOUT_IDS = Object.freeze(['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule']);
+export { LAYOUT_IDS };
 // Whole tabs from what is stored or sent: unknown ids and repeats are dropped, any id left out is added at the end in the
 // default order, and the Workspace is never in hide.
 export function tabsWhole(raw) {

@@ -44,8 +44,15 @@ const LAYOUT_LIMITS = Object.freeze({
 // The fixed set, in the default order (documentation/plans/plan-workspaces.md, "The fixed set"); Conference, Whiteboards and
 // Documents come after the three that were there, and Projects (the `schedule` module, Planner - Projects, opened large; Thomas,
 // 2026-11-23, over decision 19) after them. Icons: each module's own, a video glyph for Conference (decision 23).
-const SYSTEM_IDS = Object.freeze(['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule']);
-const SYSTEM_ICONS = Object.freeze({ workspace: 'columns', calendar: 'calendar-days', map: 'map-location-dot', conference: 'video', whiteboard: 'chalkboard', documents: 'file-lines', schedule: 'diagram-project' });
+// The module layouts: a fixed layout that is one module opened large, listed while the module is on in the space (the module's
+// id is the layout's id). To-do (`todo`) is the last, hidden in the shipped templates (plan-todo-list.md, decision 7).
+// THE one server list: add a layout here and everything else on the server reads it (tools/check-layout-tabs.mjs holds the
+// public side's one list, public/layout-ids.js, to it).
+const MODULE_LAYOUT_IDS = Object.freeze(['whiteboard', 'documents', 'schedule', 'todo']);
+const SYSTEM_IDS = Object.freeze(['workspace', 'calendar', 'map', 'conference', ...MODULE_LAYOUT_IDS]);
+const SYSTEM_ICONS = Object.freeze({ workspace: 'columns', calendar: 'calendar-days', map: 'map-location-dot', conference: 'video', whiteboard: 'chalkboard', documents: 'file-lines', schedule: 'diagram-project', todo: 'list-check' });
+// What a refusal calls each fixed layout (the product's words; the page shows the environment's own).
+const SYSTEM_WORDS = Object.freeze({ workspace: 'Workspace', calendar: 'Calendar', map: 'Map', conference: 'Conference', whiteboard: 'Whiteboards', documents: 'Documents', schedule: 'Projects', todo: 'To-do' });
 const USER_ICON = 'object-group';
 const ICON_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // A module id: the same rule as a template's module ids (server/layout-shapes.js).
@@ -424,4 +431,4 @@ class Layouts {
   }
 }
 
-module.exports = { Layouts, LayoutError, cleanLayout, cleanTabs, tabsOf, LAYOUT_LIMITS, SYSTEM_IDS, SYSTEM_ICONS, USER_ICON };
+module.exports = { Layouts, LayoutError, cleanLayout, cleanTabs, tabsOf, LAYOUT_LIMITS, SYSTEM_IDS, MODULE_LAYOUT_IDS, SYSTEM_ICONS, SYSTEM_WORDS, USER_ICON };

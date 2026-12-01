@@ -147,18 +147,19 @@ try {
       // What each shipped template seeded before it had a tab list: the same now (the list is written out in every file).
       // The Projects tab (`schedule`, Thomas 2026-11-23): Projects shows it second; Default and Travel show every layout, so it too;
       // Gaming, Education and Mentoring list it hidden.
-      const before = { games: { order: ['conference', 'workspace', 'calendar', 'map', 'whiteboard', 'documents', 'schedule'], hide: ['whiteboard', 'documents', 'schedule'] }, learning: { hide: ['map', 'whiteboard', 'schedule'] }, mentoring: { hide: ['map', 'whiteboard', 'schedule'] }, project: { order: ['workspace', 'schedule', 'calendar', 'map', 'conference', 'whiteboard', 'documents'], hide: ['map', 'whiteboard'] } };
+      const before = { default: { hide: ['todo'] }, games: { order: ['conference', 'workspace', 'calendar', 'map', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['whiteboard', 'documents', 'schedule', 'todo'] }, learning: { hide: ['map', 'whiteboard', 'schedule', 'todo'] }, mentoring: { hide: ['map', 'whiteboard', 'schedule', 'todo'] }, project: { order: ['workspace', 'schedule', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['map', 'whiteboard', 'todo'] }, travel: { hide: ['todo'] } };
+      // To-do (`todo`, plan-todo-list.md, decision 7): every shipped list names it hidden, so no template shows it.
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
       assert.equal(space.defaultLayout, t.id === 'games' ? 'conference' : undefined, `${t.id}: what opens first`);
       assert.equal(t.workspace.tabs.length, layoutIds.length, `${t.id}: the list names every layout`);
     }
     const gaming = env.store.spaces.find((x) => x.template === 'games');
-    assert.deepEqual([gaming.defaultLayout, gaming.tabs.hide], ['conference', ['whiteboard', 'documents', 'schedule']], 'Gaming opens on the Conference, which is shown');
+    assert.deepEqual([gaming.defaultLayout, gaming.tabs.hide], ['conference', ['whiteboard', 'documents', 'schedule', 'todo']], 'Gaming opens on the Conference, which is shown');
   });
 
   await test('the Default template (decisions 3 and 33): the whole catalog as "*", no words, the core call, nothing added', () => {
     const d = templates.get('default');
-    assert.deepEqual([d.id, d.name, d.version, d.modules, d.words, d.home, d.phases, d.reactions, d.iconSet, d.starterSpaces, d.settings, d.lobby], ['default', 'Default', 4, '*', {}, null, [], [], [], [], {}, {}]);
+    assert.deepEqual([d.id, d.name, d.version, d.modules, d.words, d.home, d.phases, d.reactions, d.iconSet, d.starterSpaces, d.settings, d.lobby], ['default', 'Default', 5, '*', {}, null, [], [], [], [], {}, {}]);
     assert.deepEqual(d.call, { joinOnEntry: false, position: 'top', layout: 'grid' });
     assert.equal(templates.defaultTemplate(), d);
     assert.deepEqual(templates.moduleIdsOf(d), '*');
@@ -175,7 +176,7 @@ try {
     assert.deepEqual(t.words, { space: { one: 'trip', many: 'trips' } });
     assert.deepEqual(Object.keys(t.modules), ['travel', 'maps', 'research', 'vault', 'assistant', 'calendar', 'budget', 'polls', 'todo', 'documents', 'whiteboard', 'chat', 'conference']);
     assert.deepEqual([t.modules.travel, t.modules.vault, t.modules.maps], [{ name: 'Itinerary' }, {}, {}]);
-    assert.deepEqual([t.icons.home, t.lobby, t.spaceDefaults, t.workspace], ['suitcase-rolling', { name: 'Home base', description: 'Everyone on every trip.' }, { profile: 'participants' }, { layout: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, tabs: layoutIds.map((id) => ({ id, show: true })) }]);
+    assert.deepEqual([t.icons.home, t.lobby, t.spaceDefaults, t.workspace], ['suitcase-rolling', { name: 'Home base', description: 'Everyone on every trip.' }, { profile: 'participants' }, { layout: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, tabs: layoutIds.map((id) => ({ id, show: id !== 'todo' })) }]);
     assert.deepEqual(t.settings, { showCalendar: true, showMap: true, calendarFeeds: true, otherCalendars: true });
     assert.deepEqual(t.phases.map((p) => [p.id, p.icon]), [['planning', 'clipboard-list'], ['booking', 'ticket'], ['buffer', 'hourglass-half'], ['pre-trip', 'suitcase-rolling'], ['trip', 'plane'], ['post-trip', 'camera']]);
     assert.equal(t.phases.find((p) => p.main).id, 'trip');
@@ -597,13 +598,13 @@ try {
       const copy = await api('POST', '/api/environment/templates', { from: 'default', id: 'plain', name: 'Plain' });
       assert.equal(copy.status, 201, copy.text);
       const t = copy.json.template;
-      assert.deepEqual([t.id, t.name, t.version, t.source, t.editable, t.copiedFrom], ['plain', 'Plain', 1, 'own', true, { id: 'default', version: 4 }]);
+      assert.deepEqual([t.id, t.name, t.version, t.source, t.editable, t.copiedFrom], ['plain', 'Plain', 1, 'own', true, { id: 'default', version: 5 }]);
       assert.ok(t.modules && typeof t.modules === 'object' && t.modules.chat && t.modules.conference, 'chat and the conference listed by id');
       const enabled = (await api('GET', '/api/modules')).json.modules.filter((m) => m.enabled).map((m) => m.id);
       for (const id of enabled) assert.ok(id in t.modules, `${id} is listed`);
       const trip = await api('POST', '/api/environment/templates', { from: 'travel', id: 'trips', name: 'Trips' });
       assert.equal(trip.status, 201, trip.text);
-      assert.deepEqual([trip.json.template.modules.travel, trip.json.template.words, trip.json.template.workspace], [{ name: 'Itinerary' }, { space: { one: 'trip', many: 'trips' } }, { layout: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, tabs: layoutIds.map((id) => ({ id, show: true })) }]);
+      assert.deepEqual([trip.json.template.modules.travel, trip.json.template.words, trip.json.template.workspace], [{ name: 'Itinerary' }, { space: { one: 'trip', many: 'trips' } }, { layout: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, tabs: layoutIds.map((id) => ({ id, show: id !== 'todo' })) }]);
       for (const [body, status, error] of [
         [{ from: 'travel', id: 'trips', name: 'Again' }, 409, 'There is already a template called trips.'],
         [{ from: 'travel', id: 'default', name: 'Again' }, 409, 'There is already a template called default.'],
@@ -616,7 +617,7 @@ try {
         assert.deepEqual([r.status, r.json.error], [status, error], JSON.stringify(body));
       }
       const stored = JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).templates;
-      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'default', version: 4 }], ['trips', 1, { id: 'travel', version: 17 }]]);
+      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'default', version: 5 }], ['trips', 1, { id: 'travel', version: 18 }]]);
       for (const x of stored) assert.ok(x.createdAt && x.updatedAt, 'dated');
     });
 
@@ -670,7 +671,7 @@ try {
       assert.equal(file.status, 200, file.text);
       const imported = await api('POST', '/api/templates/import?id=from-file', file.json);
       assert.equal(imported.status, 201, imported.text);
-      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 17, null]);
+      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 18, null]);
       const theme = await api('POST', '/api/templates/import?id=themed', { ...file.json, theme: { name: 'x' } });
       assert.deepEqual([theme.status, theme.json.error.slice(0, 32)], [400, '"theme" is not a template field;']);
       const badLayout = { ...file.json, workspace: { layout: { shape: 'one', areas: ['zzz'] } } };

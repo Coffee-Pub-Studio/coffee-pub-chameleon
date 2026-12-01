@@ -259,7 +259,9 @@ try {
     assert.equal(focus.live, `${second.name} moved to position 3.`);
     assert.equal(await tab.eval(`!document.querySelector('#setup-tab-layout .setup-tab-dot').hidden`), true, 'Layout shows the unsaved dot');
     // Hide the last layout; make the first of the others open first.
-    const last = after[after.length - 1];
+    // The last one shown (To-do, last in the list, is hidden in a shipped template: clicking its switch would show it).
+    const last = [...after].reverse().find((r) => r.shown);
+    const hiddenBefore = after.filter((r) => !r.shown).map((r) => r.id);
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${last.id}"] [data-layout-show]').click()`);
     await sleep(200);
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] input[type=radio]').click()`);
@@ -278,7 +280,7 @@ try {
     await sleep(1500);
     const got = await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json();
     const space = got.space || got;
-    assert.deepEqual(space.tabs.hide, [last.id], 'the hidden one is saved');
+    assert.deepEqual(space.tabs.hide, [...hiddenBefore, last.id].sort((a, b) => layoutsBefore.indexOf(a) - layoutsBefore.indexOf(b)), 'the hidden one is saved (with the ones the template hides)');
     assert.deepEqual(space.tabs.order.filter((id) => layoutsBefore.includes(id)).slice(0, 3), ['workspace', third.id, second.id], 'the order is saved');
     assert.equal(space.defaultLayout, third.id, 'what opens first is saved');
     assert.ok(!('opensWith' in space), 'and the space still has no Opens with of its own');

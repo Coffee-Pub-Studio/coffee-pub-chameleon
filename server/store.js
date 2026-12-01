@@ -16,7 +16,7 @@ const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const words = require('./words');
 const { shortProductName } = require('./product-name');
-const { Layouts, SYSTEM_IDS: LAYOUT_SYSTEM_IDS, cleanTabs } = require('./layouts');
+const { Layouts, SYSTEM_IDS: LAYOUT_SYSTEM_IDS, SYSTEM_WORDS, cleanTabs } = require('./layouts');
 const { Workspaces } = require('./workspaces');
 const { DESTINATIONS } = require('./destinations');
 const { LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
@@ -91,8 +91,6 @@ function budgetProblem(v, settingsCurrency) {
 const LAYOUT_ID = /^[a-z][a-z0-9]{1,31}$/;
 // The system layouts a space's defaultLayout may also name (server/layouts.js; Workspace is "no default layout").
 const SYSTEM_DEFAULTS = LAYOUT_SYSTEM_IDS.filter((id) => id !== 'workspace');
-// What a refusal calls each of them (the plan's words; the page shows the environment's own).
-const SYSTEM_DEFAULT_WORDS = { calendar: 'Calendar', map: 'Map', conference: 'Conference', whiteboard: 'Whiteboards', documents: 'Documents', schedule: 'Projects' };
 const cleanLayoutId = (id) => (typeof id === 'string' && LAYOUT_ID.test(id) ? id : null);
 // A space's optional "launch" link (their VTT, wiki, playlist, whatever) --
 // shown as a button next to Join and in the in-call toolbar. The icon is
@@ -2730,7 +2728,7 @@ class Store {
           delete draft.defaultLayout; // Workspace is what no default layout means
         } else if (SYSTEM_DEFAULTS.includes(patch.defaultLayout)) {
           if (typeof this.systemLayoutOn !== 'function' || !this.systemLayoutOn(id, patch.defaultLayout)) {
-            throw new StoreError(`${SYSTEM_DEFAULT_WORDS[patch.defaultLayout]} is not on in this ${this.word('space')}, so it can't be the first visit.`, 400);
+            throw new StoreError(`${SYSTEM_WORDS[patch.defaultLayout]} is not on in this ${this.word('space')}, so it can't be the first visit.`, 400);
           }
           draft.defaultLayout = patch.defaultLayout;
         } else {

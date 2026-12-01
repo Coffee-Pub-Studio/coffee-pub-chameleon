@@ -2,7 +2,7 @@
   "id": "project",
   "name": "Projects",
   "description": "Run a project together: tasks, meetings, a budget, a brief and a calendar.",
-  "version": 7,
+  "version": 8,
   "words": {
     "space": {
       "one": "project",
@@ -151,7 +151,8 @@
       { "id": "map", "show": false },
       { "id": "conference", "show": true },
       { "id": "whiteboard", "show": false },
-      { "id": "documents", "show": true }
+      { "id": "documents", "show": true },
+      { "id": "todo", "show": false }
     ]
   },
   "phases": [

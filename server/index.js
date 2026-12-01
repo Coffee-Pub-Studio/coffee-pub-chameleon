@@ -32,7 +32,7 @@ const { cleanReport: cleanAttention } = require('./attention');
 const { cleanFacts, iconKnown } = require('./facts');
 const { TagError } = require('./tags');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
-const { LayoutError, cleanLayout, tabsOf, SYSTEM_IDS, SYSTEM_ICONS } = require('./layouts');
+const { LayoutError, cleanLayout, tabsOf, SYSTEM_IDS, MODULE_LAYOUT_IDS, SYSTEM_ICONS, SYSTEM_WORDS } = require('./layouts');
 const { ModuleLimits } = require('./module-limits');
 const { ModuleSettings, SettingError } = require('./module-settings');
 const { effectiveLabels } = require('./module-labels');
@@ -982,12 +982,12 @@ function environmentFor(slug) {
   env.store.setupColumn = setupOn;
   // Whether a system layout (calendar, map, conference, whiteboard, documents) is on in a space, whoever asks: its destination
   // resolves there (module on in the space, map file present); the conference while the server has a call service and the
-  // environment's switch is on; Whiteboards, Documents and Projects (`schedule`) while their module is on in the space. A space's defaultLayout
+  // environment's switch is on; Whiteboards, Documents, Projects (`schedule`) and To-do while their module is on in the space. A space's defaultLayout
   // may name it only while this holds (store.updateSpace). What one person may open is systemLayoutsFor's.
   env.store.systemLayoutOn = (spaceId, id) => {
     const enabled = env.modules.enabledAll();
     if (id === 'conference') return HAS_CALL_SERVICE && env.store.settings.conferenceEnabled !== false;
-    if (id === 'whiteboard' || id === 'documents' || id === 'schedule') {
+    if (MODULE_LAYOUT_IDS.includes(id)) {
       const found = enabled.find((m) => m.manifest.id === id);
       return Boolean(found) && found.manifest.scope.includes('space') && Boolean(found.manifest.surfaces?.canvas) && !refusedInLobby(found.manifest, spaceId) && env.modules.isOnIn(found.entry.id, spaceId);
     }
@@ -8342,7 +8342,7 @@ function systemLayoutsFor(found) {
     made.set('conference', make('conference', conference.name, conference.icon || SYSTEM_ICONS.conference, []));
   }
   const perms = modulePerms(found.who, found.space.id);
-  for (const id of ['whiteboard', 'documents', 'schedule']) {
+  for (const id of MODULE_LAYOUT_IDS) {
     const here = modules.enabledAll().find(({ manifest }) => manifest.id === id);
     if (!here) continue;
     const { manifest, entry } = here;
@@ -8533,7 +8533,7 @@ app.post('/api/spaces/:id/layouts', (req, res) => {
 });
 
 // The name a person sees for a system layout, for a refusal's sentence (its default word when it is not on here).
-const systemNameOf = (found, id) => systemLayoutsFor(found).find((l) => l.id === id)?.name || { workspace: 'Workspace', calendar: 'Calendar', map: 'Map', conference: 'Conference', whiteboard: 'Whiteboards', documents: 'Documents', schedule: 'Projects' }[id];
+const systemNameOf = (found, id) => systemLayoutsFor(found).find((l) => l.id === id)?.name || SYSTEM_WORDS[id];
 
 // Rename (name), or replace a layout for everyone with a shape and its areas (shape, areas).
 app.put('/api/spaces/:id/layouts/:layoutId', (req, res) => {
