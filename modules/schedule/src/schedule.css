@@ -142,3 +142,10 @@ button.link-chip:hover { background: var(--fill-selected); }
 .fe-add { display: flex; align-items: center; gap: var(--space-2); }
 .fe-add input, .fe-add select { flex: 1 1 auto; min-width: 0; }
 .app.narrow .fe-row .btn, .app.narrow .fe-add .btn { --btn-h: 44px; min-width: 44px; }
+
+/* The editor's heading: the title, the link to the issue beside its number, and the information icon at the far right, next to the close button. */
+#editor-title { display: flex; align-items: center; gap: var(--space-2); }
+#editor-title .editor-info { margin-left: auto; flex: none; }
+#editor-title .src-link { align-self: center; padding: 0; font-size: var(--text-14); }
+
+.comment-via { color: var(--text-muted); }

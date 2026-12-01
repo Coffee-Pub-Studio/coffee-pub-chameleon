@@ -775,7 +775,7 @@
       ] });
     }
     // The plan's own tags (its `tags` setting), not the host's tag list: the ids here are the plan's.
-    const tags = state.settings.tags;
+    const tags = byWords(state.settings.tags, (t) => t.label); // in alphabetical order, as everywhere a list of tags or people is drawn
     if (tags.length) {
       items.push({ type: 'chips', id: 'f-tags', label: cap(label('tag', { many: true })), options: tags.map((t) => ({ id: t.id, label: t.label, count: count((e) => e.tags.includes(t.id)), on: f.tags.includes(t.id), default: false, ...(/^#[0-9a-f]{6}$/.test(t.color || '') ? { tint: t.color } : {}) })) });
     }
@@ -1345,8 +1345,6 @@
     state.desc = null;
     $('f-desc-edit').hidden = true;
     $('f-desc-edit').value = '';
-    $('f-desc-actions').hidden = true;
-    $('f-desc-save').disabled = false;
     $('f-desc-note').textContent = '';
     $('f-desc-kept-field').hidden = true;
     $('f-desc-kept').value = '';
@@ -1358,7 +1356,6 @@
     if (descEditable()) {
       $('f-desc-edit').value = text;
       $('f-desc-edit').hidden = false;
-      $('f-desc-actions').hidden = false;
       $('f-desc').hidden = true;
     } else {
       $('f-desc').textContent = text;
@@ -1387,7 +1384,6 @@
     const text = $('f-desc-edit').value;
     if (text === d.opened) return { ok: true, error: '' };
     const name = state.pull.name || 'GitHub';
-    $('f-desc-save').disabled = true;
     $('f-desc-note').textContent = 'Saving the description.';
     try {
       const r = await host.issues.describe(d.number, { text, base: d.base });
@@ -1412,9 +1408,8 @@
       }
       $('f-desc-note').textContent = error;
       return { ok: false, error };
-    } finally { $('f-desc-save').disabled = false; }
+    }
   }
-  $('f-desc-save').addEventListener('click', () => { descSave(); });
   // ---- the issue's description (end) ----
   // ---- the issue's comments (begin) ----
   // The issue's conversation, read with the description (`host.issues.open`): the newest 100, oldest first, each as plain text with who wrote it
@@ -1463,6 +1458,7 @@
     name.className = 'comment-name';
     name.textContent = c.name;
     head.append(name);
+    if (c.via) { const via = document.createElement('span'); via.className = 'comment-via'; via.textContent = `via ${c.via}`; head.append(via); }
     if (c.at) { const when = document.createElement('span'); when.textContent = cmtWhen(c.at); head.append(when); }
     if (c.edited) { const ed = document.createElement('span'); ed.textContent = 'edited'; head.append(ed); }
     const text = document.createElement('div');
@@ -1503,7 +1499,7 @@
       if (!box.value.trim()) { cmtNote('A comment cannot be empty. Delete it instead.'); return; }
       save.disabled = true;
       try {
-        const r = await host.issues.editComment(t.number, c.id, box.value);
+        const r = await host.issues.editComment(t.number, c.id, box.value + c.footer); // the signature goes back on, as it was
         t.comments = t.comments.map((x) => (x.id === c.id ? scCommentView(r, nameOf) : x));
         cmtNote('');
         cmtRender();
@@ -1529,6 +1525,19 @@
   }
   $('f-comment-send').addEventListener('click', () => { cmtSend(); });
   // ---- the issue's comments (end) ----
+  function setEditorHead(titleText, info) {
+    $('editor-title-text').textContent = titleText;
+    $('editor').setAttribute('aria-label', titleText); // the dialog's name is the title alone, not the icons in its heading
+    const b = $('editor-info');
+    b.hidden = !info;
+    b.replaceChildren();
+    if (info) {
+      b.dataset.tip = info;
+      b.setAttribute('aria-label', info);
+      b.append(icon('circle-info'));
+      hydrate(b);
+    } else { delete b.dataset.tip; b.removeAttribute('aria-label'); }
+  }
   function showIssueView(shown, on) {
     for (const el of [$('f-kind').closest('label'), $('f-notes-field')]) hide(el, on);
     if (on) for (const id of ['f-dates', 'f-waits-field', 'f-phase-field']) hide($(id), true);
@@ -1547,11 +1556,11 @@
       }
       hide($('f-parent-field'), !sync || (!ms.length && !shown.parent));
     }
-    const src = $('f-source');
-    src.replaceChildren();
+    // The link to the issue is an icon beside the number in the heading (its tooltip says where it goes).
+    const open = $('editor-open');
+    open.replaceChildren();
     const link = on ? sourceLink(shown) : null;
-    if (link) { link.classList.add('src-open'); link.append(document.createTextNode(`Open on ${shown.source.from === 'github' ? 'GitHub' : state.pull.name}`)); src.append(link); hydrate(src); }
-    hide(src, !link);
+    if (link) { open.append(link); hydrate(open); }
     // The issue's text: the stored copy (cut at 2000 characters) first, drawn as text; then the whole text from GitHub, which someone who may
     // change GitHub edits here (plan-github-full-sync.md, section 1).
     descReset();
@@ -1563,6 +1572,18 @@
     $('f-target').value = on && targetOf(shown);
     $('f-target-note').textContent = on ? `Kept here, not on ${state.pull.name}. Empty means no target.` : '';
     hide($('f-target-field'), !on);
+  }
+  // A list the person picks from is in alphabetical order unless it has an order of its own (the columns, a field's choices, the outline).
+  const byWords = (items, word) => items.slice().sort((a, b) => String(word(a)).localeCompare(String(word(b)), undefined, { sensitivity: 'base' }));
+  // A tag as a toggle chip, the same as an owner (host.ui.peoplePicker draws them: a tick box in a label, styled by .sdk-people).
+  function tagChip(value, text, on) {
+    const el = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = value;
+    input.checked = on;
+    el.append(input, document.createTextNode(text));
+    return el;
   }
   function choice(value, text, on) {
     const el = clone('tpl-check');
@@ -1610,9 +1631,10 @@
     // and the plan's fields. Kind, days, who is doing it, Part of, Waits on and Phase are not an issue's and are not shown.
     const issueView = pulled(shown) && isIssue(shown);
     state.editing = { partly, fieldsOnly, id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, by: shown.by, byName: shown.by ? nameOf(shown.by) : '', order: shown.order, parent: shown.parent, column: shown.column, wasDone: shown.done, done: shown.kind === 'milestone' ? Boolean(shown.ticked) : Boolean(shown.done) };
-    $('editor-title').textContent = issueView ? `Issue ${sourceNumber(shown)}` : id ? (readOnly ? shown.title : `Change this ${kindWord(shown.kind)}`) : cap(`Add ${kindWord(shown.kind, { a: true })}`);
-    $('f-readonly').textContent = readOnly ? (locked(shown) ? SC_PULLED_SAY : `You can look at the ${label('plan')} but not change it.`) : fieldsOnly ? `Only the fields change here. The title, ${label('tag', { many: true })} and Done come from ${state.pull.name}.${host.util.approvalLine() ? ` ${host.util.approvalLine()}` : ''}` : partly ? `The ${goesOut().join(', ').replace(/, ([^,]*)$/, ' and $1')} change on ${state.pull.name}.${state.fields.length ? ' The fields stay here.' : ''}` : '';
-    hide($('f-readonly'), !readOnly && !partly);
+    const titleText = issueView ? `Issue ${sourceNumber(shown)}` : id ? (readOnly ? shown.title : `Change this ${kindWord(shown.kind)}`) : cap(`Add ${kindWord(shown.kind, { a: true })}`);
+    // The heading: the title, and the sentence that used to sit on the form (what changes on GitHub, what stays here) as the tooltip of an information icon
+    // beside the close button.
+    setEditorHead(titleText, readOnly ? (locked(shown) ? SC_PULLED_SAY : `You can look at the ${label('plan')} but not change it.`) : fieldsOnly ? `Only the fields change here. The title, ${label('tag', { many: true })} and Done come from ${state.pull.name}.${host.util.approvalLine() ? ` ${host.util.approvalLine()}` : ''}` : partly ? `The ${goesOut().join(', ').replace(/, ([^,]*)$/, ' and $1')} change on ${state.pull.name}.${state.fields.length ? ' The fields stay here.' : ''}` : '');
     $('f-kind').replaceChildren(...SC_KINDS.map((k) => Object.assign(document.createElement('option'), { value: k, textContent: cap(kindWord(k)) })));
     $('f-kind').value = shown.kind;
     $('f-title').value = shown.title;
@@ -1620,7 +1642,7 @@
     $('f-end').value = shown.end;
     // owners
     if (ownersPick) ownersPick.destroy();
-    ownersPick = host.ui.peoplePicker($('f-owners'), { people: state.people, value: shown.owners, name: cap(label('owner', { many: true })) });
+    ownersPick = host.ui.peoplePicker($('f-owners'), { people: byWords(state.people, (p) => p.name), value: shown.owners, name: cap(label('owner', { many: true })) });
     // part of: the milestones (never itself, never something under it)
     const below = new Set(); // everything under this entry, however deep: never a place to put it
     if (id) {
@@ -1660,7 +1682,7 @@
     }));
     // tags
     $('f-tags-label').textContent = cap(label('tag', { many: true }));
-    $('f-tags').replaceChildren(...state.settings.tags.map((t) => choice(t.id, t.label, shown.tags.includes(t.id))));
+    $('f-tags').replaceChildren(...byWords(state.settings.tags, (t) => t.label).map((t) => tagChip(t.id, t.label, shown.tags.includes(t.id))));
     hide($('f-tags-field'), !state.settings.tags.length);
     $('f-notes').value = shown.notes;
     editorError('');
