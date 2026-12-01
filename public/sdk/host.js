@@ -6550,13 +6550,21 @@
     },
 
     // The module's own actions in its title bar, beside the "+" and the host's menu:
-    // set([{ id, icon, title, on, regular, disabled, overflow, danger }]), where `icon` is a Font Awesome name (solid, or
+    // set([{ id, icon, title, on, regular, disabled, overflow, danger, zone }]), where `icon` is a Font Awesome name (solid, or
     // regular with `regular: true`), `title` its words (its tooltip and name) and `on` marks the current choice. Each is an
     // icon beside the menu; `overflow: true` puts it in the title bar's menu instead (the module's own actions come first
     // there, before a line and the host's standard actions), as do the icons past five and any the title bar has no room
     // for; `danger: true` (a destructive action) is always last in that menu, in red. A click arrives as the 'header' event
     // with its id. Resolves true wherever the module is drawn (a window, its own page, a destination's page, a composite's
     // window); only a dashboard widget answers false.
+    //
+    // `zone: 'start'` (the word host.toolbar.set uses) draws the icon at the start of the title bar, before the module's icon
+    // and the title: the place for a Back. It is the same icon button and the same 'header' event; `title` is its name and
+    // tooltip (say where it goes: "Back to all documents"), and it is first in the Tab order. It never folds into the menu:
+    // on a narrow bar the other icons fold and the title is cut, and it stays. At most two icons are kept at the start, in
+    // the order given, and they are not counted among the five; a third, any other `zone`, and a `zone` on a select or on
+    // an `overflow` or `danger` icon are ignored (that icon is drawn after the title as ever). Leave the item out of the
+    // list while there is nowhere to go back to.
     //
     // One item may instead be a select, { kind: 'select', id, label, title?, disabled?, items }: a divider and a dropdown button after
     // the title, `label` (up to 40 characters, cut with an ellipsis when there is no room) the current choice's words, then a

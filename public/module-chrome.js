@@ -384,8 +384,15 @@ function cleanMenuItems(items) {
   return out.some((r) => r.id) ? out : [];
 }
 // The module is untrusted: a getter that throws, a cyclic object or a hostile value drops that item, it never throws out of here.
+// `zone` (the toolbar items' word, cleanToolbarItems): exactly 'start' puts an icon at the start of the title bar, before
+// the module's icon and the title (a Back), and is kept; anything else is left out, and the icon is drawn after the title as
+// ever. At most HEADER_START icons are kept there, in the order given (a further one is drawn after the title), because they
+// never fold away: two cannot crowd the title out of the narrowest bar. A select, an `overflow` icon and a `danger` one
+// are never at the start.
+export const HEADER_START = 2;
 export function cleanHeaderItems(items) {
   let select = false;
+  let start = 0;
   const out = [];
   for (const i of (Array.isArray(items) ? items : []).slice(0, 10)) {
     try {
@@ -409,7 +416,9 @@ export function cleanHeaderItems(items) {
       overflow: Boolean(i?.overflow),
       danger: Boolean(i?.danger),
     };
-    if (c.id && c.icon) out.push(c);
+    if (!c.id || !c.icon) continue;
+    if (i.zone === 'start' && !c.overflow && !c.danger && start < HEADER_START) { c.zone = 'start'; start += 1; }
+    out.push(c);
     } catch { /* this item is dropped */ }
   }
   return out;
@@ -457,12 +466,13 @@ export function cleanShareResult(r, origin) {
 // What the frame's title bar shows for a module (module-frame.js, titlebar.actions): its header icons (host.header.set),
 // then the toolbar buttons placed in the title bar or its menu. Each keeps where it came from (`from`: 'header' or
 // 'toolbar'), so its click goes back as that event. More than five icons beside the menu: the rest go into the menu.
+// A header icon with `zone: 'start'` is placed 'start' (before the title); it is not one of the five and is never in the menu.
 export function titlebarActions(header, toolbar) {
   const out = [];
   for (const h of header || []) {
     if (h.kind === 'select') { out.push({ id: h.id, from: 'header', kind: 'select', label: h.label, tip: h.title || h.label, items: h.items, ...(h.disabled ? { disabled: true } : {}) }); continue; }
     out.push({ id: h.id, from: 'header', label: h.title || h.id, icon: h.icon, ...(h.regular ? { regular: true } : {}),
-      placement: h.overflow ? 'menu' : 'bar', ...(h.on ? { on: true } : {}), ...(h.disabled ? { disabled: true } : {}), ...(h.danger ? { danger: true } : {}),
+      placement: h.zone === 'start' ? 'start' : h.overflow ? 'menu' : 'bar', ...(h.on ? { on: true } : {}), ...(h.disabled ? { disabled: true } : {}), ...(h.danger ? { danger: true } : {}),
       ...(h.send ? { send: h.send } : {}) });
   }
   for (const b of toolbar || []) {

@@ -38,7 +38,8 @@ await test('the window\'s order: what a person reads and changes first, the days
   const spots = order.map(at);
   assert.deepEqual([...spots].sort((a, b) => a - b), spots, order.join(' < '));
   assert.ok(at('f-kind') < at('f-title'), 'Kind (own work only) stays first');
-  assert.ok(at('f-source') < at('f-title'), 'the issue link sits above the title');
+  assert.doesNotMatch(form, /id="f-source"|id="f-readonly"/, 'no link line and no hint line in the form: the link is an icon beside the number and the hint is an information icon in the heading');
+  assert.match(form, /<h3 id="editor-title"><span id="editor-title-text">[^<]*<\/span><span id="editor-open"><\/span><button class="sdk-icon-btn btn-quiet btn-small editor-info" type="button" id="editor-info" hidden><\/button><\/h3>/);
   assert.match(form, /<fieldset class="sdk-section" id="f-plan">\s*<legend class="sdk-section-title" id="f-plan-title">Planning<\/legend>/, 'how it sits in the plan is one section, with a quiet heading');
   const plan = form.slice(at('f-plan'), form.indexOf('</fieldset>', at('f-plan')));
   for (const id of ['f-tags-field', 'f-phase-field', 'f-fields', 'f-target-field', 'f-owners-field', 'f-parent-field', 'f-dates', 'f-waits-field']) assert.ok(plan.includes(`id="${id}"`), `${id} is in Planning`);
@@ -66,7 +67,7 @@ await test('the line at the foot reads plainly: no "Added by someone"', () => {
 });
 await test('the description and comment boxes can be typed in when they can be saved', () => {
   assert.match(page, /\(descEditable\(\) && \$\('f-desc-field'\)\.contains\(el\)\) \|\| \(cmtAdd\(\) && \$\('f-comments-field'\)\.contains\(el\)\)/);
-  assert.match(form, /<div class="sdk-field-actions" id="f-desc-actions" hidden><button class="btn btn-small" type="button" id="f-desc-save">Save description<\/button><\/div>/, 'Save description is the shared field actions row');
+  assert.doesNotMatch(form, /f-desc-save/, 'the description is saved by the window\'s own Save');
 });
 await test('Waits on: the chosen work, a search, and at most 8 matches listed', () => {
   assert.match(form, /id="f-waits-chosen"/);
@@ -84,13 +85,13 @@ await test('Waits on: the chosen work, a search, and at most 8 matches listed', 
 });
 await test('a pulled issue has its own view, not a greyed form', () => {
   assert.match(page, /const issueView = pulled\(shown\) && isIssue\(shown\);/);
-  assert.match(page, /\$\('editor-title'\)\.textContent = issueView \? `Issue \$\{sourceNumber\(shown\)\}`/);
+  assert.match(page, /const titleText = issueView \? `Issue \$\{sourceNumber\(shown\)\}`/);
+  assert.match(page, /setEditorHead\(titleText, /, 'the heading: the title, the link beside the number, the information icon');
   const view = page.match(/function showIssueView\(shown, on\) \{[\s\S]*?\n  \}\n/)[0];
   assert.match(view, /\[\$\('f-kind'\)\.closest\('label'\), \$\('f-notes-field'\)\]/, 'Kind and Notes');
   for (const id of ['f-dates', 'f-owners-field', 'f-parent-field', 'f-waits-field', 'f-phase-field']) assert.ok(view.includes(`'${id}'`), `${id} is not shown for an issue`);
-  assert.match(view, /link\.classList\.add\('src-open'\)/);
-  assert.match(view, /Open on \$\{shown\.source\.from === 'github' \? 'GitHub' : state\.pull\.name\}/);
-  assert.match(view, /src\.append\(link\); hydrate\(src\);/, 'the link\'s icon is drawn (it was left empty)');
+  assert.match(view, /open\.append\(link\); hydrate\(open\);/, 'the link is an icon in the heading, beside the number, and its icon is drawn');
+  assert.match(page, /a\.dataset\.tip = `Open on \$\{e\.source\.from === 'github' \? 'GitHub' : state\.pull\.name\}`/, 'the tooltip says where it goes');
   assert.match(view, /\$\('f-desc'\)\.textContent = on \? shown\.description : '';/, 'the description (its own field, never the notes) is text, never markup');
   assert.match(view, /hide\(\$\('f-desc-field'\), !on \|\| !shown\.description\);/);
   assert.doesNotMatch(view, /shown\.notes/, 'a pulled issue\'s notes are never drawn: it has none');

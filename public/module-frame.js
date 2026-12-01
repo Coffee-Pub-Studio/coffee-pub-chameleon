@@ -15,7 +15,7 @@
 //       add,                                         // the "+": true, { label, disabled?, value? } (one action: its event
 //                                                    // carries `value`), { label, items } (host-menu.js entries, or a
 //                                                    // function giving them) or { label, entries: [{ id, label, icon }] }
-//       actions: [{ id, label, icon, regular?, placement: 'bar' | 'menu', danger?, on?, disabled? }],  // the module's own
+//       actions: [{ id, label, icon, regular?, placement: 'start' | 'bar' | 'menu', danger?, on?, disabled? }],  // the module's own
 //       standard: { dock, window, popout, clear },  // the window's: or a function giving it, asked as the menu opens;
 //                                                    // each true, false or { label?, hint?, disabled?, tip? }
 //       moduleStandard: { settings, share, print, onPick(id, el) }, // the module's own handlers (host.standard.set): each
@@ -38,14 +38,16 @@
 //   frame.announce(text), frame.fit(), frame.destroy()
 //   frame.titlebarMenu()                             // the title bar menu's entries as they are now (host-menu.js items)
 //
-// The title bar, start to end: the icon, the title, the module's 'bar' actions (icon buttons), the "+", the menu button
-// (More, whenever the menu has anything in it) and the close button. The menu: the module's own actions, a line, the
+// The title bar, start to end: the module's 'start' actions (icon buttons before everything else: a Back), the icon, the
+// title, the module's 'bar' actions (icon buttons), the "+", the menu button (More, whenever the menu has anything in it)
+// and the close button. The menu: the module's own actions, a line, the
 // standard actions that apply (Dock as a panel, Open as a window, Open in its own window: the window's; Settings, Share,
 // Print: the module's, when it handles them), then the destructive actions last, red, after a line of their own (the
 // module's, then the host's Clear). A title bar event is { area: 'titlebar', id, standard?: true, on?, value?, el }; the
 // window's standard ids are dock, window, popout and clear; `el` is the button the person used (a confirm opens under it).
 // Settings, Share and Print go to moduleStandard.onPick(id, el) instead. Narrow, the bar icons fold into the menu (the
-// last first) before the title is cut, so nothing is clipped. On a phone (640 px and narrower, or a touch screen) every
+// last first) before the title is cut, so nothing is clipped. A 'start' action never folds and is never in the menu (a Back
+// must stay within reach): the bar icons fold, then the title is cut, and it stays, first in the Tab order. On a phone (640 px and narrower, or a touch screen) every
 // button in the title bar and the toolbar has a tap area of 44 px by at least 36 px around it, drawn by system.css and
 // invisible: nothing moves and no two overlap.
 //
@@ -162,6 +164,7 @@ export function createModuleFrame(opts = {}) {
   const headIcon = el('span', 'mf-titlebar-icon', { 'aria-hidden': 'true' });
   const headTitle = el('h2', 'mf-titlebar-title', { id: `${uid}-title`, tabindex: '0', 'data-tip-if-truncated': '' });
   const headTools = el('div', 'mf-titlebar-tools');
+  const headStart = el('div', 'mf-titlebar-start'); // the 'start' actions; in the bar only while there is one
   head.append(headIcon, headTitle, headTools);
   function setTitle(text, iconName = opts.icon) {
     headTitle.textContent = text || '';
@@ -198,7 +201,7 @@ export function createModuleFrame(opts = {}) {
     });
     const own = [];
     if (tbFold) for (const { a, b } of tbFold.bar) if (b.hidden) own.push(entry(a));
-    for (const a of actions) if (!a.danger && a.placement !== 'bar') own.push(entry(a));
+    for (const a of actions) if (!a.danger && a.placement !== 'bar' && a.placement !== 'start') own.push(entry(a));
     const standard = [];
     const hostDanger = [];
     for (const s of STANDARD) {
@@ -222,7 +225,7 @@ export function createModuleFrame(opts = {}) {
   function pickAction(a, from) {
     if (typeof a.on === 'boolean') {
       a.on = !a.on;
-      const bar = tbFold && tbFold.bar.find((x) => x.a === a);
+      const bar = tbFold && [...tbFold.bar, ...tbFold.start].find((x) => x.a === a);
       if (bar) { bar.b.setAttribute('aria-pressed', String(a.on)); bar.b.classList.toggle('is-on', a.on); }
     }
     tbFire({ id: a.id, ...(typeof a.on === 'boolean' ? { on: a.on } : {}), el: from || null });
@@ -268,18 +271,23 @@ export function createModuleFrame(opts = {}) {
     headTools.textContent = '';
     const actions = iconActions();
     drawTitleSelect();
-    // The bar icons: a destructive action is never one (it is always last in the menu).
+    // The bar icons: a destructive action is never one (it is always last in the menu). A 'start' action is the same
+    // icon button, drawn before the icon and the title in the order given: first in the bar and in the Tab order, its
+    // label its name and tooltip, and never folded away (fitTitlebar).
     const bar = [];
+    const start = [];
+    headStart.textContent = '';
     for (const a of actions) {
-      if (a.placement !== 'bar' || a.danger) continue;
+      if ((a.placement !== 'bar' && a.placement !== 'start') || a.danger) continue;
       const b = button('mf-icon-btn mf-titlebar-btn', { label: a.label, iconName: a.icon || 'circle', regular: a.regular, words: false });
       b.dataset.key = `action:${a.id}`;
       if (typeof a.on === 'boolean') { b.setAttribute('aria-pressed', String(a.on)); b.classList.toggle('is-on', a.on); }
       b.disabled = Boolean(a.disabled);
       b.addEventListener('click', () => pickAction(a, b));
-      bar.push({ a, b });
-      headTools.append(b);
+      if (a.placement === 'start') { start.push({ a, b }); headStart.append(b); } else { bar.push({ a, b }); headTools.append(b); }
     }
+    if (start.length) head.insertBefore(headStart, headIcon);
+    else headStart.remove();
     if (tbOpts.add) {
       const add = typeof tbOpts.add === 'object' ? tbOpts.add : {};
       const b = button('mf-icon-btn mf-titlebar-btn mf-add-btn', { label: add.label || 'Add', iconName: 'plus', words: false });
@@ -301,7 +309,7 @@ export function createModuleFrame(opts = {}) {
     menu.setAttribute('aria-expanded', 'false');
     menu.addEventListener('click', () => openHostMenu(menu, titlebarMenu));
     headTools.append(menu);
-    tbFold = { bar, menu };
+    tbFold = { bar, menu, start };
     if (tbOpts.close) {
       const b = button('mf-icon-btn mf-titlebar-btn mf-close-btn', { label: 'Close', iconName: 'xmark', words: false });
       b.dataset.key = 'close';
@@ -317,7 +325,8 @@ export function createModuleFrame(opts = {}) {
   function showMenuButton() {
     if (tbFold) tbFold.menu.hidden = titlebarMenu().length === 0;
   }
-  // Narrow: the bar icons fold into the menu, the last first, before the title is cut or anything is clipped.
+  // Narrow: the bar icons fold into the menu, the last first, before the title is cut or anything is clipped. The 'start'
+  // actions are not among them: they stay, and the title is cut beside them.
   function fitTitlebar() {
     if (!tbFold) return;
     for (const { b } of tbFold.bar) b.hidden = false;

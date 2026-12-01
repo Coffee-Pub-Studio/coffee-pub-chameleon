@@ -1665,8 +1665,13 @@ class ModuleManager {
     // (a `refuse` finding: the first one's sentence, with every finding in the error) and what is kept with the version (the
     // `advise` findings). Required here and not at the top: the check itself reads this file's cleanManifest.
     const { checkModule, keptFindings } = require('./module-check');
-    const checked = checkModule(files, source === 'bundled' ? { via: 'bundled', ownCode: true } : { via: 'upload' });
+    // A bundled install leaves out the checks that only advise (`advise: false`): it keeps and shows none of their findings, and
+    // reading every built page for them was most of the time a template took to apply (GitHub #1343). A refused one is checked
+    // again in full, so the refusal carries every finding as an upload's does.
+    const bundledCheck = { via: 'bundled', ownCode: true };
+    let checked = checkModule(files, source === 'bundled' ? { ...bundledCheck, advise: false } : { via: 'upload' });
     if (checked.refused) {
+      if (source === 'bundled') checked = checkModule(files, bundledCheck);
       const refusal = new ModuleError(checked.refused);
       refusal.findings = checked.findings;
       throw refusal;
