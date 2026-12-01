@@ -1,7 +1,7 @@
 {
   "id": "travel",
   "name": "Planner - Itinerary",
-  "version": "0.16.37",
+  "version": "0.16.38",
   "icon": "suitcase-rolling",
   "color": "teal",
   "description": "Plan together: a day-by-day itinerary that draws in the events, tasks and polls your {space} already has.",
@@ -51,8 +51,20 @@
         "guest": false,
         "moderator": true
       }
+    },
+    {
+      "key": "share",
+      "label": "Share a read-only copy of the trip by a link anyone can open",
+      "default": {
+        "member": false,
+        "guest": false,
+        "moderator": true
+      }
     }
   ],
+  "share": {
+    "page": true
+  },
   "access": {
     "read": "view",
     "write": "edit"

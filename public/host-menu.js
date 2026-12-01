@@ -11,12 +11,12 @@
 // flyout beside it, as a category's, and Left or Escape closes just that flyout.
 //
 // An item is { label, icon?, regular?, tint?, hint?, clamp?, tip?, ariaLabel?, danger?, disabled?, checked?, toggle?, radio?,
-// keepOpen?, badge?, tag?, mark?, more?, colour?, onPick }. `checked` (true or false) makes it a checkbox item that says whether it is on (a tool
+// keepOpen?, badge?, tag?, mark?, people?, more?, colour?, onPick }. `checked` (true or false) makes it a checkbox item that says whether it is on (a tool
 // that toggles, folded into the space bar's "..."); with `toggle: true` it is drawn as a switch instead (the same switch
 // as the Show list's) and the menu stays open as it flips, so several can be flipped in a row; with `radio: true` it is
 // one of a set, the one chosen drawn filled (no check mark: a check is only for a tick box). `keepOpen: true` keeps the menu open after a pick and draws it again (the
 // items given as a function are asked again, so what the pick changed shows). `badge` is a count shown after its
-// label; `tag` a small word after it (Default); `mark` a small accent icon after it (a favorite's heart). `icon` is a
+// label; `tag` a small word after it (Default); `mark` a small accent icon after it (a favorite's heart); `people` ([{ key, name }]) the portraits of who is in it, at the row's end (the space switcher): up to four, else three and "+N", each with the person's name as its tooltip, the group named by the names. `icon` is a
 // Font Awesome name, or a whole class list (a module's own icon); `tint` colours it, one of the eight tint names (a
 // module's colour, gold for the AI), as a message's icon is. `colour` ('#rrggbb', a shared tag's) is a dot before the label, drawn
 // as a tag's dot is (window.hostColour.paintTag, the SDK's one tag look). `tip` is the row's tooltip and, when it holds the label,
@@ -33,6 +33,7 @@
 // section's heading over the entries after it. { element } puts the page's own element in the menu (a note that is read
 // out as it changes, a slider), not an entry: the keys in it are its own.
 // `items` may be a function: it is called as the menu opens and again after a pick that keeps it open.
+import { makePortrait } from '/space-people.js';
 import { submenuStyle, flyoutPlace, inSafeZone, menuStep, menuKeyAction } from '/menu-flyout.js';
 
 let open = null;
@@ -96,6 +97,33 @@ export function menuItemName(item) {
 }
 
 let hintCount = 0;
+
+// The portraits of who is in a row (`people`): the shared .sdk-avatar piece (space-people.js, makePortrait: their picture,
+// else their first letter), four at most, else three and "+N". The group is named by the names; each portrait has its name as a tooltip.
+const MENU_FACES = 4;
+const GUEST_KEY = 'guest-';
+const portraitOf = (key) => (String(key).startsWith(GUEST_KEY) ? '/img/guest/player' : `/img/${encodeURIComponent(key)}/profile`);
+function peopleEl(doc, people) {
+  const shown = people.length > MENU_FACES ? people.slice(0, MENU_FACES - 1) : people;
+  const more = people.length - shown.length;
+  const group = doc.createElement('span');
+  group.className = 'sdk-avatar-stack host-menu-faces';
+  group.setAttribute('role', 'img');
+  group.setAttribute('aria-label', people.map((p) => p.name).filter(Boolean).join(', ') || `${people.length} here`);
+  for (const p of shown) {
+    const face = makePortrait(doc, { key: p.key, name: p.name }, 20, { portraitUrl: portraitOf, profileUrl: portraitOf });
+    if (p.name) face.title = p.name;
+    group.appendChild(face);
+  }
+  if (more > 0) {
+    const n = doc.createElement('span');
+    n.className = 'sdk-badge-micro';
+    n.textContent = `+${more}`;
+    n.title = people.slice(shown.length).map((p) => p.name).filter(Boolean).join(', ');
+    group.appendChild(n);
+  }
+  return group;
+}
 
 // Opens the menu under `trigger`, or closes it when it is already open from that same trigger.
 export function openHostMenu(trigger, items) {
@@ -312,6 +340,7 @@ function build(trigger, items, inline) {
       caret.classList.add('host-menu-caret');
       b.appendChild(caret);
     }
+    if (Array.isArray(item.people) && item.people.length) b.appendChild(peopleEl(doc, item.people));
     if (item.hint) {
       const hint = doc.createElement('span');
       hint.className = 'host-menu-hint';

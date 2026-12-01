@@ -6789,6 +6789,29 @@
       set: (spec) => setStandard(spec),
     },
 
+    // Share a page by a link anyone can open, with no account (documentation/plans/plan-share-link.md). The module's manifest says
+    // `"share": { "page": true }` and declares a `share` permission; a person without it is told they can't. The module builds the page
+    // as a plain document and the host draws the one share sheet over the page: what is included (a switch for each kind of detail and
+    // a "Leave out" for each object), a preview of exactly what leaves the server, a name, when it ends (Never, 7, 30 or 90 days),
+    // an optional password, Make link (the address is shown once, with Copy) and the links already made (Update the shared copy,
+    // Turn off). The link keeps a copy as of the day it was made; the maker updates it.
+    //   page({ title?, list, build, words? })  opens the sheet. Resolves true when it is up (false when the person may not share).
+    //     list    the kinds of detail: [{ id, label, note?, icon?, on? }] -- `id` lower case letters, digits and dashes; `label` and `note`
+    //             the plain words beside the switch; `on` whether it starts on (the module's defaults). At most 30.
+    //     build   ({ included: [id], leftOut: [objectId] }) -> a document (or a promise of one), called whenever the person changes a
+    //             switch. { title, when?, sections: [{ heading, note?, rows: [{ id, time?, icon?, title, lines: [{ kind, label?, text }] }] }] }:
+    //             plain text only (no HTML, files or addresses to fetch), `icon` a Font Awesome name such as plane, `kind` one of the
+    //             list's ids. Build the whole page for these two lists; the sheet and the server also drop a line whose kind is off
+    //             and a row in `leftOut`, so a mistake here cannot send what the person switched off. The limits are the server's
+    //             (server/page-share.js, LIMIT): a refusal is shown to the person in its own words.
+    //     words   { section, row } what a section and a row are called in the sheet's sentence ('day' and 'thing'); default 'section' and 'thing'.
+    //   links()  opens the list of the links already made (Update the shared copy, Turn off); Update needs the last page() call's list and build.
+    // The module hears 'sharechanged' when a link is made, updated or turned off.
+    share: {
+      page: (spec) => sharePage(spec),
+      links: () => call('share.links'),
+    },
+
     // The one row under the title bar, above the content: the tools about the module's current state -- a view switch,
     // the period's title, the way through it (back, Today, forward), a search, the filters -- not window-level actions
     // (those are the title bar's) and not the module's add actions (the title bar's "+"). The host draws it wherever the
@@ -7432,6 +7455,25 @@
       return call('standard.set', { actions: declared });
     });
   }
+  // host.share.page: the module's `build` stays here; the sheet asks for a document by the 'sharebuild' event and gets it by 'share.built'.
+  let shareBuild = null;
+  function sharePage(spec) {
+    const s = spec && typeof spec === 'object' ? spec : {};
+    if (typeof s.build !== 'function') return Promise.reject(Object.assign(new Error('host.share.page needs a build function'), { status: 400 }));
+    shareBuild = s.build;
+    return readyPromise.then(() => call('share.page', { title: s.title, list: s.list, words: s.words }));
+  }
+  host.on('sharebuild', async (e) => {
+    const id = e && e.id;
+    if (typeof id !== 'string') return;
+    try {
+      if (!shareBuild) throw new Error('The page is not ready to share.');
+      const document = await shareBuild({ included: Array.isArray(e.included) ? e.included : [], leftOut: Array.isArray(e.leftOut) ? e.leftOut : [] });
+      await call('share.built', { id, document });
+    } catch (err) {
+      await call('share.built', { id, error: (err && err.message) || 'The page could not be built.' }).catch(() => {});
+    }
+  });
   host.on('standard', async (e) => {
     const id = e && e.id;
     const fn = standardRun[id];
