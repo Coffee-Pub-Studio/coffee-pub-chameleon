@@ -151,6 +151,24 @@
 .dl-rl-mark:hover::after, .dl-rl-mark.is-drag::after { background: color-mix(in srgb, var(--accent) 75%, var(--text-primary)); }
 .dl-rl-mark.is-drag { cursor: grabbing; }
 .dl-rl-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-small); }
+/* other people's cursors (a shared document): a caret and the name, and the selected words, in the person's own colour (the same eight tints as the chips) */
+.dl-tint-blue { --tint: var(--tint-blue); }
+.dl-tint-green { --tint: var(--tint-green); }
+.dl-tint-teal { --tint: var(--tint-teal); }
+.dl-tint-purple { --tint: var(--tint-purple); }
+.dl-tint-orange { --tint: var(--tint-orange); }
+.dl-tint-pink { --tint: var(--tint-pink); }
+.dl-tint-gold { --tint: var(--tint-gold); }
+.dl-tint-red { --tint: var(--tint-red); }
+.dl-cur-sel { background: color-mix(in srgb, var(--tint, var(--accent)) 28%, transparent); }
+.dl-cursor { position: relative; display: inline-block; width: 0; height: 1.2em; vertical-align: text-bottom; border-left: 2px solid var(--tint, var(--accent)); pointer-events: none; user-select: none; }
+.dl-cursor-flag { position: absolute; bottom: 100%; left: -2px; padding: 0 var(--space-1); border-radius: var(--radius-small) var(--radius-small) var(--radius-small) 0; background: var(--tint, var(--accent)); color: var(--surface-page); font-family: var(--font-ui); font-size: var(--text-11); font-weight: var(--weight-strong); line-height: 1.5; white-space: nowrap; animation: dl-flag 0s linear 4s forwards; }
+@keyframes dl-flag { to { opacity: 0; visibility: hidden; } }
+.dl-cursor.is-flash .dl-cursor-flag { animation: none; opacity: 1; visibility: visible; }
+.dl-cursor.is-flash::after { content: ""; position: absolute; top: calc(var(--space-1) * -1); bottom: calc(var(--space-1) * -1); left: calc(var(--space-2) * -1); right: calc(var(--space-2) * -1); border-radius: var(--radius-small); background: color-mix(in srgb, var(--tint, var(--accent)) 35%, transparent); animation: dl-flash 1.4s ease-out forwards; }
+@keyframes dl-flash { to { opacity: 0; } }
+.co-chip.is-jump { cursor: pointer; }
+.co-chip.is-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sheet[data-font="serif"] { --doc-font: var(--font-display); }
 .sheet[data-font="mono"] { --doc-font: var(--font-mono, monospace); }
 .page { font-family: var(--doc-font, inherit); color: var(--doc-ink); font-size: var(--doc-text, var(--text-14)); line-height: var(--leading-body, 1.6); overflow-wrap: anywhere; min-width: 0; }
