@@ -26,6 +26,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { launch, Tab, startServer, stopServer, freePort, findBrowser, sleep } from './shots.mjs';
 import { stopBrowser } from './browser-launch.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 import { linkFake, linkThrough, followFrom } from './lib/github-link-fake.mjs';
 
 const say = (...a) => console.log('check-schedule-fields:', ...a);
@@ -122,7 +123,7 @@ try {
   const tbSwitchHas = async (t, label, first = 'No rows') => (await tbUse(t, `${TB_SWITCH(label)}[0]`, first, false)).at !== null;
   const tbSwitch = (t, label) => ev(t, `${TB_SWITCH(label)}.map((b) => b.getAttribute('aria-label') + (b.getAttribute('aria-checked') === 'true' ? '*' : ''))`);
   const tbSwitchPick = async (t, label, word) => { const r = await tbUse(t, `${TB_SWITCH(label)}.find((x) => x.getAttribute('aria-label') === ${JSON.stringify(word)})`, word, true); ok(r.at !== null, `the ${label} switch has "${word}"`); return r.at !== null; };
-  const waitFor = async (fn, msg, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(150); } ok(false, msg); return false; };
+  const waitFor = (fn, msg, ms) => waitForPage((e) => tab.eval(e), fn, { what: msg, timeoutMs: ms, onTimeout: (error) => { ok(false, error.message); return false; } }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
   const shot = async (t, name) => { if (!SHOTS) return; fs.writeFileSync(path.join(SHOTS, `${name}.png`), await t.shoot()); };
 
   // ================= world A: an ordinary space =================
@@ -435,7 +436,7 @@ try {
   issues.push({ number: 4, title: 'Server: fresh', state: 'open', labels: [], created_at: '2026-01-08T00:00:00Z', updated_at: '2026-11-20T00:00:00Z', closed_at: null, milestone: null, body: '', user: { login: 'x' }, assignees: [], html_url: `https://github.com/${REPO}/issues/4` });
   await sleep(700);
   B.must(await B.call('POST', `/api/spaces/${SB}/issues-pull/now`, {}), 'pull now');
-  await waitFor(async () => (await planB('gh-4')) !== undefined, 'the new issue is pulled', 9000);
+  await waitFor(async () => (await planB('gh-4')) !== undefined, 'the new issue is pulled');
   same((await planB('gh-4')).fields, { area: 'server' }, 'new work takes its Area from the title');
   same((await planB('gh-1')).fields, undefined, 'work from before Area existed is not given one later');
   same(seen.slice(requests).filter((x) => x.method !== 'GET').length, 0, 'nothing but reads reached the stand-in');

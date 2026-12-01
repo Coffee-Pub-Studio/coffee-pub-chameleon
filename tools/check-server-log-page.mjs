@@ -29,6 +29,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, sleep } from './shots.mjs';
+import { pageWaiter } from './lib/page-wait.mjs';
 import { startServer, stopServer, hostCookie, call } from './host-console-seed.mjs';
 
 const require = createRequire(import.meta.url);
@@ -133,13 +134,7 @@ async function openTab(port, { width = 1280, mode = 'dark', cookie = '' } = {}) 
     if (r.exceptionDetails) throw new Error(`page error: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
     return r.result.value;
   };
-  const waitFor = async (expr, what, ms = 20000) => {
-    const end = Date.now() + ms;
-    while (!(await evaluate(expr).catch(() => false))) {
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what} (at ${await evaluate('location.href').catch(() => '?')})`);
-      await sleep(80);
-    }
-  };
+  const waitFor = pageWaiter(evaluate); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
   const go = async (hash) => {
     await s('Page.navigate', { url: `http://admin.localhost:${port}/${hash}` });
     await waitFor("document.readyState === 'complete' && !document.getElementById('host-main').hidden", 'the console');

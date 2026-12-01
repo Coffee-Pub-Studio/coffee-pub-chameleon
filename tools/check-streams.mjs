@@ -29,6 +29,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 // public/module-stream.js is a browser module (no package type here): read through a copy named .mjs.
 const STREAM_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'streams-unit-'));
@@ -414,12 +415,7 @@ const ROWS = (where, sel) => `(() => {
   const roots = [d]; (function walk(r) { for (const x of r.querySelectorAll('*')) if (x.shadowRoot) { roots.push(x.shadowRoot); walk(x.shadowRoot); } })(d);
   const out = []; for (const r of roots) for (const e of r.querySelectorAll(${JSON.stringify(sel)})) if (e.getClientRects().length) out.push(e.textContent.replace(/\\s+/g, ' ').trim());
   return out; })()`;
-const until = async (tab, expr, test, ms) => {
-  const end = Date.now() + ms;
-  let last = null;
-  while (Date.now() < end) { last = await tab.eval(expr).catch(() => null); if (test(last)) return { ok: true, value: last }; await sleep(150); }
-  return { ok: false, value: last };
-};
+const until = (tab, expr, test, ms) => waitForPage(tab, () => tab.eval(expr).catch(() => null), { test, timeoutMs: ms, soft: true }).then((value) => ({ ok: Boolean(test(value)), value })); // tools/lib/page-wait.mjs, 30 s unless the call says
 
 async function main() {
   try { unitChecks(); } catch (err) { failures.push(`module-stream.js: ${err.message}`); }

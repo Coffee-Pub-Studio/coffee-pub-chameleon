@@ -8,17 +8,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-leave-confirm:', ...a);
 const failures = [];
 const IN_SPACE = `document.body.classList.contains('in-space')`;
 const ASKING = `!!document.querySelector('dialog.sdk-dialog-confirm[open]')`;
 
-async function until(tab, expr, ms = 4000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) { if (await tab.eval(expr).catch(() => false)) return true; await sleep(100); }
-  return false;
-}
+const until = (tab, expr, ms) => waitForPage(tab, expr, { timeoutMs: ms, soft: true }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
 
 async function run(browser, S, size, mode, onCall) {
   const name = `${size} ${mode}, ${onCall ? 'on a call' : 'off a call'}`;
@@ -31,7 +28,7 @@ async function run(browser, S, size, mode, onCall) {
   };
   try {
     await driveScreen(tab, { id: 'leave', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: onCall, steps: onCall ? [{ click: '#join-call' }] : [] }, S.base, S.cookies, S.ctx);
-    if (onCall) await until(tab, `document.querySelectorAll('#grid .tile').length >= 1`, 15000);
+    if (onCall) await until(tab, `document.querySelectorAll('#grid .tile').length >= 1`);
     if (!await tab.eval(IN_SPACE)) { failures.push(`${name}: not in the space to start with`); return; }
     await leave();
     if (!onCall) {

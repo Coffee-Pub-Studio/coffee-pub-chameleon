@@ -24,6 +24,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, sleep } from './shots.mjs';
+import { pageWaiter } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const say = (...a) => console.log('check-start-page:', ...a);
@@ -231,13 +232,7 @@ async function live() {
         if (r.exceptionDetails) throw new Error(`page error: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
         return r.result.value;
       };
-      const waitFor = async (expr, what, ms = 15000) => {
-        const stop = Date.now() + ms;
-        while (!(await evaluate(expr).catch(() => false))) {
-          if (Date.now() > stop) throw new Error(`timed out waiting for ${what} (at ${await evaluate('location.href').catch(() => '?')})`);
-          await sleep(60);
-        }
-      };
+      const waitFor = pageWaiter(evaluate); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
       const go = async (url) => { await s('Page.navigate', { url }); await waitFor("document.readyState === 'complete' && !!document.getElementById('sp-go') && !document.getElementById('sp-go').disabled || !!document.getElementById('sp-failed') && !document.getElementById('sp-failed').hidden", 'the page'); };
       const focus = (sel) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.focus(); e.select?.(); })()`);
       const typeKeys = async (sel, text, gap = 25) => { await focus(sel); for (const ch of text) { await s('Input.insertText', { text: ch }); await sleep(gap); } };
