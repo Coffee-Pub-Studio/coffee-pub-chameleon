@@ -2462,7 +2462,8 @@ const page = (name) => path.join(publicDir, name);
 // Pages the static files never serve by their file name: only their own route sends them, with that route's headers
 // (the first-password page: GET /login/first-password, on a hosted install only -- plan-first-password.md; the start page: the product host's /). Matched as
 // the static files would find them: decoded, with ./, ../ and doubled slashes resolved, and in any case.
-const ROUTE_ONLY_FILES = new Set(['login-first-password.html', 'start.html', 'connect-app.html']);
+// The booking embed's page (embed.html) is only ever sent by GET /embed/<token>, with its framing rule (server/share-links.js).
+const ROUTE_ONLY_FILES = new Set(['login-first-password.html', 'start.html', 'connect-app.html', 'embed.html']);
 function routeOnlyFile(reqPath) {
   let decoded;
   try { decoded = decodeURIComponent(reqPath); } catch { return false; } // the static files refuse it themselves
@@ -4835,7 +4836,8 @@ const bookingKinds = mountBooking(app, {
   logLine: (req, status, reason, moduleId) => requestLine(req, { area: 'modules', level: 'info', status, reason, module: moduleId }),
   faultLine: (req, status, err) => serverFaultLine(req, status, SERVER_SAY.bookingSave, err),
 });
-mountSharedDoor(app, { kinds: [vaultShareKind, pageShareKind, bookingKinds.pageKind, bookingKinds.bookingKind], store, auth, slugOf: shareSlug, sharePage: page('shared.html') });
+// /embed/<token> and /embed.js: a booking page on the person's own website (plan-booking-pages.md, step 8).
+mountSharedDoor(app, { kinds: [vaultShareKind, pageShareKind, bookingKinds.pageKind, bookingKinds.bookingKind], store, auth, slugOf: shareSlug, sharePage: page('shared.html'), embedPage: page('embed.html'), embedScript: page('embed.js') });
 
 app.use(publicStatic({ index: false }));
 

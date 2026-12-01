@@ -1382,6 +1382,17 @@ function bookingId(id) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw Object.assign(new Error('There is no such booking page or booking.'), { status: 400 });
   return id;
 }
+// A booking page's addresses as the server answers them ({ url, embed }, paths), made whole on this site: the link, the same link for the
+// person's own website, and the code they paste there (Copy embed code; plan-booking-pages.md, step 8). The frame works alone; the script
+// line after it (/embed.js) lets it grow to fit. The page is framed only by the sites listed on it.
+function bookingAddress(r) {
+  const url = new URL(r.url, location.origin).href;
+  const embed = new URL(r.embed, location.origin).href;
+  const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const embedCode = `<iframe src="${attr(embed)}" title="Book a time" style="border:0;width:100%;min-height:640px" loading="lazy"></iframe>\n`
+    + `<script src="${attr(new URL('/embed.js', location.origin).href)}" async></script>`;
+  return { url, embed, embedCode };
+}
 function bookingFields(page) {
   if (!page || typeof page !== 'object' || Array.isArray(page)) throw Object.assign(new Error('Send the booking page as an object of its fields.'), { status: 400 });
   return page;
@@ -2299,7 +2310,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     },
     async 'booking.create'({ page }) {
       const r = await api('POST', `${base}/booking-pages`, bookingFields(page));
-      return { ...r, url: new URL(r.url, location.origin).href };
+      return { ...r, ...bookingAddress(r) };
     },
     async 'booking.update'({ id, patch }) {
       return api('PUT', `${base}/booking-pages/${bookingId(id)}`, bookingFields(patch));
@@ -2307,11 +2318,11 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     // The address of a page, opened again for its maker: copied here, so the clipboard is the page's own.
     async 'booking.remember'({ id }) {
       const r = await api('GET', `${base}/booking-pages/${bookingId(id)}/address`);
-      return { url: new URL(r.url, location.origin).href };
+      return bookingAddress(r);
     },
     async 'booking.newAddress'({ id }) {
       const r = await api('POST', `${base}/booking-pages/${bookingId(id)}/new-address`, {});
-      return { url: new URL(r.url, location.origin).href };
+      return bookingAddress(r);
     },
     async 'booking.remove'({ id }) {
       return api('DELETE', `${base}/booking-pages/${bookingId(id)}`);

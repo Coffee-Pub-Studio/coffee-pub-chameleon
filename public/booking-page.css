@@ -1,4 +1,4 @@
-/* The public pages of booking (public/booking-page.js, drawn inside shared.html by shared.js; plan-booking-pages.md, step 5): a booking page's
+/* The public pages of booking (public/booking-page.js, drawn inside shared.html by shared.js, and embed.html by booking-embed.js; plan-booking-pages.md, step 5): a booking page's
    month of days, its times and its form, the confirmation, and a visitor's own meeting. Phone first: one column, 44px targets, no sideways
    scroll. Sizes and colours are the theme's tokens; no inline style, no outside file. */
 .sh-page.is-booking { width: min(720px, 100%); }
@@ -80,6 +80,17 @@
   .bk-actions .btn, .bk-cta { flex: 1 1 100%; }
   .bk-time-list { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: none; }
 }
+/* On a person's own website (public/embed.html, /embed/<token>): no outer chrome and no fixed height, so the frame can follow the content
+   (booking-embed.js reports the body's height); the full width the frame gives; `.is-clear` lets the website's background show. */
+.sh-body.sh-embed { min-height: 0; }
+.sh-embed .sh-page, .sh-embed .sh-page.is-booking { width: 100%; min-height: 0; padding: var(--space-3); gap: var(--space-4); }
+.sh-embed .sh-title { font-size: var(--text-22); }
+.sh-embed .sh-gate { margin: var(--space-5) auto; }
+.sh-body.sh-embed.is-clear { background: transparent; }
+@media (max-width: 640px) {
+  .sh-embed .sh-page, .sh-embed .sh-page.is-booking { padding: var(--space-2); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .bk-chip, .bk-time, .bk-day { transition: background-color 0.12s ease, border-color 0.12s ease; }
 }

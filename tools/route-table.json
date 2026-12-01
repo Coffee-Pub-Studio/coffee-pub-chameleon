@@ -92,6 +92,8 @@
   {"kind":"route","method":"DELETE","path":"/api/modules/:id/bookings/:bid","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/shared/:token","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/shared.html","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/embed/:token","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/embed.js","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/shared/:token","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/shared/:token/unlock","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/shared/:token/files/:fid/content","name":null,"part":null},

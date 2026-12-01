@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Book a time</title>
+  <!-- A booking page on a person's own website (plan-booking-pages.md, step 8). Sent only by GET /embed/<token>, with a
+       content security policy that allows this site's own files only and lets only the sites the person listed frame it.
+       No inline script, style or style attribute. Not the SDK (host.js): framed, it would talk to the parent page. -->
+  <script src="/theme-head.js"></script>
+  <link rel="stylesheet" href="/fa/css/all.min.css">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/sdk/system.css">
+  <link rel="stylesheet" href="/shared.css">
+  <link rel="stylesheet" href="/booking-page.css">
+</head>
+<body class="sh-body sh-embed">
+  <main id="shared" class="sh-page" aria-live="polite">
+    <p class="sh-loading" role="status">Opening…</p>
+  </main>
+  <noscript><p class="sh-loading">This page needs JavaScript to show the times.</p></noscript>
+  <script type="module" src="/booking-embed.js"></script>
+</body>
+</html>
