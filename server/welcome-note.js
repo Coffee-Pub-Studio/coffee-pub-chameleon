@@ -89,4 +89,21 @@ function cleanStored(raw) {
   return { text, updatedAt: at, by: typeof raw.by === 'string' ? raw.by.slice(0, 100) : null };
 }
 
-module.exports = { MAX_NOTE, NoteError, clean, cleanStored };
+// How often a space's note is shown (Set up > Details > Welcome note > How often). 'once' is the default and is stored as no
+// field at all, as is an every-N of 5. 'every' shows on a person's first visit and then on every Nth visit after.
+const SHOW_MODES = ['off', 'always', 'once', 'every'];
+const DEFAULT_SHOW = 'once';
+const DEFAULT_EVERY = 5;
+const MIN_EVERY = 2;
+const MAX_EVERY = 99;
+const SHOW_SAID = 'The welcome note shows off, every time, once or every few visits.';
+const EVERY_SAID = 'How many visits must be a whole number from 2 to 99.';
+const cleanShow = (v) => (SHOW_MODES.includes(v) ? v : DEFAULT_SHOW);
+const cleanEvery = (v) => (Number.isInteger(v) && v >= MIN_EVERY && v <= MAX_EVERY ? v : DEFAULT_EVERY);
+// Throws NoteError with the sentence for a value that is not allowed; returns the value.
+function checkShow(v) { if (!SHOW_MODES.includes(v)) throw new NoteError(SHOW_SAID); return v; }
+function checkEvery(v) { if (!Number.isInteger(v) || v < MIN_EVERY || v > MAX_EVERY) throw new NoteError(EVERY_SAID); return v; }
+// The version of a cleaned text: a person's mark holds it, so a changed text is a new note to them.
+const version = (text) => require('crypto').createHash('sha256').update(String(text)).digest('hex').slice(0, 12);
+
+module.exports = { MAX_NOTE, NoteError, clean, cleanStored, SHOW_MODES, DEFAULT_SHOW, DEFAULT_EVERY, cleanShow, cleanEvery, checkShow, checkEvery, version };
