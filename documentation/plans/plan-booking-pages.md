@@ -2,7 +2,7 @@
 
 **Audience:** Thomas decides every open question below. server-development builds the booking engine, the public routes, the embed headers, the WordPress plugin's build tool and the checks; experience-design builds the public booking page, the SDK calls and the embed snippet; the Calendar module agent builds the set-up view and draws bookings on the Calendar; quality-assurance reads the public routes as a security change; content-manager documents.
 
-**Status:** draft, 2026-12-01, nothing decided and nothing built. Drafted by product-planner from Thomas's request of 2026-12-01: "I think we have a new bit of functionality that we need to add to our server. I think this will be an extension of the calendar module. We need a way for a user to be able to post some sort of a schedule time with me tool to their own websites, via an email link that would load something on our site, possibly, and as a WordPress plug-in." In this plan the feature is called **booking pages**: a person publishes when they are free, and a visitor with no account picks a time and books it. It is not in [TODO](../TODO.md) yet; it goes there once Thomas agrees it.
+**Status:** agreed 2026-12-01 for steps 1 to 7 as try builds; nothing built yet. Steps 8 and 9 and the mail plan stay later and are not decided. Drafted by product-planner from Thomas's request of 2026-12-01: "I think we have a new bit of functionality that we need to add to our server. I think this will be an extension of the calendar module. We need a way for a user to be able to post some sort of a schedule time with me tool to their own websites, via an email link that would load something on our site, possibly, and as a WordPress plug-in." In this plan the feature is called **booking pages**: a person publishes when they are free, and a visitor with no account picks a time and books it. It goes into [TODO](../TODO.md) with the build.
 
 **What was read.** `CLAUDE.md`; [plan-share-link](plan-share-link.md) and its code on `main` (`server/share-links.js`, `server/page-share.js`, `public/shared.js`); [plan-google-calendar](plan-google-calendar.md) (Part 2, other calendars); [plan-space-calendars](plan-space-calendars.md) (busy times, decisions 5, 7, 9 and 14; steps 6 and 7 not built); [plan-calendar-destination](plan-calendar-destination.md); [plan-environments](plan-environments.md) (the decision on email); [api-modules](../api/api-modules.md) ("Share links", "Actions the server carries", "Calendar feeds"); [api-module-sdk](../api/api-module-sdk.md) ("Storage", "Reminders and notifications", "A person's other calendars"); [architecture-modules](../architecture/architecture-modules.md) (permissions and the Roles grid); [architecture-overview](../architecture/architecture-overview.md) (`TRUST_PROXY_HOPS`). In code: `server/external-calendars.js`, `server/ics.js`, `server/ics-read.js`, `server/access-requests.js`, the framing rules and `feedEvents()` in `server/index.js`, and the Calendar's `module.json` (1.24.55).
 
@@ -26,6 +26,26 @@ Not yet decisions; recorded so they are not lost.
 
 - **It extends the Calendar** ("I think this will be an extension of the calendar module"). Question 1 asks him to confirm the split this plan leans to: the person's side in the Calendar, the engine in core.
 - **Three ways in:** a link a person can send by email (a page on our site), something on their own website, and a WordPress plugin.
+
+## Decisions
+
+Thomas, 2026-12-01, by his clickable choices (each the planner's lean):
+
+1. **Where it lives (question 1):** the engine in core, the set-up and drawing in the Calendar. It matches his direction, and the public writes, frames and limits must be core anyway.
+2. **What blocks time (question 8):** bookings, the other calendars the person ticks, and the timed events of the spaces the person ticks. This includes his yes to a second exception to the rule in [plan-google-calendar](plan-google-calendar.md) that other calendars are seen by nobody else: only free or busy leaves, never details (see "Where this meets earlier decisions").
+3. **How long visitor details are kept (question 6):** 30 days after the meeting or its cancelling.
+4. **Build kind (question 12):** try builds, steps 1 to 7, with the link only. No email, no embed and no WordPress plugin yet; steps 8 and 9 and the mail plan stay later and are not decided.
+
+**Taken by the project manager as small choices, flagged for Thomas to correct.** Thomas did not answer questions 2, 3, 4, 5, 7, 9, 10 and 11, so under his rule (for a small choice take the planner's lean, write it down and say so) the leans stand:
+
+- Question 2: no mail in the first version; a notice to the person, plus a calendar file and the private link for the visitor.
+- Question 3: a meeting is drawn on the person's Calendar from the booking records and in their own calendar address.
+- Question 4: an owner's switch, off at first, plus a Calendar permission off for members.
+- Question 5: the address is `/shared/<token>`.
+- Question 7: framing only for sites the person lists, up to five (affects step 8, later).
+- Question 9: a honeypot, a time stamp and limits; no proof of work now.
+- Question 10: the plugin as a zip on a GitHub release (affects step 9, later).
+- Question 11: the place is text the person writes.
 
 ## Reuse check
 
@@ -196,7 +216,7 @@ Each step can be a try build and is checked by itself. Thomas names the kind.
 10. **Later:** the embed script; proof of work; outgoing mail (its own plan); days off; team booking.
 11. **Review and documentation** for a feedback or production build: quality-assurance reads steps 1, 3, 4 and 8 as a security change; content-manager writes [api-modules](../api/api-modules.md), [api-module-sdk](../api/api-module-sdk.md), [architecture-access](../architecture/architecture-access.md), the Calendar's user guide, the CHANGELOG and this plan's status.
 
-The least work that a person can use: steps 1 to 7, with the link only. Steps 8 and 9 add the website ways.
+Agreed: steps 1 to 7 as try builds, with the link only. Steps 8 and 9 add the website ways and are later, not decided.
 
 ## Verify
 
@@ -212,7 +232,7 @@ The least work that a person can use: steps 1 to 7, with the link only. Steps 8 
 ## Where this meets earlier decisions
 
 - **[plan-share-link](plan-share-link.md):** one public door, `/shared/<token>`, kept. Its shared pages are never framed; this plan frames booking pages only, only at `/embed/<token>`, only for listed origins. Its `share` permission is not reused: publishing a booking page is a different act from sharing a page of a space.
-- **[plan-google-calendar](plan-google-calendar.md), Part 2:** other calendars' events are never seen by anyone else. Option 3B shapes free times shown to strangers from them, never their detail. That is a second exception, after busy times, and needs Thomas's yes (question 8).
+- **[plan-google-calendar](plan-google-calendar.md), Part 2:** other calendars' events are never seen by anyone else. Option 3B shapes free times shown to strangers from them, never their detail. That is a second exception, after busy times, and Thomas said yes on 2026-12-01 (question 8). Only free or busy leaves, never details; the rule's note in [plan-google-calendar](plan-google-calendar.md) is amended to say so.
 - **[plan-space-calendars](plan-space-calendars.md):** decision 7 (a switch per risk) and decision 14 (a hook the admin approves for what is shared) are followed; step 6's merging is built here once, in step 2; its 14-day read rule gains one exception for people with a live booking page.
 - **[plan-environments](plan-environments.md):** email goes out through the host's mail server under the environment's own sender name. Not built; option 5B follows it when mail comes.
 
@@ -222,7 +242,7 @@ Payments; making a meeting in an outside video service; writing bookings back in
 
 ## Open questions
 
-Short choices for Thomas; the lean is marked. Blocking means a step cannot start without the answer.
+Questions 1, 6, 8 and 12 are decided (see Decisions). Questions 2, 3, 4, 5, 7, 9, 10 and 11 stand on the planner's lean, taken as small choices and flagged for Thomas to correct. The lean is marked. Blocking means a step cannot start without the answer.
 
 1. **Where it lives:** engine in core, set-up and drawing in the Calendar (lean) / a new Booking module / all in core on Profile. **Blocks** steps 3, 6 and 7.
 2. **Mail in the first version:** none, a notice to the person plus a calendar file and the private link for the visitor (lean) / an outgoing mail setting now, as its own plan first. Does not block steps 1 to 7 on the lean.
