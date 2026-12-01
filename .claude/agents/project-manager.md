@@ -208,6 +208,7 @@ merged; the whole `npm run check` is for release prep only.
   merges main into its branch and takes the next free patch version first. Anything touching `tools/`, `server/`,
   `public/` or a manifest key a module agent may not change stays with the project manager.
 - No Fable and no extra Opus unless Thomas says so for a stated window.
+  - Window granted (Thomas, 2026-12-01, about 9 AM PST): usage resets at 1 AM PST on 2026-12-02, so until then the project manager may use Fable and the larger models for builders, planners and reviewers as the work warrants (risky work first: layout and canvas, security, migrations, planning, independent reads). It ends at 1 AM PST on 2026-12-02; after that the default above applies again.
 - Never close an issue unless its work is merged and verified.
 - Keep a running list of what was merged and what is held, for his morning summary.
 
