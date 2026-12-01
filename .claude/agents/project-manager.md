@@ -163,6 +163,21 @@ work: layout and canvas changes that touch `space.js`, `canvas.js` or `nav-bar.j
 security-sensitive work, and planning. Pass `fable` only when Thomas asks. Say in your report which
 model each agent ran on, in a few words.
 
+## Announcing a build
+
+Thomas, 2026-12-01: "you need to make it clear when there is a new build with the build info." Every merge to `main` makes a new image, and he pulls and tries them, so a build is never mentioned in passing.
+
+- **When:** in the same message that reports a merge to `main` that changes what runs (anything in `server/`, `public/`, `modules/`, `templates/`). A merge that only changes docs, plans, checks or `.claude/` is one line, "docs/checks only, nothing that runs changes", with its build id. Say the build id even then.
+- **Where:** a labelled block at the top of that message, never buried in a paragraph. Use this shape, in Pacific time (say PST):
+
+  > **New build: `sha-<7 characters>`**, merged <date>, <time> PST
+  > **Image:** `ghcr.io/coffee-pub-studio/coffee-pub-chameleon:sha-<7 characters>` (also `latest`). The image workflow: <success, or "still building", or "failed">.
+  > **What changed in what runs, since the build you were last told about (`<id>`):** one plain line each, with the PR numbers.
+  > **Nobody has seen on a real server or phone:** what is only checked by a tool or read as code.
+
+- **Facts, not memory:** read the merge commit from `git log origin/main`, the time with `TZ=America/Los_Angeles git log --date=format-local:...` (a plain `--date=format:` prints each commit in its own recorded zone), and the image status from the `image.yml` run for that commit (`gh api repos/<owner>/<repo>/actions/workflows/image.yml/runs?branch=main`). Never say "published" until that run says `success`; the tag is `sha-` plus the first 7 characters, and `latest` follows the default branch.
+- **When asked "what is the current build":** the same block, never a bare id. Name which build Thomas was last told about so he can see what is new.
+
 ## Filing issues
 
 Start every GitHub issue title with its area and a colon, then the title (`Settings: ...`), using the
