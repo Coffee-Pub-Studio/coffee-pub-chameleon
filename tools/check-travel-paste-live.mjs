@@ -20,6 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startFakeModel } from './fake-model.mjs';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-travel-paste-live:', ...a);
 const failures = [];
@@ -72,7 +73,7 @@ async function main() {
     await driveScreen(tab, { as: 'admin', url: '/modules/travel?space={trip}', wait: '#module-frame >>> .day-add' }, S.base, S.cookies, S.ctx);
     const snap = async (name) => { if (process.env.PASTE_SHOTS) fs.writeFileSync(path.join(process.env.PASTE_SHOTS, `paste-${name}-${size}-${mode}.png`), Buffer.from((await tab.cdp.send('Page.captureScreenshot', { format: 'png' }, tab.sid)).data, 'base64')); };
     const setText = (value) => tab.eval(`(() => { const d = ${SHEET}; const t = d.querySelector('#paste-text'); t.value = ${JSON.stringify(value)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    const waitPhase = async (phase, ms = 20000) => { const end = Date.now() + ms; let s = null; while (Date.now() < end) { s = await state(tab); if (s && s.phase === phase) return s; await sleep(150); } throw new Error(`the sheet never reached ${phase} (${JSON.stringify(s && { phase: s.phase, error: s.error })})`); };
+    const waitPhase = (phase, ms) => waitForPage(tab, () => state(tab), { what: `the sheet to reach ${phase}`, test: (s) => s && s.phase === phase, timeoutMs: ms, onTimeout: (error, s) => { throw new Error(`${error.message}\n  the sheet: ${JSON.stringify(s && { phase: s.phase, error: s.error })}`); } }); // tools/lib/page-wait.mjs, 30 s
     await sleep(1500);
 
     // The entry in the Add menu opens the sheet, empty.
