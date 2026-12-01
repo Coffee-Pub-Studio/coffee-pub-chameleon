@@ -4,7 +4,7 @@
  * half. The block in src/schedule.js between "the issue's description (begin)" and "(end)" is run as written against a fake page and a
  * fake `host.issues` (the host's `open` and `describe` do not exist yet, so nothing here has met a real server):
  *   - with no `host.issues.open` the stored copy stays, read only; with it the whole text is read when the window opens;
- *   - someone with `write_out` in a space that writes back gets a box and **Save description**, anyone else the text read only;
+ *   - someone with `write_out` in a space that writes back gets a box (saved with the window's own Save), anyone else the text read only;
  *   - GitHub not answering says so and keeps the stored copy; a window closed or reopened before the answer comes ignores it;
  *   - Save sends the text and the `base` it was read with, and only when the text changed; a refused save for any other reason says why;
  *   - a conflict (409) shows GitHub's version in the box and keeps the person's own text in a read-only box, and sends nothing more;
@@ -61,7 +61,6 @@ await test('the whole text is read on open and edited by someone who may change 
   assert.deepEqual(w.state.desc, { id: 'gh-7', number: 7, base: 'h1', opened: 'the whole text' });
   assert.equal(w.$('f-desc-edit').value, 'the whole text');
   assert.equal(w.$('f-desc-edit').hidden, false);
-  assert.equal(w.$('f-desc-actions').hidden, false);
   assert.equal(w.$('f-desc').hidden, true);
   assert.equal(w.$('f-desc-field').hidden, false);
 });
@@ -71,7 +70,6 @@ await test('someone without write_out (or a plan that does not write back) reads
   await w.api.descLoad(issue());
   assert.equal(w.$('f-desc').textContent, 'the whole text');
   assert.equal(w.$('f-desc-edit').hidden, true);
-  assert.equal(w.$('f-desc-actions').hidden, true);
   const none = world({ through: false, issues: { open: async () => ({ description: '', base: 'h' }) } });
   none.api.descReset();
   await none.api.descLoad(issue());
@@ -121,7 +119,6 @@ await test('Save sends the text and its base, only when the text changed, and th
   assert.equal(w.state.desc.opened, 'after');
   assert.equal(w.api.descDirty(), false);
   assert.equal(w.$('f-desc-note').textContent, 'The description is saved on GitHub.');
-  assert.equal(w.$('f-desc-save').disabled, false);
   assert.ok(w.renders() >= 1);
 });
 await test('without a new base in the answer the issue is read again for it', async () => {
@@ -145,7 +142,6 @@ await test('a refused save says why and keeps what was typed', async () => {
   assert.equal(w.$('f-desc-edit').value, 'after');
   assert.equal(w.api.descDirty(), true, 'still unsaved');
   assert.equal(w.$('f-desc-kept-field').hidden, true, 'no conflict box for another kind of refusal');
-  assert.equal(w.$('f-desc-save').disabled, false);
 });
 await test('a conflict shows GitHub\'s version, keeps the person\'s own text below, and sends nothing more', async () => {
   let sends = 0;
@@ -185,9 +181,9 @@ await test('scConflictOf reads a 409 and nothing else', () => {
   assert.deepEqual(scConflictOf(Object.assign(new Error('x'), { status: 409, description: 'g', base: 'b' })), { description: 'g', base: 'b' });
   assert.deepEqual(scConflictOf(Object.assign(new Error('x'), { status: 409 })), { description: null, base: '' });
 });
-await test('the wiring: Save description in the window, the main Save saves it first, dirty counts it, closing resets it, text only', () => {
+await test('the wiring: no Save button of its own in the box, the main Save saves it first, dirty counts it, closing resets it, text only', () => {
   assert.match(html, /<textarea id="f-desc-edit" class="desc-edit" name="description" rows="8" maxlength="65536"/, 'GitHub\'s own limit');
-  assert.match(html, /id="f-desc-save">Save description<\/button>/);
+  assert.doesNotMatch(html, /f-desc-save|f-desc-actions|Save description/, 'the window has one Save: the one in the foot');
   assert.match(html, /<textarea id="f-desc-kept" class="desc-edit" rows="6" readonly/, 'the kept text can be copied but not saved');
   assert.match(page, /const d = await descSave\(\);\n\s*if \(!d\.ok\) \{ editorError\(d\.error\); return; \}\n\s*const r = await sendPulled\(ed\.id,/, 'a changed description goes first and stops the save when refused');
   assert.match(page, /\|\| descDirty\(\)\)\);/, 'unsaved description text counts as unsaved changes');

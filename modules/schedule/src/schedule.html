@@ -82,16 +82,13 @@
        what links to it and who added it. Done is a button in the foot, on the left: Mark done, or Reopen once done. -->
   <dialog id="editor" class="sdk-editor">
     <form id="form" class="sdk-form" novalidate>
-      <h3 id="editor-title">Add</h3>
-      <div class="sdk-hint" id="f-readonly" hidden></div>
-      <div class="src-line" id="f-source" hidden></div>
+      <h3 id="editor-title"><span id="editor-title-text">Add</span><span id="editor-open"></span><button class="sdk-icon-btn btn-quiet btn-small editor-info" type="button" id="editor-info" hidden></button></h3>
       <label class="sdk-field"><span class="sdk-label">Kind</span><select id="f-kind" name="kind"></select><span class="sdk-hint"></span></label>
       <label class="sdk-field"><span class="sdk-label">Title</span><input id="f-title" name="title" type="text" maxlength="120" required autocomplete="off"><span class="sdk-hint"></span></label>
       <div class="sdk-field" id="f-desc-field" hidden>
         <span class="sdk-label" id="f-desc-label">Description</span>
         <div class="desc" id="f-desc" role="region" aria-labelledby="f-desc-label" tabindex="0"></div>
         <textarea id="f-desc-edit" class="desc-edit" name="description" rows="8" maxlength="65536" aria-labelledby="f-desc-label" hidden></textarea>
-        <div class="sdk-field-actions" id="f-desc-actions" hidden><button class="btn btn-small" type="button" id="f-desc-save">Save description</button></div>
         <span class="sdk-hint" id="f-desc-note" role="status"></span>
         <div class="sdk-field" id="f-desc-kept-field" hidden>
           <span class="sdk-label" id="f-desc-kept-label">Your text, kept here</span>
@@ -103,7 +100,7 @@
         <legend class="sdk-section-title" id="f-plan-title">Planning</legend>
         <div class="sdk-field" role="group" aria-labelledby="f-tags-label" id="f-tags-field">
           <span class="sdk-label" id="f-tags-label">Tags</span>
-          <div class="sdk-choice-list" id="f-tags"></div>
+          <div class="sdk-people" id="f-tags"></div>
         </div>
         <label class="sdk-field" id="f-phase-field"><span class="sdk-label">Phase</span><select id="f-phase" name="phase"></select><span class="sdk-hint"></span></label>
         <div id="f-fields" class="sdk-section-part"></div>
