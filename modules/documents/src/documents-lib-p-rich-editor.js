@@ -509,6 +509,15 @@
     try { html = String(data.getData('text/html') || ''); } catch (err) { html = ''; }
     return html ? dlRichInertText(html, doc) : '';
   }
+  // A clipboard's HTML as Markdown when it holds structure worth keeping (#800: headings, lists, tables, bold, links...), else null: the plain text is used.
+  // The conversion is documents-lib-y-clip-html.js; what it writes is read again by the same gate as any other paste.
+  function dlRichClipMarkdown(PM, data, doc) {
+    if (!data) return null;
+    let html = '';
+    try { html = String(data.getData('text/html') || ''); } catch (err) { return null; }
+    const made = html ? dlClipMarkdown(PM, html, doc && doc.defaultView) : null;
+    return made && made.structured && made.markdown ? made.markdown : null;
+  }
   // What is copied, as Markdown: `slice` is the selection's content. Words inside one block are written as words, whole
   // blocks as blocks, rows as a list. What the serialiser cannot take (part of a grid) is given as its plain words.
   function dlRichCopy(PM, slice) {
@@ -639,7 +648,8 @@
         handleDOMEvents: {
           paste(v, e) {
             e.preventDefault();
-            insert(dlRichClipText(e.clipboardData, doc));
+            const inCode = Boolean(v.state.selection.$from.parent.type.spec.code); // in a code block a paste is its words, as they were
+            insert((!inCode && dlRichClipMarkdown(PM, e.clipboardData, doc)) || dlRichClipText(e.clipboardData, doc));
             return true;
           },
           drop(v, e) {
