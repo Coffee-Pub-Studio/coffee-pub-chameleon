@@ -46,6 +46,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { waitFor } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -724,8 +725,7 @@ try {
     // The line is written when the answer finishes: wait for each call's own line (one more than the last time).
     let seen = 0;
     const last = async () => {
-      for (let i = 0; i < 100 && lines().length <= seen; i += 1) await new Promise((r) => setTimeout(r, 20));
-      assert.ok(lines().length > seen, 'the call left a line');
+      await waitFor(() => lines().length > seen, { what: 'the call to leave a line in the agent log', intervalMs: 20 });
       seen = lines().length;
       return lines()[seen - 1];
     };
@@ -811,12 +811,7 @@ try {
     refused(await call(server, 'GET', `/api/modules/todo/data?scope=space&space=${S1}`, { token: over.token }), 429, OVER, 'over the limit, a listed path');
     const noteOf = async (key, status) => {
       const file = path.join(single, 'agent-log', key, `${dayToday()}.jsonl`);
-      for (let i = 0; i < 100; i += 1) {
-        const found = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((l) => l.status === status) : null;
-        if (found) return found;
-        await new Promise((r) => setTimeout(r, 20));
-      }
-      assert.fail(`no ${status} note`);
+      return waitFor(() => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((l) => l.status === status) : null), { what: `a ${status} note in the agent log`, intervalMs: 20 });
     };
     const n401 = await noteOf(off.key, 401);
     const n429 = await noteOf(over.key, 429);

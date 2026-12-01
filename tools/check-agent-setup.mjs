@@ -39,6 +39,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { waitFor } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -127,7 +128,7 @@ const logLines = (dir, key) => {
 };
 // The log line of a call is written when its answer finishes: wait until the file has `count` lines.
 const waitLines = async (dir, key, count) => {
-  for (let i = 0; i < 100 && logLines(dir, key).length < count; i += 1) await new Promise((r) => setTimeout(r, 20));
+  await waitFor(() => logLines(dir, key).length >= count, { what: `the agent's log to hold ${count} lines`, intervalMs: 20 });
   return logLines(dir, key);
 };
 

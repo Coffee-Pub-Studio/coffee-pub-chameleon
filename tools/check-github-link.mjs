@@ -34,6 +34,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { linkFake, linkThrough, followFrom } from './lib/github-link-fake.mjs';
+import { waitFor } from './lib/wait.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -310,7 +311,7 @@ await live('GitHub refused, GET /user failing: nothing stored, the token still r
 
 const plan = async () => Object.fromEntries((ok(await call('GET', `/api/modules/schedule/data?scope=space&space=${S.space}`, { token: S.admin }), 'the plan').json.items).map((e) => [e.key, e.value]));
 const status = async () => ok(await call('GET', `/api/spaces/${S.space}/issues-pull`, { token: S.admin }), 'the status').json;
-const until = async (what, fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const got = await fn(); if (got) return got; if (Date.now() > end) throw new Error(`waited for ${what}`); await sleep(100); } };
+const until = (what, fn, ms) => waitFor(fn, { what, timeoutMs: ms, intervalMs: 100 });
 const pullNow = async () => {
   await until('the gap', async () => { const s = await status(); return !s.pulling && (!s.last || Date.now() - Date.parse(s.last) > 300); });
   const before = (await status()).last;

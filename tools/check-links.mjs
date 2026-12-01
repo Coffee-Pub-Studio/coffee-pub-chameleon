@@ -12,6 +12,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { waitFor } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -95,10 +96,8 @@ function openStream(server, cookie, space) {
   });
   req.end();
   const refchanges = () => events.filter((e) => e.event === 'refchange');
-  const waitFor = async (count) => {
-    for (let i = 0; i < 40 && refchanges().length < count; i += 1) await new Promise((r) => setTimeout(r, 50));
-  };
-  return { refchanges, waitFor, close: () => { req.destroy(); if (res) res.destroy(); } };
+  const waitForRefchanges = (count) => waitFor(() => refchanges().length >= count, { what: `${count} refchange events on the stream` });
+  return { refchanges, waitForRefchanges, close: () => { req.destroy(); if (res) res.destroy(); } };
 }
 
 function writeModule(dir, id, refs, scope = ['space']) {
@@ -214,7 +213,7 @@ try {
 
   await test('a write to a linked object tells the module that points at it, and not one that does not', async () => {
     assert.equal((await put({ title: 'Two' })).status, 200);
-    await stream.waitFor(1);
+    await stream.waitForRefchanges(1);
     const heard = stream.refchanges();
     assert.equal(heard.length, 1, JSON.stringify(heard));
     assert.equal(heard[0].data.change, 'updated');
@@ -230,7 +229,7 @@ try {
 
   await test('a delete sends deleted', async () => {
     assert.equal((await as('DELETE', `/api/modules/link-owner/data/note:a?scope=space&space=${space}`)).status, 200);
-    await stream.waitFor(2);
+    await stream.waitForRefchanges(2);
     const heard = stream.refchanges();
     assert.equal(heard.length, 2, JSON.stringify(heard));
     assert.equal(heard[1].data.change, 'deleted');

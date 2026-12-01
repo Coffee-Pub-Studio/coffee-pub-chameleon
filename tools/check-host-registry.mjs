@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { waitForOutput } from './lib/wait.mjs';
 
 const require = createRequire(import.meta.url);
 // A made-up product name for the servers this check starts (and the server code it loads), so a sentence that
@@ -1730,7 +1731,6 @@ try {
     app.settings.roles = { ...(app.settings.roles || {}), member: { ...((app.settings.roles || {}).member || {}), 'module.renamer.links': true } };
     fs.writeFileSync(appFile, JSON.stringify(app));
   };
-  const waitFor = async (text) => { for (let i = 0; i < 600 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
   await liveTest('live: an outdated module and what requires it do not run, the start names them (and the environment, when hosted), and a renamed permission keeps its grants', async () => {
     const hosted = path.join(liveDir, 'hosted-outdated');
     server = await startServer(hosted, hostedEnv);
@@ -1740,9 +1740,9 @@ try {
     const envDir = path.join(hosted, 'environments', 'deps');
     putModules(envDir);
     server = await startServer(hosted, hostedEnv);
-    await waitFor('[deps] Module "depmod" 1.0.0 can\'t run until "oldmod", which it requires, is updated.');
-    await waitFor(`[deps] Module "oldmod" 1.0.0 can't run until it is updated: module.json uses the old scope "server"; use "environment" (${PRODUCT} renamed the server to the environment).`);
-    await waitFor('[deps] Carried the member role\'s choice for module.renamer.links over to module.renamer.view_page.');
+    await waitForOutput(server, '[deps] Module "depmod" 1.0.0 can\'t run until "oldmod", which it requires, is updated.');
+    await waitForOutput(server, `[deps] Module "oldmod" 1.0.0 can't run until it is updated: module.json uses the old scope "server"; use "environment" (${PRODUCT} renamed the server to the environment).`);
+    await waitForOutput(server, '[deps] Carried the member role\'s choice for module.renamer.links over to module.renamer.view_page.');
     assert.deepEqual(readJson(path.join(envDir, 'app.json')).settings.roles.member, { 'module.renamer.view_page': true }, 'the grant carried, the old key gone');
     const owner = cookieOf(await call(server, 'deps', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
     const as = (method, url, body) => call(server, 'deps', method, url, { cookie: owner, body });
@@ -1760,8 +1760,8 @@ try {
     await server.stop();
     putModules(single);
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    await waitFor('Module "depmod" 1.0.0 can\'t run until "oldmod", which it requires, is updated.');
-    await waitFor('Carried the member role\'s choice for module.renamer.links over to module.renamer.view_page.');
+    await waitForOutput(server, 'Module "depmod" 1.0.0 can\'t run until "oldmod", which it requires, is updated.');
+    await waitForOutput(server, 'Carried the member role\'s choice for module.renamer.links over to module.renamer.view_page.');
     assert.ok(!/\[\w+\] (Module|Carried|Updated)/.test(server.output()), server.output());
     await server.stop();
     server = null;
@@ -1796,7 +1796,7 @@ try {
     registry.autoInstalled = [...new Set([...(registry.autoInstalled || []), 'stream'])];
     fs.writeFileSync(path.join(modulesDir, 'registry.json'), JSON.stringify(registry));
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    for (const id of ['maps', 'stream']) await waitFor(`Updated "${id}" from ${oldVersion(current[id])} to ${current[id]}: the version installed was built for an older version of ${PRODUCT}.`);
+    for (const id of ['maps', 'stream']) await waitForOutput(server, `Updated "${id}" from ${oldVersion(current[id])} to ${current[id]}: the version installed was built for an older version of ${PRODUCT}.`);
     const out = server.output();
     assert.ok(!out.includes('Could not update'), out);
     assert.ok(out.includes(`Updated "stream" from ${oldVersion(current.stream)} to ${current.stream}: the version installed was built for an older version of ${PRODUCT}. It stays on: its new permission (view_page) is off for every role, so only owners have it.`), out);
@@ -1816,8 +1816,7 @@ try {
   await liveTest('live: bundled modules are updated to the shipped version when that needs no approval; storage.renamed moves stored keys once', async () => {
     const single = path.join(liveDir, 'single-in-step');
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    const waitFor = async (text) => { for (let i = 0; i < 600 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
-    await waitFor('Auto-installed and enabled "stream"');
+    await waitForOutput(server, 'Auto-installed and enabled "stream"');
     // An ordinary space for the Planner's data: the Lobby keeps only the modules made for it (the Lobby addendum).
     const side = (await call(server, '', 'POST', '/api/spaces', { cookie: cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } })), body: { name: 'Side' } })).json.space.id;
     await server.stop();
@@ -1846,9 +1845,9 @@ try {
     fs.writeFileSync(path.join(dataDir, `space-${side}.json`), JSON.stringify({ 'trip:main': entry({ title: 'Lisbon' }), 'item:a1': entry({ title: 'Ferry to Cacilhas', date: '2026-10-01' }), 'item:c1': entry({ title: 'old copy' }), 'plan:c1': entry({ title: 'new copy' }) }));
     fs.writeFileSync(path.join(dataDir, 'environment.json'), JSON.stringify({ 'item:e1': entry({ title: 'Passports' }) }));
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    for (const id of ['maps', 'travel']) await waitFor(`Updated "${id}" from ${older(current[id])} to ${current[id]}, the version this server ships.`);
-    await waitFor(`"todo" ${current.todo} is here, but it asks for something new, so it waits for an owner to update it in Modules; ${older(current.todo)} keeps running.`);
-    await waitFor('Renamed "travel"\'s stored keys from item: to plan: (2 in 2 places; kept 1 whose new name was already taken).');
+    for (const id of ['maps', 'travel']) await waitForOutput(server, `Updated "${id}" from ${older(current[id])} to ${current[id]}, the version this server ships.`);
+    await waitForOutput(server, `"todo" ${current.todo} is here, but it asks for something new, so it waits for an owner to update it in Modules; ${older(current.todo)} keeps running.`);
+    await waitForOutput(server, 'Renamed "travel"\'s stored keys from item: to plan: (2 in 2 places; kept 1 whose new name was already taken).');
     const out = server.output();
     const space = readJson(path.join(dataDir, `space-${side}.json`));
     assert.deepEqual(Object.keys(space).sort(), ['item:c1', 'plan:a1', 'plan:c1', 'trip:main'], 'moved, and the taken name never overwritten');
@@ -1887,14 +1886,14 @@ try {
     again['item:z9'] = entry({ title: 'late' });
     fs.writeFileSync(path.join(dataDir, `space-${side}.json`), JSON.stringify(again));
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    await waitFor(`"todo" ${current.todo} is here`);
-    await waitFor('Renamed "travel"\'s stored keys from item: to plan: (1 in 1 place; kept 1 whose new name was already taken).');
+    await waitForOutput(server, `"todo" ${current.todo} is here`);
+    await waitForOutput(server, 'Renamed "travel"\'s stored keys from item: to plan: (1 in 1 place; kept 1 whose new name was already taken).');
     assert.ok(!server.output().includes('Updated "'), server.output());
     assert.deepEqual(Object.keys(readJson(path.join(dataDir, `space-${side}.json`))).sort(), ['item:c1', 'plan:a1', 'plan:c1', 'plan:z9', 'trip:main']);
     await server.stop();
     // The conflict already counted is not logged, or added to the activity, again.
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    await waitFor(`"todo" ${current.todo} is here`);
+    await waitForOutput(server, `"todo" ${current.todo} is here`);
     await new Promise((r) => setTimeout(r, 300));
     assert.ok(!server.output().includes('Renamed'), server.output());
     await server.stop();
@@ -1972,12 +1971,11 @@ try {
   await liveTest('live: a module\'s display name and icon show wherever its name does; a refused change changes nothing; manifest text follows the words', async () => {
     const single = path.join(liveDir, 'single-display');
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    const waitFor = async (text) => { for (let i = 0; i < 600 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
     const admin = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const as = (method, url, body) => call(server, '', method, url, { cookie: admin, body });
     const side = (await as('POST', '/api/spaces', { name: 'Side' })).json.space.id; // not the Lobby (the Lobby addendum)
     assert.equal((await as('POST', '/api/modules/bundled/travel/install')).status, 201);
-    await waitFor('Auto-installed and enabled "stream"');
+    await waitForOutput(server, 'Auto-installed and enabled "stream"');
     assert.equal((await as('PATCH', '/api/modules/travel', { enabled: true, allSpaces: true })).status, 200);
     const planner = async () => (await as('GET', '/api/modules')).json.modules.find((m) => m.id === 'travel');
     const before = await planner();

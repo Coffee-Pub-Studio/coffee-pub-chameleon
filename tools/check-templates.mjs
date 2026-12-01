@@ -17,6 +17,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { waitForOutput } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -775,7 +776,7 @@ try {
   await test('the first edit of a bundled template raises the version, keeps the id, and reaches environments at once', async () => {
     const shipped = (await console_('GET', '/api/host/templates/travel')).json.template;
     assert.equal((await console_('POST', '/api/host/environments', { slug: 'out', name: 'Out', template: 'travel', owner: { login: 'owner', password: 'owner-password-1' } })).status, 201);
-    for (let i = 0; i < 100 && !server.output().includes('[out] Applied the "travel" template'); i += 1) await new Promise((r) => setTimeout(r, 50));
+    await waitForOutput(server, '[out] Applied the "travel" template');
     assert.equal((await call(server, 'out', 'GET', '/api/branding')).json.words.space.one, 'trip');
     assert.deepEqual((await call(server, 'out', 'GET', '/api/branding')).json.words.home, { one: 'Trips', many: 'Trips', a: 'a Trips' }, 'branding\'s home, from the template\'s space word');
     const edited = await console_('PATCH', '/api/host/templates/travel', { words: { space: { one: 'journey', many: 'journeys' } }, reactions: [{ id: 'ship', glyph: '\u{1F680}', label: 'Ship it' }] });

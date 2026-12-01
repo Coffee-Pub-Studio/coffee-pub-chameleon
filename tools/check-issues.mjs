@@ -73,6 +73,7 @@ import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { linkFake, linkThrough, followFrom, doneOf } from './lib/github-link-fake.mjs';
+import { waitFor } from './lib/wait.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1321,15 +1322,7 @@ const P = (space) => `/api/spaces/${space}/issues-pull`;
 const plan = async (space) => Object.fromEntries((ok(await call('GET', `/api/modules/schedule/data?scope=space&space=${space}`, { token: S.admin }), 'the plan').json.items).map((e) => [e.key, e]));
 const status = async (space) => ok(await call('GET', P(space), { token: S.admin }), 'the status').json;
 const putKey = (space, key, value, token) => call('PUT', `/api/modules/schedule/data/${encodeURIComponent(key)}?scope=space&space=${space}`, { token, body: { value } });
-const until = async (what, fn, ms = 8000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const got = await fn();
-    if (got) return got;
-    if (Date.now() > end) throw new Error(`waited for ${what}`);
-    await sleep(100);
-  }
-};
+const until = (what, fn, ms) => waitFor(fn, { what, timeoutMs: ms, intervalMs: 100 });
 const pullNow = async (space, token = S.admin) => {
   await until('the gap', async () => { const s = await status(space); return !s.pulling && (!s.last || Date.now() - Date.parse(s.last) > 1100); });
   return call('POST', `${P(space)}/now`, { token, body: {} });
