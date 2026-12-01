@@ -94,5 +94,5 @@ section.tdoc                                       the document (max 760 px wide
                       p.tdoc-people, p.tdoc-notes
 ```
 
-On paper: every day after the first starts a new page; the header, a day's heading, an object and a divider are never split,
+On paper: days flow one after another, and a day moves to the next page only when it would not fit in what is left of this one; the header, a day's heading, an object and a divider are never split,
 and a day's heading is kept with its first object.
