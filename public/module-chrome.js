@@ -3,6 +3,7 @@
 // (public/host-menu.js, with categories as flyouts), the status bar's polite, debounced read-out, the standard actions a
 // module handles (host.standard.set: cleanStandardActions, cleanShareResult), and how each of them maps onto the module
 // frame (public/module-frame.js: frameAdd, statusFrame, titlebarActions, frameToolbar).
+// Also the find bar's (host.ui.findBar): what a module's find tells the bar, cleaned, and the words beside the box.
 // No DOM and no imports: public/module-host.js draws with these, and tools/check-module-chrome.mjs tests them.
 // See documentation/plans/plan-module-titlebar-add.md, "The contract".
 
@@ -517,3 +518,28 @@ export function frameToolbar(clean) {
   if (groups.length) end.push({ type: 'filters', id: 'filters', label: 'Filters', groups });
   return [...ordered, ...end, ...tail];
 }
+
+// ---- the find bar (host.ui.findBar; drawn by module-frame.js) ----
+// What a module's find tells the bar, cleaned: { count, current, replace, replaced? }. `count` the matches (a whole number,
+// 0 to 99999), `current` the one shown (0-based; -1 when there is none), `replace` whether the module can replace here,
+// `replaced` how many a Replace or Replace all just changed (left out when none).
+export const FIND_LIMITS = { query: 200, count: 99999 };
+export function cleanFindState(s) {
+  const n = Number(s && s.count);
+  const count = Number.isFinite(n) && n > 0 ? Math.min(FIND_LIMITS.count, Math.floor(n)) : 0;
+  const c = Number(s && s.current);
+  const current = count && Number.isFinite(c) && c >= 0 ? Math.min(count - 1, Math.floor(c)) : count ? 0 : -1;
+  const r = Number(s && s.replaced);
+  const replaced = Number.isFinite(r) && r > 0 ? Math.min(FIND_LIMITS.count, Math.floor(r)) : 0;
+  return { count, current, replace: Boolean(s && s.replace === true), ...(replaced ? { replaced } : {}) };
+}
+// The words beside the box: nothing while the box is empty, "No matches", else "3 of 12".
+export const findCountText = (query, state) => {
+  if (!String(query || '').trim()) return '';
+  const s = cleanFindState(state);
+  return s.count ? `${s.current + 1} of ${s.count}` : 'No matches';
+};
+// What a screen reader hears after a replace.
+export const findReplacedText = (n) => (n > 0 ? `Replaced ${n}.` : '');
+// What was typed in the box, or sent as its first words: one line, cut.
+export const findQuery = (v) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').slice(0, FIND_LIMITS.query) : '');
