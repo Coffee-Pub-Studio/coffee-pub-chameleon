@@ -82,9 +82,10 @@
 //
 // The find bar (host.ui.findBar; issue #1355): a band of its own between the toolbar and the content, there only while it is
 // open. The frame draws the box, the count, Previous and Next, the Replace field with Replace and Replace all (only while the
-// module can replace) and Close; the module finds, marks and replaces (its adapter, in the SDK). Start to end: Close (a back
-// arrow, as the folded search's), the Find field with the count at its end ("3 of 12", "No matches"; read out politely),
-// Previous match, Next match; then Replace with, Replace, Replace all, which go to a second row when the frame is narrow.
+// module can replace) and Close; the module finds, marks and replaces (its adapter, in the SDK). Start to end: the Find field
+// with the count at its end ("3 of 12", "No matches"; read out politely), Previous match, Next match; then Replace with,
+// Replace, Replace all, which go to a second row when the frame is narrow; then Close, an X at the right end of the bar (on the
+// first row, also when Replace has a second; the keyboard reaches it last).
 // Keys, in the bar: Enter is Next and Shift+Enter Previous in the Find field, Enter is Replace in the Replace field, Escape
 // closes. Ctrl+F or Cmd+F anywhere in the frame opens it, only while a module has offered a find (frame.find.offer): with
 // none the key is left to the browser. Typing is told to the module after FIND_WAIT ms of quiet. Close puts the keyboard
@@ -814,7 +815,7 @@ export function createModuleFrame(opts = {}) {
     findFire(all ? 'replaceAll' : 'replace', { text: findQuery(fb.swapInput.value) });
   }
   function findBuild() {
-    const shut = button('mf-icon-btn mf-find-close', { label: 'Close find', iconName: 'arrow-left', words: false });
+    const shut = button('mf-icon-btn mf-find-close', { label: 'Close find', iconName: 'xmark', words: false });
     const field = el('div', 'mf-search mf-find-field');
     const input = el('input', 'mf-search-input', { type: 'text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', maxlength: String(FIND_LIMITS.query), placeholder: 'Find', 'aria-label': 'Find' });
     const count = el('span', 'mf-find-count', { role: 'status', 'aria-live': 'polite' });
@@ -822,7 +823,7 @@ export function createModuleFrame(opts = {}) {
     const prev = button('mf-icon-btn mf-find-prev', { label: 'Previous match', iconName: 'chevron-up', words: false });
     const next = button('mf-icon-btn mf-find-next', { label: 'Next match', iconName: 'chevron-down', words: false });
     const look = el('div', 'mf-find-look');
-    look.append(shut, field, prev, next);
+    look.append(field, prev, next);
     const swapField = el('div', 'mf-search mf-find-field');
     const swapInput = el('input', 'mf-search-input', { type: 'text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: String(FIND_LIMITS.query), placeholder: 'Replace with', 'aria-label': 'Replace with' });
     swapField.append(swapInput);
@@ -830,7 +831,9 @@ export function createModuleFrame(opts = {}) {
     const all = button('mf-btn mf-btn-secondary mf-find-all', { label: 'Replace all' });
     const swap = el('div', 'mf-find-swap', { role: 'group', 'aria-label': 'Replace' });
     swap.append(swapField, one, all);
-    findBar.append(look, swap);
+    const inner = el('div', 'mf-find-in');
+    inner.append(look, swap, shut);
+    findBar.append(inner);
     fb = { input, count, prev, next, swap, swapInput, one, all };
     shut.addEventListener('click', () => findClose());
     prev.addEventListener('click', () => findStep(-1));

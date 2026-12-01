@@ -6684,16 +6684,16 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .mf-toolbar.is-searching .mf-search-glyph { display: none; }
 
 /* ---- 2b. the find bar (host.ui.findBar; module-frame.js): a band of its own under the toolbar, only while it is open ---- */
-/* Two groups: Find (Close, the field with the count at its end, Previous, Next) and Replace (the field, Replace, Replace all).
-   Side by side while both fit; narrower, the Replace group takes a second row. The Find group is first and never wraps, so
-   Close and the field are always on the first row. The fields are the toolbar's search field (.mf-search) and the buttons the
-   frame's own (.mf-icon-btn, .mf-btn), so a phone's 44 px controls (--mf-ctl-h) hold here too. */
+/* Three parts, in this reading and keyboard order: Find (the field with the count at its end, Previous, Next), Replace (the
+   field, Replace, Replace all) and Close, an X at the right end of the bar. Wide enough for Find and Replace side by side
+   (the band's own width, a container query), Close ends the row; narrower, Replace takes a second row and Close stays at the end
+   of the first. The fields are the toolbar's search field (.mf-search) and the buttons the frame's own (.mf-icon-btn, .mf-btn),
+   so a phone's 44 px controls (--mf-ctl-h) hold here too. */
 .mf-find {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) var(--mf-gap);
+  container-type: inline-size;
   box-sizing: border-box;
   min-width: 0;
   min-height: calc(var(--mf-band-h) + 1px);
@@ -6702,12 +6702,19 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   background: var(--mf-surface-toolbar);
 }
 .mf-find[hidden], .mf-find-swap[hidden] { display: none; }
+.mf-find-in { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--mf-gap); min-width: 0; }
 .mf-find-look, .mf-find-swap { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-.mf-find-look { flex: 1 1 var(--mf-find-w); max-width: var(--mf-find-max); }
-.mf-find-swap { flex: 1 1 var(--mf-swap-w); max-width: var(--mf-swap-max); }
+.mf-find-look { grid-column: 1; grid-row: 1; max-width: var(--mf-find-max); }
+.mf-find-swap { grid-column: 1 / -1; max-width: var(--mf-swap-max); }
 .mf-find .mf-find-field { flex: 1 1 auto; min-width: 0; }
-/* Close: the glyph, not the button's box, stands on the inset line (as the title bar's Back). */
-.mf-find-close { margin-inline-start: calc(-1 * var(--space-2)); }
+/* Close: the glyph, not the button's box, stands on the inset line (as the title bar's Close on the right). */
+.mf-find-close { grid-column: 2; grid-row: 1; margin-inline-end: calc(-1 * var(--space-2)); }
+/* 700px: the Find group (--mf-find-w) and the Replace group (--mf-swap-w) side by side, and Close; a container query cannot read a variable. */
+@container (min-width: 700px) {
+  .mf-find-in { grid-template-columns: minmax(var(--mf-find-w), var(--mf-find-max)) minmax(var(--mf-swap-w), var(--mf-swap-max)) minmax(0, 1fr); }
+  .mf-find-swap { grid-column: 2; grid-row: 1; }
+  .mf-find-close { grid-column: 3; justify-self: end; }
+}
 .mf-find-count { flex: none; color: var(--text-muted); font-size: var(--text-12); white-space: nowrap; }
 .mf-find-count:not(:empty) { padding-inline-end: var(--space-1); }
 /* A touch screen wider than a phone: the bar's controls are 44 px too (the toolbar's get an invisible tap area instead). */

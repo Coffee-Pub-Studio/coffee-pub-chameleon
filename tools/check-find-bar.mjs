@@ -237,10 +237,41 @@ await test('host.ui.findBar needs an adapter', () => {
   assert.throws(() => built.host.ui.findBar(null), /needs an adapter/);
   const m = fakeModule(LINES);
   const bar = built.host.ui.findBar(m.adapter);
-  assert.deepEqual(Object.keys(bar).sort(), ['close', 'destroy', 'open', 'refresh']);
+  assert.deepEqual(Object.keys(bar).sort(), ['close', 'destroy', 'isOpen', 'onToggle', 'open', 'refresh', 'toggle']);
   assert.deepEqual(calls[calls.length - 1], ['find.offer', { on: true, replace: true }]);
   bar.destroy();
   assert.deepEqual(calls[calls.length - 1], ['find.offer', { on: false }]);
+});
+await test('the handle tells when the bar is open: isOpen, onToggle, toggle, close, destroy', async () => {
+  let hear = null;
+  const sent = [];
+  const built = win.createHost({ call: async (method, params) => { sent.push(method); return true; }, root: { appendChild() {}, activeElement: null }, rootElement: { addEventListener() {}, removeEventListener() {} } });
+  const bar = built.host.ui.findBar(fakeModule(LINES).adapter);
+  const seen = [];
+  const stop = bar.onToggle((v) => seen.push(v));
+  assert.equal(bar.isOpen(), false);
+  built.emit('find', { op: 'open', value: '' });
+  assert.equal(bar.isOpen(), true, 'the frame opened it');
+  built.emit('find', { op: 'open', value: '' });
+  built.emit('find', { op: 'close' });
+  assert.equal(bar.isOpen(), false, 'Escape or the X closed it');
+  assert.deepEqual(seen, [true, false], 'once per change');
+  built.emit('find', { op: 'open', value: '' });
+  assert.equal(await bar.toggle(), true);
+  assert.ok(sent.includes('find.close'), 'toggle on an open bar closes it');
+  assert.equal(bar.isOpen(), false);
+  assert.equal(await bar.toggle('cat'), true);
+  assert.equal(sent[sent.length - 1], 'find.open', 'toggle on a closed bar opens it');
+  stop();
+  built.emit('find', { op: 'close' });
+  assert.deepEqual(seen, [true, false, true, false], 'an unsubscribed function hears nothing more');
+  const later = [];
+  bar.onToggle((v) => later.push(v));
+  built.emit('find', { op: 'open', value: '' });
+  bar.destroy();
+  assert.deepEqual(later, [true, false], 'destroy() closes it, told');
+  assert.equal(bar.isOpen(), false);
+  assert.equal(bar.onToggle(null)(), undefined, 'a non-function is ignored');
 });
 
 // ---- 2. Chromium: the frame, the bands and the SDK together ----
@@ -294,6 +325,8 @@ const SETUP = `(async () => {
       replace: (k, t) => { M.lines[k.line] = M.lines[k.line].slice(0, k.start) + t + M.lines[k.line].slice(k.end); },
       canReplace: () => M.may,
     });
+    M.toggled = [];
+    M.bar.onToggle((v) => M.toggled.push(v));
   };
   M.reset = () => { M.lines = ${JSON.stringify(LINES)}; draw(); };
   await document.fonts.ready;
@@ -322,6 +355,13 @@ const STATE = `(() => {
     lines: window.__m.lines,
     taken: window.__m.taken,
     pageWide: document.documentElement.scrollWidth - window.innerWidth,
+    closeAt: shown(q('.mf-find-close')) ? rect(q('.mf-find-close')) : null,
+    lookAt: shown(q('.mf-find-look')) ? rect(q('.mf-find-look')) : null,
+    frameR: frame.right,
+    arrow: bar.querySelectorAll('.fa-arrow-left').length,
+    xmark: q('.mf-find-close .fa-xmark') ? 1 : 0,
+    toggled: window.__m.toggled,
+    open2: window.__m.bar ? window.__m.bar.isOpen() : null,
     barWide: bar.scrollWidth - bar.clientWidth,
     past: controls.filter((c) => { const r = rect(c); return r.r > frame.right + 0.5 || r.l < frame.left - 0.5; }).length,
     small: controls.filter((c) => c.tagName === 'BUTTON').map(rect).filter((r) => r.h < 43.5 || r.w < 43.5).length,
@@ -383,7 +423,7 @@ else {
       ok(s.open && s.focus === 'Find' && s.taken === true, `${L}: Ctrl+F opens the bar, focus in Find, the key taken (${JSON.stringify([s.open, s.focus, s.taken])})`);
       ok(s.count === '' && s.prevOff === true && s.oneOff === true, `${L}: an empty box shows no count, and Previous and Replace are off`);
       ok(s.live === 'polite', `${L}: the count is a polite live region`);
-      ok(JSON.stringify(s.names) === JSON.stringify(['Close find', 'Find', 'Previous match', 'Next match', 'Replace with', 'Replace', 'Replace all']), `${L}: every control has its name, in order (${JSON.stringify(s.names)})`);
+      ok(JSON.stringify(s.names) === JSON.stringify(['Find', 'Previous match', 'Next match', 'Replace with', 'Replace', 'Replace all', 'Close find']), `${L}: every control has its name, in order (${JSON.stringify(s.names)})`);
 
       // Typing: the count, the marks.
       await type('cat');
@@ -394,6 +434,11 @@ else {
         ok(s.small === 0, `${L}: every button in the bar is at least 44 px (${s.small} smaller)`);
         ok(s.rows >= 40, `${L}: the Replace group is on a second row (${s.rows}px lower)`);
       } else ok(s.rows === 0, `${L}: the Replace group is on the same row (${s.rows}px lower)`);
+      ok(s.arrow === 0 && s.xmark === 1, `${L}: Close is an X, there is no back arrow (arrow ${s.arrow}, x ${s.xmark})`);
+      ok(s.closeAt && Math.abs((s.closeAt.t + s.closeAt.h / 2) - (s.lookAt.t + s.lookAt.h / 2)) < 2, `${L}: Close is on the first row, level with Find (${JSON.stringify([s.closeAt, s.lookAt])})`);
+      ok(s.closeAt && s.closeAt.l >= s.lookAt.r - 1 && s.frameR - s.closeAt.r < 24, `${L}: Close is after Next, at the right end of the bar (${Math.round(s.frameR - (s.closeAt || { r: 0 }).r)} px from the edge)`);
+      ok(s.open2 === true && JSON.stringify(s.toggled) === '[true]', `${L}: isOpen() is true and onToggle heard the open (${JSON.stringify([s.open2, s.toggled])})`);
+      if (phone) ok(s.closeAt && s.closeAt.h >= 43.5 && s.closeAt.w >= 43.5, `${L}: Close is 44 px on a phone`);
       ok(s.surface === s.toolbar, `${L}: the bar's surface is the toolbar's token (${s.surface}, the toolbar ${s.toolbar})`);
       if (SHOTS) {
         fs.mkdirSync(SHOTS, { recursive: true });
@@ -442,18 +487,52 @@ else {
       await tab.key('Escape');
       s = await until((x) => !x.open && x.focus === 'start', 'Escape to close the bar and give the keyboard back');
       ok(!s.open && s.marks === 0 && s.focus === 'start', `${L}: Escape closes, the marks go, focus is back on the module's button (${JSON.stringify([s.open, s.marks, s.focus])})`);
+      ok(s.open2 === false && JSON.stringify(s.toggled) === '[true,false]', `${L}: Escape: isOpen() false, onToggle heard the close (${JSON.stringify([s.open2, s.toggled])})`);
 
       // A reading view: no Replace. The Close button closes too.
       await tab.eval('window.__m.may = false');
       await ctrlF();
       s = await until((x) => x.open && x.focus === 'Find' && !x.swap, 'the bar to open without Replace');
-      ok(s.open && !s.swap && JSON.stringify(s.names) === JSON.stringify(['Close find', 'Find', 'Previous match', 'Next match']), `${L}: canReplace() false: no Replace (${JSON.stringify(s.names)})`);
+      ok(s.open && !s.swap && JSON.stringify(s.names) === JSON.stringify(['Find', 'Previous match', 'Next match', 'Close find']), `${L}: canReplace() false: no Replace (${JSON.stringify(s.names)})`);
       await tab.click('.mf-find-close');
       s = await until((x) => !x.open, 'the Close button to close the bar');
       ok(!s.open && s.focus === 'start', `${L}: Close closes and gives the keyboard back (${s.focus})`);
+      ok(s.open2 === false && JSON.stringify(s.toggled) === '[true,false,true,false]', `${L}: the X: isOpen() false, onToggle heard it (${JSON.stringify(s.toggled)})`);
+      ok(s.closeAt === null || !s.open, `${L}: the closed bar is not drawn`);
+
+      // toggle() opens and closes; close() and destroy() are heard too.
+      const via = async (code) => { await tab.eval(`(window.__m.bar.${code}, true)`); };
+      await via('toggle()');
+      s = await until((x) => x.open && x.open2 === true, 'toggle() to open the bar');
+      ok(s.open && s.open2 === true && s.focus === 'Find', `${L}: toggle() opens a closed bar (${JSON.stringify([s.open, s.open2, s.focus])})`);
+      await via('toggle()');
+      s = await until((x) => !x.open && x.open2 === false, 'toggle() to close the bar');
+      ok(!s.open && s.open2 === false && JSON.stringify(s.toggled) === '[true,false,true,false,true,false]', `${L}: toggle() closes an open bar (${JSON.stringify(s.toggled)})`);
+      await via('open()');
+      await until((x) => x.open && x.open2 === true, 'open()');
+      await via('close()');
+      s = await until((x) => !x.open && x.open2 === false, 'close()');
+      ok(!s.open && JSON.stringify(s.toggled) === '[true,false,true,false,true,false,true,false]', `${L}: close() is heard (${JSON.stringify(s.toggled)})`);
+
+      // The keyboard order: Find, Previous, Next, Replace group, Close (the DOM order the keyboard follows).
+      await tab.eval('window.__m.may = true');
+      await via('open()');
+      s = await until((x) => x.open && x.swap, 'the bar to open with Replace');
+      ok(JSON.stringify(s.names) === JSON.stringify(['Find', 'Previous match', 'Next match', 'Replace with', 'Replace', 'Replace all', 'Close find']), `${L}: the keyboard reaches Close last (${JSON.stringify(s.names)})`);
+      // The X closes (a click on it).
+      await tab.click('.mf-find-close');
+      s = await until((x) => !x.open && x.open2 === false, 'the X to close the bar');
+      ok(s.toggled.length === 10 && s.toggled[9] === false, `${L}: the X is heard by onToggle (${JSON.stringify(s.toggled)})`);
+
+      // destroy() while open: told, closed.
+      await via('open()');
+      await until((x) => x.open && x.open2 === true, 'open() before destroy');
+      await tab.eval('(window.__m.bar.destroy(), true)');
+      s = await until((x) => !x.open2 && x.toggled.length === 12, 'destroy() to be heard');
+      ok(!s.open && s.toggled[11] === false, `${L}: destroy() closes the bar and is heard (${JSON.stringify(s.toggled)})`);
 
       // The module takes its find bar away: Ctrl+F is the browser's again.
-      await tab.eval('(window.__m.bar.destroy(), window.__m.taken = null, true)');
+      await tab.eval('(window.__m.taken = null, true)');
       await ctrlF();
       await sleep(300); // proving nothing happens: a fixed short wait
       s = await state();
