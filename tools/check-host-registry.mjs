@@ -1730,7 +1730,7 @@ try {
     app.settings.roles = { ...(app.settings.roles || {}), member: { ...((app.settings.roles || {}).member || {}), 'module.renamer.links': true } };
     fs.writeFileSync(appFile, JSON.stringify(app));
   };
-  const waitFor = async (text) => { for (let i = 0; i < 100 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
+  const waitFor = async (text) => { for (let i = 0; i < 600 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
   await liveTest('live: an outdated module and what requires it do not run, the start names them (and the environment, when hosted), and a renamed permission keeps its grants', async () => {
     const hosted = path.join(liveDir, 'hosted-outdated');
     server = await startServer(hosted, hostedEnv);
@@ -1816,7 +1816,7 @@ try {
   await liveTest('live: bundled modules are updated to the shipped version when that needs no approval; storage.renamed moves stored keys once', async () => {
     const single = path.join(liveDir, 'single-in-step');
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    const waitFor = async (text) => { for (let i = 0; i < 100 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
+    const waitFor = async (text) => { for (let i = 0; i < 600 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
     await waitFor('Auto-installed and enabled "stream"');
     // An ordinary space for the Planner's data: the Lobby keeps only the modules made for it (the Lobby addendum).
     const side = (await call(server, '', 'POST', '/api/spaces', { cookie: cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } })), body: { name: 'Side' } })).json.space.id;
@@ -1972,7 +1972,7 @@ try {
   await liveTest('live: a module\'s display name and icon show wherever its name does; a refused change changes nothing; manifest text follows the words', async () => {
     const single = path.join(liveDir, 'single-display');
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
-    const waitFor = async (text) => { for (let i = 0; i < 100 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
+    const waitFor = async (text) => { for (let i = 0; i < 600 && !server.output().includes(text); i += 1) await new Promise((r) => setTimeout(r, 50)); assert.ok(server.output().includes(text), `${text}\n${server.output()}`); };
     const admin = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const as = (method, url, body) => call(server, '', method, url, { cookie: admin, body });
     const side = (await as('POST', '/api/spaces', { name: 'Side' })).json.space.id; // not the Lobby (the Lobby addendum)

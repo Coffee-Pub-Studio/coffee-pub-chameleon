@@ -373,7 +373,8 @@ try {
     assert.equal(made.status, 201, made.text);
     const owner = cookieOf(await call(server, 'dice', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
     const asOwner = (method, url, body) => call(server, 'dice', method, url, { cookie: owner, body });
-    for (let i = 0; i < 100 && !server.output().includes('[dice] Applied the "games" template'); i += 1) await new Promise((r) => setTimeout(r, 50));
+    // Applying builds and installs a dozen modules, about 6 s on a slow machine: wait for the line (up to 30 s), not a fixed 5 s.
+    for (let i = 0; i < 600 && !server.output().includes('[dice] Applied the "games" template'); i += 1) await new Promise((r) => setTimeout(r, 50));
     assert.ok(server.output().includes('[dice] Applied the "games" template'), 'applied at creation');
     const b = (await asOwner('GET', '/api/branding')).json;
     assert.deepEqual([b.words.environment.one, b.words.space.one, b.words.home.many, b.words.owner.one, b.words.aside.one, b.words.member.one, b.words.moderator.one, b.words.guest.one], ['environment', 'campaign', 'Campaigns', 'owner', 'aside', 'player', 'moderator', 'guest'], 'environment, owner and aside are locked');
@@ -416,7 +417,7 @@ try {
     assert.equal((await console_('POST', '/api/host/environments', { slug: 'sail', name: 'Sail', template: 'harbour', owner: { login: 'owner', password: 'owner-password-1' } })).status, 201);
     const owner = cookieOf(await call(server, 'sail', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
     const asOwner = (method, url, body) => call(server, 'sail', method, url, { cookie: owner, body });
-    for (let i = 0; i < 100 && !server.output().includes('[sail] Applied the "harbour" template'); i += 1) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 600 && !server.output().includes('[sail] Applied the "harbour" template'); i += 1) await new Promise((r) => setTimeout(r, 50));
     const settings = (await asOwner('GET', '/api/settings')).json.settings;
     assert.deepEqual([settings.words.space.one, settings.reactions.at(-1).id, settings.reactions[0].id, settings.template.source, settings.template.appliedVersion], ['voyage', 'sail', 'heart', 'host', 1], 'its reaction added after the environment\'s list');
     assert.deepEqual(settings.reactions, [...settings.ownReactions, { id: 'sail', glyph: '\u26f5', label: 'Sail' }], 'the order read: the environment\'s whole list (the built-in set, for a new environment), then the template\'s addition');
