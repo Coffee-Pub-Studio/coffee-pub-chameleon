@@ -367,7 +367,8 @@
     add('Note', item.notes, 'body');
     if (item.owners && item.owners.length && !has('owners')) rows.push(['Who', item.owners.map(nameOf).join(', ')]);
     add('Booking', item.confirm, 'confirm');
-    add('Terminal', item.terminal, 'terminal');
+    add(item.arrivalTerminal ? 'Departure terminal' : 'Terminal', item.terminal, 'terminal');
+    add('Arrival terminal', item.arrivalTerminal, 'arrivalTerminal');
     add('Platform', item.platform, 'platform');
     add('Coach', item.carriage, 'carriage');
     add('Seat', item.seat, 'seat');
@@ -2643,7 +2644,7 @@
     for (const [name, id] of [['date', 'f-date-label'], ['time', 'f-time-label'], ['length', 'f-minutes-label'], ['operator', 'f-operator-label'], ['number', 'f-number-label'], ['from', 'f-from-label'], ['to', 'f-to-label'], ['checkout', 'f-checkout-label'], ['time', 'f-back-time-label'], ['length', 'f-back-minutes-label'], ['number', 'f-back-number-label'], ['from', 'f-back-from-label'], ['to', 'f-back-to-label']]) if ($(id)) $(id).textContent = labels[name];
     // Inside Depart and Arrive the section says which end: "Airport", "Station".
     const inSection = tvSectionWords(key);
-    if (inSection) for (const [name, id] of [['from', 'f-from-label'], ['to', 'f-to-label']]) if ($(id)) $(id).textContent = inSection[name];
+    if (inSection) for (const [name, id] of [['from', 'f-from-label'], ['to', 'f-to-label'], ['from', 'f-back-from-label'], ['to', 'f-back-to-label']]) if ($(id)) $(id).textContent = inSection[name];
     if ($('f-checkout') && ed.tile) checkoutOptions();
     roundTripShown();
     showArrival();
@@ -2926,7 +2927,7 @@
       hide($('f-pinned-row'), !isLink);
       if ($('f-pinned')) $('f-pinned').checked = Boolean(v.pinned);
       $('f-title').value = src ? src.title : '';
-      for (const f of ['operator', 'number', 'fromCode', 'toCode', 'from', 'to', 'pickup', 'dropoff', 'terminal', 'platform', 'carriage', 'seat', 'roomType', 'partySize', 'reservationName', 'admissionCount', 'guests']) setVal(`f-${f}`, v[f]);
+      for (const f of ['operator', 'number', 'fromCode', 'toCode', 'from', 'to', 'pickup', 'dropoff', 'terminal', 'arrivalTerminal', 'platform', 'carriage', 'seat', 'roomType', 'partySize', 'reservationName', 'admissionCount', 'guests']) setVal(`f-${f}`, v[f]);
       setVal('f-travelClass', v.travelClass);
       setVal('f-gate', v.gate);
       setVal('f-gate-show', v.gate);
@@ -2996,6 +2997,8 @@
     if (!$('f-roundtrip') || !ed) return;
     const on = roundTripOn();
     hide($('f-return'), !on);
+    hide($('f-back-depart'), !on); // a flight's, a train's, a ferry's or a bus's return: its own Depart and Arrive (#215)
+    hide($('f-back-arrive'), !on);
     hide($('f-booking-both'), !on);
     hide($('f-roundtrip-note'), !ed.removeReturn);
     $('f-roundtrip-note').textContent = ed.removeReturn ? 'The return leg is deleted when you save.' : '';
@@ -3020,7 +3023,7 @@
       $('f-back-date').value = placeValue(placeOf(back));
       $('f-back-time').value = back.time || '';
       setLength('f-back-hours', 'f-back-minutes', back.minutes);
-      for (const f of ['number', 'fromCode', 'toCode', 'from', 'to', 'seat']) setVal(`f-back-${f}`, back[f]);
+      for (const f of ['number', 'fromCode', 'toCode', 'from', 'to', 'seat', 'terminal', 'arrivalTerminal']) setVal(`f-back-${f}`, back[f]);
       // The return's arrival on the ticket, as the outbound's.
       setVal('f-back-arrival', back.arrives ? (back.arrives.length === 16 || !back.date ? back.arrives : datedArrives(back.date, back.arrives)) : '');
     }
@@ -3042,6 +3045,9 @@
         $('f-back-to').value = $('f-from').value;
         $('f-back-fromCode').value = $('f-toCode').value;
         $('f-back-toCode').value = $('f-fromCode').value;
+        // It leaves from where the outbound landed, and lands where the outbound left.
+        $('f-back-terminal').value = $('f-arrivalTerminal').value;
+        $('f-back-arrivalTerminal').value = $('f-terminal').value;
         const days = plan.days();
         const { date } = parsePlace($('f-date').value);
         const last = days[days.length - 1];
@@ -3082,6 +3088,8 @@
       seat: get('f-back-seat'),
       fromCode: get('f-back-fromCode'),
       toCode: get('f-back-toCode'),
+      terminal: get('f-back-terminal'),
+      arrivalTerminal: get('f-back-arrivalTerminal'),
       from: get('f-back-from'),
       to: get('f-back-to'),
       operator: out.operator || '',
@@ -3104,7 +3112,7 @@
   // it (host.lookup.available: the environment's Suggest flights from earlier trips setting).
   const LEGS = {
     out: { pre: 'f-', date: 'f-date', time: 'f-time', hours: 'f-hours', minutes: 'f-minutes', number: 'f-number', fromCode: 'f-fromCode', from: 'f-from', toCode: 'f-toCode', to: 'f-to', operator: 'f-operator', terminal: 'f-terminal', arrival: 'f-arrival', arrivalDay: 'f-arrival-day', arrivalTime: 'f-arrival-time', title: 'f-title', was: 'dayWas' },
-    back: { pre: 'f-back-', date: 'f-back-date', time: 'f-back-time', hours: 'f-back-hours', minutes: 'f-back-minutes', number: 'f-back-number', fromCode: 'f-back-fromCode', from: 'f-back-from', toCode: 'f-back-toCode', to: 'f-back-to', arrival: 'f-back-arrival', arrivalDay: 'f-back-arrival-day', arrivalTime: 'f-back-arrival-time', was: 'backDayWas' },
+    back: { pre: 'f-back-', date: 'f-back-date', time: 'f-back-time', hours: 'f-back-hours', minutes: 'f-back-minutes', number: 'f-back-number', fromCode: 'f-back-fromCode', from: 'f-back-from', toCode: 'f-back-toCode', to: 'f-back-to', terminal: 'f-back-terminal', arrival: 'f-back-arrival', arrivalDay: 'f-back-arrival-day', arrivalTime: 'f-back-arrival-time', was: 'backDayWas' },
   };
   // The look-up's day is a date field like the others, with the list of the plan's days (none: a flight can be from before the plan).
   const lookupPickers = {};
@@ -3375,7 +3383,7 @@
         fields = { ...common, ...t, time: shown('f-time') ? $('f-time').value || null : t.kind === 'stay' && item ? item.time : null, minutes: ['block:meet-up', 'block:leave-by'].includes(ed.tile) || ed.tile.startsWith('lane:') ? null : lengthOf('f-hours', 'f-minutes') };
         if (t.kind === 'stay' || t.kind === 'journey') fields.files = ed.files || [];
         if (t.kind === 'journey') {
-          for (const f of ['operator', 'number', 'from', 'to', 'pickup', 'dropoff', 'terminal', 'platform', 'carriage', 'seat', 'travelClass']) fields[f] = get(`f-${f}`);
+          for (const f of ['operator', 'number', 'from', 'to', 'pickup', 'dropoff', 'terminal', 'arrivalTerminal', 'platform', 'carriage', 'seat', 'travelClass']) fields[f] = get(`f-${f}`);
           fields.number = numberToSave(fields.mode, fields.number); // "wn 2483" is kept as "WN 2483"
           fields.fromCode = get('f-fromCode');
           fields.toCode = get('f-toCode');

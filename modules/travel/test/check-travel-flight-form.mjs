@@ -4,6 +4,7 @@
  * info, then Depart, then Arrive; the other journeys keep one Journey section; "Getting to this stop" is a button that opens its
  * own window (tpl-leg-editor), not fields in the form. travel-lib-editor-layout.js is run on its own for its words; the markup
  * and the page's wiring are read from travel.html and travel.js. Moving the pieces in a browser is tried live, not here.
+ * A flight also keeps the terminal it lands at (arrivalTerminal), and a round trip's return has its own Depart and Arrive.
  * Exits 1 on any failure.
  */
 import fs from 'node:fs';
@@ -83,6 +84,39 @@ test('the button says what is set', () => {
   assert.equal(lib.tvLegText('walk', null, len), 'Walk');
   assert.equal(lib.tvLegText(null, 20, len), '20 min');
   assert.equal(lib.tvLegText(null, null, len), 'Add how you get here');
+});
+
+test('the arrival terminal is kept like the departure terminal, on the form and on the card', () => {
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parseYmd = (x) => { const [y, m, d] = String(x).split('-').map(Number); return new Date(y, m - 1, d); };
+  const { cleanItem } = new Function('ymd', 'parseYmd', `${read('travel-lib.js')}\nreturn { cleanItem };`)(ymd, parseYmd);
+  const f = cleanItem({ id: 'f', kind: 'journey', mode: 'flight', title: 'LIS to EWR', terminal: '1', arrivalTerminal: ' C ' });
+  assert.equal(f.terminal, '1');
+  assert.equal(f.arrivalTerminal, 'C');
+  assert.equal(cleanItem({ id: 'g', kind: 'journey', mode: 'flight', title: 'x' }).arrivalTerminal, '', 'none is empty, as terminal');
+  assert.equal(cleanItem({ id: 's', kind: 'stop', title: 'x', arrivalTerminal: 'C' }).arrivalTerminal, undefined, 'only a journey keeps it');
+  const form = template('tpl-editor2');
+  const arrive = form.indexOf('id="f-arrive"');
+  assert.ok(form.indexOf('id="f-arrivalTerminal" name="arrivalTerminal"') > arrive && form.indexOf('id="f-arrivalTerminal"') < form.indexOf('id="f-roundtrip"'), 'in Arrive');
+  assert.ok(js.includes("'dropoff', 'terminal', 'arrivalTerminal', 'platform', 'carriage', 'seat', 'travelClass']) fields[f] = get(`f-${f}`);"), 'saved with the flight');
+  assert.ok(js.includes("add('Arrival terminal', item.arrivalTerminal, 'arrivalTerminal');"), 'the card says it under More');
+});
+
+test('a round trip\'s return has its own Depart and Arrive, its info under Return, and no stored key renamed', () => {
+  const form = template('tpl-editor2');
+  const at = (x) => { const i = form.indexOf(x); assert.ok(i >= 0, x); return i; };
+  const ret = at('id="f-return"');
+  const depart = at('id="f-back-depart"');
+  const arrive = at('id="f-back-arrive"');
+  assert.ok(ret < depart && depart < arrive && arrive < at('data-types="hotel"><legend class="sdk-section-title">Stay'), 'Return, then its Depart, then its Arrive');
+  assert.ok(form.includes('<legend class="sdk-section-title">Return: Depart</legend>') && form.includes('<legend class="sdk-section-title">Return: Arrive</legend>'));
+  for (const id of ['f-back-lookup', 'f-back-title', 'f-back-number', 'f-back-seat', 'f-back-timing']) { const i = at(`id="${id}"`); assert.ok(i > ret && i < depart, `${id} under Return`); }
+  for (const id of ['f-back-fromCode', 'f-back-terminal']) { const i = at(`id="${id}"`); assert.ok(i > depart && i < arrive, `${id} in its Depart`); }
+  for (const id of ['f-back-toCode', 'f-back-arrivalTerminal', 'f-back-arrival-day', 'f-back-arrival"']) assert.ok(at(`id="${id}`) > arrive, `${id} in its Arrive`);
+  for (const [piece, slot] of [['f-back-timing', 'f-back-depart-when'], ['f-back-from-field', 'f-back-depart-place'], ['f-back-to-field', 'f-back-arrive-place'], ['f-back-arrives', 'f-back-arrive-after']]) assert.ok(lib.TV_MOVES.some(([p, t]) => p === piece && t === slot), piece);
+  for (const line of ["fromCode: get('f-back-fromCode'),", "toCode: get('f-back-toCode'),", "terminal: get('f-back-terminal'),", "arrivalTerminal: get('f-back-arrivalTerminal'),", "from: get('f-back-from'),", "to: get('f-back-to'),", "arrives: get('f-back-arrival') || null,"]) assert.ok(js.includes(line), line);
+  assert.ok(js.includes("hide($('f-back-depart'), !on);") && js.includes("hide($('f-back-arrive'), !on);"), 'shown with the Round trip switch');
 });
 
 if (failures) { console.log(`\n${failures} failed`); process.exit(1); }

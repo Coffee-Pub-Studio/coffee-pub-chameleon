@@ -1,9 +1,10 @@
   // The editor's layout for a journey (issue #215): a flight, a train, a ferry or a bus is edited as three sections, the same on
   // a desktop and a phone: what it is (its info: the company, the number, the seat, the class, the reference), then Depart (the
-  // day, the time, where from, terminal, gate, platform), then Arrive (where to, the arrival day and time). The other journeys (a
-  // rental car, a taxi, a ride share, a shuttle) keep one Journey section. The way to a stop ("Getting to this stop": travelMode and
-  // travelMinutes, stored on the object the way leads to) is no longer fields in this form: a button opens its own window.
-  // Nothing stored changes: the fields keep their ids and their stored keys. This file is the layout only; travel.js calls it.
+  // day, the time, where from, terminal, gate, platform), then Arrive (where to, its terminal, the arrival day and time). A round
+  // trip's return has its own Depart and Arrive under the Return section. The other journeys (a rental car, a taxi, a ride share,
+  // a shuttle) keep one Journey section. The way to a stop ("Getting to this stop": travelMode and travelMinutes, stored on the
+  // object the way leads to) is no longer fields in this form: a button opens its own window. The fields keep their ids and their
+  // stored keys (the arrival terminal, arrivalTerminal, is new). This file is the layout only; travel.js calls it.
 
   // The journeys drawn as info, Depart and Arrive.
   const TV_SPLIT_MODES = ['flight', 'train', 'ferry', 'bus'];
@@ -36,11 +37,16 @@
   // info. Any other kind puts each back where the form has it. `form` is the open form; ids are looked up inside it.
   const TV_MOVES = [
     // [the piece, where it goes for a split journey (appended last)]
-    ['f-timing', 'f-depart-when', 'append'],
-    ['f-from-field', 'f-depart-place', 'append'],
-    ['f-to-field', 'f-arrive-place', 'append'],
-    ['f-arrives', 'f-arrive-after', 'append'],
-    ['f-confirm-field', 'f-info-more', 'append'],
+    ['f-timing', 'f-depart-when'],
+    ['f-from-field', 'f-depart-place'],
+    ['f-to-field', 'f-arrive-place'],
+    ['f-arrives', 'f-arrive-after'],
+    ['f-confirm-field', 'f-info-more'],
+    // a round trip's return: its own Depart and Arrive, under the Return section (its number and seat stay there)
+    ['f-back-timing', 'f-back-depart-when'],
+    ['f-back-from-field', 'f-back-depart-place'],
+    ['f-back-to-field', 'f-back-arrive-place'],
+    ['f-back-arrives', 'f-back-arrive-after'],
   ];
   function tvPlaceJourneyFields(form, key) {
     if (!form) return;
