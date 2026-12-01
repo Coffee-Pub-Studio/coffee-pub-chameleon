@@ -283,11 +283,11 @@ async function wireHostSections(m, name, live = () => true) {
       Object.assign(input, { id: `set-show-${d.id}`, type: 'checkbox', className: 'sdk-switch' });
       input.setAttribute('role', 'switch');
       input.setAttribute('aria-describedby', `show-${d.id}-hint`);
-      label.append(input, ' Show in the top bar');
+      label.append(input, ' Show in the menu');
       const hint = document.createElement('p');
       hint.className = 'hint';
       hint.id = `show-${d.id}-hint`;
-      hint.textContent = `Adds ${name} to the top bar: ${d.hint()}`;
+      hint.textContent = `Adds ${name} to the menu: ${d.hint()}`;
       $('top-bar-checks').append(label, hint);
       input.addEventListener('change', (event) => save(event.target, d.key, $('top-bar-status'), () => {
         refreshDestinations(); // the bar's entry comes or goes on this page too

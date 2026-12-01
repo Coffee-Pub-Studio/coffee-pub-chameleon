@@ -10,26 +10,38 @@ The To-do module keeps a shared task list. There is one for the whole environmen
 2. Once enabled it is on in every space; there is no switch per space.
 3. On the Roles tab, under **Module: To-do**, choose who can **See the to-do list** and who can **Add, change and tick off tasks**. By default everyone can see it, members and moderators can edit, and guests can see but not edit.
 
-## The environment's list
+## The To-do page
 
-On Home, click the **Due soon** card's heading to open the full list. Choose **New todo** at the top of the page for the form with notes and a due date.
+The To-do page shows every task you can see, in one list. An owner turns it on first (see "Turn on the page" below). It is at `/todo` and is not a tab of the Calendar. Where it is shown, **Global To-do** is in the profile menu under your picture, and **To-do** is in the menu in the narrow layout. On Home, the **Due soon** card's heading opens it too.
+
+The list is grouped by place: the environment's own list first, then each space's, each headed by its icon and name. Choose **Open**, **Done** or **All** at the top to change what it shows. The page's **Filters** menu has a switch for the environment and one for each space, to show or hide that place. **+** adds a task, and the status line says how many are shown.
 
 - Tick the box to mark a task done. **Open**, **Done** and **All** choose what the list shows. Open tasks are ordered by due date, with undated ones after, and done tasks are listed newest first.
 - Click a task's name to change it, or delete it. A due date shows beside the task: Today and Tomorrow in the accent color, and a date in the past in red.
-- Under the toolbar the environment's list also shows the lists of every space you belong to that has To-do on. Each is headed by its space's icon and name, and a row of your spaces shows or hides each one. You can tick off and change a space's task here if you may change tasks in that space; otherwise it opens read-only and says "Only people who can add tasks in <space> can change this."
+- The page also shows the list of every space you belong to that has To-do on. You can tick off and change a space's task here if you may change tasks in that space; otherwise it opens read-only and says "Only people who can add tasks in <space> can change this."
 - A new task asks **Where** it goes: the environment's own list (if you may change tasks there) or one of the spaces where you may. It starts empty every time, and **Save** says "Pick a space first." until you choose (in your environment's word for space). A task already saved stays where it is.
 
 ## What a template changes
 
 The template a space reads can show To-do under another name (**Quests**, **Exercises**, **Next steps**) and rename its word for a task. **Show in the Calendar** (the module's setting) is the template's start, and an owner's own choice for the whole environment wins. A template does not give a task an owner yet; owners on tasks are not built.
 
+## Turn on the page (owner)
+
+The page is off until you turn it on. Only owners and the admin can.
+
+1. Open Manage on the **Modules** tab.
+2. Choose **Module Configuration** on To-do's card.
+3. Under **Menu**, switch on **Show in the menu**. Its line reads "Adds To-do to the menu: tasks from every space in one list.", with your environment's names. The switch saves as you flip it.
+
+While it is off, or while To-do is off, opening `/todo` sends you to Home, or to sign in when you are signed out. A template does not turn it on. This is the same switch Calendar and Maps have (see [Manage](userguide-environment-settings.md), "Menu").
+
 ## To-do beside Global Calendar
 
-When an owner turns on **Show in the top bar** on the Calendar's configuration page, the To-do is the **To-do** tab on the right of Global Calendar (see [Calendar](userguide-calendar.md), "Global Calendar"). It lists the open tasks from the environment and the spaces chosen under **Trips** (your environment's word for spaces), grouped **Overdue**, **Today**, **This week**, **Later** and **No date**, each with its space's icon, a tick box and its due date. **Open**, **Done** and **All** and **Add task** are at its top; ticking, changing and adding work in place, with **Where** as above. While Global Calendar is on, the To-do's own page and the **Due soon** heading lead to it. In the narrow layout it is the **To-do** tab at the bottom. Tasks with a due date also show on the calendar itself, on their due day (see "On the Calendar" below).
+The Calendar has its own **To-do** panel. When an owner turns on **Show in the menu** on the Calendar's configuration page, the To-do is the **To-do** tab on the right of Global Calendar (see [Calendar](userguide-calendar.md), "Global Calendar"). It lists the open tasks from the environment and the spaces chosen under **Trips** (your environment's word for spaces), grouped **Overdue**, **Today**, **This week**, **Later** and **No date**, each with its space's icon, a tick box and its due date. **Open**, **Done** and **All** and **Add task** are at its top; ticking, changing and adding work in place, with **Where** as above. This tab is separate from the To-do page: it is grouped by due date, and it shows only while **Show in the Calendar** is on. In the narrow layout it is the **To-do** tab at the bottom. Tasks with a due date also show on the calendar itself, on their due day (see "On the Calendar" below).
 
 ## Due soon on Home
 
-On Home, the Modules column's **Due soon** card lists tasks that are not done and are due within the next week or already overdue, soonest first (up to eight), across every space you are in and the environment's own list. Overdue ones are marked in red, and each shows its space's icon. Click a task to open it. While Global Calendar is on, it opens there on the **To-do** panel (the **To-do** tab in the narrow layout) with the task's editor open; otherwise it opens in its space. The heading opens Global Calendar on its **To-do** panel (the **To-do** tab in the narrow layout) when it is on, and Calendar then keeps that choice; otherwise it opens the full list. From inside a space these open over the space, and you are Away on the call until you go back. Ctrl-click, Cmd-click, Shift-click, a middle click or Ctrl or Cmd with Enter opens it in a new tab instead, leaving home and the call alone. Tasks with no due date are not shown. See [Spaces](userguide-spaces.md).
+On Home, the Modules column's **Due soon** card lists tasks that are not done and are due within the next week or already overdue, soonest first (up to eight), across every space you are in and the environment's own list. Overdue ones are marked in red, and each shows its space's icon. Click a task to open it. While the To-do page is on, it opens there; else while Global Calendar is on, it opens on the Calendar's **To-do** panel (the **To-do** tab in the narrow layout); otherwise it opens in its space. The heading opens the To-do page when it is on; else Global Calendar's **To-do** panel when that is on, and Calendar then keeps that choice; otherwise it opens the full list. From inside a space these open over the space, and you are Away on the call until you go back. Ctrl-click, Cmd-click, Shift-click, a middle click or Ctrl or Cmd with Enter opens it in a new tab instead, leaving home and the call alone. Tasks with no due date are not shown. See [Spaces](userguide-spaces.md).
 
 ## Add a task
 
@@ -57,7 +69,7 @@ An admin approves what the To-do may hear from other modules when enabling it (a
 
 ## In a space
 
-In a space the To-do is part of the **Calendar**: with the Calendar on, the two are one module, so the **Calendar** tab in the top bar and the **Calendar** switch on Set up's **Modules** tab show the tasks on its **To-do** panel (see [Calendar](userguide-calendar.md), "A space's calendar"). Only when the Calendar is off does **To-do** have a switch of its own, opening as a column on the Workspace, floating over it, or in a window of its own, from the buttons on its titlebar. It shows that space's list; the environment's list is on the To-do's own page.
+In a space the To-do is part of the **Calendar**: with the Calendar on, the two are one module, so the **Calendar** tab in the top bar and the **Calendar** switch on Set up's **Modules** tab show the tasks on its **To-do** panel (see [Calendar](userguide-calendar.md), "A space's calendar"). Only when the Calendar is off does **To-do** have a switch of its own, opening as a column on the Workspace, floating over it, or in a window of its own, from the buttons on its titlebar. It shows that space's list; the environment's list is on the To-do page. An owner, the admin or a moderator can also show a **To-do** tab in the space's top bar (it is hidden by default), which fills the work area with the To-do; see [Spaces](userguide-spaces.md), "Layout tabs".
 
 ## On the Calendar
 

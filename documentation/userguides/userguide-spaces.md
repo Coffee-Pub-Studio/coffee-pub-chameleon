@@ -51,7 +51,7 @@ Every view of a space is a layout, and each layout is a tab. They sit right afte
 
 - **Customizable Workspaces**: the **Workspace** and the workspaces you add. A person arranges any
   number of modules in them.
-- **Fixed Workspaces**: **Calendar**, **Map**, **Conference**, **Whiteboards**, **Documents** and **Projects**. Nobody arranges them;
+- **Fixed Workspaces**: **Calendar**, **Map**, **Conference**, **Whiteboards**, **Documents**, **Projects** and **To-do**. Nobody arranges them;
   each shows what it is. Their **Modules** tab in Set up offers only the switches that layout has (see
   [The call](userguide-call.md), "The Modules tab").
 
@@ -66,7 +66,7 @@ The tabs, in the order the owner chose (by default this one):
 - **Conference** is there for anyone who may see and join the call (the server has a call service, the environment has
   the conference on, and your role allows it). The call and the chat fill the page; see [The call](userguide-call.md),
   "Call position". Nobody joins by pressing it.
-- **Whiteboards** and **Documents** are there while that module is on in the space and you may read it.
+- **Whiteboards**, **Documents**, **Projects** and **To-do** are there while that module is on in the space and you may read it. **To-do** is hidden by default in every shipped template: an owner, the admin or a moderator shows it under **Layouts** on Set up's **Settings** tab (the **To-do** row, **Show in the bar**, then **Save**), and can move it or set it as **Opens first**. It opens the To-do alone in the work area.
 - After them, the workspaces you added, in your order (see [Tabs and workspaces](userguide-workspaces.md)).
 
 Press a tab to show it. Except on the Conference layout, the call and the chat stay where they are, in the column beside the work area (see
@@ -77,14 +77,14 @@ tabs (only a menu arrow on the Workspace), and neither has an aside.
 
 ### The profile menu
 
-Click your picture at the right of the top bar. The menu has **View profile**, **Dark mode**, **Global Calendar** and
-**Global Map** (when an owner has turned them on; see below), **Host console** (a
+Click your picture at the right of the top bar. The menu has **View profile**, **Dark mode**, **Global Calendar**,
+**Global Map** and **Global To-do** (when an owner has turned them on; see below), **Host console** (a
 host admin signed in to an environment on a hosted server), **Install as an app** (while the browser offers it) and
 **Sign out**. Manage is not in this menu: owners and the admin have it as the gear button in the top bar, next to **Set up**. In the narrow layout the top bar has no such button, and **Manage** is in this menu again.
 
-**Global Calendar** and **Global Map** are the environment's own pages: the Calendar and the To-do, or the map and
-Places, gathered across your spaces. They are separate from a space's own Calendar and Map tabs. An owner turns each
-on with **Show in the top bar** on the module's configuration page (see "Top bar" in
+**Global Calendar**, **Global Map** and **Global To-do** are the environment's own pages: the Calendar and the To-do, the map and
+Places, or every task, gathered across your spaces. They are separate from a space's own Calendar, Map and To-do tabs. An owner turns each
+on with **Show in the menu** on the module's configuration page (see "Menu" in
 [Manage](userguide-environment-settings.md)). Opened while you are in a space, they open over it and you are marked
 Away on the call until you go back. See [Calendar](userguide-calendar.md) and [Maps](userguide-maps.md).
 
@@ -312,10 +312,10 @@ What you see on entering is the first of these that applies:
 
 1. A link or a notice that opens one object, which wins.
 2. **The layout you last used in this space**, if you have one and it is still there. The server keeps it for each person and space, so it follows you to another browser. A change of layout by you writes it; opening the space again does not.
-3. The space's **Opens first** layout, set by an owner, the admin or a moderator under **Layouts** (see "Set up" below): the Workspace, or the Calendar, the Map, the Conference, Whiteboards, Documents or a shared saved layout. If you have been in the space before and have no layout kept yet, the Workspace opens as you left it.
+3. The space's **Opens first** layout, set by an owner, the admin or a moderator under **Layouts** (see "Set up" below): the Workspace, or the Calendar, the Map, the Conference, Whiteboards, Documents, To-do or a shared saved layout. If you have been in the space before and have no layout kept yet, the Workspace opens as you left it.
 4. The Workspace, laid out as the space's template says (its **Default Workspace** layout: how many areas, how wide, and which module goes in each), else the chat and every module on in the space. On a first visit this is what opens. On a later visit your own arrangement opens instead, once you have put a module of your own on the canvas. Until then, a space on the **Default** template opens one empty area with the module chooser in it each time you come back. A guest always gets the template's layout. On a phone, a space on the **Default** template shows the chat until you pick a module.
 
-A guest has no layout kept: a guest gets the owner's **Opens first** every time, and the Workspace when that layout is one a guest cannot use (Calendar, Map, Conference, Whiteboards, Documents), with the chat and the call's tiles when nothing else is set. A layout that has gone, is switched off, or has been hidden by the owner is skipped, and the next rule applies. The call shows **Start call** (or **Join call**) and entering joins it only where the space says so with **Join on entry** in Set up (off unless the template or the space turns it on); a join on entry starts with your microphone and camera off (see [The call](userguide-call.md)).
+A guest has no layout kept: a guest gets the owner's **Opens first** every time, and the Workspace when that layout is one a guest cannot use (Calendar, Map, Conference, Whiteboards, Documents, To-do), with the chat and the call's tiles when nothing else is set. A layout that has gone, is switched off, or has been hidden by the owner is skipped, and the next rule applies. The call shows **Start call** (or **Join call**) and entering joins it only where the space says so with **Join on entry** in Set up (off unless the template or the space turns it on); a join on entry starts with your microphone and camera off (see [The call](userguide-call.md)).
 
 After that, each person's own arrangement of the Workspace is remembered for each space: the modules open, how, and how big. In the narrow layout, the first tab shown is the first thing opened.
 

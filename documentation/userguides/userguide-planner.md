@@ -215,9 +215,9 @@ The **Bookings** view lists the stays and journeys in date order, each with its 
 
 The toolbar's search box, **Find in the plan**, narrows the **Days**, **Bookings** and **Decisions** views to what matches what you type. Every word you type must be somewhere in the object's title, place, address, notes, booking reference, from or to, airline, flight or train number, or an owner's name, in any case: `lisbon mia` finds what has both. It reads the first 80 characters you type.
 
-1. Type in the search box. On a phone, tap the magnifier first.
+1. Type in the search box. On a phone, tap the magnifier first: the field opens across the row, with a back arrow (**Close search**) at its left to fold it away without clearing it.
 2. The days show only the matching objects, and days with none are left out. The status line says how many it found ("Found 1 of 15"). When nothing matches, a line says so.
-3. Press Escape, or the box's cross, to clear it. The search is not kept: it starts empty next time.
+3. Press Escape, or the box's cross (**Clear**, shown while there is text), to clear it. The search is not kept: it starts empty next time.
 
 It does not look inside other modules' suggestions, and it does not change what is stored. The **Money** view is not searched.
 
