@@ -28,11 +28,11 @@
     return { ok: true, text };
   }
   // The page rules for a printout, from the document's own page settings ({ layout, pageSize, pageNumbers }):
-  // Paper: the page's size and its one-inch margin, and the number at the foot if the document has numbers; otherwise a plain page.
+  // Paper: the page's size and its margins, and the number at the foot if the document has numbers; otherwise a plain page.
   function dlPrintRules(page) {
     const p = dlCleanPage(page);
     if (p.layout !== 'paper') return '@page { margin: 18mm; }';
-    const g = dlPageGeometry(p.pageSize);
+    const g = dlPageGeometry(p.pageSize, p.margins);
     const numbers = p.pageNumbers ? ' @bottom-center { content: counter(page); color: CanvasText; font-size: 10pt; }' : '';
-    return `@page { size: ${g.atPage}; margin: ${g.margin}px;${numbers} }`;
+    return `@page { size: ${g.atPage}; margin: ${g.mt}px ${g.mr}px ${g.mb}px ${g.ml}px;${numbers} }`;
   }

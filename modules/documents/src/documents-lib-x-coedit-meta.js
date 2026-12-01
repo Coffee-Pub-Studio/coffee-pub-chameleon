@@ -19,7 +19,7 @@
 
 const DL_META = Object.freeze({
   root: 'meta',
-  keys: Object.freeze(['title', 'paper', 'layout', 'pageSize', 'pageNumbers', 'textSize', 'font']),
+  keys: Object.freeze(['title', 'paper', 'layout', 'pageSize', 'pageNumbers', 'textSize', 'font', 'margins']),
   // THE LOCK (step 4c): a sixth key that may be there or not. { by: <person key>, name: <display name>, at: <time, ms> }. A locked document is read-only for
   // everyone. The gate checks the shape only: it cannot know a role, so the lock is a courtesy guard that an honest page keeps and a hostile editor can bypass.
   optional: Object.freeze(['lock']),
@@ -55,7 +55,7 @@ function dlCoRemoveRules({ me, role, lock, ownerWord }) {
 // The meta of a record: -> { title, paper, layout, pageSize, pageNumbers, textSize }, cleaned.
 function dlMetaOf(rec) {
   const page = dlCleanPage(rec);
-  return { title: rec && typeof rec.title === 'string' ? rec.title : '', paper: dlCleanPaper(rec && rec.paper), layout: page.layout, pageSize: page.pageSize, pageNumbers: page.pageNumbers, textSize: page.textSize, font: page.font, lock: (rec && dlCoLockClean(rec.lock)) || null };
+  return { title: rec && typeof rec.title === 'string' ? rec.title : '', paper: dlCleanPaper(rec && rec.paper), layout: page.layout, pageSize: page.pageSize, pageNumbers: page.pageNumbers, textSize: page.textSize, font: page.font, margins: page.margins, lock: (rec && dlCoLockClean(rec.lock)) || null };
 }
 // Why this value may not be a key of the map ('' when it may).
 function dlMetaValueProblem(key, v) {
@@ -70,6 +70,7 @@ function dlMetaValueProblem(key, v) {
   if (key === 'pageSize') return v === 'letter' || v === 'a4' ? '' : 'pageSize is not letter or a4';
   if (key === 'pageNumbers') return typeof v === 'boolean' ? '' : 'pageNumbers is not true or false';
   if (key === 'textSize') return DL_TEXT_SIZES.some((s) => s.px === v) ? '' : 'textSize is not one of the sizes';
+  if (key === 'margins') return typeof v === 'string' && dlCleanMargins(v) === v ? '' : 'margins is not four sizes in inches';
   if (key === 'font') return DL_FONTS.some((f) => f.id === v) ? '' : 'font is not one of the fonts';
   if (key === 'lock') return dlCoLockClean(v) ? '' : 'lock is not who and when';
   return 'a key the map does not have';
@@ -97,7 +98,7 @@ function dlMetaRead(ydoc, fallback) {
   return {
     title: pick('title', typeof fb.title === 'string' ? fb.title : ''),
     paper: pick('paper', dlCleanPaper(fb.paper)),
-    page: { layout: pick('layout', fp.layout), pageSize: pick('pageSize', fp.pageSize), pageNumbers: pick('pageNumbers', fp.pageNumbers), textSize: pick('textSize', fp.textSize), font: pick('font', fp.font) },
+    page: { layout: pick('layout', fp.layout), pageSize: pick('pageSize', fp.pageSize), pageNumbers: pick('pageNumbers', fp.pageNumbers), textSize: pick('textSize', fp.textSize), font: pick('font', fp.font), margins: pick('margins', fp.margins) },
     lock: dlCoLockClean(map.get('lock')),
     missing,
   };
@@ -129,7 +130,7 @@ function dlMetaSame(ydoc, rec) {
   const m = dlMetaRead(ydoc, null);
   if (m.missing.length) return false;
   const all = dlMetaOf(rec);
-  return m.title === all.title && m.paper === all.paper && m.page.layout === all.layout && m.page.pageSize === all.pageSize && m.page.pageNumbers === all.pageNumbers && m.page.textSize === all.textSize && m.page.font === all.font && dlCoLockSame(m.lock, all.lock);
+  return m.title === all.title && m.paper === all.paper && m.page.layout === all.layout && m.page.pageSize === all.pageSize && m.page.pageNumbers === all.pageNumbers && m.page.textSize === all.textSize && m.page.font === all.font && m.page.margins === all.margins && dlCoLockSame(m.lock, all.lock);
 }
 
 // A document renamed from the list while it is open here: the title the writer puts into the shared settings, or '' for none. `recTitle`: the record's title now;
