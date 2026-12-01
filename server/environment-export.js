@@ -146,6 +146,8 @@ const SPACE_ID = '[a-z0-9]{4,16}';
 // above. `declared`: a module's own folders for the files an owner places (its manifest's file settings).
 const FILE_RULES = [
   /^(chat|layouts|attention|facts|tags)\.json$/,
+  // The comment threads, one file per space (server/comments.js): the space's shared discussion, so it travels with its data.
+  new RegExp(`^comments/space-${SPACE_ID}\\.json$`),
   /^modules\/assistant\/ai-usage\.json$/,
   /^modules\/assistant\/ai-log\.jsonl$/,
   /^images\/.+$/,
