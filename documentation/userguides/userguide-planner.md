@@ -117,6 +117,19 @@ The Planner can fill in a flight from its number when someone on this server has
 
 **What is shared.** When you save a flight with a number, both airport codes and a departure time, while the setting is on, this server keeps its schedule: the airline, the number, the two airports, the local departure and arrival times, the flight time, the departure terminal and the days of the week it flies. That is what a later lookup suggests, to anyone on this server (on a server with several environments, to all of them). A flight that leaves more than 400 days ahead, or more than 3 years ago, is not kept. It never keeps who saved it, which trip or environment it came from, anyone's name, the airport names you typed, the seat, class, booking reference, cost, who paid, the people, the notes, the title or the gate. Turning the setting off keeps this environment's flights out, and also stops its lookups; it is one choice for the whole environment, and a flight it keeps out is not suggested through any other module there either. The admin can forget a flight or clear them all (see "The flight schedule" in [Modules](userguide-modules.md)).
 
+## Edit a flight, train, ferry or bus
+
+A journey's editor is laid out in three parts, the same on a phone and on a computer. Anyone who may edit the plan can use it.
+
+1. Open the object's **...** menu and choose **Edit**.
+2. Fill in the first part: **Flight info** (**Airline**, **Flight number**, **Class**, **Seat**, **Reference**). A train, a ferry and a bus have **Train info**, **Ferry info** and **Bus info** in the same place.
+3. Fill in **Depart**: **Departure day**, **Departure time**, **Flight time**, **Airport code**, **Airport**, **Terminal** and **Gate**. For a train or a ferry the place is a **Station** or a **Port**, and a train has a **Platform**.
+4. Fill in **Arrive**: **Airport code**, **Airport**, **Terminal**, **Arrival day** and **Arrival time**. The flight's card shows both terminals under **More**.
+5. For a return, turn on **Round trip**. The return has its own **Return: Depart** and **Return: Arrive**, filled in the same way; a new return starts with the airports and terminals swapped. The reference, amounts and payer cover both legs.
+6. To say how you get there from the stop before, press the button under **Getting to this stop**, choose how and how long, and press **Done**. Then press **Save**. On the plan you can also click the way between two stops to change it on its own and press **Save**.
+
+A taxi, a ride share or a shuttle keeps a single **Journey** part.
+
 ## Markers, extra days and empty days
 
 - **Markers** are drawn for you, not objects, and sit on the main timeline between the days. With phases, every boundary in the status strip's dates is a marker, and every phase has its own: "<Phase> starts" where a phase begins and "<Phase> ends" where one with an end finishes, in that phase's colour. Where one phase ends as the next begins, the two markers sit one after the other; they are never merged into one. They are the bar's dates, so they move when the bar does, and the trip's own start and end are the main phase's (the days it covers have their own colour). With no phases there are four: **Planning starts** and **Planning ends** on the plan's first and last day, and **Trip starts** above the day of the first booked object and **Trip ends** below the day the last one ends: for a journey, the day it arrives. When that is after the plan's last day, **Trip ends** shows the date (such as "Oct 8") over the time. The days the trip covers have their own colour. Booked means a journey, a stay, or anything with a booking reference; with none of those, the first and last object with a time. With no objects there are no trip markers. Markers cannot be edited, moved or removed, and do not count as something planned.
