@@ -2,7 +2,7 @@
 
 **Audience:** anyone in a space who wants to arrange their canvas; owners, the admin and moderators also for the layouts everyone shares and for bringing everyone to a tab.
 
-Every view of a space is a **workspace**, shown as a tab along the top, right after the space's name. The **Workspace** is the one you arrange yourself. The owner's other tabs (**Calendar**, **Map**, **Conference**, **Whiteboards**, **Documents** and **Projects**) are fixed: nobody arranges them. You can add workspaces of your own, and only you see them. Owners, the admin and moderators can also make a layout that shows up for everyone.
+Every view of a space is a **workspace**, shown as a tab along the top, right after the space's name. The **Workspace** is the one you arrange yourself. The owner's other tabs (**Calendar**, **Map**, **Conference**, **Whiteboards**, **Documents**, **Projects** and **To-do**) are fixed: nobody arranges them. You can add workspaces of your own, and only you see them. Owners, the admin and moderators can also make a layout that shows up for everyone.
 
 On a phone there are no tabs: the modules are tabs along the bottom, and the list of who is online names each person's tab.
 
