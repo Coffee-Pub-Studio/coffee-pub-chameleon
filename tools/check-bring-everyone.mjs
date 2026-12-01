@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, startServer, client, seedSpace, quiet } from './presence-harness.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 let n = 0;
 let failed = 0;
@@ -209,7 +210,7 @@ try {
   const toasts = (tab) => tab.eval(`document.getElementById('toast-layer')?.innerText.replace(/\\s+/g, ' ').trim() || ''`);
   const shown = (tab) => tab.eval(`document.querySelector('#layout-tabs [aria-current=page]')?.dataset.layoutTab || null`);
   const lastOf = async (as) => (await (await fetch(`${srv.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies[as].map((c) => `${c.name}=${c.value}`).join('; ') } })).json()).last;
-  const waitText = async (tab, re, ms = 9000) => { const end = Date.now() + ms; let t = ''; while (Date.now() < end) { t = await toasts(tab); if (re.test(t)) return t; await sleep(200); } throw new Error(`no toast matching ${re}; it said "${t}"`); };
+  const waitText = (tab, re, ms) => waitForPage(tab, () => toasts(tab), { what: `a toast matching ${re}`, test: (t) => re.test(t), timeoutMs: ms, onTimeout: (error, t) => { throw new Error(`${error.message}\n  the toasts said "${t}"`); } }); // tools/lib/page-wait.mjs, 30 s
   const admin = await open('admin');
   const mia = await open('mia');
   const sam = await open('sam');

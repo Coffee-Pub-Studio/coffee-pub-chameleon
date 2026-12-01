@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const say = (...a) => console.log('check-vault-link-live:', ...a);
@@ -68,7 +69,7 @@ async function main() {
 
     browser = await launch(bin);
     const shoot = async (tab, name) => { if (!KEEP) return; fs.mkdirSync(KEEP, { recursive: true }); fs.writeFileSync(path.join(KEEP, `${name}.png`), await tab.shoot(false)); };
-    const until = async (tab, expr, want, ms = 6000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await tab.eval(expr); if (want(v)) return v; await sleep(100); } return v; };
+    const until = (tab, expr, want, ms) => waitForPage(tab, () => tab.eval(expr), { test: want, timeoutMs: ms, soft: true }); // tools/lib/page-wait.mjs, 30 s; the last value when it never came
     const canvas = async (size, mode, as = 'mia') => {
       const tab = new Tab(browser.cdp, S.ctx);
       await tab.open(size, mode, true);
@@ -96,7 +97,7 @@ async function main() {
       await shoot(tab, 'planner-chips-dark-1280');
       // A journey with one file: no Previous and Next.
       await tab.click('[data-module-root=travel] >>> .sdk-file-chip', 'Flight chime.mp3');
-      await until(tab, WINS, (v) => v === 1, 8000);
+      await until(tab, WINS, (v) => v === 1);
       await sleep(900);
       const solo = await tab.eval(`(() => { const w = [...document.querySelectorAll('.fv-win')].find((x) => /Flight chime/.test(x.innerText + (x.querySelector('.mf-titlebar-title')?.innerText || ''))); return w ? /\\d+ of \\d+/.test(w.innerText) : null; })()`);
       if (solo !== false) fail(`the journey's single file window ${solo === null ? `did not open (${JSON.stringify(await tab.eval("[...document.querySelectorAll('.fv-win')].map((w) => w.innerText.replace(/\\s+/g, ' ').slice(0, 90))"))})` : 'shows Previous and Next'}`);
@@ -105,7 +106,7 @@ async function main() {
       if ((await tab.eval(WINS)) !== 0) fail('Escape did not close the journey file window');
 
       await tab.click('[data-module-root=travel] >>> .sdk-file-chip', 'Room photo.jpg');
-      const wins = await until(tab, WINS, (v) => v === 1, 8000);
+      const wins = await until(tab, WINS, (v) => v === 1);
       if (wins !== 1) fail(`a click on a chip opened ${wins} file windows, not 1`);
       await sleep(800);
       const title = await tab.eval(`document.querySelector('.fv-win .mf-titlebar-title')?.innerText || ''`);
@@ -228,7 +229,7 @@ async function main() {
       await tab.waitFor('[data-module-root=travel] >>> .sdk-file-chip', '', 15000).catch(() => {});
       await shoot(tab, 'planner-chips-light-1280');
       await tab.click('[data-module-root=travel] >>> .sdk-file-chip', 'Map.png');
-      const wins = await until(tab, WINS, (v) => v === 1, 8000);
+      const wins = await until(tab, WINS, (v) => v === 1);
       if (wins !== 1) fail('in the light theme a click on a chip did not open the window');
       await sleep(900);
       await shoot(tab, 'planner-file-window-light-1280');
@@ -244,7 +245,7 @@ async function main() {
         await sleep(600);
         await shoot(ptab, 'planner-chips-dark-390');
         await ptab.click('#module-frame >>> .sdk-file-chip', 'Map.png');
-        const wins = await until(ptab, WINS, (v) => v === 1, 8000);
+        const wins = await until(ptab, WINS, (v) => v === 1);
         if (wins !== 1) fail('on a phone a click on a chip did not open the window');
         await sleep(900);
         const sheet = await ptab.eval(`(() => { const w = document.querySelector('.fv-win'); const r = w.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight }; })()`);
