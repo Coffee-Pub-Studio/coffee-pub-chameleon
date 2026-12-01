@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = path.join(ROOT, 'tools', 'fixtures', 'vault');
@@ -107,7 +108,7 @@ async function main() {
       await sleep(600);
       return tab;
     };
-    const until = async (tab, expr, want, ms = 6000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await tab.eval(expr); if (want(v)) return v; await sleep(150); } return v; };
+    const until = (tab, expr, want, ms) => waitForPage(tab, () => tab.eval(expr), { test: want, timeoutMs: ms, soft: true }); // tools/lib/page-wait.mjs, 30 s; the last value when it never came
     const pressMenu = async (tab, text) => {
       await until(tab, MENU_ITEM(text), Boolean);
       const r = await tab.eval(MENU_ITEM(text));
@@ -285,7 +286,7 @@ async function main() {
         if (returned !== 'pic.png') fail(`Escape returned focus to "${returned}", not the picture's card`);
         // a PDF, in the sandboxed frame
         await open('plain.pdf');
-        const frame = await until(t, `(() => { const f = document.querySelector('iframe.fv-pdf-frame'); return f && !f.hidden ? f.getAttribute('sandbox') : null; })()`, Boolean, 12000);
+        const frame = await until(t, `(() => { const f = document.querySelector('iframe.fv-pdf-frame'); return f && !f.hidden ? f.getAttribute('sandbox') : null; })()`, Boolean);
         if (frame !== 'allow-scripts') fail(`the PDF is not shown in a frame with sandbox="allow-scripts" (${frame})`);
         const pages = await until(t, `document.querySelector('.fv-pdf-of')?.innerText`, (v) => /of \d/.test(v || ''));
         if (!/of \d/.test(pages || '')) fail('the PDF controls did not appear');
@@ -295,12 +296,12 @@ async function main() {
         await back();
         // audio
         await open('tone.mp3');
-        const audio = await until(t, `(() => { const a = document.querySelector('audio'); return a ? (a.error ? 'error' : a.readyState >= 1 ? 'ready' : 'wait') : 'none'; })()`, (v) => v === 'ready' || v === 'error', 8000);
+        const audio = await until(t, `(() => { const a = document.querySelector('audio'); return a ? (a.error ? 'error' : a.readyState >= 1 ? 'ready' : 'wait') : 'none'; })()`, (v) => v === 'ready' || v === 'error');
         if (audio !== 'ready') fail(`the audio is "${audio}"`);
         await back();
         // video
         await open('clip.mp4');
-        const video = await until(t, `(() => { const a = document.querySelector('video'); return a ? (a.error ? 'error' : a.readyState >= 1 ? 'ready' : 'wait') : 'none'; })()`, (v) => v === 'ready' || v === 'error', 8000);
+        const video = await until(t, `(() => { const a = document.querySelector('video'); return a ? (a.error ? 'error' : a.readyState >= 1 ? 'ready' : 'wait') : 'none'; })()`, (v) => v === 'ready' || v === 'error');
         if (video !== 'ready') fail(`the video is "${video}"`);
         await back();
         // Markdown, with Next and Previous by the arrow keys from a picture

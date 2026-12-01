@@ -25,6 +25,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { launch, Tab, startServer, stopServer, freePort, findBrowser, sleep } from './shots.mjs';
 import { stopBrowser } from './browser-launch.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 import { linkFake } from './lib/github-link-fake.mjs';
 
 const say = (...a) => console.log('check-github-follow:', ...a);
@@ -133,7 +134,7 @@ try {
   };
   const body = (t) => t.eval(`(() => { const e = __all('[data-follows-body]')[0]; return e ? e.innerText : null; })()`);
   const exists = (t, sel) => t.eval(`!!__all(${JSON.stringify(sel)})[0]`);
-  const waitFor = async (t, sel, msg, ms = 12000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await exists(t, sel).catch(() => false)) return true; await sleep(150); } ok(false, `${msg} (nothing matches ${sel}; the control says ${JSON.stringify(await body(t).catch(() => null))})`); return false; };
+  const waitFor = (t, sel, msg, ms) => waitForPage(t, () => exists(t, sel).catch(() => false), { what: `${msg} (${sel})`, timeoutMs: ms, onTimeout: async (error) => { ok(false, `${error.message}\n  the control says ${JSON.stringify(await body(t).catch(() => null))}`); return false; } }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
   const press = (t, sel, text) => t.eval(`(() => { const e = __all(${JSON.stringify(sel)}).find((x) => !${JSON.stringify(text || '')} || x.textContent.trim() === ${JSON.stringify(text || '')}); if (!e) return false; e.click(); return true; })()`);
   const fit = async (t, label) => {
     const r = await t.eval(`(() => { const w = innerWidth; const box = __all('.follows-pull')[0]; if (!box) return { missing: true }; const small = __all('.follows-pull button, .follows-pull summary, .follows-pull a.btn, .follows-pull input[type=text], .follows-pull input[type=number]').filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map((e) => (e.textContent || e.placeholder || e.tagName).trim().slice(0, 30)); const wide = __all('.follows-pull, .follows-pull *').filter((e) => e.getBoundingClientRect().right > w + 1).length; const page = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - w; return { small, wide, page }; })()`);

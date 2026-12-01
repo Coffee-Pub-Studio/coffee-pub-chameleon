@@ -373,6 +373,9 @@ function fill(card, user) {
   const edit = card.querySelector('[data-action="edit"]');
   edit.href = agent ? `#agent/${encodeURIComponent(user.key)}` : `/profile/${encodeURIComponent(user.key)}`;
   edit.textContent = agent ? 'Open' : 'Edit profile';
+  // New link: not for an agent (no sign-in), the admin (its sign-in is not an owner's to change; the server refuses it) or
+  // your own row (it would sign you out here; your profile has it).
+  card.querySelector('[data-action="link"]').hidden = agent || user.role === 'admin' || (me && me.key === user.key);
   card.querySelector('[data-off]').hidden = !(agent && user.off === true);
   card.querySelector('[data-mfa]').hidden = agent || !user.mfaEnrolled;
   // Whether they have a calendar feed (plan-google-calendar.md): never the address, only on or off, with Turn off.
@@ -420,6 +423,23 @@ function wire(card) {
       api('DELETE', `/api/users/${user.key}/feed`)
         .then(() => { feeds.delete(user.key); fill(card, user); say($('party-status'), 'calendar feed turned off'); })
         .catch((err) => say($('party-status'), err.message, true));
+    } else if (action === 'link') {
+      // Their personal link (POST /api/users/:key/link, the same one their profile's Regenerate makes), shown on the row to copy.
+      const row = card.querySelector('[data-link-row]');
+      if (!await confirmDialog({ title: `Make a new link for ${user.displayName}?`, message: 'Any link they had stops working, and they are signed out everywhere.', action: 'New link', kind: 'destructive' })) return;
+      row.hidden = true;
+      card.querySelector('[data-link]').textContent = '';
+      api('POST', `/api/users/${encodeURIComponent(user.key)}/link`)
+        .then(({ user: changed }) => {
+          card.querySelector('[data-link]').textContent = changed.link || '';
+          card.querySelector('[data-link-hint]').textContent = 'Signs them in without a password. Works until you make a new one.'; // written here, so a row with no link (an agent's) never carries the words
+          row.hidden = !changed.link;
+          say($('party-status'), 'link made');
+          card.querySelector('[data-action="link-copy"]').focus();
+        })
+        .catch((err) => say($('party-status'), err.message, true));
+    } else if (action === 'link-copy') {
+      copy(card.querySelector('[data-link]').textContent, $('party-status'));
     } else if (action === 'kick') {
       if (!await confirmDialog({ title: `Kick ${user.displayName} from the call?`, message: 'They can rejoin.', action: 'Kick', kind: 'destructive' })) return;
       api('POST', `/api/users/${user.key}/kick`).then(refreshLive).catch((err) => say($('party-status'), err.message, true));
@@ -1357,11 +1377,16 @@ $('invite-spaces').addEventListener('change', (event) => {
 });
 
 $('make-invite').addEventListener('click', async () => {
+  // An invite link works once, so a new one replaces the one shown: the old one goes at once, before the answer,
+  // so nobody copies a link that may be used already.
+  $('invite-link-row').hidden = true;
+  $('invite-link').textContent = '';
   try {
     const spaceIds = [...$('invite-spaces').querySelectorAll('input:checked')].map((i) => i.closest('[data-space]').dataset.space);
     const { invite } = await api('POST', '/api/invites', { spaces: spaceIds });
     $('invite-link').textContent = invite.url;
     $('invite-link-row').hidden = false;
+    $('make-invite').textContent = 'Generate another link';
     say($('invite-status'), 'link made');
   } catch (err) {
     say($('invite-status'), err.message, true);

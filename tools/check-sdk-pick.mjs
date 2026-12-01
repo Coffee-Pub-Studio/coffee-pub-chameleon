@@ -25,6 +25,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -133,7 +134,7 @@ else {
       const valueOf = (id) => tab.eval(`${planner(id)}.value`);
       const dialogOpen = () => tab.eval(`(() => { let n = 0; const walk = (r) => { for (const d of r.querySelectorAll('dialog')) if (d.open) n += 1; for (const e of r.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return n; })()`);
       const links = async () => (await api('GET', `/api/objects/links?from=maps&dir=to&ref=${encodeURIComponent(JSON.stringify({ module: 'maps', kind: 'place', id: 'p1', scope: 'space', space: S.ctx.trip }))}`, undefined, 'mia')).json;
-      const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await sleep(150); } return null; };
+      const waitFor = (fn, ms) => waitForPage(tab, fn, { timeoutMs: ms, soft: true }).then((v) => v || null); // tools/lib/page-wait.mjs, 30 s; null when it never came
 
       // Open the seeded dinner stop's editor.
       await driveScreen(tab, { id: 'sdk-pick', as: 'mia', url: '/modules/travel?space={trip}', wait: '#module-frame >>> .day-add' }, S.base, S.cookies, S.ctx);

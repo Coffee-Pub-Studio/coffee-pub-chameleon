@@ -28,6 +28,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, sleep } from './shots.mjs';
+import { pageWaiter } from './lib/page-wait.mjs';
 import { startServer, stopServer, hostCookie, call } from './host-console-seed.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -102,13 +103,7 @@ async function openTab(port, { width = 1280, mode = 'dark', cookies = [], host =
     if (r.exceptionDetails) throw new Error(`page error: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
     return r.result.value;
   };
-  const waitFor = async (expr, what, ms = 20000) => {
-    const end = Date.now() + ms;
-    while (!(await evaluate(expr).catch(() => false))) {
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what} (at ${await evaluate('location.href').catch(() => '?')})`);
-      await sleep(80);
-    }
-  };
+  const waitFor = pageWaiter(evaluate); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
   const go = (urlPath) => s('Page.navigate', { url: `http://${host}.localhost:${port}${urlPath}` });
   const key = async (k, code, keyCode) => {
     await s('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: keyCode });

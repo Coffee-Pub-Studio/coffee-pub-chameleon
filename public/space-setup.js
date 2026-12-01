@@ -40,6 +40,7 @@ import { actionBar } from './action-bar.js';
 import { LAYOUT_IDS } from './layout-ids.js';
 import { groupOf } from './composites.js';
 import { confirmDialog } from './confirm.js';
+import { previewSpaceWelcome } from './welcome-note.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, spaceTemplatesOn, fillSelect, optionList, changeQuestion, moduleShift, SAME } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
@@ -49,6 +50,7 @@ import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-she
 export const configurationLabel = (word, aside = false) => `${word(aside ? 'aside' : 'space', { cap: true })} Configuration`;
 
 // The tabs, in the order shown, by rights.
+const WELCOME_MAX = 4000; // the most characters a welcome note may have (server/welcome-note.js, MAX_NOTE)
 export const SETUP_TABS = Object.freeze(['details', 'members', 'phases', 'call', 'layout', 'modules']);
 export const OWNER_TABS = SETUP_TABS;
 export const MODERATOR_TABS = Object.freeze(['phases', 'call', 'layout', 'modules']);
@@ -91,7 +93,7 @@ export function saveCue(id, { done = false } = {}) {
 
 // Which tab each saved field lives on (the dirty dots, and the tab a refusal opens).
 export const FIELD_TAB = Object.freeze({
-  name: 'details', description: 'details', template: 'details', link: 'details', linkIcon: 'details', publishCalendar: 'details', image: 'details', imageRemoved: 'details', budget: 'phases',
+  name: 'details', description: 'details', welcomeNote: 'details', template: 'details', link: 'details', linkIcon: 'details', publishCalendar: 'details', image: 'details', imageRemoved: 'details', budget: 'phases',
   members: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members',
   phases: 'phases',
   call: 'call', profile: 'call',
@@ -310,11 +312,14 @@ const datesFor = (dates, ids) => {
   const all = datesCopy(dates);
   return Array.isArray(ids) ? Object.fromEntries(Object.entries(all).filter(([id]) => ids.includes(id))) : all;
 };
+const noteText = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : '');
 export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
   const patch = {};
   const name = typeof after.name === 'string' ? after.name.trim() : '';
   if (name && name !== (before.name || '')) patch.name = name;
   if (typeof after.description === 'string' && text(after.description) !== text(before.description)) patch.description = text(after.description);
+  // The space's welcome note goes as its text; '' removes it. Line ends are compared as the server stores them.
+  if (typeof after.welcomeNote === 'string' && noteText(after.welcomeNote) !== noteText(before.welcomeNote)) patch.welcomeNote = noteText(after.welcomeNote);
   if (typeof after.template === 'string' && after.template !== (before.template || SAME)) patch.template = after.template || null; // '' is the environment's: null clears
   if (after.profile !== undefined && after.profile !== (before.profile || 'participants')) patch.profile = after.profile;
   if (typeof after.link === 'string' && text(after.link) !== text(before.link)) patch.link = text(after.link);
@@ -350,6 +355,7 @@ export function dirtyTabs(patch = {}, { image = false, modules = false, tabs: ha
 
 // Which field of a refused PATCH the server's sentence is about (store.updateSpace's sentences), else its first.
 const PROBLEM_FIELDS = [
+  [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
   [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/icon/i, 'linkIcon'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
   [/tabs|order|hide|always shown|listed twice|each layout once/i, 'tabs'], [/layout|first visit/i, 'defaultLayout'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
@@ -365,7 +371,7 @@ export function problemField(patch = {}, problem = '') {
 // that did not with the server's sentence. `words` names a field in this environment's words: the panel always gives
 // the members ("the players") and the guest link switch, which are role words, and each module's settings by its name.
 const FIELD_WORDS = {
-  name: 'the name', description: 'the description', template: 'the template', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon',
+  name: 'the name', description: 'the description', welcomeNote: 'the welcome note', template: 'the template', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon',
   publishCalendar: 'the published calendar', phases: 'the phase dates', aiOff: 'Turn AI off', aiSees: 'What AI may see',
   defaultLayout: 'the first visit', tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
@@ -389,6 +395,7 @@ function beforeOf(space = {}) {
   return {
     name: space.name || '',
     description: typeof space.description === 'string' ? space.description : '',
+    welcomeNote: space.welcomeNote && typeof space.welcomeNote.text === 'string' ? space.welcomeNote.text : '', // the note's text; '' is none
     template: typeof space.template === 'string' ? space.template : SAME, // the space's own template; '' follows the environment's
     // 'roleplaying' is the older name of the participants' pictures (server/store.js), so it reads as that here.
     profile: space.profile === 'characters' ? 'characters' : 'participants',
@@ -473,6 +480,8 @@ export function createSpaceSetup(deps) {
         <p class="hint">Shown with its name on Home.</p>`));
     parts.push(sectionHtml('name', 'Name', '<label class="setup-field"><span class="visually-hidden">Name</span><input type="text" id="setup-name" maxlength="40" autocomplete="off"></label><p class="hint">Shown in the bar and on Home.</p>'));
     parts.push(sectionHtml('description', 'Description <span class="sdk-optional">(optional)</span>', `<label class="setup-field"><span class="visually-hidden">Description</span><textarea id="setup-description" rows="3" maxlength="300"></textarea></label><p class="hint">A line or two about this ${esc(spaceWord())}.</p>`));
+    // The space's welcome note (welcome-note.js): shown once, the first time a person enters. Not the Lobby, which is never entered.
+    if (!space.isLobby) parts.push(sectionHtml('welcome', 'Welcome note <span class="sdk-optional">(optional)</span>', `<label class="setup-field"><span class="visually-hidden">Welcome note</span><textarea id="setup-welcome" rows="6" aria-describedby="setup-welcome-count" placeholder="A few lines for people the first time they come in"></textarea></label><p class="hint" id="setup-welcome-count" aria-live="polite"></p><p class="hint">Shown once to each person, the first time they enter this ${esc(spaceWord())}. Leave it empty for no note. Plain text, with <code>**bold**</code>, <code>*italic*</code>, lines that start with <code>- </code> for a list, and <code>[words](https://address)</code> for a link; anything else is saved as plain text.</p><p><button type="button" class="btn btn-small" id="setup-welcome-preview"><i class="fa-solid fa-eye fa-fw" aria-hidden="true"></i> Preview</button></p>`));
     if (!space.isLobby) parts.push(sectionHtml('template', 'Template', `<label class="setup-field"><span class="visually-hidden">Template</span><select id="setup-template"></select></label><p class="hint" id="setup-template-about"></p><p class="hint">Its words, phases and ${esc(word('module'))} names in this ${esc(spaceWord())}.</p>`, { hidden: true }));
     const enter = typeof deps.verb === 'function' ? deps.verb('enter') : 'Enter';
     parts.push(sectionHtml('link', 'Launch link <span class="sdk-optional">(optional)</span>', `<label class="setup-field"><span class="visually-hidden">Launch link</span><input type="url" id="setup-link" maxlength="500" placeholder="https://your-game-or-site.example" autocomplete="off" inputmode="url"></label><p class="hint">A button next to ${esc(enter)} and in the call's toolbar opens it.</p>`));
@@ -589,7 +598,7 @@ export function createSpaceSetup(deps) {
     parts.push(sectionHtml('links', 'Links', `
         <h4 class="setup-subheading">Invite to sign up</h4>
         <div class="setup-link-row">
-          <button type="button" class="btn btn-small" id="setup-make-invite"><i class="fa-solid fa-envelope fa-fw" aria-hidden="true"></i> Generate invite link</button>
+          <button type="button" class="btn btn-small" id="setup-make-invite"><i class="fa-solid fa-envelope fa-fw" aria-hidden="true"></i> <span id="setup-make-invite-label">Generate invite link</span></button>
         </div>
         <div class="setup-link-row" id="setup-invite-row" hidden>
           <code class="key link" id="setup-invite-link"></code>
@@ -1044,12 +1053,26 @@ export function createSpaceSetup(deps) {
     q('#setup-template-seen').textContent = id ? `This ${spaceWord()} reads the ${name} template.` : `This ${spaceWord()} reads the ${word('environment')}'s template.`;
   }
 
+  // The welcome note's count, and Preview only while there is something to show. Over the length the server refuses it.
+  function countWelcome() {
+    const box = q('#setup-welcome');
+    const line = q('#setup-welcome-count');
+    if (!box || !line) return;
+    const n = box.value.length;
+    line.textContent = `${n} of ${WELCOME_MAX} characters`;
+    line.classList.toggle('error', n > WELCOME_MAX);
+    const preview = q('#setup-welcome-preview');
+    if (preview) preview.disabled = !box.value.trim();
+  }
+
   // --- filling the fields from the draft ---
   function fillFields() {
     const { draft, opts } = state;
     const set = (sel, v) => { const f = q(sel); if (f && f.value !== v) f.value = v; };
     set('#setup-name', draft.name);
     set('#setup-description', draft.description);
+    set('#setup-welcome', draft.welcomeNote);
+    countWelcome();
     paintTemplate();
     set('#setup-profile', draft.profile);
     set('#setup-link', draft.link);
@@ -1666,6 +1689,11 @@ export function createSpaceSetup(deps) {
     const name = q('#setup-name');
     if (name) name.addEventListener('input', () => { state.draft.name = name.value; if (state.opts.nameInput) state.opts.nameInput.value = name.value; });
     field('#setup-description', 'description');
+    field('#setup-welcome', 'welcomeNote');
+    const welcome = q('#setup-welcome');
+    if (welcome) welcome.addEventListener('input', countWelcome);
+    const preview = q('#setup-welcome-preview');
+    if (preview) preview.addEventListener('click', () => previewSpaceWelcome(state.draft.name || state.space.name, state.draft.welcomeNote.trim()));
     field('#setup-link', 'link');
     const template = q('#setup-template');
     if (template) template.addEventListener('change', () => { state.draft.template = template.value; paintTemplate(); refresh(); });
@@ -1739,11 +1767,17 @@ export function createSpaceSetup(deps) {
 
     const invite = q('#setup-make-invite');
     if (invite) {
-      invite.addEventListener('click', () => linkAction(async () => {
-        const { invite: made } = await api('POST', '/api/invites', { spaces: [state.space.id] });
-        q('#setup-invite-link').textContent = made.url;
-        q('#setup-invite-row').hidden = false;
-      }, 'Invite link made.'));
+      invite.addEventListener('click', () => {
+        // An invite link works once, so a new one replaces the one shown: the old one goes at once, before the answer.
+        q('#setup-invite-row').hidden = true;
+        q('#setup-invite-link').textContent = '';
+        return linkAction(async () => {
+          const { invite: made } = await api('POST', '/api/invites', { spaces: [state.space.id] });
+          q('#setup-invite-link').textContent = made.url;
+          q('#setup-invite-row').hidden = false;
+          q('#setup-make-invite-label').textContent = 'Generate another link';
+        }, 'Invite link made.');
+      });
       q('#setup-invite-copy').addEventListener('click', () => copyText(q('#setup-invite-link').textContent));
       q('#setup-guest-link-on').addEventListener('click', () => setGuestLink({}));
       q('#setup-guest-link-new').addEventListener('click', () => setGuestLink({ regenerate: true }));
@@ -2107,7 +2141,7 @@ export function createSpaceSetup(deps) {
   // A refusal: the panel stays, on the field's tab, with the sentence and the keyboard on the field. What went through
   // before it stays saved and is said.
   const FIELD_INPUT = {
-    name: '#setup-name', description: '#setup-description', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]',
+    name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', template: '#setup-template', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]',
     publishCalendar: '#setup-publish-calendar', members: '#setup-members input', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
     defaultLayout: 'input[name="setup-first-visit"]:checked', tabs: '#setup-layout-rows [data-layout-show]:not(:disabled)', image: '.setup-picture-pick input', imageRemoved: '.setup-picture-pick input',
     phases: '#setup-phase-list input:not(:disabled)', aiOff: '#setup-ai-off', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',
@@ -2174,7 +2208,7 @@ export function createSpaceSetup(deps) {
           // What went through is now what was: a later refusal leaves only the rest to save.
           if (answered) {
             ({ before: state.before, draft: state.draft } = takeSaved(state.before, state.draft, Object.keys(patch), answered));
-            for (const [k, sel] of [['description', '#setup-description'], ['link', '#setup-link']]) {
+            for (const [k, sel] of [['description', '#setup-description'], ['welcomeNote', '#setup-welcome'], ['link', '#setup-link']]) {
               const f = k in patch ? q(sel) : null;
               if (f && f.value !== state.draft[k]) f.value = state.draft[k];
             }

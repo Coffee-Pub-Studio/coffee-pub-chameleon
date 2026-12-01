@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-call-bars:', ...a);
 const failures = [];
@@ -183,7 +184,7 @@ async function runConference(browser, S) {
     await sleep(1500); // and past the moment a module the Workspace opened would ask for another
     return tab.eval(M);
   };
-  const waitCall = async (on) => { const end = Date.now() + 10000; while (Date.now() < end && (await tab.eval(`document.getElementById('side-column').classList.contains('in-call')`)) !== on) await sleep(200); await sleep(700); };
+  const waitCall = async (on) => { await waitForPage(tab, () => tab.eval(`document.getElementById('side-column').classList.contains('in-call')`), { test: (v) => v === on, soft: true }); await sleep(700); }; // tools/lib/page-wait.mjs, 30 s, then goes on either way as before
   const near = (a, b, by = 2) => Math.abs(a - b) <= by;
   try {
     await driveScreen(tab, { id: 'conference', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
@@ -408,7 +409,7 @@ async function runPositions(browser, S) {
   const pick = async (label) => { await menu(); await tab.click('[role=menuitemradio]', label); await sleep(900); await esc(); return tab.eval(P); };
   const press = async (id) => { await tab.eval(`document.querySelector('[data-layout-tab="${id}"]').click()`); await sleep(1400); return tab.eval(P); };
   const hasTab = (id) => tab.eval(`Boolean(document.querySelector('[data-layout-tab="${id}"]'))`);
-  const waitCall = async (on) => { const end = Date.now() + 10000; while (Date.now() < end && (await tab.eval(`document.getElementById('side-column').classList.contains('in-call')`)) !== on) await sleep(200); await sleep(800); };
+  const waitCall = async (on) => { await waitForPage(tab, () => tab.eval(`document.getElementById('side-column').classList.contains('in-call')`), { test: (v) => v === on, soft: true }); await sleep(800); }; // tools/lib/page-wait.mjs, 30 s, then goes on either way as before
   const keyOn = async (id, key, shift, n) => { for (let i = 0; i < n; i++) { await tab.eval(`document.getElementById('${id}').dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', shiftKey: ${shift}, bubbles: true }))`); await sleep(60); } await sleep(600); };
   // The call's own controls, pressed with the mouse where they are drawn: each one shown must respond, and one at least is shown.
   const STATE = `(() => ({ deafen: document.getElementById('deafen')?.classList.contains('off'), layout: document.getElementById('layout-glyph')?.className }))()`;

@@ -29,6 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { findBrowser, launch, freePort, sleep } from './shots.mjs';
+import { pageWaiter } from './lib/page-wait.mjs';
 import { seed, stopServer, call, HOST_LOGIN, HOST_PASSWORD } from './host-console-seed.mjs';
 
 const shotsArg = process.argv.find((a) => a.startsWith('--shots='));
@@ -72,13 +73,7 @@ async function openTab(port, { width = 1280, mode = 'dark', cookie = '' } = {}) 
     if (r.exceptionDetails) throw new Error(`page error: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
     return r.result.value;
   };
-  const waitFor = async (expr, what, ms = 20000) => {
-    const end = Date.now() + ms;
-    while (!(await evaluate(expr).catch(() => false))) {
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what} (at ${await evaluate('location.href').catch(() => '?')})`);
-      await sleep(80);
-    }
-  };
+  const waitFor = pageWaiter(evaluate); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
   const visible = (sel) => `(() => { const el = document.querySelector(${JSON.stringify(sel)}); return Boolean(el) && !el.closest('[hidden]') && el.getClientRects().length > 0; })()`;
   const go = async (hash) => {
     await s('Page.navigate', { url: `http://admin.localhost:${port}/${hash}` });

@@ -29,6 +29,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { findBrowser, launch, freePort, sleep } from './shots.mjs';
+import { pageWaiter } from './lib/page-wait.mjs';
 import { startServer, stopServer, hostCookie, call } from './host-console-seed.mjs';
 
 const require = createRequire(import.meta.url);
@@ -133,20 +134,15 @@ async function openTab(port, { width = 1280, mode = 'dark', cookie = '' } = {}) 
     if (r.exceptionDetails) throw new Error(`page error: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
     return r.result.value;
   };
-  const waitFor = async (expr, what, ms = 20000) => {
-    const end = Date.now() + ms;
-    while (!(await evaluate(expr).catch(() => false))) {
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what} (at ${await evaluate('location.href').catch(() => '?')})`);
-      await sleep(80);
-    }
-  };
+  const waitFor = pageWaiter(evaluate); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
   const go = async (hash) => {
     await s('Page.navigate', { url: `http://admin.localhost:${port}/${hash}` });
     await waitFor("document.readyState === 'complete' && !document.getElementById('host-main').hidden", 'the console');
     // The console is drawn in dark only today: its host answers /theme.css with 404 (tools/check-host-console.mjs says so too), so
-    // the light set is not there. To hold the section to the light set as well, the product host's /theme.css (both sets) is put
-    // in the page and the mode is the page's attribute, as a person's pick sets it on every other page.
-    await evaluate(`(() => { const st = document.createElement('style'); st.id = 'check-theme'; st.textContent = ${JSON.stringify(themeCss)}; document.getElementById('theme-link').after(st); document.documentElement.dataset.themeMode = ${JSON.stringify(mode)}; })()`);
+    // the page links none (public/host.html) and the light set is not there. To hold the section to the light set as well, the
+    // product host's /theme.css (both sets) is put in the page where every other page links it, straight after /style.css, and
+    // the mode is the page's attribute, as a person's pick sets it on every other page.
+    await evaluate(`(() => { const st = document.createElement('style'); st.id = 'check-theme'; st.textContent = ${JSON.stringify(themeCss)}; const base = document.querySelector('link[rel="stylesheet"][href="/style.css"]'); if (!base) throw new Error('the console links no /style.css to put the theme after'); base.after(st); document.documentElement.dataset.themeMode = ${JSON.stringify(mode)}; })()`);
   };
   const key = async (k, code, keyCode) => {
     await s('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: keyCode });

@@ -26,6 +26,8 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
+import { waitFor } from './lib/wait.mjs';
 import { PASSWORD } from './shots-seed.mjs';
 
 const say = (...a) => console.log('check-oauth-page:', ...a);
@@ -97,12 +99,12 @@ async function main() {
     const hiddenOf = (tab, sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !e || e.hidden || !e.getClientRects().length; })()`);
     const wide = (tab) => tab.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
     const setValue = (tab, sel, value) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    const waitText = async (tab, sel, want, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if ((await text(tab, sel)).includes(want)) return true; await sleep(100); } return false; };
+    const waitText = (tab, sel, want, ms) => waitForPage(tab, async () => (await text(tab, sel)).includes(want), { timeoutMs: ms, soft: true }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
     const dialogOpen = (tab) => tab.eval(`!!document.querySelector('dialog[open]')`);
-    const waitDialog = async (tab, on, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await dialogOpen(tab) === on) return true; await sleep(100); } return false; };
+    const waitDialog = (tab, on, ms) => waitForPage(tab, async () => (await dialogOpen(tab)) === on, { timeoutMs: ms, soft: true }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
     const press = async (tab, sel) => { await tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.scrollIntoView({ block: 'center' }); })()`); await sleep(100); await tab.click(sel); };
     const pageReady = async (tab, sel) => { await tab.waitFor(sel, '', 20000); await sleep(150); };
-    const waitArrival = async (n, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (arrived.length >= n) return arrived[n - 1]; await sleep(100); } return null; };
+    const waitArrival = (n, ms) => waitFor(() => arrived[n - 1], { what: `request ${n} at the stand-in app`, timeoutMs: ms, intervalMs: 100 }).catch(() => null); // tools/lib/wait.mjs, 30 s; null when it never came
     const targets = (tab, sels) => tab.eval(`(() => ${JSON.stringify(sels)}.map((s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return [s, -1]; return [s, Math.round(e.getBoundingClientRect().height)]; }))()`);
 
     // ---- the page is an unknown path where AGENT_TOKENS is off ----
