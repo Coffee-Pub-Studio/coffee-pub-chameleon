@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides; server-development (the store, the routes, the permissions, the notices, the checks); experience-design (the SDK piece and the thread column the host draws, the bell opening a thread); the Documents and Whiteboard module agents (each module's adapter, module lane); quality-assurance (an independent read, because this is core and touches permissions and privacy); content-manager (the documents once it is built).
 
-**Status:** Draft for Thomas, 2026-12-01. Nothing is decided and nothing is built. Drafted by product-planner from two GitHub issues: #499 "Whiteboard: Comments on blocks" (Thomas approved it as a priority on 2026-11-09; the issue asks "Is this a shared piece for every module ... or Whiteboard-only?" and "Where are comments stored?") and #1405 "Documents: Comments, highlight or point at something and discuss it in context" (Thomas's idea, 2026-12-01: "A person highlights words (or points at a place), adds a comment, and other people reply to it in context"). The Documents module agent proposed a shared thread (a comment, replies, resolve, mention and notify) with each module supplying its own anchor and how to draw and scroll to it, like the find bar's adapter. By the rule "Reuse before building" (`CLAUDE.md`), two modules asking for one thing means core is extended once. Facts are marked **(code)** (read on `origin/main` at `aa9c2b2e`) or **(docs)** (read in the documentation).
+**Status:** Agreed in design, 2026-12-01; nothing is built until Thomas says go and names the build kind. Thomas answered Q1 to Q4 and Q7 (his clickable choices, all the leans); Q5 and Q6 follow his Q3 answer; Q8 to Q12 were not answered and the project manager took the planner's leans as small choices, flagged for him to correct. Drafted by product-planner from two GitHub issues: #499 "Whiteboard: Comments on blocks" (Thomas approved it as a priority on 2026-11-09; the issue asks "Is this a shared piece for every module ... or Whiteboard-only?" and "Where are comments stored?") and #1405 "Documents: Comments, highlight or point at something and discuss it in context" (Thomas's idea, 2026-12-01: "A person highlights words (or points at a place), adds a comment, and other people reply to it in context"). The Documents module agent proposed a shared thread (a comment, replies, resolve, mention and notify) with each module supplying its own anchor and how to draw and scroll to it, like the find bar's adapter. By the rule "Reuse before building" (`CLAUDE.md`), two modules asking for one thing means core is extended once. Facts are marked **(code)** (read on `origin/main` at `aa9c2b2e`) or **(docs)** (read in the documentation).
 
 **What was read.** `CLAUDE.md`; #499 and #1405 with their comments; [plan-documents-coediting](plan-documents-coediting.md); [plan-chat-model](plan-chat-model.md); [plan-tags](plan-tags.md); [plan-share-link](plan-share-link.md); [architecture-documents](../architecture/architecture-documents.md); [architecture-whiteboard](../architecture/architecture-whiteboard.md); [architecture-agent-access](../architecture/architecture-agent-access.md); [api-modules](../api/api-modules.md) (manifest, Data guards, Tags, the live stream). In code: `host.ui.findBar`, `host.objects`, `host.notify`, `host.people`, `host.ui.peoplePicker`, `host.util.markdown` in `public/sdk/host.js`; `objects.open` in `public/module-host.js`; `server/module-hooks.js`; `server/module-notices.js`; the notification routes in `server/index.js`; the bell in `public/brand.js`; `ROLE_PERMISSIONS` in `server/store.js`; `server/chat-history.js`; `server/space-erase.js`; `server/page-share.js`; `public/shared-document.js`; the Whiteboard's and Documents' `module.json`.
 
@@ -100,7 +100,25 @@ Reactions; attachments and pictures; rich text beyond the Markdown subset; email
 
 ## Decisions
 
-None yet. The leans above are suggestions for Thomas; this section is filled with his answers.
+Thomas, 2026-12-01 (his clickable choices, all the leans):
+
+1. **Core piece, each module its own adapter.** Comments is one core piece; each module supplies its anchor and how to draw and scroll to it. Reason: two modules ask for it, so core is extended once.
+2. **Threads kept in a core file per space.**
+3. **A new Roles permission `comment`,** plus the module's read right, on for members and moderators. The owner can change it in Roles.
+4. **Guests:** no comments and no threads shown in the first version.
+5. **Resolve and reopen: anyone who may comment.** Not asked on its own; it follows the Q3 answer. Flagged for Thomas to correct.
+6. **Deleting others' comments: moderators and owners, by a Moderation permission `manageComments`.** Not asked on its own; it follows the Q3 answer. Flagged for Thomas to correct.
+7. **The thread is a column at the module's right edge, and a sheet on a phone.**
+
+Taken by the project manager as small choices, because Thomas did not answer Q8 to Q12. Each is the planner's lean, and Thomas may correct any of them:
+
+8. Threads are removed 7 days after their object goes.
+9. A reply tells the people who wrote earlier in the thread, and anyone mentioned.
+10. A person may edit their own comment; it shows as "edited".
+11. Comments on a locked document are allowed.
+12. Agents may read threads through the agent routes in a later step, and never write.
+
+Build kind: not named. Nothing is built until Thomas says go and names the kind.
 
 ## The contract (on the leans)
 
@@ -220,7 +238,7 @@ Each step is one small pull request, a try build unless Thomas names another kin
 
 ## Open questions for Thomas
 
-Short choices; the lean is first. **Blocks** marks those the first build cannot start without.
+Answered on 2026-12-01; see Decisions. The questions are kept as asked. Q5, Q6 and Q8 to Q12 were not answered by Thomas and stand on the leans, flagged for him to correct.
 
 1. **Blocks.** Is comments a core piece with each module's adapter (lean), or each module's own?
 2. **Blocks.** Where are threads kept: a core file per space (lean), or each module's data?
