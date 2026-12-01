@@ -1377,6 +1377,21 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
   };
 }
 
+// What a module may hand host.share.page as its kinds of detail: [{ id, label, note?, icon?, on? }], plain text, bounded (the server checks the ids again).
+function cleanShareKinds(list) {
+  const out = [];
+  for (const k of Array.isArray(list) ? list.slice(0, 30) : []) {
+    if (!k || typeof k.id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(k.id) || typeof k.label !== 'string' || !k.label.trim() || out.some((o) => o.id === k.id)) continue;
+    out.push({ id: k.id, label: k.label.trim().slice(0, 60), note: typeof k.note === 'string' ? k.note.slice(0, 200) : '', icon: typeof k.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(k.icon) ? k.icon : 'eye', on: Boolean(k.on) });
+  }
+  return out;
+}
+// The words for what a page is made of ({ section: 'day', row: 'thing' }), for the sheet's plain sentence.
+function cleanShareWords(w) {
+  const one = (v, d) => (typeof v === 'string' && /^[A-Za-z][A-Za-z -]{0,29}$/.test(v.trim()) ? v.trim().toLowerCase() : d);
+  return { section: one(w && w.section, 'section'), row: one(w && w.row, 'thing') };
+}
+
 // Mounts one module: into an empty <iframe> (`frame`; sandboxed, with only the SDK to reach the page), or,
 // for a module that runs in the page, into an empty element (`container`), where it lives in a shadow
 // root of its own, beside the page's own elements, with the page's power (see the run modes in
@@ -1650,6 +1665,19 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     if (!Number.isSafeInteger(n) || n < 1) throw Object.assign(new Error('That is not an issue number.'), { status: 400 });
     return `/api/spaces/${encodeURIComponent(spaceId)}/issues/${n}`;
   };
+  // host.share.page (plan-share-link.md): the sheet's document comes from the module's own `build`, asked for by an event and answered by a call.
+  const shareBuilds = new Map();
+  let lastShareSpec = null;
+  let shareBuildN = 0;
+  function askBuild({ included, leftOut }) {
+    shareBuildN += 1;
+    const id = `b${shareBuildN}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { shareBuilds.delete(id); reject(Object.assign(new Error('The page did not answer. Try again.'), { status: 504 })); }, 15000);
+      shareBuilds.set(id, { resolve: (d) => { clearTimeout(timer); resolve(d); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+      send('sharebuild', { id, included, leftOut });
+    });
+  }
   const handlers = {
     async hello() {
       // Every new page in the frame says hello first, and its SDK makes no live call before the answer: a hello after the
@@ -2237,6 +2265,27 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       const holder = pageMode ? container : frame;
       const { shareLinks } = await import('/share-sheet.js');
       return shareLinks({ doc: holder.ownerDocument, place: { module: module.id, space: spaceId }, onChange: () => send('sharechanged', {}), onChoose: () => send('sharechoose', {}), returnFocus: () => holder });
+    },
+    // A page shared by a link (plan-share-link.md; host.share.page): the one share sheet, drawn in this page. The module's `build` runs in the module:
+    // the sheet asks for a document by the 'sharebuild' event ({ id, included, leftOut }) and the module answers with 'share.built' ({ id, document|error }).
+    async 'share.page'({ title, list, words }) {
+      const holder = pageMode ? container : frame;
+      const spec = { title, list: cleanShareKinds(list), words: cleanShareWords(words), build: (arg) => askBuild(arg) };
+      lastShareSpec = spec;
+      const { sharePage } = await import('/share-sheet.js');
+      return sharePage({ doc: holder.ownerDocument, place: { module: module.id, space: spaceId }, spec, onChange: () => send('sharechanged', {}), returnFocus: () => holder });
+    },
+    async 'share.links'() {
+      const holder = pageMode ? container : frame;
+      const { pageLinks } = await import('/share-sheet.js');
+      return pageLinks({ doc: holder.ownerDocument, place: { module: module.id, space: spaceId }, spec: lastShareSpec, onChange: () => send('sharechanged', {}), returnFocus: () => holder });
+    },
+    async 'share.built'({ id, document, error }) {
+      const p = shareBuilds.get(id);
+      if (!p) return false;
+      shareBuilds.delete(id);
+      if (error) p.reject(Object.assign(new Error(String(error).slice(0, 300)), { status: 400 })); else p.resolve(document);
+      return true;
     },
     async 'library.download'({ id }) {
       const doc = (pageMode ? container : frame).ownerDocument;

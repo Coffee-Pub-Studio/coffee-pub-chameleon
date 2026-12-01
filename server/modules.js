@@ -141,7 +141,7 @@ function oldNameIn(raw) {
 }
 const ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
 // The folders the host keeps inside DATA_DIR/modules/<id>/, which a module's file setting can't name.
-const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash'];
+const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash', 'shared-pages'];
 const { cleanRows } = require('./setting-list');
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
@@ -762,6 +762,18 @@ function cleanLibrary(raw, scope, permissions) {
   return true;
 }
 
+// A module's `share` (documentation/plans/plan-share-link.md): `{ "page": true }` lets the people given its `share`
+// permission send a read-only page of it out by a link that needs no account (server/page-share.js). It needs the space
+// scope and a permission named `share`, which is never a guest's (the routes refuse guests whatever Roles says). Answers
+// { page: true }, or null when the module shares nothing.
+function cleanShare(raw, scope, permissions) {
+  if (raw === undefined || raw === null || raw === false) return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.page !== true || Object.keys(raw).some((k) => k !== 'page')) throw new ModuleError('module.json: share must be { "page": true }, or left out');
+  if (!scope.includes('space')) throw new ModuleError('module.json: share needs the "space" scope');
+  if (!permissions.some((p) => p.key === 'share')) throw new ModuleError('module.json: share needs a permission named "share"');
+  return { page: true };
+}
+
 // A module's `live` (documentation/plans/plan-module-live.md): short live messages between the people using it in a
 // space (server/module-live.js). `true`, or `{ "publish": "<permission>", "bytes": n, "perSecond": n }`, every key
 // optional: `publish` names one of the module's own permissions that sending needs (without it, seeing the module is
@@ -1179,6 +1191,8 @@ function cleanManifest(raw, files) {
   const lookups = cleanLookups(raw.lookups);
   const library = cleanLibrary(raw.library, scope, permissions);
   if (library) for (const p of permissions) if (LIBRARY_PERMISSIONS.includes(p.key)) p.default.guest = false;
+  const share = cleanShare(raw.share, scope, permissions);
+  if (share) for (const p of permissions) if (p.key === 'share') p.default.guest = false;
   const live = cleanLive(raw.live, scope, permissions);
 
   // The modules this one cannot work without: the one place a manifest names another module (at run time every module still
@@ -1211,7 +1225,7 @@ function cleanManifest(raw, files) {
   if (raw.content !== undefined && raw.content !== 'padded' && raw.content !== 'flush') throw new ModuleError('module.json: content must be "padded" or "flush"');
   const content = raw.content === 'flush' ? 'flush' : 'padded';
 
-  return { id, name, version, description: text(raw.description, 200), author: text(raw.author, 60), icon, color, scope, surfaces, permissions, hooks, refs, storage, guards, events, actions, commands, access, settings, requires, geocoder, weather, uploads, library, regionSource, pictureMap, lookups, budget, tags, content, install, live, labels, starter };
+  return { id, name, version, description: text(raw.description, 200), author: text(raw.author, 60), icon, color, scope, surfaces, permissions, hooks, refs, storage, guards, events, actions, commands, access, settings, requires, geocoder, weather, uploads, library, share, regionSource, pictureMap, lookups, budget, tags, content, install, live, labels, starter };
 }
 
 // --- the registry ---------------------------------------------------------
@@ -1408,6 +1422,7 @@ class ModuleManager {
       try { manifest.pictureMap = cleanPictureMap(manifest.pictureMap, manifest.settings); } catch { manifest.pictureMap = null; }
       try { manifest.uploads = cleanUploads(manifest.uploads); } catch { manifest.uploads = null; }
       try { manifest.library = cleanLibrary(manifest.library, manifest.scope || [], manifest.permissions); } catch { manifest.library = false; }
+      try { manifest.share = cleanShare(manifest.share, manifest.scope || [], manifest.permissions); } catch { manifest.share = null; }
       try { manifest.lookups = cleanLookups(manifest.lookups); } catch { manifest.lookups = []; }
       manifest.budget = manifest.budget === true;
       manifest.tags = manifest.tags === true;
@@ -1489,8 +1504,8 @@ class ModuleManager {
       key: `module.${manifest.id}.${p.key}`,
       label: p.label,
       group: `${word('module', { cap: true })}: ${this.shownName(manifest)}`,
-      // A library's permissions are never on for guests (the library routes refuse them whatever Roles says).
-      defaults: manifest.library && LIBRARY_PERMISSIONS.includes(p.key) ? { ...permissionDefaults(p.default), guest: false } : permissionDefaults(p.default),
+      // A library's permissions, and a shared page's `share`, are never on for guests (their routes refuse them whatever Roles says).
+      defaults: (manifest.library && LIBRARY_PERMISSIONS.includes(p.key)) || (manifest.share && p.key === 'share') ? { ...permissionDefaults(p.default), guest: false } : permissionDefaults(p.default),
     })));
   }
 
