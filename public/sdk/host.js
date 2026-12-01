@@ -5624,7 +5624,12 @@
       //     replaceAll(list, text)?          // all at once (answer how many); without it replace runs for each, the last first
       //     canReplace()?                    // false while what is shown cannot be changed (a reading view): asked as the bar opens and on refresh()
       //     start(list)?                     // the index to show first (the match after the caret, say); else the first
-      //   }) -> { open(query?), close(), refresh(), destroy() }
+      //   }) -> { open(query?), close(), toggle(query?), isOpen(), onToggle(fn), refresh(), destroy() }
+      // The bar closes with an X at its right end (named "Close find"), or with Escape. For a title-bar search icon that is a toggle
+      // (host.header icon with `on`): isOpen() is true while the bar is open (sync; the frame is the one truth, this mirrors it);
+      // onToggle(fn) calls fn(open) when the bar opens or closes, by any cause (open(), close(), toggle(), Escape, the X, Ctrl+F,
+      // destroy()), once per change, and returns a function that stops it; toggle(query?) opens a closed bar and closes an open one,
+      // and resolves like open() or close(). A module that reloads starts with the bar closed.
       // Ctrl+F or Cmd+F in the module opens the bar, with the selected words in the box (one line, 80 characters at most); with no
       // find bar registered the key stays the browser's. In the bar Enter is Next and Shift+Enter Previous, Escape closes, and the
       // keyboard goes back to where it was. Next after the last match is the first again. After a replace the bar looks again and shows
@@ -5637,6 +5642,13 @@
         const session = createFindSession(adapter, (state) => { call('find.state', state).catch(() => {}); });
         const active = () => (env.root && env.root.activeElement) || (env.root === document ? document.activeElement : null);
         let was = null; // where the keyboard was in the module when the bar opened
+        let shown = false; // the bar is open: told by the frame's 'find' events (open, close), and by our own close and destroy
+        const watchers = new Set();
+        const setShown = (v) => {
+          if (shown === v) return;
+          shown = v;
+          for (const fn of [...watchers]) { try { fn(v); } catch (err) { console.error(err); } }
+        };
         const picked = () => {
           const a = active();
           let t = '';
@@ -5662,6 +5674,8 @@
         const off = host.on('find', (e) => {
           if (!e) return;
           if (e.op === 'open' && !was) { const a = active(); was = a && a !== document.body ? a : null; }
+          if (e.op === 'open') setShown(true);
+          else if (e.op === 'close') setShown(false);
           const done = session.on(e);
           if (e.op === 'close') done.then(closed);
         });
@@ -5675,11 +5689,20 @@
         offer();
         const mine = {
           open,
-          close: () => { const done = session.on({ op: 'close' }).then(closed); return call('find.close', {}).catch(() => false).then((r) => done.then(() => r)); },
+          isOpen: () => shown,
+          onToggle: (fn) => {
+            if (typeof fn !== 'function') return () => {};
+            watchers.add(fn);
+            return () => { watchers.delete(fn); };
+          },
+          toggle: (query) => (shown ? mine.close() : open(query)),
+          close: () => { setShown(false); const done = session.on({ op: 'close' }).then(closed); return call('find.close', {}).catch(() => false).then((r) => done.then(() => r)); },
           refresh: () => session.refresh(),
           destroy: () => {
             if (finder !== mine) return;
             finder = null;
+            setShown(false);
+            watchers.clear();
             off();
             if (keys && typeof keys.removeEventListener === 'function') keys.removeEventListener('keydown', onKey);
             session.on({ op: 'close' });
