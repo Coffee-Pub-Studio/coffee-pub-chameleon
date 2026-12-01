@@ -163,6 +163,22 @@ work: layout and canvas changes that touch `space.js`, `canvas.js` or `nav-bar.j
 security-sensitive work, and planning. Pass `fable` only when Thomas asks. Say in your report which
 model each agent ran on, in a few words.
 
+### Usage balance (Thomas, 2026-12-01)
+
+Thomas: the week's usage is being used well, but it burns too fast for the five-hour windows, so a large model is
+used only where it is needed.
+- **Default is the smaller model.** A builder or reviewer gets `sonnet` unless the job is on the list above (risky or
+  hard work). A larger model (`opus`, never `fable` unless Thomas asks) needs a reason written in the brief's first
+  line: what makes this job risky or hard. If you cannot write one, use `sonnet`.
+- **Watch the number running at once.** No more than two large-model agents at the same time, and no more than four
+  agents in all. Queue the rest and start them as others report. Parallel is for independent jobs, not for volume.
+- **No large-model agent for reading, merging and routine commits.** Merging a branch, resolving a CHANGELOG
+  conflict, pushing a one-line fix, running a check and relaying a message are done by the project manager itself.
+- **Short briefs, narrow scope.** A builder gets the files and the contract, not the whole history; a reviewer reads
+  the diff, not the repository. A resumed agent (`SendMessage`) costs less than a new one that must re-read everything.
+- **After a limit message, stop starting large jobs** until the window resets; carry on with small ones.
+- Tell module agents the same: they run on their own model, and a large one belongs on hard problems only.
+
 ## Announcing a build
 
 Thomas, 2026-12-01: "you need to make it clear when there is a new build with the build info." Every merge to `main` makes a new image, and he pulls and tries them, so a build is never mentioned in passing.
@@ -207,7 +223,7 @@ merged; the whole `npm run check` is for release prep only.
   project manager is about to merge the same pull request, the project manager wins and the module agent stands down. It
   merges main into its branch and takes the next free patch version first. Anything touching `tools/`, `server/`,
   `public/` or a manifest key a module agent may not change stays with the project manager.
-- No Fable and no extra Opus unless Thomas says so for a stated window.
+- No Fable and no extra Opus unless Thomas says so for a stated window, and then only where the Usage balance rule allows it.
 - Never close an issue unless its work is merged and verified.
 - Keep a running list of what was merged and what is held, for his morning summary.
 
