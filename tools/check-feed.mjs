@@ -743,11 +743,11 @@ try {
   await test('server: the bundled Calendar\'s events are in the feed, with their repeat', async () => {
     for (const id of ['feed-dates', 'feed-plans']) assert.equal((await call('PATCH', `/api/modules/${id}`, { cookie: admin, body: { enabled: false } })).status, 200, id);
     { const r = await call('POST', '/api/modules/bundled/calendar/install', { cookie: admin, body: {} }); assert.ok([201, 409].includes(r.status), r.text); }
-    // Calendar takes part in every switch; its `external` hook waits for approval until it is turned on.
+    // Calendar takes part in every switch; its `external` and `booking` hooks wait for approval until it is turned on.
     const waiting = await moduleRow('calendar');
-    assert.deepEqual([waiting.sharing, waiting.sharingReasons], [true, { calendarFeeds: null, publishedCalendar: null, otherCalendars: { hooks: ['external'], reason: 'Approve Calendar\'s update in Manage > Modules first.' } }]);
+    assert.deepEqual([waiting.sharing, waiting.sharingReasons], [true, { calendarFeeds: null, publishedCalendar: null, otherCalendars: { hooks: ['external'], reason: 'Approve Calendar\'s update in Manage > Modules first.' }, bookingPages: { hooks: ['booking'], reason: 'Approve Calendar\'s update in Manage > Modules first.' } }]);
     assert.equal((await call('PATCH', '/api/modules/calendar', { cookie: admin, body: { enabled: true, allSpaces: true } })).status, 200);
-    assert.deepEqual((await moduleRow('calendar')).sharingReasons, { calendarFeeds: null, publishedCalendar: null, otherCalendars: null }, 'approved: nothing waits');
+    assert.deepEqual((await moduleRow('calendar')).sharingReasons, { calendarFeeds: null, publishedCalendar: null, otherCalendars: null, bookingPages: null }, 'approved: nothing waits');
     await put('calendar', 'event:c1', { title: 'Weekly game', start: `${Y}-03-04T23:00:00.000Z`, end: `${Y}-03-05T02:00:00.000Z`, allDay: false, desc: 'Bring dice.', remind: null, repeat: { every: 'week', until: `${Y}-06-30` }, skips: [`${Y}-03-18`], by: 'admin' }, spaceA);
     const url = (await call('POST', '/api/me/feed', { cookie: carolC, body: {} })).json.url;
     const r = await read(url);

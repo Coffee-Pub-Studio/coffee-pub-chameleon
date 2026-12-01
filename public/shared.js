@@ -3,6 +3,9 @@
 //
 //   /shared/<token>   (kind "page", documentation/plans/plan-share-link.md: a read-only copy of a page, drawn by shared-document.js, with Print)
 //                     or, for a link of files:
+//   /shared/<token>   (kinds "booking-page" and "booking", documentation/plans/plan-booking-pages.md: a booking page's times and form, and a visitor's own
+//                     meeting with Move and Cancel; drawn by booking-page.js)
+//                     or, for a link of files:
 //                     the list of files as a grid (name, who shared it, when it ends); a file opens in the page's own viewer, with Back,
 //                     Previous and Next, and Download only where the link allows it. A password first, when the link has one.
 // The views are the file windows' own (file-viewer-views.js); the bytes come from /api/shared/<token>/files/..., and the password cookie goes
@@ -10,6 +13,7 @@
 import '/agreement-redirect.js';
 import { withRef } from '/error-ref.js';
 import { drawDocument } from '/shared-document.js';
+import { bookingPage, visitorBooking } from '/booking-page.js';
 import { fileView, viewState, stopMedia, KINDS, kindOf, size, h, fa, btn, iconBtn, DOWNLOAD_ONLY } from '/file-viewer-views.js';
 
 const root = document.getElementById('shared');
@@ -31,7 +35,7 @@ let view = null;
 let back = null; // the card to focus when the viewer closes
 
 function show(...nodes) {
-  root.classList.remove('is-doc');
+  root.classList.remove('is-doc', 'is-booking');
   if (view) { view.destroy(); view = null; }
   stopMedia(root);
   root.replaceChildren(...nodes);
@@ -298,12 +302,29 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft' && i > 0) { open(files[i - 1].id); e.preventDefault(); } else if (e.key === 'ArrowRight' && i >= 0 && i < files.length - 1) { open(files[i + 1].id); e.preventDefault(); }
 });
 
+// ---- booking ---------------------------------------------------------------------------------------------------------------------------
+// The two booking kinds are drawn by booking-page.js; it asks for the link's own routes through `api`, and `restart` fetches the link again
+// (a new stamp and the state as it is now), with a plain line at the top when there is one to say.
+let notice = '';
+const bookingHost = () => ({
+  token, api, notice,
+  show(...nodes) { show(...nodes); root.classList.add('is-booking'); },
+  restart(text = '') { notice = text; start(); },
+});
+function booking(body) {
+  data = body;
+  const host = bookingHost();
+  notice = '';
+  if (body.kind === 'booking-page') bookingPage(body, host); else visitorBooking(body, host);
+}
+
 // ---- start -------------------------------------------------------------------------------------------------------------------------
 async function start() {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) { ended(); return; }
   try {
     const res = await api('');
     const body = await res.json().catch(() => ({}));
+    if (res.ok && (body.kind === 'booking-page' || body.kind === 'booking')) { at = null; booking(body); return; }
     if (res.ok) { data = body; at = null; if (body.kind === 'page' && body.document) pageView(); else list(); return; }
     if (res.status === 401 && body.password) { password(); return; }
     if (res.status === 404) { ended(); return; }

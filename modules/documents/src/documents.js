@@ -268,7 +268,6 @@
     li.setAttribute('data-id', rec.id);
     const main = el(trashRec ? 'div' : 'button', 'row-main');
     if (!trashRec) { main.type = 'button'; main.addEventListener('click', () => openDoc(rec.id)); }
-    if (!trashRec) { const live = liveStack(rec.id, 'row-portrait'); if (live) li.append(live); }
     main.append(el('span', 'row-title', rec.title));
     if (rec.excerpt) main.append(el('span', 'row-excerpt', rec.excerpt));
     main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
@@ -277,6 +276,7 @@
     const held = !trashRec && liveLock(rec.id);
     if (held) main.append(el('span', 'lock-tag', `${held.rec.name} is editing`));
     li.append(main);
+    if (!trashRec) { const live = liveStack(rec.id, 'row-portrait'); if (live) li.append(live); } // who is editing now: after the words and before the three dots, never over the content
     if (trashRec && canEdit) {
       const back = el('button', 'btn btn-small', 'Restore');
       back.type = 'button';
@@ -503,16 +503,15 @@
     paintRuler();
   }
   // ---- the ruler (#688): the margins of a Paper page, set by dragging ---------------------------------------------------------------------
-  // While a Paper document is edited, a ruler runs along the top of the first page (the left and right margins) and down its left side (the top and
-  // bottom ones). Each margin has a handle: drag it, or use the arrow keys (0.05 inch; Shift for 0.25). A drag shows the page as it will be and changes
-  // nothing until it is let go; then the margins are saved with the document like the page size. The rulers sit inside the page's own margins, so they
-  // scale with the page at any zoom, and they are drawn only where there is a page (Paper, not a narrow window, not a locked or read-only page).
-  // The Page menu's Ruler switch hides them; the choice is this browser's.
+  // The ruler is a tool, not part of the document: while a Paper document is edited, a strip runs above the page (the left and right margins) and a narrow one
+  // beside its first page (the top and bottom ones), both outside the sheet, as a word processor draws them. They never scale: only the ticks and the
+  // positions follow the page's zoom and size (the ticks thin out as the page gets small), the strips and the grips stay one size. Each margin has a grip: drag it,
+  // or use the arrow keys (0.05 inch; Shift for 0.25). A drag shows the page as it will be and saves when it is let go, like the page size. They are drawn only
+  // where there is a page (Paper, not a narrow window, not a locked or read-only page); the Page menu's Ruler switch hides them (this browser's choice).
   const RULER_KEY = 'documents-ruler';
   let rulerOn = true;
   try { rulerOn = window.localStorage.getItem(RULER_KEY) !== '0'; } catch { /* no browser storage: shown */ }
-  const RULER_OFF = 18; // the vertical ruler starts below the horizontal one: its own y is the page's y minus this
-  let ruler = null; // { h, v, marks: { l, r, t, b } }
+  let ruler = null; // { h, v, marks: { l, r, t, b }, key }
   const inches = (px) => Math.round((px / 96) * 100) / 100;
   function rulerMark(side, label) {
     const m = el('div', `dl-rl-mark dl-rl-${side}`);
@@ -526,47 +525,82 @@
     const h = el('div', 'dl-ruler dl-ruler-h'); h.setAttribute('aria-label', 'Ruler for the left and right margins');
     const v = el('div', 'dl-ruler dl-ruler-v'); v.setAttribute('aria-label', 'Ruler for the top and bottom margins');
     const marks = { l: rulerMark('l', 'Left margin, inches'), r: rulerMark('r', 'Right margin, inches'), t: rulerMark('t', 'Top margin, inches'), b: rulerMark('b', 'Bottom margin, inches') };
-    h.append(el('div', 'dl-rl-zone dl-rl-za'), el('div', 'dl-rl-zone dl-rl-zb'), marks.l, marks.r);
-    v.append(el('div', 'dl-rl-zone dl-rl-za'), el('div', 'dl-rl-zone dl-rl-zb'), marks.t, marks.b);
-    ruler = { h, v, marks, size: '' };
+    for (const strip of [h, v]) strip.append(el('div', 'dl-rl-zone dl-rl-za'), el('div', 'dl-rl-zone dl-rl-zb'));
+    h.append(marks.l, marks.r); v.append(marks.t, marks.b);
+    ruler = { h, v, marks, key: '' };
     for (const [side, m] of Object.entries(marks)) rulerDrag(side, m);
     return ruler;
   }
-  // The sizes as numbers on the ruler, one for each inch of the page.
-  function rulerNumbers(r, g) {
-    const key = `${g.w}x${g.h}`;
-    if (r.size === key) return;
-    r.size = key;
-    for (const n of [...r.h.querySelectorAll('.dl-rl-num')]) n.remove();
-    for (const n of [...r.v.querySelectorAll('.dl-rl-num')]) n.remove();
-    for (let i = 1; i * 96 < g.w - 8; i += 1) { const n = el('span', 'dl-rl-num', String(i)); n.style.left = `${i * 96}px`; r.h.append(n); }
-    for (let i = 1; i * 96 < g.h - 8; i += 1) { const n = el('span', 'dl-rl-num', String(i)); n.style.top = `${i * 96 - RULER_OFF}px`; r.v.append(n); }
+  // The page on the screen: its box and how much the sheet is scaled (a CSS zoom), so inches can be told in screen px. The grips and strips stay as they are.
+  const rulerPage = (sheet) => { const box = sheet.getBoundingClientRect(); const scale = box.width / (sheet.offsetWidth || 1) || 1; return { box, scale, ppi: 96 * scale }; };
+  // Ticks and numbers along one strip: a tick every eighth of an inch when the page is large, a quarter, a half or a whole one as it gets small; a number at each inch.
+  // `at(inch)` is where an inch stands on the strip, in px; `length` the page's side in inches.
+  function rulerTicks(strip, ppi, length, at, vertical) {
+    for (const t of [...strip.querySelectorAll('.dl-rl-tick, .dl-rl-num')]) t.remove();
+    const step = ppi >= 120 ? 1 / 8 : ppi >= 60 ? 1 / 4 : ppi >= 30 ? 1 / 2 : 1;
+    const frag = doc.createDocumentFragment();
+    for (let k = 0; k * step <= length + 1e-6; k += 1) {
+      const inch = k * step;
+      const whole = Math.abs(inch - Math.round(inch)) < 1e-6;
+      const half = !whole && Math.abs(inch * 2 - Math.round(inch * 2)) < 1e-6;
+      const tick = el('span', `dl-rl-tick${whole ? ' is-whole' : half ? ' is-half' : ''}`);
+      tick.style[vertical ? 'top' : 'left'] = `${Math.round(at(inch))}px`;
+      frag.append(tick);
+      if (whole && inch > 0 && inch < length - 0.1) { const n = el('span', 'dl-rl-num', String(Math.round(inch))); n.style[vertical ? 'top' : 'left'] = `${Math.round(at(inch))}px`; frag.append(n); }
+    }
+    strip.append(frag);
   }
-  // Puts the handles and the shaded margins where the margins are ([top, right, bottom, left] in px), without touching the document.
-  function rulerPlace(r, g, [mt, mr, mb, ml]) {
-    r.marks.l.style.left = `${ml}px`; r.marks.r.style.left = `${g.w - mr}px`;
-    r.marks.t.style.top = `${mt - RULER_OFF}px`; r.marks.b.style.top = `${g.h - mb - RULER_OFF}px`;
+  // Lays the strips and the grips out for the page as it is now. `px` are the margins [top, right, bottom, left] in px of the page (a drag's preview, or the document's own).
+  function rulerPlace(sheet, px) {
+    const r = ruler; const view = $('editor');
+    const { box, scale, ppi } = rulerPage(sheet);
+    const g = dlPageGeometry(sheet.dataset.size, sheet.dataset.margins);
+    const hb = r.h.getBoundingClientRect();
+    const vb = view.getBoundingClientRect();
+    const x0 = box.left - hb.left; // the page's left edge along the horizontal strip
+    const key = `${Math.round(ppi * 100)}:${Math.round(x0)}:${g.w}:${g.h}`;
+    if (r.key !== key) { r.key = key; rulerTicks(r.h, ppi, g.w / 96, (i) => x0 + i * ppi, false); rulerTicks(r.v, ppi, g.h / 96, (i) => i * ppi, true); }
+    const [mt, mr, mb, ml] = px.map((n) => n * scale);
+    r.marks.l.style.left = `${x0 + ml}px`; r.marks.r.style.left = `${x0 + g.w * scale - mr}px`;
     const za = r.h.querySelector('.dl-rl-za'); const zb = r.h.querySelector('.dl-rl-zb');
-    za.style.width = `${ml}px`; zb.style.width = `${mr}px`;
-    const va = r.v.querySelector('.dl-rl-za'); const vb = r.v.querySelector('.dl-rl-zb');
-    va.style.height = `${Math.max(0, mt - RULER_OFF)}px`; vb.style.height = `${mb}px`;
-    for (const [side, px] of [['l', ml], ['r', mr], ['t', mt], ['b', mb]]) { const m = r.marks[side]; m.setAttribute('aria-valuenow', String(inches(px))); m.title = `${inches(px)} in`; }
+    za.style.left = `${x0}px`; za.style.width = `${ml}px`; zb.style.left = `${x0 + g.w * scale - mr}px`; zb.style.width = `${mr}px`;
+    // beside the first page, in the view's left gutter: it scrolls with the page, and it is as long as the page is tall
+    r.v.style.top = `${box.top - vb.top + view.scrollTop}px`; r.v.style.left = `${Math.max(2, box.left - vb.left + view.scrollLeft - 26)}px`; r.v.style.height = `${g.h * scale}px`;
+    r.marks.t.style.top = `${mt}px`; r.marks.b.style.top = `${g.h * scale - mb}px`;
+    const va = r.v.querySelector('.dl-rl-za'); const vz = r.v.querySelector('.dl-rl-zb');
+    va.style.height = `${mt}px`; vz.style.height = `${mb}px`;
+    for (const [side, n] of [['t', px[0]], ['r', px[1]], ['b', px[2]], ['l', px[3]]]) { const m = r.marks[side]; m.setAttribute('aria-valuenow', String(inches(n))); m.title = `${inches(n)} in`; }
   }
   function paintRuler() {
-    const sheet = $('editor').querySelector('.sheet-edit');
-    const show = Boolean(rulerOn && ed && !ed.lost && !$('editor').hidden && sheet && sheet.dataset.layout === 'paper' && !sheet.hasAttribute('data-narrow') && !(ed.co && coReadOnly()));
-    if (!show) { if (ruler) { ruler.h.remove(); ruler.v.remove(); } return; }
+    const view = $('editor');
+    const sheet = view.querySelector('.sheet-edit');
+    const show = Boolean(rulerOn && ed && !ed.lost && !view.hidden && sheet && sheet.dataset.layout === 'paper' && !sheet.hasAttribute('data-narrow') && !(ed.co && coReadOnly()));
+    const had = view.classList.contains('has-ruler');
+    if (!show) {
+      if (ruler) { ruler.h.remove(); ruler.v.remove(); }
+      view.classList.remove('has-ruler');
+      if (had) fitPaper(); // the gutter is given back: the page fits the width again
+      return;
+    }
     const r = ruler || makeRuler();
+    if (r.h.parentNode !== view) { view.prepend(r.h); view.append(r.v); }
+    view.classList.add('has-ruler');
+    if (!had) fitPaper(); // the gutter is taken: the page fits what is left
     const g = dlPageGeometry(sheet.dataset.size, sheet.dataset.margins);
-    if (r.h.parentNode !== sheet) sheet.append(r.h, r.v);
-    rulerNumbers(r, g);
-    rulerPlace(r, g, [g.mt, g.mr, g.mb, g.ml]);
+    rulerPlace(sheet, [g.mt, g.mr, g.mb, g.ml]);
+    if (!rulerWatch && typeof ResizeObserver === 'function') { // a zoom, a window or a sidebar changing the page's size and place
+      rulerWatch = new ResizeObserver(() => { cancelAnimationFrame(rulerFrame); rulerFrame = requestAnimationFrame(paintRuler); });
+      rulerWatch.observe(view); rulerWatch.observe(sheet);
+    }
   }
-  // A handle: a pointer drag (shown at once, saved when let go) or the arrow keys (saved at each press).
+  let rulerWatch = null;
+  let rulerFrame = 0;
+  // A grip: a pointer drag (shown at once, saved when let go) or the arrow keys (saved at each press).
   function rulerDrag(side, mark) {
     const horizontal = side === 'l' || side === 'r';
+    const idx = { t: 0, r: 1, b: 2, l: 3 }[side];
     const current = () => { const sheet = $('editor').querySelector('.sheet-edit'); return { sheet, g: dlPageGeometry(sheet.dataset.size, sheet.dataset.margins), four: dlMarginsOf(sheet.dataset.margins) }; };
-    // The new margin (inches) for a handle at `px` along its ruler, within the limits, and leaving the page two inches of text.
+    // The new margin (inches) for a grip put at `n`, within the limits, leaving the page two inches of text.
     const limit = (g, four, n) => {
       const total = horizontal ? g.w / 96 : g.h / 96;
       const opposite = four[{ l: 1, r: 3, t: 2, b: 0 }[side]];
@@ -574,14 +608,13 @@
     };
     const apply = (n, commit) => {
       const { sheet, g, four } = current();
-      const idx = { t: 0, r: 1, b: 2, l: 3 }[side];
       const next = four.slice();
       next[idx] = dlCleanMarginIn(limit(g, four, n));
       const text = dlMarginsText(next);
       if (commit) { chooseMargins(text); return; }
       const px = next.map((x) => Math.round(x * 96));
-      rulerPlace(ruler, g, px);
       for (const [k, v] of [['mt', px[0]], ['mr', px[1]], ['mb', px[2]], ['ml', px[3]]]) sheet.style.setProperty(`--doc-${k}`, `${v}px`);
+      rulerPlace(sheet, px);
       mark.dataset.preview = text;
     };
     mark.addEventListener('pointerdown', (e) => {
@@ -589,14 +622,11 @@
       e.preventDefault();
       mark.setPointerCapture(e.pointerId);
       mark.classList.add('is-drag');
-      const strip = horizontal ? ruler.h : ruler.v;
+      const page = rulerPage(current().sheet); // where the page is when the grab starts; the page does not move while its margins are dragged
       const move = (ev) => {
-        const box = strip.getBoundingClientRect();
-        const scale = (horizontal ? box.width / strip.offsetWidth : box.height / strip.offsetHeight) || 1; // the page may be zoomed
-        const at = horizontal ? (ev.clientX - box.left) / scale : (ev.clientY - box.top) / scale + RULER_OFF;
         const { g } = current();
-        const px = side === 'l' ? at : side === 'r' ? g.w - at : side === 't' ? at : g.h - at;
-        apply(px / 96, false);
+        const at = { l: (ev.clientX - page.box.left) / page.ppi, r: (page.box.right - ev.clientX) / page.ppi, t: (ev.clientY - page.box.top) / page.ppi, b: (page.box.top + g.h * page.scale - ev.clientY) / page.ppi }[side];
+        apply(at, false);
       };
       const done = (ev) => {
         mark.removeEventListener('pointermove', move); mark.removeEventListener('pointerup', done); mark.removeEventListener('pointercancel', done);
@@ -613,8 +643,7 @@
       if (!key) return;
       e.preventDefault();
       const { four } = current();
-      const idx = { t: 0, r: 1, b: 2, l: 3 }[side];
-      // Left and Up move a handle toward the page's edge for the left and top ones (a smaller margin) and away from it for the others.
+      // Left and Up move a grip toward the page's edge for the left and top ones (a smaller margin) and away from it for the others.
       const grow = (side === 'l' || side === 't') ? key : -key;
       apply(four[idx] + grow * (e.shiftKey ? 0.25 : 0.05), true);
     });
@@ -2261,6 +2290,7 @@
     },
   };
   finder = host.ui && host.ui.findBar ? host.ui.findBar(findAdapter) : null;
+  if (finder && typeof finder.onToggle === 'function') finder.onToggle(() => paintHeader()); // the icon is pressed while the bar is open, however it was opened or closed (Ctrl F, Escape, the X, the icon)
   // What is shown changes (a typed word, a document opened, the editor or the view switched): the bar looks again, a moment later and once.
   let findTimer = 0;
   function findSoon() {
@@ -2354,7 +2384,7 @@
     // Back is the title bar's, not the toolbar's, and draws before the title ('start'): the toolbar belongs to the document being edited. In a shared document it leaves
     // (saving first); in the reading view it returns to the list. Not while a document is edited alone (Done is its way out).
     const back = Boolean((openId && !ed) || (ed && ed.co)) ? [{ id: 'back', title: 'Back to all documents', icon: 'arrow-left', zone: 'start' }] : []; // the title bar's leading slot, before the title (core #1359)
-    const find = open && finder ? [{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass' }] : []; // core's find bar has no button of its own
+    const find = open && finder ? [{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass', on: finder.isOpen() }] : []; // core's find bar has no button of its own: this one is a toggle, pressed while the bar is open
     const items = open ? [...back, ...select, ...find, ...zoomItems()] : [];
     const key = JSON.stringify(items);
     if (key === headerKey) return;
@@ -2375,7 +2405,7 @@
   }
   const leaveThen = async (fn) => { if (ed && ed.co) { await leaveCo(); if (ed) return; } await fn(); }; // a shared document is left first (it saves), then the next opens
   host.on('header', (e) => {
-    if (e && e.id === 'find') { if (finder) finder.open(); return; }
+    if (e && e.id === 'find') { if (finder) finder.toggle(); return; }
     if (e && e.id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }
     if (!e || e.id !== 'doc-select') return;
     const v = String(e.value || '');

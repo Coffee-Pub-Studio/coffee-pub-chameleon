@@ -5624,7 +5624,12 @@
       //     replaceAll(list, text)?          // all at once (answer how many); without it replace runs for each, the last first
       //     canReplace()?                    // false while what is shown cannot be changed (a reading view): asked as the bar opens and on refresh()
       //     start(list)?                     // the index to show first (the match after the caret, say); else the first
-      //   }) -> { open(query?), close(), refresh(), destroy() }
+      //   }) -> { open(query?), close(), toggle(query?), isOpen(), onToggle(fn), refresh(), destroy() }
+      // The bar closes with an X at its right end (named "Close find"), or with Escape. For a title-bar search icon that is a toggle
+      // (host.header icon with `on`): isOpen() is true while the bar is open (sync; the frame is the one truth, this mirrors it);
+      // onToggle(fn) calls fn(open) when the bar opens or closes, by any cause (open(), close(), toggle(), Escape, the X, Ctrl+F,
+      // destroy()), once per change, and returns a function that stops it; toggle(query?) opens a closed bar and closes an open one,
+      // and resolves like open() or close(). A module that reloads starts with the bar closed.
       // Ctrl+F or Cmd+F in the module opens the bar, with the selected words in the box (one line, 80 characters at most); with no
       // find bar registered the key stays the browser's. In the bar Enter is Next and Shift+Enter Previous, Escape closes, and the
       // keyboard goes back to where it was. Next after the last match is the first again. After a replace the bar looks again and shows
@@ -5637,6 +5642,13 @@
         const session = createFindSession(adapter, (state) => { call('find.state', state).catch(() => {}); });
         const active = () => (env.root && env.root.activeElement) || (env.root === document ? document.activeElement : null);
         let was = null; // where the keyboard was in the module when the bar opened
+        let shown = false; // the bar is open: told by the frame's 'find' events (open, close), and by our own close and destroy
+        const watchers = new Set();
+        const setShown = (v) => {
+          if (shown === v) return;
+          shown = v;
+          for (const fn of [...watchers]) { try { fn(v); } catch (err) { console.error(err); } }
+        };
         const picked = () => {
           const a = active();
           let t = '';
@@ -5662,6 +5674,8 @@
         const off = host.on('find', (e) => {
           if (!e) return;
           if (e.op === 'open' && !was) { const a = active(); was = a && a !== document.body ? a : null; }
+          if (e.op === 'open') setShown(true);
+          else if (e.op === 'close') setShown(false);
           const done = session.on(e);
           if (e.op === 'close') done.then(closed);
         });
@@ -5675,11 +5689,20 @@
         offer();
         const mine = {
           open,
-          close: () => { const done = session.on({ op: 'close' }).then(closed); return call('find.close', {}).catch(() => false).then((r) => done.then(() => r)); },
+          isOpen: () => shown,
+          onToggle: (fn) => {
+            if (typeof fn !== 'function') return () => {};
+            watchers.add(fn);
+            return () => { watchers.delete(fn); };
+          },
+          toggle: (query) => (shown ? mine.close() : open(query)),
+          close: () => { setShown(false); const done = session.on({ op: 'close' }).then(closed); return call('find.close', {}).catch(() => false).then((r) => done.then(() => r)); },
           refresh: () => session.refresh(),
           destroy: () => {
             if (finder !== mine) return;
             finder = null;
+            setShown(false);
+            watchers.clear();
             off();
             if (keys && typeof keys.removeEventListener === 'function') keys.removeEventListener('keydown', onKey);
             session.on({ op: 'close' });
@@ -6810,6 +6833,44 @@
     share: {
       page: (spec) => sharePage(spec),
       links: () => call('share.links'),
+    },
+
+    // Booking pages (documentation/plans/plan-booking-pages.md): a person publishes when they are free, and a visitor with no account picks a
+    // time and books it. For a module whose manifest says `"booking": true` and that asks for the `booking` hook (the Calendar's set-up view).
+    // These wrap the signed-in routes; the server holds every rule, so each call resolves with the server's answer or rejects with its one plain
+    // sentence (`err.message`, `err.status`): booking pages are off in this environment, the hook is not approved yet, the person's role
+    // can't publish, a guest, an agent or the access key can't, 10 pages at most, or a field that is not allowed. Plain text only: a title,
+    // a description or an answer can't hold HTML. A person's own pages and bookings only; nothing here reaches another person's.
+    //   pages()                 -> { pages: [page] }
+    //   create(page)            -> { page, url, embed, embedCode }   `page` the fields below (title and showAs given or defaulted: showAs
+    //                                                  starts as the person's first name); `url` is the address to give out, an absolute
+    //                                                  address (https://host/shared/...), shown to the person as it is made; `embed` the same
+    //                                                  page for their own website (https://host/embed/...), framed only by the sites in
+    //                                                  `origins`; `embedCode` the text Copy embed code copies: the frame, then the optional
+    //                                                  script line (https://host/embed.js) that sizes it
+    //   update(id, patch)       -> { page }           any of the fields below; bookings already made never move
+    //   remember(id)            -> { url, embed, embedCode }   the addresses again, for the person who made it (Copy address, Copy embed
+    //                                                  code); rejects when they can't be shown again (use newAddress)
+    //   newAddress(id)          -> { url, embed, embedCode }   a new address; the old one (and its embed) stops working at once
+    //   remove(id)              -> { ok: true }       deletes the page; bookings made stay, and their private links still work
+    //   bookings({ from, to })  -> { bookings: [booking] }   `from` and `to` are days, YYYY-MM-DD, both optional; sorted by start
+    //   cancel(id, note?)       -> { ok: true }       cancels a booking; `note` (up to 300 characters) shows on the visitor's link
+    // page:    { id, title, description, showAs, on, lengths: [minutes], step: 15|30|60, tz, hours: { mon: [["09:00", "17:00"]], ..., sun: [] },
+    //          before, after (minutes), notice (minutes), ahead (days), perDay (number or null), blocks: { external: [calendar ids],
+    //          spaces: [space ids] }, place, questions: [{ id, label, long, needed }], origins: [], at, updated, opened, coming }
+    //          `origins`: up to 5 sites that may show the page in a frame, each exactly https://host[:port]; none, and no site can.
+    //          `at`, `updated`, `opened` (how many times the page was opened) and `coming` (booked meetings still ahead) are read only.
+    // booking: { id, page, pageTitle, start, end, name, email, answers: [{ label, text }], state: 'booked'|'cancelled', by: 'person'|'visitor'|null, note }
+    //          `start` and `end` are ISO instants. A visitor's name, email and answers are kept 30 days after the meeting, then go.
+    booking: {
+      pages: () => call('booking.pages'),
+      create: (page) => call('booking.create', { page }),
+      update: (id, patch) => call('booking.update', { id, patch }),
+      remember: (id) => call('booking.remember', { id }),
+      newAddress: (id) => call('booking.newAddress', { id }),
+      remove: (id) => call('booking.remove', { id }),
+      bookings: (range) => call('booking.bookings', { from: range && range.from, to: range && range.to }),
+      cancel: (id, note) => call('booking.cancel', { id, note }),
     },
 
     // The one row under the title bar, above the content: the tools about the module's current state -- a view switch,

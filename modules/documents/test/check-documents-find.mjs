@@ -95,7 +95,7 @@ test('the page: one adapter for the reading view, the rich editor and the Markdo
   assert.ok(page.includes('host.ui.findBar(findAdapter)'), 'core\'s find bar, not a bar of our own');
   assert.ok((page.match(/host\.util\.text\.ranges/g) || []).length >= 3, 'matching through host.util.text.ranges in each view');
   for (const k of ["k === 'rich'", "k === 'text'", "k === 'read'"]) assert.ok(page.includes(k), k);
-  assert.ok(page.includes("{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass' }") && page.includes("e.id === 'find'"), 'the title bar icon opens it');
+  assert.ok(page.includes("{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass', on: finder.isOpen() }") && page.includes("e.id === 'find'") && page.includes('finder.toggle()') && page.includes('finder.onToggle(() => paintHeader())'), 'the title bar icon is a toggle: pressed while the bar is open, a click opens or closes it');
   assert.ok(page.includes('canReplace: () => findCan()'), 'no Replace in the reading view');
   assert.ok(/function findCan|const findCan/.test(page) && page.includes("(k === 'rich' && !(ed.co && coReadOnly()))"), 'nor on a locked shared page');
 });

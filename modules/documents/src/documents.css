@@ -35,7 +35,7 @@
 .thumb-item .row-more { position: absolute; top: var(--space-4); right: var(--space-4); background: color-mix(in srgb, var(--surface-card) 85%, transparent); }
 .thumb-wrap { position: relative; }
 .thumb-portrait { position: absolute; left: var(--space-2); bottom: var(--space-2); z-index: 1; box-shadow: 0 0 0 2px var(--surface-card); }
-.row-portrait { margin-top: var(--space-1); }
+.row-portrait { align-self: center; }
 /* the people editing now: each picture rings in the person's own colour, the same eight tints as the chips of a shared document */
 .doc-portrait { box-shadow: 0 0 0 2px var(--tint, var(--edge-hairline)); }
 .doc-portrait[data-tint="blue"] { --tint: var(--tint-blue); }
@@ -119,20 +119,38 @@
 .dl-find-under { position: absolute; z-index: 0; pointer-events: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; background: none; border-color: transparent; }
 .dl-find-under .dl-find { color: transparent; }
 .sheet-edit .edit-text { position: relative; z-index: 1; }
-/* the ruler (#688): inside the first page's margins, so it scales with the page; the shaded ends are the margins, the handles are what you drag */
-.dl-ruler { position: absolute; z-index: 3; box-sizing: border-box; border: 1px solid var(--doc-edge); border-radius: var(--radius-small); background-color: color-mix(in srgb, var(--doc-paper) 88%, var(--doc-ink)); color: var(--doc-quiet); font-size: var(--text-11); line-height: 1; user-select: none; touch-action: none; }
-.dl-ruler-h { top: 2px; left: 0; width: var(--doc-page-w); height: 14px; background-image: repeating-linear-gradient(to right, var(--doc-quiet) 0, var(--doc-quiet) 1px, transparent 1px, transparent 12px); background-size: 100% 4px; background-repeat: repeat-x; background-position: 0 bottom; }
-.dl-ruler-v { left: 2px; top: 18px; width: 14px; height: calc(var(--doc-page-h) - 18px); background-image: repeating-linear-gradient(to bottom, var(--doc-quiet) 0, var(--doc-quiet) 1px, transparent 1px, transparent 12px); background-size: 4px 100%; background-repeat: repeat-y; background-position: right -18px; }
-.dl-rl-zone { position: absolute; background: color-mix(in srgb, var(--doc-ink) 22%, transparent); pointer-events: none; }
-.dl-ruler-h .dl-rl-za { left: 0; top: 0; bottom: 0; }
-.dl-ruler-h .dl-rl-zb { right: 0; top: 0; bottom: 0; }
-.dl-ruler-v .dl-rl-za { top: 0; left: 0; right: 0; }
-.dl-ruler-v .dl-rl-zb { bottom: 0; left: 0; right: 0; }
-.dl-rl-num { position: absolute; pointer-events: none; transform: translate(-50%, 0); top: 1px; }
-.dl-ruler-v .dl-rl-num { left: 1px; top: auto; transform: translate(0, -50%); writing-mode: vertical-rl; }
-.dl-rl-mark { position: absolute; z-index: 1; width: 10px; height: 18px; transform: translateX(-50%); top: -3px; border-radius: var(--radius-small); background: var(--accent); cursor: ew-resize; box-shadow: 0 0 0 1px var(--doc-paper); touch-action: none; }
-.dl-ruler-v .dl-rl-mark { width: 18px; height: 10px; transform: translateY(-50%); top: auto; left: -3px; cursor: ns-resize; }
-.dl-rl-mark:focus-visible, .dl-rl-mark.is-drag { outline: 2px solid var(--doc-ink); outline-offset: 1px; }
+/* the ruler (#688): a tool, outside the page and never scaled. A strip above the page (left and right margins) sticks to the top of the view; a narrow one in the left gutter runs
+   beside the first page (top and bottom). The script places the ticks and the grips from the page's size on the screen; the strips and the grips are always this size. */
+#editor { position: relative; }
+#editor.has-ruler { padding-left: calc(var(--space-3) + 28px); }
+.dl-ruler { box-sizing: border-box; background: var(--surface-card); border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); color: var(--text-muted); font-size: var(--text-11); line-height: 1; user-select: none; touch-action: none; overflow: hidden; }
+.dl-ruler-h { position: sticky; top: calc(var(--space-3) * -1); z-index: 3; flex: 0 0 auto; align-self: stretch; height: 24px; }
+.dl-ruler-v { position: absolute; z-index: 2; width: 24px; }
+.dl-rl-zone { position: absolute; background: var(--surface-page); pointer-events: none; }
+.dl-ruler-h .dl-rl-zone { top: 0; bottom: 0; }
+.dl-ruler-v .dl-rl-zone { left: 0; right: 0; }
+.dl-ruler-v .dl-rl-za { top: 0; }
+.dl-ruler-v .dl-rl-zb { bottom: 0; }
+.dl-rl-tick { position: absolute; background: var(--text-muted); opacity: 0.7; pointer-events: none; }
+.dl-ruler-h .dl-rl-tick { bottom: 0; width: 1px; height: 4px; }
+.dl-ruler-h .dl-rl-tick.is-half { height: 7px; }
+.dl-ruler-h .dl-rl-tick.is-whole { height: 10px; }
+.dl-ruler-v .dl-rl-tick { right: 0; height: 1px; width: 4px; }
+.dl-ruler-v .dl-rl-tick.is-half { width: 7px; }
+.dl-ruler-v .dl-rl-tick.is-whole { width: 10px; }
+.dl-rl-num { position: absolute; pointer-events: none; }
+.dl-ruler-h .dl-rl-num { top: 2px; transform: translateX(-50%); }
+.dl-ruler-v .dl-rl-num { left: 2px; transform: translateY(-50%); }
+/* a grip: a small pointer toward the page in the accent colour; its hit area is larger than it looks */
+.dl-rl-mark { position: absolute; z-index: 1; cursor: grab; touch-action: none; }
+.dl-ruler-h .dl-rl-mark { top: 0; bottom: 0; width: 16px; transform: translateX(-50%); }
+.dl-ruler-v .dl-rl-mark { left: 0; right: 0; height: 16px; transform: translateY(-50%); }
+.dl-rl-mark::after { content: ""; position: absolute; background: var(--accent); }
+.dl-ruler-h .dl-rl-mark::after { left: 50%; bottom: 0; width: 10px; height: 8px; transform: translateX(-50%); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.dl-ruler-v .dl-rl-mark::after { top: 50%; right: 0; width: 8px; height: 10px; transform: translateY(-50%); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.dl-rl-mark:hover::after, .dl-rl-mark.is-drag::after { background: color-mix(in srgb, var(--accent) 75%, var(--text-primary)); }
+.dl-rl-mark.is-drag { cursor: grabbing; }
+.dl-rl-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-small); }
 /* other people's cursors (a shared document): a caret and the name, and the selected words, in the person's own colour (the same eight tints as the chips) */
 .dl-tint-blue { --tint: var(--tint-blue); }
 .dl-tint-green { --tint: var(--tint-green); }

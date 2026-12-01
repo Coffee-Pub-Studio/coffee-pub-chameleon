@@ -6,6 +6,8 @@
  *   - inside a modal dialog, the label is not the topmost thing at its own centre (elementFromPoint);
  *   - the same inside a shadow root in a modal dialog;
  *   - moving to a second control in the dialog does not show its words, or the label does not stay on top;
+ *   - moving straight from one control to the next inside one shadow root (a module's window), pointer glided in steps, does not
+ *     change the label, or the label stays when the pointer goes away (over/out stop at a shadow root; tooltip.js follows pointermove);
  *   - after the dialog closes, the label is left in the closed dialog (it must go back to the body) or a control on the page
  *     under it no longer shows its label on top.
  * Skipped, and said so, when there is no Chromium (set CHROME_PATH). A skip is not a pass.
@@ -73,7 +75,7 @@ else {
     };
     await tab.eval(`(() => {
       const s = document.getElementById('host').attachShadow({ mode: 'open' });
-      s.innerHTML = '<button id="sb" data-tip="In a shadow">S</button>';
+      s.innerHTML = '<button id="sb" data-tip="In a shadow">S</button><button id="sc" data-tip="Next in the shadow">T</button>';
       document.getElementById('dlg').showModal();
     })()`);
 
@@ -88,6 +90,26 @@ else {
 
     p = await hover("document.getElementById('host').shadowRoot.getElementById('sb')");
     ok(p.shown && p.text === 'In a shadow' && p.onTop, 'a control in a shadow root in the dialog: its label is missing or under the dialog');
+
+    // The real window's case: both controls in one shadow root, the pointer glides from one to the other without leaving, then away.
+    const sh = (id) => `document.getElementById('host').shadowRoot.getElementById('${id}')`;
+    const glide = async (from, to) => { for (let i = 1; i <= 12; i += 1) { await move({ x: from.x + (to.x - from.x) * i / 12, y: from.y + (to.y - from.y) * i / 12 }); await sleep(15); } };
+    const waitText = async (want) => { for (let i = 0; i < 20; i += 1) { const q = await tab.eval(PROBE); if (want === null ? !q.shown : q.shown && q.text === want) return q; await sleep(100); } return tab.eval(PROBE); };
+    const SB = await centre(sh('sb'));
+    const SC = await centre(sh('sc'));
+    await move({ x: 5, y: 5 });
+    await glide({ x: 5, y: 5 }, SB);
+    p = await waitText('In a shadow');
+    ok(p.shown && p.text === 'In a shadow', 'in a shadow root: the first control does not show its label');
+    await glide(SB, SC);
+    p = await waitText('Next in the shadow');
+    ok(p.shown && p.text === 'Next in the shadow' && p.onTop, 'moving straight to the next control in the same shadow root: the label stays on the first control or is under the dialog');
+    await glide(SC, SB);
+    p = await waitText('In a shadow');
+    ok(p.shown && p.text === 'In a shadow', 'moving back to the first control in the shadow root: the label does not follow');
+    await glide(SB, { x: 5, y: 5 });
+    p = await waitText(null);
+    ok(!p.shown, 'leaving the control in the shadow root: the label stays on screen');
 
     await tab.eval("document.getElementById('dlg').close()");
     const after = await tab.eval("(() => { const t = document.getElementById('sdk-tip'); return !t || t.parentNode === document.body; })()");

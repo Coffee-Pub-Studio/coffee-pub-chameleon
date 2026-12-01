@@ -50,6 +50,9 @@ class ExternalCalendars extends EventEmitter {
     this.cache = new Map(); // "<user key>|<id>" -> { events, readAt, error, triedAt, refreshedAt, print }
     this.reading = new Map(); // "<user key>|<id>" -> the read under way
     this.seen = new Map(); // user key -> when they last used a page that shows these
+    // The people read on the timer as if seen, whenever they were last here: those with a live booking page whose free
+    // times their other calendars shape (server/booking.js sets it), or those times would go stale while they are away.
+    this.keepFresh = () => [];
   }
 
   noteSeen(userKey) {
@@ -136,13 +139,16 @@ class ExternalCalendars extends EventEmitter {
     }
   }
 
-  // The timer's turn: each calendar not tried for 30 minutes, of everyone seen in the last 14 days. Answers the reads.
+  // The timer's turn: each calendar not tried for 30 minutes, of everyone seen in the last 14 days and everyone kept
+  // fresh (keepFresh). Answers the reads.
   refreshDue() {
     const now = this.now();
     const runs = [];
+    let fresh = new Set();
+    try { fresh = new Set(this.keepFresh()); } catch { /* none kept fresh this turn */ }
     for (const user of this.store.users) {
       const seen = this.seen.get(user.key);
-      if (!seen || now - seen > SEEN_FOR_MS) continue;
+      if (!fresh.has(user.key) && (!seen || now - seen > SEEN_FOR_MS)) continue;
       for (const c of this.store.externalCalendarsOf(user.key)) {
         const key = `${user.key}|${c.id}`;
         const kept = this.cache.get(key);

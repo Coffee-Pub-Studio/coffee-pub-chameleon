@@ -32,6 +32,7 @@ const SHARING = [
   { key: 'calendarFeeds', input: 'set-calendar-feeds', hint: 'calendar-feeds-hint' },
   { key: 'otherCalendars', input: 'set-other-calendars', hint: 'other-calendars-hint' },
   { key: 'publishedCalendar', input: 'set-published-calendar', hint: 'published-calendar-hint' },
+  { key: 'bookingPages', input: 'set-booking-pages', hint: 'booking-pages-hint' },
 ];
 
 // "3 hours ago", "yesterday", or a date for anything older than a week; as Profile's addresses say it.
