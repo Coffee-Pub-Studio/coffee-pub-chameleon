@@ -589,7 +589,7 @@ export function createSpaceSetup(deps) {
     parts.push(sectionHtml('links', 'Links', `
         <h4 class="setup-subheading">Invite to sign up</h4>
         <div class="setup-link-row">
-          <button type="button" class="btn btn-small" id="setup-make-invite"><i class="fa-solid fa-envelope fa-fw" aria-hidden="true"></i> Generate invite link</button>
+          <button type="button" class="btn btn-small" id="setup-make-invite"><i class="fa-solid fa-envelope fa-fw" aria-hidden="true"></i> <span id="setup-make-invite-label">Generate invite link</span></button>
         </div>
         <div class="setup-link-row" id="setup-invite-row" hidden>
           <code class="key link" id="setup-invite-link"></code>
@@ -1739,11 +1739,17 @@ export function createSpaceSetup(deps) {
 
     const invite = q('#setup-make-invite');
     if (invite) {
-      invite.addEventListener('click', () => linkAction(async () => {
-        const { invite: made } = await api('POST', '/api/invites', { spaces: [state.space.id] });
-        q('#setup-invite-link').textContent = made.url;
-        q('#setup-invite-row').hidden = false;
-      }, 'Invite link made.'));
+      invite.addEventListener('click', () => {
+        // An invite link works once, so a new one replaces the one shown: the old one goes at once, before the answer.
+        q('#setup-invite-row').hidden = true;
+        q('#setup-invite-link').textContent = '';
+        return linkAction(async () => {
+          const { invite: made } = await api('POST', '/api/invites', { spaces: [state.space.id] });
+          q('#setup-invite-link').textContent = made.url;
+          q('#setup-invite-row').hidden = false;
+          q('#setup-make-invite-label').textContent = 'Generate another link';
+        }, 'Invite link made.');
+      });
       q('#setup-invite-copy').addEventListener('click', () => copyText(q('#setup-invite-link').textContent));
       q('#setup-guest-link-on').addEventListener('click', () => setGuestLink({}));
       q('#setup-guest-link-new').addEventListener('click', () => setGuestLink({ regenerate: true }));
