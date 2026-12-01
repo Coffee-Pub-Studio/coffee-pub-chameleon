@@ -89,6 +89,18 @@ function dlThumbPreview(text) {
   return (at < 0 ? lines : lines.slice(0, at)).join('\n').trimEnd();
 }
 
+// ---- find in the open document (issue #1355) -----------------------------------------------------------------------------------------
+// The matches of a phrase in a list of strings (the blocks of the reading view, or the one text of the Markdown box): -> [{ b, start, end }], `b` the index of the
+// string, at most `limit`. `ranges(query, text, { limit })` is host.util.text.ranges.
+function dlFindInStrings(strings, query, ranges, limit) {
+  const out = [];
+  if (!String(query == null ? '' : query).trim()) return out;
+  for (let b = 0; b < strings.length && out.length < limit; b += 1) {
+    for (const r of ranges(query, strings[b], { limit: limit - out.length })) { out.push({ b, start: r.start, end: r.end }); if (out.length >= limit) break; }
+  }
+  return out;
+}
+
 // ---- the layout: Fluid or Paper (the document's own, kept in its record; the shared view switch in the editing bar) ----------------
 const DL_LAYOUTS = Object.freeze([{ id: 'fluid', label: 'Fluid', icon: 'align-justify' }, { id: 'paper', label: 'Paper', icon: 'file' }]);
 // The Page menu's entries after "Page colour...": the sizes, then the page numbers; -> [{ kind, id, label, current }].

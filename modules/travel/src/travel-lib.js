@@ -27,6 +27,9 @@
   const ACCEPT_KINDS = ['flight', 'train', 'bus', 'ferry', 'car', 'hotel', 'restaurant', 'cafe', 'bar', 'winery', 'sight', 'museum', 'attraction', 'tour', 'show', 'event', 'note'];
   const STAY_TYPES = ['hotel', 'rental', 'hostel', 'camp', 'other'];
   const TRAVEL_MODES = ['walk', 'drive', 'transit', 'bike', 'taxi', 'rideshare', 'none'];
+  // An object's status (issue #12), set by a person and never by the plan itself: Action required, Tentative, Locked in. Optional:
+  // absent means none, and an object stored without one is stored as it always was. The words and icons are travel-lib-status.js.
+  const STATUSES = ['action', 'tentative', 'locked'];
   const MAX_DAYS = 60;
   const DAY_MS = 24 * 60 * 60 * 1000;
   // The longest length an item can have (a journey of several days, a ferry overnight and more): 7 days, in minutes.
@@ -242,6 +245,8 @@
       const files = cleanFiles(raw.files);
       if (files.length) item.files = files; // only when there are some, so an object with none is stored as it always was
     }
+    // A status only on what a person plans (not a marker), and only a known one; anything else is no status.
+    if (kind !== 'block' && kind !== 'lane' && STATUSES.includes(raw.status)) item.status = raw.status;
     if ((kind === 'block' || kind === 'lane') && !item.type) return null;
     if (kind !== 'link' && kind !== 'block' && kind !== 'lane' && !item.title) return null;
     if (kind === 'stay' && item.checkOut && item.date && item.checkOut < item.date) item.checkOut = null;

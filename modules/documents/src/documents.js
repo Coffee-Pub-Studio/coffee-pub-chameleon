@@ -65,6 +65,7 @@
   const OTHER_ASKED = 'Asked your other window to let go. This one takes over in a few seconds.';
   const OTHER_NO_ANSWER = 'The other window did not answer. It may be closed or offline. Try again, or close it.';
   const pageTab = dlNewId(Math.random, 12);
+  let finder = null; // core's find bar, made further down (host.ui.findBar)
   let otherWindow = null; let otherWhy = OTHER_WINDOW; let otherTimer = 0; let coOpening = false;
   const tagsOf = new Map(); // id -> the tag ids of that document (cleaned; a dead id is dropped when shown)
   const knownTags = new Map(); // the space's tags now: id -> { id, name, color }
@@ -1674,6 +1675,7 @@
     ed.timer = setTimeout(() => { saveNow().then(() => { if (ed === mine) schedule(false); }).catch(() => {}); }, d);
   }
   function typed() {
+    findSoon();
     if (!ed || ed.lost) return;
     ed.lastKey = Date.now(); ed.refused = '';
     if (ed.co) { ed.co.saver.changed(); setStatus(); return; }
@@ -1893,6 +1895,131 @@
       onClose: () => { if (ed && !ed.lost) ed.editor.focus(); }, // Escape or a press outside: the keyboard goes back to the editor
     });
   }
+  // ---- find in the open document (#1355): the module's side of core's find bar (host.ui.findBar) --------------------------------------
+  // It finds in whatever the person is looking at: the reading view, the rich editor or the Markdown box. Matching is core's
+  // (host.util.text.ranges: the words together as typed, any case); the marks and the replace are drawn here, because only this module knows its text.
+  // The reading view cannot replace; the editors can, unless the page is locked, lost or read only.
+  const FIND_MAX = 2000;
+  const READ_BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, figcaption';
+  let findMarks = []; // the <mark>s in the reading view
+  const findKind = () => (ed && !ed.lost && !joining() && ed.editor ? (ed.editor.findAll ? 'rich' : 'text') : (!ed && openId ? 'read' : ''));
+  const findCan = () => { const k = findKind(); return k === 'text' || (k === 'rich' && !(ed.co && coReadOnly())); };
+  const findText = (t) => String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+  // The reading view's text in blocks: each block's text nodes, in order, with the string they make.
+  function readBlocks() {
+    const root = $('page');
+    const by = new Map();
+    const walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const parent = n.parentElement;
+      if (!parent || parent.closest('.dl-pg-num, .dl-measure, script, style')) continue;
+      const block = parent.closest(READ_BLOCK) || root;
+      if (!by.has(block)) by.set(block, { nodes: [], text: '' });
+      const b = by.get(block);
+      b.nodes.push(n); b.text += n.data;
+    }
+    return [...by.values()];
+  }
+  function unmarkRead() {
+    for (const m of findMarks) { const p = m.parentNode; if (!p) continue; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize(); }
+    findMarks = [];
+  }
+  function markRead(list, current) {
+    unmarkRead();
+    const blocks = readBlocks();
+    const shown = [];
+    for (let i = list.length - 1; i >= 0; i -= 1) { // the last first: the places before stay where they were
+      const m = list[i];
+      const b = blocks[m.b];
+      if (!b) continue;
+      const segs = [];
+      let at = 0;
+      for (const n of b.nodes) { const lo = Math.max(m.start, at); const hi = Math.min(m.end, at + n.data.length); if (lo < hi) segs.push({ n, from: lo - at, to: hi - at }); at += n.data.length; }
+      for (let k = segs.length - 1; k >= 0; k -= 1) {
+        const mark = doc.createElement('mark');
+        mark.className = i === current ? 'dl-find dl-find-current' : 'dl-find';
+        const r = doc.createRange();
+        r.setStart(segs[k].n, segs[k].from); r.setEnd(segs[k].n, segs[k].to);
+        r.surroundContents(mark);
+        findMarks.push(mark);
+        if (i === current) shown.push(mark);
+      }
+    }
+    const here = shown[shown.length - 1];
+    if (here && here.scrollIntoView) here.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+  // The Markdown box cannot draw more than one selection, and none while it is not focused (the find bar has the keyboard). So the matches are drawn
+  // by a copy of its text behind it: the same font, padding and width, its words clear, only the matches filled. The box's own background is none.
+  let findUnder = null;
+  function paintTextMarks(list, current) {
+    const ta = $('edit-text');
+    if (!findUnder) { findUnder = el('div', 'dl-find-under'); findUnder.setAttribute('aria-hidden', 'true'); }
+    if (findUnder.parentNode !== ta.parentNode) ta.parentNode.insertBefore(findUnder, ta);
+    const look = getComputedStyle(ta);
+    for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'borderStyle', 'borderColor', 'boxSizing', 'tabSize']) findUnder.style[k] = look[k];
+    findUnder.style.left = `${ta.offsetLeft}px`; findUnder.style.top = `${ta.offsetTop}px`;
+    findUnder.style.width = `${ta.offsetWidth}px`; findUnder.style.height = `${ta.offsetHeight}px`;
+    const text = ta.value;
+    const parts = [];
+    let at = 0;
+    list.forEach((m, i) => {
+      if (m.start < at) return;
+      parts.push(doc.createTextNode(text.slice(at, m.start)));
+      const mark = el('mark', i === current ? 'dl-find dl-find-current' : 'dl-find', text.slice(m.start, m.end));
+      parts.push(mark);
+      at = m.end;
+    });
+    parts.push(doc.createTextNode(text.slice(at)));
+    findUnder.replaceChildren(...parts);
+  }
+  function clearTextMarks() { if (findUnder) { findUnder.remove(); findUnder = null; } }
+  const findAdapter = {
+    matches(query) {
+      const k = findKind();
+      if (k === 'rich') return ed.editor.findAll(query, host.util.text.ranges, FIND_MAX);
+      if (k === 'text') return dlFindInStrings([$('edit-text').value], query, host.util.text.ranges, FIND_MAX);
+      if (k === 'read') return dlFindInStrings(readBlocks().map((b) => b.text), query, host.util.text.ranges, FIND_MAX);
+      return [];
+    },
+    mark(list, current) {
+      const k = findKind();
+      if (k === 'rich') ed.editor.findMark(list, current);
+      else if (k === 'text') { paintTextMarks(list, current); const here = findUnder && findUnder.querySelector('.dl-find-current'); if (here && here.scrollIntoView) here.scrollIntoView({ block: 'center', inline: 'nearest' }); } // the copy sits where the text is, so whatever scrolls the page scrolls to it
+      else if (k === 'read') markRead(list, current);
+    },
+    clear() {
+      unmarkRead();
+      clearTextMarks();
+      if (ed && ed.editor && ed.editor.findClear) ed.editor.findClear();
+    },
+    canReplace: () => findCan(),
+    start(list) { return findKind() === 'rich' ? ed.editor.findNear(list) : 0; },
+    replace(m, text) {
+      if (!findCan()) return false;
+      const k = findKind();
+      if (k === 'rich') return ed.editor.findReplace(m, text);
+      const ta = $('edit-text');
+      ta.setRangeText(findText(text), m.start, m.end, 'end');
+      ta.dispatchEvent(new Event('input', { bubbles: true })); // the box's own change path: it saves and counts as before
+      return true;
+    },
+    replaceAll(list, text) {
+      if (!findCan() || !list.length) return 0;
+      if (findKind() === 'rich') return ed.editor.findReplaceAll(list, text);
+      const ta = $('edit-text');
+      for (let i = list.length - 1; i >= 0; i -= 1) ta.setRangeText(findText(text), list[i].start, list[i].end, 'end'); // the last first
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      return list.length;
+    },
+  };
+  finder = host.ui && host.ui.findBar ? host.ui.findBar(findAdapter) : null;
+  // What is shown changes (a typed word, a document opened, the editor or the view switched): the bar looks again, a moment later and once.
+  let findTimer = 0;
+  function findSoon() {
+    if (!finder) return;
+    clearTimeout(findTimer);
+    findTimer = setTimeout(() => { findTimer = 0; Promise.resolve(finder.refresh()).catch(() => {}); }, 250);
+  }
   // ---- the right-click menu (#803): in the rich editor, for a person who may type -------------------------------------------
   // The browser's own menu stays in the Markdown text box, the reading sheet and a locked or read-only page. Here: the clipboard, the
   // formats a bar button has, Insert's Table and Page break, and Delete page break when the click is on one. Also the menu key and Shift F10
@@ -1979,7 +2106,8 @@
     // Back is the title bar's, not the toolbar's, and draws before the title ('start'): the toolbar belongs to the document being edited. In a shared document it leaves
     // (saving first); in the reading view it returns to the list. Not while a document is edited alone (Done is its way out).
     const back = Boolean((openId && !ed) || (ed && ed.co)) ? [{ id: 'back', title: 'Back to all documents', icon: 'arrow-left', zone: 'start' }] : []; // the title bar's leading slot, before the title (core #1359)
-    const items = open ? [...back, ...select, ...zoomItems()] : [];
+    const find = open && finder ? [{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass' }] : []; // core's find bar has no button of its own
+    const items = open ? [...back, ...select, ...find, ...zoomItems()] : [];
     const key = JSON.stringify(items);
     if (key === headerKey) return;
     headerKey = key;
@@ -1999,6 +2127,7 @@
   }
   const leaveThen = async (fn) => { if (ed && ed.co) { await leaveCo(); if (ed) return; } await fn(); }; // a shared document is left first (it saves), then the next opens
   host.on('header', (e) => {
+    if (e && e.id === 'find') { if (finder) finder.open(); return; }
     if (e && e.id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }
     if (!e || e.id !== 'doc-select') return;
     const v = String(e.value || '');
@@ -2081,6 +2210,7 @@
     for (const b of [insertButton, paperButton, tagButton]) if (b) b.set({ disabled: joining() });
     host.toolbar.set(items).catch(() => {});
     paintHeader();
+    findSoon(); // what is shown may have changed (a document opened or left, the editor switched)
     if (host.add) host.add.set(!ed && !openId && canEdit && !showTrash ? [{ id: 'new', label: `New ${host.util.label('document')}`, icon: 'plus' }, { id: 'open', label: 'Open Markdown file', icon: 'file-import' }] : []).catch(() => {});
     output.offerPrint(viewShown());
     renderStatus();

@@ -178,6 +178,34 @@
     ];
   }
   // The Insert menu's order: the Grid group (heading and entries) first while the caret is in a grid, and no Grid group at all otherwise.
+  // FIND (core's find bar, issue #1355). Where a phrase stands in a rich document: -> [{ from, to }] in reading order, at most `limit`.
+  // Each text block is searched on its own (its words joined as typed, a break or an object counting as one space), so a match never
+  // crosses a block; `ranges(query, text, { limit })` is host.util.text.ranges (it gives { start, end } in the block's string).
+  // The words a replace puts in: one line, none of the characters the editor cannot hold.
+  const dlRichFindText = (t) => String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+  function dlRichFindIn(PM, doc, query, ranges, limit) {
+    const out = [];
+    if (!String(query == null ? '' : query).trim()) return out;
+    doc.descendants((node, pos) => {
+      if (out.length >= limit) return false;
+      if (!node.isTextblock) return true;
+      let text = '';
+      const parts = []; // { at: where in `text`, pos: where in the document, len }
+      node.forEach((child, offset) => {
+        const here = pos + 1 + offset;
+        if (child.isText) { parts.push({ at: text.length, pos: here, len: child.text.length }); text += child.text; } else text += ' ';
+      });
+      const at = (i) => { for (let k = parts.length - 1; k >= 0; k -= 1) if (i >= parts[k].at) return i < parts[k].at + parts[k].len ? parts[k].pos + (i - parts[k].at) : -1; return -1; };
+      for (const r of ranges(query, text, { limit: limit - out.length })) {
+        const from = at(r.start);
+        const last = at(r.end - 1);
+        if (from >= 0 && last >= 0) out.push({ from, to: last + 1 });
+        if (out.length >= limit) break;
+      }
+      return false;
+    });
+    return out;
+  }
   function dlRichInsertItems(base, grid) {
     return grid && grid.length ? [{ heading: 'Table' }, ...grid, ...base] : base.slice();
   }
@@ -508,6 +536,7 @@
     const linkFns = [];
     let rev = 0;
     let readOnly = false;
+    let found = null; // the find bar's matches on show: { list, current }
     let stored = null;
     let last = null; // what the last getText made: { text, changed, same, whole, ... } (dlRichText)
     let state = null; // the editor's state when there is no page
@@ -682,6 +711,37 @@
       selectAll: () => { dispatch(now().tr.setSelection(new PM.AllSelection(now().doc))); if (view) view.focus(); },
       // THE RIGHT-CLICK MENU (#803). hasRange() says whether words are selected (Cut and Copy need them). breakAt(x, y) gives the
       // position of the page break under that point of the screen, or -1; removeBreak(pos) takes that break out -> true when it did.
+      // FIND (#1355): findAll(query, ranges, limit) -> matches; findMark(list, current) draws them (decorations; the shown one is
+      // .dl-find-current) and scrolls to it; findClear() takes them away; findNear(list) is the index of the first match at or after the caret;
+      // findReplace(match, text) and findReplaceAll(list, text) change the words (a shared document too: the transaction goes the usual way).
+      findAll: (query, ranges, limit) => dlRichFindIn(PM, now().doc, query, ranges, limit || 2000),
+      findMark: (list, current) => {
+        found = list && list.length ? { list, current } : null;
+        if (!view) return;
+        view.setProps({ decorations: (state) => (found ? PM.DecorationSet.create(state.doc, found.list.filter((m) => m.to <= state.doc.content.size).map((m, i) => PM.Decoration.inline(m.from, m.to, { class: i === found.current ? 'dl-find dl-find-current' : 'dl-find' }))) : null) });
+        const here = found && view.dom.querySelector('.dl-find-current');
+        if (here && here.scrollIntoView) here.scrollIntoView({ block: 'center', inline: 'nearest' });
+      },
+      findClear: () => { found = null; if (view) view.setProps({ decorations: () => null }); },
+      findNear: (list) => { const at = now().selection.from; const i = list.findIndex((m) => m.to > at); return i < 0 ? 0 : i; },
+      findReplace: (match, text) => {
+        const clean = dlRichFindText(text);
+        if (readOnly || !match || !Number.isInteger(match.from) || match.to > now().doc.content.size) return false;
+        if (env && env.sizeMax && now().doc.content.size - (match.to - match.from) + clean.length > env.sizeMax) { if (env.onTooBig) env.onTooBig(); return false; }
+        dispatch(clean ? now().tr.insertText(clean, match.from, match.to) : now().tr.delete(match.from, match.to));
+        return true;
+      },
+      findReplaceAll: (list, text) => {
+        const clean = dlRichFindText(text);
+        if (readOnly || !list.length) return 0;
+        const st = now();
+        const good = list.filter((m) => Number.isInteger(m.from) && m.to <= st.doc.content.size);
+        if (env && env.sizeMax && st.doc.content.size + good.length * (clean.length - (good[0] ? good[0].to - good[0].from : 0)) > env.sizeMax) { if (env.onTooBig) env.onTooBig(); return 0; }
+        let tr = st.tr;
+        for (let i = good.length - 1; i >= 0; i -= 1) tr = clean ? tr.insertText(clean, good[i].from, good[i].to) : tr.delete(good[i].from, good[i].to); // the last first: the earlier places stay where they were
+        dispatch(tr);
+        return good.length;
+      },
       hasRange: () => !now().selection.empty,
       breakAt: (x, y) => {
         if (!view) return -1;
