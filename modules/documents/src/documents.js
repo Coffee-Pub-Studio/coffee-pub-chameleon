@@ -60,7 +60,10 @@
   const locks = new Map(); // id -> { rec, version, seenAt }: the locks heard, with when this page saw them change
   let ed = null; // the editing session, or null
   // Shared documents only (the `coediting` switch): this window's token for the person's one edit window, and the read-only view of a document edited elsewhere.
-  const OTHER_WINDOW = 'You are editing this document in another window.';
+  const OTHER_WINDOW = 'You are editing this document in another window.'; // the status line and the editing page's banner
+  const OTHER_NOTICE = 'This document is open for editing in another tab or window of this browser, so it is read only here.';
+  const OTHER_ASKED = 'Asked your other window to let go. This one takes over in a few seconds.';
+  const OTHER_NO_ANSWER = 'The other window did not answer. It may be closed or offline. Try again, or close it.';
   const pageTab = dlNewId(Math.random, 12);
   let otherWindow = null; let otherWhy = OTHER_WINDOW; let otherTimer = 0; let coOpening = false;
   const tagsOf = new Map(); // id -> the tag ids of that document (cleaned; a dead id is dropped when shown)
@@ -738,7 +741,7 @@
   // ring (#778); the ring comes back once the person tabs away and back to the sheet.
   function focusPage() { const p = $('page'); p.classList.add('quiet'); p.focus(); }
   $('page').addEventListener('blur', () => $('page').classList.remove('quiet'));
-  function closeDoc() { closeTagPicker(); openId = null; otherWindow = null; clearTimeout(otherTimer); $('read').hidden = true; $('list').hidden = false; render(); }
+  function closeDoc() { closeTagPicker(); openId = null; otherWindow = null; clearTimeout(otherTimer); paintOther(); $('read').hidden = true; $('list').hidden = false; render(); }
 
   // ---- wiring --------------------------------------------------------------------------------------------------------------
   $('make-cancel').addEventListener('click', () => { $('make').hidden = true; });
@@ -849,9 +852,36 @@
   // The Edit button: on, or off with the reason beside it.
   let editOff = false;
   let why = '';
+  // The banner over a document that this person is editing in another window: what it is, and one button to edit here instead.
+  let otherAsk = ''; // '', 'asked' or 'none' (no answer yet): what the button did
+  let otherAskTimer = 0;
+  function paintOther() {
+    const on = Boolean(canEdit && openId && !ed && otherWindow === openId);
+    const banner = $('other');
+    banner.hidden = !on;
+    if (!on) { otherAsk = ''; clearTimeout(otherAskTimer); return; }
+    const plain = otherWhy === OTHER_WINDOW; // else a try that failed (no other window is known)
+    $('other-text').textContent = !plain ? otherWhy : otherAsk === 'asked' ? OTHER_ASKED : otherAsk === 'none' ? OTHER_NO_ANSWER : OTHER_NOTICE;
+    $('other-take').hidden = !plain;
+    $('other-take').disabled = otherAsk === 'asked';
+    $('other-take').textContent = otherAsk === 'none' ? 'Ask again' : 'Edit here instead';
+  }
+  // The banner's one icon: the SDK's icon as inline SVG, drawn once (an element with only data-icon is a plain dot here).
+  if (host.ui && host.ui.icon) host.ui.icon('window-restore').then((svg) => { const i = $('other').querySelector('.sdk-banner-icon'); if (svg && i) i.innerHTML = svg; }).catch(() => { /* the banner reads without it */ });
+  async function takeOver() {
+    const id = openId;
+    if (!id || otherWindow !== id || ed || otherAsk === 'asked') return;
+    otherAsk = 'asked';
+    paintOther();
+    const sent = await dlAskSend(host.storage, { doc: id, me, tab: pageTab, now: () => Date.now() });
+    if (!sent) { otherAsk = 'none'; paintOther(); return; }
+    clearTimeout(otherAskTimer);
+    otherAskTimer = setTimeout(() => { if (openId === id && otherWindow === id && !ed) { otherAsk = 'none'; paintOther(); } }, 15000); // the other window beats every 5 s; this one looks for the key every second
+  }
+  $('other-take').addEventListener('click', () => { takeOver().catch((err) => note(cleanMsg(err))); });
   function updateEditButton() {
     if (!canEdit || !openId || ed) return;
-    if (otherWindow === openId) { editOff = true; why = otherWhy; renderChrome(); return; } // read only here: this person edits in another window
+    if (otherWindow === openId) { editOff = true; why = ''; paintOther(); renderChrome(); return; } // read only here: this person edits in another window; the banner says so
     const l = liveLock(openId);
     const st = dlLockEditState({ canEdit, me, rec: l && l.rec, fresh: Boolean(l), mine: false });
     editOff = !st.enabled;
@@ -1030,7 +1060,6 @@
       if (!r.won) {
         otherWhy = r.error ? 'Could not start editing. Trying again.' : OTHER_WINDOW;
         openDoc(id, true);
-        note(otherWhy);
         coWatchWindow(id);
         return;
       }
@@ -1074,7 +1103,7 @@
     c.dead = ''; // '' while alive; 'gone' (the document was deleted), 'window' (another window took the key), 'lineage' (the document was re-seeded under this page)
     if (leased) {
       c.writeLog.push(Date.now()); // the write that took the key
-      c.lease = dlLeaseHold(c.store, { doc: id, me, tab: pageTab, version: leased.version, now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t), onLost: () => coDead(c, 'window'), onOffline: (v) => { c.offline = v; if (ed && ed.co === c) renderStatus(); }, onNote: () => note('Another window may be editing this document.') });
+      c.lease = dlLeaseHold(c.store, { doc: id, me, tab: pageTab, version: leased.version, now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t), onLost: () => coDead(c, 'window'), onOffline: (v) => { c.offline = v; if (ed && ed.co === c) renderStatus(); }, onNote: () => note('Another window may be editing this document.'), onAsked: () => coAsked(c) });
     }
     c.saver = coSaver(c);
     c.snap = coSnapSaver(c);
@@ -1510,6 +1539,12 @@
       closeDoc();
       done = true;
     } finally { if (!done) mine.leaving = false; } // if anything threw, Back works again
+  }
+  // Another window of this person asked to edit here ("Edit here instead"): this one saves and leaves, which gives that window the key.
+  function coAsked(c) {
+    if (!ed || ed.co !== c || ed.lost) return;
+    note('Your other window took over editing this document.');
+    leaveCo().catch(() => {});
   }
   function coClose(c) {
     clearInterval(c.statsTimer); clearInterval(c.snapTimer);
