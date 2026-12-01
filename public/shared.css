@@ -48,3 +48,17 @@
   .sh-vbar .btn, .sh-vbar .sdk-icon-btn, .sh-viewer :is(.fv-zoombar, .fv-pdfbar, .fv-pdf-search) :is(.btn, .sdk-icon-btn) { --btn-h: 44px; }
   .sh-gate input { font-size: var(--text-16); }
 }
+
+/* A shared page (kind "page"): the document is drawn by shared-document.css; this is the page around it. */
+.sh-page.is-doc { width: min(780px, 100%); }
+.sh-doc-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.sh-doc-tools .sh-by { flex: 1 1 240px; min-width: 0; }
+.sh-print { flex: none; }
+@media (pointer: coarse), (max-width: 640px) {
+  .sh-print { --btn-h: 44px; }
+}
+@media print {
+  .sh-body, .sh-page { min-height: 0; background: none; }
+  .sh-page.is-doc { width: 100%; padding: 0; }
+  .sh-print { display: none; }
+}

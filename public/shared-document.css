@@ -1,0 +1,37 @@
+/* A shared page's document, drawn (public/shared-document.js): the public page of a link, the share sheet's preview and print. Theme tokens only. */
+.sd-doc { --sd-time: 4.5rem; --sd-mark: var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; color: var(--text-primary); }
+.sd-head { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-4); border-bottom: 2px solid var(--accent-fill); }
+.sd-doc-title { margin: 0; font-family: var(--font-display); font-size: var(--text-28); line-height: var(--leading-title); overflow-wrap: anywhere; }
+.sd-when { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--text-16); }
+.sd-section { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.sd-heading { margin: 0; padding-bottom: var(--space-1); border-bottom: 1px solid var(--edge-hairline); font-family: var(--font-display); font-size: var(--text-18); font-weight: var(--weight-strong); line-height: var(--leading-title); overflow-wrap: anywhere; }
+.sd-note { margin: 0; color: var(--text-muted); font-size: var(--text-14); white-space: pre-line; overflow-wrap: anywhere; }
+.sd-none { margin: 0; color: var(--text-muted); font-size: var(--text-13); }
+.sd-rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.sd-row { display: grid; grid-template-columns: var(--sd-time) var(--sd-mark) minmax(0, 1fr); column-gap: var(--space-3); padding-bottom: var(--space-4); break-inside: avoid; }
+.sd-row:last-child { padding-bottom: 0; }
+.sd-time { padding-top: var(--space-1); color: var(--text-muted); font-size: var(--text-14); font-variant-numeric: tabular-nums; text-align: right; }
+.sd-mark { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.sd-mark::after { content: ""; flex: 1 1 auto; width: 2px; border-radius: var(--radius-min); background: var(--edge-hairline); }
+.sd-row:last-child .sd-mark::after { display: none; }
+.sd-dot { display: flex; flex: none; align-items: center; justify-content: center; width: var(--sd-mark); height: var(--sd-mark); border-radius: var(--radius-round); background: color-mix(in srgb, var(--accent-fill) 20%, var(--surface-panel)); color: var(--text-primary); font-size: var(--text-14); }
+.sd-dot.is-plain { width: var(--space-3); height: var(--space-3); margin: var(--space-2) 0; background: var(--accent-fill); }
+.sd-body { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-1) var(--space-3) var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-card); }
+.sd-title { margin: 0; font-size: var(--text-16); font-weight: var(--weight-strong); line-height: var(--leading-ui); overflow-wrap: anywhere; }
+.sd-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-0) var(--space-2); margin: 0; font-size: var(--text-14); }
+.sd-label { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-medium); letter-spacing: 0.04em; text-transform: uppercase; }
+.sd-text { min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .sd-doc { --sd-time: 0px; gap: var(--space-4); }
+  .sd-doc-title { font-size: var(--text-22); }
+  .sd-row { grid-template-columns: var(--sd-mark) minmax(0, 1fr); grid-template-areas: "mark time" "mark body"; column-gap: var(--space-2); }
+  .sd-mark { grid-area: mark; }
+  .sd-time { grid-area: time; padding: 0; text-align: left; font-size: var(--text-13); }
+  .sd-row.no-time .sd-time { display: none; }
+  .sd-body { grid-area: body; }
+}
+@media print {
+  .sd-body { border-color: var(--edge-hairline); background: none; }
+  .sd-section { break-inside: auto; }
+  .sd-heading { break-after: avoid; }
+}

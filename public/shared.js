@@ -1,12 +1,15 @@
 // The public page of a share link (plan-attachments-vault.md, section 7; the Prototype's "The public page"). No sign-in, no session read, nothing
 // but this site's own files: the server sends this page with a policy that allows no inline script or style (see shared.html).
 //
-//   /shared/<token>   the list of files as a grid (name, who shared it, when it ends); a file opens in the page's own viewer, with Back,
+//   /shared/<token>   (kind "page", documentation/plans/plan-share-link.md: a read-only copy of a page, drawn by shared-document.js, with Print)
+//                     or, for a link of files:
+//                     the list of files as a grid (name, who shared it, when it ends); a file opens in the page's own viewer, with Back,
 //                     Previous and Next, and Download only where the link allows it. A password first, when the link has one.
 // The views are the file windows' own (file-viewer-views.js); the bytes come from /api/shared/<token>/files/..., and the password cookie goes
 // along with those requests by itself. A PDF is fetched here and handed to the sandboxed /viewer/pdf frame, which needs no cookie.
 import '/agreement-redirect.js';
 import { withRef } from '/error-ref.js';
+import { drawDocument } from '/shared-document.js';
 import { fileView, viewState, stopMedia, KINDS, kindOf, size, h, fa, btn, iconBtn, DOWNLOAD_ONLY } from '/file-viewer-views.js';
 
 const root = document.getElementById('shared');
@@ -21,12 +24,14 @@ function endsWord(iso) {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
 }
 
+const TERMS = { page: 'Shared page', files: 'Shared files' };
 let data = null;
 let at = null; // the id of the file open in the viewer, else null
 let view = null;
 let back = null; // the card to focus when the viewer closes
 
 function show(...nodes) {
+  root.classList.remove('is-doc');
   if (view) { view.destroy(); view = null; }
   stopMedia(root);
   root.replaceChildren(...nodes);
@@ -156,6 +161,32 @@ function list() {
   if (back) { const to = [...root.querySelectorAll('.sh-name')].find((b) => b.title === back); if (to) to.focus({ preventScroll: true }); back = null; }
 }
 
+// ---- a shared page -----------------------------------------------------------------------------------------------------------------
+// The document as a read-only page, with who shared it, the day of the copy and the end, and Print. Print shows the light colours on paper.
+function printPage() {
+  const el = document.documentElement;
+  const was = el.getAttribute('data-theme-mode');
+  const restore = () => { if (was === null) el.removeAttribute('data-theme-mode'); else el.setAttribute('data-theme-mode', was); };
+  el.setAttribute('data-theme-mode', 'light');
+  window.addEventListener('afterprint', restore, { once: true });
+  try { window.print(); } finally { setTimeout(restore, 0); }
+}
+function pageView() {
+  const d = data.document || { title: data.name || TERMS.page, sections: [] };
+  document.title = d.title || data.name || TERMS.page;
+  const tools = h('div', 'sh-doc-tools');
+  const meta = h('p', 'sh-by');
+  const made = data.made ? `a copy as of ${endsWord(data.made)}` : '';
+  meta.textContent = [data.by ? `Shared by ${data.by}` : '', made ? made.charAt(0).toUpperCase() + made.slice(1) : '', data.ends ? `Ends ${endsWord(data.ends)}` : ''].filter(Boolean).join(' · ');
+  const print = btn('btn btn-small sh-print', { label: 'Print', icon: 'print' });
+  print.addEventListener('click', printPage);
+  tools.append(meta, print);
+  const doc = drawDocument(d, { level: 1 });
+  const foot = h('p', 'sh-foot', 'This is a copy. Changes made after the day above do not show here.');
+  show(tools, doc, foot);
+  root.classList.add('is-doc');
+}
+
 // ---- the viewer --------------------------------------------------------------------------------------------------------------------
 function saveFile(f) {
   if (!f.download) return;
@@ -273,7 +304,7 @@ async function start() {
   try {
     const res = await api('');
     const body = await res.json().catch(() => ({}));
-    if (res.ok) { data = body; at = null; list(); return; }
+    if (res.ok) { data = body; at = null; if (body.kind === 'page' && body.document) pageView(); else list(); return; }
     if (res.status === 401 && body.password) { password(); return; }
     if (res.status === 404) { ended(); return; }
     if (res.status === 429) { trouble(body.error || 'Too many tries. Wait a few minutes.'); return; }
