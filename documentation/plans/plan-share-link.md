@@ -1,8 +1,8 @@
 # Share Link Plan
 
-**Audience:** Thomas decides everything under "Options" and "Open questions". server-development builds the link, the routes, the stored copy and the checks; experience-design builds the share sheet, the preview, the public page and the SDK call; the Itinerary module agent wires the Itinerary to them; quality-assurance reads the public routes as a security change; content-manager documents.
+**Audience:** Thomas decides; one question is still his (the build kind). server-development builds the link, the routes, the stored copy and the checks; experience-design builds the share sheet, the preview, the public page and the SDK call; the Itinerary module agent wires the Itinerary to them; quality-assurance reads the public routes as a security change; content-manager documents.
 
-**Status:** draft for Thomas, 2026-12-01, by product-planner. Nothing is built and nothing below is agreed except the two lines under "Decisions". From GitHub #339, where Thomas's words are recorded: "extend the idea of print view so a user could share a dedicated, read-only version they could share out with a link, e.g. 'share this itinerary', and it should not require someone have an account. We will need to make it clear to the user what they are sharing and let them 'not share' specific things." The split recorded on #339: the print view and its "what is included" choices are module-lane work for the Itinerary; the public link is core and a privacy and security change, so it gets this plan first. It is not in [TODO](../TODO.md) yet; it goes there once Thomas has agreed it.
+**Status:** agreed 2026-12-01, nothing built. Thomas answered questions 1, 2, 4 and 6 on 2026-12-01 (see "Decisions"). He did not answer questions 3, 5 and 7 to 14; the project manager took the planner's leans as small choices, by his rule, and they are listed under "Taken as small choices" for him to correct. The build kind is still open: nothing is built until Thomas says "go" and names it. Drafted by product-planner from GitHub #339, where Thomas's words are recorded: "extend the idea of print view so a user could share a dedicated, read-only version they could share out with a link, e.g. 'share this itinerary', and it should not require someone have an account. We will need to make it clear to the user what they are sharing and let them 'not share' specific things." The split recorded on #339: the print view and its "what is included" choices are module-lane work for the Itinerary; the public link is core and a privacy and security change, so it gets this plan first. It is not in [TODO](../TODO.md) yet.
 
 **What was read.** #339 and its comment; #211; `CLAUDE.md`; [plan-attachments-vault](plan-attachments-vault.md) (sections 7, 11 and 12, decisions 3 and 15); [plan-vault-privacy](plan-vault-privacy.md) (decision 8); [plan-space-calendars](plan-space-calendars.md) (the published calendar); [plan-itinerary-phases-markers](plan-itinerary-phases-markers.md); [plan-core-parts](plan-core-parts.md); [plan-github-pull](plan-github-pull.md); [architecture-access](../architecture/architecture-access.md) and [architecture-overview](../architecture/architecture-overview.md) (guest links, the address a request came from, the server log); [api-modules](../api/api-modules.md) (`guards`). In code: `server/vault-share.js`, the share functions of `server/vault-store.js`, `server/guest-door.js`, `server/module-guards.js`, `public/share-sheet.js`, `public/shared.js`, `public/switch-list.js`, `host.standard` and `host.library` in `public/sdk/host.js`, `share.show` and `print.run` in `public/module-host.js`, and the Itinerary's `module.json`, `travel-lib.js` and `CONTRACT.md`.
 
@@ -14,14 +14,33 @@
 - **A module can already offer Share and Print** (`host.standard.set({ share, print })`). Share shows the host's one dialog with an address and **Copy link**; the module must hand it an address. Print prints the module's content area in the light colours. Documents and the Whiteboard use Print. No module uses Share.
 - **Some Itinerary fields are already kept from guests.** `guards.hidden` in the Itinerary's manifest names `cost`, `estimate`, `confirm` and `paidBy`; the server strips them for a guest and for the published calendar. It is a list of what to leave out, not a list of what may go out.
 - **Other ways in from outside, none of which fit.** A guest link (`/guest/<token>`) and the guest door make a guest: a person in the space, counted against the guest caps, who can join the call and sees the space's name and people. The published calendar (`/feed/<token>.ics`) is one address per environment, made by owners, behind the owner's switch `settings.publishedCalendar`.
-- **#211 is open:** "Core: A published view of a space, for sharing and printing". This plan covers the same ground for one module. See open question 12.
+- **#211 is open:** "Core: A published view of a space, for sharing and printing". This plan covers the same ground for one module. Taken as small choice 12: this plan is its first step.
 
 ## Decisions
 
-Thomas, 2026-12-01, on #339. Nothing else is decided.
+Thomas, 2026-12-01. Decisions 1 and 2 are from #339; 3 to 6 are his answers to open questions 1, 2, 4 and 6.
 
 1. **A person can share the itinerary as a dedicated, read-only version behind a link, and opening it needs no account.** Reason, in his words: "share this itinerary".
 2. **It must be clear to the person what they are sharing, and they can choose not to share specific things:** objects, and kinds of detail such as booking references, notes, costs and people.
+3. **The link serves a stored copy, and its maker updates it** (question 1, option 1A). Reason: the preview is exactly what leaves the server, which is what decision 2 asks for.
+4. **Who may share: a `share` permission in Roles, off for members by default, never for guests or agents** (question 2). Reason: an owner chooses who may send the plan outside the space, with the tool that already exists for that.
+5. **A link ends after 7, 30 or 90 days, 30 by default, never without an end** (question 4). Reason: a trip can be months away, so the Vault's 1, 7 or 30 days is too short.
+6. **The share defaults: the plan and addresses on; notes, booking references, costs, people and other modules' objects off** (question 6). The Addresses switch has a note saying that addresses show where the group sleeps. Reason: share the plan, keep the private details back unless the person turns them on.
+
+## Taken as small choices
+
+Thomas did not answer these. The project manager took the planner's lean on each as a small choice, by Thomas's rule ("for a small choice take the planner's lean, write it down and say so"). Thomas can correct any of them.
+
+- **Question 3:** no owner's switch for the whole environment; the `share` permission is enough.
+- **Question 5:** a link may have a password, optional, as the Vault's does.
+- **Question 7:** addresses on by default, with the note (this also follows from decision 6).
+- **Question 8:** objects the Itinerary points at in other modules can be shared as title and time only, off by default.
+- **Question 9:** the public page shows "Shared by <first name>".
+- **Question 10:** several links per space, each with its own choices, up to 20.
+- **Question 11:** a link ends when its maker leaves the space or loses the `share` permission, and opens again if they get it back before it ends.
+- **Question 12:** this plan is the first step of #211; #211 stays open for other modules.
+- **Question 13:** a reader can print the shared page, with a **Print** button.
+- **Question 14:** a link is reusable until it ends or is turned off, not single use.
 
 ## Reuse check
 
@@ -47,16 +66,16 @@ What core has for each piece, and which of the three it is: (1) use it, (2) exte
 
 ## Where this meets earlier decisions
 
-- **[plan-attachments-vault](plan-attachments-vault.md), decision 15:** a share link ends after 1, 7 or 30 days, never without an end. A trip can be months away, so 30 days may be short. Open question 4.
-- **The same plan, decision 3:** links are made by an owner or a moderator. Thomas's words here say "a user". Open question 2.
+- **[plan-attachments-vault](plan-attachments-vault.md), decision 15:** a file link ends after 1, 7 or 30 days, never without an end. A page link ends after 7, 30 or 90 days (decision 5). The shared link piece takes the choice of ends from each kind of link; the Vault's stay as they are.
+- **The same plan, decision 3:** file links are made by an owner or a moderator. A page link is made by anyone given the module's `share` permission (decision 4). The Vault's rule does not change.
 - **The same plan, section 12:** "the only way in from outside is a share link" for files. This plan keeps that: no file, file name or file count is ever in a shared page.
 - **The same plan, section 11:** a Journal's "own public page" was left to be "planned with #40 and #211". This plan builds that public page mechanism; the Journal can use it later.
-- **[plan-vault-privacy](plan-vault-privacy.md), decision 8:** a link holds only what its maker can see, checked on every open. This plan keeps the maker's rule for the link. With a stored copy (option A below) the content is fixed when made, which is a different guarantee. Open question 1.
+- **[plan-vault-privacy](plan-vault-privacy.md), decision 8:** a link holds only what its maker can see, checked on every open. This plan keeps the maker's rule for the link. With a stored copy (decision 3) the content is fixed when made, which is a different guarantee.
 - **The strict page policy** (`PAGE_CSP`): no outside sources and no inline script. So the public page cannot show a map, weather from a service, or a module's own code. It draws text.
 
 ## Options
 
-Each has a lean. A lean is a suggestion, not a decision.
+Kept as the record of what was weighed. Option 1 is decided (decision 3); options 3 and 4 were taken as small choices (questions 14 and 10). Options 2 and 5 had no question of their own; the contract below is written for their leans, and they are Thomas's to correct.
 
 ### 1. What the link serves: a stored copy, or the live itinerary
 
@@ -95,17 +114,17 @@ See "The one list" below.
 
 Print and the share link use one list of what is included. The Itinerary's print builder is making it now. This plan asks that it has this shape, so the same list can drive both; the builder and this plan are reconciled once the print work is pushed.
 
-- **Kinds of detail,** each with an id, a plain label, a one-line note and a default. Lean for the Itinerary, most to least open:
+- **Kinds of detail,** each with an id, a plain label, a one-line note and a default. For the Itinerary, most to least open (the share defaults are decision 6):
 
-| Kind of detail | What it holds | Print default | Share default (lean) |
+| Kind of detail | What it holds | Print default | Share default |
 |---|---|---|---|
 | The plan | Days, times, titles, kinds, place names, journeys' from and to, phase names | on, cannot be turned off | on, cannot be turned off |
-| Addresses | `address` | on | on (open question 7) |
+| Addresses | `address`; the note says it shows where the group sleeps | on | on (decision 6) |
 | Notes | `notes` | on | off |
 | Booking references | `confirm` | on | off |
 | Costs | `cost`, `estimate` | off | off |
 | People | who each object is for (`owners`), who paid (`paidBy`) | off | off |
-| From other modules | Calendar events, tasks and polls the Itinerary points at: title and time only | on | off (open question 8) |
+| From other modules | Calendar events, tasks and polls the Itinerary points at: title and time only | on | off (decision 6) |
 
 - **Single objects.** Any object can be left out by itself, whatever its kind. The preview has a switch on each row; the count is said in plain words ("3 things left out").
 - **Never in a shared page, with no switch:** files, file names and counts; who added or changed an object (`by`); people's logins, keys and addresses; suggestions and the Decisions view; done, pinned and other working marks; the space's name unless it is the plan's own title; other spaces; chat; weather and maps.
@@ -114,12 +133,12 @@ Print and the share link use one list of what is included. The Itinerary's print
 
 ## The contract
 
-A proposal, written for the leans above. It changes with Thomas's answers.
+Written for decisions 3 to 6 and the small choices above.
 
 ### What a person sees
 
 - **Sharing.** Title bar menu, **Share**. A sheet opens over the page with two halves. On the left, "What is included": the kinds of detail as switches, each with its note. On the right, the preview: the page exactly as a reader will see it, drawn from the same document. Turning a switch off removes those lines from the preview at once. Each row in the preview has its own "Leave out". Above the preview, one plain sentence that is always true, such as: "Anyone with the link can read this. It shows 7 days and 23 things. It leaves out notes, booking references, costs, people and 3 things."
-- **Then:** a name for the link, when it ends, an optional password, **Make link**. The address is shown once with **Copy**. Under it: "This is a copy as of today. Changes to the itinerary do not appear until you update it."
+- **Then:** a name for the link, when it ends (7, 30 or 90 days, 30 chosen), an optional password, **Make link**. The address is shown once with **Copy**. Under it: "This is a copy as of today. Changes to the itinerary do not appear until you update it."
 - **The list of links** (from the same sheet): each link's name, who made it, when it was made and last updated, when it ends, whether it has a password, how many times it was opened, and what it leaves out in words. **Update the shared copy** (its maker; shows the preview again; the address stays the same), **Turn off** (its maker, an owner, a moderator of the space).
 - **A reader** opens `/shared/<token>` and sees the plan's title, "Shared by <first name> · As of 3 December · Ends 2 January", and the days. No space name, no people unless included, no sign-in prompt, no other link. The page prints cleanly. An ended, turned off, unknown or wrong link all read "This link has ended."
 
@@ -144,7 +163,7 @@ A proposal, written for the leans above. It changes with Thomas's answers.
 
 - **Limits:** the Vault's, counted across both kinds of link: a hundred misses per address in fifteen minutes; five wrong passwords per link and address, thirty per link, twenty per address; the per-environment unlocks a minute. A link that opens is never held up by other people's misses. Making links: the cap per space.
 - **No indexing and no previews:** `X-Robots-Tag: noindex, nofollow`, `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`, no framing, and no page title or description that names the trip before the page's own script has the answer, so a chat app's link preview shows nothing of the plan.
-- **No account oracle:** every link that does not open gets the same answer and the same page. No answer holds a login, a person's key or an address. The maker shows as a first name only (open question 9). The public routes never read a session, so they answer the same for a member and a stranger.
+- **No account oracle:** every link that does not open gets the same answer and the same page. No answer holds a login, a person's key or an address. The maker shows as a first name only (small choice 9). The public routes never read a session, so they answer the same for a member and a stranger.
 - **Logs:** the token is never written to a log; the server log names the link by its id. The record keeps how many times it was opened and nothing about who or from where. Making, updating and turning off are in the space's activity with the person's name.
 - **Deployment:** the per-address limits read `req.ip`, so `TRUST_PROXY_HOPS` must be right, as for the Vault's links.
 
@@ -158,7 +177,7 @@ A proposal, written for the leans above. It changes with Thomas's answers.
 
 ## Left to build, in order
 
-Thomas names the build kind. Each step can be built and checked by itself.
+Thomas names the build kind (open question 15). Each step can be built and checked by itself.
 
 1. **The shared link piece** (server-development; core, security). Lift the link mechanics out of the Vault's files; the Vault uses it; nothing a person sees changes.
 2. **Page links on the server** (server-development; core, security). The manifest's `share`, the Itinerary's `share` permission, the routes, the document check, the stored copy, the public answer's `kind`, erase, export and module-off rules, and a new check.
@@ -177,22 +196,8 @@ Thomas names the build kind. Each step can be built and checked by itself.
 
 ## Open questions
 
-Short choices for Thomas. Those marked **blocks** must be answered before step 2; the rest can take the lean.
+Questions 1, 2, 4 and 6 are decisions 3 to 6. Questions 3, 5 and 7 to 14 are under "Taken as small choices". One is still Thomas's:
 
-1. **Copy or live?** (a) a stored copy the maker updates, (b) live. Lean: (a). **Blocks.**
-2. **Who may share?** (a) owners and moderators, as the Vault; (b) members too; (c) a `share` permission in Roles, off for members by default. Never guests or agents. Lean: (c). **Blocks.**
-3. **An owner's switch for the whole environment,** as the published calendar has? (a) no, the permission is enough; (b) yes, off by default. Lean: (a).
-4. **When a link ends.** (a) 1, 7 or 30 days, as the Vault; (b) 7, 30 or 90 days, 30 by default; (c) also "a week after the trip ends". Never without an end in each. Lean: (b). **Blocks.**
-5. **A password,** optional, as the Vault has? (a) yes; (b) no. Lean: (a), since the code comes with the lift.
-6. **The share defaults:** the plan and addresses on; notes, booking references, costs, people and other modules' objects off. Agree, or name what moves? **Blocks** step 5 only.
-7. **Addresses.** A stay's address tells a reader where the group sleeps and when. (a) on by default; (b) off by default. Lean: (a), with the note saying so.
-8. **Objects the Itinerary points at in other modules** (Calendar events, tasks, polls). (a) never shared; (b) title and time, off by default; (c) on by default. Lean: (b).
-9. **"Shared by <first name>" on the public page.** (a) show it, as the Vault does; (b) show nothing. Lean: (a).
-10. **Several links per space, each with its own choices?** (a) yes, up to 20; (b) one. Lean: (a).
-11. **A link ends when its maker leaves the space or loses the permission,** as the Vault's does? (a) yes; (b) it lives on until an owner turns it off. Lean: (a).
-12. **#211** ("a published view of a space"): (a) this plan is its first step and #211 stays open for other modules; (b) close #211 into this. Lean: (a).
-13. **May a reader print the shared page?** (a) yes; (b) no button. Lean: (a); a browser can print it either way.
-14. **Single use?** Lean: no, reusable until it ends or is turned off.
-15. **The build kind** for steps 1 to 4, which change public routes. Thomas names it.
+15. **The build kind** for steps 1 to 4, which change public routes. Thomas has not named it. Nothing is built until he says "go" and names the kind. **Blocks** every step.
 
 Not for Thomas, to settle between agents: the list's exact shape with the Itinerary's print builder once that work is pushed; where the link records are kept on disk; the document's length limits.
