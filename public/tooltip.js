@@ -101,19 +101,24 @@
     cur = null;
   }
 
-  document.addEventListener('pointerover', (e) => {
-    const el = asker(e);
-    if (!el || el === cur) return;
+  // The pointer is followed by pointermove, not pointerover/pointerout: moving between two controls inside one shadow root (a module, and
+  // its windows) makes over/out that stop at the shadow root (the event's target and relatedTarget are the same host for the page), so
+  // the document never hears them and the label stayed on the first control. pointermove crosses every shadow root.
+  let over = null; // the control the pointer is on now
+  document.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'touch') return; // never on touch hover
+    const el = asker(e);
+    if (el === over) return;
+    over = el;
+    if (!el) { if (cur || timer) hide(); return; }
     if (performance.now() - lastTouch < 800) return; // the mouse events a touch makes after it
     hide();
     timer = setTimeout(() => show(el), DELAY);
   });
   document.addEventListener('pointerout', (e) => {
-    const el = asker(e);
-    if (!el) return;
-    if (el.matches(':hover')) return; // still over it (moved between its parts)
-    if (el === cur || timer) hide();
+    if (e.relatedTarget) return; // moves inside the page are pointermove's
+    over = null; // the pointer left the window
+    if (cur || timer) hide();
   });
   document.addEventListener('focusin', (e) => {
     const el = asker(e);
