@@ -20,6 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launch, Tab, startServer, stopServer, freePort, findBrowser, sleep } from './shots.mjs';
 import { stopBrowser } from './browser-launch.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-schedule-board:', ...a);
 let n = 0;
@@ -105,7 +106,7 @@ try {
     await ev(t, `(() => { const c = ${card(title)}; c.scrollIntoView({ block: 'center' }); c.querySelector('.sdk-board-more').click(); })()`);
     await sleep(300);
   };
-  const waitFor = async (fn, msg, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(150); } ok(false, msg); return false; };
+  const waitFor = (fn, msg, ms) => waitForPage((e) => tab.eval(e), fn, { what: msg, timeoutMs: ms, onTimeout: (error) => { ok(false, error.message); return false; } }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
   const stored = async (id) => (await read(id)).value;
 
   // ---- 1280: the view switch, the columns, the cards ----

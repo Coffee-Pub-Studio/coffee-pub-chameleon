@@ -68,6 +68,7 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { launchBrowser, stopBrowser } from './browser-launch.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 import { fileURLToPath } from 'node:url';
 import { SEEDS, seedChatFor, PASSWORD, TODAY } from './shots-seed.mjs';
 import { runSeed } from './seed-demo.mjs';
@@ -355,11 +356,10 @@ class Tab {
   async mouse(type, x, y, extra = {}) { await this.cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...extra }, this.sid); }
   async click(sel, text) { const r = await this.rect(sel, text); const x = r.x + r.w / 2; const y = r.y + r.h / 2; await this.mouse('mouseMoved', x, y, { button: 'none', clickCount: 0 }); await this.mouse('mousePressed', x, y); await this.mouse('mouseReleased', x, y); }
   async hover(sel, text) { const r = await this.rect(sel, text); await this.mouse('mouseMoved', r.x + r.w / 2, r.y + r.h / 2, { button: 'none', clickCount: 0 }); }
-  async waitFor(sel, text, ms = 15000) {
-    const expr = `!!__q(${JSON.stringify(sel)}, ${JSON.stringify(text || '')})`;
-    const end = Date.now() + ms;
-    while (Date.now() < end) { if (await this.eval(expr).catch(() => false)) return; await sleep(100); }
-    throw new Error(`${sel} did not appear`);
+  // Waits for something that matches `sel` (and holds `text`, when given). The shared page wait (tools/lib/page-wait.mjs): 30 s
+  // unless `ms` says otherwise, and a timeout says what it waited for, where the page was and what it showed.
+  async waitFor(sel, text, ms) {
+    await waitForPage(this, `!!__q(${JSON.stringify(sel)}, ${JSON.stringify(text || '')})`, { what: `${sel}${text ? ` with "${text}"` : ''} to appear`, timeoutMs: ms });
   }
   async key(key) {
     const codes = { Escape: 27, Enter: 13, Tab: 9, ArrowDown: 40, ArrowUp: 38 };

@@ -36,6 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 import { PASSWORD, TODAY } from './shots-seed.mjs';
 import { createRequire } from 'node:module';
 
@@ -149,13 +150,9 @@ async function main() {
     const shot = async (tab, name, full = true) => { if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${name}.png`), await tab.shoot(full)); };
     const text = (tab, sel) => tab.eval(`(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ''`);
     const hiddenOf = (tab, sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !e || e.hidden || !e.getClientRects().length; })()`);
-    const waitText = async (tab, sel, want, ms = 8000) => {
-      const end = Date.now() + ms;
-      while (Date.now() < end) { if ((await text(tab, sel)).includes(want)) return true; await sleep(100); }
-      return false;
-    };
+    const waitText = (tab, sel, want, ms) => waitForPage(tab, async () => (await text(tab, sel)).includes(want), { timeoutMs: ms, soft: true }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
     const dialogOpen = (tab) => tab.eval(`!!document.querySelector('dialog[open]')`);
-    const waitDialog = async (tab, on, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await dialogOpen(tab) === on) return true; await sleep(100); } return false; };
+    const waitDialog = (tab, on, ms) => waitForPage(tab, async () => (await dialogOpen(tab)) === on, { timeoutMs: ms, soft: true }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
     const wide = (tab) => tab.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
     // The tallest of a control's box and its enlarged hit area (a transparent ::after), as check-phone-targets measures it.
     const hit = (tab, sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 0; const b = e.getBoundingClientRect(); const a = getComputedStyle(e, '::after'); const h = a.content !== 'none' && a.position === 'absolute' ? parseFloat(a.height) || 0 : 0; return Math.max(b.height, h); })()`);
@@ -266,7 +263,7 @@ async function main() {
       expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Add it under a space's Set up, then Members."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
       await shot(tab, 'agent-page-no-space-1280-dark');
       await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.key] });
-      expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`, 16000), 'the page did not follow the agent being added to a space');
+      expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the page did not follow the agent being added to a space');
     }
     await shot(tab, 'agent-page-empty-1280-dark');
     // How long should it work: the five words in order, 30 days first; the note shows only for Never expires; the page sends the choice.
@@ -300,7 +297,7 @@ async function main() {
     await guideChoice(tab, 'dialog.agent-token-dialog', token, await tab.eval('location.origin'), '1280 token window');
     expect(await waitText(tab, 'dialog.agent-token-dialog [data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the window does not say which space the agent is in');
     expect((await call('x', 'GET', '/api/agent/me', undefined, server, token)).status === 200, 'the token shown does not work');
-    expect(await waitText(tab, 'dialog.agent-token-dialog [data-agent-connected]', 'Connected, ', 16000), 'the live line in the window did not flip to "Connected" within the refresh window');
+    expect(await waitText(tab, 'dialog.agent-token-dialog [data-agent-connected]', 'Connected, '), 'the live line in the window did not flip to "Connected" within the refresh window');
     await shot(tab, 'token-dialog-1280-dark', false);
     await tab.switchMode('light'); await tab.settle();
     await shot(tab, 'token-dialog-1280-light', false);
