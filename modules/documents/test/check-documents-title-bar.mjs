@@ -33,12 +33,18 @@ test('the title bar carries the title as a select with the three actions', () =>
 });
 test('the toolbar is made in order', () => {
   // each anchor is the toolbar construction itself (host.ui.toolbarButton / viewSwitch), never an earlier use of the same words
-  const anchors = ["host.ui.toolbarButton({ id: 'back'", "host.ui.toolbarButton({ id: 'tags'", 'host.ui.toolbarButton({ id: `fmt-${f.id}`', "host.ui.toolbarButton({ id: 'insert'", "host.ui.toolbarButton({ id: 'paper'", "host.ui.viewSwitch({ id: 'layout'", "host.ui.viewSwitch({ id: 'editview'"];
+  const anchors = ["host.ui.toolbarButton({ id: 'tags'", 'host.ui.toolbarButton({ id: `fmt-${f.id}`', "host.ui.toolbarButton({ id: 'insert'", "host.ui.toolbarButton({ id: 'paper'", "host.ui.viewSwitch({ id: 'layout'", "host.ui.viewSwitch({ id: 'editview'"];
   const order = anchors.map((a) => page.indexOf(a));
   anchors.forEach((a, i) => assert.ok(order[i] > 0, `missing: ${a}`));
   order.forEach((n, i) => assert.ok(!i || n > order[i - 1], `out of order: ${anchors[i]} (${order})`));
   assert.ok(/id: 'paper'[^\n]*zone: 'end'/.test(page) && /id: 'layout'[^\n]*zone: 'end'/.test(page) && /id: 'editview'[^\n]*zone: 'end'/.test(page), 'the last three are the right zone');
   assert.ok(!page.includes("id: 'rename', label: 'Rename', icon: 'pen-to-square', placement: 'menu'"), 'no Rename or Delete left in the toolbar');
+});
+test('Back is in the title bar, not the toolbar', () => {
+  assert.ok(!page.includes("toolbarButton({ id: 'back'"), 'no Back button in the toolbar row');
+  assert.ok(page.includes("{ id: 'back', title: 'Back to the documents', icon: 'arrow-left' }"), 'Back is a title bar icon');
+  assert.ok(page.includes("if (e && e.id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }"), 'the title bar event runs Back once');
+  assert.ok(!page.includes("if (id === 'back')"), 'no second Back listener on the toolbar event (#1246)');
 });
 test('a locked shared document: Rename and Delete are off with the reason, the rest stay on', () => {
   const fn = page.slice(page.indexOf('function docsSelect()'), page.indexOf('let headerKey'));
