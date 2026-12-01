@@ -233,8 +233,8 @@ try {
 
   // Joining on entry (a stand-in call: no microphone is ever asked for; getUserMedia is counted).
   const gum = `window.__gum = 0; try { const md = navigator.mediaDevices; if (md) md.getUserMedia = async () => { window.__gum++; throw new DOMException('none here', 'NotFoundError'); }; } catch (e) {}`;
-  const inCall = (tab) => tab.eval(`(() => ({ gum: window.__gum, on: document.getElementById('hangup').classList.contains('danger'), micOff: document.getElementById('mic').classList.contains('off'), asked: /needs a tap/.test(document.body.textContent), tapBtn: (() => { const b = document.getElementById('join-call'); return b && b.getClientRects().length ? b.textContent.replace(/\\s+/g, ' ').trim() : ''; })() }))()`);
-  await test('joining on entry where the browser needs a tap: Join the call shows, the reason is said once, one tap joins with no microphone asked for', async () => {
+  const inCall = (tab) => tab.eval(`(() => ({ gum: window.__gum, on: document.getElementById('hangup').classList.contains('danger'), micOff: document.getElementById('mic').classList.contains('off'), asked: /Tap to start the call\\./.test(document.body.textContent), toastBtn: (() => { const b = document.querySelector('.sdk-toast [data-toast-action="join"]'); return b ? b.textContent.trim() : ''; })(), toastFirst: (() => { const t = document.querySelector('.sdk-toast'); const f = t && t.querySelector('button'); return f ? f.dataset.toastAction || '' : ''; })(), toastWhy: /won't turn on sound or your microphone until you tap/.test(document.body.textContent), tapBtn: (() => { const b = document.getElementById('join-call'); return b && b.getClientRects().length ? b.textContent.replace(/\\s+/g, ' ').trim() : ''; })() }))()`);
+  await test('joining on entry where the browser needs a tap: Join the call shows, the notice says why and has Tap to join, one tap joins with no microphone asked for', async () => {
     const tab = await open(`/#join=${ctx.second}`, 'admin', 1280, { stub: true, init: gum });
     await inSpace(tab);
     let s = await inCall(tab);
@@ -242,13 +242,29 @@ try {
     assert.equal(s.on, false, 'not joined without a tap');
     assert.match(s.tapBtn, /Join call/, JSON.stringify(s));
     assert.equal(s.asked, true, 'the reason is said: ' + JSON.stringify(s));
+    assert.equal(s.toastWhy, true, 'and why: ' + JSON.stringify(s));
+    assert.equal(s.toastBtn, 'Tap to join', 'the notice is a button: ' + JSON.stringify(s));
+    assert.equal(s.toastFirst, 'join', 'the button comes before the close in the tab order');
     assert.equal(s.gum, 0);
-    await tab.click('#join-call');
+    await tab.click('.sdk-toast [data-toast-action="join"]');
     await sleep(1500);
     s = await inCall(tab);
     assert.equal(s.on, true, 'in the call after the tap: ' + JSON.stringify(s));
     assert.equal(s.gum, 0, 'no microphone asked for');
     assert.equal(s.micOff, true);
+    assert.equal(s.asked, false, 'the notice goes once joined: ' + JSON.stringify(s));
+    await tab.close();
+  });
+  await test('the tap notice goes when Join the call is tapped instead', async () => {
+    const tab = await open(`/#join=${ctx.second}`, 'admin', 1280, { stub: true, init: gum });
+    await inSpace(tab);
+    let s = await inCall(tab);
+    assert.equal(s.asked, true, JSON.stringify(s));
+    await tab.click('#join-call');
+    await sleep(1500);
+    s = await inCall(tab);
+    assert.equal(s.on, true, JSON.stringify(s));
+    assert.equal(s.asked, false, 'the notice goes: ' + JSON.stringify(s));
     await tab.close();
   });
   await test('joining on entry where no tap is needed: entering joins at once, microphone and camera off, nothing asked for', async () => {
