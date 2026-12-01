@@ -58,6 +58,8 @@ const { whoCantOpen, canOpenArea } = require('./layout-shapes');
 const { createScanner } = require('./vault-scan');
 const pdfViewer = require('./pdf-viewer');
 const { mountVaultShares } = require('./vault-share');
+const { mountSharedDoor } = require('./share-links');
+const { mountPageShares } = require('./page-share');
 const { mountWorkspaces } = require('./workspaces');
 const { watchArrival, slowSenders } = require('./arrival');
 const { Ai, AiError, listModelsFor, managedOffer, MANAGED_PROVIDERS } = require('./ai');
@@ -543,6 +545,7 @@ const moduleSettings = proxyFor('moduleSettings');
 const ai = proxyFor('ai');
 const moduleUploads = proxyFor('moduleUploads');
 const vault = proxyFor('vault');
+const pageLinks = proxyFor('pageLinks');
 const geocodeCache = proxyFor('geocodeCache');
 const regionCutJobs = proxyFor('regionCutJobs');
 const moduleLimits = proxyFor('moduleLimits');
@@ -2414,6 +2417,8 @@ const MODULE_FILE_UPLOAD = /^\/api\/modules\/[^/]+\/files\/[^/]+$/;
 // A module's library routes (a space's files) decide who may before any of the body is read, so this parser leaves
 // them alone; the one that takes JSON (a rename) parses its own small body after that.
 const LIBRARY_ROUTE = /^\/api\/modules\/[^/]+\/library(?:\/|$)/i; // routes match whatever the case, so this does too
+// A module's shared pages (server/page-share.js) decide who may first too, then read their own body, up to 256 KB.
+const SHARED_PAGES_ROUTE = /^\/api\/modules\/[^/]+\/shared-pages(?:\/|$)/i;
 // A template (plan-templates-redesign.md) may be up to 128 KB, its starter content included: its routes read their own
 // bodies (templateJson, templateFileText) with that limit, so this parser leaves them alone.
 const TEMPLATE_ROUTE = /^\/api\/(host\/templates|environment\/templates|templates\/import)(?:\/|$)/i;
@@ -2428,7 +2433,7 @@ const EXTRACT_ROUTE = /^\/api\/spaces\/[^/]+\/ai\/extract\/?$/i;
 // the + (POST /api/spaces/:id/issues), the description and the comment routes read their own bodies with issueTextJson, after
 // the check that someone is signed in or holds a guest link.
 const ISSUE_TEXT_ROUTE = /^\/api\/spaces\/[^/]+\/issues(?:\/\d+\/(?:description|comments(?:\/\d+)?))?\/?$/i;
-const jsonBody = express.json({ limit: '64kb', type: (req) => !(req.method === 'PUT' && MODULE_FILE_UPLOAD.test(req.path)) && !LIBRARY_ROUTE.test(req.path) && !TEMPLATE_ROUTE.test(req.path) && !(req.method === 'PATCH' && SETTINGS_ROUTE.test(req.path)) && !(req.method === 'POST' && EXTRACT_ROUTE.test(req.path)) && !(['POST', 'PUT', 'PATCH'].includes(req.method) && ISSUE_TEXT_ROUTE.test(req.path)) && Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
+const jsonBody = express.json({ limit: '64kb', type: (req) => !(req.method === 'PUT' && MODULE_FILE_UPLOAD.test(req.path)) && !LIBRARY_ROUTE.test(req.path) && !SHARED_PAGES_ROUTE.test(req.path) && !TEMPLATE_ROUTE.test(req.path) && !(req.method === 'PATCH' && SETTINGS_ROUTE.test(req.path)) && !(req.method === 'POST' && EXTRACT_ROUTE.test(req.path)) && !(['POST', 'PUT', 'PATCH'].includes(req.method) && ISSUE_TEXT_ROUTE.test(req.path)) && Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
 // A body that can't be read (not JSON, too big) sent with an agent's token is held (req.bodyError) and answered only once
 // the agent gate has counted and logged the call, so an agent can't call past its limits or its log with bad bodies
 // (plan-agent-access.md). Every other request is answered here, as before. Nothing reads a held body: the gate, the host
@@ -4798,9 +4803,19 @@ app.get('/theme.css', (req, res) => {
   res.send(themeCssLib.themeCss(env.store.activeThemeSets(env.store.personTheme(person)), person?.themeMode || environmentThemeMode()));
 });
 
-// A library module's share links (server/vault-share.js): the signed-in routes that make and turn them off, and the
-// public page and routes a link opens, with no session. Ahead of the static files, so /shared.html has its headers too.
-mountVaultShares(app, { express, vault, modules, store, auth, word, libraryAccess, libraryHeaders, dropUploadBody, noteActivity, slugOf: () => currentEnvironment().slug || '', sharePage: page('shared.html'), makerCan: shareMakerCan, faultLine: (req, status, what, err) => serverFaultLine(req, status, what === 'share' ? SERVER_SAY.shareSave : SERVER_SAY.fileRead, err) });
+// Share links. A library module's (server/vault-share.js): the signed-in routes that make and turn them off, and the files
+// kind of link. Then the public door every kind shares (server/share-links.js): the page and routes a link opens, with no
+// session. Ahead of the static files, so /shared.html has its headers too.
+const shareSlug = () => currentEnvironment().slug || '';
+// Only the first word of the maker's name reaches a public page; a maker who left shows none.
+const shareFirstName = (key) => {
+  const u = store.userByKey(key);
+  return u ? cleanName(String(u.displayName || '').trim().split(/\s+/)[0]) || null : null;
+};
+const vaultShareKind = mountVaultShares(app, { express, vault, modules, store, word, libraryAccess, libraryHeaders, dropUploadBody, noteActivity, slugOf: shareSlug, makerCan: shareMakerCan, firstName: shareFirstName, faultLine: (req, status, what, err) => serverFaultLine(req, status, what === 'share' ? SERVER_SAY.shareSave : SERVER_SAY.fileRead, err) });
+// A module's shared pages (server/page-share.js, plan-share-link.md): its signed-in routes and the page kind of link.
+const pageShareKind = mountPageShares(app, { express, pageLinks, modules, store, word, pageAccess: (req, res) => pageShareAccess(req, res), dropUploadBody, noteActivity, makerCan: (key, spaceId, moduleId, keys) => Boolean(shareMakerHolds(key, spaceId, moduleId, keys)), firstName: shareFirstName, cleanName, faultLine: (req, status, err) => serverFaultLine(req, status, SERVER_SAY.shareSave, err) });
+mountSharedDoor(app, { kinds: [vaultShareKind, pageShareKind], store, auth, slugOf: shareSlug, sharePage: page('shared.html') });
 
 app.use(publicStatic({ index: false }));
 
@@ -7793,7 +7808,8 @@ app.patch('/api/modules/:id', requireOwner, (req, res) => {
   if (Object.keys(rest).length) modules.update(req.params.id, rest, { spaceExists: (id) => !!store.spaceById(id) });
   else modules.get(req.params.id); // 404 for a module that is not installed
   // A library module turned off ends its share links for good (turned on again, its files return but no old link does).
-  if (wasOn && !modules.enabled(req.params.id)) vault.dropSharesOf(req.params.id);
+  // So does any module's shared pages (plan-share-link.md).
+  if (wasOn && !modules.enabled(req.params.id)) { vault.dropSharesOf(req.params.id); pageLinks.dropModule(req.params.id); }
   store.applyModuleDisplay(req.params.id, display);
   if (Object.keys(rest).length) {
     moduleEvents.emit('modules');
@@ -7872,6 +7888,7 @@ app.delete('/api/modules/:id', requireOwner, (req, res) => {
   const libraryFiles = modules.view(req.params.id)?.library ? vault.summary(req.params.id).files : 0;
   if (req.query.keepData === '0') vault.forgetModule(req.params.id);
   else vault.dropSharesOf(req.params.id); // kept files, but their links end for good
+  pageLinks.dropModule(req.params.id); // its shared pages end for good, whether or not its data is kept
   modules.uninstall(req.params.id, { keepData: req.query.keepData !== '0' });
   moduleData.forget(req.params.id);
   if (req.query.keepData === '0') {
@@ -13431,15 +13448,26 @@ const overTypeLimit = (type) => { const l = vaultTypes.LIMITS[vaultTypes.TYPES[t
 // 401 a 404. Signed out is 401 whatever the module, and a space someone is not in answers as one that is not there, so
 // neither which modules are installed nor which space ids exist is given away.
 function libraryAccess(req, res, need, { file = false } = {}) {
+  return moduleSpaceCtx(req, res, need, { file, offers: (manifest) => manifest.library });
+}
+// Who may share a page of a module that declares `share.page` (server/page-share.js, plan-share-link.md, decision 4), as
+// libraryAccess answers: the module's `share` permission in the space; never a guest, the access key or an agent.
+function pageShareAccess(req, res) {
+  return moduleSpaceCtx(req, res, 'share', { offers: (manifest) => Boolean(manifest.share && manifest.share.page), verb: 'share from', agents: false });
+}
+// The one check behind both: `offers(manifest)` says whether the module has what the route serves (else 404, as one that
+// is not there); `verb` the words for a guest's and the access key's refusal; `agents: false` refuses an agent's token.
+function moduleSpaceCtx(req, res, need, { file = false, offers, verb = null, agents = true }) {
   const refuse = (status, error) => void res.status(file && status !== 401 ? 404 : status).json({ error: file && status !== 401 ? NO_SUCH_FILE : error });
   const who = moduleViewer(req);
   if (!who) return refuse(401, 'Sign in first.');
   const found = modules.enabled(req.params.id);
-  if (!found || !found.manifest.library) return refuse(404, `There is no such ${word('module')}.`);
+  if (!found || !offers(found.manifest)) return refuse(404, `There is no such ${word('module')}.`);
   const { manifest, entry } = found;
   const name = modules.shownName(manifest);
-  if (who.keyed) return refuse(403, `The access key can't open ${name}.`);
-  if (!who.user) return refuse(403, `${word('guest', { many: true, cap: true })} can't use ${name}.`);
+  if (who.keyed) return refuse(403, `The access key can't ${verb || 'open'} ${name}.`);
+  if (!who.user) return refuse(403, `${word('guest', { many: true, cap: true })} can't ${verb || 'use'} ${name}.`);
+  if (!agents && who.user.agent) return refuse(403, AGENT_CANT);
   const space = store.spaceById(String(req.query.space || ''));
   if (!space || closedTo(req, space)) return refuse(entryStatus(req, space), entryBody(req, space, `There is no such ${word('space')}.`).error);
   if (refusedInLobby(manifest, space.id)) return refuse(404, lobbyRefusal(manifest));
@@ -13512,13 +13540,19 @@ function askedVisibility(rawVisibility, rawPeople, space) {
 // rule, as that person) or null. The public routes ask this on every open, and a file the maker can no longer see drops
 // out of the link (plan-vault-privacy.md, decision 8).
 function shareMakerCan(userKey, spaceId, moduleId, keys) {
+  const user = shareMakerHolds(userKey, spaceId, moduleId, keys);
+  return user ? fileSight({ user }, spaceId, moduleId) : null;
+}
+// The maker's rule for any kind of share link (a library's files, a module's shared page): the maker, or null when they
+// are gone, an agent, out of the space (unless an owner or the admin), or without each permission in `keys` there.
+function shareMakerHolds(userKey, spaceId, moduleId, keys) {
   const user = store.userByKey(userKey);
   const space = store.spaceById(spaceId);
-  if (!user || !space) return null;
+  if (!user || user.agent || !space) return null;
   if (!(hasOwnerRights(user) || userIsIn(user, space))) return null;
   const perms = store.spacePermissions(user.key, spaceId);
   if (!keys.every((k) => Boolean(perms[`module.${moduleId}.${k}`]))) return null;
-  return fileSight({ user }, spaceId, moduleId);
+  return user;
 }
 const fileRef = (ctx, fid) => ({ module: ctx.manifest.id, kind: 'file', id: fid, scope: 'space', space: ctx.spaceId });
 // `viewable: false` only on a PDF kept as download only (decision 18): the app never opens it, only downloads it.
