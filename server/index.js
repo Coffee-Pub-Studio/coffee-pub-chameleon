@@ -2528,7 +2528,7 @@ hostRouter.post('/api/host/login', (req, res) => {
   if (!found) {
     hostLimiter.fail(ip);
     // Who it was, for the line only, asked after the refusal is decided (as loginRefusalOf does): it changes nothing answered.
-    const known = hostRegistry.findAdminByLogin(req.body?.login);
+    const known = typeof req.body?.login === 'string' ? hostRegistry.findAdminByLogin(req.body.login) : null;
     signinLine(req, { status: 401, ...(known ? { reason: SIGNIN_SAY.hostWrongPassword, who: known.key, role: 'admin' } : { reason: SIGNIN_SAY.hostUnknown }) }, hostServerLog);
     return res.status(401).json({ error: 'wrong username or password' });
   }
