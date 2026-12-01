@@ -302,8 +302,8 @@ class ModuleHooks extends EventEmitter {
   }
 
   // The host's own notice (not a module's) to these people: stored on each, then told. `href` is the host page it opens.
-  announce(userKeys, { title, body, href }) {
-    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId: null }, userKeys, { title: clean(title, LIMITS.title), body, href }, 'host');
+  announce(userKeys, { title, body, href, about }) {
+    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId: null }, userKeys, { title: clean(title, LIMITS.title), body, href, about }, 'host');
   }
 
   put(ctx, recipients, note, by) {
@@ -323,6 +323,7 @@ class ModuleHooks extends EventEmitter {
         by,
       };
       if (note.href) n.href = note.href;
+      if (note.about) n.about = note.about; // a host notice about a bundled module: { kind: 'new' | 'update', id, version }
       list.unshift(n);
       if (list.length > LIMITS.notificationsPerUser) list.length = LIMITS.notificationsPerUser;
       made.push({ userKey, notification: n });
