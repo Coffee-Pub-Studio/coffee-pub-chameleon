@@ -1138,6 +1138,223 @@
   });
 
 
+  // --- Print (issue #339) -------------------------------------------------------------------------------------------------------
+  // Print is the host's standard entry in the title bar's menu (host.standard.set, as in Documents and Whiteboard). Picking it
+  // opens "What to include" (the SDK's editor window): the plan's days and objects with a tick on each, every one ticked, the
+  // kinds of detail as switches (booking references and who is on it on, notes and costs off) and a range of days, with a line
+  // that says what will be printed. Its Print fills #print from shareView (travel-lib-share.js, the one rule a share link will use
+  // too) with only what this page already holds, and the host prints the content area alone in its light colours; 'printed'
+  // empties it. The choices stay for the rest of the visit, so Print picked again starts where the last one ended.
+  // The host prints only within a minute of the pick (module-host.js), so a sheet left open longer asks for Print to be picked again.
+  const PRINT_WAIT_MS = 55000;
+  let printChoice = null; // the sheet's choice: { leave, details, from, to } (shareChoice)
+  let printAsk = null; // { resolve, at } while the sheet is open: the standard action's answer, and when Print was picked
+  const printEditor = host.ui.editor($('print-dialog'), {
+    size: 'medium',
+    onClose: () => { const ask = printAsk; printAsk = null; $('print-dialog').replaceChildren(); if (ask) ask.resolve(false); },
+  });
+  // What this viewer's page holds, as the rule reads it: the objects where they sit (a pointer on its object's day and time), the
+  // pointers whose summary could be read, the people's names, the marker types' words and the phases. Nothing is asked for.
+  function printFacts() {
+    const items = [
+      ...plan.sortable().map((i) => ({ ...i, date: plan.dayOf(i) })),
+      ...plan.onLine().map((i) => ({ ...i, date: null })),
+    ];
+    const linked = {};
+    for (const i of items) {
+      if (i.kind !== 'link' || !i.ref) continue;
+      const s = plan.summaries.get(host.util.objectKey(i.ref));
+      if (!s || s.error) continue;
+      linked[i.id] = { title: s.title || i.title, sub: i.result ? `Result: ${i.result}` : s.subtitle || '', module: (s.module && s.module.name) || '' };
+    }
+    const markers = {};
+    for (const t of [...DEFAULT_MARKER_TYPES, ...state.markerTypes]) markers[t.id] = t.label;
+    return { items, days: plan.days(), linked, names: Object.fromEntries(state.people.map((p) => [p.key, p.name])), markers, bands: plan.bands() };
+  }
+  const longDay = (d) => parseYmd(d).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  const listWords = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || '');
+  // The sheet's line: what will be printed, from the same rule the page is printed with.
+  function printSummary(facts) {
+    const v = shareView(facts, printChoice);
+    const one = host.util.word('object');
+    const many = host.util.word('object', { many: true });
+    if (!v.count) return { text: 'Nothing is ticked, so there is nothing to print.', ok: false };
+    const shown = SHARE_DETAILS.filter((d) => v.details[d.id]).map((d) => d.label.toLowerCase());
+    const out = SHARE_DETAILS.filter((d) => !v.details[d.id]).map((d) => d.label.toLowerCase());
+    const off = v.unscheduled.length;
+    const what = `${words(v.count, one, many)}${v.days.length ? ` on ${words(v.days.length, 'day', 'days')}` : ''}${off ? (v.days.length ? `, ${off} of them not on a day` : ' not on a day') : ''}`;
+    const left = [...out, ...(v.left ? [`${words(v.left, one, many)} you unticked`] : [])];
+    return { text: `Prints ${what}${shown.length ? `, with ${listWords(shown)}` : ''}.${left.length ? ` Leaves out ${listWords(left)}.` : ''}`, ok: true };
+  }
+  // The sheet's ticks for the range's days, drawn again when the range changes; a tick outside the range is kept.
+  function drawPrintList(facts) {
+    const list = shareList(facts, printChoice);
+    const box = $('print-list');
+    box.replaceChildren();
+    const leave = new Set(printChoice.leave);
+    const groups = [...list.days.map((d) => ({ label: longDay(d.day), objects: d.objects })), ...(list.unscheduled.length ? [{ label: 'Unscheduled', objects: list.unscheduled }] : [])];
+    for (const g of groups) {
+      const group = clone('tpl-print-group');
+      fill(group, { day: g.label });
+      const all = group.querySelector('.print-group-pick input');
+      all.dataset.ids = JSON.stringify(g.objects.map((o) => o.id));
+      all.setAttribute('aria-label', `All on ${g.label}`);
+      const picks = group.querySelector('.print-picks');
+      for (const o of g.objects) {
+        const row = clone('tpl-print-pick');
+        const tick = row.querySelector('input');
+        tick.value = o.id;
+        tick.checked = !leave.has(o.id);
+        fill(row, { title: o.title || o.label, sub: [o.time ? tt(o.time) : '', o.title ? o.label : ''].filter(Boolean).join(' · ') });
+        picks.append(row);
+      }
+      box.append(group);
+    }
+    $('print-bulk').hidden = !groups.length;
+    $('print-empty').hidden = Boolean(groups.length);
+    syncPrintGroups();
+  }
+  // Each group's own tick: on when all of its objects are, mixed when some are.
+  function syncPrintGroups() {
+    const leave = new Set(printChoice.leave);
+    for (const all of $('print-list').querySelectorAll('.print-group-pick input')) {
+      const ids = JSON.parse(all.dataset.ids || '[]');
+      const left = ids.filter((id) => leave.has(id)).length;
+      all.checked = left === 0;
+      all.indeterminate = left > 0 && left < ids.length;
+    }
+  }
+  function refreshPrintSheet(facts) {
+    const r = printSummary(facts);
+    $('print-summary').textContent = r.text;
+    $('print-go').disabled = !r.ok;
+    $('print-error').hidden = true;
+  }
+  function setLeave(ids, on) {
+    const leave = new Set(printChoice.leave);
+    for (const id of ids) if (on) leave.delete(id); else leave.add(id);
+    printChoice.leave = [...leave];
+  }
+  function openPrintSheet(resolve) {
+    const facts = printFacts();
+    if (!facts.days.length && !facts.items.length) { note('There is nothing on the plan to print.'); resolve(false); return; }
+    printChoice = shareChoice(printChoice || shareDefaults());
+    printAsk = { resolve, at: Date.now() };
+    $('print-dialog').replaceChildren(clone('tpl-print-sheet'));
+    const range = shareList(facts, printChoice);
+    for (const id of ['print-from', 'print-to']) {
+      const sel = $(id);
+      for (const d of range.allDays) { const o = document.createElement('option'); o.value = d; o.textContent = dayLong(d); sel.append(o); }
+      sel.value = id === 'print-from' ? range.from || '' : range.to || '';
+      sel.disabled = !range.allDays.length;
+    }
+    for (const d of SHARE_DETAILS) {
+      const row = clone('tpl-print-detail');
+      const input = row.querySelector('input');
+      input.name = d.id;
+      input.checked = printChoice.details[d.id];
+      fill(row, { label: d.label, hint: d.hint });
+      $('print-details').append(row);
+    }
+    drawPrintList(facts);
+    refreshPrintSheet(facts);
+    const form = $('print-form');
+    form.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'print-from' || t.id === 'print-to') {
+        printChoice = shareChoice({ ...printChoice, from: $('print-from').value, to: $('print-to').value });
+        drawPrintList(facts);
+      } else if (t.closest('#print-details')) {
+        printChoice.details[t.name] = t.checked;
+      } else if (t.closest('.print-group-pick')) {
+        setLeave(JSON.parse(t.dataset.ids || '[]'), t.checked);
+        for (const tick of t.closest('.print-group').querySelectorAll('.print-picks input')) tick.checked = t.checked;
+        syncPrintGroups();
+      } else if (t.closest('.print-picks')) {
+        setLeave([t.value], t.checked);
+        syncPrintGroups();
+      }
+      refreshPrintSheet(facts);
+    });
+    form.addEventListener('click', (e) => {
+      if (e.target.closest('#print-cancel')) return void printEditor.cancel();
+      const bulk = e.target.closest('#print-all, #print-none');
+      if (!bulk) return;
+      const on = bulk.id === 'print-all';
+      const ticks = [...$('print-list').querySelectorAll('.print-picks input')];
+      setLeave(ticks.map((b) => b.value), on);
+      for (const b of ticks) b.checked = on;
+      syncPrintGroups();
+      refreshPrintSheet(facts);
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!printAsk || $('print-go').disabled) return;
+      if (Date.now() - printAsk.at > PRINT_WAIT_MS) {
+        $('print-error').textContent = 'That took more than a minute, so it can\'t print from here. Close this and pick Print in the menu again; your choices are kept.';
+        $('print-error').hidden = false;
+        return;
+      }
+      fillPrint(facts);
+      const ask = printAsk;
+      printAsk = null;
+      printEditor.close();
+      ask.resolve(true);
+    });
+    printEditor.open({ focus: $('print-go') });
+  }
+  // The printed page: the plan's name and the range, then a block for each day (its phase named, and where a phase starts, that it
+  // starts), then the objects with no day. Each object: its time, what it is, its name, then a line for each thing let through.
+  function fillPrint(facts) {
+    const v = shareView(facts, printChoice);
+    const page = $('print');
+    page.replaceChildren(clone('tpl-print-head'));
+    fill(page, { 'print-name': planName(plan.trip, spaceOf()) || 'Trip', 'print-range': v.from ? (v.from === v.to ? longDay(v.from) : `${longDay(v.from)} to ${longDay(v.to)}`) : '' });
+    const money = (n) => host.util.money(n, planCurrency());
+    const entryEl = (e) => {
+      const li = clone('tpl-print-entry');
+      li.dataset.kind = e.kind;
+      if (e.span) li.dataset.span = e.span;
+      const later = e.untilDays ? ` ${laterText(e.untilDays)}` : '';
+      const until = e.span === 'start' ? 'check in' : e.span === 'end' ? 'check out' : e.until ? `to ${tt(e.until)}${later}` : '';
+      const lines = e.facts.map(([k, val]) => `${k} ${val}`);
+      if (e.span === 'start' && e.checkOut) lines.unshift(`Until ${dayLong(e.checkOut)}${e.nights ? `, ${words(e.nights, 'night', 'nights')}` : ''}`);
+      const cost = e.cost ? [e.cost.amount ? `Cost ${money(e.cost.amount)}` : '', e.cost.estimate ? `${e.cost.amount ? 'estimated' : 'Estimated'} ${money(e.cost.estimate)}` : '', e.cost.paidBy ? `paid by ${e.cost.paidBy}` : ''].filter(Boolean).join(', ') : '';
+      fill(li, {
+        time: tt(e.time),
+        until,
+        label: e.label,
+        title: e.span === 'middle' ? `Staying at ${e.title}` : [e.title, e.carrier && e.carrier !== e.title ? e.carrier : ''].filter(Boolean).join(' · '),
+        route: e.from && e.to ? `${e.from} to ${e.to}` : e.from ? `From ${e.from}` : e.to ? `To ${e.to}` : '',
+        place: e.span === 'middle' ? '' : e.place,
+        facts: lines.join(' · '),
+        ref: e.ref ? `Booking ${e.ref}${e.reservedAs ? `, under ${e.reservedAs}` : ''}` : e.reservedAs ? `Booked under ${e.reservedAs}` : '',
+        people: e.people ? `For ${listWords(e.people)}` : '',
+        cost,
+        notes: e.notes || '',
+      });
+      return li;
+    };
+    const block = (label, phase, entries, day) => {
+      const el = clone('tpl-print-day');
+      el.dataset.day = day;
+      fill(el, { day: label, phase });
+      const ol = el.querySelector('.print-entries');
+      for (const e of entries) ol.append(entryEl(e));
+      page.append(el);
+    };
+    for (const d of v.days) block(longDay(d.day), d.phase ? (d.phaseStarts ? `${d.phase.label} starts` : d.phase.label) : '', d.entries, d.day);
+    if (v.unscheduled.length) block('Unscheduled', '', v.unscheduled, '');
+    $('app').classList.add('printing');
+  }
+  function endPrint() { $('app').classList.remove('printing'); $('print').replaceChildren(); }
+  function preparePrint() { return new Promise((resolve) => openPrintSheet(resolve)); }
+  if (host.standard) {
+    host.standard.set({ print: { run: preparePrint } }).catch(() => {});
+    host.on('printed', endPrint);
+  }
+  // --- end of Print -------------------------------------------------------------------------------------------------------------
+
   // --- Paste a booking (plan-assistant-reboot.md, step 4) ---------------------------------------------------------------------
   // A confirmation email or booking details in a box, "Read it" asks the AI service (host.ai.extract), and the bookings it found
   // are shown as a list first: a tick and an Edit on each row, nothing written until "Add to the trip". The pure parts (the rows,
