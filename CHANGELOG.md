@@ -4,6 +4,8 @@ All notable changes to Coffee Pub Chameleon. Format follows Keep a Changelog, an
 
 ## [Unreleased]
 
+- **Planner - Itinerary 0.16.36:** while the search narrows the list, **Move up** and **Move down** (the menu's way to reorder, and the only one on a phone) swap an object with the nearest one still shown, not with one the search hides; before, it could swap with a hidden one and nothing visibly changed. Dragging with a search on was tried and works. Checked by new tests and seen live in headless Chromium at 1280 px (dark theme, the seeded trip plus three notes); not tried at phone width, across days or with a real touch.
+
 - **Documents 0.11.40:** a right-click menu in the rich editor: Cut, Copy, Paste, Select all, Bold, Italic, Link, Table and Page break, and **Delete page break** when the click is on one; the menu key and Shift+F10 open it at the caret. The Markdown text box, the reading sheet and a locked page keep the browser's menu (#803). A first try: the menu code and its editor calls were checked by a tool; the right click, the clipboard and where the menu draws were not tried live.
 - **Documents 0.11.39:** Back in a shared document ran twice on one click, which could close the document one step too far; it now runs once (#1246). Opening a document no longer draws a teal rectangle inside the reading sheet; the ring still shows for a person who tabs to it (#778). Read as code only: neither was tried live, and a shared document was not tried with two people.
 
