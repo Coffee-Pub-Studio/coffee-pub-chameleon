@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-calendar-weather:', ...a);
 const failures = [];
@@ -87,7 +88,7 @@ async function main() {
         grid: r.querySelector('.sdk-cal-week') ? 'week' : r.querySelector('.sdk-cal-grid') ? 'month' : r.querySelector('.dayview') ? 'day' : 'other',
         sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 };
     })()`);
-    const until = async (fn, ok, ms = 9000) => { const end = Date.now() + ms; let p = null; while (Date.now() < end) { p = await fn(); if (p && ok(p)) return p; await sleep(250); } return p; };
+    const until = (fn, ok, ms) => waitForPage(() => null, fn, { test: (p) => p && ok(p), timeoutMs: ms, soft: true }); // tools/lib/page-wait.mjs, 30 s; the last probe when it never came
     const openTab = async (size, mode, url, wait) => {
       const tab = new Tab(browser.cdp, S.ctx);
       await tab.open(size, mode, false);

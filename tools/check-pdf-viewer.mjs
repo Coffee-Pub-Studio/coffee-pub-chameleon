@@ -21,6 +21,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startBrowser, stopBrowser } from './browser-launch.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failures = 0;
@@ -154,7 +155,7 @@ else {
       return true;
     })()`);
     const msgs = () => ev('JSON.stringify(window.__msgs)').then(JSON.parse);
-    const until = async (fn, ms = 10000) => { const t0 = Date.now(); for (;;) { const all = await msgs(); const hit = fn(all); if (hit) return hit; if (Date.now() - t0 > ms) return null; await wait(100); } };
+    const until = (fn, ms) => waitForPage(ev, async () => fn(await msgs()), { timeoutMs: ms, soft: true }).then((hit) => hit || null); // tools/lib/page-wait.mjs, 30 s; null when it never came
     const last = (all, type) => [...all].reverse().find((m) => m.data && m.data.type === type);
 
     const ready = await until((all) => last(all, 'ready'));

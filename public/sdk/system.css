@@ -6464,6 +6464,10 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   --mf-ctl-pad: var(--space-3); /* a button's or a tab's sides */
   --mf-search-w: 220px; /* the search field's width when there is room */
   --mf-search-min: 120px; /* the least it gives way to before it folds to a magnifier */
+  --mf-find-w: 260px; /* the find bar's Find group (Close, the field, Previous, Next) before it grows; narrower than this and Replace takes a second row */
+  --mf-find-max: 420px; /* the most it grows to */
+  --mf-swap-w: 320px; /* the find bar's Replace group (the field, Replace, Replace all) before it grows */
+  --mf-swap-max: 520px; /* the most it grows to */
   --mf-title-min: 64px; /* the least a title is cut to before what is beside it folds */
   --mf-select-max: 200px; /* the most the title bar's select (a divider and a dropdown after the title) takes; its words are cut with an ellipsis */
   --mf-select-min: 88px; /* the least its button is cut to, before the title is cut at all */
@@ -6674,6 +6678,38 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .mf-toolbar.is-searching > .mf-search.mf-search { display: flex; flex: 1 1 auto; }
 .mf-toolbar.is-searching .mf-search-close { display: inline-flex; }
 .mf-toolbar.is-searching .mf-search-glyph { display: none; }
+
+/* ---- 2b. the find bar (host.ui.findBar; module-frame.js): a band of its own under the toolbar, only while it is open ---- */
+/* Two groups: Find (Close, the field with the count at its end, Previous, Next) and Replace (the field, Replace, Replace all).
+   Side by side while both fit; narrower, the Replace group takes a second row. The Find group is first and never wraps, so
+   Close and the field are always on the first row. The fields are the toolbar's search field (.mf-search) and the buttons the
+   frame's own (.mf-icon-btn, .mf-btn), so a phone's 44 px controls (--mf-ctl-h) hold here too. */
+.mf-find {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--mf-gap);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: calc(var(--mf-band-h) + 1px);
+  padding: var(--space-1) var(--mf-inset);
+  border-bottom: 1px solid var(--mf-edge);
+  background: var(--mf-surface-toolbar);
+}
+.mf-find[hidden], .mf-find-swap[hidden] { display: none; }
+.mf-find-look, .mf-find-swap { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.mf-find-look { flex: 1 1 var(--mf-find-w); max-width: var(--mf-find-max); }
+.mf-find-swap { flex: 1 1 var(--mf-swap-w); max-width: var(--mf-swap-max); }
+.mf-find .mf-find-field { flex: 1 1 auto; min-width: 0; }
+/* Close: the glyph, not the button's box, stands on the inset line (as the title bar's Back). */
+.mf-find-close { margin-inline-start: calc(-1 * var(--space-2)); }
+.mf-find-count { flex: none; color: var(--text-muted); font-size: var(--text-12); white-space: nowrap; }
+.mf-find-count:not(:empty) { padding-inline-end: var(--space-1); }
+/* A touch screen wider than a phone: the bar's controls are 44 px too (the toolbar's get an invisible tap area instead). */
+@media (pointer: coarse) { .mf-find { --mf-ctl-h: var(--mf-hit); } }
+/* On a phone the field keeps its room for the words typed: no magnifier in it. */
+:root[data-phone] .mf-find .mf-search-glyph { display: none; }
 
 /* ---- 3. the content ---- */
 .mf-content { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--mf-inset); background: var(--mf-surface-content); }

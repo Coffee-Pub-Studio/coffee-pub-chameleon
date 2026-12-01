@@ -37,6 +37,8 @@
 //   frame.setToolbar(list), frame.setTitlebar(patch), frame.setStatus(s), frame.setContent(node), frame.setTitle(t),
 //   frame.announce(text), frame.fit(), frame.destroy()
 //   frame.titlebarMenu()                             // the title bar menu's entries as they are now (host-menu.js items)
+//   frame.find                                       // the find bar (below): offer({ on, replace }), open({ query }), set(state),
+//                                                    // close(), isOpen()
 //
 // The title bar, start to end: the module's 'start' actions (icon buttons before everything else: a Back), the icon, the
 // title, the module's 'bar' actions (icon buttons), the "+", the menu button (More, whenever the menu has anything in it)
@@ -77,8 +79,20 @@
 // the search becomes a magnifier (it opens over the row); a primary button with an icon shows only its icon. Then, if it
 // still does not fit, whole controls go into the "More" menu one at a time, in MOVE order below, until it fits. A word
 // folded away is the control's tooltip and its name.
+//
+// The find bar (host.ui.findBar; issue #1355): a band of its own between the toolbar and the content, there only while it is
+// open. The frame draws the box, the count, Previous and Next, the Replace field with Replace and Replace all (only while the
+// module can replace) and Close; the module finds, marks and replaces (its adapter, in the SDK). Start to end: Close (a back
+// arrow, as the folded search's), the Find field with the count at its end ("3 of 12", "No matches"; read out politely),
+// Previous match, Next match; then Replace with, Replace, Replace all, which go to a second row when the frame is narrow.
+// Keys, in the bar: Enter is Next and Shift+Enter Previous in the Find field, Enter is Replace in the Replace field, Escape
+// closes. Ctrl+F or Cmd+F anywhere in the frame opens it, only while a module has offered a find (frame.find.offer): with
+// none the key is left to the browser. Typing is told to the module after FIND_WAIT ms of quiet. Close puts the keyboard
+// back where it was when the bar opened. Its events: { area: 'find', id: 'open' | 'query' (value) | 'next' | 'prev' |
+// 'replace' (text) | 'replaceAll' (text) | 'close' }.
 import { openHostMenu, closeHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import '/tooltip.js';
+import { cleanFindState, findCountText, findReplacedText, findQuery, FIND_LIMITS } from '/module-chrome.js';
 
 // The standard title bar actions, drawn by the host the same in every module, in this order. The window's (Dock as a panel,
 // Open as a window, Open in its own window, Clear) come from titlebar.standard: Open as a window and Open in its own window
@@ -98,6 +112,7 @@ const FOLDS = ['chips', 'switch', 'secondary', 'tabs', 'search', 'primary'];
 // Which control goes into "More" first: the lowest number first, then the one furthest along the row.
 const MOVE = { icon: 1, secondary: 2, chips: 3, quickset: 3, title: 4, text: 4, primary: 5, switch: 6, tabs: 7, search: 8 };
 const TINT = /^(gold|blue|green|teal|purple|red|orange|pink)$/;
+const FIND_WAIT = 150; // ms of quiet before what was typed in the find box is told to the module
 
 let seq = 0;
 
@@ -157,7 +172,8 @@ export function createModuleFrame(opts = {}) {
   const content = el('div', 'mf-content', { id: `${uid}-content`, tabindex: '-1' });
   const status = el('footer', 'mf-status', { role: 'region' });
   const live = el('span', 'visually-hidden', { 'aria-live': 'polite' });
-  root.append(...(bands.titlebar ? [head] : []), toolbar, content, ...(bands.status ? [status] : []), live);
+  const findBar = el('div', 'mf-find', { role: 'search', 'aria-label': 'Find', hidden: true });
+  root.append(...(bands.titlebar ? [head] : []), toolbar, findBar, content, ...(bands.status ? [status] : []), live);
   if (!bands.titlebar && opts.title) root.setAttribute('aria-label', opts.title);
 
   // ---- 1. the title bar ----
@@ -756,6 +772,144 @@ export function createModuleFrame(opts = {}) {
     }
   }
 
+  // ---- 2b. the find bar ----
+  // Built once, on its first open. `offered`: a module has a find (host.ui.findBar); only then does Ctrl+F open the bar.
+  const findFire = (id, data = {}) => onAction({ area: 'find', id, ...data });
+  let fb = null; // its elements, once built
+  let findOffered = false;
+  let findState = cleanFindState(null);
+  let findTimer = 0;
+  let findWas = null; // where the keyboard was when the bar opened
+  let findSent = null; // the words the module was told last
+  function findDraw() {
+    if (!fb) return;
+    const some = findState.count > 0;
+    // A button about to be switched off or hidden (Replace all, once nothing matches) must not take the keyboard with it: the box gets it.
+    const a = doc.activeElement;
+    const lost = Boolean(a) && ((!some && [fb.prev, fb.next, fb.one, fb.all].includes(a)) || (!findState.replace && fb.swap.contains(a)));
+    fb.count.textContent = findCountText(fb.input.value, findState);
+    fb.prev.disabled = !some;
+    fb.next.disabled = !some;
+    fb.swap.hidden = !findState.replace;
+    fb.one.disabled = !some;
+    fb.all.disabled = !some;
+    if (lost && !findBar.hidden) fb.input.focus({ preventScroll: true });
+  }
+  // What was typed, told now (a waiting one is not told twice). True when it was new to the module.
+  function findFlush() {
+    if (findTimer) { win.clearTimeout(findTimer); findTimer = 0; }
+    const value = findQuery(fb.input.value);
+    if (value === findSent) return false;
+    findSent = value;
+    findFire('query', { value });
+    return true;
+  }
+  function findStep(dir) {
+    if (findFlush()) return; // the words were new: the module shows their first match
+    if (findState.count) findFire(dir < 0 ? 'prev' : 'next');
+  }
+  function findReplace(all) {
+    if (!findState.replace) return;
+    if (findFlush() || !findState.count) return;
+    findFire(all ? 'replaceAll' : 'replace', { text: findQuery(fb.swapInput.value) });
+  }
+  function findBuild() {
+    const shut = button('mf-icon-btn mf-find-close', { label: 'Close find', iconName: 'arrow-left', words: false });
+    const field = el('div', 'mf-search mf-find-field');
+    const input = el('input', 'mf-search-input', { type: 'text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', maxlength: String(FIND_LIMITS.query), placeholder: 'Find', 'aria-label': 'Find' });
+    const count = el('span', 'mf-find-count', { role: 'status', 'aria-live': 'polite' });
+    field.append(icon('magnifying-glass', 'mf-search-glyph'), input, count);
+    const prev = button('mf-icon-btn mf-find-prev', { label: 'Previous match', iconName: 'chevron-up', words: false });
+    const next = button('mf-icon-btn mf-find-next', { label: 'Next match', iconName: 'chevron-down', words: false });
+    const look = el('div', 'mf-find-look');
+    look.append(shut, field, prev, next);
+    const swapField = el('div', 'mf-search mf-find-field');
+    const swapInput = el('input', 'mf-search-input', { type: 'text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: String(FIND_LIMITS.query), placeholder: 'Replace with', 'aria-label': 'Replace with' });
+    swapField.append(swapInput);
+    const one = button('mf-btn mf-btn-secondary mf-find-one', { label: 'Replace' });
+    const all = button('mf-btn mf-btn-secondary mf-find-all', { label: 'Replace all' });
+    const swap = el('div', 'mf-find-swap', { role: 'group', 'aria-label': 'Replace' });
+    swap.append(swapField, one, all);
+    findBar.append(look, swap);
+    fb = { input, count, prev, next, swap, swapInput, one, all };
+    shut.addEventListener('click', () => findClose());
+    prev.addEventListener('click', () => findStep(-1));
+    next.addEventListener('click', () => findStep(1));
+    one.addEventListener('click', () => findReplace(false));
+    all.addEventListener('click', () => findReplace(true));
+    input.addEventListener('input', () => {
+      if (!input.value.trim()) { findState = { ...findState, count: 0, current: -1 }; findDraw(); }
+      if (findTimer) win.clearTimeout(findTimer);
+      findTimer = win.setTimeout(() => { findTimer = 0; findFlush(); }, FIND_WAIT);
+    });
+    findBar.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); findClose(); return; }
+      if (e.key !== 'Enter') return;
+      if (e.target === input) { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+      else if (e.target === swapInput) { e.preventDefault(); findReplace(false); }
+    });
+  }
+  function findOpen({ query } = {}) {
+    if (!fb) findBuild();
+    const was = findBar.hidden;
+    if (was) {
+      const a = doc.activeElement;
+      findWas = a && a !== doc.body && !findBar.contains(a) ? a : null;
+      findBar.hidden = false;
+      findState = cleanFindState({ replace: findState.replace });
+      findSent = null;
+    }
+    const given = typeof query === 'string' && query.trim() ? findQuery(query) : null;
+    if (given !== null) fb.input.value = given;
+    findDraw();
+    fb.input.focus({ preventScroll: true });
+    fb.input.select();
+    if (was) { findSent = findQuery(fb.input.value); findFire('open', { value: findSent }); }
+    else if (given !== null) findFlush();
+  }
+  function findClose({ quiet = false } = {}) {
+    if (findBar.hidden) return;
+    if (findTimer) { win.clearTimeout(findTimer); findTimer = 0; }
+    const inBar = findBar.contains(doc.activeElement);
+    findBar.hidden = true;
+    findState = cleanFindState({ replace: findState.replace });
+    // The keyboard goes back first (a module in a frame gets it with its frame; one in the page puts it back itself when it
+    // hears 'close', and until then the content holds it), then the module is told.
+    const to = findWas;
+    findWas = null;
+    if (inBar || doc.activeElement === doc.body) {
+      if (inBar && doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
+      if (to && to.isConnected) { try { to.focus({ preventScroll: true }); } catch { /* not focusable any more */ } }
+      if (!doc.activeElement || doc.activeElement === doc.body) content.focus({ preventScroll: true });
+    }
+    if (!quiet) findFire('close');
+  }
+  // Ctrl+F or Cmd+F in the frame (its bands, or a module that runs in the page): the bar, only while a module offers a find.
+  root.addEventListener('keydown', (e) => {
+    if (!findOffered || e.defaultPrevented || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || String(e.key).toLowerCase() !== 'f') return;
+    e.preventDefault();
+    findOpen();
+  });
+  const find = {
+    // A module has a find, or no longer has one (then an open bar closes, without a word to the module).
+    offer({ on = true, replace = false } = {}) {
+      findOffered = Boolean(on);
+      findState = { ...findState, replace: findOffered && Boolean(replace) };
+      if (!findOffered) findClose({ quiet: true });
+      findDraw();
+    },
+    open: findOpen,
+    close: findClose,
+    isOpen: () => !findBar.hidden,
+    // What the module found: { count, current, replace, replaced? } (cleanFindState). A replace is read out.
+    set(state) {
+      findState = cleanFindState(state);
+      findDraw();
+      if (findState.replaced) live.textContent = findReplacedText(findState.replaced);
+    },
+  };
+
   // ---- 3. the content ----
   function setContent(node, { flush = opts.flush, empty = opts.empty } = {}) {
     content.textContent = '';
@@ -825,8 +979,11 @@ export function createModuleFrame(opts = {}) {
     setStatus,
     // A polite read-out for a screen reader (the status bar's words once they have been still a moment: module-host.js).
     announce(text) { live.textContent = String(text || ''); },
+    find,
     fit,
     destroy() {
+      if (findTimer) win.clearTimeout(findTimer);
+      findTimer = 0;
       if (observer) observer.disconnect();
       observer = null;
       if (hostMenuOpen() && root.contains(doc.activeElement)) closeHostMenu();

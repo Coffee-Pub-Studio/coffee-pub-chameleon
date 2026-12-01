@@ -2222,6 +2222,7 @@
   // true when every word is in the joined text of `fields` (strings and numbers; anything else is skipped). With
   // `o.hashNumber` a word that starts with "#" (`#12`) is not looked for inside the text: it matches only a field that is exactly
   // `12` or `#12`. No words (an empty query) matches everything.
+  // `ranges(query, text, o)`: where those words stand in one text, for a find bar's adapter (host.ui.findBar; issue #1355).
   const utilText = Object.freeze((() => {
     const MAX = 80;
     const words = (query, o) => {
@@ -2239,7 +2240,22 @@
       const hash = Boolean(o && o.hashNumber);
       return need.every((w) => (hash && w[0] === '#' ? own.some((f) => { const t = f.trim(); return t === w || t === w.slice(1); }) : hay.includes(w)));
     };
-    return { words, matchAll };
+    // Where the words typed stand in a text, for a find that marks and steps through them: [{ start, end }] in reading order,
+    // never overlapping. The words must stand together in the order typed, in any case, with any white space between them
+    // ("the  cat" finds "The\ncat"); at most `o.limit` places (1000). No words, or no text: [].
+    const ranges = (query, text, o) => {
+      const need = words(query, o);
+      const hay = typeof text === 'string' ? text : '';
+      if (!need.length || !hay) return [];
+      const limit = o && Number.isFinite(o.limit) && o.limit > 0 ? Math.floor(o.limit) : 1000;
+      const out = [];
+      try {
+        const re = new RegExp(need.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'giu');
+        for (let m = re.exec(hay); m && out.length < limit; m = re.exec(hay)) out.push({ start: m.index, end: m.index + m[0].length });
+      } catch (err) { return []; }
+      return out;
+    };
+    return { words, matchAll, ranges };
   })());
   // host.util.geo and a library's ctx.util.geo: places on the earth, for the modules that have them (a place, a map): coordinates
   // checked and read, and the link that opens a spot in the person's own maps app. Pure (no network, no page), so a check and the
@@ -2302,6 +2318,97 @@
     };
     return { inRange, round6, oneLine, coord, parsePoint, coordsText, mapsLink, mapsSearch };
   })());
+
+  // ---- host.ui.findBar: the module's side of the shared find bar (issue #1355) ----
+  // The host draws the bar in the module's frame (public/module-frame.js) and sends what the person does as the 'find' event; this
+  // runs the module's adapter and tells the bar what was found. Pure (no page), sliced out by tools/check-find-bar.mjs between the
+  // markers. `adapter`: matches(query) -> a list (in reading order), mark(list, current), clear(), and optionally
+  // replace(match, text), replaceAll(list, text), canReplace() and start(list) -> the index to show first. `tell(state)` gets
+  // { count, current, replace, replaced? } after every step. One step at a time: a replace that is still being written is waited for.
+  // find:start
+  function createFindSession(adapter, tell) {
+    const a = adapter || {};
+    let open = false;
+    let query = '';
+    let list = [];
+    let at = -1;
+    let chain = Promise.resolve();
+    const oops = (err) => { try { console.error('host.ui.findBar:', err); } catch (e) { /* no console */ } };
+    const can = () => {
+      if (typeof a.replace !== 'function') return false;
+      if (typeof a.canReplace !== 'function') return true;
+      try { return Boolean(a.canReplace()); } catch (err) { oops(err); return false; }
+    };
+    const say = (extra) => tell({ count: list.length, current: at, replace: can(), ...(extra || {}) });
+    const show = () => { try { if (list.length) a.mark(list, at); else a.clear(); } catch (err) { oops(err); } };
+    const search = () => {
+      if (!query.trim()) return [];
+      try { const found = a.matches(query); return Array.isArray(found) ? found : []; } catch (err) { oops(err); return []; }
+    };
+    // Look again. `keep` null: start at the adapter's start(list), else the first. A number: stay at that place in the list (past
+    // its end: the first again).
+    const look = (keep, found) => {
+      list = found || search();
+      if (!list.length) at = -1;
+      else if (keep === null) {
+        let first = 0;
+        if (typeof a.start === 'function') { try { first = a.start(list); } catch (err) { oops(err); first = 0; } }
+        at = Number.isInteger(first) && first >= 0 && first < list.length ? first : 0;
+      } else at = keep >= list.length ? 0 : Math.max(0, keep);
+      show();
+    };
+    const run = (fn) => { chain = chain.then(fn).catch(oops); return chain; };
+    const steps = {
+      open(e) { open = true; query = typeof e.value === 'string' ? e.value : ''; look(null); say(); },
+      query(e) { if (!open) return; query = typeof e.value === 'string' ? e.value : ''; look(null); say(); },
+      next() { if (!open || !list.length) return; at = (at + 1) % list.length; show(); say(); },
+      prev() { if (!open || !list.length) return; at = (at - 1 + list.length) % list.length; show(); say(); },
+      // The match shown is replaced; the one after it is shown next. Matches the new text itself holds are stepped over, so
+      // replacing "a" with "aa" moves on.
+      async replace(e) {
+        if (!open || at < 0 || !can()) return;
+        const before = list.length;
+        let done = false;
+        try { done = (await a.replace(list[at], String(e.text == null ? '' : e.text))) !== false; } catch (err) { oops(err); }
+        if (!open) return;
+        const found = search();
+        look(done ? at + Math.max(0, found.length - (before - 1)) : at, found);
+        say(done ? { replaced: 1 } : null);
+      },
+      // Every match: the adapter's replaceAll(list, text) when it has one (it answers how many, else all), else replace for each, the last first, so
+      // an earlier match's place in the text is still right.
+      async replaceAll(e) {
+        if (!open || !list.length || !can()) return;
+        const text = String(e.text == null ? '' : e.text);
+        let n = 0;
+        try {
+          if (typeof a.replaceAll === 'function') {
+            const got = await a.replaceAll(list.slice(), text);
+            n = Number.isInteger(got) && got >= 0 ? got : got === false ? 0 : list.length;
+          } else {
+            for (let i = list.length - 1; i >= 0; i -= 1) if ((await a.replace(list[i], text)) !== false) n += 1;
+          }
+        } catch (err) { oops(err); }
+        if (!open) return;
+        look(0);
+        say(n ? { replaced: n } : null);
+      },
+      close() {
+        if (!open) return;
+        open = false; query = ''; list = []; at = -1;
+        try { a.clear(); } catch (err) { oops(err); }
+      },
+    };
+    return {
+      isOpen: () => open,
+      canReplace: can,
+      // A 'find' event from the bar ({ op, value?, text? }). Resolves when the step is done.
+      on(e) { const step = e && steps[e.op]; return step ? run(() => step(e)) : chain; },
+      // What the module shows changed while the bar is open: look again, staying at the same place in the list.
+      refresh() { return run(() => { if (!open) return; look(at < 0 ? null : at); say(); }); },
+    };
+  }
+  // find:end
 
   // ---- host.ui.board: a board of columns and cards (documentation/plans/plan-projects-kanban.md, "The SDK piece") ----
   // The pure parts (sliced out by tools/check-board.mjs between the markers): the module's columns made safe, the cards grouped under
@@ -3375,6 +3482,7 @@
   // they were made lead it, then the module's own items (host.toolbar.set), so a switch never moves when the module's
   // tools change. Any of them changing draws the row again; the same row twice is not sent.
   const switches = [];
+  let finder = null; // the module's one find bar (host.ui.findBar)
   let ownToolbar = [];
   let toolbarSig = '';
   function drawToolbar() {
@@ -4934,6 +5042,8 @@
       geo: utilGeo,
       // Matching what was typed in a search box: text.matchAll(query, fields, { max, hashNumber }) and text.words(query, opts).
       // Every word must be found, in any case. Pure, so a check can run it without a browser.
+      // text.ranges(query, text, { max, limit }) -> [{ start, end }]: where the words typed stand in one text (together, in the order typed,
+      // any case, any white space between them), for a find bar's adapter (host.ui.findBar).
       text: utilText,
     },
 
@@ -5498,6 +5608,86 @@
           btn.appendChild(ic);
         }
         return btn;
+      },
+      // The shared find bar (issue #1355): find words in what the module shows, step through the matches, and replace them. The host
+      // draws the bar in the module's frame, between the toolbar and the content (on a narrow frame the Replace field takes a second row):
+      // Close, the Find field with the count ("3 of 12", "No matches"), Previous match, Next match, and, while you can replace, Replace
+      // with, Replace and Replace all. You give the adapter that knows your content; a match is whatever you make it (the bar never reads one):
+      //   host.ui.findBar({
+      //     matches(query) -> [match, ...]   // every match for the words typed, in reading order; called as the person types (after a
+      //                                      // short quiet), so keep it cheap. Match with host.util.text.ranges(query, text) (or
+      //                                      // host.util.text.matchAll for whole objects), never a matcher of your own
+      //     mark(list, current)              // show them: mark every match, the one at index `current` as the one shown, and scroll to it
+      //     clear()                          // take every mark away (the bar closed, or nothing matches)
+      //     replace(match, text)?            // put `text` in place of one match (may be async; answer false when it was not done).
+      //                                      // Leave it out and the bar has no Replace
+      //     replaceAll(list, text)?          // all at once (answer how many); without it replace runs for each, the last first
+      //     canReplace()?                    // false while what is shown cannot be changed (a reading view): asked as the bar opens and on refresh()
+      //     start(list)?                     // the index to show first (the match after the caret, say); else the first
+      //   }) -> { open(query?), close(), refresh(), destroy() }
+      // Ctrl+F or Cmd+F in the module opens the bar, with the selected words in the box (one line, 80 characters at most); with no
+      // find bar registered the key stays the browser's. In the bar Enter is Next and Shift+Enter Previous, Escape closes, and the
+      // keyboard goes back to where it was. Next after the last match is the first again. After a replace the bar looks again and shows
+      // the next match. Call refresh() when what you show changed while the bar is open (an edit, another view). A module has one find
+      // bar: a second call replaces the first. Nothing is drawn where the module has no frame of its own (a destination's part, a
+      // dashboard widget): open() then resolves false.
+      findBar: (adapter) => {
+        if (!adapter || typeof adapter.matches !== 'function' || typeof adapter.mark !== 'function' || typeof adapter.clear !== 'function') throw new Error('host.ui.findBar needs an adapter with matches, mark and clear');
+        if (finder) finder.destroy();
+        const session = createFindSession(adapter, (state) => { call('find.state', state).catch(() => {}); });
+        const active = () => (env.root && env.root.activeElement) || (env.root === document ? document.activeElement : null);
+        let was = null; // where the keyboard was in the module when the bar opened
+        const picked = () => {
+          const a = active();
+          let t = '';
+          try {
+            if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && typeof a.selectionStart === 'number') t = String(a.value || '').slice(a.selectionStart, a.selectionEnd);
+            else t = String((typeof window.getSelection === 'function' && window.getSelection()) || '');
+          } catch (err) { t = ''; }
+          return t.length > 80 || /[\r\n]/.test(t) ? '' : t.trim();
+        };
+        const offer = () => call('find.offer', { on: true, replace: session.canReplace() }).catch(() => false);
+        const open = (query) => {
+          const a = active();
+          was = a && a !== document.body ? a : was;
+          return call('find.open', { query: typeof query === 'string' ? query : '' }).catch(() => false);
+        };
+        // The bar closed: the marks go, and the keyboard returns to where it was unless the person is already somewhere in the module.
+        const closed = () => {
+          const to = was;
+          was = null;
+          const now = active();
+          if (to && to.isConnected && (!now || now === document.body)) { try { to.focus({ preventScroll: true }); } catch (err) { /* not focusable any more */ } }
+        };
+        const off = host.on('find', (e) => {
+          if (!e) return;
+          if (e.op === 'open' && !was) { const a = active(); was = a && a !== document.body ? a : null; }
+          const done = session.on(e);
+          if (e.op === 'close') done.then(closed);
+        });
+        const keys = env.root === document ? document : env.rootElement;
+        const onKey = (e) => {
+          if (e.defaultPrevented || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || String(e.key).toLowerCase() !== 'f') return;
+          e.preventDefault();
+          open(picked());
+        };
+        if (keys && typeof keys.addEventListener === 'function') keys.addEventListener('keydown', onKey);
+        offer();
+        const mine = {
+          open,
+          close: () => { const done = session.on({ op: 'close' }).then(closed); return call('find.close', {}).catch(() => false).then((r) => done.then(() => r)); },
+          refresh: () => session.refresh(),
+          destroy: () => {
+            if (finder !== mine) return;
+            finder = null;
+            off();
+            if (keys && typeof keys.removeEventListener === 'function') keys.removeEventListener('keydown', onKey);
+            session.on({ op: 'close' });
+            call('find.offer', { on: false }).catch(() => {});
+          },
+        };
+        finder = mine;
+        return mine;
       },
       toolbarButton: ({ id, label, icon, iconOnly, on, disabled, onClick, zone }) => {
         let state = { label, icon, iconOnly: Boolean(iconOnly), on: on === undefined || on === null ? undefined : Boolean(on), disabled: Boolean(disabled) };
@@ -6698,6 +6888,7 @@
 
     // Events: 'bar' ({ id }) when an action bar button is clicked, 'add' ({ id }) for one of the "+"'s actions, 'header' ({ id }) for a titlebar icon,
     // 'standard' ({ id }) for Settings, Share or Print (host.standard.set runs your handler for it), 'printed' once the page is back after Print,
+    // 'find' ({ op, value?, text? }) for the find bar (host.ui.findBar hears it for you; you need not),
     // 'toolbar' ({ id, value?, x? }) for a toolbar item (x: a button's left edge across the module, for a menu under it), 'nav' ({ id }) for one of the module's nav-bar tools,
     // 'change' ({ key, value, version, deleted, scope, spaceId, by })
     // whenever stored data changes, 'changes' ({ changes: [{ key, value, version, deleted, by }], cleared?, restored?, scope, spaceId, by })

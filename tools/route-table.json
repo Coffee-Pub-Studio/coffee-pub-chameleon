@@ -152,6 +152,8 @@
   {"kind":"route","method":"POST","path":"/api/spaces/:id/phases/cover","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/spaces/:id/phases","name":null,"part":null},
   {"kind":"route","method":"PUT","path":"/api/spaces/:id/phases/:phase/done","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/api/spaces/:id/welcome","name":null,"part":null},
+  {"kind":"route","method":"POST","path":"/api/spaces/:id/welcome/seen","name":null,"part":null},
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id","name":null,"part":null},
   {"kind":"route","method":"PUT","path":"/api/spaces/:id/image","name":null,"part":null},
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id/image","name":null,"part":null},

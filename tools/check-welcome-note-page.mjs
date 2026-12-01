@@ -19,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 import { PASSWORD } from './shots-seed.mjs';
 
 const say = (...a) => console.log('check-welcome-note-page:', ...a);
@@ -69,7 +70,7 @@ async function main() {
     const go = async (tab, url) => { await tab.cdp.send('Page.navigate', { url: (base || server.base) + url }, tab.sid); await sleep(300); await tab.settle(); };
     const shot = async (tab, name) => { if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${name}.png`), await tab.shoot(false)); };
     const dialogOpen = (tab) => tab.eval(`!!document.querySelector('dialog.sdk-dialog-confirm[open]')`);
-    const waitDialog = async (tab, on, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await dialogOpen(tab) === on) return true; await sleep(100); } return false; };
+    const waitDialog = (tab, on, ms) => waitForPage(tab, async () => (await dialogOpen(tab)) === on, { timeoutMs: ms, soft: true }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
 
     // The owner, before any note: Manage > Environment > Welcome note.
     for (const size of [1280, 390]) {
