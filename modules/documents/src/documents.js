@@ -2246,6 +2246,7 @@
     },
   };
   finder = host.ui && host.ui.findBar ? host.ui.findBar(findAdapter) : null;
+  if (finder && typeof finder.onToggle === 'function') finder.onToggle(() => paintHeader()); // the icon is pressed while the bar is open, however it was opened or closed (Ctrl F, Escape, the X, the icon)
   // What is shown changes (a typed word, a document opened, the editor or the view switched): the bar looks again, a moment later and once.
   let findTimer = 0;
   function findSoon() {
@@ -2339,7 +2340,7 @@
     // Back is the title bar's, not the toolbar's, and draws before the title ('start'): the toolbar belongs to the document being edited. In a shared document it leaves
     // (saving first); in the reading view it returns to the list. Not while a document is edited alone (Done is its way out).
     const back = Boolean((openId && !ed) || (ed && ed.co)) ? [{ id: 'back', title: 'Back to all documents', icon: 'arrow-left', zone: 'start' }] : []; // the title bar's leading slot, before the title (core #1359)
-    const find = open && finder ? [{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass' }] : []; // core's find bar has no button of its own
+    const find = open && finder ? [{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass', on: finder.isOpen() }] : []; // core's find bar has no button of its own: this one is a toggle, pressed while the bar is open
     const items = open ? [...back, ...select, ...find, ...zoomItems()] : [];
     const key = JSON.stringify(items);
     if (key === headerKey) return;
@@ -2360,7 +2361,7 @@
   }
   const leaveThen = async (fn) => { if (ed && ed.co) { await leaveCo(); if (ed) return; } await fn(); }; // a shared document is left first (it saves), then the next opens
   host.on('header', (e) => {
-    if (e && e.id === 'find') { if (finder) finder.open(); return; }
+    if (e && e.id === 'find') { if (finder) finder.toggle(); return; }
     if (e && e.id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }
     if (!e || e.id !== 'doc-select') return;
     const v = String(e.value || '');
