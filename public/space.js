@@ -22,7 +22,7 @@ import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
-import { welcomeOnArrival } from '/welcome-note.js';
+import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
 import { foldCallToolbar, callTitle, callTime, callDuration } from '/call-toolbar.js';
@@ -7208,6 +7208,14 @@ function enterSpace({ joinCall = false } = {}) {
   else if (autoJoinOnEntry()) {
     if (browserNeedsTap()) askForTap();
     else { quietJoin = true; joinTheCall(); }
+  }
+  // The space's own welcome note, once, the first time this person enters it (welcome-note.js): after the environment's
+  // note when both are due, never over it, and not when they have left again meanwhile. An aside has none.
+  if (!currentSpace.isAside) {
+    spaceWelcomeOnEnter({ id: enteredId, name: spaceName }, {
+      link: guestToken ? { token: guestToken, pass: guestPass } : null,
+      stillIn: () => entered && currentSpace?.id === enteredId,
+    });
   }
 }
 

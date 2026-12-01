@@ -8,6 +8,15 @@
 
 const auth = require('./auth');
 
+// A login and a password are text. Anything else in the body (a number, a list, an object) is refused as a wrong sign-in,
+// at the cost of the same one run, before it reaches a lookup or the hash: String() of a list is its members joined, so
+// ["the password"] would otherwise match, and of an object with its own toString it throws. Answers true after that run.
+function refusedAsNotText(login, password) {
+  if ((login === undefined || login === null || typeof login === 'string') && typeof password === 'string') return false;
+  auth.checkPassword('', null);
+  return true;
+}
+
 // A login and password checked against this environment's own users first; when the login is not an ordinary account
 // here and there is a host registry, against the host admins there -- the person running the whole deployment should be
 // able to sign into any one of them. A match against the registry never touches that user's password inside the
@@ -18,6 +27,7 @@ const auth = require('./auth');
 // someone else's account. No door accepts an agent (plan-agent-access.md); it costs the same one run as any refusal
 // (plan-signin-timing.md, decision 2). Answers the user (made, for a host admin's first sign-in here) or null.
 function signInWithPassword({ store, hostRegistry, login, password }) {
+  if (refusedAsNotText(login, password)) return null;
   const user = store.userByLogin(login);
   if (user && user.agent) {
     auth.checkPassword(password, null);
@@ -32,6 +42,7 @@ function signInWithPassword({ store, hostRegistry, login, password }) {
 
 // The host console's own sign-in: the host admin with that login and password, or null.
 function hostSignIn({ hostRegistry, login, password }) {
+  if (refusedAsNotText(login, password)) return null;
   const admin = hostRegistry.findAdminByLogin(login);
   return auth.checkPassword(password, admin ? admin.passwordHash : null) && admin ? admin : null;
 }
