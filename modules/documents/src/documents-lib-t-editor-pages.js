@@ -10,7 +10,7 @@ const DL_EDITOR_GAP = 16; // px between two pages while editing: the reading vie
 const DL_EDITOR_PAUSE = 150; // ms of quiet after typing before the heights are read
 
 // blocks: [{ height, kind }] for the top-level blocks in order (kind 'head' | 'heading' | 'code' | 'pagebreak', else a block; a grid is
-// a block); geometry: { textH, margin, gap } in px. A page is one `pitch` from the next: textH + 2 margins + gap. A block taller
+// a block); geometry: { textH, mt, mb, gap } in px (the top and bottom margins differ in a Paper document of its own margins). A page is one `pitch` from the next: textH + both margins + gap. A block taller
 // than a page takes more than one pitch (the next page starts after it).
 // -> { spacers: [{ beforeIndex, height, pageNumber, isManualBreak }], lastPad, pages }
 //    beforeIndex: the block the spacer stands before (for a manual break, the break itself); pageNumber: the page that ends here;
@@ -18,9 +18,10 @@ const DL_EDITOR_PAUSE = 150; // ms of quiet after typing before the heights are 
 function dlEditorPages(blocks, geometry) {
   const g = geometry || {};
   const textH = Number.isFinite(g.textH) && g.textH > 0 ? g.textH : 1;
-  const margin = Number.isFinite(g.margin) && g.margin >= 0 ? g.margin : 0;
+  const mt = Number.isFinite(g.mt) && g.mt >= 0 ? g.mt : 0;
+  const mb = Number.isFinite(g.mb) && g.mb >= 0 ? g.mb : 0;
   const gap = Number.isFinite(g.gap) && g.gap >= 0 ? g.gap : 0;
-  const pitch = textH + 2 * margin + gap;
+  const pitch = textH + mt + mb + gap;
   const list = (Array.isArray(blocks) ? blocks : []).map((b) => {
     const k = b && b.kind;
     return { height: b && Number.isFinite(b.height) && b.height > 0 ? b.height : 0, kind: k === 'pagebreak' || k === 'heading' || k === 'head' || k === 'code' ? k : 'block' };
@@ -83,14 +84,14 @@ function dlEditorRead(PM, view) {
 
 // The plugin and its controller. `env`: doc (the page's document, to make a spacer), and for tests read(view) -> blocks, after(fn, ms) -> cancel function.
 // The decorations are the plugin's state, changed only by a transaction with the meta key (no change of the text, no revision,
-// no undo step). -> { plugin, key, setPaged(view, on, sizeKey), measure(view), info(state), paged(), destroy() }
+// no undo step). -> { plugin, key, setPaged(view, on, size, margins), measure(view), info(state), paged(), destroy() }
 function dlEditorPagesPlugin(PM, env) {
   const e = env || {};
   const key = new PM.PluginKey('dlPages');
   const read = e.read || ((view) => dlEditorRead(PM, view));
   const after = e.after || ((fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); });
   let on = false;
-  let sizeKey = 'letter';
+  let sizeKey = 'letter|1 1 1 1'; // the page size and the margins: a change of either draws the spacers again
   let cancel = null;
   let current = null; // the view
   const empty = { set: PM.DecorationSet.empty, spacers: [], lastPad: 0, pages: 1, on: false, sizeKey: '' };
@@ -105,7 +106,7 @@ function dlEditorPagesPlugin(PM, env) {
         const end = Boolean(s.atEnd);
         decos.push(PM.Decoration.node(at, at + doc.child(s.beforeIndex).nodeSize, { class: end ? 'dl-pgsp dl-pgsp-break dl-pgsp-end' : 'dl-pgsp dl-pgsp-break', style: `height:${h}`, 'data-num': String(s.pageNumber) }));
       } else {
-        const rest = Math.max(0, s.height - 2 * (s.margin || 0) - DL_EDITOR_GAP);
+        const rest = Math.max(0, s.height - (s.mt || 0) - (s.mb || 0) - DL_EDITOR_GAP);
         decos.push(PM.Decoration.widget(at, () => {
           const el = e.doc.createElement('div');
           el.className = 'dl-pgsp';
@@ -113,9 +114,9 @@ function dlEditorPagesPlugin(PM, env) {
           el.setAttribute('aria-hidden', 'true');
           el.style.height = h;
           el.setAttribute('data-num', String(s.pageNumber));
-          el.style.setProperty('--sp-top', `${rest + (s.margin || 0)}px`);
+          el.style.setProperty('--sp-top', `${rest + (s.mb || 0)}px`); // the text area's rest, then the bottom margin: the page's edge
           return el;
-        }, { side: -1, ignoreSelection: true, key: `pg-${s.beforeIndex}-${h}-${s.margin || 0}-${s.pageNumber}`, stopEvent: () => true }));
+        }, { side: -1, ignoreSelection: true, key: `pg-${s.beforeIndex}-${h}-${s.mt || 0}-${s.mb || 0}-${s.pageNumber}`, stopEvent: () => true }));
       }
     }
     return decos.length ? PM.DecorationSet.create(doc, decos) : PM.DecorationSet.empty;
@@ -189,10 +190,10 @@ function dlEditorPagesPlugin(PM, env) {
       if (v.composing) { ctl.schedule(v); return false; }
       const blocks = read(v);
       if (!blocks) return false;
-      const g = dlPageGeometry(sizeKey);
+      const g = dlPageGeometry(...sizeKey.split('|'));
       const head = blocks.head > 0 ? 1 : 0; // the title above the editor stands in as the first block (a 'head': it stays with what follows, and a break right after it is still a break at the very start)
-      const made = dlEditorPages(head ? [{ height: blocks.head, kind: 'head' }, ...blocks] : blocks, { textH: g.textH, margin: g.margin, gap: DL_EDITOR_GAP });
-      const spacers = made.spacers.map((s) => ({ ...s, atEnd: s.isManualBreak && s.beforeIndex - head === (blocks.length - 1) && s.pageNumber === made.pages, beforeIndex: s.beforeIndex - head, margin: g.margin, height: Math.round(s.height * 100) / 100 }));
+      const made = dlEditorPages(head ? [{ height: blocks.head, kind: 'head' }, ...blocks] : blocks, { textH: g.textH, mt: g.mt, mb: g.mb, gap: DL_EDITOR_GAP });
+      const spacers = made.spacers.map((s) => ({ ...s, atEnd: s.isManualBreak && s.beforeIndex - head === (blocks.length - 1) && s.pageNumber === made.pages, beforeIndex: s.beforeIndex - head, mt: g.mt, mb: g.mb, height: Math.round(s.height * 100) / 100 }));
       const same = was.on && was.sizeKey === sizeKey && was.pages === made.pages && Math.abs(was.lastPad - made.lastPad) < 0.5
         && was.spacers.length === spacers.length && spacers.every((s, i) => s.beforeIndex === was.spacers[i].beforeIndex && Math.abs(s.height - was.spacers[i].height) < 0.5 && s.isManualBreak === was.spacers[i].isManualBreak);
       if (same) return false;
@@ -201,10 +202,10 @@ function dlEditorPagesPlugin(PM, env) {
       return true;
     },
     // Paper above the narrow floor pages the editor (on, with the page size); Fluid and narrow hold no spacers.
-    setPaged(view, flag, size) {
+    setPaged(view, flag, size, margins) {
       const v = view || current;
       const next = Boolean(flag);
-      const sk = size === 'a4' ? 'a4' : 'letter';
+      const sk = `${size === 'a4' ? 'a4' : 'letter'}|${dlCleanMargins(margins)}`;
       if (next === on && sk === sizeKey) return;
       on = next; sizeKey = sk;
       if (cancel) { cancel(); cancel = null; }

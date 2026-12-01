@@ -328,10 +328,10 @@
     const pg = dlCleanPage(rec);
     thumb.dataset.font = pg.font;
     if (pg.layout === 'paper') { // the page's shape, its margins scaled to the tile, the top of the first page
-      const g = dlPageGeometry(pg.pageSize);
+      const g = dlPageGeometry(pg.pageSize, pg.margins);
       thumb.dataset.layout = 'paper';
       thumb.style.setProperty('--thumb-ar', `${g.w} / ${g.h}`);
-      thumb.style.setProperty('--thumb-m', `${((g.margin / g.w) * 100).toFixed(2)}%`);
+      thumb.style.setProperty('--thumb-pad', [g.mt, g.mr, g.mb, g.ml].map((m) => `${((m / g.w) * 100).toFixed(2)}%`).join(' ')); // the margins as shares of the page's width: padding in % is of the width
     }
     const page = el('div', 'page');
     page.append(dlBuild(pg.layout === 'paper' ? dlDescribe(dlThumbPreview(dlThumbText(rec)), lex) : thumbDesc(rec), doc));
@@ -446,16 +446,18 @@
   function paintPage(sheet, page) {
     if (!sheet) return;
     const p = dlCleanPage(page);
-    const g = dlPageGeometry(p.pageSize);
+    const g = dlPageGeometry(p.pageSize, p.margins);
     sheet.dataset.layout = p.layout;
+    sheet.dataset.margins = p.margins;
     sheet.dataset.size = p.pageSize;
     sheet.dataset.numbers = p.pageNumbers ? 'on' : 'off';
     sheet.dataset.font = p.font;
     sheet.style.setProperty('--doc-text', `${p.textSize}px`);
     sheet.style.setProperty('--doc-page-w', `${g.w}px`);
     sheet.style.setProperty('--doc-page-h', `${g.h}px`);
-    sheet.style.setProperty('--doc-page-m', `${g.margin}px`);
+    for (const [k, v] of [['mt', g.mt], ['mr', g.mr], ['mb', g.mb], ['ml', g.ml]]) sheet.style.setProperty(`--doc-${k}`, `${v}px`);
     fitPaper();
+    if (typeof paintRuler === 'function' && sheet.classList.contains('sheet-edit')) paintRuler(); // the handles follow the margins
   }
   // Fit width on a Paper sheet: the page scaled to the window's width (never above 100%). Other sheets, and a zoom level,
   // follow the app's --doc-zoom.
@@ -497,7 +499,130 @@
     if (!sheet) return;
     const on = Boolean(rich && ed && ed.editor && ed.editor.setPaged && !$('editor').hidden && sheet.dataset.layout === 'paper' && !sheet.hasAttribute('data-narrow'));
     sheet.toggleAttribute('data-epaged', on);
-    if (ed && ed.editor && ed.editor.setPaged) ed.editor.setPaged(on, sheet.dataset.size);
+    if (ed && ed.editor && ed.editor.setPaged) ed.editor.setPaged(on, sheet.dataset.size, sheet.dataset.margins);
+    paintRuler();
+  }
+  // ---- the ruler (#688): the margins of a Paper page, set by dragging ---------------------------------------------------------------------
+  // While a Paper document is edited, a ruler runs along the top of the first page (the left and right margins) and down its left side (the top and
+  // bottom ones). Each margin has a handle: drag it, or use the arrow keys (0.05 inch; Shift for 0.25). A drag shows the page as it will be and changes
+  // nothing until it is let go; then the margins are saved with the document like the page size. The rulers sit inside the page's own margins, so they
+  // scale with the page at any zoom, and they are drawn only where there is a page (Paper, not a narrow window, not a locked or read-only page).
+  // The Page menu's Ruler switch hides them; the choice is this browser's.
+  const RULER_KEY = 'documents-ruler';
+  let rulerOn = true;
+  try { rulerOn = window.localStorage.getItem(RULER_KEY) !== '0'; } catch { /* no browser storage: shown */ }
+  const RULER_OFF = 18; // the vertical ruler starts below the horizontal one: its own y is the page's y minus this
+  let ruler = null; // { h, v, marks: { l, r, t, b } }
+  const inches = (px) => Math.round((px / 96) * 100) / 100;
+  function rulerMark(side, label) {
+    const m = el('div', `dl-rl-mark dl-rl-${side}`);
+    m.tabIndex = 0;
+    m.setAttribute('role', 'slider');
+    m.setAttribute('aria-label', label);
+    m.setAttribute('aria-valuemin', String(DL_MARGIN.min)); m.setAttribute('aria-valuemax', String(DL_MARGIN.max));
+    return m;
+  }
+  function makeRuler() {
+    const h = el('div', 'dl-ruler dl-ruler-h'); h.setAttribute('aria-label', 'Ruler for the left and right margins');
+    const v = el('div', 'dl-ruler dl-ruler-v'); v.setAttribute('aria-label', 'Ruler for the top and bottom margins');
+    const marks = { l: rulerMark('l', 'Left margin, inches'), r: rulerMark('r', 'Right margin, inches'), t: rulerMark('t', 'Top margin, inches'), b: rulerMark('b', 'Bottom margin, inches') };
+    h.append(el('div', 'dl-rl-zone dl-rl-za'), el('div', 'dl-rl-zone dl-rl-zb'), marks.l, marks.r);
+    v.append(el('div', 'dl-rl-zone dl-rl-za'), el('div', 'dl-rl-zone dl-rl-zb'), marks.t, marks.b);
+    ruler = { h, v, marks, size: '' };
+    for (const [side, m] of Object.entries(marks)) rulerDrag(side, m);
+    return ruler;
+  }
+  // The sizes as numbers on the ruler, one for each inch of the page.
+  function rulerNumbers(r, g) {
+    const key = `${g.w}x${g.h}`;
+    if (r.size === key) return;
+    r.size = key;
+    for (const n of [...r.h.querySelectorAll('.dl-rl-num')]) n.remove();
+    for (const n of [...r.v.querySelectorAll('.dl-rl-num')]) n.remove();
+    for (let i = 1; i * 96 < g.w - 8; i += 1) { const n = el('span', 'dl-rl-num', String(i)); n.style.left = `${i * 96}px`; r.h.append(n); }
+    for (let i = 1; i * 96 < g.h - 8; i += 1) { const n = el('span', 'dl-rl-num', String(i)); n.style.top = `${i * 96 - RULER_OFF}px`; r.v.append(n); }
+  }
+  // Puts the handles and the shaded margins where the margins are ([top, right, bottom, left] in px), without touching the document.
+  function rulerPlace(r, g, [mt, mr, mb, ml]) {
+    r.marks.l.style.left = `${ml}px`; r.marks.r.style.left = `${g.w - mr}px`;
+    r.marks.t.style.top = `${mt - RULER_OFF}px`; r.marks.b.style.top = `${g.h - mb - RULER_OFF}px`;
+    const za = r.h.querySelector('.dl-rl-za'); const zb = r.h.querySelector('.dl-rl-zb');
+    za.style.width = `${ml}px`; zb.style.width = `${mr}px`;
+    const va = r.v.querySelector('.dl-rl-za'); const vb = r.v.querySelector('.dl-rl-zb');
+    va.style.height = `${Math.max(0, mt - RULER_OFF)}px`; vb.style.height = `${mb}px`;
+    for (const [side, px] of [['l', ml], ['r', mr], ['t', mt], ['b', mb]]) { const m = r.marks[side]; m.setAttribute('aria-valuenow', String(inches(px))); m.title = `${inches(px)} in`; }
+  }
+  function paintRuler() {
+    const sheet = $('editor').querySelector('.sheet-edit');
+    const show = Boolean(rulerOn && ed && !ed.lost && !$('editor').hidden && sheet && sheet.dataset.layout === 'paper' && !sheet.hasAttribute('data-narrow') && !(ed.co && coReadOnly()));
+    if (!show) { if (ruler) { ruler.h.remove(); ruler.v.remove(); } return; }
+    const r = ruler || makeRuler();
+    const g = dlPageGeometry(sheet.dataset.size, sheet.dataset.margins);
+    if (r.h.parentNode !== sheet) sheet.append(r.h, r.v);
+    rulerNumbers(r, g);
+    rulerPlace(r, g, [g.mt, g.mr, g.mb, g.ml]);
+  }
+  // A handle: a pointer drag (shown at once, saved when let go) or the arrow keys (saved at each press).
+  function rulerDrag(side, mark) {
+    const horizontal = side === 'l' || side === 'r';
+    const current = () => { const sheet = $('editor').querySelector('.sheet-edit'); return { sheet, g: dlPageGeometry(sheet.dataset.size, sheet.dataset.margins), four: dlMarginsOf(sheet.dataset.margins) }; };
+    // The new margin (inches) for a handle at `px` along its ruler, within the limits, and leaving the page two inches of text.
+    const limit = (g, four, n) => {
+      const total = horizontal ? g.w / 96 : g.h / 96;
+      const opposite = four[{ l: 1, r: 3, t: 2, b: 0 }[side]];
+      return Math.min(DL_MARGIN.max, total - 2 - opposite, Math.max(DL_MARGIN.min, n));
+    };
+    const apply = (n, commit) => {
+      const { sheet, g, four } = current();
+      const idx = { t: 0, r: 1, b: 2, l: 3 }[side];
+      const next = four.slice();
+      next[idx] = dlCleanMarginIn(limit(g, four, n));
+      const text = dlMarginsText(next);
+      if (commit) { chooseMargins(text); return; }
+      const px = next.map((x) => Math.round(x * 96));
+      rulerPlace(ruler, g, px);
+      for (const [k, v] of [['mt', px[0]], ['mr', px[1]], ['mb', px[2]], ['ml', px[3]]]) sheet.style.setProperty(`--doc-${k}`, `${v}px`);
+      mark.dataset.preview = text;
+    };
+    mark.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      mark.setPointerCapture(e.pointerId);
+      mark.classList.add('is-drag');
+      const strip = horizontal ? ruler.h : ruler.v;
+      const move = (ev) => {
+        const box = strip.getBoundingClientRect();
+        const scale = (horizontal ? box.width / strip.offsetWidth : box.height / strip.offsetHeight) || 1; // the page may be zoomed
+        const at = horizontal ? (ev.clientX - box.left) / scale : (ev.clientY - box.top) / scale + RULER_OFF;
+        const { g } = current();
+        const px = side === 'l' ? at : side === 'r' ? g.w - at : side === 't' ? at : g.h - at;
+        apply(px / 96, false);
+      };
+      const done = (ev) => {
+        mark.removeEventListener('pointermove', move); mark.removeEventListener('pointerup', done); mark.removeEventListener('pointercancel', done);
+        mark.classList.remove('is-drag');
+        try { mark.releasePointerCapture(ev.pointerId); } catch (err) { /* already let go */ }
+        const text = mark.dataset.preview; delete mark.dataset.preview;
+        if (ev.type === 'pointercancel' || !text) { paintPage($('editor').querySelector('.sheet'), ed.page); return; }
+        chooseMargins(text);
+      };
+      mark.addEventListener('pointermove', move); mark.addEventListener('pointerup', done); mark.addEventListener('pointercancel', done);
+    });
+    mark.addEventListener('keydown', (e) => {
+      const key = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (!key) return;
+      e.preventDefault();
+      const { four } = current();
+      const idx = { t: 0, r: 1, b: 2, l: 3 }[side];
+      // Left and Up move a handle toward the page's edge for the left and top ones (a smaller margin) and away from it for the others.
+      const grow = (side === 'l' || side === 't') ? key : -key;
+      apply(four[idx] + grow * (e.shiftKey ? 0.25 : 0.05), true);
+    });
+  }
+  function toggleRuler() {
+    rulerOn = !rulerOn;
+    try { window.localStorage.setItem(RULER_KEY, rulerOn ? '1' : '0'); } catch { /* kept for this visit only */ }
+    paintRuler();
   }
   // The editing sheet has no frame of its own: the text box is as tall as its text (scrollHeight, not the text) and the view scrolls.
   // In Paper the sheet is a whole number of pages tall (at least one). Not real page breaks yet.
@@ -545,7 +670,7 @@
   }
   function pageChanged() {
     paintPage($('editor').querySelector('.sheet'), ed.page);
-    coMetaPush({ layout: ed.page.layout, pageSize: ed.page.pageSize, pageNumbers: ed.page.pageNumbers, textSize: ed.page.textSize, font: ed.page.font });
+    coMetaPush({ layout: ed.page.layout, pageSize: ed.page.pageSize, pageNumbers: ed.page.pageNumbers, textSize: ed.page.textSize, font: ed.page.font, margins: ed.page.margins });
     typed();
     renderChrome();
     ed.editor.focus();
@@ -558,6 +683,11 @@
   function chooseTextSize(px) {
     if (!ed || ed.lost || coReadOnly() || ed.page.textSize === dlCleanTextSize(px)) return;
     ed.page = { ...ed.page, textSize: dlCleanTextSize(px) };
+    pageChanged();
+  }
+  function chooseMargins(text) { // the Page menu's presets and the ruler's handles: four sizes in inches, kept as one string
+    if (!ed || ed.lost || coReadOnly() || ed.page.margins === dlCleanMargins(text)) return;
+    ed.page = { ...ed.page, margins: dlCleanMargins(text) };
     pageChanged();
   }
   function chooseFont(id) {
@@ -579,10 +709,12 @@
       if (m.kind === 'heading') return { heading: m.label };
       if (m.kind === 'size') return { id: m.id, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'ruler-combined', ...(ro ? { disabled: true } : {}), onClick: () => choosePageSize(m.id) };
       if (m.kind === 'text') return { id: `text${m.id}`, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'text-height', ...(ro ? { disabled: true } : {}), onClick: () => chooseTextSize(m.px) };
+      if (m.kind === 'margins') return { id: `margins-${m.id}`, label: m.label, current: m.current, ariaLabel: `${m.label} margins${m.current ? ', chosen' : ''}`, icon: 'ruler-combined', ...(ro ? { disabled: true } : {}), onClick: () => chooseMargins(m.margins) };
       if (m.kind === 'font') return { id: `font-${m.id}`, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'font', ...(ro ? { disabled: true } : {}), onClick: () => chooseFont(m.id) };
       if (m.kind === 'numbers') return { id: m.id, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', on' : ', off'}`, icon: 'arrow-down-1-9', ...(ro ? { disabled: true } : {}), onClick: togglePageNumbers };
       return null;
     }).filter(Boolean)];
+    items.push({ heading: 'This browser' }, { id: 'ruler', label: 'Ruler', icon: 'ruler-horizontal', current: rulerOn, ariaLabel: `Ruler${rulerOn ? ', shown' : ', hidden'}`, onClick: toggleRuler });
     if (ed.co) { // the lock: any editor can lock; the person who locked and an owner or admin can unlock (a courtesy guard in this page, not a server rule)
       // (Rename and Delete are in the title bar's select, with the same rules.)
       const rules = coLockRules();
@@ -646,7 +778,7 @@
       return;
     }
     const t0 = performance.now();
-    const g = dlPageGeometry(sheet.dataset.size);
+    const g = dlPageGeometry(sheet.dataset.size, sheet.dataset.margins);
     const all = [...HEAD_IDS.map($).filter((n) => !n.hidden).map((n) => ({ node: n, kind: 'head' })), ...flow.entries];
     const measure = el('div', 'page dl-flow dl-measure');
     measure.setAttribute('aria-hidden', 'true');
