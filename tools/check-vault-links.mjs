@@ -22,6 +22,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { waitFor as waitForCondition } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -100,8 +101,8 @@ function openStream(server, cookie, space) {
   });
   req.end();
   const of = (name) => events.filter((e) => e.event === name).map((e) => e.data);
-  const waitFor = async (name, count) => { for (let i = 0; i < 60 && of(name).length < count; i += 1) await new Promise((r) => setTimeout(r, 50)); };
-  return { of, waitFor, close: () => { req.destroy(); if (res) res.destroy(); } };
+  const waitForEvents = (name, count) => waitForCondition(() => of(name).length >= count, { what: `${count} \`${name}\` events on the stream` });
+  return { of, waitForEvents, close: () => { req.destroy(); if (res) res.destroy(); } };
 }
 
 function writeModule(dir, id, extra) {
@@ -173,7 +174,7 @@ try {
   const doc = (await add(people.pat.cookie, 'booking.pdf', pdf, 'application/pdf')).json?.file;
   const pic = (await add(people.pat.cookie, 'beach.jpg', jpegBytes, 'image/jpeg')).json?.file;
   assert.ok(doc && pic, `two files are kept: ${JSON.stringify(doc)} ${JSON.stringify(pic)}`);
-  await patStream.waitFor('library', 2);
+  await patStream.waitForEvents('library', 2);
 
   await test('adding a file sends a library event to a reader, naming no file, and not to someone outside the space', async () => {
     const heard = patStream.of('library');
@@ -287,7 +288,7 @@ try {
     assert.equal(gone.status, 200, gone.text);
     const after = (await resolve(people.pat.cookie, [ref(miss.id)])).json.summaries[0];
     assert.deepEqual([after.state, after.status], ['gone', 404], 'a removed file is gone');
-    await patStream.waitFor('links', before + 1);
+    await patStream.waitForEvents('links', before + 1);
     assert.ok(patStream.of('links').length > before, 'the objects that linked to it are told');
     const from = (await as(people.pat.cookie, 'GET', `/api/objects/links?from=holder&dir=from&ref=${encodeURIComponent(JSON.stringify(row))}`)).json.summaries;
     assert.deepEqual(from.map((x) => [x.title, !!x.removed]).sort(), [['File removed', true], ['booking.pdf', false]], 'the link to the removed file is kept and says so');
@@ -305,13 +306,13 @@ try {
     const start = patStream.of('library').length;
     const thumb = await as(people.pat.cookie, 'PUT', `/api/modules/shelf/library/${pic.id}/thumb?space=${space.id}`, fixture('pic.png'), 'image/png');
     assert.equal(thumb.status, 200, thumb.text);
-    await patStream.waitFor('library', start + 1);
+    await patStream.waitForEvents('library', start + 1);
     assert.equal(patStream.of('library')[start].op, 'thumb', 'a thumbnail sends thumb');
     assert.equal((await as(people.pat.cookie, 'PATCH', `/api/modules/shelf/library/${pic.id}?space=${space.id}`, { name: 'shore.jpg' })).status, 200);
-    await patStream.waitFor('library', start + 2);
+    await patStream.waitForEvents('library', start + 2);
     assert.equal((await resolve(people.pat.cookie, [ref(pic.id)])).json.summaries[0].title, 'shore.jpg', 'and the summary has the new name at once');
     assert.equal((await as(people.pat.cookie, 'DELETE', `/api/modules/shelf/library/${pic.id}?space=${space.id}`)).status, 200);
-    await patStream.waitFor('library', start + 3);
+    await patStream.waitForEvents('library', start + 3);
     const ops = patStream.of('library').slice(start).map((e) => e.op);
     assert.deepEqual(ops, ['thumb', 'renamed', 'removed'], 'a thumbnail, a rename and a removal each send one');
     assert.equal(louStream.of('library').length, 0, 'an outsider still hears nothing');

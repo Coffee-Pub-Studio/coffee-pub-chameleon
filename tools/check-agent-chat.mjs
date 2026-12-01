@@ -29,6 +29,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { waitFor } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -144,11 +145,6 @@ function watch(server, urlPath, cookie) {
   });
   return { events, opened, close: () => req.destroy() };
 }
-const waitFor = async (fn, ms = 5000) => {
-  const end = Date.now() + ms;
-  while (Date.now() < end) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); }
-  return null;
-};
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-chat-'));
 const single = path.join(base, 'single');
@@ -212,7 +208,7 @@ try {
   await test('a post lands as a public message with agent: true, told to the live stream', async () => {
     const stream = watch(server, `/api/live?space=${S1}`, miaC);
     await stream.opened;
-    await waitFor(() => stream.events.length > 0);
+    await waitFor(() => stream.events.length > 0, { what: 'the stream to send its first event' });
     const r = await call(server, 'POST', chat(), { ...A, body: { text: 'Milestone added: Pack the tent' } });
     ok(r, 'the post');
     posted = r.json.message;

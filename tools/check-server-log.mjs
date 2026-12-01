@@ -84,6 +84,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { linkFake, linkThrough, followFrom, doneOf } from './lib/github-link-fake.mjs';
+import { waitFor } from './lib/wait.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -853,7 +854,7 @@ await live('a person\'s link refused: each refusal page\'s reference is its line
 });
 
 const status = async () => ok(await call('GET', `/api/spaces/${S.space}/issues-pull`, { token: S.admin }), 'the status').json;
-const until = async (what, fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const got = await fn(); if (got) return got; if (Date.now() > end) throw new Error(`waited for ${what}`); await sleep(100); } };
+const until = (what, fn, ms) => waitFor(fn, { what, timeoutMs: ms, intervalMs: 100 });
 // Pull now answers once the pull is done (200, or 502 when it failed); asked a moment after another it is refused (429) until the
 // gap has passed, and asked again then.
 const pullNow = async () => {
