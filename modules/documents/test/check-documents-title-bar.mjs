@@ -42,7 +42,7 @@ test('the toolbar is made in order', () => {
 });
 test('Back is in the title bar, not the toolbar', () => {
   assert.ok(!page.includes("toolbarButton({ id: 'back'"), 'no Back button in the toolbar row');
-  assert.ok(page.includes("{ id: 'back', title: 'Back to the documents', icon: 'arrow-left' }"), 'Back is a title bar icon');
+  assert.ok(page.includes("{ id: 'back', title: 'Back to all documents', icon: 'arrow-left', zone: 'start' }"), 'Back is a title bar icon in the leading slot, before the title');
   assert.ok(page.includes("if (e && e.id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }"), 'the title bar event runs Back once');
   assert.ok(!page.includes("if (id === 'back')"), 'no second Back listener on the toolbar event (#1246)');
 });
