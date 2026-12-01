@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { waitFor } from './lib/wait.mjs';
 import { findBrowser, launch, Tab, sleep } from './shots.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -94,7 +95,10 @@ else {
     // The real window's case: both controls in one shadow root, the pointer glides from one to the other without leaving, then away.
     const sh = (id) => `document.getElementById('host').shadowRoot.getElementById('${id}')`;
     const glide = async (from, to) => { for (let i = 1; i <= 12; i += 1) { await move({ x: from.x + (to.x - from.x) * i / 12, y: from.y + (to.y - from.y) * i / 12 }); await sleep(15); } };
-    const waitText = async (want) => { for (let i = 0; i < 20; i += 1) { const q = await tab.eval(PROBE); if (want === null ? !q.shown : q.shown && q.text === want) return q; await sleep(100); } return tab.eval(PROBE); };
+    const waitText = async (want) => {
+      const matches = (q) => (want === null ? !q.shown : q.shown && q.text === want);
+      try { return await waitFor(async () => { const q = await tab.eval(PROBE); return matches(q) ? q : null; }, { what: `the label ${want === null ? 'to go' : JSON.stringify(want)}`, timeoutMs: 2000, intervalMs: 100 }); } catch { return tab.eval(PROBE); }
+    };
     const SB = await centre(sh('sb'));
     const SC = await centre(sh('sc'));
     await move({ x: 5, y: 5 });
