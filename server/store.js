@@ -218,6 +218,13 @@ const ROLE_DEFAULTS = {
   guest: { conference: true, chatRead: true, chat: true, sendPictures: true, react: true, shareScreen: true, privateCall: false, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, useAi: false, ...imageDefaults(false) },
 };
 deepFreeze(ROLE_DEFAULTS);
+// The ids of the spaces whose welcome note a person has read, as stored on their account: short strings, each once.
+const SEEN_SPACES_MAX = 2000;
+function cleanSeenSpaces(list) {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.filter((id) => typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)))].slice(-SEEN_SPACES_MAX);
+}
+
 function cleanSpacePermissions(p) {
   return Object.fromEntries(SPACE_PERMISSIONS.map((k) => [k, Boolean(p?.[k])]));
 }
@@ -981,6 +988,9 @@ class Store {
       ...(id !== LOBBY && (r.entry === 'accounts' || r.entry === 'guests') ? { entry: r.entry } : {}),
       // Whether a person who may not enter is told the space exists and may ask to (step 6); absent while off. Not the Lobby.
       ...(id !== LOBBY && r.requestAccess === true ? { requestAccess: true } : {}),
+      // The space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): { text, updatedAt, by }, cleaned as
+      // the environment's is (server/welcome-note.js); absent while there is none. Not the Lobby, which is never entered.
+      ...(id !== LOBBY && welcomeNoteLib.cleanStored(r.welcomeNote) ? { welcomeNote: welcomeNoteLib.cleanStored(r.welcomeNote) } : {}),
       // Closed for set up: only owners, the admin and the space's moderators enter it (space-access.js); absent while open. Not the Lobby.
       ...(id !== LOBBY && r.closed === true ? { closed: true } : {}),
       // What the space opens with is its template's (lookOf(...).workspace.layout); the record keeps no list of its own.
@@ -1138,6 +1148,9 @@ class Store {
       ...(cleanAgreed(u.agreed).length ? { agreed: cleanAgreed(u.agreed) } : {}),
       // When they marked the welcome note read (GitHub #870): an ISO time; left off until they have.
       ...(typeof u.welcomeSeen === 'string' && !Number.isNaN(Date.parse(u.welcomeSeen)) ? { welcomeSeen: new Date(u.welcomeSeen).toISOString() } : {}),
+      // The spaces whose own welcome note they have read: the spaces' ids; left off until there is one. A deleted space's
+      // id goes with the space (removeSpace).
+      ...(cleanSeenSpaces(u.welcomeSeenSpaces).length ? { welcomeSeenSpaces: cleanSeenSpaces(u.welcomeSeenSpaces) } : {}),
       // Their linked GitHub account (plan-github-full-sync.md, section 4): GitHub's account id, its login as last seen, and when
       // they linked it. Only ever from a verified sign-in (POST /api/me/github); never on an agent; left off while they have none.
       // At most one person per GitHub id in an environment (load keeps the first, linkGithub refuses a second).
@@ -2265,6 +2278,28 @@ class Store {
     return user.welcomeSeen;
   }
 
+  // --- a space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01") ---------------------------------
+  // The note as stored on the space ({ text, updatedAt, by }) or null. Written by updateSpace({ welcomeNote }).
+  spaceWelcomeNote(id) {
+    const n = this.spaceById(id)?.welcomeNote;
+    return n && typeof n.text === 'string' && n.text ? n : null;
+  }
+
+  // Whether this person has marked that space's note read.
+  spaceWelcomeSeen(key, id) {
+    const seen = this.userByKey(key)?.welcomeSeenSpaces;
+    return Array.isArray(seen) && seen.includes(id);
+  }
+
+  markSpaceWelcomeSeen(key, id) {
+    const user = this.userByKey(key);
+    if (!user) throw new StoreError('no such user', 404);
+    if (!this.spaceById(id)) throw new StoreError(`no such ${this.word('space')}`, 404);
+    const seen = Array.isArray(user.welcomeSeenSpaces) ? user.welcomeSeenSpaces : [];
+    if (!seen.includes(id)) { user.welcomeSeenSpaces = cleanSeenSpaces([...seen, id]); this.save(); }
+    return true;
+  }
+
   // --- a person's GitHub account (plan-github-full-sync.md, section 4) ---------------------------------------------
   // Only the person's own routes read or change it (GET, POST and DELETE /api/me/github) and the issue pull reads the map of ids;
   // it is never in another person's answer, an agent's, an export (environment-export.js leaves it out) or a log line.
@@ -2614,11 +2649,23 @@ class Store {
     if (this.data.asides.length !== before) this.save();
   }
 
-  updateSpace(id, patch) {
+  updateSpace(id, patch, { by = null } = {}) {
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     // Checked into a draft, applied at the end: a refused field changes nothing.
     const draft = { ...space };
+    // The space's welcome note: text (cleaned by the one cleaner, server/welcome-note.js), or null or '' for none. Over the
+    // length or not text is refused with the cleaner's sentence. `by`: who saved it. Marks nobody as seen or unseen.
+    if (patch.welcomeNote !== undefined) {
+      if (id === LOBBY) throw new StoreError('The Lobby has no welcome note.');
+      let text;
+      try { text = welcomeNoteLib.clean(patch.welcomeNote); } catch (err) {
+        if (err instanceof welcomeNoteLib.NoteError) throw new StoreError(err.message);
+        throw err;
+      }
+      if (!text) delete draft.welcomeNote;
+      else if (!draft.welcomeNote || draft.welcomeNote.text !== text) draft.welcomeNote = { text, updatedAt: new Date().toISOString(), by: typeof by === 'string' ? by : null };
+    }
     if (patch.name !== undefined) draft.name = cleanText(patch.name, SPACE_NAME_MAX) || draft.name;
     if (patch.description !== undefined) draft.description = String(patch.description ?? '').trim().slice(0, 300);
     // Keep (plan-admin-agent.md, "Marked"): `madeBy: null` clears the set-up agent's mark, and with it the agent's reach over
@@ -2785,6 +2832,7 @@ class Store {
     }
     Object.assign(space, draft);
     if (!('madeBy' in draft)) delete space.madeBy;
+    if (!('welcomeNote' in draft)) delete space.welcomeNote;
     if (!('budget' in draft)) delete space.budget;
     if (!('defaultLayout' in draft)) delete space.defaultLayout;
     if (!('tabs' in draft)) delete space.tabs;
@@ -2861,6 +2909,10 @@ class Store {
     // What each person kept for this space (its pictures, permissions, address) and the invites naming it.
     for (const u of this.data.users) {
       delete u.spaces?.[id];
+      if (Array.isArray(u.welcomeSeenSpaces)) {
+        u.welcomeSeenSpaces = u.welcomeSeenSpaces.filter((s) => s !== id);
+        if (!u.welcomeSeenSpaces.length) delete u.welcomeSeenSpaces;
+      }
       fs.rmSync(path.join(this.imageDir(u.key, id)), { recursive: true, force: true });
     }
     for (const i of this.data.invites) i.spaces = i.spaces.filter((s) => s !== id);

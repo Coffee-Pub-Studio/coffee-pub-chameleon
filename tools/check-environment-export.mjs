@@ -68,6 +68,7 @@ function seededApp(secrets = strong) {
         agreed: [{ doc: 'terms', version: hex(8), at: '2026-01-04T00:00:00.000Z' }],
         // When they marked the welcome note read: left out of the copy, so people in a restored copy see it again.
         welcomeSeen: '2026-01-05T00:00:00.000Z',
+        welcomeSeenSpaces: ['trip01'],
         // Their linked GitHub account (plan-github-full-sync.md, section 4): only ever theirs to see, so left out of the copy.
         github: { id: 4242, login: 'owner-gh', at: '2026-01-06T00:00:00.000Z' },
         spaces: { trip01: { images: { player: 'p.png' }, useDefaultImages: false, permissions: {}, joined: { by: 'self', at: '2026-01-02T00:00:00.000Z' }, calendarFeed: feed() } },
@@ -87,7 +88,7 @@ function seededApp(secrets = strong) {
       { id: 'lobby', name: 'Lobby', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z' },
       {
         id: 'trip01', name: 'Trip', description: 'A trip', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z', profile: 'characters',
-        link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, closed: true, defaultLayout: 'lay01', tabs: { order: ['conference', 'workspace', 'calendar', 'map', 'whiteboard', 'documents'], hide: ['map'] },
+        link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, closed: true, welcomeNote: { text: 'Welcome to the **space**.', updatedAt: '2026-01-03T00:00:00.000Z', by: 'ownerkey' }, defaultLayout: 'lay01', tabs: { order: ['conference', 'workspace', 'calendar', 'map', 'whiteboard', 'documents'], hide: ['map'] },
         aiOff: true, template: 'games', aiSees: { chat: true }, publishCalendar: false, guestsSeeHidden: true, call: { position: 'left' }, phases: { main: { start: '2026-02-01', end: '2026-02-05' } }, phaseDone: { main: true },
         budget: { amount: 1200, currency: 'EUR' }, starterDone: true, madeBy: 'agentkey', // the set-up agent's mark (plan-admin-agent.md)
       },
@@ -273,6 +274,8 @@ test('the welcome note travels in a copy, and a restore cleans it as a save does
   const data = ex.exportApp(src);
   assert.deepEqual(data.settings.welcomeNote, src.settings.welcomeNote);
   assert.ok(data.users.every((u) => !('welcomeSeen' in u)), 'the marks stay behind');
+  assert.ok(data.users.every((u) => !('welcomeSeenSpaces' in u)), 'the spaces\' marks stay behind');
+  assert.ok(data.spaces.some((r) => r.welcomeNote && r.welcomeNote.text === 'Welcome to the **space**.'), 'a space\'s note is in the copy');
   src.settings.welcomeNote = { text: `<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1))${'z'.repeat(20)}`, updatedAt: { evil: 1 }, by: ['x'] };
   const note = JSON.parse(ex.restoreEntries([['app.json', Buffer.from(JSON.stringify(src))]])[0][1].toString('utf8')).settings.welcomeNote;
   assert.deepEqual(note, { text: 'H\nj' + 'z'.repeat(20), updatedAt: null, by: null });

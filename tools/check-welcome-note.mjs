@@ -5,7 +5,9 @@
  *   - cleaning: script tags, javascript:/data: links, headings/quotes/code/numbered lists, hidden characters, over-length,
  *     a non-text value, hostile keys, and a long run of "[" that must not take long; allowed marks and links stay;
  *   - the seen mark is per person and survives a restart; saving a new note does not clear it;
- *   - two environments (BASE_DOMAIN=localhost) keep their own note and marks; a single install (no BASE_DOMAIN) works alike.
+ *   - two environments (BASE_DOMAIN=localhost) keep their own note and marks; a single install (no BASE_DOMAIN) works alike;
+ *   - a space's own note: owners write it with PATCH /api/spaces/:id, those who may enter read it and mark it once, a person
+ *     who may not enter is answered as for an unknown id, a door guest is not stored, a deleted space takes its marks.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -348,16 +350,114 @@ try {
     assert.equal((await call(single, null, 'GET', URL_)).status, 401, 'nobody is refused');
   });
 
+  // A space's own welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): PATCH /api/spaces/:id { welcomeNote },
+  // GET /api/spaces/:id/welcome, POST /api/spaces/:id/welcome/seen.
+  let keptSpace = null;
+  await test('a space\'s note: owners write it, those who may enter read it once, nobody else learns the space exists', async () => {
+    const owner = await signIn(single, null, 'admin', 'testpass1234');
+    const sam = await signIn(single, null, 'sam', 'member-password-1');
+    const tess = await addMember(single, null, owner, 'tess');
+    const samKey = (await call(single, null, 'GET', '/api/me', { cookie: sam })).json.user.key;
+    const made = await call(single, null, 'POST', '/api/spaces', { cookie: owner, body: { name: 'Cellar', members: [samKey] } });
+    assert.equal(made.status, 200, made.text);
+    const id = made.json.space.id;
+    const W = `/api/spaces/${id}/welcome`;
+    const none = { note: null, seen: false, guest: false, maxLength: 4000 };
+    assert.deepEqual((await call(single, null, 'GET', W, { cookie: sam })).json, none, 'off by default');
+    // who may not: a member who is not in the space is answered as for an id that does not exist; signed out is 401
+    const out = await call(single, null, 'GET', W, { cookie: tess });
+    const unknown = await call(single, null, 'GET', '/api/spaces/zzzz9999/welcome', { cookie: tess });
+    assert.deepEqual([out.status, out.json], [unknown.status, unknown.json]);
+    assert.equal(out.status, 404);
+    assert.equal((await call(single, null, 'POST', `${W}/seen`, { cookie: tess })).status, 404);
+    assert.equal((await call(single, null, 'GET', W)).status, 401);
+    assert.equal((await call(single, null, 'POST', `${W}/seen`)).status, 401);
+    // a member cannot write it
+    const no = await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: sam, body: { welcomeNote: 'mine' } });
+    assert.equal(no.status, 403, no.text);
+    assert.deepEqual((await call(single, null, 'GET', W, { cookie: sam })).json, none);
+    // the owner writes it; it is cleaned by the one cleaner
+    const text = 'Hello **cellar**\n\n# Heading\n<script>alert(1)</script>[bad](javascript:alert(1)) [ok](https://example.com/a)';
+    const saved = await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: owner, body: { welcomeNote: text } });
+    assert.equal(saved.status, 200, saved.text);
+    const kept = saved.json.space.welcomeNote.text;
+    assert.ok(!kept.includes('<') && !kept.includes('](javascript') && !kept.includes('#'), kept);
+    assert.ok(kept.includes('Hello **cellar**') && kept.includes('[ok](https://example.com/a)'), kept);
+    const read = await call(single, null, 'GET', W, { cookie: sam });
+    assert.deepEqual([read.status, read.json.note.text, read.json.seen, read.json.guest], [200, kept, false, false]);
+    assert.deepEqual(Object.keys(read.json.note).sort(), ['text', 'updatedAt'], 'who saved it is never sent');
+    assert.equal(read.headers['cache-control'], 'no-store');
+    assert.equal((await call(single, null, 'GET', W, { cookie: owner })).json.seen, true, 'the person who wrote it is not shown it');
+    // the note is not in the general view of a space
+    const listed = (await call(single, null, 'GET', '/api/spaces', { cookie: sam })).json.spaces.find((x) => x.id === id);
+    assert.ok(listed && !('welcomeNote' in listed));
+    assert.equal((await call(single, null, 'GET', W, { cookie: tess })).status, 404);
+    // refusals, each one sentence, and nothing changes
+    const long = await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: owner, body: { welcomeNote: 'x'.repeat(4001), description: 'not saved' } });
+    assert.deepEqual([long.status, long.json.error], [400, 'The welcome note is at most 4000 characters.']);
+    const num = await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: owner, body: { welcomeNote: 5 } });
+    assert.deepEqual([num.status, num.json.error], [400, 'The welcome note is text.']);
+    const lobby = await call(single, null, 'PATCH', '/api/spaces/lobby', { cookie: owner, body: { welcomeNote: 'x' } });
+    assert.deepEqual([lobby.status, lobby.json.error], [400, 'The Lobby has no welcome note.']);
+    assert.equal((await call(single, null, 'GET', W, { cookie: sam })).json.note.text, kept);
+    // seen is per person and per space; a new text asks nobody again
+    assert.equal((await call(single, null, 'POST', `${W}/seen`, { cookie: sam })).json.seen, true);
+    assert.equal((await call(single, null, 'GET', W, { cookie: sam })).json.seen, true);
+    assert.equal((await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: owner, body: { welcomeNote: 'Second' } })).status, 200);
+    const again = await call(single, null, 'GET', W, { cookie: sam });
+    assert.deepEqual([again.json.note.text, again.json.seen], ['Second', true]);
+    const other = await call(single, null, 'POST', '/api/spaces', { cookie: owner, body: { name: 'Attic', members: [samKey] } });
+    keptSpace = other.json.space.id;
+    assert.equal((await call(single, null, 'PATCH', `/api/spaces/${keptSpace}`, { cookie: owner, body: { welcomeNote: 'Attic note' } })).status, 200);
+    assert.equal((await call(single, null, 'GET', `/api/spaces/${keptSpace}/welcome`, { cookie: sam })).json.seen, false, 'another space is its own');
+    // a guest from the door: reads the note of a space open to guests, is not stored, and learns of no other space
+    assert.equal((await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: owner, body: { entry: 'guests' } })).status, 200);
+    const door = await call(single, null, 'POST', '/api/guest-door', { body: { name: 'Gil' } });
+    assert.equal(door.status, 201, door.text);
+    const g = cookieOf(door);
+    const gr = await call(single, null, 'GET', W, { cookie: g });
+    assert.deepEqual([gr.status, gr.json?.note?.text, gr.json?.seen, gr.json?.guest], [200, 'Second', false, true], gr.text);
+    assert.equal((await call(single, null, 'POST', `${W}/seen`, { cookie: g })).json.seen, true);
+    assert.equal((await call(single, null, 'GET', W, { cookie: g })).json.seen, false, 'a guest\'s mark is not stored');
+    assert.equal((await call(single, null, 'GET', `/api/spaces/${keptSpace}/welcome`, { cookie: g })).status, 404);
+    assert.equal((await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: g, body: { welcomeNote: 'x' } })).status, 401);
+    // a guest by this space's guest link (no cookie: the link says who asks): reads this space's note and no other's
+    const link = await call(single, null, 'POST', `/api/spaces/${id}/guest-link`, { cookie: owner, body: {} });
+    const token = link.json?.guestUrl?.split('/guest/')[1];
+    assert.ok(token, link.text);
+    const lr = await call(single, null, 'GET', `${W}?guest=${token}`);
+    assert.deepEqual([lr.status, lr.json?.note?.text, lr.json?.seen, lr.json?.guest], [200, 'Second', false, true], lr.text);
+    assert.equal((await call(single, null, 'POST', `${W}/seen?guest=${token}`)).json.seen, true);
+    assert.equal((await call(single, null, 'GET', `/api/spaces/${keptSpace}/welcome?guest=${token}`)).status, 404, 'the link opens one space only');
+    assert.equal((await call(single, null, 'GET', `${W}?guest=${'x'.repeat(27)}`)).status, 401, 'a wrong link is nobody');
+    // removing it, and deleting the space takes the marks with it
+    const gone = await call(single, null, 'PATCH', `/api/spaces/${id}`, { cookie: owner, body: { welcomeNote: '  ' } });
+    assert.ok(gone.status === 200 && !('welcomeNote' in gone.json.space), gone.text);
+    assert.equal((await call(single, null, 'GET', W, { cookie: sam })).json.note, null);
+    assert.equal((await call(single, null, 'DELETE', `/api/spaces/${id}`, { cookie: owner })).status, 200);
+    const stored = JSON.parse(fs.readFileSync(path.join(base, 'single', 'app.json'), 'utf8'));
+    assert.ok(stored.users.every((u) => !(u.welcomeSeenSpaces || []).includes(id)), 'a deleted space leaves no mark behind');
+    assert.equal((await call(single, null, 'GET', W, { cookie: sam })).status, 404);
+  });
+
   await test('a stored note is cleaned on load: markup, oversize and wrong types never reach a reader', async () => {
     await single.stop();
     const file = path.join(base, 'single', 'app.json');
     const app = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // the space's note is cleaned the same way, and a person's marks keep only space ids
+    const attic = app.spaces.find((x) => x.id === keptSpace);
+    attic.welcomeNote = { text: '<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1)) kept', updatedAt: { evil: 1 }, by: ['x'] };
+    app.spaces.find((x) => x.id === 'lobby').welcomeNote = { text: 'never' };
+    app.users.find((u) => u.login === 'sam').welcomeSeenSpaces = [{ evil: 1 }, '../x', keptSpace, keptSpace];
     app.settings.welcomeNote = { text: `<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1))${'z'.repeat(20000)}`, updatedAt: { evil: 1 }, by: ['x'] };
     fs.writeFileSync(file, JSON.stringify(app));
     single = await startServer(path.join(base, 'single'), { ADMIN_PASSWORD: 'testpass1234', ENABLE_GUEST_DOOR: 'true' });
     let owner = await signIn(single, null, 'admin', 'testpass1234');
     let r = await call(single, null, 'GET', URL_, { cookie: owner });
     assert.deepEqual(r.json.note, null, 'an oversize stored note is dropped');
+    const atticRead = await call(single, null, 'GET', `/api/spaces/${keptSpace}/welcome`, { cookie: await signIn(single, null, 'sam', 'member-password-1') });
+    assert.deepEqual(atticRead.json, { note: { text: 'H\nj kept', updatedAt: null }, seen: true, guest: false, maxLength: 4000 });
+    assert.ok(!('welcomeNote' in (await call(single, null, 'GET', '/api/spaces/lobby', { cookie: owner })).json.space), 'the Lobby keeps no note');
     await single.stop();
     app.settings.welcomeNote = { text: `<img src=x onerror=alert(1)>\n# H\n[j](javascript:alert(1)) ${'z'.repeat(20)}`, updatedAt: { evil: 1 }, by: ['x'] };
     fs.writeFileSync(file, JSON.stringify(app));
