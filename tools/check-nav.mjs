@@ -2219,7 +2219,7 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(space, /const shown = phaseChipWanted\(\) \? factsInOrder\(\)\.slice\(0, MAX_FACT_CHIPS\) : \[\];/, 'only where the strip shows, three at most');
   assert.match(space, /if \(key !== factsDrawn\) \{\n\s*factsDrawn = key;\n\s*statusFacts\.replaceChildren\(\.\.\.shown\.map\(factChip\)\);/, 'drawn again only when the facts change');
   assert.match(space, /b\.className = 'sdk-strip-chip sdk-strip-fact';/, 'a fact is a header chip');
-  assert.match(space, /b\.addEventListener\('click', \(\) => openHostMenu\(b, \(\) => factMenuItems\(f\.module\)\)\);/, 'a chip opens the shared menu');
+  assert.match(space, /b\.addEventListener\('click', \(\) => openHostMenu\(b, \(\) => \(f\.weather \? weatherMenuItems\(\) : factMenuItems\(f\.module\)\)\)\);/, 'a chip opens the shared menu (the weather chip\'s own items, a module fact\'s its module\'s)');
   assert.match(space, /const JOURNEY_LEAST = 480;/, 'the day grid keeps 480px before a fact gives way');
   assert.match(space, /for \(let i = chips\.length - 1; i >= 0 && crowded\(\); i -= 1\) chips\[i\]\.hidden = true;/, 'the last chip gives way first, one by one');
   assert.match(space, /facts: factsHiddenInStrip\(\) \? factsInOrder\(\)/, 'where the chips are hidden (a phone too) the facts head the phase sheet');
