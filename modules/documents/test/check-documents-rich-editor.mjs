@@ -1856,8 +1856,8 @@ test('grid menu: dlRichInGrid, the menu model, the caret-cell decoration', () =>
 // ---- 13. PAGES WHILE TYPING (documents-lib-t-editor-pages.js): the spacer function, and the plugin that keeps the spacers ----------------------
 {
   const G = L.dlPageGeometry('letter');
-  const geo = { textH: G.textH, margin: G.margin, gap: L.DL_EDITOR_GAP };
-  const pitch = geo.textH + 2 * geo.margin + geo.gap;
+  const geo = { textH: G.textH, mt: G.mt, mb: G.mb, gap: L.DL_EDITOR_GAP };
+  const pitch = geo.textH + geo.mt + geo.mb + geo.gap;
   const B = (height, kind = 'block') => ({ height, kind });
   const BR = { height: 0, kind: 'pagebreak' };
   const sp = (blocks) => L.dlEditorPages(blocks, geo);
@@ -1883,7 +1883,16 @@ test('grid menu: dlRichInGrid, the menu model, the caret-cell decoration', () =>
   });
   test('pages 13d: a spacer fills the rest of the text area, the bottom margin, the gap and the next top margin', () => {
     const r = sp([B(300), B(300), B(300), B(300)]);
-    assert.equal(r.spacers[0].height, (geo.textH - 600) + 2 * geo.margin + geo.gap); assert.equal(r.spacers[0].beforeIndex, 2);
+    assert.equal(r.spacers[0].height, (geo.textH - 600) + geo.mt + geo.mb + geo.gap); assert.equal(r.spacers[0].beforeIndex, 2);
+  });
+  test('pages 13d2: a top and a bottom margin of their own (#688): the page is as tall as the margins leave, the spacer is the rest, both margins and the gap', () => {
+    const g2 = L.dlPageGeometry('letter', '0.5 1 2 0.75'); // top 48, bottom 192
+    assert.equal(g2.textH, 1056 - 48 - 192);
+    const r = L.dlEditorPages([B(300), B(300), B(300), B(300)], { textH: g2.textH, mt: g2.mt, mb: g2.mb, gap: L.DL_EDITOR_GAP });
+    assert.equal(r.spacers[0].height, (g2.textH - 600) + g2.mt + g2.mb + L.DL_EDITOR_GAP);
+    assert.equal(r.spacers[0].beforeIndex, 2, 'two blocks of 300 fit a text area of 816, the third starts the next page');
+    const flat = L.dlEditorPages([B(300), B(300), B(300), B(300)], { textH: geo.textH, mt: geo.mt, mb: geo.mb, gap: L.DL_EDITOR_GAP });
+    assert.equal(flat.spacers[0].beforeIndex, 2);
   });
   test('pages 13e: a block taller than a page has its own pages and the next starts after it', () => {
     const r = sp([B(100), B(2000, 'code'), B(100)]);
@@ -1905,7 +1914,7 @@ test('grid menu: dlRichInGrid, the menu model, the caret-cell decoration', () =>
   });
   test('pages 13h: 100 pages', () => {
     const r = sp(Array.from({ length: 100 }, () => B(geo.textH))); assert.equal(r.pages, 100); assert.equal(r.spacers.length, 99);
-    assert.ok(r.spacers.every((x, i) => x.beforeIndex === i + 1 && x.pageNumber === i + 1 && x.height === 2 * geo.margin + geo.gap)); assert.equal(r.lastPad, 0);
+    assert.ok(r.spacers.every((x, i) => x.beforeIndex === i + 1 && x.pageNumber === i + 1 && x.height === geo.mt + geo.mb + geo.gap)); assert.equal(r.lastPad, 0);
   });
   test('pages 13i: a heading stays with the next block', () => {
     const r = sp([B(800), B(40, 'heading'), B(100)]); assert.equal(r.spacers.length, 1); assert.equal(r.spacers[0].beforeIndex, 1);

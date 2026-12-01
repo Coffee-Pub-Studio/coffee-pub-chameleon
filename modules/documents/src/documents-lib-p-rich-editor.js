@@ -758,7 +758,7 @@
       },
       // PAGES (documents-lib-t-editor-pages.js). setPaged(on, sizeKey): Paper above the narrow floor shows real pages while typing (spacers, decorations only); off
       // (Fluid, narrow) holds none. pagesInfo() -> { pages, spacers } as last measured. measurePages() reads now (tests and fonts).
-      setPaged: (flag, size) => pages.setPaged(view, flag, size),
+      setPaged: (flag, size, margins) => pages.setPaged(view, flag, size, margins),
       pagesInfo: () => pages.info(now()),
       measurePages: () => pages.measure(view),
       destroy: () => { pages.destroy(); fns.length = 0; selFns.length = 0; linkFns.length = 0; if (view) { view.destroy(); view = null; } },

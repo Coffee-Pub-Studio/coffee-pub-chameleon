@@ -72,6 +72,8 @@ test('print rules: Paper size, margin and numbers; Fluid a plain page', () => {
   const paper = L.dlPrintRules({ layout: 'paper', pageSize: 'a4', pageNumbers: true });
   assert.match(paper, /size: 210mm 297mm/);
   assert.match(paper, /margin: 96px/);
+  const custom = L.dlPrintRules({ layout: 'paper', pageSize: 'letter', pageNumbers: false, margins: '0.5 1 2 0.75' }); // the margins of the document itself (#688): top right bottom left
+  assert.match(custom, /margin: 48px 96px 192px 72px/);
   assert.match(paper, /@bottom-center \{ content: counter\(page\)/);
   const noNum = L.dlPrintRules({ layout: 'paper', pageSize: 'letter', pageNumbers: false });
   assert.match(noNum, /size: 8\.5in 11in/);

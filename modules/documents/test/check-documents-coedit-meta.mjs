@@ -5,7 +5,7 @@
  * tests. Plan: plan-documents-coediting.md, step 4b, slice 3. What this does NOT cover: the page's controls and the title field's caret rule, the
  * 'changes' event that tells a page its document was deleted (the live run with two real pages does).
  *
- *  1. The gate: the meta map is checked in every update (live check and reference check agree): the seven keys with plain values pass; any other key,
+ *  1. The gate: the meta map is checked in every update (live check and reference check agree): the eight keys with plain values pass; any other key,
  *     type, length or value is refused as `attrs`; a root type other than the text and the map is still refused.
  *  2. The map: set, read with fallbacks, fill what is missing, compare with a record.
  *  3. Travelling: a rename, a colour and a layout set on one page reach the other and the stored record, from the map and not from a page's own state; a
@@ -36,11 +36,11 @@ function updateOf(live, mut) {
   d.transact(() => mut(d), 'test');
   return PM.encodeStateAsUpdate(d, before);
 }
-const GOOD = { title: 'Session notes', paper: 'dark-blue', layout: 'paper', pageSize: 'a4', pageNumbers: true, textSize: 16, font: 'serif' };
+const GOOD = { title: 'Session notes', paper: 'dark-blue', layout: 'paper', pageSize: 'a4', pageNumbers: true, textSize: 16, font: 'serif', margins: '0.5 1 0.5 1' };
 
 // ---- 1. the gate -----------------------------------------------------------------------------------------------------------------------
 const CASES = [
-  ['all seven keys, plain values', (d) => { const m = d.getMap('meta'); for (const [k, v] of Object.entries(GOOD)) m.set(k, v); }, ''],
+  ['all eight keys, plain values', (d) => { const m = d.getMap('meta'); for (const [k, v] of Object.entries(GOOD)) m.set(k, v); }, ''],
   ['a title of exactly the longest allowed', (d) => d.getMap('meta').set('title', 'x'.repeat(L.DL.titleMax)), ''],
   ['an empty title (a person cleared the field)', (d) => d.getMap('meta').set('title', ''), ''],
   ['a title one longer than the record allows', (d) => d.getMap('meta').set('title', 'x'.repeat(L.DL.titleMax + 1)), 'attrs'],
@@ -58,6 +58,8 @@ const CASES = [
   ['a page size that is not letter or a4', (d) => d.getMap('meta').set('pageSize', 'a5'), 'attrs'],
   ['page numbers that are a word', (d) => d.getMap('meta').set('pageNumbers', 'yes'), 'attrs'],
   ['a text size that is not one of the sizes', (d) => d.getMap('meta').set('textSize', 13), 'attrs'],
+  ['margins that are not four sizes', (d) => d.getMap('meta').set('margins', '1 1 1'), 'attrs'],
+  ['margins out of step', (d) => d.getMap('meta').set('margins', '1.234 1 1 1'), 'attrs'],
   ['a font that is not one of the fonts', (d) => d.getMap('meta').set('font', 'comic'), 'attrs'],
   ['a text size that is a word', (d) => d.getMap('meta').set('textSize', 'large'), 'attrs'],
   ['a sixth key', (d) => d.getMap('meta').set('evil', 'x'), 'attrs'],
@@ -77,7 +79,7 @@ for (const [name, mut, want] of CASES) {
     g.prime();
     const r = g.receive(u, 'p1');
     assert.equal(r.ok, !want, `live check: ${JSON.stringify(r).slice(0, 200)}`);
-    if (want) { assert.equal(r.reason, want); assert.equal(live.getMap('meta').size, 0, 'nothing was applied to the live document'); } else if (name.startsWith('all seven')) {
+    if (want) { assert.equal(r.reason, want); assert.equal(live.getMap('meta').size, 0, 'nothing was applied to the live document'); } else if (name.startsWith('all eight')) {
       assert.equal(live.getMap('meta').get('title'), 'Session notes');
     }
     g.destroy();
@@ -112,13 +114,13 @@ await test('the copy and a rebuild go through the same check: a state with a bad
 });
 
 // ---- 2. the map ------------------------------------------------------------------------------------------------------------------------
-const REC = { title: 'Plan', paper: 'light-creme', layout: 'paper', pageSize: 'a4', pageNumbers: true, textSize: 18, font: 'mono' };
+const REC = { title: 'Plan', paper: 'light-creme', layout: 'paper', pageSize: 'a4', pageNumbers: true, textSize: 18, font: 'mono', margins: '1 2 1 2' };
 await test('dlMetaOf, dlMetaFill, dlMetaRead, dlMetaSet, dlMetaSame', () => {
   const d = new PM.Doc();
   assert.deepEqual(L.dlMetaRead(d, { title: 'T', paper: 'dark-slate', page: { layout: 'paper' } }).missing, [...L.DL_META.keys]);
   const m0 = L.dlMetaRead(d, { title: 'T', paper: 'dark-slate', page: { layout: 'paper' } });
   assert.equal(m0.title, 'T'); assert.equal(m0.paper, 'dark-slate'); assert.equal(m0.page.layout, 'paper', 'a missing key reads as the fallback');
-  assert.equal(L.dlMetaFill(d, REC), 7, 'a document without the keys gets all seven from the record');
+  assert.equal(L.dlMetaFill(d, REC), 8, 'a document without the keys gets all eight from the record');
   assert.equal(L.dlMetaFill(d, { ...REC, title: 'Other' }), 0, 'and a second fill changes nothing');
   assert.equal(L.dlMetaRead(d).title, 'Plan');
   assert.ok(L.dlMetaSame(d, REC)); assert.ok(!L.dlMetaSame(d, { ...REC, title: 'x' }));
