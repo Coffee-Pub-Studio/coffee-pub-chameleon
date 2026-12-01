@@ -866,6 +866,8 @@
     $('other-take').disabled = otherAsk === 'asked';
     $('other-take').textContent = otherAsk === 'none' ? 'Ask again' : 'Edit here instead';
   }
+  // The banner's one icon: the SDK's icon as inline SVG, drawn once (an element with only data-icon is a plain dot here).
+  if (host.ui && host.ui.icon) host.ui.icon('window-restore').then((svg) => { const i = $('other').querySelector('.sdk-banner-icon'); if (svg && i) i.innerHTML = svg; }).catch(() => { /* the banner reads without it */ });
   async function takeOver() {
     const id = openId;
     if (!id || otherWindow !== id || ed || otherAsk === 'asked') return;
