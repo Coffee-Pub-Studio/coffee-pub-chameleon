@@ -1675,7 +1675,9 @@
       sel.dataset.field = fd.id;
       const cur = (shown.fields || {})[fd.id] || '';
       const known = fd.options.some((o) => o.id === cur);
-      sel.replaceChildren(...[{ id: '', label: `No ${fd.label.toLowerCase()}` }, ...fd.options].map((o) => Object.assign(document.createElement('option'), { value: o.id, textContent: o.label })));
+      // A choice the title gives (an Area from "Server: ...") cannot be taken off here, the title would give it back: only another choice is offered.
+      const given = Boolean(shown.auto && shown.auto.includes(fd.id));
+      sel.replaceChildren(...[...(given ? [] : [{ id: '', label: `No ${fd.label.toLowerCase()}` }]), ...fd.options].map((o) => Object.assign(document.createElement('option'), { value: o.id, textContent: o.label })));
       sel.value = known ? cur : '';
       wrap.append(text, sel);
       return wrap;
@@ -1791,8 +1793,8 @@
       const r = await sendPulled(ed.id, (e) => {
         const owned = ownersNow && !sameSet(ownersNow, e.owners || []) ? { owners: ownersNow } : {};
         const placed = parentNow !== undefined && (parentNow || null) !== (e.parent || null) ? { parent: parentNow } : {};
-        if (ed.fieldsOnly) return { ...e, fields: fieldsFromForm(e.fields), auto: undefined, end: endOf(e), ...owned };
-        let next = { ...e, title, tags: [...e.tags.filter((t) => !tagOf(t)), ...picked], fields: fieldsFromForm(e.fields), auto: undefined, end: endOf(e), ...owned, ...placed }; // a tag the plan no longer lists stays as it is
+        if (ed.fieldsOnly) return { ...e, fields: fieldsFromForm(e.fields), auto: scKeepAuto(e, fieldPicks()), end: endOf(e), ...owned };
+        let next = { ...e, title, tags: [...e.tags.filter((t) => !tagOf(t)), ...picked], fields: fieldsFromForm(e.fields), auto: scKeepAuto(e, fieldPicks()), end: endOf(e), ...owned, ...placed }; // a tag the plan no longer lists stays as it is
         if (done !== Boolean(e.done)) { const d = scSetDone(next, done, { label: (k) => kindWord(k), board: currentBoard(), today: today() }); if (d.entry) next = d.entry; }
         return next;
       });
