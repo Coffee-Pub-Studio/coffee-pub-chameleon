@@ -84,6 +84,17 @@ await test('acceptSuggestion with an object: every flight field typed, the same 
     ['journey', 'flight', 'United', 'UA945', 'LIS', 'Lisbon', 'EWR', 'Newark', '2026-10-03', '11:05', '2026-10-03T14:20', '1', '14', '22C, 22D', 'Economy', 'QX7Y2', 412.8, ['u1']]);
   assert.equal(v.notes, 'Travellers: Cy', 'a traveller who is not one of the people is a notes line');
 });
+await test('an object\'s status (action, tentative or locked) is stored by acceptSuggestion and updatePlan; any other word is none', async () => {
+  const added = await same('acceptSuggestion', { title: 'Dinner', object: { kind: 'restaurant', title: 'Dinner', status: 'tentative', details: {} } }, world());
+  assert.equal(written(added, 'plan:n1').status, 'tentative');
+  const plain = await same('acceptSuggestion', { title: 'Dinner', object: { kind: 'restaurant', title: 'Dinner', status: 'maybe', details: {} } }, world());
+  assert.equal(Object.prototype.hasOwnProperty.call(written(plain, 'plan:n1'), 'status'), false, 'a word that is not a status is none');
+  const rows = { 'plan:f1': { ...FLIGHT } };
+  const r = await same('updatePlan', { entry: entry('f1'), object: { status: 'locked' } }, world(rows));
+  const v = written(r, 'plan:f1');
+  assert.equal(v.status, 'locked');
+  for (const k of Object.keys(FLIGHT)) assert.deepEqual(v[k], FLIGHT[k], k);
+});
 await test('acceptSuggestion: kinds, and the refusal for one it does not take', async () => {
   const r = await same('acceptSuggestion', { title: 'Casa', kind: 'hotel', date: '2026-10-01' }, world());
   assert.deepEqual([written(r, 'plan:n1').kind, written(r, 'plan:n1').type], ['stay', 'hotel']);

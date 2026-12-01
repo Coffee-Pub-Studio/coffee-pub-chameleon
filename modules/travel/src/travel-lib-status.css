@@ -1,0 +1,8 @@
+/* An object's status (issue #12) and the plan's "Gaps to check" (issue #65). The chip is the SDK's tag chip in its own tone (theme
+   tokens only), always its icon and its word. */
+.status-chip { flex: none; }
+.gap-row .decision-main > .status-chip { margin-top: 4px; }
+/* A gap's buttons: on a phone they go under the words, in a row from the start, so the words keep the width. */
+.app.narrow .gap-row { flex-wrap: wrap; }
+.app.narrow .gap-row .decision-main { flex-basis: calc(100% - var(--space-8)); }
+.app.narrow .gap-row > .btn:first-of-type { margin-inline-start: var(--space-7); }

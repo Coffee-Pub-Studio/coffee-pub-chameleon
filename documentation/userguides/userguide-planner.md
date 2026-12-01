@@ -211,6 +211,13 @@ In the Vault, the file's **Where it is used** names the stay or journey, and rem
 
 The **Bookings** view lists the stays and journeys in date order, each with its dates (a stay as a range from its check-in day to its check-out day, with how many nights; a round trip as one row with both days and the route both ways, such as "LHR ⇄ JFK"), where, and its booking reference, and an **Open** button to edit it: everything you need at the front desk or the airport, in one place.
 
+## Mark what needs doing
+
+Any object can carry a status: **Action required**, **Tentative** or **Locked in**. It shows as a small chip on the object's card, with an icon and the words. Anyone who can edit the plan can set it.
+
+1. Open the object's **...** menu, choose **Mark as**, then **Action required**, **Tentative** or **Locked in**. Choose **No status** to clear it. You can also set **Status** in the object's editor.
+2. To see only marked objects, open **Filters** in the toolbar and choose a status under **Status**. It works together with **Find in the plan**, on **Days** and **Bookings**.
+
 ## Find something
 
 The toolbar's search box, **Find in the plan**, narrows the **Days**, **Bookings** and **Decisions** views to what matches what you type. Every word you type must be somewhere in the object's title, place, address, notes, booking reference, from or to, airline, flight or train number, or an owner's name, in any case: `lisbon mia` finds what has both. It reads the first 80 characters you type.
@@ -246,6 +253,8 @@ Drag a stop, or any object, out of Planner by pressing its body (not its grip) a
 ## Decisions
 
 The **Decisions** view lists what is waiting on someone, grouped by the kind of thing it is: **Polls to vote on** (each with a **Vote** button), **Tasks due before the trip** (a task not done with a due day before the trip starts, or already past, with **Open**), then anything else linked to the trip that is not done. In each group the soonest is first and the most overdue at the top; undated ones come last. The view's tab reads "Decisions (3 open)" while there are any. With none, it reads "Nothing is waiting on anyone. Open polls and tasks due before the trip appear here." Polls and tasks are found by asking for every one, not only the newest 50.
+
+Everything marked **Action required** is listed in its own group, each with **Edit** and **Mark Locked in**, and the tab's number counts these as well as the polls and tasks. Below it, **Gaps to check** lists what the plan seems to be missing: a night with no stay, a journey that leaves from somewhere you never got to, and, one row per object, a booking with no day or no booking reference, or a marked object that now has a reference. Each row can open the object or add what is missing, and can mark it **Action required** (or **Locked in**). Gaps are worked out each time, are never saved, and are not counted on the tab.
 
 ## Linked from
 

@@ -98,6 +98,13 @@
 @container (min-width: 50rem) { .sheet { padding: var(--space-7) var(--space-8); } }
 
 /* the rendered document */
+/* find (the shared find bar): every match, and the one shown; in the reading view they are <mark>s, in the rich editor decorations */
+.dl-find { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: var(--radius-small); }
+.dl-find-current { background: color-mix(in srgb, var(--accent) 65%, transparent); outline: 1px solid var(--accent); }
+.sheet-edit { position: relative; }
+.dl-find-under { position: absolute; z-index: 0; pointer-events: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; background: none; border-color: transparent; }
+.dl-find-under .dl-find { color: transparent; }
+.sheet-edit .edit-text { position: relative; z-index: 1; }
 .sheet[data-font="serif"] { --doc-font: var(--font-display); }
 .sheet[data-font="mono"] { --doc-font: var(--font-mono, monospace); }
 .page { font-family: var(--doc-font, inherit); color: var(--doc-ink); font-size: var(--doc-text, var(--text-14)); line-height: var(--leading-body, 1.6); overflow-wrap: anywhere; min-width: 0; }
