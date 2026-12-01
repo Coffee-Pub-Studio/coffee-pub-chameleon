@@ -429,7 +429,7 @@ try {
   ok(await pickChoice(tab, 'phase', 'first'), 'Phase First');
   await shot(tab, 'fields-1280-light-followed-editor');
   await editorSave(tab);
-  same((await planB('gh-2')).fields, { area: 'chat', phase: 'first' }, 'a choice on pulled work is saved');
+  same((await planB('gh-2')).fields, { phase: 'first' }, 'a choice on pulled work is saved (the Area the title gives is not stored)');
   same([(await planB('gh-2')).description, 'notes' in (await planB('gh-2'))], ['private', false], 'and the page\'s save keeps the description');
   same(writes(), requests, 'defining fields and setting a choice made no write to the stand-in');
   // Area from the title, once: the first pull made gh-1 before Area existed; new work from a pull after it
@@ -471,7 +471,7 @@ try {
   ok(/Update 1 entry by id\?/.test(await dialogText(tab)), 'the confirmation on a followed plan');
   await dialogDo(tab, 'Update by id');
   const g2 = await planB('gh-2');
-  same([g2.fields, g2.start, g2.end, g2.title], [{ area: 'server', phase: 'first' }, '2026-12-01', '2026-12-09', titleOff], 'Update by id on a followed plan with writing off sets the own fields and days, not the title');
+  same([Object.entries(g2.fields).sort(), g2.start, g2.end, g2.title], [Object.entries({ area: 'server', phase: 'first' }).sort(), '2026-12-01', '2026-12-09', titleOff], 'Update by id on a followed plan with writing off sets the own fields and days, not the title');
   same(writes(), asked, 'and writes nothing to GitHub');
   await tab.close();
   tab = null;
