@@ -1487,7 +1487,7 @@ function announceModules(env, fresh) {
   const people = env.store.users.filter((u) => hasOwnerRights(u)).map((u) => u.key);
   for (const n of notices) {
     const text = moduleNotices.noticeText(n, env.store.moduleDisplay(n.id).name || n.name);
-    hooks.announce(people, { ...text, href: '/admin#modules' });
+    hooks.announce(people, { ...text, href: '/admin#modules', about: { kind: n.kind, id: n.id, version: n.version } });
   }
   console.log(`Told ${people.length} ${people.length === 1 ? 'person' : 'people'} about ${notices.length} bundled ${notices.length === 1 ? 'module' : 'modules'}: ${notices.map((n) => `${n.id} ${n.kind === 'update' ? `${n.from} to ${n.version}` : n.version}`).join(', ')}.`);
 }
@@ -17164,9 +17164,18 @@ function sourceOf(id) {
   const { manifest } = modules.enabled(id);
   return { moduleName: shownModule(manifest).name, icon: shownModule(manifest).icon };
 }
+// A host notice about a bundled module that has since been dealt with (installed, or updated to that version or past it)
+// is history that reads as news: it is left out of the bell, so the list follows what Manage > Modules shows now.
+function noticeIsSettled(n) {
+  const about = n.module === HOST_SOURCE ? n.about : null;
+  if (!about) return false;
+  const have = modules.list().find((m) => m.id === about.id)?.version;
+  if (about.kind === 'new') return Boolean(have);
+  return Boolean(have) && compareVersions(have, about.version) >= 0;
+}
 app.get('/api/notifications', requireUser, (req, res) => {
   // Each with its module's name and icon as this environment shows them, as the live stream sends them.
-  const list = moduleHooks.list(currentUser(req).key).filter((n) => n.module === HOST_SOURCE || modules.enabled(n.module))
+  const list = moduleHooks.list(currentUser(req).key).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n))
     .map((n) => ({ ...n, ...sourceOf(n.module) }));
   const byModule = {};
   for (const n of list) if (!n.read) byModule[n.module] = (byModule[n.module] || 0) + 1;
