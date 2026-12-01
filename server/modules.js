@@ -24,6 +24,7 @@ const { cleanGuards, unreadableGuards } = require('./module-guards');
 const { cleanActionAi } = require('./action-catalog');
 const { SERVER_FILE_RE } = require('./module-actions');
 const { serverLibraryOf } = require('./module-build');
+const { cleanComments } = require('./comments');
 
 // The text a person reads from a manifest, which may name levels by {space}-style placeholders (server/words.js's fill):
 // its description, the dashboard widget's title, its permissions' labels, its settings' labels and help (and their
@@ -1234,13 +1235,18 @@ function cleanManifest(raw, files) {
   // `"tags": true`: the module tags its objects from the space's shared tags (server/tags.js), and may create them. Absent or
   // anything else: false.
   const tags = raw.tags === true;
+  // `"comments": true` (or `{ "parts": { "<object kind>": "<part kind>" } }`): people may comment on the module's objects, kept by
+  // core (server/comments.js, the one rule). Needs the space scope; asks the admin for nothing, as `tags` does not. false when absent.
+  const commentsRule = cleanComments(raw.comments, scope);
+  if (commentsRule.error) throw new ModuleError(commentsRule.error);
+  const comments = commentsRule.value;
 
   // How the module's content sits in the slot the host draws (plan-unified-layout.md): padded (the default) or flush,
   // edge to edge, for a module whose content fills the slot (a map).
   if (raw.content !== undefined && raw.content !== 'padded' && raw.content !== 'flush') throw new ModuleError('module.json: content must be "padded" or "flush"');
   const content = raw.content === 'flush' ? 'flush' : 'padded';
 
-  return { id, name, version, description: text(raw.description, 200), author: text(raw.author, 60), icon, color, scope, surfaces, permissions, hooks, refs, storage, guards, events, actions, commands, access, settings, requires, geocoder, weather, uploads, library, share, booking, regionSource, pictureMap, lookups, budget, tags, content, install, live, labels, starter };
+  return { id, name, version, description: text(raw.description, 200), author: text(raw.author, 60), icon, color, scope, surfaces, permissions, hooks, refs, storage, guards, events, actions, commands, access, settings, requires, geocoder, weather, uploads, library, share, booking, regionSource, pictureMap, lookups, budget, tags, comments, content, install, live, labels, starter };
 }
 
 // --- the registry ---------------------------------------------------------
@@ -1442,6 +1448,7 @@ class ModuleManager {
       try { manifest.lookups = cleanLookups(manifest.lookups); } catch { manifest.lookups = []; }
       manifest.budget = manifest.budget === true;
       manifest.tags = manifest.tags === true;
+      manifest.comments = cleanComments(manifest.comments, manifest.scope || []).value || false;
       // A `live` that no longer reads gives no live messages (it only ever adds them).
       try { manifest.live = cleanLive(manifest.live, manifest.scope || [], manifest.permissions); } catch { manifest.live = null; }
       if (hasPlaceholders(manifest)) this.withPlaceholders.add(manifest);

@@ -10,6 +10,7 @@
 //   chat.json, chat-private.json          its chat history and the private messages (AI threads) in it
 //   attention.json, facts.json            what is asking for attention, what each module reported
 //   tags.json                             the space's tags (server/tags.js)
+//   comments/space-<id>.json              the comment threads on its modules' content (server/comments.js)
 //   access.json                           requests to enter it and the approvals for guests (server/access-requests.js)
 //   issues.json                           the space's issue pull, when it has one (server/issues.js)
 //   agent-records.json                    agents' asks in it and the undo records of their changes to it
@@ -53,6 +54,7 @@ function eraseSpace(env, id) {
     ['attention', () => { env.attention.forgetSpace(id); return 0; }],
     ['facts', () => { env.facts.forgetSpace(id); return 0; }],
     ['tags', () => env.tags.forgetSpace(id)],
+    ['comments', () => env.comments.forgetSpace(id)],
     ['access requests', () => env.accessRequests.forgetSpace(id)],
     ["agents' asks and changes", () => env.agentRecords.forgetSpace(id)],
     ['issue pull', () => env.issuePulls.forgetSpace(id)],

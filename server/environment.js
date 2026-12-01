@@ -27,6 +27,7 @@ const { ChatHistory } = require('./chat-history');
 const { Attention } = require('./attention');
 const { Facts } = require('./facts');
 const { Tags } = require('./tags');
+const { Comments, objectAlive } = require('./comments');
 const { ModuleLinks } = require('./module-links');
 const { ModuleBus } = require('./module-bus');
 const { ModuleSettings } = require('./module-settings');
@@ -126,6 +127,8 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     // and a module's `booking` (plan-booking-pages.md, "Who may publish"): never a guest's.
     ...modules.enabledAll().filter(({ manifest }) => manifest.booking).map(({ manifest }) => `module.${manifest.id}.booking`),
     'manageTags',
+    // and the comments' (server/comments.js; plan-comments.md, decision 4): guests have no comments in the first version.
+    'comment', 'manageComments',
   ];
   // The module rows the Roles grid's Agent column may tick: those guarding what an agent can reach (server/agent-routes.js).
   store.agentModuleKeys = () => modules.enabledAll().flatMap(({ manifest }) => agentModuleKeys(manifest));
@@ -266,6 +269,15 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   const attention = new Attention(dataDir);
   const facts = new Facts(dataDir);
   const tags = new Tags(dataDir); // the shared tags, one list per space (server/tags.js)
+  // Comments on modules' content, one file per space in comments/ (server/comments.js). Its daily sweep asks whether a thread's
+  // object is still in the module's data; a module that is not on this server now can't be asked, and its threads wait.
+  const comments = new Comments(path.join(dataDir, 'comments'), {
+    alive: (spaceId, moduleId, object) => {
+      const found = modules.enabled(moduleId);
+      if (!found || !found.manifest.comments || !store.spaceById(spaceId)) return null;
+      return objectAlive(moduleData, found.manifest, spaceId, object);
+    },
+  });
   const moduleBus = new ModuleBus(modules.dir);
   const moduleSettings = new ModuleSettings(modules.dir, secretsKey);
   // The template layer of every module setting (plan-templates-redesign.md, "The module manifest"): what the template a place
@@ -406,7 +418,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
 
   return {
     slug, dataDir,
-    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
+    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
     tokens, agentLog, agentRecords, issuePulls, serverLog,
@@ -436,6 +448,7 @@ function flushEnvironment(env) {
 function setAsideEnvironment(env) {
   flushEnvironment(env);
   env.moduleHolds.stop();
+  env.comments.stop();
 }
 
 module.exports = { buildEnvironment, flushEnvironment, setAsideEnvironment };

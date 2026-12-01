@@ -184,12 +184,15 @@ const ROLE_PERMISSIONS = [
   { key: 'sendPictures', label: 'Send pictures in chat', group: 'In the {Space}' },
   { key: 'react', label: 'Use reactions', group: 'In the {Space}' },
   { key: 'shareScreen', label: 'Share their screen', group: 'In the {Space}' },
+  // Comments on a module's content (plan-comments.md, decision 3; server/comments.js), with the module's read right there.
+  { key: 'comment', label: 'Comment on what they can see', group: 'In the {Space}' },
   { key: 'privateCall', label: 'Start a private conversation', group: '{Asides}' },
   { key: 'startAside', label: 'Step aside with someone (recorded)', group: '{Asides}' },
   { key: 'canMute', label: 'Mute other people', group: 'Moderation' },
   { key: 'canKick', label: 'Kick other people', group: 'Moderation' },
   { key: 'canInvite', label: "Manage {a space}'s {guest} link", group: 'Moderation' },
   { key: 'manageTags', label: "Rename, recolour and delete {a space}'s tags", group: 'Moderation' },
+  { key: 'manageComments', label: "Delete other people's comments", group: 'Moderation' },
   { key: 'useAi', label: 'Use AI (needs an AI service set up)', group: 'AI' },
   { key: 'image_profile', label: 'Profile photo', group: 'Images' },
   { key: 'image_background', label: 'Call background', group: 'Images' },
@@ -214,8 +217,8 @@ const imageDefaults = (own) => Object.fromEntries(IMAGE_KEYS.map((k) => [k, own 
 const EDITABLE_ROLES = ['moderator', 'member', 'guest'];
 const ROLE_DEFAULTS = {
   moderator: { ...Object.fromEntries(ROLE_PERMISSIONS.map((p) => [p.key, true])), useAi: true, ...imageDefaults(true) },
-  member: { conference: true, chatRead: true, chat: true, sendPictures: true, react: true, shareScreen: true, privateCall: true, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, useAi: true, ...imageDefaults(true) },
-  guest: { conference: true, chatRead: true, chat: true, sendPictures: true, react: true, shareScreen: true, privateCall: false, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, useAi: false, ...imageDefaults(false) },
+  member: { conference: true, chatRead: true, chat: true, sendPictures: true, react: true, shareScreen: true, privateCall: true, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, comment: true, manageComments: false, useAi: true, ...imageDefaults(true) },
+  guest: { conference: true, chatRead: true, chat: true, sendPictures: true, react: true, shareScreen: true, privateCall: false, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, comment: false, manageComments: false, useAi: false, ...imageDefaults(false) },
 };
 deepFreeze(ROLE_DEFAULTS);
 // What a person's account keeps of each space's welcome note, `{ <space id>: { v, n } }`: `v` the version of the text they last

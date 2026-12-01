@@ -31,6 +31,7 @@ const { ChatHistory, cleanChatText, postedByAgent, CHAT_LIMITS } = require('./ch
 const { cleanReport: cleanAttention } = require('./attention');
 const { cleanFacts, iconKnown } = require('./facts');
 const { TagError } = require('./tags');
+const { mountComments, objectAlive: commentObjectAlive } = require('./comments');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
 const { LayoutError, cleanLayout, tabsOf, SYSTEM_IDS, MODULE_LAYOUT_IDS, SYSTEM_ICONS, SYSTEM_WORDS } = require('./layouts');
 const { ModuleLimits } = require('./module-limits');
@@ -538,6 +539,7 @@ const chatHistory = proxyFor('chatHistory');
 const attention = proxyFor('attention');
 const facts = proxyFor('facts');
 const tags = proxyFor('tags');
+const comments = proxyFor('comments');
 const chatPosts = proxyFor('chatPosts');
 const chatPreviewsAsked = proxyFor('chatPreviewsAsked');
 const moduleLinks = proxyFor('moduleLinks');
@@ -963,6 +965,10 @@ function environmentFor(slug) {
   env.moduleHooks.onFault = ({ kind, module, err }) => envContext.run(env, () => environmentLine({ area: 'modules', level: 'error', reason: kind === 'schedules' ? MODULE_SAY.schedulesFailed() : kind === 'notify' ? MODULE_SAY.notifyFailed() : MODULE_SAY.hookFailed(), detail: serverLogLib.errorDetail(err), module }, env));
   // So is a Clear whose Undo time ran out (server/module-holds.js): finishHold runs in this environment.
   env.moduleHolds.runIn = (fn) => envContext.run(env, fn);
+  // The comments' daily sweep (server/comments.js): in this environment, its counts a line of the server log (never a word of a comment).
+  env.comments.runIn = (fn) => envContext.run(env, fn);
+  env.comments.onSwept = (r) => console.log(`${slug ? `[${slug}] ` : ''}Comments sweep: ${r.removed} removed, ${r.detached} detached, ${r.back} back.`);
+  env.comments.start();
   // The server log's address tags: one key for the whole host (the host's), so one address has one tag a day in every log.
   env.serverLog.addrKey = () => (hostRegistry ? hostRegistry.sessionSecret : env.store.sessionSecret);
   env.moduleHolds.onExpire = (hold) => finishHold(hold);
@@ -7950,6 +7956,7 @@ app.delete('/api/modules/:id', requireOwner, (req, res) => {
     if (req.params.id === 'assistant') ai.forget(); // the AI Assistant owns the AI service: its setting, usage, records and key go with its data
     attention.forgetModule(req.params.id);
     facts.forgetModule(req.params.id);
+    comments.dropModule(req.params.id); // its comment threads go with its data (plan-comments.md, "Erase")
     store.applyModuleDisplay(req.params.id, { name: null, icon: null }); // its display name and icon go with its data
   }
   moduleEvents.emit('modules');
@@ -8389,6 +8396,57 @@ app.delete('/api/spaces/:id/tags/:tag', (req, res) => {
   } catch (err) {
     sendTagError(err, res);
   }
+});
+
+// --- comments (documentation/plans/plan-comments.md, steps 1 and 2a; server/comments.js) ----------------------------------
+// Threads on a module's objects, kept by core, one file per space. Who may: signed in (never a guest, the access key or an
+// agent), in the space, and holding the module's `read` there; writing takes the Roles permission `comment` too. The module
+// must say `"comments"` and be on in the space for this person. The routes and their rules are server/comments.js's.
+const COMMENT_SEE = "You can't see comments here.";
+const COMMENT_WRITE = "You can't comment here.";
+function commentAccess(req, res, moduleId, need) {
+  if (req.agent) return void res.status(403).json({ error: COMMENT_SEE }); // an agent never reaches these (the gate's list), and is refused if it did
+  const who = moduleViewer(req);
+  if (!who || who.keyed) return void res.status(401).json({ error: 'Sign in first.' });
+  const space = store.spaceById(req.params.id);
+  if (!space || closedTo(req, space)) return void res.status(entryStatus(req, space)).json(entryBody(req, space, `There is no such ${word('space')}.`));
+  const sorry = need === 'write' ? COMMENT_WRITE : COMMENT_SEE;
+  if (!who.user) return void res.status(403).json({ error: sorry }); // a guest: no comments and no threads in the first version
+  if (!(hasOwnerRights(who.user) || userIsIn(who.user, space))) return void res.status(403).json({ error: `You are not in that ${word('space')}.` });
+  const found = typeof moduleId === 'string' ? modules.enabled(moduleId) : null;
+  if (!found) return void res.status(404).json({ error: `There is no such ${word('module')}.` });
+  const { manifest, entry } = found;
+  if (!manifest.comments) return void res.status(403).json({ error: `That ${word('module')} does not use comments.` });
+  const refused = moduleSpaceRefusal(entry, who, space, `That ${word('module')}`);
+  if (refused) return void res.status(403).json({ error: `${refused}.` });
+  const perms = modulePerms(who, space.id);
+  if (!moduleCan(manifest, perms, 'read')) return void res.status(403).json({ error: sorry });
+  if (need === 'write' && !perms.comment) return void res.status(403).json({ error: COMMENT_WRITE });
+  return { user: who.user, space, manifest, perms };
+}
+// The keys of the people who may read `manifest` in that space now: an account (never an agent), in the space and allowed in
+// (a space closed for set up keeps its own people out), the module on there for them and its `read` right held.
+function commentReaders(manifest, spaceId, keys) {
+  const space = store.spaceById(spaceId);
+  const found = modules.enabled(manifest.id);
+  if (!space || !found || !Array.isArray(keys)) return [];
+  return [...new Set(keys)].filter((k) => {
+    const user = typeof k === 'string' ? store.userByKey(k) : null;
+    if (!user || user.agent) return false;
+    if (!(hasOwnerRights(user) || userIsIn(user, space))) return false;
+    if (moduleSpaceRefusal(found.entry, { user, guestSpace: null }, space)) return false;
+    return moduleCan(manifest, store.spacePermissions(k, spaceId), 'read');
+  });
+}
+mountComments(app, {
+  comments,
+  access: commentAccess,
+  alive: (manifest, spaceId, object) => commentObjectAlive(moduleData, manifest, spaceId, object),
+  readers: commentReaders,
+  notify: (manifest, spaceId, keys, note, by) => moduleHooks.put({ module: manifest.id, scopeKey: `space:${spaceId}`, spaceId }, keys, note, by),
+  shownName: (manifest) => modules.shownName(manifest),
+  noteActivity,
+  tooLarge: (req) => refusedLine(req, 413, REFUSED_SAY.tooLarge, { detail: 'Its limit is 8192 bytes.' }),
 });
 
 // --- saved layouts ------------------------------------------------------------------------------
@@ -16625,7 +16683,7 @@ app.get('/api/modules/for-space', (req, res) => {
   res.json({
     modules: modules.enabledAll()
       .filter(({ manifest, entry }) => manifest.scope.includes('space') && manifest.surfaces.canvas && moduleSpaceAccess(entry, who, space) && moduleCan(manifest, perms, 'read'))
-      .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest, space.id), color: manifest.color || null, ...(manifest.description ? { description: manifest.description } : {}), version: manifest.version, budget: manifest.budget === true, tags: manifest.tags === true, scope: manifest.scope, runMode: modules.runModeOf(entry), canvas: manifest.surfaces.canvas, commands: manifest.commands || [], permissions: manifest.permissions.map((p) => `module.${manifest.id}.${p.key}`).filter((k) => perms[k]), clear: mayClearHere(manifest, who, perms, space.id), undoSeconds: moduleHolds.seconds })),
+      .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest, space.id), color: manifest.color || null, ...(manifest.description ? { description: manifest.description } : {}), version: manifest.version, budget: manifest.budget === true, tags: manifest.tags === true, scope: manifest.scope, runMode: modules.runModeOf(entry), canvas: manifest.surfaces.canvas, commands: manifest.commands || [], permissions: manifest.permissions.map((p) => `module.${manifest.id}.${p.key}`).filter((k) => perms[k]), clear: mayClearHere(manifest, who, perms, space.id), undoSeconds: moduleHolds.seconds, comments: Boolean(manifest.comments) })),
     // The built-in modules' names and icons as this environment shows them (the canvas's Conference and Chat switches).
     builtin: BUILTIN_MODULES.map((b) => ({ id: b.id, ...shownModule(b, space.id), ...(b.description ? { description: fillWords(b.description) } : {}) })),
     // What this space starts with: its template's Default Workspace layout (store.layoutOf), { shape, areas }, or null when the template names none.
@@ -17475,6 +17533,16 @@ app.get('/api/modules/stream', (req, res) => {
     for (const v of views) if (v.space ? v.space.id === there.id : Boolean(who.user) && userIsIn(who.user, there)) send(v, 'tags', c, { op: c.op, spaceId: there.id, tag: c.tag });
   });
   tags.on('change', onTags);
+  // A comment thread was started, changed or removed (server/comments.js): the whole thread, to a signed-in viewer who may read
+  // that module in that space now (place(), asked at each event). Never a guest: they see no comments.
+  const onComments = listenIn(env, (c) => {
+    if (!who.user) return;
+    for (const v of views) {
+      const at = place(v, c.module, `space:${c.spaceId}`);
+      if (at) send(v, 'comments', c, { op: c.op, module: c.module, spaceId: c.spaceId, thread: c.thread, scope: at.scope });
+    }
+  });
+  comments.on('change', onComments);
   moduleData.on('change', onMarkers);
   moduleData.on('change', onChange);
   moduleData.on('changes', onMarkersBatch);
@@ -17522,6 +17590,7 @@ app.get('/api/modules/stream', (req, res) => {
     if (liveConnection) liveConnection.close();
     moduleSettings.off('change', onSettings);
     tags.off('change', onTags);
+    comments.off('change', onComments);
     moduleData.off('change', onMarkers);
     moduleData.off('change', onChange);
     moduleData.off('changes', onMarkersBatch);
