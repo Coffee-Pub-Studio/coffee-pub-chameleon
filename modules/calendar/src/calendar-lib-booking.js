@@ -13,6 +13,7 @@
   const BK_NOTICES = [0, 60, 120, 240, 480, 1440, 2880, 10080, 20160]; // minutes: none, 1 and 2 hours, 4, 8, 1 day, 2 days, 1 week, 2 weeks
   const BK_SPANS_MAX = 4;
   const BK_QUESTIONS_MAX = 5;
+const BK_ORIGINS_MAX = 5;
 
   const BK_LIMITS = { title: 80, showAs: 60, description: 1000, place: 300, question: 120, note: 300 };
 
@@ -23,7 +24,7 @@
     return {
       title: '', description: '', showAs: showAs || '', on: true, lengths: [30], step: 30, tz: tz || 'UTC',
       hours: { mon: day, tue: day, wed: day, thu: day, fri: day, sat: [], sun: [] },
-      before: 0, after: 0, notice: 240, ahead: 60, perDay: null, blocks: { external: [...(external || [])], spaces: [] }, place: '', questions: [],
+      before: 0, after: 0, notice: 240, ahead: 60, perDay: null, blocks: { external: [...(external || [])], spaces: [] }, place: '', questions: [], origins: [],
     };
   }
 
@@ -114,6 +115,35 @@
   // The choices for a select that is given the page's own value too, when it is not one of the usual ones.
   const bkChoices = (usual, value) => (value === undefined || value === null || usual.includes(value) ? usual : [...usual, value].sort((a, b) => a - b));
 
+  // --- websites that may show the page (the embed) -----------------------------------------------------------------------------
+  // The server's rule (server/share-links.js, embedOrigin) as the same shape: trimmed, lowercase, no trailing slash, then exactly
+  // https://host[:port]; never a path, a wildcard or a plain http address. null when it is not.
+  const BK_ORIGIN_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+  const BK_ORIGIN_RE = new RegExp(`^https://${BK_ORIGIN_LABEL}(?:\\.${BK_ORIGIN_LABEL})*(?::([1-9][0-9]{0,4}))?$`);
+  const BK_ORIGINS_SAY = `A website is the start of its address, such as https://example.com, at most ${BK_ORIGINS_MAX}.`;
+  function bkOrigin(raw) {
+    if (typeof raw !== 'string') return null;
+    const s = raw.trim().toLowerCase().replace(/\/$/, '');
+    const m = BK_ORIGIN_RE.exec(s);
+    if (!m || s.length > 8 + 253 + 6 || (m[1] && Number(m[1]) > 65535)) return null;
+    return s;
+  }
+  // The field's text (one website per line, commas and spaces also part them) as the page's list: each once, in order. A line that is
+  // not a website stays in `bad` as it was typed, so the field can say which.
+  function bkOrigins(text) {
+    const list = [];
+    const bad = [];
+    for (const part of String(text || '').split(/[\s,]+/).filter(Boolean)) {
+      const o = bkOrigin(part);
+      if (o === null) bad.push(part);
+      else if (!list.includes(o)) list.push(o);
+    }
+    return { list, bad };
+  }
+  const bkOriginsText = (origins) => (Array.isArray(origins) ? origins : []).join('\n');
+  // The plain line on a page in the list: "Embedded on 2 sites", or '' when it lists none.
+  const bkEmbedTag = (origins) => { const n = (origins || []).length; return n ? `Embedded on ${n} ${n === 1 ? 'site' : 'sites'}` : ''; };
+
   // --- checking before asking -------------------------------------------------------------------------------------------------
   // What can be said without the server: the field's key and its sentence. The server still checks everything, and its sentences
   // are the ones shown for what this does not catch. Text counts characters, as the server does.
@@ -131,6 +161,7 @@
     if (chars(page.place) > BK_LIMITS.place) bad.place = `A place can be at most ${BK_LIMITS.place} characters.`;
     if ((page.questions || []).length > BK_QUESTIONS_MAX) bad.questions = `A booking page asks at most ${BK_QUESTIONS_MAX} questions.`;
     else if ((page.questions || []).some((q) => !String(q.label || '').trim() || chars(q.label) > BK_LIMITS.question)) bad.questions = `Give each question its words, up to ${BK_LIMITS.question} characters.`;
+    if (page.origins !== undefined && (!Array.isArray(page.origins) || page.origins.length > BK_ORIGINS_MAX || page.origins.some((o) => bkOrigin(o) === null))) bad.origins = BK_ORIGINS_SAY;
     return bad;
   }
   // The field a server sentence is about, so it shows at that field: one of title, showAs, description, lengths, step, tz, hours,
@@ -138,6 +169,7 @@
   function bkFieldFor(message) {
     const s = String(message || '');
     const rules = [
+      [/A website is the start/i, 'origins'],
       [/name visitors see/i, 'showAs'], [/booking page a title|\btitle\b/i, 'title'], [/description/i, 'description'],
       [/^Lengths|length is not offered/i, 'lengths'], [/Start times are every/i, 'step'], [/time zone/i, 'tz'],
       [/working hours|span of working/i, 'hours'], [/gap before or after/i, 'gaps'], [/least notice/i, 'notice'],

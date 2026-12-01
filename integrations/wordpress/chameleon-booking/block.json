@@ -1,0 +1,17 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "chameleon-booking/booking-page",
+	"title": "Booking Page",
+	"category": "embed",
+	"icon": "calendar-alt",
+	"description": "A booking page from your own server, on this page.",
+	"textdomain": "chameleon-booking",
+	"attributes": {
+		"address": { "type": "string", "default": "" },
+		"height": { "type": "number", "default": 640 },
+		"transparent": { "type": "boolean", "default": false }
+	},
+	"supports": { "html": false },
+	"editorScript": "file:./block.js"
+}

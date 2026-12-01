@@ -160,8 +160,11 @@ A booking page lets someone with no account pick a free time with you and book i
    - **What blocks your time**: your other calendars and the spaces you are in. A time is not offered when you are busy in any ticked one. Visitors never see those events.
    - **Place**: an address or call link, shown only after they book.
    - **Questions**: up to five, each one **Must be answered** or not, short or long.
-3. Choose **Make page**. A mistake is shown under the field it is about.
+   - **Your website** (optional): the websites that may show this booking page, one per line, up to five, each written like `https://example.com` (the start of the address: no path, no `http://`, no `*`). Leave it empty to share only the link.
+3. Choose **Make page**. A mistake is shown under the field it is about, a website that is not written as above under **Your website**.
 4. The new page shows its address. **Copy address** copies it; **Show again** shows it later. **New address** makes a new one and the old one stops working at once (it asks first). **Pause** and **Resume** turn a page off and on. **Delete** removes the page; bookings already made stay and their links still work (it asks first).
+
+A page can be shared two ways. The **address** is a link: send it, or put it on your website as a link, and people open the page in their own tab. The **embed** shows the page inside your own website. List the website under **Your website** (a page that lists one shows **Embedded on 1 site** in your list), then choose **Copy embed code** on the page and paste it into your site's page. The button is greyed with "Add your website first" until a website is listed. A page shows only on the websites you list: on any other site the browser shows a refused box instead of the page. Changing the address with **New address** ends the embed too; copy the new code. Pausing a page pauses its embed.
 
 When someone books, you get a notice and the meeting appears on your Calendar in every view, marked **Booking** with a calendar-check icon and a gold bar, so it is never taken for one of your own events. Open it to see their name, email and answers. **Cancel booking** asks first and lets you write a short note, which they see on their link. A cancelled booking stays on the Calendar, dimmed and struck through. Turn bookings off or on under **Filters**, **Bookings**. Only you see your pages and bookings.
 
