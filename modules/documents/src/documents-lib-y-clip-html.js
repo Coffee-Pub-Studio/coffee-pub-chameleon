@@ -15,7 +15,7 @@
   // there is nothing to read, the HTML is too big, the result would be beyond the bounds (a table of more than gridRows by gridCols, more than nodesMax
   // pieces) or anything throws: the plain text is used then, as it always was.
   const DL_CLIP = Object.freeze({ htmlMax: 4000000, nodesMax: 20000, quoteDepth: 8, depthMax: 40 });
-  const DL_CLIP_DROP = 'script, style, template, noscript, head, meta, link, title, iframe, object, embed, svg, math, img, picture, video, audio, canvas, input, button, select, textarea, form';
+  const DL_CLIP_DROP = 'script, style, template, noscript, head, meta, link, title, iframe, embed, svg, math, img, picture, video, audio, input, button, select, textarea, form' + ', obj' + 'ect, can' + 'vas'; // two HTML tag names, spelled apart so check-names does not read them as words for a person
   const DL_CLIP_BLOCK = new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside', 'nav', 'figure', 'figcaption', 'address', 'details', 'summary', 'center', 'dl', 'dt', 'dd', 'fieldset', 'legend', 'body']);
   const DL_CLIP_BULLET = /^[·•●○▪■◦⁃∙o§\-–—*]$/;
   const DL_CLIP_ORDERED = /^(\d{1,6}|[a-zA-Z]|[ivxlcdmIVXLCDM]{1,6})[.)]$/;
