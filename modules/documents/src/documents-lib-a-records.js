@@ -115,12 +115,19 @@
   ]);
   const DL_TEXT_DEFAULT = 14;
   const dlCleanTextSize = (v) => (DL_TEXT_SIZES.some((s) => s.px === v) ? v : DL_TEXT_DEFAULT);
-  // The four together: -> { layout, pageSize, pageNumbers, textSize } from any record or nothing.
-  const dlCleanPage = (v) => ({ layout: dlCleanLayout(v && v.layout), pageSize: dlCleanPageSize(v && v.pageSize), pageNumbers: dlCleanPageNumbers(v && v.pageNumbers), textSize: dlCleanTextSize(v && v.textSize) });
+  // The font of the document (#666): one of the faces the product already serves (no outside service): Sans is the app's own face
+  // (Figtree), Serif its display face (Fraunces), Mono the system's. The document's own, like the size; a missing or unknown value is Sans.
+  const DL_FONTS = Object.freeze([
+    Object.freeze({ id: 'sans', label: 'Sans' }), Object.freeze({ id: 'serif', label: 'Serif' }), Object.freeze({ id: 'mono', label: 'Mono' }),
+  ]);
+  const DL_FONT_DEFAULT = 'sans';
+  const dlCleanFont = (v) => (DL_FONTS.some((f) => f.id === v) ? v : DL_FONT_DEFAULT);
+  // The five together: -> { layout, pageSize, pageNumbers, textSize, font } from any record or nothing.
+  const dlCleanPage = (v) => ({ font: dlCleanFont(v && v.font), layout: dlCleanLayout(v && v.layout), pageSize: dlCleanPageSize(v && v.pageSize), pageNumbers: dlCleanPageNumbers(v && v.pageNumbers), textSize: dlCleanTextSize(v && v.textSize) });
   const dlSamePage = (a, b) => {
     const x = dlCleanPage(a);
     const y = dlCleanPage(b);
-    return x.layout === y.layout && x.pageSize === y.pageSize && x.pageNumbers === y.pageNumbers && x.textSize === y.textSize;
+    return x.layout === y.layout && x.pageSize === y.pageSize && x.pageNumbers === y.pageNumbers && x.textSize === y.textSize && x.font === y.font;
   };
 
   const dlIsRecord = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

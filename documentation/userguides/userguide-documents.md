@@ -19,7 +19,7 @@ A template can give a new space documents to start from, made once when the spac
 
 Open Documents from the **Layout** menu, under **Show**. The list shows each document's title, a few words of its start, who last changed it and when.
 
-- **View** switches between **List** and **Thumbnails** (a small picture of the page). A Paper document's tile shows a page of its size, with the text up to its first page break. Your choice is kept in your browser.
+- **View** switches between **List** and **Thumbnails** (a small picture of the page). A Paper document's tile shows a page of its size, with the text up to its first page break. Each document shows the profile picture of the person who last changed it, on its tile or at the left of its row. When writing together is on, the three dots on a document open its menu. Your choice is kept in your browser.
 - **Search documents** in the toolbar narrows the list as you type, to the documents whose title or excerpt contains every word you typed, in any order and any case. It does not match tag names yet ([known-issues](../known-issues.md)).
 - **Tags** in the toolbar filters by tag; with several chosen, a document must have all of them.
 - **New document** (the **+**) makes one. Titles are up to 120 characters.
@@ -27,7 +27,7 @@ Open Documents from the **Layout** menu, under **Show**. The list shows each doc
 
 ## Read a document
 
-Open a document from the list. It shows as a page, in the page colour chosen for it. **Back to the documents** (the arrow, first in the toolbar) returns to the list.
+Open a document from the list. It shows as a page, in the page colour chosen for it. **Back to the documents** (the arrow in the title bar) returns to the list.
 
 The title bar shows the open document's title as a dropdown. Its menu lists the space's documents, the most recently changed first, and choosing one opens it. It lists at most 40; past that a grey line says how many more exist, and you find them in the list. People who can write documents also find **New document**, **Rename** and **Delete** there.
 
@@ -65,7 +65,8 @@ Good to know:
 
 - **One editor at a time.** Editing holds a lock that your page renews every 10 seconds. If your page goes quiet for about 35 seconds, others can take over.
 - **If someone else saved first,** you see "You stopped editing because someone else saved first. Your changes are kept here." and your text stays on the screen so you can copy it. **Close without saving?** asks before it is thrown away. If a save did not go, it says "Not saved. Try Done again."
-- **Text size.** While you edit, the **Page** button's menu has **Text size**: **Small**, **Normal** (the usual), **Large**, **Larger** and **Largest**. It is the document's own, for everyone, and headings and code follow it. It is not a font choice, and it does not change the zoom.
+- **Text size.** While you edit, the **Page** button's menu has **Text size**: **Small**, **Normal** (the usual), **Large**, **Larger** and **Largest**. It is the document's own, for everyone, and headings and code follow it. It does not change the zoom.
+- **Font.** The **Page** menu also has **Font**: **Sans** (the usual), **Serif** and **Mono**. It is the document's own, for everyone, and every reader sees it. These are the faces the product already serves; there is no outside font service. One font for the whole document: not per word.
 - **Page colour.** **Page colour** (the palette) sets the document's paper for everyone: **Pure White** (the usual), **Creme**, **Light Grey**, **Light Blue**, **Slate**, **Dark Blue** or **Black**. These are fixed colours, the same in light and dark mode.
 - **Rename** and **Delete** are in the title-bar dropdown of an open document. Rename asks for the title in a small box.
 - A document is at most about 150,000 characters. A paste that would take it over that is not put in, and a note says "That is too big for a document." Paste it in pieces.
