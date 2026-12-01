@@ -48,6 +48,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findBrowser, launch, sleep } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -631,21 +632,8 @@ else {
     };
     const cmd = (tab, k, op, args = {}) => tab.eval(`window.__cmd(${JSON.stringify(k)}, ${JSON.stringify(op)}, ${JSON.stringify(args)})`);
     const got = (tab, filter) => tab.eval(`window.__got.filter((g) => ${filter})`);
-    const until = async (tab, filter, ms = 8000, what = filter) => {
-      const end = Date.now() + ms;
-      while (Date.now() < end) {
-        const g = await got(tab, filter);
-        if (g.length) return g;
-        await sleep(50);
-      }
-      throw new Error(`${tab.name}: nothing matched ${what} in ${ms} ms`);
-    };
-    const stateIs = async (tab, k, want, ms = 8000) => {
-      const end = Date.now() + ms;
-      let last = null;
-      while (Date.now() < end) { last = (await cmd(tab, k, 'state')).state; if (last === want) return true; await sleep(50); }
-      throw new Error(`${tab.name} ${k}: state ${last}, not ${want}`);
-    };
+    const until = (tab, filter, ms, what = filter) => waitForPage(tab, () => got(tab, filter), { what: `${tab.name}: something matching ${what}`, test: (g) => g.length > 0, timeoutMs: ms, intervalMs: 50 }); // tools/lib/page-wait.mjs, 30 s unless the call says
+    const stateIs = (tab, k, want, ms) => waitForPage(tab, async () => (await cmd(tab, k, 'state')).state, { what: `${tab.name} ${k}: state ${want}`, test: (s) => s === want, timeoutMs: ms, intervalMs: 50, onTimeout: (error, last) => { throw new Error(`${error.message}\n  its state is ${last}`); } }).then(() => true); // tools/lib/page-wait.mjs, 30 s
     const mods = { t: 'live-t', u: 'live-u', n: 'live-n' };
     const A = await openTab('Ann', annC);
     const B = await openTab('Ben', benC);
@@ -654,7 +642,7 @@ else {
     same(await B.eval(PAGE_SETUP({ space: hall.id, mods })), true, 'Ben\'s page mounts them');
     const giaId = await G.eval(PAGE_SETUP({ space: hall.id, mods, guest: link, name: 'Gia' }));
     ok(/^guest-/.test(giaId), 'the guest\'s page enters with a name and mounts them as a guest');
-    for (const T of [A, B, G]) for (const k of Object.keys(mods)) await until(T, `g.mod === '${k}' && g.kind === 'ready'`, 15000, `${k} ready`);
+    for (const T of [A, B, G]) for (const k of Object.keys(mods)) await until(T, `g.mod === '${k}' && g.kind === 'ready'`, undefined, `${k} ready`);
     const firstState = await got(B, "g.mod === 't' && g.kind === 'ready'");
     ok(['connecting', 'open'].includes(firstState[0].state), `host.live.state is there from the hello (${firstState[0].state})`);
 
@@ -667,7 +655,7 @@ else {
     await cmd(A, 't', 'people');
     for (const [T, k] of [[A, 't'], [B, 't'], [B, 'u'], [G, 't']]) await stateIs(T, k, 'open');
     ok(true, 'every subscriber is open: joined on its stream\'s id (with no LiveKit)');
-    const ppl = await until(A, "g.mod === 't' && g.kind === 'people' && g.people.length === 3", 8000, 'three people');
+    const ppl = await until(A, "g.mod === 't' && g.kind === 'people' && g.people.length === 3", undefined, 'three people');
     const list = ppl.at(-1).people;
     same(list.map((p) => p.key).sort(), [ann.key, ben.key, giaId].sort(), 'who is there: Ann, Ben and the guest');
     ok(list.every((p) => p.tint === personTint(p.key)), 'each with the tint Node\'s rule gives');
@@ -797,13 +785,13 @@ else {
     await stop();
     await start();
     same(child.exitCode, null, 'the server is back');
-    for (const [T, k] of [[A, 't'], [B, 't'], [G, 't']]) await stateIs(T, k, 'open', 20000);
+    for (const [T, k] of [[A, 't'], [B, 't'], [G, 't']]) await stateIs(T, k, 'open');
     const states = (await cmd(B, 't', 'state')).states;
     ok(states.includes('connecting') && states.at(-1) === 'open', `the module heard 'connecting' then 'open' (${states.join(', ')})`);
-    const peopleAfter = await until(A, `g.mod === 't' && g.kind === 'people' && g.people.length === 3`, 8000);
+    const peopleAfter = await until(A, `g.mod === 't' && g.kind === 'people' && g.people.length === 3`);
     ok(peopleAfter.length > 0 && (await got(A, "g.mod === 't' && g.kind === 'people'")).length > peopleBefore, 'and joined again: Ann hears who is there anew');
     await cmd(A, 't', 'publish', { topic: 'after', data: { r: 1 } });
-    const after = await until(B, "g.name === 'after' && g.data?.r === 1", 8000);
+    const after = await until(B, "g.name === 'after' && g.data?.r === 1");
     ok(after[0].meta.seq <= beforeSeq && after[0].meta.seq === 1, `the new server's first sequence number (${after[0].meta.seq}) is heard though lower than the last (${beforeSeq})`);
 
     // Nothing the host posted to any module frame -- the hello answer, every answer and error, every event, before and after
@@ -821,16 +809,16 @@ else {
     }
 
     // Leaving: a new page in Ben's frame (reset), the guest's module unmounted, Ben's tab closed.
-    await until(A, `g.mod === 't' && g.kind === 'people' && g.joined && g.joined.key === ${JSON.stringify(ben.key)}`, 8000);
+    await until(A, `g.mod === 't' && g.kind === 'people' && g.joined && g.joined.key === ${JSON.stringify(ben.key)}`);
     const leftCount = async (key) => (await got(A, `g.mod === 't' && g.kind === 'people' && g.left && g.left.key === ${JSON.stringify(key)}`)).length;
     const benLefts = await leftCount(ben.key);
     await B.eval("(window.__mods.t.f.src = window.__mods.t.f.src, true)");
     let t0 = Date.now();
     while ((await leftCount(ben.key)) === benLefts && Date.now() - t0 < 5000) await sleep(50);
     ok((await leftCount(ben.key)) > benLefts && Date.now() - t0 < 3000, `a new page in Ben's frame: he leaves at once (${Date.now() - t0} ms; the grace is 10 s)`);
-    await until(B, "g.mod === 't' && g.kind === 'ready' && g.at > " + t0, 10000, 'the frame\'s new page');
+    await until(B, "g.mod === 't' && g.kind === 'ready' && g.at > " + t0, undefined, 'the frame\'s new page');
     await cmd(B, 't', 'subscribe', { topic: 'pointer', name: 'again' });
-    await until(A, `g.mod === 't' && g.kind === 'people' && g.joined && g.joined.key === ${JSON.stringify(ben.key)} && g.at > ${t0}`, 8000, 'Ben back');
+    await until(A, `g.mod === 't' && g.kind === 'people' && g.joined && g.joined.key === ${JSON.stringify(ben.key)} && g.at > ${t0}`, undefined, 'Ben back');
     await cmd(A, 't', 'publish', { topic: 'early', data: { e: 2 } });
     await until(B, "g.mod === 't' && g.name === 'early' && g.data?.e === 2");
     ok(true, 'the new page\'s own early subscription holds: the old page\'s went, the new page\'s did not');

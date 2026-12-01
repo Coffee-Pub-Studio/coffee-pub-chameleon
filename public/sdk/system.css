@@ -6519,6 +6519,10 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .mf-titlebar-title { flex: 1 1 auto; min-width: var(--mf-title-min); margin: 0; overflow: hidden; font-size: var(--text-14); font-weight: var(--weight-strong); line-height: var(--leading-title); white-space: nowrap; text-overflow: ellipsis; }
 .mf-titlebar-tools { display: flex; flex: none; align-items: center; gap: var(--space-0); }
 .mf-titlebar-tools > [hidden] { display: none; }
+/* The module's 'start' actions (host.header.set, zone 'start': a Back): the title bar's icon buttons, before the icon and the
+   title. The group reaches into the bar's start padding so the glyph, not the button's box, stands on the inset line. It
+   never shrinks and its buttons never fold: the title is cut beside it. */
+.mf-titlebar-start { display: flex; flex: none; align-items: center; gap: var(--space-0); margin-inline-start: calc(-1 * var(--space-2)); }
 /* No visible action (a page that has no "+" yet, or none): the group takes no room, so the gap before it does not push the title 8 px in from the end. */
 .mf-titlebar-tools:not(:has(> :not([hidden]))) { display: none; }
 /* The module's select (host.header.set, kind 'select'): a divider, then the current choice and a caret, after the title, as the
@@ -6777,10 +6781,10 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
 :root[data-phone] .mf-toolbar { --mf-gap: var(--space-1); }
 @media (max-width: 640px), (pointer: coarse) {
   .mf:is(.mf-page, .mf-docked) { overflow: clip; overflow-clip-margin: max(0px, calc(var(--mf-hit) - var(--mf-title-h))); }
-  .mf-titlebar-tools { gap: var(--space-2); }
-  :where(.mf-titlebar-tools > button, .mf-toolbar button) { position: relative; }
+  :is(.mf-titlebar-tools, .mf-titlebar-start) { gap: var(--space-2); }
+  :where(.mf-titlebar-tools > button, .mf-titlebar-start > button, .mf-toolbar button) { position: relative; }
   /* The title bar's buttons: from the line under the bar, --mf-hit up; half the gap to each side. */
-  :is(.mf-titlebar-tools > button, .mf-titlebar-select-btn)::after {
+  :is(.mf-titlebar-tools > button, .mf-titlebar-start > button, .mf-titlebar-select-btn)::after {
     --mf-hit-end: calc((var(--mf-title-h) - var(--mf-ctl-h) + 1px) / 2);
     content: "";
     position: absolute;

@@ -23,6 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { pageWaiter } from './lib/page-wait.mjs';
 import * as hostSeed from './host-console-seed.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -105,10 +106,7 @@ async function owner() {
       tab.cdp.listeners.push((m) => { if (m.sessionId === tab.sid && m.method === 'Network.requestWillBeSent' && m.params.request.method === 'POST' && /template\/apply$/.test(m.params.request.url)) posts.push(m.params.request.url); });
       const at = (what) => `${size}: ${what}`;
       const ev = (expr) => tab.eval(expr);
-      const waitFor = async (expr, what, ms = 15000) => {
-        const end = Date.now() + ms;
-        while (!(await ev(expr).catch(() => false))) { if (Date.now() > end) throw new Error(`timed out: ${what}`); await sleep(100); }
-      };
+      const waitFor = pageWaiter(ev); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
       const switchTo = async (id) => {
         await ev(`(() => { const s = document.getElementById('template-select'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); document.getElementById('template-switch').click(); return true; })()`);
         await waitFor("Boolean(document.querySelector('dialog.sdk-dialog-confirm'))", 'the switch question');
@@ -248,10 +246,7 @@ async function host() {
       if (r.exceptionDetails) throw new Error(`page error: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
       return r.result.value;
     };
-    const waitFor = async (expr, what, ms = 20000) => {
-      const end = Date.now() + ms;
-      while (!(await ev(expr).catch(() => false))) { if (Date.now() > end) throw new Error(`timed out: ${what}`); await sleep(100); }
-    };
+    const waitFor = pageWaiter(ev); // tools/lib/page-wait.mjs: (expr, what, ms), 30 s unless a call says otherwise
     await test('1280: the console\'s Review shows the starter spaces unticked; a confirm with one ticked makes it and says so', async () => {
       await s('Page.navigate', { url: `http://admin.localhost:${port}/#environments/${env.slug}/template` });
       await waitFor("Boolean(document.getElementById('env-template-select')) && document.getElementById('env-template-select').getClientRects().length > 0 && document.getElementById('env-template-select').options.length > 1", 'the template chooser');

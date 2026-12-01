@@ -30,7 +30,9 @@ const layoutShapes = require('../server/layout-shapes.js');
 const layoutIds = require('../server/layouts.js').SYSTEM_IDS;
 const templateFile = require('../server/template-file.js');
 const { buildEnvironment } = require('../server/environment.js');
-const { bundledModules } = require('../server/module-build.js');
+const { bundledModules, buildModule, bundledBuild, bundledBuildCount, zipFiles } = require('../server/module-build.js');
+const { ModuleManager, readZip } = require('../server/modules.js');
+const { checkModule } = require('../server/module-check.js');
 const { LOBBY } = require('../server/store.js');
 const { DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST } = require('../server/default-lists.js');
 
@@ -468,6 +470,106 @@ try {
     assert.deepEqual([look.reactions.some((r) => r.id === 'ship'), look.icons.some((i) => i.id === 'diagram-project')], [false, false], 'and an environment on another template does not read them');
     for (const id of ['travel', 'maps', 'research', 'calendar', 'vault']) assert.deepEqual(once.modules[id].slice(1), [true], id);
     assert.equal(env.store.addSpace({ name: 'Lisbon' }).profile, 'participants');
+  });
+
+  // GitHub #1343: applying a template took 8 to 10 s because every bundled install read each built page for advice it then
+  // threw away, and built each zip again for every environment. Held here: what is built, checked and installed is the same.
+  const ADVISING = ['colours', 'words', 'host reuse'];
+  const bundledCheck = { via: 'bundled', ownCode: true };
+  const ms = (from) => Number(process.hrtime.bigint() - from) / 1e6;
+  await test('a bundled module is built once and kept until its source changes; the kept build is the same bytes as a new one', async () => {
+    for (const id of manifests.keys()) {
+      const dir = path.join(ROOT, 'modules', id);
+      const kept = bundledBuild(dir);
+      assert.equal(bundledBuild(dir), kept, `${id}: the second call answers the kept build`);
+      const fresh = buildModule(dir);
+      assert.ok(kept.zip.equals(fresh.zip), `${id}: the kept zip is byte for byte what buildModule gives`);
+      assert.deepEqual([kept.manifest, kept.fileCount], [fresh.manifest, fresh.fileCount], id);
+    }
+    // A copy of a module, changed: a changed file, an added one and a removed one each build it again.
+    const copy = path.join(base, 'build-copy', 'polls');
+    fs.cpSync(path.join(ROOT, 'modules', 'polls'), copy, { recursive: true });
+    const first = bundledBuild(copy);
+    const before = bundledBuildCount();
+    assert.equal(bundledBuild(copy), first);
+    assert.deepEqual(bundledBuildCount(), { built: before.built, reused: before.reused + 1 }, 'reused, not built');
+    fs.appendFileSync(path.join(copy, 'src', 'polls.js'), '\n// changed\n');
+    const changed = bundledBuild(copy);
+    assert.notEqual(changed, first, 'a changed file builds it again');
+    assert.ok(changed.zip.equals(buildModule(copy).zip) && !changed.zip.equals(first.zip));
+    fs.writeFileSync(path.join(copy, 'src', 'polls-lib-extra.css'), '.x { display: none; }\n');
+    const added = bundledBuild(copy);
+    assert.ok(added !== changed && added.zip.equals(buildModule(copy).zip), 'an added file builds it again');
+    fs.rmSync(path.join(copy, 'src', 'polls-lib-extra.css'));
+    const removed = bundledBuild(copy);
+    assert.ok(removed !== added && removed.zip.equals(changed.zip), 'a removed file builds it again, to the same bytes as before it was added');
+    assert.equal(bundledBuildCount().built, before.built + 3);
+    assert.throws(() => bundledBuild(path.join(base, 'no-such-module')), 'a folder that is not a module throws, as buildModule does');
+  });
+
+  await test('a bundled install leaves out only the checks that advise: the same verdict, manifest, listing and library hash, and the same files on disk', async () => {
+    const mm = new ModuleManager(path.join(base, 'bundled-install'));
+    for (const id of templates.withRequirements([...manifests.keys()], manifests)) {
+      const { zip } = bundledBuild(path.join(ROOT, 'modules', id));
+      const files = await readZip(zip);
+      const full = checkModule(files, bundledCheck);
+      const lean = checkModule(files, { ...bundledCheck, advise: false });
+      for (const key of ['id', 'version', 'refused', 'manifest', 'asks', 'library']) assert.deepEqual(lean[key], full[key], `${id}: ${key}`);
+      assert.deepEqual(lean.findings, full.findings.filter((f) => !ADVISING.includes(f.check)), `${id}: every finding but the advising checks'`);
+      assert.equal(full.refused, null, id);
+      const view = await mm.install(zip, { source: 'bundled' });
+      assert.deepEqual([view.id, view.version, view.source, view.findings, view.enabled], [id, manifests.get(id).version, 'bundled', [], false], id);
+      const entry = structuredClone(mm.registry.modules[id]);
+      assert.ok(entry.installedAt && entry.updatedAt === entry.installedAt, id);
+      delete entry.installedAt; delete entry.updatedAt;
+      assert.deepEqual(entry, { id, versions: [entry.version], enabled: false, allSpaces: false, spaces: [], approved: { permissions: [], hooks: [], refs: [], events: [], actions: [] }, version: manifests.get(id).version, source: 'bundled' }, `${id}: the registry entry, with no findings kept`);
+      const dir = mm.versionDir(id, entry.version);
+      const onDisk = fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).map((f) => f.split(path.sep).join('/')).sort();
+      assert.deepEqual(onDisk, [...files.keys()].sort(), `${id}: the installed files`);
+      for (const [name, data] of files) assert.ok(fs.readFileSync(path.join(dir, name)).equals(data), `${id}: ${name} is byte for byte the zip's`);
+    }
+    // A bundled install that is refused still carries every finding, the advising ones too, as before.
+    const polls = await readZip(bundledBuild(path.join(ROOT, 'modules', 'polls')).zip);
+    const bad = new Map(polls);
+    bad.set('module.json', Buffer.from(JSON.stringify({ ...JSON.parse(polls.get('module.json').toString('utf8')), version: 'not a version' })));
+    const page = [...bad.keys()].find((f) => f.endsWith('.html'));
+    bad.set(page, Buffer.from(bad.get(page).toString('utf8').replace('</style>', '.check-fixed { color: #12ab34; }</style>')));
+    const fullBad = checkModule(bad, bundledCheck);
+    assert.ok(fullBad.refused && fullBad.findings.some((f) => f.check === 'colours' && f.grade === 'advise'), 'the fixture is refused and has a fixed colour');
+    await assert.rejects(mm.install(zipFiles([...bad]), { source: 'bundled' }), (err) => {
+      assert.equal(err.message, fullBad.refused);
+      assert.deepEqual(err.findings, fullBad.findings);
+      return true;
+    });
+  });
+
+  await test('applying a template again builds nothing, and a whole apply takes less time than the advice on Maps alone used to', async () => {
+    // The yardstick is measured here, on this machine, so the bound holds on a slow one: the full check of Maps' built zip
+    // (what every apply with Maps used to run, about 4.5 s of the 8 to 10 s) against a whole template applied.
+    const mapsFiles = await readZip(bundledBuild(path.join(ROOT, 'modules', 'maps')).zip);
+    let from = process.hrtime.bigint();
+    checkModule(mapsFiles, bundledCheck);
+    const advice = ms(from);
+    const times = [];
+    for (const id of ['games', 'travel', 'project']) {
+      const t = templates.get(id);
+      const wanted = templates.withRequirements(templates.moduleIdsOf(t).filter((m) => !templates.BUILTIN_MODULE_IDS.includes(m)), manifests);
+      const one = freshEnvironment(`fast-${id}-1`);
+      from = process.hrtime.bigint();
+      assert.deepEqual(await templates.applyTemplate(one, t), [], id);
+      const firstMs = ms(from);
+      const count = bundledBuildCount();
+      const two = freshEnvironment(`fast-${id}-2`);
+      from = process.hrtime.bigint();
+      assert.deepEqual(await templates.applyTemplate(two, t), [], id);
+      const secondMs = ms(from);
+      assert.deepEqual(bundledBuildCount(), { built: count.built, reused: count.reused + wanted.length }, `${id}: the second environment's ${wanted.length} installs each reuse a kept build`);
+      assert.deepEqual(snapshot(two), snapshot(one), `${id}: both environments end the same`);
+      for (const m of wanted) assert.ok(one.modules.isInstalled(m) && one.modules.view(m).enabled, `${id}: ${m} installed and on`);
+      assert.ok(firstMs < advice && secondMs < advice, `${id}: applied in ${firstMs.toFixed(0)} ms and ${secondMs.toFixed(0)} ms; the advice on Maps alone takes ${advice.toFixed(0)} ms here`);
+      times.push(`${id} ${firstMs.toFixed(0)} ms then ${secondMs.toFixed(0)} ms`);
+    }
+    console.log(`check-templates: applied ${times.join(', ')} (the advising checks on Maps alone: ${advice.toFixed(0)} ms)`);
   });
 
   await test('the Default template applies nothing: no module turned on or off, the conference on, nothing added', async () => {

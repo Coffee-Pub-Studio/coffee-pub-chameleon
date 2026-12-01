@@ -18,13 +18,22 @@
  *     labelled region, or moveModule rebuilds the frame instead of moving it;
  *   - the toolbar's items are not cleaned and mapped to the frame's one row (the switches, words and buttons on the left;
  *     the search and one Filters button holding every chips group at the end), or the title bar's actions lose their
- *     placement (an icon, the menu, a destructive one last).
+ *     placement (an icon, the menu, a destructive one last);
+ *   - a header icon with `zone: 'start'` (a Back) is not kept by the cleaner (two at most; any other zone, a third one, a
+ *     select, an `overflow` or `danger` icon: the zone left out), is not placed 'start', is counted among the five icons, or,
+ *     drawn by the real frame in Chromium at 1280 and 390 px, is not before the icon and the title, is not first in the Tab
+ *     order with its label as its name and a focus ring, folds away or lands in the menu on a narrow bar, is smaller than
+ *     44 px on a phone, or its click is not { area: 'titlebar', id, el }.
+ * The browser part is skipped, and said so, when there is no Chromium (set CHROME_PATH). A skip is not a pass.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findBrowser, launch, Tab } from './shots.mjs';
+import { waitFor } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -639,7 +648,7 @@ test('the toolbar row: items cleaned, the rest dropped', () => {
   assert.match(frameSrc2, /filter\(\(a\) => a\.kind !== 'select'\)/, 'the select is never an icon or a menu entry');
   // The frame draws a destructive action last in its menu, red, never as an icon.
   const frameJs = read('public/module-frame.js');
-  assert.match(frameJs, /if \(a\.placement !== 'bar' \|\| a\.danger\) continue;/, 'a destructive action is never an icon');
+  assert.match(frameJs, /if \(\(a\.placement !== 'bar' && a\.placement !== 'start'\) \|\| a\.danger\) continue;/, 'a destructive action is never an icon');
   assert.match(frameJs, /const danger = \[\.\.\.actions\.filter\(\(a\) => a\.danger\)\.map\(entry\), \.\.\.hostDanger\];/, 'the destructive ones last: the module\'s, then the host\'s Clear');
   assert.match(frameJs, /const runs = \[own, standard, Array\.isArray\(extra\) \? extra : \[\], danger\]\.filter\(\(r\) => r\.length\);/, 'own, a line, the standard actions, a line, the window\'s own entries (the stack entries), a line, the destructive ones');
 });
@@ -805,9 +814,143 @@ test('module-given text everywhere is cleaned like the title bar select\'s (tool
   assert.match(read('public/module-host.js'), /try \{ toolbarOut\(items\); \} catch/, 'toolbar.set: the handler does not throw out');
 });
 
+// A header icon at the start of the title bar (host.header.set, zone 'start'; issue #1352): the rules.
+test('the title bar: a header icon at the start (zone: start)', () => {
+  const back = { id: 'back', icon: 'arrow-left', title: 'Back to all documents', zone: 'start' };
+  const clean = R.cleanHeaderItems([{ id: 'pin', icon: 'thumbtack', title: 'Pin' }, back]);
+  assert.deepEqual(clean.map((i) => [i.id, i.zone]), [['pin', undefined], ['back', 'start']], 'the zone is kept on the item that names it, and only there');
+  assert.equal('zone' in clean[0], false, 'an item with no zone has no zone key');
+  for (const zone of ['end', 'left', 'START', ' start', '', 1, true, null, {}, ['start']]) {
+    const [c] = R.cleanHeaderItems([{ ...back, zone }]);
+    assert.ok(c && c.id === 'back' && !('zone' in c), `zone ${JSON.stringify(zone)} is left out and the icon stays`);
+  }
+  const three = R.cleanHeaderItems([back, { ...back, id: 'up' }, { ...back, id: 'third' }]);
+  assert.equal(R.HEADER_START, 2);
+  assert.deepEqual(three.map((i) => i.zone), ['start', 'start', undefined], 'two at the start at most; a third is an ordinary icon');
+  assert.equal(R.cleanHeaderItems([{ ...back, overflow: true }])[0].zone, undefined, 'an overflow icon is never at the start');
+  assert.equal(R.cleanHeaderItems([{ ...back, danger: true }])[0].zone, undefined, 'a destructive icon is never at the start');
+  assert.equal(R.cleanHeaderItems([{ kind: 'select', id: 's', label: 'L', zone: 'start', items: [{ id: 'a', label: 'A' }] }])[0].zone, undefined, 'a select is never at the start');
+  assert.equal(R.cleanHeaderItems([{ id: 'back', title: 'Back', zone: 'start' }]).length, 0, 'no icon: dropped as ever');
+  assert.doesNotThrow(() => R.cleanHeaderItems([{ id: 'x', icon: 'star', get zone() { throw new Error('boom'); } }, back]), 'a zone getter that throws drops that item only');
+  assert.deepEqual(R.cleanHeaderItems([{ id: 'x', icon: 'star', get zone() { throw new Error('boom'); } }, back]).map((i) => i.id), ['back']);
+  // titlebarActions: placed 'start', from the header (so module-host.js sends the 'header' event { id }), not one of the five.
+  const acts = R.titlebarActions(R.cleanHeaderItems([...Array.from({ length: 6 }, (_, i) => ({ id: `h${i}`, icon: 'star', title: `H${i}` })), back]), []);
+  assert.deepEqual(acts.map((a) => a.placement), ['bar', 'bar', 'bar', 'bar', 'bar', 'menu', 'start']);
+  const a = acts.find((x) => x.id === 'back');
+  assert.deepEqual([a.from, a.label, a.icon], ['header', 'Back to all documents', 'arrow-left']);
+  const six = R.titlebarActions(R.cleanHeaderItems([back, ...Array.from({ length: 5 }, (_, i) => ({ id: `h${i}`, icon: 'star', title: `H${i}` }))]), []);
+  assert.deepEqual(six.map((x) => x.placement), ['start', 'bar', 'bar', 'bar', 'bar', 'bar'], 'the start icon is not counted among the five');
+  const frame = read('public/module-frame.js');
+  assert.match(frame, /a\.placement !== 'bar' && a\.placement !== 'start'\) own\.push/, 'the frame keeps a start action out of the menu');
+  assert.match(frame, /if \(start\.length\) head\.insertBefore\(headStart, headIcon\);/, 'the frame draws the start actions before the icon and the title');
+  assert.match(read('public/module-host.js'), /else to\(a, 'header', \{ id: a\.id \}, e\.el\);/, 'a header icon, at the start or not, goes to the module as the header event with its id');
+  const sys = read('public/sdk/system.css');
+  assert.match(sys, /:is\(\.mf-titlebar-tools > button, \.mf-titlebar-start > button, \.mf-titlebar-select-btn\)::after \{/, 'a start icon gets the title bar buttons\' tap area');
+  assert.ok(!/\.mf-titlebar-start[^{]*\{[^}]*min-height/.test(sys), 'no min-height on the start icons (the tap area is --mf-hit)');
+  assert.match(read('public/sdk/host.js'), /`zone: 'start'` \(the word host\.toolbar\.set uses\) draws the icon at the start of the title bar/, 'the SDK says it where host.header.set is described');
+});
+
+// The same, drawn: the real cleaner feeds the real frame in Chromium, wide and on a phone, and in a narrow window.
+let note = '';
+const bin = findBrowser();
+if (!bin) note = ' (browser part SKIPPED: no Chromium found; set CHROME_PATH. This is not a pass)';
+else {
+  const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+  const PAGE = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/theme-head.js"></script><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/sdk/system.css"></head><body><div id="mount" style="height:300px"></div></body></html>';
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/t.html') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
+    const root = path.join(ROOT, 'public');
+    const file = path.join(root, path.normalize(url.pathname).replace(/^(\.\.[/\\])+/, ''));
+    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; res.end(); return; }
+    res.setHeader('content-type', TYPES[path.extname(file)] || 'application/octet-stream');
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const { cdp, child, dir } = await launch(bin);
+  const ok = (c, m) => { if (c) passed += 1; else failures.push(m); };
+  try {
+    for (const width of [1280, 390]) {
+      const L = `start icon, ${width}`;
+      const tab = new Tab(cdp, {});
+      await tab.open(width, 'light');
+      await cdp.send('Page.navigate', { url: `${base}/t.html` }, tab.sid);
+      await waitFor(() => tab.eval("document.readyState === 'complete'").catch(() => false), { what: `the frame's page at ${width} px` });
+      await tab.eval(`(async () => {
+        const [{ createModuleFrame }, { cleanHeaderItems, titlebarActions }] = await Promise.all([import('/module-frame.js'), import('/module-chrome.js')]);
+        window.__ev = [];
+        const header = cleanHeaderItems([
+          ...Array.from({ length: 4 }, (_, i) => ({ id: 'h' + i, icon: 'star', title: 'Icon ' + i })),
+          { id: 'back', icon: 'arrow-left', title: 'Back to all documents', zone: 'start' },
+          { id: 'side', icon: 'star', title: 'Not at the start', zone: 'left' }]);
+        const f = createModuleFrame({ title: 'A long name for one document, longer than a narrow window can show', icon: 'file-lines',
+          titlebar: { add: { label: 'New document' }, close: true, actions: titlebarActions(header, []) },
+          onAction: (e) => window.__ev.push({ area: e.area, id: e.id, keys: Object.keys(e).sort(), el: e.el ? e.el.dataset.key : null }) });
+        document.getElementById('mount').append(f.el);
+        window.__f = f;
+        await document.fonts.ready;
+        return true;
+      })()`);
+      const read1 = () => tab.eval(`(() => {
+        const head = document.querySelector('.mf-titlebar'); const hr = head.getBoundingClientRect();
+        const b = head.querySelector('[data-key="action:back"]'); const br = b.getBoundingClientRect();
+        const title = head.querySelector('.mf-titlebar-title'); const tr = title.getBoundingClientRect();
+        const iconEl = head.querySelector('.mf-titlebar-icon');
+        const before = (x, y) => Boolean(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const stops = [...head.querySelectorAll('button, [tabindex="0"]')].filter((e) => !e.hidden && !e.disabled).map((e) => e.dataset.key || e.className);
+        const tools = [...head.querySelectorAll('.mf-titlebar-tools > button')];
+        const cs = getComputedStyle(b);
+        return { phone: document.documentElement.hasAttribute('data-phone'), parent: b.parentElement.className, cls: b.className, name: b.getAttribute('aria-label'), tip: b.dataset.tip, tag: b.tagName,
+          beforeIcon: before(b, iconEl), beforeTitle: before(b, title), leftOfTitle: br.right <= tr.left + 0.5, inside: br.left >= hr.left - 0.5 && br.right <= hr.right + 0.5,
+          hidden: b.hidden || !b.getClientRects().length, w: br.width, h: br.height, titleW: tr.width, firstStop: stops[0],
+          folded: tools.filter((e) => e.hidden).map((e) => e.dataset.key), shown: tools.filter((e) => !e.hidden).map((e) => e.dataset.key),
+          toolsInside: tools.every((e) => e.hidden || e.getBoundingClientRect().right <= hr.right + 0.5), sideAtEnd: Boolean(head.querySelector('.mf-titlebar-tools > [data-key="action:side"]')),
+          menu: window.__f.titlebarMenu().map((r) => r.label).filter(Boolean), active: document.activeElement === b, outline: cs.outlineStyle + ' ' + cs.outlineWidth, ev: window.__ev };
+      })()`);
+      await waitFor(async () => (await read1()).w > 0, { what: 'the title bar to be drawn' });
+      let s = await read1();
+      ok(s.tag === 'BUTTON' && /\bmf-icon-btn\b/.test(s.cls) && s.parent === 'mf-titlebar-start', `${L}: it is the frame's own icon button in the start group (${s.cls} in ${s.parent})`);
+      ok(s.beforeIcon && s.beforeTitle && s.leftOfTitle, `${L}: it is before the icon and the title, in the page and on screen (${JSON.stringify([s.beforeIcon, s.beforeTitle, s.leftOfTitle])})`);
+      ok(s.name === 'Back to all documents' && s.tip === 'Back to all documents', `${L}: its label is its name and tooltip (${s.name})`);
+      ok(s.firstStop === 'action:back', `${L}: it is the first Tab stop of the title bar (${s.firstStop})`);
+      ok(s.sideAtEnd, `${L}: an icon with an unknown zone is drawn after the title as ever`);
+      ok(!s.menu.includes('Back to all documents'), `${L}: it is not in the title bar's menu (${JSON.stringify(s.menu)})`);
+      ok(s.phone === (width <= 640), `${L}: the page is ${width <= 640 ? '' : 'not '}a phone`);
+      if (width <= 640) ok(s.w >= 44 && s.h >= 44, `${L}: on a phone it is ${s.w} by ${s.h}, wanted 44 by 44 at least`);
+      // The keyboard: Tab from the page reaches it first, with the theme's focus ring.
+      await tab.key('Tab');
+      s = await waitFor(async () => { const r = await read1(); return r.active ? r : null; }, { what: `${L}: Tab to reach the start icon first`, timeoutMs: 5000 }).catch(() => read1());
+      ok(s.active, `${L}: Tab from the page lands on it first`);
+      ok(s.outline === 'solid 2px', `${L}: it shows a focus ring from the keyboard (${s.outline})`);
+      await tab.click('[data-key="action:back"]');
+      s = await waitFor(async () => { const r = await read1(); return r.ev.length ? r : null; }, { what: `${L}: a click to send its event`, timeoutMs: 5000 }).catch(() => read1());
+      ok(s.ev.length === 1 && s.ev[0].area === 'titlebar' && s.ev[0].id === 'back' && s.ev[0].el === 'action:back' && s.ev[0].keys.join() === 'area,el,id', `${L}: a click sends { area: 'titlebar', id: 'back', el } once, as any title bar icon (${JSON.stringify(s.ev)})`);
+      // A narrow window (a docked column, a small floating window): the bar icons fold, the title is cut, the start icon stays.
+      for (const narrow of width <= 640 ? [320] : [320, 240]) { // a phone is never narrower than 320
+        await tab.eval(`(() => { document.getElementById('mount').style.width = '${narrow}px'; window.__f.fit(); return true; })()`);
+        s = await waitFor(async () => { const r = await read1(); return r.folded.length ? r : null; }, { what: `${L}: the bar icons to fold at ${narrow} px`, timeoutMs: 5000 }).catch(() => read1());
+        ok(s.folded.length > 0 && s.folded.every((k) => /^action:/.test(k)), `${L}, ${narrow} wide: the bar icons fold (${JSON.stringify(s.folded)})`);
+        ok(!s.hidden && s.inside && s.leftOfTitle, `${L}, ${narrow} wide: the start icon is still drawn, inside the bar, before the title`);
+        ok(s.toolsInside && s.shown.includes('menu'), `${L}, ${narrow} wide: nothing is clipped and the menu is there (${JSON.stringify(s.shown)})`);
+        ok(s.titleW >= 63, `${L}, ${narrow} wide: the title keeps its least width (${s.titleW})`);
+        ok(s.menu.includes('Icon 3') && !s.menu.includes('Back to all documents'), `${L}, ${narrow} wide: the folded icons are in the menu, the start icon is not`);
+      }
+      await tab.close();
+    }
+  } catch (err) {
+    failures.push(`the start icon, drawn: ${err.message}`);
+  } finally {
+    try { child.kill(); } catch { /* gone */ }
+    server.close();
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* still closing */ }
+  }
+}
+
 if (failures.length) {
   console.error(`check-module-chrome: ${failures.length} failed`);
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log(`check-module-chrome: OK (${passed} checks)`);
+console.log(`check-module-chrome: OK (${passed} checks)${note}`);
+process.exit(0);

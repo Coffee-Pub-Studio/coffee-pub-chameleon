@@ -11,7 +11,7 @@ const { AsyncLocalStorage } = require('async_hooks');
 const { AccessToken, RoomServiceClient } = require('livekit-server-sdk');
 const QRCode = require('qrcode');
 const { ModuleManager, LIMITS: MODULE_LIMITS, compareVersions, oldNameIn, pendingWidensNothing, hookGranted } = require('./modules');
-const { buildModule, bundledModules, zipFiles } = require('./module-build');
+const { bundledBuild, bundledModules, zipFiles } = require('./module-build');
 const { fillManifest, permissionDefaults } = require('./modules');
 const templates = require('./templates');
 const { DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST } = require('./default-lists');
@@ -1431,7 +1431,7 @@ async function autoInstallBundled(env) {
     if (!bundled.install?.auto || env.modules.isInstalled(bundled.id) || env.modules.autoInstalled(bundled.id)) continue;
     let installed;
     try {
-      const { zip } = buildModule(path.join(BUNDLED_DIR, bundled.id));
+      const { zip } = bundledBuild(path.join(BUNDLED_DIR, bundled.id));
       installed = await env.modules.install(zip, { source: 'bundled' });
       env.modules.update(bundled.id, { enabled: true });
     } catch (err) {
@@ -1515,7 +1515,7 @@ async function updateBundled(env) {
     const outdated = Boolean(env.modules.manifestOf(bundled.id, entry.version)?.outdated);
     const wasOn = Boolean(entry.enabled);
     try {
-      const { zip } = buildModule(path.join(BUNDLED_DIR, bundled.id));
+      const { zip } = bundledBuild(path.join(BUNDLED_DIR, bundled.id));
       const { pending: asks, manifest: next } = await env.modules.preview(zip);
       const asksNothing = !asks || !env.modules.hasPending(asks);
       if (!outdated && !asksNothing && !pendingWidensNothing(asks, next.permissions)) {
@@ -7730,7 +7730,7 @@ app.post('/api/modules/bundled/:id/install', requireOwner, async (req, res) => {
   const bundled = bundledModules(BUNDLED_DIR).find((m) => m.id === id);
   if (!bundled) return res.status(404).json({ error: `that ${word('module')} does not ship with this deployment` });
   if (refuseModuleNotInPlan(res, id, bundled.name)) return;
-  const { zip } = buildModule(path.join(BUNDLED_DIR, id));
+  const { zip } = bundledBuild(path.join(BUNDLED_DIR, id));
   const installed = await modules.install(zip, { source: 'bundled' });
   afterModulesChanged(currentEnvironment());
   moduleEvents.emit('modules');
