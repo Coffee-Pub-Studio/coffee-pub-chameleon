@@ -3842,6 +3842,10 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 
 :is(.sdk-menu-label, .host-menu-label) + :is(.sdk-menu-hint, .host-menu-hint) { margin-left: var(--space-3); }
 
+/* The people in a row (host-menu.js, people): portraits at the row's end, the rest as a micro count. Never shrinks, so a narrow menu cuts the name first. */
+.host-menu-faces { --av-overlap: calc(var(--space-1) * -1); flex: none; margin-left: auto; }
+.host-menu-label + .host-menu-faces { margin-left: var(--space-3); }
+
 .host-menu-hint.clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
