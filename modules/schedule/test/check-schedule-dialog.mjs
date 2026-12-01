@@ -83,6 +83,14 @@ await test('Waits on: the chosen work, a search, and at most 8 matches listed', 
   assert.match(page, /checked\(\$\('f-waits'\)\), \$\('f-phase'\)\.value/, 'and the unsaved-changes check still sees them');
   assert.match(page, /!Number\(\$\('f-waits'\)\.dataset\.count\)/, 'Waits on is hidden when there is nothing to wait on');
 });
+await test('the information icon opens and closes the sentence in the window, and the window opens with it closed', () => {
+  assert.match(html, /<div class="sdk-hint" id="editor-info-text" role="status" hidden><\/div>/, 'a line in the form, hidden to begin with');
+  const head = page.slice(page.indexOf('function setEditorHead'), page.indexOf('function showIssueView'));
+  assert.match(head, /\$\('editor-info-text'\)\.textContent = info \|\| '';\s*hide\(\$\('editor-info-text'\), true\);/, 'each open starts with it closed');
+  assert.match(head, /b\.dataset\.tip = info;/, 'the tooltip stays (it shows where a pointer can hover)');
+  assert.match(head, /setAttribute\('aria-controls', 'editor-info-text'\)/);
+  assert.match(head, /\$\('editor-info'\)\.addEventListener\('click', \(\) => \{\s*const open = \$\('editor-info-text'\)\.hidden;\s*hide\(\$\('editor-info-text'\), !open\);\s*\$\('editor-info'\)\.setAttribute\('aria-expanded', String\(open\)\);/, 'a click flips it and says so to a screen reader');
+});
 await test('a pulled issue has its own view, not a greyed form', () => {
   assert.match(page, /const issueView = pulled\(shown\) && isIssue\(shown\);/);
   assert.match(page, /const titleText = issueView \? `Issue \$\{sourceNumber\(shown\)\}`/);
