@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 const src = new URL('../src/', import.meta.url);
 const read = (n) => fs.readFileSync(new URL(n, src), 'utf8');
-const names = 'BK_DAYS, BK_LENGTHS, BK_GAPS, BK_NOTICES, bkDefaultPage, bkAddSpan, bkCheckHours, bkCopyDay, bkEndFromField, bkEndToField, bkHoursLine, bkPromise, bkLengths, bkSpan, bkChoices, bkCheckPage, bkFieldFor, bkRefusal, bkRangeDays, bkItem, bkCanCancel';
+const names = 'BK_DAYS, BK_LENGTHS, BK_GAPS, BK_NOTICES, bkDefaultPage, bkAddSpan, bkCheckHours, bkCopyDay, bkEndFromField, bkEndToField, bkHoursLine, bkPromise, bkLengths, bkSpan, bkChoices, bkCheckPage, bkFieldFor, bkRefusal, bkRangeDays, bkItem, bkCanCancel, bkOrigin, bkOrigins, bkOriginsText, bkEmbedTag, BK_ORIGINS_SAY';
 const lib = new Function(`${read('calendar-lib-booking.js')}\nreturn { ${names} };`)();
 const L = lib;
 let failures = 0;
@@ -93,6 +93,30 @@ test('a refusal of the whole feature says where to turn it on', () => {
   assert.match(L.bkRefusal('Booking pages are off in this environment.', 'an owner'), /off in this environment\. An owner turns them on in the Calendar's settings, under Calendar sharing\.$/);
   assert.match(L.bkRefusal('this module is not approved for the booking hook yet; an owner approves its update in Manage > Modules', 'an owner'), /^This module is not approved for the booking hook yet; an owner approves its update in Manage > Modules\.$/);
   assert.equal(L.bkRefusal('Your role can\'t publish booking pages in Calendar.'), 'Your role can\'t publish booking pages in Calendar.');
+});
+
+test('websites: the shape the server keeps, one per line, a refusal at the field', () => {
+  assert.equal(L.bkOrigin(' HTTPS://Example.com/ '), 'https://example.com');
+  assert.equal(L.bkOrigin('https://example.com:8443'), 'https://example.com:8443');
+  for (const bad of ['http://example.com', 'https://example.com/path', 'https://*.example.com', 'example.com', 'https://', 'https://example.com:99999', 'https://example.com:0', '', null]) assert.equal(L.bkOrigin(bad), null, String(bad));
+  assert.deepEqual(L.bkOrigins('https://a.com\nhttps://A.com/\n\n https://b.com , https://c.com'), { list: ['https://a.com', 'https://b.com', 'https://c.com'], bad: [] });
+  assert.deepEqual(L.bkOrigins('https://a.com\nnope').bad, ['nope']);
+  assert.deepEqual(L.bkOrigins(''), { list: [], bad: [] });
+  assert.equal(L.bkOriginsText(['https://a.com', 'https://b.com']), 'https://a.com\nhttps://b.com');
+  assert.deepEqual(L.bkDefaultPage({ showAs: 'a', tz: 'UTC' }).origins, []);
+  const p = { ...L.bkDefaultPage({ showAs: 'Ana', tz: 'UTC' }), title: 'Talk' };
+  assert.deepEqual(L.bkCheckPage(p), {});
+  assert.equal(L.bkCheckPage({ ...p, origins: ['nope'] }).origins, 'A website is the start of its address, such as https://example.com, at most 5.');
+  assert.equal(L.bkCheckPage({ ...p, origins: Array.from({ length: 6 }, (_, i) => `https://s${i}.com`) }).origins, L.BK_ORIGINS_SAY);
+  assert.equal(L.bkFieldFor(L.BK_ORIGINS_SAY), 'origins');
+  assert.equal(L.bkEmbedTag([]), ''); assert.equal(L.bkEmbedTag(['https://a.com']), 'Embedded on 1 site'); assert.equal(L.bkEmbedTag(['https://a.com', 'https://b.com']), 'Embedded on 2 sites');
+});
+
+test('the list: Copy embed code is disabled with its plain line when no website is listed, and copies the embedCode it is given', () => {
+  const js = read('calendar.js');
+  assert.match(js, /Add your website first/); assert.match(js, /Embed code copied\./); assert.match(js, /\.embedCode/);
+  assert.match(js, /host\.booking\.remember\(p\.id\)\)\.embedCode/);
+  assert.match(js, /Websites that may show this booking page\. Leave it empty to share only the link\./);
 });
 
 test('the days asked for are whole days, the last one included', () => {
