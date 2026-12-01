@@ -843,6 +843,7 @@
   let bookingPageList = null; // the person's pages, or null while not loaded
   let bookingPageError = ''; // why the list could not be shown
   const bookingAddress = new Map(); // page id -> the address, while it is shown
+  const bookingEmbed = new Map(); // page id -> the embed code, only while it is shown to be copied by hand
   let bookingEditing = null; // { id|null, ids: question ids kept } while the page form is open
   const isBooking = (x) => x.scope === 'booking';
   const hour12 = () => (typeof host.util.hour12 === 'function' ? host.util.hour12() : true);
@@ -957,11 +958,14 @@
     const coming = p.coming === 1 ? '1 coming up' : `${p.coming || 0} coming up`;
     return `<article class="sdk-card bk-page${p.on ? '' : ' is-paused'}" data-page="${esc(p.id)}">
       <div class="sdk-card-head"><div class="sdk-card-main"><h3 class="sdk-card-title bk-name">${esc(p.title)}</h3><p class="sdk-card-sub">${esc(bkHoursLine(p.hours, hour12()))}</p></div>
-        <span class="sdk-chip-tag" data-tone="${p.on ? 'ok' : 'warn'}">${p.on ? 'On' : 'Paused'}</span></div>
+        <span class="bk-tags">${bkEmbedTag(p.origins) ? `<span class="sdk-chip-tag" data-tone="custom">${esc(bkEmbedTag(p.origins))}</span>` : ''}<span class="sdk-chip-tag" data-tone="${p.on ? 'ok' : 'warn'}">${p.on ? 'On' : 'Paused'}</span></span></div>
       <div class="sdk-card-body"><p class="sdk-hint">${esc(coming)}${p.opened ? `, opened ${p.opened} ${p.opened === 1 ? 'time' : 'times'}` : ''}</p>
-        ${url ? `<label class="sdk-field"><span class="sdk-label">Address</span><input type="text" class="bk-url" readonly value="${esc(url)}" data-url="${esc(p.id)}"><span class="sdk-hint">${p.on ? 'Give this to anyone you want to book with you.' : 'It is paused: anyone who opens it is told it has ended.'}</span></label>` : ''}</div>
+        ${url ? `<label class="sdk-field"><span class="sdk-label">Address</span><input type="text" class="bk-url" readonly value="${esc(url)}" data-url="${esc(p.id)}"><span class="sdk-hint">${p.on ? 'Give this link to anyone you want to book with you.' : 'It is paused: anyone who opens it is told it has ended.'}</span></label>` : ''}
+        <p class="sdk-hint">The address is a link to share. Copy embed code puts the page on your own website, and only on the websites you list.</p>
+        ${bookingEmbed.has(p.id) ? `<label class="sdk-field"><span class="sdk-label">Embed code</span><textarea class="bk-url" rows="4" readonly data-embed="${esc(p.id)}">${esc(bookingEmbed.get(p.id))}</textarea></label>` : ''}</div>
       <div class="sdk-card-foot bk-actions">
         <button type="button" class="btn btn-small" data-bk="copy">Copy address</button>
+        ${(p.origins || []).length ? '<button type="button" class="btn btn-small" data-bk="embed">Copy embed code</button>' : '<button type="button" class="btn btn-small" data-bk="embed" disabled aria-describedby="bk-nosite-' + esc(p.id) + '">Copy embed code</button><span class="sdk-hint bk-nosite" id="bk-nosite-' + esc(p.id) + '">Add your website first</span>'}
         <button type="button" class="btn btn-small btn-quiet" data-bk="${url ? 'hide' : 'show'}">${url ? 'Hide address' : 'Show again'}</button>
         <button type="button" class="btn btn-small btn-quiet" data-bk="edit">Edit</button>
         <button type="button" class="btn btn-small btn-quiet" data-bk="toggle">${p.on ? 'Pause' : 'Resume'}</button>
@@ -985,11 +989,30 @@
     if (input) { input.focus(); input.select(); }
     note('Select the address and copy it.');
   }
+  // The embed code for a page that lists a website: onto the clipboard, or shown to copy by hand when the browser won't.
+  async function copyEmbed(p) {
+    let code;
+    try {
+      code = (await host.booking.remember(p.id)).embedCode;
+    } catch (err) {
+      return note(err.message, true);
+    }
+    if (!code) return note('The embed code could not be made. Try again.', true);
+    let done = false;
+    try { await navigator.clipboard.writeText(code); done = true; } catch (err) { done = false; }
+    if (done) { bookingEmbed.delete(p.id); render(); return note('Embed code copied.'); }
+    bookingEmbed.set(p.id, code);
+    render();
+    const box = root.querySelector(`[data-embed="${CSS.escape(p.id)}"]`);
+    if (box) { box.focus(); box.select(); }
+    note('Select the embed code and copy it.');
+  }
   async function actOnPage(act, id) {
     const p = (bookingPageList || []).find((q) => q.id === id);
     if (!p) return;
     try {
       if (act === 'copy') return await copyAddress(p);
+      if (act === 'embed') return (p.origins || []).length ? await copyEmbed(p) : note('Add your website first.', true);
       if (act === 'show') { bookingAddress.set(id, (await host.booking.remember(id)).url); return render(); }
       if (act === 'hide') { bookingAddress.delete(id); return render(); }
       if (act === 'edit') return openPageForm(p);
@@ -998,6 +1021,7 @@
         const ok = await host.ui.confirm({ title: 'Make a new address?', message: 'The old address stops working at once. A link on a website or in an email that uses it will need the new one.', action: 'New address', kind: 'destructive' });
         if (!ok) return;
         bookingAddress.set(id, (await host.booking.newAddress(id)).url);
+        bookingEmbed.delete(id);
         note('New address made.');
         return render();
       }
@@ -1006,6 +1030,7 @@
         if (!ok) return;
         await host.booking.remove(id);
         bookingAddress.delete(id);
+        bookingEmbed.delete(id);
         note('Booking page deleted.');
         await loadBookingPages();
         askBookings(true);
@@ -1095,6 +1120,8 @@
         <span class="sdk-hint">Visitors never see these events or their names, only that you are not free.</span>${errSlot('blocks')}</div>
       <h4 class="bk-h">Place</h4>
       <label class="sdk-field" data-field="place"><span class="sdk-label">Place or call link <span class="sdk-optional">(optional)</span></span><textarea id="bk-place" rows="2" maxlength="${BK_LIMITS.place}">${esc(p.place)}</textarea><span class="sdk-hint">Visitors see it only after they book.</span>${errSlot('place')}</label>
+      <h4 class="bk-h">Your website</h4>
+      <label class="sdk-field" data-field="origins"><span class="sdk-label">Your website <span class="sdk-optional">(optional)</span></span><textarea id="bk-origins" rows="2" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="https://example.com">${esc(bkOriginsText(p.origins))}</textarea><span class="sdk-hint">Websites that may show this booking page. Leave it empty to share only the link. One per line, up to ${BK_ORIGINS_MAX}, each like https://example.com.</span>${errSlot('origins')}</label>
       <h4 class="bk-h">Questions</h4>
       <div class="sdk-field" data-field="questions" role="group" aria-labelledby="bk-q-l"><span class="sdk-label" id="bk-q-l">Ask visitors up to 5 questions</span><div id="bk-questions" class="bk-questions"></div>${errSlot('questions')}</div>`;
   }
@@ -1110,6 +1137,7 @@
       ahead: Number(val('bk-ahead')), perDay: perDay === '' ? null : Number(perDay),
       blocks: { external: ticked('ext'), spaces: ticked('sp') }, place: val('bk-place').trim(),
       questions: formQuestions.map((q) => ({ ...(q.id ? { id: q.id } : {}), label: q.label.trim(), long: q.long, needed: q.needed })),
+      origins: bkOrigins(val('bk-origins')).list,
     };
   }
   function showFormError(field, text) {
@@ -1202,6 +1230,7 @@
     e.preventDefault();
     const page = readPageForm();
     const bad = bkCheckPage(page);
+    if (bkOrigins($('bk-origins').value).bad.length || page.origins.length > BK_ORIGINS_MAX) bad.origins = BK_ORIGINS_SAY;
     const field = Object.keys(bad)[0];
     if (field) return showFormError(field, bad[field]);
     showFormError('', '');
