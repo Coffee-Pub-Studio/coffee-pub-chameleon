@@ -4,7 +4,7 @@
 //                               the time, the place, Add to calendar and the private link to change or cancel.
 //   visitorBooking(data, host)  a visitor's own link (kind "booking"): the meeting, Move, Cancel, the calendar file, and plain words for a meeting
 //                               that is cancelled or can no longer be changed here.
-// `host` is shared.js's: { token, api(path, opts), restart(notice?) }. No sign-in, no session, this site's own files only; every word from the
+// `host` is shared.js's (or booking-embed.js's, on a person's own website, with `embed: true`): { token, api(path, opts), restart(notice?) }. No sign-in, no session, this site's own files only; every word from the
 // server is written with textContent, never as HTML. The server's sentences (taken, reload, too many) are shown as they come.
 //
 // The rules the server keeps and this page follows: the form's Book is off for 3 seconds after the page's data arrived (the signed stamp must be
@@ -456,6 +456,8 @@ export function bookingPage(data, host) {
     copyRow.append(addr, copyButton(addr));
     const open = h('a', 'bk-link', 'Open it');
     open.href = body.manage;
+    // On a person's own website (/embed/) the private link opens in a tab of its own: it is never framed.
+    if (host.embed) { open.target = '_blank'; open.rel = 'noopener noreferrer'; }
     mine.append(copyRow, open);
     const calRow = h('div', 'bk-actions');
     calRow.append(cal);
@@ -469,7 +471,8 @@ export function bookingPage(data, host) {
   card.append(controls, note.el, pick.el);
   root.append(head, card, form);
   host.show(root);
-  heading.focus({ preventScroll: true });
+  // On a person's own website the page does not take the focus from theirs when it loads; after a reload it said why, it does.
+  if (!host.embed || host.notice) heading.focus({ preventScroll: true });
   gate.arm();
   drawForm();
   pick.start();

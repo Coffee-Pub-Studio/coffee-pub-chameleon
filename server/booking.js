@@ -9,10 +9,11 @@
 // Each needs the owner's switch (settings.bookingPages), the module's approved `booking` hook and its `booking` permission
 // (owners and the admin always hold it); never a guest, the access key or an agent. A module without `booking` is 404.
 //   GET    /api/modules/:id/booking-pages                  200 { pages: [page] }
-//   POST   /api/modules/:id/booking-pages                  the page's fields  201 { page, url: "/shared/<token>" }; 429 past 10
-//   GET    /api/modules/:id/booking-pages/:pid/address     200 { url }  (the sealed token opened; its maker only)
+//   POST   /api/modules/:id/booking-pages                  the page's fields  201 { page, url: "/shared/<token>",
+//                                                          embed: "/embed/<token>" }; 429 past 10
+//   GET    /api/modules/:id/booking-pages/:pid/address     200 { url, embed }  (the sealed token opened; its maker only)
 //   PUT    /api/modules/:id/booking-pages/:pid             any of the page's fields  200 { page }  (bookings made never move)
-//   POST   /api/modules/:id/booking-pages/:pid/new-address 200 { url }  (the old address ends at once)
+//   POST   /api/modules/:id/booking-pages/:pid/new-address 200 { url, embed }  (the old address ends at once)
 //   DELETE /api/modules/:id/booking-pages/:pid             200 { ok: true }  (bookings made stay, their links still work)
 //   GET    /api/modules/:id/bookings?from=&to=             200 { bookings: [{ id, page, pageTitle, start, end, name, email,
 //                                                          answers: [{ label, text }], state, by, note }] }
@@ -23,7 +24,11 @@
 //
 // --- Public (the door, no session) ----------------------------------------------------------------------------------------
 // A booking page's link (kind "booking-page"):
-//   GET  /api/shared/<token>        200 { kind, title, description, showAs, lengths, step, tz, ahead, questions, stamp }
+//   GET  /embed/<token>             the page for the person's own website, framed only by the page's `origins`
+//                                   (server/share-links.js; plan step 8); a page with none: frame-ancestors 'none'
+//   GET  /api/shared/<token>        200 { kind, title, description, showAs, lengths, step, tz, ahead, questions, origins,
+//                                   stamp }  (`origins`: the sites it may be framed by, as /embed's header says; the
+//                                   embedded page tells only those its height)
 //   GET  /api/shared/<token>/slots?from=YYYY-MM-DD&to=YYYY-MM-DD&length=&tz=   200 { slots: [ISO instant] }
 //   POST /api/shared/<token>/book   { start, length, name, email, answers, tz, stamp, website }
 //                                   201 { booking: { title, showAs, start, end, place }, manage, calendarFile }; 409 taken
@@ -41,7 +46,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { LinkError, Window, ENDED } = require('./share-links');
+const { LinkError, Window, ENDED, embedOrigin, EMBED_ORIGINS_MAX } = require('./share-links');
 const busyTimes = require('./busy-times');
 const ics = require('./ics');
 
@@ -57,7 +62,7 @@ const STAMP_MAX_MS = HOUR; // and one sent later than this
 // link, changes (moves and cancels) an hour.
 const LIMITS = { bookAddress: 5, slotsAddress: 60, bookPage: 30, changes: 10 };
 const LIMIT_TEXT = {
-  title: 80, description: 1000, showAs: 60, place: 300, question: 120, questions: 5, origins: 5,
+  title: 80, description: 1000, showAs: 60, place: 300, question: 120, questions: 5, origins: EMBED_ORIGINS_MAX,
   name: 100, email: 254, answer: 1000, note: 300,
 };
 const LENGTHS = { most: 4, min: 10, max: 240, every: 5 };
@@ -73,7 +78,6 @@ const BOOK_FIELDS = ['start', 'length', 'name', 'email', 'answers', 'tz', 'stamp
 const QUESTION_ID_RE = /^[a-z0-9]{1,12}$/;
 const HM_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/;
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
-const ORIGIN_RE = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Control characters (a line break and a tab only where text may run over lines), the invisible ones that turn text
 // around, and anything that reads as an HTML tag, a comment or a declaration.
@@ -213,13 +217,8 @@ function cleanPage(raw, base, mine) {
     const o = raw.origins;
     const say = `A website is the start of its address, such as https://example.com, at most ${LIMIT_TEXT.origins}.`;
     if (!Array.isArray(o) || o.length > LIMIT_TEXT.origins) refuse(say);
-    page.origins = [...new Set(o.map((one) => {
-      if (typeof one !== 'string') refuse(say);
-      const s = one.trim().toLowerCase().replace(/\/$/, '');
-      const port = /:(\d+)$/.exec(s);
-      if (!ORIGIN_RE.test(s) || (port && (Number(port[1]) < 1 || Number(port[1]) > 65535))) refuse(say);
-      return s;
-    }))];
+    // Exactly https://host[:port] (server/share-links.js, the one rule the embed's header is built by): never a wildcard.
+    page.origins = [...new Set(o.map((one) => embedOrigin(one) || refuse(say)))];
   }
   return page;
 }
@@ -319,7 +318,8 @@ function mountBooking(app, deps) {
       at: s.at, updated: s.updated || s.at, opened: Number(s.opened) || 0, coming,
     };
   }
-  const address = (token) => ({ url: `/shared/${token}` });
+  // A page's address, and the same link for the person's own website (GET /embed/<token>, framed only by its origins).
+  const address = (token) => ({ url: `/shared/${token}`, embed: `/embed/${token}` });
 
   app.get('/api/modules/:id/booking-pages', (req, res) => {
     const ctx = access(req, res);
@@ -528,6 +528,8 @@ function mountBooking(app, deps) {
     return { moduleId: found.moduleId, personKey: found.personKey, link: found.link };
   }
   const stampOf = (link) => makeStamp(store.sessionSecret, slugOf(), link.tokenHash, now());
+  // The origins a page lists, each checked again as kept (never trusted from disk).
+  const embedOrigins = (s) => [...new Set((Array.isArray(s.origins) ? s.origins : []).map(embedOrigin).filter(Boolean))].slice(0, EMBED_ORIGINS_MAX);
   // The door's access for a booking page's link, kept when its routes are mounted, for the free times route both kinds share.
   let pageAccess = null;
 
@@ -539,9 +541,12 @@ function mountBooking(app, deps) {
       bookingPages.noteOpened(moduleId, personKey, s.id);
       res.json({
         kind: 'booking-page', title: s.title, description: s.description, showAs: s.showAs, lengths: [...s.lengths], step: s.step,
-        tz: s.tz, ahead: s.ahead, questions: (s.questions || []).map((q) => ({ id: q.id, label: q.label, long: q.long, needed: q.needed })), stamp: stampOf(s),
+        tz: s.tz, ahead: s.ahead, questions: (s.questions || []).map((q) => ({ id: q.id, label: q.label, long: q.long, needed: q.needed })),
+        origins: embedOrigins(s), stamp: stampOf(s),
       });
     },
+    // May be put on the person's own website: GET /embed/<token> is framed by these origins only (none: by no site).
+    embed: (found) => embedOrigins(found.link),
     routes(appRef, open, { address: addressOf }) {
       // The free times route answers both kinds; it is mounted once, with the visitor's kind, below.
       pageAccess = open;

@@ -13,7 +13,10 @@
 //   - the limits (Window), counted across every kind of link, so a stranger gets no more tries for there being two;
 //   - the public door (mountSharedDoor): GET /shared/<token> (the same page for every token), GET /api/shared/<token>,
 //     POST /api/shared/<token>/unlock and its signed cookie, the headers (no indexing, framing, caching or referrer), the
-//     one answer for every link that does not open ("This link has ended."), and the catch-all after a kind's own routes.
+//     one answer for every link that does not open ("This link has ended."), and the catch-all after a kind's own routes;
+//   - the embed (plan-booking-pages.md, step 8): GET /embed/<token>, a kind that may be put on a person's own website
+//     (a booking page) framed only by the exact https origins its maker listed, and GET /embed.js, the small script that
+//     sizes such a frame on that website.
 // Each kind says how its links open (its maker's rule, its module on, its space there) and what its answer holds.
 'use strict';
 
@@ -58,6 +61,39 @@ const PAGE_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
+};
+// The embed's page (/embed/<token>): the same headers but for framing. No X-Frame-Options (it can't name origins, and a DENY
+// would win); the CSP's frame-ancestors names the origins its maker listed, else 'none'. It frames nothing itself.
+// An origin is exactly https://host[:port], lowercase: letters, digits and hyphens in dot-separated labels, a port 1 to 65535
+// with no leading zero; never a wildcard, a path, a scheme other than https, or anything a CSP would read as more.
+const EMBED_ORIGINS_MAX = 5;
+const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+const EMBED_ORIGIN_RE = new RegExp(`^https://${LABEL}(?:\\.${LABEL})*(?::([1-9][0-9]{0,4}))?$`);
+// The origin as kept (trimmed, lowercase, no trailing slash), or null when it is not exactly https://host[:port].
+function embedOrigin(raw) {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim().toLowerCase().replace(/\/$/, '');
+  const m = EMBED_ORIGIN_RE.exec(s);
+  if (!m || s.length > 8 + 253 + 6 || (m[1] && Number(m[1]) > 65535)) return null;
+  return s;
+}
+// The frame-ancestors source list for a kept list of origins: each one checked again (never trusted from disk), at most five.
+function frameAncestors(origins) {
+  const list = [...new Set((Array.isArray(origins) ? origins : []).map(embedOrigin).filter(Boolean))].slice(0, EMBED_ORIGINS_MAX);
+  return list.length ? list.join(' ') : "'none'";
+}
+const embedHeaders = (origins) => {
+  const { 'X-Frame-Options': _deny, ...rest } = PAGE_HEADERS;
+  const csp = PAGE_CSP.replace("frame-src 'self'", "frame-src 'none'").replace("frame-ancestors 'none'", `frame-ancestors ${frameAncestors(origins)}`);
+  return { ...rest, 'Content-Security-Policy': csp };
+};
+// /embed.js: loaded by another site's page, so readable cross-origin; it holds nothing secret and changes rarely.
+const EMBED_SCRIPT_HEADERS = {
+  'Content-Type': 'text/javascript; charset=utf-8',
+  'Cache-Control': 'public, max-age=604800',
+  'X-Content-Type-Options': 'nosniff',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+  'Referrer-Policy': 'no-referrer',
 };
 // Every public answer's headers, the JSON ones and the files alike.
 const API_HEADERS = {
@@ -416,14 +452,16 @@ function pump() {
 }
 
 // --- the public door ------------------------------------------------------------------------------------------------
-// mountSharedDoor(app, { kinds, store, auth, slugOf, sharePage }) mounts the public routes every kind of link shares.
-// A kind: { name, open(token) -> found | null, answer(req, res, found), routes?(app, access) }. `found` holds at least
+// mountSharedDoor(app, { kinds, store, auth, slugOf, sharePage, embedPage?, embedScript? }) mounts the public routes every
+// kind of link shares. A kind: { name, open(token) -> found | null, answer(req, res, found), routes?(app, access),
+// embed?(found) -> [origin] }: a kind with `embed` may be put on its maker's own website at /embed/<token>, framed by the
+// origins it answers (none: 'none'); every other link, and one that does not open, answers /embed/<token> as ended. `found` holds at least
 // { moduleId, spaceId (or personKey, for a kind held by a person), link } (the stored record: id, tokenHash, passwordHash?, ends). `access(req, res)` answers a kind's
 // own route the same way: the headers, the token (a link of that kind only), then the password; null after the refusal
 // is sent. Of its maker a kind's answer names only a first name (one who left shows none). No route here reads a session:
 // a cookie that comes along is never looked at but for the link's own unlock cookie.
 function mountSharedDoor(app, deps) {
-  const { kinds, store, auth, slugOf, sharePage } = deps;
+  const { kinds, store, auth, slugOf, sharePage, embedPage, embedScript } = deps;
   const tries = new Window(WINDOW_MS); // wrong passwords per address, and per link and address
   const linkTries = new Window(WINDOW_MS, Infinity); // per link: its keys are the links that exist, so it can't be pushed out
   const unlocks = new Window(60 * 1000); // unlocks a minute per environment
@@ -489,6 +527,37 @@ function mountSharedDoor(app, deps) {
   app.get('/shared/:token', sendPage);
   app.get('/shared.html', sendPage); // the same file by its name gets the same headers (express.static would not)
 
+  // The embed: the page for a link of a kind that may be embedded, framed only by the origins it lists. Anything else -- no
+  // such link, an ended or paused one, a link of another kind -- gets one answer, the same bytes and headers, and counts
+  // as a miss, as the API's do. The page file is never served by its own name (the static files pass it over).
+  if (embedPage) {
+    app.get('/embed/:token', (req, res) => {
+      const found = openLink(req.params.token);
+      const origins = found && typeof found.kind.embed === 'function' ? found.kind.embed(found) : null;
+      if (!Array.isArray(origins)) {
+        const addr = address(req);
+        res.set(embedHeaders([]));
+        if (misses.count(addr) >= TRIES.misses) return res.status(429).set('Retry-After', String(misses.left(addr))).type('text').send(TOO_MANY);
+        misses.add(addr);
+        return res.status(404).type('text').send(ENDED);
+      }
+      const headers = embedHeaders(origins);
+      res.set(headers);
+      res.sendFile(embedPage, { dotfiles: 'allow', headers }, (err) => {
+        if (!err || res.headersSent) return;
+        res.status(404).type('text').send(ENDED);
+      });
+    });
+  }
+  if (embedScript) {
+    app.get('/embed.js', (_req, res) => {
+      res.sendFile(embedScript, { dotfiles: 'allow', headers: EMBED_SCRIPT_HEADERS }, (err) => {
+        if (!err || res.headersSent) return;
+        res.status(404).type('text').send('Not found.');
+      });
+    });
+  }
+
   app.get('/api/shared/:token', (req, res) => {
     const found = access(req, res);
     if (!found) return;
@@ -540,4 +609,5 @@ function mountSharedDoor(app, deps) {
 module.exports = {
   LinkRecords, LinkError, Window, mountSharedDoor, checkPasswordText, newToken, tokenHash, writeAtomic,
   ENDED, COOKIE, TOKEN_RE, PAGE_CSP, PAGE_HEADERS, API_HEADERS, TRIES, UNLOCKS_PER_MINUTE, PASSWORD_MIN,
+  embedOrigin, frameAncestors, embedHeaders, EMBED_ORIGINS_MAX, EMBED_SCRIPT_HEADERS,
 };

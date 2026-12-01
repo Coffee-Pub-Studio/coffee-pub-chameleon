@@ -202,7 +202,8 @@ try {
   // Made, listed, copied again.
   const made = await pat('POST', PAGES, { ...good, blocks: { spaces: [space.id] }, origins: ['https://Example.com/'] });
   same(made.status, 201, `a page: ${made.text}`);
-  same(Object.keys(made.json).sort(), ['page', 'url'], 'it answers the page and its address');
+  same(Object.keys(made.json).sort(), ['embed', 'page', 'url'], 'it answers the page, its address and its embed address');
+  same(made.json.embed, `/embed/${made.json.url.slice('/shared/'.length)}`, 'the embed address is /embed/<the same token> (step 8)');
   const P = made.json.page;
   const T = made.json.url.slice('/shared/'.length);
   ok(/^\/shared\/[A-Za-z0-9_-]{43}$/.test(made.json.url), 'the address is /shared/<token>');
@@ -212,7 +213,7 @@ try {
   const stored = JSON.parse(fs.readFileSync(file, 'utf8'))[P.id];
   ok(stored.tokenHash === sha256(T) && /^aesgcm\$/.test(stored.tokenSealed) && !fs.readFileSync(file, 'utf8').includes(T), 'kept: the hash and the sealed token, never the token');
   ok(!JSON.stringify((await pat('GET', PAGES)).json).includes(T) && !/tokenHash|tokenSealed/.test(JSON.stringify((await pat('GET', PAGES)).json)), 'the list holds neither the token nor its hash');
-  same((await pat('GET', `${PAGES}/${P.id}/address`)).json, { url: made.json.url }, 'its maker copies the address again');
+  same((await pat('GET', `${PAGES}/${P.id}/address`)).json, { url: made.json.url, embed: made.json.embed }, 'its maker copies the address and the embed address again');
   const NO_PAGE = { error: 'There is no such booking page.' };
   for (const [method, url, body] of [['GET', `${PAGES}/${P.id}/address`], ['PUT', `${PAGES}/${P.id}`, { title: 'Mine now' }], ['POST', `${PAGES}/${P.id}/new-address`], ['DELETE', `${PAGES}/${P.id}`]]) {
     const r = await call(method, url, people.mo.token, body);
@@ -234,6 +235,7 @@ try {
   const fresh = await pat('POST', `${PAGES}/${P.id}/new-address`);
   const T2 = fresh.json.url.slice('/shared/'.length);
   ok(fresh.status === 200 && T2 !== T, 'New address answers a new address');
+  same(fresh.json, { url: `/shared/${T2}`, embed: `/embed/${T2}` }, 'and its embed address');
   same([(await send(S, 'GET', `/api/shared/${T}`)).json, (await send(S, 'GET', `/api/shared/${T2}`)).json.kind], [ENDED, 'booking-page'], 'the old address ends at once, the new one opens');
   same((await pat('GET', `${PAGES}/${P.id}/address`)).json.url, fresh.json.url, 'and the new one is copied again');
 

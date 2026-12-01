@@ -6842,19 +6842,23 @@
     // can't publish, a guest, an agent or the access key can't, 10 pages at most, or a field that is not allowed. Plain text only: a title,
     // a description or an answer can't hold HTML. A person's own pages and bookings only; nothing here reaches another person's.
     //   pages()                 -> { pages: [page] }
-    //   create(page)            -> { page, url }      `page` the fields below (title and showAs given or defaulted: showAs starts as the
-    //                                                  person's first name); `url` is the address to give out, an absolute address
-    //                                                  (https://host/shared/...), shown to the person as it is made
+    //   create(page)            -> { page, url, embed, embedCode }   `page` the fields below (title and showAs given or defaulted: showAs
+    //                                                  starts as the person's first name); `url` is the address to give out, an absolute
+    //                                                  address (https://host/shared/...), shown to the person as it is made; `embed` the same
+    //                                                  page for their own website (https://host/embed/...), framed only by the sites in
+    //                                                  `origins`; `embedCode` the text Copy embed code copies: the frame, then the optional
+    //                                                  script line (https://host/embed.js) that sizes it
     //   update(id, patch)       -> { page }           any of the fields below; bookings already made never move
-    //   remember(id)            -> { url }            the address again, for the person who made it (Copy address); rejects when it can't
-    //                                                  be shown again (use newAddress)
-    //   newAddress(id)          -> { url }            a new address; the old one stops working at once
+    //   remember(id)            -> { url, embed, embedCode }   the addresses again, for the person who made it (Copy address, Copy embed
+    //                                                  code); rejects when they can't be shown again (use newAddress)
+    //   newAddress(id)          -> { url, embed, embedCode }   a new address; the old one (and its embed) stops working at once
     //   remove(id)              -> { ok: true }       deletes the page; bookings made stay, and their private links still work
     //   bookings({ from, to })  -> { bookings: [booking] }   `from` and `to` are days, YYYY-MM-DD, both optional; sorted by start
     //   cancel(id, note?)       -> { ok: true }       cancels a booking; `note` (up to 300 characters) shows on the visitor's link
     // page:    { id, title, description, showAs, on, lengths: [minutes], step: 15|30|60, tz, hours: { mon: [["09:00", "17:00"]], ..., sun: [] },
     //          before, after (minutes), notice (minutes), ahead (days), perDay (number or null), blocks: { external: [calendar ids],
     //          spaces: [space ids] }, place, questions: [{ id, label, long, needed }], origins: [], at, updated, opened, coming }
+    //          `origins`: up to 5 sites that may show the page in a frame, each exactly https://host[:port]; none, and no site can.
     //          `at`, `updated`, `opened` (how many times the page was opened) and `coming` (booked meetings still ahead) are read only.
     // booking: { id, page, pageTitle, start, end, name, email, answers: [{ label, text }], state: 'booked'|'cancelled', by: 'person'|'visitor'|null, note }
     //          `start` and `end` are ISO instants. A visitor's name, email and answers are kept 30 days after the meeting, then go.

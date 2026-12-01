@@ -97,7 +97,7 @@ try {
   // --- the page's answer --------------------------------------------------------------------------------------------
   const first = await pub('GET', `/api/shared/${A.token}`);
   same(first.status, 200, `the page opens with no session: ${first.text}`);
-  same(Object.keys(first.json).sort(), ['ahead', 'description', 'kind', 'lengths', 'questions', 'showAs', 'stamp', 'step', 'title', 'tz'], 'the answer: exactly these fields (the place only after booking)');
+  same(Object.keys(first.json).sort(), ['ahead', 'description', 'kind', 'lengths', 'origins', 'questions', 'showAs', 'stamp', 'step', 'title', 'tz'], 'the answer: exactly these fields (the place only after booking; the origins the embed may be framed by, step 8)');
   same([first.json.kind, first.json.title, first.json.showAs, first.json.lengths, first.json.tz, first.json.questions], ['booking-page', 'Talk', 'Pat', [30, 60], 'UTC', [{ id: 'topic', label: 'What about?', long: false, needed: true }]], 'its fields');
   ok(!first.text.includes(people.pat.key) && !first.text.includes('call.example.com'), 'no person\'s key and no place');
   for (const [h, v] of [['x-robots-tag', 'noindex, nofollow'], ['cache-control', 'private, no-store'], ['referrer-policy', 'no-referrer'], ['x-content-type-options', 'nosniff']]) same(first.headers[h], v, `the answer's ${h}`);
