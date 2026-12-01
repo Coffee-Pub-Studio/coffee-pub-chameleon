@@ -210,6 +210,10 @@ try {
   await test('live: with every module installed and current there is nothing to announce', async () => {
     let cookie = await login(server, 'admin', 'testpass1234');
     assert.equal((await call(server, 'POST', `/api/modules/bundled/${available[0]}/install`, { cookie, body: {} })).status, 201);
+    // The notice about it is settled now: the bell's list follows what Manage > Modules shows (GitHub #1399).
+    const after = await call(server, 'GET', '/api/notifications', { cookie });
+    assert.equal(hostNotices(after).length, 0, 'the notice for a module that is now installed is no longer listed');
+    assert.equal(after.json.unread, 0);
     await server.stop();
     fs.rmSync(ledger);
     fs.writeFileSync(path.join(dir, 'modules', 'notifications.json'), '{}');

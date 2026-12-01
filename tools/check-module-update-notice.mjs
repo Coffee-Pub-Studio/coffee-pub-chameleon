@@ -50,8 +50,8 @@ async function main() {
     const state = async () => (await call('GET', '/api/modules')).json;
     const version = async (id) => (await state()).modules.find((x) => x.id === id)?.version;
     // Two modules the seed did not install (an installed one will not take an older copy over it).
-    const [stale, fresh] = (await call('GET', '/api/modules')).json.bundled.filter((b) => !b.installed && !b.notInPlan && !(b.requires || []).length).map((b) => b.id);
-    expect(Boolean(stale && fresh), 'the throwaway environment has no two modules left to install');
+    const [stale, fresh, third] = (await call('GET', '/api/modules')).json.bundled.filter((b) => !b.installed && !b.notInPlan && !(b.requires || []).length).map((b) => b.id);
+    expect(Boolean(stale && fresh && third), 'the throwaway environment has no three modules left to install');
     const shipped = JSON.parse(fs.readFileSync(path.join(root, 'modules', stale, 'module.json'), 'utf8')).version;
     fs.cpSync(path.join(root, 'modules', stale), path.join(scratch, stale), { recursive: true });
     const manifest = path.join(scratch, stale, 'module.json');
@@ -88,6 +88,39 @@ async function main() {
         }
       } finally { await tab.close(); }
     }
+
+    // The bell and the gear follow the real state in a page that stays open (GitHub #1399): an older copy of a third module
+    // is installed, a page opens with the update counted, and the update is applied from elsewhere (the API, as another tab
+    // or person would): the bell, the gear's badge and the bell's summary line follow with no reload.
+    const thirdShipped = JSON.parse(fs.readFileSync(path.join(root, 'modules', third, 'module.json'), 'utf8')).version;
+    fs.cpSync(path.join(root, 'modules', third), path.join(scratch, third), { recursive: true });
+    const thirdManifest = path.join(scratch, third, 'module.json');
+    const tm = JSON.parse(fs.readFileSync(thirdManifest, 'utf8')); tm.version = '0.0.9'; fs.writeFileSync(thirdManifest, JSON.stringify(tm));
+    expect((await call('POST', '/api/modules', buildModule(path.join(scratch, third)).zip, 'application/zip')).status === 201, 'could not install the older copy of the third module');
+    const open = new Tab(browser.cdp, S.ctx);
+    await open.open(1280, 'dark', false);
+    try {
+      await driveScreen(open, { as: 'admin', url: '/', wait: '#notifications-bell' }, S.base, S.cookies, S.ctx);
+      const bell = () => open.eval(`(() => { const b = document.querySelector('#notifications-bell .sdk-badge-micro'); return b && !b.hidden ? b.textContent : ''; })()`);
+      const gear = () => open.eval(`(() => { const e = document.querySelector('#manage-tool .sdk-badge, #manage-tool [class*="badge"]'); return e && !e.hidden ? e.textContent : ''; })()`);
+      const lines = async () => {
+        await open.eval(`document.getElementById('notifications-bell').click()`);
+        await sleep(1200);
+        const text = await open.eval(`Array.from(document.querySelectorAll('#notifications-list .bell-updates')).map((a) => a.textContent.trim()).join('|')`);
+        await open.eval(`document.getElementById('notifications-bell').click()`);
+        return text;
+      };
+      await sleep(1500);
+      const gearBefore = Number(await gear()); // new modules count on it too, so it is compared, not expected to reach zero
+      expect(Number(await bell()) >= 1, `the bell does not count the waiting update (${JSON.stringify(await bell())})`);
+      expect(/update/.test(await lines()), 'the bell lists no update line while one waits');
+      expect((await call('POST', `/api/modules/bundled/${third}/install`)).status === 201, 'could not apply the update from elsewhere');
+      expect(await version(third) === thirdShipped, 'the update was not applied');
+      let gone = false;
+      for (let i = 0; i < 20 && !gone; i += 1) { await sleep(500); gone = (await bell()) === '' && Number(await gear()) === gearBefore - 1; }
+      expect(gone, `after the update was applied elsewhere the page still shows bell ${JSON.stringify(await bell())} and gear ${JSON.stringify(await gear())} (was ${gearBefore})`);
+      expect(!/update/.test(await lines()), 'the bell still lists the update line after it was applied');
+    } finally { await open.close(); }
   } finally {
     if (browser) { browser.cdp.ws.close(); await stopBrowser(browser.child, browser.dir); }
     if (server) await stopServer(server);
