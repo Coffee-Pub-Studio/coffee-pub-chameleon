@@ -13,12 +13,20 @@
  *     can't be read is set aside as .bad; a deleted space takes its keyed holds;
  *   - the shared delete path: a delete with a hold keeps the object and its children (and their files) first, deletes
  *     them, cancels schedules about them and leaves the files; its Undo puts them back and tells object-sync; an Undo while
- *     something new is at the key is refused with its sentence and changes nothing; a guard's refusal deletes nothing.
+ *     something new is at the key is refused with its sentence and changes nothing; a guard's refusal deletes nothing;
+ *   - object parts (plan-agent-documents-whiteboard.md, "The contract", core 1 and 2): a kind's `parts` in module.json (what is
+ *     taken and what is refused); which keys are an object's parts; a delete takes an object's parts and its Undo brings them
+ *     back; one request's adds and edits of a record and its parts are one group, held and undone whole (record and parts
+ *     together), refused whole when any key changed since or a hold is missing or too large, and refused (nothing written) when
+ *     someone wrote a part of an object the request made; a kind with no parts is as before.
  * Against a real server (single install, throwaway DATA_DIR):
  *   - an agent's add and edit carried by the server (To-do) are recorded as added and edited, the edit's earlier value held;
  *     a person's own write is not recorded; the owner's list on the agent's page says each in words, never a raw id;
  *   - a page write tied to the agent's claimed request (Maps, uploaded without server actions) is recorded; one with no tie
- *     is not. No route makes an agent's request wait for a page since plan-agent-server-actions.md step 11d (it is refused at
+ *     is not. Its uploaded copy names `parts: ["pin"]` on its place: one request that writes a place and its pins is one line
+ *     ("added a place"), undone whole; one that changes a place's pins is one line ("changed the place"), whose Undo puts back
+ *     the pin it changed and removes the pin it added; a person's write to one of those pins since refuses the whole Undo; a
+ *     person's DELETE of the place takes its pins. No route makes an agent's request wait for a page since plan-agent-server-actions.md step 11d (it is refused at
  *     once, checked here), so the waiting request, as one left from before that step, is written into bus.json with the
  *     server stopped;
  *   - Undo: edited puts back the held value; added removes the object; a second Undo is 409 "That was undone already.";
@@ -49,6 +57,7 @@ const mapsUploadZip = () => {
     const m = JSON.parse(fs.readFileSync(path.join(at, 'module.json'), 'utf8'));
     delete m.actions.server;
     for (const a of m.actions.provides) { delete a.lookups; delete a.skipLookupWhen; }
+    m.refs.produces.find((p) => p.kind === 'place').parts = ['pin']; // a place's pins are its parts
     fs.writeFileSync(path.join(at, 'module.json'), JSON.stringify(m, null, 2));
     return createRequire(import.meta.url)(path.join(ROOT, 'server', 'module-build.js')).buildModule(at).zip;
   } finally {
@@ -63,6 +72,8 @@ const { ModuleLinks } = require(path.join(ROOT, 'server', 'module-links.js'));
 const { StoreError } = require(path.join(ROOT, 'server', 'store.js'));
 const { createDeletePath, UNDO_WHY } = require(path.join(ROOT, 'server', 'delete-path.js'));
 const { AGENT_UNDO_DAYS } = require(path.join(ROOT, 'server', 'agent-routes.js'));
+const { cleanManifest } = require(path.join(ROOT, 'server', 'modules.js'));
+const objectParts = require(path.join(ROOT, 'server', 'object-parts.js'));
 
 const UNDONE = 'That was undone already.';
 const CHANGED = 'That has been changed since, so undo would lose that change.';
@@ -215,6 +226,7 @@ await test('the shared delete path: held first, deleted with its children, sched
     produceOf: () => null,
     enabledModule: () => ({ manifest }),
     putModuleValue: () => ({}),
+    putRefusal: () => null,
     pulledRefusal: () => null,
   });
   const ctx = { manifest, scopeKey: 'space:camp01', by: 'ana00001', hide: null, who: {} };
@@ -253,6 +265,204 @@ await test('the shared delete path: held first, deleted with its children, sched
   // A plain delete (no hold): the files go at once.
   d.removeObject(ctx, 'poll:p2');
   assert.deepEqual(removedFiles, ['poll:p2']);
+  moduleHolds.stop();
+});
+
+// --- object parts, on their own ------------------------------------------------------------------------------------------
+await test('object parts in module.json: a kind may name the key prefixes of its parts; anything else is refused at install', () => {
+  const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', 'documents', 'module.json'), 'utf8'));
+  const files = new Set(['module.json', 'canvas.html']);
+  const doc = (more = {}) => ({ kind: 'document', key: 'doc:{id}', summary: { title: 'title' }, ...more });
+  const install = (produces) => cleanManifest({ ...base, refs: { produces } }, files).refs.produces;
+  assert.deepEqual(install([doc({ parts: ['text', 'handover', 'text'] })])[0].parts, ['text', 'handover'], 'taken, each once');
+  assert.equal(install([doc()])[0].parts, undefined, 'a kind with no parts has none');
+  const refused = [
+    [[doc({ parts: [] })], /parts must list 1 to 4/],
+    [[doc({ parts: 'text' })], /parts must list 1 to 4/],
+    [[doc({ parts: ['a', 'b', 'c', 'd', 'e'] })], /parts must list 1 to 4/],
+    [[doc({ parts: ['Text'] })], /parts must be key prefixes/],
+    [[doc({ parts: ['text:'] })], /parts must be key prefixes/],
+    [[doc({ parts: ['_lock'] })], /parts must be key prefixes/],
+    [[doc({ parts: ['doc'] })], /part "doc" is a kind's own key/],
+    [[doc({ parts: ['text'] }), { kind: 'page', key: 'text:{id}', summary: { title: 'title' } }], /part "text" is a kind's own key/],
+    [[doc({ parts: ['text'] }), { kind: 'sheet', key: 'sheet:{id}', summary: { title: 'title' }, parts: ['text'] }], /part "text" is named by two kinds/],
+  ];
+  for (const [produces, why] of refused) assert.throws(() => install(produces), why, JSON.stringify(produces));
+});
+
+await test('object parts: which keys belong to which object', () => {
+  const m = { id: 'wb', refs: { produces: [{ kind: 'board', key: 'board:{id}', parts: ['block'] }, { kind: 'note', key: 'note:{id}' }] } };
+  assert.deepEqual(objectParts.partOf(m, 'block:main:b1'), { produce: m.refs.produces[0], id: 'main', objectKey: 'board:main' });
+  assert.equal(objectParts.partOf(m, 'block:main:b1:x').objectKey, 'board:main', 'the id is up to the next ":"');
+  for (const k of ['block:main', 'block:main:', 'block::b1', 'board:main', 'note:n1', 'blocks:main:b1', null]) assert.equal(objectParts.partOf(m, k), null, `${k} is no part`);
+  const keys = ['board:main', 'block:main:b1', 'block:main:b2', 'block:mainer:b3', 'block:other:b4', 'note:n1', 'block:main:'];
+  assert.deepEqual(objectParts.partKeysOf(m, 'board:main', keys), ['block:main:b1', 'block:main:b2']);
+  assert.deepEqual(objectParts.partKeysOf(m, 'note:n1', keys), [], 'a kind with no parts has none');
+  assert.equal(objectParts.hasParts(m), true);
+  assert.equal(objectParts.hasParts({ refs: { produces: [{ kind: 'task', key: 'task:{id}' }] } }), false);
+});
+
+await test('records: one request\'s adds and edits are one group, undone whole; a part names its object and its own key', async () => {
+  const r = new AgentRecords(path.join(base, 'records3'), { log: quiet });
+  const board = { module: 'wb', kind: 'board', id: 'b1', scope: 'space', key: 'board:b1' };
+  const one = r.noteObject({ agent: 'agent001', space: 'camp01', change: 'edited', object: board, versionAfter: 4, held: true, request: 9 });
+  const two = r.noteObject({ agent: 'agent001', space: 'camp01', change: 'added', object: board, part: 'block:b1:x', versionAfter: 1, held: false, request: 9 });
+  r.noteObject({ agent: 'agent001', space: 'camp01', change: 'added', object: board, part: 'block:b1:y', versionAfter: 1, held: false, request: 10 });
+  const del = r.noteObject({ agent: 'agent001', space: 'camp01', change: 'deleted', object: board, part: 'block:b1:z', versionAfter: 2, held: true, request: 9 });
+  assert.equal(two.part, 'block:b1:x', 'a part keeps its own key');
+  assert.deepEqual(two.object, { ...board, space: 'camp01' }, 'and names its object');
+  assert.equal(del.part, undefined, 'a delete names no part');
+  assert.equal(r.noteObject({ agent: 'agent001', space: 'camp01', change: 'added', object: board, part: 'board:b1', versionAfter: 1, held: false }).part, undefined, 'a part is never the object\'s own key');
+  assert.deepEqual(r.groupOf(two.id).map((c) => c.id), [one.id, two.id], 'the request\'s adds and edits, oldest first');
+  assert.deepEqual(r.groupOf(del.id).map((c) => c.id), [del.id], 'a delete stands alone');
+  const seen = [];
+  r.undoGroup(two.id, () => true, 'owner001', (g) => seen.push(...g.map((c) => c.id)));
+  assert.deepEqual(seen, [one.id, two.id]);
+  assert.ok(r.change(one.id).undoneAt && r.change(two.id).undoneAt, 'every change of the group reads undone');
+  assert.throws(() => r.undoGroup(one.id, () => true, 'owner001', () => {}), (e) => e.status === 409 && e.message === UNDONE);
+  const again = new AgentRecords(path.join(base, 'records3'), { log: quiet });
+  assert.equal(again.change(two.id).part, 'block:b1:x', 'kept on disk');
+});
+
+await test('the delete path with parts: an object\'s parts go and come back with it; one request is undone whole or not at all', async () => {
+  const dir = path.join(base, 'parts', 'modules');
+  fs.mkdirSync(path.join(dir, 'wb'), { recursive: true });
+  const moduleData = new ModuleData(dir);
+  const moduleHolds = new ModuleHolds(dir, { log: quiet });
+  const moduleLinks = new ModuleLinks(dir);
+  const manifest = { id: 'wb', refs: { produces: [{ kind: 'board', key: 'board:{id}', parts: ['block'] }] } };
+  const refuse = { put: null, del: null };
+  const synced = [];
+  const ownRefAt = (m, scopeKey, key) => (/^board:[a-z0-9]+$/.test(key) ? { module: 'wb', kind: 'board', id: key.slice(6), scope: 'space', space: scopeKey.slice(6) } : null);
+  const d = createDeletePath({
+    moduleData, moduleHolds, moduleLinks, StoreError,
+    moduleUploads: { remove: () => {} },
+    moduleHooks: { cancelAbout: () => {} },
+    moduleGuards: { checkDelete: (g, { key }) => (refuse.del === key ? { status: 403, error: 'Not that one.' } : null), childrenOf: () => [], hiddenDeleteRefusal: () => null, namesFile: () => false },
+    objectSync: { afterWrite: (o) => synced.push(o.key) },
+    takesCopies: () => false, copyRemoveRefusal: () => null,
+    guardsAt: () => ({}), personalAt: () => false, guardWho: () => ({}), storedValue: () => () => null,
+    removeFilesOf: () => {}, filesNamedBy: () => [],
+    ownRefAt, produceOf: () => null, enabledModule: () => ({ manifest }),
+    putModuleValue: (ctx, key, value, { expected }) => ({ item: moduleData.put('wb', ctx.scopeKey, key, value, { expected, by: ctx.by }) }),
+    putRefusal: (ctx, key) => (refuse.put === key ? { status: 403, error: 'Not that one.' } : null),
+    pulledRefusal: () => null,
+  });
+  const ctx = { manifest, scopeKey: 'space:camp01', by: 'ana00001', hide: null, who: {} };
+  const S = ctx.scopeKey;
+  const put = (key, value, by = 'mia00001') => moduleData.put('wb', S, key, value, { by });
+  const get = (key) => moduleData.get('wb', S, key);
+  // A delete takes the object's parts, holds them, and its Undo brings them back.
+  put('board:b1', { name: 'Plan' });
+  put('block:b1:a', { text: 'A' });
+  put('block:b1:b', { text: 'B' });
+  put('block:b10:c', { text: 'not b1\'s' });
+  assert.deepEqual(d.goesWith(manifest, S, 'board:b1'), { children: 2, holders: 0 }, 'its parts are counted as what goes with it');
+  const gone = d.removeObject(ctx, 'board:b1', { hold: { changeId: 'a'.repeat(16), by: 'ana00001', days: 7 } });
+  assert.deepEqual(gone.children.sort(), ['block:b1:a', 'block:b1:b']);
+  assert.ok(!get('block:b1:a') && !get('block:b1:b') && get('block:b10:c'), 'its parts went, and only its');
+  assert.deepEqual(moduleHolds.readKeyed('wb', 'a'.repeat(16)).items.map((i) => i.key).sort(), ['block:b1:a', 'block:b1:b', 'board:b1']);
+  const deleted = { id: 'a'.repeat(16), change: 'deleted', space: 'camp01', held: true, object: { module: 'wb', kind: 'board', id: 'b1', scope: 'space', key: 'board:b1' }, versionAfter: gone.removed.version };
+  assert.equal(d.undoChange(ctx, deleted), null);
+  assert.equal(get('block:b1:a').value.text, 'A', 'its parts came back with it');
+
+  // One request: the record edited, a part edited, a part added. Held as the server holds an agent's edits (holdEdit).
+  let seq = 0;
+  const change = (key, part, kind, had) => {
+    const id = (++seq).toString(16).padStart(16, 'b');
+    const held = had ? d.holdEdit(ctx, part || key, had, { changeId: id, by: 'agent001', days: 7 }) : false;
+    return { id, change: kind, space: 'camp01', held, request: 5, at: Date.now(), object: { module: 'wb', kind: 'board', id: 'b1', scope: 'space', key }, ...(part ? { part } : {}) };
+  };
+  const g1 = change('board:b1', null, 'edited', get('board:b1'));
+  g1.versionAfter = put('board:b1', { name: 'Plan 2' }, 'agent001').version;
+  const g2 = change('board:b1', 'block:b1:a', 'edited', get('block:b1:a'));
+  g2.versionAfter = put('block:b1:a', { text: 'A2' }, 'agent001').version;
+  const g3 = change('board:b1', 'block:b1:n', 'added', null);
+  g3.versionAfter = put('block:b1:n', { text: 'New' }, 'agent001').version;
+  const g4 = change('board:b1', 'block:b1:a', 'edited', get('block:b1:a')); // the same part again in the same request
+  g4.versionAfter = put('block:b1:a', { text: 'A3' }, 'agent001').version;
+  const group = [g1, g2, g3, g4];
+  assert.equal(d.undoGroupProblem(group), null, 'undoable');
+  // Someone changes one part since: the whole request is refused, nothing is written.
+  put('block:b1:n', { text: 'Mia\'s' });
+  assert.equal(d.undoGroupProblem(group), 'changed');
+  assert.deepEqual(d.undoGroup(ctx, group), { status: 409, error: UNDO_WHY.changed });
+  assert.equal(get('board:b1').value.name, 'Plan 2', 'the record stays as the agent left it');
+  assert.equal(get('block:b1:a').value.text, 'A3', 'and the other part too');
+  g3.versionAfter = get('block:b1:n').version; // as if the agent had written it so
+  // The person may not make one of those writes: refused whole before anything is written.
+  refuse.put = 'block:b1:a';
+  assert.deepEqual(d.undoGroup(ctx, group), { status: 403, error: 'Not that one.' });
+  assert.equal(get('board:b1').value.name, 'Plan 2', 'nothing written');
+  refuse.put = null;
+  refuse.del = 'block:b1:n';
+  assert.deepEqual(d.undoGroup(ctx, group), { status: 403, error: 'Not that one.' });
+  assert.equal(get('board:b1').value.name, 'Plan 2', 'nothing written');
+  refuse.del = null;
+  // Undone whole: record and parts together, the part that came twice as it was before the request, the added part gone.
+  assert.equal(d.undoGroup(ctx, group), null);
+  assert.equal(get('board:b1').value.name, 'Plan');
+  assert.equal(get('block:b1:a').value.text, 'A', 'the earliest value, not the request\'s own first write');
+  assert.equal(get('block:b1:n'), null);
+  assert.equal(get('block:b1:b').value.text, 'B', 'a part the request did not write stays');
+  for (const c of [g1, g2, g4]) assert.equal(moduleHolds.readKeyed('wb', c.id), null, 'its holds are let go');
+  assert.equal(d.undoGroupProblem(group), 'old', 'and so it can\'t be undone twice from them');
+
+  // A hold too large to keep (held: false) or gone makes the whole request not undoable.
+  const h1 = change('board:b1', 'block:b1:b', 'edited', get('block:b1:b'));
+  h1.versionAfter = put('block:b1:b', { text: 'B2' }, 'agent001').version;
+  const h2 = change('board:b1', 'block:b1:m', 'added', null);
+  h2.versionAfter = put('block:b1:m', { text: 'M' }, 'agent001').version;
+  assert.equal(d.undoGroupProblem([{ ...h1, held: false }, h2]), 'large');
+  moduleHolds.dropKeyed('wb', h1.id);
+  assert.equal(d.undoGroupProblem([h1, h2]), 'old');
+
+  // An object the request made, with its parts: undone whole. Someone's part written since refuses it.
+  const m1 = change('board:b2', null, 'added', null);
+  m1.versionAfter = put('board:b2', { name: 'New board' }, 'agent001').version;
+  const m2 = change('board:b2', 'block:b2:a', 'added', null);
+  m2.object.key = 'board:b2'; m2.object.id = 'b2';
+  m2.versionAfter = put('block:b2:a', { text: 'Step' }, 'agent001').version;
+  m1.object.id = 'b2';
+  m1.at = m2.at = Date.now() - 1000;
+  put('block:b2:mine', { text: 'Mia\'s block' });
+  assert.equal(d.undoGroupProblem([m1, m2]), 'changed', 'someone wrote a part of it since');
+  moduleData.remove('wb', S, 'block:b2:mine');
+  assert.equal(d.undoGroup(ctx, [m1, m2]), null);
+  assert.ok(!get('board:b2') && !get('block:b2:a'), 'the board and its block are gone');
+  moduleHolds.stop();
+});
+
+await test('a kind with no parts: one change alone is undone as before', async () => {
+  const dir = path.join(base, 'noparts', 'modules');
+  fs.mkdirSync(path.join(dir, 'todo'), { recursive: true });
+  const moduleData = new ModuleData(dir);
+  const moduleHolds = new ModuleHolds(dir, { log: quiet });
+  const manifest = { id: 'todo', refs: { produces: [{ kind: 'task', key: 'task:{id}' }] } };
+  const d = createDeletePath({
+    moduleData, moduleHolds, moduleLinks: new ModuleLinks(dir), StoreError,
+    moduleUploads: { remove: () => {} }, moduleHooks: { cancelAbout: () => {} },
+    moduleGuards: { checkDelete: () => null, childrenOf: () => [], hiddenDeleteRefusal: () => null, namesFile: () => false },
+    objectSync: { afterWrite: () => {} }, takesCopies: () => false, copyRemoveRefusal: () => null,
+    guardsAt: () => null, personalAt: () => false, guardWho: () => ({}), storedValue: () => () => null,
+    removeFilesOf: () => {}, filesNamedBy: () => [], ownRefAt: () => null, produceOf: () => null, enabledModule: () => ({ manifest }),
+    putModuleValue: (ctx, key, value, { expected }) => ({ item: moduleData.put('todo', ctx.scopeKey, key, value, { expected, by: ctx.by }) }),
+    putRefusal: () => null, pulledRefusal: () => null,
+  });
+  const ctx = { manifest, scopeKey: 'space:camp01', by: 'ana00001', hide: null, who: {} };
+  moduleData.put('todo', ctx.scopeKey, 'task:t1', { title: 'Old' }, { by: 'mia00001' });
+  moduleData.put('todo', ctx.scopeKey, 'task:t2', { title: 'Other' }, { by: 'mia00001' });
+  const id = 'c'.repeat(16);
+  const held = d.holdEdit(ctx, 'task:t1', moduleData.get('todo', ctx.scopeKey, 'task:t1'), { changeId: id, by: 'agent001', days: 7 });
+  const c = { id, change: 'edited', space: 'camp01', held, at: Date.now(), object: { module: 'todo', kind: 'task', id: 't1', scope: 'space', key: 'task:t1' } };
+  c.versionAfter = moduleData.put('todo', ctx.scopeKey, 'task:t1', { title: 'New' }, { by: 'agent001' }).version;
+  assert.equal(d.undoProblem(c, moduleHolds.readKeyed('todo', id)), null);
+  assert.equal(d.undoGroupProblem([c]), null, 'the same answer alone or as a group of one');
+  assert.equal(d.undoChange(ctx, c), null);
+  assert.equal(moduleData.get('todo', ctx.scopeKey, 'task:t1').value.title, 'Old');
+  assert.deepEqual(d.goesWith(manifest, ctx.scopeKey, 'task:t1'), { children: 0, holders: 0 }, 'nothing goes with it');
+  d.removeObject(ctx, 'task:t1');
+  assert.equal(moduleData.get('todo', ctx.scopeKey, 'task:t2').value.title, 'Other', 'a delete takes nothing else');
   moduleHolds.stop();
 });
 
@@ -418,29 +628,95 @@ try {
     assert.equal((await todo())[`task:${fresh.json.ref.id}`], undefined, 'gone');
   });
 
-  await test('a page write tied to the agent\'s claimed request is recorded; one with no tie is not', async () => {
+  await test('a page write tied to the agent\'s claimed request is recorded, one line a request; one with no tie is not', async () => {
     const refused = await ask('maps:addPlace', { title: 'Plan the walk' });
     ok(refused, 'an agent\'s request to the upload is refused at once', 409);
-    // A waiting request as the route made one before step 11d: its token's id, written while the server is stopped.
+    // Waiting requests as the route made them before step 11d: its token's id, written while the server is stopped.
     await server.stop();
     const tokenId = JSON.parse(fs.readFileSync(path.join(dir, 'tokens.json'), 'utf8')).tokens.filter((t) => t.kind === 'agent' && t.user === agent.key).at(-1).id;
     let bus = { seq: 0, events: [], actions: [] };
     try { bus = JSON.parse(fs.readFileSync(path.join(dir, 'modules', 'bus.json'), 'utf8')); } catch { /* none yet */ }
-    bus.seq = (Number(bus.seq) || 0) + 1;
-    const r = { json: { id: bus.seq } };
-    bus.actions.push({ id: bus.seq, at: Date.now(), from: 'maps', provider: 'maps', action: 'addPlace', input: { title: 'Plan the walk' }, scopeKey: `space:${camp}`, by: agent.key, agent: true, agentToken: tokenId, status: 'pending', claimedAt: 0, result: null });
+    const waiting = () => {
+      bus.seq = (Number(bus.seq) || 0) + 1;
+      bus.actions.push({ id: bus.seq, at: Date.now(), from: 'maps', provider: 'maps', action: 'addPlace', input: { title: 'Plan the walk' }, scopeKey: `space:${camp}`, by: agent.key, agent: true, agentToken: tokenId, status: 'pending', claimedAt: 0, result: null });
+      return bus.seq;
+    };
+    const [r1, r2, r3] = [waiting(), waiting(), waiting()];
     fs.writeFileSync(path.join(dir, 'modules', 'bus.json'), JSON.stringify(bus));
     server = await startServer(dir);
-    const claim = await call('POST', '/api/bus/actions/claim', { cookie: admin, body: { module: 'maps', id: r.json.id, scope: 'space', space: camp } });
-    assert.equal(claim.json.ok, true, 'the owner\'s page claims it');
+    const claim = async (id) => assert.equal((await call('POST', '/api/bus/actions/claim', { cookie: admin, body: { module: 'maps', id, scope: 'space', space: camp } })).json.ok, true, 'the owner\'s page claims it');
     const value = (title) => ({ title, lat: 38.7, lng: -9.1 });
-    const put = (title, extra) => call('PUT', `/api/modules/maps/data/place%3Aw1?scope=space&space=${camp}`, { cookie: admin, body: { value: value(title), ...extra } });
-    ok(await put('Plan the walk', { for: agent.key, request: r.json.id }), 'the page creates it for the agent');
-    ok(await put('Plan the long walk', { for: agent.key, request: r.json.id }), 'and changes it');
+    const putKey = (key, v, extra = {}) => call('PUT', `/api/modules/maps/data/${encodeURIComponent(key)}?scope=space&space=${camp}`, { cookie: admin, body: { value: v, ...extra } });
+    const put = (title, extra) => putKey('place:w1', value(title), extra);
+    const maps = async () => Object.fromEntries((await call('GET', `/api/modules/maps/data?scope=space&space=${camp}`, { cookie: admin })).json.items.map((i) => [i.key, i]));
+    const lines = async () => (await review(admin)).json.done.filter((x) => x.object.module === 'maps');
+
+    await claim(r1);
+    ok(await put('Plan the walk', { for: agent.key, request: r1 }), 'the page creates it for the agent');
+    ok(await put('Plan the long walk', { for: agent.key, request: r1 }), 'and changes it');
     ok(await put('Plan the walk, mine', {}), 'a write with no tie');
-    const done = (await review(admin)).json.done.filter((x) => x.object.module === 'maps');
-    assert.deepEqual(done.map((x) => x.change), ['edited', 'added'], 'the tied two only');
-    assert.equal(done[0].why, CHANGED, 'the untied write since makes the edit not undoable');
+    let done = await lines();
+    assert.deepEqual(done.map((x) => x.change), ['added'], 'the tied two, one line for their request');
+    assert.equal(done[0].why, CHANGED, 'the untied write since makes it not undoable');
+
+    // One request writes a place and its pins (the uploaded copy's `parts: ["pin"]`): one line, about the place, undone whole.
+    await claim(r2);
+    const tie2 = { for: agent.key, request: r2 };
+    ok(await putKey('place:w2', value('Lookout'), tie2), 'the place');
+    ok(await putKey('pin:w2:a', { note: 'Gate' }, tie2), 'a pin');
+    ok(await putKey('pin:w2:b', { note: 'Bench' }, tie2), 'another pin');
+    done = await lines();
+    assert.equal(done.length, 2, 'one more line');
+    const made = done[0];
+    assert.equal(made.change, 'added');
+    assert.equal(made.text, 'Claude (agent) added a place "Lookout" in Maps');
+    assert.deepEqual(made.object, { module: 'maps', kind: 'place', id: 'w2', scope: 'space', space: camp });
+    assert.equal(made.count, undefined, 'one object');
+    assert.equal(made.undoable, true);
+
+    // Another request changes a pin and adds one: the place is changed, one line.
+    await claim(r3);
+    const tie3 = { for: agent.key, request: r3 };
+    ok(await putKey('pin:w2:a', { note: 'North gate' }, tie3), 'a pin changed');
+    ok(await putKey('pin:w2:c', { note: 'Spring' }, tie3), 'a pin added');
+    done = await lines();
+    const changed = done[0];
+    assert.equal(done.length, 3);
+    assert.equal(changed.change, 'edited');
+    assert.equal(changed.text, 'Claude (agent) changed the place "Lookout" in Maps');
+    assert.equal(changed.undoable, true);
+    assert.equal(done[1].why, CHANGED, 'the place\'s own request: its pin was changed since');
+    // A person changes the pin it added: the whole request is refused, nothing is put back.
+    ok(await putKey('pin:w2:c', { note: 'Spring, Mia' }), 'a person writes the added pin');
+    const no = await call('POST', `/api/spaces/${camp}/changes/${changed.id}/undo`, { cookie: admin, body: {} });
+    ok(no, 'refused whole', 409);
+    assert.equal(no.json.error, CHANGED);
+    assert.equal((await maps())['pin:w2:a'].value.note, 'North gate', 'nothing was put back');
+    // Their pin is put back as the agent left it, by a write with the agent's tie (as if the agent had written it so).
+    await server.stop();
+    const records = JSON.parse(fs.readFileSync(path.join(dir, 'agent-records.json'), 'utf8'));
+    const stored = JSON.parse(fs.readFileSync(path.join(dir, 'modules', 'maps', 'data', `space-${camp}.json`), 'utf8'));
+    const pinC = Array.isArray(stored) ? stored.find((e) => e.key === 'pin:w2:c') : stored['pin:w2:c'];
+    for (const c of records.changes) if (c.part === 'pin:w2:c') c.versionAfter = pinC.version;
+    fs.writeFileSync(path.join(dir, 'agent-records.json'), JSON.stringify(records));
+    server = await startServer(dir);
+    const admin2 = await signIn('admin', 'admin-password-1');
+    const undo = await call('POST', `/api/spaces/${camp}/changes/${changed.id}/undo`, { cookie: admin2, body: {} });
+    ok(undo, 'the request is undone whole');
+    assert.equal(undo.json.change, 'edited');
+    const after = Object.fromEntries((await call('GET', `/api/modules/maps/data?scope=space&space=${camp}`, { cookie: admin2 })).json.items.map((i) => [i.key, i]));
+    assert.equal(after['pin:w2:a'].value.note, 'Gate', 'the changed pin is back as it was');
+    assert.equal(after['pin:w2:c'], undefined, 'the added pin is gone');
+    assert.equal(after['pin:w2:b'].value.note, 'Bench', 'the pin it did not write stays');
+    assert.equal(after['place:w2'].value.title, 'Lookout', 'the place it did not write stays');
+    const list = (await call('GET', `/api/spaces/${camp}/agent-review`, { cookie: admin2 })).json.done.filter((x) => x.object.module === 'maps');
+    assert.equal(list[0].undone, true, 'its line reads undone');
+    const page = (await call('GET', `/api/users/${agent.key}/changes`, { cookie: admin2 })).json.changes.filter((x) => x.object && x.object.module === 'maps');
+    assert.equal(page.length, 3, 'one line a request on the agent\'s page too');
+    // A person's DELETE of the place takes its pins.
+    ok(await call('DELETE', `/api/modules/maps/data/place%3Aw2?scope=space&space=${camp}`, { cookie: admin2 }), 'the place is deleted');
+    const left = Object.keys(Object.fromEntries((await call('GET', `/api/modules/maps/data?scope=space&space=${camp}`, { cookie: admin2 })).json.items.map((i) => [i.key, i])));
+    assert.ok(!left.some((k) => k.startsWith('pin:w2:') || k === 'place:w2'), 'its pins went with it');
   });
 
   await test('a person\'s DELETE goes through the shared path and cancels a schedule about the object', async () => {

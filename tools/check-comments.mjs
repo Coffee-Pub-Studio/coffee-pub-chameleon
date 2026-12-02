@@ -101,8 +101,10 @@ await test('the manifest: true, or { parts }; needs the space scope; refused at 
   const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', 'documents', 'module.json'), 'utf8'));
   const files = new Set(['module.json', 'canvas.html']);
   assert.deepEqual(cleanManifest({ ...base, comments: true }, files).comments, { parts: {} });
-  assert.equal(cleanManifest({ ...base }, files).comments, false, 'absent is false');
-  const pageOnly = { ...base, scope: ['environment'], surfaces: { page: { entry: 'canvas.html' } } };
+  const bare = { ...base };
+  delete bare.comments; // Documents' own manifest has comments on
+  assert.equal(cleanManifest(bare, files).comments, false, 'absent is false');
+  const pageOnly = { ...bare, scope: ['environment'], surfaces: { page: { entry: 'canvas.html' } } };
   for (const k of ['live', 'tags', 'starter']) delete pageOnly[k];
   assert.equal(cleanManifest(pageOnly, files).comments, false, 'the same manifest without comments installs');
   assert.throws(() => cleanManifest({ ...pageOnly, comments: true }, files), /comments needs the "space" scope/);

@@ -87,6 +87,41 @@ test('place: the threads there, the ones gone, one that overlaps another left ou
   assert.deepEqual(dlCmtFlat(placed.alive).map((t) => t.id), ['t1']);
 });
 
+test('the Yjs positions: kept when they fit, used first when the same words stand there, ignored when they do not', () => {
+  const blocks = ['the same words here', 'the same words here', 'the same words here'];
+  const ix = dlCmtIndex(blocks);
+  const y = { a: { t: null, n: 'default', i: [1234567, 89], s: 0 }, h: { t: null, n: 'default', i: [1234567, 99], s: -1 } };
+  const r2 = dlCmtRangeOf(ix, 1, 4, 1, 14);
+  const a = dlCmtMake(ix, r2, 'same words', y);
+  assert.deepEqual(a.y, y);
+  assert.ok(bytes(a) <= 900);
+  const where2 = dlCmtLocate(ix, a, r2);
+  assert.deepEqual(where2, r2, 'the hint is the place');
+  const first = dlCmtRangeOf(ix, 0, 4, 0, 14);
+  assert.deepEqual(dlCmtLocate(ix, a, first), first, 'the same words stand there too, so the positions decide among identical places');
+  assert.notDeepEqual(dlCmtLocate(ix, a, null), null, 'without a hint the words and what is around them still find a place');
+  const wrong = dlCmtRangeOf(ix, 0, 0, 0, 3);
+  assert.deepEqual(dlCmtLocate(ix, a, wrong), dlCmtLocate(ix, a, null), 'other words at the hint: ignored');
+  assert.deepEqual(dlCmtLocate(ix, a, { k0: 9999, k1: 10009 }), dlCmtLocate(ix, a, null), 'outside the text: ignored');
+});
+test('a long quote with positions stays under 1 KB; a huge pair is dropped, never the words', () => {
+  const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(' ');
+  const ix = dlCmtIndex([words]);
+  const r = dlCmtRangeOf(ix, 0, 0, 0, words.length);
+  const y = { a: { t: null, n: 'default', i: [1, 2], s: 0 }, h: { t: null, n: 'default', i: [3, 4], s: -1 } };
+  const a = dlCmtMake(ix, r, words, y);
+  assert.ok(a.y && bytes(a) <= 900, `${bytes(a)} bytes`);
+  const huge = { a: { n: 'x'.repeat(2000) }, h: { n: 'y' } };
+  const b = dlCmtMake(ix, r, words, huge);
+  assert.ok(b && !b.y && dlCmtOk(b) && bytes(b) <= 900, 'the words are kept');
+  assert.deepEqual(dlCmtPlace(ix, [{ id: 't', anchor: a }], null, () => r).alive[0].range, r);
+});
+test('the editor and the page: positions made from the selection, resolved first, only in a shared rich editor', () => {
+  const e = fs.readFileSync(path.join(src, 'documents-lib-p-rich-editor.js'), 'utf8');
+  assert.ok(e.includes('commentY: (from, to)') && e.includes('commentYAt: (y)') && e.includes('const ys = shared && PM.ySyncPluginKey'), 'the editor gives and takes them, only when shared');
+  assert.ok(page.includes('dlCmtMake(index, range, words, v.y ? v.y() : null)') && page.includes('commentHint(v, commentIndex(v))'), 'the page makes and uses them');
+  assert.ok(page.includes("if (v.kind !== 'rich' || !a || !a.y"), 'other views ignore them');
+});
 // the rich editor's side: read as source (its model needs a ProseMirror view; checked live)
 test('the rich editor: a model of its text, positions both ways, marks as decorations', () => {
   const e = fs.readFileSync(path.join(src, 'documents-lib-p-rich-editor.js'), 'utf8');
