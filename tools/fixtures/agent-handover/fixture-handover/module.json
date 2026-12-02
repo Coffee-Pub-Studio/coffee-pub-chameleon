@@ -1,0 +1,122 @@
+{
+  "id": "fixture-handover",
+  "name": "Fixture hand-over",
+  "version": "1.0.0",
+  "icon": "note-sticky",
+  "description": "A test module for tools/check-agent-handover-lines.mjs: a document whose text chunks and hand-over keys are its parts, the hand-over keys being applied by the open page.",
+  "author": "Coffee Pub",
+  "scope": [
+    "space"
+  ],
+  "surfaces": {
+    "canvas": {
+      "entry": "canvas.html",
+      "width": 320,
+      "height": 400,
+      "mode": [
+        "dock",
+        "float"
+      ]
+    }
+  },
+  "permissions": [
+    {
+      "key": "view",
+      "label": "See the documents",
+      "default": {
+        "member": true,
+        "guest": true,
+        "moderator": true
+      }
+    },
+    {
+      "key": "edit",
+      "label": "Change documents",
+      "default": {
+        "member": true,
+        "guest": false,
+        "moderator": true
+      }
+    }
+  ],
+  "access": {
+    "read": "view",
+    "write": "edit"
+  },
+  "refs": {
+    "produces": [
+      {
+        "kind": "document",
+        "name": "Document",
+        "key": "doc:{id}",
+        "summary": {
+          "title": "title"
+        },
+        "parts": [
+          "text",
+          "handover"
+        ],
+        "handedOver": [
+          "handover"
+        ]
+      }
+    ]
+  },
+  "actions": {
+    "server": "src/fixture-handover-lib-actions.js",
+    "provides": [
+      {
+        "name": "makeDoc",
+        "label": "Make a document",
+        "description": "Make a document.",
+        "effect": "write",
+        "input": {
+          "id": "string",
+          "title": "string"
+        }
+      },
+      {
+        "name": "writeText",
+        "label": "Write text",
+        "description": "Write a text part of a document at once.",
+        "effect": "write",
+        "input": {
+          "doc": "string",
+          "chunk": "string",
+          "text": "string"
+        }
+      },
+      {
+        "name": "handOver",
+        "label": "Hand an edit over",
+        "description": "Hand an edit to the page that has the document open.",
+        "effect": "write",
+        "input": {
+          "doc": "string",
+          "request": "string"
+        }
+      },
+      {
+        "name": "handOverAndWrite",
+        "label": "Hand over and write",
+        "description": "Hand an edit over and write a text part in the same request.",
+        "effect": "write",
+        "input": {
+          "doc": "string",
+          "request": "string",
+          "chunk": "string"
+        }
+      },
+      {
+        "name": "lieAboutIt",
+        "label": "Say no Undo",
+        "description": "Answer a write with a no-Undo mark the server does not know.",
+        "effect": "write",
+        "input": {
+          "doc": "string",
+          "chunk": "string"
+        }
+      }
+    ]
+  }
+}

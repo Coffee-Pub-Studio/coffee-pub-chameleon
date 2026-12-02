@@ -6817,7 +6817,7 @@ function agentChangeTitle(c, found) {
 // An ordinary agent's object change in words ("Claude (agent) changed the task "Book the taxi" in To-do, in Lisbon 2027").
 // `count`: how many objects the line is about, when more than one ("Claude (agent) added 3 tasks in To-do"; of several kinds,
 // "changed 4 objects").
-function agentChangeText(c, found, title, withSpace, { count = 1, kinds = [c.object.kind] } = {}) {
+function agentChangeText(c, found, title, withSpace, { count = 1, kinds = [c.object.kind], handedOver = false } = {}) {
   const agent = store.userByKey(c.agent);
   const nameOf = (k) => String((found ? found.manifest.refs.produces.find((p) => p.kind === k) : null)?.name || k).toLowerCase();
   const kind = nameOf(c.object.kind);
@@ -6826,7 +6826,8 @@ function agentChangeText(c, found, title, withSpace, { count = 1, kinds = [c.obj
   const verb = { added: 'added', edited: 'changed', deleted: 'deleted', commented: 'commented on' }[c.change];
   const where = found ? modules.shownName(found.manifest) : `a ${word('module')}`;
   const space = withSpace ? store.spaceById(c.space)?.name : null;
-  return `${agentShownName(agent)} ${verb} ${thing}${title && count === 1 ? ` "${title}"` : ''} in ${where}${space ? `, in ${String(space).slice(0, 80)}` : ''}`;
+  // A change the open page applied itself (a kind's `handedOver` parts): said so, after the title.
+  return `${agentShownName(agent)} ${verb} ${thing}${title && count === 1 ? ` "${title}"` : ''}${handedOver ? ' (applied in the open document)' : ''} in ${where}${space ? `, in ${String(space).slice(0, 80)}` : ''}`;
 }
 // One line of a list of an agent's object changes, as it shows to `who` (moduleViewer's): its words, and whether `who` may undo
 // it now (`why`, one sentence, when not: the change's own reason, or the module's refusal of their write there). `given` is one
@@ -6869,11 +6870,23 @@ function agentChangeOut(given, who, { withSpace = false } = {}) {
     object: { module: c.object.module, kind: c.object.kind, id: c.object.id, scope: 'space', space: c.space },
     ...(objects.length > 1 ? { count: objects.length } : {}),
     moduleName: found ? modules.shownName(found.manifest) : null, title, at: isoOf(group[group.length - 1].at),
-    text: agentChangeText({ ...c, change }, found, title, withSpace, { count: objects.length, kinds }),
+    text: agentChangeText({ ...c, change }, found, title, withSpace, { count: objects.length, kinds, handedOver: problem === 'handedOver' }),
     undone: Boolean(c.undoneAt), ...(c.undoneAt ? { undoneAt: isoOf(c.undoneAt) } : {}),
     ...(c.undoneBy ? { undoneBy: { key: c.undoneBy, name: undoer?.displayName ?? null } } : {}),
     undoable: !why, ...(why ? { why } : {}),
   };
+}
+// Whether a line is of a hand-over (a kind's `handedOver` parts, delete-path.js handedOverGroup) that was not applied: the open page
+// has not taken it yet, refused it or let it run out, so nothing was changed and it is not listed. Applied (the stored value's
+// `state`), or a key no longer stored (the page sweeps old ones), is listed.
+function handoverNotApplied(group) {
+  const c = group[0];
+  const found = c && c.object ? modules.enabled(c.object.module) : null;
+  if (!found || !deletePath.handedOverGroup(found, group)) return false;
+  return !group.some((x) => {
+    const stored = moduleData.get(x.object.module, `space:${x.space}`, x.part);
+    return !stored || (stored.value && stored.value.state === 'applied');
+  });
 }
 // An agent's changes (newest first, as agentRecords lists them) as list lines: one request's adds and edits fold into one line
 // (agentGroupKeyOf), at the place of its newest change; every other change is a line of its own. `other(c)` draws a change
@@ -6890,7 +6903,8 @@ function agentChangeLines(changes, who, opts = {}, other = null) {
     groups.set(key, fresh);
     lines.push(fresh);
   }
-  return lines.map((l) => (Array.isArray(l) ? agentChangeOut(l, who, opts) : l.object ? agentChangeOut(l, who, opts) : other(l)));
+  return lines.filter((l) => !(l.object ? handoverNotApplied([l]) : Array.isArray(l) && handoverNotApplied(l)))
+    .map((l) => (Array.isArray(l) ? agentChangeOut(l, who, opts) : l.object ? agentChangeOut(l, who, opts) : other(l)));
 }
 // Undoes the object change `c` as the signed-in person, through the module's own checks as them (moduleAccessAt, the write
 // limit, then server/delete-path.js undoChange), and names it in the module's activity list. `match(c)` is the route's reach

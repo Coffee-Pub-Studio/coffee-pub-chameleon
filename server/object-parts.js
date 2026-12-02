@@ -61,4 +61,14 @@ function partKeysOf(manifest, objectKey, keys) {
   return [];
 }
 
-module.exports = { PART_PREFIX_RE, PARTS_MAX, keyHeadOf, hasParts, partOf, partKeysOf };
+// Whether the stored key `key` is a part its kind says the page applies itself (`handedOver: ["<prefix>"]` beside `parts`: a
+// document's `handover` keys, which an agent writes and the open page turns into text). The manifest, not a handler's answer,
+// is what says so: a module can opt out of Undo only for a part of its own kinds that it names here, and only a bundled one may
+// (server/module-check.js). Plain `partOf` rules for the key: it must be a part of an object.
+function handedOverPart(manifest, key) {
+  const part = partOf(manifest, key);
+  if (!part || !Array.isArray(part.produce.handedOver)) return false;
+  return part.produce.handedOver.includes(key.slice(0, key.indexOf(':')));
+}
+
+module.exports = { PART_PREFIX_RE, PARTS_MAX, keyHeadOf, hasParts, partOf, partKeysOf, handedOverPart };
