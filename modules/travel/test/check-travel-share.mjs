@@ -15,8 +15,8 @@ const read = (n) => fs.readFileSync(new URL(n, src), 'utf8');
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseYmd = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
-const lib = new Function('ymd', 'parseYmd', `${read('travel-lib.js')}\n${read('travel-lib-share.js')}\nreturn { cleanItem, SHARE_DETAILS, shareDefaults, shareChoice, shareList, shareView };`)(ymd, parseYmd);
-const { cleanItem, SHARE_DETAILS, shareDefaults, shareChoice, shareList, shareView } = lib;
+const lib = new Function('ymd', 'parseYmd', `${read('travel-lib.js')}\n${read('travel-lib-share.js')}\nreturn { cleanItem, SHARE_DETAILS, shareDefaults, shareKinds, shareChoice, shareList, shareView, shareDocument };`)(ymd, parseYmd);
+const { cleanItem, SHARE_DETAILS, shareDefaults, shareKinds, shareChoice, shareList, shareView, shareDocument } = lib;
 
 let failures = 0;
 const test = (name, fn) => {
@@ -50,15 +50,19 @@ const plan = {
 const all = (v) => [...v.days.flatMap((d) => d.entries), ...v.joints.flatMap((j) => j.entries), ...v.unscheduled];
 const byId = (v, id) => all(v).filter((e) => e.id === id);
 
-test('the details: booking references and people start on, notes and costs off', () => {
-  assert.deepEqual(SHARE_DETAILS.map((d) => [d.id, d.on]), [['refs', true], ['people', true], ['notes', false], ['costs', false]]);
-  assert.deepEqual(shareDefaults(), { leave: [], details: { refs: true, people: true, notes: false, costs: false }, from: null, to: null });
+test('the details: a printed copy starts with addresses, references, people and other modules on, notes and costs off; a link with none', () => {
+  assert.deepEqual(SHARE_DETAILS.map((d) => [d.id, d.print, d.share]), [['address', true, false], ['refs', true, false], ['people', true, false], ['notes', false, false], ['costs', false, false], ['links', true, false]]);
+  assert.deepEqual(shareDefaults(), { leave: [], details: { address: true, refs: true, people: true, notes: false, costs: false, links: true }, from: null, to: null });
+  assert.deepEqual(shareDefaults('print'), shareDefaults());
+  assert.deepEqual(shareDefaults('share').details, { address: false, refs: false, people: false, notes: false, costs: false, links: false });
+  assert.deepEqual(shareKinds().map((k) => [k.id, k.on]), [['plan', true], ['address', false], ['refs', false], ['people', false], ['notes', false], ['costs', false], ['links', false]]);
+  assert.ok(shareKinds().every((k) => k.label && k.note && /^[a-z0-9-]+$/.test(k.icon)));
 });
 
 test('a choice is read strictly: a missing or odd detail is off, odd ids and days are dropped', () => {
   assert.deepEqual(shareChoice({ details: { refs: 'yes', notes: true }, leave: ['a', 3, 'a'], from: 'tomorrow', to: '2026-10-04', extra: 1 }),
-    { leave: ['a'], details: { refs: false, people: false, notes: true, costs: false }, from: null, to: '2026-10-04' });
-  assert.deepEqual(shareChoice(null).details, { refs: false, people: false, notes: false, costs: false });
+    { leave: ['a'], details: { address: false, refs: false, people: false, notes: true, costs: false, links: false }, from: null, to: '2026-10-04' });
+  assert.deepEqual(shareChoice(null).details, { address: false, refs: false, people: false, notes: false, costs: false, links: false });
 });
 
 test('the defaults print every object the viewer can read, by day, with references and people', () => {
@@ -88,7 +92,7 @@ test('the defaults print every object the viewer can read, by day, with referenc
 });
 
 test('never printed: a pointer the viewer cannot read, or a file', () => {
-  const v = shareView(plan, { ...shareDefaults(), details: { refs: true, people: true, notes: true, costs: true } });
+  const v = shareView(plan, { ...shareDefaults(), details: { address: true, refs: true, people: true, notes: true, costs: true, links: true } });
   assert.equal(byId(v, 'secret').length, 0, 'a pointer with no readable summary');
   assert.ok(!JSON.stringify(v).includes('vault') && !JSON.stringify(v).includes('"files"'), 'no file, not even its pointer');
   assert.ok(!JSON.stringify(v).includes('Private thing'));
@@ -104,7 +108,7 @@ test('each detail switched off leaves that field out of every object, and on bri
   for (const e of all(none)) for (const f of ['ref', 'reservedAs', 'notes', 'cost', 'people']) if (!(f === 'notes' && e.kind === 'note')) assert.equal(e[f], undefined, `${e.id}.${f}`);
   const idea = { ...cleanItem({ id: 'nt', kind: 'note', title: 'Pack', notes: 'Adapters', date: '2026-10-04' }), date: '2026-10-04' };
   assert.equal(byId(shareView({ ...plan, items: [...items, idea] }, { details: {} }), 'nt')[0].notes, 'Adapters', 'a note keeps its own words');
-  const every = shareView(plan, { details: { refs: true, people: true, notes: true, costs: true } });
+  const every = shareView(plan, { details: { address: true, refs: true, people: true, notes: true, costs: true, links: true } });
   const din = byId(every, 'din')[0];
   assert.equal(din.reservedAs, 'Mia');
   assert.equal(din.notes, 'Ask for the prawns');
@@ -180,7 +184,7 @@ test('the phases: each day says its phase, and the first printed day of a phase 
 test('a day with nothing left on it is not printed; an empty plan prints nothing', () => {
   const v = shareView(plan, { leave: ['ht', 'cal', 'free'] });
   assert.ok(!v.days.some((d) => d.day === '2026-10-05'));
-  assert.deepEqual(shareView({}, {}), { from: null, to: null, details: { refs: false, people: false, notes: false, costs: false }, days: [], joints: [], unscheduled: [], people: [], dayCount: 0, total: 0, count: 0, left: 0 });
+  assert.deepEqual(shareView({}, {}), { from: null, to: null, details: { address: false, refs: false, people: false, notes: false, costs: false, links: false }, days: [], joints: [], unscheduled: [], people: [], dayCount: 0, total: 0, count: 0, left: 0 });
 });
 
 test('the markers between the days: at the head, between two days and at the end, in line order', () => {
@@ -212,9 +216,76 @@ test('a marker between the days: unticked is left out, and so is one outside the
 test('a stay\'s kind of accommodation follows its place, on its first day only', () => {
   const v = shareView(plan, shareDefaults());
   const [first, ...rest] = byId(v, 'ht');
-  assert.equal(first.place, 'Rua 1 de Dezembro 123 · Double');
-  assert.ok(rest.every((e) => !e.place.includes('Double')));
+  assert.equal(first.lodging, 'Double');
+  assert.ok(rest.every((e) => !e.lodging));
   assert.deepEqual(byId(v, 'din')[0].facts, [['Party of', '4']]);
+});
+
+// The shared link's page: the same rule as Print, worded as plain text for the server (plan-share-link.md).
+const say = {
+  title: 'Lisbon in October', when: 'Saturday, October 3 to Tuesday, October 6',
+  dayHeading: (day, n, total) => `${day} (day ${n} of ${total})`, jointHeading: (j) => `joint ${j.after || 'head'}`, unscheduledHeading: () => 'Not on a day yet',
+  time: (t) => t, longDay: (d) => d, money: (n) => `$${n}`, later: (n) => `+${n} days`, list: (a) => a.join(' and '), nights: (n) => `${n} nights`,
+};
+const docOf = (details, extra = {}) => { const v = shareView(plan, { ...shareDefaults('share'), details: { ...shareDefaults('share').details, ...details }, ...extra }); return shareDocument(v, say); };
+const rowsOf = (document) => document.sections.flatMap((s) => s.rows);
+
+test('a shared page with nothing switched on shows the plan only: days, times, titles and places', () => {
+  const d = docOf({});
+  assert.equal(d.title, 'Lisbon in October');
+  assert.ok(d.sections.length >= 3 && d.sections.every((s) => s.heading && s.rows.length));
+  assert.deepEqual([...new Set(rowsOf(d).flatMap((r) => r.lines.map((l) => l.kind)))], ['plan']);
+  const text = JSON.stringify(d);
+  for (const secret of ['Mia', 'prawns', '640', '900', 'Rua 1 de Dezembro 123', 'Av. Almirante Reis 1', 'Seat', 'Class']) assert.ok(!text.includes(secret), `${secret} stays out`);
+});
+
+test('each detail switched on adds only its own lines, tagged with its kind', () => {
+  for (const [on, kind, needle] of [['address', 'address', 'Rua 1 de Dezembro 123'], ['refs', 'refs', 'Mia'], ['notes', 'notes', 'prawns'], ['costs', 'costs', '640'], ['people', 'people', 'For ']]) {
+    const d = docOf({ [on]: true });
+    const lines = rowsOf(d).flatMap((r) => r.lines);
+    assert.ok(lines.some((l) => l.kind === kind && l.text.includes(needle)), `${on} adds a ${kind} line with ${needle}`);
+    assert.ok(lines.every((l) => l.kind === 'plan' || l.kind === kind), `${on} adds nothing else`);
+  }
+});
+
+test('a stay is one row on every night with one id, so leaving it out leaves out all of them', () => {
+  const nights = rowsOf(docOf({})).filter((r) => r.id === 'ht');
+  assert.ok(nights.length >= 3);
+  assert.ok(!rowsOf(docOf({}, { leave: ['ht'] })).some((r) => r.id === 'ht'));
+});
+
+test('the text is safe for the server: one line where a line is wanted, no HTML, within the limits, valid ids and icons', () => {
+  const nasty = { ...cleanItem({ id: 'x1', kind: 'note', title: 'Look <b>here</b>\nnext', notes: `Line one\nLine <script>two</script> ${'z'.repeat(5000)}`, date: '2026-10-04' }), date: '2026-10-04' };
+  const v = shareView({ ...plan, items: [...items, nasty] }, { ...shareDefaults('share'), details: { notes: true } });
+  const d = shareDocument(v, { ...say, title: `T<i> ${'t'.repeat(400)}` });
+  const row = rowsOf(d).find((r) => r.id === 'x1');
+  assert.ok(row && !/[\n<]/.test(row.title) && Array.from(row.title).length <= 300);
+  const note = row.lines.find((l) => l.kind === 'notes');
+  assert.ok(Array.from(note.text).length <= 2000 && !/<\s*[/?!A-Za-z]/.test(note.text) && note.text.includes('\n'), 'a note keeps its line breaks, not its tags');
+  assert.ok(Array.from(d.title).length <= 200 && !/<\s*[A-Za-z]/.test(d.title));
+  for (const r of rowsOf(d)) {
+    assert.match(r.id, /^[A-Za-z0-9_:.-]{1,100}$/);
+    if (r.icon !== undefined) assert.match(r.icon, /^[a-z0-9][a-z0-9-]{0,39}$/);
+    assert.ok(r.lines.length <= 20 && r.title.trim() && !/[\n\t]/.test(r.title) && (r.time === undefined || !/[\n\t]/.test(r.time)));
+    for (const l of r.lines) assert.ok(l.text.trim() && ['plan', 'address', 'refs', 'people', 'notes', 'costs'].includes(l.kind));
+  }
+  assert.deepEqual(Object.keys(d).sort(), ['sections', 'title', 'when']);
+});
+
+test('the days come in order, with what has no day last', () => {
+  const d = docOf({});
+  const days = d.sections.map((s) => s.heading).filter((h) => /^2026-/.test(h)).map((h) => h.slice(0, 10));
+  assert.deepEqual(days, [...days].sort());
+  const unscheduled = shareView(plan, shareDefaults('share')).unscheduled.length;
+  if (unscheduled) assert.equal(d.sections[d.sections.length - 1].heading, 'Not on a day yet');
+});
+
+test('from other tools: off, a pointer is not listed or counted at all; on, it is a title and a time', () => {
+  const off = shareList(plan, { ...shareDefaults('share') });
+  const on = shareList(plan, { ...shareDefaults('share'), details: { ...shareDefaults('share').details, links: true } });
+  const count = (l) => [...l.days.flatMap((x) => x.objects), ...l.joints.flatMap((x) => x.objects), ...l.unscheduled].length;
+  assert.ok(count(on) >= count(off));
+  assert.ok(![...off.days.flatMap((x) => x.objects)].some((o) => /^from /.test(o.label)));
 });
 
 // The page's wiring: Print is the standard action in the title bar's menu (host.standard.set), the sheet is the SDK's editor,
@@ -222,13 +293,16 @@ test('a stay\'s kind of accommodation follows its place, on its first day only',
 test('the page: Print through host.standard, the sheet through host.ui.editor, the view from shareView', () => {
   const js = read('travel.js');
   const html = read('travel.html');
-  assert.match(js, /host\.standard\.set\(\{ print: \{ run: preparePrint \} \}\)/, 'Print is the host\'s standard menu entry');
+  assert.match(js, /host\.standard\.set\(\{ print: \{ run: preparePrint \}/, 'Print is the host\'s standard menu entry');
+  assert.match(js, /share: \{ run: openShare, permission: 'share' \}/, 'Share is the standard entry for people with the share permission');
+  assert.match(js, /host\.share\.page\(\{ title: 'Share this itinerary', list: shareKinds\(\)/, 'the host\'s one share sheet');
+  assert.ok(js.includes('shareDocument(v,') && js.includes("own || 'Itinerary'"), 'the page is the shared document, titled by the plan\'s own title only');
   assert.match(js, /host\.on\('printed', endPrint\)/, 'the page is put back once printed');
   assert.match(js, /host\.ui\.editor\(\$\('print-dialog'\)/, 'the sheet is the SDK\'s editor window');
   assert.ok(html.includes('<dialog id="print-dialog" class="sdk-editor"></dialog>'));
   assert.ok(html.includes('<template id="tpl-print-sheet">') && html.includes('<section id="print" class="print-view tdoc"'));
   assert.ok((js.match(/shareView\(/g) || []).length >= 2, 'the summary and the printed page use the one rule');
-  assert.ok(!/fetch\(|host\.storage\.(get|list)\(/.test(js.slice(js.indexOf('// --- Print'), js.indexOf('// --- end of Print'))), 'printing reads nothing more');
+  assert.ok(!/fetch\(|host\.storage\.(get|list)\(/.test(js.slice(js.indexOf('// --- Print'), js.indexOf('// --- end of Print and Share'))), 'printing reads nothing more');
 });
 
 if (failures) { console.log(`${failures} failed`); process.exit(1); }

@@ -194,6 +194,7 @@ Thomas, 2026-12-01: "you need to make it clear when there is a new build with th
   > **Nobody has seen on a real server or phone:** what is only checked by a tool or read as code.
 
 - **Facts, not memory:** read the merge commit from `git log origin/main`, the time with `TZ=America/Los_Angeles git log --date=format-local:...` (a plain `--date=format:` prints each commit in its own recorded zone), and the image status from the `image.yml` run for that commit (`gh api repos/<owner>/<repo>/actions/workflows/image.yml/runs?branch=main`). Never say "published" until that run says `success`; the tag is `sha-` plus the first 7 characters, and `latest` follows the default branch.
+- **When asked for status** (Thomas, 2026-12-02: "when I ask for status, please also include the latest build and what is in it"): the status answer always carries the same build block, with the latest build and what is in it, never status alone.
 - **When asked "what is the current build":** the same block, never a bare id. Name which build Thomas was last told about so he can see what is new.
 
 ## Filing issues
