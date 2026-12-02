@@ -1,13 +1,18 @@
 {
   "id": "whiteboard",
   "name": "Whiteboard",
-  "version": "0.1.94",
+  "version": "0.2.0",
   "icon": "chalkboard",
   "color": "teal",
   "content": "flush",
   "description": "A shared board for the {space}: draw, add notes, text, shapes and pictures, and move them around together.",
   "author": "Coffee Pub",
-  "labels": { "board": { "one": "board", "many": "boards" } },
+  "labels": {
+    "board": {
+      "one": "board",
+      "many": "boards"
+    }
+  },
   "scope": [
     "space"
   ],
@@ -47,7 +52,11 @@
     "read": "view",
     "write": "edit"
   },
-  "comments": { "parts": { "board": "block" } },
+  "comments": {
+    "parts": {
+      "board": "block"
+    }
+  },
   "uploads": {
     "types": [
       "image/jpeg",
@@ -56,5 +65,185 @@
     ],
     "maxBytes": 5242880,
     "maxFiles": 500
+  },
+  "refs": {
+    "produces": [
+      {
+        "kind": "board",
+        "name": "Board",
+        "key": "board:{id}",
+        "summary": {
+          "title": "name"
+        },
+        "parts": [
+          "block"
+        ]
+      }
+    ]
+  },
+  "actions": {
+    "server": "src/whiteboard-lib-actions.js",
+    "pageOnly": [
+      "src/whiteboard-lib-c-sync.js",
+      "src/whiteboard-lib-d-render.js",
+      "src/whiteboard-lib-g-history.js",
+      "src/whiteboard-lib-i-pictures.js",
+      "src/whiteboard-lib-l-export.js",
+      "src/whiteboard-lib-n-overview.js",
+      "src/whiteboard-lib-o-find.js",
+      "src/whiteboard-lib-p-pointers.js",
+      "src/whiteboard-lib-q-present.js",
+      "src/whiteboard-lib-r-resync.js",
+      "src/whiteboard-lib-j-markup.js",
+      "src/whiteboard-lib-h-clipboard.js"
+    ],
+    "provides": [
+      {
+        "name": "addBlock",
+        "label": "Add a block to the board",
+        "description": "Add one note, text block, shape, frame or timer to a board. With no x and y it goes to the right of what is there.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "type": "string",
+          "shape": "string?",
+          "text": "text?",
+          "x": "number?",
+          "y": "number?",
+          "w": "number?",
+          "h": "number?",
+          "fill": "string?",
+          "stroke": "string?",
+          "ink": "string?",
+          "size": "string?"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board",
+          "type": "note, text, shape, frame or timer.",
+          "shape": "For a shape: rect, ellipse, rounded, diamond, pill or parallelogram. Rectangle when left out.",
+          "text": "The words, in the small markup chat uses (**bold**, *italic*, - lists). A frame's title is one line.",
+          "fill": "A colour name the board has, or #rrggbb.",
+          "size": "The words' size, as the board names it."
+        }
+      },
+      {
+        "name": "updateBlock",
+        "label": "Change a block",
+        "description": "Change only the fields given of a note, text block, shape, frame or timer. A locked block is refused.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "block": "string",
+          "text": "text?",
+          "x": "number?",
+          "y": "number?",
+          "w": "number?",
+          "h": "number?",
+          "fill": "string?",
+          "stroke": "string?",
+          "ink": "string?",
+          "size": "string?",
+          "locked": "boolean?"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board",
+          "block": "The block's id, as the board reads it."
+        }
+      },
+      {
+        "name": "connect",
+        "label": "Connect two blocks",
+        "description": "Join two blocks with a connector.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "from": "string",
+          "to": "string",
+          "label": "string?",
+          "style": "string?",
+          "head": "string?"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board",
+          "from": "The first block's id.",
+          "to": "The second block's id.",
+          "style": "elbow, straight or curve, as the board names them.",
+          "head": "end, start, both or none, as the board names them."
+        }
+      },
+      {
+        "name": "addTable",
+        "label": "Add a table",
+        "description": "Add a table: rows on lines, columns separated by tabs, within the table's own limits.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "cells": "text",
+          "x": "number?",
+          "y": "number?"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board"
+        }
+      },
+      {
+        "name": "setCells",
+        "label": "Replace a table's words",
+        "description": "Replace a table's words; its columns follow.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "block": "string",
+          "cells": "text"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board",
+          "block": "The table's id."
+        }
+      },
+      {
+        "name": "arrange",
+        "label": "Arrange blocks",
+        "description": "Align, distribute, group, ungroup, lock, unlock or layer some blocks, at most as many as one request may write.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "blocks": "string",
+          "how": "string"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board",
+          "blocks": "Block ids, separated by commas.",
+          "how": "align-left, align-center, align-right, align-top, align-middle, align-bottom, distribute-horizontal, distribute-vertical, group, ungroup, lock, unlock, front or back."
+        }
+      },
+      {
+        "name": "addBoard",
+        "label": "Add a board",
+        "description": "Add a board to the space, with the board names and the limit of boards.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "name": "string"
+        }
+      },
+      {
+        "name": "renameBoard",
+        "label": "Rename a board",
+        "description": "Give a board a new name.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string",
+          "name": "string"
+        }
+      }
+    ]
   }
 }

@@ -373,6 +373,19 @@ A comment is a conversation pinned to one block: a teacher can comment on a stud
 - A cut is a delete and **Paste** makes a new block, so comments do not travel with a cut block. Copy and **Duplicate** leave the comments on the original.
 - Comments are not in **Save as image** or **Print**, and the badges are hidden while you present.
 
+## An agent on the board
+
+When an agent, such as Claude (agent), has the Whiteboard on in the **Agent** column of the **Roles** tab, it can work on a board the way a member does, in the spaces it is in.
+
+- It can add a note, a text block, a shape, a frame or a timer, and change them later. A new block with no place given goes to the right of what is on the board.
+- It can join two blocks with a connector, add a table from rows and columns of words and replace a table's words later.
+- It can align or spread out blocks, group and ungroup them, lock and unlock them and bring them to the front or send them back, a few at a time.
+- It can add a board and rename a board.
+
+Its blocks look like anyone's, with its name where an author shows. A locked block stays as it is: the agent cannot change it. Each request it makes is one line in **What it changed**, with one **Undo** for everything that request did.
+
+It does not draw by hand, clear a board, delete a board or a block, change the background or present. It cannot take blocks off the board yet.
+
 ## Overview
 
 **Show overview** in the title bar's menu puts a small map of the whole board at the bottom right: every block as a small box, frames as outlines, and the part you are looking at as a rectangle in the accent colour. Click or tap the map to put the middle of your view there, at the same zoom, or drag the rectangle to move the view. **Hide overview** takes it away.
