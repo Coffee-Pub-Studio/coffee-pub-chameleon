@@ -465,14 +465,12 @@
     return [range, words(own.length, 'stop', 'stops'), around ? `${lengthText(around)} getting around` : ''].filter(Boolean).join(' · ');
   }
 
-  // The marker types (a setting an admin edits): the four automatic ones and the time blocks people add. Until it is read, or if it
-  // cannot be, these stand.
-  const AUTOMATIC = ['planning-start', 'planning-end', 'trip-start', 'trip-end'];
+  // The marker types (a setting an admin edits, plan-itinerary-phases-markers.md decision 3): only the ones people add, every one of
+  // them changeable and removable. A list never saved is the manifest's default (these seven, which stand until it is read or if it
+  // cannot be); a saved empty list means no types. A stored list that still holds the old automatic ids (planning-start and the
+  // like) shows them as ordinary types; nothing is drawn for them on its own. An object of a type no longer listed reads as its id
+  // with a grey clock, and still moves, edits and deletes.
   const DEFAULT_MARKER_TYPES = [
-    { id: 'planning-start', label: 'Planning starts', icon: 'flag', color: '#3b82f6' },
-    { id: 'planning-end', label: 'Planning ends', icon: 'flag-checkered', color: '#8b5cf6' },
-    { id: 'trip-start', label: 'Trip starts', icon: 'plane-departure', color: '#22c55e' },
-    { id: 'trip-end', label: 'Trip ends', icon: 'plane-arrival', color: '#f97316' },
     { id: 'free-time', label: 'Free time', icon: 'face-smile', color: '#14b8a6' },
     { id: 'rest', label: 'Rest', icon: 'moon', color: '#6366f1' },
     { id: 'buffer', label: 'Buffer', icon: 'hourglass-half', color: '#a3a3a3' },
@@ -481,32 +479,18 @@
     { id: 'travel-day', label: 'Travel day', icon: 'suitcase-rolling', color: '#0ea5e9' },
     { id: 'free-day', label: 'Free day', icon: 'sun', color: '#f59e0b' },
   ];
-  const markerType = (id) => state.markerTypes.find((t) => t.id === id) || DEFAULT_MARKER_TYPES.find((t) => t.id === id) || { id, label: id, icon: 'clock', color: '#888888' };
-  const blockTypes = () => state.markerTypes.filter((t) => !AUTOMATIC.includes(t.id));
+  const markerType = (id) => state.markerTypes.find((t) => t.id === id) || { id, label: id, icon: 'clock', color: '#888888' };
+  // The types the menus offer: the list itself.
+  const blockTypes = () => state.markerTypes;
   function useMarkerTypes(values) {
-    const list = values && Array.isArray(values.markers) && values.markers.length ? values.markers : DEFAULT_MARKER_TYPES;
+    const list = values && Array.isArray(values.markers) ? values.markers : DEFAULT_MARKER_TYPES;
     state.markerTypes = list.filter((t) => t && typeof t.id === 'string' && /^#[0-9a-f]{6}$/i.test(t.color || ''));
-    if (!state.markerTypes.length) state.markerTypes = DEFAULT_MARKER_TYPES;
   }
   // A marker's one colour: on the chip or row as a custom property, which gives its icon chip and its tint fill.
   const colourPill = (el, type) => { if (el) el.style.setProperty('--marker', type.color); };
-  function buildMarker(kind, time, sub) {
-    const type = markerType(kind);
-    const row = clone('tpl-row-marker');
-    row.dataset.marker = kind;
-    setIcon(row.querySelector('.sdk-mk-ic [data-icon]'), type.icon);
-    // `mdate` repeats `time` (a date, for these plan-wide markers) inside the pill: on a phone, where the pill
-    // is the whole row and .when's own column has nowhere to sit beside it, the stylesheet shows this instead
-    // and hides .when, so the date stays with the box it is about rather than stranded above it.
-    fill(row, { time, mdate: time, title: type.label, sub });
-    colourPill(row.querySelector('.sdk-mk-line'), type);
-    return row;
-  }
-  // The markers of the whole plan, on the main timeline between the day blocks (not inside a day): the plan's ends above the first day
-  // and below the last, and the trip's start above the day it begins and its end below the day it ends.
   // The phase boundaries of a space with phases, grouped by the joint they sit at (drawn, never stored). A phase starting on S is a
   // boundary after the day before S; a dated phase ending on E, after E. Boundaries before the first shown day gather at the head
-  // (key ''), those from the last shown day on at the tail (key = the last day). Every start and every end is a marker of its own,
+  // (key ''), those from the last shown day on at the tail (key = the last day). Every start and every end is a cap of its own,
   // even on the same joint (the ending one first, then the starting one), each in its own phase's tint. Days are read as plain dates (UTC in the phase rule), so a day is a day whatever the viewer's timezone.
   function phaseJoints(days, bands) {
     const out = new Map();
@@ -528,60 +512,44 @@
     }
     return out;
   }
-  function buildPhaseMarker(g) {
-    const row = clone('tpl-row-marker');
-    const names = [...g.ends.map((b) => `${b.label} ends`), ...g.starts.map((b) => `${b.label} starts`)];
-    row.dataset.marker = 'phase';
-    row.classList.add('phase');
-    const lead = g.ends[0] || g.starts[0];
-    if (lead.color) row.style.setProperty('--ph', lead.color); // the phase's own colour
-    const when = g.starts.length ? g.starts[0].start : g.day; // the day the phase begins, else the day it ends
-    const text = parseYmd(when).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-    setIcon(row.querySelector('.sdk-mk-ic [data-icon]'), g.starts.length ? 'flag' : 'flag-checkered');
-    fill(row, { time: text, mdate: text, title: names.join(' · '), sub: '' });
-    return row;
+  // A phase's cap (plan-itinerary-phases-markers.md, step 2): at the top of its days "Booking begins · Oct 12 · 3 days", at the bottom
+  // "Booking ends", with the phase's own icon (a flag when it has none) on a fill of its colour. Real text, a heading in the reading
+  // order where it appears; the rail beside the days is drawn apart (placeRails) and is only decoration.
+  function buildCap(band, kind, days) {
+    const el = clone('tpl-phase-cap');
+    const words = capWords(band, kind, days);
+    el.dataset.cap = kind;
+    el.dataset.phase = band.id;
+    if (band.color) el.style.setProperty('--ph', band.color);
+    const own = templatePhases().find((p) => p && p.id === band.id);
+    setIcon(el.querySelector('[data-icon]'), (own && own.icon) || 'flag');
+    fill(el, { title: words.title, meta: words.meta.join(' · ') });
+    el.querySelector('.phase-cap-title').setAttribute('aria-label', words.label);
+    return el;
   }
-
-  function timelineMarkers(day, position, days, by, joints) {
-    if (found) return null; // the plan's own markers are not objects a search finds
-    // With phases the markers are the bar's: every phase's start and end, and the trip's own are the main phase's.
-    if (joints && joints.size) {
-      const groups = joints.get(position === 'before' ? (day === days[0] ? '' : null) : day);
-      if (!groups) return null;
-      const list = document.createElement('ol');
-      list.className = 'timeline ends';
-      list.dataset.ends = position;
-      list.append(...groups.map(buildPhaseMarker));
-      return list;
-    }
-    const bounds = state.bounds;
-    const rows = [];
-    const dateText = (d) => parseYmd(d).toLocaleDateString([], { weekday: 'short', day: 'numeric' });
-    const itemOf = (id) => plan.list().find((i) => i.id === id);
-    const bands = plan.bands();
-    // With phases, planning starts on the first phase's band and ends at the close of the last dated band before the
-    // main one. With none, both stay on the first and last day of the plan. The booked start and end are unchanged.
-    const mainAt = bands.findIndex((b) => b.main);
-    const beforeMain = bands.slice(0, mainAt > 0 ? mainAt : 0).filter((b) => b.dated);
-    const planningStart = bands.length ? (bands[0].dated ? bands[0].start : null) : days[0];
-    const planningEnd = bands.length ? (beforeMain.length ? beforeMain[beforeMain.length - 1].end : null) : days[days.length - 1];
-    if (position === 'before') {
-      if (planningStart && day === planningStart) rows.push(buildMarker('planning-start', dateText(day), 'the plan begins'));
-      if (bounds && bounds.start.day === day) rows.push(buildMarker('trip-start', tt(bounds.start.time), describe(itemOf(bounds.start.id) || {})));
-    } else {
-      // An arrival after the plan's last day (a journey home overnight) ends the trip under the last day, with its own date.
-      const last = day === days[days.length - 1];
-      const after = bounds && bounds.end.day > days[days.length - 1];
-      const endDate = after ? parseYmd(bounds.end.day).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
-      if (bounds && (bounds.end.day === day || (last && after))) rows.push(buildMarker('trip-end', [endDate, tt(bounds.end.time)].filter(Boolean).join('\n'), describe(itemOf(bounds.end.id) || {})));
-      if (planningEnd && day === planningEnd) rows.push(buildMarker('planning-end', dateText(day), 'the plan ends'));
-    }
-    if (!rows.length) return null;
-    const list = document.createElement('ol');
-    list.className = 'timeline ends';
-    list.dataset.ends = position;
-    list.append(...rows);
-    return list;
+  // The rails: one strip per phase, from its top cap to its bottom cap (or the last thing drawn for a phase with no end), measured
+  // from the drawn days so no seam can show between a day and the line below it. Redrawn whenever the list changes size.
+  let railWatch = null;
+  function placeRails(wrap, runs) {
+    if (railWatch) { railWatch.disconnect(); railWatch = null; }
+    if (!runs.length) return;
+    const box = document.createElement('div');
+    box.className = 'phase-rails';
+    box.setAttribute('aria-hidden', 'true');
+    const rails = runs.map((r) => { const s = document.createElement('span'); s.className = 'phase-rail'; s.dataset.phase = r.id; if (r.color) s.style.setProperty('--ph', r.color); box.append(s); return s; });
+    wrap.prepend(box);
+    // The last element of a run that is drawn (a hidden empty day takes no room, so it cannot end the rail).
+    const drawn = (el) => { let e = el; while (e && !e.getClientRects().length) e = e.previousElementSibling; return e || el; };
+    const draw = () => runs.forEach((r, i) => {
+      const end = drawn(r.last);
+      const top = r.first.offsetTop;
+      const bottom = end.offsetTop + end.offsetHeight;
+      rails[i].style.top = `${top}px`;
+      rails[i].style.height = `${Math.max(0, bottom - top)}px`;
+      rails[i].hidden = !r.first.isConnected || bottom <= top;
+    });
+    if (typeof ResizeObserver === 'function') { railWatch = new ResizeObserver(draw); railWatch.observe(wrap); }
+    else requestAnimationFrame(draw);
   }
 
   // Whether a day is the trip itself: with phases the main phase's days, else from the first booked item to the last.
@@ -599,9 +567,6 @@
     return main && main.dated ? days.filter(inTrip) : days;
   }
   const dayNumber = (day, days) => numberedDays(days).indexOf(day) + 1;
-
-  // A short name for an item, for a marker's line.
-  const describe = (item) => (item.kind === 'journey' && [item.operator, item.number].filter(Boolean).join(' ')) || item.title;
 
   function buildDay(day, index, days, by) {
     const el = clone('tpl-day2');
@@ -668,8 +633,7 @@
         list.append(empty);
       }
     }
-    // The plan's own ends, and where the trip itself starts and ends (the first and last booked item). Markers are drawn, never stored:
-    // they have no id, no menu and no handle, and are not counted as something planned.
+    // The day's own entries, each with the way to it from the one before when the person said how.
     entries.forEach((entry, i) => {
       const prev = entries[i - 1];
       const covers = (e) => e && (e.span === 'middle' || e.span === 'end');
@@ -1660,38 +1624,47 @@
     const wrap = document.createElement('div');
     wrap.id = 'days';
     wrap.className = 'days';
-    state.bounds = tripBounds(plan.list());
     const empties = emptyDays();
     // Empty days can be hidden, unless every day is empty (then there would be nothing to show).
     const hiding = (state.hideEmpty || found) && empties.size > 0 && empties.size < days.length; // a search hides the days it finds nothing on
     $('app').classList.toggle('hide-empty', hiding);
-    // With phases the line carries a marker at each phase's start and end (phaseJoints), in place of the old phase headings.
-    const joints = phaseJoints(days, plan.bands());
+    // With dated phases each phase is a chapter: a cap above its first shown day and below its last (phaseJoints, for the phases that
+    // have a day shown), and a rail beside everything between (placeRails). On one joint the caps come first, then what hangs on the
+    // line and its +. A search shows no caps and no rails. With no dated phase nothing is drawn on the line but what people put there.
+    const joints = !found ? phaseJoints(days, shownBands(days, plan.bands())) : new Map();
+    const runs = []; // { id, color, first, last }: the elements a phase's rail runs from and to
+    let run = null;
+    const put = (...els) => { const list = els.filter(Boolean); wrap.append(...list); if (run && list.length) run.last = list[list.length - 1]; };
+    const caps = (key) => {
+      for (const g of joints.get(key) || []) {
+        for (const b of g.ends) { const cap = buildCap(b, 'end', days); put(cap); run = null; }
+        for (const b of g.starts) { const cap = buildCap(b, 'begin', days); run = { id: b.id, color: b.color, first: cap, last: cap }; runs.push(run); put(cap); }
+      }
+    };
     // With phases the first day is the timeline's (the main phase's start), so days are only added after.
     if (canEdit && !plan.phased()) wrap.append(buildEdge('before'));
     // One badge for each run of hidden days, standing in for them on the line.
-    const runs = new Map(); // first hidden day of a run -> the days in it
+    const hidden = new Map(); // first hidden day of a run -> the days in it
     if (hiding && !found) {
-      let run = null;
+      let seq = null;
       for (const d of days) {
-        if (empties.has(d)) { if (!run) { run = []; runs.set(d, run); } run.push(d); } else run = null;
+        if (empties.has(d)) { if (!seq) { seq = []; hidden.set(d, seq); } seq.push(d); } else seq = null;
       }
     }
     days.forEach((day, i) => {
-      const above = timelineMarkers(day, 'before', days, by, joints);
-      if (above) wrap.append(above);
-      if (runs.has(day)) wrap.append(buildGap(runs.get(day)));
-      if (i === 0) wrap.append(...buildBetween('', !found));
-      wrap.append(buildDay(day, i, days, by));
+      if (i === 0) caps('');
+      if (hidden.has(day)) put(buildGap(hidden.get(day)));
+      if (i === 0) put(...buildBetween('', !found));
+      put(buildDay(day, i, days, by));
+      caps(day);
       // A hidden day's own joint has nowhere meaningful to point (its day is not shown) and only piles up on
       // the gap badge standing in for it; the badge's own + already opens the same menu for the run. What is at
       // that joint is still drawn, after the badge, so nothing on the line disappears with the day.
-      wrap.append(...buildBetween(day, !found && !(hiding && empties.has(day))));
-      const below = timelineMarkers(day, 'after', days, by, joints);
-      if (below) wrap.append(below);
+      put(...buildBetween(day, !found && !(hiding && empties.has(day))));
     });
     if (canEdit) wrap.append(buildEdge('after'));
     for (const edge of found ? wrap.querySelectorAll('[data-edge]') : []) edge.remove(); // a search shows no add-days forms
+    placeRails(wrap, runs);
     return wrap;
   }
 
