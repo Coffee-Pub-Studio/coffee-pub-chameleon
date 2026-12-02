@@ -149,6 +149,25 @@ calendar has its own entry in the filter, marked "(only you)"; while one is off,
 "· Other calendars (1 of 2)". They never show inside a space (on its canvas, in a window popped out of it, or on
 Calendar opened over a call) or in the **Coming up** card, and they refresh every 30 minutes.
 
+## Booking pages
+
+A booking page lets someone with no account pick a free time with you and book it. They see only when you are free, never what you are doing. You need the **Publish booking pages** permission (owners and the admin always have it), and an owner must have switched on **Booking pages** under **Calendar sharing** on the Calendar's configuration page and approved the Calendar's update. Without these the **Booking pages** button tells you which is missing. It is on your environment's Calendar only, never in a space.
+
+1. Choose **Booking pages** at the right of the toolbar. Your pages are listed, each **On** or **Paused**, with how many bookings are coming up.
+2. Choose **New booking page** and fill in the form. The line at the top says what visitors will see, and follows what you choose.
+   - **About**: a title for your list, the name visitors see (your first name to start with) and a few words about the meeting.
+   - **Times**: the meeting lengths visitors pick from, how often a meeting may start, your time zone, the hours you can be booked on each weekday (add more than one span a day, or **Use Monday's hours on every weekday**), a gap before and after a meeting, the least notice, how far ahead, and at most how many a day.
+   - **What blocks your time**: your other calendars and the spaces you are in. A time is not offered when you are busy in any ticked one. Visitors never see those events.
+   - **Place**: an address or call link, shown only after they book.
+   - **Questions**: up to five, each one **Must be answered** or not, short or long.
+   - **Your website** (optional): the websites that may show this booking page, one per line, up to five, each written like `https://example.com` (the start of the address: no path, no `http://`, no `*`). Leave it empty to share only the link.
+3. Choose **Make page**. A mistake is shown under the field it is about, a website that is not written as above under **Your website**.
+4. The new page shows its address. **Copy address** copies it; **Show again** shows it later. **New address** makes a new one and the old one stops working at once (it asks first). **Pause** and **Resume** turn a page off and on. **Delete** removes the page; bookings already made stay and their links still work (it asks first).
+
+A page can be shared two ways. The **address** is a link: send it, or put it on your website as a link, and people open the page in their own tab. The **embed** shows the page inside your own website. List the website under **Your website** (a page that lists one shows **Embedded on 1 site** in your list), then choose **Copy embed code** on the page and paste it into your site's page. The button is greyed with "Add your website first" until a website is listed. A page shows only on the websites you list: on any other site the browser shows a refused box instead of the page. Changing the address with **New address** ends the embed too; copy the new code. Pausing a page pauses its embed.
+
+When someone books, you get a notice and the meeting appears on your Calendar in every view, marked **Booking** with a calendar-check icon and a gold bar, so it is never taken for one of your own events. Open it to see their name, email and answers. **Cancel booking** asks first and lets you write a short note, which they see on their link. A cancelled booking stays on the Calendar, dimmed and struck through. Turn bookings off or on under **Filters**, **Bookings**. Only you see your pages and bookings.
+
 ## Tasks due and polls closing
 
 When the To-do or Polls is on, the Calendar also shows their tasks and polls as markers: small chips with the module's icon and colour that point back to the task or poll. They are not events, and nothing is copied into the Calendar. You see a marker only for a task or poll you can already see.

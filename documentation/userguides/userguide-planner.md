@@ -241,6 +241,16 @@ The toolbar's search box, **Find in the plan**, narrows the **Days**, **Bookings
 
 It does not look inside other modules' suggestions, and it does not change what is stored. The **Money** view is not searched.
 
+## Print the itinerary
+
+Anyone who can see the trip can print it. You choose what goes on the page first, and only what you can see is ever printed. Files, and objects you cannot read, are never included.
+
+1. Open the menu in the Itinerary's title bar and choose **Print**.
+2. In **What to include**, pick the days with **From** and **To**.
+3. Under **Details**, switch **Booking references**, **Who is on it**, **Notes** and **Costs** on or off. Booking references and who is on it start on; notes and costs start off.
+4. Under **Objects**, untick anything you want to leave off, including the markers between days and the objects with no day yet, or use **Tick all** and **Untick all**. The line at the bottom says what will be printed.
+5. Choose **Print**. You get a designed itinerary in light colours: the trip's name and dates, then each day with its date, every object on a time line with its icon, flights as a boarding-pass strip, stays with check in, the nights and check out, and booking references in boxes. Days follow one another down the pages, and a day moves to the next page only when it would not fit in what is left of the page. A day with nothing left on it is skipped.
+
 ## Trip dates and time zone
 
 The trip's own form (**Edit dates**, or **Edit time zone and currency** when the space has phases, because then the dates are the phase bar's) has **Time zone**: "Where the trip is. Its copies on the calendar use it." Choose a zone from the list, or **Each person's own time zone** (the first choice, and the default) to read every time in the viewer's own zone. A trip with a zone shows the Calendar's copies of its timed stops in that zone. Changing it writes each timed stop again, so its Calendar copy moves; if some could not be written the form says how many.

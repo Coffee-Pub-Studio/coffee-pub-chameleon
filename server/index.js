@@ -31,6 +31,7 @@ const { ChatHistory, cleanChatText, postedByAgent, CHAT_LIMITS } = require('./ch
 const { cleanReport: cleanAttention } = require('./attention');
 const { cleanFacts, iconKnown } = require('./facts');
 const { TagError } = require('./tags');
+const { mountComments, objectAlive: commentObjectAlive } = require('./comments');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
 const { LayoutError, cleanLayout, tabsOf, SYSTEM_IDS, MODULE_LAYOUT_IDS, SYSTEM_ICONS, SYSTEM_WORDS } = require('./layouts');
 const { ModuleLimits } = require('./module-limits');
@@ -58,6 +59,9 @@ const { whoCantOpen, canOpenArea } = require('./layout-shapes');
 const { createScanner } = require('./vault-scan');
 const pdfViewer = require('./pdf-viewer');
 const { mountVaultShares } = require('./vault-share');
+const { mountSharedDoor } = require('./share-links');
+const { mountPageShares } = require('./page-share');
+const { mountBooking } = require('./booking');
 const { mountWorkspaces } = require('./workspaces');
 const { watchArrival, slowSenders } = require('./arrival');
 const { Ai, AiError, listModelsFor, managedOffer, MANAGED_PROVIDERS } = require('./ai');
@@ -535,6 +539,7 @@ const chatHistory = proxyFor('chatHistory');
 const attention = proxyFor('attention');
 const facts = proxyFor('facts');
 const tags = proxyFor('tags');
+const comments = proxyFor('comments');
 const chatPosts = proxyFor('chatPosts');
 const chatPreviewsAsked = proxyFor('chatPreviewsAsked');
 const moduleLinks = proxyFor('moduleLinks');
@@ -543,6 +548,9 @@ const moduleSettings = proxyFor('moduleSettings');
 const ai = proxyFor('ai');
 const moduleUploads = proxyFor('moduleUploads');
 const vault = proxyFor('vault');
+const pageLinks = proxyFor('pageLinks');
+const bookingPages = proxyFor('bookingPages');
+const bookings = proxyFor('bookings');
 const geocodeCache = proxyFor('geocodeCache');
 const regionCutJobs = proxyFor('regionCutJobs');
 const moduleLimits = proxyFor('moduleLimits');
@@ -957,6 +965,10 @@ function environmentFor(slug) {
   env.moduleHooks.onFault = ({ kind, module, err }) => envContext.run(env, () => environmentLine({ area: 'modules', level: 'error', reason: kind === 'schedules' ? MODULE_SAY.schedulesFailed() : kind === 'notify' ? MODULE_SAY.notifyFailed() : MODULE_SAY.hookFailed(), detail: serverLogLib.errorDetail(err), module }, env));
   // So is a Clear whose Undo time ran out (server/module-holds.js): finishHold runs in this environment.
   env.moduleHolds.runIn = (fn) => envContext.run(env, fn);
+  // The comments' daily sweep (server/comments.js): in this environment, its counts a line of the server log (never a word of a comment).
+  env.comments.runIn = (fn) => envContext.run(env, fn);
+  env.comments.onSwept = (r) => console.log(`${slug ? `[${slug}] ` : ''}Comments sweep: ${r.removed} removed, ${r.detached} detached, ${r.back} back.`);
+  env.comments.start();
   // The server log's address tags: one key for the whole host (the host's), so one address has one tag a day in every log.
   env.serverLog.addrKey = () => (hostRegistry ? hostRegistry.sessionSecret : env.store.sessionSecret);
   env.moduleHolds.onExpire = (hold) => finishHold(hold);
@@ -1481,7 +1493,7 @@ function announceModules(env, fresh) {
   const people = env.store.users.filter((u) => hasOwnerRights(u)).map((u) => u.key);
   for (const n of notices) {
     const text = moduleNotices.noticeText(n, env.store.moduleDisplay(n.id).name || n.name);
-    hooks.announce(people, { ...text, href: '/admin#modules' });
+    hooks.announce(people, { ...text, href: '/admin#modules', about: { kind: n.kind, id: n.id, version: n.version } });
   }
   console.log(`Told ${people.length} ${people.length === 1 ? 'person' : 'people'} about ${notices.length} bundled ${notices.length === 1 ? 'module' : 'modules'}: ${notices.map((n) => `${n.id} ${n.kind === 'update' ? `${n.from} to ${n.version}` : n.version}`).join(', ')}.`);
 }
@@ -2066,8 +2078,8 @@ function maySeeGuestLink(user, space) {
 // The space's welcome note is left out the same way: it is read through its own route (GET /api/spaces/:id/welcome), by
 // someone who may enter the space, and by its owners through Set up's read and their PATCH's answer.
 function withoutBudget(space) {
-  if (!space || (!('budget' in space) && !('welcomeNote' in space))) return space;
-  const { budget: _budget, welcomeNote: _note, ...rest } = space;
+  if (!space || (!('budget' in space) && !('welcomeNote' in space) && !('welcomeShow' in space) && !('welcomeEvery' in space))) return space;
+  const { budget: _budget, welcomeNote: _note, welcomeShow: _show, welcomeEvery: _every, ...rest } = space;
   return rest;
 }
 // The spaces `viewer` is told of (plan-access-bundle.md, step 3): only the ones spaceAccess.mayEnter lets them in. One
@@ -2108,8 +2120,14 @@ function moderates(user, space) {
 // of that space), without the budget for anyone else (a member's guest link).
 const answeredSpace = (req, space) => {
   const user = currentUser(req);
-  return hasOwnerRights(user) || moderates(user, space) ? space : withoutBudget(space);
+  return hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(space) : withoutBudget(space);
 };
+// A space as its editors read it: the welcome note's "how often" always stated, the default ones too (stored as nothing).
+function withWelcomeChoice(space) {
+  if (!space || space.isLobby || space.id === LOBBY) return space;
+  const how = store.spaceWelcomeHow(space.id);
+  return { ...space, welcomeShow: how.show, welcomeEvery: how.every };
+}
 
 // The environment's default mode (Manage > Theme), and the fingerprint of its /theme.css (server/theme-css.js).
 const environmentThemeMode = () => (store.settings.themeMode === 'light' ? 'light' : 'dark');
@@ -2316,6 +2334,7 @@ const SERVER_SAY = Object.freeze({
   flightClear: 'The flight schedule could not be cleared.',
   designSources: 'The sources for the Design System could not be read.',
   shareSave: 'A share link could not be saved.',
+  bookingSave: 'A booking page or a booking could not be saved.',
 });
 const REFUSED_SAY = Object.freeze({
   otherSite: 'A write came from another site, so it was refused.',
@@ -2414,6 +2433,8 @@ const MODULE_FILE_UPLOAD = /^\/api\/modules\/[^/]+\/files\/[^/]+$/;
 // A module's library routes (a space's files) decide who may before any of the body is read, so this parser leaves
 // them alone; the one that takes JSON (a rename) parses its own small body after that.
 const LIBRARY_ROUTE = /^\/api\/modules\/[^/]+\/library(?:\/|$)/i; // routes match whatever the case, so this does too
+// A module's shared pages (server/page-share.js) decide who may first too, then read their own body, up to 256 KB.
+const SHARED_PAGES_ROUTE = /^\/api\/modules\/[^/]+\/shared-pages(?:\/|$)/i;
 // A template (plan-templates-redesign.md) may be up to 128 KB, its starter content included: its routes read their own
 // bodies (templateJson, templateFileText) with that limit, so this parser leaves them alone.
 const TEMPLATE_ROUTE = /^\/api\/(host\/templates|environment\/templates|templates\/import)(?:\/|$)/i;
@@ -2428,7 +2449,7 @@ const EXTRACT_ROUTE = /^\/api\/spaces\/[^/]+\/ai\/extract\/?$/i;
 // the + (POST /api/spaces/:id/issues), the description and the comment routes read their own bodies with issueTextJson, after
 // the check that someone is signed in or holds a guest link.
 const ISSUE_TEXT_ROUTE = /^\/api\/spaces\/[^/]+\/issues(?:\/\d+\/(?:description|comments(?:\/\d+)?))?\/?$/i;
-const jsonBody = express.json({ limit: '64kb', type: (req) => !(req.method === 'PUT' && MODULE_FILE_UPLOAD.test(req.path)) && !LIBRARY_ROUTE.test(req.path) && !TEMPLATE_ROUTE.test(req.path) && !(req.method === 'PATCH' && SETTINGS_ROUTE.test(req.path)) && !(req.method === 'POST' && EXTRACT_ROUTE.test(req.path)) && !(['POST', 'PUT', 'PATCH'].includes(req.method) && ISSUE_TEXT_ROUTE.test(req.path)) && Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
+const jsonBody = express.json({ limit: '64kb', type: (req) => !(req.method === 'PUT' && MODULE_FILE_UPLOAD.test(req.path)) && !LIBRARY_ROUTE.test(req.path) && !SHARED_PAGES_ROUTE.test(req.path) && !TEMPLATE_ROUTE.test(req.path) && !(req.method === 'PATCH' && SETTINGS_ROUTE.test(req.path)) && !(req.method === 'POST' && EXTRACT_ROUTE.test(req.path)) && !(['POST', 'PUT', 'PATCH'].includes(req.method) && ISSUE_TEXT_ROUTE.test(req.path)) && Boolean(req.is('application/json')), verify: (req, _res, buf) => { req.rawBody = buf; } });
 // A body that can't be read (not JSON, too big) sent with an agent's token is held (req.bodyError) and answered only once
 // the agent gate has counted and logged the call, so an agent can't call past its limits or its log with bad bodies
 // (plan-agent-access.md). Every other request is answered here, as before. Nothing reads a held body: the gate, the host
@@ -2447,7 +2468,8 @@ const page = (name) => path.join(publicDir, name);
 // Pages the static files never serve by their file name: only their own route sends them, with that route's headers
 // (the first-password page: GET /login/first-password, on a hosted install only -- plan-first-password.md; the start page: the product host's /). Matched as
 // the static files would find them: decoded, with ./, ../ and doubled slashes resolved, and in any case.
-const ROUTE_ONLY_FILES = new Set(['login-first-password.html', 'start.html', 'connect-app.html']);
+// The booking embed's page (embed.html) is only ever sent by GET /embed/<token>, with its framing rule (server/share-links.js).
+const ROUTE_ONLY_FILES = new Set(['login-first-password.html', 'start.html', 'connect-app.html', 'embed.html']);
 function routeOnlyFile(reqPath) {
   let decoded;
   try { decoded = decodeURIComponent(reqPath); } catch { return false; } // the static files refuse it themselves
@@ -3942,7 +3964,7 @@ function redirectToHost(req, res, status, newHost) {
 }
 // The paths the product host lets through beside /: what the start page loads and asks.
 // The design system pages (public/design-system/, no sign-in) and the app files they import, as static files only.
-const DESIGN_SYSTEM_FILES = ['/module-frame.js', '/module-host.js', '/module-stream.js', '/module-live.js', '/host-menu.js', '/menu-flyout.js', '/tooltip.js', '/brand.js', '/confirm.js', '/nav-bar.js', '/module-chrome.js', '/environment-banner.js', '/page-tabs.js', '/words.js', '/theme-mode.js', '/primary-nav.js', '/destination.css', '/diag.css'];
+const DESIGN_SYSTEM_FILES = ['/module-frame.js', '/module-host.js', '/module-stream.js', '/module-live.js', '/host-menu.js', '/menu-flyout.js', '/tooltip.js', '/brand.js', '/confirm.js', '/nav-bar.js', '/module-chrome.js', '/module-comments.js', '/space-people.js', '/environment-banner.js', '/page-tabs.js', '/words.js', '/theme-mode.js', '/primary-nav.js', '/destination.css', '/diag.css'];
 // The modules' stylesheets and icons, for the Design System pages: read from modules/*/src on each request, so the committed
 // public/design-system/sources.js holds nothing from a module (server/design-system-modules.js).
 app.get('/design-system/module-sources.js', (req, res) => {
@@ -4798,9 +4820,30 @@ app.get('/theme.css', (req, res) => {
   res.send(themeCssLib.themeCss(env.store.activeThemeSets(env.store.personTheme(person)), person?.themeMode || environmentThemeMode()));
 });
 
-// A library module's share links (server/vault-share.js): the signed-in routes that make and turn them off, and the
-// public page and routes a link opens, with no session. Ahead of the static files, so /shared.html has its headers too.
-mountVaultShares(app, { express, vault, modules, store, auth, word, libraryAccess, libraryHeaders, dropUploadBody, noteActivity, slugOf: () => currentEnvironment().slug || '', sharePage: page('shared.html'), makerCan: shareMakerCan, faultLine: (req, status, what, err) => serverFaultLine(req, status, what === 'share' ? SERVER_SAY.shareSave : SERVER_SAY.fileRead, err) });
+// Share links. A library module's (server/vault-share.js): the signed-in routes that make and turn them off, and the files
+// kind of link. Then the public door every kind shares (server/share-links.js): the page and routes a link opens, with no
+// session. Ahead of the static files, so /shared.html has its headers too.
+const shareSlug = () => currentEnvironment().slug || '';
+// Only the first word of the maker's name reaches a public page; a maker who left shows none.
+const shareFirstName = (key) => {
+  const u = store.userByKey(key);
+  return u ? cleanName(String(u.displayName || '').trim().split(/\s+/)[0]) || null : null;
+};
+const vaultShareKind = mountVaultShares(app, { express, vault, modules, store, word, libraryAccess, libraryHeaders, dropUploadBody, noteActivity, slugOf: shareSlug, makerCan: shareMakerCan, firstName: shareFirstName, faultLine: (req, status, what, err) => serverFaultLine(req, status, what === 'share' ? SERVER_SAY.shareSave : SERVER_SAY.fileRead, err) });
+// A module's shared pages (server/page-share.js, plan-share-link.md): its signed-in routes and the page kind of link.
+const pageShareKind = mountPageShares(app, { express, pageLinks, modules, store, word, pageAccess: (req, res) => pageShareAccess(req, res), dropUploadBody, noteActivity, makerCan: (key, spaceId, moduleId, keys) => Boolean(shareMakerHolds(key, spaceId, moduleId, keys)), firstName: shareFirstName, cleanName, faultLine: (req, status, err) => serverFaultLine(req, status, SERVER_SAY.shareSave, err) });
+// Booking pages (server/booking.js, plan-booking-pages.md): a person's signed-in routes, and two kinds of link, a booking
+// page's and a visitor's own. A ticked space's events are read with the person's own rights, the module's own kinds only.
+const bookingKinds = mountBooking(app, {
+  bookingPages, bookings, modules, store, word, moduleViewer, hookGranted, hookNotApproved: (hook) => hookNotApproved(hook), hasOwnerRights, agentCant: AGENT_CANT,
+  externalCalendars, userIsIn, noteActivity, slugOf: shareSlug, firstName: shareFirstName,
+  spaceEvents: (req, moduleId, userKey, spaceIds) => bookingSpaceEvents(req, moduleId, userKey, spaceIds),
+  notify: (moduleId, userKey, title, body) => moduleHooks.put({ module: moduleId, scopeKey: 'environment', spaceId: null }, [userKey], { title, body }, 'booking'),
+  logLine: (req, status, reason, moduleId) => requestLine(req, { area: 'modules', level: 'info', status, reason, module: moduleId }),
+  faultLine: (req, status, err) => serverFaultLine(req, status, SERVER_SAY.bookingSave, err),
+});
+// /embed/<token> and /embed.js: a booking page on the person's own website (plan-booking-pages.md, step 8).
+mountSharedDoor(app, { kinds: [vaultShareKind, pageShareKind, bookingKinds.pageKind, bookingKinds.bookingKind], store, auth, slugOf: shareSlug, sharePage: page('shared.html'), embedPage: page('embed.html'), embedScript: page('embed.js') });
 
 app.use(publicStatic({ index: false }));
 
@@ -6068,7 +6111,7 @@ app.post('/api/spaces/order', requireOwner, (req, res) => {
 app.get('/api/spaces/:id', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
-  if (isOwner(req)) return res.json({ space: { ...space, template: space.template || null }, look: lookView(space.id) });
+  if (isOwner(req)) return res.json({ space: withWelcomeChoice({ ...space, template: space.template || null }), look: lookView(space.id) });
   if (!moderates(currentUser(req), space)) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
   const theirs = { id: space.id, template: space.template || null }; // a moderator reads the template and does not choose it
   // The name of that same template (the one the owner's list shows), so Set up can say it: never another template's, and none when the space has none or the server no longer has it.
@@ -6093,10 +6136,12 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   }
   const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key });
   if (body.welcomeNote !== undefined) {
-    // The person who wrote the note has read it: it is not shown to them on their next visit (they have Preview in Set up).
+    // The person who wrote the note has read this text: it is not forced on them at once (they have Preview in Set up). With
+    // "every time" or "every few visits" they see it on later visits like anyone else.
     if (space.welcomeNote) store.markSpaceWelcomeSeen(currentUser(req).key, space.id);
     console.log(`[welcome] ${currentUser(req).key} ${space.welcomeNote ? 'saved' : 'removed'} the welcome note of ${space.id}`);
   }
+  if (body.welcomeShow !== undefined || body.welcomeEvery !== undefined) console.log(`[welcome] ${currentUser(req).key} set how often the welcome note of ${space.id} shows`);
   if (body.members !== undefined) endAgentAsks(); // an agent taken off the members: its waiting requests here end
   if (body.members !== undefined || body.madeBy !== undefined) tidySetupAsks(); // a set-up agent's asks end with its reach (Keep, taken off)
   liveAccessChanged(); // guests turned off, say: their live streams end now
@@ -6185,7 +6230,8 @@ app.put('/api/spaces/:id/phases/:phase/done', requireUser, (req, res) => {
   res.json({ measure, phases });
 });
 // A space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): one text its owner writes in Set up
-// (PATCH /api/spaces/:id { welcomeNote }), shown once to a person the first time they enter that space. Read by anyone who
+// (PATCH /api/spaces/:id { welcomeNote }), shown as the owner chose (welcomeShow: off, every visit, once, or every welcomeEvery
+// visits; once is the default and shows again to someone who read it when the text changes). Read by anyone who
 // may enter the space (an account, a guest by that space's link, a guest from the door); anyone else, and an unknown id, gets
 // the same 404, so the route tells nobody that a space exists. Marked read by the person themself, kept on their account;
 // a guest has no record, so theirs is not stored (the page keeps it for the browser session, as for the environment's note).
@@ -6194,14 +6240,22 @@ function spaceForWelcome(req) {
   const viewer = space && !space.isLobby && space.id !== LOBBY ? presenceViewer(req) : null;
   return space && viewer && !viewer.all && spaceAccess.mayEnter(viewer, space) ? space : null;
 }
-const spaceWelcomeView = (req, space) => {
+// `show`: whether it is due for this person now. An account's is decided here (the person's marks and visit count; `visit`
+// counts one entry for "every few visits"); a guest has nothing stored, so for a guest it only says a note is on and not off, and
+// the page applies the rule for the browser session with `how`, `every` and `version` (the text's version).
+const spaceWelcomeView = (req, space, { visit = false } = {}) => {
   const user = currentUser(req);
   const note = store.spaceWelcomeNote(space.id);
+  const how = store.spaceWelcomeHow(space.id);
   return {
     note: note ? { text: note.text, updatedAt: note.updatedAt } : null,
     seen: user ? store.spaceWelcomeSeen(user.key, space.id) : false,
     guest: !user,
     maxLength: welcomeNote.MAX_NOTE,
+    how: how.show,
+    every: how.every,
+    version: store.spaceWelcomeVersion(space.id),
+    show: user ? store.spaceWelcomeDue(user.key, space.id, { visit }) : Boolean(note) && how.show !== 'off',
   };
 };
 app.get('/api/spaces/:id/welcome', (req, res) => {
@@ -6209,7 +6263,7 @@ app.get('/api/spaces/:id/welcome', (req, res) => {
   if (!currentUser(req) && !hasGuestAccess(req)) return res.status(401).json({ error: 'sign in first' });
   const space = spaceForWelcome(req);
   if (!space) return res.status(404).json({ error: `no such ${word('space')}` });
-  res.json(spaceWelcomeView(req, space));
+  res.json(spaceWelcomeView(req, space, { visit: req.query.visit === '1' }));
 });
 app.post('/api/spaces/:id/welcome/seen', (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -6322,6 +6376,8 @@ app.patch('/api/users/:key', requireOwner, (req, res) => {
 app.delete('/api/users/:key', requireOwner, (req, res) => {
   if (currentUser(req).key === req.params.key) return res.status(400).json({ error: 'you cannot delete yourself' });
   store.removeUser(req.params.key);
+  bookingPages.forgetPerson(req.params.key); // their booking pages, and the bookings made on them, with the visitors' details
+  bookings.forgetPerson(req.params.key);
   currentEnvironment().tokens.revoke(req.params.key); // an agent's token goes with it; its objects and messages keep their `by`
   endAgentAsks(); // and what it asked for that no page carried out yet
   currentEnvironment().agentRecords.forgetAgent(req.params.key); // a set-up agent's asks and undo records go with it
@@ -7703,21 +7759,34 @@ function bundledList() {
 // Calendar sharing (plan-space-calendars.md, section 4): a module takes part when it offers a dated kind to the addresses
 // ("feed": true) or asks for the `external` or `busy` hook, in its running version or in a newer one that ships here
 // and waits to be updated. `sharingReasons` names each switch it takes part in -- `calendarFeeds` and
-// `publishedCalendar` with a feed kind, `otherCalendars` with either hook -- as null when it can be used, else
+// `publishedCalendar` with a feed kind, `otherCalendars` with either hook, `bookingPages` with the `booking` hook -- as
+// null when it can be used, else
 // { hooks: [the hooks it waits on], reason: one sentence }. Nothing here names a module. Only owners and admins read it
 // (GET /api/modules is owner-only) and they can approve, so the reason tells them to.
 const SHARING_HOOKS = ['external', 'busy'];
+// A newer bundled version of the module, waiting to be updated, that asks for the `booking` hook its running one lacks.
+const bookingComingOf = (view, bundledById) => {
+  const bundled = view.source === 'bundled' ? bundledById.get(view.id) : null;
+  return Boolean(bundled && !view.hooks?.booking && bundled.hooks?.booking && compareVersions(bundled.version, view.version) > 0 && !(view.versions || []).includes(bundled.version));
+};
 function sharingOf(view, bundledById = new Map(bundledModules(BUNDLED_DIR).map((b) => [b.id, b]))) {
   const feed = (view.refs?.produces || []).some((p) => p.feed && p.dated);
   const running = SHARING_HOOKS.filter((h) => view.hooks?.[h]);
   const bundled = view.source === 'bundled' ? bundledById.get(view.id) : null;
   const coming = bundled && compareVersions(bundled.version, view.version) > 0 && !(view.versions || []).includes(bundled.version) ? SHARING_HOOKS.filter((h) => bundled.hooks?.[h] && !running.includes(h)) : [];
-  if (!feed && !running.length && !coming.length) return { sharing: false, sharingReasons: null };
+  if (!feed && !running.length && !coming.length && !view.hooks?.booking && !bookingComingOf(view, bundledById)) return { sharing: false, sharingReasons: null };
   const reasons = {};
   if (feed) Object.assign(reasons, { calendarFeeds: null, publishedCalendar: null });
   if (running.length || coming.length) {
     const waits = [...running.filter((h) => (view.pending?.hooks || []).includes(h)), ...coming];
     reasons.otherCalendars = waits.length ? { hooks: waits, reason: `Approve ${view.displayName || view.name}'s update in Manage > ${word('module', { many: true, cap: true })} first.` } : null;
+  }
+  // Booking pages (plan-booking-pages.md): a module with the `booking` hook takes part in the `bookingPages` switch.
+  const bookingRunning = Boolean(view.hooks?.booking);
+  const bookingComing = !bookingRunning && Boolean(bookingComingOf(view, bundledById));
+  if (bookingRunning || bookingComing) {
+    const waits = bookingComing || (view.pending?.hooks || []).includes('booking') ? ['booking'] : [];
+    reasons.bookingPages = waits.length ? { hooks: waits, reason: `Approve ${view.displayName || view.name}'s update in Manage > ${word('module', { many: true, cap: true })} first.` } : null;
   }
   return { sharing: true, sharingReasons: reasons };
 }
@@ -7793,7 +7862,8 @@ app.patch('/api/modules/:id', requireOwner, (req, res) => {
   if (Object.keys(rest).length) modules.update(req.params.id, rest, { spaceExists: (id) => !!store.spaceById(id) });
   else modules.get(req.params.id); // 404 for a module that is not installed
   // A library module turned off ends its share links for good (turned on again, its files return but no old link does).
-  if (wasOn && !modules.enabled(req.params.id)) vault.dropSharesOf(req.params.id);
+  // So does any module's shared pages (plan-share-link.md).
+  if (wasOn && !modules.enabled(req.params.id)) { vault.dropSharesOf(req.params.id); pageLinks.dropModule(req.params.id); }
   store.applyModuleDisplay(req.params.id, display);
   if (Object.keys(rest).length) {
     moduleEvents.emit('modules');
@@ -7872,6 +7942,9 @@ app.delete('/api/modules/:id', requireOwner, (req, res) => {
   const libraryFiles = modules.view(req.params.id)?.library ? vault.summary(req.params.id).files : 0;
   if (req.query.keepData === '0') vault.forgetModule(req.params.id);
   else vault.dropSharesOf(req.params.id); // kept files, but their links end for good
+  pageLinks.dropModule(req.params.id); // its shared pages end for good, whether or not its data is kept
+  bookingPages.dropModule(req.params.id); // and its booking pages and their bookings, with the visitors' details
+  bookings.dropModule(req.params.id);
   modules.uninstall(req.params.id, { keepData: req.query.keepData !== '0' });
   moduleData.forget(req.params.id);
   if (req.query.keepData === '0') {
@@ -7883,6 +7956,7 @@ app.delete('/api/modules/:id', requireOwner, (req, res) => {
     if (req.params.id === 'assistant') ai.forget(); // the AI Assistant owns the AI service: its setting, usage, records and key go with its data
     attention.forgetModule(req.params.id);
     facts.forgetModule(req.params.id);
+    comments.dropModule(req.params.id); // its comment threads go with its data (plan-comments.md, "Erase")
     store.applyModuleDisplay(req.params.id, { name: null, icon: null }); // its display name and icon go with its data
   }
   moduleEvents.emit('modules');
@@ -8322,6 +8396,57 @@ app.delete('/api/spaces/:id/tags/:tag', (req, res) => {
   } catch (err) {
     sendTagError(err, res);
   }
+});
+
+// --- comments (documentation/plans/plan-comments.md, steps 1 and 2a; server/comments.js) ----------------------------------
+// Threads on a module's objects, kept by core, one file per space. Who may: signed in (never a guest, the access key or an
+// agent), in the space, and holding the module's `read` there; writing takes the Roles permission `comment` too. The module
+// must say `"comments"` and be on in the space for this person. The routes and their rules are server/comments.js's.
+const COMMENT_SEE = "You can't see comments here.";
+const COMMENT_WRITE = "You can't comment here.";
+function commentAccess(req, res, moduleId, need) {
+  if (req.agent) return void res.status(403).json({ error: COMMENT_SEE }); // an agent never reaches these (the gate's list), and is refused if it did
+  const who = moduleViewer(req);
+  if (!who || who.keyed) return void res.status(401).json({ error: 'Sign in first.' });
+  const space = store.spaceById(req.params.id);
+  if (!space || closedTo(req, space)) return void res.status(entryStatus(req, space)).json(entryBody(req, space, `There is no such ${word('space')}.`));
+  const sorry = need === 'write' ? COMMENT_WRITE : COMMENT_SEE;
+  if (!who.user) return void res.status(403).json({ error: sorry }); // a guest: no comments and no threads in the first version
+  if (!(hasOwnerRights(who.user) || userIsIn(who.user, space))) return void res.status(403).json({ error: `You are not in that ${word('space')}.` });
+  const found = typeof moduleId === 'string' ? modules.enabled(moduleId) : null;
+  if (!found) return void res.status(404).json({ error: `There is no such ${word('module')}.` });
+  const { manifest, entry } = found;
+  if (!manifest.comments) return void res.status(403).json({ error: `That ${word('module')} does not use comments.` });
+  const refused = moduleSpaceRefusal(entry, who, space, `That ${word('module')}`);
+  if (refused) return void res.status(403).json({ error: `${refused}.` });
+  const perms = modulePerms(who, space.id);
+  if (!moduleCan(manifest, perms, 'read')) return void res.status(403).json({ error: sorry });
+  if (need === 'write' && !perms.comment) return void res.status(403).json({ error: COMMENT_WRITE });
+  return { user: who.user, space, manifest, perms };
+}
+// The keys of the people who may read `manifest` in that space now: an account (never an agent), in the space and allowed in
+// (a space closed for set up keeps its own people out), the module on there for them and its `read` right held.
+function commentReaders(manifest, spaceId, keys) {
+  const space = store.spaceById(spaceId);
+  const found = modules.enabled(manifest.id);
+  if (!space || !found || !Array.isArray(keys)) return [];
+  return [...new Set(keys)].filter((k) => {
+    const user = typeof k === 'string' ? store.userByKey(k) : null;
+    if (!user || user.agent) return false;
+    if (!(hasOwnerRights(user) || userIsIn(user, space))) return false;
+    if (moduleSpaceRefusal(found.entry, { user, guestSpace: null }, space)) return false;
+    return moduleCan(manifest, store.spacePermissions(k, spaceId), 'read');
+  });
+}
+mountComments(app, {
+  comments,
+  access: commentAccess,
+  alive: (manifest, spaceId, object) => commentObjectAlive(moduleData, manifest, spaceId, object),
+  readers: commentReaders,
+  notify: (manifest, spaceId, keys, note, by) => moduleHooks.put({ module: manifest.id, scopeKey: `space:${spaceId}`, spaceId }, keys, note, by),
+  shownName: (manifest) => modules.shownName(manifest),
+  noteActivity,
+  tooLarge: (req) => refusedLine(req, 413, REFUSED_SAY.tooLarge, { detail: 'Its limit is 8192 bytes.' }),
 });
 
 // --- saved layouts ------------------------------------------------------------------------------
@@ -11164,6 +11289,21 @@ function spaceFeedEvents(req, user, space) {
   const sources = feedModulesFor(who, space).map((found) => ({ ...found, places: [spacePlace(space)] }));
   return readFeed(req, sources, { destinationFor: (id) => destinationPathOf(id, ctx), nameSpaces: false, who });
 }
+// The timed events of the spaces a booking page ticks (server/booking.js): each space the person is still in, read with
+// their own rights there, of the booking page's own module only. Only times are used; nothing else leaves the server.
+function bookingSpaceEvents(req, moduleId, userKey, spaceIds) {
+  const user = store.userByKey(userKey);
+  if (!user) return { events: [], tz: ics.serverZone() };
+  const who = { user, guestSpace: null };
+  const sources = [];
+  for (const id of spaceIds) {
+    const space = store.spaceById(id);
+    if (!space || space.isLobby || !userIsIn(user, space)) continue;
+    for (const found of feedModulesFor(who, space)) if (found.manifest.id === moduleId) sources.push({ ...found, places: [spacePlace(space)] });
+  }
+  if (!sources.length) return { events: [], tz: ics.serverZone() };
+  return readFeed(req, sources, { destinationFor: () => null, nameSpaces: false, who });
+}
 // The published calendar: no person's rights. The environment's own events and every space's (never the Lobby, which
 // has no members of its own; asides hold no modules) where the module is on, except spaces left out
 // (space.publishCalendar === false) and spaces closed for set up (left out while closed). The link goes to the Calendar destination when it is shown.
@@ -13432,15 +13572,26 @@ const overTypeLimit = (type) => { const l = vaultTypes.LIMITS[vaultTypes.TYPES[t
 // 401 a 404. Signed out is 401 whatever the module, and a space someone is not in answers as one that is not there, so
 // neither which modules are installed nor which space ids exist is given away.
 function libraryAccess(req, res, need, { file = false } = {}) {
+  return moduleSpaceCtx(req, res, need, { file, offers: (manifest) => manifest.library });
+}
+// Who may share a page of a module that declares `share.page` (server/page-share.js, plan-share-link.md, decision 4), as
+// libraryAccess answers: the module's `share` permission in the space; never a guest, the access key or an agent.
+function pageShareAccess(req, res) {
+  return moduleSpaceCtx(req, res, 'share', { offers: (manifest) => Boolean(manifest.share && manifest.share.page), verb: 'share from', agents: false });
+}
+// The one check behind both: `offers(manifest)` says whether the module has what the route serves (else 404, as one that
+// is not there); `verb` the words for a guest's and the access key's refusal; `agents: false` refuses an agent's token.
+function moduleSpaceCtx(req, res, need, { file = false, offers, verb = null, agents = true }) {
   const refuse = (status, error) => void res.status(file && status !== 401 ? 404 : status).json({ error: file && status !== 401 ? NO_SUCH_FILE : error });
   const who = moduleViewer(req);
   if (!who) return refuse(401, 'Sign in first.');
   const found = modules.enabled(req.params.id);
-  if (!found || !found.manifest.library) return refuse(404, `There is no such ${word('module')}.`);
+  if (!found || !offers(found.manifest)) return refuse(404, `There is no such ${word('module')}.`);
   const { manifest, entry } = found;
   const name = modules.shownName(manifest);
-  if (who.keyed) return refuse(403, `The access key can't open ${name}.`);
-  if (!who.user) return refuse(403, `${word('guest', { many: true, cap: true })} can't use ${name}.`);
+  if (who.keyed) return refuse(403, `The access key can't ${verb || 'open'} ${name}.`);
+  if (!who.user) return refuse(403, `${word('guest', { many: true, cap: true })} can't ${verb || 'use'} ${name}.`);
+  if (!agents && who.user.agent) return refuse(403, AGENT_CANT);
   const space = store.spaceById(String(req.query.space || ''));
   if (!space || closedTo(req, space)) return refuse(entryStatus(req, space), entryBody(req, space, `There is no such ${word('space')}.`).error);
   if (refusedInLobby(manifest, space.id)) return refuse(404, lobbyRefusal(manifest));
@@ -13513,13 +13664,19 @@ function askedVisibility(rawVisibility, rawPeople, space) {
 // rule, as that person) or null. The public routes ask this on every open, and a file the maker can no longer see drops
 // out of the link (plan-vault-privacy.md, decision 8).
 function shareMakerCan(userKey, spaceId, moduleId, keys) {
+  const user = shareMakerHolds(userKey, spaceId, moduleId, keys);
+  return user ? fileSight({ user }, spaceId, moduleId) : null;
+}
+// The maker's rule for any kind of share link (a library's files, a module's shared page): the maker, or null when they
+// are gone, an agent, out of the space (unless an owner or the admin), or without each permission in `keys` there.
+function shareMakerHolds(userKey, spaceId, moduleId, keys) {
   const user = store.userByKey(userKey);
   const space = store.spaceById(spaceId);
-  if (!user || !space) return null;
+  if (!user || user.agent || !space) return null;
   if (!(hasOwnerRights(user) || userIsIn(user, space))) return null;
   const perms = store.spacePermissions(user.key, spaceId);
   if (!keys.every((k) => Boolean(perms[`module.${moduleId}.${k}`]))) return null;
-  return fileSight({ user }, spaceId, moduleId);
+  return user;
 }
 const fileRef = (ctx, fid) => ({ module: ctx.manifest.id, kind: 'file', id: fid, scope: 'space', space: ctx.spaceId });
 // `viewable: false` only on a PDF kept as download only (decision 18): the app never opens it, only downloads it.
@@ -15251,8 +15408,9 @@ app.put('/api/spaces/:id/issues-pull', (req, res) => {
   });
   // The board: exactly the five columns, in the module's words for this space; the setting to match.
   const labels = effectiveLabels(found.manifest, store.lookOf(space.id).labels[found.manifest.id]);
-  const board = issuesLib.boardOf((k) => (labels[k] && labels[k].one) || '');
   const stored = new Map(moduleData.list(found.manifest.id, at.ctx.scopeKey, 'board:').map((e) => [e.key, e.value]));
+  // A column's colour the space had set stays, by column id (#1241); every other part of the board is the fresh five columns.
+  const board = issuesLib.keepColours(issuesLib.boardOf((k) => (labels[k] && labels[k].one) || ''), stored.get(issuesLib.BOARD_KEY));
   issueWrite(at.ctx, 'board:main', board, stored);
   try {
     moduleSettings.set(found.manifest, 'space', { spaceId: space.id }, { boardColumns: 'priority' }, issuesLib.SYSTEM_BY);
@@ -16471,6 +16629,12 @@ const waitingApproval = (id) => {
   const v = modules.view(id);
   return Boolean(v.enabled && v.needsApproval);
 };
+// The keys of the permissions an update waits on, as the Modules page lists them (view().pending.permissions); [] while the module is
+// off or waits on nothing, or only on a hook, ref, event or action.
+const pendingPermissions = (id) => {
+  const v = modules.view(id);
+  return v.enabled && v.pending ? [...v.pending.permissions] : [];
+};
 
 // Who is looking and what they may do in this module, for the frame's hello.
 app.get('/api/modules/:id/context', (req, res) => {
@@ -16487,8 +16651,9 @@ app.get('/api/modules/:id/context', (req, res) => {
     // tool of its own into that bar (host.nav.set; see api-module-sdk.md, "Registering into the nav bars").
     // `name` and `icon`: what this environment calls the module and shows it as (its display name and icon, else its own).
     // `needsApproval`: this module is on and its update asks for something new that no one has approved yet, so it runs without
-    // it (the page says why a thing is missing; see host.util.approvalLine).
-    module: { id: manifest.id, ...shownModule(manifest, here ? here.id : null), version: manifest.version, nav: Boolean(manifest.surfaces.page && manifest.surfaces.page.nav), needsApproval: waitingApproval(manifest.id) },
+    // it (the page says why a thing is missing; see host.util.approvalLine). `pendingPermissions`: the keys of the permissions it
+    // waits on (as the Modules page lists them), so a module can say so only when its own matters.
+    module: { id: manifest.id, ...shownModule(manifest, here ? here.id : null), version: manifest.version, nav: Boolean(manifest.surfaces.page && manifest.surfaces.page.nav), needsApproval: waitingApproval(manifest.id), pendingPermissions: pendingPermissions(manifest.id) },
     // How the server shows language, time and money (Manage > Settings), for every module to follow.
     // `currencies`: the codes the server takes (as GET /api/currencies), for a module's currency picker.
     // `words`: every level's and role's words in this environment, as branding()'s (server/words.js), for host.locale().words.
@@ -16526,7 +16691,7 @@ app.get('/api/modules/for-space', (req, res) => {
   res.json({
     modules: modules.enabledAll()
       .filter(({ manifest, entry }) => manifest.scope.includes('space') && manifest.surfaces.canvas && moduleSpaceAccess(entry, who, space) && moduleCan(manifest, perms, 'read'))
-      .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest, space.id), color: manifest.color || null, ...(manifest.description ? { description: manifest.description } : {}), version: manifest.version, budget: manifest.budget === true, tags: manifest.tags === true, scope: manifest.scope, runMode: modules.runModeOf(entry), canvas: manifest.surfaces.canvas, commands: manifest.commands || [], permissions: manifest.permissions.map((p) => `module.${manifest.id}.${p.key}`).filter((k) => perms[k]), clear: mayClearHere(manifest, who, perms, space.id), undoSeconds: moduleHolds.seconds })),
+      .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest, space.id), color: manifest.color || null, ...(manifest.description ? { description: manifest.description } : {}), version: manifest.version, budget: manifest.budget === true, tags: manifest.tags === true, scope: manifest.scope, runMode: modules.runModeOf(entry), canvas: manifest.surfaces.canvas, commands: manifest.commands || [], permissions: manifest.permissions.map((p) => `module.${manifest.id}.${p.key}`).filter((k) => perms[k]), clear: mayClearHere(manifest, who, perms, space.id), undoSeconds: moduleHolds.seconds, comments: Boolean(manifest.comments) })),
     // The built-in modules' names and icons as this environment shows them (the canvas's Conference and Chat switches).
     builtin: BUILTIN_MODULES.map((b) => ({ id: b.id, ...shownModule(b, space.id), ...(b.description ? { description: fillWords(b.description) } : {}) })),
     // What this space starts with: its template's Default Workspace layout (store.layoutOf), { shape, areas }, or null when the template names none.
@@ -17065,9 +17230,18 @@ function sourceOf(id) {
   const { manifest } = modules.enabled(id);
   return { moduleName: shownModule(manifest).name, icon: shownModule(manifest).icon };
 }
+// A host notice about a bundled module that has since been dealt with (installed, or updated to that version or past it)
+// is history that reads as news: it is left out of the bell, so the list follows what Manage > Modules shows now.
+function noticeIsSettled(n) {
+  const about = n.module === HOST_SOURCE ? n.about : null;
+  if (!about) return false;
+  const have = modules.list().find((m) => m.id === about.id)?.version;
+  if (about.kind === 'new') return Boolean(have);
+  return Boolean(have) && compareVersions(have, about.version) >= 0;
+}
 app.get('/api/notifications', requireUser, (req, res) => {
   // Each with its module's name and icon as this environment shows them, as the live stream sends them.
-  const list = moduleHooks.list(currentUser(req).key).filter((n) => n.module === HOST_SOURCE || modules.enabled(n.module))
+  const list = moduleHooks.list(currentUser(req).key).filter((n) => (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n))
     .map((n) => ({ ...n, ...sourceOf(n.module) }));
   const byModule = {};
   for (const n of list) if (!n.read) byModule[n.module] = (byModule[n.module] || 0) + 1;
@@ -17367,6 +17541,16 @@ app.get('/api/modules/stream', (req, res) => {
     for (const v of views) if (v.space ? v.space.id === there.id : Boolean(who.user) && userIsIn(who.user, there)) send(v, 'tags', c, { op: c.op, spaceId: there.id, tag: c.tag });
   });
   tags.on('change', onTags);
+  // A comment thread was started, changed or removed (server/comments.js): the whole thread, to a signed-in viewer who may read
+  // that module in that space now (place(), asked at each event). Never a guest: they see no comments.
+  const onComments = listenIn(env, (c) => {
+    if (!who.user) return;
+    for (const v of views) {
+      const at = place(v, c.module, `space:${c.spaceId}`);
+      if (at) send(v, 'comments', c, { op: c.op, module: c.module, spaceId: c.spaceId, thread: c.thread, scope: at.scope });
+    }
+  });
+  comments.on('change', onComments);
   moduleData.on('change', onMarkers);
   moduleData.on('change', onChange);
   moduleData.on('changes', onMarkersBatch);
@@ -17414,6 +17598,7 @@ app.get('/api/modules/stream', (req, res) => {
     if (liveConnection) liveConnection.close();
     moduleSettings.off('change', onSettings);
     tags.off('change', onTags);
+    comments.off('change', onComments);
     moduleData.off('change', onMarkers);
     moduleData.off('change', onChange);
     moduleData.off('changes', onMarkersBatch);
@@ -17764,10 +17949,11 @@ app.get('/api/currencies', requireUser, (_req, res) => res.json({ currencies: cu
 // Calendar, Map and To-do, plan-calendar-destination.md, plan-map-destination.md, plan-todo-list.md),
 // off unless an owner or a template turned them on. `calendarFeeds`, `otherCalendars` and `publishedCalendar`: Calendar
 // sharing's three switches (plan-space-calendars.md, decision 7); `otherCalendars` as it reads (store.otherCalendarsOn:
-// calendarFeeds until an owner sets it); `publishedCalendarFeed`: { on, made, readAt }, the published calendar's one
+// calendarFeeds until an owner sets it); `bookingPages`: whether booking pages may be published (plan-booking-pages.md, off
+// at first); `publishedCalendarFeed`: { on, made, readAt }, the published calendar's one
 // address as it stands (plan-space-calendars.md, section 2), never its hash. `topBarReasons`: { <destination id>: ... }, why
 // each cannot show whatever its switch (one sentence), or null.
-const ownerSettings = () => ({ ...branding(), guestDoorHost: hostGuestDoorOn(), guestDoorOpen: guestDoorHasOpenSpace(), guestHours: currentEnvironment().guestLimits.hours, ownWords: store.ownWords(), ownHomeIcon: store.settings.homeIcon || null, ownReactions: store.settings.reactions, ownIcons: store.settings.icons, builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST }, template: templateView(store, currentEnvironment()), templateWords: store.templateWordsView(), templateHomeIcon: store.templateHomeIcon || null, spaceDefaults: store.settings.spaceDefaults || null, ...Object.fromEntries(destinations.DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, store.settings[d.setting] === true])), calendarFeeds: store.settings.calendarFeeds === true, otherCalendars: store.otherCalendarsOn(), publishedCalendar: store.settings.publishedCalendar === true, publishedCalendarFeed: feedView(store.publishedCalendarFeed), topBarReasons: destinationReasons(), agentTokens: agentTokensOn, agents: store.settings.agents === true, agentSetup: setupOn, setupAgents: store.settings.setupAgents === true });
+const ownerSettings = () => ({ ...branding(), guestDoorHost: hostGuestDoorOn(), guestDoorOpen: guestDoorHasOpenSpace(), guestHours: currentEnvironment().guestLimits.hours, ownWords: store.ownWords(), ownHomeIcon: store.settings.homeIcon || null, ownReactions: store.settings.reactions, ownIcons: store.settings.icons, builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST }, template: templateView(store, currentEnvironment()), templateWords: store.templateWordsView(), templateHomeIcon: store.templateHomeIcon || null, spaceDefaults: store.settings.spaceDefaults || null, ...Object.fromEntries(destinations.DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, store.settings[d.setting] === true])), calendarFeeds: store.settings.calendarFeeds === true, otherCalendars: store.otherCalendarsOn(), publishedCalendar: store.settings.publishedCalendar === true, bookingPages: store.settings.bookingPages === true, publishedCalendarFeed: feedView(store.publishedCalendarFeed), topBarReasons: destinationReasons(), agentTokens: agentTokensOn, agents: store.settings.agents === true, agentSetup: setupOn, setupAgents: store.settings.setupAgents === true });
 app.get('/api/settings', requireOwner, (_req, res) => res.json({ settings: ownerSettings(), streamKey: store.streamKey }));
 // `template` (an id) switches the environment's template (the switching addendum): taken out of the body before the
 // settings; an unknown one refuses the whole change. With it, the answer also carries `template` and `offer`.
@@ -18195,6 +18381,18 @@ if (BASE_DOMAIN) {
   sweepStalePastDue();
   setInterval(sweepStalePastDue, 3600000);
 }
+// Booking pages (server/booking.js): once a day, each environment removes the bookings whose visitors' details are due to
+// go (30 days after the meeting or its cancelling); the same runs when an environment is built (server/environment.js).
+setInterval(() => {
+  for (const env of environments.values()) {
+    try {
+      const gone = env.bookings.dropAllEnded();
+      if (gone) console.log(`${env.slug ? `[${env.slug}] ` : ''}Removed ${gone} ${gone === 1 ? 'booking' : 'bookings'} whose visitor's details were due to go.`);
+    } catch (err) {
+      console.error(`${env.slug ? `[${env.slug}] ` : ''}Removing old bookings failed: ${err.message}`);
+    }
+  }
+}, 24 * 60 * 60 * 1000).unref();
 // Other calendars (plan-google-calendar.md, Part 2): every five minutes, each environment reads again those of its
 // calendars last tried 30 minutes ago or more, for people seen in the last 14 days, while the switch allows it.
 setInterval(() => {

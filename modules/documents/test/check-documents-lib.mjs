@@ -25,7 +25,7 @@ const NAMES = ['DL', 'dlCleanText', 'dlTrimBreaks', 'dlCleanLine', 'dlCut', 'dlC
   'dlPreview', 'dlCleanPreview', 'dlThumbText', 'DL_LISTVIEWS', 'dlCleanListView', 'DL_EDITVIEWS', 'dlEditViewId', 'dlEditViewIsRich',
   'dlTagsKey', 'dlCleanTagIds', 'dlCleanTags', 'dlKnownTagIds', 'dlTagsDelta', 'dlTagsApply', 'dlTagsCommit', 'dlTagCounts', 'dlTagsMatch', 'DL_TAGS_MAX',
   'dlResyncPlan', 'dlResyncAfterHidden', 'DL_VIEW', 'dlCleanView', 'dlViewStore', 'dlViewRead', 'dlViewLabel', 'dlViewSheet', 'dlViewStep', 'dlViewKey',
-  'dlCleanLayout', 'dlCleanPageSize', 'dlCleanPageNumbers', 'DL_TEXT_SIZES', 'DL_TEXT_DEFAULT', 'dlCleanTextSize', 'DL_FONTS', 'dlCleanFont', 'dlCleanPage', 'dlSamePage', 'DL_PAGE_SIZES', 'dlPageGeometry', 'DL_PAGE_FIT_MAX', 'dlPageFit', 'dlFluidFit', 'DL_PAGE_FLOOR', 'dlPaperNarrow', 'dlThumbPreview', 'DL_LAYOUTS', 'dlPageMenuModel', 'dlPageBreak', 'DL_PAGE_BREAK_LINE', 'dlPageBreaks',
+  'dlCleanLayout', 'dlCleanPageSize', 'dlCleanPageNumbers', 'DL_TEXT_SIZES', 'DL_TEXT_DEFAULT', 'dlCleanTextSize', 'DL_FONTS', 'dlCleanFont', 'dlCleanMargins', 'DL_MARGIN', 'dlCleanPage', 'dlSamePage', 'DL_PAGE_SIZES', 'dlPageGeometry', 'DL_PAGE_FIT_MAX', 'dlPageFit', 'dlFluidFit', 'DL_PAGE_FLOOR', 'dlPaperNarrow', 'dlThumbPreview', 'DL_LAYOUTS', 'dlPageMenuModel', 'dlPageBreak', 'DL_PAGE_BREAK_LINE', 'dlPageBreaks',
   'DL_ACTIONS', 'dlTextareaEditor', 'dlStubEditor', 'dlEditorDirty', 'dlEditorSnapshot'];
 const L = new Function(`${code}\nreturn { ${NAMES.join(', ')} };`)();
 const markedLib = createRequire(import.meta.url)(path.join(src, 'documents-lib-0-marked.js'));
@@ -36,7 +36,7 @@ const fails = [];
 const pending = [];
 function test(name, fn) { try { const r = fn(); if (r && typeof r.then === 'function') pending.push(r.then(() => { passed += 1; }, (err) => { fails.push(`${name}: ${err.message}`); })); else passed += 1; } catch (err) { fails.push(`${name}: ${err.message}`); } }
 
-const doc = { id: 'abcd1234', type: 'doc', title: 'Plan', rev: 2, chunks: ['aaaa1111'], size: 10, excerpt: 'Hi', paper: 'light-white', layout: 'fluid', pageSize: 'letter', pageNumbers: false, textSize: 14, font: 'sans', by: 'u1', at: '2026-11-11T10:00:00.000Z', editedBy: 'u1', editedByName: 'Ana', editedAt: '2026-11-11T10:00:00.000Z' };
+const doc = { id: 'abcd1234', type: 'doc', title: 'Plan', rev: 2, chunks: ['aaaa1111'], size: 10, excerpt: 'Hi', paper: 'light-white', layout: 'fluid', pageSize: 'letter', pageNumbers: false, textSize: 14, font: 'sans', margins: '1 1 1 1', by: 'u1', at: '2026-11-11T10:00:00.000Z', editedBy: 'u1', editedByName: 'Ana', editedAt: '2026-11-11T10:00:00.000Z' };
 const lock = { id: 'lock', type: 'lock', doc: 'abcd1234', holder: 'u1', name: 'Ana', at: '2026-11-11T10:00:00.000Z', seq: 1, by: 'u1' };
 
 test('the library has no page, host or Documents words', () => {
@@ -116,7 +116,19 @@ test('layout fields: cleaned on reading; a missing one reads as Fluid, Letter, n
   for (const v of ['A4', 'legal', '', 5, null, {}, 'a4;x']) assert.equal(L.dlCleanDoc({ ...doc, pageSize: v }).pageSize, 'letter', JSON.stringify(v));
   for (const v of ['true', 1, 'yes', null, {}, [], 'on']) assert.equal(L.dlCleanDoc({ ...doc, pageNumbers: v }).pageNumbers, false, JSON.stringify(v));
   assert.equal(L.dlCleanDoc({ ...doc, size: 10 }).size, 10); // size is still the text's length
-  assert.deepEqual(L.dlCleanPage(undefined), { layout: 'fluid', pageSize: 'letter', pageNumbers: false, textSize: 14, font: 'sans' });
+  assert.deepEqual(L.dlCleanPage(undefined), { layout: 'fluid', pageSize: 'letter', pageNumbers: false, textSize: 14, font: 'sans', margins: '1 1 1 1' });
+  // the margins (#688): four sizes in inches, 0.25 to 3 in steps of 0.05, one string; anything else is one inch all round
+  assert.equal(L.dlCleanMargins('1 1 1 1'), '1 1 1 1');
+  assert.equal(L.dlCleanMargins('0.5 0.75 0.5 0.75'), '0.5 0.75 0.5 0.75');
+  assert.equal(L.dlCleanMargins('0.01 9 1.234 0.5'), '0.25 3 1.25 0.5', 'each clamped and rounded to a step');
+  for (const v of ['', 'x', '1 1 1', '1 1 1 1 1', null, undefined, 5, {}]) assert.equal(L.dlCleanMargins(v), '1 1 1 1', String(v));
+  assert.equal(L.dlCleanDoc({ ...doc, margins: '0.5 1 0.5 1' }).margins, '0.5 1 0.5 1');
+  assert.equal(L.dlCleanDoc({ ...doc, margins: 'nonsense' }).margins, '1 1 1 1');
+  assert.equal(L.dlSamePage({ margins: '0.5 0.5 0.5 0.5' }, { margins: '1 1 1 1' }), false);
+  assert.equal(L.dlSamePage({}, { margins: '1 1 1 1' }), true);
+  const m = L.dlPageGeometry('letter', '0.5 1 2 0.75');
+  assert.deepEqual([m.mt, m.mr, m.mb, m.ml, m.textW, m.textH], [48, 96, 192, 72, 816 - 72 - 96, 1056 - 48 - 192], 'the text area is what the margins leave');
+  assert.deepEqual([L.dlPageGeometry('a4', 'bad').mt, L.dlPageGeometry('a4', 'bad').textW], [96, 602], 'a bad value is one inch all round');
   for (const v of ['sans', 'serif', 'mono']) assert.equal(L.dlCleanFont(v), v);
   for (const v of ['comic', '', null, undefined, 3, {}]) assert.equal(L.dlCleanFont(v), 'sans', String(v));
   assert.equal(L.dlCleanDoc({ ...doc, font: 'serif' }).font, 'serif');
@@ -156,9 +168,9 @@ test('layout fields: a save carries them, and a change makes the page dirty (the
 });
 test('page sizes: Letter 816 by 1056, A4 794 by 1123, one inch margins; one place', () => {
   const l = L.dlPageGeometry('letter');
-  assert.deepEqual([l.w, l.h, l.margin, l.textW, l.textH, l.atPage], [816, 1056, 96, 624, 864, '8.5in 11in']);
+  assert.deepEqual([l.w, l.h, l.mt, l.mr, l.mb, l.ml, l.textW, l.textH, l.atPage], [816, 1056, 96, 96, 96, 96, 624, 864, '8.5in 11in']);
   const a = L.dlPageGeometry('a4');
-  assert.deepEqual([a.w, a.h, a.margin, a.textW, a.textH, a.atPage], [794, 1123, 96, 602, 931, '210mm 297mm']);
+  assert.deepEqual([a.w, a.h, a.mt, a.mr, a.mb, a.ml, a.textW, a.textH, a.atPage], [794, 1123, 96, 96, 96, 96, 602, 931, '210mm 297mm']);
   for (const v of ['', 'legal', null, undefined, 5]) assert.equal(L.dlPageGeometry(v).w, 816);
   assert.deepEqual(Object.keys(L.DL_PAGE_SIZES), ['letter', 'a4']);
   assert.ok(Object.isFrozen(L.DL_PAGE_SIZES) && Object.isFrozen(L.DL_PAGE_SIZES.a4));

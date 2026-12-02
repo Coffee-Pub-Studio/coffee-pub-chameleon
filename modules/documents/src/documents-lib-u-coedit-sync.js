@@ -262,6 +262,18 @@ function dlSyncClean(data, cfg) {
   if ('l' in data && (!Number.isInteger(lin) || lin < 0 || lin > 1e6)) return null;
   if ('u' in data && only(['u', 'l'])) return str(data.u) ? { t: 'u', b64: data.u, l: lin } : null;
   if (keys.length === 1 && keys[0] === 'x') return data.x === 1 ? { t: 'x' } : null;
+  // A cursor (#1355's neighbour, Thomas 2026-12-01): where this person's selection stands, as two Yjs relative positions (so it follows the words as others edit
+  // around them). { c: 1 } alone is "no cursor here" (the page lost focus). Each position is { t: [client, clock] | null, n: type name | null, i: [client, clock] | null, s: -1 | 0 }.
+  if (data.c === 1 && only(['c', 'a', 'h'])) {
+    const id = (v) => v === null || (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isSafeInteger(n) && n >= 0));
+    const pos = (v) => (v === null ? null : v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every((k) => ['t', 'n', 'i', 's'].includes(k)) && id(v.t === undefined ? null : v.t) && id(v.i === undefined ? null : v.i)
+      && (v.n === undefined || v.n === null || (typeof v.n === 'string' && v.n.length <= 40)) && (v.s === undefined || v.s === -1 || v.s === 0 || v.s === 1)
+      ? { t: v.t || null, n: v.n === undefined ? null : v.n, i: v.i || null, s: v.s === undefined ? 0 : v.s } : false);
+    const a = 'a' in data ? pos(data.a) : null;
+    const h = 'h' in data ? pos(data.h) : null;
+    if (a === false || h === false || (a === null) !== (h === null)) return null; // both, or neither
+    return { t: 'c', a, h };
+  }
   if (keys.length === 2 && only(['m', 'n']) && 'm' in data) { // a block that could not be saved was removed: how many
     return data.m === 1 && Number.isInteger(data.n) && data.n >= 1 && data.n <= 16 ? { t: 'm', n: data.n } : null;
   }
@@ -604,7 +616,7 @@ function dlSyncSession(PM, o) {
     }
     const m = dlSyncClean(data, cfg);
     if (!m) { stats.bad += 1; reason('not_a_message'); changed(); return; }
-    if (m.t === 'x') { roster.forget(key); elect(); changed(); return; }
+    if (m.t === 'x') { roster.forget(key); if (o.onCursor) o.onCursor(key, null, null); elect(); changed(); return; } // a person who left has no cursor
     // Another lineage (a re-seeded document): never applied. The marker says which of the two is the stale one.
     if (key !== o.me && m.l !== undefined && m.l !== null) {
       if (epoch === null) { if (joining) heardEpoch = m.l; } else if (m.l !== epoch) { stats.lineageSeen += 1; reason('other_lineage'); checkLineage(); changed(); return; }
@@ -616,6 +628,7 @@ function dlSyncSession(PM, o) {
       peerAt = clock.now();
       if (m.t === 'u' || m.t === 'k') { peerSeen = true; pieceAt = peerAt; }
     }
+    if (m.t === 'c') { if (key !== o.me && o.onCursor) o.onCursor(key, m.a, m.h); return; } // somebody's cursor: the page draws it (or takes it away)
     if (m.t === 'm') { // the writer removed a block that could not be saved: this page says so, once in a while
       if (key === writerKey && key !== o.me) { stats.mendsIn += 1; if (o.onMend && clock.now() - lastMendNote >= cfg.mendNoteMs) { lastMendNote = clock.now(); o.onMend(m.n); } }
     } else if (m.t === 'u') {
@@ -890,6 +903,8 @@ function dlSyncSession(PM, o) {
         pump(); look();
       });
     },
+    // This person's cursor, or none (null, null): sent on its own, never held up by the changes going out; a failed send is not worth a word (the next one goes).
+    sendCursor(a, h) { if (!started || stopped || frozen || !editor) return; try { Promise.resolve(publish(a && h ? { c: 1, a, h } : { c: 1 })).catch(() => {}); } catch (e) { /* closing */ } },
     hearPeople(keys) { atModule = keys; roster.people(keys); },
     roster,
     stats: () => ({ ...stats, epoch, frozen, writer: writerKey, isWriter: writerKey !== '' && writerKey === o.me && !frozen, reasons: { ...stats.reasons }, details: { ...stats.details }, guard: guard ? guard.stats() : null, bytesMax, sending, hold: Math.max(0, holdUntil - clock.now()), sinceSend: sentAt ? clock.now() - sentAt : -1, pending: local.length + direct.length, assembling: assemblies.size }),

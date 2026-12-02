@@ -8,3 +8,4 @@ dist/
 .claude/launch.json
 /tools/.shots/
 /node_modules
+tools/.wp-build/

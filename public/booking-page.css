@@ -1,0 +1,96 @@
+/* The public pages of booking (public/booking-page.js, drawn inside shared.html by shared.js, and embed.html by booking-embed.js; plan-booking-pages.md, step 5): a booking page's
+   month of days, its times and its form, the confirmation, and a visitor's own meeting. Phone first: one column, 44px targets, no sideways
+   scroll. Sizes and colours are the theme's tokens; no inline style, no outside file. */
+.sh-page.is-booking { width: min(720px, 100%); }
+.bk { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.bk-head { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.bk-head .sh-title:focus-visible { outline: none; }
+.bk-about { margin: 0; color: var(--text-primary); font-size: var(--text-14); line-height: var(--leading-body); white-space: pre-line; overflow-wrap: anywhere; }
+.bk-notice { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-medium); background: var(--status-info-tint, var(--surface-card)); color: var(--text-primary); font-size: var(--text-14); }
+.bk-state { margin: 0; font-size: var(--text-14); font-weight: var(--weight-medium); }
+.bk-line { margin: 0; font-size: var(--text-14); line-height: var(--leading-body); overflow-wrap: anywhere; white-space: pre-line; }
+.bk-strong { font-weight: var(--weight-strong); }
+.bk-link { color: var(--text-accent); overflow-wrap: anywhere; }
+
+.bk-card { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: var(--space-4); border: 1px solid var(--edge-hairline); border-radius: var(--radius-large); background: var(--surface-card); }
+.bk-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-5); }
+.bk-length { display: flex; flex-direction: column; gap: var(--space-1); }
+.bk-length-one { margin: 0; font-size: var(--text-14); color: var(--text-muted); }
+.bk-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.bk-chip, .bk-time, .bk-day { box-sizing: border-box; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-panel); color: var(--text-primary); font: inherit; font-size: var(--text-14); cursor: pointer; }
+.bk-chip:hover, .bk-time:hover, .bk-day:not(:disabled):hover { border-color: var(--text-muted); }
+.bk-chip:focus-visible, .bk-time:focus-visible, .bk-day:focus-visible, .bk-address:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.bk-chip[aria-pressed="true"], .bk-time[aria-pressed="true"], .bk-day[aria-pressed="true"] { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--text-on-accent); font-weight: var(--weight-strong); }
+.bk-zone { flex: 1 1 220px; min-width: 0; max-width: 100%; }
+.bk-zone select { width: 100%; min-height: 44px; }
+
+.bk-split { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-5); min-width: 0; }
+.bk-cal { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.bk-times { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.bk-times[hidden] { display: none; }
+.bk-month { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.bk-month-title { margin: 0; flex: 1 1 auto; text-align: center; font-size: var(--text-16); font-weight: var(--weight-strong); }
+.bk-nav { --btn-h: 44px; flex: none; width: 44px; padding: 0; }
+.bk-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
+.bk-dow { padding: var(--space-1) 0; text-align: center; color: var(--text-muted); font-size: var(--text-12); }
+.bk-day { padding: 0; text-align: center; background: color-mix(in srgb, var(--accent-fill) 14%, var(--surface-panel)); font-weight: var(--weight-medium); }
+.bk-day:disabled { border-color: transparent; background: none; color: var(--text-muted); font-weight: var(--weight-regular); opacity: 0.55; cursor: default; }
+.bk-times-title { margin: 0; font-size: var(--text-14); font-weight: var(--weight-strong); }
+.bk-time-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); max-height: 360px; overflow-y: auto; padding: var(--space-0); }
+.bk-empty { flex: 1 1 100%; margin: 0; color: var(--text-muted); font-size: var(--text-14); }
+.bk-empty[hidden] { display: none; }
+
+.bk-status { margin: 0; min-height: 0; color: var(--text-muted); font-size: var(--text-13); }
+.bk-status:empty { display: none; }
+.bk-status.is-bad { color: var(--status-danger-text); font-size: var(--text-14); }
+
+.bk-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: var(--space-4); border: 1px solid var(--edge-hairline); border-radius: var(--radius-large); background: var(--surface-card); }
+.bk-form[hidden] { display: none; }
+.bk-form-title { margin: 0; font-size: var(--text-16); font-weight: var(--weight-strong); }
+.bk-picked { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-medium); background: color-mix(in srgb, var(--accent-fill) 14%, var(--surface-panel)); font-size: var(--text-14); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.bk-field input, .bk-field textarea { width: 100%; box-sizing: border-box; min-height: 44px; font-size: var(--text-16); }
+.bk-field textarea { min-height: 88px; }
+.bk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.bk-actions[hidden] { display: none; }
+.bk-actions .btn, .bk-cta { min-height: 44px; --btn-h: 44px; }
+.bk-wait[hidden] { display: none; }
+.bk-wait { padding-top: 0; }
+/* The field a program fills and a person never meets: out of sight and out of the tab order, not off the page's width. */
+.bk-trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.bk-done { gap: var(--space-5); }
+.bk-facts { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; }
+.bk-fact { display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
+.bk-fact-key { color: var(--text-muted); font-size: var(--text-12); }
+.bk-fact-val { margin: 0; font-size: var(--text-14); overflow-wrap: anywhere; }
+.bk-cta { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); box-sizing: border-box; padding: 0 var(--space-4); text-decoration: none; }
+.bk-private { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--edge-hairline); min-width: 0; }
+.bk-copy-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.bk-address { flex: 1 1 220px; min-width: 0; box-sizing: border-box; min-height: 44px; font-size: var(--text-14); }
+.bk-copy { --btn-h: 44px; min-height: 44px; }
+.bk-note { display: flex; flex-direction: column; gap: var(--space-1); }
+.bk-more { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.bk-more:empty { display: none; }
+.bk-confirm, .bk-move { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--edge-hairline); }
+
+@media (max-width: 640px) {
+  .sh-page.is-booking { gap: var(--space-4); }
+  .bk-card, .bk-form { padding: var(--space-3); }
+  .bk-grid { gap: var(--space-0); }
+  .bk-actions .btn, .bk-cta { flex: 1 1 100%; }
+  .bk-time-list { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: none; }
+}
+/* On a person's own website (public/embed.html, /embed/<token>): no outer chrome and no fixed height, so the frame can follow the content
+   (booking-embed.js reports the body's height); the full width the frame gives; `.is-clear` lets the website's background show. */
+.sh-body.sh-embed { min-height: 0; }
+.sh-embed .sh-page, .sh-embed .sh-page.is-booking { width: 100%; min-height: 0; padding: var(--space-3); gap: var(--space-4); }
+.sh-embed .sh-title { font-size: var(--text-22); }
+.sh-embed .sh-gate { margin: var(--space-5) auto; }
+.sh-body.sh-embed.is-clear { background: transparent; }
+@media (max-width: 640px) {
+  .sh-embed .sh-page, .sh-embed .sh-page.is-booking { padding: var(--space-2); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bk-chip, .bk-time, .bk-day { transition: background-color 0.12s ease, border-color 0.12s ease; }
+}

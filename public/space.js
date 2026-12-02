@@ -1519,7 +1519,9 @@ const autoJoinOnEntry = () => shouldAutoJoin({ setting: spaceCall?.joinOnEntry, 
 // A browser starts sound and media only after the person has pressed, tapped or typed on the page; a reloaded page on an
 // iPhone or iPad has had none. Unknown (no userActivation) counts as needing it: a button never hurts.
 const browserNeedsTap = () => !(navigator.userActivation && navigator.userActivation.hasBeenActive);
-const TAP_SAID = 'Your browser needs a tap before the call can start.';
+const TAP_SAID = 'Tap to start the call.';
+const TAP_WHY = "Your browser won't turn on sound or your microphone until you tap.";
+let tapToast = null; // the notice with Tap to join, while it shows
 let tapPending = false; // joining on entry waits for a tap: Join the call shows, and the next join is quiet
 let tapSaid = false; // the sentence is said once for the page, not on every entry
 let quietJoin = false; // the next join leaves the microphone and camera off (joining on entry)
@@ -1528,7 +1530,12 @@ function askForTap() {
   quietJoin = true;
   paintJoinCall();
   syncCallPlace();
-  if (!tapSaid) { tapSaid = true; noticeToast(TAP_SAID); }
+  // One notice with one button: Tap to join is the join the Join the call button does (joinTheCall). It stays until tapped or
+  // closed (an hour is "stays"), and goes by itself when the call starts another way or the person leaves the space.
+  if (!tapSaid) {
+    tapSaid = true;
+    tapToast = actionToast({ title: TAP_SAID, text: TAP_WHY, ms: 3600000, actions: [{ id: 'join', label: 'Tap to join', primary: true }], onAction: () => { joinTheCall(); }, onClose: () => { tapToast = null; } });
+  }
 }
 // --- end Join the call ---
 
@@ -2115,7 +2122,7 @@ function syncCallPlace() {
     start.querySelector('#call-start-label').textContent = `${verb} call`;
     start.querySelector('#call-start').setAttribute('aria-label', `${verb} call`);
     const said = start.querySelector('#call-empty-note');
-    if (said) said.textContent = tapPending ? TAP_SAID : verb === 'Join' ? 'A call is running. You are not in it.' : 'You are not in a call.';
+    if (said) said.textContent = tapPending ? `${TAP_SAID} ${TAP_WHY}` : verb === 'Join' ? 'A call is running. You are not in it.' : 'You are not in a call.';
   }
   const away = canvas.columnMode() && outside;
   columnEl.classList.toggle('call-away', away);
@@ -7055,7 +7062,7 @@ function updateCrumb() {
 async function join(spaceId = 'lobby', { joinCall = false, pull = false } = {}) {
   if (isHomeRecord(spaceId)) return landOnHome(); // the Lobby is Home now (plan-home-lobby.md, step 2): never entered
   if (!pull) leftCall = false; // entering again: a person who left the call may be joined again
-  tapPending = false; quietJoin = false; // a tap asked for in the last space is not this one's
+  tapPending = false; quietJoin = false; if (tapToast) tapToast.close(); // a tap asked for in the last space is not this one's
   viewingHome = false; // entering any space shows it, and its breadcrumb, whatever was on screen before
   homeChatEntering = true; // the chat leaves Home's column at once: the space's history fills it (enterSpace)
   hideHomeChat();
@@ -7137,7 +7144,7 @@ async function liveOpened(opened) {
 async function joinAsGuest(joinedId, joinedName) {
   $('guest-join-error').hidden = true;
   leftCall = false; // a fresh entry
-  tapPending = false; quietJoin = false;
+  tapPending = false; quietJoin = false; if (tapToast) tapToast.close();
   const entry = ++entries;
   let placed = false;
   try {
@@ -7275,6 +7282,7 @@ async function startCall() {
     inCall = true;
     startCallTime();
     if (tapPending) { tapPending = false; paintJoinCall(); syncCallPlace(); }
+    if (tapToast) tapToast.close();
     syncCallControl();
     setNoCall(false);
     canvas.updateMenu(); // the phone's Conference tab carries its in-call dot

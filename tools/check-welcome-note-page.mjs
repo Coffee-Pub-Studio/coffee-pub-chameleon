@@ -185,6 +185,77 @@ async function main() {
       expect(guest.status === 401, `a signed-out caller was answered ${guest.status}`);
     }
 
+    // A space's own note and how often it shows (Set up > Details > Welcome note > How often): the choice drawn and saved at 1280 and
+    // 390, light and dark, and a member entering the space by the rule: once (again when the text changes), every visit, off, every 3rd.
+    {
+      await call('admin', 'PUT', '/api/environment/welcome', { text: '' }); // the environment's note is its own; none, so only this one can show
+      expect((await call('admin', 'POST', '/api/users', { login: 'ned', displayName: 'Ned', role: 'member', password: PASSWORD })).status === 201, 'could not make the second member');
+      await signIn('ned');
+      const nedKey = (await call('ned', 'GET', '/api/me')).json.user.key;
+      const hall = (await call('admin', 'POST', '/api/spaces', { name: 'Hall', members: [nedKey] })).json.space.id;
+      expect((await call('admin', 'PATCH', `/api/spaces/${hall}`, { welcomeNote: 'Hall rules, **read them**.' })).status === 200, 'could not write the space note');
+      const owner = (await call('admin', 'GET', `/api/spaces/${hall}`)).json.space;
+      expect(owner.welcomeShow === 'once' && owner.welcomeEvery === 5, `Set up's read does not say the defaults: ${owner.welcomeShow} ${owner.welcomeEvery}`);
+      for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+        const tab = await open(size, mode, 'admin');
+        await go(tab, `/?setup=${hall}#details`);
+        await tab.waitFor('#setup-welcome-how');
+        await waitForPage(tab, async () => (await tab.eval(`document.getElementById('setup-welcome').value`)) !== '', { timeoutMs: 15000, soft: true }); // the panel has filled its fields
+        const first = size === 1280 && mode === 'light';
+        const state = await tab.eval(`({ how: document.querySelector('input[name="setup-welcome-how"]:checked')?.value, every: document.getElementById('setup-welcome-every').value, labels: [...document.querySelectorAll('#setup-welcome-how .setup-choice-name')].map((e) => e.textContent.trim()).join('|'), scroll: document.documentElement.scrollWidth > innerWidth + 1, tall: [...document.querySelectorAll('#setup-welcome-how .setup-choice')].every((e) => e.getBoundingClientRect().height >= ${size < 600 ? 43 : 20}), fits: document.getElementById('setup-welcome-every').getBoundingClientRect().right <= innerWidth })`);
+        expect(state.labels === 'Off|Every visit|Once|Every|visits', `${size} ${mode}: the choices read "${state.labels}"`);
+        expect(!state.scroll && state.tall && state.fits, `${size} ${mode}: the choice overflows or its targets are small: ${JSON.stringify(state)}`);
+        if (first) {
+          expect(state.how === 'once' && state.every === '5', `the choice starts as ${state.how} ${state.every}`);
+          const typeCount = async (v) => { await tab.eval(`(() => { const e = document.getElementById('setup-welcome-every'); e.focus(); e.select(); })()`); await tab.cdp.send('Input.insertText', { text: v }, tab.sid); };
+          await typeCount('3'); // typing a count picks "Every N visits"
+          expect(await tab.eval(`document.querySelector('input[name="setup-welcome-how"]:checked').value`) === 'every', 'typing a count did not pick Every');
+          await tab.eval(`document.getElementById('setup-welcome-how').scrollIntoView({ block: 'center' })`);
+          await shot(tab, 'space-how-often-1280-light');
+          await typeCount('1');
+          await tab.click('.action-bar-save');
+          await sleep(900);
+          expect(/How many visits must be a whole number from 2 to 99\./.test(await tab.eval(`document.body.innerText`)), 'the refusal for a count of 1 is not said');
+          await typeCount('3');
+          await tab.click('.action-bar-save');
+          await sleep(1200);
+          const saved = (await call('admin', 'GET', `/api/spaces/${hall}`)).json.space;
+          expect(saved.welcomeShow === 'every' && saved.welcomeEvery === 3, `the choice did not save: ${saved.welcomeShow} ${saved.welcomeEvery}`);
+        } else {
+          expect(state.how === 'every' && state.every === '3', `${size} ${mode}: the saved choice reads back as ${state.how} ${state.every}`);
+        }
+        if (!first) { await tab.eval(`document.getElementById('setup-welcome-how').scrollIntoView({ block: 'center' })`); await shot(tab, `space-how-often-${size}-${mode}`); }
+        await tab.close();
+      }
+      // A member's visits, one fresh browser each. `shows` says whether the note opens; the rule is the server's.
+      const visit = async () => {
+        const tab = await open(1280, 'light', 'ned');
+        await go(tab, `/#join=${hall}`);
+        let shown = await waitDialog(tab, true, 6000);
+        if (shown) {
+          expect(/Welcome to Hall/.test(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm[open]').innerText`)), 'the space note has the wrong title');
+          await tab.click('[data-ok]');
+          await waitDialog(tab, false);
+        }
+        await tab.close();
+        return shown;
+      };
+      const setHow = (body) => call('admin', 'PATCH', `/api/spaces/${hall}`, body);
+      // every 3rd (what the owner just saved): the first visit, then the 4th
+      const run = [];
+      for (let i = 0; i < 4; i += 1) run.push(await visit());
+      expect(run.join() === 'true,false,false,true', `every 3 visits showed as ${run.join()}`);
+      await setHow({ welcomeShow: 'always' });
+      expect(await visit() && await visit(), 'every visit did not show twice');
+      await setHow({ welcomeShow: 'off' });
+      expect(!(await visit()), 'Off showed the note');
+      await setHow({ welcomeShow: 'once' });
+      expect(!(await visit()), 'Once showed a text the person had read under another choice');
+      await setHow({ welcomeNote: 'Hall rules, **new ones**.' });
+      expect(await visit(), 'Once did not show again after the text changed');
+      expect(!(await visit()), 'Once showed the same text twice');
+    }
+
     // A door guest (the server needs ENABLE_GUEST_DOOR): the note once per browser session; the mark is sessionStorage, the
     // server stores none. A reload in the same tab shows nothing, a fresh browser context shows it again, no note shows nothing.
     {

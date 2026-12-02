@@ -191,7 +191,7 @@ Empty slots hide (`[data-slot]` with no value gets `hidden`), so a card with few
 
 **Narrow** (`.app.narrow`, under 720px): the time moves above its card so the card has the whole width, and legs stay between cards. The boarding pass and the show ticket keep their stub beside the main part of the body -- the perforated stub with the barcode, under the band -- down to **tiny** (`.app.tiny`, under 480px, set beside `.narrow`), where they stack it under the main part, barcode kept across the strip.
 
-**What the mock does not cover yet:** an editor for the new fields (the modules side), the small editor for a leg, drag on the new rows (same `data-drop` and `.dragging` states, styled in `travel-lib-cards.css`), and a print or share view.
+**What the mock does not cover yet:** an editor for the new fields (the modules side), the small editor for a leg, drag on the new rows (same `data-drop` and `.dragging` states, styled in `travel-lib-cards.css`) and a share view. Print is below.
 
 ### Markers, days at the ends and empty days
 
@@ -281,3 +281,7 @@ The same dialog (`#editor > form#form.sdk-form`), rebuilt around **what kind of 
 `#f-by`, `#f-error`, `#f-save`, `#f-cancel` and `#f-delete` are as before. A codebox (`.codebox`) is monospaced and upper-case for airport codes. Each type has a placeholder for the title (for example "Flight to Lisbon", "Dinner at Cervejaria Ramiro") set by the script.
 
 **Narrow:** the dialog fills the screen, the kind picker's list opens as a sheet over its lower part, and inputs are 16 px so a phone does not zoom.
+
+## Print (issue #339)
+
+Print is the host's standard entry in the title bar's menu (`host.standard.set({ print })`). Picking it opens `dialog#print-dialog.sdk-editor` (`host.ui.editor`, medium) with a clone of `tpl-print-sheet`: `form#print-form.sdk-form` holding `select#print-from` and `select#print-to` (the range of days), `#print-details` (one `tpl-print-detail` switch row per detail kind, `input.sdk-switch[name=refs|people|notes|costs]`), `#print-bulk` (`#print-all`, `#print-none`), `#print-list` (in line order: the markers before the first day, each day and the markers after it, then Unscheduled; one `tpl-print-group` each: `.print-group-pick input[data-ids]` and `.print-picks` of `tpl-print-pick` rows, `input[value=<id>]`), `#print-empty`, `#print-error`, and `.sdk-editor-actions.print-actions` holding `p#print-summary[role=status]` (what will be printed), `#print-cancel` and `#print-go`. Its Print fills `section#print.print-view.tdoc` (a direct child of `#app`) with the trip document (`tpl-print-head`, `tpl-print-day`, `tpl-print-entry`, `tpl-print-chip`, `tpl-print-lane`; the structure is in `design/share-model.md`), waits for its icons and sets `.app.printing`; `travel-lib-print.css` shows `#print` alone and only on paper, days flow one after another, a day moving to the next page only when it would not fit in the rest of this one. The host's 'printed' empties it. What goes in is decided by `travel-lib-share.js` alone.

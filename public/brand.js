@@ -1037,6 +1037,7 @@ async function toggleNotices(bell) {
   } };
   list.focus();
   let notices = [];
+  if (account && seesUpdates(account.role)) await loadUpdateBadge(); // the two summary lines are read as they are now
   try {
     const res = await fetch('/api/notifications');
     if (res.ok) notices = (await res.json()).notifications || [];
@@ -1183,8 +1184,9 @@ function placeToast(spec) {
   const head = `<span class="sdk-toast-title">${escapeHtml(spec.title || '')}</span>${spec.text ? `<span class="sdk-toast-text">${escapeHtml(spec.text)}</span>` : ''}${spec.from ? `<span class="sdk-toast-text">${escapeHtml(spec.from)}</span>` : ''}`;
   el.innerHTML = `<span class="sdk-toast-icon" aria-hidden="true"><i class="fa-solid fa-${escapeHtml(spec.icon || 'circle-info')}"></i></span>`
     + (spec.onOpen ? `<button type="button" class="sdk-toast-body" data-toast-open>${head}</button>` : `<div class="sdk-toast-body">${head}</div>`)
-    + `<div class="sdk-toast-end">${toastCloseHtml}</div>`
-    + (spec.actions ? `<div class="sdk-toast-actions">${spec.actions}</div>` : '');
+    // Buttons come before the close in the tab order (the close stays top right: system.css places both by row).
+    + (spec.actions ? `<div class="sdk-toast-actions">${spec.actions}</div>` : '')
+    + `<div class="sdk-toast-end">${toastCloseHtml}</div>`;
   // `until` (a time in ms): the toast goes then, held or not (an Undo that can't work after it); else after `ms` of its own clock.
   const fixed = Number.isFinite(spec.until);
   const t = { el, left: fixed ? Math.max(0, spec.until - Date.now()) : spec.ms, started: 0, timer: 0, held: false, gone: false };
@@ -1578,6 +1580,16 @@ export function setManageBadge(updates, fresh, approvals = 0) {
 }
 // A module that is on with an update that asks for something new nobody has approved (what Manage > Modules marks "Needs approval").
 export const waitsForApproval = (m) => Boolean(m && m.enabled && m.needsApproval);
+// The counts follow the real state without a reload: the server's 'modules' event (an update installed, approved,
+// turned on or off, removed; also sent again when the stream reconnects), the window coming back into view, and the
+// bell opening each read them again. The notices' own unread counts come with them (the settled ones are left out).
+async function refreshModuleCounts() {
+  if (!account || !seesUpdates(account.role)) return;
+  await Promise.all([loadUpdateBadge(), refreshNotices()]);
+}
+document.addEventListener('app:modules-changed', () => { refreshModuleCounts(); });
+window.addEventListener('focus', () => { refreshModuleCounts(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshModuleCounts(); });
 async function loadUpdateBadge() {
   try {
     const res = await fetch('/api/modules');

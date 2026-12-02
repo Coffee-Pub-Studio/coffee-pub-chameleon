@@ -23,7 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
-const { hashPassword } = require('./auth');
+const { LinkRecords, checkPasswordText, writeAtomic } = require('./share-links');
 
 const FILE_ID_RE = /^[a-f0-9]{24}$/;
 const SPACE_RE = /^[a-z0-9]{4,16}$/;
@@ -31,14 +31,11 @@ const MODULE_RE = /^[a-z][a-z0-9-]{1,31}$/;
 const PART_PREFIX = '.part-';
 const NAME_MAX = 120;
 const ORPHAN_MS = 7 * 24 * 60 * 60 * 1000;
-const SHARE_ID_RE = /^[a-f0-9]{18}$/;
 const SHARE_DAYS = [1, 7, 30];
 const SHARES_MAX = 200; // share links in one space
 const SHARE_FILES_MAX = 500; // files in one share link
-const SHARE_PASSWORD_MIN = 8;
 const VISIBILITIES = ['everyone', 'only-me', 'people'];
 const PEOPLE_MAX = 200; // people one file is shared with
-const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 class VaultError extends Error {
   constructor(message, status = 400) {
@@ -77,19 +74,6 @@ function nameForType(name, exts) {
   return `${base}.${exts[0]}`;
 }
 
-// Writes `data` to `file` by way of a temp file beside it and a rename.
-function writeAtomic(file, data) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  try {
-    fs.writeFileSync(tmp, data, { mode: 0o600 });
-    fs.renameSync(tmp, file);
-  } catch (err) {
-    fs.rmSync(tmp, { force: true });
-    throw err;
-  }
-}
-
 class VaultStore extends EventEmitter {
   // `bytesDir`: this environment's folder under VAULT_DIR. `modulesDir`: DATA_DIR/modules, where the records go.
   // `spaceExists` lets the start-up sweep find what belongs to deleted spaces; `budgetMs` bounds that sweep.
@@ -104,7 +88,8 @@ class VaultStore extends EventEmitter {
     this.now = now;
     this.onBytes = onBytes;
     this.cache = new Map(); // "<module>|<space>" -> Map(file id -> record)
-    this.shareCache = new Map(); // "<module>|<space>" -> Map(share id -> share)
+    // Its share links (server/share-links.js): never without an end.
+    this.links = new LinkRecords({ modulesDir, folder: 'library', suffix: '.shares.json', never: false, now });
     this.totals = null; // { all, spaces: Map(space -> bytes), people: Map(key -> bytes), files } once counted
     this.swept = this.sweep();
   }
@@ -265,29 +250,11 @@ class VaultStore extends EventEmitter {
   // --- share links (plan section 7; the public routes are step 5) ---------------------------------------------------
   // Kept beside the records, in DATA_DIR/modules/<id>/library/space-<space id>.shares.json, never in the module's data, so
   // no data route (which reads only DATA_DIR/modules/<id>/data/) and no `access.read` reader can see them. A share:
-  // { id, name, files, by, at, ends, download, passwordHash?, tokenHash, opened }. The token (32 random bytes) is given
-  // to its maker once and only its SHA-256 is kept; a password only as scrypt (server/auth.js).
+  // { id, name, files, by, at, ends, download, passwordHash?, tokenHash, opened }. The token, its hash, the end, the
+  // password, Turn off and the opened count are the shared link piece's (server/share-links.js, LinkRecords); what is
+  // the Vault's own is here: the files, download, the 1, 7 or 30 days and the cap.
   sharesFile(moduleId, spaceId) {
-    return this.recordFile(moduleId, spaceId).replace(/\.json$/, '.shares.json');
-  }
-
-  shareMap(moduleId, spaceId) {
-    const key = `${moduleId}|${spaceId}`;
-    let map = this.shareCache.get(key);
-    if (map) return map;
-    map = new Map();
-    let raw = null;
-    try { raw = JSON.parse(fs.readFileSync(this.sharesFile(moduleId, spaceId), 'utf8')); } catch (err) { if (err instanceof VaultError) throw err; }
-    if (raw && typeof raw === 'object') for (const [id, s] of Object.entries(raw)) if (SHARE_ID_RE.test(id) && s && typeof s === 'object' && /^[a-f0-9]{64}$/.test(String(s.tokenHash))) map.set(id, s);
-    this.shareCache.set(key, map);
-    return map;
-  }
-
-  saveShares(moduleId, spaceId) {
-    const map = this.shareMap(moduleId, spaceId);
-    const file = this.sharesFile(moduleId, spaceId);
-    if (!map.size) return void fs.rmSync(file, { force: true });
-    writeAtomic(file, JSON.stringify(Object.fromEntries(map)));
+    return this.links.file(moduleId, spaceId);
   }
 
   // A share without what is secret, for its maker and owners: { id, name, files, by, at, ends, download, hasPassword, opened }.
@@ -306,131 +273,79 @@ class VaultStore extends EventEmitter {
     if (!list.length) throw new VaultError('Choose the files to share.');
     if (list.length > SHARE_FILES_MAX) throw new VaultError(`A share link holds at most ${SHARE_FILES_MAX} files.`);
     if (list.some((fid) => { const r = this.get(moduleId, spaceId, fid); return !r || !visible(r); })) throw new VaultError('There is no such file.', 404);
-    if (typeof password !== 'string' || password.length > 200) throw new VaultError('That password is too long.');
-    if (password && password.length < SHARE_PASSWORD_MIN) throw new VaultError(`A password needs at least ${SHARE_PASSWORD_MIN} characters.`);
-    const map = this.shareMap(moduleId, spaceId);
-    if (map.size >= SHARES_MAX) throw new VaultError(`There are already ${SHARES_MAX} share links here. Turn some off first.`, 409);
-    const token = crypto.randomBytes(32).toString('base64url');
-    const at = this.now();
-    const share = { id: crypto.randomBytes(9).toString('hex'), name: clean, files: list, by: String(by), at: new Date(at).toISOString(), ends: new Date(at + days * 86400000).toISOString(), download: Boolean(download), ...(password ? { passwordHash: hashPassword(password) } : {}), tokenHash: sha256(token), opened: 0 };
-    map.set(share.id, share);
-    try {
-      this.saveShares(moduleId, spaceId);
-    } catch (err) {
-      map.delete(share.id);
-      throw err;
-    }
-    return { share: this.shareView(share), token };
+    checkPasswordText(password);
+    if (this.links.map(moduleId, spaceId).size >= SHARES_MAX) throw new VaultError(`There are already ${SHARES_MAX} share links here. Turn some off first.`, 409);
+    const made = this.links.add(moduleId, spaceId, { name: clean, by, days, password, fields: { files: list, download: Boolean(download) } });
+    return { share: this.shareView(made.link), token: made.token };
   }
 
   listShares(moduleId, spaceId) {
-    this.dropEndedShares(moduleId, spaceId);
-    return [...this.shareMap(moduleId, spaceId).values()].map((s) => this.shareView(s)).sort((a, b) => a.at.localeCompare(b.at));
+    return this.links.list(moduleId, spaceId).map((s) => this.shareView(s));
   }
 
   // A share link past its end opens nothing and can't be made to again, so it goes (plan section 7, "by itself at its
   // end"): from the list, and so from the 200 a space may hold.
   dropEndedShares(moduleId, spaceId) {
-    const map = this.shareMap(moduleId, spaceId);
-    let changed = false;
-    for (const [id, s] of map) if (!(Date.parse(s.ends) > this.now())) { map.delete(id); changed = true; }
-    if (changed) this.saveShares(moduleId, spaceId);
+    this.links.dropEnded(moduleId, spaceId);
   }
 
   // The stored share by its id, or null.
   getShare(moduleId, spaceId, id) {
-    if (!SHARE_ID_RE.test(String(id))) return null;
-    return this.shareMap(moduleId, spaceId).get(String(id)) || null;
+    return this.links.get(moduleId, spaceId, id);
   }
 
   // A share's name or its set of files changed (its maker or an owner, plan section 7): answers its view. Every file
   // must be one of the space's that `visible` passes; a set may not be emptied (Turn off ends a link).
   updateShare(moduleId, spaceId, id, { name, files, visible = () => true } = {}) {
     const s = this.getShare(moduleId, spaceId, id);
-    if (!s || !(Date.parse(s.ends) > this.now())) throw new VaultError('There is no such share link.', 404);
-    let nextName = s.name;
-    let nextFiles = s.files;
+    if (!s || !this.links.live(s)) throw new VaultError('There is no such share link.', 404);
+    const changes = {};
     if (name !== undefined) {
-      nextName = typeof name === 'string' ? cleanName(name) : '';
-      if (!nextName) throw new VaultError('Give the share link a name.');
+      changes.name = typeof name === 'string' ? cleanName(name) : '';
+      if (!changes.name) throw new VaultError('Give the share link a name.');
     }
     if (files !== undefined) {
-      nextFiles = [...new Set(Array.isArray(files) ? files.map(String) : [])];
-      if (!nextFiles.length) throw new VaultError('Choose the files to share.');
-      if (nextFiles.length > SHARE_FILES_MAX) throw new VaultError(`A share link holds at most ${SHARE_FILES_MAX} files.`);
-      if (nextFiles.some((fid) => { const r = this.get(moduleId, spaceId, fid); return !r || !visible(r); })) throw new VaultError('There is no such file.', 404);
+      changes.files = [...new Set(Array.isArray(files) ? files.map(String) : [])];
+      if (!changes.files.length) throw new VaultError('Choose the files to share.');
+      if (changes.files.length > SHARE_FILES_MAX) throw new VaultError(`A share link holds at most ${SHARE_FILES_MAX} files.`);
+      if (changes.files.some((fid) => { const r = this.get(moduleId, spaceId, fid); return !r || !visible(r); })) throw new VaultError('There is no such file.', 404);
     }
-    const before = { name: s.name, files: s.files };
-    s.name = nextName;
-    s.files = nextFiles;
-    try {
-      this.saveShares(moduleId, spaceId);
-    } catch (err) {
-      Object.assign(s, before);
-      throw err;
-    }
-    return this.shareView(s);
+    return this.shareView(this.links.change(moduleId, spaceId, id, changes));
   }
 
   // One more opening of a share link (its maker sees the count; no address or person is kept).
   noteShareOpened(moduleId, spaceId, id) {
-    const s = this.getShare(moduleId, spaceId, id);
-    if (!s) return;
-    s.opened = (Number(s.opened) || 0) + 1;
-    // Written a few seconds later, once for a burst of openings; the count in memory is what the maker reads. A space
-    // forgotten meanwhile reads back as having no links, so nothing comes back.
-    const key = `${moduleId}|${spaceId}`;
-    this.openedPending = this.openedPending || new Set();
-    if (this.openedPending.has(key)) return;
-    this.openedPending.add(key);
-    setTimeout(() => {
-      this.openedPending.delete(key);
-      if (!this.shareCache.has(key)) return;
-      try { this.saveShares(moduleId, spaceId); } catch { /* a count is not worth an error */ }
-    }, 5000).unref();
+    this.links.noteOpened(moduleId, spaceId, id);
   }
 
   // The ids of the space's files in a share link that still opens, for the "Shared" mark in the list.
   sharedFileIds(moduleId, spaceId) {
     const out = new Set();
-    const now = this.now();
-    for (const s of this.shareMap(moduleId, spaceId).values()) if (Date.parse(s.ends) > now) for (const fid of s.files) out.add(fid);
+    for (const s of this.links.map(moduleId, spaceId).values()) if (this.links.live(s)) for (const fid of s.files) out.add(fid);
     return out;
   }
 
   // Turn a share link off: true when there was one.
   revokeShare(moduleId, spaceId, id) {
-    const map = this.shareMap(moduleId, spaceId);
-    if (!map.delete(String(id))) return false;
-    this.saveShares(moduleId, spaceId);
-    return true;
+    return this.links.revoke(moduleId, spaceId, id);
   }
 
   // The share a token opens, among a module's spaces: { spaceId, share } (the stored record), or null for a wrong, ended
-  // or emptied one. Every share's hash is compared in constant time, so how long it takes says nothing about the token.
+  // or emptied one. Every share's hash is compared in constant time (LinkRecords.findByToken).
   findShareByToken(moduleId, token) {
-    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-    const want = Buffer.from(sha256(token), 'hex');
-    let found = null;
-    for (const spaceId of this.shareSpacesOf(moduleId)) {
-      for (const s of this.shareMap(moduleId, spaceId).values()) {
-        if (crypto.timingSafeEqual(want, Buffer.from(s.tokenHash, 'hex')) && !found) found = { spaceId, share: s };
-      }
-    }
-    if (!found || Date.parse(found.share.ends) <= this.now() || !found.share.files.length) return null;
-    return found;
+    const found = this.links.findByToken(moduleId, token);
+    if (!found || !Array.isArray(found.link.files) || !found.link.files.length) return null;
+    return { spaceId: found.spaceId, share: found.link };
   }
 
   // The spaces a module has share links in.
   shareSpacesOf(moduleId) {
-    let names = [];
-    try { names = fs.readdirSync(path.join(this.modulesDir, moduleId, 'library')); } catch { /* none */ }
-    return names.map((n) => /^space-([a-z0-9]{4,16})\.shares\.json$/.exec(n)?.[1]).filter(Boolean);
+    return this.links.holdersOf(moduleId);
   }
 
   // A file removed is taken out of every share of its space; a share left with no file ends.
   dropFromShares(moduleId, spaceId, fid) {
-    const map = this.shareMap(moduleId, spaceId);
+    const map = this.links.map(moduleId, spaceId);
     let changed = false;
     for (const [id, s] of map) {
       if (!s.files.includes(fid)) continue;
@@ -438,20 +353,13 @@ class VaultStore extends EventEmitter {
       if (!s.files.length) map.delete(id);
       changed = true;
     }
-    if (changed) this.saveShares(moduleId, spaceId);
+    if (changed) this.links.save(moduleId, spaceId);
   }
 
   // The Vault turned off or uninstalled ends its links for good, whether or not the files are kept: every space's share
   // links file goes (turned on again, the files return but no old link does).
   dropSharesOf(moduleId) {
-    if (!MODULE_RE.test(String(moduleId))) return 0;
-    let gone = 0;
-    for (const spaceId of this.shareSpacesOf(moduleId)) {
-      gone += this.shareMap(moduleId, spaceId).size;
-      fs.rmSync(this.sharesFile(moduleId, spaceId), { force: true });
-    }
-    for (const key of [...this.shareCache.keys()]) if (key.startsWith(`${moduleId}|`)) this.shareCache.delete(key);
-    return gone;
+    return this.links.dropModule(moduleId);
   }
 
   // A deleted space takes its files: the space's bytes folder and every module's records for it. Answers how many files went.
@@ -459,8 +367,7 @@ class VaultStore extends EventEmitter {
     if (!SPACE_RE.test(String(spaceId))) return 0;
     let gone = 0;
     for (const moduleId of this.libraryModules()) {
-      fs.rmSync(this.sharesFile(moduleId, spaceId), { force: true }); // and its share links
-      this.shareCache.delete(`${moduleId}|${spaceId}`);
+      this.links.forget(moduleId, spaceId); // and its share links
       const file = this.recordFile(moduleId, spaceId);
       if (!fs.existsSync(file)) { this.cache.delete(`${moduleId}|${spaceId}`); continue; }
       const map = this.records(moduleId, spaceId);
@@ -491,7 +398,7 @@ class VaultStore extends EventEmitter {
     try { folders = fs.readdirSync(this.bytesDir).filter((n) => /^space-[a-z0-9]{4,16}$/.test(n)); } catch { /* none */ }
     for (const n of folders) { try { fs.rmdirSync(path.join(this.bytesDir, n)); } catch { /* not empty */ } }
     for (const key of [...this.cache.keys()]) if (key.startsWith(`${moduleId}|`)) this.cache.delete(key);
-    for (const key of [...this.shareCache.keys()]) if (key.startsWith(`${moduleId}|`)) this.shareCache.delete(key); // its share links go with the folder
+    this.links.uncache(moduleId); // its share links go with the folder
     fs.rmSync(path.join(this.modulesDir, moduleId, 'library'), { recursive: true, force: true });
     return gone;
   }
@@ -588,9 +495,8 @@ class VaultStore extends EventEmitter {
       for (const spaceId of new Set([...this.spacesOf(moduleId), ...this.shareSpacesOf(moduleId)])) {
         if (this.spaceExists && !this.spaceExists(spaceId)) {
           fs.rmSync(this.recordFile(moduleId, spaceId), { force: true });
-          fs.rmSync(this.sharesFile(moduleId, spaceId), { force: true });
+          this.links.forget(moduleId, spaceId);
           this.cache.delete(`${moduleId}|${spaceId}`);
-          this.shareCache.delete(`${moduleId}|${spaceId}`);
           gone.add(spaceId);
           continue;
         }

@@ -332,7 +332,7 @@ test('no tag text goes through innerHTML, and the picker is the SDK\'s own piece
   assert.match(makeSrc, /openMenu = \{\s*id: 'tags-picker'/, 'one menu or picker at a time');
   assert.match(makeSrc, /dot\.className = 'sdk-chip-dot'/);
   assert.match(makeSrc, /text\.textContent = label;/);
-  assert.match(makeSrc, /said = \(err && err\.message\)/, 'a refusal is the server\'s sentence');
+  assert.match(makeSrc, /said = errText\(err, 'The tag could not be made\.'\)/, 'a refusal is the server\'s sentence');
   assert.equal(/#[0-9a-fA-F]{3,8}\b|rgb\(/.test(makeSrc), false, 'no raw colour in the SDK piece');
 });
 

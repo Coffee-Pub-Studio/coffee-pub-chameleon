@@ -20,3 +20,25 @@
   .sh-link-actions .btn, .sh-sheet .sdk-editor-actions .btn { min-height: 44px; }
 }
 .sh-restrict { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+
+/* The sheet for a page of a module (sharePage): the choices on one side, the preview on the other; one column on a phone. */
+.sh-page-sheet { width: min(1040px, calc(100vw - var(--space-6))); }
+.sh-cols { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.sh-side { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.sh-intro { margin: 0; color: var(--text-muted); font-size: var(--text-14); }
+.sh-kinds { display: flex; flex-direction: column; gap: var(--space-1); }
+.sh-view { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.sh-summary { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: var(--surface-card); font-size: var(--text-14); }
+.sh-doc { max-height: calc(100dvh - 18rem); min-height: 12rem; padding: var(--space-4); overflow: auto; border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-panel); }
+.sh-leave { align-self: flex-start; }
+.sh-leftout { display: flex; flex-direction: column; gap: var(--space-2); }
+.sh-leftlist { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.sh-leftrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.sh-leftname { min-width: 0; overflow: hidden; font-size: var(--text-14); text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .sh-cols { grid-template-columns: minmax(0, 1fr); }
+  .sh-doc { max-height: none; padding: var(--space-3); overflow: visible; }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .sh-page-sheet .btn { min-height: 44px; }
+}

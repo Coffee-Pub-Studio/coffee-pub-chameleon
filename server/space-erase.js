@@ -10,6 +10,7 @@
 //   chat.json, chat-private.json          its chat history and the private messages (AI threads) in it
 //   attention.json, facts.json            what is asking for attention, what each module reported
 //   tags.json                             the space's tags (server/tags.js)
+//   comments/space-<id>.json              the comment threads on its modules' content (server/comments.js)
 //   access.json                           requests to enter it and the approvals for guests (server/access-requests.js)
 //   issues.json                           the space's issue pull, when it has one (server/issues.js)
 //   agent-records.json                    agents' asks in it and the undo records of their changes to it
@@ -19,6 +20,7 @@
 //   modules/<module>/data/space-<id>.json         every module's records scoped to it
 //   modules/<module>/uploads/space-<id>/          every module's files scoped to it (and their thumbnails)
 //   modules/<module>/library/space-<id>.json      a library module's records of the space's files
+//   modules/<module>/shared-pages/space-<id>.json a module's shared pages of it (server/page-share.js)
 //   <VAULT_DIR>/<environment>/space-<id>/         those files' bytes and thumbnails (server/vault-store.js)
 //   modules/links.json                    links with an end in it
 //   modules/bus.json                      events and "send to..." requests in it
@@ -43,6 +45,7 @@ function eraseSpace(env, id) {
     [`${mod} data`, () => env.moduleData.forgetSpace(id)],
     [`${mod} files`, () => env.moduleUploads.forgetSpace(id)],
     ['library files', () => env.vault.forgetSpace(id)],
+    ['shared pages', () => env.pageLinks.forgetSpace(id)],
     [`${mod} links`, () => env.moduleLinks.forgetSpace(id)],
     [`${mod} requests`, () => env.moduleBus.forgetSpace(id)],
     ['schedules and notifications', () => env.moduleHooks.forgetSpace(id)],
@@ -51,6 +54,7 @@ function eraseSpace(env, id) {
     ['attention', () => { env.attention.forgetSpace(id); return 0; }],
     ['facts', () => { env.facts.forgetSpace(id); return 0; }],
     ['tags', () => env.tags.forgetSpace(id)],
+    ['comments', () => env.comments.forgetSpace(id)],
     ['access requests', () => env.accessRequests.forgetSpace(id)],
     ["agents' asks and changes", () => env.agentRecords.forgetSpace(id)],
     ['issue pull', () => env.issuePulls.forgetSpace(id)],

@@ -1,5 +1,6 @@
 // One environment's own services: everything under the seam server/index.js reaches by name (store, modules,
-// moduleData, moduleHooks, chatHistory, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, geocodeCache,
+// moduleData, moduleHooks, chatHistory, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages,
+// bookings, geocodeCache,
 // regionCutJobs, and the smaller in-memory state beside them), built once from one data directory. This is
 // phase 1 of documentation/plans/plan-environments.md: with no BASE_DOMAIN there is exactly one environment, built
 // from DATA_DIR directly -- this file is what that construction always was, factored out so index.js can build
@@ -26,12 +27,14 @@ const { ChatHistory } = require('./chat-history');
 const { Attention } = require('./attention');
 const { Facts } = require('./facts');
 const { Tags } = require('./tags');
+const { Comments, objectAlive } = require('./comments');
 const { ModuleLinks } = require('./module-links');
 const { ModuleBus } = require('./module-bus');
 const { ModuleSettings } = require('./module-settings');
 const { Ai } = require('./ai');
 const { ModuleUploads } = require('./module-uploads');
 const { VaultStore } = require('./vault-store');
+const { LinkRecords } = require('./share-links');
 const { GUEST_LOCKED } = require('./vault-types');
 const { GeocodeCache } = require('./geocode');
 const { RegionCutJobs } = require('./region-cut');
@@ -117,7 +120,16 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   store.extraPermissions = () => modules.permissionList(); // enabled modules' permissions join the Roles grid
   // The permissions guests never have, whatever is stored for them: a library module's (server/vault-types.js) and changing the
   // space's tags (server/tags.js).
-  store.guestLocked = () => [...modules.enabledAll().filter(({ manifest }) => manifest.library).flatMap(({ manifest }) => GUEST_LOCKED.map((k) => `module.${manifest.id}.${k}`)), 'manageTags'];
+  store.guestLocked = () => [
+    ...modules.enabledAll().filter(({ manifest }) => manifest.library).flatMap(({ manifest }) => GUEST_LOCKED.map((k) => `module.${manifest.id}.${k}`)),
+    // and a module's `share` when it shares a page (plan-share-link.md, decision 4): never a guest's.
+    ...modules.enabledAll().filter(({ manifest }) => manifest.share && manifest.share.page && !manifest.library).map(({ manifest }) => `module.${manifest.id}.share`),
+    // and a module's `booking` (plan-booking-pages.md, "Who may publish"): never a guest's.
+    ...modules.enabledAll().filter(({ manifest }) => manifest.booking).map(({ manifest }) => `module.${manifest.id}.booking`),
+    'manageTags',
+    // and the comments' (server/comments.js; plan-comments.md, decision 4): guests have no comments in the first version.
+    'comment', 'manageComments',
+  ];
   // The module rows the Roles grid's Agent column may tick: those guarding what an agent can reach (server/agent-routes.js).
   store.agentModuleKeys = () => modules.enabledAll().flatMap(({ manifest }) => agentModuleKeys(manifest));
   // A manifest's text in this environment's words, and a module's display name and icon (server/store.js).
@@ -257,6 +269,15 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   const attention = new Attention(dataDir);
   const facts = new Facts(dataDir);
   const tags = new Tags(dataDir); // the shared tags, one list per space (server/tags.js)
+  // Comments on modules' content, one file per space in comments/ (server/comments.js). Its daily sweep asks whether a thread's
+  // object is still in the module's data; a module that is not on this server now can't be asked, and its threads wait.
+  const comments = new Comments(path.join(dataDir, 'comments'), {
+    alive: (spaceId, moduleId, object) => {
+      const found = modules.enabled(moduleId);
+      if (!found || !found.manifest.comments || !store.spaceById(spaceId)) return null;
+      return objectAlive(moduleData, found.manifest, spaceId, object);
+    },
+  });
   const moduleBus = new ModuleBus(modules.dir);
   const moduleSettings = new ModuleSettings(modules.dir, secretsKey);
   // The template layer of every module setting (plan-templates-redesign.md, "The module manifest"): what the template a place
@@ -287,6 +308,42 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     ].filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : (many || `${one}s`)}`);
     if (found.length) log(`Library sweep of ${vaultDir || path.join(dataDir, 'vault')}: ${found.join(', ')}${w.partial ? ' (stopped early; the rest on the next start)' : ''}.`);
   }
+  // A module's shared pages (server/page-share.js, plan-share-link.md): its links and their stored copies, one file per
+  // module and space in DATA_DIR/modules/<id>/shared-pages/, never in the module's data. A page link may never end.
+  const pageLinks = new LinkRecords({ modulesDir: modules.dir, folder: 'shared-pages', never: true });
+  {
+    const gone = pageLinks.sweep((id) => Boolean(store.spaceById(id)));
+    if (gone) log(`Removed the shared pages of ${gone} deleted ${gone === 1 ? store.word('space') : store.word('space', { many: true })}.`);
+  }
+  // Booking pages (server/booking.js, plan-booking-pages.md): a person's pages and the bookings strangers made on them, one
+  // file per module and person in DATA_DIR/modules/<id>/booking-pages/ and .../bookings/, never in the module's data. A
+  // page never ends, and its token is kept sealed beside its hash so its maker can copy the address again; a booking's
+  // link ends when its visitor's details are to be removed (30 days after the meeting or its cancelling). Both go with
+  // their person.
+  const bookingPages = new LinkRecords({
+    modulesDir: modules.dir, folder: 'booking-pages', holder: 'person', never: true,
+    seal: (token) => (secretsKey ? auth.encryptSecret(token, secretsKey()) : null),
+    open: (sealed) => (secretsKey ? auth.decryptSecret(sealed, secretsKey()) : null),
+  });
+  const bookings = new LinkRecords({ modulesDir: modules.dir, folder: 'bookings', holder: 'person', never: false });
+  {
+    const people = (key) => Boolean(store.userByKey(key));
+    const gone = bookingPages.sweep(people) + bookings.sweep(people);
+    const old = bookings.dropAllEnded();
+    if (gone) log(`Removed the booking pages and bookings of ${gone === 1 ? 'a person' : `${gone} people`} no longer here.`);
+    if (old) log(`Removed ${old} ${old === 1 ? 'booking' : 'bookings'} whose visitor's details were due to go.`);
+  }
+  // A person with a live booking page whose free times their other calendars shape is read on the timer while away.
+  externalCalendars.keepFresh = () => {
+    if (store.settings.bookingPages !== true) return [];
+    const keys = new Set();
+    for (const moduleId of bookingPages.modulesWith()) {
+      for (const key of bookingPages.holdersOf(moduleId)) {
+        if ([...bookingPages.map(moduleId, key).values()].some((p) => p.on !== false && Array.isArray(p.blocks?.external) && p.blocks.external.length)) keys.add(key);
+      }
+    }
+    return [...keys];
+  };
   const geocodeCache = new GeocodeCache(modules.dir);
   const regionCutJobs = new RegionCutJobs(dataDir);
 
@@ -361,7 +418,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
 
   return {
     slug, dataDir,
-    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault,
+    store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, attention, facts, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
     tokens, agentLog, agentRecords, issuePulls, serverLog,
@@ -391,6 +448,7 @@ function flushEnvironment(env) {
 function setAsideEnvironment(env) {
   flushEnvironment(env);
   env.moduleHolds.stop();
+  env.comments.stop();
 }
 
 module.exports = { buildEnvironment, flushEnvironment, setAsideEnvironment };

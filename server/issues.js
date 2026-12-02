@@ -581,6 +581,13 @@ function colourOnly(before, after) {
   return JSON.stringify(bare(before)) === JSON.stringify(bare(after));
 }
 
+// `board` with each column's stored `color` carried over from `before` (the board the space had) by column id, a strict #rrggbb only.
+// A column `before` does not hold, or holds with no colour, gets none; nothing else of `before` is kept.
+function keepColours(board, before) {
+  const had = new Map((before && Array.isArray(before.columns) ? before.columns : []).filter((c) => c && typeof c === 'object' && typeof c.color === 'string' && COLUMN_COLOR.test(c.color)).map((c) => [c.id, c.color]));
+  return { ...board, columns: board.columns.map((c) => (had.has(c.id) ? { ...c, color: had.get(c.id) } : c)) };
+}
+
 // A value as text with its keys in order, to tell whether a write would change anything.
 function sameValue(a, b) {
   const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
@@ -856,7 +863,7 @@ function cleanRepo(adapter, raw) {
 }
 
 module.exports = {
-  IssuePulls, IssuesError, askIssues, askMilestones, mergeByNumber, getter, restUntil, columnOf, tagRowsOf, tagId, workOf, milestonesOf, boardOf, sameValue,
+  IssuePulls, IssuesError, askIssues, askMilestones, mergeByNumber, getter, restUntil, columnOf, tagRowsOf, tagId, workOf, milestonesOf, boardOf, keepColours, sameValue,
   BOARD_KEY, colourOnly, isPulledKey, cleanRepo, SAY, cutoffOf, closedOutside, agedOut, validKeepDays, KEEP_DAYS, diffWork, diffSends, changePlan, keepOwn, unlinkedWork, areaOf, olderThanStored, writeCall, labelOf, PRIORITY, OWN_FIELDS, SENT_FIELDS, OWNERS,
   baseOf, SizedCache, cleanPosted, TEXT_MAX, POSTED_MAX, CHANGED_PARTS, changedParts,
   FILE_NAME, MODULE_ID, SYSTEM_BY, MAX_ENTRIES, MAX_TAGS, NOW_GAP_MS, REST_MS, COLUMNS, WORK_KEY, MILESTONE_KEY, MAX_BODY, FETCH_MS, TITLE_MAX, DESCRIPTION_MAX, SPARE_LABELS_MAX, descriptionOf, oneLine,

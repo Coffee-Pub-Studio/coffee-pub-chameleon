@@ -15,6 +15,7 @@ import { cleanAddEntries, foldBarItems, cleanStatusItems, statusKey, statusSpoke
 import { shareDialog, printFrame } from '/module-actions.js';
 import { createStreamHub, createStreamRelay, createStreamRelayClient, createReconnectWatch } from '/module-stream.js';
 import { createLiveBridge } from '/module-live.js';
+import { createCommentsColumn } from '/module-comments.js';
 
 // The design tokens a module's frame receives (see design-theme.md).
 const THEME_TOKENS = [
@@ -1348,6 +1349,8 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
     findClose() { if (!frame.find) return false; frame.find.close({ quiet: true }); return true; },
     event(e) {
       if (!e) return;
+      // The comments column opened or closed (the frame's X, Escape, or the module asking): the module hears it, and so does the column's own piece (send).
+      if (e.area === 'comments') { send('comments', { op: e.id }); return; }
       if (e.area === 'find') {
         const data = { op: e.id };
         if (typeof e.value === 'string') data.value = e.value;
@@ -1373,8 +1376,44 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
       if (item && item.type === 'button' && e.el) data.x = xOf(e.el);
       to(item, 'toolbar', data, e.el);
     },
-    destroy() { announcer.stop(); if (frame.find) frame.find.offer({ on: false }); },
+    destroy() { announcer.stop(); if (frame.find) frame.find.offer({ on: false }); if (frame.comments) frame.comments.offer({ on: false }); },
   };
+}
+
+// Booking pages (host.booking): an id is the server's own (letters, digits, - and _); a page's fields are an object, the server checks each.
+function bookingId(id) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw Object.assign(new Error('There is no such booking page or booking.'), { status: 400 });
+  return id;
+}
+// A booking page's addresses as the server answers them ({ url, embed }, paths), made whole on this site: the link, the same link for the
+// person's own website, and the code they paste there (Copy embed code; plan-booking-pages.md, step 8). The frame works alone; the script
+// line after it (/embed.js) lets it grow to fit. The page is framed only by the sites listed on it.
+function bookingAddress(r) {
+  const url = new URL(r.url, location.origin).href;
+  const embed = new URL(r.embed, location.origin).href;
+  const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const embedCode = `<iframe src="${attr(embed)}" title="Book a time" style="border:0;width:100%;min-height:640px" loading="lazy"></iframe>\n`
+    + `<script src="${attr(new URL('/embed.js', location.origin).href)}" async></script>`;
+  return { url, embed, embedCode };
+}
+function bookingFields(page) {
+  if (!page || typeof page !== 'object' || Array.isArray(page)) throw Object.assign(new Error('Send the booking page as an object of its fields.'), { status: 400 });
+  return page;
+}
+
+// What a module may hand host.share.page as its kinds of detail: [{ id, label, note?, icon?, on? }], plain text, bounded (the server checks the ids again).
+function cleanShareKinds(list) {
+  const out = [];
+  for (const k of Array.isArray(list) ? list.slice(0, 30) : []) {
+    if (!k || typeof k.id !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(k.id) || typeof k.label !== 'string' || !k.label.trim() || out.some((o) => o.id === k.id)) continue;
+    out.push({ id: k.id, label: k.label.trim().slice(0, 60), note: typeof k.note === 'string' ? k.note.slice(0, 200) : '', icon: typeof k.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(k.icon) ? k.icon : 'eye', on: Boolean(k.on) });
+  }
+  return out;
+}
+// The words for what a page is made of ({ section: 'day', row: 'thing' }), for the sheet's plain sentence.
+function cleanShareWords(w) {
+  const one = (v, d) => (typeof v === 'string' && /^[A-Za-z][A-Za-z -]{0,29}$/.test(v.trim()) ? v.trim().toLowerCase() : d);
+  return { section: one(w && w.section, 'section'), row: one(w && w.row, 'thing') };
 }
 
 // Mounts one module: into an empty <iframe> (`frame`; sandboxed, with only the SDK to reach the page), or,
@@ -1494,7 +1533,10 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   const bands = chrome ? createFrameBands(chrome, {
     send: (event, data) => {
       if (event === 'add' && folding()) send('bar', barQuick.has(data.id) ? { id: data.id, value: '' } : { id: data.id });
-      else send(event, data);
+      else {
+        if (event === 'comments' && commentsOut) commentsOut.shellChanged(data.op);
+        send(event, data);
+      }
     },
     box: () => (pageMode ? container : frame).getBoundingClientRect(),
   }) : null;
@@ -1508,6 +1550,22 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   const standardOut = destination ? null : bands;
   // The find bar (host.ui.findBar) is drawn in the module's own frame, so likewise: not for a destination's part or a widget.
   const findOut = destination ? null : bands;
+  // The comments column (host.ui.comments; module-comments.js draws it in the frame's column): only a module whose manifest says
+  // `"comments": true`, in a space, for a signed-in person (never a guest or a keyed page), in a frame of its own. The module hears
+  // only { id, anchor, resolved, count } for each thread: the words stay here.
+  let meCache = null;
+  const commentsOut = chrome && chrome.comments && !destination && module.comments === true && scope === 'space' && spaceId && !keyed && !guestToken
+    ? createCommentsColumn({
+      shell: chrome.comments, api, moduleId: module.id, spaceId, doc: chrome.el.ownerDocument,
+      tell: (data) => send('comments', data),
+      loadMe: () => (meCache = meCache || api('GET', '/api/me').then((r) => r.user || null, () => { meCache = null; return null; })),
+      loadPeople: async () => {
+        const { users, spaces } = await api('GET', '/api/presence');
+        const members = new Set((spaces || []).find((r) => r.id === spaceId)?.members || []);
+        return (users || []).filter((u) => members.has(u.key)).map((u) => ({ key: u.key, name: u.displayName }));
+      },
+    })
+    : null;
   // How the content fills its slot (the manifest's `content`): "flush" for content edge to edge (a map), else the slot's
   // padding. The holder carries it for the page's stylesheet; the module's own document hears it in its hello.
   const contentFit = module.content === 'flush' ? 'flush' : 'padded';
@@ -1650,6 +1708,19 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     if (!Number.isSafeInteger(n) || n < 1) throw Object.assign(new Error('That is not an issue number.'), { status: 400 });
     return `/api/spaces/${encodeURIComponent(spaceId)}/issues/${n}`;
   };
+  // host.share.page (plan-share-link.md): the sheet's document comes from the module's own `build`, asked for by an event and answered by a call.
+  const shareBuilds = new Map();
+  let lastShareSpec = null;
+  let shareBuildN = 0;
+  function askBuild({ included, leftOut }) {
+    shareBuildN += 1;
+    const id = `b${shareBuildN}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { shareBuilds.delete(id); reject(Object.assign(new Error('The page did not answer. Try again.'), { status: 504 })); }, 15000);
+      shareBuilds.set(id, { resolve: (d) => { clearTimeout(timer); resolve(d); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+      send('sharebuild', { id, included, leftOut });
+    });
+  }
   const handlers = {
     async hello() {
       // Every new page in the frame says hello first, and its SDK makes no live call before the answer: a hello after the
@@ -2238,6 +2309,63 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       const { shareLinks } = await import('/share-sheet.js');
       return shareLinks({ doc: holder.ownerDocument, place: { module: module.id, space: spaceId }, onChange: () => send('sharechanged', {}), onChoose: () => send('sharechoose', {}), returnFocus: () => holder });
     },
+    // A page shared by a link (plan-share-link.md; host.share.page): the one share sheet, drawn in this page. The module's `build` runs in the module:
+    // the sheet asks for a document by the 'sharebuild' event ({ id, included, leftOut }) and the module answers with 'share.built' ({ id, document|error }).
+    async 'share.page'({ title, list, words }) {
+      const holder = pageMode ? container : frame;
+      const spec = { title, list: cleanShareKinds(list), words: cleanShareWords(words), build: (arg) => askBuild(arg) };
+      lastShareSpec = spec;
+      const { sharePage } = await import('/share-sheet.js');
+      return sharePage({ doc: holder.ownerDocument, place: { module: module.id, space: spaceId }, spec, onChange: () => send('sharechanged', {}), returnFocus: () => holder });
+    },
+    async 'share.links'() {
+      const holder = pageMode ? container : frame;
+      const { pageLinks } = await import('/share-sheet.js');
+      return pageLinks({ doc: holder.ownerDocument, place: { module: module.id, space: spaceId }, spec: lastShareSpec, onChange: () => send('sharechanged', {}), returnFocus: () => holder });
+    },
+    // Booking pages (plan-booking-pages.md; host.booking): the signed-in person's own pages and bookings, through the module's own routes. The
+    // server holds every rule (the owner's switch, the approved `booking` hook, the `booking` permission, never a guest, an agent or the access
+    // key) and answers a refusal in one plain sentence, which api() passes on; nothing is kept here. The id of a page or a booking is checked
+    // for its shape, and a page's fields are the server's to check.
+    async 'booking.pages'() {
+      return api('GET', `${base}/booking-pages`);
+    },
+    async 'booking.create'({ page }) {
+      const r = await api('POST', `${base}/booking-pages`, bookingFields(page));
+      return { ...r, ...bookingAddress(r) };
+    },
+    async 'booking.update'({ id, patch }) {
+      return api('PUT', `${base}/booking-pages/${bookingId(id)}`, bookingFields(patch));
+    },
+    // The address of a page, opened again for its maker: copied here, so the clipboard is the page's own.
+    async 'booking.remember'({ id }) {
+      const r = await api('GET', `${base}/booking-pages/${bookingId(id)}/address`);
+      return bookingAddress(r);
+    },
+    async 'booking.newAddress'({ id }) {
+      const r = await api('POST', `${base}/booking-pages/${bookingId(id)}/new-address`, {});
+      return bookingAddress(r);
+    },
+    async 'booking.remove'({ id }) {
+      return api('DELETE', `${base}/booking-pages/${bookingId(id)}`);
+    },
+    async 'booking.bookings'({ from, to }) {
+      const day = (v) => (v === undefined || v === null || v === '' ? '' : String(v).slice(0, 10));
+      const p = new URLSearchParams();
+      if (day(from)) p.set('from', day(from));
+      if (day(to)) p.set('to', day(to));
+      return api('GET', `${base}/bookings${p.size ? `?${p}` : ''}`);
+    },
+    async 'booking.cancel'({ id, note }) {
+      return api('DELETE', `${base}/bookings/${bookingId(id)}`, { note: typeof note === 'string' ? note : '' });
+    },
+    async 'share.built'({ id, document, error }) {
+      const p = shareBuilds.get(id);
+      if (!p) return false;
+      shareBuilds.delete(id);
+      if (error) p.reject(Object.assign(new Error(String(error).slice(0, 300)), { status: 400 })); else p.resolve(document);
+      return true;
+    },
     async 'library.download'({ id }) {
       const doc = (pageMode ? container : frame).ownerDocument;
       const a = doc.createElement('a');
@@ -2544,6 +2672,17 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     async 'find.open'(p) { return findOut ? findOut.findOpen(p) : false; },
     async 'find.state'(p) { return findOut ? findOut.findState(p) : false; },
     async 'find.close'() { return findOut ? findOut.findClose() : false; },
+    // The comments column (host.ui.comments): comments.offer says the module has comments (false: nothing is drawn: no frame, not a
+    // space, a guest, or a module whose manifest says no comments); comments.show says which object it shows now (its threads load, its
+    // marks come back as 'comments' events); comments.open and comments.close open and close the column; comments.compose starts a thread
+    // on what the module's Add comment gave; comments.state is what the module said after a look (which places are gone, whether Add comment
+    // is on, a fresher anchor to keep). The words of a comment never go to the module.
+    async 'comments.offer'({ on } = {}) { return commentsOut ? commentsOut.offer(on !== false) : false; },
+    async 'comments.show'({ object } = {}) { return commentsOut ? commentsOut.show(object) : false; },
+    async 'comments.open'({ object, thread } = {}) { return commentsOut ? commentsOut.open({ object, thread }) : false; },
+    async 'comments.close'() { if (!commentsOut) return false; commentsOut.close(); return true; },
+    async 'comments.compose'(target) { return commentsOut ? commentsOut.compose(target) : false; },
+    async 'comments.state'(state) { if (!commentsOut) return false; commentsOut.state(state); return true; },
     // The one toolbar row under the title bar (createFrameBands, above): the view switches, a title, buttons, a search,
     // the filters -- see host.toolbar.set. A destination's part hands its items to the page, which draws them in the
     // page's one row with its own.
@@ -2718,6 +2857,8 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   // Torn down (destroy): a start still loading stops before it attaches anything or runs the module's script.
   let destroyed = false;
   function send(event, data) {
+    // The stream dropped and came back: threads started, changed or deleted meanwhile are read again (module-comments.js).
+    if (event === 'reconnected' && commentsOut) commentsOut.reload();
     // The host control the module is answering (a bar button, a toolbar item, a header icon, a nav tool, the "+"): where
     // focus goes back to when the editor window this opens is put back (liftFrame).
     if (!pageMode && (event === 'bar' || event === 'toolbar' || event === 'header' || event === 'nav' || event === 'add' || event === 'standard')) opener = { el: frame.ownerDocument.activeElement, at: Date.now() };
@@ -2764,6 +2905,12 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     if (type === 'tags') {
       const tag = cleanTag(d && d.tag);
       if (module.tags === true && scope === 'space' && !keyed && spaceId && d && d.spaceId === spaceId && tag && TAG_OPS.includes(d.op)) send('tags', { op: d.op, tag });
+      return;
+    }
+    // A comment thread was started, changed or removed (server/comments.js): the column keeps it (the whole thread, words and all),
+    // and the module is told only the marks it draws (module-comments.js). Only this module's, in this space.
+    if (type === 'comments') {
+      if (commentsOut && d && d.module === module.id && d.spaceId === spaceId) commentsOut.stream(d);
       return;
     }
     // Any module's environment setting may change the environment's facts (host.environment): every mount looks again.
@@ -2914,6 +3061,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (ptrDrag && ptrDrag.source === mine) ptrEnd();
       for (const id of navIds) navBar.unregister(id); // its nav tools go with it
       navIds.clear();
+      if (commentsOut) commentsOut.destroy();
       if (bands) bands.destroy();
       clearTimeout(factsTimer);
       window.removeEventListener('app:phases', onPhasesEvent);

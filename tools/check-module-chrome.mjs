@@ -415,7 +415,9 @@ test('a toolbar redraw puts focus back on the same control', () => {
   assert.match(search, /form\.append\(shut, [^\n]*, input, clear\)/, 'Close search is the form\'s first child, before the input; the Clear (the X) is after it');
   assert.ok(!/mf-search-close', \{[^}]*xmark/.test(search), 'Close search never wears the X');
   assert.match(search, /clear\.hidden = true;/, 'the clear starts hidden');
-  assert.match(search, /syncClear = \(\) => \{ clear\.hidden = !input\.value; \}/, 'the clear shows only while the field has text');
+  assert.match(search, /syncClear = \(\) => \{\s*\n\s*clear\.hidden = !input\.value;/, 'the clear shows only while the field has text');
+  assert.match(search, /k\.open\.classList\.toggle\('is-on', on\)/, 'the folded magnifier wears the "on" look while the field has text (a folded search that still filters shows it)');
+  assert.match(frameJs, /const SEARCH_FOLD_W = \d+;/, 'a narrow toolbar folds its search at once (one width, in the frame)');
   assert.match(search, /clear\.addEventListener\('click', \(\) => \{ input\.value = ''; k\.it\.value = ''; syncClear\(\); fire\(\{ id: k\.it\.id, value: '' \}\); input\.focus\(\); \}\);/, 'the clear empties the field, fires {id, value: ""} as typing does, and returns the focus to the field');
   assert.match(search, /input\.addEventListener\('input', \(\) => \{ k\.it\.value = input\.value; syncClear\(\);/, 'typing shows or hides the clear');
   assert.ok(/k\.syncClear\(\);\s*\n\s*return \[k\.form/.test(search), 'a value the module gives shows or hides it too');
@@ -726,7 +728,7 @@ test('Settings, Share and Print: drawn by the host for the handlers a module gav
   assert.match(actions, /win\.print\(\);/, 'Print prints the window the frame is in');
   const sys = read('public/sdk/system.css');
   const block = sys.slice(sys.indexOf('/* moduleframe:start */'), sys.indexOf('/* moduleframe:end */'));
-  assert.match(block, /@media print \{[\s\S]*?\.mf\.mf-printing > :not\(\.mf-content\) \{ display: none; \}/, 'printed: the content area alone');
+  assert.match(block, /@media print \{[\s\S]*?\.mf\.mf-printing > :not\(\.mf-main\) \{ display: none; \}[\s\S]*?\.mf\.mf-printing > \.mf-main > :not\(\.mf-content\) \{ display: none; \}/, 'printed: the content area alone (not the comments column)');
   // No bundled module had a Settings, Share or Print of its own to move onto the engine (checked 2026-10-29), so none
   // registers one yet; the Prototype shows all three.
   assert.match(read('public/design-system/prototype.js'), /moduleStandard: \{ settings: true, share: true, print: true, onPick:/, 'the Prototype shows all three');

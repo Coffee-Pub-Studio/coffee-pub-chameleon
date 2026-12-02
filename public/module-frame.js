@@ -39,6 +39,8 @@
 //   frame.titlebarMenu()                             // the title bar menu's entries as they are now (host-menu.js items)
 //   frame.find                                       // the find bar (below): offer({ on, replace }), open({ query }), set(state),
 //                                                    // close(), isOpen()
+//   frame.comments                                   // the comments column's shell (below): offer({ on }), body(), open(), close(),
+//                                                    // isOpen(), setSummary(text)
 //
 // The title bar, start to end: the module's 'start' actions (icon buttons before everything else: a Back), the icon, the
 // title, the module's 'bar' actions (icon buttons), the "+", the menu button (More, whenever the menu has anything in it)
@@ -82,14 +84,20 @@
 //
 // The find bar (host.ui.findBar; issue #1355): a band of its own between the toolbar and the content, there only while it is
 // open. The frame draws the box, the count, Previous and Next, the Replace field with Replace and Replace all (only while the
-// module can replace) and Close; the module finds, marks and replaces (its adapter, in the SDK). Start to end: Close (a back
-// arrow, as the folded search's), the Find field with the count at its end ("3 of 12", "No matches"; read out politely),
-// Previous match, Next match; then Replace with, Replace, Replace all, which go to a second row when the frame is narrow.
+// module can replace) and Close; the module finds, marks and replaces (its adapter, in the SDK). Start to end: the Find field
+// with the count at its end ("3 of 12", "No matches"; read out politely), Previous match, Next match; then Replace with,
+// Replace, Replace all, which go to a second row when the frame is narrow; then Close, an X at the right end of the bar (on the
+// first row, also when Replace has a second; the keyboard reaches it last).
 // Keys, in the bar: Enter is Next and Shift+Enter Previous in the Find field, Enter is Replace in the Replace field, Escape
 // closes. Ctrl+F or Cmd+F anywhere in the frame opens it, only while a module has offered a find (frame.find.offer): with
 // none the key is left to the browser. Typing is told to the module after FIND_WAIT ms of quiet. Close puts the keyboard
 // back where it was when the bar opened. Its events: { area: 'find', id: 'open' | 'query' (value) | 'next' | 'prev' |
 // 'replace' (text) | 'replaceAll' (text) | 'close' }.
+//
+// The comments column (host.ui.comments; plan-comments.md): a column of its own at the content's right edge (the content gives it
+// room), and a sheet over the content's bottom on a phone or a narrow frame, there only while it is open. The frame draws the shell: a
+// title with a summary, Close, and a body the comments piece (public/module-comments.js) draws the threads in. Escape closes it when
+// the keyboard is in it, and the keyboard goes back to where it was. It is never in Print. Its events: { area: 'comments', id: 'open' | 'close' }.
 import { openHostMenu, closeHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import '/tooltip.js';
 import { cleanFindState, findCountText, findReplacedText, findQuery, FIND_LIMITS } from '/module-chrome.js';
@@ -109,6 +117,9 @@ const STANDARD = [
   { id: 'clear', label: 'Clear', icon: 'trash', danger: true, off: true },
 ];
 const FOLDS = ['chips', 'switch', 'secondary', 'tabs', 'search', 'primary'];
+// A toolbar narrower than this (a phone, or a narrow window) folds its search to the magnifier at once: a field squeezed to what is left is too
+// narrow to read, and the folded one opens over the whole row. Wider rows keep the field until the row is over.
+const SEARCH_FOLD_W = 480;
 // Which control goes into "More" first: the lowest number first, then the one furthest along the row.
 const MOVE = { icon: 1, secondary: 2, chips: 3, quickset: 3, title: 4, text: 4, primary: 5, switch: 6, tabs: 7, search: 8 };
 const TINT = /^(gold|blue|green|teal|purple|red|orange|pink)$/;
@@ -173,7 +184,12 @@ export function createModuleFrame(opts = {}) {
   const status = el('footer', 'mf-status', { role: 'region' });
   const live = el('span', 'visually-hidden', { 'aria-live': 'polite' });
   const findBar = el('div', 'mf-find', { role: 'search', 'aria-label': 'Find', hidden: true });
-  root.append(...(bands.titlebar ? [head] : []), toolbar, findBar, content, ...(bands.status ? [status] : []), live);
+  // The content and the comments column sit side by side in one box; with no column open the box has no layout of its own (display:
+  // contents), so the frame is the rows it always was.
+  const main = el('div', 'mf-main');
+  const commentsEl = el('aside', 'mf-comments', { 'aria-label': 'Comments', hidden: true });
+  main.append(content, commentsEl);
+  root.append(...(bands.titlebar ? [head] : []), toolbar, findBar, main, ...(bands.status ? [status] : []), live);
   if (!bands.titlebar && opts.title) root.setAttribute('aria-label', opts.title);
 
   // ---- 1. the title bar ----
@@ -448,7 +464,17 @@ export function createModuleFrame(opts = {}) {
       shut.addEventListener('click', () => stopSearching());
       form.append(shut, icon('magnifying-glass', 'mf-search-glyph'), input, clear);
       k = { form, input, clear, given: null, it };
-      const syncClear = () => { clear.hidden = !input.value; };
+      // A folded search that still filters shows it on the magnifier (the same "on" look as a lit toolbar button), so the list is never narrowed unseen.
+      const syncClear = () => {
+        clear.hidden = !input.value;
+        if (k.open) {
+          const on = Boolean(input.value);
+          k.open.classList.toggle('is-on', on);
+          const name = on ? `${k.it.label || 'Search'}, filtering` : (k.it.label || 'Search');
+          k.open.setAttribute('aria-label', name);
+          k.open.dataset.tip = name;
+        }
+      };
       k.syncClear = syncClear;
       clear.addEventListener('click', () => { input.value = ''; k.it.value = ''; syncClear(); fire({ id: k.it.id, value: '' }); input.focus(); });
       form.addEventListener('submit', (e) => { e.preventDefault(); fire({ id: k.it.id, value: input.value, submit: true }); });
@@ -466,8 +492,6 @@ export function createModuleFrame(opts = {}) {
     k.it = it;
     k.input.placeholder = it.placeholder || 'Search';
     k.input.setAttribute('aria-label', it.label || 'Search');
-    k.open.setAttribute('aria-label', it.label || 'Search');
-    k.open.dataset.tip = it.label || 'Search';
     const value = it.value || '';
     if (k.given !== value) { k.given = value; if (k.input.value !== value) k.input.value = value; }
     k.syncClear();
@@ -727,6 +751,7 @@ export function createModuleFrame(opts = {}) {
       moreBtn.classList.add('is-shown');
     }
     const over = () => overflows(toolbar);
+    if (toolbar.clientWidth > 0 && toolbar.clientWidth < SEARCH_FOLD_W && entries.some((it) => it.type === 'search')) toolbar.classList.add('mf-fold-search');
     const wasSearching = toolbar.classList.contains('is-searching');
     toolbar.classList.remove('is-searching');
     for (const f of FOLDS) {
@@ -814,7 +839,7 @@ export function createModuleFrame(opts = {}) {
     findFire(all ? 'replaceAll' : 'replace', { text: findQuery(fb.swapInput.value) });
   }
   function findBuild() {
-    const shut = button('mf-icon-btn mf-find-close', { label: 'Close find', iconName: 'arrow-left', words: false });
+    const shut = button('mf-icon-btn mf-find-close', { label: 'Close find', iconName: 'xmark', words: false });
     const field = el('div', 'mf-search mf-find-field');
     const input = el('input', 'mf-search-input', { type: 'text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', maxlength: String(FIND_LIMITS.query), placeholder: 'Find', 'aria-label': 'Find' });
     const count = el('span', 'mf-find-count', { role: 'status', 'aria-live': 'polite' });
@@ -822,7 +847,7 @@ export function createModuleFrame(opts = {}) {
     const prev = button('mf-icon-btn mf-find-prev', { label: 'Previous match', iconName: 'chevron-up', words: false });
     const next = button('mf-icon-btn mf-find-next', { label: 'Next match', iconName: 'chevron-down', words: false });
     const look = el('div', 'mf-find-look');
-    look.append(shut, field, prev, next);
+    look.append(field, prev, next);
     const swapField = el('div', 'mf-search mf-find-field');
     const swapInput = el('input', 'mf-search-input', { type: 'text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', maxlength: String(FIND_LIMITS.query), placeholder: 'Replace with', 'aria-label': 'Replace with' });
     swapField.append(swapInput);
@@ -830,7 +855,9 @@ export function createModuleFrame(opts = {}) {
     const all = button('mf-btn mf-btn-secondary mf-find-all', { label: 'Replace all' });
     const swap = el('div', 'mf-find-swap', { role: 'group', 'aria-label': 'Replace' });
     swap.append(swapField, one, all);
-    findBar.append(look, swap);
+    const inner = el('div', 'mf-find-in');
+    inner.append(look, swap, shut);
+    findBar.append(inner);
     fb = { input, count, prev, next, swap, swapInput, one, all };
     shut.addEventListener('click', () => findClose());
     prev.addEventListener('click', () => findStep(-1));
@@ -910,6 +937,73 @@ export function createModuleFrame(opts = {}) {
     },
   };
 
+  // ---- 2c. the comments column's shell ----
+  // Built once, on its first open. `offered`: a module has comments here (host.ui.comments), and the host allowed them.
+  let cm = null; // its elements, once built
+  let commentsOffered = false;
+  let commentsWas = null; // where the keyboard was when the column opened
+  const commentsFire = (id) => onAction({ area: 'comments', id });
+  function commentsBuild() {
+    const title = el('h3', 'mf-comments-title', { id: `${uid}-comments-title`, text: 'Comments' });
+    const sub = el('span', 'mf-comments-sub', { role: 'status', 'aria-live': 'polite' });
+    const shut = button('mf-icon-btn mf-comments-close', { label: 'Close comments', iconName: 'xmark', words: false });
+    const head = el('div', 'mf-comments-head');
+    const words = el('div', 'mf-comments-words');
+    words.append(title, sub);
+    head.append(words, shut);
+    const body = el('div', 'mf-comments-body', { tabindex: '-1' });
+    commentsEl.setAttribute('aria-labelledby', `${uid}-comments-title`);
+    commentsEl.append(head, body);
+    cm = { sub, body };
+    shut.addEventListener('click', () => commentsClose());
+    commentsEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      commentsClose();
+    });
+  }
+  function commentsOpen() {
+    if (!commentsOffered) return false;
+    if (!cm) commentsBuild();
+    const was = commentsEl.hidden;
+    if (was) {
+      const a = doc.activeElement;
+      commentsWas = a && a !== doc.body && !commentsEl.contains(a) ? a : null;
+      commentsEl.hidden = false;
+      main.classList.add('has-comments');
+      commentsFire('open');
+    }
+    return true;
+  }
+  function commentsClose({ quiet = false } = {}) {
+    if (commentsEl.hidden) return;
+    const inside = commentsEl.contains(doc.activeElement);
+    commentsEl.hidden = true;
+    main.classList.remove('has-comments');
+    const to = commentsWas;
+    commentsWas = null;
+    if (inside || doc.activeElement === doc.body) {
+      if (inside && doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
+      if (to && to.isConnected) { try { to.focus({ preventScroll: true }); } catch { /* not focusable any more */ } }
+      if (!doc.activeElement || doc.activeElement === doc.body) content.focus({ preventScroll: true });
+    }
+    if (!quiet) commentsFire('close');
+  }
+  const commentsShell = {
+    // A module has comments here, or no longer has any (then an open column closes, without a word to the module).
+    offer({ on = true } = {}) {
+      commentsOffered = Boolean(on);
+      if (!commentsOffered) commentsClose({ quiet: true });
+    },
+    // The comments piece draws its threads into the body (built on the first call).
+    body() { if (!cm) commentsBuild(); return cm.body; },
+    open: commentsOpen,
+    close: commentsClose,
+    isOpen: () => !commentsEl.hidden,
+    setSummary(text) { if (!cm) commentsBuild(); cm.sub.textContent = String(text || ''); },
+  };
+
   // ---- 3. the content ----
   function setContent(node, { flush = opts.flush, empty = opts.empty } = {}) {
     content.textContent = '';
@@ -980,6 +1074,7 @@ export function createModuleFrame(opts = {}) {
     // A polite read-out for a screen reader (the status bar's words once they have been still a moment: module-host.js).
     announce(text) { live.textContent = String(text || ''); },
     find,
+    comments: commentsShell,
     fit,
     destroy() {
       if (findTimer) win.clearTimeout(findTimer);
