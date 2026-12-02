@@ -112,3 +112,40 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .group-head h4 { min-width: 0; }
 .group-head .cal-wx { flex: none; margin-top: var(--space-1); text-transform: none; letter-spacing: normal; }
 .daytop > .cal-wx { justify-content: flex-start; margin-bottom: var(--space-1); }
+
+/* Bookings (plan-booking-pages.md): a visitor's meeting from one of the person's booking pages, drawn with the Calendar's kept bar like
+   other calendars, in the gold tint, with the calendar-check icon and the word "Booking" so it is never taken for the person's own
+   event. A cancelled one stays, dimmed and struck through. Tokens only. */
+.is-booking { --tint: var(--tint-gold); }
+.is-booking.is-cancelled { opacity: var(--cal-out); }
+.is-booking.is-cancelled .bk-text { text-decoration: line-through; }
+.sdk-cal-event.is-booking.is-cancelled { text-decoration: line-through; }
+.sdk-cal-event .bk-word { font-weight: var(--weight-strong); }
+.sdk-cal-grid:not(.sdk-cal-week) .sdk-cal-event .bk-word { display: none; }
+.bk-tag { --chip-tone: var(--tint-gold); }
+
+/* The list of booking pages and the form that makes one. The cards and fields are the SDK's; only their order and the weekly hours are here. */
+.bk-list { display: flex; flex-direction: column; gap: var(--gap-card-rows, 8px); max-width: 720px; }
+.bk-page.is-paused .bk-name { color: var(--text-muted); }
+.bk-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.bk-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); justify-content: flex-end; }
+.bk-nosite { align-self: center; }
+.bk-url { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.bk-h { margin: var(--space-4) 0 0; font-size: var(--text-12); color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+.bk-promise { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-field); color: var(--text-primary); }
+.bk-fields { display: flex; flex-direction: column; gap: var(--space-3); }
+.bk-lens { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.bk-other { max-width: 220px; margin-top: var(--space-2); }
+.bk-hours { display: flex; flex-direction: column; gap: var(--space-2); }
+.bk-day { display: flex; align-items: flex-start; gap: var(--space-3); }
+.bk-day-name { flex: none; width: 64px; min-height: 44px; }
+.bk-spans { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.bk-span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.bk-span input[type="time"], .bk-span .sdk-timefield { width: 7.5rem; }
+.bk-off { min-height: 44px; display: inline-flex; align-items: center; }
+.bk-q { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 0; border-top: 1px solid var(--edge-hairline); }
+.bk-q-opts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+@media (max-width: 640px) {
+  .bk-day { flex-direction: column; gap: 0; }
+  .bk-actions .btn { flex: 1 1 auto; }
+}

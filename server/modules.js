@@ -24,6 +24,7 @@ const { cleanGuards, unreadableGuards } = require('./module-guards');
 const { cleanActionAi } = require('./action-catalog');
 const { SERVER_FILE_RE } = require('./module-actions');
 const { serverLibraryOf } = require('./module-build');
+const { cleanComments } = require('./comments');
 
 // The text a person reads from a manifest, which may name levels by {space}-style placeholders (server/words.js's fill):
 // its description, the dashboard widget's title, its permissions' labels, its settings' labels and help (and their
@@ -74,7 +75,7 @@ const ALLOWED_EXT = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico',
   '.woff', '.woff2', '.ttf', '.otf',
 ]);
-const HOOKS = ['schedule', 'notify', 'ai', 'external', 'weather'];
+const HOOKS = ['schedule', 'notify', 'ai', 'external', 'weather', 'booking'];
 
 // A manifest's hooks, each true or false, except `ai`: true (it can't work without the AI service) or "optional" (it uses the
 // service when it is on and works without it). Anything else for `ai` is refused.
@@ -141,7 +142,7 @@ function oldNameIn(raw) {
 }
 const ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
 // The folders the host keeps inside DATA_DIR/modules/<id>/, which a module's file setting can't name.
-const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash'];
+const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash', 'shared-pages', 'booking-pages', 'bookings'];
 const { cleanRows } = require('./setting-list');
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
@@ -762,6 +763,31 @@ function cleanLibrary(raw, scope, permissions) {
   return true;
 }
 
+// A module's `share` (documentation/plans/plan-share-link.md): `{ "page": true }` lets the people given its `share`
+// permission send a read-only page of it out by a link that needs no account (server/page-share.js). It needs the space
+// scope and a permission named `share`, which is never a guest's (the routes refuse guests whatever Roles says). Answers
+// { page: true }, or null when the module shares nothing.
+function cleanShare(raw, scope, permissions) {
+  if (raw === undefined || raw === null || raw === false) return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.page !== true || Object.keys(raw).some((k) => k !== 'page')) throw new ModuleError('module.json: share must be { "page": true }, or left out');
+  if (!scope.includes('space')) throw new ModuleError('module.json: share needs the "space" scope');
+  if (!permissions.some((p) => p.key === 'share')) throw new ModuleError('module.json: share needs a permission named "share"');
+  return { page: true };
+}
+
+// A module's `booking` (documentation/plans/plan-booking-pages.md): `true` lets the people given its `booking` permission
+// publish booking pages, which strangers with the link book times on (server/booking.js). It needs the environment scope
+// (a booking page is a person's, not a space's), a permission named `booking`, which is never a guest's or an agent's, and
+// the `booking` hook, which the admin approves once. Answers true, or false when the module offers none.
+function cleanBooking(raw, scope, permissions, hooks) {
+  if (raw === undefined || raw === null || raw === false) return false;
+  if (raw !== true) throw new ModuleError('module.json: booking must be true, or left out');
+  if (!scope.includes('environment')) throw new ModuleError('module.json: booking needs the "environment" scope');
+  if (!permissions.some((p) => p.key === 'booking')) throw new ModuleError('module.json: booking needs a permission named "booking"');
+  if (!hooks || !hooks.booking) throw new ModuleError('module.json: booking needs the "booking" hook');
+  return true;
+}
+
 // A module's `live` (documentation/plans/plan-module-live.md): short live messages between the people using it in a
 // space (server/module-live.js). `true`, or `{ "publish": "<permission>", "bytes": n, "perSecond": n }`, every key
 // optional: `publish` names one of the module's own permissions that sending needs (without it, seeing the module is
@@ -1179,6 +1205,10 @@ function cleanManifest(raw, files) {
   const lookups = cleanLookups(raw.lookups);
   const library = cleanLibrary(raw.library, scope, permissions);
   if (library) for (const p of permissions) if (LIBRARY_PERMISSIONS.includes(p.key)) p.default.guest = false;
+  const share = cleanShare(raw.share, scope, permissions);
+  if (share) for (const p of permissions) if (p.key === 'share') p.default.guest = false;
+  const booking = cleanBooking(raw.booking, scope, permissions, hooks);
+  if (booking) for (const p of permissions) if (p.key === 'booking') p.default.guest = false;
   const live = cleanLive(raw.live, scope, permissions);
 
   // The modules this one cannot work without: the one place a manifest names another module (at run time every module still
@@ -1205,13 +1235,18 @@ function cleanManifest(raw, files) {
   // `"tags": true`: the module tags its objects from the space's shared tags (server/tags.js), and may create them. Absent or
   // anything else: false.
   const tags = raw.tags === true;
+  // `"comments": true` (or `{ "parts": { "<object kind>": "<part kind>" } }`): people may comment on the module's objects, kept by
+  // core (server/comments.js, the one rule). Needs the space scope; asks the admin for nothing, as `tags` does not. false when absent.
+  const commentsRule = cleanComments(raw.comments, scope);
+  if (commentsRule.error) throw new ModuleError(commentsRule.error);
+  const comments = commentsRule.value;
 
   // How the module's content sits in the slot the host draws (plan-unified-layout.md): padded (the default) or flush,
   // edge to edge, for a module whose content fills the slot (a map).
   if (raw.content !== undefined && raw.content !== 'padded' && raw.content !== 'flush') throw new ModuleError('module.json: content must be "padded" or "flush"');
   const content = raw.content === 'flush' ? 'flush' : 'padded';
 
-  return { id, name, version, description: text(raw.description, 200), author: text(raw.author, 60), icon, color, scope, surfaces, permissions, hooks, refs, storage, guards, events, actions, commands, access, settings, requires, geocoder, weather, uploads, library, regionSource, pictureMap, lookups, budget, tags, content, install, live, labels, starter };
+  return { id, name, version, description: text(raw.description, 200), author: text(raw.author, 60), icon, color, scope, surfaces, permissions, hooks, refs, storage, guards, events, actions, commands, access, settings, requires, geocoder, weather, uploads, library, share, booking, regionSource, pictureMap, lookups, budget, tags, comments, content, install, live, labels, starter };
 }
 
 // --- the registry ---------------------------------------------------------
@@ -1408,9 +1443,12 @@ class ModuleManager {
       try { manifest.pictureMap = cleanPictureMap(manifest.pictureMap, manifest.settings); } catch { manifest.pictureMap = null; }
       try { manifest.uploads = cleanUploads(manifest.uploads); } catch { manifest.uploads = null; }
       try { manifest.library = cleanLibrary(manifest.library, manifest.scope || [], manifest.permissions); } catch { manifest.library = false; }
+      try { manifest.share = cleanShare(manifest.share, manifest.scope || [], manifest.permissions); } catch { manifest.share = null; }
+      try { manifest.booking = cleanBooking(manifest.booking, manifest.scope || [], manifest.permissions, manifest.hooks); } catch { manifest.booking = false; }
       try { manifest.lookups = cleanLookups(manifest.lookups); } catch { manifest.lookups = []; }
       manifest.budget = manifest.budget === true;
       manifest.tags = manifest.tags === true;
+      manifest.comments = cleanComments(manifest.comments, manifest.scope || []).value || false;
       // A `live` that no longer reads gives no live messages (it only ever adds them).
       try { manifest.live = cleanLive(manifest.live, manifest.scope || [], manifest.permissions); } catch { manifest.live = null; }
       if (hasPlaceholders(manifest)) this.withPlaceholders.add(manifest);
@@ -1489,8 +1527,8 @@ class ModuleManager {
       key: `module.${manifest.id}.${p.key}`,
       label: p.label,
       group: `${word('module', { cap: true })}: ${this.shownName(manifest)}`,
-      // A library's permissions are never on for guests (the library routes refuse them whatever Roles says).
-      defaults: manifest.library && LIBRARY_PERMISSIONS.includes(p.key) ? { ...permissionDefaults(p.default), guest: false } : permissionDefaults(p.default),
+      // A library's permissions, a shared page's `share` and booking pages' `booking` are never on for guests (their routes refuse them whatever Roles says).
+      defaults: (manifest.library && LIBRARY_PERMISSIONS.includes(p.key)) || (manifest.share && p.key === 'share') || (manifest.booking && p.key === 'booking') ? { ...permissionDefaults(p.default), guest: false } : permissionDefaults(p.default),
     })));
   }
 

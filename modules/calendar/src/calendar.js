@@ -125,6 +125,14 @@
       const start = startOf(x.ev);
       if (start >= from && start < to) out.push({ x, start, end: endOf(x.ev, start) });
     }
+    // The person's bookings (booking pages), drawn like the rest, marked as bookings.
+    if (!hideBookings) {
+      for (const x of bookingItems.values()) {
+        const start = startOf(x.ev);
+        const end = endOf(x.ev, start);
+        if (start < to && (end > from || start >= from)) out.push({ x, start, end });
+      }
+    }
     return out.sort((a, b) => a.start - b.start);
   }
 
@@ -287,6 +295,7 @@
   const externalClass = (x) => `ext-${externalCalendars.get(x.calendar) ? externalCalendars.get(x.calendar).tint : 0}`;
   function chipHtml({ x, start, cont, hour }) {
     if (isMarker(x)) return markerChipHtml(x, start);
+    if (isBooking(x)) return bookingChipHtml(x, start, cont, hour);
     // A multi-day event shows its time on the first day and an arrow on the days after. The month's chips give the hour short
     // ("7 PM"), the day's hour rows none at all on the hour (their row says it).
     const label = cont ? '\u2192 ' + x.ev.title : (x.ev.allDay || (hour && start.getMinutes() === 0) ? '' : (hour ? timeText(start) : shortTime(start)) + ' ') + x.ev.title;
@@ -342,7 +351,7 @@
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(occ);
     }
-    return `<div class="list">${[...groups.values()].map((g) => `<div class="group"><div class="group-head"><h4>${esc(dayHeading(g[0].start < floor ? floor : g[0].start))}</h4>${weatherSlot(ymd(g[0].start < floor ? floor : g[0].start))}</div><div class="sdk-cal-agenda">${g.map(({ x, start, end }) => (isMarker(x) ? markerItemHtml(x, start, agenda) : `
+    return `<div class="list">${[...groups.values()].map((g) => `<div class="group"><div class="group-head"><h4>${esc(dayHeading(g[0].start < floor ? floor : g[0].start))}</h4>${weatherSlot(ymd(g[0].start < floor ? floor : g[0].start))}</div><div class="sdk-cal-agenda">${g.map(({ x, start, end }) => (isMarker(x) ? markerItemHtml(x, start, agenda) : isBooking(x) ? bookingRowHtml(x, start, end) : `
       <button type="button" class="sdk-row sdk-bar-kept${isExternal(x) ? ` is-ext ${externalClass(x)}` : ''}" data-open="${esc(x.key)}" data-at="${ymd(start)}" title="${esc(`${whenFull(x.ev, start, end)}${zoneFor(x) ? ` (${zoneNote(zoneFor(x))})` : ''}  ${x.ev.title}${x.ev.desc ? ' - ' + x.ev.desc.slice(0, 120) : ''}`)}"><span class="sdk-row-meta">${esc(whenText(x.ev, start, end, isCompact()))}</span>
         <span class="sdk-row-main"><span class="sdk-row-title">${agenda ? spaceIcon(x) : ''}${copyOf(x) ? copyIcon(copyOf(x)) : ''}${esc(x.ev.title)}${copyOf(x) ? `<span class="sdk-chip-tag">from ${esc(copyName(copyOf(x)))}</span>` : ''}${zoneFor(x) ? `<span class="sdk-chip-tag">${esc(zoneNote(zoneFor(x)))}</span>` : ''}${x.ev.repeat ? `<span class="sdk-chip-tag">${esc(REPEAT_NAMES[x.ev.repeat.every] || 'repeats')}</span>` : ''}${x.scope === 'environment' && inSpace ? `<span class="sdk-chip-tag">${esc(envName())}</span>` : ''}${!agenda && x.scope === 'spaces' && spaceInfo.get(x.spaceId) ? `<span class="sdk-chip-tag">${spaceIcon(x)} ${esc(spaceInfo.get(x.spaceId).name)}</span>` : ''}${isExternal(x) ? `<span class="sdk-chip-tag" data-tone="custom">${esc(externalName(x.calendar))}</span>` : ''}</span></span></button>`)).join('')}</div></div>`).join('')}${end ? `<p class="empty end">${esc(end)}</p>` : ''}</div>`;
   }
@@ -458,7 +467,7 @@
     label: 'View',
     options: VIEWS,
     value: view,
-    onChange: (id) => { view = id; render(); },
+    onChange: (id) => { view = id; if (bookingView) showBookingPages(false); else render(); },
   });
 
   // As the destination's calendar a day is selected by keyboard too: Tab to it, then Enter or Space. (Not a button:
@@ -527,6 +536,10 @@
     if (part === 'panel') return renderAgenda();
     syncToolbar();
     if (part === 'main') tellPeriod();
+    if (bookingView) {
+      $('body').innerHTML = bookingPagesHtml();
+      return;
+    }
     if (view !== 'day') scrolledFor = ''; // back to the day view later opens it at its first event again
     if (nothingPicked()) {
       $('body').innerHTML = `<p class="sdk-empty">${esc(pickOne())}</p>`;
@@ -550,6 +563,7 @@
     wantWeather();
     askExternal(false);
     askMarkers(false);
+    askBookings(false);
     syncStatus();
     settleGrid();
     learnCopies();
@@ -575,6 +589,7 @@
     wantWeather();
     askExternal(false);
     askMarkers(false);
+    askBookings(false);
     learnCopies();
   }
 
@@ -772,12 +787,18 @@
     const groups = [
       { id: 'show-spaces', label: word('space', { many: true, cap: true }), options: inSpace ? [] : [...spaceInfo.values()].map((r) => ({ id: `space:${r.id}`, label: r.name, ...(ICON_NAME.test(r.icon || '') ? { icon: r.icon } : {}), on: !hiddenSpaces.has(r.id) })) },
       { id: 'show-markers', label: 'Markers', options: kinds.map((k) => ({ id: `marker:${k.id}`, label: k.label, ...(ICON_NAME.test(k.icon || '') ? { icon: k.icon } : {}), ...(k.tint ? { tint: k.tint } : {}), on: !hiddenMarkers.has(k.id) })) },
+      { id: 'show-bookings', label: 'Bookings', options: showsBookings && !bookingsBlocked && bookingItems.size ? [{ id: 'booking:all', label: 'Bookings', icon: 'calendar-check', note: 'only you', on: !hideBookings }] : [] },
       { id: 'show-calendars', label: 'Other calendars', options: inSpace ? [] : [...externalCalendars.values()].map((c) => ({ id: `ext:${c.id}`, label: c.name, icon: 'calendar', note: 'only you', tint: EXTERNAL_TINT_NAMES[c.tint] || 'blue', on: !hiddenExternal.has(c.id) })) },
     ];
     return groups.filter((g) => g.options.length).map((g) => ({ type: 'chips', ...g }));
   }
   function syncToolbar() {
     if (part === 'panel') return;
+    if (bookingView) {
+      host.toolbar.set([{ type: 'title', text: 'Booking pages' }, { id: 'bk-new', label: 'New booking page', icon: 'plus', primary: true }]).catch(() => {});
+      if (viewSwitch) viewSwitch.set(view);
+      return;
+    }
     host.toolbar.set([
       { type: 'title', text: periodTitle() },
       ...(view !== 'list' ? [{ id: 'prev', icon: 'chevron-left', title: 'Previous' }] : []),
@@ -788,7 +809,9 @@
     if (viewSwitch) viewSwitch.set(view);
   }
   host.on('toolbar', (e) => {
-    if (e.id === 'prev') step(-1);
+    if (e.id === 'bk-new') openPageForm(null);
+    else if (e.id === 'show-bookings') { hideBookings = !e.on; render(); }
+    else if (e.id === 'prev') step(-1);
     else if (e.id === 'next') step(1);
     else if (e.id === 'today') { anchor = part ? startOfDay(new Date()) : new Date(); cursor = new Date(anchor.getFullYear(), anchor.getMonth(), 1); render(); }
     else if (['show-spaces', 'show-markers', 'show-calendars'].includes(e.id) && typeof e.value === 'string') {
@@ -802,6 +825,437 @@
       render();
     }
   });
+
+  // --- booking pages (plan-booking-pages.md, step 7) ------------------------------------------------------------------
+  // A person who may publish (the `booking` permission; owners and the admin always) sets up pages where a visitor with no account
+  // picks a free time and books it: the toolbar's Booking pages button opens the list (host.booking.pages, remember, newAddress,
+  // update, remove) and the form that makes or edits a page (host.ui.editor). Their bookings (host.booking.bookings) are drawn on
+  // this calendar by the same drawing as every other item, marked as bookings, never stored here and never shown in a space. The
+  // server holds every rule and says every refusal in a plain sentence, shown as it comes (calendar-lib-booking.js, bkRefusal).
+  const showsBookings = info.context.scope === 'environment' && Boolean(host.booking && typeof host.booking.bookings === 'function') && host.can('booking');
+  const canSetUpBooking = showsBookings && !part;
+  const bookingItems = new Map(); // key -> { key, scope: 'booking', id, booking, ev }
+  let hideBookings = false; // the Filters' Bookings switch is off
+  let bookingsWindow = null; // { from, to }: what was last asked for
+  let bookingsTicket = 0;
+  let bookingsBlocked = false; // the server refused (the switch is off, the hook is not approved): none are drawn
+  let bookingView = false; // the list of booking pages is showing instead of the calendar
+  let bookingPageList = null; // the person's pages, or null while not loaded
+  let bookingPageError = ''; // why the list could not be shown
+  const bookingAddress = new Map(); // page id -> the address, while it is shown
+  const bookingEmbed = new Map(); // page id -> the embed code, only while it is shown to be copied by hand
+  let bookingEditing = null; // { id|null, ids: question ids kept } while the page form is open
+  const isBooking = (x) => x.scope === 'booking';
+  const hour12 = () => (typeof host.util.hour12 === 'function' ? host.util.hour12() : true);
+
+  function takeBookings(list) {
+    bookingItems.clear();
+    for (const b of Array.isArray(list) ? list : []) {
+      const it = bkItem(b);
+      if (it) bookingItems.set(it.key, it);
+    }
+  }
+  function askBookings(again) {
+    if (!showsBookings || !loaded || bookingsBlocked) return;
+    const need = externalNeed();
+    if (!again && bookingsWindow && need.from >= bookingsWindow.from && need.to <= bookingsWindow.to) return;
+    const want = { from: addDays(need.from, -31), to: addDays(need.to, 31) };
+    bookingsWindow = want;
+    const ticket = ++bookingsTicket;
+    host.booking.bookings(bkRangeDays(want.from, want.to)).then((got) => {
+      if (ticket !== bookingsTicket) return;
+      takeBookings(got && got.bookings);
+      render();
+    }).catch((err) => {
+      // none to show: the owner's switch is off, the hook is not approved, or the server could not answer just now
+      if (err && err.status === 403) { bookingsBlocked = true; bookingItems.clear(); }
+    });
+  }
+
+  // How a booking is drawn: the Calendar's own chip and agenda row, with the kept bar, the calendar-check icon and the word Booking,
+  // so it is never taken for one of the person's own events. A cancelled one stays, dimmed, and says so.
+  const bookingIcon = () => { wantIcon('calendar-check'); const svg = markerIcons.get('calendar-check'); return svg ? `<span class="mi" aria-hidden="true">${svg}</span>` : ''; };
+  const bookingTip = (x, start, end) => `Booking${x.booking.state === 'cancelled' ? ' (cancelled)' : ''}: ${x.ev.title}, ${whenFull(x.ev, start, end)}. From ${x.booking.pageTitle}.`;
+  function bookingChipHtml(x, start, cont, hour) {
+    const end = endOf(x.ev, start);
+    const time = cont ? '→ ' : (hour && start.getMinutes() === 0 ? '' : (hour ? timeText(start) : shortTime(start)) + ' ');
+    return `<button type="button" class="sdk-cal-event sdk-bar-kept is-booking${x.booking.state === 'cancelled' ? ' is-cancelled' : ''}" data-booking="${esc(x.key)}" title="${esc(bookingTip(x, start, end))}">${bookingIcon()}<span class="bk-word">Booking: </span>${esc(time + x.ev.title)}</button>`;
+  }
+  function bookingRowHtml(x, start, end) {
+    const cancelled = x.booking.state === 'cancelled';
+    return `<button type="button" class="sdk-row sdk-bar-kept is-booking${cancelled ? ' is-cancelled' : ''}" data-booking="${esc(x.key)}" title="${esc(bookingTip(x, start, end))}"><span class="sdk-row-meta"><span class="bk-text">${esc(whenText(x.ev, start, end, isCompact()))}</span></span>
+      <span class="sdk-row-main"><span class="sdk-row-title">${bookingIcon()}<span class="bk-text">${esc(x.ev.title)}</span><span class="sdk-chip-tag bk-tag" data-tone="custom">Booking</span><span class="sdk-chip-tag">${esc(x.booking.pageTitle)}</span>${cancelled ? '<span class="sdk-chip-tag" data-tone="danger">Cancelled</span>' : ''}</span></span></button>`;
+  }
+
+  // One booking, opened: who, when, from which page, the answers, and Cancel booking with a note the visitor sees on their link.
+  const detail = host.ui.editor($('bk-detail'), { size: 'medium' });
+  let detailFor = null; // the booking item open
+  function openBooking(key) {
+    const x = bookingItems.get(key);
+    if (!x) return;
+    detailFor = x;
+    const start = new Date(x.ev.start);
+    const end = x.ev.end ? new Date(x.ev.end) : null;
+    const b = x.booking;
+    const lines = [`<p class="sdk-hint">A booking from your page "${esc(b.pageTitle)}". It is not one of your events.</p>`,
+      `<p class="sum-when">${esc(dayHeading(start))}<br>${esc(whenText(x.ev, start, end || start, false))}${b.state === 'cancelled' ? ' <span class="sdk-chip-tag" data-tone="danger">Cancelled</span>' : ''}</p>`,
+      `<p><b>${esc(b.name)}</b><br>${esc(b.email)}</p>`];
+    for (const a of b.answers) lines.push(`<p class="detail"><b>${esc(a.label)}</b>\n${esc(a.text)}</p>`);
+    if (b.state === 'cancelled') lines.push(`<p>${b.by === 'visitor' ? `${esc(b.name)} cancelled it.` : 'You cancelled it.'}${b.note ? ` Note: ${esc(b.note)}` : ''}</p>`);
+    $('bk-detail-title').textContent = b.name;
+    $('bk-detail-body').innerHTML = lines.join('');
+    const can = bkCanCancel(x, Date.now());
+    $('bk-note-wrap').hidden = !can;
+    $('bk-cancel-booking').hidden = !can;
+    $('bk-note').value = '';
+    $('bk-detail-error').hidden = true;
+    detail.open({ focus: $('bk-detail'), returnTo: () => root.querySelector(`[data-booking="${CSS.escape(key)}"]`) });
+  }
+  $('bk-close').addEventListener('click', () => detail.close());
+  $('bk-cancel-booking').addEventListener('click', async () => {
+    const x = detailFor;
+    if (!x) return;
+    const ok = await host.ui.confirm({ title: 'Cancel this booking?', message: `${x.booking.name} sees on their link that it is cancelled, with your note if you wrote one.`, action: 'Cancel booking', cancel: 'Keep it', kind: 'destructive' });
+    if (!ok) return;
+    try {
+      await host.booking.cancel(x.id, $('bk-note').value.trim());
+    } catch (err) {
+      $('bk-detail-error').textContent = err.message;
+      $('bk-detail-error').hidden = false;
+      return;
+    }
+    detail.close();
+    note('Booking cancelled.');
+    askBookings(true);
+  });
+
+  // --- the list of booking pages ---
+  async function loadBookingPages() {
+    bookingPageError = '';
+    try {
+      bookingPageList = (await host.booking.pages()).pages || [];
+    } catch (err) {
+      bookingPageList = null;
+      bookingPageError = bkRefusal(err.message, word('owner', { a: true }));
+    }
+    if (bookingView) render();
+  }
+  function showBookingPages(on) {
+    bookingView = on;
+    if (bookingButton) bookingButton.set({ on });
+    if (on) { bookingPageList = null; loadBookingPages(); }
+    render();
+  }
+  const bookingPagesHtml = () => {
+    if (bookingPageError) return `<div class="sdk-empty" data-kind="error"><p class="sdk-empty-title">Booking pages are not ready</p><p class="sdk-empty-text">${esc(bookingPageError)}</p></div>`;
+    if (bookingPageList === null) return '<p class="sdk-empty">Loading...</p>';
+    const intro = '<p class="sdk-hint">A booking page shows when you are free. Anyone with its address picks a time and books it, with no account. They never see what you are doing.</p>';
+    if (!bookingPageList.length) return `${intro}<div class="sdk-empty"><p class="sdk-empty-title">No booking pages yet</p><p class="sdk-empty-text">Make one, then give out its address.</p><div class="sdk-empty-actions"><button type="button" class="btn btn-primary" data-bk="new">Make a booking page</button></div></div>`;
+    return `${intro}<div class="bk-list">${bookingPageList.map(pageCardHtml).join('')}</div>`;
+  };
+  function pageCardHtml(p) {
+    const url = bookingAddress.get(p.id);
+    const coming = p.coming === 1 ? '1 coming up' : `${p.coming || 0} coming up`;
+    return `<article class="sdk-card bk-page${p.on ? '' : ' is-paused'}" data-page="${esc(p.id)}">
+      <div class="sdk-card-head"><div class="sdk-card-main"><h3 class="sdk-card-title bk-name">${esc(p.title)}</h3><p class="sdk-card-sub">${esc(bkHoursLine(p.hours, hour12()))}</p></div>
+        <span class="bk-tags">${bkEmbedTag(p.origins) ? `<span class="sdk-chip-tag" data-tone="custom">${esc(bkEmbedTag(p.origins))}</span>` : ''}<span class="sdk-chip-tag" data-tone="${p.on ? 'ok' : 'warn'}">${p.on ? 'On' : 'Paused'}</span></span></div>
+      <div class="sdk-card-body"><p class="sdk-hint">${esc(coming)}${p.opened ? `, opened ${p.opened} ${p.opened === 1 ? 'time' : 'times'}` : ''}</p>
+        ${url ? `<label class="sdk-field"><span class="sdk-label">Address</span><input type="text" class="bk-url" readonly value="${esc(url)}" data-url="${esc(p.id)}"><span class="sdk-hint">${p.on ? 'Give this link to anyone you want to book with you.' : 'It is paused: anyone who opens it is told it has ended.'}</span></label>` : ''}
+        <p class="sdk-hint">The address is a link to share. Copy embed code puts the page on your own website, and only on the websites you list.</p>
+        ${bookingEmbed.has(p.id) ? `<label class="sdk-field"><span class="sdk-label">Embed code</span><textarea class="bk-url" rows="4" readonly data-embed="${esc(p.id)}">${esc(bookingEmbed.get(p.id))}</textarea></label>` : ''}</div>
+      <div class="sdk-card-foot bk-actions">
+        <button type="button" class="btn btn-small" data-bk="copy">Copy address</button>
+        ${(p.origins || []).length ? '<button type="button" class="btn btn-small" data-bk="embed">Copy embed code</button>' : '<button type="button" class="btn btn-small" data-bk="embed" disabled aria-describedby="bk-nosite-' + esc(p.id) + '">Copy embed code</button><span class="sdk-hint bk-nosite" id="bk-nosite-' + esc(p.id) + '">Add your website first</span>'}
+        <button type="button" class="btn btn-small btn-quiet" data-bk="${url ? 'hide' : 'show'}">${url ? 'Hide address' : 'Show again'}</button>
+        <button type="button" class="btn btn-small btn-quiet" data-bk="edit">Edit</button>
+        <button type="button" class="btn btn-small btn-quiet" data-bk="toggle">${p.on ? 'Pause' : 'Resume'}</button>
+        <button type="button" class="btn btn-small btn-quiet" data-bk="rotate">New address</button>
+        <button type="button" class="btn btn-small btn-danger" data-bk="delete">Delete</button>
+      </div></article>`;
+  }
+  async function copyAddress(p) {
+    let url = bookingAddress.get(p.id);
+    try {
+      if (!url) url = (await host.booking.remember(p.id)).url;
+    } catch (err) {
+      return note(err.message, true);
+    }
+    bookingAddress.set(p.id, url);
+    let done = false;
+    try { await navigator.clipboard.writeText(url); done = true; } catch (err) { done = false; }
+    render();
+    if (done) return note('Address copied.');
+    const input = root.querySelector(`[data-url="${CSS.escape(p.id)}"]`);
+    if (input) { input.focus(); input.select(); }
+    note('Select the address and copy it.');
+  }
+  // The embed code for a page that lists a website: onto the clipboard, or shown to copy by hand when the browser won't.
+  async function copyEmbed(p) {
+    let code;
+    try {
+      code = (await host.booking.remember(p.id)).embedCode;
+    } catch (err) {
+      return note(err.message, true);
+    }
+    if (!code) return note('The embed code could not be made. Try again.', true);
+    let done = false;
+    try { await navigator.clipboard.writeText(code); done = true; } catch (err) { done = false; }
+    if (done) { bookingEmbed.delete(p.id); render(); return note('Embed code copied.'); }
+    bookingEmbed.set(p.id, code);
+    render();
+    const box = root.querySelector(`[data-embed="${CSS.escape(p.id)}"]`);
+    if (box) { box.focus(); box.select(); }
+    note('Select the embed code and copy it.');
+  }
+  async function actOnPage(act, id) {
+    const p = (bookingPageList || []).find((q) => q.id === id);
+    if (!p) return;
+    try {
+      if (act === 'copy') return await copyAddress(p);
+      if (act === 'embed') return (p.origins || []).length ? await copyEmbed(p) : note('Add your website first.', true);
+      if (act === 'show') { bookingAddress.set(id, (await host.booking.remember(id)).url); return render(); }
+      if (act === 'hide') { bookingAddress.delete(id); return render(); }
+      if (act === 'edit') return openPageForm(p);
+      if (act === 'toggle') { await host.booking.update(id, { on: !p.on }); return await loadBookingPages(); }
+      if (act === 'rotate') {
+        const ok = await host.ui.confirm({ title: 'Make a new address?', message: 'The old address stops working at once. A link on a website or in an email that uses it will need the new one.', action: 'New address', kind: 'destructive' });
+        if (!ok) return;
+        bookingAddress.set(id, (await host.booking.newAddress(id)).url);
+        bookingEmbed.delete(id);
+        note('New address made.');
+        return render();
+      }
+      if (act === 'delete') {
+        const ok = await host.ui.confirm({ title: 'Delete this booking page?', message: 'Its address stops working. Bookings already made stay, and their links still work.', action: 'Delete', kind: 'destructive' });
+        if (!ok) return;
+        await host.booking.remove(id);
+        bookingAddress.delete(id);
+        bookingEmbed.delete(id);
+        note('Booking page deleted.');
+        await loadBookingPages();
+        askBookings(true);
+      }
+    } catch (err) {
+      note(err.message, true);
+    }
+  }
+  $('body').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-bk]');
+    if (!b || !bookingView) return;
+    if (b.dataset.bk === 'new') return openPageForm(null);
+    const card = b.closest('[data-page]');
+    if (card) actOnPage(b.dataset.bk, card.dataset.page);
+  });
+
+  // --- the form that makes or edits a page ---
+  const pageEditor = host.ui.editor($('bk-editor'), {
+    size: 'large',
+    isDirty: () => Boolean(bookingEditing) && JSON.stringify(readPageForm()) !== bookingEditing.opened,
+    onClose: () => { bookingEditing = null; },
+  });
+  let formHours = {}; // the hours as the form holds them: day -> [[start, end]]
+  let formQuestions = []; // [{ id, label, long, needed }]
+  const errSlot = (field) => `<span class="sdk-error" data-err="${field}" role="alert"></span>`;
+  const choices = (list, value, say) => list.map((v) => `<option value="${v}"${v === value ? ' selected' : ''}>${esc(say(v))}</option>`).join('');
+  const zoneList = (tz) => {
+    let zones = [];
+    try { zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []; } catch (e) { zones = []; }
+    for (const z of [tz, 'UTC']) if (z && !zones.includes(z)) zones.push(z);
+    return zones;
+  };
+  const dayRowHtml = (d) => {
+    const spans = formHours[d.key] || [];
+    return `<div class="bk-day" data-day-key="${d.key}"><label class="sdk-choice-row bk-day-name"><input type="checkbox" data-dayon="${d.key}"${spans.length ? ' checked' : ''}><span>${d.short}</span></label>
+      <div class="bk-spans">${spans.length ? spans.map((s, i) => `<span class="bk-span"><input type="time" data-s="${d.key}:${i}" value="${s[0]}" aria-label="${d.label} from"><span>to</span><input type="time" data-e="${d.key}:${i}" value="${bkEndToField(s[1])}" aria-label="${d.label} until"><button type="button" class="btn btn-small btn-quiet" data-rm="${d.key}:${i}" aria-label="Remove these hours on ${d.label}">Remove</button></span>`).join('') : '<span class="sdk-hint bk-off">Not free</span>'}
+        ${spans.length && spans.length < 4 ? `<button type="button" class="btn btn-small btn-quiet" data-add="${d.key}">Add hours</button>` : ''}</div></div>`;
+  };
+  function drawHours() {
+    const box = $('bk-hours');
+    if (!box) return;
+    box.innerHTML = BK_DAYS.map(dayRowHtml).join('') + '<button type="button" class="btn btn-small btn-quiet" data-weekdays>Use Monday\'s hours on every weekday</button>';
+    for (const t of box.querySelectorAll('input[type="time"]')) host.ui.timeField(t);
+  }
+  const questionRowHtml = (q, i) => `<div class="bk-q" data-q="${i}"><label class="sdk-field"><span class="sdk-label">Question ${i + 1}</span><input type="text" data-q-label maxlength="${BK_LIMITS.question}" value="${esc(q.label)}"></label>
+    <div class="sdk-choice-list bk-q-opts"><label class="sdk-choice-row"><input type="checkbox" data-q-needed${q.needed ? ' checked' : ''}><span>Must be answered</span></label><label class="sdk-choice-row"><input type="checkbox" data-q-long${q.long ? ' checked' : ''}><span>Long answer</span></label></div>
+    <button type="button" class="btn btn-small btn-quiet" data-q-rm="${i}">Remove question</button></div>`;
+  function drawQuestions() {
+    const box = $('bk-questions');
+    if (!box) return;
+    box.innerHTML = formQuestions.map(questionRowHtml).join('') + (formQuestions.length < BK_QUESTIONS_MAX ? '<button type="button" class="btn btn-small" data-q-add>Add a question</button>' : '');
+  }
+  const checkRow = (name, value, label, on) => `<label class="sdk-choice-row"><input type="checkbox" name="${name}" value="${esc(value)}"${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+  function pageFormHtml(p, others) {
+    const tz = p.tz;
+    const blocksExt = new Set(p.blocks.external);
+    const blocksSp = new Set(p.blocks.spaces);
+    const spaces = [...spaceInfo.values()].filter((r) => r.id !== LOBBY);
+    const typed = p.lengths.filter((m) => !BK_LENGTHS.includes(m))[0];
+    return `
+      <h4 class="bk-h">About</h4>
+      <label class="sdk-field" data-field="title"><span class="sdk-label">Title</span><input id="bk-title" type="text" maxlength="${BK_LIMITS.title}" value="${esc(p.title)}" placeholder="Talk to me"><span class="sdk-hint">Only you see this, in your list.</span>${errSlot('title')}</label>
+      <label class="sdk-field" data-field="showAs"><span class="sdk-label">Name visitors see</span><input id="bk-showas" type="text" maxlength="${BK_LIMITS.showAs}" value="${esc(p.showAs)}">${errSlot('showAs')}</label>
+      <label class="sdk-field" data-field="description"><span class="sdk-label">About the meeting <span class="sdk-optional">(optional)</span></span><textarea id="bk-desc" rows="3" maxlength="${BK_LIMITS.description}">${esc(p.description)}</textarea>${errSlot('description')}</label>
+      <h4 class="bk-h">Times</h4>
+      <div class="sdk-field" data-field="lengths" role="group" aria-labelledby="bk-len-l"><span class="sdk-label" id="bk-len-l">Meeting lengths</span>
+        <div class="sdk-choice-list bk-lens">${BK_LENGTHS.map((m) => checkRow('len', m, bkSpan(m), p.lengths.includes(m))).join('')}</div>
+        <label class="sdk-field bk-other"><span class="sdk-label">Another length, in minutes <span class="sdk-optional">(optional)</span></span><input id="bk-len-other" type="number" min="10" max="240" step="5" inputmode="numeric" value="${typed === undefined ? '' : typed}"></label>
+        <span class="sdk-hint">Visitors pick one. Up to 4 lengths, 10 to 240 minutes.</span>${errSlot('lengths')}</div>
+      <div class="sdk-form-row">
+        <label class="sdk-field sdk-m" data-field="step"><span class="sdk-label">Start a meeting every</span><select id="bk-step">${choices(BK_STEPS, p.step, (m) => bkSpan(m))}</select>${errSlot('step')}</label>
+        <label class="sdk-field sdk-m" data-field="tz"><span class="sdk-label">Time zone</span><select id="bk-tz">${zoneList(tz).map((z) => `<option value="${esc(z)}"${z === tz ? ' selected' : ''}>${esc(z.replace(/_/g, ' '))}</option>`).join('')}</select>${errSlot('tz')}</label>
+      </div>
+      <div class="sdk-field" data-field="hours" role="group" aria-labelledby="bk-hours-l"><span class="sdk-label" id="bk-hours-l">Hours you can be booked</span><div id="bk-hours" class="bk-hours"></div>${errSlot('hours')}</div>
+      <div class="sdk-form-row">
+        <label class="sdk-field sdk-m" data-field="gaps"><span class="sdk-label">Gap before a meeting</span><select id="bk-before">${choices(bkChoices(BK_GAPS, p.before), p.before, bkSpan)}</select></label>
+        <label class="sdk-field sdk-m" data-field="gaps"><span class="sdk-label">Gap after a meeting</span><select id="bk-after">${choices(bkChoices(BK_GAPS, p.after), p.after, bkSpan)}</select>${errSlot('gaps')}</label>
+      </div>
+      <div class="sdk-form-row">
+        <label class="sdk-field sdk-m" data-field="notice"><span class="sdk-label">Least notice</span><select id="bk-notice">${choices(bkChoices(BK_NOTICES, p.notice), p.notice, bkSpan)}</select>${errSlot('notice')}</label>
+        <label class="sdk-field sdk-m" data-field="ahead"><span class="sdk-label">How far ahead, in days</span><input id="bk-ahead" type="number" min="1" max="90" step="1" inputmode="numeric" value="${p.ahead}">${errSlot('ahead')}</label>
+      </div>
+      <label class="sdk-field" data-field="perDay"><span class="sdk-label">At most a day <span class="sdk-optional">(optional)</span></span><input id="bk-perday" type="number" min="1" max="20" step="1" inputmode="numeric" value="${p.perDay === null ? '' : p.perDay}"><span class="sdk-hint">Leave empty for no limit.</span>${errSlot('perDay')}</label>
+      <h4 class="bk-h">What blocks your time</h4>
+      <div class="sdk-field" data-field="blocks" role="group" aria-labelledby="bk-blocks-l"><span class="sdk-label" id="bk-blocks-l">A time is not offered when you are busy in</span>
+        <div class="sdk-choice-list" id="bk-blocks">${others.map((c) => checkRow('ext', c.id, `${c.name} (only you)`, blocksExt.has(c.id))).join('')}${spaces.map((r) => checkRow('sp', r.id, r.name, blocksSp.has(r.id))).join('')}${!others.length && !spaces.length ? `<p class="sdk-hint">You have no other calendars and no ${esc(word('space', { many: true }))} here. Only your bookings block time.</p>` : ''}</div>
+        <span class="sdk-hint">Visitors never see these events or their names, only that you are not free.</span>${errSlot('blocks')}</div>
+      <h4 class="bk-h">Place</h4>
+      <label class="sdk-field" data-field="place"><span class="sdk-label">Place or call link <span class="sdk-optional">(optional)</span></span><textarea id="bk-place" rows="2" maxlength="${BK_LIMITS.place}">${esc(p.place)}</textarea><span class="sdk-hint">Visitors see it only after they book.</span>${errSlot('place')}</label>
+      <h4 class="bk-h">Your website</h4>
+      <label class="sdk-field" data-field="origins"><span class="sdk-label">Your website <span class="sdk-optional">(optional)</span></span><textarea id="bk-origins" rows="2" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="https://example.com">${esc(bkOriginsText(p.origins))}</textarea><span class="sdk-hint">Websites that may show this booking page. Leave it empty to share only the link. One per line, up to ${BK_ORIGINS_MAX}, each like https://example.com.</span>${errSlot('origins')}</label>
+      <h4 class="bk-h">Questions</h4>
+      <div class="sdk-field" data-field="questions" role="group" aria-labelledby="bk-q-l"><span class="sdk-label" id="bk-q-l">Ask visitors up to 5 questions</span><div id="bk-questions" class="bk-questions"></div>${errSlot('questions')}</div>`;
+  }
+  // The form as a page, to send.
+  function readPageForm() {
+    const val = (id) => $(id).value;
+    const ticked = (name) => [...root.querySelectorAll(`#bk-form input[name="${name}"]:checked`)].map((i) => i.value);
+    const perDay = val('bk-perday').trim();
+    return {
+      title: val('bk-title').trim(), showAs: val('bk-showas').trim(), description: val('bk-desc').trim(),
+      lengths: bkLengths(ticked('len'), val('bk-len-other')), step: Number(val('bk-step')), tz: val('bk-tz'),
+      hours: JSON.parse(JSON.stringify(formHours)), before: Number(val('bk-before')), after: Number(val('bk-after')), notice: Number(val('bk-notice')),
+      ahead: Number(val('bk-ahead')), perDay: perDay === '' ? null : Number(perDay),
+      blocks: { external: ticked('ext'), spaces: ticked('sp') }, place: val('bk-place').trim(),
+      questions: formQuestions.map((q) => ({ ...(q.id ? { id: q.id } : {}), label: q.label.trim(), long: q.long, needed: q.needed })),
+      origins: bkOrigins(val('bk-origins')).list,
+    };
+  }
+  function showFormError(field, text) {
+    for (const el of root.querySelectorAll('#bk-form [data-err]')) { el.textContent = ''; }
+    for (const el of root.querySelectorAll('#bk-form [aria-invalid]')) el.removeAttribute('aria-invalid');
+    $('bk-error').hidden = true;
+    if (!field) {
+      if (text) { $('bk-error').textContent = text; $('bk-error').hidden = false; }
+      return;
+    }
+    const slot = root.querySelector(`#bk-form [data-err="${field}"]`);
+    if (!slot) { $('bk-error').textContent = text; $('bk-error').hidden = false; return; }
+    slot.textContent = text;
+    const first = slot.closest('[data-field]').querySelector('input, select, textarea');
+    if (first) { first.setAttribute('aria-invalid', 'true'); first.focus(); }
+  }
+  async function openPageForm(page) {
+    let others = [...externalCalendars.values()];
+    if (!others.length && showsExternal) {
+      try { others = ((await host.external.events({ from: ymd(new Date()), to: ymd(new Date()) })).calendars || []).map((c) => ({ id: String(c.id), name: String(c.name || 'Other') })); } catch (e) { others = []; }
+    }
+    const first = String((info.user && info.user.name) || '').trim().split(/\s+/)[0] || '';
+    const p = page || bkDefaultPage({ showAs: first, tz: TZ, external: others.map((c) => c.id) });
+    bookingEditing = { id: page ? page.id : null, opened: '' };
+    formHours = JSON.parse(JSON.stringify(p.hours));
+    formQuestions = p.questions.map((q) => ({ id: q.id, label: q.label, long: Boolean(q.long), needed: Boolean(q.needed) }));
+    $('bk-editor-title').textContent = page ? 'Edit booking page' : 'New booking page';
+    $('bk-save').textContent = page ? 'Save' : 'Make page';
+    $('bk-fields').innerHTML = pageFormHtml(p, others);
+    drawHours();
+    drawQuestions();
+    showFormError('', '');
+    syncPromise();
+    bookingEditing.opened = JSON.stringify(readPageForm());
+    pageEditor.open({ focus: $('bk-title'), returnTo: () => root.querySelector('[data-bk="new"]') || root.querySelector(`[data-page="${CSS.escape(page ? page.id : '')}"] [data-bk="edit"]`) });
+  }
+  // The line at the top says what strangers will see, as the form stands.
+  function syncPromise() {
+    try { $('bk-promise').textContent = bkPromise(readPageForm(), hour12()); } catch (e) { $('bk-promise').textContent = ''; }
+  }
+  $('bk-form').addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.matches('[data-s], [data-e]')) {
+      const [day, i] = (t.dataset.s || t.dataset.e).split(':');
+      const span = formHours[day][Number(i)];
+      if (t.dataset.s) span[0] = t.value || span[0];
+      else span[1] = bkEndFromField(span[0], t.value || bkEndToField(span[1]));
+    } else if (t.matches('[data-q-label]')) formQuestions[Number(t.closest('[data-q]').dataset.q)].label = t.value;
+    else if (t.matches('[data-q-needed]')) formQuestions[Number(t.closest('[data-q]').dataset.q)].needed = t.checked;
+    else if (t.matches('[data-q-long]')) formQuestions[Number(t.closest('[data-q]').dataset.q)].long = t.checked;
+    const slot = t.closest('[data-field]') && t.closest('[data-field]').querySelector('[data-err]');
+    if (slot && slot.textContent) { slot.textContent = ''; t.removeAttribute('aria-invalid'); }
+    syncPromise();
+  });
+  $('bk-form').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.matches('[data-dayon]')) {
+      formHours[t.dataset.dayon] = t.checked ? [bkAddSpan([]) ] : [];
+      drawHours();
+      syncPromise();
+    }
+  });
+  $('bk-form').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.add) {
+      const next = bkAddSpan(formHours[b.dataset.add]);
+      if (next) formHours[b.dataset.add].push(next);
+      drawHours();
+    } else if (b.dataset.rm) {
+      const [day, i] = b.dataset.rm.split(':');
+      formHours[day].splice(Number(i), 1);
+      drawHours();
+    } else if (b.hasAttribute('data-weekdays')) {
+      formHours = bkCopyDay(formHours, 'mon', ['mon', 'tue', 'wed', 'thu', 'fri']);
+      drawHours();
+    } else if (b.hasAttribute('data-q-add')) {
+      formQuestions.push({ id: '', label: '', long: false, needed: false });
+      drawQuestions();
+      const rows = root.querySelectorAll('#bk-questions [data-q-label]');
+      if (rows.length) rows[rows.length - 1].focus();
+    } else if (b.dataset.qRm !== undefined) {
+      formQuestions.splice(Number(b.dataset.qRm), 1);
+      drawQuestions();
+    } else return;
+    syncPromise();
+  });
+  $('bk-cancel').addEventListener('click', () => pageEditor.cancel());
+  $('bk-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const page = readPageForm();
+    const bad = bkCheckPage(page);
+    if (bkOrigins($('bk-origins').value).bad.length || page.origins.length > BK_ORIGINS_MAX) bad.origins = BK_ORIGINS_SAY;
+    const field = Object.keys(bad)[0];
+    if (field) return showFormError(field, bad[field]);
+    showFormError('', '');
+    $('bk-save').disabled = true;
+    try {
+      const editing = bookingEditing;
+      if (editing.id) await host.booking.update(editing.id, page);
+      else {
+        const made = await host.booking.create(page);
+        bookingAddress.set(made.page.id, made.url);
+      }
+      pageEditor.close();
+      note(editing.id ? 'Booking page saved.' : 'Booking page made. Its address is below.');
+      await loadBookingPages();
+    } catch (ex) {
+      const f = bkFieldFor(ex.message);
+      showFormError(f, ex.message);
+    } finally {
+      $('bk-save').disabled = false;
+    }
+  });
+  const bookingButton = canSetUpBooking ? host.ui.toolbarButton({ id: 'booking-pages', label: 'Booking pages', icon: 'calendar-check', on: false, zone: 'end', onClick: () => showBookingPages(!bookingView) }) : null;
+  if (showsBookings) {
+    const bookingTimer = setInterval(() => { if (!$('app')) return void clearInterval(bookingTimer); askBookings(true); }, 120000);
+  }
 
   // --- the editor -----------------------------------------------------------
 
@@ -1502,6 +1956,11 @@
       openMarker(marker.dataset.marker, e);
       return;
     }
+    const booked = e.target.closest('[data-booking]');
+    if (booked) {
+      openBooking(booked.dataset.booking);
+      return;
+    }
     const open = e.target.closest('[data-open]');
     if (open) {
       const x = events.get(open.dataset.open);
@@ -1616,6 +2075,7 @@
   const phaseTimer = setInterval(() => { if (!$('app')) clearInterval(phaseTimer); else lookAtPhases(); }, 300000);
   askExternal(false);
   askMarkers(false);
+  askBookings(false);
   // A poll's closing time passing, or midnight making a task overdue, dims its marker without anyone asking.
   // Stopped once this module is closed (in the page, its elements go and the timer would draw into nothing).
   let pastSeen = '';

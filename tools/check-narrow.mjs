@@ -24,6 +24,9 @@
 //      last one), and the folded choices are the ones More offers.
 //   9. A module that puts 16 buttons, or a 12-choice switch, in its right zone at 390 px (through the cleaning the module host does)
 //      cannot cut its own row: the row's last control ends inside it, and every button or choice is in the row or in More.
+//  10. A toolbar with a search and a couple of buttons (what Vault, Maps, Documents and Projects draw) in a frame 390 px wide folds the
+//      search to the magnifier (it opens over the whole row), and at 1280 keeps the field; a folded search that still filters shows it on
+//      the magnifier (.is-on, named "..., filtering"), Close search keeps the text and the mark, and Clear takes both away.
 // Usage: node tools/check-narrow.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -39,7 +42,7 @@ const shown = `const shown = (e) => e && !e.hidden && e.getClientRects().length 
 
 const MAPS = `(() => { ${ROOTS} ${shown}
   const out = [];
-  for (const r of roots) { const st = [...r.querySelectorAll('#state, #list-nomap')].find(shown) || null; const win = r.host ? r.host.closest('.mf, .module-floating, body') : null; const se = win ? win.querySelector('.mf-toolbar .mf-search') : null;
+  for (const r of roots) { const st = [...r.querySelectorAll('#state, #list-nomap')].find(shown) || null; const win = r.host ? r.host.closest('.mf, .module-floating, body') : null; const se = win ? [...win.querySelectorAll('.mf-toolbar .mf-search, .mf-toolbar .mf-search-open')].find(shown) || null : null; // the field, or its magnifier when the toolbar is narrow and the field is folded
     if (!shown(st) || st.querySelector('.sdk-skel')) continue;
     const a = st.getBoundingClientRect(); const own = a.top;
     const title = st.querySelector('.sdk-empty-title'); const t = title ? title.getBoundingClientRect() : null;
@@ -158,6 +161,32 @@ const RIGHT = (kind) => `(async () => {
   const more = tb.querySelector('.mf-more'); let inMore = [];
   if (more && shown(more)) { more.click(); await new Promise((r) => setTimeout(r, 300)); inMore = [...document.querySelectorAll('[role=menuitemradio], [role=menuitem], [role=menuitemcheckbox], .sdk-menu-item')].filter(shown).map((e) => e.textContent.trim()); }
   const out = { right: Math.round(Math.max(...kids.map((e) => e.getBoundingClientRect().right))), width: Math.round(tr.width), cut: tb.scrollWidth > tb.clientWidth + 1, inRow, inMore };
+  box.remove(); return out; })()`;
+
+// A real frame `w` wide with a search, a switch and a button, a text typed in the search, then opened and closed again: what the row shows.
+const SEARCH = (w) => `(async () => {
+  const { createModuleFrame } = await import('/module-frame.js');
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:0;top:0;width:${w}px;height:200px;z-index:99999;background:#fff';
+  document.body.append(box);
+  const frame = createModuleFrame({ title: 'T', bands: { titlebar: false, status: false }, toolbar: [
+    { type: 'search', id: 'find', label: 'Search files', placeholder: 'Search files', value: '' },
+    { type: 'button', id: 'add', label: 'Add', icon: 'plus', kind: 'primary' }], onAction: () => {} });
+  box.append(frame.el); frame.fit();
+  await new Promise((r) => setTimeout(r, 400)); frame.fit(); await new Promise((r) => setTimeout(r, 200));
+  const tb = box.querySelector('.mf-toolbar'); const shown = (e) => Boolean(e) && e.getClientRects().length > 0;
+  const field = tb.querySelector('.mf-search'); const open = tb.querySelector('.mf-search-open'); const input = tb.querySelector('.mf-search-input');
+  const look = () => ({ field: shown(field), open: shown(open), on: open.classList.contains('is-on'), label: open.getAttribute('aria-label'), searching: tb.classList.contains('is-searching'), text: input.value, fieldW: shown(field) ? Math.round(field.getBoundingClientRect().width) : 0, rowW: Math.round(tb.getBoundingClientRect().width) });
+  const out = { start: look() };
+  if (shown(open)) {
+    open.click(); await new Promise((r) => setTimeout(r, 100));
+    out.opened = look();
+    input.value = 'plan'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    tb.querySelector('.mf-search-close').click(); await new Promise((r) => setTimeout(r, 150));
+    out.closed = look();
+    tb.querySelector('.mf-search-open').click(); await new Promise((r) => setTimeout(r, 100));
+    tb.querySelector('.mf-search-clear').click(); tb.querySelector('.mf-search-close').click(); await new Promise((r) => setTimeout(r, 150));
+    out.cleared = look();
+  }
   box.remove(); return out; })()`;
 
 async function main() {
@@ -300,6 +329,23 @@ async function main() {
       for (let k = 0; k < want; k += 1) { const n = `${prefix}${k}`; if (!got.inRow.includes(n) && !got.inMore.includes(n)) lost.push(n); }
       if (lost.length) failures.push(`${tag}: ${lost.join(', ')} can be reached neither in the row nor in More`);
       say(`${tag}: ends at ${got.right} of ${got.width}, ${got.inRow.filter((x) => new RegExp('^' + prefix + '\\d+$').test(x)).length} in the row, ${got.inMore.length} in More`);
+    }
+
+    // 10. A search in a 390 px toolbar folds to the magnifier, and says so when it still filters.
+    for (const w of [390, 1280]) {
+      const got = await view(browser, S, Math.max(w, 390), 'light', foldPage, SEARCH(w), 1500);
+      const tag = `A search in a ${w}px toolbar`;
+      if (!got) { failures.push(`${tag}: nothing was measured`); continue; }
+      if (w === 390) {
+        if (got.start.field || !got.start.open) failures.push(`${tag}: the field stays in the row instead of folding to the magnifier (${JSON.stringify(got.start)})`);
+        else {
+          if (got.start.on) failures.push(`${tag}: the magnifier is marked while nothing is typed`);
+          if (!got.opened.searching || got.opened.fieldW < got.opened.rowW - 80) failures.push(`${tag}: the opened field does not take the row (${got.opened.fieldW} of ${got.opened.rowW})`);
+          if (got.closed.searching || !got.closed.open || !got.closed.on || got.closed.text !== 'plan' || !/filtering/.test(got.closed.label)) failures.push(`${tag}: Close search with text typed should keep the text and mark the magnifier (${JSON.stringify(got.closed)})`);
+          if (got.cleared.on || got.cleared.text !== '' || /filtering/.test(got.cleared.label)) failures.push(`${tag}: Clear should take the text and the mark away (${JSON.stringify(got.cleared)})`);
+        }
+      } else if (!got.start.field || got.start.open) failures.push(`${tag}: a wide toolbar should keep its field (${JSON.stringify(got.start)})`);
+      say(`${tag}: ${got.start.field ? `field ${got.start.fieldW}px` : 'magnifier'}${got.closed ? `; after Close search: text "${got.closed.text}", magnifier ${got.closed.on ? 'marked' : 'plain'}` : ''}`);
     }
   } finally {
     try { if (browser) { browser.cdp.ws.close(); browser.child.kill(); fs.rmSync(browser.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } } catch { /* best effort */ }

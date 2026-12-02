@@ -66,6 +66,7 @@
   const OTHER_NO_ANSWER = 'The other window did not answer. It may be closed or offline. Try again, or close it.';
   const pageTab = dlNewId(Math.random, 12);
   let finder = null; // core's find bar, made further down (host.ui.findBar)
+  let commenter = null; // core's comment column, made further down (host.ui.comments) once the host says this person may comment here
   let otherWindow = null; let otherWhy = OTHER_WINDOW; let otherTimer = 0; let coOpening = false;
   const tagsOf = new Map(); // id -> the tag ids of that document (cleaned; a dead id is dropped when shown)
   const knownTags = new Map(); // the space's tags now: id -> { id, name, color }
@@ -124,6 +125,7 @@
     for (const item of await host.storage.list('tags:')) remember(item);
     for (const item of await host.storage.list('_lock:')) remember(item);
     for (const item of await host.storage.list('_trash:')) remember(item);
+    loadLeases().catch(() => {}); // who is editing what now (after the list: it reads for each document)
     if (canEdit) purgeOld();
   }
   // An editor opening the list deletes what has been in the trash for a week, with its text.
@@ -267,7 +269,6 @@
     li.setAttribute('data-id', rec.id);
     const main = el(trashRec ? 'div' : 'button', 'row-main');
     if (!trashRec) { main.type = 'button'; main.addEventListener('click', () => openDoc(rec.id)); }
-    if (!trashRec) li.append(portrait(rec.editedBy, rec.editedByName, 'row-portrait'));
     main.append(el('span', 'row-title', rec.title));
     if (rec.excerpt) main.append(el('span', 'row-excerpt', rec.excerpt));
     main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
@@ -276,6 +277,7 @@
     const held = !trashRec && liveLock(rec.id);
     if (held) main.append(el('span', 'lock-tag', `${held.rec.name} is editing`));
     li.append(main);
+    if (!trashRec) { const live = liveStack(rec.id, 'row-portrait'); if (live) li.append(live); } // who is editing now: after the words and before the three dots, never over the content
     if (trashRec && canEdit) {
       const back = el('button', 'btn btn-small', 'Restore');
       back.type = 'button';
@@ -298,6 +300,7 @@
     a.style.setProperty('--av-surface', 'var(--surface-card)');
     a.setAttribute('aria-hidden', 'true');
     a.title = name || '';
+    a.dataset.tint = dlCoTintOf(key); // the ring of a person's own colour, as the chips of a shared document wear
     a.append(el('span', 'sdk-avatar-ini', (String(name || '?').trim()[0] || '?').toUpperCase()));
     const show = (url) => { if (!url) return; const img = doc.createElement('img'); img.alt = ''; img.src = url; a.textContent = ''; a.append(img); };
     if (portraits.has(key)) show(portraits.get(key));
@@ -326,10 +329,10 @@
     const pg = dlCleanPage(rec);
     thumb.dataset.font = pg.font;
     if (pg.layout === 'paper') { // the page's shape, its margins scaled to the tile, the top of the first page
-      const g = dlPageGeometry(pg.pageSize);
+      const g = dlPageGeometry(pg.pageSize, pg.margins);
       thumb.dataset.layout = 'paper';
       thumb.style.setProperty('--thumb-ar', `${g.w} / ${g.h}`);
-      thumb.style.setProperty('--thumb-m', `${((g.margin / g.w) * 100).toFixed(2)}%`);
+      thumb.style.setProperty('--thumb-pad', [g.mt, g.mr, g.mb, g.ml].map((m) => `${((m / g.w) * 100).toFixed(2)}%`).join(' ')); // the margins as shares of the page's width: padding in % is of the width
     }
     const page = el('div', 'page');
     page.append(dlBuild(pg.layout === 'paper' ? dlDescribe(dlThumbPreview(dlThumbText(rec)), lex) : thumbDesc(rec), doc));
@@ -337,7 +340,7 @@
     thumb.append(page);
     const wrap = el('div', 'thumb-wrap');
     wrap.append(thumb);
-    if (!trashRec) wrap.append(portrait(rec.editedBy, rec.editedByName, 'thumb-portrait'));
+    if (!trashRec) { const live = liveStack(rec.id, 'thumb-portrait'); if (live) wrap.append(live); }
     main.append(wrap, el('span', 'row-title', rec.title));
     main.append(el('span', 'meta', trashRec ? `Deleted by ${trashRec.name}, ${when(trashRec.at)}` : `Edited by ${rec.editedByName}, ${when(rec.editedAt)}`));
     const tagRow = !trashRec && tagsOn && chipRow(rec.id);
@@ -444,16 +447,18 @@
   function paintPage(sheet, page) {
     if (!sheet) return;
     const p = dlCleanPage(page);
-    const g = dlPageGeometry(p.pageSize);
+    const g = dlPageGeometry(p.pageSize, p.margins);
     sheet.dataset.layout = p.layout;
+    sheet.dataset.margins = p.margins;
     sheet.dataset.size = p.pageSize;
     sheet.dataset.numbers = p.pageNumbers ? 'on' : 'off';
     sheet.dataset.font = p.font;
     sheet.style.setProperty('--doc-text', `${p.textSize}px`);
     sheet.style.setProperty('--doc-page-w', `${g.w}px`);
     sheet.style.setProperty('--doc-page-h', `${g.h}px`);
-    sheet.style.setProperty('--doc-page-m', `${g.margin}px`);
+    for (const [k, v] of [['mt', g.mt], ['mr', g.mr], ['mb', g.mb], ['ml', g.ml]]) sheet.style.setProperty(`--doc-${k}`, `${v}px`);
     fitPaper();
+    if (typeof paintRuler === 'function' && sheet.classList.contains('sheet-edit')) paintRuler(); // the handles follow the margins
   }
   // Fit width on a Paper sheet: the page scaled to the window's width (never above 100%). Other sheets, and a zoom level,
   // follow the app's --doc-zoom.
@@ -495,7 +500,159 @@
     if (!sheet) return;
     const on = Boolean(rich && ed && ed.editor && ed.editor.setPaged && !$('editor').hidden && sheet.dataset.layout === 'paper' && !sheet.hasAttribute('data-narrow'));
     sheet.toggleAttribute('data-epaged', on);
-    if (ed && ed.editor && ed.editor.setPaged) ed.editor.setPaged(on, sheet.dataset.size);
+    if (ed && ed.editor && ed.editor.setPaged) ed.editor.setPaged(on, sheet.dataset.size, sheet.dataset.margins);
+    paintRuler();
+  }
+  // ---- the ruler (#688): the margins of a Paper page, set by dragging ---------------------------------------------------------------------
+  // The ruler is a tool, not part of the document: while a Paper document is edited, a strip runs above the page (the left and right margins) and a narrow one
+  // beside its first page (the top and bottom ones), both outside the sheet, as a word processor draws them. They never scale: only the ticks and the
+  // positions follow the page's zoom and size (the ticks thin out as the page gets small), the strips and the grips stay one size. Each margin has a grip: drag it,
+  // or use the arrow keys (0.05 inch; Shift for 0.25). A drag shows the page as it will be and saves when it is let go, like the page size. They are drawn only
+  // where there is a page (Paper, not a narrow window, not a locked or read-only page); the Page menu's Ruler switch hides them (this browser's choice).
+  const RULER_KEY = 'documents-ruler';
+  let rulerOn = true;
+  try { rulerOn = window.localStorage.getItem(RULER_KEY) !== '0'; } catch { /* no browser storage: shown */ }
+  let ruler = null; // { h, v, marks: { l, r, t, b }, key }
+  const inches = (px) => Math.round((px / 96) * 100) / 100;
+  function rulerMark(side, label) {
+    const m = el('div', `dl-rl-mark dl-rl-${side}`);
+    m.tabIndex = 0;
+    m.setAttribute('role', 'slider');
+    m.setAttribute('aria-label', label);
+    m.setAttribute('aria-valuemin', String(DL_MARGIN.min)); m.setAttribute('aria-valuemax', String(DL_MARGIN.max));
+    return m;
+  }
+  function makeRuler() {
+    const h = el('div', 'dl-ruler dl-ruler-h'); h.setAttribute('aria-label', 'Ruler for the left and right margins');
+    const v = el('div', 'dl-ruler dl-ruler-v'); v.setAttribute('aria-label', 'Ruler for the top and bottom margins');
+    const marks = { l: rulerMark('l', 'Left margin, inches'), r: rulerMark('r', 'Right margin, inches'), t: rulerMark('t', 'Top margin, inches'), b: rulerMark('b', 'Bottom margin, inches') };
+    for (const strip of [h, v]) strip.append(el('div', 'dl-rl-zone dl-rl-za'), el('div', 'dl-rl-zone dl-rl-zb'));
+    h.append(marks.l, marks.r); v.append(marks.t, marks.b);
+    ruler = { h, v, marks, key: '' };
+    for (const [side, m] of Object.entries(marks)) rulerDrag(side, m);
+    return ruler;
+  }
+  // The page on the screen: its box and how much the sheet is scaled (a CSS zoom), so inches can be told in screen px. The grips and strips stay as they are.
+  const rulerPage = (sheet) => { const box = sheet.getBoundingClientRect(); const scale = box.width / (sheet.offsetWidth || 1) || 1; return { box, scale, ppi: 96 * scale }; };
+  // Ticks and numbers along one strip: a tick every eighth of an inch when the page is large, a quarter, a half or a whole one as it gets small; a number at each inch.
+  // `at(inch)` is where an inch stands on the strip, in px; `length` the page's side in inches.
+  function rulerTicks(strip, ppi, length, at, vertical) {
+    for (const t of [...strip.querySelectorAll('.dl-rl-tick, .dl-rl-num')]) t.remove();
+    const step = ppi >= 120 ? 1 / 8 : ppi >= 60 ? 1 / 4 : ppi >= 30 ? 1 / 2 : 1;
+    const frag = doc.createDocumentFragment();
+    for (let k = 0; k * step <= length + 1e-6; k += 1) {
+      const inch = k * step;
+      const whole = Math.abs(inch - Math.round(inch)) < 1e-6;
+      const half = !whole && Math.abs(inch * 2 - Math.round(inch * 2)) < 1e-6;
+      const tick = el('span', `dl-rl-tick${whole ? ' is-whole' : half ? ' is-half' : ''}`);
+      tick.style[vertical ? 'top' : 'left'] = `${Math.round(at(inch))}px`;
+      frag.append(tick);
+      if (whole && inch > 0 && inch < length - 0.1) { const n = el('span', 'dl-rl-num', String(Math.round(inch))); n.style[vertical ? 'top' : 'left'] = `${Math.round(at(inch))}px`; frag.append(n); }
+    }
+    strip.append(frag);
+  }
+  // Lays the strips and the grips out for the page as it is now. `px` are the margins [top, right, bottom, left] in px of the page (a drag's preview, or the document's own).
+  function rulerPlace(sheet, px) {
+    const r = ruler; const view = $('editor');
+    const { box, scale, ppi } = rulerPage(sheet);
+    const g = dlPageGeometry(sheet.dataset.size, sheet.dataset.margins);
+    const hb = r.h.getBoundingClientRect();
+    const vb = view.getBoundingClientRect();
+    const x0 = box.left - hb.left; // the page's left edge along the horizontal strip
+    const key = `${Math.round(ppi * 100)}:${Math.round(x0)}:${g.w}:${g.h}`;
+    if (r.key !== key) { r.key = key; rulerTicks(r.h, ppi, g.w / 96, (i) => x0 + i * ppi, false); rulerTicks(r.v, ppi, g.h / 96, (i) => i * ppi, true); }
+    const [mt, mr, mb, ml] = px.map((n) => n * scale);
+    r.marks.l.style.left = `${x0 + ml}px`; r.marks.r.style.left = `${x0 + g.w * scale - mr}px`;
+    const za = r.h.querySelector('.dl-rl-za'); const zb = r.h.querySelector('.dl-rl-zb');
+    za.style.left = `${x0}px`; za.style.width = `${ml}px`; zb.style.left = `${x0 + g.w * scale - mr}px`; zb.style.width = `${mr}px`;
+    // beside the first page, in the view's left gutter: it scrolls with the page, and it is as long as the page is tall
+    r.v.style.top = `${box.top - vb.top + view.scrollTop}px`; r.v.style.left = `${Math.max(2, box.left - vb.left + view.scrollLeft - 26)}px`; r.v.style.height = `${g.h * scale}px`;
+    r.marks.t.style.top = `${mt}px`; r.marks.b.style.top = `${g.h * scale - mb}px`;
+    const va = r.v.querySelector('.dl-rl-za'); const vz = r.v.querySelector('.dl-rl-zb');
+    va.style.height = `${mt}px`; vz.style.height = `${mb}px`;
+    for (const [side, n] of [['t', px[0]], ['r', px[1]], ['b', px[2]], ['l', px[3]]]) { const m = r.marks[side]; m.setAttribute('aria-valuenow', String(inches(n))); m.title = `${inches(n)} in`; }
+  }
+  function paintRuler() {
+    const view = $('editor');
+    const sheet = view.querySelector('.sheet-edit');
+    const show = Boolean(rulerOn && ed && !ed.lost && !view.hidden && sheet && sheet.dataset.layout === 'paper' && !sheet.hasAttribute('data-narrow') && !(ed.co && coReadOnly()));
+    const had = view.classList.contains('has-ruler');
+    if (!show) {
+      if (ruler) { ruler.h.remove(); ruler.v.remove(); }
+      view.classList.remove('has-ruler');
+      if (had) fitPaper(); // the gutter is given back: the page fits the width again
+      return;
+    }
+    const r = ruler || makeRuler();
+    if (r.h.parentNode !== view) { view.prepend(r.h); view.append(r.v); }
+    view.classList.add('has-ruler');
+    if (!had) fitPaper(); // the gutter is taken: the page fits what is left
+    const g = dlPageGeometry(sheet.dataset.size, sheet.dataset.margins);
+    rulerPlace(sheet, [g.mt, g.mr, g.mb, g.ml]);
+    if (!rulerWatch && typeof ResizeObserver === 'function') { // a zoom, a window or a sidebar changing the page's size and place
+      rulerWatch = new ResizeObserver(() => { cancelAnimationFrame(rulerFrame); rulerFrame = requestAnimationFrame(paintRuler); });
+      rulerWatch.observe(view); rulerWatch.observe(sheet);
+    }
+  }
+  let rulerWatch = null;
+  let rulerFrame = 0;
+  // A grip: a pointer drag (shown at once, saved when let go) or the arrow keys (saved at each press).
+  function rulerDrag(side, mark) {
+    const horizontal = side === 'l' || side === 'r';
+    const idx = { t: 0, r: 1, b: 2, l: 3 }[side];
+    const current = () => { const sheet = $('editor').querySelector('.sheet-edit'); return { sheet, g: dlPageGeometry(sheet.dataset.size, sheet.dataset.margins), four: dlMarginsOf(sheet.dataset.margins) }; };
+    // The new margin (inches) for a grip put at `n`, within the limits, leaving the page two inches of text.
+    const limit = (g, four, n) => {
+      const total = horizontal ? g.w / 96 : g.h / 96;
+      const opposite = four[{ l: 1, r: 3, t: 2, b: 0 }[side]];
+      return Math.min(DL_MARGIN.max, total - 2 - opposite, Math.max(DL_MARGIN.min, n));
+    };
+    const apply = (n, commit) => {
+      const { sheet, g, four } = current();
+      const next = four.slice();
+      next[idx] = dlCleanMarginIn(limit(g, four, n));
+      const text = dlMarginsText(next);
+      if (commit) { chooseMargins(text); return; }
+      const px = next.map((x) => Math.round(x * 96));
+      for (const [k, v] of [['mt', px[0]], ['mr', px[1]], ['mb', px[2]], ['ml', px[3]]]) sheet.style.setProperty(`--doc-${k}`, `${v}px`);
+      rulerPlace(sheet, px);
+      mark.dataset.preview = text;
+    };
+    mark.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      mark.setPointerCapture(e.pointerId);
+      mark.classList.add('is-drag');
+      const page = rulerPage(current().sheet); // where the page is when the grab starts; the page does not move while its margins are dragged
+      const move = (ev) => {
+        const { g } = current();
+        const at = { l: (ev.clientX - page.box.left) / page.ppi, r: (page.box.right - ev.clientX) / page.ppi, t: (ev.clientY - page.box.top) / page.ppi, b: (page.box.top + g.h * page.scale - ev.clientY) / page.ppi }[side];
+        apply(at, false);
+      };
+      const done = (ev) => {
+        mark.removeEventListener('pointermove', move); mark.removeEventListener('pointerup', done); mark.removeEventListener('pointercancel', done);
+        mark.classList.remove('is-drag');
+        try { mark.releasePointerCapture(ev.pointerId); } catch (err) { /* already let go */ }
+        const text = mark.dataset.preview; delete mark.dataset.preview;
+        if (ev.type === 'pointercancel' || !text) { paintPage($('editor').querySelector('.sheet'), ed.page); return; }
+        chooseMargins(text);
+      };
+      mark.addEventListener('pointermove', move); mark.addEventListener('pointerup', done); mark.addEventListener('pointercancel', done);
+    });
+    mark.addEventListener('keydown', (e) => {
+      const key = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (!key) return;
+      e.preventDefault();
+      const { four } = current();
+      // Left and Up move a grip toward the page's edge for the left and top ones (a smaller margin) and away from it for the others.
+      const grow = (side === 'l' || side === 't') ? key : -key;
+      apply(four[idx] + grow * (e.shiftKey ? 0.25 : 0.05), true);
+    });
+  }
+  function toggleRuler() {
+    rulerOn = !rulerOn;
+    try { window.localStorage.setItem(RULER_KEY, rulerOn ? '1' : '0'); } catch { /* kept for this visit only */ }
+    paintRuler();
   }
   // The editing sheet has no frame of its own: the text box is as tall as its text (scrollHeight, not the text) and the view scrolls.
   // In Paper the sheet is a whole number of pages tall (at least one). Not real page breaks yet.
@@ -543,7 +700,7 @@
   }
   function pageChanged() {
     paintPage($('editor').querySelector('.sheet'), ed.page);
-    coMetaPush({ layout: ed.page.layout, pageSize: ed.page.pageSize, pageNumbers: ed.page.pageNumbers, textSize: ed.page.textSize, font: ed.page.font });
+    coMetaPush({ layout: ed.page.layout, pageSize: ed.page.pageSize, pageNumbers: ed.page.pageNumbers, textSize: ed.page.textSize, font: ed.page.font, margins: ed.page.margins });
     typed();
     renderChrome();
     ed.editor.focus();
@@ -556,6 +713,11 @@
   function chooseTextSize(px) {
     if (!ed || ed.lost || coReadOnly() || ed.page.textSize === dlCleanTextSize(px)) return;
     ed.page = { ...ed.page, textSize: dlCleanTextSize(px) };
+    pageChanged();
+  }
+  function chooseMargins(text) { // the Page menu's presets and the ruler's handles: four sizes in inches, kept as one string
+    if (!ed || ed.lost || coReadOnly() || ed.page.margins === dlCleanMargins(text)) return;
+    ed.page = { ...ed.page, margins: dlCleanMargins(text) };
     pageChanged();
   }
   function chooseFont(id) {
@@ -577,10 +739,13 @@
       if (m.kind === 'heading') return { heading: m.label };
       if (m.kind === 'size') return { id: m.id, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'ruler-combined', ...(ro ? { disabled: true } : {}), onClick: () => choosePageSize(m.id) };
       if (m.kind === 'text') return { id: `text${m.id}`, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'text-height', ...(ro ? { disabled: true } : {}), onClick: () => chooseTextSize(m.px) };
+      if (m.kind === 'margins') return { id: `margins-${m.id}`, label: m.label, current: m.current, ariaLabel: `${m.label} margins${m.current ? ', chosen' : ''}`, icon: 'ruler-combined', ...(ro ? { disabled: true } : {}), onClick: () => chooseMargins(m.margins) };
       if (m.kind === 'font') return { id: `font-${m.id}`, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', chosen' : ''}`, icon: 'font', ...(ro ? { disabled: true } : {}), onClick: () => chooseFont(m.id) };
       if (m.kind === 'numbers') return { id: m.id, label: m.label, current: m.current, ariaLabel: `${m.label}${m.current ? ', on' : ', off'}`, icon: 'arrow-down-1-9', ...(ro ? { disabled: true } : {}), onClick: togglePageNumbers };
       return null;
     }).filter(Boolean)];
+    items.push({ heading: 'This browser' }, { id: 'ruler', label: 'Ruler', icon: 'ruler-horizontal', current: rulerOn, ariaLabel: `Ruler${rulerOn ? ', shown' : ', hidden'}`, onClick: toggleRuler });
+    if (ed.co) items.push({ id: 'cursors', label: 'Show cursors', icon: 'i-cursor', current: cursorsOn, ariaLabel: `Show cursors${cursorsOn ? ', on' : ', off'}`, onClick: toggleCursors });
     if (ed.co) { // the lock: any editor can lock; the person who locked and an owner or admin can unlock (a courtesy guard in this page, not a server rule)
       // (Rename and Delete are in the title bar's select, with the same rules.)
       const rules = coLockRules();
@@ -644,7 +809,7 @@
       return;
     }
     const t0 = performance.now();
-    const g = dlPageGeometry(sheet.dataset.size);
+    const g = dlPageGeometry(sheet.dataset.size, sheet.dataset.margins);
     const all = [...HEAD_IDS.map($).filter((n) => !n.hidden).map((n) => ({ node: n, kind: 'head' })), ...flow.entries];
     const measure = el('div', 'page dl-flow dl-measure');
     measure.setAttribute('aria-hidden', 'true');
@@ -772,6 +937,7 @@
   // Another person's change: the small record is the signal. A change to a chunk alone is not heard.
   function applyChange(e) {
     const key = String(e.key || '');
+    if (LEASE_KEY.test(key)) return hearLease(key, Boolean(e.deleted)) ? 'editors' : false; // a window that edits renews its key every 5 s: who is editing now
     if (!/^(doc|_trash|_lock|tags):/.test(key)) return false;
     if (e.deleted) forget(key); else if (e.value !== undefined) remember({ key, value: e.value, version: e.version, heard: true }); else return 'reload';
     return true;
@@ -791,14 +957,83 @@
   host.on('change', (e) => { const r = applyChange(e); if (r === 'reload') reload(); else if (r) afterChange(); });
   host.on('changes', (e) => {
     const list = Array.isArray(e.changes) ? e.changes : [];
-    if (!list.some((c) => /^(doc|_trash|_lock|tags):/.test(String(c.key)))) return;
-    if (list.some((c) => !c.deleted && c.value === undefined)) { reload(); return; }
-    for (const c of list) applyChange(c);
-    afterChange();
+    if (!list.some((c) => /^(doc|_trash|_lock|tags):/.test(String(c.key)) || LEASE_KEY.test(String(c.key)))) return;
+    if (list.some((c) => !c.deleted && c.value === undefined && !LEASE_KEY.test(String(c.key)))) { reload(); return; }
+    let any = false;
+    for (const c of list) if (applyChange(c)) any = true;
+    if (any) afterChange();
   });
   // A tag added, renamed, recoloured or deleted in the space: the list is kept by the SDK; draw again.
   if (tagsOn) host.on('tags', () => { loadTags().then(() => { if (openId) { paintTags(); if (tagPicker) tagPicker.set(shownTags(openId)); } else if (!ed) { render(); } }).catch(() => {}); });
   function reload() { load().then(afterChange).catch(() => {}); }
+
+  // ---- who is editing a document now -------------------------------------------------------------------------------------------------
+  // Each window that edits keeps a key, ydoc:<doc>:w:<person>, and renews it every 5 s (the edit window, documents-lib-x-coedit-meta.js). A page that hears one
+  // knows that person is editing that document; one not heard for 20 s, or deleted, is not. That is all the list and the reading view need: no new key, no new write.
+  const LEASE_KEY = /^ydoc:([a-z0-9]+):w:([a-z0-9]+)$/;
+  const EDITING_FRESH = 20000;
+  const editingNow = new Map(); // doc id -> Map(person key -> when it was heard)
+  const peopleNames = new Map(); // person key -> name (the space's people)
+  const nameOfPerson = (k) => (k === me ? myName : peopleNames.get(k) || 'Someone');
+  function hearLease(key, gone) { // -> true when the set of people editing that document changed
+    const m = LEASE_KEY.exec(key);
+    if (!m) return false;
+    const [, id, who] = m;
+    let s = editingNow.get(id);
+    if (gone) { if (!s || !s.delete(who)) return false; if (!s.size) editingNow.delete(id); return true; }
+    if (!s) { s = new Map(); editingNow.set(id, s); }
+    const had = s.has(who);
+    s.set(who, Date.now());
+    return !had;
+  }
+  const editorsOf = (id) => { const s = editingNow.get(id); return s ? [...s.keys()].sort() : []; };
+  function sweepEditors() {
+    let changed = false;
+    const now = Date.now();
+    for (const [id, s] of editingNow) {
+      for (const [who, at] of s) if (now - at > EDITING_FRESH) { s.delete(who); changed = true; }
+      if (!s.size) editingNow.delete(id);
+    }
+    if (changed) liveChanged();
+  }
+  // The leases at the start (or after a gap): one small read for each document, not a read of every stored key.
+  async function loadLeases() {
+    if (!coediting) return;
+    const ids = [...docs.keys()].slice(0, 60);
+    await Promise.all(ids.map(async (id) => {
+      let items = [];
+      try { items = await host.storage.list(`ydoc:${id}:w:`); } catch (err) { return; }
+      for (const it of items) {
+        const v = it && dlCleanLease(it.value);
+        if (v && Date.now() - Date.parse(v.at) < EDITING_FRESH && LEASE_KEY.test(String(it.key))) hearLease(String(it.key), false);
+      }
+    }));
+    liveChanged();
+  }
+  const liveChanged = () => { if (!ed && !openId) render(); else paintLive(); };
+  const sweepTimer = setInterval(sweepEditors, 5000);
+  window.addEventListener('pagehide', () => clearInterval(sweepTimer));
+  try { if (typeof host.people === 'function') Promise.resolve(host.people()).then((list) => { for (const p of list || []) if (p && typeof p.key === 'string' && typeof p.name === 'string') peopleNames.set(p.key, p.name.slice(0, 60)); }).catch(() => {}); } catch (err) { /* names stay "Someone" */ }
+  // The pictures of the people editing: the SDK's overlapping stack, at most three, a count for the rest. Nothing when nobody is.
+  function liveStack(id, extra) {
+    const keys = editorsOf(id);
+    if (!keys.length) return null;
+    const wrap = el('span', `sdk-avatar-stack doc-live${extra ? ` ${extra}` : ''}`);
+    const words = `${keys.map(nameOfPerson).join(', ')} ${keys.length === 1 ? 'is' : 'are'} editing now`;
+    wrap.title = words;
+    wrap.setAttribute('role', 'img');
+    wrap.setAttribute('aria-label', words);
+    for (const k of keys.slice(0, 3)) wrap.append(portrait(k, nameOfPerson(k)));
+    if (keys.length > 3) wrap.append(el('span', 'sdk-badge-micro', `+${keys.length - 3}`));
+    return wrap;
+  }
+  // The reading view: "Editing now" with the same stack, over the page.
+  function paintLive() {
+    const box = $('read-live');
+    const stack = openId && !ed ? liveStack(openId) : null;
+    box.hidden = !stack;
+    box.replaceChildren(...(stack ? [stack, el('span', 'meta', 'Editing now')] : []));
+  }
 
   // ---- catching up after a dropped connection ---------------------------------------------------------------------------------
   // When the live stream is back, the browser is online again, or the page shows after a while hidden, read the lists again (reads
@@ -952,10 +1187,11 @@
     $('editor').scrollTop = 0; // a new document starts at its top, not where the last one was scrolled to
     ta.hidden = rich || Boolean(shared); box.hidden = !(rich || shared);
     const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG) };
-    ed.editor = shared ? dlRichEditor(DlPM, doc, lex, box, { shared, ...big }) : rich ? dlRichEditor(DlPM, doc, lex, box, big) : dlTextareaEditor(ta, doc, big);
+    ed.editor = shared ? dlRichEditor(DlPM, doc, lex, box, { shared, ...big }) : rich ? dlRichEditor(DlPM, doc, lex, box, big) : dlTextareaEditor(ta, doc, { ...big, PM: DlPM });
     ed.editor.onChange(typed);
     ed.editor.onChange(() => { sizeEditSoon(); keepCaret(); });
     if (ed.editor.onSelect) ed.editor.onSelect(paintActive);
+    if (ed.co && ed.editor.cursorOut) { ed.editor.onSelect(() => coCursorSoon(ed.co)); ed.editor.onChange(() => coCursorPaintSoon(ed.co)); } // a shared document: my cursor goes out, theirs are drawn again as the text moves
     if (ed.editor.onLink) ed.editor.onLink(() => linkWith(null));
     ed.editor.setText(text); ed.editor.setReadOnly(Boolean(ed.lost));
     pageEditor();
@@ -1108,6 +1344,8 @@
     }
     c.saver = coSaver(c);
     c.snap = coSnapSaver(c);
+    const curBeat = setInterval(() => { if (!$('app')) return void clearInterval(curBeat); coCursorPaint(c); coCursorSend(c, true); }, 8000); // the beat: my cursor again while it stays, theirs not heard for 20 s taken away
+    c.curTimer = curBeat;
     const snapJoin = dlSnapJoin(DlPM, { store: c.store, id, lex, storedText: got.text, storedRev: rec.textRev || 0, storedRec: rec, me, now: () => Date.now() });
     rich = true;
     c.session = dlSyncSession(DlPM, {
@@ -1120,6 +1358,7 @@
       onLineage: () => coLineage(c),
       lineageOk: () => Date.now() - (lineageAt.get(id) || -Infinity) >= 60000, // a document reopens under a page at most once a minute (any editor can write the marker)
       onMend: () => note(MEND_NOTE),
+      onCursor: (key, a, h) => coCursorHear(c, key, a, h),
       onChannel: (s) => { c.channel = s; if (s === 'open') c.session.reconnected(); coChanged(); },
     });
     $('read').hidden = true; $('list').hidden = true; $('editor').hidden = false;
@@ -1317,7 +1556,8 @@
       const li = el('li', 'co-chip'); li.title = x.label; li.setAttribute('aria-label', x.label);
       li.dataset.tint = x.tint;
       if (x.me) li.classList.add('is-me');
-      li.append(el('span', 'co-initials', x.initials));
+      li.append(portrait(x.key, x.name, 'co-portrait'));
+      if (!x.me) { li.classList.add('is-jump'); li.tabIndex = 0; li.setAttribute('role', 'button'); li.setAttribute('aria-label', `${x.label}: go to their cursor`); li.addEventListener('click', () => coCursorGo(c, x.key)); li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); coCursorGo(c, x.key); } }); }
       if (x.locker) {
         const badge = el('span', 'co-badge', '');
         li.append(badge);
@@ -1326,6 +1566,44 @@
       return li;
     }));
   }
+  // ---- other people's cursors in a shared document ---------------------------------------------------------------------------------------
+  // Each editing page tells the others where its selection is (a small message on the document's own topic, documents-lib-u-coedit-sync.js: at most 8 a second while it moves,
+  // again every 8 seconds while it stays, and "none" when the page loses focus or leaves). The position is a Yjs relative one, so it follows the words as people edit around it.
+  // A page draws the others' cursors (a caret with the name, the selected words) in each person's own colour, and takes one away after 20 seconds without news, or when the person leaves.
+  // The Page menu's Show cursors switch hides them (this browser's choice); a click on a person's picture above the page scrolls to their cursor.
+  const CURSOR_FRESH = 20000;
+  const CURSORS_KEY = 'documents-cursors';
+  let cursorsOn = true;
+  try { cursorsOn = window.localStorage.getItem(CURSORS_KEY) !== '0'; } catch { /* no browser storage: shown */ }
+  function coCursorHear(c, key, a, h) {
+    if (!c.cursors) c.cursors = new Map();
+    if (!a || !h) c.cursors.delete(key); else c.cursors.set(key, { a, h, at: Date.now() });
+    coCursorPaintSoon(c);
+  }
+  function coCursorPaint(c) {
+    if (!ed || ed.co !== c || !c.ready || c.dead || !ed.editor || !ed.editor.cursorMark) return;
+    const list = [];
+    if (cursorsOn && c.cursors) for (const [key, v] of c.cursors) { if (Date.now() - v.at > CURSOR_FRESH) { c.cursors.delete(key); continue; } list.push({ key, name: (c.names && c.names[key]) || nameOfPerson(key), tint: dlCoTintOf(key), a: v.a, h: v.h }); }
+    ed.editor.cursorMark(list);
+  }
+  function coCursorPaintSoon(c) { if (c.curPaint) return; c.curPaint = setTimeout(() => { c.curPaint = 0; coCursorPaint(c); }, 60); }
+  function coCursorSend(c, beat) {
+    if (!ed || ed.co !== c || !c.ready || c.dead || !c.editor || !c.session || !ed.editor || !ed.editor.cursorOut) return;
+    const out = ed.editor.cursorOut();
+    const sig = out ? JSON.stringify(out) : '';
+    if (sig === c.curSig && (!beat || !sig)) return; // the same place: only a beat repeats it, and "none" is said once
+    c.curSig = sig;
+    c.session.sendCursor(out && out.a, out && out.h);
+  }
+  function coCursorSoon(c) { if (c.curSend) return; c.curSend = setTimeout(() => { c.curSend = 0; coCursorSend(c, false); }, 125); }
+  function coCursorGo(c, key) { if (!ed || ed.co !== c || !ed.editor || !ed.editor.cursorReveal || !ed.editor.cursorReveal(key)) note('Their cursor is not on the page right now.'); }
+  function toggleCursors() {
+    cursorsOn = !cursorsOn;
+    try { window.localStorage.setItem(CURSORS_KEY, cursorsOn ? '1' : '0'); } catch { /* kept for this visit only */ }
+    if (ed && ed.co) coCursorPaint(ed.co);
+  }
+  $('edit-rich').addEventListener('focusin', () => { if (ed && ed.co) coCursorSoon(ed.co); });
+  $('edit-rich').addEventListener('focusout', () => { if (ed && ed.co) setTimeout(() => { if (ed && ed.co) coCursorSoon(ed.co); }, 0); });
   // ---- Rename and Delete with the switch on (the read view, where they live with it off, is not shown to an editor of a shared document) ------------------
   // Whoever may edit may rename and delete, as in the read view. A locked document is renamed or deleted only by a person who may unlock it (the locker, an owner, an admin);
   // for anyone else the entries are there, off, with the reason.
@@ -1548,7 +1826,7 @@
     leaveCo().catch(() => {});
   }
   function coClose(c) {
-    clearInterval(c.statsTimer); clearInterval(c.snapTimer);
+    clearInterval(c.statsTimer); clearInterval(c.snapTimer); clearInterval(c.curTimer); clearTimeout(c.curSend); clearTimeout(c.curPaint);
     if (c.metaOff) { try { c.metaOff(); } catch (err) { /* gone */ } c.metaOff = null; }
     if (c.peopleOff) { try { c.peopleOff(); } catch (err) { /* gone */ } c.peopleOff = null; }
     if (c.lease) c.lease.release();
@@ -2013,13 +2291,193 @@
     },
   };
   finder = host.ui && host.ui.findBar ? host.ui.findBar(findAdapter) : null;
+  if (finder && typeof finder.onToggle === 'function') finder.onToggle(() => paintHeader()); // the icon is pressed while the bar is open, however it was opened or closed (Ctrl F, Escape, the X, the icon)
   // What is shown changes (a typed word, a document opened, the editor or the view switched): the bar looks again, a moment later and once.
   let findTimer = 0;
   function findSoon() {
+    commentSoon();
     if (!finder) return;
     clearTimeout(findTimer);
     findTimer = setTimeout(() => { findTimer = 0; Promise.resolve(finder.refresh()).catch(() => {}); }, 250);
   }
+  // ---- comments (plan-comments): the module's side of core's comment column (host.ui.comments) -----------------------------------------
+  // The host draws the column and keeps every thread's words; this module says where a thread points (documents-lib-z-comments.js: the quote, in letters
+  // and digits, with the words around it, so it stands in the reading view, the rich editor and the Markdown box alike), draws the places and says which are gone.
+  // A comment is not an edit: a locked or read only document can be commented on. The marks are drawn from the text each time it changes (a moment after).
+  let commentsOk = false;
+  let commentShown = ''; // the object the column was last told about
+  let commentTimer = 0;
+  let commentUnder = null; // the Markdown box's copy of the words, with the commented ones filled
+  let commentWraps = []; // the <mark>s in the reading view
+  let commentLast = null; // what was drawn, for scrolling to a thread
+  let commentDrawn = ''; // what the marks were drawn from: a look that finds the same draws nothing (a selection in the reading view would be lost by it)
+  const commentId = () => (ed && !ed.lost ? ed.id : openId);
+  const commentObject = () => { const id = commentId(); return id ? `doc:${id}` : ''; };
+  // What the person is looking at, as blocks of text: { kind, blocks, sel() -> { b0, i0, b1, i1 } | null, ... } or null when nothing is shown.
+  function commentView() {
+    const k = findKind();
+    if (!commentId() || !k) return null;
+    if (k === 'rich') {
+      const m = ed.editor.commentModel();
+      return { kind: k, blocks: m.blocks, model: m, sel() { const r = ed.editor.commentSel(); const a = r && m.at(r.from); const z = r && m.at(r.to); return a && z ? { b0: a.b, i0: a.i, b1: z.b, i1: z.i } : null; } };
+    }
+    if (k === 'text') {
+      const ta = $('edit-text');
+      return { kind: k, blocks: [ta.value], sel() { return ta.selectionEnd > ta.selectionStart ? { b0: 0, i0: ta.selectionStart, b1: 0, i1: ta.selectionEnd } : null; } };
+    }
+    const nodes = readBlocks();
+    return {
+      kind: k, blocks: nodes.map((b) => b.text), nodes,
+      sel() {
+        const s = typeof root.getSelection === 'function' ? root.getSelection() : doc.getSelection(); // inside the module's shadow root the page's own selection is the root's
+        if (!s || !s.rangeCount || s.isCollapsed) return null;
+        const r = s.getRangeAt(0);
+        if (!$('page').contains(r.commonAncestorContainer)) return null;
+        let from = null; let to = null;
+        nodes.forEach((b, bi) => {
+          let at = 0;
+          for (const n of b.nodes) {
+            if (r.intersectsNode(n) && !(n === r.endContainer && r.endOffset === 0) && !(n === r.startContainer && r.startOffset >= n.data.length)) {
+              if (!from) from = { b: bi, i: at + (n === r.startContainer ? r.startOffset : 0) };
+              to = { b: bi, i: at + (n === r.endContainer ? r.endOffset : n.data.length) };
+            }
+            at += n.data.length;
+          }
+        });
+        return from && to ? { b0: from.b, i0: from.i, b1: to.b, i1: to.i } : null;
+      },
+    };
+  }
+  let commentIndexed = { sig: '', index: null };
+  function commentIndex(v) {
+    const sig = v.blocks.join('\u0001');
+    if (commentIndexed.sig !== sig || !commentIndexed.index) commentIndexed = { sig, index: dlCmtIndex(v.blocks) };
+    return commentIndexed.index;
+  }
+  function commentAnchorAt() {
+    const v = commentView();
+    const sel = v && v.sel();
+    if (!sel) return null;
+    const index = commentIndex(v);
+    const range = dlCmtRangeOf(index, sel.b0, sel.i0, sel.b1, sel.i1);
+    if (!range) return null;
+    const words = dlCmtSegments(index, range).map((g) => v.blocks[g.b].slice(g.from, g.to)).join(' ');
+    return dlCmtMake(index, range, words);
+  }
+  function commentUnmark() {
+    for (const m of commentWraps) { const p = m.parentNode; if (!p) continue; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize(); }
+    commentWraps = [];
+    if (commentUnder) { commentUnder.remove(); commentUnder = null; }
+    if (ed && ed.editor && ed.editor.commentMark) ed.editor.commentMark([]);
+    commentLast = null;
+    commentDrawn = '';
+  }
+  const commentClass = (t) => `dl-cmt${t.resolved ? ' is-resolved' : ''}${t.current ? ' is-current' : ''}`;
+  function commentMarks(threads, current) {
+    const v = commentView();
+    const sig = v ? JSON.stringify([v.kind, v.blocks, threads, current]) : '';
+    if (sig && sig === commentDrawn) return;
+    commentUnmark();
+    if (!v || !v.blocks.some((b) => b)) return;
+    commentDrawn = sig;
+    const placed = dlCmtPlace(commentIndex(v), threads, current).alive;
+    commentLast = { kind: v.kind, placed };
+    if (v.kind === 'rich') {
+      const list = [];
+      for (const t of placed) for (const g of t.segs) { const from = v.model.posOf(g.b, g.from); const to = v.model.posOf(g.b, g.to - 1); if (from >= 0 && to >= 0) list.push({ id: t.id, from, to: to + 1, resolved: t.resolved, current: t.current }); }
+      ed.editor.commentMark(list);
+    } else if (v.kind === 'text') {
+      const ta = $('edit-text');
+      commentUnder = el('div', 'dl-find-under dl-cmt-under');
+      commentUnder.setAttribute('aria-hidden', 'true');
+      ta.parentNode.insertBefore(commentUnder, ta);
+      const look = getComputedStyle(ta);
+      for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'borderStyle', 'borderColor', 'boxSizing', 'tabSize']) commentUnder.style[k] = look[k];
+      commentUnder.style.left = `${ta.offsetLeft}px`; commentUnder.style.top = `${ta.offsetTop}px`;
+      commentUnder.style.width = `${ta.offsetWidth}px`; commentUnder.style.height = `${ta.offsetHeight}px`;
+      const text = ta.value;
+      const parts = [];
+      let at = 0;
+      for (const t of dlCmtFlat(placed)) for (const g of t.segs) {
+        if (g.from < at) continue;
+        parts.push(doc.createTextNode(text.slice(at, g.from)), el('mark', commentClass(t), text.slice(g.from, g.to)));
+        at = g.to;
+      }
+      parts.push(doc.createTextNode(text.slice(at)));
+      commentUnder.replaceChildren(...parts);
+      commentUnder.scrollTop = ta.scrollTop;
+    } else {
+      for (const t of dlCmtFlat(placed)) {
+        for (let i = t.segs.length - 1; i >= 0; i -= 1) {
+          const g = t.segs[i];
+          let at = 0;
+          for (const n of v.nodes[g.b].nodes) {
+            const lo = Math.max(g.from, at); const hi = Math.min(g.to, at + n.data.length);
+            if (lo < hi && n.parentNode) {
+              const mark = el('mark', commentClass(t));
+              mark.dataset.thread = String(t.id).replace(/[^A-Za-z0-9_-]/g, '');
+              const r = doc.createRange(); r.setStart(n, lo - at); r.setEnd(n, hi - at); r.surroundContents(mark);
+              commentWraps.push(mark);
+            }
+            at += n.data.length;
+          }
+        }
+      }
+    }
+  }
+  function commentScrollTo(anchor) {
+    const v = commentView();
+    const range = v && dlCmtLocate(commentIndex(v), anchor);
+    if (!range) return;
+    const seg = dlCmtSegments(commentIndex(v), range)[0];
+    if (!seg) return;
+    if (v.kind === 'rich') { const pos = v.model.posOf(seg.b, seg.from); if (pos >= 0) ed.editor.commentReveal(pos); }
+    else if (v.kind === 'text') { const ta = $('edit-text'); ta.scrollTop = Math.max(0, (seg.from / Math.max(1, ta.value.length)) * ta.scrollHeight - ta.clientHeight / 2); if (commentUnder) commentUnder.scrollTop = ta.scrollTop; }
+    else { const g = v.nodes[seg.b].nodes[0]; const at = g && g.parentElement; if (at && at.scrollIntoView) at.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+  }
+  // Add comment from a menu: the words selected now (the host asks the adapter, so it is the same place as the column's own button). Opens the column to write it.
+  function commentHere() {
+    if (!commenter || !commentsOk) return;
+    commenter.open(commentObject());
+    Promise.resolve(commenter.add()).then((ok) => { if (!ok) note('Select some words to comment on.'); }).catch(() => {});
+  }
+  function commentsStart() {
+    if (commenter || !host.ui || typeof host.ui.comments !== 'function') return;
+    commenter = host.ui.comments({
+      anchorAt: commentAnchorAt,
+      describe: (a) => (a && typeof a.q === 'string' ? a.q : ''),
+      where: () => titleNow() || 'Document',
+      isAlive: (a) => { const v = commentView(); return !v || !v.blocks.some((b) => b) || Boolean(dlCmtLocate(commentIndex(v), a)); },
+      mark: commentMarks,
+      clear: commentUnmark,
+      scrollTo: commentScrollTo,
+    });
+    commenter.onToggle(() => { headerKey = ''; paintHeader(); });
+    commenter.ready.then((ok) => { commentsOk = Boolean(ok); if (commentsOk) { headerKey = ''; paintHeader(); commentSoon(); } }, () => {});
+  }
+  // What is shown changed (a document opened or left, a word typed, a selection made): tell the column which document it is, and look again a moment later.
+  function commentSoon() {
+    if (!commenter || !commentsOk) return;
+    const object = commentObject();
+    if (object !== commentShown) {
+      commentShown = object;
+      if (object) commenter.show(object); else { commenter.close(); commentUnmark(); }
+    }
+    if (!object) return;
+    clearTimeout(commentTimer);
+    commentTimer = setTimeout(() => { commentTimer = 0; commenter.refresh(); }, 200);
+  }
+  doc.addEventListener('selectionchange', () => { if (commenter && commentsOk && commentObject()) commentSoon(); });
+  // A click on a commented place opens its thread (the reading view and the rich editor).
+  for (const id of ['page', 'edit-rich']) {
+    const root = $(id);
+    if (root) root.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('.dl-cmt[data-thread]') : null;
+      if (t && commenter && commentsOk && !(e.target.closest && e.target.closest('a'))) commenter.open(commentObject(), t.dataset.thread);
+    });
+  }
+  $('edit-text').addEventListener('scroll', () => { if (commentUnder) commentUnder.scrollTop = $('edit-text').scrollTop; });
+  commentsStart();
   // ---- the right-click menu (#803): in the rich editor, for a person who may type -------------------------------------------
   // The browser's own menu stays in the Markdown text box, the reading sheet and a locked or read-only page. Here: the clipboard, the
   // formats a bar button has, Insert's Table and Page break, and Delete page break when the click is on one. Also the menu key and Shift F10
@@ -2055,10 +2513,23 @@
       entry('grid', 'Table', 'table-cells'),
       { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') },
     ];
+    if (commenter && commentsOk) items.push({ separator: true }, { id: 'comment', label: 'Comment', icon: 'comments', ...(range ? {} : { disabled: true }), onClick: () => { if (live()) commentHere(); } });
     if (pos >= 0) items.unshift({ id: 'delete-break', label: 'Delete page break', icon: 'trash', onClick: () => { if (live()) editor.removeBreak(pos); } }, { separator: true });
     host.menu.show({ id: 'context', at, items, onClose: () => { if (live()) editor.focus(); } });
   }
   $('edit-rich').addEventListener('contextmenu', contextMenu);
+  // The reading view: with words selected and comments on, the menu has Copy and Comment (a person who cannot edit comments here). Otherwise the browser's own menu.
+  $('page').addEventListener('contextmenu', (e) => {
+    if (!commenter || !commentsOk || ed || !openId) return;
+    const v = commentView();
+    if (!v || !v.sel()) return;
+    e.preventDefault();
+    const box = host.rootElement.getBoundingClientRect();
+    host.menu.show({ id: 'context', at: { x: e.clientX - box.left, y: e.clientY - box.top }, items: [
+      { id: 'copy', label: 'Copy', icon: 'copy', ...(KEYS ? { hint: `${MOD} C` } : {}), onClick: () => { if (!(doc.execCommand && doc.execCommand('copy'))) note(`Use ${MOD} C.`); } },
+      { id: 'comment', label: 'Comment', icon: 'comments', onClick: () => commentHere() },
+    ] });
+  });
   // Zoom is the window's, in the title bar, as in the Whiteboard: Zoom out and Zoom in as icons, and a menu with the rest.
   // They are the title bar's own icons (host.header.set), not toolbar items: the edit row (Tags, the formats, Insert, two
   // switches, Page, Done) fills the toolbar's 16 items, which dropped Zoom in and the Zoom menu.
@@ -2106,8 +2577,9 @@
     // Back is the title bar's, not the toolbar's, and draws before the title ('start'): the toolbar belongs to the document being edited. In a shared document it leaves
     // (saving first); in the reading view it returns to the list. Not while a document is edited alone (Done is its way out).
     const back = Boolean((openId && !ed) || (ed && ed.co)) ? [{ id: 'back', title: 'Back to all documents', icon: 'arrow-left', zone: 'start' }] : []; // the title bar's leading slot, before the title (core #1359)
-    const find = open && finder ? [{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass' }] : []; // core's find bar has no button of its own
-    const items = open ? [...back, ...select, ...find, ...zoomItems()] : [];
+    const find = open && finder ? [{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass', on: finder.isOpen() }] : []; // core's find bar has no button of its own: this one is a toggle, pressed while the bar is open
+    const talk = open && commenter && commentsOk ? [{ id: 'comments', title: 'Comments', icon: 'comments', on: commenter.isOpen() }] : [];
+    const items = open ? [...back, ...select, ...find, ...talk, ...zoomItems()] : [];
     const key = JSON.stringify(items);
     if (key === headerKey) return;
     headerKey = key;
@@ -2127,7 +2599,8 @@
   }
   const leaveThen = async (fn) => { if (ed && ed.co) { await leaveCo(); if (ed) return; } await fn(); }; // a shared document is left first (it saves), then the next opens
   host.on('header', (e) => {
-    if (e && e.id === 'find') { if (finder) finder.open(); return; }
+    if (e && e.id === 'find') { if (finder) finder.toggle(); return; }
+    if (e && e.id === 'comments') { if (commenter && commentsOk) commenter.toggle(commentObject()); return; }
     if (e && e.id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }
     if (!e || e.id !== 'doc-select') return;
     const v = String(e.value || '');
@@ -2211,6 +2684,7 @@
     host.toolbar.set(items).catch(() => {});
     paintHeader();
     findSoon(); // what is shown may have changed (a document opened or left, the editor switched)
+    paintLive();
     if (host.add) host.add.set(!ed && !openId && canEdit && !showTrash ? [{ id: 'new', label: `New ${host.util.label('document')}`, icon: 'plus' }, { id: 'open', label: 'Open Markdown file', icon: 'file-import' }] : []).catch(() => {});
     output.offerPrint(viewShown());
     renderStatus();

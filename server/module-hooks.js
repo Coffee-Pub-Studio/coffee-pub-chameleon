@@ -302,27 +302,43 @@ class ModuleHooks extends EventEmitter {
   }
 
   // The host's own notice (not a module's) to these people: stored on each, then told. `href` is the host page it opens.
-  announce(userKeys, { title, body, href }) {
-    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId: null }, userKeys, { title: clean(title, LIMITS.title), body, href }, 'host');
+  announce(userKeys, { title, body, href, about }) {
+    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId: null }, userKeys, { title: clean(title, LIMITS.title), body, href, about }, 'host');
   }
 
+  // `note.group` (core's own notices only, server/comments.js): while the person has an unread notice of the same source,
+  // space and group, the new one takes its place rather than adding one, and carries `count`, how many it stands for. A
+  // grouped note's `title` may be a function of that count ("3 new replies").
   put(ctx, recipients, note, by) {
     const at = Date.now();
     const made = [];
+    const group = typeof note.group === 'string' && note.group ? note.group.slice(0, 64) : null;
     for (const userKey of recipients) {
       const list = (this.notifications[userKey] ||= []);
+      let count = 1;
+      if (group) {
+        const i = list.findIndex((x) => !x.read && x.group === group && x.module === ctx.module && x.spaceId === (ctx.spaceId || null));
+        if (i >= 0) {
+          count = (Number.isInteger(list[i].count) ? list[i].count : 1) + 1;
+          list.splice(i, 1);
+        }
+      }
       const n = {
         id: `${at.toString(36)}${Math.random().toString(36).slice(2, 8)}`,
         module: ctx.module,
         scope: ctx.scopeKey === 'environment' ? 'environment' : 'space',
         spaceId: ctx.spaceId || null,
-        title: note.title,
+        title: clean(typeof note.title === 'function' ? note.title(count) : note.title, LIMITS.title),
         body: clean(note.body, LIMITS.body),
         at,
         read: false,
         by,
       };
+      if (group) { n.group = group; n.count = count; }
       if (note.href) n.href = note.href;
+      // A host notice about a bundled module: { kind: 'new' | 'update', id, version }; a comment's (server/comments.js):
+      // { kind: 'comment', module, object, thread }.
+      if (note.about) n.about = note.about;
       list.unshift(n);
       if (list.length > LIMITS.notificationsPerUser) list.length = LIMITS.notificationsPerUser;
       made.push({ userKey, notification: n });

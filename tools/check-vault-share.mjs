@@ -247,7 +247,8 @@ try {
   const hasHeaders = (r, want) => Object.entries(want).every(([k, v]) => r.headers[k] === v);
   const pl = await pub(T, '', { ip: '10.0.0.1' });
   same(pl.status, 200, `the list opens with no session: ${pl.text}`);
-  same(Object.keys(pl.json).sort(), ['by', 'download', 'ends', 'files', 'name'], 'the list holds the name, the maker\'s first name, download, the end and the files, nothing else');
+  same(Object.keys(pl.json).sort(), ['by', 'download', 'ends', 'files', 'kind', 'name'], 'the list holds its kind, the name, the maker\'s first name, download, the end and the files, nothing else');
+  same(pl.json.kind, 'files', 'a files link says its kind (plan-share-link.md)');
   same([pl.json.name, pl.json.by, pl.json.download, pl.json.ends], ['Rome photos', 'Morgan', false, view.json.share.ends], 'its name, "Morgan" (the first name only), view-only, its end');
   same(pl.json.files.map((f) => f.name), ['beach.png', 'notes.md', 'ticket.pdf', 'locked.pdf', 'walk.mp4'], 'the files of the set, in its order');
   const fp = pl.json.files[0];
@@ -418,7 +419,7 @@ try {
   same((await pub(T, '', { ip: M_IP })).status, 200, 'but a link that opens is not held up by them');
   same((await pub(T, '', { ip: '10.0.6.2' })).status, 200, 'other addresses are not held up');
   // A try counted against a link can't be pushed out by other keys (the per-link window has no bound; the others do).
-  const { Window } = createRequire(import.meta.url)('../server/vault-share.js');
+  const { Window } = createRequire(import.meta.url)('../server/share-links.js');
   const win = new Window(900000, 5);
   const unbounded = new Window(900000, Infinity);
   win.add('link'); unbounded.add('link');

@@ -26,7 +26,9 @@
 //              ai-threads.moved.json (other people's private chat), each person's own module data, held clears and
 //              uploads (modules/<id>/data/person-<key>.json, modules/<id>/trash/person-<key>.json,
 //              modules/<id>/uploads/person-<key>/...: private to that person), a library module's share links
-//              (modules/<id>/library/*.shares.json), and half-written files (*.tmp, *.part, names starting with a dot).
+//              (modules/<id>/library/*.shares.json), a module's shared pages and their links (modules/<id>/shared-pages/),
+//              each person's booking pages and the bookings made on them (modules/<id>/booking-pages/, modules/<id>/bookings/),
+//              and half-written files (*.tmp, *.part, names starting with a dot).
 //              A left-out file is never in the copy, even where a rule above would allow it.
 // The zip's layout is otherwise the backup's, so the host console's restore reads it the same way.
 
@@ -49,12 +51,12 @@ const APP_LEFT_OUT = ['secrets', 'invites'];
 // `agent` and `off` mark an agent account and whether it is turned off
 // (plan-agent-access.md), and `kind` a set-up agent (plan-admin-agent.md): kept, its token is not (tokens.json).
 const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'off', 'createdAt'];
-const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'welcomeSeenSpaces', 'github'];
+const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'welcomeSpaces', 'github'];
 // A person's own record for one space (user.spaces[<space id>]).
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'permissions', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];
 // A space (Store#sanitizeSpace). `madeBy`: the set-up agent that made it, until an owner chose Keep (plan-admin-agent.md).
-const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'defaultLayout', 'tabs', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'phases', 'phaseDone', 'budget', 'template', 'starterDone'];
+const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'defaultLayout', 'tabs', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'phases', 'phaseDone', 'budget', 'template', 'starterDone'];
 const SPACE_LEFT_OUT = ['guestToken'];
 // An aside (Store#sanitizeAside).
 const ASIDE_FIELDS = ['id', 'members', 'origin', 'private', 'createdAt'];
@@ -144,6 +146,8 @@ const SPACE_ID = '[a-z0-9]{4,16}';
 // above. `declared`: a module's own folders for the files an owner places (its manifest's file settings).
 const FILE_RULES = [
   /^(chat|layouts|attention|facts|tags)\.json$/,
+  // The comment threads, one file per space (server/comments.js): the space's shared discussion, so it travels with its data.
+  new RegExp(`^comments/space-${SPACE_ID}\\.json$`),
   /^modules\/assistant\/ai-usage\.json$/,
   /^modules\/assistant\/ai-log\.jsonl$/,
   /^images\/.+$/,
@@ -174,6 +178,8 @@ const FILE_LEFT_OUT = [
   /^tmp\//,
   /^workspaces\.json$/, // each person's own workspaces and arrangements (server/workspaces.js): personal state, the host's backup only
   new RegExp(`^modules/${MODULE_ID}/library/[^/]+\\.shares\\.json$`),
+  new RegExp(`^modules/${MODULE_ID}/shared-pages/`), // a module's shared pages and their links (server/page-share.js): left out as a library's links are
+  new RegExp(`^modules/${MODULE_ID}/(booking-pages|bookings)/`), // a person's booking pages and the visitors' details (server/booking.js): the host's backup only
   // Each person's own module data, held clears and uploads: private to that person, so not the owner's to carry.
   new RegExp(`^modules/${MODULE_ID}/(data|trash)/person-[^/]+$`),
   new RegExp(`^modules/${MODULE_ID}/uploads/person-[^/]+/.+$`),

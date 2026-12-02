@@ -35,14 +35,28 @@
 .thumb-item .row-more { position: absolute; top: var(--space-4); right: var(--space-4); background: color-mix(in srgb, var(--surface-card) 85%, transparent); }
 .thumb-wrap { position: relative; }
 .thumb-portrait { position: absolute; left: var(--space-2); bottom: var(--space-2); z-index: 1; box-shadow: 0 0 0 2px var(--surface-card); }
-.row-portrait { margin-top: var(--space-1); }
+.row-portrait { align-self: center; }
+/* the people editing now: each picture rings in the person's own colour, the same eight tints as the chips of a shared document */
+.doc-portrait { box-shadow: 0 0 0 2px var(--tint, var(--edge-hairline)); }
+.doc-portrait[data-tint="blue"] { --tint: var(--tint-blue); }
+.doc-portrait[data-tint="green"] { --tint: var(--tint-green); }
+.doc-portrait[data-tint="teal"] { --tint: var(--tint-teal); }
+.doc-portrait[data-tint="purple"] { --tint: var(--tint-purple); }
+.doc-portrait[data-tint="orange"] { --tint: var(--tint-orange); }
+.doc-portrait[data-tint="pink"] { --tint: var(--tint-pink); }
+.doc-portrait[data-tint="gold"] { --tint: var(--tint-gold); }
+.doc-portrait[data-tint="red"] { --tint: var(--tint-red); }
+.doc-live .sdk-badge-micro { margin-left: var(--space-1); align-self: center; }
+.co-chip .co-portrait { box-shadow: none; }
+.doc-live.thumb-portrait, .doc-live.row-portrait { box-shadow: none; }
+.read-live { display: flex; align-items: center; gap: var(--space-2); margin: 0 auto var(--space-2); }
 .row-more { align-self: center; }
 .thumb-item.unreadable { opacity: 0.7; }
 .thumb-main { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--text-primary); font: inherit; cursor: pointer; }
 .thumb-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-medium); }
 .sheet.thumb { zoom: 1; width: 100%; max-width: 100%; height: 11rem; padding: var(--space-3); margin: 0 0 var(--space-1); overflow: hidden; position: relative; pointer-events: none; }
 .thumb-main:hover .thumb { border-color: color-mix(in srgb, var(--accent) 40%, var(--doc-edge)); }
-.sheet.thumb[data-layout="paper"]:not([data-narrow]) { width: 100%; height: auto; aspect-ratio: var(--thumb-ar); max-width: 15rem; padding: var(--thumb-m); margin: 0 auto var(--space-1); }
+.sheet.thumb[data-layout="paper"]:not([data-narrow]) { width: 100%; height: auto; aspect-ratio: var(--thumb-ar); max-width: 15rem; padding: var(--thumb-pad); margin: 0 auto var(--space-1); }
 .thumb::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2rem; background: linear-gradient(to bottom, transparent, var(--doc-paper)); }
 .thumb .page { font-size: calc(var(--text-14) * 0.75); line-height: 1.4; }
 .thumb .page h1, .thumb .page h2, .thumb .page h3, .thumb .page h4 { font-size: 1.25em; margin: 0 0 0.4em; }
@@ -70,12 +84,12 @@
 .doc-title { margin: 0 0 var(--space-2); font-size: var(--text-28); line-height: 1.2; font-weight: var(--weight-strong); color: var(--doc-ink); overflow-wrap: anywhere; }
 
 /* Paper (the document's layout): one sheet as wide as the page (the script sets --doc-page-w, from the page size's inches) with the
-   page's margin (--doc-page-m, one inch) as padding. It is not paged yet. At Fit width the script scales it to the window (--doc-zoom on
+   page's margins (--doc-mt, --doc-mr, --doc-mb and --doc-ml, one inch unless the document says otherwise) as padding. It is not paged yet. At Fit width the script scales it to the window (--doc-zoom on
    the sheet); at a zoom level it keeps the page's width and scrolls sideways when the window is narrower. The colour, ink and edge
    are the sheet's own, as in Fluid. */
 /* a scrollbar that comes and goes would change the width the page is fitted to, and so the page's height, and so the scrollbar */
 .view:has(.sheet[data-layout="paper"]:not([data-narrow])) { scrollbar-gutter: stable; }
-.sheet[data-layout="paper"]:not([data-narrow]) { width: var(--doc-page-w); max-width: none; padding: var(--doc-page-m); }
+.sheet[data-layout="paper"]:not([data-narrow]) { width: var(--doc-page-w); max-width: none; padding: var(--doc-mt) var(--doc-mr) var(--doc-mb) var(--doc-ml); }
 
 /* the reading view's pages (the script sets data-paged on the sheet, which then only holds them): each page is a sheet of the page's size
    with its margins, in the document's colour; the gap between them is the page background. A block taller than a page makes its page
@@ -84,9 +98,9 @@
 /* the paged sheet holds only its pages, which carry the margin: the Paper sheet's own padding (above) must not add a second one */
 .sheet[data-layout="paper"][data-paged]:not([data-narrow]) { padding: 0; }
 .sheet[data-paged] > .page { display: flex; flex-direction: column; gap: var(--space-4); overflow-wrap: normal; }
-.dl-pg { position: relative; box-sizing: border-box; flex: 0 0 auto; width: var(--doc-page-w); height: var(--doc-page-h); padding: var(--doc-page-m); background: var(--doc-paper); box-shadow: 0 0 0 1px var(--doc-edge), 0 1px 1px var(--shadow-color), 0 2px 6px color-mix(in srgb, var(--shadow-color) 70%, transparent); }
+.dl-pg { position: relative; box-sizing: border-box; flex: 0 0 auto; width: var(--doc-page-w); height: var(--doc-page-h); padding: var(--doc-mt) var(--doc-mr) var(--doc-mb) var(--doc-ml); background: var(--doc-paper); box-shadow: 0 0 0 1px var(--doc-edge), 0 1px 1px var(--shadow-color), 0 2px 6px color-mix(in srgb, var(--shadow-color) 70%, transparent); }
 .dl-pg[data-tall] { height: auto; min-height: var(--doc-page-h); }
-.dl-pg-num { position: absolute; inset: auto 0 0; height: var(--doc-page-m); display: flex; align-items: center; justify-content: center; color: var(--doc-quiet); font-size: var(--text-12); user-select: none; }
+.dl-pg-num { position: absolute; inset: auto 0 0; height: var(--doc-mb); display: flex; align-items: center; justify-content: center; color: var(--doc-quiet); font-size: var(--text-12); user-select: none; }
 .dl-flow { position: static; display: block; overflow-wrap: anywhere; }
 .dl-blk { display: flow-root; }
 .dl-blk > :first-child { margin-top: 0; }
@@ -104,7 +118,62 @@
 .sheet-edit { position: relative; }
 .dl-find-under { position: absolute; z-index: 0; pointer-events: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; background: none; border-color: transparent; }
 .dl-find-under .dl-find { color: transparent; }
+/* comments (plan-comments): a commented place is tinted; a resolved one is quiet, the one open is stronger. In the Markdown box the words are a copy behind it, so they are clear there. */
+.dl-cmt { background: color-mix(in srgb, var(--accent) 20%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); cursor: pointer; }
+.dl-cmt.is-resolved { background: color-mix(in srgb, var(--text-muted) 14%, transparent); border-bottom-color: color-mix(in srgb, var(--text-muted) 40%, transparent); }
+.dl-cmt.is-current { background: color-mix(in srgb, var(--accent) 38%, transparent); border-bottom-color: var(--accent); }
+.dl-cmt-under .dl-cmt { color: transparent; cursor: text; }
 .sheet-edit .edit-text { position: relative; z-index: 1; }
+/* the ruler (#688): a tool, outside the page and never scaled. A strip above the page (left and right margins) sticks to the top of the view; a narrow one in the left gutter runs
+   beside the first page (top and bottom). The script places the ticks and the grips from the page's size on the screen; the strips and the grips are always this size. */
+#editor { position: relative; }
+#editor.has-ruler { padding-left: calc(var(--space-3) + 28px); }
+.dl-ruler { box-sizing: border-box; background: var(--surface-card); border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); color: var(--text-muted); font-size: var(--text-11); line-height: 1; user-select: none; touch-action: none; overflow: hidden; }
+.dl-ruler-h { position: sticky; top: calc(var(--space-3) * -1); z-index: 3; flex: 0 0 auto; align-self: stretch; height: 24px; }
+.dl-ruler-v { position: absolute; z-index: 2; width: 24px; }
+.dl-rl-zone { position: absolute; background: var(--surface-page); pointer-events: none; }
+.dl-ruler-h .dl-rl-zone { top: 0; bottom: 0; }
+.dl-ruler-v .dl-rl-zone { left: 0; right: 0; }
+.dl-ruler-v .dl-rl-za { top: 0; }
+.dl-ruler-v .dl-rl-zb { bottom: 0; }
+.dl-rl-tick { position: absolute; background: var(--text-muted); opacity: 0.7; pointer-events: none; }
+.dl-ruler-h .dl-rl-tick { bottom: 0; width: 1px; height: 4px; }
+.dl-ruler-h .dl-rl-tick.is-half { height: 7px; }
+.dl-ruler-h .dl-rl-tick.is-whole { height: 10px; }
+.dl-ruler-v .dl-rl-tick { right: 0; height: 1px; width: 4px; }
+.dl-ruler-v .dl-rl-tick.is-half { width: 7px; }
+.dl-ruler-v .dl-rl-tick.is-whole { width: 10px; }
+.dl-rl-num { position: absolute; pointer-events: none; }
+.dl-ruler-h .dl-rl-num { top: 2px; transform: translateX(-50%); }
+.dl-ruler-v .dl-rl-num { left: 2px; transform: translateY(-50%); }
+/* a grip: a small pointer toward the page in the accent colour; its hit area is larger than it looks */
+.dl-rl-mark { position: absolute; z-index: 1; cursor: grab; touch-action: none; }
+.dl-ruler-h .dl-rl-mark { top: 0; bottom: 0; width: 16px; transform: translateX(-50%); }
+.dl-ruler-v .dl-rl-mark { left: 0; right: 0; height: 16px; transform: translateY(-50%); }
+.dl-rl-mark::after { content: ""; position: absolute; background: var(--accent); }
+.dl-ruler-h .dl-rl-mark::after { left: 50%; bottom: 0; width: 10px; height: 8px; transform: translateX(-50%); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.dl-ruler-v .dl-rl-mark::after { top: 50%; right: 0; width: 8px; height: 10px; transform: translateY(-50%); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.dl-rl-mark:hover::after, .dl-rl-mark.is-drag::after { background: color-mix(in srgb, var(--accent) 75%, var(--text-primary)); }
+.dl-rl-mark.is-drag { cursor: grabbing; }
+.dl-rl-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-small); }
+/* other people's cursors (a shared document): a caret and the name, and the selected words, in the person's own colour (the same eight tints as the chips) */
+.dl-tint-blue { --tint: var(--tint-blue); }
+.dl-tint-green { --tint: var(--tint-green); }
+.dl-tint-teal { --tint: var(--tint-teal); }
+.dl-tint-purple { --tint: var(--tint-purple); }
+.dl-tint-orange { --tint: var(--tint-orange); }
+.dl-tint-pink { --tint: var(--tint-pink); }
+.dl-tint-gold { --tint: var(--tint-gold); }
+.dl-tint-red { --tint: var(--tint-red); }
+.dl-cur-sel { background: color-mix(in srgb, var(--tint, var(--accent)) 28%, transparent); }
+.dl-cursor { position: relative; display: inline-block; width: 0; height: 1.2em; vertical-align: text-bottom; border-left: 2px solid var(--tint, var(--accent)); pointer-events: none; user-select: none; }
+.dl-cursor-flag { position: absolute; bottom: 100%; left: -2px; padding: 0 var(--space-1); border-radius: var(--radius-small) var(--radius-small) var(--radius-small) 0; background: var(--tint, var(--accent)); color: var(--surface-page); font-family: var(--font-ui); font-size: var(--text-11); font-weight: var(--weight-strong); line-height: 1.5; white-space: nowrap; animation: dl-flag 0s linear 4s forwards; }
+@keyframes dl-flag { to { opacity: 0; visibility: hidden; } }
+.dl-cursor.is-flash .dl-cursor-flag { animation: none; opacity: 1; visibility: visible; }
+.dl-cursor.is-flash::after { content: ""; position: absolute; top: calc(var(--space-1) * -1); bottom: calc(var(--space-1) * -1); left: calc(var(--space-2) * -1); right: calc(var(--space-2) * -1); border-radius: var(--radius-small); background: color-mix(in srgb, var(--tint, var(--accent)) 35%, transparent); animation: dl-flash 1.4s ease-out forwards; }
+@keyframes dl-flash { to { opacity: 0; } }
+.co-chip.is-jump { cursor: pointer; }
+.co-chip.is-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sheet[data-font="serif"] { --doc-font: var(--font-display); }
 .sheet[data-font="mono"] { --doc-font: var(--font-mono, monospace); }
 .page { font-family: var(--doc-font, inherit); color: var(--doc-ink); font-size: var(--doc-text, var(--text-14)); line-height: var(--leading-body, 1.6); overflow-wrap: anywhere; min-width: 0; }
@@ -156,8 +225,8 @@
 /* real pages while typing (Paper above the narrow floor; documents-lib-t-editor-pages.js): a spacer is a decoration, not text. Its height carries
    the rest of the page, the margins and the gap; a plain grey band marks the gap (the page look comes in a later step). A manual break is its own spacer. */
 .sheet-edit[data-layout="paper"][data-epaged]:not([data-narrow]) { background-image: none; }
-.rich .ProseMirror .dl-pgsp { --sp-gap: var(--doc-gap, 16px); --sp-edge: var(--doc-edge); position: relative; display: block; box-sizing: border-box; margin: 0 calc(-1 * var(--doc-page-m)); user-select: none; pointer-events: none; background: linear-gradient(to bottom, transparent var(--sp-top, 0), var(--sp-edge) var(--sp-top, 0), var(--sp-edge) calc(var(--sp-top, 0) + 1px), var(--surface-page) calc(var(--sp-top, 0) + 1px), var(--surface-page) calc(var(--sp-top, 0) + var(--sp-gap) - 1px), var(--sp-edge) calc(var(--sp-top, 0) + var(--sp-gap) - 1px), var(--sp-edge) calc(var(--sp-top, 0) + var(--sp-gap)), transparent calc(var(--sp-top, 0) + var(--sp-gap))); }
-.rich .ProseMirror .dl-pgsp-break { margin-top: 0; margin-bottom: 0; background: linear-gradient(to bottom, transparent calc(100% - var(--doc-page-m) - var(--sp-gap)), var(--sp-edge) calc(100% - var(--doc-page-m) - var(--sp-gap)), var(--sp-edge) calc(100% - var(--doc-page-m) - var(--sp-gap) + 1px), var(--surface-page) calc(100% - var(--doc-page-m) - var(--sp-gap) + 1px), var(--surface-page) calc(100% - var(--doc-page-m) - 1px), var(--sp-edge) calc(100% - var(--doc-page-m) - 1px), var(--sp-edge) calc(100% - var(--doc-page-m)), transparent calc(100% - var(--doc-page-m))); }
+.rich .ProseMirror .dl-pgsp { --sp-gap: var(--doc-gap, 16px); --sp-edge: var(--doc-edge); position: relative; display: block; box-sizing: border-box; margin: 0 calc(-1 * var(--doc-mr)) 0 calc(-1 * var(--doc-ml)); user-select: none; pointer-events: none; background: linear-gradient(to bottom, transparent var(--sp-top, 0), var(--sp-edge) var(--sp-top, 0), var(--sp-edge) calc(var(--sp-top, 0) + 1px), var(--surface-page) calc(var(--sp-top, 0) + 1px), var(--surface-page) calc(var(--sp-top, 0) + var(--sp-gap) - 1px), var(--sp-edge) calc(var(--sp-top, 0) + var(--sp-gap) - 1px), var(--sp-edge) calc(var(--sp-top, 0) + var(--sp-gap)), transparent calc(var(--sp-top, 0) + var(--sp-gap))); }
+.rich .ProseMirror .dl-pgsp-break { margin-top: 0; margin-bottom: 0; background: linear-gradient(to bottom, transparent calc(100% - var(--doc-mt) - var(--sp-gap)), var(--sp-edge) calc(100% - var(--doc-mt) - var(--sp-gap)), var(--sp-edge) calc(100% - var(--doc-mt) - var(--sp-gap) + 1px), var(--surface-page) calc(100% - var(--doc-mt) - var(--sp-gap) + 1px), var(--surface-page) calc(100% - var(--doc-mt) - 1px), var(--sp-edge) calc(100% - var(--doc-mt) - 1px), var(--sp-edge) calc(100% - var(--doc-mt)), transparent calc(100% - var(--doc-mt))); }
 .rich .ProseMirror .dl-pgsp-break.dl-pgsp-end { background: none; }
 .rich .ProseMirror .dl-pgsp-break > * { display: none; }
 .rich .ProseMirror.dl-measuring .dl-pgsp:not(.dl-pgsp-break) { display: none !important; }
@@ -167,8 +236,8 @@
 .sheet-edit[data-epaged] .rich .ProseMirror > :not(.dl-pgsp) { margin-top: 0; }
 /* the page number: alone, bottom centre of the bottom margin of the page that ends at the spacer (the last page's, below the editor) */
 .sheet-edit[data-epaged][data-numbers="on"] .rich .ProseMirror .dl-pgsp[data-num]:not(.dl-pgsp-end)::after,
-.sheet-edit[data-epaged][data-numbers="on"] .rich .ProseMirror[data-lastnum]::after { content: attr(data-num); position: absolute; left: 0; right: 0; bottom: calc(var(--doc-page-m) + var(--sp-gap)); height: var(--doc-page-m); display: flex; align-items: center; justify-content: center; color: var(--doc-quiet); font-size: var(--text-12); line-height: 1; user-select: none; pointer-events: none; }
-.sheet-edit[data-epaged][data-numbers="on"] .rich .ProseMirror[data-lastnum]::after { content: attr(data-lastnum); bottom: calc(-1 * var(--doc-page-m)); }
+.sheet-edit[data-epaged][data-numbers="on"] .rich .ProseMirror[data-lastnum]::after { content: attr(data-num); position: absolute; left: 0; right: 0; bottom: calc(var(--doc-mt) + var(--sp-gap)); height: var(--doc-mb); display: flex; align-items: center; justify-content: center; color: var(--doc-quiet); font-size: var(--text-12); line-height: 1; user-select: none; pointer-events: none; }
+.sheet-edit[data-epaged][data-numbers="on"] .rich .ProseMirror[data-lastnum]::after { content: attr(data-lastnum); bottom: calc(-1 * var(--doc-mb)); }
 .rich .ProseMirror.dl-measuring::after { display: none; }
 .rich .ProseMirror-hideselection *::selection { background: transparent; }
 .rich .ProseMirror-hideselection { caret-color: transparent; }

@@ -2,7 +2,7 @@
 /*
  * check-space-erase.mjs -- deleting a space deletes everything kept for it (GitHub #337), and who may set one up (#285).
  * Part 1 builds an environment, fills one space with module data, uploads, links, requests, schedules, notifications,
- * settings, chat, facts, tags, attention and a set-up agent's asks and changes (and a second space that must be left whole), deletes the first through
+ * settings, chat, facts, tags, comments, attention and a set-up agent's asks and changes (and a second space that must be left whole), deletes the first through
  * server/space-erase.js and asserts no file under the data folder names it any more. A step that cannot finish refuses
  * with 500 and leaves the space in place. Part 2 runs a throwaway server: DELETE /api/spaces/:id, and the setup rule --
  * owners and the admin set up any space, a moderator only the spaces they belong to, a member never.
@@ -74,6 +74,8 @@ function leftovers(dir, id) {
     env.chatHistory.add(id, { by: bo.key, who: 'Bo', text: 'a private word', visibility: 'private' });
     assert.ok(env.facts.set(id, MOD, [{ id: 'f', icon: 'star', text: 'a fact' }]));
     env.tags.add(id, 'planning', '#2a62b0', ann.key);
+    // A comment thread on a module's object (server/comments.js): comments/space-<id>.json.
+    env.comments.create(id, { module: MOD, object: 'a', anchor: null, quote: '', where: '', text: 'a comment', mentions: [], by: ann.key, who: 'Ann' });
     // A set-up agent's ask about a person in it and the undo record of a change to it (server/agent-records.js).
     env.agentRecords.addAsk({ agent: ann.key, space: id, ask: 'add', person: bo.key }, 10);
     env.agentRecords.noteChange({ agent: ann.key, space: id, change: 'changed', before: { name: 'Old' }, after: { name: 'New' } });
@@ -134,6 +136,8 @@ function leftovers(dir, id) {
   assert.ok(env.facts.list(kept).length && env.attention.list(kept, bo.key), 'and its facts and attention');
   assert.equal(env.tags.list(kept).length, 1, 'and its tags');
   assert.equal(env.tags.list(gone).length, 0, 'while the deleted space\'s tags went');
+  assert.equal(env.comments.threadsOf(kept, MOD, 'a').length, 1, 'and its comments');
+  assert.equal(done.comments, 1, 'the deleted space\'s comment thread was counted as gone');
   assert.ok(env.chatHistory.list(kept, ann.key).length, 'and its chat');
   assert.equal(eraseSpace.length, 2);
   assert.equal(leftovers(dir, kept).length > 10, true, 'the other space is still on disk');

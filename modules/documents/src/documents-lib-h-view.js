@@ -52,23 +52,30 @@ const DL_EDITVIEWS = Object.freeze([{ id: 'markdown', label: 'Markdown', icon: '
 const dlEditViewId = (rich) => (rich ? 'rich' : 'markdown');
 const dlEditViewIsRich = (id) => id === 'rich';
 
+// The margins the Page menu offers (the ruler sets any other): the presets of a word processor. "top right bottom left" in inches.
+const DL_MARGIN_PRESETS = Object.freeze([
+  Object.freeze({ id: 'normal', label: 'Normal', margins: '1 1 1 1' }),
+  Object.freeze({ id: 'narrow', label: 'Narrow', margins: '0.5 0.5 0.5 0.5' }),
+  Object.freeze({ id: 'moderate', label: 'Moderate', margins: '1 0.75 1 0.75' }),
+  Object.freeze({ id: 'wide', label: 'Wide', margins: '1 2 1 2' }),
+]);
 // ---- the page: its size, in one place (print reuses these later: @page takes the same inches and millimetres) --------------------
 // Letter is 8.5 by 11 inches, A4 is 210 by 297 millimetres; a screen inch is 96 px, so Letter is 816 by 1056 px and A4 794 by 1123.
-// The margin is 1 inch all round. `w`, `h` and `text` (the area inside the margins) are px, derived from the real size.
+// The margins are the document's own (dlCleanMargins; 1 inch all round unless it says otherwise). `w`, `h` and `text` (the area inside the margins) are px, derived from the real size.
 const DL_PAGE_DPI = 96;
-const DL_PAGE_MARGIN_IN = 1;
 const DL_PAGE_SIZES = Object.freeze({
   letter: Object.freeze({ id: 'letter', label: 'Letter', inW: 8.5, inH: 11, atPage: '8.5in 11in' }),
   a4: Object.freeze({ id: 'a4', label: 'A4', mmW: 210, mmH: 297, atPage: '210mm 297mm' }),
 });
-// -> { id, label, w, h, margin, textW, textH, atPage } for 'letter' or 'a4' (anything else is Letter).
-function dlPageGeometry(id) {
+// -> { id, label, w, h, mt, mr, mb, ml, textW, textH, atPage } for 'letter' or 'a4' (anything else is Letter), with the margins as the string
+// "top right bottom left" in inches (anything else is one inch all round); mt, mr, mb and ml are the margins in px.
+function dlPageGeometry(id, margins) {
   const s = DL_PAGE_SIZES[id === 'a4' ? 'a4' : 'letter'];
   const px = (inches, mm) => Math.round(inches !== undefined ? inches * DL_PAGE_DPI : (mm / 25.4) * DL_PAGE_DPI);
   const w = px(s.inW, s.mmW);
   const h = px(s.inH, s.mmH);
-  const margin = DL_PAGE_MARGIN_IN * DL_PAGE_DPI;
-  return { id: s.id, label: s.label, w, h, margin, textW: w - 2 * margin, textH: h - 2 * margin, atPage: s.atPage };
+  const [mt, mr, mb, ml] = dlMarginsOf(margins).map((n) => Math.round(n * DL_PAGE_DPI));
+  return { id: s.id, label: s.label, w, h, mt, mr, mb, ml, textW: w - ml - mr, textH: h - mt - mb, atPage: s.atPage };
 }
 // Fit width on a Paper sheet: the scale that makes the page as wide as the window, up to 200% as Google Docs does (Actual size is the true-size page).
 const DL_PAGE_FIT_MAX = 2;
@@ -109,6 +116,8 @@ function dlPageMenuModel(page) {
   return [
     { kind: 'heading', label: 'Page size' },
     ...Object.values(DL_PAGE_SIZES).map((s) => ({ kind: 'size', id: s.id, label: s.label, current: p.pageSize === s.id })),
+    { kind: 'heading', label: 'Margins' },
+    ...DL_MARGIN_PRESETS.map((m) => ({ kind: 'margins', id: m.id, label: m.label, margins: m.margins, current: p.margins === m.margins })),
     { kind: 'heading', label: 'On the page' },
     { kind: 'numbers', id: 'numbers', label: 'Page numbers', current: p.pageNumbers },
     { kind: 'heading', label: 'Text size' },

@@ -168,6 +168,10 @@ try {
     assert.deepEqual([up.json.module.enabled, up.json.module.needsApproval], [true, true], 'on, and waiting for approval');
     assert.deepEqual(up.json.module.pending.permissions, [NEW_PERMISSION.key]);
     assert.deepEqual(up.json.module.pending.hooks, ['schedule']);
+    // #1226: the module's context names the permissions it waits on (not the hook), for a module that says so only when it matters.
+    const ctx = await call('GET', `/api/modules/${id}/context?scope=space&space=${T}`);
+    assert.equal(ctx.status, 200, JSON.stringify(ctx.json));
+    assert.deepEqual([ctx.json.module.needsApproval, ctx.json.module.pendingPermissions], [true, [NEW_PERMISSION.key]]);
     await unchanged('0.0.3');
     const r = await roles();
     assert.ok(!r.permissions.some((p) => p.key === newKey), 'the new permission is not in the Roles grid');
@@ -191,6 +195,8 @@ try {
     const ok = await call('PATCH', `/api/modules/${id}`, { enabled: true });
     assert.equal(ok.status, 200, JSON.stringify(ok.json));
     assert.deepEqual([ok.json.module.enabled, ok.json.module.needsApproval], [true, false]);
+    const done = await call('GET', `/api/modules/${id}/context?scope=space&space=${T}`);
+    assert.deepEqual([done.json.module.needsApproval, done.json.module.pendingPermissions], [false, []], 'nothing waits once approved');
     const r = await roles();
     assert.ok(r.permissions.some((p) => p.key === newKey), 'the new permission is in the Roles grid');
     assert.equal(r.roles.owner[newKey], true, 'owners hold it');

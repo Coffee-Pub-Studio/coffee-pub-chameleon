@@ -2410,6 +2410,106 @@
   }
   // find:end
 
+  // ---- host.ui.comments: the module's side of the shared comments column (documentation/plans/plan-comments.md) ----
+  // The host draws the column in the module's frame (public/module-comments.js) and keeps every comment's words, names and mentions; the
+  // module only knows its own content. This runs the module's adapter: it is told the object's threads and answers with marks, whether
+  // each place is still there, and (for Add comment) what is selected. Pure (no page), sliced out by tools/check-comments-sdk.mjs between
+  // the markers. `adapter`: anchorAt() -> anchor | null, describe(anchor) -> a short quote, where(anchor) -> the object's name,
+  // isAlive(anchor) -> boolean, mark(threads, current), clear(), scrollTo(anchor) and optionally refind(anchor) -> a fresher anchor | null.
+  // `tell(msg)` gets { object, alive: { <thread id>: false }, canAdd, reanchor?: [{ id, anchor, quote }] } after a look.
+  // `defer(fn)` runs a look a moment later: many events in a burst are one look.
+  // comments:start
+  const COMMENT_NEEDS = ['anchorAt', 'describe', 'where', 'isAlive', 'mark', 'clear', 'scrollTo'];
+  function commentsAdapterProblem(a) {
+    const missing = COMMENT_NEEDS.filter((k) => !a || typeof a[k] !== 'function');
+    return missing.length ? `host.ui.comments needs an adapter with ${COMMENT_NEEDS.join(', ')}; yours has no ${missing.join(', ')}` : '';
+  }
+  function createCommentsSession(adapter, tell, defer) {
+    const a = adapter || {};
+    const later = typeof defer === 'function' ? defer : (fn) => setTimeout(fn, 60);
+    const oops = (err) => { try { console.error('host.ui.comments:', err); } catch (e) { /* no console */ } };
+    const safe = (fn, fallback) => { try { return fn(); } catch (err) { oops(err); return fallback; } };
+    const line = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
+    let object = null; // the object the module shows now
+    let raw = []; // the host's threads for it: { id, anchor, resolved, count }
+    let current = null; // the thread open in the column
+    let waiting = false;
+    let force = false;
+    let sentMarks = null;
+    let sentState = null;
+    let dead = false;
+    const suggested = new Map(); // thread id -> the anchor already offered for it
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const look = () => {
+      waiting = false;
+      if (dead) return;
+      const list = raw.map((t) => ({ id: t.id, anchor: t.anchor, resolved: Boolean(t.resolved), count: Number(t.count) > 0 ? Math.floor(Number(t.count)) : 0, alive: safe(() => a.isAlive(t.anchor) !== false, true) }));
+      const reanchor = [];
+      if (typeof a.refind === 'function') {
+        for (const t of list) {
+          if (!t.alive || reanchor.length >= 5) continue;
+          const next = safe(() => a.refind(t.anchor), null);
+          if (next === null || next === undefined || same(next, t.anchor) || same(suggested.get(t.id), next)) continue;
+          suggested.set(t.id, next);
+          reanchor.push({ id: t.id, anchor: next, quote: line(safe(() => a.describe(next), ''), 200) });
+        }
+      }
+      const marks = JSON.stringify([object, list, current]);
+      if (force || marks !== sentMarks) {
+        force = false;
+        sentMarks = marks;
+        if (list.length) safe(() => a.mark(list.map((t) => ({ ...t })), current)); else safe(() => a.clear());
+      }
+      const alive = {};
+      for (const t of list) if (!t.alive) alive[t.id] = false;
+      const canAdd = object !== null && safe(() => { const x = a.anchorAt(); return x !== null && x !== undefined; }, false);
+      const state = JSON.stringify([object, alive, canAdd]);
+      if (state !== sentState || reanchor.length) {
+        sentState = state;
+        tell({ object, alive, canAdd, ...(reanchor.length ? { reanchor } : {}) });
+      }
+    };
+    const schedule = () => { if (waiting || dead) return; waiting = true; later(look); };
+    return {
+      // What the host says: the object's threads, the thread open, a thread to bring into view.
+      on(e) {
+        if (!e || dead) return;
+        if (e.op === 'threads') {
+          if (typeof e.object === 'string') object = e.object;
+          raw = Array.isArray(e.threads) ? e.threads.filter((t) => t && typeof t.id === 'string') : [];
+          current = typeof e.current === 'string' ? e.current : null;
+          for (const id of [...suggested.keys()]) if (!raw.some((t) => t.id === id)) suggested.delete(id);
+          schedule();
+        } else if (e.op === 'current') {
+          current = typeof e.thread === 'string' ? e.thread : null;
+          schedule();
+        } else if (e.op === 'scroll') {
+          const t = raw.find((x) => x.id === e.thread);
+          if (t) safe(() => a.scrollTo(t.anchor));
+        }
+      },
+      // The module shows another object (or none): the old marks go until its threads arrive.
+      show(next) {
+        const o = typeof next === 'string' && next ? next : null;
+        if (o === object) return;
+        object = o; raw = []; current = null; sentMarks = null; sentState = null; suggested.clear();
+        safe(() => a.clear());
+      },
+      // What Add comment would comment on, as the host takes it: { anchor, quote, where }, or null when nothing is selected.
+      target() {
+        const anchor = safe(() => a.anchorAt(), null);
+        if (anchor === null || anchor === undefined) return null;
+        return { anchor, quote: line(safe(() => a.describe(anchor), ''), 200), where: line(safe(() => a.where(anchor), ''), 80) };
+      },
+      // What the module shows changed (an edit, a selection, a zoom): look again, and mark again.
+      refresh() { force = true; schedule(); },
+      object: () => object,
+      flush() { if (waiting) look(); },
+      destroy() { dead = true; safe(() => a.clear()); },
+    };
+  }
+  // comments:end
+
   // ---- host.ui.board: a board of columns and cards (documentation/plans/plan-projects-kanban.md, "The SDK piece") ----
   // The pure parts (sliced out by tools/check-board.mjs between the markers): the module's columns made safe, the cards grouped under
   // them, and where a step goes. The piece never writes: it reports onMove and the module sets the cards again.
@@ -2871,6 +2971,13 @@
       if (!current || !valid) current = first ? `c:${first[0].id}` : columns.length ? `h:${columns[0].id}:fold` : '';
       if (rowsOn) drawRows(shown);
       else { body.classList.remove('has-rows'); body.replaceChildren(...columns.map((c, i) => column(c, i))); }
+      // A card in a folded column (or cell, or row) is not drawn this time, but it is still the board's card: its drawing stays in the cache, so opening
+      // the column puts it back without drawing it again. Only a card the board no longer has is let go.
+      if (cardCache.size > nextCache.size) {
+        const ids = new Set();
+        for (const k of cards) if (k) ids.add(k.id);
+        for (const [id, hid] of cardCache) if (!nextCache.has(id) && ids.has(id)) nextCache.set(id, hid);
+      }
       cardCache = nextCache;
       tint();
       body.scrollLeft = left;
@@ -3159,7 +3266,26 @@
     };
     const mine = (e) => drag && e.dataTransfer && [...(e.dataTransfer.types || [])].includes(MIME);
     // With rows, a card lands only in a cell of its own row; without, in any column.
-    const targetOf = (e) => (e.target.closest ? e.target.closest(hasRows() ? '.sdk-board-cell' : '.sdk-board-col') : null);
+    // Let go on the gap between two columns (or past the last), and the nearest column of that strip takes it: only a column or cell is
+    // a target, but the gap is the strip itself, so a drop there is forgiven rather than lost.
+    const targetOf = (e) => {
+      if (!e.target.closest) return null;
+      const sel = hasRows() ? '.sdk-board-cell' : '.sdk-board-col';
+      const hit = e.target.closest(sel);
+      if (hit) return hit;
+      const strip = e.target.closest(hasRows() ? '.sdk-board-cells' : '.sdk-board-body');
+      if (!strip || !el.contains(strip)) return null;
+      let best = null; let far = Infinity;
+      for (const c of strip.children) {
+        if (!c.matches || !c.matches(sel)) continue;
+        const r = c.getBoundingClientRect();
+        const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
+        const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+        const d = dx * dx + dy * dy;
+        if (d < far) { far = d; best = c; }
+      }
+      return best;
+    };
     // Where a pointer at `y` would drop in `sec` (a column, or a row's cell): the slot among its cards (see boardSlot), and the card's line the
     // mark is drawn on. Cards are read from the page (their lines' middles), the card being dragged counted where it stands.
     const slotIn = (sec, id, y) => {
@@ -3483,6 +3609,7 @@
   // tools change. Any of them changing draws the row again; the same row twice is not sent.
   const switches = [];
   let finder = null; // the module's one find bar (host.ui.findBar)
+  let commenter = null; // the module's one comments column (host.ui.comments)
   let ownToolbar = [];
   let toolbarSig = '';
   function drawToolbar() {
@@ -5624,7 +5751,12 @@
       //     replaceAll(list, text)?          // all at once (answer how many); without it replace runs for each, the last first
       //     canReplace()?                    // false while what is shown cannot be changed (a reading view): asked as the bar opens and on refresh()
       //     start(list)?                     // the index to show first (the match after the caret, say); else the first
-      //   }) -> { open(query?), close(), refresh(), destroy() }
+      //   }) -> { open(query?), close(), toggle(query?), isOpen(), onToggle(fn), refresh(), destroy() }
+      // The bar closes with an X at its right end (named "Close find"), or with Escape. For a title-bar search icon that is a toggle
+      // (host.header icon with `on`): isOpen() is true while the bar is open (sync; the frame is the one truth, this mirrors it);
+      // onToggle(fn) calls fn(open) when the bar opens or closes, by any cause (open(), close(), toggle(), Escape, the X, Ctrl+F,
+      // destroy()), once per change, and returns a function that stops it; toggle(query?) opens a closed bar and closes an open one,
+      // and resolves like open() or close(). A module that reloads starts with the bar closed.
       // Ctrl+F or Cmd+F in the module opens the bar, with the selected words in the box (one line, 80 characters at most); with no
       // find bar registered the key stays the browser's. In the bar Enter is Next and Shift+Enter Previous, Escape closes, and the
       // keyboard goes back to where it was. Next after the last match is the first again. After a replace the bar looks again and shows
@@ -5637,6 +5769,13 @@
         const session = createFindSession(adapter, (state) => { call('find.state', state).catch(() => {}); });
         const active = () => (env.root && env.root.activeElement) || (env.root === document ? document.activeElement : null);
         let was = null; // where the keyboard was in the module when the bar opened
+        let shown = false; // the bar is open: told by the frame's 'find' events (open, close), and by our own close and destroy
+        const watchers = new Set();
+        const setShown = (v) => {
+          if (shown === v) return;
+          shown = v;
+          for (const fn of [...watchers]) { try { fn(v); } catch (err) { console.error(err); } }
+        };
         const picked = () => {
           const a = active();
           let t = '';
@@ -5662,6 +5801,8 @@
         const off = host.on('find', (e) => {
           if (!e) return;
           if (e.op === 'open' && !was) { const a = active(); was = a && a !== document.body ? a : null; }
+          if (e.op === 'open') setShown(true);
+          else if (e.op === 'close') setShown(false);
           const done = session.on(e);
           if (e.op === 'close') done.then(closed);
         });
@@ -5675,11 +5816,20 @@
         offer();
         const mine = {
           open,
-          close: () => { const done = session.on({ op: 'close' }).then(closed); return call('find.close', {}).catch(() => false).then((r) => done.then(() => r)); },
+          isOpen: () => shown,
+          onToggle: (fn) => {
+            if (typeof fn !== 'function') return () => {};
+            watchers.add(fn);
+            return () => { watchers.delete(fn); };
+          },
+          toggle: (query) => (shown ? mine.close() : open(query)),
+          close: () => { setShown(false); const done = session.on({ op: 'close' }).then(closed); return call('find.close', {}).catch(() => false).then((r) => done.then(() => r)); },
           refresh: () => session.refresh(),
           destroy: () => {
             if (finder !== mine) return;
             finder = null;
+            setShown(false);
+            watchers.clear();
             off();
             if (keys && typeof keys.removeEventListener === 'function') keys.removeEventListener('keydown', onKey);
             session.on({ op: 'close' });
@@ -5687,6 +5837,86 @@
           },
         };
         finder = mine;
+        return mine;
+      },
+      // Comments (documentation/plans/plan-comments.md): people start a thread on part of what the module shows, reply, resolve it, and
+      // mention each other. Only for a module whose manifest says "comments": true, in a space, for a signed-in person who may comment
+      // (never a guest); anywhere else `ready` resolves false and nothing is drawn. The host draws the column (the threads of the object
+      // shown, the reply boxes, the @ list) at the module's right edge, or as a sheet on a phone, and keeps every comment's words: you
+      // never see the text, the names or the mentions. You give the adapter that knows your content; an anchor is whatever you make
+      // it (plain data, at most 1 KB and 4 levels deep: the host keeps it and gives it back; it never reads into it):
+      //   host.ui.comments({
+      //     anchorAt() -> anchor | null      // what is selected or pointed at now; null: nothing, and Add comment is off
+      //     describe(anchor) -> string       // a short plain quote of what it points at (200 characters at most), kept with the thread
+      //     where(anchor) -> string          // the object's name for a notice ("Session notes", "Board 1"; 80 characters at most)
+      //     isAlive(anchor) -> boolean       // false when what it pointed at is gone (a deleted block, words removed): the thread shows as detached
+      //     mark(threads, current)           // draw a mark for each: threads are [{ id, anchor, resolved, count, alive }], `count` the comments
+      //                                      // that are not deleted, `current` the thread open in the column (or null). Called again on every
+      //                                      // change and after refresh(); mark only what is alive
+      //     clear()                          // take every mark away
+      //     scrollTo(anchor)                 // bring it into view (the person chose a thread in the column)
+      //     refind(anchor)?                  // a fresher anchor for the same place (the words moved), else null; the host keeps it
+      //   }) -> { ready, show(object), open(object?, thread?), close(), toggle(object?), isOpen(), onToggle(fn), canAdd(), add(), refresh(), destroy() }
+      // `object` is the storage key of what the module shows ("doc:<id>", "board:<id>"): call show(object) when it shows another one (the
+      // marks come once its threads load), open(object) to open the column on it. add() starts a thread on anchorAt() and opens the
+      // column with its box; it resolves false when nothing is selected. canAdd() is true while anchorAt() gave something at the last
+      // look: call refresh() when the selection or what you show changes (it is cheap and batched), and use canAdd() for a toolbar
+      // button's `disabled`. isOpen() and onToggle(fn) are the find bar's: fn(open) once per change, by any cause; a module that
+      // reloads starts closed. The adapter's calls are batched (a burst of changes is one look) and each may throw without breaking the
+      // column. A module has one: a second call replaces the first. Where the module has no frame of its own (a destination's part, a
+      // dashboard widget) `ready` resolves false. Comments are never in Print, Save as Markdown, Save as image or a shared page.
+      comments: (adapter) => {
+        const problem = commentsAdapterProblem(adapter);
+        if (problem) throw new Error(problem);
+        if (commenter) commenter.destroy();
+        const session = createCommentsSession(adapter, (msg) => { call('comments.state', msg).catch(() => {}); });
+        const watchers = new Set();
+        let shown = false;
+        let can = false;
+        const setShown = (v) => {
+          if (shown === v) return;
+          shown = v;
+          for (const fn of [...watchers]) { try { fn(v); } catch (err) { console.error(err); } }
+        };
+        const take = (object) => { const o = typeof object === 'string' && object ? object : null; if (o) session.show(o); return o; };
+        const mine = {
+          ready: call('comments.offer', { on: true }).then((r) => Boolean(r), () => false),
+          show: (object) => { const o = take(object); return o ? call('comments.show', { object: o }).catch(() => false) : Promise.resolve(false); },
+          open: (object, thread) => { const o = take(object); return call('comments.open', { ...(o ? { object: o } : {}), ...(typeof thread === 'string' && thread ? { thread } : {}) }).catch(() => false); },
+          isOpen: () => shown,
+          onToggle: (fn) => {
+            if (typeof fn !== 'function') return () => {};
+            watchers.add(fn);
+            return () => { watchers.delete(fn); };
+          },
+          toggle: (object) => (shown ? mine.close() : mine.open(object)),
+          close: () => { setShown(false); return call('comments.close', {}).catch(() => false); },
+          canAdd: () => can,
+          add: async () => {
+            const t = session.target();
+            if (!t) return false;
+            return call('comments.compose', t).catch(() => false);
+          },
+          refresh: () => session.refresh(),
+          destroy: () => {
+            if (commenter !== mine) return;
+            commenter = null;
+            setShown(false);
+            watchers.clear();
+            off();
+            session.destroy();
+            call('comments.offer', { on: false }).catch(() => {});
+          },
+        };
+        const off = host.on('comments', (e) => {
+          if (!e) return;
+          if (e.op === 'open') setShown(true);
+          else if (e.op === 'close') setShown(false);
+          else if (e.op === 'add') mine.add();
+          else if (e.op === 'state') can = e.canAdd === true;
+          session.on(e);
+        });
+        commenter = mine;
         return mine;
       },
       toolbarButton: ({ id, label, icon, iconOnly, on, disabled, onClick, zone }) => {
@@ -6789,6 +7019,67 @@
       set: (spec) => setStandard(spec),
     },
 
+    // Share a page by a link anyone can open, with no account (documentation/plans/plan-share-link.md). The module's manifest says
+    // `"share": { "page": true }` and declares a `share` permission; a person without it is told they can't. The module builds the page
+    // as a plain document and the host draws the one share sheet over the page: what is included (a switch for each kind of detail and
+    // a "Leave out" for each object), a preview of exactly what leaves the server, a name, when it ends (Never, 7, 30 or 90 days),
+    // an optional password, Make link (the address is shown once, with Copy) and the links already made (Update the shared copy,
+    // Turn off). The link keeps a copy as of the day it was made; the maker updates it.
+    //   page({ title?, list, build, words? })  opens the sheet. Resolves true when it is up (false when the person may not share).
+    //     list    the kinds of detail: [{ id, label, note?, icon?, on? }] -- `id` lower case letters, digits and dashes; `label` and `note`
+    //             the plain words beside the switch; `on` whether it starts on (the module's defaults). At most 30.
+    //     build   ({ included: [id], leftOut: [objectId] }) -> a document (or a promise of one), called whenever the person changes a
+    //             switch. { title, when?, sections: [{ heading, note?, rows: [{ id, time?, icon?, title, lines: [{ kind, label?, text }] }] }] }:
+    //             plain text only (no HTML, files or addresses to fetch), `icon` a Font Awesome name such as plane, `kind` one of the
+    //             list's ids. Build the whole page for these two lists; the sheet and the server also drop a line whose kind is off
+    //             and a row in `leftOut`, so a mistake here cannot send what the person switched off. The limits are the server's
+    //             (server/page-share.js, LIMIT): a refusal is shown to the person in its own words.
+    //     words   { section, row } what a section and a row are called in the sheet's sentence ('day' and 'thing'); default 'section' and 'thing'.
+    //   links()  opens the list of the links already made (Update the shared copy, Turn off); Update needs the last page() call's list and build.
+    // The module hears 'sharechanged' when a link is made, updated or turned off.
+    share: {
+      page: (spec) => sharePage(spec),
+      links: () => call('share.links'),
+    },
+
+    // Booking pages (documentation/plans/plan-booking-pages.md): a person publishes when they are free, and a visitor with no account picks a
+    // time and books it. For a module whose manifest says `"booking": true` and that asks for the `booking` hook (the Calendar's set-up view).
+    // These wrap the signed-in routes; the server holds every rule, so each call resolves with the server's answer or rejects with its one plain
+    // sentence (`err.message`, `err.status`): booking pages are off in this environment, the hook is not approved yet, the person's role
+    // can't publish, a guest, an agent or the access key can't, 10 pages at most, or a field that is not allowed. Plain text only: a title,
+    // a description or an answer can't hold HTML. A person's own pages and bookings only; nothing here reaches another person's.
+    //   pages()                 -> { pages: [page] }
+    //   create(page)            -> { page, url, embed, embedCode }   `page` the fields below (title and showAs given or defaulted: showAs
+    //                                                  starts as the person's first name); `url` is the address to give out, an absolute
+    //                                                  address (https://host/shared/...), shown to the person as it is made; `embed` the same
+    //                                                  page for their own website (https://host/embed/...), framed only by the sites in
+    //                                                  `origins`; `embedCode` the text Copy embed code copies: the frame, then the optional
+    //                                                  script line (https://host/embed.js) that sizes it
+    //   update(id, patch)       -> { page }           any of the fields below; bookings already made never move
+    //   remember(id)            -> { url, embed, embedCode }   the addresses again, for the person who made it (Copy address, Copy embed
+    //                                                  code); rejects when they can't be shown again (use newAddress)
+    //   newAddress(id)          -> { url, embed, embedCode }   a new address; the old one (and its embed) stops working at once
+    //   remove(id)              -> { ok: true }       deletes the page; bookings made stay, and their private links still work
+    //   bookings({ from, to })  -> { bookings: [booking] }   `from` and `to` are days, YYYY-MM-DD, both optional; sorted by start
+    //   cancel(id, note?)       -> { ok: true }       cancels a booking; `note` (up to 300 characters) shows on the visitor's link
+    // page:    { id, title, description, showAs, on, lengths: [minutes], step: 15|30|60, tz, hours: { mon: [["09:00", "17:00"]], ..., sun: [] },
+    //          before, after (minutes), notice (minutes), ahead (days), perDay (number or null), blocks: { external: [calendar ids],
+    //          spaces: [space ids] }, place, questions: [{ id, label, long, needed }], origins: [], at, updated, opened, coming }
+    //          `origins`: up to 5 sites that may show the page in a frame, each exactly https://host[:port]; none, and no site can.
+    //          `at`, `updated`, `opened` (how many times the page was opened) and `coming` (booked meetings still ahead) are read only.
+    // booking: { id, page, pageTitle, start, end, name, email, answers: [{ label, text }], state: 'booked'|'cancelled', by: 'person'|'visitor'|null, note }
+    //          `start` and `end` are ISO instants. A visitor's name, email and answers are kept 30 days after the meeting, then go.
+    booking: {
+      pages: () => call('booking.pages'),
+      create: (page) => call('booking.create', { page }),
+      update: (id, patch) => call('booking.update', { id, patch }),
+      remember: (id) => call('booking.remember', { id }),
+      newAddress: (id) => call('booking.newAddress', { id }),
+      remove: (id) => call('booking.remove', { id }),
+      bookings: (range) => call('booking.bookings', { from: range && range.from, to: range && range.to }),
+      cancel: (id, note) => call('booking.cancel', { id, note }),
+    },
+
     // The one row under the title bar, above the content: the tools about the module's current state -- a view switch,
     // the period's title, the way through it (back, Today, forward), a search, the filters -- not window-level actions
     // (those are the title bar's) and not the module's add actions (the title bar's "+"). The host draws it wherever the
@@ -7432,6 +7723,25 @@
       return call('standard.set', { actions: declared });
     });
   }
+  // host.share.page: the module's `build` stays here; the sheet asks for a document by the 'sharebuild' event and gets it by 'share.built'.
+  let shareBuild = null;
+  function sharePage(spec) {
+    const s = spec && typeof spec === 'object' ? spec : {};
+    if (typeof s.build !== 'function') return Promise.reject(Object.assign(new Error('host.share.page needs a build function'), { status: 400 }));
+    shareBuild = s.build;
+    return readyPromise.then(() => call('share.page', { title: s.title, list: s.list, words: s.words }));
+  }
+  host.on('sharebuild', async (e) => {
+    const id = e && e.id;
+    if (typeof id !== 'string') return;
+    try {
+      if (!shareBuild) throw new Error('The page is not ready to share.');
+      const document = await shareBuild({ included: Array.isArray(e.included) ? e.included : [], leftOut: Array.isArray(e.leftOut) ? e.leftOut : [] });
+      await call('share.built', { id, document });
+    } catch (err) {
+      await call('share.built', { id, error: (err && err.message) || 'The page could not be built.' }).catch(() => {});
+    }
+  });
   host.on('standard', async (e) => {
     const id = e && e.id;
     const fn = standardRun[id];

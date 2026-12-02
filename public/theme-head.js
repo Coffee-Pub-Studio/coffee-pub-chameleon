@@ -5,10 +5,19 @@
 // script, so a page's content security policy never has to allow inline code.
 // A guest link's page (and a window it popped out) shows the environment's default mode only (plan-primary-nav.md,
 // decision 5), so the remembered one is not read there.
+// A booking page on a person's own website (/embed/<token>, plan-booking-pages.md step 8) follows the visitor's browser,
+// light or dark, and reads no storage.
 try {
-  const guest = location.pathname.startsWith('/guest/') || new URLSearchParams(location.search).has('guest');
-  const mode = guest ? null : localStorage.getItem('app.themeMode');
-  if (mode === 'light' || mode === 'dark') document.documentElement.dataset.themeMode = mode;
+  if (location.pathname.startsWith('/embed/')) {
+    const dark = window.matchMedia('(prefers-color-scheme: dark)');
+    const mark = () => { document.documentElement.dataset.themeMode = dark.matches ? 'dark' : 'light'; };
+    mark();
+    dark.addEventListener('change', mark);
+  } else {
+    const guest = location.pathname.startsWith('/guest/') || new URLSearchParams(location.search).has('guest');
+    const mode = guest ? null : localStorage.getItem('app.themeMode');
+    if (mode === 'light' || mode === 'dark') document.documentElement.dataset.themeMode = mode;
+  }
 } catch {
   // no storage: the default mode shows
 }

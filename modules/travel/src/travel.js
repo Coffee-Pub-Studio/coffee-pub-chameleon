@@ -1102,6 +1102,307 @@
   });
 
 
+  // --- Print (issue #339) -------------------------------------------------------------------------------------------------------
+  // Print is the host's standard entry in the title bar's menu (host.standard.set, as in Documents and Whiteboard). Picking it
+  // opens "What to include" (the SDK's editor window): the plan's days and objects with a tick on each, every one ticked, the
+  // kinds of detail as switches (booking references and who is on it on, notes and costs off) and a range of days, with a line
+  // that says what will be printed. Its Print fills #print from shareView (travel-lib-share.js, the one rule a share link will use
+  // too) with only what this page already holds, and the host prints the content area alone in its light colours; 'printed'
+  // empties it. The choices stay for the rest of the visit, so Print picked again starts where the last one ended.
+  // The host prints only within a minute of the pick (module-host.js), so a sheet left open longer asks for Print to be picked again.
+  const PRINT_WAIT_MS = 55000;
+  let printChoice = null; // the sheet's choice: { leave, details, from, to } (shareChoice)
+  let printAsk = null; // { resolve, at } while the sheet is open: the standard action's answer, and when Print was picked
+  const printEditor = host.ui.editor($('print-dialog'), {
+    size: 'medium',
+    onClose: () => { const ask = printAsk; printAsk = null; $('print-dialog').replaceChildren(); if (ask) ask.resolve(false); },
+  });
+  // What this viewer's page holds, as the rule reads it: the objects where they sit (a pointer on its object's day and time), the
+  // pointers whose summary could be read, the people's names, the marker types' words and the phases. Nothing is asked for.
+  function printFacts() {
+    const items = [
+      ...plan.sortable().map((i) => ({ ...i, date: plan.dayOf(i) })),
+      ...plan.onLine().map((i) => ({ ...i, date: null })),
+    ];
+    const linked = {};
+    for (const i of items) {
+      if (i.kind !== 'link' || !i.ref) continue;
+      const s = plan.summaries.get(host.util.objectKey(i.ref));
+      if (!s || s.error) continue;
+      linked[i.id] = { title: s.title || i.title, sub: i.result ? `Result: ${i.result}` : s.subtitle || '', module: (s.module && s.module.name) || '', icon: (s.module && s.module.icon) || '' };
+    }
+    const markers = {};
+    for (const t of [...DEFAULT_MARKER_TYPES, ...state.markerTypes]) markers[t.id] = { label: t.label, icon: t.icon };
+    return { items, days: plan.days(), linked, names: Object.fromEntries(state.people.map((p) => [p.key, p.name])), markers, bands: plan.bands() };
+  }
+  const longDay = (d) => parseYmd(d).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  const listWords = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || '');
+  // The sheet's line: what will be printed, from the same rule the page is printed with.
+  function printSummary(facts) {
+    const v = shareView(facts, printChoice);
+    const one = host.util.word('object');
+    const many = host.util.word('object', { many: true });
+    if (!v.count) return { text: 'Nothing is ticked, so there is nothing to print.', ok: false };
+    const shown = SHARE_DETAILS.filter((d) => v.details[d.id]).map((d) => d.label.toLowerCase());
+    const out = SHARE_DETAILS.filter((d) => !v.details[d.id]).map((d) => d.label.toLowerCase());
+    const off = v.unscheduled.length;
+    const what = `${words(v.count, one, many)}${v.days.length ? ` on ${words(v.days.length, 'day', 'days')}` : ''}${off ? (v.days.length ? `, ${off} of them not on a day` : ' not on a day') : ''}`;
+    const left = [...out, ...(v.left ? [`${words(v.left, one, many)} you unticked`] : [])];
+    return { text: `Prints ${what}${shown.length ? `, with ${listWords(shown)}` : ''}.${left.length ? ` Leaves out ${listWords(left)}.` : ''}`, ok: true };
+  }
+  // The sheet's ticks for the range's days, drawn again when the range changes; a tick outside the range is kept.
+  function drawPrintList(facts) {
+    const list = shareList(facts, printChoice);
+    const box = $('print-list');
+    box.replaceChildren();
+    const leave = new Set(printChoice.leave);
+    // In line order: the markers before the first day, then each day and the markers after it, then Unscheduled.
+    const groups = [];
+    const jointAt = (after) => list.joints.find((j) => j.after === after);
+    const addJoint = (j) => { if (j) groups.push({ label: jointLabel(j.after), objects: j.objects }); };
+    addJoint(jointAt(''));
+    for (const day of list.allDays) {
+      const d = list.days.find((x) => x.day === day);
+      if (d) groups.push({ label: longDay(d.day), objects: d.objects });
+      addJoint(jointAt(day));
+    }
+    if (list.unscheduled.length) groups.push({ label: 'Unscheduled', objects: list.unscheduled });
+    for (const g of groups) {
+      const group = clone('tpl-print-group');
+      fill(group, { day: g.label });
+      const all = group.querySelector('.print-group-pick input');
+      all.dataset.ids = JSON.stringify(g.objects.map((o) => o.id));
+      all.setAttribute('aria-label', `All on ${g.label}`);
+      const picks = group.querySelector('.print-picks');
+      for (const o of g.objects) {
+        const row = clone('tpl-print-pick');
+        const tick = row.querySelector('input');
+        tick.value = o.id;
+        tick.checked = !leave.has(o.id);
+        fill(row, { title: o.title || o.label, sub: [o.time ? tt(o.time) : '', o.title ? o.label : ''].filter(Boolean).join(' · ') });
+        picks.append(row);
+      }
+      box.append(group);
+    }
+    $('print-bulk').hidden = !groups.length;
+    $('print-empty').hidden = Boolean(groups.length);
+    syncPrintGroups();
+  }
+  // Each group's own tick: on when all of its objects are, mixed when some are.
+  function syncPrintGroups() {
+    const leave = new Set(printChoice.leave);
+    for (const all of $('print-list').querySelectorAll('.print-group-pick input')) {
+      const ids = JSON.parse(all.dataset.ids || '[]');
+      const left = ids.filter((id) => leave.has(id)).length;
+      all.checked = left === 0;
+      all.indeterminate = left > 0 && left < ids.length;
+    }
+  }
+  function refreshPrintSheet(facts) {
+    const r = printSummary(facts);
+    $('print-summary').textContent = r.text;
+    $('print-go').disabled = !r.ok;
+    $('print-error').hidden = true;
+  }
+  function setLeave(ids, on) {
+    const leave = new Set(printChoice.leave);
+    for (const id of ids) if (on) leave.delete(id); else leave.add(id);
+    printChoice.leave = [...leave];
+  }
+  function openPrintSheet(resolve) {
+    const facts = printFacts();
+    if (!facts.days.length && !facts.items.length) { note('There is nothing on the plan to print.'); resolve(false); return; }
+    printChoice = shareChoice(printChoice || shareDefaults());
+    printAsk = { resolve, at: Date.now() };
+    $('print-dialog').replaceChildren(clone('tpl-print-sheet'));
+    const range = shareList(facts, printChoice);
+    for (const id of ['print-from', 'print-to']) {
+      const sel = $(id);
+      for (const d of range.allDays) { const o = document.createElement('option'); o.value = d; o.textContent = dayLong(d); sel.append(o); }
+      sel.value = id === 'print-from' ? range.from || '' : range.to || '';
+      sel.disabled = !range.allDays.length;
+    }
+    for (const d of SHARE_DETAILS) {
+      const row = clone('tpl-print-detail');
+      const input = row.querySelector('input');
+      input.name = d.id;
+      input.checked = printChoice.details[d.id];
+      fill(row, { label: d.label, hint: d.hint });
+      $('print-details').append(row);
+    }
+    drawPrintList(facts);
+    refreshPrintSheet(facts);
+    const form = $('print-form');
+    form.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'print-from' || t.id === 'print-to') {
+        printChoice = shareChoice({ ...printChoice, from: $('print-from').value, to: $('print-to').value });
+        drawPrintList(facts);
+      } else if (t.closest('#print-details')) {
+        printChoice.details[t.name] = t.checked;
+      } else if (t.closest('.print-group-pick')) {
+        setLeave(JSON.parse(t.dataset.ids || '[]'), t.checked);
+        for (const tick of t.closest('.print-group').querySelectorAll('.print-picks input')) tick.checked = t.checked;
+        syncPrintGroups();
+      } else if (t.closest('.print-picks')) {
+        setLeave([t.value], t.checked);
+        syncPrintGroups();
+      }
+      refreshPrintSheet(facts);
+    });
+    form.addEventListener('click', (e) => {
+      if (e.target.closest('#print-cancel')) return void printEditor.cancel();
+      const bulk = e.target.closest('#print-all, #print-none');
+      if (!bulk) return;
+      const on = bulk.id === 'print-all';
+      const ticks = [...$('print-list').querySelectorAll('.print-picks input')];
+      setLeave(ticks.map((b) => b.value), on);
+      for (const b of ticks) b.checked = on;
+      syncPrintGroups();
+      refreshPrintSheet(facts);
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!printAsk || $('print-go').disabled) return;
+      if (Date.now() - printAsk.at > PRINT_WAIT_MS) {
+        $('print-error').textContent = 'That took more than a minute, so it can\'t print from here. Close this and pick Print in the menu again; your choices are kept.';
+        $('print-error').hidden = false;
+        return;
+      }
+      const ask = printAsk;
+      printAsk = null;
+      $('print-go').disabled = true;
+      fillPrint(facts).then(() => { printEditor.close(); ask.resolve(true); }, () => { printEditor.close(); ask.resolve(false); });
+    });
+    printEditor.open({ focus: $('print-go') });
+  }
+  // The printed page, the trip document (tdoc-*, travel-lib-print.css): a header (the module's name, the plan's name, its dates,
+  // how many days and who is on it), then each day as a block with its date lockup and its objects on a time rail, the markers
+  // between the days as quiet dividers, and the objects with no day last. Everything in it comes from shareView. The icons are
+  // waited for before it is handed to the host, so the paper never shows an empty badge.
+  async function fillPrint(facts) {
+    const v = shareView(facts, printChoice);
+    const page = $('print');
+    page.replaceChildren(clone('tpl-print-head'));
+    const span = v.from ? (v.from === v.to ? longDay(v.from) : rangeWords(v.from, v.to)) : '';
+    fill(page, {
+      eyebrow: info.module.name,
+      name: planName(plan.trip, spaceOf()) || 'Trip',
+      dates: span,
+      facts: [v.dayCount ? words(v.dayCount, 'day', 'days') : '', v.people.length ? `${words(v.people.length, 'traveller', 'travellers')}: ${listWords(v.people)}` : ''].filter(Boolean).join(' · '),
+    });
+    const money = (n) => host.util.money(n, planCurrency());
+    const icons = new Set();
+    const chip = (box, k, val, code) => {
+      const c = clone('tpl-print-chip');
+      if (code) c.classList.add('tdoc-chip-code');
+      fill(c, { k, v: val });
+      box.append(c);
+    };
+    const entryEl = (e) => {
+      const li = clone('tpl-print-entry');
+      li.dataset.kind = e.kind;
+      if (e.span) li.dataset.span = e.span;
+      setIcon(li.querySelector('.tdoc-badge [data-icon]'), e.icon);
+      icons.add(e.icon);
+      const later = e.untilDays ? ` ${laterText(e.untilDays)}` : '';
+      // The boarding pass needs both ends; with one, the sub-line says where it goes or where it leaves from.
+      const pass = Boolean(e.route && (e.route.fromCode || e.route.from) && (e.route.toCode || e.route.to));
+      const oneEnd = e.route && !pass ? (e.route.to || e.route.toCode ? `To ${e.route.to || e.route.toCode}` : `From ${e.route.from || e.route.fromCode}`) : '';
+      fill(li, {
+        time: tt(e.time),
+        until: e.span === 'start' ? 'check in' : e.span === 'end' ? 'check out' : e.until ? `to ${tt(e.until)}${later}` : '',
+        label: e.span === 'middle' ? '' : e.span === 'end' ? `${e.label} · check out` : e.label,
+        title: e.span === 'middle' ? `Staying at ${e.title}` : e.title,
+        place: e.span === 'middle' ? '' : [e.carrier && e.carrier !== e.title ? e.carrier : '', oneEnd, e.place].filter(Boolean).join(' · '),
+        people: e.people ? `For ${listWords(e.people)}` : '',
+        notes: e.notes || '',
+      });
+      // A journey reads like a boarding pass: the two ends (the code large, the place under it) and the time between them.
+      if (pass) {
+        const box = li.querySelector('.tdoc-pass');
+        box.hidden = false;
+        const end = (code, name) => ({ code: code || name, name: code ? name : '' });
+        const a = end(e.route.fromCode, e.route.from);
+        const b = end(e.route.toCode, e.route.to);
+        fill(box, { fromCode: a.code, fromName: [a.name, tt(e.time)].filter(Boolean).join(' · '), toCode: b.code, toName: [b.name, e.until ? `${tt(e.until)}${later}` : ''].filter(Boolean).join(' · '), duration: e.minutes ? lengthText(e.minutes) : '' });
+        setIcon(box.querySelector('.tdoc-flight [data-icon]'), e.icon);
+      }
+      // A stay's first day: check in, the nights, check out.
+      if (e.span === 'start' && e.checkOut) {
+        const box = li.querySelector('.tdoc-stay');
+        box.hidden = false;
+        fill(box, { in: [dayLong(e.checkIn), tt(e.time)].filter(Boolean).join('\n'), nights: e.nights ? words(e.nights, 'night', 'nights') : '', out: [dayLong(e.checkOut), tt(e.checkOutTime)].filter(Boolean).join('\n') });
+      }
+      const chips = li.querySelector('.tdoc-chips');
+      if (e.ref) chip(chips, 'Booking', e.ref, true);
+      if (e.reservedAs) chip(chips, 'Under', e.reservedAs);
+      for (const [k, val] of e.facts) chip(chips, k, val);
+      if (e.cost) {
+        if (e.cost.amount) chip(chips, 'Cost', money(e.cost.amount));
+        if (e.cost.estimate) chip(chips, 'Estimate', money(e.cost.estimate));
+        if (e.cost.paidBy) chip(chips, 'Paid by', e.cost.paidBy);
+      }
+      chips.hidden = !chips.children.length;
+      return li;
+    };
+    const dayEl = (d) => {
+      const el = clone('tpl-print-day');
+      el.dataset.day = d ? d.day : '';
+      const date = d ? parseYmd(d.day) : null;
+      const own = d ? d.entries.filter((e) => !e.span || e.span === 'start') : [];
+      const times = own.map((e) => e.time).filter(Boolean).sort();
+      fill(el, {
+        num: date ? String(date.getDate()) : '',
+        month: date ? date.toLocaleDateString([], { month: 'short' }) : '',
+        position: d ? `Day ${d.n} of ${v.total}` : '',
+        phase: d && d.phase ? (d.phaseStarts ? `${d.phase.label} starts` : d.phase.label) : '',
+        name: date ? date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) : 'Unscheduled',
+        summary: [times.length ? (times.length > 1 ? `${tt(times[0])} to ${tt(times[times.length - 1])}` : tt(times[0])) : '', words(own.length, host.util.word('object'), host.util.word('object', { many: true }))].filter(Boolean).join(' · '),
+      });
+      if (!d) el.classList.add('tdoc-day-undated');
+      const ol = el.querySelector('.tdoc-entries');
+      for (const e of d ? d.entries : v.unscheduled) ol.append(entryEl(e));
+      page.append(el);
+    };
+    const dividers = (after) => {
+      const j = v.joints.find((x) => x.after === after);
+      if (!j) return;
+      for (const e of j.entries) {
+        const el = clone('tpl-print-lane');
+        el.dataset.place = j.place;
+        setIcon(el.querySelector('[data-icon]'), e.icon);
+        icons.add(e.icon);
+        fill(el, { where: jointLabel(j.after), title: e.title, notes: [e.notes, e.people ? `For ${listWords(e.people)}` : ''].filter(Boolean).join(' · ') });
+        page.append(el);
+      }
+    };
+    dividers('');
+    for (const day of facts.days) {
+      const d = v.days.find((x) => x.day === day);
+      if (d) dayEl(d);
+      dividers(day);
+    }
+    if (v.unscheduled.length) dayEl(null);
+    await Promise.all([...icons].map(wantIcon));
+    hydrate(page);
+    $('app').classList.add('printing');
+  }
+  // "Sunday, October 25 to Tuesday, November 3, 2026"
+  function rangeWords(from, to) {
+    const a = parseYmd(from);
+    const b = parseYmd(to);
+    const o = { weekday: 'long', day: 'numeric', month: 'long' };
+    return `${a.toLocaleDateString([], a.getFullYear() === b.getFullYear() ? o : { ...o, year: 'numeric' })} to ${b.toLocaleDateString([], { ...o, year: 'numeric' })}`;
+  }
+  function endPrint() { $('app').classList.remove('printing'); $('print').replaceChildren(); }
+  function preparePrint() { return new Promise((resolve) => openPrintSheet(resolve)); }
+  if (host.standard) {
+    host.standard.set({ print: { run: preparePrint } }).catch(() => {});
+    host.on('printed', endPrint);
+  }
+  // --- end of Print -------------------------------------------------------------------------------------------------------------
+
   // --- Paste a booking (plan-assistant-reboot.md, step 4) ---------------------------------------------------------------------
   // A confirmation email or booking details in a box, "Read it" asks the AI service (host.ai.extract), and the bookings it found
   // are shown as a list first: a tick and an Edit on each row, nothing written until "Add to the trip". The pure parts (the rows,
