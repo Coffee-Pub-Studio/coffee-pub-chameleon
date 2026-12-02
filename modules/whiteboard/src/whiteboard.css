@@ -761,6 +761,7 @@
 .app.narrow .wb-find-input { font-size: var(--text-16); }
 .app.narrow .wb-find button { min-width: 36px; min-height: 36px; }
 .app.wb-presenting .wb-find { display: none; }
+.app.wb-presenting .wb-comment-marks { display: none; }
 .wb-find-marks { position: absolute; left: 0; top: 0; z-index: 2147482997; pointer-events: none; }
 .wb-find-mark {
   position: absolute;
@@ -990,6 +991,27 @@
 .wb-export { position: relative; margin: 0; overflow: hidden; }
 .wb-export-layer { position: absolute; width: 0; height: 0; }
 .wb-print { display: none; }
+/* comment badges: the count of a block's comments at its top right, on a layer over the blocks (like the find outlines), the size kept as the board zooms */
+.wb-comment-marks { position: absolute; left: 0; top: 0; z-index: 2147482996; pointer-events: none; }
+.wb-comment-mark {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: calc(20px / var(--wb-scale, 1));
+  height: calc(20px / var(--wb-scale, 1));
+  padding: 0 calc(5px / var(--wb-scale, 1));
+  transform: translate(-50%, -50%);
+  border: calc(1.5px / var(--wb-scale, 1)) solid var(--surface-card);
+  border-radius: var(--radius-round);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: calc(12px / var(--wb-scale, 1));
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.wb-comment-mark.wb-comment-resolved { background: var(--surface-card); color: var(--text-muted); border-color: var(--text-muted); }
+.wb-comment-mark.wb-comment-now { outline: calc(2px / var(--wb-scale, 1)) solid var(--accent); outline-offset: calc(2px / var(--wb-scale, 1)); }
 @media print {
   .app.wb-printing > :not(.wb-print) { display: none !important; }
   .app.wb-printing > .wb-print { display: block; }

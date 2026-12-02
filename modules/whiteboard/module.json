@@ -1,7 +1,7 @@
 {
   "id": "whiteboard",
   "name": "Whiteboard",
-  "version": "0.1.92",
+  "version": "0.1.93",
   "icon": "chalkboard",
   "color": "teal",
   "content": "flush",
@@ -47,6 +47,7 @@
     "read": "view",
     "write": "edit"
   },
+  "comments": { "parts": { "board": "block" } },
   "uploads": {
     "types": [
       "image/jpeg",
