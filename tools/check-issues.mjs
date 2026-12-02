@@ -907,6 +907,16 @@ await test('what a change touches: the sent fields, the space\'s own, and GitHub
   assert.deepEqual(I.changePlan(rec2, {}).patch, {}, 'the milestone left as it is when none is named');
 });
 
+await test('keepColours: a fresh board takes the stored colours by column id, strict #rrggbb only (#1241)', () => {
+  const fresh = I.boardOf(() => '');
+  const before = { id: 'main', columns: [{ id: 'now', label: 'Mine', color: '#112233' }, { id: 'gone', label: 'X', color: '#445566' }, { id: 'next', label: 'N', color: 'red' }, { id: 'done', label: 'D', done: true }] };
+  const out = I.keepColours(fresh, before);
+  assert.deepEqual(out.columns.map((c) => c.color || ''), ['', '#112233', '', '', ''], 'by id; a bad colour, a missing column and no colour give none');
+  assert.deepEqual(out.columns.map((c) => c.label), fresh.columns.map((c) => c.label), 'labels are the fresh ones');
+  for (const none of [undefined, null, 'x', {}, { columns: 'x' }]) assert.deepEqual(I.keepColours(fresh, none), fresh, JSON.stringify(none));
+  assert.equal(fresh.columns.some((c) => 'color' in c), false, 'the fresh board is not changed');
+});
+
 await test('a board change that is only its columns\' colours (plan-board-colour.md, decision 2)', () => {
   const b = I.boardOf(() => '');
   const at = (i, c) => ({ ...b, columns: b.columns.map((x, j) => (j === i ? { ...x, ...c } : x)) });
@@ -1652,6 +1662,9 @@ await live('a repository that is not there', async () => {
 });
 
 await live('off: the work stays and is editable again', async () => {
+  // #1241: a column's colour the space set rides through off and on again, by column id.
+  const had = (await plan(S.bugs))['board:main'].value;
+  ok(await putKey(S.bugs, 'board:main', { ...had, columns: had.columns.map((c) => (c.id === 'now' ? { ...c, color: '#112233' } : c.id === 'done' ? { ...c, color: '#0e8a16' } : c)) }, S.admin), 'two colours set');
   const r = ok(await call('PUT', P(S.bugs), { token: S.admin, body: { on: false } }), 'off').json;
   assert.deepEqual([r.on, r.next, r.error], [false, '', '']);
   ok(await putKey(S.bugs, 'plan:gh-1', { kind: 'work', title: 'mine now', start: '2026-11-01', end: '2026-11-01', done: false }, S.mia), 'a member edits it');
@@ -1660,6 +1673,8 @@ await live('off: the work stays and is editable again', async () => {
   ok(await linked(S.bugs, 777), 'on again');
   await until('the full pull after turning on', async () => (await plan(S.bugs))['plan:gh-1'].value.title === 'Server: open, no priority');
   assert.equal((await plan(S.bugs))['plan:gh-1'].by, 'system:issues', 'the hand change is overwritten');
+  assert.deepEqual((await plan(S.bugs))['board:main'].value.columns.map((c) => c.color || ''), ['', '#112233', '', '', '#0e8a16'], 'the colours stay on a re-follow');
+  ok(await putKey(S.bugs, 'board:main', had, S.admin), 'the colours removed again, for the checks after');
   assert.equal((await call('PUT', P(S.bugs), { token: S.admin, body: { on: true, repo: 'other/repo', provider: 'issues-standin' } })).status, 409, 'another repository needs an empty plan');
 });
 
