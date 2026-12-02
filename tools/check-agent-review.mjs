@@ -308,13 +308,15 @@ await test('records: one request\'s adds and edits are one group, undone whole; 
   const one = r.noteObject({ agent: 'agent001', space: 'camp01', change: 'edited', object: board, versionAfter: 4, held: true, request: 9 });
   const two = r.noteObject({ agent: 'agent001', space: 'camp01', change: 'added', object: board, part: 'block:b1:x', versionAfter: 1, held: false, request: 9 });
   r.noteObject({ agent: 'agent001', space: 'camp01', change: 'added', object: board, part: 'block:b1:y', versionAfter: 1, held: false, request: 10 });
-  const del = r.noteObject({ agent: 'agent001', space: 'camp01', change: 'deleted', object: board, part: 'block:b1:z', versionAfter: 2, held: true, request: 9 });
+  // A whole object's delete (an approved ask: no part) stands alone; a part the agent removed (an action's ownParts,
+  // tools/check-agent-own-delete.mjs) is in its request's group.
+  const del = r.noteObject({ agent: 'agent001', space: 'camp01', change: 'deleted', object: board, versionAfter: 2, held: true, request: 9 });
   assert.equal(two.part, 'block:b1:x', 'a part keeps its own key');
   assert.deepEqual(two.object, { ...board, space: 'camp01' }, 'and names its object');
-  assert.equal(del.part, undefined, 'a delete names no part');
+  assert.equal(del.part, undefined, 'a whole object\'s delete names no part');
   assert.equal(r.noteObject({ agent: 'agent001', space: 'camp01', change: 'added', object: board, part: 'board:b1', versionAfter: 1, held: false }).part, undefined, 'a part is never the object\'s own key');
   assert.deepEqual(r.groupOf(two.id).map((c) => c.id), [one.id, two.id], 'the request\'s adds and edits, oldest first');
-  assert.deepEqual(r.groupOf(del.id).map((c) => c.id), [del.id], 'a delete stands alone');
+  assert.deepEqual(r.groupOf(del.id).map((c) => c.id), [del.id], 'a whole object\'s delete stands alone');
   const seen = [];
   r.undoGroup(two.id, () => true, 'owner001', (g) => seen.push(...g.map((c) => c.id)));
   assert.deepEqual(seen, [one.id, two.id]);

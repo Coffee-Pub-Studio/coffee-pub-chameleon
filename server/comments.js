@@ -15,9 +15,11 @@
 // board still exists is the module's business (its adapter shows such a thread as detached); core only knows storage keys.
 //
 // When an object is alive: the module holds its key in that space; or, for a module whose manifest names `parts`, any key of
-// the part kind under it does. `"comments": { "parts": { "board": "block" } }` means the object `board:<id>` is alive while the
-// module holds a key that starts `block:<id>:`, record or none (a Whiteboard space drawn before boards has blocks
-// `block:main:<id>` and no `board:main`). The create check and the sweep use the one rule, objectAlive below.
+// the part kind under it does. The parts are the module's `refs.produces[].parts` (server/object-parts.js): with a kind `board`
+// (key `board:{id}`, parts `["block"]`) the object `board:<id>` is alive while the module holds a key that starts `block:<id>:`,
+// record or none (a Whiteboard space drawn before boards has blocks `block:main:<id>` and no `board:main`), and a part
+// `block:<id>:<rest>` is alive while that key is held. `"comments": true` is all the manifest says. The create check and the
+// sweep use the one rule, objectAlive below.
 //
 // Text is plain: HTML tags taken out (server/object-format.js `plain`, the product's cleaner), control and invisible characters
 // taken out, line breaks kept, at most 2,000 characters; pages draw it with the safe Markdown subset (host.util.markdown). The
@@ -30,6 +32,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { plain } = require('./object-format');
 const { word } = require('./words');
+const { partKeysOf } = require('./object-parts');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIMITS = Object.freeze({
@@ -102,8 +105,9 @@ function cleanMentions(raw) {
   return { mentions: out };
 }
 
-// A manifest's `comments`: false (absent or false), or { parts } (true is { parts: {} }). { value } or { error } (a sentence
-// for module.json's refusal). `scope` the manifest's scopes: comments are a space's, so the module needs the space scope.
+// A manifest's `comments`: false (absent or false), or { parts } (true is { parts: {} }). `{ parts }` is the old form, read only
+// until Whiteboard's manifest says `true` (what can be commented on now comes from `refs.produces`; then this goes, and
+// the `parts` of the value with it). { value } or { error } (a sentence for module.json's refusal). `scope` the manifest's scopes: comments are a space's, so the module needs the space scope.
 function cleanComments(raw, scope) {
   if (raw === undefined || raw === false || raw === null) return { value: false };
   let parts = {};
@@ -125,13 +129,15 @@ function cleanComments(raw, scope) {
   return { value: { parts } };
 }
 
-// Whether `object` is alive in the module's data in that space: its key is held, or (with `parts`) a key of its part kind
-// under it is. `moduleData` is server/module-data.js's; `manifest.comments` is cleanComments' value.
+// Whether `object` is alive in the module's data in that space: its key is held (a record, or a part's own key), or it is the
+// object of a kind with `parts` (server/object-parts.js) and a part key under its id is held. `moduleData` is
+// server/module-data.js's; `manifest.comments` is cleanComments' value; `manifest.refs` is cleanRefs'.
 function objectAlive(moduleData, manifest, spaceId, object) {
   if (!manifest || !manifest.comments || typeof object !== 'string' || !OBJECT_RE.test(object) || !SPACE_RE.test(spaceId)) return false;
   const scopeKey = `space:${spaceId}`;
   const held = moduleData.load(manifest.id, scopeKey);
   if (held.has(object)) return true;
+  if (partKeysOf(manifest, object, [...held.keys()]).length) return true;
   const m = /^([a-z][a-z0-9-]{0,31}):(.+)$/.exec(object);
   const part = m && manifest.comments.parts && Object.prototype.hasOwnProperty.call(manifest.comments.parts, m[1]) ? manifest.comments.parts[m[1]] : null;
   if (!part) return false;
