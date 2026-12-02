@@ -2319,7 +2319,7 @@
     if (!commentId() || !k) return null;
     if (k === 'rich') {
       const m = ed.editor.commentModel();
-      return { kind: k, blocks: m.blocks, model: m, sel() { const r = ed.editor.commentSel(); const a = r && m.at(r.from); const z = r && m.at(r.to); return a && z ? { b0: a.b, i0: a.i, b1: z.b, i1: z.i } : null; } };
+      return { kind: k, blocks: m.blocks, model: m, y() { const r = ed.editor.commentSel(); return r ? ed.editor.commentY(r.from, r.to) : null; }, sel() { const r = ed.editor.commentSel(); const a = r && m.at(r.from); const z = r && m.at(r.to); return a && z ? { b0: a.b, i0: a.i, b1: z.b, i1: z.i } : null; } };
     }
     if (k === 'text') {
       const ta = $('edit-text');
@@ -2362,7 +2362,17 @@
     const range = dlCmtRangeOf(index, sel.b0, sel.i0, sel.b1, sel.i1);
     if (!range) return null;
     const words = dlCmtSegments(index, range).map((g) => v.blocks[g.b].slice(g.from, g.to)).join(' ');
-    return dlCmtMake(index, range, words);
+    return dlCmtMake(index, range, words, v.y ? v.y() : null);
+  }
+  // Where the Yjs positions of an anchor stand now in this view's text, as a range of it (null when it has none, or cannot be resolved here): the place it was made, exact.
+  function commentHint(v, index) {
+    return (a) => {
+      if (v.kind !== 'rich' || !a || !a.y || !ed.editor.commentYAt) return null;
+      const r = ed.editor.commentYAt(a.y);
+      const f = r && v.model.at(r.from);
+      const t = r && v.model.at(r.to);
+      return f && t ? dlCmtRangeOf(index, f.b, f.i, t.b, t.i) : null;
+    };
   }
   function commentUnmark() {
     for (const m of commentWraps) { const p = m.parentNode; if (!p) continue; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize(); }
@@ -2380,7 +2390,7 @@
     commentUnmark();
     if (!v || !v.blocks.some((b) => b)) return;
     commentDrawn = sig;
-    const placed = dlCmtPlace(commentIndex(v), threads, current).alive;
+    const placed = dlCmtPlace(commentIndex(v), threads, current, commentHint(v, commentIndex(v))).alive;
     commentLast = { kind: v.kind, placed };
     if (v.kind === 'rich') {
       const list = [];
@@ -2427,7 +2437,7 @@
   }
   function commentScrollTo(anchor) {
     const v = commentView();
-    const range = v && dlCmtLocate(commentIndex(v), anchor);
+    const range = v && dlCmtLocate(commentIndex(v), anchor, commentHint(v, commentIndex(v))(anchor));
     if (!range) return;
     const seg = dlCmtSegments(commentIndex(v), range)[0];
     if (!seg) return;
@@ -2447,7 +2457,7 @@
       anchorAt: commentAnchorAt,
       describe: (a) => (a && typeof a.q === 'string' ? a.q : ''),
       where: () => titleNow() || 'Document',
-      isAlive: (a) => { const v = commentView(); return !v || !v.blocks.some((b) => b) || Boolean(dlCmtLocate(commentIndex(v), a)); },
+      isAlive: (a) => { const v = commentView(); return !v || !v.blocks.some((b) => b) || Boolean(dlCmtLocate(commentIndex(v), a, commentHint(v, commentIndex(v))(a))); },
       mark: commentMarks,
       clear: commentUnmark,
       scrollTo: commentScrollTo,
