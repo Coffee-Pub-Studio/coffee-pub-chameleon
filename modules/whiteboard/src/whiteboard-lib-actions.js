@@ -207,7 +207,7 @@
     addBoard(input, ctx) {
       const records = ctx.list('board:').map((r) => wbCleanBoardRecord(r.value)).filter(Boolean);
       const list = wbBoardList(records);
-      if (!wbCanCreateBoard(list)) throw new Error(`A space can have ${WB_BOARD_MAX} boards at most.`);
+      if (!wbCanCreateBoard(list)) throw new Error(`A ${ctx.util.word('space')} can have ${WB_BOARD_MAX} boards at most.`);
       const name = wbCleanBoardName(input.name);
       const problem = wbBoardNameProblem(name, list);
       if (problem) throw new Error(problem);

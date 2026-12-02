@@ -226,7 +226,7 @@
       {
         "name": "addBoard",
         "label": "Add a board",
-        "description": "Add a board to the space, with the board names and the limit of boards.",
+        "description": "Add a board to the {space}, with the board names and the limit of boards.",
         "effect": "write",
         "aiChat": false,
         "input": {
