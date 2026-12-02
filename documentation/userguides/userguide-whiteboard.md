@@ -368,7 +368,7 @@ A comment is a conversation pinned to one block: a teacher can comment on a stud
 3. Type your comment and send it.
 
 - A small badge with the number of comments sits at the block's top right. Press it to open that thread. A thread you have resolved has a quieter badge.
-- The **Comments** button in the toolbar opens and closes the column. The column lists every thread on the board you are looking at, and each has **Reply** and **Resolve** (**Reopen** once it is resolved).
+- The **Comments** button in the title bar, at the right beside Zoom and Find, opens and closes the column. The column lists every thread on the board you are looking at, and each has **Reply** and **Resolve** (**Reopen** once it is resolved).
 - If the block is deleted, its comments stay and the thread says that what it was about is gone. **Undo** that delete and the thread is back on the block.
 - A cut is a delete and **Paste** makes a new block, so comments do not travel with a cut block. Copy and **Duplicate** leave the comments on the original.
 - Comments are not in **Save as image** or **Print**, and the badges are hidden while you present.
