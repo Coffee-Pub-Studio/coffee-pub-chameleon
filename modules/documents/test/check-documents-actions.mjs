@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { both, onRunner, library } from '../../../tools/module-actions-harness.mjs';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,6 +52,7 @@ function flat(r) {
   return [...r.writes].sort((a, b) => (a.key < b.key ? -1 : 1)).map((w) => {
     const v = JSON.parse(JSON.stringify(w.value));
     if (v.chunks) v.chunks = v.chunks.map(name);
+    if (v.state === 'waiting' && typeof v.at === 'number') { v.expires -= v.at; v.at = 'ms'; } // the page's clock and the runner's differ by a few milliseconds
     if (v.type === 'doc') { v.at = v.at && typeof v.at; v.editedAt = typeof v.editedAt; if (/^[a-z0-9]{12}$/.test(v.id) && !v.id.startsWith('doc0')) v.id = 'NEW'; }
     if (v.doc && /^[a-z0-9]{12}$/.test(v.doc) && !v.doc.startsWith('doc0')) v.doc = 'NEW';
     if (v.id && /^[a-z0-9]{8}$/.test(v.id)) v.id = name(v.id);
@@ -95,7 +97,7 @@ await test('the manifest: the server carries it, what an agent may ask, the part
   }
   const del = manifest.actions.provides.find((a) => a.name === 'deleteDocument');
   assert.equal(del.effect, 'delete');
-  assert.deepEqual(manifest.refs.produces[0].parts, ['text']);
+  assert.deepEqual(manifest.refs.produces[0].parts, ['text', 'handover']);
   assert.equal(manifest.refs.produces[0].key, 'doc:{id}');
   assert.equal(manifest.comments, true);
 });
@@ -257,20 +259,60 @@ await test('a locked document refuses every change', async () => {
     await refuses(action, { document: ref('doc00005'), ...input }, w, 'That document is locked.');
   }
 });
-await test('a document someone has open: a text edit is refused for now; a stale lease or none is not', async () => {
+await test('a document someone has open: a text edit writes one hand-over key and no text; a stale lease or none writes the text', async () => {
   NOW = Date.now();
   const lease = (ms) => ({ [`ydoc:doc00001:w:bob`]: { t: 'tabtoken1', at: iso(ms) } });
   const open = world({ ...DOC(), ...lease(NOW - 4000) });
-  for (const [action, input] of [['appendText', { text: 'x' }], ['replaceText', { find: 'castle', with: 'x' }], ['replaceSection', { heading: 'Notes', text: 'x' }]]) {
-    await refuses(action, { document: ref('doc00001'), ...input }, open, 'Someone has this document open. Try again later.');
+  const cases = [
+    ['appendText', { text: 'More words.', after: 'Day one' }, { text: 'More words.', after: 'Day one' }],
+    ['replaceText', { find: 'castle', with: 'palace', before: 'the ' }, { find: 'castle', with: 'palace', before: 'the ' }],
+    ['replaceSection', { heading: 'Notes', text: 'Pack light.' }, { heading: 'Notes', text: 'Pack light.' }],
+  ];
+  for (const [action, input, kept] of cases) {
+    const r = await same(action, { document: ref('doc00001'), ...input }, open);
+    assert.ok(!r.refused, `${action}: ${r.refused}`);
+    assert.equal(r.writes.length, 1, `${action}: one key`);
+    const w = r.writes[0];
+    assert.match(w.key, /^handover:doc00001:[a-z0-9]{4,}$/, `${action}: the hand-over key of the document`);
+    assert.equal(w.value.state, 'waiting');
+    assert.equal(w.value.action, action);
+    assert.deepEqual(w.value.input, kept, `${action}: what it carries`);
+    assert.equal(w.value.by, 'agent1');
+    assert.equal(w.value.byName, 'Claude (agent)');
+    assert.equal(w.value.expires - w.value.at, 30000);
+    assert.equal(r.data.handover, w.key);
+    assert.equal(r.data.state, 'waiting');
+    assert.equal(r.data.note, 'Handed to the open document. It is applied in a few seconds.');
+    assert.deepEqual(r.ref, { module: 'documents', kind: 'document', id: 'doc00001', scope: 'space', space: 's1' });
   }
   const stale = world({ ...DOC(), ...lease(NOW - 20000) });
-  assert.ok(!(await same('appendText', { document: ref('doc00001'), text: 'x' }, stale)).refused, 'a lease older than 15 seconds is no one');
+  const direct = await same('appendText', { document: ref('doc00001'), text: 'x' }, stale);
+  assert.ok(!direct.refused && direct.writes.some((w) => w.key === 'doc:doc00001'), 'a lease older than 15 seconds is no one: the text is written');
   const edge = world({ ...DOC(), ...lease(NOW - 14000) });
-  assert.equal((await same('appendText', { document: ref('doc00001'), text: 'x' }, edge)).refused, 'Someone has this document open. Try again later.');
+  assert.match((await same('appendText', { document: ref('doc00001'), text: 'x' }, edge)).writes[0].key, /^handover:/);
+  // What the page could not use is refused at once, as a direct write would be.
+  await refuses('appendText', { document: ref('doc00001'), text: '  ' }, open, 'Give the text to add.');
+  await refuses('replaceText', { document: ref('doc00001'), find: '' }, open, 'Say which words to replace.');
+  await refuses('appendText', { document: ref('doc00001'), text: 'a'.repeat(8001) }, open, 'The text to add is at most 8,000 characters. Send it in parts.');
   // A title or a page setting is the record only (co-editing merges it with its own state), so an open document takes it.
   assert.ok(!(await same('renameDocument', { document: ref('doc00001'), title: 'Renamed' }, open)).refused);
   assert.ok(!(await same('setPage', { document: ref('doc00001'), layout: 'paper' }, open)).refused);
+});
+await test('hand-overs: at most five wait on a document; one that ran out is written as expired; a done one does not count', async () => {
+  NOW = Date.now();
+  const lease = { 'ydoc:doc00001:w:bob': { t: 'tabtoken1', at: iso(NOW - 2000) } };
+  const h = (req, state, expires) => ({ [`handover:doc00001:${req}`]: { action: 'appendText', input: { text: 'x' }, by: 'agent1', byName: 'Claude (agent)', at: NOW - 10000, expires, state } });
+  const waiting = (n) => Object.assign({}, ...Array.from({ length: n }, (_v, i) => h(`req${i}aaaa`, 'waiting', NOW + 20000)));
+  const four = world({ ...DOC(), ...lease, ...waiting(4), ...h('doneaaaa', 'applied', NOW + 20000) });
+  assert.ok(!(await same('appendText', { document: ref('doc00001'), text: 'x' }, four)).refused, 'a fifth may wait; an applied one does not count');
+  const five = world({ ...DOC(), ...lease, ...waiting(5) });
+  await refuses('appendText', { document: ref('doc00001'), text: 'x' }, five, 'This document has 5 changes waiting. Try again in a moment.');
+  const old = world({ ...DOC(), ...lease, ...waiting(4), ...h('gone0aaa', 'waiting', NOW - 1000), ...h('gone1aaa', 'working', NOW - 5000) });
+  const r = await same('appendText', { document: ref('doc00001'), text: 'x' }, old);
+  assert.ok(!r.refused, r.refused);
+  assert.deepEqual(r.writes.filter((w) => w.value.state === 'expired').map((w) => w.key).sort(), ['handover:doc00001:gone0aaa', 'handover:doc00001:gone1aaa']);
+  assert.equal(r.writes.filter((w) => w.value.state === 'waiting').length, 1);
+  assert.ok(r.writes.length <= 5);
 });
 await test('the one-at-a-time editor: a lock still beating refuses every change, naming who; a stale one does not', async () => {
   NOW = Date.now();
@@ -316,6 +358,56 @@ await test('a request that names a document that is gone, damaged or another spa
   const broken = { ...rows };
   delete broken[`text:doc00001:${rows['doc:doc00001'].chunks[0]}`];
   await refuses('appendText', { document: ref('doc00001'), text: 'x' }, world(broken), 'That document could not be read. Try again in a moment.');
+});
+
+// The page's side of the hand-over without a browser: the rich editor as the page has it (every library file, the ProseMirror bundle, the Markdown reader).
+const src = path.join(dir, 'src');
+const page = (() => {
+  const files = fs.readdirSync(src).filter((f) => /^documents-lib-.*\.js$/.test(f)).sort();
+  const code = files.map((f) => fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
+  const PM = new Function(`${fs.readFileSync(path.join(src, 'documents-lib-0-prosemirror.js'), 'utf8')}\nreturn DlPM;`)();
+  const P = new Function(`${code}\nreturn { DL_MARKED_MATH, DL_MARKED_HOOKS, dlRichEditor, dlaEditOf, dlaEditText, DL_HANDOVER };`)();
+  const marked = createRequire(import.meta.url)(path.join(src, 'documents-lib-0-marked.js'));
+  const reader = new marked.Marked({ gfm: true, extensions: [P.DL_MARKED_MATH], hooks: P.DL_MARKED_HOOKS });
+  return { PM, P, lex: (md) => reader.lexer(md) };
+})();
+const openRich = (md) => { const e = page.P.dlRichEditor(page.PM, null, page.lex, null); e.setText(md); return e; };
+
+await test('hand-over, on the page: the edit is the library\'s own, applied to the live text as one change; others\' words stay', () => {
+  const e = openRich(TEXT);
+  let changes = 0;
+  e.onChange(() => { changes += 1; });
+  const by = (action, input) => e.handOver((cur) => page.P.dlaEditText(action, page.P.dlaEditOf(action, input), cur));
+  assert.deepEqual(by('replaceText', { find: 'Intro', with: 'Opening' }), { changed: true });
+  assert.equal(changes, 1, 'one change');
+  assert.equal(e.getText(), TEXT.replace('Intro', 'Opening'), 'every other block is written as it stood');
+  by('appendText', { text: 'Tail words.', after: 'Day two' });
+  assert.equal(changes, 2);
+  assert.match(e.getText(), /Take the tram\.\nEat lunch\.\n\nTail words\.\n\n# Notes/);
+  by('replaceSection', { heading: 'Notes', text: 'Pack light.' });
+  assert.ok(e.getText().endsWith('# Notes\n\nPack light.\n'));
+  assert.equal(by('replaceText', { find: 'Opening', with: 'Opening' }).changed, false, 'the same words: nothing changes');
+  assert.equal(changes, 3);
+});
+await test('hand-over, on the page: the sentences a person would read, and nothing changes on a refusal', () => {
+  const e = openRich(TEXT);
+  let changes = 0;
+  e.onChange(() => { changes += 1; });
+  const bad = (action, input, words) => assert.throws(() => e.handOver((cur) => page.P.dlaEditText(action, page.P.dlaEditOf(action, input), cur)), (err) => err.message === words);
+  bad('replaceText', { find: 'museum' }, "Those words aren't in the document.");
+  bad('replaceText', { find: 'Eat lunch.' }, 'Those words are in the document 2 times. Add the words just before or after them to say which.');
+  bad('appendText', { text: 'x', after: 'Day nine' }, 'There is no heading "Day nine" in this document.');
+  bad('replaceSection', { heading: 'Nowhere', text: 'x' }, 'There is no heading "Nowhere" in this document.');
+  assert.equal(changes, 0);
+  assert.equal(e.getText(), TEXT);
+  e.setReadOnly(true);
+  assert.throws(() => e.handOver((cur) => `${cur}x`), /cannot be changed now/);
+});
+await test('a hand-over key is the one the page looks for', () => {
+  assert.match('handover:doc00001:req1aaaa', page.P.DL_HANDOVER);
+  assert.doesNotMatch('handover:doc00001', page.P.DL_HANDOVER);
+  assert.doesNotMatch('handover:doc00001:../x', page.P.DL_HANDOVER);
+  assert.throws(() => page.P.dlaEditOf('appendText', { text: 7 }), /Give the text to add/);
 });
 
 console.log(`documents actions: ${n} passed`);
