@@ -379,6 +379,9 @@ function commentModuleZip(dir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', 'documents', 'module.json'), 'utf8'));
   Object.assign(manifest, { id: 'cmtnotes', name: 'Comment notes', version: '1.0.0', tags: false, comments: true, refs: { produces: [{ kind: 'board', key: 'board:{id}', summary: { title: 'title' }, parts: ['block'] }], consumes: [] } });
   delete manifest.starter;
+  // Documents' actions are not copied: they name Documents' own server library and its own kind (a delete action must point at one of
+  // the module's own kinds, server/modules.js cleanBus), and this check drives only the comment routes.
+  delete manifest.actions;
   fs.writeFileSync(path.join(src, 'module.json'), JSON.stringify(manifest));
   fs.writeFileSync(path.join(src, 'src', 'cmtnotes.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Comment notes</title><style>/*__CSS__*/</style></head><body><script>/*__JS__*/</script></body></html>');
   fs.writeFileSync(path.join(src, 'src', 'cmtnotes.css'), 'body { margin: 0; }');
