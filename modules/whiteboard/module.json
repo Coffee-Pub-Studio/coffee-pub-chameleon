@@ -1,7 +1,7 @@
 {
   "id": "whiteboard",
   "name": "Whiteboard",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "icon": "chalkboard",
   "color": "teal",
   "content": "flush",
@@ -52,11 +52,7 @@
     "read": "view",
     "write": "edit"
   },
-  "comments": {
-    "parts": {
-      "board": "block"
-    }
-  },
+  "comments": true,
   "uploads": {
     "types": [
       "image/jpeg",
@@ -242,6 +238,22 @@
         "input": {
           "board": "string",
           "name": "string"
+        }
+      },
+      {
+        "name": "removeBlocks",
+        "label": "Take blocks off the board",
+        "description": "Take off blocks the agent added itself and nobody has changed since, with the connectors it drew to them; anyone else's needs a person's approval.",
+        "effect": "write",
+        "ownParts": true,
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "blocks": "string"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board",
+          "blocks": "Block ids, separated by commas. A connector someone else drew to them stays."
         }
       }
     ]
