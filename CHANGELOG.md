@@ -3,6 +3,7 @@
 All notable changes to Coffee Pub Chameleon. Format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
+- **Planner - Itinerary 0.16.44:** an owner can keep the airline addresses in settings: **Airline links** changes a known airline's check-in or flight-status page, adds an airline, or turns an airline's links off, and **Copy as JSON** and **Paste JSON** move the rows between environments. The built-in list stays under them. Checked by tool: the airline list and merge cases and the module checks; not seen live in the settings form, since the list control with extra fields was not drawn on a page here.
 
 - **Whiteboard 0.2.0:** an agent can work on a board: add notes, text blocks, shapes, frames and timers, change them, join two blocks, add and change tables, align, group, lock and layer blocks, and add and rename boards (the board is now an object an agent can be sent to, its blocks parts of it; step 6 of plan-agent-documents-whiteboard, removing blocks and flows come later); checked by the module's tests through the server's runner and the page's adapter and by installing the module on a throwaway server, not by a real agent through MCP.
 - **Whiteboard 0.1.94, guide:** the user guide now says the Comments button is in the title bar, at the right beside Zoom and Find, where #1422 put it, not in the toolbar; Add comment stays in the toolbar while one block is picked; words only, nothing in the module changed.
