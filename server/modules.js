@@ -144,7 +144,7 @@ function oldNameIn(raw) {
 const ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
 // The folders the host keeps inside DATA_DIR/modules/<id>/, which a module's file setting can't name.
 const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash', 'shared-pages', 'booking-pages', 'bookings'];
-const { cleanRows } = require('./setting-list');
+const { cleanRows, cleanFields } = require('./setting-list');
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 class ModuleError extends StoreError {}
@@ -975,9 +975,16 @@ function cleanSettings(raw) {
       if (def.max !== undefined) d = Math.min(def.max, d);
       def.default = d;
     } else if (type === 'list') {
-      // Rows with a label, an icon and a colour (see setting-list.js); `fixed` names rows that cannot be removed.
+      // Rows with a label, an icon and a colour, and any extra `fields` (see setting-list.js); `fixed` names rows that cannot be removed.
       def.fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,29}$/.test(x)).slice(0, 20);
       def.maxLength = clamp(r.maxLength, 1, 30, 30);
+      // `fields`: up to six extra values on each row (text, a web address or a tick), after the label, icon and colour.
+      try {
+        const fields = cleanFields(r.fields, `setting "${key}"`);
+        if (fields.length) def.fields = fields;
+      } catch (err) {
+        throw new ModuleError(`module.json: ${err.message}`);
+      }
       try {
         def.default = cleanRows(Array.isArray(r.default) ? r.default : [], def);
       } catch (err) {

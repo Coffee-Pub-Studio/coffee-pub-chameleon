@@ -4377,6 +4377,7 @@ span.message-vis {
 .sdk-editor { overflow: auto; overscroll-behavior: contain; }
 :is(.sdk-editor-large, .phase-sheet, .bgpick-card, .layout-shape-sheet) { --dlg-w: var(--dlg-w-browse); }
 :is(.aside-overlay-card, .sdk-dialog-confirm) { --dlg-w: var(--dlg-w-confirm); }
+.sdk-dialog-prompt[data-multiline] { --dlg-w: var(--dlg-w-form); } /* the prompt for text of several lines (prompt.js, multiline): the form's width */
 :is(.sdk-editor, .layout-sheet, .phase-sheet, .sdk-dialog-confirm):focus { outline: none; }
 
 /* A <dialog> that is a flex column while it is open. */

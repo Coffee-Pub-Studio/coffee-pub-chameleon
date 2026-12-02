@@ -6,10 +6,15 @@
 // Text only, everywhere: every string from a module goes in through textContent, .value, .placeholder or setAttribute, never as HTML
 // (tools/check-prompt.mjs fails on innerHTML, insertAdjacentHTML or outerHTML in this file). One prompt at a time: a second call while
 // one is open resolves null at once (it does not stack, and it does not queue).
+//
+// A page's own, never a module's (a module's call goes through cleanPrompt, which drops it): `multiline: true` draws a text area, wider, for
+// text that runs over several lines (the JSON pasted into a list setting), with the text kept as typed or pasted; Enter adds a line, and
+// Ctrl or Cmd + Enter gives the answer. `maxLength` then may be up to PROMPT_MULTILINE_LIMIT, and the start `value` is kept to it.
 
 const CAPS = { title: 200, label: 200, value: 2000, action: 40, placeholder: 200, error: 200 };
 export const PROMPT_MAX_DEFAULT = 200;
 export const PROMPT_MAX_LIMIT = 2000;
+export const PROMPT_MULTILINE_LIMIT = 100000;
 let uid = 0;
 let open = false;
 
@@ -35,6 +40,11 @@ export function promptDialog(options, doc = document) {
   return new Promise((resolve, reject) => {
     let o;
     try { o = cleanPrompt(options); } catch (err) { reject(err); return; }
+    if (options.multiline === true) {
+      o.multiline = true;
+      o.maxLength = Number.isFinite(options.maxLength) ? Math.min(Math.max(Math.floor(options.maxLength), 1), PROMPT_MULTILINE_LIMIT) : PROMPT_MAX_DEFAULT;
+      o.value = typeof options.value === 'string' ? options.value.slice(0, o.maxLength) : '';
+    }
     if (!doc || !doc.body || typeof doc.createElement !== 'function') { reject(new Error('there is no page to ask on')); return; }
     if (open) { resolve(null); return; }
     const make = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -60,8 +70,8 @@ export function promptDialog(options, doc = document) {
     const body = make('div', 'sdk-dialog-body');
     const field = make('label', 'sdk-field');
     if (o.label) field.appendChild(make('span', 'sdk-label', o.label));
-    const input = make('input');
-    input.type = 'text';
+    const input = make(o.multiline ? 'textarea' : 'input');
+    if (o.multiline) { input.rows = 10; input.spellcheck = false; dlg.dataset.multiline = ''; } else input.type = 'text';
     input.autocomplete = 'off';
     input.maxLength = o.maxLength;
     input.value = o.value;
@@ -98,11 +108,12 @@ export function promptDialog(options, doc = document) {
       if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
       resolve(value);
     };
-    const focusables = () => [...dlg.querySelectorAll('button, input')].filter((e) => !e.disabled && !e.hidden);
+    const focusables = () => [...dlg.querySelectorAll('button, input, textarea')].filter((e) => !e.disabled && !e.hidden);
 
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(null); }); // Escape
     dlg.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); done(null); return; }
+      if (e.key === 'Enter' && e.target === input && o.multiline && !(e.ctrlKey || e.metaKey)) return; // a new line
       if (e.key === 'Enter' && e.target === input) { e.preventDefault(); done(input.value); return; }
       if (e.key !== 'Tab') return;
       const f = focusables();
