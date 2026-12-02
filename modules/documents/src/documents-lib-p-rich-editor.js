@@ -822,6 +822,23 @@
         };
         return { blocks, at, posOf };
       },
+      // In a shared document the two ends of a range as Yjs relative positions (they follow the words as others edit): commentY(from, to) -> { a, h } or null;
+      // commentYAt(y) -> { from, to } as they stand now, or null when they cannot be resolved (another lineage of the document, the words gone).
+      commentY: (from, to) => {
+        const ys = shared && PM.ySyncPluginKey ? PM.ySyncPluginKey.getState(now()) : null;
+        if (!ys || !ys.type || !ys.binding || !Number.isInteger(from) || !Number.isInteger(to)) return null;
+        try { return { a: dlCursorPack(PM.absolutePositionToRelativePosition(from, ys.type, ys.binding.mapping)), h: dlCursorPack(PM.absolutePositionToRelativePosition(to, ys.type, ys.binding.mapping)) }; } catch (err) { return null; }
+      },
+      commentYAt: (y) => {
+        const ys = shared && y && y.a && y.h && PM.ySyncPluginKey ? PM.ySyncPluginKey.getState(now()) : null;
+        if (!ys || !ys.type || !ys.binding) return null;
+        try {
+          const size = now().doc.content.size;
+          const from = PM.relativePositionToAbsolutePosition(ys.doc, ys.type, dlCursorUnpack(y.a), ys.binding.mapping);
+          const to = PM.relativePositionToAbsolutePosition(ys.doc, ys.type, dlCursorUnpack(y.h), ys.binding.mapping);
+          return Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= size && from < to ? { from, to } : null;
+        } catch (err) { return null; }
+      },
       commentSel: () => { const sel = now().selection; return sel && !sel.empty ? { from: sel.from, to: sel.to } : null; },
       commentMark: (list) => { cmts = Array.isArray(list) ? list : []; if (view) drawn(); },
       commentReveal: (pos) => {
