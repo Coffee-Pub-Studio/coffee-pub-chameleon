@@ -1644,7 +1644,10 @@
     const titleText = issueView ? `Issue ${sourceNumber(shown)}` : id ? (readOnly ? shown.title : `Change this ${kindWord(shown.kind)}`) : cap(`Add ${kindWord(shown.kind, { a: true })}`);
     // The heading: the title, and the sentence that used to sit on the form (what changes on GitHub, what stays here) as the tooltip of an information icon
     // beside the close button.
-    setEditorHead(titleText, readOnly ? (locked(shown) ? SC_PULLED_SAY : `You can look at the ${label('plan')} but not change it.`) : fieldsOnly ? `Only the fields change here. The title, ${label('tag', { many: true })} and Done come from ${state.pull.name}.${host.util.approvalLine() ? ` ${host.util.approvalLine()}` : ''}` : partly ? `The ${goesOut().join(', ').replace(/, ([^,]*)$/, ' and $1')} change on ${state.pull.name}.${state.fields.length ? ' The fields stay here.' : ''}` : '');
+    // The line that says the update waits for approval (core's wording and who may approve), only when what is waiting is `write_out`, the right that is
+    // missing here; the host answers '' when anything else, or nothing, is pending.
+    const approval = host.util.approvalLine({ permission: 'write_out' });
+    setEditorHead(titleText, readOnly ? (locked(shown) ? SC_PULLED_SAY : `You can look at the ${label('plan')} but not change it.`) : fieldsOnly ? `Only the fields change here. The title, ${label('tag', { many: true })} and Done come from ${state.pull.name}.${approval ? ` ${approval}` : ''}` : partly ? `The ${goesOut().join(', ').replace(/, ([^,]*)$/, ' and $1')} change on ${state.pull.name}.${state.fields.length ? ' The fields stay here.' : ''}` : '');
     $('f-kind').replaceChildren(...SC_KINDS.map((k) => Object.assign(document.createElement('option'), { value: k, textContent: cap(kindWord(k)) })));
     $('f-kind').value = shown.kind;
     $('f-title').value = shown.title;
