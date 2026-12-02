@@ -15408,8 +15408,9 @@ app.put('/api/spaces/:id/issues-pull', (req, res) => {
   });
   // The board: exactly the five columns, in the module's words for this space; the setting to match.
   const labels = effectiveLabels(found.manifest, store.lookOf(space.id).labels[found.manifest.id]);
-  const board = issuesLib.boardOf((k) => (labels[k] && labels[k].one) || '');
   const stored = new Map(moduleData.list(found.manifest.id, at.ctx.scopeKey, 'board:').map((e) => [e.key, e.value]));
+  // A column's colour the space had set stays, by column id (#1241); every other part of the board is the fresh five columns.
+  const board = issuesLib.keepColours(issuesLib.boardOf((k) => (labels[k] && labels[k].one) || ''), stored.get(issuesLib.BOARD_KEY));
   issueWrite(at.ctx, 'board:main', board, stored);
   try {
     moduleSettings.set(found.manifest, 'space', { spaceId: space.id }, { boardColumns: 'priority' }, issuesLib.SYSTEM_BY);
@@ -16628,6 +16629,12 @@ const waitingApproval = (id) => {
   const v = modules.view(id);
   return Boolean(v.enabled && v.needsApproval);
 };
+// The keys of the permissions an update waits on, as the Modules page lists them (view().pending.permissions); [] while the module is
+// off or waits on nothing, or only on a hook, ref, event or action.
+const pendingPermissions = (id) => {
+  const v = modules.view(id);
+  return v.enabled && v.pending ? [...v.pending.permissions] : [];
+};
 
 // Who is looking and what they may do in this module, for the frame's hello.
 app.get('/api/modules/:id/context', (req, res) => {
@@ -16644,8 +16651,9 @@ app.get('/api/modules/:id/context', (req, res) => {
     // tool of its own into that bar (host.nav.set; see api-module-sdk.md, "Registering into the nav bars").
     // `name` and `icon`: what this environment calls the module and shows it as (its display name and icon, else its own).
     // `needsApproval`: this module is on and its update asks for something new that no one has approved yet, so it runs without
-    // it (the page says why a thing is missing; see host.util.approvalLine).
-    module: { id: manifest.id, ...shownModule(manifest, here ? here.id : null), version: manifest.version, nav: Boolean(manifest.surfaces.page && manifest.surfaces.page.nav), needsApproval: waitingApproval(manifest.id) },
+    // it (the page says why a thing is missing; see host.util.approvalLine). `pendingPermissions`: the keys of the permissions it
+    // waits on (as the Modules page lists them), so a module can say so only when its own matters.
+    module: { id: manifest.id, ...shownModule(manifest, here ? here.id : null), version: manifest.version, nav: Boolean(manifest.surfaces.page && manifest.surfaces.page.nav), needsApproval: waitingApproval(manifest.id), pendingPermissions: pendingPermissions(manifest.id) },
     // How the server shows language, time and money (Manage > Settings), for every module to follow.
     // `currencies`: the codes the server takes (as GET /api/currencies), for a module's currency picker.
     // `words`: every level's and role's words in this environment, as branding()'s (server/words.js), for host.locale().words.
