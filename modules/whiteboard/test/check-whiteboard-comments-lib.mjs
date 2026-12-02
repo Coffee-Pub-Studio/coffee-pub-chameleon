@@ -17,7 +17,7 @@ let passed = 0;
 const fails = [];
 const check = (ok, what) => { if (ok) passed += 1; else fails.push(what); };
 
-const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges };`)();
+const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote };`)();
 const blocks = { n: { type: 'note' }, r: { type: 'rect' }, s: { type: 'stroke' }, h: { type: 'highlight' }, c: { type: 'connector' }, f: { type: 'frame' } };
 const get = (id) => blocks[id] || null;
 
@@ -50,11 +50,42 @@ const threads = [
   { id: 't4', anchor: { block: 'c' }, count: 1, resolved: false, alive: true },
   { id: 't5', anchor: { doc: 'x' }, count: 1, resolved: false, alive: true },
 ];
-const badges = lib.wbCommentBadges(threads, 't2', reach);
+const badges = lib.wbCommentBadges(threads, 't2', { reach, box: () => null });
 check(badges.length === 2 && badges[0].id === 't1' && badges[1].id === 't2', 'a badge for each live thread whose block is drawn, none for a detached one, an unknown anchor or a block not drawn');
 check(badges[0].x === 100 && badges[0].y === 20 && badges[0].count === 2 && !badges[0].resolved && !badges[0].current, 'a badge sits at the block\'s top right with the comment count');
 check(badges[1].resolved && badges[1].current, 'a resolved thread is marked so, and the open one is current');
-check(lib.wbCommentBadges(null, null, reach).length === 0, 'no threads: no badges');
+check(lib.wbCommentBadges(null, null, { reach, box: () => null }).length === 0, 'no threads: no badges');
+
+
+// Pins (#1419): a thread on a spot of the board, or on a spot of a block.
+const rect = { a: { x0: 100, y0: 100, x1: 300, y1: 200 } };
+const box = (id) => rect[id] || null;
+const freePin = lib.wbCommentPinAt({ x: 5.04, y: -6.26 }, null, box);
+check(JSON.stringify(freePin) === '{"at":{"x":5,"y":-6.3}}', 'a press on the empty board: a free point, to a tenth');
+const onBlock = lib.wbCommentPinAt({ x: 150, y: 125 }, { id: 'a', type: 'note' }, box);
+check(onBlock.block === 'a' && onBlock.dx === 0.25 && onBlock.dy === 0.25 && onBlock.at.x === 150, 'a press on a block: the point and its share of the block\'s width and height');
+check(!('block' in lib.wbCommentPinAt({ x: 150, y: 125 }, { id: 'a', type: 'stroke' }, box)), 'a press on a pen stroke is a free point: a stroke may not hold a thread');
+check(!('block' in lib.wbCommentPinAt({ x: 150, y: 125 }, { id: 'gone', type: 'note' }, box)), 'a press on a block that is not drawn is a free point');
+const outside = lib.wbCommentPinAt({ x: 500, y: -50 }, { id: 'a', type: 'note' }, box);
+check(outside.dx === 1 && outside.dy === 0, 'a press past the block\'s edge keeps its share between 0 and 1');
+check(lib.wbCommentPin({ at: { x: 1, y: 2 } }).at.y === 2 && lib.wbCommentPin({ at: { x: 1, y: 2 }, block: 'a', dx: 0.5, dy: 0.5 }).block === 'a', 'a pin\'s anchor is read back as it was kept');
+check(lib.wbCommentPin({ block: 'a' }) === null && lib.wbCommentPin({ at: { x: 'one', y: 2 } }) === null && lib.wbCommentPin({ at: { x: 1, y: 2 }, block: 'a', dx: 2, dy: 0 }) === null && lib.wbCommentPin({ at: { x: 1e9, y: 2 } }) === null && lib.wbCommentPin(null) === null, 'a block anchor, bad numbers and a share past 1 are not pins');
+check(lib.wbCommentAlive({ at: { x: 1, y: 2 } }, () => false), 'a free pin is always alive');
+check(lib.wbCommentAlive(onBlock, (id) => id === 'a') && !lib.wbCommentAlive(onBlock, () => false), 'a pin on a block is alive while the block is on the board (a deleted block: detached; undo: alive again)');
+check(lib.wbCommentAlive({ block: 'a' }, (id) => id === 'a'), 'a block\'s thread is alive as before');
+const where = { reach: (id) => ({ n: { x1: 100, y0: 20 } }[id] || null), box };
+check(JSON.stringify(lib.wbCommentSpot(freePin, where)) === '{"x":5,"y":-6.3,"pin":true}', 'a free pin sits at its point');
+check(JSON.stringify(lib.wbCommentSpot(onBlock, where)) === '{"x":150,"y":125,"pin":true}', 'a pin on a block sits at its share of the block\'s box');
+const moved = { ...rect, a: { x0: 400, y0: 0, x1: 600, y1: 100 } };
+check(JSON.stringify(lib.wbCommentSpot(onBlock, { reach: where.reach, box: (id) => moved[id] || null })) === '{"x":450,"y":25,"pin":true}', 'the block moved or resized: the pin goes with it');
+check(lib.wbCommentSpot({ at: { x: 1, y: 1 }, block: 'zz', dx: 0, dy: 0 }, where) === null, 'a pin on a block that is not drawn has no spot');
+check(JSON.stringify(lib.wbCommentSpot({ block: 'n' }, where)) === '{"x":100,"y":20,"pin":false}', 'a block\'s thread keeps its badge at the block\'s top right');
+const pinBadges = lib.wbCommentBadges([{ id: 'p1', anchor: freePin, count: 3, alive: true }, { id: 'p2', anchor: onBlock, count: 1, resolved: true, alive: true }, { id: 'p3', anchor: onBlock, count: 1, alive: false }, { id: 'b1', anchor: { block: 'n' }, count: 2, alive: true }], 'p2', where);
+check(pinBadges.map((b) => `${b.id}:${b.pin}`).join() === 'p1:true,p2:true,b1:false', 'badges: the live pins and block threads, a detached one left out');
+check(pinBadges[1].resolved && pinBadges[1].current && pinBadges[0].count === 3, 'a pin\'s badge says its count, and whether it is resolved or open');
+const words2 = (b) => (b.type === 'note' ? 'Check this' : '');
+check(lib.wbCommentPinQuote(null, words2) === 'a spot on the board', 'a free pin is quoted "a spot on the board"');
+check(lib.wbCommentPinQuote({ type: 'note' }, words2) === 'Check this' && lib.wbCommentPinQuote({ type: 'image' }, words2) === 'a picture', 'a pin on a block is quoted by the block\'s words, else its name');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(mod, 'module.json'), 'utf8'));
 check(manifest.comments === true && manifest.refs.produces.some((p) => p.kind === 'board' && p.parts.includes('block')), 'module.json: comments are on, and a board\'s blocks are the parts of the board (refs.produces), so a board with blocks is alive with no record');

@@ -1010,6 +1010,10 @@
   cursor: pointer;
   pointer-events: auto;
 }
+.wb-comment-mark.wb-comment-pin { transform: translate(-50%, calc(-100% - 5px / var(--wb-scale, 1))); }
+.wb-comment-pin::after { content: ''; position: absolute; left: 50%; top: 100%; width: 0; height: 0; margin-left: calc(-5px / var(--wb-scale, 1)); border: calc(5px / var(--wb-scale, 1)) solid transparent; border-bottom: 0; border-top-color: var(--accent); }
+.wb-comment-pin.wb-comment-resolved::after { border-top-color: var(--text-muted); }
+.board.wb-pinning, .board.wb-pinning * { cursor: crosshair; }
 .wb-comment-mark.wb-comment-resolved { background: var(--surface-card); color: var(--text-muted); border-color: var(--text-muted); }
 .wb-comment-mark.wb-comment-now { outline: calc(2px / var(--wb-scale, 1)) solid var(--accent); outline-offset: calc(2px / var(--wb-scale, 1)); }
 @media print {
