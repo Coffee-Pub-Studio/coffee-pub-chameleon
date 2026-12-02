@@ -101,7 +101,7 @@
       {
         "name": "addBlock",
         "label": "Add a block to the board",
-        "description": "Add one note, text block, shape, frame or timer to a board. With no x and y it goes to the right of what is there.",
+        "description": "Add one note, text block, shape, frame or timer to a board, to the right of what is there when no place is given.",
         "effect": "write",
         "aiChat": false,
         "input": {
@@ -130,7 +130,7 @@
       {
         "name": "updateBlock",
         "label": "Change a block",
-        "description": "Change only the fields given of a note, text block, shape, frame or timer. A locked block is refused.",
+        "description": "Change only the given fields of a note, text block, shape, frame or timer, unless the block is locked.",
         "effect": "write",
         "aiChat": false,
         "input": {
