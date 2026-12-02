@@ -2410,6 +2410,106 @@
   }
   // find:end
 
+  // ---- host.ui.comments: the module's side of the shared comments column (documentation/plans/plan-comments.md) ----
+  // The host draws the column in the module's frame (public/module-comments.js) and keeps every comment's words, names and mentions; the
+  // module only knows its own content. This runs the module's adapter: it is told the object's threads and answers with marks, whether
+  // each place is still there, and (for Add comment) what is selected. Pure (no page), sliced out by tools/check-comments-sdk.mjs between
+  // the markers. `adapter`: anchorAt() -> anchor | null, describe(anchor) -> a short quote, where(anchor) -> the object's name,
+  // isAlive(anchor) -> boolean, mark(threads, current), clear(), scrollTo(anchor) and optionally refind(anchor) -> a fresher anchor | null.
+  // `tell(msg)` gets { object, alive: { <thread id>: false }, canAdd, reanchor?: [{ id, anchor, quote }] } after a look.
+  // `defer(fn)` runs a look a moment later: many events in a burst are one look.
+  // comments:start
+  const COMMENT_NEEDS = ['anchorAt', 'describe', 'where', 'isAlive', 'mark', 'clear', 'scrollTo'];
+  function commentsAdapterProblem(a) {
+    const missing = COMMENT_NEEDS.filter((k) => !a || typeof a[k] !== 'function');
+    return missing.length ? `host.ui.comments needs an adapter with ${COMMENT_NEEDS.join(', ')}; yours has no ${missing.join(', ')}` : '';
+  }
+  function createCommentsSession(adapter, tell, defer) {
+    const a = adapter || {};
+    const later = typeof defer === 'function' ? defer : (fn) => setTimeout(fn, 60);
+    const oops = (err) => { try { console.error('host.ui.comments:', err); } catch (e) { /* no console */ } };
+    const safe = (fn, fallback) => { try { return fn(); } catch (err) { oops(err); return fallback; } };
+    const line = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
+    let object = null; // the object the module shows now
+    let raw = []; // the host's threads for it: { id, anchor, resolved, count }
+    let current = null; // the thread open in the column
+    let waiting = false;
+    let force = false;
+    let sentMarks = null;
+    let sentState = null;
+    let dead = false;
+    const suggested = new Map(); // thread id -> the anchor already offered for it
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const look = () => {
+      waiting = false;
+      if (dead) return;
+      const list = raw.map((t) => ({ id: t.id, anchor: t.anchor, resolved: Boolean(t.resolved), count: Number(t.count) > 0 ? Math.floor(Number(t.count)) : 0, alive: safe(() => a.isAlive(t.anchor) !== false, true) }));
+      const reanchor = [];
+      if (typeof a.refind === 'function') {
+        for (const t of list) {
+          if (!t.alive || reanchor.length >= 5) continue;
+          const next = safe(() => a.refind(t.anchor), null);
+          if (next === null || next === undefined || same(next, t.anchor) || same(suggested.get(t.id), next)) continue;
+          suggested.set(t.id, next);
+          reanchor.push({ id: t.id, anchor: next, quote: line(safe(() => a.describe(next), ''), 200) });
+        }
+      }
+      const marks = JSON.stringify([object, list, current]);
+      if (force || marks !== sentMarks) {
+        force = false;
+        sentMarks = marks;
+        if (list.length) safe(() => a.mark(list.map((t) => ({ ...t })), current)); else safe(() => a.clear());
+      }
+      const alive = {};
+      for (const t of list) if (!t.alive) alive[t.id] = false;
+      const canAdd = object !== null && safe(() => { const x = a.anchorAt(); return x !== null && x !== undefined; }, false);
+      const state = JSON.stringify([object, alive, canAdd]);
+      if (state !== sentState || reanchor.length) {
+        sentState = state;
+        tell({ object, alive, canAdd, ...(reanchor.length ? { reanchor } : {}) });
+      }
+    };
+    const schedule = () => { if (waiting || dead) return; waiting = true; later(look); };
+    return {
+      // What the host says: the object's threads, the thread open, a thread to bring into view.
+      on(e) {
+        if (!e || dead) return;
+        if (e.op === 'threads') {
+          if (typeof e.object === 'string') object = e.object;
+          raw = Array.isArray(e.threads) ? e.threads.filter((t) => t && typeof t.id === 'string') : [];
+          current = typeof e.current === 'string' ? e.current : null;
+          for (const id of [...suggested.keys()]) if (!raw.some((t) => t.id === id)) suggested.delete(id);
+          schedule();
+        } else if (e.op === 'current') {
+          current = typeof e.thread === 'string' ? e.thread : null;
+          schedule();
+        } else if (e.op === 'scroll') {
+          const t = raw.find((x) => x.id === e.thread);
+          if (t) safe(() => a.scrollTo(t.anchor));
+        }
+      },
+      // The module shows another object (or none): the old marks go until its threads arrive.
+      show(next) {
+        const o = typeof next === 'string' && next ? next : null;
+        if (o === object) return;
+        object = o; raw = []; current = null; sentMarks = null; sentState = null; suggested.clear();
+        safe(() => a.clear());
+      },
+      // What Add comment would comment on, as the host takes it: { anchor, quote, where }, or null when nothing is selected.
+      target() {
+        const anchor = safe(() => a.anchorAt(), null);
+        if (anchor === null || anchor === undefined) return null;
+        return { anchor, quote: line(safe(() => a.describe(anchor), ''), 200), where: line(safe(() => a.where(anchor), ''), 80) };
+      },
+      // What the module shows changed (an edit, a selection, a zoom): look again, and mark again.
+      refresh() { force = true; schedule(); },
+      object: () => object,
+      flush() { if (waiting) look(); },
+      destroy() { dead = true; safe(() => a.clear()); },
+    };
+  }
+  // comments:end
+
   // ---- host.ui.board: a board of columns and cards (documentation/plans/plan-projects-kanban.md, "The SDK piece") ----
   // The pure parts (sliced out by tools/check-board.mjs between the markers): the module's columns made safe, the cards grouped under
   // them, and where a step goes. The piece never writes: it reports onMove and the module sets the cards again.
@@ -3483,6 +3583,7 @@
   // tools change. Any of them changing draws the row again; the same row twice is not sent.
   const switches = [];
   let finder = null; // the module's one find bar (host.ui.findBar)
+  let commenter = null; // the module's one comments column (host.ui.comments)
   let ownToolbar = [];
   let toolbarSig = '';
   function drawToolbar() {
@@ -5710,6 +5811,86 @@
           },
         };
         finder = mine;
+        return mine;
+      },
+      // Comments (documentation/plans/plan-comments.md): people start a thread on part of what the module shows, reply, resolve it, and
+      // mention each other. Only for a module whose manifest says "comments": true, in a space, for a signed-in person who may comment
+      // (never a guest); anywhere else `ready` resolves false and nothing is drawn. The host draws the column (the threads of the object
+      // shown, the reply boxes, the @ list) at the module's right edge, or as a sheet on a phone, and keeps every comment's words: you
+      // never see the text, the names or the mentions. You give the adapter that knows your content; an anchor is whatever you make
+      // it (plain data, at most 1 KB and 4 levels deep: the host keeps it and gives it back; it never reads into it):
+      //   host.ui.comments({
+      //     anchorAt() -> anchor | null      // what is selected or pointed at now; null: nothing, and Add comment is off
+      //     describe(anchor) -> string       // a short plain quote of what it points at (200 characters at most), kept with the thread
+      //     where(anchor) -> string          // the object's name for a notice ("Session notes", "Board 1"; 80 characters at most)
+      //     isAlive(anchor) -> boolean       // false when what it pointed at is gone (a deleted block, words removed): the thread shows as detached
+      //     mark(threads, current)           // draw a mark for each: threads are [{ id, anchor, resolved, count, alive }], `count` the comments
+      //                                      // that are not deleted, `current` the thread open in the column (or null). Called again on every
+      //                                      // change and after refresh(); mark only what is alive
+      //     clear()                          // take every mark away
+      //     scrollTo(anchor)                 // bring it into view (the person chose a thread in the column)
+      //     refind(anchor)?                  // a fresher anchor for the same place (the words moved), else null; the host keeps it
+      //   }) -> { ready, show(object), open(object?, thread?), close(), toggle(object?), isOpen(), onToggle(fn), canAdd(), add(), refresh(), destroy() }
+      // `object` is the storage key of what the module shows ("doc:<id>", "board:<id>"): call show(object) when it shows another one (the
+      // marks come once its threads load), open(object) to open the column on it. add() starts a thread on anchorAt() and opens the
+      // column with its box; it resolves false when nothing is selected. canAdd() is true while anchorAt() gave something at the last
+      // look: call refresh() when the selection or what you show changes (it is cheap and batched), and use canAdd() for a toolbar
+      // button's `disabled`. isOpen() and onToggle(fn) are the find bar's: fn(open) once per change, by any cause; a module that
+      // reloads starts closed. The adapter's calls are batched (a burst of changes is one look) and each may throw without breaking the
+      // column. A module has one: a second call replaces the first. Where the module has no frame of its own (a destination's part, a
+      // dashboard widget) `ready` resolves false. Comments are never in Print, Save as Markdown, Save as image or a shared page.
+      comments: (adapter) => {
+        const problem = commentsAdapterProblem(adapter);
+        if (problem) throw new Error(problem);
+        if (commenter) commenter.destroy();
+        const session = createCommentsSession(adapter, (msg) => { call('comments.state', msg).catch(() => {}); });
+        const watchers = new Set();
+        let shown = false;
+        let can = false;
+        const setShown = (v) => {
+          if (shown === v) return;
+          shown = v;
+          for (const fn of [...watchers]) { try { fn(v); } catch (err) { console.error(err); } }
+        };
+        const take = (object) => { const o = typeof object === 'string' && object ? object : null; if (o) session.show(o); return o; };
+        const mine = {
+          ready: call('comments.offer', { on: true }).then((r) => Boolean(r), () => false),
+          show: (object) => { const o = take(object); return o ? call('comments.show', { object: o }).catch(() => false) : Promise.resolve(false); },
+          open: (object, thread) => { const o = take(object); return call('comments.open', { ...(o ? { object: o } : {}), ...(typeof thread === 'string' && thread ? { thread } : {}) }).catch(() => false); },
+          isOpen: () => shown,
+          onToggle: (fn) => {
+            if (typeof fn !== 'function') return () => {};
+            watchers.add(fn);
+            return () => { watchers.delete(fn); };
+          },
+          toggle: (object) => (shown ? mine.close() : mine.open(object)),
+          close: () => { setShown(false); return call('comments.close', {}).catch(() => false); },
+          canAdd: () => can,
+          add: async () => {
+            const t = session.target();
+            if (!t) return false;
+            return call('comments.compose', t).catch(() => false);
+          },
+          refresh: () => session.refresh(),
+          destroy: () => {
+            if (commenter !== mine) return;
+            commenter = null;
+            setShown(false);
+            watchers.clear();
+            off();
+            session.destroy();
+            call('comments.offer', { on: false }).catch(() => {});
+          },
+        };
+        const off = host.on('comments', (e) => {
+          if (!e) return;
+          if (e.op === 'open') setShown(true);
+          else if (e.op === 'close') setShown(false);
+          else if (e.op === 'add') mine.add();
+          else if (e.op === 'state') can = e.canAdd === true;
+          session.on(e);
+        });
+        commenter = mine;
         return mine;
       },
       toolbarButton: ({ id, label, icon, iconOnly, on, disabled, onClick, zone }) => {
