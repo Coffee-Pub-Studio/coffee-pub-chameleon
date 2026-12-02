@@ -5,15 +5,20 @@ Undo, the agent's picture route, agent comments, the runner's new facts and effe
 Whiteboard module agents build each module's actions library (module lane); quality-assurance reads the core steps
 marked security; content-manager documents once a step lands.
 
-**Status:** agreed in design, 2026-12-02; steps 1 and 2 are built and merged to `main` (#1433, #1432); the other steps' status is not recorded here yet. Thomas answered five questions with his clickable choices on
+**Status:** agreed in design, 2026-12-02; brought up to date the same day. Built and merged to `main`: step 1 (#1433,
+with the own-part removal #1438 and comments reading `refs.produces` parts #1440), step 2 (#1432) and step 6, the
+Whiteboard's blocks and boards (#1439, with `removeBlocks` and `"comments": true` in #1446; the harness follows in
+#1447). Open pull requests: step 3, Documents 0.12.0 (#1434), and step 4, the hand-over, Documents 0.12.1 (#1436, stacked
+on #1434). Steps 5, 7, 8 and 9 are not started. Thomas answered five questions with his clickable choices on
 2026-12-02 (see Decisions): two took the planner's lean (removing blocks, comments) and two did not (an open document,
 when it ships). Pictures, who a comment tells and writes per request were not asked and stand on the planner's leans,
-flagged for Thomas. He answered the follow-up on the hand-over the same day (decision 9). Steps 1 and 2 (object
-parts; the bell line) are approved to build as try builds (Thomas, 2026-12-02: go); the other steps follow in order.
+flagged for Thomas. He answered the follow-up on the hand-over the same day (decision 9), and later that day three more
+(decisions 10 to 12). Steps 1 and 2 (object parts; the bell line) were approved to build as try builds (Thomas,
+2026-12-02: go); the other steps follow in order. Two small core steps are new and need Thomas's go (steps 10 and 11).
 Drafted by product-planner from Thomas's request of
 2026-12-02: "Documents: an agent should be able to fully manage, contribute to, modify and add comments to documents.
 Whiteboard: an agent should be able to add flows, images, and fully use the tool, including adding comments to things."
-Facts are marked **(code)**, read on `origin/main` at `383474d0`, or **(docs)**, read in the documentation. Nothing was
+Facts are marked **(code)**, read on `origin/main` at `383474d0` (the corrections of 2026-12-02 were read at `0479ba05`), or **(docs)**, read in the documentation. Nothing was
 run.
 
 **What was read.** `CLAUDE.md`; [plan-agent-access](plan-agent-access.md); [plan-agent-matrix](plan-agent-matrix.md)
@@ -114,8 +119,11 @@ it in the module.
 |---|---|---|---|
 | Carrying the changes | The runner, `actions.server`, `ask_for_change`, `list_actions`, `object_format` | 1 | Every bundled module with agent actions uses it; nothing new. |
 | Cleaning and storing a document or block | Documents' `a-records`, `b-chunks`; the Whiteboard's `wbClean` and block types | 1 (module's own) | The same library runs on the page and the server, so the agent's writes pass the module's own rules. |
-| An object made of several keys | Comments' `"comments": { "parts": { "board": "block" } }` and `objectAlive`; delete's `childrenOf` | 2 | One `parts` declaration on a `refs.produces` kind, read by comments, the agent's records and holds, Undo and the delete path. Comments' own `parts` moves onto it. |
-| One review line per request | `agent-records.js`, `public/agent-review.js` | 2 | A flow adds 15 blocks; one line and one Undo per request helps every module. |
+| An object made of several keys | Comments' `"comments": { "parts": { "board": "block" } }` and `objectAlive`; delete's `childrenOf` | 2 (built, #1433, #1440) | One `parts` declaration on a `refs.produces` kind (`server/object-parts.js`), read by comments, the agent's records and holds, Undo and the delete path. Comments' own `parts` moved onto it; its old form is deleted in step 10. |
+| An agent taking back its own part | `server/delete-path.js`, the agents' records (`agentRecordsHere`) | 2 (built, #1438) | An action's `ownParts` lets its handler answer `{ key, delete: true }`; the server re-checks every removal from the records (decision 11). |
+| A list in a module's settings longer than 20 rows | The `list` setting type | 2 (a core builder is on it, branch `core/list-max-rows`) | Decision 10. Not a step of this plan. |
+| A write that shows no Undo, and a record that names who asked | `agent-records.js`, `agentChangeOut` | 2 (proposed, step 11) | Issue #1437: any module that hands work to an open page needs both. |
+| One review line per request | `agent-records.js`, `public/agent-review.js` | 2 (built, #1433) | A flow adds 15 blocks; one line and one Undo per request helps every module. |
 | More than 10 writes in one request | The runner's cap | 2 | Decision 8: an action may declare up to 50. |
 | A document edit while people type | Nothing | 3 | Decision 1, the hand-over: only Documents has a live Yjs state. |
 | Tags | `server/tags.js`, `host.tags` | 2 | The runner's facts gain the space's tag list for a module with `"tags": true`. |
@@ -123,7 +131,8 @@ it in the module.
 | Agent comments | `server/comments.js`, `host.ui.comments`, the agent mark (`.sdk-status`, as in Chat) | 2 | The gate gains the read, reply and resolve routes; the runner gains a `comment` effect so each module checks its own anchor. |
 | A comment's change in the review list | `commented` records with Undo (GitHub issue comments) | 2 | The same change kind, now for core comments too. |
 | The flow syntax and layout | Nothing | 3 | Only the Whiteboard draws flows. |
-| The bell line when agents gain a module | The bell's host notices with a Manage address, its module-update check for owners | 2 | Decision 4: one notice kind, for any module that gains agent actions. |
+| The bell line when agents gain a module | The bell's host notices with a Manage address, its module-update check for owners | 2 (built, #1432) | Decision 4: one notice kind, for any module that gains agent actions. |
+| Refusing an Undo while a document is being edited | `undoGroupProblem` and `UNDO_WHY` in `server/delete-path.js`; Documents' lease `ydoc:<id>:w:<person>` | not settled | Decision 12. Core has no way for a module to refuse an Undo today (read as code); step 12 says what the builder must find out. |
 
 ## Options
 
@@ -243,6 +252,22 @@ Thomas, 2026-12-02, answering the follow-up on decision 1:
    30 seconds on a person's page, against plan-agent-edit-delete decision 8, and a handed-over edit has no Undo in the
    review list. He chose "Keep it as planned".
 
+Thomas, 2026-12-02, his clickable answers after the first steps were built:
+
+10. **A `list` setting may declare its own `maxRows`.** The default stays 20, so no existing list changes. The reason:
+    the Itinerary's full airline list can then live in settings. A core builder is on it (branch `core/list-max-rows`).
+    It is a related core piece, not a step of this plan.
+11. **An uploaded module may declare `ownParts`.** It is narrower than the writes an upload already has: it can only
+    remove a part the asking agent added itself and nobody changed since, and the server re-checks every removal from the
+    agents' records, whatever the module says. Unlike `lookups`, `skipLookupWhen` and `phaseEnd`, which only a bundled
+    module may declare, nothing in the install refuses `ownParts` for an upload (read as code, `cleanBus`).
+12. **Undo of an agent's Documents change is refused while an editing lease on the document is fresh.** The review list
+    answers with a plain sentence and the person tries again when the page is closed. This closes the item that was
+    "Not decided" (the lean: "Someone has this document open. Undo it when it is closed."). The sentence should stay
+    that short: it names the cause (someone has the document open) and the way out (when it is closed); the builder may
+    only tighten it. Documents' own agent builds it, with step 4 or right after it (step 12 below). Fresh means the same
+    15-second lease the hand-over uses.
+
 Earlier decisions this plan follows, and does not reopen:
 
 - An agent is a member narrowed by the gate, scoped to its spaces, with the Agent column choosing within the gate
@@ -259,12 +284,14 @@ Earlier decisions this plan follows, and does not reopen:
 
 1. **Object parts.** A `refs.produces` kind may say `parts: ["<prefix>"]`: keys `<prefix>:<object id>:<rest>` belong
    to that object. Documents: `document` at `doc:{id}` with parts `text`; the Whiteboard: `board` at `board:{id}` with
-   parts `block`. Read by: comments' `objectAlive` (the manifest's `comments.parts` goes; `"comments": true` again);
+   parts `block`. Read by: comments' `objectAlive` (built: `"comments": true` is all a manifest says, #1440; the Whiteboard
+   switched in #1446, and the old `comments: { parts }` form, accepted only until then, is deleted in step 10);
    `agentChangesBefore` (a part key's write is a change of its object, and the hold keeps the object's record and every
    part the request writes, all or nothing); Undo (puts back record and parts together, or removes added parts); the
    delete path (parts go and come back with the object). A hold over 256 KB is listed "Too large to undo", as today.
-2. **One line per request.** **What it changed** shows one line per request ("Claude (agent) added 15 blocks to the
-   board "Plan" in Whiteboard"), with one Undo for all its keys, refused whole when any key has changed since.
+2. **One line per request.** **What it changed** shows one line per request and per object, as built: "Claude (agent)
+   changed the board "Plan" in Whiteboard", with `count` only when the request touched more than one object ("added 3
+   tasks in To-do"), never a count of blocks. One Undo for all its keys, refused whole when any key has changed since.
 3. **Writes per request** (decision 8): an action may declare `writes: <11 to 50>`; refused at install above 50.
 4. **Tags in the runner.** For a module with `"tags": true`, `ctx.tags` is the space's tag list `[{ id, name }]`; a
    write to `tags:<id>` is checked to hold only those ids. New tag names are not made by an agent.
@@ -276,6 +303,10 @@ Earlier decisions this plan follows, and does not reopen:
    It opens Manage at Roles, using the bell's existing host notices with a Manage address (`noticeHtml` in
    `public/brand.js` already makes those a link) and the module-update check the bell runs for owners. Nothing is sent
    while **Agents** is off. A check: the line comes once, names the module, and never reaches a member or an agent.
+   As built (#1432, `announceAgentActions`): the line goes to everyone with owner rights (`hasOwnerRights`); only a module
+   that is on is looked at, and one turned on later is read against what was recorded for it; the actions counted
+   include a module's delete actions (an agent may ask for those), so a module that gains only a delete action also
+   tells; the first look in an environment tells nothing; the title is "Agents can now use new actions in <Module name>".
 6. **Pictures** (decision 6; security). `POST /api/spaces/:id/pictures?module=<id>` on the gate, needs the new
    agent-only row `agentPictures` ("Add pictures", Agents group, off) and the module's `write` row; the module must
    declare `uploads`. Body: the bytes, at most the module's `maxBytes`; sniffed and cleaned by `image-clean.js` (position
@@ -297,6 +328,28 @@ Earlier decisions this plan follows, and does not reopen:
    - Each new comment is a `commented` change in **What it changed**; its Undo removes it. Comments count against the
      agent's writes and the store's 30 a minute; at most 50 agent comments a day in a space.
    - MCP: `read_comments` (`space`, `module`, `object?`), `reply_comment`, `resolve_comment`, `edit_comment`.
+8. **An agent removes its own parts** (decision 2 and decision 11; built, #1438, #1447). An action's manifest says
+   `ownParts: true`; its handler may then answer `{ key, delete: true }` for a part of one of the module's objects. The
+   server carries it out only when the agents' records show this agent added that part and every later write to it was
+   the agent's own, recorded and not undone (`agentOwnPartRefusal`); any other removal is 403 "An agent may remove only
+   what it added itself and nobody changed since; anything else needs a person's approval." The removal is a `deleted`
+   change with `part`, held 7 days and in the request's one line. Only a `write` that is not `local`, in a module whose
+   kinds name parts. A person's open page cannot carry such a removal (known-issues).
+9. **The old comments form goes** (small cleanup; step 10). Comments now read what can be commented on from
+   `refs.produces[].parts` (#1440). `server/comments.js` (`cleanComments`, `objectAlive`) still accepts the earlier
+   `"comments": { "parts": { "<kind>": "<part>" } }` form, kept only until the Whiteboard switched. It switched
+   (`"comments": true`, #1446), so core deletes the old form and its sentence in `module.json`'s refusal. No bundled
+   module uses it; an uploaded module that did gets the install's refusal sentence, as the rules say.
+10. **The hand-over's two gaps** (proposal for Thomas, issue #1437; step 11). Found while building step 4. Plainly, what
+   it would do, in two small parts: (a) **A write can say it has no Undo.** The review list shows a change with the
+   words "This was applied in an open document; change it there." and no Undo button, instead of an Undo that only
+   takes the hand-over key off. Core carries the flag (a handler's write may say `undo: false` with a reason; the record
+   keeps it; `agentChangeOut` shows it as `undoable: false` with `why`). (b) **A record can name who asked.** When a
+   page writes on an agent's behalf, the record's `editedBy` stays the page's person (that is who wrote it), and a new
+   `askedBy` on the record names the agent; the review list and the log name the agent. Every module that hands work to
+   an open page would use both, so it belongs in core. The shape is the builder's to work out; Thomas decides only
+   whether to build it. If he does not, the hand-over ships with the Undo that takes only the key off and the page's
+   person as the editor, and the review list is wrong in those two ways.
 
 ### Documents (module lane; Documents 0.12.x)
 
@@ -350,9 +403,19 @@ handed to the open page.
 - **Records.** The hand-over is listed in **What it changed** as "changed the document <title> (applied in the open
   document)" once `applied`, with no Undo and the `why` "This was applied in an open document; change it there.",
   because the text was written by the page, not the server. A hand-over key is a `handover` part of the document, swept
-  by the page after a day.
+  by the page after a day. Core cannot show "no Undo" or name the agent as the one who asked today (issue #1437); that
+  is contract 10, step 11. Until it lands, the line has an Undo that only takes the key off, and the page's person is
+  the editor.
 - **The cost, as Thomas chose it:** this waits on a person's page while one is open, against plan-agent-edit-delete
   decision 8, and a handed-over edit has no Undo in the review list; Thomas accepted both (decision 9).
+- **Undo while the document is open** (decision 12). The review list's Undo of an agent's Documents change is refused
+  while a lease on that document is fresh (a `ydoc:<id>:w:<person>` key written in the last 15 seconds, the same test as
+  the hand-over). The person reads: "Someone has this document open. Undo it when it is closed." (plain, short; the
+  builder may tighten it, not lengthen it) and tries again after the page closes. Nothing is written when it is refused.
+  How the module makes the refusal is open: core has no way for a module to refuse an Undo today (`undoGroupProblem` in
+  `server/delete-path.js` knows only the keys, versions and holds). The Documents agent works out the smallest way and
+  says in its pull request whether it needs a core line; if it does, that is one more small core step, brought to
+  Thomas first. Step 12.
 - Reading stays `read_data` (`doc:<id>`, then `text:<id>:` by prefix), now with `search_objects` for titles.
 - Not offered: lock and unlock (a person's switch), the trash, restore, co-editing's setting.
 
@@ -372,7 +435,7 @@ handed to the open page.
 | `setCells` | `board?`, `block`, `cells` | Replaces a table's words. |
 | `addPicture` | `board?`, `upload`, `alt`, `x?`, `y?`, `w?` | An image block for the agent's own upload. |
 | `arrange` | `board?`, `blocks` (ids, comma separated), `how` (align-left ... distribute, group, ungroup, lock, unlock, front, back), `dx?`, `dy?` | The arrange library's own moves. |
-| `removeBlocks` | `board?`, `blocks` | Only blocks the agent added and nobody changed since (option 2B); connectors to them go too. |
+| `removeBlocks` | `board?`, `blocks` | Only blocks the agent added and nobody changed since (option 2B), through `ownParts`. A connector the agent drew to a removed block goes with it; a connector a person drew to its block stays, and the answer says so ("left 1 connector"). Refused whole when any named block is someone else's or locked. |
 | `addBoard`, `renameBoard` | `name`; `board`, `name` | The page's own name rules and the 10-board limit. |
 | `comment` | `board?`, `block`, `text` | Starts a thread on a block. |
 
@@ -400,13 +463,27 @@ builder-days.
    `comment`, the direct write for a document nobody has open. Until step 4 lands, a text edit to an open document is
    refused ("Someone has this document open. Try again later."); this stand-in goes in step 4. Needs step 1 for Undo;
    `deleteDocument` needs it for the chunks.
+   Status: open pull request #1434 (Documents 0.12.0); not merged.
 4. **Documents: the hand-over** (Documents agent, module lane, 2). Decision 1: the hand-over key, the writer page
    applying it, the states, expiry, the records line. Live tests with two pages.
+   Status: open pull request #1436 (Documents 0.12.1), stacked on #1434; not merged. Its two core gaps are step 11 below
+   (issue #1437).
 5. **Tags in the runner** (server-development, core, 0.5; then Documents `setTags`, 0.25). Contract 4.
 6. **Whiteboard: blocks, connectors, tables, boards, arrange, removing its own blocks** (Whiteboard agent, module lane, 2).
+   Status: built, merged as #1439 (`removeBlocks` and `"comments": true` in #1446, after #1438 and #1440; the harness
+   follows `ownParts` since #1447). Not seen with a real Claude; no LiveKit is involved.
 7. **Whiteboard: flows** (core contract 3, 0.5; then the Whiteboard agent, 1.5). `addFlow`, the parser, the layout.
 8. **Pictures** (server-development, core, security, 1.5; then `addPicture`, 0.5). Contract 6.
 9. **Comments** (server-development, core, security, 2; then each module's `comment` action, 0.5 each). Contract 7.
+
+10. **Delete the old comments form** (server-development, core, 0.25). Contract 9. Needs nothing else; the Whiteboard has
+    switched. `check-comments` loses its old-form cases and gains one that the old form is refused.
+11. **The hand-over's two gaps** (server-development, core, 1; proposal, needs Thomas's go). Contract 10, issue #1437. The
+    Documents agent then changes the hand-over's records line to use it (module lane, 0.25). It may wait: step 4 can
+    merge first with the two gaps said in its pull request.
+12. **Undo refused while a document is open** (Documents agent, module lane, 0.5; with step 4 or right after it). Decision
+    12. If core needs a line for a module to refuse an Undo, that is raised first as its own small core step, not built
+    inside Documents.
 
 Smallest useful first: steps 1 to 3 give an agent that writes documents nobody has open; 1, 2 and 6 one that draws on
 a board.
@@ -422,8 +499,10 @@ a board.
   told.
 - **Checked by a tool, modules:** each handler run on the page and the server with identical writes (as every module's
   test does); `replaceText` found twice or not at all refused; a locked document refused; the 150,000 cap; a flow over
-  `writes` refused whole; `removeBlocks` refuses a block someone changed; an edit with a fresh lease writes only a
-  hand-over key, without one writes the text; a sixth waiting hand-over refused; an expired one never applied.
+  `writes` refused whole; `removeBlocks` refuses a block someone changed and leaves a person's connector to a block it removed; an edit with a fresh lease writes only a
+  hand-over key, without one writes the text; a sixth waiting hand-over refused; an expired one never applied; the Undo of a Documents change is refused with the
+  sentence while a lease is fresh and works once it is stale (step 12); the old comments form is refused at install
+  (step 10).
 - **Verified live, two Playwright pages against a local server (no LiveKit needed):** step 4, an agent's edit handed to a
   document two people have open is applied once, by one page, nobody's typing is lost, and the agent reads `applied`;
   the page closed before it answers gives `expired`, and the next ask writes the stored text; step 6, blocks appear live
@@ -452,7 +531,9 @@ a board.
 - **The hand-over waits on a page** (decision 1). An open page that is slow or broken holds an agent's edit for up to
   30 seconds and then drops it; the agent must ask again.
 - **Undo in an open document.** The review list's Undo of a Documents change writes the stored text; a live session
-  then saves its own state over it, as it would over any outside write (read as code). Not settled; see Not decided.
+  then saves its own state over it, as it would over any outside write (read as code). Settled by decision 12: the Undo
+  is refused while the document is open. The cost: a person cannot undo an agent's change while anyone is in the
+  document, and a document that stays open all day cannot be undone from the review list.
 - **A handed-over edit has no Undo in the review list.** People in the document change it there.
 - **Big documents can't be undone.** A hold over 256 KB reads "Too large to undo"; a long document's edit near the cap
   may be one.
@@ -463,9 +544,14 @@ a board.
 
 ## For Thomas
 
-No question is open. Answered on 2026-12-02: decisions 1 to 4 and the follow-up on the hand-over (decision 9); 5 to 8
-stand on the planner's leans, flagged for Thomas to correct. The review list's Undo while a document is open is under
-Not decided.
+Answered on 2026-12-02: decisions 1 to 4, the follow-up on the hand-over (decision 9) and decisions 10 to 12; 5 to 8
+stand on the planner's leans, flagged for Thomas to correct. Open for Thomas:
+
+- **Step 11, the hand-over's two gaps** (contract 10, issue #1437): build the small core piece (a write that says "no
+  Undo, and why", and a record that names the agent as the one who asked), or ship the hand-over without it and accept an
+  Undo that only takes the key off and the page's person named as the editor. The planner's lean is to build it; it is
+  about one builder-day, and step 4 need not wait for it.
+- **Step 10, deleting the old comments form** is a small cleanup the planner took as given; say if it should not go.
 
 Small choices on the planner's lean, not asked (Thomas may change any): the flow is a Mermaid subset; tags only from the
 space's list; no lock or unlock; the new actions are kept out of the in-app AI (`aiChat: false`); no freehand strokes; a
@@ -473,8 +559,6 @@ hand-over expires after 30 seconds and at most 5 wait on one document.
 
 ## Not decided
 
-- **Undo of a Documents change while the document is open** (Risks). The planner's lean: the Undo refuses with "Someone
-  has this document open. Undo it when it is closed." while a lease is fresh, through a check the module declares (to
-  be worked out in step 4).
+- **How a module refuses an Undo** (decision 12 says that it is refused, not how). Step 12 finds out.
 - Later, outside this plan: an agent reading pictures; making new tags; Documents version history beyond the trash and
   the 7-day Undo; a per-document "keep from agents" switch.
