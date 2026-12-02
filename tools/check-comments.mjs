@@ -115,7 +115,9 @@ await test('the manifest: true, or { parts }; needs the space scope; refused at 
 const fakeData = (held) => ({ load: (id, scopeKey) => new Map((held[`${id}|${scopeKey}`] || []).map((k) => [k, { value: {} }])) });
 
 await test('an object is alive while its key is held, or (with parts) a part under it is: a board with blocks and no record', () => {
-  const wb = { id: 'wb', comments: { parts: { board: 'block' } } };
+  const produces = [{ kind: 'board', key: 'board:{id}', parts: ['block'] }];
+  const wb = { id: 'wb', comments: { parts: {} }, refs: { produces, consumes: [] } }; // `"comments": true` and a kind with parts
+  const wbOld = { id: 'wb', comments: { parts: { board: 'block' } } }; // the old form, until Whiteboard's manifest says true
   const docs = { id: 'docs', comments: { parts: {} } };
   const data = fakeData({ [`wb|space:${S1}`]: ['block:main:b1', 'board:two', 'block:twoo:x'], [`docs|space:${S1}`]: ['doc:a1'] });
   assert.equal(C.objectAlive(data, wb, S1, 'board:main'), true, 'blocks and no board record: alive');
@@ -123,6 +125,11 @@ await test('an object is alive while its key is held, or (with parts) a part und
   assert.equal(C.objectAlive(data, wb, S1, 'board:tw'), false, 'a prefix of another board\'s id is not it');
   assert.equal(C.objectAlive(data, wb, S1, 'board:none'), false, 'no record and no block: gone');
   assert.equal(C.objectAlive(data, wb, S2, 'board:main'), false, 'another space holds nothing');
+  assert.equal(C.objectAlive(data, wb, S1, 'block:main:b1'), true, 'a part is alive while its key is held');
+  assert.equal(C.objectAlive(data, wb, S1, 'block:main:b2'), false, 'a part key that is not held');
+  assert.equal(C.objectAlive(data, wb, S1, 'block:main'), false, 'a block prefix with no part id is no part');
+  assert.equal(C.objectAlive(data, wb, S1, 'block:nobody:x'), false, 'a part of an object with nothing held');
+  assert.equal(C.objectAlive(data, wbOld, S1, 'board:main'), true, 'the old form still reads');
   assert.equal(C.objectAlive(data, docs, S1, 'doc:a1'), true);
   assert.equal(C.objectAlive(data, docs, S1, 'doc:a2'), false);
   assert.equal(C.objectAlive(data, { id: 'docs', comments: false }, S1, 'doc:a1'), false, 'a module that does not use comments');
@@ -364,13 +371,13 @@ function request(server, host, method, urlPath, { body, cookie, raw, headers: mo
   });
 }
 
-// A throwaway module that opts in to comments with a part rule like the Whiteboard's (board -> block): a manifest like
+// A throwaway module that opts in to comments (`"comments": true`) and produces boards whose parts are blocks, as the Whiteboard's will: a manifest like
 // Documents' (view and edit; the page is not used).
 function commentModuleZip(dir) {
   const src = path.join(dir, 'cmtnotes');
   fs.mkdirSync(path.join(src, 'src'), { recursive: true });
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', 'documents', 'module.json'), 'utf8'));
-  Object.assign(manifest, { id: 'cmtnotes', name: 'Comment notes', version: '1.0.0', tags: false, comments: { parts: { board: 'block' } } });
+  Object.assign(manifest, { id: 'cmtnotes', name: 'Comment notes', version: '1.0.0', tags: false, comments: true, refs: { produces: [{ kind: 'board', key: 'board:{id}', summary: { title: 'title' }, parts: ['block'] }], consumes: [] } });
   delete manifest.starter;
   fs.writeFileSync(path.join(src, 'module.json'), JSON.stringify(manifest));
   fs.writeFileSync(path.join(src, 'src', 'cmtnotes.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Comment notes</title><style>/*__CSS__*/</style></head><body><script>/*__JS__*/</script></body></html>');
@@ -464,6 +471,25 @@ try {
     assert.equal(board.json.thread.object, 'board:main');
     await expect('a board with neither', 404, 'POST', L, { cookie: sessions.pat, body: { module: 'cmtnotes', object: 'board:none', text: 'x' } });
     await expect('an object that is not there', 404, 'POST', L, { cookie: sessions.pat, body: { module: 'cmtnotes', object: 'doc:nope', text: 'x' } });
+    // `"comments": true` and refs.produces with parts (the one rule, server/object-parts.js): an object, a part, a missing part, a deleted object.
+    const NOT_THERE = 'What this comment is on is not there.';
+    const onKey = (object) => call('POST', L, { cookie: sessions.pat, body: { module: 'cmtnotes', object, text: 'On it' } });
+    await expect('the board record', 200, 'PUT', data('board:solo'), { cookie: sessions.pat, body: { value: { title: 'Solo' } } });
+    await expect('and a block of it', 200, 'PUT', data('block:solo:s1'), { cookie: sessions.pat, body: { value: { title: 's1' } } });
+    assert.equal((await onKey('board:solo')).status, 201, 'a thread on the object');
+    assert.equal((await onKey('block:solo:s1')).status, 201, 'a thread on a part');
+    for (const missing of ['block:solo:nope', 'block:nobody:s1', 'block:solo']) {
+      const r = await onKey(missing);
+      assert.deepEqual([r.status, r.json?.error], [404, NOT_THERE], `a part that is not there (${missing}): the same sentence`);
+    }
+    await expect('the block deleted', 200, 'DELETE', data('block:solo:s1'), { cookie: sessions.pat });
+    assert.equal((await onKey('block:solo:s1')).status, 404, 'a deleted part');
+    assert.equal((await onKey('board:solo')).status, 201, 'the object is alive by its record, with no part');
+    await expect('the board deleted', 200, 'DELETE', data('board:solo'), { cookie: sessions.pat });
+    for (const gone of ['board:solo', 'block:solo:s1']) {
+      const r = await onKey(gone);
+      assert.deepEqual([r.status, r.json?.error], [404, NOT_THERE], `a deleted object (${gone}): the same sentence`);
+    }
     await expect('no object named', 400, 'POST', L, { cookie: sessions.pat, body: { module: 'cmtnotes', text: 'x' } });
     await expect('an object that is not a key', 400, 'POST', L, { cookie: sessions.pat, body: { module: 'cmtnotes', object: 'bad key!', text: 'x' } });
     await expect('a module that does not use comments', 403, 'POST', L, { cookie: sessions.pat, body: { module: 'todo', object: 'doc:a1', text: 'x' } });
@@ -738,7 +764,7 @@ try {
     assert.deepEqual([(await read4('doc:gone')).length, (await read4('board:two')).length], [0, 0], 'seven days gone: removed');
     assert.deepEqual([(await read4('doc:back')).length, (await read4('board:main')).length], [1, 1], 'the others stay');
     assert.ok((await read4('doc:a1')).some((t) => t.id === ids.keep));
-    assert.ok(/Comments sweep: 2 removed/.test(server.output()), 'one line with counts');
+    assert.ok(/Comments sweep: 5 removed/.test(server.output()), 'one line with counts (doc:gone, board:two, and the three threads on the deleted board:solo and its block)');
     assert.ok(!server.output().includes(SECRET));
   });
 

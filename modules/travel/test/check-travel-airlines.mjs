@@ -11,8 +11,8 @@ import assert from 'node:assert/strict';
 
 const src = new URL('../src/', import.meta.url);
 const read = (n) => fs.readFileSync(new URL(n, src), 'utf8');
-const lib = new Function(`${read('travel-lib-object.js').match(/function flightNumberOf[\s\S]*?\n  \}\n/)[0]}\n${read('travel-lib-airlines.js')}\nreturn { AIRLINES, airlineOf, airlineLinks, flightWindow, airlineText };`)();
-const { AIRLINES, airlineOf, airlineLinks, flightWindow, airlineText } = lib;
+const lib = new Function(`${read('travel-lib-object.js').match(/function flightNumberOf[\s\S]*?\n  \}\n/)[0]}\n${read('travel-lib-airlines.js')}\nreturn { AIRLINES, airlineOf, airlineLinks, flightWindow, airlineText, airlineListWith };`)();
+const { AIRLINES, airlineOf, airlineLinks, flightWindow, airlineText, airlineListWith } = lib;
 
 let failures = 0;
 const test = (name, fn) => {
@@ -191,6 +191,45 @@ test('the Bookings view always puts a flight\'s links in its row; the card keeps
 // a person has opened both addresses of every entry and set `checked`. The default run only warns, so the module's lane stays green; with
 // `--release` (or RELEASE_GATE=1) an unchecked entry fails. The project manager runs it at release prep:
 //   node modules/travel/test/check-travel-airlines.mjs --release
+test('the owner\'s airline rows: none or empty change nothing, and the built-in list is never touched', () => {
+  assert.equal(airlineListWith(undefined), AIRLINES);
+  assert.equal(airlineListWith([]), AIRLINES);
+  const same = airlineListWith([{ code: 'WN', checkIn: '', status: '' }, { code: 'x', checkIn: 'https://a.example/' }, null].filter(Boolean));
+  assert.equal(same.length, AIRLINES.length);
+  assert.ok(Object.isFrozen(AIRLINES) && AIRLINES.find((a) => a.code === 'WN').checkIn.startsWith('https://www.southwest.com'));
+});
+test('a row changes a built-in airline\'s addresses; an empty one keeps the built-in, and a status address drops the template', () => {
+  const wn = AIRLINES.find((a) => a.code === 'WN');
+  const list = airlineListWith([{ code: 'wn', checkIn: 'https://example.test/check-in', status: '' }]);
+  const got = list.find((a) => a.code === 'WN');
+  assert.equal(got.checkIn, 'https://example.test/check-in');
+  assert.equal(got.status, wn.status);
+  assert.equal(list.length, AIRLINES.length);
+  const both = airlineListWith([{ code: 'WN', status: 'https://example.test/status' }]).find((a) => a.code === 'WN');
+  assert.equal(both.status, 'https://example.test/status');
+  assert.equal(both.statusLink, undefined);
+  const links = airlineLinks({ kind: 'journey', mode: 'flight', number: 'WN 2483', date: '2026-06-01', time: '10:00' }, new Date(2026, 5, 1, 8), airlineListWith([{ code: 'WN', checkIn: 'https://example.test/check-in' }]));
+  assert.equal(links.checkIn, 'https://example.test/check-in');
+});
+test('a hidden row takes the airline out, so its flights have no links', () => {
+  const list = airlineListWith([{ code: 'WN', hidden: true }]);
+  assert.equal(list.length, AIRLINES.length - 1);
+  assert.equal(airlineLinks({ kind: 'journey', mode: 'flight', number: 'WN 2483', date: '2026-06-01', time: '10:00' }, new Date(2026, 5, 1, 8), list), null);
+  assert.equal(airlineListWith([{ code: 'ZZ', hidden: true }]).length, AIRLINES.length);
+});
+test('a row for an unknown code adds an airline named by its label, only with an https address and a two-character code', () => {
+  const list = airlineListWith([{ code: 'zz', label: 'Zed Air', checkIn: 'https://zed.example/check-in' }]);
+  assert.equal(list.length, AIRLINES.length + 1);
+  const links = airlineLinks({ kind: 'journey', mode: 'flight', number: 'ZZ 12', date: '2026-06-01', time: '10:00' }, new Date(2026, 5, 1, 8), list);
+  assert.equal(links.name, 'Zed Air');
+  assert.equal(links.checkIn, 'https://zed.example/check-in');
+  assert.equal(links.status, null);
+  for (const bad of [{ code: 'ZZ', label: 'Z', checkIn: 'http://zed.example/' }, { code: 'ZZ', label: 'Z', checkIn: 'javascript:alert(1)' }, { code: 'ZZZ', label: 'Z', checkIn: 'https://zed.example/' }, { code: 'ZZ', label: 'Z', checkIn: 'https://u:p@zed.example/' }, { code: 'ZZ', label: 'Z' }]) {
+    assert.equal(airlineListWith([bad]).length, AIRLINES.length, JSON.stringify(bad));
+  }
+  assert.equal(airlineListWith([{ code: 'WN', checkIn: 'http://example.test/' }]).find((a) => a.code === 'WN').checkIn, AIRLINES.find((a) => a.code === 'WN').checkIn);
+});
+
 const release = process.argv.includes('--release') || process.env.RELEASE_GATE === '1';
 const unchecked = AIRLINES.filter((a) => a.checked === null);
 if (unchecked.length) {

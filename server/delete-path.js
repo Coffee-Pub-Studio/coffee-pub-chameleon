@@ -191,8 +191,8 @@ function createDeletePath(d) {
     return 'gone';
   }
 
-  // One request's adds and edits (server/agent-records.js groupOf, oldest first), by stored key: the first change of each key
-  // (what was there before the request) and the last (what the request left there).
+  // One request's adds, edits and removals of its own parts (server/agent-records.js groupOf, oldest first), by stored key: the
+  // first change of each key (what was there before the request) and the last (what the request left there).
   function keysOfGroup(group) {
     const byKey = new Map();
     for (const c of group) {
@@ -210,7 +210,7 @@ function createDeletePath(d) {
   // leave those parts without their object.
   function undoGroupProblem(group) {
     if (!group.length) return 'gone';
-    if (group.length === 1 && group[0].change !== 'added' && group[0].change !== 'edited') {
+    if (group.length === 1 && group[0].change !== 'added' && group[0].change !== 'edited' && !(group[0].change === 'deleted' && group[0].part)) {
       const c = group[0];
       return undoProblem(c, c.change === 'deleted' ? d.moduleHolds.readKeyed(c.object.module, c.id) : null);
     }
@@ -220,13 +220,16 @@ function createDeletePath(d) {
     if (!found) return 'gone';
     const scopeKey = `space:${group[0].space}`;
     const entries = keysOfGroup(group);
+    // What was there before the request must still be held: an edit's earlier value, a removed part's.
     for (const e of entries) {
-      if (e.first.change !== 'edited') continue;
+      if (e.first.change === 'added') continue;
       if (!e.first.held) return 'large';
       if (!d.moduleHolds.readKeyed(module, e.first.id)) return 'old';
     }
     for (const e of entries) {
       const now = d.moduleData.get(module, scopeKey, e.key);
+      // A part the request removed must still be away: something there now is someone else's.
+      if (e.last.change === 'deleted') { if (now) return 'taken'; continue; }
       if (!now) return 'gone';
       if (now.version !== e.last.versionAfter) return 'changed';
     }
@@ -243,19 +246,23 @@ function createDeletePath(d) {
     return null;
   }
 
-  // Undoes one request's adds and edits (`group`, as undoGroupProblem) as ctx's person: each edited key gets its earlier value
-  // back, each added key goes (its parts first, the object's record last; only the keys the request wrote, so parts that were
-  // there before stay). Every write and delete is asked first, as the person (the module's guards, hidden fields, a pulled plan,
-  // a copy), so a refusal changes nothing; a write that still fails (a store error) puts back what this Undo had done, and the
-  // error is thrown. Answers null when done, or a refusal { status, error }.
+  // Undoes one request's adds, edits and removals of its own parts (`group`, as undoGroupProblem) as ctx's person: each edited
+  // key gets its earlier value back, each removed part comes back as it was, each added key goes (its parts first, the object's
+  // record last; only the keys the request wrote, so parts that were there before stay). A key the request added and then
+  // removed is left away. Every write and delete is asked first, as the person (the module's guards, hidden fields, a pulled
+  // plan, a copy), so a refusal changes nothing; a write that still fails (a store error) puts back what this Undo had done,
+  // and the error is thrown. Answers null when done, or a refusal { status, error }.
   function undoGroup(ctx, group, { tz = null } = {}) {
     const why = undoGroupProblem(group);
     if (why) return { status: 409, error: UNDO_WHY[why] };
     const id = ctx.manifest.id;
     const entries = keysOfGroup(group);
-    const backs = entries.filter((e) => e.first.change === 'edited').map((e) => ({ ...e, value: d.moduleHolds.readKeyed(id, e.first.id).items[0].value }));
-    const gone = entries.filter((e) => e.first.change === 'added').sort((a, b) => Number(b.part) - Number(a.part));
-    for (const e of backs) {
+    const heldOf = (e) => d.moduleHolds.readKeyed(id, e.first.id).items[0];
+    const backs = entries.filter((e) => e.first.change === 'edited' && e.last.change !== 'deleted').map((e) => ({ ...e, value: heldOf(e).value }));
+    // A part the request removed comes back: from its own hold, or (edited first in the same request) from the edit's.
+    const returns = entries.filter((e) => e.first.change !== 'added' && e.last.change === 'deleted').map((e) => ({ ...e, item: heldOf(e) }));
+    const gone = entries.filter((e) => e.first.change === 'added' && e.last.change !== 'deleted').sort((a, b) => Number(b.part) - Number(a.part));
+    for (const e of [...backs, ...returns.map((r) => ({ ...r, value: r.item.value }))]) {
       const refused = d.putRefusal(ctx, e.key, e.value, { tz });
       if (refused) return { status: refused.status, error: refused.error };
     }
@@ -265,6 +272,13 @@ function createDeletePath(d) {
     }
     const done = [];
     try {
+      for (const e of returns) {
+        const item = { key: e.key, value: e.item.value, version: e.item.version, updatedAt: e.item.updatedAt, by: e.item.by };
+        const result = d.moduleData.restoreMany(id, ctx.scopeKey, [item], { by: ctx.by });
+        if (result.taken.length) throw Object.assign(new Error(UNDO_WHY.taken), { refusal: { status: 409, error: UNDO_WHY.taken } });
+        done.push({ key: e.key, back: true, value: e.item.value });
+        d.objectSync.afterWrite({ module: id, scopeKey: ctx.scopeKey, key: e.key, before: null, after: e.item.value, by: ctx.by, tz });
+      }
       for (const e of backs) {
         const had = d.moduleData.get(id, ctx.scopeKey, e.key);
         const out = d.putModuleValue(ctx, e.key, e.value, { expected: e.last.versionAfter, tz });
@@ -283,7 +297,7 @@ function createDeletePath(d) {
       if (err.refusal) return err.refusal;
       throw err;
     }
-    for (const c of group) if (c.change === 'edited') d.moduleHolds.dropKeyed(id, c.id);
+    for (const c of group) if (c.change === 'edited' || c.change === 'deleted') d.moduleHolds.dropKeyed(id, c.id);
     return null;
   }
 
@@ -293,7 +307,10 @@ function createDeletePath(d) {
     const id = ctx.manifest.id;
     for (const x of [...done].reverse()) {
       try {
-        if (x.took) {
+        if (x.back) {
+          d.moduleData.remove(id, ctx.scopeKey, x.key, { by: ctx.by });
+          d.objectSync.afterWrite({ module: id, scopeKey: ctx.scopeKey, key: x.key, before: x.value, after: null, by: ctx.by, tz });
+        } else if (x.took) {
           d.moduleData.restoreMany(id, ctx.scopeKey, x.took, { by: ctx.by });
           for (const item of x.took) d.objectSync.afterWrite({ module: id, scopeKey: ctx.scopeKey, key: item.key, before: null, after: item.value, by: ctx.by, tz });
         } else if (x.had) {
