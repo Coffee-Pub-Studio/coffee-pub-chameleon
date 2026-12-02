@@ -57,6 +57,7 @@ ok(throws(() => cleanPrompt({})) && throws(() => cleanPrompt({ title: '  ' })) &
   ok(cleanPrompt({ title: 'x', maxLength: 99999 }).maxLength === 2000 && cleanPrompt({ title: 'x', maxLength: 0 }).maxLength === 1 && cleanPrompt({ title: 'x', maxLength: 'a' }).maxLength === 200, 'cleanPrompt: maxLength is not held to 1..2000');
   ok(cleanPrompt({ title: 'x', value: 5, label: {} }).value === '' && cleanPrompt({ title: 'x', label: {} }).label === '' && !('html' in c), 'cleanPrompt: a non-string is not dropped');
   ok(cleanPrompt({ title: 'x' }).action === 'OK', 'cleanPrompt: the action should default to OK');
+  ok(!('multiline' in cleanPrompt({ title: 'x', multiline: true, maxLength: 50000 })) && cleanPrompt({ title: 'x', multiline: true, maxLength: 50000 }).maxLength === 2000, 'cleanPrompt: a module\'s multiline is not carried (the text area is a page\'s own, public/list-rows.js)');
 }
 for (const bad of [undefined, {}, { title: '' }]) {
   let outcome = 'resolved';
