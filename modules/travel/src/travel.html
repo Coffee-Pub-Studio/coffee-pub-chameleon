@@ -35,6 +35,10 @@
        tpl-day-dialog in it on each open. -->
   <dialog id="day-dialog" class="sdk-editor"></dialog>
 
+  <!-- the way to an object from the one before ("Getting to this stop", #215): its own window (host.ui.editor, medium), opened from the
+       object's form or from the way's row on the plan. The script puts a clone of tpl-leg-editor in it on each open. -->
+  <dialog id="leg-dialog" class="sdk-editor"></dialog>
+
   <!-- the paste sheet: "Paste a booking" (host.ui.editor, large). The script puts a clone of tpl-paste in it on each open. -->
   <dialog id="paste-dialog" class="sdk-editor"></dialog>
 
@@ -193,29 +197,50 @@
     </div>
     <div class="sdk-choice-list" id="f-pinned-row" hidden><label class="sdk-choice-row"><input id="f-pinned" name="pinned" type="checkbox"> Keep on this day</label></div>
     <p class="sdk-hint arrives" id="f-arrives" data-types="flight train ferry bus taxi rideshare shuttle" hidden></p>
-    <!-- the arrival as the ticket says it, a day and a time laid out as the departure is (#241); the day follows the departure day until one is chosen (#242). f-arrival holds what is stored (the script joins the two) -->
-    <div class="sdk-form-row" data-types="flight train ferry bus">
-      <div class="sdk-field sdk-m" role="group" aria-labelledby="f-arrival-day-label"><span class="sdk-label" id="f-arrival-day-label">Arrival day</span><select id="f-arrival-day" name="arrivesDay" hidden></select><input id="f-arrival-day-input" type="date" aria-labelledby="f-arrival-day-label" aria-describedby="f-arrival-day-phase"><span class="sdk-hint" id="f-arrival-day-phase" role="status"></span></div>
-      <label class="sdk-field sdk-s" id="f-arrival-time-field"><span class="sdk-label">Arrival time</span><input id="f-arrival-time" name="arrivesTime" type="time"><span class="sdk-hint"></span></label>
-      <input id="f-arrival" name="arrives" type="hidden">
-    </div>
 
-    <fieldset class="sdk-section" data-types="flight train ferry bus car taxi rideshare shuttle"><legend class="sdk-section-title">Journey</legend>
+    <!-- a journey (#215). A flight, a train, a ferry or a bus is three sections: its info, then Depart, then Arrive; the script
+         (travel-lib-editor-layout.js) moves the day and time row, From, To, the worked-out arrival and the reference into them. The
+         other journeys keep one Journey section with From and To side by side. -->
+    <fieldset class="sdk-section" id="f-info" data-types="flight train ferry bus car taxi rideshare shuttle"><legend class="sdk-section-title" id="f-info-title">Journey</legend>
       <div class="sdk-form-row" data-grow>
         <label class="sdk-field sdk-m" data-types="flight train ferry bus car taxi rideshare shuttle"><span class="sdk-label" id="f-operator-label">Company</span><input id="f-operator" name="operator" type="text" maxlength="80"><span class="sdk-hint"></span></label>
         <label class="sdk-field sdk-m" data-types="flight train ferry bus shuttle"><span class="sdk-label" id="f-number-label">Number</span><input id="f-number" name="number" type="text" maxlength="20"><span class="sdk-hint"></span></label>
       </div>
-      <div class="sdk-pair" data-types="flight"><label class="sdk-field"><span class="sdk-label">Departure airport</span><input id="f-fromCode" name="fromCode" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><span class="sdk-hint"></span></label><span class="sdk-pair-arrow"><span class="ic" data-icon="arrow-right"></span></span><label class="sdk-field"><span class="sdk-label">Arrival airport</span><input id="f-toCode" name="toCode" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><span class="sdk-hint"></span></label></div>
-      <div class="sdk-pair" data-types="flight train ferry bus taxi rideshare shuttle"><label class="sdk-field"><span class="sdk-label" id="f-from-label">From</span><input id="f-from" name="from" maxlength="120"><span class="sdk-hint"></span></label><span class="sdk-pair-arrow"><span class="ic" data-icon="arrow-right"></span></span><label class="sdk-field"><span class="sdk-label" id="f-to-label">To</span><input id="f-to" name="to" maxlength="120"><span class="sdk-hint"></span></label></div>
-      <div class="sdk-pair" data-types="car"><label class="sdk-field"><span class="sdk-label">Pick up</span><input id="f-pickup" name="pickup" maxlength="120"><span class="sdk-hint"></span></label><span class="sdk-pair-arrow"><span class="ic" data-icon="arrow-right"></span></span><label class="sdk-field"><span class="sdk-label">Drop off</span><input id="f-dropoff" name="dropoff" maxlength="120"><span class="sdk-hint"></span></label></div>
-      <div class="sdk-form-row" data-types="flight train ferry bus" data-grow>
-        <label class="sdk-field sdk-s" data-types="flight"><span class="sdk-label">Departure terminal</span><input id="f-terminal" name="terminal" maxlength="10"><span class="sdk-hint"></span></label>
-        <label class="sdk-field sdk-s" data-types="flight"><span class="sdk-label">Departure gate</span><input id="f-gate" name="gate" maxlength="10"><span class="sdk-hint"></span></label>
-        <label class="sdk-field sdk-s" data-types="train"><span class="sdk-label">Platform</span><input id="f-platform" name="platform" maxlength="10"><span class="sdk-hint"></span></label>
+      <div class="sdk-form-row" id="f-info-more" data-types="flight train ferry bus" data-grow>
+        <label class="sdk-field sdk-s" data-types="flight train"><span class="sdk-label">Class</span><select id="f-travelClass" name="travelClass"><option value="">-</option><option>Economy</option><option>Premium</option><option>Business</option><option>First</option></select><span class="sdk-hint"></span></label>
         <label class="sdk-field sdk-s" data-types="train"><span class="sdk-label">Coach</span><input id="f-carriage" name="carriage" maxlength="10"><span class="sdk-hint"></span></label>
         <label class="sdk-field sdk-s" data-types="flight train ferry bus"><span class="sdk-label">Seat</span><input id="f-seat" name="seat" maxlength="30"><span class="sdk-hint"></span></label>
-        <label class="sdk-field sdk-s" data-types="flight train"><span class="sdk-label">Class</span><select id="f-travelClass" name="travelClass"><option value="">-</option><option>Economy</option><option>Premium</option><option>Business</option><option>First</option></select><span class="sdk-hint"></span></label>
       </div>
+      <div class="sdk-pair" data-types="taxi rideshare shuttle"><label class="sdk-field" id="f-from-field"><span class="sdk-label" id="f-from-label">From</span><input id="f-from" name="from" maxlength="120"><span class="sdk-hint"></span></label><span class="sdk-pair-arrow"><span class="ic" data-icon="arrow-right"></span></span><label class="sdk-field" id="f-to-field"><span class="sdk-label" id="f-to-label">To</span><input id="f-to" name="to" maxlength="120"><span class="sdk-hint"></span></label></div>
+      <div class="sdk-pair" data-types="car"><label class="sdk-field"><span class="sdk-label">Pick up</span><input id="f-pickup" name="pickup" maxlength="120"><span class="sdk-hint"></span></label><span class="sdk-pair-arrow"><span class="ic" data-icon="arrow-right"></span></span><label class="sdk-field"><span class="sdk-label">Drop off</span><input id="f-dropoff" name="dropoff" maxlength="120"><span class="sdk-hint"></span></label></div>
+    </fieldset>
+
+    <fieldset class="sdk-section" id="f-depart" data-types="flight train ferry bus"><legend class="sdk-section-title">Depart</legend>
+      <div class="tv-slot" id="f-depart-when"></div>
+      <div class="sdk-form-row" id="f-depart-place" data-grow>
+        <label class="sdk-field sdk-s" data-types="flight"><span class="sdk-label">Airport code</span><input id="f-fromCode" name="fromCode" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><span class="sdk-hint"></span></label>
+      </div>
+      <div class="sdk-form-row" data-types="flight train">
+        <label class="sdk-field sdk-s" data-types="flight"><span class="sdk-label">Terminal</span><input id="f-terminal" name="terminal" maxlength="10"><span class="sdk-hint"></span></label>
+        <label class="sdk-field sdk-s" data-types="flight"><span class="sdk-label">Gate</span><input id="f-gate" name="gate" maxlength="10"><span class="sdk-hint"></span></label>
+        <label class="sdk-field sdk-s" data-types="train"><span class="sdk-label">Platform</span><input id="f-platform" name="platform" maxlength="10"><span class="sdk-hint"></span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="sdk-section" id="f-arrive" data-types="flight train ferry bus"><legend class="sdk-section-title">Arrive</legend>
+      <div class="sdk-form-row" id="f-arrive-place" data-grow>
+        <label class="sdk-field sdk-s" data-types="flight"><span class="sdk-label">Airport code</span><input id="f-toCode" name="toCode" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><span class="sdk-hint"></span></label>
+      </div>
+      <div class="sdk-form-row" data-types="flight">
+        <label class="sdk-field sdk-s"><span class="sdk-label">Terminal</span><input id="f-arrivalTerminal" name="arrivalTerminal" maxlength="10"><span class="sdk-hint"></span></label>
+      </div>
+      <!-- the arrival as the ticket says it, a day and a time laid out as the departure is (#241); the day follows the departure day until one is chosen (#242). f-arrival holds what is stored (the script joins the two). Its first field is not indented: tools/check-travel.mjs reads this markup as written. -->
+      <div class="sdk-form-row" data-types="flight train ferry bus">
+      <div class="sdk-field sdk-m" role="group" aria-labelledby="f-arrival-day-label"><span class="sdk-label" id="f-arrival-day-label">Arrival day</span><select id="f-arrival-day" name="arrivesDay" hidden></select><input id="f-arrival-day-input" type="date" aria-labelledby="f-arrival-day-label" aria-describedby="f-arrival-day-phase"><span class="sdk-hint" id="f-arrival-day-phase" role="status"></span></div>
+        <label class="sdk-field sdk-s" id="f-arrival-time-field"><span class="sdk-label">Arrival time</span><input id="f-arrival-time" name="arrivesTime" type="time"><span class="sdk-hint"></span></label>
+        <input id="f-arrival" name="arrives" type="hidden">
+      </div>
+      <div class="tv-slot" id="f-arrive-after"></div>
     </fieldset>
 
     <div class="roundtrip" data-types="flight train ferry bus taxi rideshare shuttle">
@@ -231,6 +256,10 @@
           <div class="lookup-list" id="f-back-lookup-list" role="group" aria-labelledby="f-back-lookup-which" hidden><div class="sdk-hint" id="f-back-lookup-which">Which one?</div><ul class="lookup-choices"></ul></div>
         </div>
         <label class="sdk-field sdk-full"><span class="sdk-label">Return title</span><input id="f-back-title" name="backTitle" type="text" maxlength="120"><span class="sdk-hint"></span></label>
+        <div class="sdk-form-row" data-grow>
+          <label class="sdk-field sdk-m" data-types="flight train ferry bus shuttle"><span class="sdk-label" id="f-back-number-label">Number</span><input id="f-back-number" name="backNumber" type="text" maxlength="20"><span class="sdk-hint"></span></label>
+          <label class="sdk-field sdk-m" data-types="flight train"><span class="sdk-label">Seat</span><input id="f-back-seat" name="backSeat" maxlength="10"><span class="sdk-hint"></span></label>
+        </div>
         <div class="sdk-form-row" id="f-back-timing">
           <div class="sdk-field sdk-m" role="group" aria-labelledby="f-back-date-label"><span class="sdk-label" id="f-back-date-label">Return day</span><select id="f-back-date" name="backDate" hidden></select><input id="f-back-date-input" type="date" aria-labelledby="f-back-date-label" aria-describedby="f-back-date-phase"><span class="sdk-hint" id="f-back-date-phase" role="status"></span></div>
           <label class="sdk-field sdk-s"><span class="sdk-label" id="f-back-time-label">Departure time</span><input id="f-back-time" name="backTime" type="time"><span class="sdk-hint"></span></label>
@@ -238,18 +267,33 @@
           <div class="sdk-field sdk-m" id="f-back-length-field" role="group" aria-labelledby="f-back-minutes-label" data-types="flight train ferry bus taxi rideshare shuttle"><span class="sdk-label" id="f-back-minutes-label">How long</span><span class="sdk-group sdk-duration"><input id="f-back-hours" name="backHours" type="number" min="0" step="1" inputmode="numeric" aria-label="Return hours"><span class="sdk-unit">h</span><input id="f-back-minutes" name="backMinutes" type="number" min="0" step="1" inputmode="numeric" aria-label="Return minutes"><span class="sdk-unit">min</span></span><span class="sdk-hint"></span></div>
         </div>
         <p class="sdk-hint arrives" id="f-back-arrives" hidden></p>
+        <div class="sdk-pair" data-types="taxi rideshare shuttle"><label class="sdk-field" id="f-back-from-field"><span class="sdk-label" id="f-back-from-label">From</span><input id="f-back-from" name="backFrom" maxlength="120"><span class="sdk-hint"></span></label><span class="sdk-pair-arrow"><span class="ic" data-icon="arrow-right"></span></span><label class="sdk-field" id="f-back-to-field"><span class="sdk-label" id="f-back-to-label">To</span><input id="f-back-to" name="backTo" maxlength="120"><span class="sdk-hint"></span></label></div>
+        <p class="sdk-hint" id="f-extra" hidden>Two returns were saved for this trip at the same time. <button class="btn" type="button" id="f-extra-delete">Delete the second one</button></p>
+      </fieldset>
+      <!-- a flight's, a train's, a ferry's or a bus's return (#215): its own Depart and Arrive, shown with the Return section; the script
+           moves the return's day and time row, From, To and its worked-out arrival into them. Its info (number, seat) stays under Return. -->
+      <fieldset class="sdk-section return-leg" id="f-back-depart" data-types="flight train ferry bus" hidden><legend class="sdk-section-title">Return: Depart</legend>
+        <div class="tv-slot" id="f-back-depart-when"></div>
+        <div class="sdk-form-row" id="f-back-depart-place" data-grow>
+          <label class="sdk-field sdk-s" data-types="flight"><span class="sdk-label">Airport code</span><input id="f-back-fromCode" name="backFromCode" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><span class="sdk-hint"></span></label>
+        </div>
+        <div class="sdk-form-row" data-types="flight">
+          <label class="sdk-field sdk-s"><span class="sdk-label">Terminal</span><input id="f-back-terminal" name="backTerminal" maxlength="10"><span class="sdk-hint"></span></label>
+        </div>
+      </fieldset>
+      <fieldset class="sdk-section return-leg" id="f-back-arrive" data-types="flight train ferry bus" hidden><legend class="sdk-section-title">Return: Arrive</legend>
+        <div class="sdk-form-row" id="f-back-arrive-place" data-grow>
+          <label class="sdk-field sdk-s" data-types="flight"><span class="sdk-label">Airport code</span><input id="f-back-toCode" name="backToCode" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><span class="sdk-hint"></span></label>
+        </div>
+        <div class="sdk-form-row" data-types="flight">
+          <label class="sdk-field sdk-s"><span class="sdk-label">Terminal</span><input id="f-back-arrivalTerminal" name="backArrivalTerminal" maxlength="10"><span class="sdk-hint"></span></label>
+        </div>
         <div class="sdk-form-row" data-types="flight train ferry bus">
           <div class="sdk-field sdk-m" role="group" aria-labelledby="f-back-arrival-day-label"><span class="sdk-label" id="f-back-arrival-day-label">Arrival day</span><select id="f-back-arrival-day" name="backArrivesDay" hidden></select><input id="f-back-arrival-day-input" type="date" aria-labelledby="f-back-arrival-day-label" aria-describedby="f-back-arrival-day-phase"><span class="sdk-hint" id="f-back-arrival-day-phase" role="status"></span></div>
           <label class="sdk-field sdk-s" id="f-back-arrival-time-field"><span class="sdk-label">Arrival time</span><input id="f-back-arrival-time" name="backArrivesTime" type="time"><span class="sdk-hint"></span></label>
           <input id="f-back-arrival" name="backArrives" type="hidden">
         </div>
-        <div class="sdk-pair" data-types="flight"><label class="sdk-field"><span class="sdk-label">Departure airport</span><input id="f-back-fromCode" name="backFromCode" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><span class="sdk-hint"></span></label><span class="sdk-pair-arrow"><span class="ic" data-icon="arrow-right"></span></span><label class="sdk-field"><span class="sdk-label">Arrival airport</span><input id="f-back-toCode" name="backToCode" maxlength="5" autocapitalize="characters" autocomplete="off" spellcheck="false"><span class="sdk-hint"></span></label></div>
-        <div class="sdk-pair"><label class="sdk-field"><span class="sdk-label" id="f-back-from-label">From</span><input id="f-back-from" name="backFrom" maxlength="120"><span class="sdk-hint"></span></label><span class="sdk-pair-arrow"><span class="ic" data-icon="arrow-right"></span></span><label class="sdk-field"><span class="sdk-label" id="f-back-to-label">To</span><input id="f-back-to" name="backTo" maxlength="120"><span class="sdk-hint"></span></label></div>
-        <div class="sdk-form-row" data-grow>
-          <label class="sdk-field sdk-m" data-types="flight train ferry bus shuttle"><span class="sdk-label" id="f-back-number-label">Number</span><input id="f-back-number" name="backNumber" type="text" maxlength="20"><span class="sdk-hint"></span></label>
-          <label class="sdk-field sdk-m" data-types="flight train"><span class="sdk-label">Seat</span><input id="f-back-seat" name="backSeat" maxlength="10"><span class="sdk-hint"></span></label>
-        </div>
-        <p class="sdk-hint" id="f-extra" hidden>Two returns were saved for this trip at the same time. <button class="btn" type="button" id="f-extra-delete">Delete the second one</button></p>
+        <div class="tv-slot" id="f-back-arrive-after"></div>
       </fieldset>
     </div>
 
@@ -303,18 +347,26 @@
 
     <label class="sdk-field sdk-full" data-types="lane block note flight train ferry bus car taxi rideshare shuttle hotel restaurant cafe bar winery sight museum attraction tour show"><span class="sdk-label">Notes</span><textarea id="f-notes" name="notes" rows="3" maxlength="8000"></textarea><span class="sdk-hint"></span></label>
 
-    <fieldset class="sdk-section" data-types="flight train ferry bus car taxi rideshare shuttle hotel restaurant cafe bar winery sight museum attraction tour show"><legend class="sdk-section-title">Getting to this stop</legend>
-      <div class="sdk-form-row">
-        <div class="sdk-field sdk-m" role="group" aria-labelledby="f-travelMode-label"><span class="sdk-label" id="f-travelMode-label">How you get there</span><span class="sdk-group"><span class="mf-switch" id="f-travelMode" role="radiogroup" aria-labelledby="f-travelMode-label"><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="0" data-mode="walk" aria-label="Walk" data-tip="Walk"><span class="ic" data-icon="person-walking" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="drive" aria-label="Drive" data-tip="Drive"><span class="ic" data-icon="car" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="transit" aria-label="Transit" data-tip="Transit"><span class="ic" data-icon="bus" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="bike" aria-label="Bike" data-tip="Bike"><span class="ic" data-icon="bicycle" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="taxi" aria-label="Taxi" data-tip="Taxi"><span class="ic" data-icon="taxi" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="rideshare" aria-label="Ride share" data-tip="Ride share"><span class="ic" data-icon="car-side" aria-hidden="true"></span></button></span></span></div>
-        <div class="sdk-field sdk-m" role="group" aria-labelledby="f-travelMinutes-label"><span class="sdk-label" id="f-travelMinutes-label">How long from the stop before</span><span class="sdk-group sdk-duration"><input id="f-travelHours" name="travelHours" type="number" min="0" step="1" inputmode="numeric" aria-label="Hours"><span class="sdk-unit">h</span><input id="f-travelMinutes" name="travelMinutes" type="number" min="0" step="1" inputmode="numeric" aria-label="Minutes"><span class="sdk-unit">min</span></span><span class="sdk-hint"></span></div>
-      </div>
-    </fieldset>
+    <!-- the way to this object from the one before (travelMode, travelMinutes): its own window (#215), opened from here; the
+         script says what is set on the button and keeps it until Save -->
+    <div class="sdk-field sdk-full" id="f-leg-field" role="group" aria-labelledby="f-leg-label" data-types="flight train ferry bus car taxi rideshare shuttle hotel restaurant cafe bar winery sight museum attraction tour show"><span class="sdk-label" id="f-leg-label">Getting to this stop</span><span class="tv-leg-open"><button class="btn" type="button" id="f-leg-open" aria-haspopup="dialog" aria-describedby="f-leg-label"><span class="ic" data-icon="route" aria-hidden="true"></span> <span id="f-leg-text"></span></button></span><span class="sdk-hint">How you get here from the stop before. Opens its own window.</span></div>
 
     <label class="sdk-field sdk-m" id="f-status-field" data-types="note flight train ferry bus car taxi rideshare shuttle hotel restaurant cafe bar winery sight museum tour show attraction"><span class="sdk-label">Status</span><select id="f-status" name="status"><option value="">No status</option><option value="action">Action required</option><option value="tentative">Tentative</option><option value="locked">Locked in</option></select><span class="sdk-hint"></span></label>
     <div class="sdk-field sdk-full" role="group" aria-labelledby="f-owners-label"><span class="sdk-label" id="f-owners-label">Whose is it</span><div class="sdk-people" id="f-owners"></div></div>
     <p class="sdk-hint" id="f-by"></p>
     <p class="sdk-form-error" id="f-error" role="alert" hidden></p>
     <div class="sdk-editor-actions"><button class="btn btn-danger" type="button" id="f-delete" hidden>Delete</button><button class="btn btn-quiet" type="button" id="f-cancel">Cancel</button><button class="btn btn-primary" type="submit" id="f-save">Save</button></div>
+  </form></template>
+<!-- the way to an object from the one before: how (a segmented switch; pressing the chosen one again clears it) and how long -->
+<template id="tpl-leg-editor"><form class="sdk-form" id="leg-form">
+    <h3 id="leg-title">Getting to this stop</h3>
+    <p class="sdk-hint" id="leg-sub"></p>
+    <div class="sdk-form-row">
+      <div class="sdk-field sdk-m" role="group" aria-labelledby="f-travelMode-label"><span class="sdk-label" id="f-travelMode-label">How you get there</span><span class="sdk-group"><span class="mf-switch" id="f-travelMode" role="radiogroup" aria-labelledby="f-travelMode-label"><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="0" data-mode="walk" aria-label="Walk" data-tip="Walk"><span class="ic" data-icon="person-walking" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="drive" aria-label="Drive" data-tip="Drive"><span class="ic" data-icon="car" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="transit" aria-label="Transit" data-tip="Transit"><span class="ic" data-icon="bus" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="bike" aria-label="Bike" data-tip="Bike"><span class="ic" data-icon="bicycle" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="taxi" aria-label="Taxi" data-tip="Taxi"><span class="ic" data-icon="taxi" aria-hidden="true"></span></button><button class="mf-switch-btn mode" type="button" role="radio" aria-checked="false" tabindex="-1" data-mode="rideshare" aria-label="Ride share" data-tip="Ride share"><span class="ic" data-icon="car-side" aria-hidden="true"></span></button></span></span><span class="sdk-hint"></span></div>
+      <div class="sdk-field sdk-m" role="group" aria-labelledby="f-travelMinutes-label"><span class="sdk-label" id="f-travelMinutes-label">How long from the stop before</span><span class="sdk-group sdk-duration"><input id="f-travelHours" name="travelHours" type="number" min="0" step="1" inputmode="numeric" aria-label="Hours"><span class="sdk-unit">h</span><input id="f-travelMinutes" name="travelMinutes" type="number" min="0" step="1" inputmode="numeric" aria-label="Minutes"><span class="sdk-unit">min</span></span><span class="sdk-hint"></span></div>
+    </div>
+    <p class="sdk-form-error" id="leg-error" role="alert" hidden></p>
+    <div class="sdk-editor-actions"><button class="btn btn-quiet" type="button" id="leg-cancel">Cancel</button><button class="btn btn-primary" type="submit" id="leg-save">Save</button></div>
   </form></template>
 <!-- a flight the lookup found, one of several: its line, then when it flies -->
 <template id="tpl-day-dialog"><form class="sdk-form" id="day-form">

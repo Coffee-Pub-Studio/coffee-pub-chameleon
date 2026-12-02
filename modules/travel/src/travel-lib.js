@@ -215,7 +215,8 @@
       item.number = clip(raw.number, 20); // flight or train number
       item.fromCode = code(raw.fromCode, 5);
       item.toCode = code(raw.toCode, 5);
-      item.terminal = clip(raw.terminal, 30);
+      item.terminal = clip(raw.terminal, 30); // where it leaves from
+      item.arrivalTerminal = clip(raw.arrivalTerminal, 30); // where it lands (#215)
       item.gate = clip(raw.gate, 30);
       item.platform = clip(raw.platform, 30);
       item.carriage = clip(raw.carriage, 30);
