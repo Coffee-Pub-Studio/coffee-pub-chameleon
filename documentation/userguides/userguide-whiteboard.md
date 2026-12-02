@@ -357,6 +357,22 @@ Choose **Find** in the title bar's menu, or press **/** while the board has the 
 - A screen reader hears "Match 2 of 7:" and the words found.
 - Find is off while you present. Someone who may only look can use it.
 
+## Comments
+
+A comment is a conversation pinned to one block: a teacher can comment on a student's working, and everyone in the space sees the replies.
+
+**Who can:** **Comment on what they can see**, on the **Roles** tab under the Whiteboard, lets you start a thread, reply and resolve it. It starts on for members and moderators, not for guests, who see no comments at all. **Delete other people's comments**, under Moderation, lets you delete a comment that is not yours.
+
+1. Pick one block. A note, text block, shape, table, picture, frame, connector, line or timer can have comments. A pen or highlighter stroke cannot, and neither can several blocks picked together or a group.
+2. Press **Add comment** in the toolbar. The comments column opens at the right of the board, with a box ready for your words.
+3. Type your comment and send it.
+
+- A small badge with the number of comments sits at the block's top right. Press it to open that thread. A thread you have resolved has a quieter badge.
+- The **Comments** button in the toolbar opens and closes the column. The column lists every thread on the board you are looking at, and each has **Reply** and **Resolve** (**Reopen** once it is resolved).
+- If the block is deleted, its comments stay and the thread says that what it was about is gone. **Undo** that delete and the thread is back on the block.
+- A cut is a delete and **Paste** makes a new block, so comments do not travel with a cut block. Copy and **Duplicate** leave the comments on the original.
+- Comments are not in **Save as image** or **Print**, and the badges are hidden while you present.
+
 ## Overview
 
 **Show overview** in the title bar's menu puts a small map of the whole board at the bottom right: every block as a small box, frames as outlines, and the part you are looking at as a rectangle in the accent colour. Click or tap the map to put the middle of your view there, at the same zoom, or drag the rectangle to move the view. **Hide overview** takes it away.

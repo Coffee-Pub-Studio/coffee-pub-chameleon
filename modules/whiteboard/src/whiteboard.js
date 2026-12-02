@@ -680,6 +680,7 @@
     renderer.select([...sel], handlesOf(one()));
     syncCropper();
     toolbarTail();
+    if (commenter) commenter.refresh();
     if (Boolean(pair()) !== addCanConnect) setAdd();
     updateStatus();
   }
@@ -744,6 +745,10 @@
   let cutButton = null;
   let copyButton = null;
   let pasteButton = null;
+  let commentsButton = null; // the Comments toggle and the Add comment button (the shared comments column, host.ui.comments)
+  let commentAddButton = null;
+  let commenter = null; // host.ui.comments once the host says this person may comment here
+  let commentsOk = false;
   // A copy from the buttons also leaves a short line on the phone's own clipboard, so a Paste can tell that the board's copy is the newer one
   // (what was on the clipboard before, a picture or a table, is gone); the keys put CLIP_MARK there instead.
   const CLIP_LINE = 'Whiteboard blocks';
@@ -791,16 +796,22 @@
     // Cut, Copy and Paste as buttons (a phone has no keys and no right-click): Cut and Copy while something copyable is picked, Paste once something is copied.
     const wantCopy = policy.canEdit && sel.size > 0 && copyable().length > 0;
     const wantPaste = policy.canCreate() && !presenting;
+    // Comments: the column's toggle whenever this person may comment here; Add comment while exactly one block that may hold a thread is picked.
+    const wantComments = commentsOk && !presenting;
+    const wantCommentAdd = wantComments && Boolean(commentAnchorAt());
     if (presentTool) presentTool.set({ on: Boolean(presenting) });
-    if (Boolean(presentTool) === wantPresent && Boolean(deleteButton) === wantDelete && Boolean(arrangeButton) === wantArrange && Boolean(cutButton) === wantCopy && Boolean(copyButton) === wantCopy && Boolean(pasteButton) === wantPaste) return;
-    for (const b of [arrangeButton, cutButton, copyButton, pasteButton, deleteButton, presentTool]) if (b) b.destroy();
-    arrangeButton = cutButton = copyButton = pasteButton = deleteButton = presentTool = null;
+    if (commentsButton) commentsButton.set({ on: Boolean(commenter && commenter.isOpen()) });
+    if (Boolean(presentTool) === wantPresent && Boolean(deleteButton) === wantDelete && Boolean(arrangeButton) === wantArrange && Boolean(cutButton) === wantCopy && Boolean(copyButton) === wantCopy && Boolean(pasteButton) === wantPaste && Boolean(commentsButton) === wantComments && Boolean(commentAddButton) === wantCommentAdd) return;
+    for (const b of [arrangeButton, cutButton, copyButton, pasteButton, deleteButton, presentTool, commentsButton, commentAddButton]) if (b) b.destroy();
+    arrangeButton = cutButton = copyButton = pasteButton = deleteButton = presentTool = commentsButton = commentAddButton = null;
     if (wantPresent) presentTool = host.ui.toolbarButton({ id: 'present-tool', label: 'Present the frames', icon: 'play', iconOnly: true, on: Boolean(presenting), onClick: () => presentToggle() });
     if (wantCopy) cutButton = host.ui.toolbarButton({ id: 'clip-cut', label: 'Cut', icon: 'scissors', iconOnly: true, onClick: () => { if (presenting) return; if (tool.id === 'area' && pictureArea) copyArea(true); else { copy({ cut: true }); writeClipLine(); } } });
     if (wantCopy) copyButton = host.ui.toolbarButton({ id: 'clip-copy', label: 'Copy', icon: 'copy', iconOnly: true, onClick: () => { if (tool.id === 'area' && pictureArea) copyArea(false); else { copy(); writeClipLine(); } } });
     if (wantPaste) pasteButton = host.ui.toolbarButton({ id: 'clip-paste', label: 'Paste', icon: 'paste', iconOnly: true, onClick: () => pasteButtonPress() });
     if (wantDelete) deleteButton = host.ui.toolbarButton({ id: 'delete', label: 'Delete', icon: 'trash', iconOnly: true, onClick: () => removeMany([...sel]) });
     if (wantArrange) arrangeButton = host.ui.toolbarButton({ id: 'arrange', label: 'Arrange', icon: 'arrows-left-right-to-line', iconOnly: true, onClick: (e) => arrangeMenu(toolbarAt(e)) });
+    if (wantComments) commentsButton = host.ui.toolbarButton({ id: 'comments-toggle', label: 'Comments', icon: 'comments', iconOnly: true, on: Boolean(commenter && commenter.isOpen()), onClick: () => { if (commenter) commenter.toggle(commentObject()); } });
+    if (wantCommentAdd) commentAddButton = host.ui.toolbarButton({ id: 'comment-add', label: 'Add comment', icon: 'comment-dots', iconOnly: true, onClick: () => { if (commenter) commenter.add(); } });
   }
   // The Present button: start (or follow a presentation to everyone, when one runs and this person is not in it), or leave.
   function presentToggle() {
@@ -2995,6 +3006,7 @@
       updatePaint();
       overviewRefresh();
       if (finding) findSoon(); // the matches, as the board now is
+      if (commenter) commenter.refresh(); // a block may have come or gone: the comment badges and which threads are detached
     });
   }
   function updateHint() {
@@ -3998,6 +4010,67 @@
     drawFindMarks();
     if (go) { if (ids.length) showMatch(); else if (wbFindQuery(findInput.value)) say('No matches'); }
   }
+  // ---- Comments (host.ui.comments; whiteboard-lib-v-comments.js): a thread is on one block --------------------------------------
+  // The host draws the thread column and keeps the words; the board draws a small badge with the count at the block's top right, on its own
+  // layer over the blocks (like the find outlines), off while presenting, and not in Save as image or Print (those are drawn from the blocks).
+  const commentMarks = document.createElement('div');
+  commentMarks.className = 'wb-comment-marks';
+  $('world').insertBefore(commentMarks, $('frame'));
+  for (const type of ['pointerdown', 'pointerup', 'click', 'dblclick', 'contextmenu']) commentMarks.addEventListener(type, (e) => e.stopPropagation());
+  const commentObject = () => `board:${session.id}`;
+  const commentAnchorAt = () => wbCommentAnchorAt(sel, (id) => board.get(id));
+  function commentDraw(threads, current) {
+    const badges = wbCommentBadges(threads, current, (id) => { const r = renderer.reachOf(id); return r ? { x1: r.x1, y0: r.y0 } : null; });
+    const kids = commentMarks.children;
+    while (kids.length > badges.length) kids[kids.length - 1].remove();
+    badges.forEach((m, i) => {
+      let b = kids[i];
+      if (!b) {
+        b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'wb-comment-mark';
+        commentMarks.append(b);
+      }
+      b.style.left = `${m.x}px`;
+      b.style.top = `${m.y}px`;
+      b.textContent = String(m.count);
+      b.title = m.resolved ? 'Resolved comments' : 'Comments';
+      b.setAttribute('aria-label', `${m.resolved ? 'Resolved comments' : 'Comments'}: ${m.count}`);
+      b.classList.toggle('wb-comment-resolved', m.resolved);
+      b.classList.toggle('wb-comment-now', m.current);
+      b.onclick = () => { if (commenter) commenter.open(commentObject(), m.id); };
+    });
+  }
+  // Bring the block a thread is on into sight, as Find does a match.
+  function commentScrollTo(anchor) {
+    const id = wbCommentBlock(anchor);
+    const r = id && renderer.reachOf(id);
+    if (!r) return;
+    const to = wbFindView(r, renderer.view, surface.clientWidth, surface.clientHeight, { min: renderer.limits.min });
+    if (to) showView(to);
+  }
+  // Called once the board is open: the host says whether this person may comment here (never a guest); if so the column and its buttons come.
+  function commentsStart() {
+    if (commenter) return;
+    commenter = host.ui.comments({
+      anchorAt: commentAnchorAt,
+      describe: (anchor) => wbCommentQuote(board.get(wbCommentBlock(anchor)), wbFindWords),
+      where: () => activeBoardName() || 'Board 1',
+      isAlive: (anchor) => wbCommentAlive(anchor, (id) => board.has(id)),
+      mark: commentDraw,
+      clear: () => { commentMarks.replaceChildren(); },
+      scrollTo: commentScrollTo,
+    });
+    commenter.onToggle(() => toolbarTail());
+    commenter.ready.then((ok) => {
+      commentsOk = Boolean(ok);
+      if (!commentsOk) return;
+      commenter.show(commentObject());
+      toolbarTail();
+    }, () => {});
+  }
+  // The board changed (another one is shown): the column lists this board's threads.
+  function commentsShow() { if (commenter && commentsOk) { commenter.show(commentObject()); commenter.refresh(); } }
   // The board changed: found again a moment after the last change, the view left where it is.
   function findSoon() { if (!findTimer) findTimer = setTimeout(() => { findTimer = 0; runFind(); }, WB_FIND.wait); }
   // Bring the match shown into sight, and say it.
@@ -4808,6 +4881,7 @@
     try { await openBoard(my); } catch { if (session.current(my)) host.ui.toast('That board could not be read. Reload the page.').catch(() => {}); return true; }
     if (!session.current(my)) return true;
     timerForBoard();
+    commentsShow();
     sweepSoon();
     presentSync();
     rejoinShow();
@@ -4913,6 +4987,7 @@
   try { await openBoard(session.epoch); } catch (err) { showMsg('The whiteboard could not be read', err.message); return; }
   sweepSoon();
   started = true;
+  commentsStart();
   session.replayOthers(); // R4: the kept writes of the other boards, each into its own board
   boardsDraw();
   setHeader();
