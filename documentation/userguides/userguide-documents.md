@@ -106,6 +106,15 @@ With it on, a document has no **Edit** and no **Done**: it is simply editable by
 - **A block that cannot be saved** (a rare mix of formatting that a Markdown text cannot hold) is removed, and the page says "A block that could not be saved was removed."
 - **A document started again elsewhere** says "This document was updated. Reopening…" and opens again.
 
+## When an agent works on a document
+
+An agent (such as Claude, shown as "Claude (agent)") can read documents, make one, rename one, change its page settings and change its words, when its owner has given it the right to change Documents. It works on the stored document and is named as the last editor, like anyone else.
+
+- **What it can do:** make a document, rename it, add text at the end or at the end of a section, replace words that stand exactly once, replace what is under a heading, and change the layout, page size, page numbers or paper. It can ask to delete a document, which a person must approve.
+- **Words it replaces must be unambiguous.** If the words stand twice or not at all, it is told how many times and changes nothing; it then says the words just before or after to tell the places apart.
+- **A document someone has open is not changed yet.** The agent is told "Someone has this document open. Try again later." Close it, or wait until nobody has it open. A document that is locked says "That document is locked."
+- **The 150,000-character limit holds** for what an agent writes, as it does for you.
+
 ## What it does not do yet
 
 Pictures in a document and links to other documents are planned.

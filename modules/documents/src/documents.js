@@ -85,6 +85,9 @@
   const reader = new marked.Marked({ gfm: true, extensions: [DL_MARKED_MATH], hooks: DL_MARKED_HOOKS });
   const lex = (md) => reader.lexer(md);
   const idOf = (key, prefix) => key.slice(prefix.length);
+  // What other modules and the assistant may ask of Documents: the actions library's handlers (ACTION_HANDLERS in documents-lib-actions.js, the code the
+  // server runs for an agent too), carried out here by the SDK. A page already hears every write in the space, so nothing is redrawn by hand.
+  if (host.actions && host.actions.provide && host.actions.fromLibrary) host.actions.provide(host.actions.fromLibrary(ACTION_HANDLERS));
 
   // ---- storage -------------------------------------------------------------------------------------------------------------
   function remember(item) {
