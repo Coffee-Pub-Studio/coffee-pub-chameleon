@@ -1,0 +1,255 @@
+  // ---- documents-lib-actions.js: what an agent (or another module) may ask of Documents (plan-agent-documents-whiteboard.md) ------------------
+  //
+  // One copy of each rule, run in two places: on the page (host.actions.fromLibrary, documents.js) and, for an agent's request, by the server's
+  // runner (server/module-actions.js; manifest actions.server). No page and no host in it: each handler reads the documents through `ctx` (the record
+  // `doc:<id>` and its text chunks `text:<id>:<c>`) and answers what to write, as a save does: the changed chunks first, the record last (it is the
+  // commit; the runner writes it over the version it read, so a document that changed meanwhile is refused whole). A throw is the refusal; its
+  // message is the sentence the asker reads. It expects the library's other files in scope (a-records, b-chunks, c-lock, d-reader, e-export,
+  // f-format, g-save, i-tags, x-coedit-meta): the manifest's actions.pageOnly names the files only the page needs (the editor, the Markdown reader,
+  // co-editing, the ProseMirror bundle), which the runner leaves out.
+  //
+  // The text is Markdown. A change to it is a pure function of the old text: appendText, replaceText and replaceSection give the new text or the sentence
+  // that says why not. Nothing here reads the document's live state; a document someone has open is refused until the hand-over (plan, decision 1).
+
+  const DLA = Object.freeze({ textMax: 8000, findMax: 200, openMs: 15000, lockMs: 35000 });
+  // The excerpt a list shows: the first words as plain text, with the marks of Markdown taken off. The page's own saves read the text with its Markdown reader
+  // (marked, which the runner does not load); this is the plain cut of the same words, and the next save by a person makes the reader's.
+  function dlaExcerpt(md) {
+    const t = md.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(\n {0,3}\1[^\n]*(\n|$)|$)/gm, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^ {0,3}(#{1,6}|[-*+>]|\d+[.)])[ \t]+/gm, '').replace(/[*_`~|]/g, '').replace(/\s+/g, ' ');
+    return dlCut(dlCleanText(t).trim(), DL.excerptMax).trim();
+  }
+  const dlaNoReader = () => [];
+  const dlaPointer = (r) => Boolean(r) && typeof r === 'object' && !Array.isArray(r) && r.module === 'documents' && r.kind === 'document' && typeof r.id === 'string' && r.id !== '';
+  const dlaRef = (ctx, id) => ({ module: 'documents', kind: 'document', id, scope: 'space', space: ctx.space.id });
+  const dlaGiven = (v) => v !== undefined && v !== null && v !== '';
+  const dlaNote = (words) => ({ note: words });
+
+  // The asker's key and name as a record keeps them, or the sentence.
+  function dlaWho(ctx) {
+    const me = dlUserKey(ctx.byKey);
+    if (!me) throw new Error('This request has no one to credit it to.');
+    return { me, name: dlCleanLine((ctx.credit && ctx.credit.name) || '', DL.nameMax) || 'Someone' };
+  }
+  // The time as an ISO string, from the request's own (ctx.now is a number or a string).
+  const dlaNow = (ctx) => { const t = typeof ctx.now === 'number' ? ctx.now : Date.parse(ctx.now); return new Date(Number.isFinite(t) ? t : Date.now()).toISOString(); };
+  const dlaNowMs = (ctx) => { const t = typeof ctx.now === 'number' ? ctx.now : Date.parse(ctx.now); return Number.isFinite(t) ? t : Date.now(); };
+
+  // The document a request names, in this space: { id, rec } or the sentence.
+  function dlaDoc(ref, ctx) {
+    const rec = dlaPointer(ref) && dlDocId(ref.id) && (!ref.space || ref.space === (ctx.space && ctx.space.id)) ? dlCleanDoc(ctx.read(dlDocKey(ref.id))) : null;
+    if (!rec || rec.id !== ref.id) throw new Error('That document is not here.');
+    return { id: rec.id, rec };
+  }
+  // The text a record's chunks hold, with what each is: [{ id, text }] in order, or the sentence.
+  function dlaChunks(ctx, rec) {
+    const old = [];
+    for (const cid of rec.chunks) {
+      const c = dlCleanChunk(ctx.read(dlTextKey(rec.id, cid)));
+      if (!c || c.doc !== rec.id || c.id !== cid) throw new Error('That document could not be read. Try again in a moment.');
+      old.push({ id: c.id, text: c.text });
+    }
+    return old;
+  }
+  // Whether someone has the document open for editing now: a window's lease written in the last 15 seconds (documents-lib-x-coedit-meta.js
+  // dlCleanLease), or the one-at-a-time editor's lock still beating. -> the sentence, or ''.
+  function dlaBusy(ctx, id) {
+    const now = dlaNowMs(ctx);
+    for (const row of ctx.list(`ydoc:${id}:w:`)) {
+      const at = row && row.value && typeof row.value.at === 'string' ? Date.parse(row.value.at) : NaN;
+      if (Number.isFinite(at) && now - at < DLA.openMs && now - at > -DLA.openMs) return 'open';
+    }
+    const raw = ctx.read(dlLockKey(id));
+    const at = dlCleanLock(raw) && typeof raw.at === 'string' ? Date.parse(raw.at) : NaN;
+    if (Number.isFinite(at) && now - at < DLA.lockMs) return { name: dlCleanLine(raw.name, DL.nameMax) || 'Someone' };
+    return '';
+  }
+  // The refusals every change to an existing document has. `text`: the change is to the words (an open document is handed the edit, not written).
+  function dlaWritable(ctx, id, rec, text) {
+    if (rec.lock) throw new Error('That document is locked.');
+    const busy = dlaBusy(ctx, id);
+    if (busy && busy.name) throw new Error(`${busy.name} is editing this document now. Try again when they are done.`);
+    if (busy === 'open' && text) throw new Error('Someone has this document open. Try again later.');
+  }
+
+  // ---- the Markdown ---------------------------------------------------------------------------------------------------------------------
+  // The headings of a text, in order: [{ level, words, line, end }] with `line` the offset where its line starts and `end` the offset after its
+  // line (and its line break). A line inside a fenced block is no heading.
+  function dlaHeadings(text) {
+    const out = [];
+    let fence = '';
+    let at = 0;
+    while (at <= text.length) {
+      let nl = text.indexOf('\n', at);
+      if (nl < 0) nl = text.length;
+      const line = text.slice(at, nl);
+      const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (f) {
+        if (!fence) fence = f[1][0].repeat(f[1].length);
+        else if (f[1][0] === fence[0] && f[1].length >= fence.length && !/\S/.test(line.slice(f[0].length))) fence = '';
+      } else if (!fence) {
+        const h = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line) || /^ {0,3}(#{1,6})[ \t]*$/.exec(line);
+        if (h) out.push({ level: h[1].length, words: h[2] || '', line: at, end: Math.min(text.length, nl + 1) });
+      }
+      if (nl >= text.length) break;
+      at = nl + 1;
+    }
+    return out;
+  }
+  // A heading's words as they are compared: no marks of emphasis or code, one space between words, no case.
+  const dlaWords = (s) => String(s == null ? '' : s).replace(/^[#\s]+/, '').replace(/[*_`~]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // The one section a heading's words name: { head, from, to } with `from` where its body starts (after the heading's line) and `to` where it ends (the next
+  // heading of its level or a higher one, or the end).
+  function dlaSection(text, words) {
+    const want = dlaWords(words);
+    if (!want) throw new Error('Say which heading, in its words.');
+    const heads = dlaHeadings(text);
+    const hits = heads.filter((h) => dlaWords(h.words) === want);
+    if (!hits.length) throw new Error(`There is no heading "${dlCut(dlCleanLine(words, DLA.findMax), 60)}" in this document.`);
+    if (hits.length > 1) throw new Error(`${hits.length} headings say "${dlCut(dlCleanLine(words, DLA.findMax), 60)}". Use words only one of them has.`);
+    const head = hits[0];
+    const next = heads.find((h) => h.line > head.line && h.level <= head.level);
+    return { head, from: head.end, to: next ? next.line : text.length };
+  }
+  const dlaTrimEnd = (s) => s.replace(/\n+$/, '');
+  // The words an edit brings in, cleaned as a save cleans them, or the sentence.
+  function dlaGivenText(v, what) {
+    if (typeof v !== 'string') throw new Error(`Give ${what}.`);
+    const t = dlCleanText(v);
+    if (t.length > DLA.textMax) throw new Error(`${what[0].toUpperCase()}${what.slice(1)} is at most 8,000 characters. Send it in parts.`);
+    return t;
+  }
+
+  // Adds `add` at the end of the text, or at the end of the section `after` names. -> the new text.
+  function dlaAppend(text, add, after) {
+    const body = dlaTrimEnd(add.replace(/^\n+/, ''));
+    if (!body.trim()) throw new Error('Give the text to add.');
+    if (!dlaGiven(after)) {
+      const base = dlaTrimEnd(text);
+      return `${base ? `${base}\n\n` : ''}${body}${text.endsWith('\n') || !text ? '\n' : ''}`;
+    }
+    const s = dlaSection(text, after);
+    const head = dlaTrimEnd(text.slice(0, s.to));
+    const rest = text.slice(s.to).replace(/^\n+/, '');
+    return `${head}\n\n${body}\n${rest ? `\n${rest}` : ''}`;
+  }
+  // Puts `into` in place of the words found exactly once (with `before` and `after`, the words just before and after them, to tell them apart). -> the new text.
+  function dlaReplace(text, find, into, before, after) {
+    if (typeof find !== 'string' || !find) throw new Error('Say which words to replace.');
+    if (find.length > DLA.findMax) throw new Error(`The words to find are at most ${DLA.findMax} characters.`);
+    const pre = dlaGiven(before) ? String(before) : '';
+    const post = dlaGiven(after) ? String(after) : '';
+    if (pre.length > DLA.findMax || post.length > DLA.findMax) throw new Error(`The words before and after are at most ${DLA.findMax} characters each.`);
+    const needle = pre + find + post;
+    const hits = [];
+    for (let at = text.indexOf(needle); at >= 0 && hits.length < 3; at = text.indexOf(needle, at + 1)) hits.push(at);
+    if (!hits.length) throw new Error("Those words aren't in the document.");
+    if (hits.length > 1) {
+      let n = hits.length;
+      for (let at = text.indexOf(needle, hits[hits.length - 1] + 1); at >= 0; at = text.indexOf(needle, at + 1)) n += 1;
+      throw new Error(`Those words are in the document ${n} times. Add the words just before or after them to say which.`);
+    }
+    const from = hits[0] + pre.length;
+    return text.slice(0, from) + into + text.slice(from + find.length);
+  }
+  // Puts `body` under the heading `words`, up to the next heading of its level (the heading stays). -> the new text.
+  function dlaSectionText(text, words, body) {
+    const s = dlaSection(text, words);
+    const fresh = dlaTrimEnd(body.replace(/^\n+/, ''));
+    const head = text.slice(0, s.from).replace(/\n*$/, '\n');
+    const rest = text.slice(s.to);
+    if (!fresh.trim()) return `${head}${rest ? `\n${rest.replace(/^\n+/, '')}` : ''}`;
+    return `${head}\n${fresh}\n${rest ? `\n${rest.replace(/^\n+/, '')}` : ''}`;
+  }
+
+  // ---- the write ------------------------------------------------------------------------------------------------------------------------
+  // What a change to a record (and, when `text` is given, to its words) writes, as a save plans it: the chunks that changed, then the record under the version read.
+  // `fields` are the record's own: { title?, paper?, page? }. -> { writes, record }.
+  function dlaSave(ctx, id, rec, text, fields) {
+    const who = dlaWho(ctx);
+    const old = dlaChunks(ctx, rec);
+    const was = dlJoin(old.map((c) => c.text));
+    const next = text === undefined ? was : text;
+    const f = fields || {};
+    const plan = dlPlanSave({
+      old, text: next, title: f.title === undefined ? rec.title : f.title, paper: f.paper, page: f.page, rec, me: who.me, name: who.name, now: dlaNow(ctx), fresh: () => dlNewId(Math.random), lex: dlaNoReader,
+    });
+    if (!plan.ok) throw new Error(plan.reason === 'title' ? 'Give the document a title.' : 'This document would be too long. The most is 150,000 characters.');
+    const record = text === undefined ? { ...plan.record, excerpt: rec.excerpt } : { ...plan.record, excerpt: dlaExcerpt(plan.chunks.map((c) => c.text).join('')), textRev: Math.min(1e9, (Number(rec.textRev) || 0) + 1) };
+    const writes = [...plan.writes.map((c) => ({ key: dlTextKey(id, c.id), value: { id: c.id, doc: id, text: c.text } })), { key: dlDocKey(id), value: record }];
+    return { writes, record };
+  }
+  const dlaAnswer = (ctx, id, record, note) => ({ ref: dlaRef(ctx, id), data: { ...dlaNote(note), document: record.title, size: record.size } });
+
+  const ACTION_HANDLERS = {
+    // A new document, by the asker. `text` is Markdown; `layout` is 'fluid' or 'paper', `pageSize` 'letter' or 'a4'.
+    createDocument(input, ctx) {
+      const who = dlaWho(ctx);
+      const title = dlCleanLine(input.title, DL.titleMax);
+      if (!title) throw new Error('Give the document a title.');
+      const text = dlaGiven(input.text) ? dlaGivenText(input.text, 'the text') : '';
+      const split = dlSplit(text);
+      if (!split.ok) throw new Error('This document would be too long. The most is 150,000 characters.');
+      const id = dlNewId(Math.random, 12);
+      const now = dlaNow(ctx);
+      const chunks = dlPlanChunks([], split.chunks, () => dlNewId(Math.random));
+      const page = dlCleanPage({ ...(dlaGiven(input.layout) ? { layout: input.layout } : {}), ...(dlaGiven(input.pageSize) ? { pageSize: input.pageSize } : {}) });
+      if (dlaGiven(input.layout) && input.layout !== 'fluid' && input.layout !== 'paper') throw new Error('The layout is "fluid" or "paper".');
+      if (dlaGiven(input.pageSize) && input.pageSize !== 'letter' && input.pageSize !== 'a4') throw new Error('The page size is "letter" or "a4".');
+      const record = {
+        id, type: 'doc', title, rev: 1, chunks: chunks.map((c) => c.id), size: text.length, excerpt: dlaExcerpt(text), preview: dlPreview(text), paper: DL_PAPER_DEFAULT, ...page,
+        by: who.me, at: now, editedBy: who.me, editedByName: who.name, editedAt: now,
+      };
+      const writes = [...chunks.map((c) => ({ key: dlTextKey(id, c.id), value: { id: c.id, doc: id, text: c.text } })), { key: dlDocKey(id), value: record }];
+      return { writes, ...dlaAnswer(ctx, id, record, `Made the document "${title}".`) };
+    },
+    // A new title.
+    renameDocument(input, ctx) {
+      const { id, rec } = dlaDoc(input.document, ctx);
+      const title = dlCleanLine(input.title, DL.titleMax);
+      if (!title) throw new Error('Give the document a title.');
+      dlaWritable(ctx, id, rec, false);
+      if (title === rec.title) return { ref: dlaRef(ctx, id), data: dlaNote('That is already its title; nothing changed.') };
+      const { writes, record } = dlaSave(ctx, id, rec, undefined, { title });
+      return { writes, ...dlaAnswer(ctx, id, record, `Renamed the document to "${title}".`) };
+    },
+    // Words added at the end, or at the end of the section a heading names.
+    appendText(input, ctx) {
+      const { id, rec } = dlaDoc(input.document, ctx);
+      const add = dlaGivenText(input.text, 'the text to add');
+      dlaWritable(ctx, id, rec, true);
+      const was = dlJoin(dlaChunks(ctx, rec).map((c) => c.text));
+      const { writes, record } = dlaSave(ctx, id, rec, dlaAppend(was, add, input.after), {});
+      return { writes, ...dlaAnswer(ctx, id, record, dlaGiven(input.after) ? `Added text to the end of "${dlCut(dlCleanLine(input.after, DLA.findMax), 60)}".` : 'Added text at the end of the document.') };
+    },
+    // Words that stand once, changed. `with` left out or "" takes them out.
+    replaceText(input, ctx) {
+      const { id, rec } = dlaDoc(input.document, ctx);
+      const into = dlaGiven(input.with) ? dlaGivenText(input.with, 'the new words') : '';
+      dlaWritable(ctx, id, rec, true);
+      const was = dlJoin(dlaChunks(ctx, rec).map((c) => c.text));
+      const { writes, record } = dlaSave(ctx, id, rec, dlaReplace(was, input.find, into, input.before, input.after), {});
+      return { writes, ...dlaAnswer(ctx, id, record, 'Replaced the words.') };
+    },
+    // What is under a heading, replaced.
+    replaceSection(input, ctx) {
+      const { id, rec } = dlaDoc(input.document, ctx);
+      const body = dlaGiven(input.text) ? dlaGivenText(input.text, 'the text') : '';
+      dlaWritable(ctx, id, rec, true);
+      const was = dlJoin(dlaChunks(ctx, rec).map((c) => c.text));
+      const { writes, record } = dlaSave(ctx, id, rec, dlaSectionText(was, input.heading, body), {});
+      return { writes, ...dlaAnswer(ctx, id, record, `Replaced what is under "${dlCut(dlCleanLine(input.heading, DLA.findMax), 60)}".`) };
+    },
+    // The page: layout, size, numbers and paper. A field left out stays as it is.
+    setPage(input, ctx) {
+      const { id, rec } = dlaDoc(input.document, ctx);
+      if (!['layout', 'pageSize', 'pageNumbers', 'paper'].some((k) => dlaGiven(input[k]))) throw new Error('Say at least one of layout, pageSize, pageNumbers or paper.');
+      if (dlaGiven(input.layout) && input.layout !== 'fluid' && input.layout !== 'paper') throw new Error('The layout is "fluid" or "paper".');
+      if (dlaGiven(input.pageSize) && input.pageSize !== 'letter' && input.pageSize !== 'a4') throw new Error('The page size is "letter" or "a4".');
+      if (dlaGiven(input.pageNumbers) && typeof input.pageNumbers !== 'boolean') throw new Error('Say whether to number the pages with true or false.');
+      if (dlaGiven(input.paper) && !(typeof input.paper === 'string' && (DL_PAPER_BY_ID.has(input.paper) || dlPaperHex(input.paper)))) throw new Error(`The paper is one of ${DL_PAPERS.map((p) => p.id).join(', ')}, or a colour like #fdf6e3.`);
+      dlaWritable(ctx, id, rec, false);
+      const page = { ...dlCleanPage(rec), ...(dlaGiven(input.layout) ? { layout: input.layout } : {}), ...(dlaGiven(input.pageSize) ? { pageSize: input.pageSize } : {}), ...(typeof input.pageNumbers === 'boolean' ? { pageNumbers: input.pageNumbers } : {}) };
+      const { writes, record } = dlaSave(ctx, id, rec, undefined, { page: dlCleanPage(page), ...(dlaGiven(input.paper) ? { paper: input.paper } : {}) });
+      return { writes, ...dlaAnswer(ctx, id, record, 'Changed the page settings.') };
+    },
+  };
