@@ -1,7 +1,7 @@
 {
   "id": "documents",
   "name": "Documents",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "icon": "file-lines",
   "color": "orange",
   "description": "Shared notes for the {space}: session notes, handouts and plans. One person edits at a time and everyone reads along.",
@@ -61,7 +61,8 @@
         "name": "Document",
         "key": "doc:{id}",
         "summary": { "title": "title", "subtitle": "excerpt" },
-        "parts": ["text", "handover"]
+        "parts": ["text", "handover"],
+        "handedOver": ["handover"]
       }
     ]
   },
