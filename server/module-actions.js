@@ -22,7 +22,9 @@
 // place helpers, which reach no network), and `ymd` and `parseYmd` are
 // beside the library as on a page: the worker builds them from public/sdk/host.js itself before the library runs, so a page
 // and the server run one copy. `carrier` is 'server' (a page's is 'page'). A handler answers what to write (at most
-// LIMITS.writes values, each { key, value }, in the module's own data in that space and nowhere else), the pointer of what
+// LIMITS.writes values, each { key, value }, in the module's own data in that space and nowhere else; for an action whose
+// manifest says `ownParts: true`, also `{ key, delete: true }`, which the server carries out only for a part the asking agent
+// added itself and nobody changed since), the pointer of what
 // it made or changed (`ref`, one of the module's own kinds in that space), a little plain data (`data`, with `data.note`
 // the line request_status shows) and, as plain data the server then carries out as the agent (server/action-effects.js):
 // `links` (at most 5 link changes from its own objects), `schedules` (at most 5 set or cancelled, about its own objects,
@@ -302,15 +304,16 @@ function createModuleActions({ bundledDir, workerFile = path.join(__dirname, 'mo
 }
 
 // What a handler answered, checked: { refused: sentence } | { fault } | { denied: 'person' } (a write for the person, which
-// an agent has none of) | { writes: [{ key, value, scope?: 'environment' }], ref, data, effects: { links, schedules,
-// notify, phaseEnd? } } (the effects as server/action-effects.js effectsOf checks them).
+// an agent has none of) | { writes: [{ key, value, scope?: 'environment' } | { key, delete: true }], ref, data, effects:
+// { links, schedules, notify, phaseEnd? } } (the effects as server/action-effects.js effectsOf checks them).
 // `own(ref)` says whether a pointer is one of the module's own kinds in the request's space; `shared(ref)` answers the
 // stored key of an environment pointer of one of its own kinds that carry space marks, or null; `phaseEnd` whether the
-// action may move the main phase's end (its manifest says so). Nothing in the answer is trusted: only these fields, of
-// these types, within these sizes.
+// action may move the main phase's end (its manifest says so); `ownParts` whether it may answer deletes of its own parts
+// (its manifest says so; the server checks each one). A delete counts toward LIMITS.writes as a write does. Nothing in the
+// answer is trusted: only these fields, of these types, within these sizes.
 const plainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 const oneLine = (v) => String(v).replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, LIMITS.sentence);
-function outcomeOf(answer, { own, shared = null, phaseEnd = false, uploaded = false }) {
+function outcomeOf(answer, { own, shared = null, phaseEnd = false, uploaded = false, ownParts = false }) {
   if (!answer || typeof answer.text !== 'string') return { fault: answer && answer.fault ? answer.fault : 'unanswered' };
   if (answer.text.length > LIMITS.resultBytes) return { fault: 'size' };
   let parsed;
@@ -330,8 +333,19 @@ function outcomeOf(answer, { own, shared = null, phaseEnd = false, uploaded = fa
   const seen = new Set();
   for (const w of given) {
     if (!plainObject(w)) return { fault: 'result' };
-    // Ready for step 4 of the plan, not built: a delete is never a handler's (an approved delete is the server's own path).
-    if (Object.hasOwn(w, 'delete')) return { fault: 'delete' };
+    // A delete is a handler's only for an action whose manifest says `ownParts: true`, and only as `{ key, delete: true }` in
+    // this module's data in the request's space (plan-agent-documents-whiteboard.md, decision 2): the server then removes it
+    // only when it is a part the asking agent added itself and nobody changed since (server/index.js agentOwnPartRefusal).
+    // Any other delete is the server's own path, after a person's approval of an ask.
+    if (Object.hasOwn(w, 'delete')) {
+      if (!ownParts || w.delete !== true || Object.keys(w).some((k) => k !== 'key' && k !== 'delete' && k !== 'scope')) return { fault: 'delete' };
+      if (w.scope !== undefined && w.scope !== null && w.scope !== 'space') return { fault: 'delete' };
+      const scope = 'space'; // one key once, written or removed (as `seen` names a write's)
+      if (typeof w.key !== 'string' || !w.key || w.key.length > 128 || seen.has(`${scope} ${w.key}`)) return { fault: 'result' };
+      seen.add(`${scope} ${w.key}`);
+      writes.push({ key: w.key, delete: true });
+      continue;
+    }
     // A write names a key and a value, and may name a scope: no module, space or person, so it lands in this module's data
     // in the request's space, or (scope 'environment', plan-agent-server-actions.md section 4) in the module's environment
     // data, which the server then holds to the module's own kinds marked for that space. An agent has no data of its own,

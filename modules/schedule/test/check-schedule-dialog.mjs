@@ -91,6 +91,12 @@ await test('the information icon opens and closes the sentence in the window, an
   assert.match(head, /setAttribute\('aria-controls', 'editor-info-text'\)/);
   assert.match(head, /\$\('editor-info'\)\.addEventListener\('click', \(\) => \{\s*const open = \$\('editor-info-text'\)\.hidden;\s*hide\(\$\('editor-info-text'\), !open\);\s*\$\('editor-info'\)\.setAttribute\('aria-expanded', String\(open\)\);/, 'a click flips it and says so to a screen reader');
 });
+await test('the approval line is core\'s, asked for the one permission that is missing here (#1226)', () => {
+  assert.match(page, /const approval = host\.util\.approvalLine\(\{ permission: 'write_out' \}\);/, 'only when write_out is what waits');
+  assert.match(page, /\$\{approval \? ` \$\{approval\}` : ''\}/, 'nothing is added when the host answers an empty string');
+  assert.equal((page.match(/approvalLine\(/g) || []).length, 1, 'asked once, not called twice');
+  assert.doesNotMatch(page, /Ask your admin|ask your admin|approve the update/i, 'the words are the host\'s (word(), owner or admin), never typed here');
+});
 await test('a pulled issue has its own view, not a greyed form', () => {
   assert.match(page, /const issueView = pulled\(shown\) && isIssue\(shown\);/);
   assert.match(page, /const titleText = issueView \? `Issue \$\{sourceNumber\(shown\)\}`/);

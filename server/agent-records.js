@@ -6,7 +6,7 @@
 //              object: { module, kind, id, scope, key }, version, reason? }], (an ordinary agent's ask: delete)
 //     changes: [{ id, agent, space, change, at, undoneBy?, undoneAt?,
 //                 before?, after?                           (a set-up change: made, changed)
-//                 object: { module, kind, id, scope, key }, versionAfter, held, request?, ask?, fields?, comment? }] }
+//                 object: { module, kind, id, scope, key }, part?, versionAfter, held, request?, ask?, fields?, comment? }] }
 //                                                           (added, edited, deleted, commented)
 // A set-up ask (`ask`: add, remove or moderator; `on` for the moderator tick) is about one person (`person`, a key) in a space
 // the agent made. A delete ask (`ask`: delete) is about one object at one version (the key's version when it was asked), with
@@ -18,7 +18,12 @@
 // `deleted`: the object's pointer and stored key, its version just after the change (`versionAfter`, so an Undo is made only
 // while nothing changed since), and whether its earlier value is held for the Undo (`held`): the value itself is never here,
 // it is held beside the module's data (server/module-holds.js, keyed holds), named by the change's id. `request` is the bus
-// request it was made for; `ask` the delete ask that approved it. A change is kept for AGENT_UNDO_DAYS and then dropped
+// request it was made for; `ask` the delete ask that approved it. An add or an edit of one of an object's parts (a kind's
+// `parts`, server/object-parts.js: a document's text chunk, a board's block) names the object in `object` and the part's own
+// stored key in `part`; its version and hold are the part's. One request's adds and edits are one group (groupOf): one line in
+// the review list, undone together (undoGroup; plan-agent-documents-whiteboard.md, "The contract", core 2). A part the agent added
+// itself and then removed (an action's `ownParts`, decision 2 of that plan) is `deleted` with `part` and `request`, its earlier
+// value held, and is in its request's group too. A change is kept for AGENT_UNDO_DAYS and then dropped
 // (`onDrop(change)` is told, so its hold goes with it). An edit of work pulled from an issue keeps `fields`, the names of the parts it
 // changed (server/issues.js CHANGED_PARTS), so its Undo puts back only those. `commented` is a comment the agent made on an issue
 // (Planner - Projects' addComment): the work's pointer and `comment`, the service's id for it; nothing is held, and its Undo deletes
@@ -124,6 +129,7 @@ function cleanChange(c) {
     out.held = c.held === true;
     if (Number.isSafeInteger(c.request) && c.request > 0) out.request = c.request;
     if (typeof c.ask === 'string' && ID_RE.test(c.ask)) out.ask = c.ask;
+    if (c.change !== 'commented' && typeof c.part === 'string' && DATA_KEY_RE.test(c.part) && c.part !== object.key) out.part = c.part;
     if (c.change === 'edited' && Array.isArray(c.fields)) out.fields = PARTS.filter((k) => c.fields.includes(k));
     if (c.change === 'commented') {
       if (!Number.isSafeInteger(c.comment) || c.comment <= 0) return null;
@@ -135,6 +141,11 @@ function cleanChange(c) {
   if (when(c.undoneAt)) out.undoneAt = c.undoneAt;
   return out;
 }
+// The group an object change is in: one request's adds, edits and removals of its own parts by one agent in one module and
+// one space, undone or not together. Null for a change that stands alone (an approved delete of a whole object, a comment,
+// one with no request).
+const grouped = (c) => c.change === 'added' || c.change === 'edited' || (c.change === 'deleted' && Boolean(c.part));
+const groupKeyOf = (c) => (c && c.object && c.request && grouped(c) ? `${c.agent}|${c.space}|${c.object.module}|${c.request}|${c.undoneAt || ''}` : null);
 const copyOf = (r) => (r.object ? { ...r, object: { ...r.object }, ...(r.fields ? { fields: [...r.fields] } : {}) } : { ...r });
 
 class AgentRecords {
@@ -393,6 +404,16 @@ class AgentRecords {
     return c ? copyOf(c) : null;
   }
 
+  // The changes in the group of the change `id` (groupKeyOf), oldest first; the change alone when it stands alone. [] for no
+  // such change.
+  groupOf(id, now = Date.now()) {
+    this.tidy(now);
+    const c = this.changes.find((x) => x.id === id);
+    if (!c) return [];
+    const key = groupKeyOf(c);
+    return (key ? this.changes.filter((x) => groupKeyOf(x) === key).sort((a, b) => a.at - b.at) : [c]).map(copyOf);
+  }
+
   // Every change of `agent` still kept (AGENT_UNDO_DAYS), newest first.
   changesOf(agent, now = Date.now()) {
     this.tidy(now);
@@ -416,6 +437,21 @@ class AgentRecords {
     apply(copyOf(c));
     c.undoneBy = by;
     c.undoneAt = now;
+    try { this.save(); } catch (err) { this.log(`An undo could not be written: ${err.message}`); }
+    return copyOf(c);
+  }
+
+  // Undoes the group of the change `id` (groupOf) whole: as undo, with `apply(group)` handed every change of it, oldest first,
+  // and every one marked undone. 404 and 409 as undo.
+  undoGroup(id, match, by, apply, now = Date.now()) {
+    this.tidy(now);
+    const c = this.changes.find((x) => x.id === id);
+    if (!c || !match(copyOf(c))) throw new RecordsError(`No such change. A change can be undone for ${AGENT_UNDO_DAYS} days.`, 404);
+    if (c.undoneAt) throw new RecordsError('That was undone already.', 409);
+    const key = groupKeyOf(c);
+    const group = key ? this.changes.filter((x) => groupKeyOf(x) === key).sort((a, b) => a.at - b.at) : [c];
+    apply(group.map(copyOf));
+    for (const x of group) { x.undoneBy = by; x.undoneAt = now; }
     try { this.save(); } catch (err) { this.log(`An undo could not be written: ${err.message}`); }
     return copyOf(c);
   }
@@ -463,4 +499,4 @@ function writtenByOthers(env, spaceId, agent) {
   return false;
 }
 
-module.exports = { AgentRecords, RecordsError, writtenByOthers, STATES, OBJECT_CHANGES, REASON_MAX, AGENT_RECORDS_FILE: FILE };
+module.exports = { AgentRecords, RecordsError, writtenByOthers, groupKeyOf, STATES, OBJECT_CHANGES, REASON_MAX, AGENT_RECORDS_FILE: FILE };

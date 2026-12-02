@@ -368,10 +368,25 @@ A comment is a conversation pinned to one block: a teacher can comment on a stud
 3. Type your comment and send it.
 
 - A small badge with the number of comments sits at the block's top right. Press it to open that thread. A thread you have resolved has a quieter badge.
-- The **Comments** button in the toolbar opens and closes the column. The column lists every thread on the board you are looking at, and each has **Reply** and **Resolve** (**Reopen** once it is resolved).
+- The **Comments** button in the title bar, at the right beside Zoom and Find, opens and closes the column. The column lists every thread on the board you are looking at, and each has **Reply** and **Resolve** (**Reopen** once it is resolved).
 - If the block is deleted, its comments stay and the thread says that what it was about is gone. **Undo** that delete and the thread is back on the block.
 - A cut is a delete and **Paste** makes a new block, so comments do not travel with a cut block. Copy and **Duplicate** leave the comments on the original.
 - Comments are not in **Save as image** or **Print**, and the badges are hidden while you present.
+
+## An agent on the board
+
+When an agent, such as Claude (agent), has the Whiteboard on in the **Agent** column of the **Roles** tab, it can work on a board the way a member does, in the spaces it is in.
+
+- It can add a note, a text block, a shape, a frame or a timer, and change them later. A new block with no place given goes to the right of what is on the board.
+- It can join two blocks with a connector, add a table from rows and columns of words and replace a table's words later.
+- It can align or spread out blocks, group and ungroup them, lock and unlock them and bring them to the front or send them back, a few at a time.
+- It can add a board and rename a board.
+
+Its blocks look like anyone's, with its name where an author shows. A locked block stays as it is: the agent cannot change it. Each request it makes is one line in **What it changed**, with one **Undo** for everything that request did.
+
+It can take blocks off the board only if it added them itself and nobody has changed them since, together with the connectors it drew to them. That is listed in **What it changed** with **Undo** like everything else it does. A block you or anyone else added or changed is never removed by the agent on its own: that needs your approval. A connector someone else drew to one of its blocks stays.
+
+It does not draw by hand, clear a board, delete a board, change the background or present.
 
 ## Overview
 

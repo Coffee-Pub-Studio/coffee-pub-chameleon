@@ -17,6 +17,11 @@
 // The Undo of an object change (`added`, `edited`, `deleted`) is here too, run as the person undoing: each refusal is one
 // sentence (UNDO_WHY), answered 409 by the routes.
 //
+// An object made of a record and its parts (a kind's `parts`, server/object-parts.js: a document's text chunks, a board's
+// blocks) is one object here: its parts go with it and come back with it, and an agent's change to it is undone whole.
+// One request's changes are undone together, or not at all (undoGroup; plan-agent-documents-whiteboard.md, "The contract",
+// core 1 and 2).
+//
 // Built by server/index.js with what it needs, by name (createDeletePath(deps)), so this file names nothing of the app.
 
 const UNDO_WHY = Object.freeze({
@@ -28,8 +33,16 @@ const UNDO_WHY = Object.freeze({
   large: 'Too large to undo.',
 });
 
+const { hasParts, partKeysOf } = require('./object-parts');
+
+// A change's stored key: the part it wrote, else its object's own.
+const keyOfChange = (c) => c.part || c.object.key;
+
 function createDeletePath(d) {
   const ownRef = (ctx, key) => d.ownRefAt(ctx.manifest, ctx.scopeKey, key);
+  // What goes with the object at `key`, among the stored `keys`: what its guards name (a rule's `parent`: a poll's votes) and,
+  // with `withParts`, its parts.
+  const goingWith = (ctx, guards, key, keys, withParts = true) => [...new Set([...d.moduleGuards.childrenOf(guards, key, keys), ...(withParts ? partKeysOf(ctx.manifest, key, keys) : [])])];
 
   // The holders in other modules object-sync will remove or mark when `ref` goes: [{ module, scopeKey, key, value,
   // version, updatedAt, by, removed, links? }] as they are now.
@@ -59,7 +72,8 @@ function createDeletePath(d) {
   // held } where `removed` is what the data route answers ({ key, deleted, version }), `children` the keys that went with
   // it and `held` whether a hold keeps it (null when none was asked; false when it was too big). Throws what moduleData
   // throws: a 409 StoreError with `current` when `expected` is not the version stored, a bad key 400.
-  function removeObject(ctx, key, { expected = null, tz = null, hold = null } = {}) {
+  // `withParts`: false leaves the object's parts where they are (an Undo of an add removes only the keys the change wrote).
+  function removeObject(ctx, key, { expected = null, tz = null, hold = null, withParts = true } = {}) {
     const id = ctx.manifest.id;
     // A plan an issue pull fills is the pull's to change (plan-github-pull.md, decision 9).
     const pulled = d.pulledRefusal(ctx, key);
@@ -72,9 +86,9 @@ function createDeletePath(d) {
     // A person removes their own data; guards that don't read still refuse it.
     const refused = guards && (!d.personalAt(ctx) || guards.invalid) ? d.moduleGuards.checkDelete(guards, { key, before: had ? had.value : null, who: d.guardWho(ctx), read: d.storedValue(ctx) }) : null;
     if (refused) return { status: refused.status, error: refused.error };
-    // What belongs to it (a rule's `parent`: a poll's votes) goes with it, closed or not.
-    const all = had && guards ? d.moduleData.list(id, ctx.scopeKey) : [];
-    const children = new Set(d.moduleGuards.childrenOf(guards, key, all.map((item) => item.key)));
+    // What belongs to it (a rule's `parent`: a poll's votes; its parts) goes with it, closed or not.
+    const all = had && (guards || (withParts && hasParts(ctx.manifest))) ? d.moduleData.list(id, ctx.scopeKey) : [];
+    const children = new Set(goingWith(ctx, guards, key, all.map((item) => item.key), withParts));
     const childItems = all.filter((item) => children.has(item.key));
     // A writer who can't see the hidden fields can't remove what holds any, nor what goes with it.
     const hiddenRefused = had ? d.moduleGuards.hiddenDeleteRefusal(had.value, ctx.hide, childItems.map((item) => item.value)) : null;
@@ -131,8 +145,8 @@ function createDeletePath(d) {
     const guards = d.guardsAt(ctx);
     const refused = guards && (!d.personalAt(ctx) || guards.invalid) ? d.moduleGuards.checkDelete(guards, { key, before: had ? had.value : null, who: d.guardWho(ctx), read: d.storedValue(ctx) }) : null;
     if (refused) return { status: refused.status, error: refused.error };
-    const all = had && guards ? d.moduleData.list(id, ctx.scopeKey) : [];
-    const children = new Set(d.moduleGuards.childrenOf(guards, key, all.map((item) => item.key)));
+    const all = had && (guards || hasParts(ctx.manifest)) ? d.moduleData.list(id, ctx.scopeKey) : [];
+    const children = new Set(goingWith(ctx, guards, key, all.map((item) => item.key)));
     const hidden = had ? d.moduleGuards.hiddenDeleteRefusal(had.value, ctx.hide, all.filter((item) => children.has(item.key)).map((item) => item.value)) : null;
     return hidden ? { status: hidden.status, error: hidden.error } : null;
   }
@@ -141,8 +155,8 @@ function createDeletePath(d) {
   // { holders } (objects in other modules that go or are marked because they hold it).
   function goesWith(manifest, scopeKey, key) {
     const guards = d.guardsAt({ manifest });
-    const keys = guards ? d.moduleData.list(manifest.id, scopeKey).map((item) => item.key) : [];
-    return { children: guards ? d.moduleGuards.childrenOf(guards, key, keys).length : 0, holders: holdersOf(d.ownRefAt(manifest, scopeKey, key)).length };
+    const keys = guards || hasParts(manifest) ? d.moduleData.list(manifest.id, scopeKey).map((item) => item.key) : [];
+    return { children: goingWith({ manifest }, guards, key, keys).length, holders: holdersOf(d.ownRefAt(manifest, scopeKey, key)).length };
   }
 
   // Holds the value at `key` before an agent's write changes it (`edited`): { held } (false when too big to keep). An added
@@ -151,13 +165,14 @@ function createDeletePath(d) {
     return Boolean(d.moduleHolds.holdKeyed(ctx.manifest.id, changeId, { scopeKey: ctx.scopeKey, key, kind: 'edited', items: [{ key, value: had.value, version: had.version, updatedAt: had.updatedAt, by: had.by }], by, tz, days }));
   }
 
-  // Why the change `c` can't be undone now, as a key of UNDO_WHY, or null. `hold` is its keyed hold (or null).
+  // Why the change `c` can't be undone now, as a key of UNDO_WHY, or null. `hold` is its keyed hold (or null). An add or an
+  // edit is asked as the group it was made in (undoGroupProblem); this answers for one change alone.
   function undoProblem(c, hold) {
     if (c.undoneAt) return 'undone';
     const found = d.enabledModule(c.object.module);
     if (!found) return 'gone';
     const scopeKey = `space:${c.space}`;
-    const now = d.moduleData.get(c.object.module, scopeKey, c.object.key);
+    const now = d.moduleData.get(c.object.module, scopeKey, keyOfChange(c));
     if (c.change === 'added') {
       if (!now) return 'gone';
       return now.version === c.versionAfter ? null : 'changed';
@@ -176,24 +191,148 @@ function createDeletePath(d) {
     return 'gone';
   }
 
+  // One request's adds, edits and removals of its own parts (server/agent-records.js groupOf, oldest first), by stored key: the
+  // first change of each key (what was there before the request) and the last (what the request left there).
+  function keysOfGroup(group) {
+    const byKey = new Map();
+    for (const c of group) {
+      const key = keyOfChange(c);
+      const e = byKey.get(key);
+      if (e) e.last = c;
+      else byKey.set(key, { key, first: c, last: c, part: Boolean(c.part) });
+    }
+    return [...byKey.values()];
+  }
+
+  // Why one request's adds and edits (`group`, oldest first; one change alone is a group of one) can't be undone now, as a key
+  // of UNDO_WHY, or null. All or nothing: every key it changed must still be held (an edit's earlier value), and every key it
+  // wrote must still be as it left it. An object it made whose parts someone wrote since is changed since too: the Undo would
+  // leave those parts without their object.
+  function undoGroupProblem(group) {
+    if (!group.length) return 'gone';
+    if (group.length === 1 && group[0].change !== 'added' && group[0].change !== 'edited' && !(group[0].change === 'deleted' && group[0].part)) {
+      const c = group[0];
+      return undoProblem(c, c.change === 'deleted' ? d.moduleHolds.readKeyed(c.object.module, c.id) : null);
+    }
+    if (group.some((c) => c.undoneAt)) return 'undone';
+    const module = group[0].object.module;
+    const found = d.enabledModule(module);
+    if (!found) return 'gone';
+    const scopeKey = `space:${group[0].space}`;
+    const entries = keysOfGroup(group);
+    // What was there before the request must still be held: an edit's earlier value, a removed part's.
+    for (const e of entries) {
+      if (e.first.change === 'added') continue;
+      if (!e.first.held) return 'large';
+      if (!d.moduleHolds.readKeyed(module, e.first.id)) return 'old';
+    }
+    for (const e of entries) {
+      const now = d.moduleData.get(module, scopeKey, e.key);
+      // A part the request removed must still be away: something there now is someone else's.
+      if (e.last.change === 'deleted') { if (now) return 'taken'; continue; }
+      if (!now) return 'gone';
+      if (now.version !== e.last.versionAfter) return 'changed';
+    }
+    const made = entries.filter((e) => !e.part && e.first.change === 'added');
+    if (made.length && hasParts(found.manifest)) {
+      const all = d.moduleData.list(module, scopeKey);
+      const keys = all.map((item) => item.key);
+      const wrote = new Set(entries.map((e) => e.key));
+      for (const e of made) {
+        const parts = new Set(partKeysOf(found.manifest, e.key, keys));
+        if (all.some((item) => parts.has(item.key) && !wrote.has(item.key) && Date.parse(item.updatedAt) >= e.first.at)) return 'changed';
+      }
+    }
+    return null;
+  }
+
+  // Undoes one request's adds, edits and removals of its own parts (`group`, as undoGroupProblem) as ctx's person: each edited
+  // key gets its earlier value back, each removed part comes back as it was, each added key goes (its parts first, the object's
+  // record last; only the keys the request wrote, so parts that were there before stay). A key the request added and then
+  // removed is left away. Every write and delete is asked first, as the person (the module's guards, hidden fields, a pulled
+  // plan, a copy), so a refusal changes nothing; a write that still fails (a store error) puts back what this Undo had done,
+  // and the error is thrown. Answers null when done, or a refusal { status, error }.
+  function undoGroup(ctx, group, { tz = null } = {}) {
+    const why = undoGroupProblem(group);
+    if (why) return { status: 409, error: UNDO_WHY[why] };
+    const id = ctx.manifest.id;
+    const entries = keysOfGroup(group);
+    const heldOf = (e) => d.moduleHolds.readKeyed(id, e.first.id).items[0];
+    const backs = entries.filter((e) => e.first.change === 'edited' && e.last.change !== 'deleted').map((e) => ({ ...e, value: heldOf(e).value }));
+    // A part the request removed comes back: from its own hold, or (edited first in the same request) from the edit's.
+    const returns = entries.filter((e) => e.first.change !== 'added' && e.last.change === 'deleted').map((e) => ({ ...e, item: heldOf(e) }));
+    const gone = entries.filter((e) => e.first.change === 'added' && e.last.change !== 'deleted').sort((a, b) => Number(b.part) - Number(a.part));
+    for (const e of [...backs, ...returns.map((r) => ({ ...r, value: r.item.value }))]) {
+      const refused = d.putRefusal(ctx, e.key, e.value, { tz });
+      if (refused) return { status: refused.status, error: refused.error };
+    }
+    for (const e of gone) {
+      const refused = removeRefusal(ctx, e.key);
+      if (refused) return { status: refused.status, error: refused.error };
+    }
+    const done = [];
+    try {
+      for (const e of returns) {
+        const item = { key: e.key, value: e.item.value, version: e.item.version, updatedAt: e.item.updatedAt, by: e.item.by };
+        const result = d.moduleData.restoreMany(id, ctx.scopeKey, [item], { by: ctx.by });
+        if (result.taken.length) throw Object.assign(new Error(UNDO_WHY.taken), { refusal: { status: 409, error: UNDO_WHY.taken } });
+        done.push({ key: e.key, back: true, value: e.item.value });
+        d.objectSync.afterWrite({ module: id, scopeKey: ctx.scopeKey, key: e.key, before: null, after: e.item.value, by: ctx.by, tz });
+      }
+      for (const e of backs) {
+        const had = d.moduleData.get(id, ctx.scopeKey, e.key);
+        const out = d.putModuleValue(ctx, e.key, e.value, { expected: e.last.versionAfter, tz });
+        if (out.error) throw Object.assign(new Error(out.error), { refusal: { status: out.status, error: out.error } });
+        done.push({ key: e.key, had, item: out.item });
+      }
+      for (const e of gone) {
+        const keys = d.moduleData.list(id, ctx.scopeKey);
+        const out = removeObject(ctx, e.key, { expected: e.last.versionAfter, tz, withParts: false });
+        if (out.error) throw Object.assign(new Error(out.error), { refusal: { status: out.status, error: out.error } });
+        const went = new Set([e.key, ...out.children]);
+        done.push({ key: e.key, had: null, took: keys.filter((item) => went.has(item.key)) });
+      }
+    } catch (err) {
+      putBackUndo(ctx, done, tz);
+      if (err.refusal) return err.refusal;
+      throw err;
+    }
+    for (const c of group) if (c.change === 'edited' || c.change === 'deleted') d.moduleHolds.dropKeyed(id, c.id);
+    return null;
+  }
+
+  // What an Undo that failed part way had done is put back, newest first, and other modules hear of it. Best effort: what
+  // can't be put back is said in the log.
+  function putBackUndo(ctx, done, tz) {
+    const id = ctx.manifest.id;
+    for (const x of [...done].reverse()) {
+      try {
+        if (x.back) {
+          d.moduleData.remove(id, ctx.scopeKey, x.key, { by: ctx.by });
+          d.objectSync.afterWrite({ module: id, scopeKey: ctx.scopeKey, key: x.key, before: x.value, after: null, by: ctx.by, tz });
+        } else if (x.took) {
+          d.moduleData.restoreMany(id, ctx.scopeKey, x.took, { by: ctx.by });
+          for (const item of x.took) d.objectSync.afterWrite({ module: id, scopeKey: ctx.scopeKey, key: item.key, before: null, after: item.value, by: ctx.by, tz });
+        } else if (x.had) {
+          const back = d.moduleData.put(id, ctx.scopeKey, x.key, x.had.value, { by: ctx.by });
+          d.objectSync.afterWrite({ module: id, scopeKey: ctx.scopeKey, key: x.key, before: x.item.value, after: back.value, by: ctx.by, tz });
+        }
+      } catch (err) {
+        console.error(`${id}: an Undo that failed part way could not put back ${x.key}: ${err.message}`);
+      }
+    }
+  }
+
   // Undoes the object change `c` as ctx's person (moduleAccessAt for the change's module in its space, 'own'). Answers
   // null when done, or a refusal { status, error }. The person must be able to make that change themselves: the module's
-  // write permission (ctx), and its guards for the write or the delete, as them.
+  // write permission (ctx), and its guards for the write or the delete, as them. An add or an edit is undone as a group of
+  // one (undoGroup).
   function undoChange(ctx, c, { tz = null } = {}) {
+    if (c.change === 'added' || c.change === 'edited') return undoGroup(ctx, [c], { tz });
     const id = c.object.module;
-    const hold = c.change === 'added' ? null : d.moduleHolds.readKeyed(id, c.id);
+    const hold = d.moduleHolds.readKeyed(id, c.id);
     const why = undoProblem(c, hold);
     if (why) return { status: 409, error: UNDO_WHY[why] };
-    if (c.change === 'added') {
-      const out = removeObject(ctx, c.object.key, { expected: c.versionAfter, tz });
-      return out.error ? { status: out.status, error: out.error } : null;
-    }
-    if (c.change === 'edited') {
-      const out = d.putModuleValue(ctx, c.object.key, hold.items[0].value, { expected: c.versionAfter, tz });
-      if (out.error) return { status: out.status, error: out.error };
-      d.moduleHolds.dropKeyed(id, c.id);
-      return null;
-    }
     // A delete: the person must be one who could have made that change, so one the module's guards would let delete the
     // object as it was (an owner or the admin puts back someone else's object, which they could not create in that name).
     const guards = d.guardsAt(ctx);
@@ -238,7 +377,7 @@ function createDeletePath(d) {
     }
   }
 
-  return { removeObject, removeRefusal, goesWith, holdEdit, undoProblem, undoChange, finishKeyed, holdersOf };
+  return { removeObject, removeRefusal, goesWith, holdEdit, undoProblem, undoGroupProblem, undoChange, undoGroup, finishKeyed, holdersOf };
 }
 
-module.exports = { createDeletePath, UNDO_WHY };
+module.exports = { createDeletePath, UNDO_WHY, keyOfChange };

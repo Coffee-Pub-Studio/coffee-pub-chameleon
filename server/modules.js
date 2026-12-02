@@ -25,6 +25,7 @@ const { cleanActionAi } = require('./action-catalog');
 const { SERVER_FILE_RE } = require('./module-actions');
 const { serverLibraryOf } = require('./module-build');
 const { cleanComments } = require('./comments');
+const { PART_PREFIX_RE, PARTS_MAX, hasParts } = require('./object-parts');
 
 // The text a person reads from a manifest, which may name levels by {space}-style placeholders (server/words.js's fill):
 // its description, the dashboard widget's title, its permissions' labels, its settings' labels and help (and their
@@ -143,7 +144,7 @@ function oldNameIn(raw) {
 const ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
 // The folders the host keeps inside DATA_DIR/modules/<id>/, which a module's file setting can't name.
 const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash', 'shared-pages', 'booking-pages', 'bookings'];
-const { cleanRows } = require('./setting-list');
+const { cleanRows, cleanFields } = require('./setting-list');
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 class ModuleError extends StoreError {}
@@ -291,7 +292,28 @@ function cleanRefs(rawRefs, id) {
       if (p.marker && produced.feed) throw new ModuleError(`module.json: refs "${kind}" marker can't be used with "feed"`);
       if (p.marker) produced.marker = true;
     }
+    // The stored keys that belong to one of its objects beside its record (server/object-parts.js): `parts: ["text"]` makes
+    // `text:<id>:<rest>` a part of the object at this kind's key with that id.
+    if (p.parts !== undefined && p.parts !== null) {
+      if (!Array.isArray(p.parts) || !p.parts.length || p.parts.length > PARTS_MAX) throw new ModuleError(`module.json: refs "${kind}" parts must list 1 to ${PARTS_MAX} key prefixes`);
+      const parts = [];
+      for (const prefix of p.parts) {
+        if (typeof prefix !== 'string' || !PART_PREFIX_RE.test(prefix)) throw new ModuleError(`module.json: refs "${kind}" parts must be key prefixes like "text": lowercase letters, digits, dashes or underscores`);
+        if (!parts.includes(prefix)) parts.push(prefix);
+      }
+      produced.parts = parts;
+    }
     refs.produces.push(produced);
+  }
+  // A stored key belongs to one thing: a part prefix is no kind's own key, and only one kind names it.
+  const heads = refs.produces.map((p) => p.key.slice(0, p.key.indexOf(':')));
+  const named = new Set();
+  for (const p of refs.produces) {
+    for (const prefix of p.parts || []) {
+      if (heads.includes(prefix)) throw new ModuleError(`module.json: refs "${p.kind}" part "${prefix}" is a kind's own key`);
+      if (named.has(prefix)) throw new ModuleError(`module.json: refs part "${prefix}" is named by two kinds`);
+      named.add(prefix);
+    }
   }
   // "*" means whatever other modules share, so a module can link to the items of a module written
   // after it without either being changed; otherwise named kinds, "module:kind".
@@ -515,8 +537,9 @@ const PAGE_ONLY_MAX = 12; // library files a module may keep out of what the ser
 const clearableType = (base) => CLEARABLE_TYPES.includes(base) || base.startsWith('ref:');
 
 // `permissionKeys`: the keys of the module's own permissions, which a `takes` entry may name. `kinds`: the kinds of object
-// the module makes (refs.produces), which a delete action may point at.
-function cleanBus(rawEvents, rawActions, id, permissionKeys = [], kinds = []) {
+// the module makes (refs.produces), which a delete action may point at. `withParts`: whether any of those kinds names parts
+// (an action's `ownParts` needs one).
+function cleanBus(rawEvents, rawActions, id, permissionKeys = [], kinds = [], withParts = false) {
   const events = { publishes: [], subscribes: [] };
   for (const p of Array.isArray(rawEvents?.publishes) ? rawEvents.publishes.slice(0, 10) : []) {
     const name = typeof p?.name === 'string' ? p.name.trim() : '';
@@ -651,7 +674,14 @@ function cleanBus(rawEvents, rawActions, id, permissionKeys = [], kinds = []) {
     // space's main phase's end later to cover that day (server/action-effects.js). Only a `write` that is not local says so.
     if (p.phaseEnd !== undefined && typeof p.phaseEnd !== 'boolean') throw new ModuleError(`module.json: action "${name}" phaseEnd must be true or false`);
     if (p.phaseEnd === true && (told.effect !== 'write' || p.local === true)) throw new ModuleError(`module.json: action "${name}" may move the main phase's end only as a write that is not local`);
-    actions.provides.push({ name, label: String(p.label ?? '').replace(/\p{Cc}/gu, ' ').trim().slice(0, 60) || name, input, ...(inputHints ? { inputHints } : {}), ...(p.local === true ? { local: true } : {}), ...(p.askerOnly ? { askerOnly: true } : {}), ...(needs.length ? { needs } : {}), ...(takes ? { takes } : {}), ...(clears.length ? { clears } : {}), ...(p.patch === true ? { patch: true } : {}), ...(Object.keys(lookups).length ? { lookups } : {}), ...(skipLookupWhen ? { skipLookupWhen } : {}), ...(p.phaseEnd === true ? { phaseEnd: true } : {}), ...told });
+    // `ownParts` (plan-agent-documents-whiteboard.md, decision 2): the action's handler may answer a write `{ key, delete: true }`
+    // that removes a part of one of the module's objects (a kind's `parts`) which the asking agent added itself and nobody
+    // changed since; the server checks that against the agents' records (server/index.js agentOwnPartRefusal), records it with
+    // Undo and refuses any other delete. Only a `write` that is not local, in a module whose kinds name parts.
+    if (p.ownParts !== undefined && typeof p.ownParts !== 'boolean') throw new ModuleError(`module.json: action "${name}" ownParts must be true or false`);
+    if (p.ownParts === true && (told.effect !== 'write' || p.local === true)) throw new ModuleError(`module.json: action "${name}" may remove its own parts only as a write that is not local`);
+    if (p.ownParts === true && !withParts) throw new ModuleError(`module.json: action "${name}" removes parts, so one of the module's refs kinds must name its parts`);
+    actions.provides.push({ name, label: String(p.label ?? '').replace(/\p{Cc}/gu, ' ').trim().slice(0, 60) || name, input, ...(inputHints ? { inputHints } : {}), ...(p.local === true ? { local: true } : {}), ...(p.askerOnly ? { askerOnly: true } : {}), ...(needs.length ? { needs } : {}), ...(takes ? { takes } : {}), ...(clears.length ? { clears } : {}), ...(p.patch === true ? { patch: true } : {}), ...(Object.keys(lookups).length ? { lookups } : {}), ...(skipLookupWhen ? { skipLookupWhen } : {}), ...(p.phaseEnd === true ? { phaseEnd: true } : {}), ...(p.ownParts === true ? { ownParts: true } : {}), ...told });
   }
   // `server` (plan-agent-edit-delete.md, decision 4): the module's own library whose handlers the server runs for an agent's
   // requests (server/module-actions.js). Honoured for a bundled module only; install refuses an upload that declares it.
@@ -945,9 +975,16 @@ function cleanSettings(raw) {
       if (def.max !== undefined) d = Math.min(def.max, d);
       def.default = d;
     } else if (type === 'list') {
-      // Rows with a label, an icon and a colour (see setting-list.js); `fixed` names rows that cannot be removed.
+      // Rows with a label, an icon and a colour, and any extra `fields` (see setting-list.js); `fixed` names rows that cannot be removed.
       def.fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,29}$/.test(x)).slice(0, 20);
       def.maxLength = clamp(r.maxLength, 1, 30, 30);
+      // `fields`: up to six extra values on each row (text, a web address or a tick), after the label, icon and colour.
+      try {
+        const fields = cleanFields(r.fields, `setting "${key}"`);
+        if (fields.length) def.fields = fields;
+      } catch (err) {
+        throw new ModuleError(`module.json: ${err.message}`);
+      }
       try {
         def.default = cleanRows(Array.isArray(r.default) ? r.default : [], def);
       } catch (err) {
@@ -1161,7 +1198,7 @@ function cleanManifest(raw, files) {
   // What the server holds the module's data to beyond access.read and access.write (server/module-guards.js). It only
   // narrows what people may do, so it asks for no approval.
   const guards = cleanGuards(raw.guards, permissions.map((p) => p.key), ModuleError);
-  const { events, actions } = cleanBus(raw.events, raw.actions, id, permissions.map((p) => p.key), refs.produces.map((p) => p.kind));
+  const { events, actions } = cleanBus(raw.events, raw.actions, id, permissions.map((p) => p.key), refs.produces.map((p) => p.kind), hasParts({ refs }));
   const commands = cleanCommands(raw.commands, actions);
 
   // Which of the module's own permissions guards reading and writing its data. `personWrite`: the one that guards writing
@@ -1415,7 +1452,7 @@ class ModuleManager {
         manifest.guards = unreadableGuards(manifest.guards);
       }
       try {
-        const bus = cleanBus(manifest.events, manifest.actions, id, manifest.permissions.map((p) => p && p.key), manifest.refs.produces.map((p) => p.kind));
+        const bus = cleanBus(manifest.events, manifest.actions, id, manifest.permissions.map((p) => p && p.key), manifest.refs.produces.map((p) => p.kind), hasParts(manifest));
         manifest.events = bus.events;
         manifest.actions = bus.actions;
       } catch {

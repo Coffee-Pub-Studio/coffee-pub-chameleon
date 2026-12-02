@@ -148,3 +148,34 @@ function airlineLinks(item, now, list = AIRLINES) {
   const open = flightWindow(item, now);
   return { name: a.name, checkIn, status, soon: { checkIn: !!checkIn && open.checkIn, status: !!status && open.status } };
 }
+
+// The list a flight is looked up in: the built-in airlines with the environment's own changes on top (the `airlines` setting, rows
+// of { label, code, checkIn, status, hidden }). A row names an airline by its two-character `code`. For a built-in airline it
+// replaces the check-in and flight-status addresses it fills in (an empty one keeps the built-in), and `hidden` takes the airline
+// out so its flights have no links; for a code the list does not have it adds an airline, named by the row's label, that has at
+// least one address. An address that is not https (airlineAddressOk) is ignored, and a changed airline keeps its own status
+// template only while the status address is left alone. Pure; the built-in list is never changed.
+function airlineListWith(rows, base = AIRLINES) {
+  if (!Array.isArray(rows) || !rows.length) return base;
+  const list = base.slice();
+  const good = (a) => (typeof a === 'string' && airlineAddressOk(a.trim()) ? a.trim() : '');
+  for (const row of rows) {
+    const code = String((row && row.code) || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{2}$/.test(code)) continue;
+    const at = list.findIndex((a) => a.code === code);
+    if (row.hidden === true) { if (at >= 0) list.splice(at, 1); continue; }
+    const checkIn = good(row.checkIn);
+    const status = good(row.status);
+    if (at >= 0) {
+      if (!checkIn && !status) continue;
+      const built = list[at];
+      const changed = { ...built, checkIn: checkIn || built.checkIn };
+      if (status) { changed.status = status; delete changed.statusLink; }
+      list[at] = Object.freeze(changed);
+    } else if (checkIn || status) {
+      const name = String(row.label || '').trim() || code;
+      list.push(Object.freeze({ code, name, aliases: Object.freeze([]), checked: null, ...(checkIn ? { checkIn } : {}), ...(status ? { status } : {}) }));
+    }
+  }
+  return list;
+}

@@ -57,7 +57,7 @@ check(badges[1].resolved && badges[1].current, 'a resolved thread is marked so, 
 check(lib.wbCommentBadges(null, null, reach).length === 0, 'no threads: no badges');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(mod, 'module.json'), 'utf8'));
-check(manifest.comments && manifest.comments.parts && manifest.comments.parts.board === 'block' && Object.keys(manifest.comments.parts).length === 1, 'module.json: comments are on the blocks of a board');
+check(manifest.comments === true && manifest.refs.produces.some((p) => p.kind === 'board' && p.parts.includes('block')), 'module.json: comments are on, and a board\'s blocks are the parts of the board (refs.produces), so a board with blocks is alive with no record');
 const page = fs.readFileSync(path.join(mod, 'src/whiteboard.js'), 'utf8');
 check(/host\.ui\.comments\(\{[\s\S]*anchorAt: commentAnchorAt[\s\S]*isAlive:[\s\S]*mark: commentDraw[\s\S]*clear:[\s\S]*scrollTo: commentScrollTo/.test(page), 'whiteboard.js: the adapter (anchorAt, isAlive, mark, clear, scrollTo) is given to host.ui.comments');
 check(/commentsShow\(\);\s*\n\s*sweepSoon\(\);/.test(page) && /started = true;\s*\n\s*commentsStart\(\);/.test(page), 'whiteboard.js: the board\'s threads are shown when a board opens and when another is shown');

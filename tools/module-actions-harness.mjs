@@ -30,11 +30,17 @@ const { libraryOf } = require('../server/module-build.js');
 const { createModuleActions, outcomeOf } = require('../server/module-actions.js');
 const { effectiveLabels } = require('../server/module-labels.js');
 
+const libCache = new Map();
+// Where a module's folder is: modules/<id>, or the folder a test registered for a fixture that ships outside modules/.
+const outside = new Map();
+export const useModuleDir = (id, dir) => { outside.set(id, dir); libCache.delete(id); };
+const dirOf = (id) => outside.get(id) || path.join(ROOT, 'modules', id);
+
 const HOST_JS = fs.readFileSync(path.join(ROOT, 'public/sdk/host.js'), 'utf8');
 // The locale both ways: a 12-hour clock, the default words and the module's own labels.
 const localeOf = (id) => {
   let manifest = null;
-  try { manifest = id ? JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')) : null; } catch { manifest = null; } // a fixture outside modules/
+  try { manifest = id ? JSON.parse(fs.readFileSync(path.join(dirOf(id), 'module.json'), 'utf8')) : null; } catch { manifest = null; } // a fixture outside modules/
   return { clock: '12', labels: manifest ? effectiveLabels(manifest) : {} };
 };
 // After the library, in the runner's vm: each handler's ctx.util is the worker's (the SDK's), with `id` counting from 1 for the run.
@@ -48,11 +54,10 @@ const sdk = (() => {
   return win;
 })();
 const freshUtil = (id) => { let ids = 0; return { ...sdk.hostActions.util(localeOf(id)), id: () => `n${++ids}` }; };
-const libCache = new Map();
-const manifestOf = (id) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')); } catch { return {}; } };
+const manifestOf = (id) => { try { return JSON.parse(fs.readFileSync(path.join(dirOf(id), 'module.json'), 'utf8')); } catch { return {}; } };
 // The library as the runner loads it (without the files only the page needs, actions.pageOnly), both ways.
 export function library(id) {
-  if (!libCache.has(id)) libCache.set(id, libraryOf(path.join(ROOT, 'modules', id), id, { leaveOut: manifestOf(id).actions?.pageOnly || [] }));
+  if (!libCache.has(id)) libCache.set(id, libraryOf(dirOf(id), id, { leaveOut: manifestOf(id).actions?.pageOnly || [] }));
   return libCache.get(id);
 }
 // The module's kinds as the page adapter takes them (fromLibrary's o.kinds), and its actions' lookups (o.lookups).
@@ -171,8 +176,11 @@ export async function onRunner(id, action, input, world, o = {}) {
   const kinds = o.kinds || null;
   // The main phase's end only for an action whose manifest says so (`phaseEnd: true`), as server/index.js holds it.
   const mayEnd = (manifestOf(id).actions?.provides || []).some((a) => a.name === action && a.phaseEnd === true);
+  // Its own parts' removal only for an action whose manifest says so (`ownParts: true`), as server/index.js holds it.
+  const ownParts = (manifestOf(id).actions?.provides || []).some((a) => a.name === action && a.ownParts === true);
   const out = outcomeOf(answer, {
     phaseEnd: mayEnd,
+    ownParts,
     own: (ref) => ref.module === id && ref.scope === 'space' && ref.space === space && (!kinds || kinds.includes(ref.kind)),
     shared: (ref) => { const k = ref.module === id && ref.scope === 'environment' && !ref.space ? marked.find((x) => x.kind === ref.kind) : null; return k ? k.key.replace('{id}', String(ref.id)) : null; },
   });
