@@ -6723,6 +6723,101 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 /* On a phone the field keeps its room for the words typed: no magnifier in it. */
 :root[data-phone] .mf-find .mf-search-glyph { display: none; }
 
+/* ---- 2c. the comments column (host.ui.comments; module-frame.js, module-comments.js): beside the content, only while it is open ---- */
+/* The content and the column share one box (.mf-main). With no column open the box has no layout of its own (display: contents), so
+   the frame's rows are what they always were. Open, the column is a block at the content's right edge, --mf-comments-w wide; where the
+   box is narrower than 560px (a phone, a narrow window; a container query cannot read a variable) it is a sheet over the content's bottom
+   instead, with its own top edge and corners. Threads are cards on the card step; the controls are the frame's own (.mf-btn,
+   .mf-icon-btn), so a phone's 44 px (--mf-ctl-h, --mf-hit) hold here too. Never in Print. */
+:root {
+  --mf-comments-w: 320px; /* the column's width beside the content */
+  --mf-comments-sheet: 80%; /* the sheet's height over a narrow content */
+}
+.mf-main { display: contents; }
+.mf-main.has-comments { position: relative; display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; container: mfmain / inline-size; }
+.mf-main.has-comments > .mf-content { flex: 1 1 auto; min-width: 0; }
+.mf-comments {
+  display: flex; flex: none; flex-direction: column; box-sizing: border-box; width: var(--mf-comments-w); min-width: 0; min-height: 0;
+  border-left: 1px solid var(--mf-edge); background: var(--mf-surface-content);
+}
+.mf-comments[hidden] { display: none; }
+.mf-comments-head {
+  display: flex; flex: none; align-items: center; gap: var(--space-2); box-sizing: border-box; min-height: var(--mf-band-h);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--mf-inset); border-bottom: 1px solid var(--mf-edge); background: var(--mf-surface-toolbar);
+}
+.mf-comments-words { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.mf-comments-title { margin: 0; overflow: hidden; font-size: var(--text-13); font-weight: var(--weight-strong); line-height: var(--leading-ui); text-overflow: ellipsis; white-space: nowrap; }
+.mf-comments-sub { overflow: hidden; color: var(--text-muted); font-size: var(--text-12); line-height: var(--leading-ui); text-overflow: ellipsis; white-space: nowrap; }
+.mf-comments-body { flex: 1 1 auto; min-height: 0; padding: var(--mf-inset); overflow: auto; overscroll-behavior: contain; }
+.mf-comments-body:focus { outline: none; }
+@container mfmain (max-width: 559px) {
+  .mf-comments {
+    position: absolute; inset: auto 0 0 0; z-index: 2; width: auto; height: var(--mf-comments-sheet);
+    border-left: 0; border-top: 1px solid var(--mf-edge); border-radius: var(--radius-large) var(--radius-large) 0 0; box-shadow: var(--shadow-3);
+  }
+  .mf-comments-head { border-radius: var(--radius-large) var(--radius-large) 0 0; }
+  .mf-comments-body { padding-bottom: calc(var(--mf-inset) + var(--safe-bottom)); }
+}
+@media (pointer: coarse) { .mf-comments { --mf-ctl-h: var(--mf-hit); } }
+
+.cm-root { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.cm-bar { display: flex; align-items: center; gap: var(--space-2); }
+.cm-note { margin: 0; color: var(--text-muted); font-size: var(--text-12); }
+.cm-empty { margin: var(--space-4) 0; color: var(--text-muted); text-align: center; }
+.cm-error { margin: 0; color: var(--status-danger-text); font-size: var(--text-12); overflow-wrap: anywhere; }
+.cm-open, .cm-sec-body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.cm-sec-body[hidden] { display: none; }
+.cm-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.cm-fold {
+  display: flex; align-items: center; gap: var(--space-1); min-height: var(--mf-ctl-h); padding: 0; border: 0; background: transparent;
+  color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-medium); text-align: left;
+}
+.cm-fold:hover { color: var(--text-primary); }
+.cm-thread {
+  display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; min-width: 0; padding: var(--space-3);
+  border: 1px solid var(--mf-edge); border-radius: var(--radius-medium); background: var(--surface-card);
+}
+.cm-thread.is-current { background: var(--wash-selected); }
+.cm-thread.is-resolved:not(.is-current) { opacity: 0.85; }
+.cm-top { display: flex; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.cm-quote, .cm-quote-static {
+  flex: 1 1 auto; min-width: 0; margin: 0; padding: var(--space-1) var(--space-2); border: 0; border-left: 3px solid var(--edge-field); background: transparent;
+  color: var(--text-muted); font-size: var(--text-12); line-height: var(--leading-ui); text-align: left;
+}
+.cm-quote { cursor: pointer; }
+.cm-quote:hover { color: var(--text-primary); }
+.cm-quote-text { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cm-gone, .cm-resolved-by { margin: 0; color: var(--text-muted); font-size: var(--text-12); }
+.cm-gone { font-style: italic; }
+.cm-comments { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.cm-comment { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.cm-c-main { flex: 1 1 auto; min-width: 0; }
+.cm-c-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: var(--space-6); }
+.cm-who { font-weight: var(--weight-strong); }
+.cm-when, .cm-edited { color: var(--text-muted); font-size: var(--text-12); }
+.cm-more { margin-inline-start: auto; }
+.cm-text { overflow-wrap: anywhere; }
+.cm-text :is(p, ul, ol, blockquote, pre) { margin: 0; }
+.cm-text :is(p, ul, ol, blockquote, pre) + :is(p, ul, ol, blockquote, pre) { margin-top: var(--space-1); }
+.cm-text :is(ul, ol) { padding-inline-start: var(--space-5); }
+.cm-text code { padding: 0 var(--space-1); border-radius: var(--radius-min); background: var(--fill-hover); font-size: var(--text-12); }
+.cm-text a { color: var(--text-accent); }
+.cm-mention { padding: 0 var(--space-1); border-radius: var(--radius-min); background: var(--fill-selected); color: var(--text-selected); }
+.cm-deleted { margin: 0; color: var(--text-muted); font-style: italic; }
+.cm-newer { margin: 0; font-size: var(--text-12); }
+.cm-link { padding: 0; border: 0; background: transparent; color: var(--text-accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.cm-box { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.cm-input { box-sizing: border-box; width: 100%; min-height: calc(var(--mf-ctl-h) + var(--space-2)); max-height: 200px; resize: none; }
+.cm-box-row, .cm-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cm-pick { margin: 0; padding: var(--space-1); max-height: 180px; overflow: auto; border: 1px solid var(--edge-field); border-radius: var(--radius-medium); background: var(--surface-menu); list-style: none; }
+.cm-pick[hidden] { display: none; }
+.cm-pick-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--mf-ctl-h); padding: 0 var(--space-2); border-radius: var(--radius-small); cursor: pointer; }
+.cm-pick-row:hover, .cm-pick-row.is-on { background: var(--fill-selected); color: var(--text-selected); }
+.cm-pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-phone] :is(.cm-quote, .cm-fold) { min-height: var(--mf-hit); }
+.mf-comments :is(button, textarea):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media print { .mf-comments { display: none !important; } }
+
 /* ---- 3. the content ---- */
 .mf-content { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--mf-inset); background: var(--mf-surface-content); }
 .mf-content.mf-content-flush { padding: 0; }
@@ -6877,8 +6972,10 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
     margin: 0 !important; padding: 0 !important; overflow: visible !important; border: 0 !important; box-shadow: none !important;
   }
   :root[data-mf-printing] .mf.mf-printing { display: block; height: auto; overflow: visible; border: 0; border-radius: 0; box-shadow: none; }
-  :root[data-mf-printing] .mf.mf-printing > :not(.mf-content) { display: none; }
-  :root[data-mf-printing] .mf.mf-printing > .mf-content { height: auto; overflow: visible; }
+  :root[data-mf-printing] .mf.mf-printing > :not(.mf-main) { display: none; }
+  :root[data-mf-printing] .mf.mf-printing > .mf-main { display: block; height: auto; overflow: visible; }
+  :root[data-mf-printing] .mf.mf-printing > .mf-main > :not(.mf-content) { display: none; }
+  :root[data-mf-printing] .mf.mf-printing > .mf-main > .mf-content { height: auto; overflow: visible; }
   :root[data-mf-printing] .mf.mf-printing iframe { display: block; width: 100%; height: var(--mf-print-h) !important; }
 }
 /* The Share dialog (module-actions.js, shareDialog): the confirm's dialog with the link in a field across it. */

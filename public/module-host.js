@@ -15,6 +15,7 @@ import { cleanAddEntries, foldBarItems, cleanStatusItems, statusKey, statusSpoke
 import { shareDialog, printFrame } from '/module-actions.js';
 import { createStreamHub, createStreamRelay, createStreamRelayClient, createReconnectWatch } from '/module-stream.js';
 import { createLiveBridge } from '/module-live.js';
+import { createCommentsColumn } from '/module-comments.js';
 
 // The design tokens a module's frame receives (see design-theme.md).
 const THEME_TOKENS = [
@@ -1348,6 +1349,8 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
     findClose() { if (!frame.find) return false; frame.find.close({ quiet: true }); return true; },
     event(e) {
       if (!e) return;
+      // The comments column opened or closed (the frame's X, Escape, or the module asking): the module hears it, and so does the column's own piece (send).
+      if (e.area === 'comments') { send('comments', { op: e.id }); return; }
       if (e.area === 'find') {
         const data = { op: e.id };
         if (typeof e.value === 'string') data.value = e.value;
@@ -1373,7 +1376,7 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
       if (item && item.type === 'button' && e.el) data.x = xOf(e.el);
       to(item, 'toolbar', data, e.el);
     },
-    destroy() { announcer.stop(); if (frame.find) frame.find.offer({ on: false }); },
+    destroy() { announcer.stop(); if (frame.find) frame.find.offer({ on: false }); if (frame.comments) frame.comments.offer({ on: false }); },
   };
 }
 
@@ -1530,7 +1533,10 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   const bands = chrome ? createFrameBands(chrome, {
     send: (event, data) => {
       if (event === 'add' && folding()) send('bar', barQuick.has(data.id) ? { id: data.id, value: '' } : { id: data.id });
-      else send(event, data);
+      else {
+        if (event === 'comments' && commentsOut) commentsOut.shellChanged(data.op);
+        send(event, data);
+      }
     },
     box: () => (pageMode ? container : frame).getBoundingClientRect(),
   }) : null;
@@ -1544,6 +1550,22 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   const standardOut = destination ? null : bands;
   // The find bar (host.ui.findBar) is drawn in the module's own frame, so likewise: not for a destination's part or a widget.
   const findOut = destination ? null : bands;
+  // The comments column (host.ui.comments; module-comments.js draws it in the frame's column): only a module whose manifest says
+  // `"comments": true`, in a space, for a signed-in person (never a guest or a keyed page), in a frame of its own. The module hears
+  // only { id, anchor, resolved, count } for each thread: the words stay here.
+  let meCache = null;
+  const commentsOut = chrome && chrome.comments && !destination && module.comments === true && scope === 'space' && spaceId && !keyed && !guestToken
+    ? createCommentsColumn({
+      shell: chrome.comments, api, moduleId: module.id, spaceId, doc: chrome.el.ownerDocument,
+      tell: (data) => send('comments', data),
+      loadMe: () => (meCache = meCache || api('GET', '/api/me').then((r) => r.user || null, () => { meCache = null; return null; })),
+      loadPeople: async () => {
+        const { users, spaces } = await api('GET', '/api/presence');
+        const members = new Set((spaces || []).find((r) => r.id === spaceId)?.members || []);
+        return (users || []).filter((u) => members.has(u.key)).map((u) => ({ key: u.key, name: u.displayName }));
+      },
+    })
+    : null;
   // How the content fills its slot (the manifest's `content`): "flush" for content edge to edge (a map), else the slot's
   // padding. The holder carries it for the page's stylesheet; the module's own document hears it in its hello.
   const contentFit = module.content === 'flush' ? 'flush' : 'padded';
@@ -2650,6 +2672,17 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     async 'find.open'(p) { return findOut ? findOut.findOpen(p) : false; },
     async 'find.state'(p) { return findOut ? findOut.findState(p) : false; },
     async 'find.close'() { return findOut ? findOut.findClose() : false; },
+    // The comments column (host.ui.comments): comments.offer says the module has comments (false: nothing is drawn: no frame, not a
+    // space, a guest, or a module whose manifest says no comments); comments.show says which object it shows now (its threads load, its
+    // marks come back as 'comments' events); comments.open and comments.close open and close the column; comments.compose starts a thread
+    // on what the module's Add comment gave; comments.state is what the module said after a look (which places are gone, whether Add comment
+    // is on, a fresher anchor to keep). The words of a comment never go to the module.
+    async 'comments.offer'({ on } = {}) { return commentsOut ? commentsOut.offer(on !== false) : false; },
+    async 'comments.show'({ object } = {}) { return commentsOut ? commentsOut.show(object) : false; },
+    async 'comments.open'({ object, thread } = {}) { return commentsOut ? commentsOut.open({ object, thread }) : false; },
+    async 'comments.close'() { if (!commentsOut) return false; commentsOut.close(); return true; },
+    async 'comments.compose'(target) { return commentsOut ? commentsOut.compose(target) : false; },
+    async 'comments.state'(state) { if (!commentsOut) return false; commentsOut.state(state); return true; },
     // The one toolbar row under the title bar (createFrameBands, above): the view switches, a title, buttons, a search,
     // the filters -- see host.toolbar.set. A destination's part hands its items to the page, which draws them in the
     // page's one row with its own.
@@ -2824,6 +2857,8 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   // Torn down (destroy): a start still loading stops before it attaches anything or runs the module's script.
   let destroyed = false;
   function send(event, data) {
+    // The stream dropped and came back: threads started, changed or deleted meanwhile are read again (module-comments.js).
+    if (event === 'reconnected' && commentsOut) commentsOut.reload();
     // The host control the module is answering (a bar button, a toolbar item, a header icon, a nav tool, the "+"): where
     // focus goes back to when the editor window this opens is put back (liftFrame).
     if (!pageMode && (event === 'bar' || event === 'toolbar' || event === 'header' || event === 'nav' || event === 'add' || event === 'standard')) opener = { el: frame.ownerDocument.activeElement, at: Date.now() };
@@ -2870,6 +2905,12 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     if (type === 'tags') {
       const tag = cleanTag(d && d.tag);
       if (module.tags === true && scope === 'space' && !keyed && spaceId && d && d.spaceId === spaceId && tag && TAG_OPS.includes(d.op)) send('tags', { op: d.op, tag });
+      return;
+    }
+    // A comment thread was started, changed or removed (server/comments.js): the column keeps it (the whole thread, words and all),
+    // and the module is told only the marks it draws (module-comments.js). Only this module's, in this space.
+    if (type === 'comments') {
+      if (commentsOut && d && d.module === module.id && d.spaceId === spaceId) commentsOut.stream(d);
       return;
     }
     // Any module's environment setting may change the environment's facts (host.environment): every mount looks again.
@@ -3020,6 +3061,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (ptrDrag && ptrDrag.source === mine) ptrEnd();
       for (const id of navIds) navBar.unregister(id); // its nav tools go with it
       navIds.clear();
+      if (commentsOut) commentsOut.destroy();
       if (bands) bands.destroy();
       clearTimeout(factsTimer);
       window.removeEventListener('app:phases', onPhasesEvent);

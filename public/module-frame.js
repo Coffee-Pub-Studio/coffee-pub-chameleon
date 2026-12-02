@@ -39,6 +39,8 @@
 //   frame.titlebarMenu()                             // the title bar menu's entries as they are now (host-menu.js items)
 //   frame.find                                       // the find bar (below): offer({ on, replace }), open({ query }), set(state),
 //                                                    // close(), isOpen()
+//   frame.comments                                   // the comments column's shell (below): offer({ on }), body(), open(), close(),
+//                                                    // isOpen(), setSummary(text)
 //
 // The title bar, start to end: the module's 'start' actions (icon buttons before everything else: a Back), the icon, the
 // title, the module's 'bar' actions (icon buttons), the "+", the menu button (More, whenever the menu has anything in it)
@@ -91,6 +93,11 @@
 // none the key is left to the browser. Typing is told to the module after FIND_WAIT ms of quiet. Close puts the keyboard
 // back where it was when the bar opened. Its events: { area: 'find', id: 'open' | 'query' (value) | 'next' | 'prev' |
 // 'replace' (text) | 'replaceAll' (text) | 'close' }.
+//
+// The comments column (host.ui.comments; plan-comments.md): a column of its own at the content's right edge (the content gives it
+// room), and a sheet over the content's bottom on a phone or a narrow frame, there only while it is open. The frame draws the shell: a
+// title with a summary, Close, and a body the comments piece (public/module-comments.js) draws the threads in. Escape closes it when
+// the keyboard is in it, and the keyboard goes back to where it was. It is never in Print. Its events: { area: 'comments', id: 'open' | 'close' }.
 import { openHostMenu, closeHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import '/tooltip.js';
 import { cleanFindState, findCountText, findReplacedText, findQuery, FIND_LIMITS } from '/module-chrome.js';
@@ -174,7 +181,12 @@ export function createModuleFrame(opts = {}) {
   const status = el('footer', 'mf-status', { role: 'region' });
   const live = el('span', 'visually-hidden', { 'aria-live': 'polite' });
   const findBar = el('div', 'mf-find', { role: 'search', 'aria-label': 'Find', hidden: true });
-  root.append(...(bands.titlebar ? [head] : []), toolbar, findBar, content, ...(bands.status ? [status] : []), live);
+  // The content and the comments column sit side by side in one box; with no column open the box has no layout of its own (display:
+  // contents), so the frame is the rows it always was.
+  const main = el('div', 'mf-main');
+  const commentsEl = el('aside', 'mf-comments', { 'aria-label': 'Comments', hidden: true });
+  main.append(content, commentsEl);
+  root.append(...(bands.titlebar ? [head] : []), toolbar, findBar, main, ...(bands.status ? [status] : []), live);
   if (!bands.titlebar && opts.title) root.setAttribute('aria-label', opts.title);
 
   // ---- 1. the title bar ----
@@ -913,6 +925,73 @@ export function createModuleFrame(opts = {}) {
     },
   };
 
+  // ---- 2c. the comments column's shell ----
+  // Built once, on its first open. `offered`: a module has comments here (host.ui.comments), and the host allowed them.
+  let cm = null; // its elements, once built
+  let commentsOffered = false;
+  let commentsWas = null; // where the keyboard was when the column opened
+  const commentsFire = (id) => onAction({ area: 'comments', id });
+  function commentsBuild() {
+    const title = el('h3', 'mf-comments-title', { id: `${uid}-comments-title`, text: 'Comments' });
+    const sub = el('span', 'mf-comments-sub', { role: 'status', 'aria-live': 'polite' });
+    const shut = button('mf-icon-btn mf-comments-close', { label: 'Close comments', iconName: 'xmark', words: false });
+    const head = el('div', 'mf-comments-head');
+    const words = el('div', 'mf-comments-words');
+    words.append(title, sub);
+    head.append(words, shut);
+    const body = el('div', 'mf-comments-body', { tabindex: '-1' });
+    commentsEl.setAttribute('aria-labelledby', `${uid}-comments-title`);
+    commentsEl.append(head, body);
+    cm = { sub, body };
+    shut.addEventListener('click', () => commentsClose());
+    commentsEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      commentsClose();
+    });
+  }
+  function commentsOpen() {
+    if (!commentsOffered) return false;
+    if (!cm) commentsBuild();
+    const was = commentsEl.hidden;
+    if (was) {
+      const a = doc.activeElement;
+      commentsWas = a && a !== doc.body && !commentsEl.contains(a) ? a : null;
+      commentsEl.hidden = false;
+      main.classList.add('has-comments');
+      commentsFire('open');
+    }
+    return true;
+  }
+  function commentsClose({ quiet = false } = {}) {
+    if (commentsEl.hidden) return;
+    const inside = commentsEl.contains(doc.activeElement);
+    commentsEl.hidden = true;
+    main.classList.remove('has-comments');
+    const to = commentsWas;
+    commentsWas = null;
+    if (inside || doc.activeElement === doc.body) {
+      if (inside && doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
+      if (to && to.isConnected) { try { to.focus({ preventScroll: true }); } catch { /* not focusable any more */ } }
+      if (!doc.activeElement || doc.activeElement === doc.body) content.focus({ preventScroll: true });
+    }
+    if (!quiet) commentsFire('close');
+  }
+  const commentsShell = {
+    // A module has comments here, or no longer has any (then an open column closes, without a word to the module).
+    offer({ on = true } = {}) {
+      commentsOffered = Boolean(on);
+      if (!commentsOffered) commentsClose({ quiet: true });
+    },
+    // The comments piece draws its threads into the body (built on the first call).
+    body() { if (!cm) commentsBuild(); return cm.body; },
+    open: commentsOpen,
+    close: commentsClose,
+    isOpen: () => !commentsEl.hidden,
+    setSummary(text) { if (!cm) commentsBuild(); cm.sub.textContent = String(text || ''); },
+  };
+
   // ---- 3. the content ----
   function setContent(node, { flush = opts.flush, empty = opts.empty } = {}) {
     content.textContent = '';
@@ -983,6 +1062,7 @@ export function createModuleFrame(opts = {}) {
     // A polite read-out for a screen reader (the status bar's words once they have been still a moment: module-host.js).
     announce(text) { live.textContent = String(text || ''); },
     find,
+    comments: commentsShell,
     fit,
     destroy() {
       if (findTimer) win.clearTimeout(findTimer);

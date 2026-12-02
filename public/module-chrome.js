@@ -543,3 +543,158 @@ export const findCountText = (query, state) => {
 export const findReplacedText = (n) => (n > 0 ? `Replaced ${n}.` : '');
 // What was typed in the box, or sent as its first words: one line, cut.
 export const findQuery = (v) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').slice(0, FIND_LIMITS.query) : '');
+
+// ---- the comments column (host.ui.comments; drawn by module-comments.js in the frame's column, module-frame.js) ----
+// The pure rules, no page. The module never gets a comment's words, names or mentions: only what commentMarks hands it.
+export const COMMENT_LIMITS = { text: 2000, mentions: 20, anchorBytes: 1024, anchorDepth: 4, quote: 200, where: 80, pick: 6, name: 40 };
+const COMMENT_KEY = /^[a-z0-9]{4,40}$/;
+
+// One comment as the host keeps it. `deleted` set: "Comment deleted." in its place, no words.
+function cleanCommentRow(c) {
+  if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !c.id) return null;
+  const n = (v) => (Number.isFinite(v) ? v : null);
+  const deleted = n(c.deleted);
+  return {
+    id: c.id, by: str(c.by, 40), who: plain(c.who, 100), at: n(c.at) || 0, text: deleted ? '' : typeof c.text === 'string' ? c.text.slice(0, COMMENT_LIMITS.text * 2) : '',
+    mentions: Array.isArray(c.mentions) ? c.mentions.filter((k) => typeof k === 'string' && COMMENT_KEY.test(k)).slice(0, COMMENT_LIMITS.mentions) : [],
+    rev: Number.isInteger(c.rev) && c.rev > 0 ? c.rev : 1, edited: n(c.edited), deleted,
+  };
+}
+// A thread as the server sent it (a list answer, a write's answer, the stream's event), cleaned; null when it is not one.
+export function cleanCommentThread(t) {
+  if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !t.id || typeof t.object !== 'string' || !Array.isArray(t.comments)) return null;
+  const comments = t.comments.map(cleanCommentRow).filter(Boolean);
+  if (!comments.length) return null;
+  const r = t.resolved && typeof t.resolved === 'object' ? { by: str(t.resolved.by, 40), who: plain(t.resolved.who, 100), at: Number.isFinite(t.resolved.at) ? t.resolved.at : 0 } : null;
+  return {
+    id: t.id, module: str(t.module, 40), object: t.object, anchor: t.anchor === undefined ? null : t.anchor, quote: plain(t.quote, COMMENT_LIMITS.quote), where: plain(t.where, COMMENT_LIMITS.where),
+    by: str(t.by, 40), who: plain(t.who, 100), at: Number.isFinite(t.at) ? t.at : 0, resolved: r, comments,
+    rev: Number.isInteger(t.rev) && t.rev > 0 ? t.rev : 1, detachedAt: Number.isFinite(t.detachedAt) ? t.detachedAt : null,
+  };
+}
+// The comments a person sees count: the ones that are not "Comment deleted."
+export const commentCount = (t) => (t && Array.isArray(t.comments) ? t.comments.filter((c) => !c.deleted).length : 0);
+
+// What the module is told of the object's threads, and nothing else: { id, anchor, resolved, count }. (The SDK adds `alive` from the
+// module's own isAlive.) The words, the names and the mentions never leave the host.
+export function commentMarks(threads) {
+  return (Array.isArray(threads) ? threads : []).map((t) => ({ id: t.id, anchor: t.anchor === undefined ? null : t.anchor, resolved: Boolean(t.resolved), count: commentCount(t) }));
+}
+// The column's order: open first, then resolved, then detached (what it was about is gone: the module said so, or the sweep did).
+// Each keeps the server's order (oldest first). `alive` is a Map or an object of thread id -> false when the module says it is gone.
+export function commentSections(threads, alive) {
+  const gone = (id) => (alive instanceof Map ? alive.get(id) === false : Boolean(alive) && alive[id] === false);
+  const out = { open: [], resolved: [], detached: [] };
+  for (const t of Array.isArray(threads) ? threads : []) {
+    if (gone(t.id) || t.detachedAt) out.detached.push(t);
+    else if (t.resolved) out.resolved.push(t);
+    else out.open.push(t);
+  }
+  return out;
+}
+// Whether a thread is the same one, newer: the stream and our own answer can arrive in either order, so the higher rev wins.
+export const commentNewer = (have, got) => !have || got.rev >= have.rev;
+// The words beside the title: "No comments", "1 open", "3 open, 2 resolved".
+export function commentSummary(sections) {
+  const s = sections || { open: [], resolved: [], detached: [] };
+  const parts = [];
+  if (s.open.length) parts.push(`${s.open.length} open`);
+  if (s.resolved.length) parts.push(`${s.resolved.length} resolved`);
+  if (s.detached.length) parts.push(`${s.detached.length} detached`);
+  return parts.length ? parts.join(', ') : 'No comments';
+}
+// How long ago, short: "just now", "5 min ago", "2 h ago", "3 days ago", then the date.
+export function commentAgo(at, now = Date.now(), locale) {
+  const s = Math.max(0, Math.floor((now - at) / 1000));
+  if (!Number.isFinite(s) || !at) return '';
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  if (d < 7) return `${d} ${d === 1 ? 'day' : 'days'} ago`;
+  try { return new Date(at).toLocaleDateString(locale, { month: 'short', day: 'numeric', ...(new Date(at).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) }); } catch { return ''; }
+}
+// What a person may do here, from GET /api/me's user: { ok, comment, manage }. A guest has none. The server decides again on every call;
+// this only decides what is drawn. The admin and an owner may always; everyone else by the Roles grid (`effective`) in this space.
+export function commentRights(user, spaceId) {
+  if (!user || typeof user !== 'object' || typeof user.key !== 'string' || user.role === 'guest' || user.agent) return { ok: false, comment: false, manage: false, key: '' };
+  if (user.role === 'admin' || user.role === 'owner') return { ok: true, comment: true, manage: true, key: user.key };
+  const e = user.spaces && user.spaces[spaceId] && user.spaces[spaceId].effective;
+  return { ok: Boolean(e), comment: Boolean(e && e.comment), manage: Boolean(e && e.manageComments), key: user.key };
+}
+// What the person may do to one comment: its writer edits (and deletes) their own, `manage` deletes anyone's. Never a deleted one.
+export function commentActions(c, rights) {
+  if (!c || c.deleted || !rights || !rights.ok) return { edit: false, remove: false };
+  const own = c.by === rights.key;
+  return { edit: own && rights.comment, remove: own ? rights.comment : rights.manage };
+}
+// The words the column draws for a refused call: the server's sentence as it was sent (a 429 already says "Wait N seconds"), else a plain one.
+export function commentSay(err) {
+  const said = err && typeof err.message === 'string' ? err.message.trim() : '';
+  if (err && err.status === 429 && said) return said;
+  if (err && err.serverSaid !== false && said && !/^HTTP \d+$/.test(said)) return said;
+  return err && err.status ? 'That did not work. Try again.' : 'Could not reach the server. Try again.';
+}
+// What the module's Add comment gave ({ anchor, quote, where }), made safe: plain data at most 1 KB and 4 levels deep (the server's rule,
+// so a refusal comes before the call), a one-line quote and where. null when there is no place to comment on.
+export function cleanCommentTarget(t) {
+  if (!t || typeof t !== 'object' || t.anchor === undefined || t.anchor === null) return null;
+  const ok = (v, depth) => {
+    if (v === null || typeof v === 'string' || typeof v === 'boolean') return true;
+    if (typeof v === 'number') return Number.isFinite(v);
+    if (depth >= COMMENT_LIMITS.anchorDepth || typeof v !== 'object') return false;
+    if (Array.isArray(v)) return v.every((x) => ok(x, depth + 1));
+    return Object.keys(v).every((k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype' && ok(v[k], depth + 1));
+  };
+  if (!ok(t.anchor, 0)) return null;
+  let anchor;
+  try { anchor = JSON.parse(JSON.stringify(t.anchor)); } catch { return null; }
+  if (JSON.stringify(anchor).length > COMMENT_LIMITS.anchorBytes) return null;
+  return { anchor, quote: plain(t.quote, COMMENT_LIMITS.quote), where: plain(t.where, COMMENT_LIMITS.where) };
+}
+// The @ being typed at the caret: { start, query } (start is the index of the "@"), or null. The "@" opens a mention only at the start of
+// the text or after white space, and the words after it hold no white space and are short.
+export function mentionAt(text, caret) {
+  const s = String(text ?? '');
+  const at = Number.isInteger(caret) ? Math.max(0, Math.min(s.length, caret)) : s.length;
+  const before = s.slice(0, at);
+  const m = /(^|\s)@([^\s@]{0,30})$/.exec(before);
+  return m ? { start: at - m[2].length - 1, query: m[2] } : null;
+}
+// The people to offer for what was typed after the "@": names that start with it first, then names that hold it; never the person
+// themselves; at most COMMENT_LIMITS.pick. `people`: [{ key, name }].
+export function mentionOptions(people, query, selfKey = '') {
+  const q = String(query || '').toLowerCase();
+  const rows = (Array.isArray(people) ? people : []).filter((p) => p && typeof p.key === 'string' && p.key !== selfKey && typeof p.name === 'string' && p.name.trim());
+  const starts = [];
+  const holds = [];
+  for (const p of rows) {
+    const name = p.name.toLowerCase();
+    if (!q || name.startsWith(q) || name.split(/\s+/).some((w) => w.startsWith(q))) starts.push(p);
+    else if (name.includes(q)) holds.push(p);
+  }
+  return [...starts, ...holds].slice(0, COMMENT_LIMITS.pick);
+}
+// The text with the chosen name set in place of what was typed after the "@" (and a space after it): { text, caret }.
+export function mentionInsert(text, trigger, caret, name) {
+  const s = String(text ?? '');
+  const end = Number.isInteger(caret) ? caret : s.length;
+  const word = `@${String(name || '').replace(/\s+/g, ' ').trim().slice(0, COMMENT_LIMITS.name)} `;
+  const out = s.slice(0, trigger.start) + word + s.slice(end);
+  return { text: out, caret: trigger.start + word.length };
+}
+// The keys to send: the people picked (a Map of key -> name), each only while "@Name" is still in the words.
+export function mentionKeys(text, picked) {
+  const s = String(text ?? '');
+  const out = [];
+  for (const [key, name] of picked instanceof Map ? picked : []) {
+    const i = s.indexOf(`@${name}`);
+    if (i < 0 || out.includes(key)) continue;
+    const next = s.charAt(i + name.length + 1);
+    if (next && /[\p{L}\p{N}_]/u.test(next)) continue;
+    out.push(key);
+  }
+  return out.slice(0, COMMENT_LIMITS.mentions);
+}

@@ -726,7 +726,7 @@ test('Settings, Share and Print: drawn by the host for the handlers a module gav
   assert.match(actions, /win\.print\(\);/, 'Print prints the window the frame is in');
   const sys = read('public/sdk/system.css');
   const block = sys.slice(sys.indexOf('/* moduleframe:start */'), sys.indexOf('/* moduleframe:end */'));
-  assert.match(block, /@media print \{[\s\S]*?\.mf\.mf-printing > :not\(\.mf-content\) \{ display: none; \}/, 'printed: the content area alone');
+  assert.match(block, /@media print \{[\s\S]*?\.mf\.mf-printing > :not\(\.mf-main\) \{ display: none; \}[\s\S]*?\.mf\.mf-printing > \.mf-main > :not\(\.mf-content\) \{ display: none; \}/, 'printed: the content area alone (not the comments column)');
   // No bundled module had a Settings, Share or Print of its own to move onto the engine (checked 2026-10-29), so none
   // registers one yet; the Prototype shows all three.
   assert.match(read('public/design-system/prototype.js'), /moduleStandard: \{ settings: true, share: true, print: true, onPick:/, 'the Prototype shows all three');
