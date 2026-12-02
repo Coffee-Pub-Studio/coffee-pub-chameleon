@@ -2435,6 +2435,12 @@
     else if (v.kind === 'text') { const ta = $('edit-text'); ta.scrollTop = Math.max(0, (seg.from / Math.max(1, ta.value.length)) * ta.scrollHeight - ta.clientHeight / 2); if (commentUnder) commentUnder.scrollTop = ta.scrollTop; }
     else { const g = v.nodes[seg.b].nodes[0]; const at = g && g.parentElement; if (at && at.scrollIntoView) at.scrollIntoView({ block: 'center', inline: 'nearest' }); }
   }
+  // Add comment from a menu: the words selected now (the host asks the adapter, so it is the same place as the column's own button). Opens the column to write it.
+  function commentHere() {
+    if (!commenter || !commentsOk) return;
+    commenter.open(commentObject());
+    Promise.resolve(commenter.add()).then((ok) => { if (!ok) note('Select some words to comment on.'); }).catch(() => {});
+  }
   function commentsStart() {
     if (commenter || !host.ui || typeof host.ui.comments !== 'function') return;
     commenter = host.ui.comments({
@@ -2507,10 +2513,23 @@
       entry('grid', 'Table', 'table-cells'),
       { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') },
     ];
+    if (commenter && commentsOk) items.push({ separator: true }, { id: 'comment', label: 'Comment', icon: 'comments', ...(range ? {} : { disabled: true }), onClick: () => { if (live()) commentHere(); } });
     if (pos >= 0) items.unshift({ id: 'delete-break', label: 'Delete page break', icon: 'trash', onClick: () => { if (live()) editor.removeBreak(pos); } }, { separator: true });
     host.menu.show({ id: 'context', at, items, onClose: () => { if (live()) editor.focus(); } });
   }
   $('edit-rich').addEventListener('contextmenu', contextMenu);
+  // The reading view: with words selected and comments on, the menu has Copy and Comment (a person who cannot edit comments here). Otherwise the browser's own menu.
+  $('page').addEventListener('contextmenu', (e) => {
+    if (!commenter || !commentsOk || ed || !openId) return;
+    const v = commentView();
+    if (!v || !v.sel()) return;
+    e.preventDefault();
+    const box = host.rootElement.getBoundingClientRect();
+    host.menu.show({ id: 'context', at: { x: e.clientX - box.left, y: e.clientY - box.top }, items: [
+      { id: 'copy', label: 'Copy', icon: 'copy', ...(KEYS ? { hint: `${MOD} C` } : {}), onClick: () => { if (!(doc.execCommand && doc.execCommand('copy'))) note(`Use ${MOD} C.`); } },
+      { id: 'comment', label: 'Comment', icon: 'comments', onClick: () => commentHere() },
+    ] });
+  });
   // Zoom is the window's, in the title bar, as in the Whiteboard: Zoom out and Zoom in as icons, and a menu with the rest.
   // They are the title bar's own icons (host.header.set), not toolbar items: the edit row (Tags, the formats, Insert, two
   // switches, Page, Done) fills the toolbar's 16 items, which dropped Zoom in and the Zoom menu.
