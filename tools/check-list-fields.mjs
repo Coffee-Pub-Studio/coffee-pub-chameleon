@@ -49,6 +49,8 @@ const refuses = (fn, re) => assert.throws(fn, (err) => (err instanceof ModuleErr
 await test('the server and the pages run the one rule', () => {
   assert.equal(serverRule.cleanRows, rule.cleanRows);
   assert.equal(serverRule.cleanFields, rule.cleanFields);
+  assert.equal(serverRule.cleanMaxRows, rule.cleanMaxRows);
+  assert.equal(serverRule.rowCap, rule.rowCap);
 });
 await test('a declaration is made ready: kept in order, with a default length for text and a web address, none for a tick', () => {
   const m = manifestOf([list({ fields: [{ key: 'note', label: ' Note ', type: 'text' }, { key: 'site', label: 'Site', type: 'url', max: 500 }, { key: 'on', label: 'On', type: 'boolean' }] })]);
@@ -135,6 +137,35 @@ await test('the row cap and the rest of the row rules still hold', () => {
   refuses(() => save(fixed, [row('Other')]), /"delta" cannot be removed/);
 });
 
+await test('maxRows: left out the cap is 20 and the list is unchanged; declared, it is that list\'s own cap, on a save and on the default', () => {
+  const plain = manifestOf([list()]);
+  assert.equal('maxRows' in plain.settings[0], false, 'nothing added to a list that declares none');
+  const m = manifestOf([list({ maxRows: 60 })]);
+  assert.equal(m.settings[0].maxRows, 60);
+  assert.equal(save(m, Array.from({ length: 56 }, (_, i) => row(`Airline ${i}`))).length, 56);
+  assert.equal(save(m, Array.from({ length: 60 }, (_, i) => row(`Airline ${i}`))).length, 60);
+  refuses(() => save(m, Array.from({ length: 61 }, (_, i) => row(`Airline ${i}`))), /^Airlines can have at most 60 rows$/);
+  assert.equal(manifestOf([list({ maxRows: 100 })]).settings[0].maxRows, 100);
+  assert.equal(manifestOf([list({ maxRows: 1, default: [row('One')] })]).settings[0].default.length, 1);
+  // A list that declares a lower cap than 20 is held to it.
+  refuses(() => save(manifestOf([list({ maxRows: 3 })]), Array.from({ length: 4 }, (_, i) => row(`R${i}`))), /can have at most 3 rows/);
+  // The default may be as long as the list's own cap, and no longer.
+  assert.equal(manifestOf([list({ maxRows: 30, default: Array.from({ length: 30 }, (_, i) => row(`D${i}`)) })]).settings[0].default.length, 30);
+  refuses(() => manifestOf([list({ default: Array.from({ length: 21 }, (_, i) => row(`D${i}`)) })]), /^module\.json: setting "airlines" default can have at most 20 rows$/);
+});
+await test('a bad maxRows is refused with a module.json sentence', () => {
+  const sentence = /^module\.json: setting "airlines" maxRows must be a whole number from 1 to 100$/;
+  for (const bad of [0, -1, 101, 1000, 2.5, '60', null, true, [60], {}, NaN]) refuses(() => manifestOf([list({ maxRows: bad })]), sentence);
+  const built = (ids) => ids.map((id) => ({ id, ...row(id) }));
+  refuses(() => manifestOf([list({ fixed: ['a', 'b', 'c'], default: built(['a', 'b', 'c']), maxRows: 2 })]), /^module\.json: setting "airlines" maxRows must be at least 3, the number of its fixed rows$/);
+  assert.equal(manifestOf([list({ fixed: ['a', 'b', 'c'], default: built(['a', 'b', 'c']), maxRows: 3 })]).settings[0].maxRows, 3);
+  refuses(() => manifestOf([list({ maxRows: 2, default: [row('A'), row('B'), row('C')] })]), /^module\.json: setting "airlines" maxRows must be at least 3, the number of rows in its default$/);
+  // More fixed rows than the default 20 asks for a maxRows of its own.
+  const ids = Array.from({ length: 21 }, (_, i) => `row-${String.fromCharCode(97 + i)}`);
+  refuses(() => manifestOf([list({ fixed: ids, default: built(ids) })]), /maxRows must be at least 21, the number of its fixed rows/);
+  assert.equal(manifestOf([list({ fixed: ids, default: built(ids), maxRows: 21 })]).settings[0].fixed.length, 21);
+});
+
 // --- 3. a list with no fields is as it always was ----------------------------------------------------------------------------------
 await test('a list that declares no fields: the same rows come out, and a stray key is left out as before', () => {
   const m = manifestOf([{ key: 'airlines', label: 'Airlines', type: 'list', scope: 'environment', fixed: ['other'], maxLength: 11, default: [{ id: 'other', label: 'Other', icon: 'flag', color: '#888888' }] }]);
@@ -194,6 +225,18 @@ await test('Paste refuses what a save refuses, in a sentence that names the row 
   try { save(m, [{ id: 'delta', ...row('Delta'), code: 'TOOLONG' }]); } catch (err) { saved = err.message; }
   assert.equal(L.parseListJson(JSON.stringify([{ id: 'delta', ...row('Delta'), code: 'TOOLONG' }]), DEF).error, saved);
 });
+await test('Paste is held to the list\'s own cap, with the sentence a save gives', () => {
+  const own = { ...DEF, fixed: [], maxRows: 60 };
+  const many = (k) => JSON.stringify(Array.from({ length: k }, (_, i) => row(`A${i}`)));
+  assert.equal(L.parseListJson(many(56), own).rows.length, 56);
+  assert.equal(L.parseListJson(many(60), own).rows.length, 60);
+  const got = L.parseListJson(many(61), own);
+  assert.equal(got.error, 'Airlines can have at most 60 rows');
+  let saved = '';
+  try { save(manifestOf([list({ maxRows: 60 })]), JSON.parse(many(61))); } catch (err) { saved = err.message; }
+  assert.equal(got.error, saved);
+  assert.equal(L.parseListJson(many(21), { ...own, maxRows: undefined }).error, 'Airlines can have at most 20 rows', 'no maxRows: 20 as before');
+});
 await test('a pasted list with no ids gets ids made from its labels, and ids that were pasted are kept', () => {
   const got = L.parseListJson(JSON.stringify([{ id: 'delta', ...row('Delta') }, row('Delta'), row('Delta')]), DEF);
   assert.deepEqual(got.rows.map((r) => r.id), ['delta', 'delta-2', 'delta-3']);
@@ -215,6 +258,17 @@ await test('the control: Copy and Paste only when the list has fields; one label
   assert.ok(/<input type="checkbox" data-lf="hidden" checked><span class="sdk-choice-text">Hide<\/span>/.test(html), 'tick: the second row\'s is on');
   assert.ok(/<input type="checkbox" data-lf="hidden" ><span/.test(html), 'tick: the first row\'s is off');
   assert.ok(!/<style|style="|#[0-9a-f]{6}(?![0-9a-f])[^"]*"[^>]*class="list-field/.test(html.replace(/value="#[0-9a-f]{6}"/g, '')), 'no inline styles or colours in the fields');
+});
+await test('the Add button is off when the list is full, and the cap goes to the page with the list', () => {
+  const rowsOf = (k) => Array.from({ length: k }, (_, i) => ({ id: `r${i}`, label: `R${i}`, icon: 'flag', color: '#888888' }));
+  const addOf = (html) => html.match(/<button[^>]*data-list="add"[^>]*>/)[0];
+  assert.ok(!/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', value: rowsOf(19) }))), 'not full at 19 of 20');
+  assert.ok(/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', value: rowsOf(20) }))), 'full at 20 when it declares none');
+  assert.ok(!/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', maxRows: 60, value: rowsOf(56) }))), 'not full at 56 of 60');
+  assert.ok(/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', maxRows: 60, value: rowsOf(60) }))), 'full at 60');
+  const html = L.listControl({ key: 't', label: 'T', maxRows: 60, value: rowsOf(1) });
+  assert.equal(JSON.parse(html.match(/data-def="([^"]*)"/)[1].replace(/&quot;/g, '"')).maxRows, 60);
+  assert.equal('maxRows' in JSON.parse(L.listControl({ key: 't', label: 'T', value: [] }).match(/data-def="([^"]*)"/)[1].replace(/&quot;/g, '"')), false);
 });
 await test('a value that holds markup is drawn as text', () => {
   const html = L.listControl({ ...DEF, value: [{ id: 'x', label: 'X', icon: 'plane', color: '#336699', code: '"><img src=x onerror=alert(1)>', checkIn: '', hidden: false }] });
