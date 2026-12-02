@@ -415,7 +415,9 @@ test('a toolbar redraw puts focus back on the same control', () => {
   assert.match(search, /form\.append\(shut, [^\n]*, input, clear\)/, 'Close search is the form\'s first child, before the input; the Clear (the X) is after it');
   assert.ok(!/mf-search-close', \{[^}]*xmark/.test(search), 'Close search never wears the X');
   assert.match(search, /clear\.hidden = true;/, 'the clear starts hidden');
-  assert.match(search, /syncClear = \(\) => \{ clear\.hidden = !input\.value; \}/, 'the clear shows only while the field has text');
+  assert.match(search, /syncClear = \(\) => \{\s*\n\s*clear\.hidden = !input\.value;/, 'the clear shows only while the field has text');
+  assert.match(search, /k\.open\.classList\.toggle\('is-on', on\)/, 'the folded magnifier wears the "on" look while the field has text (a folded search that still filters shows it)');
+  assert.match(frameJs, /const SEARCH_FOLD_W = \d+;/, 'a narrow toolbar folds its search at once (one width, in the frame)');
   assert.match(search, /clear\.addEventListener\('click', \(\) => \{ input\.value = ''; k\.it\.value = ''; syncClear\(\); fire\(\{ id: k\.it\.id, value: '' \}\); input\.focus\(\); \}\);/, 'the clear empties the field, fires {id, value: ""} as typing does, and returns the focus to the field');
   assert.match(search, /input\.addEventListener\('input', \(\) => \{ k\.it\.value = input\.value; syncClear\(\);/, 'typing shows or hides the clear');
   assert.ok(/k\.syncClear\(\);\s*\n\s*return \[k\.form/.test(search), 'a value the module gives shows or hides it too');

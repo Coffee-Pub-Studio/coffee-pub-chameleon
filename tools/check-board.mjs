@@ -541,6 +541,32 @@ async function chromium() {
           await page.ev('T.reset(); 1'); await sleep(150);
           r = await page.ev(dnd('Write the brief', 'inbox'));
           same([r.overPrevented, r.moves], [false, 0], `${tag}: a drop on its own column does nothing`);
+          // let go on the gap between two columns: the nearest column takes the card (the strip itself is the target)
+          r = await page.ev(`(() => {
+            const body = document.querySelector('#bd .sdk-board-body'); const a = ${colEl('inbox')}.getBoundingClientRect(); const b = ${colEl('doing')}.getBoundingClientRect();
+            const x = (a.right + b.left) / 2 + (b.left - a.right) / 4; const y = a.top + 30; // in the gap, nearer the Doing column
+            const dt = new DataTransfer(); const c = ${card('Write the brief')};
+            c.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            const over = new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }); body.dispatchEvent(over);
+            const lit = ${colEl('doing')}.classList.contains('is-drop');
+            body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+            return { over: over.defaultPrevented, lit, gap: Math.round(b.left - a.right), last: T.moves[T.moves.length - 1] || null };
+          })()`);
+          ok(r.gap > 0, `${tag}: the columns have a gap to drop on`);
+          same([r.over, r.lit, r.last && r.last.column], [true, true, 'doing'], `${tag}: a drop on the gap between two columns goes to the nearest one`);
+          await page.ev('T.reset(); 1'); await sleep(150);
+          // a folded column's cards stay in the board's cache: opening the column does not draw them again
+          r = await page.ev(`(async () => {
+            const col = document.querySelector('#bd .sdk-board-col[data-col="inbox"] .sdk-board-fold');
+            const first = ${card('Write the brief')};
+            col.click(); await new Promise((r) => setTimeout(r, 100));
+            const hidden = !document.querySelector('#bd .sdk-board-col[data-col="inbox"] .sdk-board-card');
+            T.board.set(T.data, T.columns); await new Promise((r) => setTimeout(r, 100));
+            document.querySelector('#bd .sdk-board-col[data-col="inbox"] .sdk-board-fold').click(); await new Promise((r) => setTimeout(r, 100));
+            return { hidden, same: ${card('Write the brief')} === first };
+          })()`);
+          same([r.hidden, r.same], [true, true], `${tag}: a card in a folded column is not drawn, and is the very same card again when the column opens`);
+          await page.ev('T.reset(); 1'); await sleep(150);
           r = await page.ev(dnd('Write the brief', 'doing', { foreign: true }));
           same([r.overPrevented, r.moves], [false, 0], `${tag}: a drag that is not the board's own (text, a file, another board) is left alone`);
           r = await page.ev(`(() => {

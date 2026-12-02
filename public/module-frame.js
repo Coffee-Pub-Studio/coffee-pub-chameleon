@@ -117,6 +117,9 @@ const STANDARD = [
   { id: 'clear', label: 'Clear', icon: 'trash', danger: true, off: true },
 ];
 const FOLDS = ['chips', 'switch', 'secondary', 'tabs', 'search', 'primary'];
+// A toolbar narrower than this (a phone, or a narrow window) folds its search to the magnifier at once: a field squeezed to what is left is too
+// narrow to read, and the folded one opens over the whole row. Wider rows keep the field until the row is over.
+const SEARCH_FOLD_W = 480;
 // Which control goes into "More" first: the lowest number first, then the one furthest along the row.
 const MOVE = { icon: 1, secondary: 2, chips: 3, quickset: 3, title: 4, text: 4, primary: 5, switch: 6, tabs: 7, search: 8 };
 const TINT = /^(gold|blue|green|teal|purple|red|orange|pink)$/;
@@ -461,7 +464,17 @@ export function createModuleFrame(opts = {}) {
       shut.addEventListener('click', () => stopSearching());
       form.append(shut, icon('magnifying-glass', 'mf-search-glyph'), input, clear);
       k = { form, input, clear, given: null, it };
-      const syncClear = () => { clear.hidden = !input.value; };
+      // A folded search that still filters shows it on the magnifier (the same "on" look as a lit toolbar button), so the list is never narrowed unseen.
+      const syncClear = () => {
+        clear.hidden = !input.value;
+        if (k.open) {
+          const on = Boolean(input.value);
+          k.open.classList.toggle('is-on', on);
+          const name = on ? `${k.it.label || 'Search'}, filtering` : (k.it.label || 'Search');
+          k.open.setAttribute('aria-label', name);
+          k.open.dataset.tip = name;
+        }
+      };
       k.syncClear = syncClear;
       clear.addEventListener('click', () => { input.value = ''; k.it.value = ''; syncClear(); fire({ id: k.it.id, value: '' }); input.focus(); });
       form.addEventListener('submit', (e) => { e.preventDefault(); fire({ id: k.it.id, value: input.value, submit: true }); });
@@ -479,8 +492,6 @@ export function createModuleFrame(opts = {}) {
     k.it = it;
     k.input.placeholder = it.placeholder || 'Search';
     k.input.setAttribute('aria-label', it.label || 'Search');
-    k.open.setAttribute('aria-label', it.label || 'Search');
-    k.open.dataset.tip = it.label || 'Search';
     const value = it.value || '';
     if (k.given !== value) { k.given = value; if (k.input.value !== value) k.input.value = value; }
     k.syncClear();
@@ -740,6 +751,7 @@ export function createModuleFrame(opts = {}) {
       moreBtn.classList.add('is-shown');
     }
     const over = () => overflows(toolbar);
+    if (toolbar.clientWidth > 0 && toolbar.clientWidth < SEARCH_FOLD_W && entries.some((it) => it.type === 'search')) toolbar.classList.add('mf-fold-search');
     const wasSearching = toolbar.classList.contains('is-searching');
     toolbar.classList.remove('is-searching');
     for (const f of FOLDS) {

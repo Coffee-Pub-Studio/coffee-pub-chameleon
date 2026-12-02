@@ -2971,6 +2971,13 @@
       if (!current || !valid) current = first ? `c:${first[0].id}` : columns.length ? `h:${columns[0].id}:fold` : '';
       if (rowsOn) drawRows(shown);
       else { body.classList.remove('has-rows'); body.replaceChildren(...columns.map((c, i) => column(c, i))); }
+      // A card in a folded column (or cell, or row) is not drawn this time, but it is still the board's card: its drawing stays in the cache, so opening
+      // the column puts it back without drawing it again. Only a card the board no longer has is let go.
+      if (cardCache.size > nextCache.size) {
+        const ids = new Set();
+        for (const k of cards) if (k) ids.add(k.id);
+        for (const [id, hid] of cardCache) if (!nextCache.has(id) && ids.has(id)) nextCache.set(id, hid);
+      }
       cardCache = nextCache;
       tint();
       body.scrollLeft = left;
@@ -3259,7 +3266,26 @@
     };
     const mine = (e) => drag && e.dataTransfer && [...(e.dataTransfer.types || [])].includes(MIME);
     // With rows, a card lands only in a cell of its own row; without, in any column.
-    const targetOf = (e) => (e.target.closest ? e.target.closest(hasRows() ? '.sdk-board-cell' : '.sdk-board-col') : null);
+    // Let go on the gap between two columns (or past the last), and the nearest column of that strip takes it: only a column or cell is
+    // a target, but the gap is the strip itself, so a drop there is forgiven rather than lost.
+    const targetOf = (e) => {
+      if (!e.target.closest) return null;
+      const sel = hasRows() ? '.sdk-board-cell' : '.sdk-board-col';
+      const hit = e.target.closest(sel);
+      if (hit) return hit;
+      const strip = e.target.closest(hasRows() ? '.sdk-board-cells' : '.sdk-board-body');
+      if (!strip || !el.contains(strip)) return null;
+      let best = null; let far = Infinity;
+      for (const c of strip.children) {
+        if (!c.matches || !c.matches(sel)) continue;
+        const r = c.getBoundingClientRect();
+        const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
+        const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+        const d = dx * dx + dy * dy;
+        if (d < far) { far = d; best = c; }
+      }
+      return best;
+    };
     // Where a pointer at `y` would drop in `sec` (a column, or a row's cell): the slot among its cards (see boardSlot), and the card's line the
     // mark is drawn on. Cards are read from the page (their lines' middles), the card being dragged counted where it stands.
     const slotIn = (sec, id, y) => {
