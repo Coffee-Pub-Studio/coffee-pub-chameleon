@@ -86,6 +86,10 @@ A token does nothing until the assistant has it. [Connecting Claude](userguide-c
 
 On the agent's page, under **Token**, choose **Revoke** and confirm **Revoke**. The token stops working at once. The agent stays, and you can make a new token.
 
+## When agents gain a module
+
+When a module that is on gains an action an agent may ask for (it is added, updated or turned on), and **Agents** is on and the module's row is ticked in the **Agent** column of the **Roles** tab, owners and the admin get one bell line: "Agents can now use new actions in <module>". It says agents can now change that module in the spaces they are in and how to stop it: untick the module in the **Agent** column on the **Roles** tab. Choose the line to open **Manage** on the **Roles** tab. You are told once for each module version. Nothing is sent while **Agents** is off, and members and guests never get it.
+
 ## Turn an agent off
 
 Under **Turn off or delete**, choose **Turn off**. The agent shows **Off** and its token does nothing until you choose **Turn on**. You can't make a token for an agent that is off. Use it when you want to stop it for a while without revoking the token.
@@ -118,6 +122,8 @@ If you can't approve it (the module's own rules don't let you delete that object
 ### What it changed
 
 Under **What it changed** (on the space's **Agents** view and on the agent's page) is everything an agent added, edited, deleted or commented on in the last 7 days, newest first, each with **Undo**. Undo puts the earlier value back, or the deleted object back with what went with it, and works only if nobody changed it since; if it can't, the reason shows in grey ("That has been changed since, so undo would lose that change."). A change can be undone by someone who could have made it themselves.
+
+Everything an agent does in one request is one line, so a request that adds 15 blocks to a board is one line about the board ("Claude (agent) changed the board "Plan" in Whiteboard") with one **Undo** for all of it. **Undo** is all or nothing: if any part of the request was changed since, none of it is undone. An agent may remove what it added itself, in a module that allows it, as long as nobody has changed it since; that removal is in the same line and **Undo** puts it back, unless something new has been written in its place ("Something new is there now."). Removing anything else, such as a whole object or something a person wrote, still needs a person to approve it.
 
 ## What it did
 

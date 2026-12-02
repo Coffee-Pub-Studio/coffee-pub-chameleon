@@ -113,6 +113,11 @@ Written on `fa5ea4bd` from the builders' reports of the pull requests #1065 to #
 - **Calendar and Itinerary edges.** `updateEvent` refuses an environment event; the objects format stores a flight number as "UA945" where the editor saves "UA 945"; a person can still edit a Calendar copy in the form, which moves the original (only agents' actions refuse copies); old `item:` plan keys are ignored.
 - **Maps' agent search runs even when a position is given,** which costs one of the agent's reads, and the library checks no 1000-bookmark cap (issue #1117).
 - **A research link with an unusual address is dropped on read.** Research reads addresses with its own reader, which refuses a user name, an unusual numeric host (`1.2.3`) and a host written in a script other than Latin, Greek, Cyrillic, Chinese, Japanese or Korean. A link stored with such a host disappears (very rare).
+- **A person's open page cannot carry a removal.** An agent's action with `ownParts` may remove a part it added itself ([api-modules](api/api-modules.md), "Actions the server carries"), but the page's adapter (`host.actions.fromLibrary`, `public/sdk/host.js`) refuses a handler that answers a delete ("it tried to delete something, which needs a person's approval"), so a person's own request of such an action cannot remove anything. Agent requests are carried by the server, which does it. Read as code. No bundled module declares `ownParts` yet.
+
+## List settings: gaps
+
+- **A saved list holds at most 20 rows.** This is the cap for every `list` setting, with or without extra fields ([api-modules](api/api-modules.md), "settings"). **Paste JSON** with more than 20 rows is refused with "<the list's name> can have at most 20 rows", and nothing is replaced. There is no workaround; leave some rows out. Read as code.
 
 ## Weather: gaps
 

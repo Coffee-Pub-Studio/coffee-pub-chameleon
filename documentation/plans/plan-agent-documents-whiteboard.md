@@ -5,7 +5,7 @@ Undo, the agent's picture route, agent comments, the runner's new facts and effe
 Whiteboard module agents build each module's actions library (module lane); quality-assurance reads the core steps
 marked security; content-manager documents once a step lands.
 
-**Status:** agreed in design, 2026-12-02; nothing built. Thomas answered five questions with his clickable choices on
+**Status:** agreed in design, 2026-12-02; steps 1 and 2 are built and merged to `main` (#1433, #1432); the other steps' status is not recorded here yet. Thomas answered five questions with his clickable choices on
 2026-12-02 (see Decisions): two took the planner's lean (removing blocks, comments) and two did not (an open document,
 when it ships). Pictures, who a comment tells and writes per request were not asked and stand on the planner's leans,
 flagged for Thomas. He answered the follow-up on the hand-over the same day (decision 9). Steps 1 and 2 (object
@@ -392,8 +392,10 @@ builder-days.
 
 1. **Object parts and one line per request** (server-development, core, security, 1.5). Contract 1 and 2; comments'
    `parts` moved; `check-agent-review` and `check-comments` cases.
+   Status: built, merged as #1433 (documented in [api-modules](../api/api-modules.md), [api-agents](../api/api-agents.md) and [architecture-agent-access](../architecture/architecture-agent-access.md)).
 2. **The bell line** (server-development, core, 0.5). Contract 5. It lands before step 3, the first step that gives
    agents a new module's actions, so owners hear of it the day those ship.
+   Status: built, merged as #1432.
 3. **Documents: read, make and change** (Documents agent, module lane, 1.5). `refs`, the library, every action but
    `comment`, the direct write for a document nobody has open. Until step 4 lands, a text edit to an open document is
    refused ("Someone has this document open. Try again later."); this stand-in goes in step 4. Needs step 1 for Undo;
