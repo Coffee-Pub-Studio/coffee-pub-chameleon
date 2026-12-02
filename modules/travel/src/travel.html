@@ -109,7 +109,6 @@
 <template id="tpl-card-more"><details class="card-more"><summary><span class="more-open">More</span><span class="more-close">Less</span></summary><dl></dl></details></template>
 <!-- Not drawn: the automatic markers went (plan-itinerary-phases-markers.md, step 1). Kept only while the Design System's Planner
      prototype (public/design-system/prototype-planner.js) still copies it, which tools/check-prototype-parity.mjs compares; it goes with that copy. -->
-<template id="tpl-row-marker"><li class="row marker"><div class="when"><b data-slot="time"></b></div><div class="rail"><span class="dot"></span></div><div class="slot"><div class="sdk-mk-line"><span class="sdk-mk-ic"><span class="ic" data-icon=""></span></span><span class="sdk-mk-when mk-date" data-slot="mdate"></span><span class="sdk-mk-label" data-slot="title"></span><span class="sdk-mk-note" data-slot="sub"></span></div></div></li></template>
 <!-- A marker between the days (the author's: some markers do not belong to a day). An item a person adds, of kind "lane", that follows a day (data-after is
      that day's date; none means before the first day). It sits on the plan's line between the day blocks, in ol.timeline.between[data-after], drawn as a line chip
      (.sdk-mk-line) with its menu beside it. The script sets data-type, --marker, the icon and the title, as for a time block. -->

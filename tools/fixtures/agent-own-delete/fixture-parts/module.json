@@ -1,0 +1,138 @@
+{
+  "id": "fixture-parts",
+  "name": "Fixture parts",
+  "version": "1.0.0",
+  "icon": "note-sticky",
+  "description": "A test module for tools/check-agent-own-delete.mjs: a board whose blocks are its parts, and an agent that removes its own.",
+  "author": "Coffee Pub",
+  "scope": [
+    "space"
+  ],
+  "surfaces": {
+    "canvas": {
+      "entry": "canvas.html",
+      "width": 320,
+      "height": 400,
+      "mode": [
+        "dock",
+        "float"
+      ]
+    }
+  },
+  "permissions": [
+    {
+      "key": "view",
+      "label": "See the boards",
+      "default": {
+        "member": true,
+        "guest": true,
+        "moderator": true
+      }
+    },
+    {
+      "key": "edit",
+      "label": "Add and change blocks",
+      "default": {
+        "member": true,
+        "guest": false,
+        "moderator": true
+      }
+    }
+  ],
+  "access": {
+    "read": "view",
+    "write": "edit"
+  },
+  "refs": {
+    "produces": [
+      {
+        "kind": "board",
+        "name": "Board",
+        "key": "board:{id}",
+        "summary": {
+          "title": "name"
+        },
+        "parts": [
+          "block"
+        ]
+      }
+    ]
+  },
+  "actions": {
+    "server": "src/fixture-parts-lib-actions.js",
+    "provides": [
+      {
+        "name": "makeBoard",
+        "label": "Make a board",
+        "description": "Make a board.",
+        "effect": "write",
+        "input": {
+          "id": "string",
+          "name": "string"
+        }
+      },
+      {
+        "name": "addBlocks",
+        "label": "Add blocks",
+        "description": "Add blocks to a board.",
+        "effect": "write",
+        "input": {
+          "board": "string",
+          "ids": "string"
+        }
+      },
+      {
+        "name": "editBlock",
+        "label": "Change a block",
+        "description": "Change a block's text.",
+        "effect": "write",
+        "input": {
+          "key": "string",
+          "text": "string"
+        }
+      },
+      {
+        "name": "removeBlocks",
+        "label": "Remove blocks",
+        "description": "Remove blocks the agent added.",
+        "effect": "write",
+        "ownParts": true,
+        "input": {
+          "keys": "string"
+        }
+      },
+      {
+        "name": "addAndRemove",
+        "label": "Add and remove blocks",
+        "description": "Add blocks and remove others in one go.",
+        "effect": "write",
+        "ownParts": true,
+        "input": {
+          "board": "string",
+          "ids": "string",
+          "keys": "string"
+        }
+      },
+      {
+        "name": "removeAny",
+        "label": "Remove without the right",
+        "description": "Try to remove blocks without ownParts.",
+        "effect": "write",
+        "input": {
+          "keys": "string"
+        }
+      },
+      {
+        "name": "oddRemove",
+        "label": "Remove oddly",
+        "description": "Answer a removal of a shape the server must refuse.",
+        "effect": "write",
+        "ownParts": true,
+        "input": {
+          "key": "string",
+          "what": "string"
+        }
+      }
+    ]
+  }
+}

@@ -308,7 +308,7 @@
   // not in the list has none.
   const airlineTip = (name) => `Opens ${name}${/s$/i.test(name) ? "'" : "'s"} site in a new tab`;
   function airlineMenuItems(item) {
-    const links = airlineLinks(item, new Date());
+    const links = airlineLinks(item, new Date(), airlines);
     if (!links) return [];
     const tip = airlineTip(links.name);
     return [
@@ -321,7 +321,7 @@
   // ends, by the device's clock). Drawn again with the card; there is no timer, so a card opened early shows it on the next redraw.
   // `always` (the Bookings view) shows every link the airline has, whatever the time.
   function airlineRowInto(el, item, always = false) {
-    const links = airlineLinks(item, new Date());
+    const links = airlineLinks(item, new Date(), airlines);
     const shown = (key) => (always ? !!links[key] : links.soon[key]);
     if (!links || (!shown('checkIn') && !shown('status'))) return;
     const row = clone('tpl-card-airline');
@@ -489,6 +489,9 @@
   }
   // A marker's one colour: on the chip or row as a custom property, which gives its icon chip and its tint fill.
   const colourPill = (el, type) => { if (el) el.style.setProperty('--marker', type.color); };
+  // The airlines a flight's links come from: the built-in list with the environment's own changes (the `airlines` setting).
+  let airlines = AIRLINES;
+  function useAirlines(values) { airlines = airlineListWith(values && values.airlines); }
   // The phase boundaries of a space with phases, grouped by the joint they sit at (drawn, never stored). A phase starting on S is a
   // boundary after the day before S; a dated phase ending on E, after E. Boundaries before the first shown day gather at the head
   // (key ''), those from the last shown day on at the tail (key = the last day). Every start and every end is a cap of its own,
@@ -4061,8 +4064,8 @@
     await plan.load();
     state.people = await host.people().catch(() => []);
     await lookBudget();
-    try { useMarkerTypes(await host.settings.get()); } catch (err) { useMarkerTypes(null); }
-    host.settings.onChange((v) => { weather.reset(); useMarkerTypes(v); if (kindField) kindField.setGroups(kindGroups()); if (state.loaded) redraw(); checkFlightLookup(); });
+    try { const values = await host.settings.get(); useMarkerTypes(values); useAirlines(values); } catch (err) { useMarkerTypes(null); useAirlines(null); }
+    host.settings.onChange((v) => { weather.reset(); useMarkerTypes(v); useAirlines(v); if (kindField) kindField.setGroups(kindGroups()); if (state.loaded) redraw(); checkFlightLookup(); });
     checkFlightLookup();
     state.loaded = true;
     // Warm the icons the page draws, so the first draw is not empty.

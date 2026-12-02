@@ -94,6 +94,19 @@ From 48 hours before the flight leaves, the same two links also show as a small 
 
 These addresses were written by hand from each airline's site and have not yet all been opened and confirmed by a person; the airline may have moved a page. If a link lands on the wrong page, that is the airline's page moving, not your flight.
 
+### Change an airline's links
+
+An owner can fix an address that has moved, add an airline Chameleon does not know, or turn the links off for one airline. This is for owners.
+
+1. Open the **Modules** page, then the Planner - Itinerary's settings.
+2. Under **Airline links**, choose to add a row.
+3. Type the airline's two-character **Airline code**, such as WN, and give the row a name.
+4. Fill in the **Check-in page** and the **Flight-status page** you want. For an airline Chameleon knows, a page you fill in replaces its own, and a page you leave empty keeps it. For a code Chameleon does not know, the row adds the airline under the name you gave it.
+5. Tick **No links for this airline** to turn its links off.
+6. Save.
+
+Add a row only for an airline you change; the rest keep their own. A page must start with https:// and carry no sign-in. **Copy as JSON** and **Paste JSON**, under the list, move the rows to another environment.
+
 ## Look up a flight
 
 The Planner can fill in a flight from its number when someone on this server has saved the same flight before, in any trip. Anyone who can plan the trip can use it, while the owner leaves **Suggest flights from earlier trips** on.

@@ -532,10 +532,13 @@ function scannerCheck() {
     const own = hitsOf('modules/whiteboard/src/a.js', "const tableName = 1; stageTable(); wb-tablegroup; tableMenu(); roomId = 2;\n", 'code', live());
     assert.deepEqual(own.table, [], 'any identifier with "table" in it is allowed inside the folder');
     assert.deepEqual(own.space, ['1:roomId'], 'another old name is still a hit inside the folder');
-    for (const file of ['modules/notes/src/notes.js', 'modules/whiteboard-extra/src/a.js', 'modules/whiteboard/module.json', 'server/scratch.js', 'public/scratch.js']) {
+    for (const file of ['modules/notes/src/notes.js', 'modules/whiteboard-extra/src/a.js', 'modules/whiteboard-extra/module.json', 'modules/notes/module.json', 'server/scratch.js', 'public/scratch.js']) {
       assert.deepEqual(hitsOf(file, code, 'code', live()).table, ['1:WB_TABLE', '1:wbTableDef', '1:tableDef', '1:pasteTable', '1:wb-type-table', '1:whiteboard-lib-e-block-table.js'], `${file}: the same code is flagged`);
       assert.deepEqual(hitsOf(file, sentence, 'words', live()).table, ['1:Table', '1:Tables'], `${file}: the same words are flagged`);
     }
+    // The Whiteboard's manifest has its own entry (its action addTable and that action's description, for an agent): that one file only.
+    assert.deepEqual(hitsOf('modules/whiteboard/module.json', code, 'code', live()).table, [], 'the Whiteboard manifest allows its own table names');
+    assert.deepEqual(hitsOf('modules/whiteboard/module.json', sentence, 'words', live()).table, [], 'the Whiteboard manifest allows its table words');
   });
 
   test('a "**" entry that would allow anything, one without a reason, and one without a known level all fail', () => {

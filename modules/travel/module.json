@@ -1,7 +1,7 @@
 {
   "id": "travel",
   "name": "Planner - Itinerary",
-  "version": "0.16.42",
+  "version": "0.16.45",
   "icon": "suitcase-rolling",
   "color": "teal",
   "description": "Plan together: a day-by-day itinerary that draws in the events, tasks and polls your {space} already has.",
@@ -339,6 +339,21 @@
           "color": "#f59e0b"
         }
       ]
+    },
+    {
+      "key": "airlines",
+      "label": "Airline links",
+      "type": "list",
+      "scope": "environment",
+      "maxLength": 30,
+      "fields": [
+        { "key": "code", "label": "Airline code", "type": "text", "max": 2 },
+        { "key": "checkIn", "label": "Check-in page", "type": "url", "max": 300 },
+        { "key": "status", "label": "Flight-status page", "type": "url", "max": 300 },
+        { "key": "hidden", "label": "No links for this airline", "type": "boolean" }
+      ],
+      "help": "A flight shows Check in and Flight status links for the airlines Chameleon knows. Add a row only to change one. Give the airline's two-character code, such as WN. For an airline Chameleon knows, a page you fill in replaces its own and an empty one keeps it, and the box turns its links off. For a code it does not know, the row adds the airline under the name you give it. Copy as JSON and Paste JSON move rows to another {environment}.",
+      "default": []
     },
     {
       "key": "suggestFlights",

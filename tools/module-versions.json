@@ -44,8 +44,8 @@
     "hash": "26cf69ad56a40fbc"
   },
   "travel": {
-    "version": "0.16.42",
-    "hash": "7f748b430c954bc2"
+    "version": "0.16.45",
+    "hash": "0e55bdc616593444"
   },
   "vault": {
     "version": "0.4.10",
@@ -56,7 +56,7 @@
     "hash": "419c7bcb47715830"
   },
   "whiteboard": {
-    "version": "0.1.94",
-    "hash": "a921dfa6df8e5da0"
+    "version": "0.2.1",
+    "hash": "5d9a3a4f0d72817f"
   }
 }

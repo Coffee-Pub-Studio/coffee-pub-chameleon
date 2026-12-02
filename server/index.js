@@ -105,7 +105,7 @@ const serverLogLib = require('./server-log');
 const pageReport = require('./page-report');
 const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor } = require('./agent-routes');
 const { RecordsError, writtenByOthers, groupKeyOf: agentGroupKeyOf } = require('./agent-records');
-const { createDeletePath, UNDO_WHY } = require('./delete-path');
+const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall } = require('./mcp');
 const { createOauth } = require('./oauth');
@@ -6936,7 +6936,8 @@ async function undoAgentObject(req, res, given, match) {
       const slow = overLimit(found.manifest.id, at.ctx.by, 'write');
       if (slow) throw Object.assign(new RecordsError(limitMessage(), 429), { retrySeconds: slow.retrySeconds });
       let refused;
-      try { refused = c.change === 'added' || c.change === 'edited' ? deletePath.undoGroup(at.ctx, group, { tz }) : deletePath.undoChange(at.ctx, c, { tz }); } catch (err) {
+      // A part an agent removed (`deleted` with `part`) is in its request's group too.
+      try { refused = c.change === 'added' || c.change === 'edited' || (c.change === 'deleted' && c.part) ? deletePath.undoGroup(at.ctx, group, { tz }) : deletePath.undoChange(at.ctx, c, { tz }); } catch (err) {
         if (!(err instanceof StoreError)) throw err;
         throw new RecordsError(err.status === 409 ? UNDO_WHY.changed : err.message, err.status);
       }
@@ -7126,6 +7127,17 @@ function agentChangesBefore(ctx, keys, agent) {
 function agentChangesAfter(ctx, pending, applied, { agent, request }) {
   for (const p of pending) {
     const a = applied.find((x) => x.key === p.key);
+    if (p.removal) {
+      // A part the agent removed (agentRemovalsBefore): `deleted`, in its request's group, its earlier value held by the delete.
+      if (!a || !a.removed || a.removed === true) { moduleHolds.dropKeyed(ctx.manifest.id, p.changeId); continue; }
+      const kept = agentRecordsHere().noteObject({
+        id: p.changeId, agent: agent.key, space: ctx.scopeKey.slice(6), change: 'deleted',
+        object: { module: p.ref.module, kind: p.ref.kind, id: p.ref.id, scope: 'space', key: p.objectKey }, part: p.part,
+        versionAfter: a.removed.version, held: a.held === true, ...(request ? { request } : {}),
+      });
+      if (!kept) moduleHolds.dropKeyed(ctx.manifest.id, p.changeId);
+      continue;
+    }
     if (!a || !a.item) { moduleHolds.dropKeyed(ctx.manifest.id, p.changeId); continue; }
     const kept = agentRecordsHere().noteObject({
       id: p.changeId, agent: agent.key, space: ctx.scopeKey.slice(6), change: p.had ? 'edited' : 'added',
@@ -7139,6 +7151,53 @@ function agentChangesAfter(ctx, pending, applied, { agent, request }) {
 // Nothing was written after all: the holds go.
 function agentChangesAbandon(ctx, pending) {
   for (const p of pending) moduleHolds.dropKeyed(ctx.manifest.id, p.changeId);
+}
+// Before an agent's removals of its own parts (`keys`, each checked by agentOwnPartRefusal): a change id for each, under which
+// the delete path holds the part (removeObject's hold), and the object it is a part of.
+function agentRemovalsBefore(ctx, keys) {
+  const records = agentRecordsHere();
+  const pending = [];
+  for (const key of keys) {
+    const object = ownObjectAt(ctx.manifest, ctx.scopeKey, key);
+    if (!object || !object.part) continue;
+    pending.push({ key, ref: object.ref, objectKey: object.key, part: object.part, had: true, changeId: records.newId(), removal: true });
+  }
+  return pending;
+}
+// The refusal of an agent's removal that is not of its own part.
+const AGENT_OWN_PARTS_ONLY = "An agent may remove only what it added itself and nobody changed since; anything else needs a person's approval.";
+// Why the agent `agent` may not remove the stored key `key` where ctx writes (as the agent: moduleAccessAt's), as { status, error },
+// or null when it may (an action's `ownParts`; plan-agent-documents-whiteboard.md, decision 2, a narrow exception to
+// plan-agent-edit-delete.md decision 2). It may when every one of these holds:
+//   - the key is a part of one of the module's objects (a kind's `parts`, server/object-parts.js), never an object's own record;
+//   - it is there, and nothing else goes with it (no guard's children);
+//   - the agents' records show this agent added it, and that every write to it since was this agent's own and recorded: walked
+//     newest first, each record is this agent's, not undone and not a delete, and the value at that point is the one the record
+//     left (the same version, written by the agent, no later than the record was made); an edit's hold gives what was there
+//     before it, which must in turn be what the record before it left, back to the agent's add.
+// Anything that can't be shown (a record or hold gone, undone, another's, a person's write since) is a refusal: 403 and one sentence.
+function agentOwnPartRefusal(ctx, key, agent) {
+  const no = { status: 403, error: AGENT_OWN_PARTS_ONLY };
+  if (!agent || !agent.agent || agentKindOf(agent) !== 'agent' || !String(ctx.scopeKey).startsWith('space:')) return no;
+  const object = ownObjectAt(ctx.manifest, ctx.scopeKey, key);
+  if (!object || object.part !== key) return no;
+  const id = ctx.manifest.id;
+  const stored = moduleData.get(id, ctx.scopeKey, key);
+  if (!stored) return no;
+  if (deletePath.goesWith(ctx.manifest, ctx.scopeKey, key).children) return no;
+  const records = agentRecordsHere().changesIn(ctx.scopeKey.slice(6)).filter((c) => c.object.module === id && c.change !== 'commented' && keyOfChange(c) === key);
+  let now = stored;
+  for (const c of records) {
+    if (c.undoneAt || c.agent !== agent.key || c.change === 'deleted') return no;
+    const at = Date.parse(now.updatedAt);
+    if (now.version !== c.versionAfter || now.by !== agent.key || !Number.isFinite(at) || at > c.at) return no;
+    if (c.change === 'added') return null;
+    const hold = c.held ? moduleHolds.readKeyed(id, c.id) : null;
+    const before = hold && Array.isArray(hold.items) ? hold.items[0] : null;
+    if (!before || before.key !== key) return no;
+    now = before;
+  }
+  return no;
 }
 
 // The agent's own view of itself, through its token only: who it is, when its token ends, its spaces, its limits with what
@@ -10710,8 +10769,11 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
     const ctx = at.ctx;
     // The main phase's end is only for an action whose manifest says so, in the deployment's own module.
     const mayEnd = now.entry.source === 'bundled' && (now.manifest.actions?.provides || []).some((a) => a.name === def.name && a.phaseEnd === true);
+    // Its own parts it may remove only for an action whose manifest says so (`ownParts`), each checked below.
+    const ownParts = (now.manifest.actions?.provides || []).some((a) => a.name === def.name && a.ownParts === true);
     const outcome = moduleActionOutcome(answer, {
       phaseEnd: mayEnd,
+      ownParts,
       uploaded: lib.uploaded,
       own: (ref) => refShape(ref) && ref.module === id && ref.scope === 'space' && ref.space === space.id && now.manifest.refs.produces.some((p) => p.kind === ref.kind),
       shared: (ref) => {
@@ -10762,6 +10824,12 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
         if (others(marks) !== others(current ? marksOf(current.value) : [])) return fault('marks');
       }
       if ((current?.version || 0) !== (seen.get(w.key) || 0)) return end(409, { ok: false, error: ACTION_CHANGED });
+      // A removal: only a part this agent added itself and nobody changed since (plan-agent-documents-whiteboard.md, decision 2).
+      if (w.delete) {
+        // And the delete path's own refusals as the agent (guards, hidden fields), asked before anything is written.
+        const refused = agentOwnPartRefusal(ctx, w.key, agent) || deletePath.removeRefusal(ctx, w.key);
+        if (refused) return end(refused.status, { ok: false, error: refused.error });
+      }
     }
     // Pulled work in a space that writes back goes to the service first, as a person's does (issueWriteThrough), and so is the
     // only thing the request does: GitHub's answer can't be put back, so nothing else is written before or after it.
@@ -10771,9 +10839,13 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
       if (via.other.length || e.links.length || e.schedules.length || e.notify.length || e.phaseEnd) return end(422, { ok: false, error: issuesLib.SAY.oneAtATime });
     }
     // The review list's records (plan-agent-edit-delete.md, step 5): an edit's earlier value is held before it is written.
-    const pending = agentChangesBefore(ctx, (via ? [via.first] : outcome.writes).filter((w) => w.scope !== 'environment').map((w) => w.key), agent);
+    // A removal holds its part through the delete path itself (removeObject's hold, under the change's id taken here).
+    const pending = [
+      ...agentChangesBefore(ctx, (via ? [via.first] : outcome.writes).filter((w) => w.scope !== 'environment' && !w.delete).map((w) => w.key), agent),
+      ...(via ? [] : agentRemovalsBefore(ctx, outcome.writes.filter((w) => w.delete).map((w) => w.key))),
+    ];
     // For pulled work, which of its parts the agent asked to change, so its Undo puts back those and nothing GitHub drew in with them.
-    for (const p of pending) { const w = outcome.writes.find((x) => x.key === p.key && x.scope !== 'environment'); if (w) p.fields = issueAskedFields(ctx, w); }
+    for (const p of pending) { const w = outcome.writes.find((x) => x.key === p.key && x.scope !== 'environment' && !x.delete); if (w) p.fields = issueAskedFields(ctx, w); }
     const applied = [];
     if (via) {
       const slow = overLimit(id, ctx.by, 'write');
@@ -10794,17 +10866,27 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
       else {
         const had = moduleData.get(id, where.scopeKey, w.key);
         try {
-          const out = putModuleValue(where, w.key, w.value, { expected: seen.get(w.key) || 0, tz: ACTION_TZ });
-          if (out.error) refusal = { status: out.status, error: out.error };
-          else applied.push({ key: w.key, had, item: out.item, at: where });
+          if (w.delete) {
+            // As the agent, through the shared delete path (its guards, hidden fields, schedules, object-sync), held for Undo.
+            const p = pending.find((x) => x.key === w.key && x.removal);
+            const out = deletePath.removeObject(where, w.key, { expected: seen.get(w.key) || 0, tz: ACTION_TZ, withParts: false, hold: { changeId: p.changeId, by: agent.key, days: AGENT_UNDO_DAYS } });
+            if (out.error) refusal = { status: out.status, error: out.error };
+            else if (!out.had) refusal = { status: 409, error: ACTION_CHANGED };
+            else applied.push({ key: w.key, had, item: null, removed: out.removed, held: out.held === true, at: where });
+          } else {
+            const out = putModuleValue(where, w.key, w.value, { expected: seen.get(w.key) || 0, tz: ACTION_TZ });
+            if (out.error) refusal = { status: out.status, error: out.error };
+            else applied.push({ key: w.key, had, item: out.item, at: where });
+          }
         } catch (err) {
           if (err instanceof StoreError) { moduleDataRefusedLine(res.req, id, err, space.id); refusal = { status: err.status, error: err.message }; }
           else {
             console.error(`${env.slug ? `[${env.slug}] ` : ''}${id}:${def.name}: a write on the server failed: ${err.stack || err.message}`);
             requestLine(res.req, { area: 'modules', level: 'error', status: 500, reason: MODULE_SAY.writeFailed(), detail: serverLogLib.errorDetail(err), module: id, space: space.id });
-            // putModuleValue may throw after it stored the value (objectSync.afterWrite): put it back too.
+            // putModuleValue (or the delete) may throw after it stored the change (objectSync.afterWrite): put it back too.
             const stored = moduleData.get(id, where.scopeKey, w.key);
-            if (stored && stored.version !== (had?.version || 0)) applied.push({ key: w.key, had, item: stored, at: where });
+            if (w.delete) { if (!stored && had) applied.push({ key: w.key, had, item: null, removed: true, at: where }); }
+            else if (stored && stored.version !== (had?.version || 0)) applied.push({ key: w.key, had, item: stored, at: where });
             refusal = { status: 500, error: `${shown} could not carry that out: the server could not save it.` };
           }
         }
@@ -10895,7 +10977,7 @@ function agentThrough(ctx, writes) {
   if (ctx.manifest.id !== issuesLib.MODULE_ID || ctx.scope !== 'space' || !ctx.spaceId) return null;
   const pull = issuePulls.get(ctx.spaceId);
   if (!pull || !pull.on || !pull.write) return null;
-  const through = writes.filter((w) => w.scope !== 'environment' && issuesLib.WORK_KEY.test(w.key));
+  const through = writes.filter((w) => w.scope !== 'environment' && !w.delete && issuesLib.WORK_KEY.test(w.key));
   if (!through.length) return null;
   const follows = (w) => {
     if (w.scope === 'environment' || !issuesLib.MILESTONE_KEY.test(w.key)) return false;
@@ -11004,7 +11086,11 @@ function undoCarried(ctx, applied) {
   for (const a of [...applied].reverse()) {
     const scopeKey = (a.at || ctx).scopeKey; // an environment write is put back where it was made
     try {
-      if (a.had) {
+      if (a.removed) {
+        // A removed part comes back as it was (its writer, time and value), and other modules hear of it.
+        moduleData.restoreMany(id, scopeKey, [a.had], { by: ctx.by });
+        objectSync.afterWrite({ module: id, scopeKey, key: a.key, before: null, after: a.had.value, by: ctx.by, tz: ACTION_TZ });
+      } else if (a.had) {
         const back = moduleData.put(id, scopeKey, a.key, a.had.value, { by: ctx.by });
         objectSync.afterWrite({ module: id, scopeKey, key: a.key, before: a.item.value, after: back.value, by: ctx.by, tz: ACTION_TZ });
       } else {
