@@ -20,6 +20,13 @@ const NO_COLOR = '#888888';
 const ICON_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const HEX = /^#[0-9a-f]{6}$/i;
 // The extra fields a list declares (def.fields), as the shared form pieces: a labelled box for text and a web address, a tick row for a yes/no.
+// The most rows this list may hold (its own `maxRows`, else 20), the number the server saves with.
+const cap = (def) => rule().rowCap(def);
+// The Add button is off while the list is full, and on again when a row goes.
+function syncAdd(el, def) {
+  const button = el.querySelector('[data-list="add"]');
+  if (button) button.disabled = el.querySelector('.list-rows').children.length >= cap(def);
+}
 const fieldsOf = (def) => (Array.isArray(def.fields) ? def.fields : []);
 function fieldInputs(def, r) {
   const fields = fieldsOf(def);
@@ -47,9 +54,9 @@ export function listRow(def, r) {
 export function listControl(def) {
   const rows = Array.isArray(def.value) ? def.value : [];
   const fields = fieldsOf(def);
-  const own = escapeHtml(JSON.stringify({ fixed: def.fixed || [], maxLength: def.maxLength || 30, ...(fields.length ? { fields, label: def.label } : {}) }));
+  const own = escapeHtml(JSON.stringify({ fixed: def.fixed || [], maxLength: def.maxLength || 30, ...(def.maxRows ? { maxRows: def.maxRows } : {}), ...(fields.length ? { fields, label: def.label } : {}) }));
   const copyPaste = fields.length ? '<button type="button" class="btn btn-small" data-list="copy"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copy as JSON</button><button type="button" class="btn btn-small" data-list="paste"><i class="fa-solid fa-paste" aria-hidden="true"></i> Paste JSON</button><span class="status" data-list-note role="status" aria-live="polite"></span>' : '';
-  const add = '<button type="button" class="btn btn-small" data-list="add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add</button>';
+  const add = `<button type="button" class="btn btn-small" data-list="add"${rows.length >= cap(def) ? ' disabled' : ''}><i class="fa-solid fa-plus" aria-hidden="true"></i> Add</button>`;
   return `<div class="list-setting" data-key="${escapeHtml(def.key)}" data-list-setting data-def="${own}"><div class="hint">${escapeHtml(def.label)}</div><ul class="list-rows">${rows.map((r) => listRow(def, r)).join('')}</ul>${fields.length ? `<div class="list-actions">${add}${copyPaste}</div>` : add}</div>`;
 }
 // What the rows say now: [{ id, label, icon, color, ...one value for each declared field }] (a new row has no id: the server makes one
@@ -79,7 +86,7 @@ export function parseListJson(text, def) {
   try { data = JSON.parse(text); } catch { return { error: 'That is not JSON. Paste the text that Copy as JSON made.' }; }
   if (!Array.isArray(data)) return { error: 'The JSON must be a list of rows, between [ and ].' };
   try {
-    return { rows: rule().cleanRows(data, { fixed: def.fixed || [], maxLength: def.maxLength || 30, fields: fieldsOf(def) }) };
+    return { rows: rule().cleanRows(data, { fixed: def.fixed || [], maxLength: def.maxLength || 30, maxRows: def.maxRows, fields: fieldsOf(def) }) };
   } catch (err) {
     return { error: `${def.label ? `${def.label} ` : ''}${err.message}` };
   }
@@ -114,9 +121,10 @@ async function pasteRows(el, def, list) {
   if (!sure) return;
   list.innerHTML = rows.map((r) => listRow(def, r)).join('');
   colourFields(list);
+  syncAdd(el, def);
   if (note) note.textContent = `${plural(rows.length, 'row')} pasted. Press Save to keep them.`;
 }
-// One click inside a list: an icon chosen, a row moved or removed, a row added. The list's own rules (`fixed`, `maxLength`) are in
+// One click inside a list: an icon chosen, a row moved or removed, a row added. The list's own rules (`fixed`, `maxLength`, `maxRows`) are in
 // its data-def, so one listener on a whole page serves every list on it, drawn again or not.
 export function listClick(event) {
   const el = event.target.closest('[data-list-setting]');
@@ -137,13 +145,15 @@ export function listClick(event) {
   if (b.dataset.list === 'copy') { copyRows(el, def); return; }
   if (b.dataset.list === 'paste') { pasteRows(el, def, list); return; }
   if (b.dataset.list === 'add') {
+    if (list.children.length >= cap(def)) { syncAdd(el, def); return; }
     const colours = newRowColours();
     const note = el.querySelector('[data-list-note]');
     if (note) note.textContent = '';
     list.insertAdjacentHTML('beforeend', listRow(def, { id: '', label: '', icon: 'flag', color: colours.length ? colours[list.children.length % colours.length] : NO_COLOR }));
     colourFields(list.lastElementChild);
     list.lastElementChild.querySelector('[data-f="label"]').focus();
-  } else if (li && b.dataset.list === 'remove') li.remove();
+    syncAdd(el, def);
+  } else if (li && b.dataset.list === 'remove') { li.remove(); syncAdd(el, def); }
   else if (li && b.dataset.list === 'up' && li.previousElementSibling) li.previousElementSibling.before(li);
   else if (li && b.dataset.list === 'down' && li.nextElementSibling) li.nextElementSibling.after(li);
 }

@@ -144,7 +144,7 @@ function oldNameIn(raw) {
 const ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
 // The folders the host keeps inside DATA_DIR/modules/<id>/, which a module's file setting can't name.
 const RESERVED_FOLDERS = ['versions', 'library', 'data', 'uploads', 'trash', 'shared-pages', 'booking-pages', 'bookings'];
-const { cleanRows, cleanFields } = require('./setting-list');
+const { cleanRows, cleanFields, cleanMaxRows, rowCap, MAX_ROWS_LIMIT } = require('./setting-list');
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 class ModuleError extends StoreError {}
@@ -976,8 +976,17 @@ function cleanSettings(raw) {
       def.default = d;
     } else if (type === 'list') {
       // Rows with a label, an icon and a colour, and any extra `fields` (see setting-list.js); `fixed` names rows that cannot be removed.
-      def.fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,29}$/.test(x)).slice(0, 20);
+      def.fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,29}$/.test(x)).slice(0, MAX_ROWS_LIMIT);
       def.maxLength = clamp(r.maxLength, 1, 30, 30);
+      // `maxRows`: how many rows the list may hold (20 when left out), from 1 to the ceiling; never below its fixed rows or its default.
+      try {
+        const maxRows = cleanMaxRows(r.maxRows, `setting "${key}"`);
+        if (maxRows !== undefined) def.maxRows = maxRows;
+      } catch (err) {
+        throw new ModuleError(`module.json: ${err.message}`);
+      }
+      if (def.fixed.length > rowCap(def)) throw new ModuleError(`module.json: setting "${key}" maxRows must be at least ${def.fixed.length}, the number of its fixed rows`);
+      if (def.maxRows !== undefined && Array.isArray(r.default) && r.default.length > def.maxRows) throw new ModuleError(`module.json: setting "${key}" maxRows must be at least ${r.default.length}, the number of rows in its default`);
       // `fields`: up to six extra values on each row (text, a web address or a tick), after the label, icon and colour.
       try {
         const fields = cleanFields(r.fields, `setting "${key}"`);

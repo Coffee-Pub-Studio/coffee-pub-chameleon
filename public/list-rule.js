@@ -11,7 +11,10 @@
   const ICON_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
   const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   const FIELD_KEY_RE = /^[a-z][A-Za-z0-9]{0,23}$/;
+  // Rows a list may hold: MAX_ROWS unless it declares its own `maxRows` (a whole number from 1 to MAX_ROWS_LIMIT). The ceiling keeps
+  // a list of rows with no extra fields (about 300 bytes each at the very most) near 30 KB, inside the 64 KB a settings request may be.
   const MAX_ROWS = 20;
+  const MAX_ROWS_LIMIT = 100;
   const MAX_FIELDS = 6;
   const FIELD_TYPES = ['text', 'url', 'boolean'];
   const FIELD_MAX_DEFAULT = 200;
@@ -51,6 +54,17 @@
     return out;
   }
 
+  // The most rows this list may hold: its own `maxRows`, else MAX_ROWS.
+  const rowCap = (def) => (def && Number.isInteger(def.maxRows) && def.maxRows >= 1 && def.maxRows <= MAX_ROWS_LIMIT ? def.maxRows : MAX_ROWS);
+
+  // A manifest's `maxRows`, made ready: a whole number from 1 to MAX_ROWS_LIMIT, or undefined when the list does not declare one;
+  // an Error with a plain sentence otherwise. `where` begins the sentence ('setting "airlines"'); the caller adds its own prefix.
+  function cleanMaxRows(raw, where) {
+    if (raw === undefined) return undefined;
+    if (!Number.isInteger(raw) || raw < 1 || raw > MAX_ROWS_LIMIT) throw new Error(`${where} maxRows must be a whole number from 1 to ${MAX_ROWS_LIMIT}`);
+    return raw;
+  }
+
   // One extra field's value made to fit, or an Error saying what is wrong with it (the caller adds the row's name).
   function cleanFieldValue(field, raw) {
     if (field.type === 'boolean') {
@@ -72,11 +86,12 @@
   }
 
   // Rows, cleaned: { id, label, icon, color, ...one value for each declared field }. Throws an Error with a message for what is wrong.
-  // `def` has `fixed` (ids), `maxLength` (label length, up to 30) and `fields` (cleanFields' answer). A list with no `fields` is
+  // `def` has `fixed` (ids), `maxLength` (label length, up to 30), `maxRows` (cleanMaxRows' answer; 20 when left out) and `fields` (cleanFields' answer). A list with no `fields` is
   // checked as it always was: a key a row has beyond the four is left out, not refused.
   function cleanRows(rows, def) {
     if (!Array.isArray(rows)) throw new Error('must be a list');
-    if (rows.length > MAX_ROWS) throw new Error(`can have at most ${MAX_ROWS} rows`);
+    const cap = rowCap(def);
+    if (rows.length > cap) throw new Error(`can have at most ${cap} rows`);
     const labelMax = Math.min(30, def.maxLength || 30);
     const fields = Array.isArray(def.fields) ? def.fields : [];
     const out = [];
@@ -111,5 +126,5 @@
     return out;
   }
 
-  return { cleanRows, cleanFields, cleanFieldValue, MAX_ROWS, MAX_FIELDS, FIELD_TYPES, FIELD_MAX_DEFAULT, FIELD_MAX_LIMIT, ROW_KEYS };
+  return { cleanRows, cleanFields, cleanFieldValue, cleanMaxRows, rowCap, MAX_ROWS, MAX_ROWS_LIMIT, MAX_FIELDS, FIELD_TYPES, FIELD_MAX_DEFAULT, FIELD_MAX_LIMIT, ROW_KEYS };
 }));

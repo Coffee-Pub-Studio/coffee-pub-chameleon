@@ -5,6 +5,6 @@
 // pages also run, so a list pasted into the settings form is refused for what a save would refuse.
 'use strict';
 
-const { cleanRows, cleanFields, MAX_ROWS, MAX_FIELDS } = require('../public/list-rule');
+const { cleanRows, cleanFields, cleanMaxRows, rowCap, MAX_ROWS, MAX_ROWS_LIMIT, MAX_FIELDS } = require('../public/list-rule');
 
-module.exports = { cleanRows, cleanFields, MAX_ROWS, MAX_FIELDS };
+module.exports = { cleanRows, cleanFields, cleanMaxRows, rowCap, MAX_ROWS, MAX_ROWS_LIMIT, MAX_FIELDS };
