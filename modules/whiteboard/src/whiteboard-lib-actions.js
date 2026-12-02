@@ -4,11 +4,12 @@
   // the sentence the agent reads. It uses the block libraries (lib-a, lib-e-block-*, lib-k, lib-m, lib-s), which run here without a
   // page: every block is cleaned by wbClean, as the page cleans it, and written as the agent's (`by`), on top (`z`).
   // Not here: strokes, highlights, the eraser (a drawing by hand is not an agent's tool), Clear, a board's delete or purge, the
-  // background, Present and pointers. Removing blocks (plan option 2B) needs a core piece the runner does not have yet.
+  // background, Present and pointers.
 
   const WB_ACT_BLOCK_TYPES = ['note', 'text', 'shape', 'frame', 'timer'];
   const WB_ACT_SHAPES = ['rect', 'ellipse', 'rounded', 'diamond', 'pill', 'parallelogram'];
   const WB_ACT_GAP = 40;
+  const WB_ACT_REMOVE_MAX = 10; // the keys one request may write or remove (server/module-actions.js LIMITS.writes)
   const WB_ACT_ARRANGE = ['align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom', 'distribute-horizontal', 'distribute-vertical', 'group', 'ungroup', 'lock', 'unlock', 'front', 'back'];
 
   const wbActGiven = (v) => v !== undefined && v !== null && v !== '';
@@ -202,6 +203,30 @@
         return wbActWrite(board, next);
       });
       return { writes, ref: wbActRef(board, ctx), data: { note: `Arranged ${writes.length} blocks` } };
+    },
+    // Takes blocks off the board: only blocks this agent added itself and nobody has changed since (plan option 2B); anyone else's needs
+    // a person's approval. The server carries out each delete only for a part the agent wrote and nobody changed since, with Undo, all
+    // or nothing. A connector this agent drew to a removed block goes with it; a connector someone else drew stays, and the answer says so.
+    // Only an agent's request does this: the page's adapter refuses any delete.
+    removeBlocks(input, ctx) {
+      const board = wbActBoard(input, ctx);
+      const blocks = wbActBlocks(board, ctx);
+      const ids = [...new Set(String(input.blocks || '').split(',').map((x) => x.trim()).filter(Boolean))];
+      if (!ids.length) throw new Error('Name the blocks to remove, their ids separated by commas.');
+      const mine = (b) => typeof ctx.byKey === 'string' && ctx.byKey !== '' && b.by === ctx.byKey;
+      for (const id of ids) {
+        const b = wbActBlock(board, id, ctx, blocks);
+        if (b.locked === true) throw new Error('that block is locked');
+        if (!mine(b)) throw new Error('That block was added or changed by someone else, so taking it off needs a person\'s approval.');
+      }
+      const gone = new Set(ids);
+      const joined = blocks.filter((b) => b.type === 'connector' && !gone.has(b.id) && [b.from, b.to].some((e) => e && typeof e.block === 'string' && gone.has(e.block)));
+      const own = joined.filter(mine);
+      const keys = [...ids, ...own.map((b) => b.id)];
+      if (keys.length > WB_ACT_REMOVE_MAX) throw new Error(`A request can take ${WB_ACT_REMOVE_MAX} blocks off at most, with the connectors that go with them.`);
+      const left = joined.length - own.length;
+      const note = `Took ${ids.length} block${ids.length === 1 ? '' : 's'} off the board${own.length ? `, and ${own.length} connector${own.length === 1 ? '' : 's'} it drew` : ''}${left ? `; left ${left} connector${left === 1 ? '' : 's'} someone else drew` : ''}`;
+      return { writes: keys.map((id) => ({ key: wbActKey(board, id), delete: true })), ref: wbActRef(board, ctx), data: { note, removed: keys.length, left } };
     },
     // A new board, with the page's name rules and the board limit.
     addBoard(input, ctx) {

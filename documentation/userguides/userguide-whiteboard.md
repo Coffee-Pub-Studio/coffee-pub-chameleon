@@ -384,7 +384,9 @@ When an agent, such as Claude (agent), has the Whiteboard on in the **Agent** co
 
 Its blocks look like anyone's, with its name where an author shows. A locked block stays as it is: the agent cannot change it. Each request it makes is one line in **What it changed**, with one **Undo** for everything that request did.
 
-It does not draw by hand, clear a board, delete a board or a block, change the background or present. It cannot take blocks off the board yet.
+It can take blocks off the board only if it added them itself and nobody has changed them since, together with the connectors it drew to them. That is listed in **What it changed** with **Undo** like everything else it does. A block you or anyone else added or changed is never removed by the agent on its own: that needs your approval. A connector someone else drew to one of its blocks stays.
+
+It does not draw by hand, clear a board, delete a board, change the background or present.
 
 ## Overview
 

@@ -53,10 +53,11 @@ const first = (r) => r.writes[0].value;
 
 await test('the manifest declares the board kind with block parts, the actions and comments on the blocks', () => {
   assert.deepEqual(manifest.refs.produces.map((p) => [p.kind, p.key, p.parts]), [['board', 'board:{id}', ['block']]]);
-  assert.deepEqual(manifest.comments, { parts: { board: 'block' } }, 'comments stay on the blocks of a board until core reads the object parts (server/comments.js objectAlive)');
+  assert.equal(manifest.comments, true, 'comments are on; the board\'s block parts make a board with blocks alive');
   assert.equal(manifest.actions.server, 'src/whiteboard-lib-actions.js');
-  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['addBlock', 'updateBlock', 'connect', 'addTable', 'setCells', 'arrange', 'addBoard', 'renameBoard']);
+  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['addBlock', 'updateBlock', 'connect', 'addTable', 'setCells', 'arrange', 'addBoard', 'renameBoard', 'removeBlocks']);
   assert.ok(manifest.actions.provides.every((a) => a.effect === 'write' && a.aiChat === false), 'every action is a write, kept out of the AI chat');
+  assert.deepEqual(manifest.actions.provides.filter((a) => a.ownParts).map((a) => a.name), ['removeBlocks'], 'only removeBlocks takes parts off, and only its own');
   assert.ok(!manifest.actions.provides.some((a) => /stroke|highlight|clear|purge|background|present|pointer/i.test(a.name)), 'nothing drawn by hand, no Clear or purge');
 });
 
@@ -173,6 +174,61 @@ await test('addBoard and renameBoard: the page\'s name rules and the limit', asy
   assert.equal(r.writes[0].value.name, 'Plan B');
   assert.equal(r.writes[0].value.id, id);
   await refuses('renameBoard', { board: 'zz', name: 'x' }, have, 'that board is not here');
+});
+
+// removeBlocks answers deletes, which only a server-carried request may do (the page's adapter refuses any delete). The harness's runner
+// does not pass an action's `ownParts` on to the outcome check as server/index.js does, so the handler is run here, from the library the
+// runner loads, and its answer goes through the server's own outcomeOf with ownParts on. `as` is the asking agent's key.
+const { outcomeOf } = require('../../../server/module-actions.js');
+const handlers = vm.createContext({});
+vm.runInContext(`${libraryOf(dir, 'whiteboard', { leaveOut: manifest.actions.pageOnly || [] }).js}\n;globalThis.__H = ACTION_HANDLERS;`, handlers);
+let ids = 0;
+function onServer(action, input, rs, as = 'agent1') {
+  const store = JSON.parse(JSON.stringify(rs));
+  const ctx = { byKey: as, now: NOW, space: SPACE, util: { id: () => `n${++ids}` }, read: (k) => (k in store ? JSON.parse(JSON.stringify(store[k])) : null), list: (p) => Object.keys(store).filter((k) => k.startsWith(p)).map((k) => ({ key: k, value: JSON.parse(JSON.stringify(store[k])) })) };
+  let result;
+  try { result = JSON.parse(JSON.stringify(handlers.__H[action](JSON.parse(JSON.stringify(input)), ctx))); } catch (e) { return { refused: e.message }; }
+  const out = outcomeOf({ text: JSON.stringify({ result }) }, { ownParts: true, own: (ref) => ref.module === 'whiteboard' && ref.scope === 'space' && ref.space === SPACE.id && ref.kind === 'board' });
+  return out.fault ? { fault: out.fault } : out;
+}
+const mine = (id, b, extra = {}) => row(id, { by: 'agent1', ...b, ...extra });
+await test('removeBlocks: only blocks this agent added and nobody changed; its own connectors go, others stay', async () => {
+  const r0 = rows(
+    mine('a', { type: 'note', x: 0, y: 0 }), mine('b', { type: 'note', x: 300, y: 0 }),
+    mine('c1', { type: 'connector', from: { block: 'a' }, to: { block: 'b' }, style: 'elbow', head: 'end', label: '' }),
+    row('c2', { type: 'connector', from: { block: 'a' }, to: { block: 'b' }, style: 'elbow', head: 'end', label: '' }),
+  );
+  const r = onServer('removeBlocks', { blocks: 'a' }, r0);
+  assert.ok(!r.fault && !r.refused, `removed (${r.fault || r.refused})`);
+  assert.deepEqual(r.writes.map((w) => w.key).sort(), ['block:main:a', 'block:main:c1'], 'the block and the connector the agent drew; the one a person drew stays');
+  assert.ok(r.writes.every((w) => w.delete === true && Object.keys(w).sort().join() === 'delete,key'), 'each is a delete of one key, nothing else');
+  assert.equal(r.data.left, 1);
+  assert.match(r.data.note, /left 1 connector someone else drew/);
+  assert.deepEqual(r.ref, { module: 'whiteboard', kind: 'board', id: 'main', scope: 'space', space: 's1' });
+  // someone else's, or changed since by someone else, or locked: the whole request is refused
+  const theirs = onServer('removeBlocks', { blocks: 'a,b' }, rows(mine('a', { type: 'note', x: 0, y: 0 }), row('b', { type: 'note', x: 0, y: 0 })));
+  assert.equal(theirs.refused, 'That block was added or changed by someone else, so taking it off needs a person\'s approval.');
+  assert.equal((onServer('removeBlocks', { blocks: 'a' }, rows(mine('a', { type: 'note', x: 0, y: 0 })), 'agent2')).refused, 'That block was added or changed by someone else, so taking it off needs a person\'s approval.', 'another agent\'s block is not this one\'s');
+  assert.equal((onServer('removeBlocks', { blocks: 'a' }, rows(mine('a', { type: 'note', x: 0, y: 0, locked: true })))).refused, 'that block is locked');
+  assert.equal((onServer('removeBlocks', { blocks: 'zz' }, r0)).refused, 'that block is not on the board');
+  assert.equal((onServer('removeBlocks', { blocks: ' ' }, r0)).refused, 'Name the blocks to remove, their ids separated by commas.');
+  assert.equal((onServer('removeBlocks', { board: 'nope', blocks: 'a' }, r0)).refused, 'that board is not here');
+});
+
+await test('removeBlocks: at most what one request may write, connectors counted', async () => {
+  const many = Object.fromEntries(Array.from({ length: 11 }, (_, i) => mine(`k${i}`, { type: 'note', x: i * 10, y: 0 })));
+  const refusal = 'A request can take 10 blocks off at most, with the connectors that go with them.';
+  assert.equal((onServer('removeBlocks', { blocks: Object.keys(many).map((k) => k.split(':')[2]).join(',') }, many)).refused, refusal);
+  const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => mine(`k${i}`, { type: 'note', x: i * 10, y: 0 })));
+  const ok = onServer('removeBlocks', { blocks: Array.from({ length: 10 }, (_, i) => `k${i}`).join(',') }, ten);
+  assert.equal(ok.writes.length, 10);
+  const joined = { ...rows(mine('a', { type: 'note', x: 0, y: 0 }), mine('b', { type: 'note', x: 300, y: 0 })), ...rows(...Array.from({ length: 10 }, (_, i) => mine(`c${i}`, { type: 'connector', from: { block: 'a' }, to: { block: 'b' }, style: 'elbow', head: 'end', label: '' }))) };
+  assert.equal((onServer('removeBlocks', { blocks: 'a' }, joined)).refused, refusal, 'the block and its ten connectors are eleven');
+});
+
+await test('removeBlocks: the page\'s adapter refuses any delete, so it is for an agent\'s request only', async () => {
+  const r = await both('whiteboard', 'removeBlocks', { blocks: 'a' }, world(rows(mine('a', { type: 'note', x: 0, y: 0 }))), { name: 'Whiteboard', kinds: ['board'], now: NOW });
+  assert.ok(r.page.refused !== undefined || r.page.fault !== undefined, 'the page does not carry out a delete');
 });
 
 await test('through the runner alone: a request writes at most what a request may', async () => {
