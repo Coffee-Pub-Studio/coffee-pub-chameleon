@@ -111,6 +111,12 @@ test('the title bar has a Comments toggle, pressed while the column is open', ()
   assert.ok(page.includes("e.id === 'comments'") && page.includes('commenter.toggle(commentObject())'));
   assert.ok(page.includes("commenter.onToggle(() => { headerKey = ''; paintHeader(); })"));
 });
+test('the right-click menu has Comment: in the rich editor (off with nothing selected) and in the reading view with words selected', () => {
+  assert.ok(page.includes("{ id: 'comment', label: 'Comment', icon: 'comments', ...(range ? {} : { disabled: true }), onClick: () => { if (live()) commentHere(); } }"), 'the editor\'s menu');
+  const r = page.slice(page.indexOf("$('page').addEventListener('contextmenu'"), page.indexOf("$('page').addEventListener('contextmenu'") + 900);
+  assert.ok(r.includes('!commenter || !commentsOk || ed || !openId') && r.includes('!v.sel()') && r.includes("id: 'comment'") && r.includes("id: 'copy'"), 'the reading view\'s menu, only with words selected; else the browser\'s');
+  assert.ok(page.includes('commenter.open(commentObject());') && page.includes('commenter.add()'), 'the entry opens the column and starts a thread on the selection');
+});
 test('the marks are drawn only when what they come from changed (the reading view\'s selection is not lost)', () => {
   assert.ok(page.includes('if (sig && sig === commentDrawn) return;'));
 });
