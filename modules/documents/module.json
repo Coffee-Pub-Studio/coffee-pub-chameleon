@@ -1,7 +1,7 @@
 {
   "id": "documents",
   "name": "Documents",
-  "version": "0.11.56",
+  "version": "0.11.57",
   "icon": "file-lines",
   "color": "orange",
   "description": "Shared notes for the {space}: session notes, handouts and plans. One person edits at a time and everyone reads along.",
@@ -42,6 +42,7 @@
     }
   ],
   "tags": true,
+  "comments": true,
   "access": {
     "read": "view",
     "write": "edit"

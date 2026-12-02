@@ -66,6 +66,7 @@
   const OTHER_NO_ANSWER = 'The other window did not answer. It may be closed or offline. Try again, or close it.';
   const pageTab = dlNewId(Math.random, 12);
   let finder = null; // core's find bar, made further down (host.ui.findBar)
+  let commenter = null; // core's comment column, made further down (host.ui.comments) once the host says this person may comment here
   let otherWindow = null; let otherWhy = OTHER_WINDOW; let otherTimer = 0; let coOpening = false;
   const tagsOf = new Map(); // id -> the tag ids of that document (cleaned; a dead id is dropped when shown)
   const knownTags = new Map(); // the space's tags now: id -> { id, name, color }
@@ -2294,10 +2295,183 @@
   // What is shown changes (a typed word, a document opened, the editor or the view switched): the bar looks again, a moment later and once.
   let findTimer = 0;
   function findSoon() {
+    commentSoon();
     if (!finder) return;
     clearTimeout(findTimer);
     findTimer = setTimeout(() => { findTimer = 0; Promise.resolve(finder.refresh()).catch(() => {}); }, 250);
   }
+  // ---- comments (plan-comments): the module's side of core's comment column (host.ui.comments) -----------------------------------------
+  // The host draws the column and keeps every thread's words; this module says where a thread points (documents-lib-z-comments.js: the quote, in letters
+  // and digits, with the words around it, so it stands in the reading view, the rich editor and the Markdown box alike), draws the places and says which are gone.
+  // A comment is not an edit: a locked or read only document can be commented on. The marks are drawn from the text each time it changes (a moment after).
+  let commentsOk = false;
+  let commentShown = ''; // the object the column was last told about
+  let commentTimer = 0;
+  let commentUnder = null; // the Markdown box's copy of the words, with the commented ones filled
+  let commentWraps = []; // the <mark>s in the reading view
+  let commentLast = null; // what was drawn, for scrolling to a thread
+  let commentDrawn = ''; // what the marks were drawn from: a look that finds the same draws nothing (a selection in the reading view would be lost by it)
+  const commentId = () => (ed && !ed.lost ? ed.id : openId);
+  const commentObject = () => { const id = commentId(); return id ? `doc:${id}` : ''; };
+  // What the person is looking at, as blocks of text: { kind, blocks, sel() -> { b0, i0, b1, i1 } | null, ... } or null when nothing is shown.
+  function commentView() {
+    const k = findKind();
+    if (!commentId() || !k) return null;
+    if (k === 'rich') {
+      const m = ed.editor.commentModel();
+      return { kind: k, blocks: m.blocks, model: m, sel() { const r = ed.editor.commentSel(); const a = r && m.at(r.from); const z = r && m.at(r.to); return a && z ? { b0: a.b, i0: a.i, b1: z.b, i1: z.i } : null; } };
+    }
+    if (k === 'text') {
+      const ta = $('edit-text');
+      return { kind: k, blocks: [ta.value], sel() { return ta.selectionEnd > ta.selectionStart ? { b0: 0, i0: ta.selectionStart, b1: 0, i1: ta.selectionEnd } : null; } };
+    }
+    const nodes = readBlocks();
+    return {
+      kind: k, blocks: nodes.map((b) => b.text), nodes,
+      sel() {
+        const s = typeof root.getSelection === 'function' ? root.getSelection() : doc.getSelection(); // inside the module's shadow root the page's own selection is the root's
+        if (!s || !s.rangeCount || s.isCollapsed) return null;
+        const r = s.getRangeAt(0);
+        if (!$('page').contains(r.commonAncestorContainer)) return null;
+        let from = null; let to = null;
+        nodes.forEach((b, bi) => {
+          let at = 0;
+          for (const n of b.nodes) {
+            if (r.intersectsNode(n) && !(n === r.endContainer && r.endOffset === 0) && !(n === r.startContainer && r.startOffset >= n.data.length)) {
+              if (!from) from = { b: bi, i: at + (n === r.startContainer ? r.startOffset : 0) };
+              to = { b: bi, i: at + (n === r.endContainer ? r.endOffset : n.data.length) };
+            }
+            at += n.data.length;
+          }
+        });
+        return from && to ? { b0: from.b, i0: from.i, b1: to.b, i1: to.i } : null;
+      },
+    };
+  }
+  let commentIndexed = { sig: '', index: null };
+  function commentIndex(v) {
+    const sig = v.blocks.join('\u0001');
+    if (commentIndexed.sig !== sig || !commentIndexed.index) commentIndexed = { sig, index: dlCmtIndex(v.blocks) };
+    return commentIndexed.index;
+  }
+  function commentAnchorAt() {
+    const v = commentView();
+    const sel = v && v.sel();
+    if (!sel) return null;
+    const index = commentIndex(v);
+    const range = dlCmtRangeOf(index, sel.b0, sel.i0, sel.b1, sel.i1);
+    if (!range) return null;
+    const words = dlCmtSegments(index, range).map((g) => v.blocks[g.b].slice(g.from, g.to)).join(' ');
+    return dlCmtMake(index, range, words);
+  }
+  function commentUnmark() {
+    for (const m of commentWraps) { const p = m.parentNode; if (!p) continue; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize(); }
+    commentWraps = [];
+    if (commentUnder) { commentUnder.remove(); commentUnder = null; }
+    if (ed && ed.editor && ed.editor.commentMark) ed.editor.commentMark([]);
+    commentLast = null;
+    commentDrawn = '';
+  }
+  const commentClass = (t) => `dl-cmt${t.resolved ? ' is-resolved' : ''}${t.current ? ' is-current' : ''}`;
+  function commentMarks(threads, current) {
+    const v = commentView();
+    const sig = v ? JSON.stringify([v.kind, v.blocks, threads, current]) : '';
+    if (sig && sig === commentDrawn) return;
+    commentUnmark();
+    if (!v || !v.blocks.some((b) => b)) return;
+    commentDrawn = sig;
+    const placed = dlCmtPlace(commentIndex(v), threads, current).alive;
+    commentLast = { kind: v.kind, placed };
+    if (v.kind === 'rich') {
+      const list = [];
+      for (const t of placed) for (const g of t.segs) { const from = v.model.posOf(g.b, g.from); const to = v.model.posOf(g.b, g.to - 1); if (from >= 0 && to >= 0) list.push({ id: t.id, from, to: to + 1, resolved: t.resolved, current: t.current }); }
+      ed.editor.commentMark(list);
+    } else if (v.kind === 'text') {
+      const ta = $('edit-text');
+      commentUnder = el('div', 'dl-find-under dl-cmt-under');
+      commentUnder.setAttribute('aria-hidden', 'true');
+      ta.parentNode.insertBefore(commentUnder, ta);
+      const look = getComputedStyle(ta);
+      for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'borderStyle', 'borderColor', 'boxSizing', 'tabSize']) commentUnder.style[k] = look[k];
+      commentUnder.style.left = `${ta.offsetLeft}px`; commentUnder.style.top = `${ta.offsetTop}px`;
+      commentUnder.style.width = `${ta.offsetWidth}px`; commentUnder.style.height = `${ta.offsetHeight}px`;
+      const text = ta.value;
+      const parts = [];
+      let at = 0;
+      for (const t of dlCmtFlat(placed)) for (const g of t.segs) {
+        if (g.from < at) continue;
+        parts.push(doc.createTextNode(text.slice(at, g.from)), el('mark', commentClass(t), text.slice(g.from, g.to)));
+        at = g.to;
+      }
+      parts.push(doc.createTextNode(text.slice(at)));
+      commentUnder.replaceChildren(...parts);
+      commentUnder.scrollTop = ta.scrollTop;
+    } else {
+      for (const t of dlCmtFlat(placed)) {
+        for (let i = t.segs.length - 1; i >= 0; i -= 1) {
+          const g = t.segs[i];
+          let at = 0;
+          for (const n of v.nodes[g.b].nodes) {
+            const lo = Math.max(g.from, at); const hi = Math.min(g.to, at + n.data.length);
+            if (lo < hi && n.parentNode) {
+              const mark = el('mark', commentClass(t));
+              mark.dataset.thread = String(t.id).replace(/[^A-Za-z0-9_-]/g, '');
+              const r = doc.createRange(); r.setStart(n, lo - at); r.setEnd(n, hi - at); r.surroundContents(mark);
+              commentWraps.push(mark);
+            }
+            at += n.data.length;
+          }
+        }
+      }
+    }
+  }
+  function commentScrollTo(anchor) {
+    const v = commentView();
+    const range = v && dlCmtLocate(commentIndex(v), anchor);
+    if (!range) return;
+    const seg = dlCmtSegments(commentIndex(v), range)[0];
+    if (!seg) return;
+    if (v.kind === 'rich') { const pos = v.model.posOf(seg.b, seg.from); if (pos >= 0) ed.editor.commentReveal(pos); }
+    else if (v.kind === 'text') { const ta = $('edit-text'); ta.scrollTop = Math.max(0, (seg.from / Math.max(1, ta.value.length)) * ta.scrollHeight - ta.clientHeight / 2); if (commentUnder) commentUnder.scrollTop = ta.scrollTop; }
+    else { const g = v.nodes[seg.b].nodes[0]; const at = g && g.parentElement; if (at && at.scrollIntoView) at.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+  }
+  function commentsStart() {
+    if (commenter || !host.ui || typeof host.ui.comments !== 'function') return;
+    commenter = host.ui.comments({
+      anchorAt: commentAnchorAt,
+      describe: (a) => (a && typeof a.q === 'string' ? a.q : ''),
+      where: () => titleNow() || 'Document',
+      isAlive: (a) => { const v = commentView(); return !v || !v.blocks.some((b) => b) || Boolean(dlCmtLocate(commentIndex(v), a)); },
+      mark: commentMarks,
+      clear: commentUnmark,
+      scrollTo: commentScrollTo,
+    });
+    commenter.onToggle(() => { headerKey = ''; paintHeader(); });
+    commenter.ready.then((ok) => { commentsOk = Boolean(ok); if (commentsOk) { headerKey = ''; paintHeader(); commentSoon(); } }, () => {});
+  }
+  // What is shown changed (a document opened or left, a word typed, a selection made): tell the column which document it is, and look again a moment later.
+  function commentSoon() {
+    if (!commenter || !commentsOk) return;
+    const object = commentObject();
+    if (object !== commentShown) {
+      commentShown = object;
+      if (object) commenter.show(object); else { commenter.close(); commentUnmark(); }
+    }
+    if (!object) return;
+    clearTimeout(commentTimer);
+    commentTimer = setTimeout(() => { commentTimer = 0; commenter.refresh(); }, 200);
+  }
+  doc.addEventListener('selectionchange', () => { if (commenter && commentsOk && commentObject()) commentSoon(); });
+  // A click on a commented place opens its thread (the reading view and the rich editor).
+  for (const id of ['page', 'edit-rich']) {
+    const root = $(id);
+    if (root) root.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('.dl-cmt[data-thread]') : null;
+      if (t && commenter && commentsOk && !(e.target.closest && e.target.closest('a'))) commenter.open(commentObject(), t.dataset.thread);
+    });
+  }
+  $('edit-text').addEventListener('scroll', () => { if (commentUnder) commentUnder.scrollTop = $('edit-text').scrollTop; });
+  commentsStart();
   // ---- the right-click menu (#803): in the rich editor, for a person who may type -------------------------------------------
   // The browser's own menu stays in the Markdown text box, the reading sheet and a locked or read-only page. Here: the clipboard, the
   // formats a bar button has, Insert's Table and Page break, and Delete page break when the click is on one. Also the menu key and Shift F10
@@ -2385,7 +2559,8 @@
     // (saving first); in the reading view it returns to the list. Not while a document is edited alone (Done is its way out).
     const back = Boolean((openId && !ed) || (ed && ed.co)) ? [{ id: 'back', title: 'Back to all documents', icon: 'arrow-left', zone: 'start' }] : []; // the title bar's leading slot, before the title (core #1359)
     const find = open && finder ? [{ id: 'find', title: 'Find in this document', icon: 'magnifying-glass', on: finder.isOpen() }] : []; // core's find bar has no button of its own: this one is a toggle, pressed while the bar is open
-    const items = open ? [...back, ...select, ...find, ...zoomItems()] : [];
+    const talk = open && commenter && commentsOk ? [{ id: 'comments', title: 'Comments', icon: 'comments', on: commenter.isOpen() }] : [];
+    const items = open ? [...back, ...select, ...find, ...talk, ...zoomItems()] : [];
     const key = JSON.stringify(items);
     if (key === headerKey) return;
     headerKey = key;
@@ -2406,6 +2581,7 @@
   const leaveThen = async (fn) => { if (ed && ed.co) { await leaveCo(); if (ed) return; } await fn(); }; // a shared document is left first (it saves), then the next opens
   host.on('header', (e) => {
     if (e && e.id === 'find') { if (finder) finder.toggle(); return; }
+    if (e && e.id === 'comments') { if (commenter && commentsOk) commenter.toggle(commentObject()); return; }
     if (e && e.id === 'back') { if (!ed) closeDoc(); else if (ed.co) leaveCo(); return; }
     if (!e || e.id !== 'doc-select') return;
     const v = String(e.value || '');
