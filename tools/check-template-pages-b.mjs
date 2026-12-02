@@ -42,7 +42,7 @@ const say = (...a) => console.log('check-template-pages-b:', ...a);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-template-pages-b-'));
 const stand = path.join(tmp, 'template-pages.mjs');
 const escapeStand = "const escapeHtml = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));";
-fs.writeFileSync(path.join(tmp, 'list-rows.mjs'), read('public/list-rows.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields, newRowColours \} from '\/colour-field\.js';/m, 'const colourFields = () => {}; const newRowColours = () => [];'));
+fs.writeFileSync(path.join(tmp, 'list-rows.mjs'), read('public/list-rows.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields, newRowColours \} from '\/colour-field\.js';/m, 'const colourFields = () => {}; const newRowColours = () => [];').replace(/^import \{ promptDialog \} from '\/prompt\.js';/m, 'const promptDialog = async () => null;').replace(/^import \{ confirmDialog \} from '\/confirm\.js';/m, 'const confirmDialog = async () => false;').replace(/^import '\/list-rule\.js';.*$/m, "globalThis.ListRule = (await import('node:module')).createRequire(import.meta.url)(%s);".replace('%s', JSON.stringify(path.join(ROOT, 'public/list-rule.js')))));
 fs.writeFileSync(path.join(tmp, 'opens-with.mjs'), read('public/opens-with.js'));
 fs.writeFileSync(path.join(tmp, 'layout-ids.js'), read('public/layout-ids.js')); // the one list of fixed layouts, imported by opens-with.js and tab-list.js
 fs.writeFileSync(path.join(tmp, 'tab-list.mjs'), read('public/tab-list.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand));
