@@ -423,7 +423,7 @@ test('the catalogue: 23 kinds, image for handoffs only, every field typed', () =
   // A booking's cost and who it is for, on every travel kind (plan-assistant-reboot.md, decision 3).
   const booking = 'cost currency travellers';
   const want = {
-    flight: `airline number from to departs arrives minutes terminal gate seat class reference ${booking}`,
+    flight: `airline number from to departs arrives minutes terminal arrivalTerminal gate seat class reference ${booking}`,
     train: `operator number from to departs arrives minutes platform carriage seat class reference ${booking}`,
     bus: `operator number from to departs arrives minutes seat reference ${booking}`,
     ferry: `operator number from to departs arrives minutes cabin seat reference ${booking}`,

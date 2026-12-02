@@ -1,7 +1,7 @@
 {
   "id": "travel",
   "name": "Planner - Itinerary",
-  "version": "0.16.39",
+  "version": "0.16.42",
   "icon": "suitcase-rolling",
   "color": "teal",
   "description": "Plan together: a day-by-day itinerary that draws in the events, tasks and polls your {space} already has.",
@@ -141,7 +141,7 @@
           "cost": "The estimated cost, a number from 0 in the trip's currency, for example 120.50.",
           "reference": "The confirmation number.",
           "content": "The words. Line breaks are allowed.",
-          "object": "{ kind, title, details }. A flight's details: airline, number, from and to ({ code, name }), departs, arrives, terminal, gate, seat, class, reference, cost, currency, travellers."
+          "object": "{ kind, title, details }. A flight's details: airline, number, from and to ({ code, name }), departs, arrives, terminal, arrivalTerminal, gate, seat, class, reference, cost, currency, travellers."
         },
         "effect": "write",
         "phaseEnd": true,
@@ -185,7 +185,7 @@
         "description": "Change only the fields given of a journey, stay, stop or note already on the itinerary, with typed details in \"object\"; it can set a status: action, tentative or locked.",
         "inputHints": {
           "entry": "The entry to change, its pointer as search or an earlier answer gives it.",
-          "object": "A patch { kind, title, details }; the entry's own kind and title keep them. A flight's details: airline, number, from, to, departs, arrives, terminal, gate, seat, class, reference, cost, travellers.",
+          "object": "A patch { kind, title, details }; kind and title stay. A flight's details: airline, number, from, to, departs, arrives, terminal, arrivalTerminal, gate, seat, class, reference, cost, travellers.",
           "title": "The new title.",
           "date": "The day, as YYYY-MM-DD.",
           "time": "Start time as HH:MM, 24-hour, for example 14:30; a flight's departure. \"\" clears it.",
@@ -294,38 +294,8 @@
       "type": "list",
       "scope": "environment",
       "maxLength": 30,
-      "fixed": [
-        "planning-start",
-        "planning-end",
-        "trip-start",
-        "trip-end"
-      ],
-      "help": "The markers a plan draws: the four automatic ones (their label, icon and colour can change), and the ones people add -- on a day at a time (a time block, such as free time), on a whole day (a tag in its header, such as a travel day), or on the line between days.",
+      "help": "The markers people add to a plan: on a day at a time (a time block, such as free time), on a whole day (a tag in its header, such as a travel day), or on the line between days. Every one can be changed or removed.",
       "default": [
-        {
-          "id": "planning-start",
-          "label": "Planning starts",
-          "icon": "flag",
-          "color": "#3b82f6"
-        },
-        {
-          "id": "planning-end",
-          "label": "Planning ends",
-          "icon": "flag-checkered",
-          "color": "#8b5cf6"
-        },
-        {
-          "id": "trip-start",
-          "label": "Trip starts",
-          "icon": "plane-departure",
-          "color": "#22c55e"
-        },
-        {
-          "id": "trip-end",
-          "label": "Trip ends",
-          "icon": "plane-arrival",
-          "color": "#f97316"
-        },
         {
           "id": "free-time",
           "label": "Free time",

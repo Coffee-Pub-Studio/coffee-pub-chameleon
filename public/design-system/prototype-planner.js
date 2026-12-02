@@ -1,8 +1,8 @@
 // The Prototype's Planner: the Planner's own page, every part of it, drawn from the Planner's own pieces (Thomas, 2026-10-30; nothing here ships).
 //  - The markup is modules/travel/src/travel.html's templates, copied character for character (TEMPLATES below, each under its id there
 //    without the "tpl-" and the "card-": day is tpl-day2, flight is tpl-card-flight ...), and filled the way modules/travel/src/travel.js
-//    fills them (buildDay, buildEntry, buildCard, buildPhaseMarker, renderStrip, renderDecisions, renderBookings, buildUndated): the same
-//    slots, the same hide rules, the same order down the page (the strip, the unscheduled, then each day with its joint and its phase markers).
+//    fills them (buildDay, buildEntry, buildCard, buildCap, placeRails, renderStrip, renderDecisions, renderBookings, buildUndated): the same
+//    slots, the same hide rules, the same order down the page (the strip, the unscheduled, then each day with its joint and its phase caps and rails).
 //    Confirm the copy with a script that reads travel.html and this block and compares them.
 //  - The styles are the module's own: its stylesheets, read from window.DS_SOURCES (sources.js, written by
 //    `node tools/design-system-snapshot.mjs --sources`; run it again after a change to modules/travel/src/*.css), then the shared
@@ -28,7 +28,7 @@ const TEMPLATES = {
   'block': `<article class="sdk-row sdk-mk-row block"><span class="sdk-card-icon"><span class="ic" data-icon=""></span></span><span class="sdk-row-main"><span class="sdk-row-title" data-slot="title"></span><span class="sdk-row-sub" data-slot="body"></span></span><span class="sdk-row-meta sdk-mk-len" data-slot="minutes"></span><button class="menu-btn sdk-icon-btn btn-quiet btn-small" type="button" data-action="move-menu" aria-label="Menu"><span class="ic" data-icon="ellipsis-vertical"></span></button></article>`,
   'day-tag': `<button class="sdk-mk-tag" type="button" data-action="move-menu" aria-haspopup="menu"><span class="ic" data-icon=""></span><span class="sdk-mk-label" data-slot="title"></span></button>`,
   'more': `<details class="card-more"><summary><span class="more-open">More</span><span class="more-close">Less</span></summary><dl></dl></details>`,
-  'row-marker': `<li class="row marker"><div class="when"><b data-slot="time"></b></div><div class="rail"><span class="dot"></span></div><div class="slot"><div class="sdk-mk-line"><span class="sdk-mk-ic"><span class="ic" data-icon=""></span></span><span class="sdk-mk-when mk-date" data-slot="mdate"></span><span class="sdk-mk-label" data-slot="title"></span><span class="sdk-mk-note" data-slot="sub"></span></div></div></li>`,
+  'phase-cap': `<div class="phase-cap"><h2 class="phase-cap-title"><span class="phase-cap-ic" aria-hidden="true"><span class="ic" data-icon=""></span></span><span class="phase-cap-name" data-slot="title"></span><span class="phase-cap-meta" data-slot="meta"></span></h2></div>`,
   'row-lane': `<li class="row entry marker lane" data-kind="lane"><div class="when"><b data-slot="time"></b></div><div class="rail"><span class="dot"></span></div><div class="slot"><div class="sdk-mk-line"><span class="sdk-mk-ic"><span class="ic" data-icon=""></span></span><span class="sdk-mk-label" data-slot="title"></span><span class="sdk-mk-note" data-slot="body"></span></div><button class="menu-btn sdk-icon-btn btn-quiet btn-small" type="button" data-action="move-menu" aria-label="Menu"><span class="ic" data-icon="ellipsis-vertical"></span></button></div></li>`,
   'joint': `<div class="joint"><button class="jointadd" type="button" data-action="gap-add" aria-haspopup="menu" aria-label="Add a marker here" data-tip="Add a marker here"><span class="ic" data-icon="plus"></span></button></div>`,
   'gap': `<div class="gap sdk-daygap"><span class="sdk-gapcount" data-slot="count"></span><span data-slot="word"></span><button class="gapadd" type="button" data-action="gap-add" aria-haspopup="menu" aria-label="Add something between these days"><span class="ic" data-icon="plus"></span></button></div>`,
@@ -96,12 +96,12 @@ const TODAY = '2026-10-26'; // a fixed day, so the sample reads the same wheneve
 
 // ---- the sample: a week in Lisbon, with phases (Planning, Booking, Buffer, Pre-trip, Trip, Post-trip) ----
 const BANDS = [
-  { id: 'planning', label: 'Planning', tint: 'blue', start: '2026-08-01', end: '2026-08-31', dated: true },
-  { id: 'booking', label: 'Booking', tint: 'green', start: '2026-09-01', end: '2026-10-20', dated: true },
-  { id: 'buffer', label: 'Buffer', tint: 'teal', start: '2026-10-21', end: '2026-10-22', dated: true },
-  { id: 'pre-trip', label: 'Pre-trip', tint: 'purple', start: '2026-10-23', end: '2026-10-24', dated: true },
-  { id: 'trip', label: 'Trip', tint: 'orange', start: '2026-10-25', end: '2026-10-29', dated: true, main: true },
-  { id: 'post-trip', label: 'Post-trip', tint: 'pink', start: '2026-10-30', end: '2026-11-02', dated: true },
+  { id: 'planning', icon: 'clipboard-list', label: 'Planning', tint: 'blue', start: '2026-08-01', end: '2026-08-31', dated: true },
+  { id: 'booking', icon: 'ticket', label: 'Booking', tint: 'green', start: '2026-09-01', end: '2026-10-20', dated: true },
+  { id: 'buffer', icon: 'hourglass-half', label: 'Buffer', tint: 'teal', start: '2026-10-21', end: '2026-10-22', dated: true },
+  { id: 'pre-trip', icon: 'suitcase-rolling', label: 'Pre-trip', tint: 'purple', start: '2026-10-23', end: '2026-10-24', dated: true },
+  { id: 'trip', icon: 'plane', label: 'Trip', tint: 'orange', start: '2026-10-25', end: '2026-10-29', dated: true, main: true },
+  { id: 'post-trip', icon: 'camera', label: 'Post-trip', tint: 'pink', start: '2026-10-30', end: '2026-11-02', dated: true },
 ];
 const DAYS = ['2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30'];
 const MARKERS = {
@@ -264,7 +264,8 @@ function buildDay(day, index) {
   }
   const ph = phaseOnDay(day);
   if (ph && ph.tint) {
-    el.classList.add('in-phase', `ph-${ph.tint}`);
+    el.classList.add('in-phase');
+    el.style.setProperty('--ph', `var(--tint-${ph.tint})`);
     const tag = D.createElement('span');
     tag.className = 'sdk-chip-tag';
     tag.dataset.tone = 'custom';
@@ -317,7 +318,30 @@ function buildLane(item) {
   row.querySelector('.sdk-mk-line').style.setProperty('--marker', type.color);
   return row;
 }
-// phaseJoints (travel.js): the phase boundaries, grouped by the joint they sit at; every start and end a marker of its own.
+// shownBands and capWords (travel-lib-phases.js): the phases that have a shown day, and the words of a cap.
+function shownBands(days, bands) {
+  if (!Array.isArray(days) || !days.length || !Array.isArray(bands)) return [];
+  const first = days[0];
+  const last = days[days.length - 1];
+  return bands.filter((b) => b && b.dated && typeof b.start === 'string' && b.start <= last && (!b.end || b.end >= first));
+}
+function capWords(band, kind, days) {
+  const name = String((band && band.label) || '');
+  const short = (d) => parseYmd(d).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const list = Array.isArray(days) ? days : [];
+  const last = list[list.length - 1];
+  const meta = [];
+  if (kind === 'begin') {
+    meta.push(short(band.start));
+    if (band.end) {
+      const n = list.filter((d) => d >= band.start && d <= band.end).length;
+      if (n) meta.push(`${n} ${n === 1 ? 'day' : 'days'}`);
+    }
+  } else if (band.end && last && band.end > last) meta.push(short(band.end));
+  const title = `${name} ${kind === 'begin' ? 'begins' : 'ends'}`;
+  return { title, meta, label: [title, ...meta].join(', ') };
+}
+// phaseJoints (travel.js): the phase boundaries, grouped by the joint they sit at; every start and end a cap of its own.
 function phaseJoints(days, bands) {
   const out = new Map();
   const first = days[0];
@@ -336,26 +360,36 @@ function phaseJoints(days, bands) {
   }
   return out;
 }
-function buildPhaseMarker(g) {
-  const row = clone('row-marker');
-  const names = [...g.ends.map((b) => `${b.label} ends`), ...g.starts.map((b) => `${b.label} starts`)];
-  row.dataset.marker = 'phase';
-  row.classList.add('phase');
-  const lead = g.ends[0] || g.starts[0];
-  row.classList.add(`ph-${lead.tint}`);
-  const when = g.starts.length ? g.starts[0].start : g.day;
-  const text = parseYmd(when).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-  setIcon(row.querySelector('.sdk-mk-ic [data-icon]'), g.starts.length ? 'flag' : 'flag-checkered');
-  fill(row, { time: text, mdate: text, title: names.join(' · '), sub: '' });
-  return row;
+// buildCap (travel.js): "Booking begins · Oct 12 · 3 days" above a phase's first shown day, "Booking ends" below its last.
+function buildCap(band, kind, days) {
+  const el = clone('phase-cap');
+  const words = capWords(band, kind, days);
+  el.dataset.cap = kind;
+  el.dataset.phase = band.id;
+  el.style.setProperty('--ph', `var(--tint-${band.tint})`);
+  setIcon(el.querySelector('[data-icon]'), band.icon || 'flag');
+  fill(el, { title: words.title, meta: words.meta.join(' · ') });
+  el.querySelector('.phase-cap-title').setAttribute('aria-label', words.label);
+  return el;
 }
-function phaseList(groups, position) {
-  if (!groups) return null;
-  const list = D.createElement('ol');
-  list.className = 'timeline ends';
-  list.dataset.ends = position;
-  list.append(...groups.map(buildPhaseMarker));
-  return list;
+// placeRails (travel.js): one strip per phase, from its top cap to its bottom cap, measured from the drawn days.
+function placeRails(wrap, runs) {
+  if (!runs.length) return;
+  const box = D.createElement('div');
+  box.className = 'phase-rails';
+  box.setAttribute('aria-hidden', 'true');
+  const rails = runs.map((r) => { const s = D.createElement('span'); s.className = 'phase-rail'; s.dataset.phase = r.id; s.style.setProperty('--ph', `var(--tint-${r.tint})`); box.append(s); return s; });
+  wrap.prepend(box);
+  const drawn = (el) => { let e = el; while (e && !e.getClientRects().length) e = e.previousElementSibling; return e || el; };
+  const draw = () => runs.forEach((r, i) => {
+    const end = drawn(r.last);
+    const top = r.first.offsetTop;
+    const bottom = end.offsetTop + end.offsetHeight;
+    rails[i].style.top = `${top}px`;
+    rails[i].style.height = `${Math.max(0, bottom - top)}px`;
+    rails[i].hidden = !r.first.isConnected || bottom <= top;
+  });
+  new ResizeObserver(draw).observe(wrap);
 }
 function buildBetween(after) {
   const out = [];
@@ -392,23 +426,31 @@ function renderDays(hiding) {
   const wrap = D.createElement('div');
   wrap.id = 'days';
   wrap.className = 'days';
-  const joints = phaseJoints(DAYS, BANDS);
-  const runs = new Map();
+  const joints = phaseJoints(DAYS, shownBands(DAYS, BANDS));
+  const rails = []; // { id, tint, first, last }: the elements a phase's rail runs from and to
+  let run = null;
+  const add = (...els) => { const list = els.filter(Boolean); wrap.append(...list); if (run && list.length) run.last = list[list.length - 1]; };
+  const caps = (key) => {
+    for (const g of joints.get(key) || []) {
+      for (const b of g.ends) { add(buildCap(b, 'end', DAYS)); run = null; }
+      for (const b of g.starts) { const cap = buildCap(b, 'begin', DAYS); run = { id: b.id, tint: b.tint, first: cap, last: cap }; rails.push(run); add(cap); }
+    }
+  };
+  const hidden = new Map();
   if (hiding) {
-    let run = null;
-    for (const d of DAYS) { if (isEmpty(d)) { if (!run) { run = []; runs.set(d, run); } run.push(d); } else run = null; }
+    let seq = null;
+    for (const d of DAYS) { if (isEmpty(d)) { if (!seq) { seq = []; hidden.set(d, seq); } seq.push(d); } else seq = null; }
   }
   DAYS.forEach((day, i) => {
-    const above = i === 0 ? phaseList(joints.get(''), 'before') : null;
-    if (above) wrap.append(above);
-    if (runs.has(day)) wrap.append(buildGap(runs.get(day)));
-    if (i === 0) wrap.append(...buildBetween(''));
-    wrap.append(buildDay(day, i));
-    wrap.append(...buildBetween(day));
-    const below = phaseList(joints.get(day), 'after');
-    if (below) wrap.append(below);
+    if (i === 0) caps('');
+    if (hidden.has(day)) add(buildGap(hidden.get(day)));
+    if (i === 0) add(...buildBetween(''));
+    add(buildDay(day, i));
+    caps(day);
+    add(...buildBetween(day));
   });
   wrap.append(buildEdge());
+  placeRails(wrap, rails);
   return wrap;
 }
 
@@ -464,7 +506,7 @@ export const plannerStatus = (view) => ({
 // The parts a person can jump to: a name, the view it is in, and what to scroll to.
 export const PLANNER_PARTS = [
   { id: 'strip', label: 'Date strip', view: 'days', find: '#stripbar' },
-  { id: 'phases', label: 'Phase markers', view: 'days', find: '.timeline.ends[data-ends="before"]' },
+  { id: 'phases', label: 'Phase caps', view: 'days', find: '.phase-cap[data-cap="begin"]' },
   { id: 'buffer', label: 'Buffer', view: 'days', find: '#day-2026-10-22' },
   { id: 'day', label: 'A day (today)', view: 'days', find: '#day-2026-10-26' },
   { id: 'hotel', label: 'Hotel stay', view: 'days', find: '#day-2026-10-25 .card.stay' },

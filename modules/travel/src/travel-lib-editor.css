@@ -10,6 +10,11 @@
 /* a wrapper that only carries data-types: its children are the form's own rows */
 .roundtrip { display: contents; }
 #f-delete { margin-left: auto; }
+/* a journey's Depart and Arrive (#215): the script moves the day and time row and the worked-out arrival into these; the slot itself
+   draws nothing, so its contents are the section's own rows */
+.tv-slot { display: contents; }
+/* Getting to this stop: one button that opens the way's own window, as wide as its words */
+.tv-leg-open { display: flex; }
 
 /* a narrow form (the 560 px window, the phone sheet): a stay's two days first, then the two times, so the times share a line */
 @container (max-width: 759px) {

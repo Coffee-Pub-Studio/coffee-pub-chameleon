@@ -367,7 +367,8 @@
     add('Note', item.notes, 'body');
     if (item.owners && item.owners.length && !has('owners')) rows.push(['Who', item.owners.map(nameOf).join(', ')]);
     add('Booking', item.confirm, 'confirm');
-    add('Terminal', item.terminal, 'terminal');
+    add(item.arrivalTerminal ? 'Departure terminal' : 'Terminal', item.terminal, 'terminal');
+    add('Arrival terminal', item.arrivalTerminal, 'arrivalTerminal');
     add('Platform', item.platform, 'platform');
     add('Coach', item.carriage, 'carriage');
     add('Seat', item.seat, 'seat');
@@ -465,14 +466,12 @@
     return [range, words(own.length, 'stop', 'stops'), around ? `${lengthText(around)} getting around` : ''].filter(Boolean).join(' · ');
   }
 
-  // The marker types (a setting an admin edits): the four automatic ones and the time blocks people add. Until it is read, or if it
-  // cannot be, these stand.
-  const AUTOMATIC = ['planning-start', 'planning-end', 'trip-start', 'trip-end'];
+  // The marker types (a setting an admin edits, plan-itinerary-phases-markers.md decision 3): only the ones people add, every one of
+  // them changeable and removable. A list never saved is the manifest's default (these seven, which stand until it is read or if it
+  // cannot be); a saved empty list means no types. A stored list that still holds the old automatic ids (planning-start and the
+  // like) shows them as ordinary types; nothing is drawn for them on its own. An object of a type no longer listed reads as its id
+  // with a grey clock, and still moves, edits and deletes.
   const DEFAULT_MARKER_TYPES = [
-    { id: 'planning-start', label: 'Planning starts', icon: 'flag', color: '#3b82f6' },
-    { id: 'planning-end', label: 'Planning ends', icon: 'flag-checkered', color: '#8b5cf6' },
-    { id: 'trip-start', label: 'Trip starts', icon: 'plane-departure', color: '#22c55e' },
-    { id: 'trip-end', label: 'Trip ends', icon: 'plane-arrival', color: '#f97316' },
     { id: 'free-time', label: 'Free time', icon: 'face-smile', color: '#14b8a6' },
     { id: 'rest', label: 'Rest', icon: 'moon', color: '#6366f1' },
     { id: 'buffer', label: 'Buffer', icon: 'hourglass-half', color: '#a3a3a3' },
@@ -481,32 +480,18 @@
     { id: 'travel-day', label: 'Travel day', icon: 'suitcase-rolling', color: '#0ea5e9' },
     { id: 'free-day', label: 'Free day', icon: 'sun', color: '#f59e0b' },
   ];
-  const markerType = (id) => state.markerTypes.find((t) => t.id === id) || DEFAULT_MARKER_TYPES.find((t) => t.id === id) || { id, label: id, icon: 'clock', color: '#888888' };
-  const blockTypes = () => state.markerTypes.filter((t) => !AUTOMATIC.includes(t.id));
+  const markerType = (id) => state.markerTypes.find((t) => t.id === id) || { id, label: id, icon: 'clock', color: '#888888' };
+  // The types the menus offer: the list itself.
+  const blockTypes = () => state.markerTypes;
   function useMarkerTypes(values) {
-    const list = values && Array.isArray(values.markers) && values.markers.length ? values.markers : DEFAULT_MARKER_TYPES;
+    const list = values && Array.isArray(values.markers) ? values.markers : DEFAULT_MARKER_TYPES;
     state.markerTypes = list.filter((t) => t && typeof t.id === 'string' && /^#[0-9a-f]{6}$/i.test(t.color || ''));
-    if (!state.markerTypes.length) state.markerTypes = DEFAULT_MARKER_TYPES;
   }
   // A marker's one colour: on the chip or row as a custom property, which gives its icon chip and its tint fill.
   const colourPill = (el, type) => { if (el) el.style.setProperty('--marker', type.color); };
-  function buildMarker(kind, time, sub) {
-    const type = markerType(kind);
-    const row = clone('tpl-row-marker');
-    row.dataset.marker = kind;
-    setIcon(row.querySelector('.sdk-mk-ic [data-icon]'), type.icon);
-    // `mdate` repeats `time` (a date, for these plan-wide markers) inside the pill: on a phone, where the pill
-    // is the whole row and .when's own column has nowhere to sit beside it, the stylesheet shows this instead
-    // and hides .when, so the date stays with the box it is about rather than stranded above it.
-    fill(row, { time, mdate: time, title: type.label, sub });
-    colourPill(row.querySelector('.sdk-mk-line'), type);
-    return row;
-  }
-  // The markers of the whole plan, on the main timeline between the day blocks (not inside a day): the plan's ends above the first day
-  // and below the last, and the trip's start above the day it begins and its end below the day it ends.
   // The phase boundaries of a space with phases, grouped by the joint they sit at (drawn, never stored). A phase starting on S is a
   // boundary after the day before S; a dated phase ending on E, after E. Boundaries before the first shown day gather at the head
-  // (key ''), those from the last shown day on at the tail (key = the last day). Every start and every end is a marker of its own,
+  // (key ''), those from the last shown day on at the tail (key = the last day). Every start and every end is a cap of its own,
   // even on the same joint (the ending one first, then the starting one), each in its own phase's tint. Days are read as plain dates (UTC in the phase rule), so a day is a day whatever the viewer's timezone.
   function phaseJoints(days, bands) {
     const out = new Map();
@@ -528,60 +513,44 @@
     }
     return out;
   }
-  function buildPhaseMarker(g) {
-    const row = clone('tpl-row-marker');
-    const names = [...g.ends.map((b) => `${b.label} ends`), ...g.starts.map((b) => `${b.label} starts`)];
-    row.dataset.marker = 'phase';
-    row.classList.add('phase');
-    const lead = g.ends[0] || g.starts[0];
-    if (lead.color) row.style.setProperty('--ph', lead.color); // the phase's own colour
-    const when = g.starts.length ? g.starts[0].start : g.day; // the day the phase begins, else the day it ends
-    const text = parseYmd(when).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-    setIcon(row.querySelector('.sdk-mk-ic [data-icon]'), g.starts.length ? 'flag' : 'flag-checkered');
-    fill(row, { time: text, mdate: text, title: names.join(' · '), sub: '' });
-    return row;
+  // A phase's cap (plan-itinerary-phases-markers.md, step 2): at the top of its days "Booking begins · Oct 12 · 3 days", at the bottom
+  // "Booking ends", with the phase's own icon (a flag when it has none) on a fill of its colour. Real text, a heading in the reading
+  // order where it appears; the rail beside the days is drawn apart (placeRails) and is only decoration.
+  function buildCap(band, kind, days) {
+    const el = clone('tpl-phase-cap');
+    const words = capWords(band, kind, days);
+    el.dataset.cap = kind;
+    el.dataset.phase = band.id;
+    if (band.color) el.style.setProperty('--ph', band.color);
+    const own = templatePhases().find((p) => p && p.id === band.id);
+    setIcon(el.querySelector('[data-icon]'), (own && own.icon) || 'flag');
+    fill(el, { title: words.title, meta: words.meta.join(' · ') });
+    el.querySelector('.phase-cap-title').setAttribute('aria-label', words.label);
+    return el;
   }
-
-  function timelineMarkers(day, position, days, by, joints) {
-    if (found) return null; // the plan's own markers are not objects a search finds
-    // With phases the markers are the bar's: every phase's start and end, and the trip's own are the main phase's.
-    if (joints && joints.size) {
-      const groups = joints.get(position === 'before' ? (day === days[0] ? '' : null) : day);
-      if (!groups) return null;
-      const list = document.createElement('ol');
-      list.className = 'timeline ends';
-      list.dataset.ends = position;
-      list.append(...groups.map(buildPhaseMarker));
-      return list;
-    }
-    const bounds = state.bounds;
-    const rows = [];
-    const dateText = (d) => parseYmd(d).toLocaleDateString([], { weekday: 'short', day: 'numeric' });
-    const itemOf = (id) => plan.list().find((i) => i.id === id);
-    const bands = plan.bands();
-    // With phases, planning starts on the first phase's band and ends at the close of the last dated band before the
-    // main one. With none, both stay on the first and last day of the plan. The booked start and end are unchanged.
-    const mainAt = bands.findIndex((b) => b.main);
-    const beforeMain = bands.slice(0, mainAt > 0 ? mainAt : 0).filter((b) => b.dated);
-    const planningStart = bands.length ? (bands[0].dated ? bands[0].start : null) : days[0];
-    const planningEnd = bands.length ? (beforeMain.length ? beforeMain[beforeMain.length - 1].end : null) : days[days.length - 1];
-    if (position === 'before') {
-      if (planningStart && day === planningStart) rows.push(buildMarker('planning-start', dateText(day), 'the plan begins'));
-      if (bounds && bounds.start.day === day) rows.push(buildMarker('trip-start', tt(bounds.start.time), describe(itemOf(bounds.start.id) || {})));
-    } else {
-      // An arrival after the plan's last day (a journey home overnight) ends the trip under the last day, with its own date.
-      const last = day === days[days.length - 1];
-      const after = bounds && bounds.end.day > days[days.length - 1];
-      const endDate = after ? parseYmd(bounds.end.day).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
-      if (bounds && (bounds.end.day === day || (last && after))) rows.push(buildMarker('trip-end', [endDate, tt(bounds.end.time)].filter(Boolean).join('\n'), describe(itemOf(bounds.end.id) || {})));
-      if (planningEnd && day === planningEnd) rows.push(buildMarker('planning-end', dateText(day), 'the plan ends'));
-    }
-    if (!rows.length) return null;
-    const list = document.createElement('ol');
-    list.className = 'timeline ends';
-    list.dataset.ends = position;
-    list.append(...rows);
-    return list;
+  // The rails: one strip per phase, from its top cap to its bottom cap (or the last thing drawn for a phase with no end), measured
+  // from the drawn days so no seam can show between a day and the line below it. Redrawn whenever the list changes size.
+  let railWatch = null;
+  function placeRails(wrap, runs) {
+    if (railWatch) { railWatch.disconnect(); railWatch = null; }
+    if (!runs.length) return;
+    const box = document.createElement('div');
+    box.className = 'phase-rails';
+    box.setAttribute('aria-hidden', 'true');
+    const rails = runs.map((r) => { const s = document.createElement('span'); s.className = 'phase-rail'; s.dataset.phase = r.id; if (r.color) s.style.setProperty('--ph', r.color); box.append(s); return s; });
+    wrap.prepend(box);
+    // The last element of a run that is drawn (a hidden empty day takes no room, so it cannot end the rail).
+    const drawn = (el) => { let e = el; while (e && !e.getClientRects().length) e = e.previousElementSibling; return e || el; };
+    const draw = () => runs.forEach((r, i) => {
+      const end = drawn(r.last);
+      const top = r.first.offsetTop;
+      const bottom = end.offsetTop + end.offsetHeight;
+      rails[i].style.top = `${top}px`;
+      rails[i].style.height = `${Math.max(0, bottom - top)}px`;
+      rails[i].hidden = !r.first.isConnected || bottom <= top;
+    });
+    if (typeof ResizeObserver === 'function') { railWatch = new ResizeObserver(draw); railWatch.observe(wrap); }
+    else requestAnimationFrame(draw);
   }
 
   // Whether a day is the trip itself: with phases the main phase's days, else from the first booked item to the last.
@@ -599,9 +568,6 @@
     return main && main.dated ? days.filter(inTrip) : days;
   }
   const dayNumber = (day, days) => numberedDays(days).indexOf(day) + 1;
-
-  // A short name for an item, for a marker's line.
-  const describe = (item) => (item.kind === 'journey' && [item.operator, item.number].filter(Boolean).join(' ')) || item.title;
 
   function buildDay(day, index, days, by) {
     const el = clone('tpl-day2');
@@ -668,8 +634,7 @@
         list.append(empty);
       }
     }
-    // The plan's own ends, and where the trip itself starts and ends (the first and last booked item). Markers are drawn, never stored:
-    // they have no id, no menu and no handle, and are not counted as something planned.
+    // The day's own entries, each with the way to it from the one before when the person said how.
     entries.forEach((entry, i) => {
       const prev = entries[i - 1];
       const covers = (e) => e && (e.span === 'middle' || e.span === 'end');
@@ -1660,38 +1625,47 @@
     const wrap = document.createElement('div');
     wrap.id = 'days';
     wrap.className = 'days';
-    state.bounds = tripBounds(plan.list());
     const empties = emptyDays();
     // Empty days can be hidden, unless every day is empty (then there would be nothing to show).
     const hiding = (state.hideEmpty || found) && empties.size > 0 && empties.size < days.length; // a search hides the days it finds nothing on
     $('app').classList.toggle('hide-empty', hiding);
-    // With phases the line carries a marker at each phase's start and end (phaseJoints), in place of the old phase headings.
-    const joints = phaseJoints(days, plan.bands());
+    // With dated phases each phase is a chapter: a cap above its first shown day and below its last (phaseJoints, for the phases that
+    // have a day shown), and a rail beside everything between (placeRails). On one joint the caps come first, then what hangs on the
+    // line and its +. A search shows no caps and no rails. With no dated phase nothing is drawn on the line but what people put there.
+    const joints = !found ? phaseJoints(days, shownBands(days, plan.bands())) : new Map();
+    const runs = []; // { id, color, first, last }: the elements a phase's rail runs from and to
+    let run = null;
+    const put = (...els) => { const list = els.filter(Boolean); wrap.append(...list); if (run && list.length) run.last = list[list.length - 1]; };
+    const caps = (key) => {
+      for (const g of joints.get(key) || []) {
+        for (const b of g.ends) { const cap = buildCap(b, 'end', days); put(cap); run = null; }
+        for (const b of g.starts) { const cap = buildCap(b, 'begin', days); run = { id: b.id, color: b.color, first: cap, last: cap }; runs.push(run); put(cap); }
+      }
+    };
     // With phases the first day is the timeline's (the main phase's start), so days are only added after.
     if (canEdit && !plan.phased()) wrap.append(buildEdge('before'));
     // One badge for each run of hidden days, standing in for them on the line.
-    const runs = new Map(); // first hidden day of a run -> the days in it
+    const hidden = new Map(); // first hidden day of a run -> the days in it
     if (hiding && !found) {
-      let run = null;
+      let seq = null;
       for (const d of days) {
-        if (empties.has(d)) { if (!run) { run = []; runs.set(d, run); } run.push(d); } else run = null;
+        if (empties.has(d)) { if (!seq) { seq = []; hidden.set(d, seq); } seq.push(d); } else seq = null;
       }
     }
     days.forEach((day, i) => {
-      const above = timelineMarkers(day, 'before', days, by, joints);
-      if (above) wrap.append(above);
-      if (runs.has(day)) wrap.append(buildGap(runs.get(day)));
-      if (i === 0) wrap.append(...buildBetween('', !found));
-      wrap.append(buildDay(day, i, days, by));
+      if (i === 0) caps('');
+      if (hidden.has(day)) put(buildGap(hidden.get(day)));
+      if (i === 0) put(...buildBetween('', !found));
+      put(buildDay(day, i, days, by));
+      caps(day);
       // A hidden day's own joint has nowhere meaningful to point (its day is not shown) and only piles up on
       // the gap badge standing in for it; the badge's own + already opens the same menu for the run. What is at
       // that joint is still drawn, after the badge, so nothing on the line disappears with the day.
-      wrap.append(...buildBetween(day, !found && !(hiding && empties.has(day))));
-      const below = timelineMarkers(day, 'after', days, by, joints);
-      if (below) wrap.append(below);
+      put(...buildBetween(day, !found && !(hiding && empties.has(day))));
     });
     if (canEdit) wrap.append(buildEdge('after'));
     for (const edge of found ? wrap.querySelectorAll('[data-edge]') : []) edge.remove(); // a search shows no add-days forms
+    placeRails(wrap, runs);
     return wrap;
   }
 
@@ -2920,6 +2894,9 @@
     ed.tile = tile;
     const key = tile.startsWith('block:') ? 'block' : tile.startsWith('lane:') ? 'lane' : tile; // every marker shows the same fields
     for (const el of $('form').querySelectorAll('[data-types]')) el.classList.toggle('on-type', el.dataset.types.split(/\s+/).includes(key));
+    // A flight, a train, a ferry or a bus: its info, then Depart, then Arrive (travel-lib-editor-layout.js); before the rows are sized.
+    tvPlaceJourneyFields($('form'), key);
+    if ($('f-info-title')) $('f-info-title').textContent = tvInfoTitle(key);
     // A row that shows one field for this kind gives it the whole row, so no gap is left beside it.
     for (const row of $('form').querySelectorAll('.sdk-form-row[data-grow]')) {
       const fields = [...row.children].filter((c) => c.classList.contains('sdk-field') && !c.matches('[data-types]:not(.on-type)'));
@@ -2939,6 +2916,9 @@
     // The same fields in each kind's own words (a stay's day is its check-in, a flight's time its departure).
     const labels = { ...FIELD_DEFAULTS, ...(FIELD_WORDS[key] || {}) };
     for (const [name, id] of [['date', 'f-date-label'], ['time', 'f-time-label'], ['length', 'f-minutes-label'], ['operator', 'f-operator-label'], ['number', 'f-number-label'], ['from', 'f-from-label'], ['to', 'f-to-label'], ['checkout', 'f-checkout-label'], ['time', 'f-back-time-label'], ['length', 'f-back-minutes-label'], ['number', 'f-back-number-label'], ['from', 'f-back-from-label'], ['to', 'f-back-to-label']]) if ($(id)) $(id).textContent = labels[name];
+    // Inside Depart and Arrive the section says which end: "Airport", "Station".
+    const inSection = tvSectionWords(key);
+    if (inSection) for (const [name, id] of [['from', 'f-from-label'], ['to', 'f-to-label'], ['from', 'f-back-from-label'], ['to', 'f-back-to-label']]) if ($(id)) $(id).textContent = inSection[name];
     if ($('f-checkout') && ed.tile) checkoutOptions();
     roundTripShown();
     showArrival();
@@ -2981,8 +2961,9 @@
     }) : null;
     return kindField;
   }
-  // How you get there: the segmented switch (a radio group; the arrows move and choose, the SDK's keyboard). The chosen one is
-  // the one Tab stop, the first while none is; pressing the chosen one again clears it (the leg has no way set).
+  // How you get there (in the way's own window, tpl-leg-editor): the segmented switch (a radio group; the arrows move and choose,
+  // the SDK's keyboard). The chosen one is the one Tab stop, the first while none is; pressing the chosen one again clears it (the
+  // way has no mode set).
   const setModeOn = (b, on) => { b.setAttribute('aria-checked', String(on)); };
   const roveModes = () => {
     const all = [...$('f-travelMode').querySelectorAll('.mode')];
@@ -2999,7 +2980,7 @@
     const ed = state.editing;
     if (!form || !ed) return '';
     const fields = [...form.querySelectorAll('input, select, textarea')].map((el, i) => `${el.id || el.name || i}${el.type === 'radio' ? `:${el.value}` : ''}=${el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value}`);
-    return `${ed.tile}|${chosenMode()}|${ed.placeRef ? host.util.objectKey(ed.placeRef) : ''}|${(ed.files || []).map(host.util.objectKey).join()}|${fields.join('\n')}`;
+    return `${ed.tile}|${ed.leg ? `${ed.leg.mode}/${ed.leg.minutes}` : ''}|${ed.placeRef ? host.util.objectKey(ed.placeRef) : ''}|${(ed.files || []).map(host.util.objectKey).join()}|${fields.join('\n')}`;
   };
   const editorOpened = () => { if (state.editing) state.editing.opened = formSnapshot(); };
   const editorDirty = () => Boolean(state.editing && state.editing.opened !== undefined && formSnapshot() !== state.editing.opened);
@@ -3220,7 +3201,7 @@
       hide($('f-pinned-row'), !isLink);
       if ($('f-pinned')) $('f-pinned').checked = Boolean(v.pinned);
       $('f-title').value = src ? src.title : '';
-      for (const f of ['operator', 'number', 'fromCode', 'toCode', 'from', 'to', 'pickup', 'dropoff', 'terminal', 'platform', 'carriage', 'seat', 'roomType', 'partySize', 'reservationName', 'admissionCount', 'guests']) setVal(`f-${f}`, v[f]);
+      for (const f of ['operator', 'number', 'fromCode', 'toCode', 'from', 'to', 'pickup', 'dropoff', 'terminal', 'arrivalTerminal', 'platform', 'carriage', 'seat', 'roomType', 'partySize', 'reservationName', 'admissionCount', 'guests']) setVal(`f-${f}`, v[f]);
       setVal('f-travelClass', v.travelClass);
       setVal('f-gate', v.gate);
       setVal('f-gate-show', v.gate);
@@ -3234,9 +3215,9 @@
       $('f-estimate').value = v.estimate || '';
       paidByOptions(item ? item.paidBy : info.user.key);
       ownerBoxes(v.owners || []);
-      for (const b of $('f-travelMode').querySelectorAll('.mode')) setModeOn(b, b.dataset.mode === v.travelMode);
-      roveModes();
-      setLength('f-travelHours', 'f-travelMinutes', v.travelMinutes);
+      // The way here is kept with the form until Save; its own window changes it (openLegEditor).
+      state.editing.leg = { mode: LEG_MODES.includes(v.travelMode) ? v.travelMode : null, minutes: v.travelMinutes || null };
+      legButtonSync();
       openReturn(item);
       showLookups();
       seedLookup('out');
@@ -3290,6 +3271,8 @@
     if (!$('f-roundtrip') || !ed) return;
     const on = roundTripOn();
     hide($('f-return'), !on);
+    hide($('f-back-depart'), !on); // a flight's, a train's, a ferry's or a bus's return: its own Depart and Arrive (#215)
+    hide($('f-back-arrive'), !on);
     hide($('f-booking-both'), !on);
     hide($('f-roundtrip-note'), !ed.removeReturn);
     $('f-roundtrip-note').textContent = ed.removeReturn ? 'The return leg is deleted when you save.' : '';
@@ -3314,7 +3297,7 @@
       $('f-back-date').value = placeValue(placeOf(back));
       $('f-back-time').value = back.time || '';
       setLength('f-back-hours', 'f-back-minutes', back.minutes);
-      for (const f of ['number', 'fromCode', 'toCode', 'from', 'to', 'seat']) setVal(`f-back-${f}`, back[f]);
+      for (const f of ['number', 'fromCode', 'toCode', 'from', 'to', 'seat', 'terminal', 'arrivalTerminal']) setVal(`f-back-${f}`, back[f]);
       // The return's arrival on the ticket, as the outbound's.
       setVal('f-back-arrival', back.arrives ? (back.arrives.length === 16 || !back.date ? back.arrives : datedArrives(back.date, back.arrives)) : '');
     }
@@ -3336,6 +3319,9 @@
         $('f-back-to').value = $('f-from').value;
         $('f-back-fromCode').value = $('f-toCode').value;
         $('f-back-toCode').value = $('f-fromCode').value;
+        // It leaves from where the outbound landed, and lands where the outbound left.
+        $('f-back-terminal').value = $('f-arrivalTerminal').value;
+        $('f-back-arrivalTerminal').value = $('f-terminal').value;
         const days = plan.days();
         const { date } = parsePlace($('f-date').value);
         const last = days[days.length - 1];
@@ -3376,6 +3362,8 @@
       seat: get('f-back-seat'),
       fromCode: get('f-back-fromCode'),
       toCode: get('f-back-toCode'),
+      terminal: get('f-back-terminal'),
+      arrivalTerminal: get('f-back-arrivalTerminal'),
       from: get('f-back-from'),
       to: get('f-back-to'),
       operator: out.operator || '',
@@ -3398,7 +3386,7 @@
   // it (host.lookup.available: the environment's Suggest flights from earlier trips setting).
   const LEGS = {
     out: { pre: 'f-', date: 'f-date', time: 'f-time', hours: 'f-hours', minutes: 'f-minutes', number: 'f-number', fromCode: 'f-fromCode', from: 'f-from', toCode: 'f-toCode', to: 'f-to', operator: 'f-operator', terminal: 'f-terminal', arrival: 'f-arrival', arrivalDay: 'f-arrival-day', arrivalTime: 'f-arrival-time', title: 'f-title', was: 'dayWas' },
-    back: { pre: 'f-back-', date: 'f-back-date', time: 'f-back-time', hours: 'f-back-hours', minutes: 'f-back-minutes', number: 'f-back-number', fromCode: 'f-back-fromCode', from: 'f-back-from', toCode: 'f-back-toCode', to: 'f-back-to', arrival: 'f-back-arrival', arrivalDay: 'f-back-arrival-day', arrivalTime: 'f-back-arrival-time', was: 'backDayWas' },
+    back: { pre: 'f-back-', date: 'f-back-date', time: 'f-back-time', hours: 'f-back-hours', minutes: 'f-back-minutes', number: 'f-back-number', fromCode: 'f-back-fromCode', from: 'f-back-from', toCode: 'f-back-toCode', to: 'f-back-to', terminal: 'f-back-terminal', arrival: 'f-back-arrival', arrivalDay: 'f-back-arrival-day', arrivalTime: 'f-back-arrival-time', was: 'backDayWas' },
   };
   // The look-up's day is a date field like the others, with the list of the plan's days (none: a flight can be from before the plan).
   const lookupPickers = {};
@@ -3638,15 +3626,15 @@
       if (Number.isNaN(estimate)) return fieldError('f-estimate', 'Enter an amount, like 12.50.');
       const endSaid = endProblem();
       if (endSaid) { fail(endSaid); $(LENS.out.end).focus(); return; }
-      if (tooLong('f-hours', 'f-minutes') || tooLong('f-travelHours', 'f-travelMinutes') || (roundTripOn() && tooLong('f-back-hours', 'f-back-minutes'))) return fail('A length can be at most 7 days (168 hours).');
+      if (tooLong('f-hours', 'f-minutes') || (roundTripOn() && tooLong('f-back-hours', 'f-back-minutes'))) return fail('A length can be at most 7 days (168 hours).');
       const common = {
         title: $('f-title').value.trim(),
         ...placeFields(parsePlace($('f-date').value)),
         notes: $('f-notes').value.trim(),
         ...($('f-phase-row') && !$('f-phase-row').hidden ? { phase: $('f-phase').value || null } : {}),
         owners: [...$('f-owners').querySelectorAll('input:checked')].map((i) => i.value),
-        travelMode: shown('f-travelMode') ? chosenMode() : null,
-        travelMinutes: lengthOf('f-travelHours', 'f-travelMinutes'),
+        travelMode: shown('f-leg-open') && ed.leg ? ed.leg.mode : null,
+        travelMinutes: shown('f-leg-open') && ed.leg ? ed.leg.minutes : null,
         cost,
         estimate,
         status: shown('f-status') ? $('f-status').value : (item && item.status) || '',
@@ -3669,7 +3657,7 @@
         fields = { ...common, ...t, time: shown('f-time') ? $('f-time').value || null : t.kind === 'stay' && item ? item.time : null, minutes: ['block:meet-up', 'block:leave-by'].includes(ed.tile) || ed.tile.startsWith('lane:') ? null : lengthOf('f-hours', 'f-minutes') };
         if (t.kind === 'stay' || t.kind === 'journey') fields.files = ed.files || [];
         if (t.kind === 'journey') {
-          for (const f of ['operator', 'number', 'from', 'to', 'pickup', 'dropoff', 'terminal', 'platform', 'carriage', 'seat', 'travelClass']) fields[f] = get(`f-${f}`);
+          for (const f of ['operator', 'number', 'from', 'to', 'pickup', 'dropoff', 'terminal', 'arrivalTerminal', 'platform', 'carriage', 'seat', 'travelClass']) fields[f] = get(`f-${f}`);
           fields.number = numberToSave(fields.mode, fields.number); // "wn 2483" is kept as "WN 2483"
           fields.fromCode = get('f-fromCode');
           fields.toCode = get('f-toCode');
@@ -3833,13 +3821,7 @@
     const b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'f-cancel') return cancelEditor();
-    if (b.classList.contains('mode')) {
-      const was = b.getAttribute('aria-checked') === 'true';
-      for (const m of $('f-travelMode').querySelectorAll('.mode')) setModeOn(m, false);
-      if (!was) setModeOn(b, true);
-      roveModes();
-      return;
-    }
+    if (b.id === 'f-leg-open') return openLegEditor({ form: true, from: b });
     if (b.id === 'f-extra-delete') {
       const ed = state.editing;
       const extra = ed && ed.id ? plan.extraReturns(ed.id) : [];
@@ -3853,6 +3835,100 @@
       if (askDeleteLegs(ed.openedId || ed.id, b, closeEditor)) return;
       confirmPlanDelete(ed, b);
       return;
+    }
+  });
+
+  // --- the way to an object, in its own window (#215) ---
+  // "Getting to this stop" (travelMode, travelMinutes, stored on the object the way leads to) is its own small window over the plan.
+  // Opened from an object's form, it changes what that form keeps (state.editing.leg) and the form's Save stores it with the rest;
+  // opened from the way's row on the plan, its Save stores the way on that object at once.
+  let legState = null; // { form: true } or { id, version }, and what it held when it opened
+  function legButtonSync() {
+    const ed = state.editing;
+    if (!ed || !ed.leg || !$('f-leg-text')) return;
+    $('f-leg-text').textContent = tvLegText(ed.leg.mode, ed.leg.minutes, lengthText);
+  }
+  const legSnapshot = () => `${chosenMode()}|${$('f-travelHours') ? $('f-travelHours').value : ''}|${$('f-travelMinutes') ? $('f-travelMinutes').value : ''}`;
+  const legEditor = host.ui.editor($('leg-dialog'), {
+    size: 'medium',
+    isDirty: () => Boolean(legState && legState.opened !== undefined && legSnapshot() !== legState.opened),
+    onClose: () => { $('leg-dialog').replaceChildren(); legState = null; },
+  });
+  // The title of the object drawn before `id` on its day, if any: the way starts there.
+  function objectBefore(id) {
+    const row = root.querySelector(`li.row.entry[data-id="${CSS.escape(id)}"]`);
+    let prev = row && row.previousElementSibling;
+    while (prev && !(prev.matches('li.row.entry[data-id]'))) prev = prev.previousElementSibling;
+    const item = prev ? plan.list().find((i) => i.id === prev.dataset.id) : null;
+    return item ? item.title : '';
+  }
+  function openLegEditor({ form, id, from }) {
+    if (!canEdit) return;
+    let leg;
+    let title;
+    let whose = id;
+    if (form) {
+      const ed = state.editing;
+      if (!ed) return;
+      leg = ed.leg || { mode: null, minutes: null };
+      title = $('f-title') ? $('f-title').value.trim() : '';
+      whose = ed.openedId || ed.id;
+      legState = { form: true };
+    } else {
+      const item = plan.list().find((i) => i.id === id);
+      if (!item) return;
+      leg = { mode: LEG_MODES.includes(item.travelMode) ? item.travelMode : null, minutes: item.travelMinutes || null };
+      title = item.title;
+      legState = { id, version: plan.versionOf(id) };
+    }
+    $('leg-dialog').replaceChildren(clone('tpl-leg-editor'));
+    const before = whose ? objectBefore(whose) : '';
+    $('leg-sub').textContent = [before ? `From ${before}` : '', title ? `${before ? 'to' : 'To'} ${title}` : ''].filter(Boolean).join(' ');
+    hide($('leg-sub'), !$('leg-sub').textContent);
+    for (const b of $('f-travelMode').querySelectorAll('.mode')) setModeOn(b, b.dataset.mode === leg.mode);
+    roveModes();
+    setLength('f-travelHours', 'f-travelMinutes', leg.minutes);
+    // Opened from a form, Save hands the way back to it; nothing is stored until that form is saved.
+    $('leg-save').textContent = form ? 'Done' : 'Save';
+    hydrate($('leg-dialog'));
+    legState.opened = legSnapshot();
+    const chosen = $('f-travelMode').querySelector('.mode[aria-checked="true"]');
+    legEditor.open({ focus: chosen || $('f-travelMode').querySelector('.mode'), returnTo: () => (from && from.isConnected ? from : null) });
+  }
+  $('leg-dialog').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'leg-cancel') return legEditor.cancel();
+    if (b.classList.contains('mode')) {
+      const was = b.getAttribute('aria-checked') === 'true';
+      for (const m of $('f-travelMode').querySelectorAll('.mode')) setModeOn(m, false);
+      if (!was) setModeOn(b, true);
+      roveModes();
+    }
+  });
+  $('leg-dialog').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ls = legState;
+    if (!ls) return;
+    const fail = (text) => { $('leg-error').textContent = text; $('leg-error').hidden = false; };
+    if (tooLong('f-travelHours', 'f-travelMinutes')) return fail('A length can be at most 7 days (168 hours).');
+    const leg = { mode: chosenMode(), minutes: lengthOf('f-travelHours', 'f-travelMinutes') };
+    if (ls.form) {
+      if (state.editing) { state.editing.leg = leg; legButtonSync(); }
+      legEditor.close();
+      return;
+    }
+    const cur = plan.list().find((i) => i.id === ls.id);
+    if (!cur) return fail(`That ${word('object')} is not here any more.`);
+    if (plan.versionOf(ls.id) !== ls.version) return fail('Someone changed this while you were editing. Close it and open it again.');
+    $('leg-save').disabled = true;
+    try {
+      await plan.updateItem(ls.id, { travelMode: leg.mode, travelMinutes: leg.minutes });
+      legEditor.close();
+    } catch (err) {
+      fail(err.conflict ? 'Someone changed this while you were editing. Close it and open it again.' : err.message);
+    } finally {
+      if ($('leg-save')) $('leg-save').disabled = false;
     }
   });
 
@@ -3881,7 +3957,7 @@
     } else if (action === 'edit-item') {
       openItemEditor(b.dataset.id, b);
     } else if (action === 'edit-leg' && li) {
-      openItemEditor(li.dataset.id, b);
+      openLegEditor({ id: li.dataset.id, from: b });
     } else if (action === 'day-menu') {
       const dayEl = b.closest('.sdk-day');
       if (dayEl) openAddMenu(b, { date: dayEl.dataset.day });
