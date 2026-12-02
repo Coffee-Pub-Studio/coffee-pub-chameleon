@@ -216,8 +216,8 @@ test('a marker between the days: unticked is left out, and so is one outside the
 test('a stay\'s kind of accommodation follows its place, on its first day only', () => {
   const v = shareView(plan, shareDefaults());
   const [first, ...rest] = byId(v, 'ht');
-  assert.equal(first.room, 'Double');
-  assert.ok(rest.every((e) => !e.room));
+  assert.equal(first.lodging, 'Double');
+  assert.ok(rest.every((e) => !e.lodging));
   assert.deepEqual(byId(v, 'din')[0].facts, [['Party of', '4']]);
 });
 
@@ -280,7 +280,7 @@ test('the days come in order, with what has no day last', () => {
   if (unscheduled) assert.equal(d.sections[d.sections.length - 1].heading, 'Not on a day yet');
 });
 
-test('from other modules: off, a pointer is not listed or counted at all; on, it is a title and a time', () => {
+test('from other tools: off, a pointer is not listed or counted at all; on, it is a title and a time', () => {
   const off = shareList(plan, { ...shareDefaults('share') });
   const on = shareList(plan, { ...shareDefaults('share'), details: { ...shareDefaults('share').details, links: true } });
   const count = (l) => [...l.days.flatMap((x) => x.objects), ...l.joints.flatMap((x) => x.objects), ...l.unscheduled].length;

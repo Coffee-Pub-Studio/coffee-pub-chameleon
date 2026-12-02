@@ -13,7 +13,7 @@
   //     costs and booking codes from guests) is simply not there.
 
   // The kinds of detail a person can leave out, in the sheet's order, and whether each starts on for a printed copy and for a
-  // shared link. Print: booking references, who is on it, addresses and things from other modules start on, costs and notes off
+  // shared link. Print: booking references, who is on it, addresses and things from other tools start on, costs and notes off
   // (Thomas, 2026-12-01). A shared link starts with none of them (Thomas, 2026-12-02: days, times, places and phases only), so
   // the person ticks on what the readers may see.
   const SHARE_DETAILS = [
@@ -22,7 +22,7 @@
     { id: 'people', label: 'Who is on it', hint: 'The people each one is for', icon: 'user-group', print: true, share: false },
     { id: 'notes', label: 'Notes', hint: 'The notes on each one', icon: 'note-sticky', print: false, share: false },
     { id: 'costs', label: 'Costs', hint: 'What each thing costs and who paid', icon: 'coins', print: false, share: false },
-    { id: 'links', label: 'From other modules', hint: 'What the trip points at in other modules: its title and time', icon: 'link', print: true, share: false },
+    { id: 'links', label: 'From other tools', hint: 'What the trip points at elsewhere: its title and time', icon: 'link', print: true, share: false },
   ];
 
   // The choice a sheet starts from: every object in, the details at their defaults for `surface` ('print', or 'share'), every
@@ -132,7 +132,7 @@
     return { from, to, days: days.filter((d) => d >= from && d <= to) };
   }
 
-  // The plan as a choice sees it: without "From other modules", the pointers are not there at all (not listed, not counted).
+  // The plan as a choice sees it: without "From other tools", the pointers are not there at all (not listed, not counted).
   function shareScope(plan, choice) {
     if (!plan || typeof plan !== 'object' || choice.details.links || !Array.isArray(plan.items)) return plan;
     return { ...plan, items: plan.items.filter((i) => !i || i.kind !== 'link') };
@@ -256,7 +256,7 @@
     out.address = item.kind !== 'link' && on.address && item.address && item.address !== item.place ? String(item.address) : '';
     // A stay's kind of accommodation ("Double"), on its first day, apart from its place. The one line that reads the stored field
     // (its name is waiting for an allowance in tools/check-names-allow.json).
-    out.room = item.kind === 'stay' && span !== 'middle' && span !== 'end' && item.roomType ? String(item.roomType) : '';
+    out.lodging = item.kind === 'stay' && span !== 'middle' && span !== 'end' && item.roomType ? String(item.roomType) : '';
     // A journey's two ends (a code like JFK, and a name) and how long it takes, for a boarding-pass line.
     out.route = item.kind === 'journey' && span !== 'end' && (item.fromCode || item.from || item.toCode || item.to || item.dropoff)
       ? { fromCode: item.fromCode || '', from: item.from || '', toCode: item.toCode || '', to: item.to || item.dropoff || '' }
@@ -335,7 +335,7 @@
         : e.route ? (e.route.to || e.route.toCode ? `To ${e.route.to || e.route.toCode}` : `From ${e.route.from || e.route.fromCode}`) : '';
       if (e.span === 'middle') add(line('plan', 'A night here'));
       else {
-        add(line('plan', [e.label && e.label !== e.title ? e.label : '', e.carrier && e.carrier !== e.title ? e.carrier : '', ends, e.place && e.place !== e.title ? e.place : '', e.room].filter(Boolean).join(' · ')));
+        add(line('plan', [e.label && e.label !== e.title ? e.label : '', e.carrier && e.carrier !== e.title ? e.carrier : '', ends, e.place && e.place !== e.title ? e.place : '', e.lodging].filter(Boolean).join(' · ')));
         if (e.span === 'start' && e.checkOut) add(line('plan', `${say('longDay', e.checkIn)} to ${say('longDay', e.checkOut)}${e.nights ? `, ${say('nights', e.nights)}` : ''}`, 'Stay'));
         // The ticket's own lines are the plan's, except the seat and the class, which belong to the person: with the references.
         for (const [k, val] of e.facts || []) {

@@ -260,7 +260,7 @@ Anyone who can see the trip can print it. You choose what goes on the page first
 
 1. Open the menu in the Itinerary's title bar and choose **Print**.
 2. In **What to include**, pick the days with **From** and **To**.
-3. Under **Details**, switch **Street addresses**, **Booking references**, **Who is on it**, **Notes**, **Costs** and **From other modules** on or off. Addresses, booking references, who is on it and what comes from other modules start on; notes and costs start off.
+3. Under **Details**, switch **Street addresses**, **Booking references**, **Who is on it**, **Notes**, **Costs** and **From other tools** on or off. Addresses, booking references, who is on it and what comes from other modules start on; notes and costs start off.
 4. Under **Objects**, untick anything you want to leave off, including the markers between days and the objects with no day yet, or use **Tick all** and **Untick all**. The line at the bottom says what will be printed.
 5. Choose **Print**. You get a designed itinerary in light colours: the trip's name and dates, then each day with its date, every object on a time line with its icon, flights as a boarding-pass strip, stays with check in, the nights and check out, and booking references in boxes. Days follow one another down the pages, and a day moves to the next page only when it would not fit in what is left of the page. A day with nothing left on it is skipped.
 
@@ -269,7 +269,7 @@ Anyone who can see the trip can print it. You choose what goes on the page first
 Someone who has the **Share a read-only copy of the trip by a link anyone can open** permission (moderators have it to begin with) can make a link that anyone can open with no account. It is a copy as of the day you make it; changes you make later do not appear until you update it.
 
 1. Open the menu in the Itinerary's title bar and choose **Share**.
-2. Under **What is included**, switch on what the readers may see. **The plan** (days, times, titles, places and phases) is on. **Street addresses**, **Booking references**, **Who is on it**, **Notes**, **Costs** and **From other modules** all start off, so nothing goes out that you did not choose. Seats and classes count as booking references.
+2. Under **What is included**, switch on what the readers may see. **The plan** (days, times, titles, places and phases) is on. **Street addresses**, **Booking references**, **Who is on it**, **Notes**, **Costs** and **From other tools** all start off, so nothing goes out that you did not choose. Seats and classes count as booking references.
 3. In the preview, choose **Leave out** on any object you do not want to share. A stay is left out on every night. The line above the preview says in plain words what the link shows and leaves out.
 4. Give the link a name and choose when it ends: **Never**, **7 days**, **30 days** or **90 days**. 30 days is chosen at first. A password is optional.
 5. Choose **Make link**, then **Copy address**. The address is shown only once.

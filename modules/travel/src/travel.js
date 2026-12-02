@@ -1318,7 +1318,7 @@
         until: e.span === 'start' ? 'check in' : e.span === 'end' ? 'check out' : e.until ? `to ${tt(e.until)}${later}` : '',
         label: e.span === 'middle' ? '' : e.span === 'end' ? `${e.label} · check out` : e.label,
         title: e.span === 'middle' ? `Staying at ${e.title}` : e.title,
-        place: e.span === 'middle' ? '' : [e.carrier && e.carrier !== e.title ? e.carrier : '', oneEnd, [e.place, e.address].filter(Boolean).join(', '), e.room].filter(Boolean).join(' · '),
+        place: e.span === 'middle' ? '' : [e.carrier && e.carrier !== e.title ? e.carrier : '', oneEnd, [e.place, e.address].filter(Boolean).join(', '), e.lodging].filter(Boolean).join(' · '),
         people: e.people ? `For ${listWords(e.people)}` : '',
         notes: e.notes || '',
       });

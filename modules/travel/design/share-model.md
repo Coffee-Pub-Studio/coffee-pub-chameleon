@@ -103,5 +103,5 @@ The link uses this rule through `shareDocument(view, wording)`, which words `sha
 sections for each day (with the markers between days in their place and "Not on a day yet" last), rows for each object, lines tagged
 `plan`, `address`, `refs`, `people`, `notes` or `costs`. `shareKinds()` is the sheet's list; `shareDefaults('share')` starts a link with
 only the plan. Two details were added for it and print uses them too: **Street addresses** (`address`, apart from the place) and
-**From other modules** (`links`, the pointers). A ticket's seat and class are booking references, not the plan. Open: whether a stay's
+**From other tools** (`links`, the pointers). A ticket's seat and class are booking references, not the plan. Open: whether a stay's
 street address should start on for a link (it starts off).
