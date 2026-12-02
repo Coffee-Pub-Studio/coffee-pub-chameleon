@@ -349,9 +349,19 @@ class ModuleHooks extends EventEmitter {
     return made.length;
   }
 
+  // The record about the bundled modules (module-notices.js `plan`) is replaced; the agents' record kept beside it
+  // (`agentActions`, `planAgentActions`) is never lost by it.
   saveAnnounced(value) {
-    this.announced = value;
-    this.write(this.announcedFile, value);
+    const agentActions = this.announced?.agentActions;
+    this.announced = agentActions && !value.agentActions ? { ...value, agentActions } : value;
+    this.write(this.announcedFile, this.announced);
+  }
+
+  // The agents' record, kept in the same file; only once the first record exists (the start-up announcement writes it).
+  saveAgentActions(agentActions) {
+    if (!this.announced) return false;
+    this.saveAnnounced({ ...this.announced, agentActions });
+    return true;
   }
 
   list(userKey) {

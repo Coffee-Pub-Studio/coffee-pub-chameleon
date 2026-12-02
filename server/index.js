@@ -1430,6 +1430,39 @@ function templateView(store, env = { store }) {
   };
 }
 
+// The bell's notice to the people who manage the environment (owners and the admin) when agents gain actions in a module: its
+// running version offers an action an agent may ask for that the last version looked at did not, Agents is on here and the
+// Agent column holds the module's write row ticked (plan-agent-documents-whiteboard.md, "The contract", 5). Once per module
+// version; the rule and its record are in module-notices.js (planAgentActions). Called at start, after a module is installed or
+// updated, and when one is turned on. Never throws: the install it follows has already happened.
+function announceAgentActions(env) {
+  try {
+    const hooks = env.moduleHooks;
+    if (!hooks.announced) return; // the start-up announcement writes the first record, then looks here itself
+    const agentsOn = agentTokensOn && env.store.settings.agents === true;
+    const ticked = agentsOn ? env.store.agentSetRaw() : {};
+    const mods = env.modules.enabledAll().map(({ manifest }) => ({
+      id: manifest.id,
+      name: env.store.moduleDisplay(manifest.id).name || manifest.name,
+      version: manifest.version,
+      actions: moduleNotices.agentActionNames(manifest, { mayAsk: agentMayAsk, isDelete: isDeleteAction }),
+      row: Boolean(manifest.access?.write) && ticked[`module.${manifest.id}.${manifest.access.write}`] === true,
+    }));
+    const first = hooks.announced.agentActions === undefined;
+    const { notices, record } = moduleNotices.planAgentActions({ mods, record: first ? undefined : hooks.announced.agentActions, compare: compareVersions });
+    hooks.saveAgentActions(record); // before the notices: a failure loses one rather than repeating it
+    if (!notices.length) return;
+    const people = env.store.users.filter((u) => hasOwnerRights(u)).map((u) => u.key);
+    const spaces = env.store.word('space', { many: true });
+    for (const n of notices) {
+      hooks.announce(people, { ...moduleNotices.agentNoticeText(n, n.name, spaces), href: '/admin#roles', about: { kind: 'agents', id: n.id, version: n.version, actions: n.actions } });
+    }
+    console.log(`Told ${people.length} ${people.length === 1 ? 'person' : 'people'} that agents gained actions in: ${notices.map((n) => `${n.id} ${n.version}`).join(', ')}.`);
+  } catch (err) {
+    console.error(`Could not tell about new agent actions: ${err.message}`);
+  }
+}
+
 // A bundled module with install.auto (see cleanManifest in modules.js) gets installed and enabled once, ever,
 // per environment, so a server updated to a version where some core feature moved into a module is never left
 // without it. Never runs again for a module once it has, even if an admin later uninstalls it (modules.
@@ -1489,6 +1522,7 @@ function announceModules(env, fresh) {
     compare: compareVersions,
   });
   hooks.saveAnnounced(record); // before the notices: a failure loses one rather than repeating it
+  announceAgentActions(env);
   if (!notices.length) return;
   const people = env.store.users.filter((u) => hasOwnerRights(u)).map((u) => u.key);
   for (const n of notices) {
@@ -7802,6 +7836,7 @@ app.post('/api/modules/bundled/:id/install', requireOwner, async (req, res) => {
   const { zip } = bundledBuild(path.join(BUNDLED_DIR, id));
   const installed = await modules.install(zip, { source: 'bundled' });
   afterModulesChanged(currentEnvironment());
+  announceAgentActions(currentEnvironment());
   moduleEvents.emit('modules');
   res.status(201).json({ module: installed });
 });
@@ -7829,6 +7864,7 @@ app.post('/api/modules', requireOwner, requireHostTrust, rawZip, async (req, res
     return res.status(403).json({ error: `This ${word('environment')}'s plan does not include ${installed.displayName || installed.name}.` });
   }
   afterModulesChanged(currentEnvironment());
+  announceAgentActions(currentEnvironment());
   moduleEvents.emit('modules');
   res.status(201).json({ module: installed });
 });
@@ -7865,6 +7901,7 @@ app.patch('/api/modules/:id', requireOwner, (req, res) => {
   // So does any module's shared pages (plan-share-link.md).
   if (wasOn && !modules.enabled(req.params.id)) { vault.dropSharesOf(req.params.id); pageLinks.dropModule(req.params.id); }
   store.applyModuleDisplay(req.params.id, display);
+  if (rest.enabled === true) announceAgentActions(currentEnvironment()); // turned on: agents may now reach it
   if (Object.keys(rest).length) {
     moduleEvents.emit('modules');
     liveAccessChanged(); // turned off, say: its readers' streams ask again now
@@ -17235,6 +17272,16 @@ function sourceOf(id) {
 function noticeIsSettled(n) {
   const about = n.module === HOST_SOURCE ? n.about : null;
   if (!about) return false;
+  // Agents gaining actions in a module: it no longer applies when Agents is off, the module is off or gone, its running
+  // version no longer offers any of those actions, or the Agent column no longer holds its write row ticked.
+  if (about.kind === 'agents') {
+    const found = modules.enabled(about.id);
+    if (!found) return true;
+    const names = new Set(moduleNotices.agentActionNames(found.manifest, { mayAsk: agentMayAsk, isDelete: isDeleteAction }));
+    if (!(about.actions || []).some((a) => names.has(a))) return true;
+    const write = found.manifest.access?.write;
+    return !(agentTokensOn && store.settings.agents === true && write && store.agentSetRaw()[`module.${about.id}.${write}`] === true);
+  }
   const have = modules.list().find((m) => m.id === about.id)?.version;
   if (about.kind === 'new') return Boolean(have);
   return Boolean(have) && compareVersions(have, about.version) >= 0;

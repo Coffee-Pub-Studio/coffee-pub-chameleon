@@ -48,4 +48,50 @@ function noticeText(n, name) {
   return { title: `${name} is available`, body: n.description || '' };
 }
 
-module.exports = { plan, noticeText };
+// --- agents gaining actions (plan-agent-documents-whiteboard.md, "The contract", 5) ---------------------------------------
+// When a module's running version offers an action an agent may ask for that the last version looked at did not, and agents
+// are on in this environment and the Agent column holds the module's write row ticked, the environment's owners and the
+// admin get one notice for that version. It rides the host's notices above (source HOST_SOURCE, href "/admin#roles"), and
+// its record is kept beside theirs in announced.json as `agentActions: { <id>: { version, actions: [names] } }`.
+//   - Once per module version: the record moves to a version only when it is newer than the one recorded, so the same
+//     version is never told twice, and a rollback and a second update to the same version say nothing.
+//   - Only a module that is on is looked at (an off module gives agents nothing). One that is turned on later is read
+//     against what was recorded for it, so it is told then, if it gained actions meanwhile or was never seen.
+//   - The record moves whether or not anyone is told (Agents off, the row unticked): turning Agents on, or ticking the
+//     row, is the owner's own act and needs no notice after it.
+//   - The first look in an environment (no `agentActions` yet) records every module as it is and tells nothing: what an
+//     agent could already do is not news.
+// This is the rule only; server/index.js (announceAgentActions) reads the modules and the Roles grid and sends the notices.
+
+// `mods`: the modules that are on, [{ id, name, version, actions: [names an agent may ask for], row }] where `row` is true
+// when agents are on here and the Agent column holds that module's write row ticked. `record`: the stored record or
+// undefined (first look). Answers the notices and the record to keep.
+function planAgentActions({ mods, record, compare }) {
+  const next = { ...(record || {}) };
+  const notices = [];
+  for (const m of mods) {
+    const seen = next[m.id];
+    if (seen && compare(m.version, seen.version) <= 0) continue;
+    const had = new Set(seen?.actions || []);
+    const added = m.actions.filter((a) => !had.has(a));
+    next[m.id] = { version: m.version, actions: m.actions.slice() };
+    if (record && added.length && m.row) notices.push({ kind: 'agents', id: m.id, name: m.name, version: m.version, actions: added });
+  }
+  return { notices, record: next };
+}
+
+// What an agent may ask of a module: the names of the actions it declares that an agent can reach (agentMayAsk in
+// server/agent-routes.js, and its delete actions, which wait for a person).
+function agentActionNames(manifest, { mayAsk, isDelete }) {
+  return (manifest?.actions?.provides || []).filter((a) => mayAsk(a) || isDelete(a)).map((a) => a.name).sort();
+}
+
+// The words of the notice. `name` is the module and `space` the word for a space, plural, as this environment shows them.
+function agentNoticeText(n, name, space) {
+  return {
+    title: `Agents can now use new actions in ${name}`,
+    body: `Agents can now change ${name} in the ${space} they are in. To stop it, untick ${name} in the Agent column on the Roles tab.`,
+  };
+}
+
+module.exports = { plan, noticeText, planAgentActions, agentActionNames, agentNoticeText };
