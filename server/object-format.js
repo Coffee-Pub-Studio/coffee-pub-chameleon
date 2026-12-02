@@ -65,7 +65,7 @@ const STOP_DETAILS = { starts: 'when', ends: 'when', minutes: 'minutes', address
 // decision 3). `cost` in `currency`; `travellers` by name, as written.
 const BOOKING_DETAILS = Object.freeze({ cost: 'money', currency: 'currency', travellers: 'names' });
 const DETAILS = deepFreeze({
-  flight: { airline: 'text:60', number: 'text:20', from: 'point', to: 'point', departs: 'when', arrives: 'when', minutes: 'minutes', terminal: 'text:30', gate: 'text:30', seat: 'text:30', class: 'text:30', reference: 'text:60', ...BOOKING_DETAILS },
+  flight: { airline: 'text:60', number: 'text:20', from: 'point', to: 'point', departs: 'when', arrives: 'when', minutes: 'minutes', terminal: 'text:30', arrivalTerminal: 'text:30', gate: 'text:30', seat: 'text:30', class: 'text:30', reference: 'text:60', ...BOOKING_DETAILS },
   train: { operator: 'text:60', number: 'text:20', from: 'point', to: 'point', departs: 'when', arrives: 'when', minutes: 'minutes', platform: 'text:30', carriage: 'text:30', seat: 'text:30', class: 'text:30', reference: 'text:60', ...BOOKING_DETAILS },
   bus: { operator: 'text:60', number: 'text:20', from: 'point', to: 'point', departs: 'when', arrives: 'when', minutes: 'minutes', seat: 'text:30', reference: 'text:60', ...BOOKING_DETAILS },
   ferry: { operator: 'text:60', number: 'text:20', from: 'point', to: 'point', departs: 'when', arrives: 'when', minutes: 'minutes', cabin: 'text:30', seat: 'text:30', reference: 'text:60', ...BOOKING_DETAILS },
