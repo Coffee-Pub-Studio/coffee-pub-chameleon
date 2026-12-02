@@ -176,21 +176,10 @@ await test('addBoard and renameBoard: the page\'s name rules and the limit', asy
   await refuses('renameBoard', { board: 'zz', name: 'x' }, have, 'that board is not here');
 });
 
-// removeBlocks answers deletes, which only a server-carried request may do (the page's adapter refuses any delete). The harness's runner
-// does not pass an action's `ownParts` on to the outcome check as server/index.js does, so the handler is run here, from the library the
-// runner loads, and its answer goes through the server's own outcomeOf with ownParts on. `as` is the asking agent's key.
-const { outcomeOf } = require('../../../server/module-actions.js');
-const handlers = vm.createContext({});
-vm.runInContext(`${libraryOf(dir, 'whiteboard', { leaveOut: manifest.actions.pageOnly || [] }).js}\n;globalThis.__H = ACTION_HANDLERS;`, handlers);
-let ids = 0;
-function onServer(action, input, rs, as = 'agent1') {
-  const store = JSON.parse(JSON.stringify(rs));
-  const ctx = { byKey: as, now: NOW, space: SPACE, util: { id: () => `n${++ids}` }, read: (k) => (k in store ? JSON.parse(JSON.stringify(store[k])) : null), list: (p) => Object.keys(store).filter((k) => k.startsWith(p)).map((k) => ({ key: k, value: JSON.parse(JSON.stringify(store[k])) })) };
-  let result;
-  try { result = JSON.parse(JSON.stringify(handlers.__H[action](JSON.parse(JSON.stringify(input)), ctx))); } catch (e) { return { refused: e.message }; }
-  const out = outcomeOf({ text: JSON.stringify({ result }) }, { ownParts: true, own: (ref) => ref.module === 'whiteboard' && ref.scope === 'space' && ref.space === SPACE.id && ref.kind === 'board' });
-  return out.fault ? { fault: out.fault } : out;
-}
+// removeBlocks answers deletes, which only a server-carried request may do (the page's adapter refuses any delete): the runner's answer
+// is checked here, through the harness, which passes the action's `ownParts` on to the outcome check as server/index.js does. `as` is the
+// asking agent's key.
+const onServer = (action, input, rs, as = 'agent1') => onRunner('whiteboard', action, input, world(rs), { kinds: ['board'], now: NOW, carrier: 'server', credit: { name: 'Claude (agent)', key: as } });
 const mine = (id, b, extra = {}) => row(id, { by: 'agent1', ...b, ...extra });
 await test('removeBlocks: only blocks this agent added and nobody changed; its own connectors go, others stay', async () => {
   const r0 = rows(
@@ -198,7 +187,7 @@ await test('removeBlocks: only blocks this agent added and nobody changed; its o
     mine('c1', { type: 'connector', from: { block: 'a' }, to: { block: 'b' }, style: 'elbow', head: 'end', label: '' }),
     row('c2', { type: 'connector', from: { block: 'a' }, to: { block: 'b' }, style: 'elbow', head: 'end', label: '' }),
   );
-  const r = onServer('removeBlocks', { blocks: 'a' }, r0);
+  const r = await onServer('removeBlocks', { blocks: 'a' }, r0);
   assert.ok(!r.fault && !r.refused, `removed (${r.fault || r.refused})`);
   assert.deepEqual(r.writes.map((w) => w.key).sort(), ['block:main:a', 'block:main:c1'], 'the block and the connector the agent drew; the one a person drew stays');
   assert.ok(r.writes.every((w) => w.delete === true && Object.keys(w).sort().join() === 'delete,key'), 'each is a delete of one key, nothing else');
@@ -206,24 +195,24 @@ await test('removeBlocks: only blocks this agent added and nobody changed; its o
   assert.match(r.data.note, /left 1 connector someone else drew/);
   assert.deepEqual(r.ref, { module: 'whiteboard', kind: 'board', id: 'main', scope: 'space', space: 's1' });
   // someone else's, or changed since by someone else, or locked: the whole request is refused
-  const theirs = onServer('removeBlocks', { blocks: 'a,b' }, rows(mine('a', { type: 'note', x: 0, y: 0 }), row('b', { type: 'note', x: 0, y: 0 })));
+  const theirs = await onServer('removeBlocks', { blocks: 'a,b' }, rows(mine('a', { type: 'note', x: 0, y: 0 }), row('b', { type: 'note', x: 0, y: 0 })));
   assert.equal(theirs.refused, 'That block was added or changed by someone else, so taking it off needs a person\'s approval.');
-  assert.equal((onServer('removeBlocks', { blocks: 'a' }, rows(mine('a', { type: 'note', x: 0, y: 0 })), 'agent2')).refused, 'That block was added or changed by someone else, so taking it off needs a person\'s approval.', 'another agent\'s block is not this one\'s');
-  assert.equal((onServer('removeBlocks', { blocks: 'a' }, rows(mine('a', { type: 'note', x: 0, y: 0, locked: true })))).refused, 'that block is locked');
-  assert.equal((onServer('removeBlocks', { blocks: 'zz' }, r0)).refused, 'that block is not on the board');
-  assert.equal((onServer('removeBlocks', { blocks: ' ' }, r0)).refused, 'Name the blocks to remove, their ids separated by commas.');
-  assert.equal((onServer('removeBlocks', { board: 'nope', blocks: 'a' }, r0)).refused, 'that board is not here');
+  assert.equal((await onServer('removeBlocks', { blocks: 'a' }, rows(mine('a', { type: 'note', x: 0, y: 0 })), 'agent2')).refused, 'That block was added or changed by someone else, so taking it off needs a person\'s approval.', 'another agent\'s block is not this one\'s');
+  assert.equal((await onServer('removeBlocks', { blocks: 'a' }, rows(mine('a', { type: 'note', x: 0, y: 0, locked: true })))).refused, 'that block is locked');
+  assert.equal((await onServer('removeBlocks', { blocks: 'zz' }, r0)).refused, 'that block is not on the board');
+  assert.equal((await onServer('removeBlocks', { blocks: ' ' }, r0)).refused, 'Name the blocks to remove, their ids separated by commas.');
+  assert.equal((await onServer('removeBlocks', { board: 'nope', blocks: 'a' }, r0)).refused, 'that board is not here');
 });
 
 await test('removeBlocks: at most what one request may write, connectors counted', async () => {
   const many = Object.fromEntries(Array.from({ length: 11 }, (_, i) => mine(`k${i}`, { type: 'note', x: i * 10, y: 0 })));
   const refusal = 'A request can take 10 blocks off at most, with the connectors that go with them.';
-  assert.equal((onServer('removeBlocks', { blocks: Object.keys(many).map((k) => k.split(':')[2]).join(',') }, many)).refused, refusal);
+  assert.equal((await onServer('removeBlocks', { blocks: Object.keys(many).map((k) => k.split(':')[2]).join(',') }, many)).refused, refusal);
   const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => mine(`k${i}`, { type: 'note', x: i * 10, y: 0 })));
-  const ok = onServer('removeBlocks', { blocks: Array.from({ length: 10 }, (_, i) => `k${i}`).join(',') }, ten);
+  const ok = await onServer('removeBlocks', { blocks: Array.from({ length: 10 }, (_, i) => `k${i}`).join(',') }, ten);
   assert.equal(ok.writes.length, 10);
   const joined = { ...rows(mine('a', { type: 'note', x: 0, y: 0 }), mine('b', { type: 'note', x: 300, y: 0 })), ...rows(...Array.from({ length: 10 }, (_, i) => mine(`c${i}`, { type: 'connector', from: { block: 'a' }, to: { block: 'b' }, style: 'elbow', head: 'end', label: '' }))) };
-  assert.equal((onServer('removeBlocks', { blocks: 'a' }, joined)).refused, refusal, 'the block and its ten connectors are eleven');
+  assert.equal((await onServer('removeBlocks', { blocks: 'a' }, joined)).refused, refusal, 'the block and its ten connectors are eleven');
 });
 
 await test('removeBlocks: the page\'s adapter refuses any delete, so it is for an agent\'s request only', async () => {

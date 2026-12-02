@@ -1,7 +1,7 @@
 {
   "id": "documents",
   "name": "Documents",
-  "version": "0.11.59",
+  "version": "0.12.0",
   "icon": "file-lines",
   "color": "orange",
   "description": "Shared notes for the {space}: session notes, handouts and plans. One person edits at a time and everyone reads along.",
@@ -54,6 +54,120 @@
   },
   "starter": true,
   "labels": { "document": { "one": "document", "many": "documents" } },
+  "refs": {
+    "produces": [
+      {
+        "kind": "document",
+        "name": "Document",
+        "key": "doc:{id}",
+        "summary": { "title": "title", "subtitle": "excerpt" },
+        "parts": ["text"]
+      }
+    ]
+  },
+  "actions": {
+    "server": "src/documents-lib-actions.js",
+    "pageOnly": [
+      "src/documents-lib-0-marked.js",
+      "src/documents-lib-0-prosemirror.js",
+      "src/documents-lib-p-rich-editor.js",
+      "src/documents-lib-q-rich-rules.js",
+      "src/documents-lib-r-rich-link.js",
+      "src/documents-lib-t-coedit-gate.js",
+      "src/documents-lib-t-editor-pages.js",
+      "src/documents-lib-u-coedit-sync.js",
+      "src/documents-lib-v-coedit-save.js",
+      "src/documents-lib-w-coedit-snapshot.js",
+      "src/documents-lib-y-clip-html.js",
+      "src/documents-lib-z-comments.js"
+    ],
+    "provides": [
+      {
+        "name": "createDocument",
+        "label": "Make a document",
+        "description": "Make a new document, with its text in Markdown if you have it.",
+        "effect": "write",
+        "aiChat": false,
+        "input": { "title": "string", "text": "text?", "layout": "string?", "pageSize": "string?" },
+        "inputHints": {
+          "title": "The document's title, up to 120 characters.",
+          "text": "The text, as Markdown. Up to 8,000 characters here; add more with appendText.",
+          "layout": "\"fluid\" (the default) or \"paper\".",
+          "pageSize": "\"letter\" (the default) or \"a4\"."
+        }
+      },
+      {
+        "name": "renameDocument",
+        "label": "Rename this document",
+        "description": "Change a document's title.",
+        "effect": "write",
+        "aiChat": false,
+        "input": { "document": "ref:documents:document", "title": "string" },
+        "inputHints": { "title": "The new title, up to 120 characters." }
+      },
+      {
+        "name": "appendText",
+        "label": "Add text to this document",
+        "description": "Add text to a document, at its end or at the end of one section.",
+        "effect": "write",
+        "aiChat": false,
+        "input": { "document": "ref:documents:document", "text": "text", "after": "string?" },
+        "inputHints": {
+          "text": "What to add, as Markdown. Up to 8,000 characters; call again for more.",
+          "after": "A heading's words: the text goes at the end of that section (before the next heading of its level). Leave it out to add at the end of the document."
+        }
+      },
+      {
+        "name": "replaceText",
+        "label": "Change words in this document",
+        "description": "Replace words that stand exactly once in a document.",
+        "effect": "write",
+        "aiChat": false,
+        "clears": ["with"],
+        "input": { "document": "ref:documents:document", "find": "string", "with": "text?", "before": "string?", "after": "string?" },
+        "inputHints": {
+          "find": "The words as they are written in the Markdown, up to 200 characters.",
+          "with": "The new words. Leave it out or send \"\" to take the words out.",
+          "before": "The words just before them, to tell this place from another when the words stand more than once.",
+          "after": "The words just after them, for the same."
+        }
+      },
+      {
+        "name": "replaceSection",
+        "label": "Rewrite a section of this document",
+        "description": "Replace what is under one heading, up to the next heading of its level.",
+        "effect": "write",
+        "aiChat": false,
+        "clears": ["text"],
+        "input": { "document": "ref:documents:document", "heading": "string", "text": "text?" },
+        "inputHints": {
+          "heading": "The heading's words, without the # marks; the heading itself stays. Only one heading may say them.",
+          "text": "What goes under it, as Markdown, up to 8,000 characters. Send \"\" to empty the section."
+        }
+      },
+      {
+        "name": "setPage",
+        "label": "Change this document's page",
+        "description": "Change a document's page settings: layout, page size, page numbers and paper.",
+        "effect": "write",
+        "aiChat": false,
+        "input": { "document": "ref:documents:document", "layout": "string?", "pageSize": "string?", "pageNumbers": "boolean?", "paper": "string?" },
+        "inputHints": {
+          "document": "Say at least one of layout, pageSize, pageNumbers or paper to change.",
+          "layout": "\"fluid\" or \"paper\".",
+          "pageSize": "\"letter\" or \"a4\".",
+          "paper": "A paper's name, such as \"light-white\", or a colour like #fdf6e3."
+        }
+      },
+      {
+        "name": "deleteDocument",
+        "label": "Delete this document",
+        "description": "Delete one document.",
+        "effect": "delete",
+        "input": { "document": "ref:documents:document" }
+      }
+    ]
+  },
   "settings": [
     {
       "key": "coediting",
