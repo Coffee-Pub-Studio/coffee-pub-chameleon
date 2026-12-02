@@ -107,7 +107,7 @@ await test('the copied instructions for different sets of modules: each kind wit
   assert.match(every, /Set "kind" to what the object is: flight, train, bus, ferry, car, hotel, restaurant, cafe, bar, winery, sight, museum, attraction, tour, show, event, task, poll, note or link\. Leave it out only when none fits\./);
   assert.match(every, /One object per thing\. A whole itinerary is one object for each flight, train, stay, meal, visit and event, in the order they happen; a return flight is its own object\. Never fold several into one object's text\./);
   assert.match(every, /never guess a date or a year\. If something happens on a day you were not told, ask me for the date before you write the block; if I do not know, leave the date out\./);
-  assert.match(every, /- flight: airline, number, from and to \(\{"code","name"\}\), departs, arrives, minutes \(time in the air\), terminal, gate, seat, class, reference\n/);
+  assert.match(every, /- flight: airline, number, from and to \(\{"code","name"\}\), departs, arrives, minutes \(time in the air\), terminal, arrivalTerminal, gate, seat, class, reference\n/);
   assert.match(every, /\n- car: company, from \(pick-up\), to \(drop-off\), departs \(pick-up\), arrives \(drop-off\), class, reference\n/);
   assert.match(every, /\n- restaurant, cafe, bar, winery: starts, ends, minutes, address, partySize, name \(the booking's name\), reference\n/);
   assert.match(every, /\n- sight, museum, attraction, tour, show: starts, ends, minutes, address, tickets, reference\n/);

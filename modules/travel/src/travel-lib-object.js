@@ -7,7 +7,7 @@
   // pick-up and drop-off.
   const DETAIL_WORDS = {
     airline: 'Airline', operator: 'Operator', company: 'Company', number: 'Number', from: 'From', to: 'To', departs: 'Departs',
-    arrives: 'Arrives', minutes: 'Length', terminal: 'Terminal', gate: 'Gate', seat: 'Seat', class: 'Class', reference: 'Reference',
+    arrives: 'Arrives', minutes: 'Length', terminal: 'Terminal', arrivalTerminal: 'Arrival terminal', gate: 'Gate', seat: 'Seat', class: 'Class', reference: 'Reference',
     platform: 'Platform', carriage: 'Coach', cabin: 'Cabin', address: 'Address', checkIn: 'Check in', checkOut: 'Check out',
     roomType: 'Room', guests: 'People', starts: 'Starts', ends: 'Ends', partySize: 'Party size', name: 'Booking name',
     tickets: 'Tickets', allDay: 'All day', due: 'Due', options: 'Options', closes: 'Closes', multiple: 'More than one answer',
@@ -85,7 +85,7 @@
       if (fields.arrives && !arrivalFits((start && start.date) || day, start && start.time, fields.arrives)) delete fields.arrives;
       if (!fields.arrives) used.delete('arrives');
       fields.minutes = whole('minutes', MAX_MINUTES);
-      if (kind === 'flight') { fields.terminal = text('terminal', 30); fields.gate = text('gate', 30); }
+      if (kind === 'flight') { fields.terminal = text('terminal', 30); fields.gate = text('gate', 30); const lands = text('arrivalTerminal', 30); if (lands) fields.arrivalTerminal = lands; }
       if (kind === 'train') { fields.platform = text('platform', 30); fields.carriage = text('carriage', 30); }
       fields.seat = text('seat', 30);
       if (kind === 'flight' || kind === 'train') fields.travelClass = text('class', 30);
@@ -218,7 +218,7 @@
   const PATCH_FIELDS = {
     airline: ['operator'], operator: ['operator'], company: ['operator'], number: ['number'],
     from: ['fromCode', 'from', 'pickup'], to: ['toCode', 'to', 'dropoff'], departs: ['date', 'time'], arrives: ['arrives', 'minutes'],
-    minutes: ['minutes'], terminal: ['terminal'], gate: ['gate'], platform: ['platform'], carriage: ['carriage'], seat: ['seat'],
+    minutes: ['minutes'], terminal: ['terminal'], arrivalTerminal: ['arrivalTerminal'], gate: ['gate'], platform: ['platform'], carriage: ['carriage'], seat: ['seat'],
     class: ['travelClass'], reference: ['confirm'], checkIn: ['date', 'time'], checkOut: ['checkOut', 'checkOutTime'],
     roomType: ['roomType'], guests: ['guests'], address: ['address'], starts: ['date', 'time'], ends: ['minutes'], allDay: ['time'],
     partySize: ['partySize'], name: ['reservationName'], tickets: ['admissionCount'], cost: ['estimate'], travellers: ['owners'],

@@ -4,7 +4,7 @@
 // What it does. It starts the throwaway server with the screenshot seed (tools/shots.mjs, bootSeeded: the travel template, a frozen
 // clock), adds the few objects the seed lacks (a buffer, a travel day, a free day, rows from the Calendar, an undated object per
 // phase), opens the real Planner and the Prototype's Planner at the same panel width and measures the same parts in both.
-//   1. Parity: strip, Unscheduled and its rows, the phase bars, day card and head, row cards, joint and its + button, suggestions,
+//   1. Parity: strip, Unscheduled and its rows, the phase caps and rails, day card and head, row cards, joint and its + button, suggestions,
 //      the empty-day box and the more buttons have the same left edge, right inset and height (within 1 px) in both, each measured
 //      from its own #body. At 1280 light and dark, 700 and a real 390 viewport.
 //   2. Columns: in .days and Unscheduled every full-width part shares one left and right edge; in a day the cards, the suggestions
@@ -58,7 +58,7 @@ function checkCopies() {
 
 // ---- the measuring, in the page ----
 const PARTS = {
-  strip: '#stripbar', undated: '#undated', undatedRow: '#undated li.sdk-row', ends: '.timeline.ends', phaseBar: '.row.marker.phase .sdk-mk-line',
+  strip: '#stripbar', undated: '#undated', undatedRow: '#undated li.sdk-row', phaseCap: '.phase-cap-title', rail: '.phase-rail',
   day: '.days > .sdk-day', dayHead: '.sdk-day > .sdk-day-head', dayMore: '.sdk-day-head [data-action="day-more"]', dayAdd: '.sdk-day-head .day-add',
   rowcard: '.sdk-day .row.entry .slot > article.sdk-card-banded', block: '.sdk-day .row.entry .slot > article.block', mid: '.card.stay.mid',
   lane: '.row.marker.lane .sdk-mk-line', joint: '.joint', jointadd: '.jointadd', suggestions: '.sdk-day .suggestions:not([hidden]) .suggestion',
@@ -274,7 +274,7 @@ async function main() {
     const wide390 = await measure('proto', 390, 'light', { id: '390' }); // ?w=390 in a window 1400 wide
 
     // ---- 1. parity ----
-    const REQUIRED = ['strip', 'undated', 'undatedRow', 'ends', 'phaseBar', 'day', 'dayHead', 'dayMore', 'rowcard', 'joint', 'jointadd', 'suggestions', 'empty'];
+    const REQUIRED = ['strip', 'undated', 'undatedRow', 'phaseCap', 'rail', 'day', 'dayHead', 'dayMore', 'rowcard', 'joint', 'jointadd', 'suggestions', 'empty'];
     for (const key of Object.keys(real)) {
       const a = real[key]; const b = protos[key];
       if (Math.abs(a.body - b.body) > 1) fail(`Parity ${key}: the Prototype's #body is ${round(b.body)}px wide, the real Planner's ${round(a.body)}px, so the parts cannot be compared`);
@@ -282,7 +282,7 @@ async function main() {
         const x = a.parts[part][0]; const y = b.parts[part][0];
         if (!x || !y) { if (REQUIRED.includes(part) && key.startsWith('1280')) fail(`Parity ${key}: ${PARTS[part]} is ${!x && !y ? 'in neither' : !x ? 'missing in the real Planner (but in the Prototype)' : 'missing in the Prototype (but in the real Planner)'}`); continue; }
         // A box that holds rows (the days, the Unscheduled box, the suggestions) is as tall as its content, which differs between the two.
-        const grows = ['undated', 'ends', 'day', 'suggestions'].includes(part);
+        const grows = ['undated', 'day', 'suggestions', 'rail'].includes(part);
         for (const [what, f] of [['left edge', 'l'], ['right edge (from the right of #body)', 'r'], ['height', 'h']].filter((x) => !(grows && x[1] === 'h'))) {
           if (Math.abs(x[f] - y[f]) > 1) fail(`Parity ${key}: ${PARTS[part]} ${what} is ${round(x[f])}px in the real Planner and ${round(y[f])}px in the Prototype`);
         }
@@ -295,8 +295,10 @@ async function main() {
       for (const key of Object.keys(set)) {
         const m = set[key]; const tag = `${which} ${key}`;
         const col = (name, list, sides = ['l', 'r']) => { for (const f of sides) { const what = f === 'l' ? 'left edge' : 'right edge'; if (spread(list, f) > 1) fail(`Column ${tag}: ${name} do not share one ${what}: they range over ${round(spread(list, f))}px (${[...new Set(list.map((e) => round(e[f])))].join(', ')}px from #body)`); } };
-        const full = [...m.parts.day.map((e) => ({ ...e, n: 'day' })), ...m.parts.phaseBar.map((e) => ({ ...e, n: 'phase bar' })), ...m.parts.ends.map((e) => ({ ...e, n: 'timeline.ends' })), ...m.parts.undated.map((e) => ({ ...e, n: '#undated' })), ...m.parts.undatedRow.map((e) => ({ ...e, n: 'unscheduled row' }))];
-        col('the full-width parts of .days and #undated (day cards, phase bars, timeline.ends, #undated, its rows)', full);
+        const full = [...m.parts.day.map((e) => ({ ...e, n: 'day' })), ...m.parts.undated.map((e) => ({ ...e, n: '#undated' })), ...m.parts.undatedRow.map((e) => ({ ...e, n: 'unscheduled row' }))];
+        col('the full-width parts of .days and #undated (day cards, #undated, its rows)', full);
+        // A phase's cap reaches left over its rail, so only its right edge is the days' (and its height is its own, checked above).
+        col('the day cards and the phase caps', [...m.parts.day, ...m.parts.phaseCap], ['r']);
         // A card sits beside the time and the rail, so its left edge is its own; the boxes that stack under the cards (each suggestion, the empty-day box) share one left edge, and all of them end at one right edge.
         col('the cards, the suggestions and the empty box inside the days', [...m.parts.rowcard, ...m.parts.suggestions, ...m.parts.empty], ['r']);
         col('the suggestions and the empty box inside the days', [...m.parts.suggestions, ...m.parts.empty], ['l']);
