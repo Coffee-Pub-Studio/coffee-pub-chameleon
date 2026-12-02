@@ -39,6 +39,7 @@ const PREFIX = {
   userguides: 'userguide-',
   global: 'global-',
   plans: 'plan-',
+  legal: 'legal-',
 };
 // TODO-GLOBAL.md is the hub's alone -- it tracks cross-module work, and a satellite carrying one is
 // documenting other modules, which the boundary rule refuses.
