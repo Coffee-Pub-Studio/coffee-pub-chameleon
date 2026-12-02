@@ -3,6 +3,7 @@
 All notable changes to Coffee Pub Chameleon. Format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
+- **Planner - Itinerary 0.16.45:** removed an unused marker row template from the page; nothing changes for the person using it. Checked by tool: the module checks and the prototype parity check; not looked at live.
 - **Planner - Itinerary 0.16.44:** an owner can keep the airline addresses in settings: **Airline links** changes a known airline's check-in or flight-status page, adds an airline, or turns an airline's links off, and **Copy as JSON** and **Paste JSON** move the rows between environments. The built-in list stays under them. Checked by tool: the airline list and merge cases and the module checks; not seen live in the settings form, since the list control with extra fields was not drawn on a page here.
 
 - **Whiteboard 0.2.1:** an agent can take blocks off the board, but only blocks it added itself and nobody has changed since, with the connectors it drew to them (a person's connector to one of them stays), with one Undo for the request in What it changed; and the board's comments rule is now core's (`"comments": true`, a board with blocks is alive with or without a record); checked by the module's tests (the runner's own answer for a delete is passed through the server's outcome check) and the live comments test on a throwaway server, not by a real agent through MCP, and only for an agent's request, since the page's adapter refuses any delete.
