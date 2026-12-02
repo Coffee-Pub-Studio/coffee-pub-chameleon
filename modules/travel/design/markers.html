@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Planner: markers, days at the ends, empty days (design mock)</title>
 <!--
-  A static mock of what the Planner adds around its days (see ../src/CONTRACT.md, "Markers, days at the ends and empty days").
+  A static mock of what the Planner adds around its days (see ../src/CONTRACT.md, "Markers, days at the ends and empty days"). There
+  are no automatic markers (plan-itinerary-phases-markers.md, step 1): the line holds only what people put there.
   Open it in a browser. Parameters: ?state=normal | edge | hidden | blocks | lanes | dragging, ?theme=light, ?w=390 (the width of the plan; narrow under 720).
   Icons come from the Font Awesome Free package in the repository (CC BY 4.0), as classes; the module itself uses data-icon.
 -->
@@ -29,8 +30,6 @@ if (q.get('theme') === 'light') document.documentElement.classList.add('light');
 const ic = (n) => `<span class="ic"><i class="fa-solid fa-${n}"></i></span>`;
 // a marker: a two-part pill (icon cell, label cell) on the line; `color` stands for a colour chosen in the settings (--marker)
 const pill = (cls, attrs, icon, inner, color) => `<div class="${cls} markerpill" ${attrs}${color ? ` style="--marker:${color}"` : ''}><span class="mk-icon">${ic(icon)}</span><span class="mk-label">${inner}</span></div>`;
-const marker = (kind, icon, time, title, sub) => `<li class="row marker" data-marker="${kind}"><div class="when"><b>${time}</b></div><div class="rail"><span class="dot"></span></div><div class="slot">${pill('markercard', '', icon, `<b>${title}</b><span class="sub">${sub}</span>`)}</div></li>`;
-const ends = (side, rows) => `<ol class="timeline ends" data-ends="${side}">${rows}</ol>`;
 const stop = (t, title, sub) => `<li class="row entry" data-kind="stop" data-type="restaurant"><div class="when"><b>${t}</b></div><div class="rail"><span class="dot"></span></div><div class="slot"><article class="card meal"><span class="badge">${ic('utensils')}</span><div class="main"><span class="kicker">Restaurant</span><h3>${title}</h3><p>${sub}</p></div><div class="side"><b>${t}</b></div></article></div></li>`;
 const day = (n, month, head, sub, rows, cls = '') => `<section class="day2${cls}"><header class="day-head2"><div class="dnum"><b>${n}</b><span>${month}</span></div><div class="dmeta"><h2>${head}</h2><p>${sub}</p></div></header><ol class="timeline">${rows}</ol></section>`;
 const edge = (side, open) => `<div class="dayedge" data-edge="${side}">${open ? '' : `<button class="btn" type="button" data-action="edge-open">${ic('plus')} <span>Add days ${side}</span></button>`}<form class="edge-form"${open ? '' : ' hidden'}><label>Add <input type="number" name="count" min="1" max="30" value="3"> <span>days</span></label><button class="btn btn-primary" type="submit">Add</button><button class="btn" type="button">Cancel</button></form></div>`;
@@ -47,8 +46,6 @@ const days = state === 'blocks' ? [day(2, 'SUN · OCT', 'Day 2 of 5', 'Free time
   emptyDay(4, 'TUE · OCT', 'Day 4 of 5'),
   day(5, 'WED · OCT', 'Day 5 of 5', '1 stop', stop('09:00', 'Pastéis de Belém', 'R. de Belém 84'), ' in-trip'),
 ];
-const before = ends('before', marker('planning-start', 'flag', 'Sat 3', 'Planning starts', 'the plan begins') + marker('trip-start', 'plane-departure', '17:40', 'Trip starts', 'TAP Air Portugal TP 214 · Denver'));
-const after = ends('after', marker('trip-end', 'plane-arrival', '14:20', 'Trip ends', 'TAP Air Portugal TP 215 · Lisbon') + marker('planning-end', 'flag-checkered', 'Wed 7', 'Planning ends', 'the plan ends'));
 const hidden = state === 'hidden';
 // with empty days hidden, each run of them is one badge on the line
 const body = state === 'dragging' ? days[0] + '<div class="joint"><button class="jointadd" type="button">' + ic('plus') + '</button></div>' + days[2] + '<div class="joint drop-target"><button class="jointadd" type="button">' + ic('plus') + '</button></div>' + days[4] : state === 'lanes' ? days[0] + lane('moon', 'Rest days', 'nothing planned until Thursday', '#7a6fd0') + joint() + days[2] + joint() + days[4] : state === 'blocks' ? days.join('') : hidden ? days[0] + gap(1) + days[2] + gap(1) + days[4] : days.join('');
@@ -59,7 +56,7 @@ document.getElementById('stage').innerHTML = `<div class="app${w < 720 ? ' narro
 <div class="tools"><div class="views"><button class="btn tool on" type="button">${ic('calendar-days')}</button><button class="btn tool" type="button">${ic('scale-balanced')}</button><button class="btn tool" type="button">${ic('ticket')}</button><button class="btn tool" type="button">${ic('coins')}</button></div>
 <div class="actions"><button class="btn tool tool-empty" type="button" title="${hidden ? 'Show empty days' : 'Hide empty days'}" aria-pressed="${hidden}">${ic('eye-slash')}</button><button class="btn tool tool-edit" type="button" title="Edit trip">${ic('pen')}</button></div></div></header>
 <div class="stripbar"><nav class="daystrip">${chips}</nav></div>
-<main class="body" style="overflow:visible"><div class="days${state === 'dragging' ? ' dragging-lane' : ''}">${edge('before', state === 'edge')}${state === 'blocks' ? '' : before}${body}${state === 'blocks' ? '' : after}${edge('after', false)}</div></main></div>`;
+<main class="body" style="overflow:visible"><div class="days${state === 'dragging' ? ' dragging-lane' : ''}">${edge('before', state === 'edge')}${body}${edge('after', false)}</div></main></div>`;
 </script>
 </body>
 </html>

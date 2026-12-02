@@ -48,9 +48,6 @@
 /* ---- markers, the line that joins the boxes, the days-between badge ---- */
 /* A marker is the Markers block of system.css: a line chip (.sdk-mk-line) on the line between the days, a day row (.sdk-mk-row) in a
    day and a day tag (.sdk-mk-tag) in the day's head. Its one colour (--marker) is set by the script from the settings. */
-/* the plan-wide markers sit between the day blocks, on the line */
-.timeline.ends { --tl-pl: 9px; --tl-pr: 14px; margin: 0 0 12px; padding: 0 var(--tl-pr) 0 var(--tl-pl); }
-.timeline.ends .rail::before { display: none; }
 .row.marker { align-items: center; }
 .row.marker .when { padding-top: 0; }
 .row.marker .when b { font-size: var(--text-12); font-weight: var(--weight-medium); color: var(--text-muted); }
@@ -60,7 +57,7 @@
 .days::before { content: ""; position: absolute; left: var(--spine-x); top: 0; bottom: 0; width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--text-primary) 18%, transparent); }
 .days > * { position: relative; z-index: 1; }
 .app.narrow .days { --spine-x: 14px; }
-.app.narrow .timeline.ends, .app.narrow .timeline.between { --tl-pl: 6px; --tl-pr: 10px; }
+.app.narrow .timeline.between { --tl-pl: 6px; --tl-pr: 10px; }
 /* the days that are the trip itself: a green badge */
 /* the days between (the Day cards block's count, on the line: its middle is the line), its words, and a + that opens what can be added there */
 .gap { margin: 0 0 14px; padding-left: calc(var(--spine-x) - 12px); }
@@ -292,13 +289,12 @@
 /* A time block in a day is a day row (the Markers block): it sits in the slot as a card does, and its dot on the rail is neutral. */
 .row[data-kind="block"] .rail .dot { background: var(--text-muted); }
 .sdk-mk-row { --tint: var(--marker); }
-/* A plan-wide marker is one banner-like pill with nothing beside its date: stacking the date in its own
-   full-width row above it (the way every other row does on a phone) leaves it stranded with empty space
-   beside it. mk-date carries the same date inside the chip for a phone to show instead (see buildMarker); the
-   rail stays exactly where every other row's does, since .when is simply hidden here, not moved. */
-.mk-date { display: none; }
+/* ...and it is lighter than a booking (plan-itinerary-phases-markers.md, step 3): no edge or shadow, a faint fill of the marker's own
+   colour (never a phase's) over the day, and smaller words. Until the script sets a type's colour, a marker is the muted ink. */
+:is(.sdk-mk-line, .sdk-mk-tag, .sdk-mk-row) { --marker: var(--text-muted); }
+.slot > .sdk-mk-row { --s: color-mix(in srgb, var(--marker, var(--text-muted)) 12%, var(--surface-panel)); min-height: 34px; padding-block: var(--space-1); border-color: transparent; box-shadow: none; font-size: var(--text-13); }
+/* On a phone a line chip has no time above it: .when is hidden, not moved, so the rail stays where every other row's does. */
 .app.narrow .row.marker .when { display: none; }
-.app.narrow .row.marker .mk-date:not(:empty) { display: inline; }
 
 /* items at a joint on the line between the day blocks: a marker as its pill, anything else as the card it would be in a day, with
    no time. The head of the line (data-after="") is before the first day. A list being dropped on is .drop-target. */
@@ -341,25 +337,31 @@
 .days.dragging-line .joint.drop-target::before { border-top-color: var(--accent-fill); border-top-style: solid; border-top-width: 3px; }
 .days.dragging-line .joint.drop-target .jointadd { border-color: var(--accent-fill); color: var(--text-on-accent); background: var(--accent-fill); }
 
-/* a phase's start or end on the line (drawn from the bar's dates): filled in the phase's tint, no coloured border; every start and every
-   end is a marker of its own, never blended with a neighbour's */
-.row.marker.phase .sdk-mk-line { --marker: var(--ph); }
-.row.marker.phase .rail .dot { background: var(--ph); }
-/* each phase marker is one full-width bar of one fixed height: its flag, the phase's name, its date at the end; the whole bar is the marker */
-.row.marker.phase { --phase-bar-h: 32px; grid-template-columns: minmax(0, 1fr); margin-inline: calc(-1 * var(--tl-pl, 0px)) calc(-1 * var(--tl-pr, 0px)); } /* the bar spans the day cards' edges: it takes back its timeline's side padding */
-.app.narrow .row.marker.phase { grid-template-columns: minmax(0, 1fr); grid-template-areas: "slot"; }
-.row.marker.phase :is(.when, .rail) { display: none; }
-.row.marker.phase .slot { padding: var(--space-1) 0; display: block; }
-.app.narrow .row.marker.phase .sdk-mk-line { margin-left: 0; }
-.row.marker.phase .sdk-mk-line { display: flex; width: 100%; height: var(--phase-bar-h); margin: 0; padding: 0 var(--space-2) 0 var(--space-1); border-radius: var(--radius-small); background: color-mix(in srgb, var(--ph) 28%, var(--surface-panel)); }
-.row.marker.phase .sdk-mk-line > .sdk-mk-label { flex: 1 1 auto; order: 1; }
-.row.marker.phase .sdk-mk-line > .sdk-mk-when { order: 2; display: inline; margin-left: auto; color: color-mix(in srgb, var(--text-primary) 82%, transparent); } /* the muted ink is under 4.5:1 on a phase's tint in dark */
-.row.marker.phase .sdk-mk-line > .sdk-mk-when:empty { display: none; }
-.row.marker.phase .sdk-mk-line > .sdk-mk-note { display: none; }
 /* a card is the shared banded card as it is (system.css): its band and body come from the theme, with no base of the Planner's own */
 
-/* phases: a day in a dated phase takes a soft wash of the phase's colour (header and strip chip), with its name beside the
-   date in a tag in that colour; borders stay the neutral ones. The colour is the phase's own, set on the day as --ph (travel.js). */
+/* phases: a day in a dated phase wears its name beside the date in a tag in the phase's colour (no wash); borders stay the neutral
+   ones. The colour is the phase's own, set as --ph (travel.js) on the day, the cap and the rail.
+   A phase is a chapter (plan-itinerary-phases-markers.md, step 2): a rail down the side of its days, in the margin left of the column,
+   and a cap at each end. The rail is one strip per phase measured from the drawn list (placeRails), so nothing between two days can
+   break it; it is decoration only (aria-hidden), the cap's words and icon name the phase. Fills only, no coloured edge. The cap reaches
+   left to the rail, so the rail and its two caps read as one bracket. */
+.days { --rail-w: 6px; --rail-out: 11px; }
+.app.narrow .days { --rail-w: 4px; --rail-out: 8px; }
+/* The page's scrolling column clips at its edge, and on a phone the days fill it: the column takes the room the frame already leaves on
+   its left (the slot's inset, --mf-inset) as padding of its own, so the rail has somewhere to be drawn and nothing moves. */
+.body:has(> .days) { margin-left: calc(-1 * var(--mf-inset, 0px)); padding-left: var(--mf-inset, 0px); }
+.days > .phase-rails { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.phase-rail { position: absolute; left: calc(-1 * var(--rail-out)); width: var(--rail-w); border-radius: var(--radius-min); background: color-mix(in srgb, var(--ph) 72%, var(--surface-panel)); }
+.phase-rail[hidden] { display: none; }
+.phase-cap { margin: 0 0 var(--space-3) calc(-1 * var(--rail-out)); }
+.phase-cap + .phase-cap { margin-top: calc(-1 * var(--space-1)); } /* caps stacked on one joint: the ending one, then the starting one, close together */
+.phase-cap:has(+ .joint) { margin-bottom: 0; }
+.phase-cap-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: 34px; box-sizing: border-box; margin: 0; padding: var(--space-1) var(--space-3) var(--space-1) calc(var(--rail-out) + var(--space-2)); border-radius: var(--radius-small); background: color-mix(in srgb, var(--ph) 24%, var(--surface-panel)); color: var(--text-primary); font-size: var(--text-13); font-weight: var(--weight-strong); line-height: var(--leading-title); }
+.phase-cap-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--ph) 50%, var(--surface-panel)); color: var(--text-primary); font-size: var(--icon-12); }
+.phase-cap-ic .ic svg { width: 1em; height: 1em; fill: currentColor; }
+.phase-cap-name { min-width: 0; overflow-wrap: anywhere; }
+.phase-cap-meta { color: color-mix(in srgb, var(--text-primary) 82%, transparent); font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; } /* the muted ink is under 4.5:1 on a phase's fill in dark */
+.phase-cap-meta[hidden] { display: none; }
 
 /* a stop's linked Place, as a chip that opens it */
 .place-chip { max-width: 100%; }
