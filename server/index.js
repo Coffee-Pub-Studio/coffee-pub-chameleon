@@ -104,8 +104,9 @@ const { AGENT_LIMITS, routeTrie, refusedRoute, matchRoute, safeModule } = requir
 const serverLogLib = require('./server-log');
 const pageReport = require('./page-report');
 const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor } = require('./agent-routes');
-const { RecordsError, writtenByOthers } = require('./agent-records');
+const { RecordsError, writtenByOthers, groupKeyOf: agentGroupKeyOf } = require('./agent-records');
 const { createDeletePath, UNDO_WHY } = require('./delete-path');
+const { partOf: objectPartOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall } = require('./mcp');
 const { createOauth } = require('./oauth');
 const { DEFAULT_THEME, Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, LOBBY, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem } = require('./store');
@@ -585,6 +586,7 @@ const deletePath = createDeletePath({
   produceOf: (id, kind) => modules.enabled(id)?.manifest.refs.produces.find((p) => p.kind === kind) || null,
   enabledModule: (id) => modules.enabled(id),
   putModuleValue: (ctx, key, value, o) => putModuleValue(ctx, key, value, o),
+  putRefusal: (ctx, key, value, o) => { const out = putModuleCheck(ctx, key, value, o); return out.error ? out : null; },
   pulledRefusal: (ctx, key) => pulledRefusal(ctx, key),
 });
 
@@ -6729,14 +6731,14 @@ const fieldsOut = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v])
 // agent (plan-agent-edit-delete.md, "The contract", 4). A set-up agent's: { id, change: "made" | "changed", space: { id,
 // name }, at, before?, after?, text, undone, undoneAt?, undoable, why? }, `before` and `after` naming the fields (name,
 // description, icon) a change set, and `limits` what it has left today. An ordinary agent's (agentChangeOut): { id, change:
-// "added" | "edited" | "deleted", space, object, moduleName, title, at, text, undone, undoneAt?, undoneBy?, undoable,
-// why? }. `why` says in one sentence why one can't be undone now; `text` says the change in words.
+// "added" | "edited" | "deleted" | "commented", space, object, count?, moduleName, title, at, text, undone, undoneAt?, undoneBy?,
+// undoable, why? }, one line a request (agentChangeLines). `why` says in one sentence why one can't be undone now; `text` says
+// the change in words.
 app.get('/api/users/:key/changes', requireOwner, (req, res) => {
   const agent = agentNamed(req, res);
   if (!agent) return;
   const me = moduleViewer(req);
-  const changes = agentRecordsHere().changesOf(agent.key).map((c) => {
-    if (c.object) return agentChangeOut(c, me, { withSpace: true });
+  const changes = agentChangeLines(agentRecordsHere().changesOf(agent.key), me, { withSpace: true }, (c) => {
     const why = setupUndoProblem(c);
     return {
       id: c.id, change: c.change, space: { id: c.space, name: store.spaceById(c.space)?.name ?? null }, at: isoOf(c.at),
@@ -6807,28 +6809,42 @@ function agentChangeTitle(c, found) {
   const ref = { module: c.object.module, kind: c.object.kind, id: c.object.id, scope: 'space', space: c.space };
   const stored = moduleData.get(c.object.module, `space:${c.space}`, c.object.key);
   let value = stored ? stored.value : null;
-  if (value == null && c.change !== 'added') value = moduleHolds.readKeyed(c.object.module, c.id)?.items?.[0]?.value ?? null;
+  // A part's hold is the part's, not the object's: only the object's own change holds its record.
+  if (value == null && c.change !== 'added' && !c.part) value = moduleHolds.readKeyed(c.object.module, c.id)?.items?.[0]?.value ?? null;
   if (value == null) return '';
   try { return String(objectSummary({ manifest: found.manifest, produce, ref }, c.object.id, value)?.title || '').slice(0, 120); } catch { return ''; }
 }
 // An ordinary agent's object change in words ("Claude (agent) changed the task "Book the taxi" in To-do, in Lisbon 2027").
-function agentChangeText(c, found, title, withSpace) {
+// `count`: how many objects the line is about, when more than one ("Claude (agent) added 3 tasks in To-do"; of several kinds,
+// "changed 4 objects").
+function agentChangeText(c, found, title, withSpace, { count = 1, kinds = [c.object.kind] } = {}) {
   const agent = store.userByKey(c.agent);
-  const produce = found ? found.manifest.refs.produces.find((p) => p.kind === c.object.kind) : null;
-  const kind = String(produce?.name || c.object.kind).toLowerCase();
-  const thing = c.change === 'added' ? `${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}` : `the ${kind}`;
+  const nameOf = (k) => String((found ? found.manifest.refs.produces.find((p) => p.kind === k) : null)?.name || k).toLowerCase();
+  const kind = nameOf(c.object.kind);
+  const many = (w) => (/[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/.test(w) ? `${w}es` : `${w}s`);
+  const thing = count > 1 ? `${count} ${kinds.length === 1 ? many(kind) : word('object', { many: true })}` : c.change === 'added' ? `${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind}` : `the ${kind}`;
   const verb = { added: 'added', edited: 'changed', deleted: 'deleted', commented: 'commented on' }[c.change];
   const where = found ? modules.shownName(found.manifest) : `a ${word('module')}`;
   const space = withSpace ? store.spaceById(c.space)?.name : null;
-  return `${agentShownName(agent)} ${verb} ${thing}${title ? ` "${title}"` : ''} in ${where}${space ? `, in ${String(space).slice(0, 80)}` : ''}`;
+  return `${agentShownName(agent)} ${verb} ${thing}${title && count === 1 ? ` "${title}"` : ''} in ${where}${space ? `, in ${String(space).slice(0, 80)}` : ''}`;
 }
-// One object change as a list shows it to `who` (moduleViewer's): its words, and whether `who` may undo it now (`why`, one
-// sentence, when not: the change's own reason, or the module's refusal of their write there).
-function agentChangeOut(c, who, { withSpace = false } = {}) {
+// One line of a list of an agent's object changes, as it shows to `who` (moduleViewer's): its words, and whether `who` may undo
+// it now (`why`, one sentence, when not: the change's own reason, or the module's refusal of their write there). `given` is one
+// change, or one request's group of adds and edits (agentChangeLines; plan-agent-documents-whiteboard.md, "The contract", core 2),
+// newest first, shown as one line that is undone whole. The line takes its first change's id (the one its Undo names) and
+// object; `change` is `added` when the request made every object it names, else `edited`; `count` is how many objects it names
+// when more than one. An object's parts are the object: a request that wrote a board's blocks changed the board.
+function agentChangeOut(given, who, { withSpace = false } = {}) {
+  // Oldest first, in the order the records were kept (two changes in the same millisecond keep theirs).
+  const group = Array.isArray(given) ? agentRecordsHere().groupOf(given[0].id) : [given];
+  const c = group[0];
   const found = modules.enabled(c.object.module) || null;
-  const title = agentChangeTitle(c, found);
-  const hold = c.change === 'added' || c.change === 'commented' ? null : moduleHolds.readKeyed(c.object.module, c.id);
-  const problem = c.change === 'commented' ? (c.undoneAt ? 'undone' : null) : deletePath.undoProblem(c, hold);
+  const objects = [...new Map(group.map((x) => [x.object.key, x])).values()];
+  const made = (key) => { const first = group.find((x) => x.object.key === key && !x.part); return Boolean(first && first.change === 'added'); };
+  const change = group.length === 1 && !c.part ? c.change : objects.every((x) => made(x.object.key)) ? 'added' : 'edited';
+  const lead = group.find((x) => x.object.key === c.object.key && !x.part) || c;
+  const title = objects.length === 1 ? agentChangeTitle({ ...lead, change: lead.part ? 'edited' : lead.change }, found) : '';
+  const problem = c.change === 'commented' ? (c.undoneAt ? 'undone' : null) : deletePath.undoGroupProblem(group);
   let why = problem ? UNDO_WHY[problem] : null;
   const space = store.spaceById(c.space);
   if (!why && (!found || !space)) why = UNDO_WHY.gone;
@@ -6840,22 +6856,41 @@ function agentChangeOut(c, who, { withSpace = false } = {}) {
       const a = issueAdapterOf(issuePulls.get(c.space).provider);
       if (c.change !== 'edited') why = issuesLib.SAY.undoOnGitHub;
       else if (!at.ctx.perms[`module.${c.object.module}.write_out`]) why = issuesLib.SAY.noWriteOut(a ? a.name : 'GitHub');
-    } else if (c.object.module === issuesLib.MODULE_ID && issuesLib.WORK_KEY.test(c.object.key || '') && issuePulls.get(c.space)?.on) {
+    } else if (c.object.module === issuesLib.MODULE_ID && group.some((x) => issuesLib.WORK_KEY.test(x.object.key || '')) && issuePulls.get(c.space)?.on) {
       const a = issueAdapterOf(issuePulls.get(c.space).provider);
       why = issuesLib.SAY.fromGitHub(a ? a.name : 'GitHub');
     }
   }
   const undoer = c.undoneBy ? store.userByKey(c.undoneBy) : null;
+  const kinds = [...new Set(objects.map((x) => x.object.kind))];
   return {
-    id: c.id, change: c.change, agent: { key: c.agent, name: store.userByKey(c.agent)?.displayName ?? null },
+    id: c.id, change, agent: { key: c.agent, name: store.userByKey(c.agent)?.displayName ?? null },
     space: { id: c.space, name: space?.name ?? null },
     object: { module: c.object.module, kind: c.object.kind, id: c.object.id, scope: 'space', space: c.space },
-    moduleName: found ? modules.shownName(found.manifest) : null, title, at: isoOf(c.at),
-    text: agentChangeText(c, found, title, withSpace),
+    ...(objects.length > 1 ? { count: objects.length } : {}),
+    moduleName: found ? modules.shownName(found.manifest) : null, title, at: isoOf(group[group.length - 1].at),
+    text: agentChangeText({ ...c, change }, found, title, withSpace, { count: objects.length, kinds }),
     undone: Boolean(c.undoneAt), ...(c.undoneAt ? { undoneAt: isoOf(c.undoneAt) } : {}),
     ...(c.undoneBy ? { undoneBy: { key: c.undoneBy, name: undoer?.displayName ?? null } } : {}),
     undoable: !why, ...(why ? { why } : {}),
   };
+}
+// An agent's changes (newest first, as agentRecords lists them) as list lines: one request's adds and edits fold into one line
+// (agentGroupKeyOf), at the place of its newest change; every other change is a line of its own. `other(c)` draws a change
+// with no object (a set-up agent's).
+function agentChangeLines(changes, who, opts = {}, other = null) {
+  const lines = [];
+  const groups = new Map();
+  for (const c of changes) {
+    const key = c.object ? agentGroupKeyOf(c) : null;
+    if (!key) { lines.push(c); continue; }
+    const g = groups.get(key);
+    if (g) { g.push(c); continue; }
+    const fresh = [c];
+    groups.set(key, fresh);
+    lines.push(fresh);
+  }
+  return lines.map((l) => (Array.isArray(l) ? agentChangeOut(l, who, opts) : l.object ? agentChangeOut(l, who, opts) : other(l)));
 }
 // Undoes the object change `c` as the signed-in person, through the module's own checks as them (moduleAccessAt, the write
 // limit, then server/delete-path.js undoChange), and names it in the module's activity list. `match(c)` is the route's reach
@@ -6890,7 +6925,9 @@ async function undoAgentObject(req, res, given, match) {
     }
   }
   try {
-    const done = agentRecordsHere().undo(given.id, match, user.key, (c) => {
+    // One request's adds and edits are undone whole (agentChangeLines shows them as one line); any other change alone.
+    const done = agentRecordsHere().undoGroup(given.id, match, user.key, (group) => {
+      const c = group[0];
       const found = modules.enabled(c.object.module);
       const space = store.spaceById(c.space);
       if (!found || !space) throw new RecordsError(UNDO_WHY.gone, 409);
@@ -6899,7 +6936,7 @@ async function undoAgentObject(req, res, given, match) {
       const slow = overLimit(found.manifest.id, at.ctx.by, 'write');
       if (slow) throw Object.assign(new RecordsError(limitMessage(), 429), { retrySeconds: slow.retrySeconds });
       let refused;
-      try { refused = deletePath.undoChange(at.ctx, c, { tz }); } catch (err) {
+      try { refused = c.change === 'added' || c.change === 'edited' ? deletePath.undoGroup(at.ctx, group, { tz }) : deletePath.undoChange(at.ctx, c, { tz }); } catch (err) {
         if (!(err instanceof StoreError)) throw err;
         throw new RecordsError(err.status === 409 ? UNDO_WHY.changed : err.message, err.status);
       }
@@ -7025,7 +7062,7 @@ app.get('/api/spaces/:id/agent-review', requireUser, (req, res) => {
   const me = moduleViewer(req);
   tidySetupAsks();
   const waiting = agentRecordsHere().deleteAsksWaitingIn(space.id).map((a) => deleteAskOut(a, me));
-  const done = agentRecordsHere().changesIn(space.id).map((c) => agentChangeOut(c, me));
+  const done = agentChangeLines(agentRecordsHere().changesIn(space.id), me);
   res.set('Cache-Control', 'no-store').json({ waiting, done, days: AGENT_UNDO_DAYS });
 });
 // POST /api/spaces/:id/changes/:changeId/undo: this space's approver undoes an agent's change here, only one they could make
@@ -7052,7 +7089,7 @@ function agentWriteTie(ctx, given, requestId, key, asker) {
   if (!agent || !agent.agent || agentKindOf(agent) !== 'agent') return null;
   const id = typeof requestId === 'string' && /^[1-9][0-9]{0,15}$/.test(requestId) ? Number(requestId) : Number.isSafeInteger(requestId) ? requestId : 0;
   if (!(id > 0)) return null;
-  if (!ownRefAt(ctx.manifest, ctx.scopeKey, key)) return null;
+  if (!ownObjectAt(ctx.manifest, ctx.scopeKey, key)) return null;
   const exists = Boolean(moduleData.get(ctx.manifest.id, ctx.scopeKey, key));
   if (!exists) {
     const held = asker === given ? moduleBus.actionById(id) : null;
@@ -7065,23 +7102,23 @@ function agentWriteTie(ctx, given, requestId, key, asker) {
   return agentRecordsHere().changesOf(agent.key).filter((c) => c.request === held.id).length < AGENT_TIE_MAX ? { agent, request: held } : null;
 }
 const AGENT_TIE_MAX = 10; // as the bus's LIMITS.carriedWrites
-// Before an agent's writes to `keys` where ctx writes: for each of the module's own objects, a change id, and for one that is
-// there, its earlier value held (an edit). Never throws: a hold that can't be written is said in the log, and that change
-// is recorded as not undoable.
+// Before an agent's writes to `keys` where ctx writes: for each key of the module's own objects (an object's record, or one of
+// its parts: ownObjectAt), a change id, and for one that is there, its earlier value held (an edit). Never throws: a hold that
+// can't be written is said in the log, and that change is recorded as not undoable (and so the request's whole line).
 function agentChangesBefore(ctx, keys, agent) {
   if (!agent || !agent.agent || agentKindOf(agent) !== 'agent' || !String(ctx.scopeKey).startsWith('space:')) return [];
   const records = agentRecordsHere();
   const pending = [];
   for (const key of keys) {
-    const ref = ownRefAt(ctx.manifest, ctx.scopeKey, key);
-    if (!ref) continue;
+    const object = ownObjectAt(ctx.manifest, ctx.scopeKey, key);
+    if (!object) continue;
     const had = moduleData.get(ctx.manifest.id, ctx.scopeKey, key);
     const changeId = records.newId();
     let held = false;
     if (had) {
       try { held = deletePath.holdEdit(ctx, key, had, { changeId, by: agent.key, days: AGENT_UNDO_DAYS }); } catch (err) { console.warn(`An agent's change could not be held for an undo: ${err.message}`); }
     }
-    pending.push({ key, ref, had: Boolean(had), changeId, held });
+    pending.push({ key, ref: object.ref, objectKey: object.key, part: object.part, had: Boolean(had), changeId, held });
   }
   return pending;
 }
@@ -7092,7 +7129,8 @@ function agentChangesAfter(ctx, pending, applied, { agent, request }) {
     if (!a || !a.item) { moduleHolds.dropKeyed(ctx.manifest.id, p.changeId); continue; }
     const kept = agentRecordsHere().noteObject({
       id: p.changeId, agent: agent.key, space: ctx.scopeKey.slice(6), change: p.had ? 'edited' : 'added',
-      object: { module: p.ref.module, kind: p.ref.kind, id: p.ref.id, scope: 'space', key: p.key }, versionAfter: a.item.version, held: p.had ? p.held : false,
+      object: { module: p.ref.module, kind: p.ref.kind, id: p.ref.id, scope: 'space', key: p.objectKey }, ...(p.part ? { part: p.part } : {}),
+      versionAfter: a.item.version, held: p.had ? p.held : false,
       ...(request ? { request } : {}), ...(p.fields ? { fields: p.fields } : {}),
     });
     if (!kept) moduleHolds.dropKeyed(ctx.manifest.id, p.changeId);
@@ -10884,6 +10922,17 @@ function ownRefAt(manifest, scopeKey, key) {
     return { module: manifest.id, kind: p.kind, id: key.slice(prefix.length, key.length - suffix.length), scope: 'space', space: scopeKey.slice(6) };
   }
   return null;
+}
+// The object a stored key in a space is, or is a part of (a kind's `parts`, server/object-parts.js): { ref, key, part } with
+// `ref` the object's pointer, `key` the object's own stored key and `part` the key given when it is a part (else null); null
+// when the key is none of the module's objects.
+function ownObjectAt(manifest, scopeKey, key) {
+  const ref = ownRefAt(manifest, scopeKey, key);
+  if (ref) return { ref, key, part: null };
+  if (typeof scopeKey !== 'string' || !scopeKey.startsWith('space:')) return null;
+  const of = objectPartOf(manifest, key);
+  if (!of) return null;
+  return { ref: { module: manifest.id, kind: of.produce.kind, id: of.id, scope: 'space', space: scopeKey.slice(6) }, key: of.objectKey, part: key };
 }
 // The facts a server-carried request's handler is given beside the data: the same plain data the page adapter builds from its
 // host (public/sdk/host.js libraryFacts), read here as the agent (`who`) may read it.
@@ -16916,6 +16965,22 @@ app.put('/api/modules/:id/data/:key', async (req, res) => {
 // Answers { item } or a refusal { status, error }; throws what moduleData.put throws (a bad key 400, a conflict with
 // `expected` 409, too big 413). Starter content (fillStarter) is written through this too.
 function putModuleValue(ctx, key, given, { expected = null, tz, asker = '' } = {}) {
+  const checked = putModuleCheck(ctx, key, given, { tz });
+  if (checked.error) return checked;
+  const { value, had, guards } = checked;
+  const item = moduleData.put(ctx.manifest.id, ctx.scopeKey, key, value, { expected, by: ctx.by, asker });
+  objectSync.afterWrite({ module: ctx.manifest.id, scopeKey: ctx.scopeKey, key, before: had ? had.value : null, after: item.value, by: ctx.by, tz, asker });
+  // A file swapped for another (a photo's picture): the old one goes when nothing stored here names it any more.
+  if (had && guards) {
+    const was = moduleGuards.fileOf(guards, key, had.value);
+    if (was && was !== moduleGuards.fileOf(guards, key, item.value)) removeFilesOf(ctx, [{ key, value: had.value }]);
+  }
+  return { item };
+}
+// Whether ctx's person may write `given` at `key` now, asked without writing anything (putModuleValue's checks, and an Undo's
+// before it writes anything: server/delete-path.js undoGroup). Answers the refusal { status, error, current? }, or { value,
+// had, guards }: the value as it would be stored, what is there now, the module's guards.
+function putModuleCheck(ctx, key, given, { tz } = {}) {
   // A plan an issue pull fills is the pull's to write (plan-github-pull.md, decisions 4 and 9).
   const pulled = pulledRefusal(ctx, key, given);
   if (pulled) return pulled;
@@ -16942,14 +17007,7 @@ function putModuleValue(ctx, key, given, { expected = null, tz, asker = '' } = {
     const refused = copyWriteRefusal(ctx, copies, copyRef, key, had ? had.value : null, value, tz);
     if (refused) return refused;
   }
-  const item = moduleData.put(ctx.manifest.id, ctx.scopeKey, key, value, { expected, by: ctx.by, asker });
-  objectSync.afterWrite({ module: ctx.manifest.id, scopeKey: ctx.scopeKey, key, before: had ? had.value : null, after: item.value, by: ctx.by, tz, asker });
-  // A file swapped for another (a photo's picture): the old one goes when nothing stored here names it any more.
-  if (had && guards) {
-    const was = moduleGuards.fileOf(guards, key, had.value);
-    if (was && was !== moduleGuards.fileOf(guards, key, item.value)) removeFilesOf(ctx, [{ key, value: had.value }]);
-  }
-  return { item };
+  return { value, had, guards };
 }
 
 // Whether the stored key `key` where ctx reads is a copy whose original ctx's person may not see (GitHub #857).

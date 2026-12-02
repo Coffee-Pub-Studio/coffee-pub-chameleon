@@ -25,6 +25,7 @@ const { cleanActionAi } = require('./action-catalog');
 const { SERVER_FILE_RE } = require('./module-actions');
 const { serverLibraryOf } = require('./module-build');
 const { cleanComments } = require('./comments');
+const { PART_PREFIX_RE, PARTS_MAX } = require('./object-parts');
 
 // The text a person reads from a manifest, which may name levels by {space}-style placeholders (server/words.js's fill):
 // its description, the dashboard widget's title, its permissions' labels, its settings' labels and help (and their
@@ -291,7 +292,28 @@ function cleanRefs(rawRefs, id) {
       if (p.marker && produced.feed) throw new ModuleError(`module.json: refs "${kind}" marker can't be used with "feed"`);
       if (p.marker) produced.marker = true;
     }
+    // The stored keys that belong to one of its objects beside its record (server/object-parts.js): `parts: ["text"]` makes
+    // `text:<id>:<rest>` a part of the object at this kind's key with that id.
+    if (p.parts !== undefined && p.parts !== null) {
+      if (!Array.isArray(p.parts) || !p.parts.length || p.parts.length > PARTS_MAX) throw new ModuleError(`module.json: refs "${kind}" parts must list 1 to ${PARTS_MAX} key prefixes`);
+      const parts = [];
+      for (const prefix of p.parts) {
+        if (typeof prefix !== 'string' || !PART_PREFIX_RE.test(prefix)) throw new ModuleError(`module.json: refs "${kind}" parts must be key prefixes like "text": lowercase letters, digits, dashes or underscores`);
+        if (!parts.includes(prefix)) parts.push(prefix);
+      }
+      produced.parts = parts;
+    }
     refs.produces.push(produced);
+  }
+  // A stored key belongs to one thing: a part prefix is no kind's own key, and only one kind names it.
+  const heads = refs.produces.map((p) => p.key.slice(0, p.key.indexOf(':')));
+  const named = new Set();
+  for (const p of refs.produces) {
+    for (const prefix of p.parts || []) {
+      if (heads.includes(prefix)) throw new ModuleError(`module.json: refs "${p.kind}" part "${prefix}" is a kind's own key`);
+      if (named.has(prefix)) throw new ModuleError(`module.json: refs part "${prefix}" is named by two kinds`);
+      named.add(prefix);
+    }
   }
   // "*" means whatever other modules share, so a module can link to the items of a module written
   // after it without either being changed; otherwise named kinds, "module:kind".
