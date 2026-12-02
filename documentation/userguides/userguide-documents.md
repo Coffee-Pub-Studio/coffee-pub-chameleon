@@ -112,7 +112,7 @@ An agent (such as Claude, shown as "Claude (agent)") can read documents, make on
 
 - **What it can do:** make a document, rename it, add text at the end or at the end of a section, replace words that stand exactly once, replace what is under a heading, and change the layout, page size, page numbers or paper. It can ask to delete a document, which a person must approve.
 - **Words it replaces must be unambiguous.** If the words stand twice or not at all, it is told how many times and changes nothing; it then says the words just before or after to tell the places apart.
-- **A document someone has open is not changed yet.** The agent is told "Someone has this document open. Try again later." Close it, or wait until nobody has it open. A document that is locked says "That document is locked."
+- **A document someone has open gets the change from that page.** The agent's change to the words is handed to the open document and the page that saves it applies it, in a few seconds, as one change; everyone in the document sees it arrive, and what people are typing in other places stays. The agent is told it is waiting, and can read whether it was applied, refused (with the sentence, such as "Those words aren't in the document.") or ran out. If no page answers within 30 seconds the change is not made, and asking again writes it to the stored text if nobody has the document open any more. At most five changes wait on one document. A change to the title or the page settings is made at once. A document that is locked says "That document is locked."
 - **The 150,000-character limit holds** for what an agent writes, as it does for you.
 
 ## What it does not do yet
