@@ -941,6 +941,7 @@
   function applyChange(e) {
     const key = String(e.key || '');
     if (LEASE_KEY.test(key)) return hearLease(key, Boolean(e.deleted)) ? 'editors' : false; // a window that edits renews its key every 5 s: who is editing now
+    if (DL_HANDOVER.test(key)) { handoverHear(key, e.deleted ? null : e.value, e.version, true); return false; } // an agent's edit handed to the open document (below)
     if (!/^(doc|_trash|_lock|tags):/.test(key)) return false;
     if (e.deleted) forget(key); else if (e.value !== undefined) remember({ key, value: e.value, version: e.version, heard: true }); else return 'reload';
     return true;
@@ -957,11 +958,104 @@
       if (rec.rev > shownRev) draw(openId).catch(() => {});
     } else render();
   }
+  // ---- an agent's edit handed to the open document (plan-agent-documents-whiteboard.md, decision 1) ---------------------------------------------------------
+  // An agent's text edit to a document someone has open is not written to storage by the server: the shared state is the page's. The server writes one key,
+  // handover:<doc>:<request> = { action, input, by, byName, at, expires, state: 'waiting' } (documents-lib-actions.js). Every page that edits hears it; the page that is
+  // the writer takes it by compare-and-set ('working', so it is applied once), runs the library's own edit on the text it holds, puts the result into the shared document
+  // as one change (only the blocks that differ), saves at once and writes 'applied' with the textRev it saved, or 'refused' with the library's sentence. One that ran out
+  // is written 'expired' and never applied. A page that closes before it answers leaves the key to run out. What was done a day ago is swept.
+  const handovers = new Map(); // key -> { value, version }
+  let handoverTimer = 0;
+  let handoverBusy = false;
+  let handoverAgain = false;
+  const handoverDoc = (key) => key.split(':')[1];
+  function handoverHear(key, value, version, live) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) { handovers.delete(key); return; }
+    const was = handovers.get(key);
+    handovers.set(key, { value, version });
+    if (live && value.state === 'applied' && (!was || was.value.state !== 'applied') && ed && ed.co && ed.id === handoverDoc(key)) note(`${dlCleanLine(value.byName, DL.nameMax) || 'An agent'} changed this document.`);
+    if (value.state === 'waiting') handoverSoon();
+  }
+  function handoverSoon(ms) {
+    clearTimeout(handoverTimer);
+    handoverTimer = setTimeout(() => { handoverTimer = 0; handoverRun().catch(() => {}); }, ms || 50);
+  }
+  // The keys of the document open now, read once when it is ready: what was handed over before this page came, and what a day has made old.
+  function handoverStart(c) {
+    if (!c.ready || c.dead || c.handoverRead || !ed || ed.co !== c) return;
+    c.handoverRead = true;
+    const id = ed.id;
+    host.storage.list(`handover:${id}:`).then((items) => {
+      for (const it of items || []) {
+        if (!DL_HANDOVER.test(String(it.key))) continue;
+        const at = it.value && Number(it.value.at);
+        if (canEdit && Number.isFinite(at) && Date.now() - at > 86400000) { handovers.delete(it.key); host.storage.delete(it.key).catch(() => {}); continue; }
+        handoverHear(it.key, it.value, it.version, false);
+      }
+      handoverSoon();
+    }).catch(() => {});
+  }
+  async function handoverRun() {
+    if (handoverBusy) { handoverAgain = true; return; }
+    const mine = ed;
+    const c = mine && mine.co;
+    if (!c || !c.ready || c.dead || mine.lost || !c.editor || !c.session.isWriter()) return;
+    handoverBusy = true;
+    try {
+      const list = [...handovers].filter(([key, h]) => handoverDoc(key) === mine.id && h.value.state === 'waiting')
+        .sort((x, y) => (Number(x[1].value.at) - Number(y[1].value.at)) || (x[0] < y[0] ? -1 : 1));
+      for (const [key, h] of list) {
+        if (ed !== mine || !c.session.isWriter()) break;
+        await handoverOne(mine, key, h);
+      }
+    } finally {
+      handoverBusy = false;
+      if (handoverAgain) { handoverAgain = false; handoverSoon(); }
+    }
+  }
+  async function handoverOne(mine, key, h) {
+    const v = h.value;
+    const done = async (version, fields) => {
+      const next = { ...v, ...fields };
+      try { const r = await host.storage.set(key, next, { version }); handovers.set(key, { value: next, version: r && r.version }); } catch (err) { handovers.delete(key); }
+    };
+    if (!(Number(v.expires) > Date.now())) { await done(h.version, { state: 'expired' }); return; }
+    let took;
+    try { took = await host.storage.set(key, { ...v, state: 'working' }, { version: h.version }); } catch (err) { handovers.delete(key); return; } // another page took it (or it is gone)
+    handovers.set(key, { value: { ...v, state: 'working' }, version: took && took.version });
+    let out;
+    try {
+      if (ed !== mine || !mine.co.ready || mine.co.dead || !mine.co.editor) throw new Error('This document cannot be changed now.');
+      if (coLocked()) throw new Error('That document is locked.');
+      if (!['appendText', 'replaceText', 'replaceSection'].includes(v.action)) throw new Error('That change is not one this document knows.');
+      const e = dlaEditOf(v.action, v.input && typeof v.input === 'object' ? v.input : {});
+      if (mine.co.box) {
+        const ta = $('edit-text');
+        const cur = ta.value;
+        const next = dlaEditText(v.action, e, cur);
+        let p = 0;
+        while (p < cur.length && p < next.length && cur[p] === next[p]) p += 1;
+        let q = 0;
+        while (q < cur.length - p && q < next.length - p && cur[cur.length - 1 - q] === next[next.length - 1 - q]) q += 1;
+        ta.setRangeText(next.slice(p, next.length - q), p, cur.length - q, 'preserve');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        mine.editor.handOver((cur) => dlaEditText(v.action, e, cur));
+      }
+      const saved = await saveNow(false).catch(() => 'failed');
+      out = { state: 'applied', textRev: (mine.rec && mine.rec.textRev) || 0, saved: saved === 'saved' || saved === 'same' };
+      note(`${dlCleanLine(v.byName, DL.nameMax) || 'An agent'} changed this document.`);
+    } catch (err) {
+      out = { state: 'refused', why: dlCut(dlCleanLine(cleanMsg(err), 200), 200) };
+    }
+    await done(took && took.version, out);
+  }
+
   host.on('change', (e) => { const r = applyChange(e); if (r === 'reload') reload(); else if (r) afterChange(); });
   host.on('changes', (e) => {
     const list = Array.isArray(e.changes) ? e.changes : [];
-    if (!list.some((c) => /^(doc|_trash|_lock|tags):/.test(String(c.key)) || LEASE_KEY.test(String(c.key)))) return;
-    if (list.some((c) => !c.deleted && c.value === undefined && !LEASE_KEY.test(String(c.key)))) { reload(); return; }
+    if (!list.some((c) => /^(doc|_trash|_lock|tags):/.test(String(c.key)) || LEASE_KEY.test(String(c.key)) || DL_HANDOVER.test(String(c.key)))) return;
+    if (list.some((c) => !c.deleted && c.value === undefined && !LEASE_KEY.test(String(c.key)) && !DL_HANDOVER.test(String(c.key)))) { reload(); return; }
     let any = false;
     for (const c of list) if (applyChange(c)) any = true;
     if (any) afterChange();
@@ -1404,6 +1498,8 @@
     const writer = c.session.isWriter();
     if (writer && !c.wasWriter) schedule(false); // this page writes the text now: whatever is not saved yet goes after the quiet beat
     c.wasWriter = writer;
+    handoverStart(c);
+    if (writer) handoverSoon();
     renderStatus();
     coEditorsPaint();
     coRenameHear();

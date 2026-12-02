@@ -8,10 +8,11 @@
   // f-format, g-save, i-tags, x-coedit-meta): the manifest's actions.pageOnly names the files only the page needs (the editor, the Markdown reader,
   // co-editing, the ProseMirror bundle), which the runner leaves out.
   //
-  // The text is Markdown. A change to it is a pure function of the old text: appendText, replaceText and replaceSection give the new text or the sentence
-  // that says why not. Nothing here reads the document's live state; a document someone has open is refused until the hand-over (plan, decision 1).
+  // The text is Markdown. A change to it is a pure function of the old text: dlaEditText gives the new text, or the sentence that says why not. A document
+  // nobody has open is written at once. A document someone has open is not: its live state is the page's, so the handler writes one key,
+  // `handover:<doc>:<request>`, and the page that is the writer applies the same function to the text it holds (documents.js, plan decision 1).
 
-  const DLA = Object.freeze({ textMax: 8000, findMax: 200, openMs: 15000, lockMs: 35000 });
+  const DLA = Object.freeze({ textMax: 8000, findMax: 200, openMs: 15000, lockMs: 35000, waitMs: 30000, waiting: 5, sweep: 3 });
   // The excerpt a list shows: the first words as plain text, with the marks of Markdown taken off. The page's own saves read the text with its Markdown reader
   // (marked, which the runner does not load); this is the plain cut of the same words, and the next save by a person makes the reader's.
   function dlaExcerpt(md) {
@@ -63,12 +64,12 @@
     if (Number.isFinite(at) && now - at < DLA.lockMs) return { name: dlCleanLine(raw.name, DL.nameMax) || 'Someone' };
     return '';
   }
-  // The refusals every change to an existing document has. `text`: the change is to the words (an open document is handed the edit, not written).
+  // The refusals every change to an existing document has. -> 'open' when someone has it open and the change is to the words (to be handed over), else ''.
   function dlaWritable(ctx, id, rec, text) {
     if (rec.lock) throw new Error('That document is locked.');
     const busy = dlaBusy(ctx, id);
     if (busy && busy.name) throw new Error(`${busy.name} is editing this document now. Try again when they are done.`);
-    if (busy === 'open' && text) throw new Error('Someone has this document open. Try again later.');
+    return busy === 'open' && text ? 'open' : '';
   }
 
   // ---- the Markdown ---------------------------------------------------------------------------------------------------------------------
@@ -161,6 +162,61 @@
     return `${head}\n${fresh}\n${rest ? `\n${rest.replace(/^\n+/, '')}` : ''}`;
   }
 
+  // What a text action asks, checked and kept as the hand-over key carries it: only the fields that action takes. -> { text?, after?, find?, with?, before?, heading? }.
+  function dlaEditOf(action, input) {
+    const got = (v) => (dlaGiven(v) ? String(v) : undefined);
+    const out = {};
+    if (action === 'appendText') {
+      out.text = dlaGivenText(input.text, 'the text to add');
+      if (!out.text.trim()) throw new Error('Give the text to add.');
+      if (got(input.after) !== undefined) out.after = got(input.after).slice(0, DLA.findMax);
+    } else if (action === 'replaceText') {
+      if (typeof input.find !== 'string' || !input.find) throw new Error('Say which words to replace.');
+      if (input.find.length > DLA.findMax) throw new Error(`The words to find are at most ${DLA.findMax} characters.`);
+      out.find = input.find;
+      out.with = dlaGiven(input.with) ? dlaGivenText(input.with, 'the new words') : '';
+      for (const k of ['before', 'after']) if (got(input[k]) !== undefined) { if (String(input[k]).length > DLA.findMax) throw new Error(`The words before and after are at most ${DLA.findMax} characters each.`); out[k] = String(input[k]); }
+    } else {
+      out.heading = typeof input.heading === 'string' ? input.heading.slice(0, DLA.findMax) : '';
+      out.text = dlaGiven(input.text) ? dlaGivenText(input.text, 'the text') : '';
+    }
+    return out;
+  }
+  // The new text for a text action on `was`, or the sentence that says why not (the same on the server and on the page that holds a live document).
+  function dlaEditText(action, e, was) {
+    const next = action === 'appendText' ? dlaAppend(was, e.text, e.after) : action === 'replaceText' ? dlaReplace(was, e.find, e.with || '', e.before, e.after) : dlaSectionText(was, e.heading, e.text || '');
+    if (next.length > DL.sizeMax) throw new Error('This document would be too long. The most is 150,000 characters.');
+    return next;
+  }
+  const dlaEditNote = (action, e) => (action === 'appendText' ? (e.after !== undefined ? `Added text to the end of "${dlCut(dlCleanLine(e.after, DLA.findMax), 60)}".` : 'Added text at the end of the document.')
+    : action === 'replaceText' ? 'Replaced the words.' : `Replaced what is under "${dlCut(dlCleanLine(e.heading, DLA.findMax), 60)}".`);
+  // The hand-over keys (documents.js applies them in the open page): `handover:<doc>:<request>` = { action, input, by, byName, at, expires, state }, `at` and `expires` in
+  // milliseconds, `state` 'waiting' | 'working' | 'applied' | 'refused' | 'expired' (the page adds `textRev` or `why`).
+  const DL_HANDOVER = /^handover:([a-z0-9]{8,16}):([a-z0-9]{4,40})$/;
+  const dlHandoverKey = (doc, req) => `handover:${doc}:${req}`;
+  const dlHandoverLive = (v, now) => Boolean(v) && (v.state === 'waiting' || v.state === 'working') && Number(v.expires) > now;
+  // The edit handed to the page that has the document open: one key, no text. At most five wait on a document, and any that ran out are written as expired.
+  function dlaHandOver(ctx, id, action, e) {
+    const who = dlaWho(ctx);
+    const now = dlaNowMs(ctx);
+    const rows = ctx.list(`handover:${id}:`).filter((r) => r && r.value && typeof r.value === 'object');
+    if (rows.filter((r) => dlHandoverLive(r.value, now)).length >= DLA.waiting) throw new Error(`This document has ${DLA.waiting} changes waiting. Try again in a moment.`);
+    const req = String(ctx.util.id()).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24).padEnd(4, '0');
+    const key = dlHandoverKey(id, req);
+    const stale = rows.filter((r) => (r.value.state === 'waiting' || r.value.state === 'working') && !(Number(r.value.expires) > now) && DL_HANDOVER.test(r.key)).slice(0, DLA.sweep);
+    const writes = [...stale.map((r) => ({ key: r.key, value: { ...r.value, state: 'expired' } })), { key, value: { action, input: e, by: who.me, byName: who.name, at: now, expires: now + DLA.waitMs, state: 'waiting' } }];
+    return { writes, ref: dlaRef(ctx, id), data: { ...dlaNote('Handed to the open document. It is applied in a few seconds.'), handover: key, state: 'waiting' } };
+  }
+  // A text action: written at once on a document nobody has open, handed over to the page when someone has it open.
+  function dlaTextAction(action, input, ctx) {
+    const { id, rec } = dlaDoc(input.document, ctx);
+    const e = dlaEditOf(action, input);
+    if (dlaWritable(ctx, id, rec, true) === 'open') return dlaHandOver(ctx, id, action, e);
+    const was = dlJoin(dlaChunks(ctx, rec).map((c) => c.text));
+    const { writes, record } = dlaSave(ctx, id, rec, dlaEditText(action, e, was), {});
+    return { writes, ...dlaAnswer(ctx, id, record, dlaEditNote(action, e)) };
+  }
+
   // ---- the write ------------------------------------------------------------------------------------------------------------------------
   // What a change to a record (and, when `text` is given, to its words) writes, as a save plans it: the chunks that changed, then the record under the version read.
   // `fields` are the record's own: { title?, paper?, page? }. -> { writes, record }.
@@ -213,32 +269,11 @@
       return { writes, ...dlaAnswer(ctx, id, record, `Renamed the document to "${title}".`) };
     },
     // Words added at the end, or at the end of the section a heading names.
-    appendText(input, ctx) {
-      const { id, rec } = dlaDoc(input.document, ctx);
-      const add = dlaGivenText(input.text, 'the text to add');
-      dlaWritable(ctx, id, rec, true);
-      const was = dlJoin(dlaChunks(ctx, rec).map((c) => c.text));
-      const { writes, record } = dlaSave(ctx, id, rec, dlaAppend(was, add, input.after), {});
-      return { writes, ...dlaAnswer(ctx, id, record, dlaGiven(input.after) ? `Added text to the end of "${dlCut(dlCleanLine(input.after, DLA.findMax), 60)}".` : 'Added text at the end of the document.') };
-    },
+    appendText(input, ctx) { return dlaTextAction('appendText', input, ctx); },
     // Words that stand once, changed. `with` left out or "" takes them out.
-    replaceText(input, ctx) {
-      const { id, rec } = dlaDoc(input.document, ctx);
-      const into = dlaGiven(input.with) ? dlaGivenText(input.with, 'the new words') : '';
-      dlaWritable(ctx, id, rec, true);
-      const was = dlJoin(dlaChunks(ctx, rec).map((c) => c.text));
-      const { writes, record } = dlaSave(ctx, id, rec, dlaReplace(was, input.find, into, input.before, input.after), {});
-      return { writes, ...dlaAnswer(ctx, id, record, 'Replaced the words.') };
-    },
+    replaceText(input, ctx) { return dlaTextAction('replaceText', input, ctx); },
     // What is under a heading, replaced.
-    replaceSection(input, ctx) {
-      const { id, rec } = dlaDoc(input.document, ctx);
-      const body = dlaGiven(input.text) ? dlaGivenText(input.text, 'the text') : '';
-      dlaWritable(ctx, id, rec, true);
-      const was = dlJoin(dlaChunks(ctx, rec).map((c) => c.text));
-      const { writes, record } = dlaSave(ctx, id, rec, dlaSectionText(was, input.heading, body), {});
-      return { writes, ...dlaAnswer(ctx, id, record, `Replaced what is under "${dlCut(dlCleanLine(input.heading, DLA.findMax), 60)}".`) };
-    },
+    replaceSection(input, ctx) { return dlaTextAction('replaceSection', input, ctx); },
     // The page: layout, size, numbers and paper. A field left out stays as it is.
     setPage(input, ctx) {
       const { id, rec } = dlaDoc(input.document, ctx);
