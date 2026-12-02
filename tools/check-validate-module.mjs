@@ -167,17 +167,18 @@ try {
   const root = path.join(ROOT, 'modules');
   const shipped = bundledModules(root);
   assert.ok(shipped.length >= 10, 'the bundled modules are found');
-  const onlyShipped = /^module\.json: action "[A-Za-z0-9]+" (asks the server to search places|says when to skip a place search|asks to move the main phase's end), which only a module that ships with the server may (do|ask for)$/;
+  const onlyShipped = /^module\.json: action "[A-Za-z0-9]+" (asks the server to search places|says when to skip a place search|asks to move the main phase's end), which only a module that ships with the server may (do|ask for)$|^module\.json: "[A-Za-z0-9]+" says its page applies some changes itself, so they have no Undo, which only a module that ships with the server may say$/;
   for (const m of shipped) {
     const r = run(path.join(root, m.id), '--json');
     const out = JSON.parse(r.stdout);
     const refusals = (out.findings || []).filter((f) => f.grade === 'refuse');
     const asks = (m.actions?.provides || []).filter((a) => a.lookups || a.skipLookupWhen || a.phaseEnd === true);
-    if (!asks.length) assert.equal(r.status, 0, `${m.id} validates as accepted (${refusals.map((f) => f.text).join('; ')})`);
+    const handed = (m.refs?.produces || []).filter((k) => k.handedOver).length;
+    if (!asks.length && !handed) assert.equal(r.status, 0, `${m.id} validates as accepted (${refusals.map((f) => f.text).join('; ')})`);
     else {
       assert.equal(r.status, 1, `${m.id} would be refused as an upload`);
       assert.ok(refusals.length && refusals.every((f) => f.check === 'manifest' && onlyShipped.test(f.text)), `${m.id}: refused only for what ships with the server (${refusals.map((f) => f.text).join('; ')})`);
-      assert.equal(refusals.length, asks.reduce((k, a) => k + (a.lookups ? 1 : 0) + (a.skipLookupWhen ? 1 : 0) + (a.phaseEnd === true ? 1 : 0), 0), `${m.id}: one sentence for each`);
+      assert.equal(refusals.length, asks.reduce((k, a) => k + (a.lookups ? 1 : 0) + (a.skipLookupWhen ? 1 : 0) + (a.phaseEnd === true ? 1 : 0), 0) + handed, `${m.id}: one sentence for each`);
     }
     assert.equal(Boolean(out.library), Boolean(m.actions && m.actions.server), `${m.id}: a library hash exactly when it declares actions.server`);
   }

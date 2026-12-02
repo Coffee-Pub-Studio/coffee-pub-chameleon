@@ -989,7 +989,8 @@
       for (const it of items || []) {
         if (!DL_HANDOVER.test(String(it.key))) continue;
         const at = it.value && Number(it.value.at);
-        if (canEdit && Number.isFinite(at) && Date.now() - at > 86400000) { handovers.delete(it.key); host.storage.delete(it.key).catch(() => {}); continue; }
+        // An applied one is listed by core as applied once its key is gone, so it goes after a day; the others stay a week.
+        if (canEdit && Number.isFinite(at) && Date.now() - at > (it.value.state === 'applied' ? 86400000 : 7 * 86400000)) { handovers.delete(it.key); host.storage.delete(it.key).catch(() => {}); continue; }
         handoverHear(it.key, it.value, it.version, false);
       }
       handoverSoon();

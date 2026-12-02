@@ -98,6 +98,7 @@ await test('the manifest: the server carries it, what an agent may ask, the part
   const del = manifest.actions.provides.find((a) => a.name === 'deleteDocument');
   assert.equal(del.effect, 'delete');
   assert.deepEqual(manifest.refs.produces[0].parts, ['text', 'handover']);
+  assert.deepEqual(manifest.refs.produces[0].handedOver, ['handover'], 'core lists a hand-over as applied in the open document, with no Undo');
   assert.equal(manifest.refs.produces[0].key, 'doc:{id}');
   assert.equal(manifest.comments, true);
 });
