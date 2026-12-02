@@ -2974,7 +2974,8 @@
       // A card in a folded column (or cell, or row) is not drawn this time, but it is still the board's card: its drawing stays in the cache, so opening
       // the column puts it back without drawing it again. Only a card the board no longer has is let go.
       if (cardCache.size > nextCache.size) {
-        const ids = new Set(cards.map((k) => k && k.id));
+        const ids = new Set();
+        for (const k of cards) if (k) ids.add(k.id);
         for (const [id, hid] of cardCache) if (!nextCache.has(id) && ids.has(id)) nextCache.set(id, hid);
       }
       cardCache = nextCache;
