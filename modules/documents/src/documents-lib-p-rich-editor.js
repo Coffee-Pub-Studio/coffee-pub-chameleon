@@ -864,6 +864,29 @@
         dispatch(tr);
         return good.length;
       },
+      // HAND-OVER (plan-agent-documents-whiteboard, decision 1): the text as it stands now goes to edit(text), which answers the new text or throws the sentence why not. Only the
+      // blocks that differ are replaced, in one transaction, so what others type in the other blocks stays. -> { changed }.
+      handOver: (edit) => {
+        if (readOnly) throw new Error('That cannot be changed now.');
+        const cur = getText();
+        const next = edit(cur);
+        if (next === cur) return { changed: false };
+        if (env && env.sizeMax && next.length > env.sizeMax) throw new Error('That would be too long. The most is 150,000 characters.');
+        const A = now().doc;
+        const a = [];
+        A.forEach((n) => a.push(n));
+        const b = [];
+        dlRichRead(PM, next, lex).doc.forEach((n) => b.push(n));
+        let p = 0;
+        while (p < a.length && p < b.length && a[p].eq(b[p])) p += 1;
+        let q = 0;
+        while (q < a.length - p && q < b.length - p && a[a.length - 1 - q].eq(b[b.length - 1 - q])) q += 1;
+        const size = (list) => list.reduce((t, n) => t + n.nodeSize, 0);
+        const from = size(a.slice(0, p));
+        const to = A.content.size - size(a.slice(a.length - q));
+        dispatch(now().tr.replaceWith(from, to, b.slice(p, b.length - q)).setMeta('handover', true));
+        return { changed: true };
+      },
       hasRange: () => !now().selection.empty,
       breakAt: (x, y) => {
         if (!view) return -1;
