@@ -118,6 +118,11 @@
 .sheet-edit { position: relative; }
 .dl-find-under { position: absolute; z-index: 0; pointer-events: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; background: none; border-color: transparent; }
 .dl-find-under .dl-find { color: transparent; }
+/* comments (plan-comments): a commented place is tinted; a resolved one is quiet, the one open is stronger. In the Markdown box the words are a copy behind it, so they are clear there. */
+.dl-cmt { background: color-mix(in srgb, var(--accent) 20%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); cursor: pointer; }
+.dl-cmt.is-resolved { background: color-mix(in srgb, var(--text-muted) 14%, transparent); border-bottom-color: color-mix(in srgb, var(--text-muted) 40%, transparent); }
+.dl-cmt.is-current { background: color-mix(in srgb, var(--accent) 38%, transparent); border-bottom-color: var(--accent); }
+.dl-cmt-under .dl-cmt { color: transparent; cursor: text; }
 .sheet-edit .edit-text { position: relative; z-index: 1; }
 /* the ruler (#688): a tool, outside the page and never scaled. A strip above the page (left and right margins) sticks to the top of the view; a narrow one in the left gutter runs
    beside the first page (top and bottom). The script places the ticks and the grips from the page's size on the screen; the strips and the grips are always this size. */

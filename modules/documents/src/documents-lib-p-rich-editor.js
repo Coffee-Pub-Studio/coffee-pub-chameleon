@@ -549,12 +549,14 @@
     let rev = 0;
     let readOnly = false;
     let found = null; // the find bar's matches on show: { list, current }
+    let cmts = []; // comments on show: [{ id, from, to, resolved, current }]
     let cursors = []; // other people's cursors on show: [{ key, name, tint, a, h }]
     // Everything drawn over the text, from the find bar's matches and from other people's cursors: one set of decorations (a view has one decorations prop).
     const drawn = () => view.setProps({ decorations: (state) => {
       const size = state.doc.content.size;
       const decos = [];
       if (found) for (const [i, m] of found.list.entries()) if (m.to <= size) decos.push(PM.Decoration.inline(m.from, m.to, { class: i === found.current ? 'dl-find dl-find-current' : 'dl-find' }));
+      for (const c of cmts) if (c.to <= size && c.from < c.to) decos.push(PM.Decoration.inline(c.from, c.to, { class: `dl-cmt${c.resolved ? ' is-resolved' : ''}${c.current ? ' is-current' : ''}`, 'data-thread': String(c.id).replace(/[^A-Za-z0-9_-]/g, '') }));
       const ys = cursors.length && shared && PM.ySyncPluginKey ? PM.ySyncPluginKey.getState(state) : null;
       if (ys && ys.type && ys.binding) {
         for (const c of cursors) {
@@ -786,6 +788,45 @@
         if (at.scrollIntoView) at.scrollIntoView({ block: 'center', inline: 'nearest' });
         at.classList.remove('is-flash'); void at.offsetWidth; at.classList.add('is-flash'); // the flash again each time
         return true;
+      },
+      // COMMENTS (plan-comments): commentModel() -> { blocks, at(pos), posOf(b, i) } the text of each text block and the way between a place in it and a position of the
+      // document; commentSel() -> { from, to } the words selected now, or null; commentMark(list) draws [{ id, from, to, resolved, current }]; commentReveal(pos) scrolls to it.
+      commentModel: () => {
+        const blocks = [];
+        const parts = [];
+        const starts = [];
+        now().doc.descendants((node, pos) => {
+          if (!node.isTextblock) return true;
+          let text = '';
+          const ps = [];
+          node.forEach((child, offset) => {
+            const here = pos + 1 + offset;
+            if (child.isText) { ps.push({ at: text.length, pos: here, len: child.text.length }); text += child.text; } else text += ' ';
+          });
+          blocks.push(text); parts.push(ps); starts.push({ from: pos + 1, to: pos + 1 + node.content.size });
+          return false;
+        });
+        const posOf = (b, i) => {
+          const ps = parts[b] || [];
+          for (let k = ps.length - 1; k >= 0; k -= 1) if (i >= ps[k].at) return i <= ps[k].at + ps[k].len ? ps[k].pos + (i - ps[k].at) : -1;
+          return -1;
+        };
+        const at = (pos) => {
+          for (let b = 0; b < starts.length; b += 1) {
+            if (pos < starts[b].from || pos > starts[b].to) continue;
+            const ps = parts[b];
+            for (let k = ps.length - 1; k >= 0; k -= 1) if (pos >= ps[k].pos) return { b, i: ps[k].at + Math.min(pos - ps[k].pos, ps[k].len) };
+            return { b, i: 0 };
+          }
+          return null;
+        };
+        return { blocks, at, posOf };
+      },
+      commentSel: () => { const sel = now().selection; return sel && !sel.empty ? { from: sel.from, to: sel.to } : null; },
+      commentMark: (list) => { cmts = Array.isArray(list) ? list : []; if (view) drawn(); },
+      commentReveal: (pos) => {
+        if (!view || !Number.isInteger(pos)) return false;
+        try { const at = view.domAtPos(Math.min(pos, now().doc.content.size)); const n = at.node.nodeType === 1 ? at.node : at.node.parentElement; if (n && n.scrollIntoView) n.scrollIntoView({ block: 'center', inline: 'nearest' }); return true; } catch (err) { return false; }
       },
       findNear: (list) => { const at = now().selection.from; const i = list.findIndex((m) => m.to > at); return i < 0 ? 0 : i; },
       findReplace: (match, text) => {
