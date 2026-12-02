@@ -1001,7 +1001,7 @@
   padding: 0 calc(5px / var(--wb-scale, 1));
   transform: translate(-50%, -50%);
   border: calc(1.5px / var(--wb-scale, 1)) solid var(--surface-card);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   background: var(--accent);
   color: var(--on-accent);
   font: inherit;
