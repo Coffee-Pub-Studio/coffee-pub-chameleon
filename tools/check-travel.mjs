@@ -738,7 +738,8 @@ test('the kind picker shows each marker type once; Where decides block (a day) o
     }
   }
   const page = read('travel.js');
-  assert.ok(/label: 'Markers', options: blockTypes\(\)\.map/.test(page), 'one Markers group of the types that are not automatic');
+  assert.ok(/label: 'Markers', options: blockTypes\(\)\.map\(\(t\) => \(\{ id: `marker:\$\{t\.id\}`, label: t\.label, icon: t\.icon, color: t\.color, words: \['marker', 'time'\] \}\)\) \}/.test(page), 'one Markers group of the marker types, each as marker:<id>');
+  assert.ok(/const blockTypes = \(\) => state\.markerTypes;/.test(page) && !/\bAUTOMATIC\b/.test(page), 'every marker type is offered: no automatic ones are left out of the list');
   assert.ok(!/addTileGroup|label: 'Between days', options/.test(page), 'the Time and Between days groups of the kind picker are gone (a menu of spots between days is another thing)');
   assert.ok(/onChange: \(id\) => applyType\(tileAt\(id, \$\('f-date'\)\.value\)\)/.test(page), 'a choice goes through tileAt with Where');
   assert.ok(/placeOptions\(\$\('f-date'\), \{ placedOnly: marker && !keepUnplaced \}\)/.test(page), 'with a marker chosen Where lists the days and the joints, not "Unscheduled"');
