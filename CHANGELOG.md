@@ -3,6 +3,7 @@
 All notable changes to Coffee Pub Chameleon. Format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
+- **Planner - Itinerary 0.16.46:** **Share** in the title bar's menu makes a read-only link anyone can open with no account: you switch on what the readers may see (the plan only at first; street addresses, booking references, who is on it, notes, costs and things from other tools all start off), leave out single objects, and see the page as the reader will before **Make link**. Print gains **Street addresses** and **From other modules** switches. Seen live in headless Chromium: the sheet, **Make link**, and the public page opened with no sign-in (addresses on, references off); not seen on a phone width, as a guest, or in print.
 - **Planner - Itinerary 0.16.45:** removed an unused marker row template from the page; nothing changes for the person using it. Checked by tool: the module checks and the prototype parity check; not looked at live.
 - **Planner - Itinerary 0.16.44:** an owner can keep the airline addresses in settings: **Airline links** changes a known airline's check-in or flight-status page, adds an airline, or turns an airline's links off, and **Copy as JSON** and **Paste JSON** move the rows between environments. The built-in list stays under them. Checked by tool: the airline list and merge cases and the module checks; not seen live in the settings form, since the list control with extra fields was not drawn on a page here.
 
