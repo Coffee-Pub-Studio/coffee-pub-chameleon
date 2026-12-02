@@ -38,11 +38,19 @@
   <!-- the paste sheet: "Paste a booking" (host.ui.editor, large). The script puts a clone of tpl-paste in it on each open. -->
   <dialog id="paste-dialog" class="sdk-editor"></dialog>
 
+  <!-- the print sheet: "What to include" before printing (host.ui.editor, medium). The script puts a clone of tpl-print-sheet in it
+       on each open. Print is the host's standard entry in the title bar's menu (host.standard.set). -->
+  <dialog id="print-dialog" class="sdk-editor"></dialog>
+
   <!-- "Pick a date..." at the end of Move to another day: a date field under the item's button, Move or Enter picks -->
   <form id="date-pop" class="sdk-popover date-pop" role="dialog" aria-label="Move to a date" hidden>
     <label class="sdk-field"><span class="sdk-label">Move to</span><input id="date-pop-input" type="date" required></label>
     <div class="sdk-popover-foot"><button class="btn" id="date-pop-cancel" type="button">Cancel</button><button class="btn btn-primary" id="date-pop-go" type="submit">Move</button></div>
   </form>
+
+  <!-- the printed page: filled from shareView (travel-lib-share.js) once the sheet's Print is pressed, shown only on paper
+       (travel-lib-print.css) and emptied once the host has printed -->
+  <section id="print" class="print-view tdoc" aria-hidden="true"></section>
 </div>
 <p id="msg" class="hint msg">Loading...</p>
 
@@ -338,6 +346,37 @@
   </form></template>
 <template id="tpl-paste-row"><li class="paste-row"><label class="sdk-choice-row paste-pick"><input type="checkbox" checked><span class="paste-icon"><span class="ic" data-icon=""></span></span><span class="paste-main"><span class="paste-head"><b class="paste-title" data-slot="title"></b><span class="sdk-chip-tag" data-tone="custom" data-slot="kind"></span><span class="sdk-chip-tag" data-tone="ok" data-slot="added" hidden>Added</span></span><span class="paste-line" data-slot="when"></span><span class="paste-line" data-slot="route"></span><span class="paste-chips"><span class="code" data-slot="reference"></span><span class="sdk-chip-tag" data-tone="custom" data-slot="cost"></span><span class="sdk-chip-tag" data-tone="custom" data-slot="travellers"></span></span><span class="paste-notes" data-slot="notes"></span></span></label><button class="btn btn-small paste-edit" type="button" data-action="paste-edit">Edit</button></li></template>
 <template id="tpl-lookup-choice"><li><button class="lookup-choice" type="button"><b data-slot="line"></b><span data-slot="when"></span></button></li></template>
+
+<!-- Print: the sheet ("What to include") and the printed page (see the Print section of travel.js) -->
+<template id="tpl-print-sheet"><form class="sdk-form print-sheet" id="print-form" novalidate>
+    <h3 id="print-title">What to include</h3>
+    <p class="print-lead">Only what is ticked is printed. Untick anything you want to leave off the page.</p>
+    <div class="sdk-form-row print-range">
+      <div class="sdk-field sdk-m"><label class="sdk-label" for="print-from">From</label><select id="print-from" name="from"></select></div>
+      <div class="sdk-field sdk-m"><label class="sdk-label" for="print-to">To</label><select id="print-to" name="to"></select></div>
+    </div>
+    <fieldset class="sdk-section print-section"><legend class="sdk-section-title">Details</legend><div class="sdk-choice-list" id="print-details"></div></fieldset>
+    <fieldset class="sdk-section print-section"><legend class="sdk-section-title"><span data-word="object" data-word-form="many cap"></span></legend>
+      <div class="print-bulk" id="print-bulk"><button class="btn btn-small btn-quiet" type="button" id="print-all">Tick all</button><button class="btn btn-small btn-quiet" type="button" id="print-none">Untick all</button></div>
+      <div class="print-groups" id="print-list"></div>
+      <p class="sdk-hint" id="print-empty" hidden>Nothing on these days.</p>
+    </fieldset>
+    <p class="sdk-form-error" id="print-error" role="alert" hidden></p>
+    <div class="sdk-editor-actions print-actions"><p class="print-summary" id="print-summary" role="status" aria-live="polite"></p><button class="btn btn-quiet" type="button" id="print-cancel">Cancel</button><button class="btn btn-primary" type="submit" id="print-go">Print</button></div>
+  </form></template>
+<template id="tpl-print-detail"><label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="label"></span><span class="sdk-choice-desc" data-slot="hint"></span></span><input type="checkbox" class="sdk-switch" role="switch"></label></template>
+<template id="tpl-print-group"><div class="print-group"><label class="sdk-choice-row print-group-pick"><input type="checkbox"><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="day"></span></span></label><div class="sdk-choice-list print-picks"></div></div></template>
+<template id="tpl-print-pick"><label class="sdk-choice-row print-pick"><input type="checkbox" checked><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="title"></span><span class="sdk-choice-desc" data-slot="sub"></span></span></label></template>
+<!-- The trip document (tdoc-*): the printed page, built to be the share view's page too. One structure: .tdoc > .tdoc-head, then
+     .tdoc-day (a .tdoc-dayhead date lockup and ol.tdoc-entries of li.tdoc-entry) and .tdoc-divider (a marker between days).
+     An entry: .tdoc-when (the time), .tdoc-rail (a round .tdoc-badge with the kind's icon), .tdoc-body (.tdoc-kind, .tdoc-name,
+     .tdoc-sub, a .tdoc-pass for a journey, a .tdoc-stay for a stay's first day, .tdoc-chips of .tdoc-chip, .tdoc-people,
+     .tdoc-notes). travel-lib-print.css styles it, on paper and on screen. -->
+<template id="tpl-print-head"><div class="tdoc-head"><p class="tdoc-eyebrow" data-slot="eyebrow"></p><h1 class="tdoc-title" data-slot="name"></h1><p class="tdoc-dates" data-slot="dates"></p><p class="tdoc-meta" data-slot="facts"></p></div></template>
+<template id="tpl-print-day"><section class="tdoc-day"><div class="tdoc-dayhead"><div class="tdoc-date" aria-hidden="true"><b class="tdoc-date-num" data-slot="num"></b><span class="tdoc-date-mo" data-slot="month"></span></div><div class="tdoc-dayinfo"><p class="tdoc-dayline"><span class="tdoc-daypos" data-slot="position"></span><span class="tdoc-phase" data-slot="phase"></span></p><h2 class="tdoc-dayname" data-slot="name"></h2><p class="tdoc-daysum" data-slot="summary"></p></div></div><ol class="tdoc-entries"></ol></section></template>
+<template id="tpl-print-lane"><div class="tdoc-divider"><span class="tdoc-divider-mark"><span class="ic" data-icon=""></span><span class="tdoc-divider-where" data-slot="where"></span><b class="tdoc-divider-title" data-slot="title"></b><span class="tdoc-divider-note" data-slot="notes"></span></span></div></template>
+<template id="tpl-print-entry"><li class="tdoc-entry"><div class="tdoc-when"><b data-slot="time"></b><span data-slot="until"></span></div><div class="tdoc-rail"><span class="tdoc-badge sdk-card-icon"><span class="ic" data-icon=""></span></span></div><div class="tdoc-body"><span class="tdoc-kind" data-slot="label"></span><h3 class="tdoc-name" data-slot="title"></h3><p class="tdoc-sub" data-slot="place"></p><div class="tdoc-pass" hidden><div class="tdoc-end"><b data-slot="fromCode"></b><span data-slot="fromName"></span></div><div class="tdoc-flight"><span class="tdoc-flight-line"><span class="ic" data-icon=""></span></span><span data-slot="duration"></span></div><div class="tdoc-end tdoc-end-to"><b data-slot="toCode"></b><span data-slot="toName"></span></div></div><div class="tdoc-stay" hidden><div class="tdoc-stay-cell"><span class="tdoc-k">Check in</span><b data-slot="in"></b></div><span class="tdoc-nights" data-slot="nights"></span><div class="tdoc-stay-cell tdoc-stay-out"><span class="tdoc-k">Check out</span><b data-slot="out"></b></div></div><div class="tdoc-chips"></div><p class="tdoc-people" data-slot="people"></p><p class="tdoc-notes" data-slot="notes"></p></div></li></template>
+<template id="tpl-print-chip"><span class="tdoc-chip"><span class="tdoc-k" data-slot="k"></span><span class="tdoc-v" data-slot="v"></span></span></template>
 
 <script>
 /*__JS__*/
