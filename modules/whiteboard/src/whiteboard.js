@@ -745,6 +745,9 @@
   let cutButton = null;
   let copyButton = null;
   let pasteButton = null;
+  let commentPinButton = null; // the Comment on a spot button: the next press on the board drops a pin (#1419)
+  let pinning = false; // that press is waited for
+  let pendingPin = null; // the anchor of the pin just dropped, until the column has taken it for its new thread
   let commentAddButton = null; // the Add comment button (the shared comments column, host.ui.comments); the Comments toggle is the title bar's (setHeader)
   let commenter = null; // host.ui.comments once the host says this person may comment here
   let commentsOk = false;
@@ -804,16 +807,19 @@
     const wantComments = commentsOk && !presenting;
     if (commentsHeadKey !== commentsHeadNow()) setHeader(); // the toggle comes, goes, or is pressed or not
     const wantCommentAdd = wantComments && Boolean(commentAnchorAt());
+    const wantCommentPin = wantComments;
+    if (commentPinButton) commentPinButton.set({ on: pinning });
     if (presentTool) presentTool.set({ on: Boolean(presenting) });
-    if (Boolean(presentTool) === wantPresent && Boolean(deleteButton) === wantDelete && Boolean(arrangeButton) === wantArrange && Boolean(cutButton) === wantCopy && Boolean(copyButton) === wantCopy && Boolean(pasteButton) === wantPaste && Boolean(commentAddButton) === wantCommentAdd) return;
-    for (const b of [arrangeButton, cutButton, copyButton, pasteButton, deleteButton, presentTool, commentAddButton]) if (b) b.destroy();
-    arrangeButton = cutButton = copyButton = pasteButton = deleteButton = presentTool = commentAddButton = null;
+    if (Boolean(presentTool) === wantPresent && Boolean(deleteButton) === wantDelete && Boolean(arrangeButton) === wantArrange && Boolean(cutButton) === wantCopy && Boolean(copyButton) === wantCopy && Boolean(pasteButton) === wantPaste && Boolean(commentAddButton) === wantCommentAdd && Boolean(commentPinButton) === wantCommentPin) return;
+    for (const b of [arrangeButton, cutButton, copyButton, pasteButton, deleteButton, presentTool, commentAddButton, commentPinButton]) if (b) b.destroy();
+    arrangeButton = cutButton = copyButton = pasteButton = deleteButton = presentTool = commentAddButton = commentPinButton = null;
     if (wantPresent) presentTool = host.ui.toolbarButton({ id: 'present-tool', label: 'Present the frames', icon: 'play', iconOnly: true, on: Boolean(presenting), onClick: () => presentToggle() });
     if (wantCopy) cutButton = host.ui.toolbarButton({ id: 'clip-cut', label: 'Cut', icon: 'scissors', iconOnly: true, onClick: () => { if (presenting) return; if (tool.id === 'area' && pictureArea) copyArea(true); else { copy({ cut: true }); writeClipLine(); } } });
     if (wantCopy) copyButton = host.ui.toolbarButton({ id: 'clip-copy', label: 'Copy', icon: 'copy', iconOnly: true, onClick: () => { if (tool.id === 'area' && pictureArea) copyArea(false); else { copy(); writeClipLine(); } } });
     if (wantPaste) pasteButton = host.ui.toolbarButton({ id: 'clip-paste', label: 'Paste', icon: 'paste', iconOnly: true, onClick: () => pasteButtonPress() });
     if (wantDelete) deleteButton = host.ui.toolbarButton({ id: 'delete', label: 'Delete', icon: 'trash', iconOnly: true, onClick: () => removeMany([...sel]) });
     if (wantArrange) arrangeButton = host.ui.toolbarButton({ id: 'arrange', label: 'Arrange', icon: 'arrows-left-right-to-line', iconOnly: true, onClick: (e) => arrangeMenu(toolbarAt(e)) });
+    if (wantCommentPin) commentPinButton = host.ui.toolbarButton({ id: 'comment-pin', label: 'Comment on a spot', icon: 'location-dot', iconOnly: true, on: pinning, onClick: () => pinMode(!pinning) });
     if (wantCommentAdd) commentAddButton = host.ui.toolbarButton({ id: 'comment-add', label: 'Add comment', icon: 'comment-dots', iconOnly: true, onClick: () => { if (commenter) commenter.add(); } });
   }
   // The Present button: start (or follow a presentation to everyone, when one runs and this person is not in it), or leave.
@@ -1261,6 +1267,7 @@
   };
   // `fam`: the family a kind is picked in (the Rectangle is a kind of Shape and of Flowchart); else the first it is in.
   function setTool(id, fam) {
+    if (pinning) pinMode(false); // choosing a tool ends the wait for a pin's spot
     const next = tools.get(id);
     const nextFamily = next ? (fam && FAMILIES.some((f) => f.id === fam && f.kinds.includes(next.id)) ? fam : (FAMILIES.find((f) => f.kinds.includes(next.id)) || {}).id || null) : null;
     if (!next || !policy.canUseTool(next) || (next === tool && nextFamily === family)) { showTool(); return; }
@@ -4016,17 +4023,34 @@
     drawFindMarks();
     if (go) { if (ids.length) showMatch(); else if (wbFindQuery(findInput.value)) say('No matches'); }
   }
-  // ---- Comments (host.ui.comments; whiteboard-lib-v-comments.js): a thread is on one block --------------------------------------
-  // The host draws the thread column and keeps the words; the board draws a small badge with the count at the block's top right, on its own
-  // layer over the blocks (like the find outlines), off while presenting, and not in Save as image or Print (those are drawn from the blocks).
+  // ---- Comments (host.ui.comments; whiteboard-lib-v-comments.js): a thread is on a block or on a spot ----------------------------
+  // The host draws the thread column and keeps the words; the board draws a small badge with the count at the block's top right, or a pin
+  // with the count at its spot, on its own layer over the blocks (like the find outlines), off while presenting, and not in Save as image or
+  // Print (those are drawn from the blocks). A pin is dropped with the Comment on a spot button: the next press on the board puts it there.
   const commentMarks = document.createElement('div');
   commentMarks.className = 'wb-comment-marks';
   $('world').insertBefore(commentMarks, $('frame'));
   for (const type of ['pointerdown', 'pointerup', 'click', 'dblclick', 'contextmenu']) commentMarks.addEventListener(type, (e) => e.stopPropagation());
   const commentObject = () => `board:${session.id}`;
-  const commentAnchorAt = () => wbCommentAnchorAt(sel, (id) => board.get(id));
+  const commentAnchorAt = () => pendingPin || wbCommentAnchorAt(sel, (id) => board.get(id));
+  const commentWhere = { reach: (id) => { const r = renderer.reachOf(id); return r ? { x1: r.x1, y0: r.y0 } : null; }, box: (id) => renderer.rectOf(id) };
+  // Waiting for the press that drops a pin (or not): the crosshair, and the button pressed.
+  function pinMode(on) {
+    pinning = Boolean(on) && commentsOk && !presenting;
+    surface.classList.toggle('wb-pinning', pinning);
+    toolbarTail();
+  }
+  // The press that drops a pin: the anchor is the spot, and the block under it when there is one; the column opens with its box.
+  async function placePin(e) {
+    const p = renderer.toBoard(e.clientX, e.clientY);
+    const id = renderer.blockAt(e.target);
+    const b = id ? board.get(id) : null;
+    pendingPin = wbCommentPinAt(p, b ? { id, type: b.type } : null, (x) => renderer.rectOf(x));
+    pinMode(false);
+    try { if (commenter) await commenter.add(); } finally { pendingPin = null; }
+  }
   function commentDraw(threads, current) {
-    const badges = wbCommentBadges(threads, current, (id) => { const r = renderer.reachOf(id); return r ? { x1: r.x1, y0: r.y0 } : null; });
+    const badges = wbCommentBadges(threads, current, commentWhere);
     const kids = commentMarks.children;
     while (kids.length > badges.length) kids[kids.length - 1].remove();
     badges.forEach((m, i) => {
@@ -4044,13 +4068,15 @@
       b.setAttribute('aria-label', `${m.resolved ? 'Resolved comments' : 'Comments'}: ${m.count}`);
       b.classList.toggle('wb-comment-resolved', m.resolved);
       b.classList.toggle('wb-comment-now', m.current);
+      b.classList.toggle('wb-comment-pin', m.pin);
       b.onclick = () => { if (commenter) commenter.open(commentObject(), m.id); };
     });
   }
   // Bring the block a thread is on into sight, as Find does a match.
   function commentScrollTo(anchor) {
+    const spot = wbCommentSpot(anchor, commentWhere);
     const id = wbCommentBlock(anchor);
-    const r = id && renderer.reachOf(id);
+    const r = wbCommentPin(anchor) ? (spot && { x0: spot.x - 20, y0: spot.y - 20, x1: spot.x + 20, y1: spot.y + 20 }) : id && renderer.reachOf(id);
     if (!r) return;
     const to = wbFindView(r, renderer.view, surface.clientWidth, surface.clientHeight, { min: renderer.limits.min });
     if (to) showView(to);
@@ -4060,7 +4086,7 @@
     if (commenter) return;
     commenter = host.ui.comments({
       anchorAt: commentAnchorAt,
-      describe: (anchor) => wbCommentQuote(board.get(wbCommentBlock(anchor)), wbFindWords),
+      describe: (anchor) => { const pin = wbCommentPin(anchor); return pin ? wbCommentPinQuote(pin.block ? board.get(pin.block) : null, wbFindWords) : wbCommentQuote(board.get(wbCommentBlock(anchor)), wbFindWords); },
       where: () => activeBoardName() || 'Board 1',
       isAlive: (anchor) => wbCommentAlive(anchor, (id) => board.has(id)),
       mark: commentDraw,
@@ -4205,6 +4231,8 @@
     if (e.pointerType === 'mouse' && e.button !== 0 && !middle && !right) return;
     const free = !editing && down === null && !pinch && !panning;
     if (right && (!free || spaceHeld)) return; // only the menu, as a right-click
+    // Waiting to drop a comment pin: this press is the spot (a pan with the middle or right button or Space still pans).
+    if (pinning && !middle && !right && !spaceHeld && !editing) { e.preventDefault(); placePin(e); return; }
     e.preventDefault();
     if ((middle || right || spaceHeld) && free) {
       try { surface.setPointerCapture(e.pointerId); } catch { /* the pointer is gone already */ }
@@ -4451,6 +4479,7 @@
   // Escape clears the pick and goes back to Select, Many off (also from the Hand and the drawing tools); the focus is on the board.
   function escapeToSelect() {
     select(null);
+    if (pinning) pinMode(false); // Escape also ends the wait for a comment pin's spot
     if (many) { many = false; updatePaint(); }
     if (tool.id !== 'select') setTool('select');
     surface.focus({ preventScroll: true });

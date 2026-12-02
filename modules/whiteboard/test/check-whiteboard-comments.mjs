@@ -102,6 +102,53 @@ try {
   await tab.click('#module-frame >>> .wb-comment-mark');
   check(await until(() => tab.eval(`Boolean(__q('[data-thread="${tid}"]'))`)), 'pressing the badge opens the column on that thread');
 
+  // Pins (#1419): a thread on a spot of the board, or on a spot of a block.
+  const column = () => tab.eval(`(() => { let n = 0; const walk = (root) => { for (const e of root.querySelectorAll('aside.mf-comments')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) n += 1; } for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return n; })()`);
+  const pinsOf = () => tab.eval(`(() => { const out = []; const els = __all('#module-frame >>> .wb-comment-pin'); for (const e of els) { const r = e.getBoundingClientRect(); out.push({ text: e.textContent, x: r.x + r.width / 2, y: r.y + r.height, resolved: e.classList.contains('wb-comment-resolved') }); } return out; })()`);
+  const blockRect = () => tab.eval(`(() => { const r = ${Q('.wb-block[data-id="s1"]')}.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  const free = await call('POST', `/api/spaces/${space}/comments`, { module: 'whiteboard', object: 'board:main', anchor: { at: { x: 700, y: 480 } }, quote: 'a spot on the board', where: 'Board 1', text: 'Look here', mentions: [] });
+  const onBlock = await call('POST', `/api/spaces/${space}/comments`, { module: 'whiteboard', object: 'board:main', anchor: { at: { x: 180, y: 170 }, block: 's1', dx: 0.5, dy: 0.5 }, quote: 'a rectangle', where: 'Board 1', text: 'This corner', mentions: [] });
+  check(await until(async () => (await pinsOf()).length === 2), 'a pin on a spot and a pin on a block each draw a pin with its count');
+  const r1 = await blockRect();
+  const near = (a, b) => Math.abs(a - b) < 6;
+  let both = await pinsOf();
+  check(both.some((p) => near(p.x, r1.x + r1.w / 2) && near(p.y, r1.y + r1.h / 2)), 'the pin on the block sits at the middle of the block, as its share says');
+  // The block moves: its pin goes with it. The block is deleted: its pin is detached and goes; the free pin stays. The block back: the pin is back.
+  await put({ ...rect, x: rect.x + 300 });
+  await sleep(1200);
+  const r2 = await blockRect();
+  check(r2.x > r1.x + 100, 'the block has moved on the board');
+  check(await until(async () => (await pinsOf()).some((p) => near(p.x, r2.x + r2.w / 2) && near(p.y, r2.y + r2.h / 2))), 'the block moved: its pin went with it');
+  const items2 = (await call('GET', `/api/modules/whiteboard/data?scope=space&space=${space}`)).items || [];
+  const v2 = (items2.find((i) => i.key === keyOf('s1')) || {}).version;
+  await call('DELETE', `${data('s1')}${v2 === undefined ? '' : `&version=${v2}`}`);
+  check(await until(async () => (await pinsOf()).length === 1), 'the block deleted: its pin is detached and goes, the pin on a spot stays');
+  await put({ ...rect, x: rect.x + 300 });
+  check(await until(async () => (await pinsOf()).length === 2), 'the block back under its id: its pin is back');
+  await call('PATCH', `/api/spaces/${space}/comments/${free.thread.id}?module=whiteboard`, { resolved: true });
+  check(await until(async () => (await pinsOf()).some((p) => p.resolved)), 'a resolved pin is marked resolved');
+  await tab.click('.mf-titlebar-btn', 'Comments');
+  check(await until(async () => (await column()) === 0), 'the column is closed before the pin is dropped');
+  // The button waits for the press that drops a pin: the crosshair, ended by Escape, and a press on the board ends it too.
+  const pinning = () => tab.eval(`${Q('#board')}.classList.contains('wb-pinning')`);
+  check(await has('Comment on a spot'), 'a person who may comment has a Comment on a spot button');
+  await tab.click('.mf-toolbar button, button', 'Comment on a spot');
+  check(await until(pinning), 'pressing Comment on a spot waits for the spot: the board shows the crosshair');
+  await tab.key('Escape');
+  check(await until(async () => !(await pinning())), 'Escape ends the wait');
+  await tab.click('.mf-toolbar button, button', 'Comment on a spot');
+  await until(pinning);
+  const r3 = await blockRect();
+  const before = ((await call('GET', `/api/spaces/${space}/comments?module=whiteboard&object=board:main`)).threads || []).length;
+  await tab.mouse('mouseMoved', r3.x + r3.w + 120, r3.y + 10, { button: 'none', clickCount: 0 });
+  await tab.mouse('mousePressed', r3.x + r3.w + 120, r3.y + 10);
+  await tab.mouse('mouseReleased', r3.x + r3.w + 120, r3.y + 10);
+  check(await until(async () => !(await pinning())), 'a press on the board ends the wait');
+  check(await until(async () => (await column()) > 0), 'and the column opens with its box for the new comment');
+  const after = ((await call('GET', `/api/spaces/${space}/comments?module=whiteboard&object=board:main`)).threads || []).length;
+  check(after === before, 'no thread is made until words are sent');
+  void onBlock;
+
   // Present: the badges are off.
   await tab.click('.mf-toolbar button, button', 'Present the frames');
   await sleep(1500);

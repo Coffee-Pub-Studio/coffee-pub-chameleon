@@ -367,6 +367,8 @@ A comment is a conversation pinned to one block: a teacher can comment on a stud
 2. Press **Add comment** in the toolbar. The comments column opens at the right of the board, with a box ready for your words.
 3. Type your comment and send it.
 
+**Comment on a spot.** To point at a place, not a whole block, press **Comment on a spot** in the toolbar and then press the place on the board. The cursor is a crosshair while it waits; **Escape**, or choosing a tool, stops the wait. The comments column opens with a box ready, and nothing is made until you send your words. The thread is pinned there: a small pin with the number of comments stays at that spot. If you pressed on a block, the pin sits on that block and moves and resizes with it. If that block is deleted, the pin is hidden and its comments stay, and **Undo** brings the pin back. A pin on empty board stays where it is.
+
 - A small badge with the number of comments sits at the block's top right. Press it to open that thread. A thread you have resolved has a quieter badge.
 - The **Comments** button in the title bar, at the right beside Zoom and Find, opens and closes the column. The column lists every thread on the board you are looking at, and each has **Reply** and **Resolve** (**Reopen** once it is resolved).
 - If the block is deleted, its comments stay and the thread says that what it was about is gone. **Undo** that delete and the thread is back on the block.
