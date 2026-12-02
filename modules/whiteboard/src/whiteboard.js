@@ -745,10 +745,14 @@
   let cutButton = null;
   let copyButton = null;
   let pasteButton = null;
-  let commentsButton = null; // the Comments toggle and the Add comment button (the shared comments column, host.ui.comments)
-  let commentAddButton = null;
+  let commentAddButton = null; // the Add comment button (the shared comments column, host.ui.comments); the Comments toggle is the title bar's (setHeader)
   let commenter = null; // host.ui.comments once the host says this person may comment here
   let commentsOk = false;
+  // The Comments toggle sits among the title bar's own icons, next to the column it opens (as Documents' does): drawn while this person may
+  // comment here and no frames are presented, pressed while the column is open. commentsHeadNow() is what it should be now, commentsHeadKey
+  // what was last drawn; toolbarTail() (run when the column opens or closes, when presenting starts or ends) repaints only when they differ.
+  let commentsHeadKey = '';
+  const commentsHeadNow = () => (commentsOk && !presenting ? (commenter && commenter.isOpen() ? 'on' : 'off') : 'none');
   // A copy from the buttons also leaves a short line on the phone's own clipboard, so a Paste can tell that the board's copy is the newer one
   // (what was on the clipboard before, a picture or a table, is gone); the keys put CLIP_MARK there instead.
   const CLIP_LINE = 'Whiteboard blocks';
@@ -796,21 +800,20 @@
     // Cut, Copy and Paste as buttons (a phone has no keys and no right-click): Cut and Copy while something copyable is picked, Paste once something is copied.
     const wantCopy = policy.canEdit && sel.size > 0 && copyable().length > 0;
     const wantPaste = policy.canCreate() && !presenting;
-    // Comments: the column's toggle whenever this person may comment here; Add comment while exactly one block that may hold a thread is picked.
+    // Comments: the column's toggle is in the title bar (setHeader), drawn whenever this person may comment here; Add comment (here) while exactly one block that may hold a thread is picked.
     const wantComments = commentsOk && !presenting;
+    if (commentsHeadKey !== commentsHeadNow()) setHeader(); // the toggle comes, goes, or is pressed or not
     const wantCommentAdd = wantComments && Boolean(commentAnchorAt());
     if (presentTool) presentTool.set({ on: Boolean(presenting) });
-    if (commentsButton) commentsButton.set({ on: Boolean(commenter && commenter.isOpen()) });
-    if (Boolean(presentTool) === wantPresent && Boolean(deleteButton) === wantDelete && Boolean(arrangeButton) === wantArrange && Boolean(cutButton) === wantCopy && Boolean(copyButton) === wantCopy && Boolean(pasteButton) === wantPaste && Boolean(commentsButton) === wantComments && Boolean(commentAddButton) === wantCommentAdd) return;
-    for (const b of [arrangeButton, cutButton, copyButton, pasteButton, deleteButton, presentTool, commentsButton, commentAddButton]) if (b) b.destroy();
-    arrangeButton = cutButton = copyButton = pasteButton = deleteButton = presentTool = commentsButton = commentAddButton = null;
+    if (Boolean(presentTool) === wantPresent && Boolean(deleteButton) === wantDelete && Boolean(arrangeButton) === wantArrange && Boolean(cutButton) === wantCopy && Boolean(copyButton) === wantCopy && Boolean(pasteButton) === wantPaste && Boolean(commentAddButton) === wantCommentAdd) return;
+    for (const b of [arrangeButton, cutButton, copyButton, pasteButton, deleteButton, presentTool, commentAddButton]) if (b) b.destroy();
+    arrangeButton = cutButton = copyButton = pasteButton = deleteButton = presentTool = commentAddButton = null;
     if (wantPresent) presentTool = host.ui.toolbarButton({ id: 'present-tool', label: 'Present the frames', icon: 'play', iconOnly: true, on: Boolean(presenting), onClick: () => presentToggle() });
     if (wantCopy) cutButton = host.ui.toolbarButton({ id: 'clip-cut', label: 'Cut', icon: 'scissors', iconOnly: true, onClick: () => { if (presenting) return; if (tool.id === 'area' && pictureArea) copyArea(true); else { copy({ cut: true }); writeClipLine(); } } });
     if (wantCopy) copyButton = host.ui.toolbarButton({ id: 'clip-copy', label: 'Copy', icon: 'copy', iconOnly: true, onClick: () => { if (tool.id === 'area' && pictureArea) copyArea(false); else { copy(); writeClipLine(); } } });
     if (wantPaste) pasteButton = host.ui.toolbarButton({ id: 'clip-paste', label: 'Paste', icon: 'paste', iconOnly: true, onClick: () => pasteButtonPress() });
     if (wantDelete) deleteButton = host.ui.toolbarButton({ id: 'delete', label: 'Delete', icon: 'trash', iconOnly: true, onClick: () => removeMany([...sel]) });
     if (wantArrange) arrangeButton = host.ui.toolbarButton({ id: 'arrange', label: 'Arrange', icon: 'arrows-left-right-to-line', iconOnly: true, onClick: (e) => arrangeMenu(toolbarAt(e)) });
-    if (wantComments) commentsButton = host.ui.toolbarButton({ id: 'comments-toggle', label: 'Comments', icon: 'comments', iconOnly: true, on: Boolean(commenter && commenter.isOpen()), onClick: () => { if (commenter) commenter.toggle(commentObject()); } });
     if (wantCommentAdd) commentAddButton = host.ui.toolbarButton({ id: 'comment-add', label: 'Add comment', icon: 'comment-dots', iconOnly: true, onClick: () => { if (commenter) commenter.add(); } });
   }
   // The Present button: start (or follow a presentation to everyone, when one runs and this person is not in it), or leave.
@@ -3192,8 +3195,10 @@
   function setHeader() {
     if (!host.header) return;
     const sel = selectOf();
+    commentsHeadKey = commentsHeadNow();
     host.header.set([
       ...(sel.show ? [{ kind: 'select', id: 'boards-select', label: sel.label, title: 'Boards', items: selectItemsOf(sel) }] : []),
+      ...(commentsHeadKey !== 'none' ? [{ id: 'comments', icon: 'comments', title: 'Comments', on: commentsHeadKey === 'on' }] : []),
       ...(policy.canEdit ? [{ id: 'background', icon: 'palette', title: 'Background colour…', overflow: true }] : []),
       { id: 'export', icon: 'file-image', title: 'Save as image…', overflow: true },
       { id: 'present', icon: 'play', title: 'Present', overflow: true },
@@ -3205,6 +3210,7 @@
   if (host.header) {
     host.on('header', (e) => {
       if (e && e.id === 'boards-select') boardsPick(e.value);
+      if (e && e.id === 'comments') { if (commenter && commentsOk && !presenting) commenter.toggle(commentObject()); }
       if (e && e.id === 'export') openExport();
       if (e && e.id === 'background' && !presenting) backgroundMenu(toolbarAt(null)); // under the title bar, at its right end
       if (e && e.id === 'present') { if (presenting) stopPresenting(); else startPresenting(); }
