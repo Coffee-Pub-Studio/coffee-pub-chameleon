@@ -83,6 +83,15 @@ await test('the runner: a delete only from an action that says ownParts, only { 
   assert.deepEqual(outcomeOf(answerOf({ writes: many }), { own, ownParts: true }), { fault: 'writes' }, 'a removal counts as a write');
 });
 
+await test('the harness: a delete answer is accepted from an ownParts action and a fault (delete) from one without it', async () => {
+  const { onRunner, useModuleDir } = await import('./module-actions-harness.mjs');
+  useModuleDir('fixture-parts', FIXTURE);
+  const world = { space: { id: 's1', name: 'Camp' }, rows: { 'block:b:1': { text: '1' } } };
+  const asked = { keys: 'block:b:1' };
+  assert.deepEqual((await onRunner('fixture-parts', 'removeBlocks', asked, world)).writes, [{ key: 'block:b:1', delete: true }], 'ownParts: the delete is carried');
+  assert.deepEqual(await onRunner('fixture-parts', 'removeAny', asked, world), { fault: 'delete' }, 'no ownParts: refused');
+});
+
 await test('the records: a removed part is in its request\'s group; a delete without a part stands alone', () => {
   const r = new AgentRecords(path.join(base, 'records'), { log: quiet });
   const object = { module: 'fixture-parts', kind: 'board', id: 'b', scope: 'space', key: 'board:b' };
