@@ -303,6 +303,15 @@ function cleanRefs(rawRefs, id) {
       }
       produced.parts = parts;
     }
+    // The parts the open page applies itself (server/object-parts.js handedOverPart): `handedOver: ["handover"]`, each one of this
+    // kind's `parts`. A change to such a part is listed in What it changed with no Undo, and says why. Only a bundled module may
+    // declare it (server/module-check.js).
+    if (p.handedOver !== undefined && p.handedOver !== null) {
+      if (!Array.isArray(p.handedOver) || !p.handedOver.length || !produced.parts || p.handedOver.some((x) => typeof x !== 'string' || !produced.parts.includes(x))) {
+        throw new ModuleError(`module.json: refs "${kind}" handedOver must list some of the kind's own parts`);
+      }
+      produced.handedOver = [...new Set(p.handedOver)];
+    }
     refs.produces.push(produced);
   }
   // A stored key belongs to one thing: a part prefix is no kind's own key, and only one kind names it.
