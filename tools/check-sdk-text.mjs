@@ -7,7 +7,10 @@
  *   - words: the words typed, lower-cased, capped, a lone # dropped with hashNumber;
  *   - ranges: where the words typed stand in one text (for a find bar, host.ui.findBar): together, in order, any case, any white
  *     space between, never a pattern, never overlapping, capped;
- *   - no module under modules/<id>/src splits a typed query into words and lower-cases it itself.
+ *   - no module under modules/<id>/src splits a typed query into words and lower-cases it itself;
+ *   - host.util.approvalLine (the shared "this update waits for an approval" line): empty until something waits; the owner-or-admin
+ *     wording for an owner or the admin and "Ask an owner or the admin ..." for anyone else; { permission } says it only when that
+ *     key is among module.pendingPermissions.
  * Usage: node tools/check-sdk-text.mjs. Exits 1 on any failure.
  */
 import fs from 'node:fs';
@@ -126,6 +129,43 @@ test('no bundled module carries its own search matcher', () => {
   }
   assert.deepEqual(found, [], `use host.util.text.matchAll instead: ${found.join(' ')}`);
 });
+
+// host.util.approvalLine, with the hello a frame would answer (module.needsApproval, module.pendingPermissions, user.role).
+async function approvalHost(role, module) {
+  const { host } = win.createHost({ call: async (name) => (name === 'hello' ? { user: { key: 'u', name: 'U', role }, module: { id: 'planner', name: 'Planner', ...module } } : {}), root: { appendChild() {} }, rootElement: {} });
+  await host.ready();
+  return host.util.approvalLine;
+}
+const WAITING = { needsApproval: true, pendingPermissions: ['plan.edit'] };
+const ASK = 'Ask an owner or the admin to approve the update to Planner in Manage > Modules.';
+const APPROVE = 'Approve the update to Planner in Manage > Modules.';
+for (const [name, fn] of [
+  ['approvalLine is empty before ready and when nothing waits', async () => {
+    const early = win.createHost({ call: () => new Promise(() => {}), root: { appendChild() {} }, rootElement: {} }).host.util.approvalLine;
+    assert.equal(early(), '');
+    assert.equal((await approvalHost('member', { needsApproval: false, pendingPermissions: [] }))(), '');
+    assert.equal((await approvalHost('member', { needsApproval: false, pendingPermissions: ['plan.edit'] }))({ permission: 'plan.edit' }), '', 'a key alone is not a wait');
+  }],
+  ['approvalLine with no argument says it for anyone waiting', async () => {
+    assert.equal((await approvalHost('member', WAITING))(), ASK);
+    assert.equal((await approvalHost('guest', WAITING))(), ASK);
+    assert.equal((await approvalHost('moderator', WAITING))(), ASK, 'a moderator cannot approve');
+    assert.equal((await approvalHost('owner', WAITING))(), APPROVE);
+    assert.equal((await approvalHost('admin', WAITING))(), APPROVE);
+  }],
+  ['approvalLine { permission } says it only for a waiting key', async () => {
+    const asMember = await approvalHost('member', WAITING);
+    assert.equal(asMember({ permission: 'plan.edit' }), ASK);
+    assert.equal(asMember({ permission: 'plan.other' }), '');
+    assert.equal(asMember({}), ASK, 'no permission named: as with no argument');
+    assert.equal((await approvalHost('owner', WAITING))({ permission: 'plan.edit' }), APPROVE);
+    assert.equal((await approvalHost('owner', WAITING))({ permission: 'plan.other' }), '');
+    assert.equal((await approvalHost('member', { needsApproval: true }))({ permission: 'plan.edit' }), '', 'no list: nothing is known to wait');
+    assert.equal((await approvalHost('member', { needsApproval: true, pendingPermissions: [] }))({ permission: 'plan.edit' }), '');
+  }],
+]) {
+  try { await fn(); passed += 1; } catch (err) { fails.push(`${name}: ${err.message}`); }
+}
 
 if (fails.length) {
   console.error(`check-sdk-text: ${fails.length} failed`);

@@ -5061,15 +5061,19 @@
       // ready) answers `fallback` when given, else the key itself. Plain text: set it with textContent, never as HTML.
       label: (key, o) => utilLabel(locale().labels, key, o),
       // The line to show where something is missing because this module's update waits for an approval (a box or a row a new
-      // permission would give): "Ask your admin to approve the update to Planner in Manage > Modules." for most people, and
-      // "Approve the update to Planner in Manage > Modules." for an owner or the admin, who can. Empty text when nothing waits
-      // (or before ready), so show it only when it is not empty. Plain text: set it with textContent.
-      approvalLine: () => {
+      // permission would give): "Ask an owner or the admin to approve the update to Planner in Manage > Modules." for most
+      // people, and "Approve the update to Planner in Manage > Modules." for an owner or the admin, who can. Empty text when
+      // nothing waits (or before ready), so show it only when it is not empty. { permission: "<key>" } says it only when that
+      // permission is one of those waiting (info.module.pendingPermissions), so a module shows it where its own matters.
+      // Plain text: set it with textContent.
+      approvalLine: (o) => {
         if (!info || !info.module || info.module.needsApproval !== true) return '';
+        const key = o && o.permission;
+        if (key !== undefined && key !== null && !(Array.isArray(info.module.pendingPermissions) && info.module.pendingPermissions.includes(key))) return '';
         const can = Boolean(info.user && (info.user.role === 'owner' || info.user.role === 'admin'));
-        const w = (key, o) => utilWord(locale().words, key, o);
+        const w = (k, opt) => utilWord(locale().words, k, opt);
         const where = `in Manage > ${w('module', { many: true, cap: true })}.`;
-        return can ? `Approve the update to ${info.module.name} ${where}` : `Ask your ${w('admin')} to approve the update to ${info.module.name} ${where}`;
+        return can ? `Approve the update to ${info.module.name} ${where}` : `Ask ${w('owner', { a: true })} or the ${w('admin')} to approve the update to ${info.module.name} ${where}`;
       },
       // Fill every element marked data-word="<code name>" in `root` (an element, a fragment or the module's root) with
       // its word, as the host's own pages do: data-word-form takes any of many, cap and a, space-separated.
