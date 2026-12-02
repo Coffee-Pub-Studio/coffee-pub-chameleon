@@ -5,7 +5,10 @@ half (the texts, the records, the admin's list); experience-design builds the pa
 page, Profile, Manage); quality-assurance reads the agreement gate again after any change to it (it is security-sensitive);
 content-manager documents once a step lands. The texts themselves are not this plan's work: they belong to a lawyer.
 
-**Status:** Draft for Thomas to decide, 2026-12-02. Nothing is decided and nothing is built. It comes from the request to
+**Status:** Draft, 2026-12-02. Thomas has decided three of the questions (decisions 1 to 3 below: the privacy notice is
+agreed together with the terms, the beta NDA stays for the whole server, a changed text asks everyone again at once); the
+rest are open for him (the questions at the end). Nothing is built, and nothing goes live before counsel's review and
+Thomas's sign-off. It comes from the request to
 plan where the three legal drafts in [`documentation/legal/`](../legal/) appear: at sign-up, in a person's Profile or
 Settings, what is stored, what happens when a text changes, guests, agents and the admin's view. Facts are marked
 **(code)**, read on `origin/main` at `0479ba05`, or **(docs)**. Nothing was run.
@@ -73,70 +76,62 @@ What core already has for each piece, and which case it is: (1) use it, (2) exte
 | Drawing a text with headings, bold, bullets and links | The safe reader `markdown()` (`public/sdk/host.js`, also `window.hostText`), and two copies of a plain-paragraph drawer (`login-step.js`, `space.js`) | 2 | The reader must be usable by the agreement page and the guest form before anyone has agreed, so it moves to a small file the gate leaves open; both pages' copies move onto it. |
 | Reading a text again from Profile | `GET /api/agreements` (public), the Profile page's panels, `confirmDialog` (`public/confirm.js`) and the shared overlay pieces | 1 | One new panel on the Profile tab. The builder confirms which dialog piece suits a long scrolling text. |
 | A page anyone can read, signed in or not | The gate's open list, `GET /api/agreements` | 2 | A small public reading page and its routes, so the drafts' links (`[PRIVACY URL]`, `[TERMS URL]`) have an address, and a visitor can read before signing up. |
-| The privacy notice | Nothing | 2 | A third text read like the other two (decision to come, option 1). |
-| Who is asked the NDA | `NDA_FILE`, a server-wide variable | 1 or 2 | Option 2: as it is, or a per-environment switch in the host console. |
+| The privacy notice | Nothing | 2 | Decision 1: a third text in the same list as the terms and the NDA (`DOCS` in `server/agreements.js`), so the existing gate, page, records and guest routes carry it with no new mechanism. |
+| Who is asked the NDA | `NDA_FILE`, a server-wide variable | 1 | Decision 2: as it is; nothing to build. |
 | The admin's view | Manage's Users list, the host console's environment card, the owner's export | 2 | A mark on each person, counts, and a download of the records, for owners and the admin. |
 | Keeping the exact text a person agreed to | Nothing | 2 | A copy of each version written once at start (option 4). |
-| The agent's gate | `agreementExempt`, [plan-agent-access](plan-agent-access.md) | 1 | Whatever Thomas decides (option 6) is a few lines in the gate. |
+| The agent's gate | `agreementExempt`, [plan-agent-access](plan-agent-access.md) | 1 | Whatever Thomas decides (option 6, open) is a few lines in the gate. |
 
 ## Where each text appears
 
-Proposed, on the planner's leans. Changes with Thomas's answers below.
+On Thomas's decisions 1 to 3, and the planner's leans for what is still open.
 
 | Who | Terms of service | Privacy notice | Beta NDA |
 |---|---|---|---|
-| **A person with an account, first time** (after `/register`, an invite or a personal link) | Shown on `/agree`; agrees by typing first and last name and **Agree**. | Shown on the same page, under the terms, with the line "How we handle your data". No click for it of its own. | Shown and agreed in the same step, where the server asks for it (option 2). |
-| **The same person, a text has changed** | `/agree` again, with a line saying which text changed. | Shown again; nothing to agree to. | As the terms. |
-| **A person who wants to read them again** | Profile, a **Terms and notices** panel: each text with the version agreed and the date, and **Read**. | Same panel, **Read**. | Same panel, only where it applies. |
+| **A person with an account, first time** (after `/register`, an invite or a personal link) | Shown on `/agree`; agrees by typing first and last name and **Agree**. | Shown on the same page, under the terms; one **Agree** covers both (decision 1). | Shown and agreed in the same step, where the server asks for it (the whole server, decision 2). |
+| **The same person, a text has changed** | `/agree` again, with a line saying which text changed, for every account at once (decision 3). | The same: a change to it asks everyone again. | As the terms. |
+| **A person who wants to read them again** | Profile, a **Terms and notices** panel: each text with the version agreed and the date, and **Read**. | Same panel, with the version agreed and the date. | Same panel, only where the server asks for it. |
 | **A visitor, before an account** | The public reading page, linked from the sign-in and sign-up pages. | Same page. | Not shown (it is for people already let in). |
-| **A guest by link or at the door** | On the guest form with a name field, as today. | A line and a link on that form. | Where the server asks for it, as today. |
-| **An agent** | Not asked (option 6). | Reachable through its owner's page. | Not asked. |
+| **A guest by link or at the door** | On the guest form with a name field, as today. | On that form, agreed with the terms by the same typed name. | Where the server asks for it, as today. |
+| **An agent** | Not asked (option 6). | Not asked (option 6, open). | Not asked. |
 
 ## Options
 
-### 1. The privacy notice: shown, or agreed to
+### 1. The privacy notice: shown, or agreed to (decided: B)
 
-Thomas's words are to accept the terms and see the privacy notice. Whether a notice must be accepted is for counsel; the
-options differ in what the product keeps.
+Thomas's earlier words were to accept the terms and see the privacy notice. Whether a notice must be agreed to is for
+counsel; he chose B on 2026-12-02 (decision 1).
 
-- **A. Shown, never agreed to (the planner's lean, and Thomas's wording).** A third text, `PRIVACY_FILE`, read at start like
-  the other two, shown on `/agree` and the guest form, on the reading page and in Profile. A change to it asks nobody
-  again. *Costs:* the product keeps no record that a person was shown a version. *Rules out:* proving who saw which
-  notice.
-- **B. A third text agreed to with the others.** One **Agree** covers all three; a change to the notice asks everyone
-  again and every person's record names its version. *Costs:* a fix to the notice, even a typo, stops every session until
-  people agree. *Gains:* the record counsel may want.
-- **C. A link only, no text in the product.** The notice lives on a website. *Rules out:* reading it in the product and a
-  version the product can name. Not recommended: the terms draft (clause 12.1) and the NDA draft already point at an
-  address and none exists.
+- **A. Shown, never agreed to.** *Not chosen.* A third text read at start and shown, with no agreement; a change to it
+  would ask nobody again. *Costs:* the product keeps no record that a person was shown a version.
+- **B. A third text agreed to with the others (chosen).** One **Agree** covers all of them; a change to the notice asks
+  everyone again and every person's record names its version. *Costs:* a fix to the notice, even a typo, stops every
+  session until people agree (see decision 3). *Gains:* the record counsel may want.
+- **C. A link only, no text in the product.** *Not chosen.* It leaves nothing the product can name or show.
 
-### 2. Who is asked the beta NDA
+### 2. Who is asked the beta NDA (decided: A)
 
 Today `NDA_FILE` is one file for the whole server, and everyone on it agrees: every account, and every guest.
 
-- **A. As it is: the NDA is asked of everyone on a server where `NDA_FILE` is set (the planner's lean for now).** The host
-  sets it on the beta server and takes it off when the beta ends. *Costs:* nothing to build. *Rules out:* beta testers
-  and non-testers on one server; when the variable is removed nobody is asked, and the records stay.
-- **B. A per-environment switch in the host console** ("Ask for the beta NDA"), for a hosted server with some environments
-  in the beta and some not. *Costs:* a field in the host's record of each environment, the console control and the gate
-  reading the environment (security-sensitive, about one builder-day). *Gains:* the right choice once a hosted server
-  holds both.
-- **C. A per-person mark** ("beta tester"), set by an owner or the admin. *Costs:* the most (a mark, its screen, rules
-  for guests, who may change it) and a person could be unmarked. The NDA draft says an invited guest must agree too, so a
-  per-person mark cannot cover guests. Not recommended.
+- **A. As it is: asked of everyone on a server where `NDA_FILE` is set (chosen).** The host sets it on the beta server and
+  takes it off when the beta ends. *Costs:* nothing to build. *Rules out:* beta testers and non-testers on one server;
+  when the variable is removed nobody is asked, and the records stay.
+- **B. A per-environment switch in the host console.** *Not chosen.* For a hosted server with some environments in the
+  beta and some not; a field in the host's record of each environment, the console control and the gate reading the
+  environment (security-sensitive, about one builder-day). Kept here in case a hosted server one day holds both.
+- **C. A per-person "beta tester" mark.** *Not chosen.* The most to build, a person could be unmarked, and the NDA draft
+  says an invited guest must agree too, which a per-person mark cannot cover.
 
-### 3. A text changes
+### 3. A text changes (decided: A)
 
-- **A. As built: everyone agrees again at once (the planner's lean).** The next request of every account goes to `/agree`
-  and every guest session ends. *Costs:* a typo in the file stops everyone, an open call included; the host changes the
-  text outside play. The page should say why ("The terms have changed. Read them, then agree.").
-- **B. Ask at the next sign-in.** An open session carries on until it ends (sessions last 30 days). *Costs:* a change takes
-  up to a month to reach everyone, which counsel may not accept; a server change in the gate.
-- **C. The host writes a version label in the text and only a new label asks again.** A typo fix does not ask everyone.
-  *Costs:* a record names a label and not the exact words, so the product could no longer show that a person agreed to
-  those exact words (see option 4).
+- **A. As built: everyone agrees again at once (chosen).** The next request of every account goes to `/agree` and every
+  guest session ends. *Costs:* a typo in a file stops everyone, an open call included; the host changes a text outside
+  play, and the page says why ("The terms have changed. Read them, then agree."). With decision 1 this holds for the
+  privacy notice too.
+- **B. Ask at the next sign-in.** *Not chosen.* An open session would carry on until it ends (up to 30 days).
+- **C. A host-written version label.** *Not chosen.* A record would name a label and not the exact words.
 
-### 4. What is stored
+### 4. What is stored (open)
 
 The account's record `agreed: [{ doc, version, at }]` and the guest file stay as they are: small JSON, no database.
 Two small additions are open, each worth a counsel answer:
@@ -149,7 +144,7 @@ Two small additions are open, each worth a counsel answer:
   few hundred kilobytes. *Without it:* a replaced file leaves records that name words nobody can show. The planner's
   lean: keep it.
 
-### 5. The admin's view
+### 5. The admin's view (open)
 
 - **A. A small view in Manage and the host console (the planner's lean).** In Users, a mark on each person: "Agreed to
   the current texts", or "Not yet" with the date they last agreed; guests are counted, not listed by name on the page.
@@ -157,7 +152,7 @@ Two small additions are open, each worth a counsel answer:
   The host console's environment card shows the same counts.
 - **B. No view; the records stay in the files.** *Costs:* nothing, and an owner cannot tell who is stuck at `/agree`.
 
-### 6. Agents
+### 6. Agents (open)
 
 - **A. Stay exempt, as decided on 2026-11-16 (the planner's lean until Thomas revisits).** The owner who made the agent
   has agreed; the terms (clause 8.4) say so.
@@ -166,7 +161,7 @@ Two small additions are open, each worth a counsel answer:
   *Costs:* a few lines in the gate and three check cases. *Gains:* an agent never keeps working under a text its maker
   has not accepted. This does not make the agent a party to the terms; counsel decides whether that matters.
 
-### 7. Agreeing before or after the account exists
+### 7. Agreeing before or after the account exists (open)
 
 - **A. After, as today (the planner's lean).** The account exists with only a login, a name and a password hash, and
   nothing else is reachable until the person agrees.
@@ -176,7 +171,19 @@ Two small additions are open, each worth a counsel answer:
 
 ## Decisions
 
-None yet. Earlier decisions this plan follows, and does not reopen:
+Thomas, 2026-12-02 (his clickable answers):
+
+1. **The privacy notice is agreed together with the terms.** One agreement covers both. The notice is a third text in
+   the same list as the terms and the beta NDA, read from `PRIVACY_FILE`, with its own version, and the records name it.
+   A change to it asks everyone again (decision 3).
+2. **The beta NDA stays for the whole server, as now.** `NDA_FILE` is one file for every environment on a server, and
+   everyone on it, guests included, agrees to it. The per-environment switch and the per-person mark are not chosen.
+3. **When a text changes, everyone agrees again at once, as now.** Every account on its next request, every guest session
+   ends. No grace, no wait for the next sign-in, no version label.
+
+None of this is legal advice; counsel reviews the texts and how they are asked before anything goes live.
+
+Earlier decisions this plan follows, and does not reopen:
 
 - The texts are the host's files, read at start, versioned by their hash; the gate is on the server ahead of every route;
   a guest's agreement records a typed name and proves nothing about who they are (Thomas, 2026-11-11, requirement 5 and
@@ -186,31 +193,33 @@ None yet. Earlier decisions this plan follows, and does not reopen:
 - A named lawyer confirms the legal texts before Thomas signs them off, and the host admin's reach into every environment
   is said in the terms and the notice ([plan-release](plan-release.md), decisions 12 and 15).
 
-## The contract (proposed, on the planner's leans)
+## The contract (decisions 1 to 3; the rest on the planner's leans)
 
-Specific enough to build from once Thomas answers; a different answer changes the matching line.
+Lines marked (open) depend on a question Thomas has not answered and change with his answer.
 
 ### Server
 
-1. **A third text.** `PRIVACY_FILE`, read at start by the same rules as the other two (UTF-8, 256 KB, a set file that cannot
-   be read stops the start). `GET /api/agreements` answers it in a new list `notices: [{ id: "privacy", title, version,
-   text }]` beside `docs`; `required`, `mustAgree`, `versionsMatch` and the records ignore it. With none of the three set,
-   nothing changes and nobody is asked.
-2. **An account's record keeps the typed name.** `POST /api/agreements/accept` takes `{ versions, name }`; the name is
+1. **A third text, agreed to** (decision 1). `PRIVACY_FILE`, read at start by the same rules as the other two (UTF-8, 256
+   KB, a set file that cannot be read stops the start, with its own sentence in `START_SAY`). `DOCS` in
+   `server/agreements.js` gains `{ id: 'privacy', variable: 'PRIVACY_FILE', title: 'Privacy notice' }` between the terms
+   and the NDA, so the order a person reads is terms, privacy notice, NDA. Everything that walks `DOCS` then carries it:
+   `GET /api/agreements` lists it in `docs`, `mustAgree`, `versionsMatch`, the account's `agreed` list, the guest records
+   and the guest session's versions. The account list's limit of 200 and the guests' file need no change. With none of the
+   three set, nothing changes and nobody is asked. `docker-compose.yml` shows `PRIVACY_FILE` as a commented line beside
+   the other two.
+2. **An account's record keeps the typed name** (open). `POST /api/agreements/accept` takes `{ versions, name }`; the name is
    cleaned as a guest's is (`cleanGuestName`), at least two words, and kept as `agreed: [{ doc, version, at, name }]`. An
    old record without a name stays valid.
-3. **The texts kept.** At start, for each text read, the server writes `DATA_DIR/agreement-texts/<id>-<version>.md` if it is
+3. **The texts kept** (open). At start, for each text read, the server writes `DATA_DIR/agreement-texts/<id>-<version>.md` if it is
    not there, mode 0600, never overwritten.
 4. **What a person has agreed to.** `GET /api/agreements/mine` (signed in, any role but an agent): `{ agreed: [{ doc,
    title, version, at, current }] }`, so Profile can say which version and whether it is the current one.
 5. **The public reading page.** `GET /legal` (a page) and the same `GET /api/agreements`, both in the gate's open list and
    rate-limited as the agreement read already is. Never a path from a request.
-6. **The admin's view.** `GET /api/agreements/records` (owners and the admin): `{ texts: [{ id, version, agreed, pending }],
+6. **The admin's view** (open). `GET /api/agreements/records` (owners and the admin): `{ texts: [{ id, version, agreed, pending }],
    people: [{ key, name, agreed: [...] }], guests: <count> }`, and the same as a download. The host console's environment
    card gets `agreed` and `pending` counts.
-7. **The NDA per environment** (only if option 2B): a field on the environment's record in `host.json` and the host
-   console's switch, read by the gate and by the guest routes.
-8. **Agents** (only if option 6B): the gate refuses an agent's call while its maker has not agreed to the current texts.
+7. **Agents** (open; only if option 6B): the gate refuses an agent's call while its maker has not agreed to the current texts.
 
 ### Pages
 
@@ -219,30 +228,31 @@ Specific enough to build from once Thomas answers; a different answer changes th
    reading page and Profile draw a text through it. A text is never drawn as HTML.
 2. **`/agree`** shows the terms, then the notice, then the NDA where asked, with a line saying why the person is here
    ("Welcome. Please read these." or "The terms have changed. Read them, then agree."), the typed-name field, and
-   **Agree**. A long page: each text can fold; the builder decides how, from the Design System.
+   **Agree**. Three texts make a long page: each can fold; the builder decides how, from the Design System.
 3. **Profile**, Profile tab: a **Terms and notices** panel under the account facts. One row per text: its title, "Agreed
-   on <date>, version <first 8 characters>" or "Not agreed", and **Read** (a dialog with the text). For the privacy notice,
-   **Read** only.
+   on <date>, version <first 8 characters>" or "Not agreed", and **Read** (a dialog with the text).
 4. **The reading page** (`/legal`) for anyone: the texts one under the other, with a short contents list; linked from the
    sign-in and sign-up pages and from the guest form.
-5. **Manage, Users:** the mark of option 5A on each person, and **Download the records** in a short **Agreements** section
+5. **Manage, Users** (open): the mark of option 5A on each person, and **Download the records** in a short **Agreements** section
    (shown only when a text is set).
 6. **Words a person reads** follow the template's words for person, guest and space; "agreement" is not renamed.
 
 ## Left to build, in order
 
 Each step is its own try build unless Thomas names another kind, leaves `main` green and is useful alone. None starts
-before Thomas answers the questions below and a lawyer has reviewed the texts. Sizes in builder-days.
+before a lawyer has reviewed the texts, and step 4 (question 6) and step 5 (question 7) wait for Thomas's answers. Sizes in builder-days.
 
 1. **One drawer for the texts** (experience-design, core, 0.5). Pages 1. Useful alone: the drafts' headings and bullets
    read properly on the agreement page and the guest form. Needs nothing else.
-2. **The notice and the typed name** (server-development, core, security, 1; then experience-design, 0.5). Server 1 to 3 and
-   pages 2. The gate does not change shape, but a changed `accept` body is a security read.
+2. **The privacy notice joins the agreement** (server-development, core, security, 0.75; then experience-design, 0.5).
+   Server 1 and pages 2: `PRIVACY_FILE`, the third entry in `DOCS`, the start-up sentence, the compose line, the existing
+   agreement checks extended to three texts, and the page showing three texts under one **Agree**. The gate keeps its
+   shape, but it is the agreement gate, so a security read. The typed name and the kept texts (server 2 and 3) join this
+   step only if Thomas answers yes to those questions (0.5 more).
 3. **Reading again** (server-development, 0.25; experience-design, 0.5). Server 4 and 5, pages 3 and 4: Profile's panel and
    the public reading page.
 4. **The admin's view** (server-development, 0.5; experience-design, 0.5). Server 6, pages 5.
-5. **Per-environment NDA** (server-development, core, security, 1) only if option 2B; and **the agents' gate** (server-
-   development, 0.5) only if option 6B.
+5. **The agents' gate** (server-development, 0.5), only if Thomas chooses option 6B.
 6. **The texts go live** (Thomas, not a build): the reviewed texts are saved as plain Part A files outside the repository
    (the drafts hold Part B, the lawyer's notes, in the same file), their paths set in `TERMS_FILE`, `PRIVACY_FILE` and
    `NDA_FILE`, and the three links in the drafts replaced with the reading page's address.
@@ -250,9 +260,12 @@ before Thomas answers the questions below and a lawyer has reviewed the texts. S
 ## Verify
 
 - **Checked by a tool:** a text with headings, bullets, bold and a link is drawn as such on the agreement page and the guest
-  form, and a `<script>` in it as text; `GET /api/agreements` carries `notices` and `required` ignores them; accepting
-  with a name keeps it, one word is refused; a changed text asks again, a changed notice does not; the texts are written
-  once and never overwritten; Profile lists the right version and "current"; the records route is owners and the admin
+  form, and a `<script>` in it as text; `GET /api/agreements` lists the privacy notice among `docs` between the terms and
+  the NDA; one **Agree** records all of them for an account and for a guest, and an account that agreed to the terms and
+  the NDA but not the notice is sent to `/agree`; a changed text, the notice included, asks everyone again, and a guest
+  session of the old version ends; a set `PRIVACY_FILE` that cannot be read stops the start with its own sentence; with
+  the typed name kept (open), accepting with a name keeps it and one word is refused; the texts are written once and
+  never overwritten (open); Profile lists the right version and "current"; the records route is owners and the admin
   only and a member gets 403; the reading page answers signed out; an agent is exempt (or refused for 6B); a restored
   copy still asks again; the route-table and agreement checks that already exist stay green.
 - **Verified live, a local server with `TERMS_FILE` set (no LiveKit needed):** sign up through an invite, agree, read the
@@ -269,11 +282,11 @@ before Thomas answers the questions below and a lawyer has reviewed the texts. S
 
 ## Open questions
 
-For Thomas, as short choices (the planner's lean first; mark one per line):
+Answered by Thomas on 2026-12-02 (decisions 1 to 3): the privacy notice is agreed with the terms; the beta NDA stays for
+the whole server; a changed text asks everyone again at once.
 
-1. **Privacy notice:** (a) shown only, no agreement; (b) agreed to with the terms; (c) a link only.
-2. **Beta NDA:** (a) the whole server, as now; (b) per environment in the host console; (c) per person.
-3. **A text changes:** (a) everyone agrees again at once, as now; (b) at the next sign-in; (c) a host-written version label.
+Still open for Thomas, as short choices (the planner's lean first; mark one per line). The numbers stay as first asked:
+
 4. **Keep the typed name on an account's record:** (a) yes; (b) no.
 5. **Keep a copy of each version's text:** (a) yes; (b) no.
 6. **The admin's view:** (a) a mark in Users, counts and a download; (b) none.
@@ -287,5 +300,6 @@ notice needs agreeing to; whether guests at the door may be asked the NDA at all
 to ask for; whether the host admin's reach into every environment and the operator's duties are worded as the law
 needs ([plan-release](plan-release.md), Track 4; the drafts' Part B questions).
 
-What blocks the build: answers 1 to 3 shape step 2; none of this should go live before counsel's review and Thomas's
-sign-off (plan-release decision 12). Step 1 blocks on nothing.
+What blocks the build: nothing blocks steps 1 and 2 (the typed name and the kept texts, questions 4 and 5, can be added
+to step 2 or follow it); step 4 waits for question 6 and step 5 for question 7. None of this goes live before counsel's review and
+Thomas's sign-off (plan-release decision 12).

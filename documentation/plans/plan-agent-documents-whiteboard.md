@@ -13,8 +13,10 @@ on #1434). Steps 5, 7, 8 and 9 are not started. Thomas answered five questions w
 2026-12-02 (see Decisions): two took the planner's lean (removing blocks, comments) and two did not (an open document,
 when it ships). Pictures, who a comment tells and writes per request were not asked and stand on the planner's leans,
 flagged for Thomas. He answered the follow-up on the hand-over the same day (decision 9), and later that day three more
-(decisions 10 to 12). Steps 1 and 2 (object parts; the bell line) were approved to build as try builds (Thomas,
-2026-12-02: go); the other steps follow in order. Two small core steps are new and need Thomas's go (steps 10 and 11).
+(decisions 10 to 12), and then decision 13 (build the hand-over's two core gaps). Steps 1 and 2 (object parts; the bell
+line) were approved to build as try builds (Thomas, 2026-12-02: go); the other steps follow in order. Step 11 is approved
+(decision 13) and starts after step 4 (#1436) is on `main`. Step 10 is a small cleanup the planner took on the lean;
+Thomas was not asked.
 Drafted by product-planner from Thomas's request of
 2026-12-02: "Documents: an agent should be able to fully manage, contribute to, modify and add comments to documents.
 Whiteboard: an agent should be able to add flows, images, and fully use the tool, including adding comments to things."
@@ -122,7 +124,7 @@ it in the module.
 | An object made of several keys | Comments' `"comments": { "parts": { "board": "block" } }` and `objectAlive`; delete's `childrenOf` | 2 (built, #1433, #1440) | One `parts` declaration on a `refs.produces` kind (`server/object-parts.js`), read by comments, the agent's records and holds, Undo and the delete path. Comments' own `parts` moved onto it; its old form is deleted in step 10. |
 | An agent taking back its own part | `server/delete-path.js`, the agents' records (`agentRecordsHere`) | 2 (built, #1438) | An action's `ownParts` lets its handler answer `{ key, delete: true }`; the server re-checks every removal from the records (decision 11). |
 | A list in a module's settings longer than 20 rows | The `list` setting type | 2 (a core builder is on it, branch `core/list-max-rows`) | Decision 10. Not a step of this plan. |
-| A write that shows no Undo, and a record that names who asked | `agent-records.js`, `agentChangeOut` | 2 (proposed, step 11) | Issue #1437: any module that hands work to an open page needs both. |
+| A write that shows no Undo, and a record that names who asked | `agent-records.js`, `agentChangeOut` | 2 (approved, step 11) | Issue #1437: any module that hands work to an open page needs both. |
 | One review line per request | `agent-records.js`, `public/agent-review.js` | 2 (built, #1433) | A flow adds 15 blocks; one line and one Undo per request helps every module. |
 | More than 10 writes in one request | The runner's cap | 2 | Decision 8: an action may declare up to 50. |
 | A document edit while people type | Nothing | 3 | Decision 1, the hand-over: only Documents has a live Yjs state. |
@@ -267,6 +269,9 @@ Thomas, 2026-12-02, his clickable answers after the first steps were built:
     that short: it names the cause (someone has the document open) and the way out (when it is closed); the builder may
     only tighten it. Documents' own agent builds it, with step 4 or right after it (step 12 below). Fresh means the same
     15-second lease the hand-over uses.
+13. **Build the hand-over's two core gaps** (issue #1437, contract 10, step 11), Thomas, 2026-12-02, answering "build it
+    or ship without it". A write can say it has no Undo and why, and a record can name the agent as the one who asked.
+    It starts after step 4 (#1436) is on `main`, so the hand-over merges first and its pull request says the two gaps.
 
 Earlier decisions this plan follows, and does not reopen:
 
@@ -335,21 +340,21 @@ Earlier decisions this plan follows, and does not reopen:
    what it added itself and nobody changed since; anything else needs a person's approval." The removal is a `deleted`
    change with `part`, held 7 days and in the request's one line. Only a `write` that is not `local`, in a module whose
    kinds name parts. A person's open page cannot carry such a removal (known-issues).
-9. **The old comments form goes** (small cleanup; step 10). Comments now read what can be commented on from
+9. **The old comments form goes** (small cleanup; step 10; the planner's lean, Thomas was not asked). Comments now read what can be commented on from
    `refs.produces[].parts` (#1440). `server/comments.js` (`cleanComments`, `objectAlive`) still accepts the earlier
    `"comments": { "parts": { "<kind>": "<part>" } }` form, kept only until the Whiteboard switched. It switched
    (`"comments": true`, #1446), so core deletes the old form and its sentence in `module.json`'s refusal. No bundled
    module uses it; an uploaded module that did gets the install's refusal sentence, as the rules say.
-10. **The hand-over's two gaps** (proposal for Thomas, issue #1437; step 11). Found while building step 4. Plainly, what
-   it would do, in two small parts: (a) **A write can say it has no Undo.** The review list shows a change with the
+10. **The hand-over's two gaps** (decision 13; issue #1437; step 11). Found while building step 4. Plainly, what it does,
+   in two small parts: (a) **A write can say it has no Undo.** The review list shows a change with the
    words "This was applied in an open document; change it there." and no Undo button, instead of an Undo that only
    takes the hand-over key off. Core carries the flag (a handler's write may say `undo: false` with a reason; the record
    keeps it; `agentChangeOut` shows it as `undoable: false` with `why`). (b) **A record can name who asked.** When a
    page writes on an agent's behalf, the record's `editedBy` stays the page's person (that is who wrote it), and a new
    `askedBy` on the record names the agent; the review list and the log name the agent. Every module that hands work to
-   an open page would use both, so it belongs in core. The shape is the builder's to work out; Thomas decides only
-   whether to build it. If he does not, the hand-over ships with the Undo that takes only the key off and the page's
-   person as the editor, and the review list is wrong in those two ways.
+   an open page would use both, so it belongs in core. The shape is the builder's to work out. Until it lands, the
+   hand-over ships with the Undo that takes only the key off and the page's person as the editor, and the review list is
+   wrong in those two ways.
 
 ### Documents (module lane; Documents 0.12.x)
 
@@ -476,11 +481,11 @@ builder-days.
 8. **Pictures** (server-development, core, security, 1.5; then `addPicture`, 0.5). Contract 6.
 9. **Comments** (server-development, core, security, 2; then each module's `comment` action, 0.5 each). Contract 7.
 
-10. **Delete the old comments form** (server-development, core, 0.25). Contract 9. Needs nothing else; the Whiteboard has
-    switched. `check-comments` loses its old-form cases and gains one that the old form is refused.
-11. **The hand-over's two gaps** (server-development, core, 1; proposal, needs Thomas's go). Contract 10, issue #1437. The
-    Documents agent then changes the hand-over's records line to use it (module lane, 0.25). It may wait: step 4 can
-    merge first with the two gaps said in its pull request.
+10. **Delete the old comments form** (server-development, core, 0.25). Contract 9. Taken on the planner's lean; Thomas was
+    not asked. Needs nothing else; the Whiteboard has switched. `check-comments` loses its old-form cases and gains one that the old form is refused.
+11. **The hand-over's two gaps** (server-development, core, 1). Approved by Thomas (decision 13); starts after step 4
+    (#1436) is on `main`. Contract 10, issue #1437. The Documents agent then changes the hand-over's records line to use
+    it (module lane, 0.25). Step 4 merges first with the two gaps said in its pull request.
 12. **Undo refused while a document is open** (Documents agent, module lane, 0.5; with step 4 or right after it). Decision
     12. If core needs a line for a module to refuse an Undo, that is raised first as its own small core step, not built
     inside Documents.
@@ -544,14 +549,12 @@ a board.
 
 ## For Thomas
 
-Answered on 2026-12-02: decisions 1 to 4, the follow-up on the hand-over (decision 9) and decisions 10 to 12; 5 to 8
-stand on the planner's leans, flagged for Thomas to correct. Open for Thomas:
+Answered on 2026-12-02: decisions 1 to 4, the follow-up on the hand-over (decision 9) and decisions 10 to 13; 5 to 8
+stand on the planner's leans, flagged for Thomas to correct.
 
-- **Step 11, the hand-over's two gaps** (contract 10, issue #1437): build the small core piece (a write that says "no
-  Undo, and why", and a record that names the agent as the one who asked), or ship the hand-over without it and accept an
-  Undo that only takes the key off and the page's person named as the editor. The planner's lean is to build it; it is
-  about one builder-day, and step 4 need not wait for it.
-- **Step 10, deleting the old comments form** is a small cleanup the planner took as given; say if it should not go.
+- Nothing blocks the build. Step 11 is approved (decision 13) and waits only on step 4 reaching `main`.
+- **Step 10, deleting the old comments form,** is a small cleanup the planner took on the lean; Thomas was not asked, and
+  can say if it should not go.
 
 Small choices on the planner's lean, not asked (Thomas may change any): the flow is a Mermaid subset; tags only from the
 space's list; no lock or unlock; the new actions are kept out of the in-app AI (`aiChat: false`); no freehand strokes; a
