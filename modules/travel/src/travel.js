@@ -1318,7 +1318,7 @@
         until: e.span === 'start' ? 'check in' : e.span === 'end' ? 'check out' : e.until ? `to ${tt(e.until)}${later}` : '',
         label: e.span === 'middle' ? '' : e.span === 'end' ? `${e.label} · check out` : e.label,
         title: e.span === 'middle' ? `Staying at ${e.title}` : e.title,
-        place: e.span === 'middle' ? '' : [e.carrier && e.carrier !== e.title ? e.carrier : '', oneEnd, e.place].filter(Boolean).join(' · '),
+        place: e.span === 'middle' ? '' : [e.carrier && e.carrier !== e.title ? e.carrier : '', oneEnd, [e.place, e.address].filter(Boolean).join(', '), e.room].filter(Boolean).join(' · '),
         people: e.people ? `For ${listWords(e.people)}` : '',
         notes: e.notes || '',
       });
@@ -1401,11 +1401,40 @@
   }
   function endPrint() { $('app').classList.remove('printing'); $('print').replaceChildren(); }
   function preparePrint() { return new Promise((resolve) => openPrintSheet(resolve)); }
+  // --- Share (issue #339, plan-share-link.md) ------------------------------------------------------------------------------------
+  // Share is the host's standard entry too, for people with the `share` permission. It opens the host's one share sheet
+  // (host.share.page): the kinds of detail as switches (none of them on, a shared link starts with the plan only), a Leave out on
+  // each object, the preview of exactly what leaves, then the name, the end and Make link. The sheet asks `build` for the page
+  // whenever a switch changes. It comes from the same rule as Print (shareView, travel-lib-share.js), so a link and a printed
+  // copy leave out and keep the same things; shareDocument words it as plain text for the server. Nothing here is sent until
+  // the person presses Make link, and the page is a copy as of that day.
+  function sharedPage({ included, leftOut }) {
+    const on = new Set(included);
+    const choice = { leave: leftOut, details: Object.fromEntries(SHARE_DETAILS.map((d) => [d.id, on.has(d.id)])), from: null, to: null };
+    const facts = printFacts();
+    const v = shareView(facts, choice);
+    const money = (n) => host.util.money(n, planCurrency());
+    // The plan's own title only: the space's name is never put on a shared page.
+    const own = plan.trip && typeof plan.trip.title === 'string' ? plan.trip.title.trim() : '';
+    return shareDocument(v, {
+      title: own || 'Itinerary',
+      when: v.from ? (v.from === v.to ? longDay(v.from) : rangeWords(v.from, v.to)) : '',
+      dayHeading: (day, n, total) => `${longDay(day)} (day ${n} of ${total})`,
+      jointHeading: (j) => jointLabel(j.after),
+      unscheduledHeading: () => 'Not on a day yet',
+      time: tt, longDay, money, later: laterText, list: listWords, nights: (n) => words(n, 'night', 'nights'),
+    });
+  }
+  async function openShare() {
+    const facts = printFacts();
+    if (!facts.days.length && !facts.items.length) { note('There is nothing on the plan to share.'); return; }
+    await host.share.page({ title: 'Share this itinerary', list: shareKinds(), words: { section: 'day', row: host.util.word('object') }, build: sharedPage });
+  }
   if (host.standard) {
-    host.standard.set({ print: { run: preparePrint } }).catch(() => {});
+    host.standard.set({ print: { run: preparePrint }, ...(host.share ? { share: { run: openShare, permission: 'share' } } : {}) }).catch(() => {});
     host.on('printed', endPrint);
   }
-  // --- end of Print -------------------------------------------------------------------------------------------------------------
+  // --- end of Print and Share ---------------------------------------------------------------------------------------------------
 
   // --- Paste a booking (plan-assistant-reboot.md, step 4) ---------------------------------------------------------------------
   // A confirmation email or booking details in a box, "Read it" asks the AI service (host.ai.extract), and the bookings it found

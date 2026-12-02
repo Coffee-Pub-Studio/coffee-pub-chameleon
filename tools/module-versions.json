@@ -12,8 +12,8 @@
     "hash": "56cca5c7408b217c"
   },
   "documents": {
-    "version": "0.11.59",
-    "hash": "cf69ba0666ef106a"
+    "version": "0.12.0",
+    "hash": "0ddab74639259bd8"
   },
   "goals": {
     "version": "0.1.12",
@@ -44,8 +44,8 @@
     "hash": "26cf69ad56a40fbc"
   },
   "travel": {
-    "version": "0.16.45",
-    "hash": "0e55bdc616593444"
+    "version": "0.16.46",
+    "hash": "0c23a45a274f6cc1"
   },
   "vault": {
     "version": "0.4.10",

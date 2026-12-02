@@ -12,18 +12,33 @@
   //   - a detail kind that is switched off is left out of every object, and a field the viewer was not sent (the server keeps
   //     costs and booking codes from guests) is simply not there.
 
-  // The kinds of detail a person can leave out, in the sheet's order, and whether each starts on. Costs and notes start off;
-  // booking references and who is on it start on (Thomas, 2026-12-01).
+  // The kinds of detail a person can leave out, in the sheet's order, and whether each starts on for a printed copy and for a
+  // shared link. Print: booking references, who is on it, addresses and things from other modules start on, costs and notes off
+  // (Thomas, 2026-12-01). A shared link starts with none of them (Thomas, 2026-12-02: days, times, places and phases only), so
+  // the person ticks on what the readers may see.
   const SHARE_DETAILS = [
-    { id: 'refs', label: 'Booking references', hint: 'Confirmation codes and the name a table is under', on: true },
-    { id: 'people', label: 'Who is on it', hint: 'The people each one is for', on: true },
-    { id: 'notes', label: 'Notes', hint: 'The notes on each one', on: false },
-    { id: 'costs', label: 'Costs', hint: 'What each thing costs and who paid', on: false },
+    { id: 'address', label: 'Street addresses', hint: 'Where a stay or a place is, as written on it', icon: 'location-dot', print: true, share: false },
+    { id: 'refs', label: 'Booking references', hint: 'Confirmation codes and the name a table is under', icon: 'ticket', print: true, share: false },
+    { id: 'people', label: 'Who is on it', hint: 'The people each one is for', icon: 'user-group', print: true, share: false },
+    { id: 'notes', label: 'Notes', hint: 'The notes on each one', icon: 'note-sticky', print: false, share: false },
+    { id: 'costs', label: 'Costs', hint: 'What each thing costs and who paid', icon: 'coins', print: false, share: false },
+    { id: 'links', label: 'From other modules', hint: 'What the trip points at in other modules: its title and time', icon: 'link', print: true, share: false },
   ];
 
-  // The choice a sheet starts from: every object in, the details at their defaults, every day of the plan.
-  function shareDefaults() {
-    return { leave: [], details: Object.fromEntries(SHARE_DETAILS.map((d) => [d.id, d.on])), from: null, to: null };
+  // The choice a sheet starts from: every object in, the details at their defaults for `surface` ('print', or 'share'), every
+  // day of the plan.
+  function shareDefaults(surface) {
+    const key = surface === 'share' ? 'share' : 'print';
+    return { leave: [], details: Object.fromEntries(SHARE_DETAILS.map((d) => [d.id, d[key]])), from: null, to: null };
+  }
+
+  // The kinds the shared link's sheet offers: the plan itself first (days, times, titles and places, which a link always needs
+  // to be a plan), then each detail, each on or off as a shared link starts.
+  function shareKinds() {
+    return [
+      { id: 'plan', label: 'The plan', note: 'Days, times, titles, places and phases', icon: 'calendar-days', on: true },
+      ...SHARE_DETAILS.map((d) => ({ id: d.id, label: d.label, note: d.hint, icon: d.icon, on: d.share })),
+    ];
   }
 
   // A choice as the rule reads it: unknown keys dropped, `leave` a list of ids, each detail a boolean (a missing one is off, so
@@ -117,10 +132,17 @@
     return { from, to, days: days.filter((d) => d >= from && d <= to) };
   }
 
+  // The plan as a choice sees it: without "From other modules", the pointers are not there at all (not listed, not counted).
+  function shareScope(plan, choice) {
+    if (!plan || typeof plan !== 'object' || choice.details.links || !Array.isArray(plan.items)) return plan;
+    return { ...plan, items: plan.items.filter((i) => !i || i.kind !== 'link') };
+  }
+
   // What the sheet lists: every object the viewer could include, under its day (the range's days only) or under Unscheduled,
   // each { id, title, label, time, day }, once (a stay on its first day in the range). The ticks are the sheet's.
-  function shareList(plan, rawChoice) {
+  function shareList(rawPlan, rawChoice) {
     const choice = shareChoice(rawChoice);
+    const plan = shareScope(rawPlan, choice);
     const c = shareCandidates(plan);
     const range = shareRange(c.days, choice);
     const linked = (plan && plan.linked) || {};
@@ -170,9 +192,9 @@
   // lines ([label, value]: terminal, gate, platform, seat...), always kept; `ref`, `notes`, `cost` ({ amount, estimate, paidBy })
   // and `people` (names) only when that detail is switched on and the object has it. `count` is how many objects are included,
   // `left` how many of the range's objects were left out by a tick.
-  function shareView(plan, rawChoice) {
-    const p = plan && typeof plan === 'object' ? plan : {};
+  function shareView(rawPlan, rawChoice) {
     const choice = shareChoice(rawChoice);
+    const p = shareScope(rawPlan, choice) || {};
     const c = shareCandidates(p);
     const range = shareRange(c.days, choice);
     const leave = new Set(choice.leave);
@@ -229,10 +251,12 @@
       if (a) { out.until = a.time; out.untilDays = a.days || 0; }
     }
     if (item.kind === 'stay' && span === 'start') { out.checkOut = item.checkOut; out.nights = stayNights(item); }
-    out.place = item.kind === 'link' ? String((linked[item.id] || {}).sub || '') : [item.place, item.address].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ');
-    // A stay's kind of accommodation ("Double") after its place, on its first day. The one line that reads the stored field
+    // The place by its name; the street address apart, only with Street addresses on (and not again when it is the place's own text).
+    out.place = item.kind === 'link' ? String((linked[item.id] || {}).sub || '') : String(item.place || '');
+    out.address = item.kind !== 'link' && on.address && item.address && item.address !== item.place ? String(item.address) : '';
+    // A stay's kind of accommodation ("Double"), on its first day, apart from its place. The one line that reads the stored field
     // (its name is waiting for an allowance in tools/check-names-allow.json).
-    if (item.kind === 'stay' && span !== 'middle' && span !== 'end' && item.roomType) out.place = [out.place, item.roomType].filter(Boolean).join(' · ');
+    out.room = item.kind === 'stay' && span !== 'middle' && span !== 'end' && item.roomType ? String(item.roomType) : '';
     // A journey's two ends (a code like JFK, and a name) and how long it takes, for a boarding-pass line.
     out.route = item.kind === 'journey' && span !== 'end' && (item.fromCode || item.from || item.toCode || item.to || item.dropoff)
       ? { fromCode: item.fromCode || '', from: item.from || '', toCode: item.toCode || '', to: item.to || item.dropoff || '' }
@@ -269,4 +293,88 @@
     if (on.people && Array.isArray(item.owners) && item.owners.length) out.people = item.owners.map((k) => names[k]).filter(Boolean);
     if (out.people && !out.people.length) delete out.people;
     return out;
+  }
+
+  // The shared link's page (the document `host.share.page` hands the server, plan-share-link.md): plain text a reader's page
+  // draws, built from shareView, so a link and a printed copy leave out and keep the same things. `view` is shareView's answer;
+  // `f` the page's wording, so this stays pure and a reader's clock is not guessed here:
+  //   title      the plan's own title (never the space's name), `when` the dates line,
+  //   dayHeading(day, n, total), jointHeading(joint), unscheduledHeading, time(HH:MM), longDay(day), money(n), later(days),
+  //   list(names) 'A, B and C', nights(n).
+  // A row is { id, time?, icon?, title, lines: [{ kind, label?, text }] }; a `kind` is a sheet switch's id ('plan', 'address',
+  // 'refs', 'people', 'notes', 'costs'), so the sheet and the server can drop what is switched off. A stay is one row on each of its
+  // days, all with the stay's id, so leaving it out leaves out every night. Text is made safe for the server's rules (one line
+  // where one is wanted, no angle brackets that read as HTML, within the length limits): never a reason for a refusal.
+  const SHARE_TEXT = { title: 200, when: 200, heading: 200, note: 1000, time: 40, rowTitle: 300, label: 80, text: 2000, lines: 20 };
+  function sharePlain(v, max, many) {
+    let s = String(v === null || v === undefined ? '' : v).normalize('NFC');
+    s = s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F‪-‮⁦-⁩]/g, '');
+    s = many ? s.replace(/\r\n?/g, '\n').replace(/\t/g, ' ') : s.replace(/\s+/g, ' ');
+    s = s.replace(/<(?=\s*[/?!A-Za-z])/g, '‹').trim();
+    const chars = Array.from(s);
+    return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : s;
+  }
+  function shareDocument(view, f) {
+    const v = view && typeof view === 'object' ? view : {};
+    const w = f && typeof f === 'object' ? f : {};
+    const say = (name, ...a) => (typeof w[name] === 'function' ? w[name](...a) : '');
+    const line = (kind, text, label) => {
+      const t = sharePlain(text, SHARE_TEXT.text, true);
+      return t ? { kind, ...(label ? { label: sharePlain(label, SHARE_TEXT.label, false) } : {}), text: t } : null;
+    };
+    const rowOf = (e) => {
+      const lines = [];
+      const add = (l) => { if (l && lines.length < SHARE_TEXT.lines) lines.push(l); };
+      const later = e.untilDays ? ` ${say('later', e.untilDays)}` : '';
+      let time = e.span === 'middle' ? '' : say('time', e.time);
+      if (e.until && !e.span) time = `${time}${time ? ' to ' : ''}${say('time', e.until)}${later}`;
+      if (e.span === 'start') time = [time, 'check in'].filter(Boolean).join(' ');
+      if (e.span === 'end') time = [time, 'check out'].filter(Boolean).join(' ');
+      const ends = e.route && (e.route.fromCode || e.route.from) && (e.route.toCode || e.route.to)
+        ? `${e.route.fromCode || e.route.from} to ${e.route.toCode || e.route.to}`
+        : e.route ? (e.route.to || e.route.toCode ? `To ${e.route.to || e.route.toCode}` : `From ${e.route.from || e.route.fromCode}`) : '';
+      if (e.span === 'middle') add(line('plan', 'A night here'));
+      else {
+        add(line('plan', [e.label && e.label !== e.title ? e.label : '', e.carrier && e.carrier !== e.title ? e.carrier : '', ends, e.place && e.place !== e.title ? e.place : '', e.room].filter(Boolean).join(' · ')));
+        if (e.span === 'start' && e.checkOut) add(line('plan', `${say('longDay', e.checkIn)} to ${say('longDay', e.checkOut)}${e.nights ? `, ${say('nights', e.nights)}` : ''}`, 'Stay'));
+        // The ticket's own lines are the plan's, except the seat and the class, which belong to the person: with the references.
+        for (const [k, val] of e.facts || []) {
+          const mine = k === 'Seat' || k === 'Class';
+          if (!mine || (v.details && v.details.refs)) add(line(mine ? 'refs' : 'plan', val, k));
+        }
+        if (e.address) add(line('address', e.address, 'Address'));
+        if (e.ref) add(line('refs', e.ref, 'Booking'));
+        if (e.reservedAs) add(line('refs', e.reservedAs, 'Under'));
+        if (e.people && e.people.length) add(line('people', `For ${say('list', e.people)}`));
+        if (e.notes) add(line('notes', e.notes));
+        if (e.cost) {
+          if (e.cost.amount) add(line('costs', say('money', e.cost.amount), 'Cost'));
+          if (e.cost.estimate) add(line('costs', say('money', e.cost.estimate), 'Estimate'));
+          if (e.cost.paidBy) add(line('costs', e.cost.paidBy, 'Paid by'));
+        }
+      }
+      const row = { id: String(e.id), title: sharePlain(e.span === 'middle' ? `Staying at ${e.title}` : e.title || e.label || 'Untitled', SHARE_TEXT.rowTitle, false) || 'Untitled', lines };
+      const t = sharePlain(time, SHARE_TEXT.time, false);
+      if (t) row.time = t;
+      if (typeof e.icon === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(e.icon)) row.icon = e.icon;
+      return row;
+    };
+    // In line order: the markers before the first day, each day then the markers after it, then what has no day. A joint's key sorts
+    // just after its day's, so a joint whose day has nothing left on it still sits in its place.
+    const keyed = [];
+    const section = (key, heading, entries, note) => {
+      if (!entries.length) return;
+      const s = { heading: sharePlain(heading, SHARE_TEXT.heading, false) || 'Day', rows: entries.map((e) => rowOf(e)) };
+      const n = sharePlain(note || '', SHARE_TEXT.note, false);
+      if (n) s.note = n;
+      keyed.push([key, s]);
+    };
+    for (const j of v.joints || []) section(j.after === '' ? '' : `${j.after}~`, say('jointHeading', j), j.entries);
+    for (const d of v.days || []) section(d.day, say('dayHeading', d.day, d.n, v.total), d.entries, d.phase ? (d.phaseStarts ? `${d.phase.label} starts` : d.phase.label) : '');
+    section('\uffff', say('unscheduledHeading'), v.unscheduled || []);
+    const sections = keyed.map((x, i) => [x[0], i, x[1]]).sort((p, q) => (p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : p[1] - q[1])).map((x) => x[2]);
+    const doc = { title: sharePlain(w.title || 'Itinerary', SHARE_TEXT.title, false) || 'Itinerary', sections };
+    const when = sharePlain(w.when || '', SHARE_TEXT.when, false);
+    if (when) doc.when = when;
+    return doc;
   }

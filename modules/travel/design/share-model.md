@@ -96,3 +96,12 @@ section.tdoc                                       the document (max 760 px wide
 
 On paper: days flow one after another, and a day moves to the next page only when it would not fit in what is left of this one; the header, a day's heading, an object and a divider are never split,
 and a day's heading is kept with its first object.
+
+## Share link (built 2026-12-02)
+
+The link uses this rule through `shareDocument(view, wording)`, which words `shareView`'s answer as the server's document (plan-share-link.md):
+sections for each day (with the markers between days in their place and "Not on a day yet" last), rows for each object, lines tagged
+`plan`, `address`, `refs`, `people`, `notes` or `costs`. `shareKinds()` is the sheet's list; `shareDefaults('share')` starts a link with
+only the plan. Two details were added for it and print uses them too: **Street addresses** (`address`, apart from the place) and
+**From other modules** (`links`, the pointers). A ticket's seat and class are booking references, not the plan. Open: whether a stay's
+street address should start on for a link (it starts off).
