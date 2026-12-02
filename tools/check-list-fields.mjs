@@ -262,9 +262,9 @@ await test('the control: Copy and Paste only when the list has fields; one label
 await test('the Add button is off when the list is full, and the cap goes to the page with the list', () => {
   const rowsOf = (k) => Array.from({ length: k }, (_, i) => ({ id: `r${i}`, label: `R${i}`, icon: 'flag', color: '#888888' }));
   const addOf = (html) => html.match(/<button[^>]*data-list="add"[^>]*>/)[0];
-  assert.ok(!/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', value: rowsOf(19) }))), 'room left at 19 of 20');
+  assert.ok(!/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', value: rowsOf(19) }))), 'not full at 19 of 20');
   assert.ok(/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', value: rowsOf(20) }))), 'full at 20 when it declares none');
-  assert.ok(!/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', maxRows: 60, value: rowsOf(56) }))), 'room at 56 of 60');
+  assert.ok(!/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', maxRows: 60, value: rowsOf(56) }))), 'not full at 56 of 60');
   assert.ok(/disabled/.test(addOf(L.listControl({ key: 't', label: 'T', maxRows: 60, value: rowsOf(60) }))), 'full at 60');
   const html = L.listControl({ key: 't', label: 'T', maxRows: 60, value: rowsOf(1) });
   assert.equal(JSON.parse(html.match(/data-def="([^"]*)"/)[1].replace(/&quot;/g, '"')).maxRows, 60);
