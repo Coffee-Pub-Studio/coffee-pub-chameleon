@@ -4478,8 +4478,8 @@
   });
   // Escape clears the pick and goes back to Select, Many off (also from the Hand and the drawing tools); the focus is on the board.
   function escapeToSelect() {
-    if (pinning) pinMode(false);
     select(null);
+    if (pinning) pinMode(false); // Escape also ends the wait for a comment pin's spot
     if (many) { many = false; updatePaint(); }
     if (tool.id !== 'select') setTool('select');
     surface.focus({ preventScroll: true });
