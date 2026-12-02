@@ -113,7 +113,7 @@ function checkModule(given, o = {}) {
     }
   }
   // What only a module that ships with the server may ask of it (plan-agent-server-actions.md, section 8): a place search before
-  // an action runs (`lookups`, and `skipLookupWhen` with it) and moving the main phase's end (`phaseEnd`). An upload declaring
+  // an action runs (`lookups`, and `skipLookupWhen` with it), moving the main phase's end (`phaseEnd`) and parts its page applies itself, which have no Undo (`handedOver`). An upload declaring
   // any is refused, each with its own sentence; the server's runner refuses them for an uploaded module too, whatever its
   // manifest says (server/index.js carryOnServer).
   if (manifest && o.via !== 'bundled') {
@@ -121,6 +121,9 @@ function checkModule(given, o = {}) {
       if (a.lookups) add('manifest', 'refuse', say(`module.json: action "${a.name}" asks the server to search places, which only a {module} that ships with the server may do`), { file: 'module.json' });
       if (a.skipLookupWhen) add('manifest', 'refuse', say(`module.json: action "${a.name}" says when to skip a place search, which only a {module} that ships with the server may ask for`), { file: 'module.json' });
       if (a.phaseEnd) add('manifest', 'refuse', say(`module.json: action "${a.name}" asks to move the main phase's end, which only a {module} that ships with the server may do`), { file: 'module.json' });
+    }
+    for (const k of manifest.refs.produces) {
+      if (k.handedOver) add('manifest', 'refuse', say(`module.json: "${k.kind}" says its page applies some changes itself, so they have no Undo, which only a {module} that ships with the server may say`), { file: 'module.json' });
     }
   }
   if (manifest) {
