@@ -1207,7 +1207,7 @@ await test('the gate is read from the code, and each part of it matters', () => 
       /if \(others\.length\) return refuse\(409, /.test(put), // only into an empty plan
       /issuePullPlace\(req, res, 'own'\)/.test(now), // Pull now: the plan's edit
       /if \(!serviceTerms\.accepted\(adapter\)\)/.test(fnOf(text, 'async function pullIssues(')), // no pull without the terms
-      /const pulled = pulledRefusal\(ctx, key, given\);\n  if \(pulled\) return pulled;/.test(fnOf(text, 'function putModuleValue(')), // a person's write refused
+      /const pulled = pulledRefusal\(ctx, key, given\);\n  if \(pulled\) return pulled;/.test(fnOf(text, 'function putModuleCheck(')), // a person's write refused
       (delText.match(/const pulled = d\.pulledRefusal\(ctx, key\);\n    if \(pulled\) return pulled;/g) || []).length === 2, // a person's delete refused
       (text.match(/const pulled = pulledRefusal\(ctx, null\);/g) || []).length === 2, // a Clear and its Undo refused
       /ctx\.who\.system === 'issues'/.test(refusal) && /if \(!rec \|\| !rec\.on\) return null;/.test(refusal), // only the pull, only while on
