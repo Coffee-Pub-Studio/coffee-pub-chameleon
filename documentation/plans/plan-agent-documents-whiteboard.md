@@ -8,8 +8,9 @@ marked security; content-manager documents once a step lands.
 **Status:** agreed in design, 2026-12-02; nothing built. Thomas answered five questions with his clickable choices on
 2026-12-02 (see Decisions): two took the planner's lean (removing blocks, comments) and two did not (an open document,
 when it ships). Pictures, who a comment tells and writes per request were not asked and stand on the planner's leans,
-flagged for Thomas. One short question is left (For Thomas). Nothing is built until Thomas says go and names the build
-kind. Drafted by product-planner from Thomas's request of
+flagged for Thomas. He answered the follow-up on the hand-over the same day (decision 9). Steps 1 and 2 (object
+parts; the bell line) are approved to build as try builds (Thomas, 2026-12-02: go); the other steps follow in order.
+Drafted by product-planner from Thomas's request of
 2026-12-02: "Documents: an agent should be able to fully manage, contribute to, modify and add comments to documents.
 Whiteboard: an agent should be able to add flows, images, and fully use the tool, including adding comments to things."
 Facts are marked **(code)**, read on `origin/main` at `383474d0`, or **(docs)**, read in the documentation. Nothing was
@@ -236,6 +237,12 @@ Taken on the planner's lean, not asked, flagged for Thomas to correct:
 8. **Writes in one request:** an action may declare up to 50 writes, and the request counts as one of the agent's
    writes (option 6B).
 
+Thomas, 2026-12-02, answering the follow-up on decision 1:
+
+9. **The hand-over is kept as planned, and its cost is accepted:** while a document is open an agent's edit waits up to
+   30 seconds on a person's page, against plan-agent-edit-delete decision 8, and a handed-over edit has no Undo in the
+   review list. He chose "Keep it as planned".
+
 Earlier decisions this plan follows, and does not reopen:
 
 - An agent is a member narrowed by the gate, scoped to its spaces, with the Agent column choosing within the gate
@@ -345,7 +352,7 @@ handed to the open page.
   because the text was written by the page, not the server. A hand-over key is a `handover` part of the document, swept
   by the page after a day.
 - **The cost, as Thomas chose it:** this waits on a person's page while one is open, against plan-agent-edit-delete
-  decision 8, and a handed-over edit has no Undo in the review list (For Thomas).
+  decision 8, and a handed-over edit has no Undo in the review list; Thomas accepted both (decision 9).
 - Reading stays `read_data` (`doc:<id>`, then `text:<id>:` by prefix), now with `search_objects` for titles.
 - Not offered: lock and unlock (a person's switch), the trash, restore, co-editing's setting.
 
@@ -454,14 +461,9 @@ a board.
 
 ## For Thomas
 
-Answered on 2026-12-02 (Decisions 1 to 4); 5 to 8 stand on the planner's leans, flagged for Thomas to correct. One short
-question, raised by decision 1 and not a reversal of it:
-
-1. **Your choice to hand an open document's edits to the page means an agent's edit waits up to 30 seconds on a
-   person's page, against "no action waits for a page" (plan-agent-edit-delete decision 8), and a handed-over edit has
-   no Undo in the review list.** (a) Keep it as planned (lean, since you chose it). (b) Keep it, and record it as a
-   named exception to decision 8 for open documents only. (c) Look again at the planner's option 1B, where the open
-   page takes in the agent's saved text instead.
+No question is open. Answered on 2026-12-02: decisions 1 to 4 and the follow-up on the hand-over (decision 9); 5 to 8
+stand on the planner's leans, flagged for Thomas to correct. The review list's Undo while a document is open is under
+Not decided.
 
 Small choices on the planner's lean, not asked (Thomas may change any): the flow is a Mermaid subset; tags only from the
 space's list; no lock or unlock; the new actions are kept out of the in-app AI (`aiChat: false`); no freehand strokes; a
