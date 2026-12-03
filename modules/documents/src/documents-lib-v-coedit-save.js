@@ -34,6 +34,69 @@ const DL_COSAVE = Object.freeze({
   busyMs: 600, // after a save that kept losing the race: ask again after this plus the page's own jitter
 });
 
+// ---- joining a text this page never heard with the page's own (a page that is behind) --------------------------------------------------------------
+// A page that has been alone all along (or whose channel is not open) and finds the stored text changed by a save it never heard is BEHIND: its state does not
+// hold what that save added, so writing its own text would put the others' work away. It joins the two by paragraph, from the text it last read (the base):
+// a paragraph only one side changed is taken from that side; one both changed is kept twice, theirs first. Nothing of either is lost. The page then
+// reopens the document from the joined text, so its editor and the stored text are one again.
+const dlCoBlocks = (text) => (String(text).match(/[\s\S]*?(?:\n\n+|$)/g) || []).filter((b) => b !== '');
+// The hunks that turn a into b: [{ a0, a1, b0, b1 }], each replacing a[a0..a1) by b[b0..b1).
+function dlCoHunks(a, b) {
+  let s = 0;
+  while (s < a.length && s < b.length && a[s] === b[s]) s += 1;
+  let ea = a.length; let eb = b.length;
+  while (ea > s && eb > s && a[ea - 1] === b[eb - 1]) { ea -= 1; eb -= 1; }
+  const n = ea - s; const m = eb - s;
+  if (!n && !m) return [];
+  if (n * m > 4e6) return [{ a0: s, a1: ea, b0: s, b1: eb }]; // too many to line up: one change
+  const w = m + 1;
+  const t = new Uint32Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i -= 1) for (let j = m - 1; j >= 0; j -= 1) t[i * w + j] = a[s + i] === b[s + j] ? t[(i + 1) * w + j + 1] + 1 : Math.max(t[(i + 1) * w + j], t[i * w + j + 1]);
+  const hunks = []; let h = null; let i = 0; let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[s + i] === b[s + j]) { if (h) { hunks.push(h); h = null; } i += 1; j += 1; continue; }
+    if (!h) h = { a0: s + i, a1: s + i, b0: s + j, b1: s + j };
+    if (i < n && (j >= m || t[(i + 1) * w + j] >= t[i * w + j + 1])) { i += 1; h.a1 = s + i; } else { j += 1; h.b1 = s + j; }
+  }
+  if (h) hunks.push(h);
+  return hunks;
+}
+// -> { text, conflicts }: base is the text the page last read, theirs the stored one, mine the page's own.
+function dlCoMerge3(base, theirs, mine) {
+  const B = dlCoBlocks(base); const T = dlCoBlocks(theirs); const M = dlCoBlocks(mine);
+  const ht = dlCoHunks(B, T); const hm = dlCoHunks(B, M);
+  const out = []; let pos = 0; let conflicts = 0; let i = 0; let k = 0;
+  const take = (to) => { while (pos < to) { out.push(B[pos]); pos += 1; } };
+  const apply = (hunks, side, lo, hi) => {
+    const r = []; let p = lo;
+    for (const h of hunks) { for (; p < h.a0; p += 1) r.push(B[p]); for (let q = h.b0; q < h.b1; q += 1) r.push(side[q]); p = h.a1; }
+    for (; p < hi; p += 1) r.push(B[p]);
+    return r;
+  };
+  const before = (x, y) => x.a1 <= y.a0 && !(x.a0 === x.a1 && y.a0 === y.a1 && x.a0 === y.a0);
+  while (i < ht.length || k < hm.length) {
+    const x = ht[i]; const y = hm[k];
+    if (x && (!y || before(x, y))) { take(x.a0); for (let q = x.b0; q < x.b1; q += 1) out.push(T[q]); pos = x.a1; i += 1; continue; }
+    if (y && (!x || before(y, x))) { take(y.a0); for (let q = y.b0; q < y.b1; q += 1) out.push(M[q]); pos = y.a1; k += 1; continue; }
+    const gx = [x]; const gy = [y]; const lo = Math.min(x.a0, y.a0); let hi = Math.max(x.a1, y.a1);
+    i += 1; k += 1;
+    for (;;) {
+      if (ht[i] && ht[i].a0 < hi) { gx.push(ht[i]); hi = Math.max(hi, ht[i].a1); i += 1; } else if (hm[k] && hm[k].a0 < hi) { gy.push(hm[k]); hi = Math.max(hi, hm[k].a1); k += 1; } else break;
+    }
+    const tv = apply(gx, T, lo, hi); const mv = apply(gy, M, lo, hi);
+    take(lo);
+    out.push(...tv);
+    if (tv.join('') !== mv.join('')) {
+      conflicts += 1;
+      if (tv.length && !/\n$/.test(tv[tv.length - 1])) out.push('\n\n');
+      out.push(...mv);
+    }
+    pos = hi;
+  }
+  take(B.length);
+  return { text: out.join(''), conflicts };
+}
+
 // What a store's error means. -> 'conflict' | 'full' | 'limit' | 'forbidden' | 'gone' | 'failed'. The status may be missing when the error came as a sentence.
 function dlCoErr(err) {
   const status = Number(err && err.status) || 0;
@@ -83,6 +146,7 @@ async function dlCoReadStored(store, id) {
 //   id, rec (the cleaned record last read or written), docVersion (its version), old ([{ id, text }] the chunks it lists), saved ({ text, title, paper, page }:
 //   what this page last read or wrote, and what its own fields were then), log (times of this page's writes), stray (ids of chunks written for a commit that failed)
 // `io`: current() -> { text, title, paper, page, rev } (the merged state now; called again after a read), idle (true: the page is leaving with no change of its own; it never writes over a newer stored text), onStored(text) (the stored text this page just read),
+//   behind() (optional: this page has not been hearing the others, so a stored text it never read may hold what it lacks: the two are joined, out.merged),
 //   me, name, now() (an ISO time), nowMs(), fresh() (a new chunk id), lex, sleep(ms) (waits for the write rate).
 // -> { status, rev, conflicts, wrote, adopted, error, retryAfter }; status is 'saved' (written), 'same' (nothing to write: stored text is this text), 'title'
 //   or 'long' (the text cannot be saved as it is), 'busy' (kept losing the race), 'full', 'limit', 'failed' (asked again later), 'gone' (the document is deleted).
@@ -130,6 +194,7 @@ async function dlCoeditSave(store, st, io) {
       try { read = await dlCoReadStored(store, st.id); } catch (err) { return fail(err); }
       if (read.gone) { out.status = 'gone'; return out; }
       if (read.busy) { out.status = 'failed'; return out; }
+      const base = st.saved.text;
       if (read.text !== st.saved.text && io.onStored) io.onStored(read.text);
       st.rec = read.rec; st.docVersion = read.version; st.old = read.parts; st.textHeard = read.rec.textRev || 0;
       cur = io.current(); // the state may have moved while the stored text was read
@@ -138,6 +203,12 @@ async function dlCoeditSave(store, st, io) {
       // A page that has changed nothing since it last saved or adopted (it is only leaving) has nothing to add. If the stored text is not its own, someone
       // saved what it never heard (a window left open, a lost connection): it takes the stored text as read and writes nothing, so it never puts an old text back.
       if (io.idle && cur.text !== read.text) { out.status = 'same'; out.rev = cur.rev; out.adopted = true; sweep(); return out; }
+      // A page that is behind (see dlCoMerge3): the stored text holds a save it never heard. Its own text is joined with the stored one, and that is what is written.
+      if (io.behind && read.text !== base && cur.text !== read.text && io.behind()) {
+        const joined = dlCoMerge3(base, read.text, cur.text);
+        out.merged = { conflicts: joined.conflicts };
+        cur = { ...cur, text: joined.text };
+      }
       if (cur.text === read.text && mine.title === read.rec.title && mine.paper === read.rec.paper && dlSamePage(mine.page, read.rec) && lockIs(mine, read.rec)) {
         adopt(cur); sweep(); out.status = 'same'; out.rev = cur.rev; out.adopted = true; return out; // the stored text is this text: nothing to write
       }
@@ -183,6 +254,7 @@ async function dlCoeditSave(store, st, io) {
 //   clock                    { now(), set(fn, ms), clear(id) }
 //   serial(fn)               runs fn after the saves and swaps that are already under way (the page's queue)
 //   drain(ms)                waits for this page's own changes to go out (session.drain)
+//   onMerged(m)              (optional) the page was behind and its text was joined with the stored one ({ conflicts }): the page opens the document again
 //   onSaved(rev), onChange(), note(text), refused(why)   the page: the counter that was saved, something to redraw, a short line for the person, and the
 //                            reason a text cannot be saved as it is ('title', 'long') or can no longer be saved ('gone'): the page words it
 // -> { changed, plan, save, leave, stop, state, counts, hold }
@@ -209,6 +281,7 @@ function dlCoSaver(o) {
         if (r.adopted) counts.adopted += 1;
         o.onSaved(r.rev, r);
         change();
+        if (r.merged && o.onMerged) o.onMerged(r.merged); // the page was behind: the stored text now holds both, and the page opens it again
         return 'saved';
       }
       if (r.status === 'title' || r.status === 'long') {

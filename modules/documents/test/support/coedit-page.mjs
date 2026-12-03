@@ -12,7 +12,7 @@ import { Clock, Bus, run } from './sync-bus.mjs';
 export { Clock, Bus, run, FakeStore };
 
 export const NAMES = ['dlRichRead', 'dlRichText', 'dlRichSchema', 'dlCoeditGate', 'dlSyncSession', 'dlSyncTopic', 'dlSyncSeed', 'dlSyncSeedId', 'dlSyncElect', 'dlSyncPeer', 'dlSyncPersonOf', 'dlSyncWriterHold', 'dlSyncRoster', 'dlSyncVector', 'dlSyncB64', 'DL_SYNC',
-  'dlSeedClaim', 'dlCleanSeedMarker', 'dlSeedMarkerStale', 'dlSeedMarkerKey', 'dlCoeditSave', 'dlCoSaver', 'dlCoReadStored', 'dlCoSaveDelay', 'dlCoBackoff', 'dlCoErr', 'DL_COSAVE',
+  'dlSeedClaim', 'dlCleanSeedMarker', 'dlSeedMarkerStale', 'dlSeedMarkerKey', 'dlCoeditSave', 'dlCoSaver', 'dlCoReadStored', 'dlCoSaveDelay', 'dlCoBackoff', 'dlCoErr', 'dlCoMerge3', 'dlCoBlocks', 'dlCoHunks', 'DL_COSAVE',
   'dlSnapJoin', 'dlSnapSaver', 'dlSnapPrepare', 'dlSnapSplit', 'dlSnapHash', 'dlSnapCleanHeader', 'dlSnapCleanChunk', 'dlSnapCompaction', 'dlSnapReseed', 'DL_SNAP', 'dlSnapHeaderKey', 'dlSnapChunkKey', 'dlSyncUnb64',
   'dlCoLockClean', 'dlCoRenamePlan', 'dlCoLockSame', 'dlCoLockRules', 'dlCoRemoveRules', 'dlCoTintOf', 'dlCoInitials', 'dlCoEditorsList', 'DL_TINTS', 'dlPlanSave', 'dlMetaOf', 'dlMetaRead', 'dlMetaSet', 'dlMetaFill', 'dlMetaSame', 'dlMetaProblem', 'DL_META', 'dlLeaseKey', 'dlLeaseBeat', 'DL_LEASE', 'dlCleanLease', 'dlSyncHashBytes', 'dlSyncClean', 'dlSeedMarkerKey', 'dlCleanPaper', 'DL', 'dlCleanDoc', 'dlCleanPage', 'dlSplit', 'dlPlanChunks', 'dlNewId', 'dlExcerpt', 'dlPreview', 'DL_PAPER_DEFAULT', 'dlDocKey', 'dlTextKey', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS'];
 

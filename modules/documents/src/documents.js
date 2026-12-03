@@ -1324,6 +1324,9 @@
   // the last change, and by every page that leaves (documents-lib-v-coedit-save.js); a page that is alone is the writer.
   const joining = () => Boolean(ed && ed.co && !ed.co.ready); // no editor is mounted yet: nothing that edits may run
   const coAlone = () => !ed || !ed.co || ed.co.session.roster.others().length === 0;
+  // Behind: alone now, and either nobody was ever heard in this window or the channel is not open. A save of the stored text that such a page never read
+  // came from a window it is not talking to (documents-lib-v-coedit-save.js, dlCoMerge3). A page that did hear others keeps trusting the shared state.
+  const coBehind = (c) => coAlone() && (!c.heardOthers || c.channel !== 'open');
   function coStatus() {
     const c = ed.co;
     if (c.dead === 'gone') return 'This document was deleted.';
@@ -1369,7 +1372,7 @@
       timer: 0, beat: 0, queue: Promise.resolve(), co: null,
     };
     const c = {
-      ydoc, text: got.text, ready: false, editor: true, box: false, channel: host.live.state, richWas: rich, wasWriter: false, session: null,
+      ydoc, text: got.text, ready: false, editor: true, box: false, channel: host.live.state, heardOthers: false, richWas: rich, wasWriter: false, session: null,
       ops: { get: 0, set: 0, list: 0, delete: 0 }, writeLog: [], saver: null,
     };
     c.store = coStore(c);
@@ -1430,6 +1433,7 @@
     if (!c) return;
     if (!c.ready || c.dead) { renderStatus(); return; }
     const r = c.session.roster;
+    if (r.others().length) c.heardOthers = true;
     if (c.editor && r.past(me, c.session.admitted())) coEditorSet(false);
     else if (!c.editor && r.admit()) coEditorSet(true);
     if (c.box && r.others().length) { note('Others are editing. The Markdown box is off. Your text is in the document.'); coSetRich(true); }
@@ -1800,6 +1804,7 @@
       io: {
         current: () => { const cur = snapshot(); sayInexact(false); return cur; },
         onStored: (text) => { if (ed === mine && !c.box) ed.editor.setText(text); }, // the editor writes untouched blocks as they are stored
+        behind: () => coBehind(c), // alone since the page opened, or the channel is not open: a stored text it never read may hold what it lacks
         me, name: myName, now: () => new Date().toISOString(), nowMs: () => Date.now(), fresh: () => dlNewId(Math.random), lex, sleep,
       },
       isWriter: () => c.ready && c.session.isWriter(),
@@ -1814,6 +1819,12 @@
         if (!c.box) mine.editor.setText(mine.saved.text); // the next write matches blocks against what is stored now
       },
       onChange: () => { if (ed === mine) setStatus(); },
+      onMerged: (m) => {
+        if (ed !== mine) return;
+        lineageAt.set(mine.id, Date.now());
+        note(m.conflicts ? 'Someone saved changes this window had not got. They are joined with yours; where you both changed a paragraph, both are kept. Reopening…' : 'Someone saved changes this window had not got. They are joined with yours. Reopening…');
+        setTimeout(() => { if (ed === mine) { try { c.session.stop(); } catch (err) { /* already stopped */ } c.dead = 'lineage'; stopEditing(); openDoc(mine.id); } }, 900);
+      },
       note,
       refused: (why) => { if (why === 'title') note('Give the document a title.'); else if (why === 'long') note('This document is too long. Split it into two.'); else coDead(c, 'gone'); }, // the banner says a deleted document
     });
