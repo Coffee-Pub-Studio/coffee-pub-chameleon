@@ -193,12 +193,12 @@ Step 1 must land before the page sends the new fields; the page sends `workspace
 
 ## Risks, ranked
 
-1. **Replace mine overwrites a moderator's work in every reading space at once**, with no undo and no warning to the moderator beforehand. Mitigation: unticked by default (decision 5), the count and names of spaces that differ (question 1), the notice to people with the space open. A backup is the only way back.
-2. **The name is the only identity.** A moderator's own workspace that happens to be named like the template's is counted "Already here" and is replaced if Replace mine is ticked. Mitigation: the Show which list; the `from` marker of question 1, option C, later.
+1. **Replace mine overwrites a moderator's work in every reading space at once**, with no undo (decision 8) and no warning to the moderator beforehand. Mitigation: unticked by default (decision 5), the count and names of spaces that differ (decision 8), the notice to people with the space open. A backup is the only way back.
+2. **The name is the only identity.** A moderator's own workspace that happens to be named like the template's is counted "Already here" and is replaced if Replace mine is ticked. Mitigation: the Show which list. A `from` marker is not in this plan (decision 8).
 3. **Many spaces.** One confirm may write to every space and send a notice per space and per workspace. Mitigation: one `layouts.json` save per space at most (or one for all, if `Layouts` allows it), and the notices only to open streams.
-4. **The freeze.** A new offer part, two new body fields, a new answer field and a new key in a stored record: what the freeze stops (question 2).
-5. **No offer appears on an environment that exists today** until its template's version goes up or it switches template (question 3).
-6. **A space on a template other than the environment's** gets nothing until a later plan (question 7).
+4. **The freeze.** A new offer part, two new body fields, a new answer field and a new key in a stored record: what the freeze stops. Mitigation: decision 9, built before it, server first.
+5. **No offer appears on an environment that exists today** until its template's version goes up or it switches template (lean taken, question 3).
+6. **A space on a template other than the environment's** gets nothing until a later plan (lean taken, question 7).
 
 ## Rollback
 
@@ -215,18 +215,23 @@ No setting is added. Each step reverts alone, step 2 first. A reverted server le
 
 ## Open questions
 
-**For Thomas, with the planner's lean.** None blocks step 1 if the lean is taken; question 2 decides when.
+None blocks the build. The draft's questions keep their numbers, so references to them still work.
 
-1. **How a moderator's edits are protected from Replace mine.** A space stores no `from` marker, so the name is the identity, and Replace mine overwrites a same-named workspace in every reading space at once. The options:
-   - A. **Show what would be lost.** The row shows how many spaces have a same-named workspace that differs from the template's (shape, areas or icon), with their names folded under **Show which**. Cost S, no stored key, no new route. Rules out nothing. It cannot tell a moderator's edit from an older version of the template: both count as "differs", which is what Replace would change either way.
-   - B. **Tell people, with Undo.** The existing `workspace-changed` notice goes to people with the space open (no new event). An Undo for the confirmer would need a copy of every replaced workspace across every space, kept somewhere: a new stored key and a new route, M to L, and the freeze stops both.
-   - C. **A `from: { template, key }` marker** on a seeded or added shared workspace, so identity is not the name and an edit since seeding can be seen (`at` against the seed). A new stored key, and a `key` in the template's `workspace.shared` (a template format change); the spaces made before it carry no marker, so the name is still needed for them. M, and the freeze stops it.
-   - Lean (suggestion): **A and the notice of B, without Undo; C not now.** A tells the owner exactly how much Replace mine changes before they tick it, and the notice is already built. Undo and C are worth revisiting after the release if Replace mine is used often.
-2. **When to build it, given the freeze.** Not decided; Thomas's call. This adds an offer part, two apply body fields, an answer field and a new key in the stored `applied` record, which [plan-release](plan-release.md) "The freeze" stops ("new routes, new stored keys ... and any change to a stored format"); it adds no route. The freeze is estimated at about 2026-12-11 to 2026-12-18 ([plan-templates-redesign](plan-templates-redesign.md)).
-3. **Should the shipped templates' versions go up when this lands**, so every environment that exists sees the offer? Without it, no environment sees a workspace offer until a template it reads changes or it switches. Lean (suggestion): no bump for this alone; every shipped template's workspace is "Workspace", which every space made from it has already, so the offer would be "Already here" everywhere. Thomas's Sandbox can be tested by switching its template.
-4. **An empty shared workspace** (Default's and Gaming's "Workspace": one empty area). Since step 4 of plan-shared-workspaces, a locked empty workspace shows nothing to members until a moderator uses Edit layout (as the brief states; the planner did not check it in the code). Lean (suggestion): never offer an empty one, as an add or as Replace mine; it adds nothing a member can use, and as a Replace it would wipe a moderator's layout.
-5. **Who confirms.** Lean (suggestion): the owner's route and the host's route both, the same body and the same rules, as every part of the offer is today; an owner's own template and a host-edited bundled template behave the same, because both reach the offer through a version that goes up on every save.
-6. **Decision 6's exception, a space with nothing shown.** Read as written, the added workspaces are shown already, so the exception needs nothing more. Lean (suggestion): no other write; if Thomas meant the first added workspace also becomes that space's default when it has none, that is one line.
-7. **Spaces on another template.** The offer is the environment's, for the environment's template; a space whose own template is another one, or whose own template the owner changes in Set up, or whose own template is edited, gets no offer. Lean (suggestion): a later plan, with the same rows in Set up's Space tab when its template changes; not now.
+**Answered by Thomas** (2026-12-03, by clickable box):
 
-**Smaller leans, taken unless Thomas says otherwise:** `tabs` not in the part's value; the Lobby left out; a row that adds is ticked by default, Replace mine never; a replaced workspace keeps the space's spelling of its name; `by` on an added workspace is the confirming person, or `null` from the console; the notice's `by` on the host's route is "Admin".
+- **Question 1, protecting a moderator's edits from Replace mine.** He chose "Show the count and send the notice" (the planner's lean: option A with the notice of option B). Recorded as decision 8. Not chosen: an Undo across spaces (option B's Undo) and a `from: { template, key }` marker (option C).
+- **Question 2, when to build.** Build now, before the freeze, as a try build, server first then pages. Recorded as decision 9.
+- **Question 4, an empty shared workspace.** Never offered, as an add or as a Replace. Recorded as decision 10. The planner checked the code (see "What it is today"): a locked empty workspace shows nothing on the canvas, to members and to moderators alike.
+- **Question 6, the default.** Not touched; added workspaces are shown at the end and the space opens where it did before. Recorded as decision 11; the "nothing shown" exception of decision 6 is dropped.
+
+**Still open, not blocking:** the smaller leans below, and questions 3, 5 and 7, whose leans the project manager took (next section). Thomas may reverse any of them.
+
+**Smaller leans, built unless Thomas says otherwise:** `tabs` not in the part's value; the Lobby left out; a row that adds is ticked by default, Replace mine never; a replaced workspace keeps the space's spelling of its name; `by` on an added workspace is the confirming person, or `null` from the console; the notice's `by` on the host's route is "Admin"; the words on the rows.
+
+## Leans taken for building
+
+Taken by the project manager on 2026-12-03 so that steps 1 and 2 can be built now (decision 9; `CLAUDE.md`: for a small choice take the planner's lean, write it down and say so). **These are not Thomas's answers.** Each is the planner's lean as drafted, and Thomas may reverse any of them; a reversal changes the code of the step that used it.
+
+- **Question 3, a version bump of the shipped templates** (step 1): none for this alone. Every shipped template's workspace is "Workspace", which every space made from it has already, so the offer would read "Already here" everywhere. An environment that exists today sees a workspace offer only when a template it reads changes or it switches template; Thomas's Sandbox can be tested by switching its template.
+- **Question 5, who confirms** (steps 1 and 2): the owner's route and the host's route both, with the same body and the same rules, Replace mine included. An owner's own template and a host-edited bundled template behave the same, since both raise the version on every save.
+- **Question 7, spaces on another template** (step 1): a space whose own template differs from the environment's, or whose own template is changed or edited in Set up, gets no offer. A later plan, perhaps the same rows in Set up's Space tab when a space's template changes.
