@@ -42,6 +42,7 @@ const crypto = require('crypto');
 const { cleanShape } = require('./layout-shapes');
 const { word } = require('./words');
 const { RETIRED_IDS } = require('./module-workspaces');
+const { lockedProblem } = require('../public/locked-workspace.js');
 
 const WORKSPACE_LIMITS = Object.freeze({
   added: 10, // workspaces a person may add per space
@@ -384,8 +385,9 @@ class Workspaces {
 //                 closed to them, 403 a space they are not in)
 //   shapeOptions(space)  what an area may name in the space ({ modules, on, names }), as for a layout for everyone
 //   locked(found)  the shared and module workspaces here, { at: Map<id, the shared workspace's `at` (a string), or null for a
-//                 module's>, shown: [id] }: `at` has every one there is (hidden too), `shown` the ones in everyone's bar now, which
-//                 are the ones whose arrangement may be written
+//                 module's>, shown: [id], holds: Map<id, [module id]>, composites: { <composite id>: <main> } }: `at` has every
+//                 one there is (hidden too), `shown` the ones in everyone's bar now, which are the ones whose arrangement may be
+//                 written, `holds` what each holds (public/locked-workspace.js: an arrangement of one may open nothing else)
 //   word(key, opts)      the environment's words
 // Each answer is JSON; every refusal is { error } with one sentence.
 function mountWorkspaces(app, deps) {
@@ -480,8 +482,10 @@ function mountWorkspaces(app, deps) {
   // PUT { arrangement, base? } (an arrangement, or null to forget it): 200 { id, at, base?, arrangement }. The id is one the person
   // added, or a shared or module workspace that is shown here (the same arrangement limits for both). `base` is only for a shared
   // workspace: the `at` of it the person's page saw (else the one now); it is kept with the arrangement, and a later save of the
-  // shared workspace passes the arrangement over. 400 for a `base` that is not text or on a module's or added workspace; 404 for
-  // an id that is none of these, or a shared or module workspace that is hidden here.
+  // shared workspace passes the arrangement over. 400 for a `base` that is not text or on a module's or added workspace, and for an
+  // arrangement of a shared or module workspace that opens a module it does not hold (it is locked: plan-shared-workspaces.md,
+  // decision 3; a moderator changes it with Edit layout, PUT .../layouts/:id); 404 for an id that is none of these, or a shared
+  // or module workspace that is hidden here.
   app.put(`${base}/:workspaceId/arrangement`, (req, res) => {
     const p = personIn(req, res);
     if (!p) return;
@@ -496,6 +500,8 @@ function mountWorkspaces(app, deps) {
       if (typeof b.base !== 'string' || !b.base || b.base.length > BASE_MAX) return res.status(400).json({ error: 'The base must be the time the shared workspace was last saved, as text.' });
       if (!current || current.at.get(id) === null) return res.status(400).json({ error: 'Only a shared workspace has a base.' });
     }
+    const refused = current ? lockedProblem(out.arrangement, current.holds?.get(id) || [], current.composites) : null;
+    if (refused) return res.status(400).json({ error: refused });
     try {
       res.json(store().workspaces.arrange(p.space.id, p.me, id, out.arrangement, current, 'base' in b ? b.base : null));
     } catch (err) { fail(err, res); }
