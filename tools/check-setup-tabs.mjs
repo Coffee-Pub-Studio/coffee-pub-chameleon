@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-const { bootSeeded, stopServer, freePort, findBrowser, launch, Tab, sleep } = await import('./shots.mjs');
+const { bootSeeded, startServer, stopServer, freePort, findBrowser, launch, Tab, sleep } = await import('./shots.mjs');
 
 const bin = findBrowser();
 if (!bin) {
@@ -563,6 +563,40 @@ try {
     const got = shared.find((l) => l.name === 'Copy desk');
     assert.ok(got && got.shape === 'two-equal' && JSON.stringify(got.areas) === JSON.stringify(['travel', 'maps']), `the layout for everyone has the workspace's shape: ${JSON.stringify(got)}`);
     assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.setup-tab-dot').hidden`), true, 'it happened at once: nothing to save');
+    await tab.close();
+  });
+
+  // A space seeded before the workspaces changed holds tabs nothing declares now (an old id of Maps, a module that is gone, a deleted
+  // shared workspace). Set up draws the rows it can and sends the record's tabs back whole: Save must work, and the stored list holds
+  // none of them after. (Seen in Bug Squash: "There is no such layout here. Change it and press Save again, or Cancel.") Last: it
+  // restarts the server on the same data.
+  await test('Layout tab: Save works on a space whose stored tabs hold ids nothing declares, and stores none of them', async () => {
+    const STALE = ['map', 'gonemodule', 'lgone001'];
+    const before = await layoutsAs('admin');
+    await stopServer(server);
+    const file = path.join(dataDir, 'app.json');
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    raw.spaces.find((r) => r.id === ctx.trip).tabs = { order: ['map', ...before.tabs.order, 'gonemodule', 'lgone001'], hide: ['map', ...(before.tabs.hide || []), 'gonemodule'] };
+    fs.writeFileSync(file, JSON.stringify(raw));
+    server = await startServer(dataDir, new URL(server.base).port, 'second');
+    const record = (await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json()).space.tabs;
+    assert.ok(STALE.every((id) => record.order.includes(id)), `the record the page reads still echoes the stale ids: ${JSON.stringify(record.order)}`);
+    const tab = await inSpace('admin', 1280);
+    await openSetup(tab);
+    await tab.click('#setup-tab-layout');
+    await sleep(700);
+    const rows = await rowsOf(tab);
+    assert.ok(rows.every((r) => !STALE.includes(r.id)), 'no row is drawn for a stale id');
+    const row = rows.find((r) => !r.showDisabled && !r.first) || rows[0];
+    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${row.id}"] [data-layout-show]').click()`);
+    await sleep(300);
+    await tab.eval(`document.querySelector('.action-bar-save').click()`);
+    await sleep(1500);
+    const said = await tab.eval(`document.getElementById('space-setup-status')?.textContent || ''`);
+    assert.ok(!/not saved/i.test(said), `Save was not refused: "${said}"`);
+    const space = (await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json()).space;
+    assert.ok(STALE.every((id) => !(space.tabs.order || []).includes(id) && !(space.tabs.hide || []).includes(id)), `the stored tabs hold none of them: ${JSON.stringify(space.tabs)}`);
+    assert.equal((space.tabs.hide || []).includes(row.id), row.shown, 'and the change was made');
     await tab.close();
   });
 

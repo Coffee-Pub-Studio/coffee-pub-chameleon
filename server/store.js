@@ -2882,13 +2882,16 @@ class Store {
       }
     }
     // The owner's tabs (plan-shared-workspaces.md, "Shared workspaces: stored form"): { order?, hide? } of module and shared
-    // workspace ids replaces what is stored; null, {} or the defaults clear it. Strict: an unknown id (the old `workspace` too), an
-    // id twice or any other shape is refused (layouts.js cleanTabs), and so is a hide that leaves nothing on for everyone, "Keep at least
+    // workspace ids replaces what is stored; null, {} or the defaults clear it. Strict: an unknown id (the old `workspace` too; one the
+    // record itself holds is dropped, not refused: `held`), an id twice or any other shape is refused (layouts.js cleanTabs), and so is a hide that leaves nothing on for everyone, "Keep at least
     // one workspace on." (a person's own workspaces do not count; a module that is off here does not either).
     // Who may send it is the route's to decide (owners, the admin and this space's moderators).
     if (patch.tabs !== undefined) {
       const ids = this.tabIdsOf(id); // none known (a store with no modules behind it): any well-formed id passes
-      const { tabs, error } = cleanTabs(patch.tabs, { strict: true, known: ids.length ? ids : null, keep: this.onHereIds(id) });
+      // `held`: what the record holds now. A whole list that echoes an id the record holds but nothing declares any more (a module
+      // gone, an id an older seed wrote) saves, without it; an id the record never held is still refused (layouts.js cleanTabs).
+      const held = [...(space.tabs?.order || []), ...(space.tabs?.hide || [])];
+      const { tabs, error } = cleanTabs(patch.tabs, { strict: true, known: ids.length ? ids : null, keep: this.onHereIds(id), held });
       if (error) throw new StoreError(error);
       if (tabs) draft.tabs = tabs;
       else delete draft.tabs;

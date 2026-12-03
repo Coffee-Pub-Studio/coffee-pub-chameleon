@@ -42,6 +42,10 @@ const ALL_IDS = [...DECLARED, ...['budget', 'goals', 'polls', 'research', 'trave
 const SEEDED = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
 // The workspaces the Default template does not list: appended to a new space's order in id order, and seeded hidden.
 const LEFT_OUT = ['budget', 'goals', 'polls', 'research', 'travel', 'vault'];
+// What a refused tab id is told: which one, and what to do (the list the person holds is out of date; saving it again cannot work).
+const NOT_HERE = /^(A workspace in the list \(".*"\)|The old Workspace) is not here any more\. Cancel and open Set up again to see the current list\.$/;
+const noHere = (id) => `A workspace in the list ("${id}") is not here any more. Cancel and open Set up again to see the current list.`;
+const OLD_WORKSPACE = 'The old Workspace is not here any more. Cancel and open Set up again to see the current list.';
 // A shared workspace's id, as the tabs read it (`l` and six characters).
 const SH1 = 'lqa2b3c';
 const SH2 = 'lzz9x8y';
@@ -96,18 +100,18 @@ const SH2 = 'lzz9x8y';
   refused({ order: IDS, shown: [] }, /"shown"/, 'a key it does not take');
   refused({ order: 'calendar' }, /order must be a list/, 'order not a list');
   refused({ hide: { 0: 'maps' } }, /hide must be a list/, 'hide not a list');
-  refused({ order: ['nosuch'] }, /^There is no such layout here\.$/, 'an unknown id');
-  refused({ hide: ['nosuch'] }, /^There is no such layout here\.$/, 'an unknown id in hide');
-  refused({ order: [7] }, /^There is no such layout here\.$/, 'a number as an id');
-  refused({ order: [null] }, /^There is no such layout here\.$/, 'null as an id');
-  refused({ order: [['maps']] }, /^There is no such layout here\.$/, 'a list as an id');
-  refused({ order: [{ id: 'maps' }] }, /^There is no such layout here\.$/, 'an object as an id');
-  refused({ order: ['__proto__'] }, /^There is no such layout here\.$/, '__proto__');
-  refused({ order: ['constructor'] }, /^There is no such layout here\.$/, 'constructor');
-  refused({ order: ['Maps'] }, /^There is no such layout here\.$/, 'a different case');
-  refused({ order: ['map'] }, /^There is no such layout here\.$/, 'the old id of Maps is not an alias');
-  refused({ hide: ['workspace'] }, /^There is no such layout here\.$/, 'the old Workspace is no tab: refused in hide, as any unknown id');
-  refused({ order: ['workspace'] }, /^There is no such layout here\.$/, 'and in order');
+  refused({ order: ['nosuch'] }, NOT_HERE, 'an unknown id');
+  refused({ hide: ['nosuch'] }, NOT_HERE, 'an unknown id in hide');
+  refused({ order: [7] }, NOT_HERE, 'a number as an id');
+  refused({ order: [null] }, NOT_HERE, 'null as an id');
+  refused({ order: [['maps']] }, NOT_HERE, 'a list as an id');
+  refused({ order: [{ id: 'maps' }] }, NOT_HERE, 'an object as an id');
+  refused({ order: ['__proto__'] }, NOT_HERE, '__proto__');
+  refused({ order: ['constructor'] }, NOT_HERE, 'constructor');
+  refused({ order: ['Maps'] }, NOT_HERE, 'a different case');
+  refused({ order: ['map'] }, NOT_HERE, 'the old id of Maps is not an alias');
+  refused({ hide: ['workspace'] }, NOT_HERE, 'the old Workspace is no tab: refused in hide, as any unknown id');
+  refused({ order: ['workspace'] }, NOT_HERE, 'and in order');
   refused({ order: ['maps', 'maps'] }, /listed twice/, 'an id twice');
   refused({ hide: ['maps', 'maps'] }, /listed twice/, 'an id twice in hide');
   refused({ order: [...IDS, 'maps'] }, /at most 7/, 'more than there are layouts');
@@ -116,8 +120,8 @@ const SH2 = 'lzz9x8y';
   const withShared = (v, extra = {}) => cleanTabs(v, { strict: true, known: [...DECLARED, SH1, SH2], ...extra });
   same(withShared({ order: [SH2, 'calendar'], hide: [SH1] }).tabs, { order: [SH2, 'calendar', 'conference', 'documents', 'maps', 'schedule', 'todo', 'whiteboard', SH1], hide: [SH1] }, 'a shared id is a tab: in order and in hide, the rest at the end in the default order');
   same(withShared({ order: [...DECLARED, SH1, SH2] }), { tabs: null }, 'the default order puts the shared ones after the modules\' (in the order they were made): nothing stored');
-  same(withShared({ order: ['lnoone1'] }), { error: 'There is no such layout here.' }, 'a shared id that is not in this space');
-  same(cleanTabs({ order: [SH1] }, { strict: true, known: DECLARED }), { error: 'There is no such layout here.' }, 'a shared id the caller does not list is refused');
+  same(withShared({ order: ['lnoone1'] }), { error: noHere('lnoone1') }, 'a shared id that is not in this space');
+  same(cleanTabs({ order: [SH1] }, { strict: true, known: DECLARED }), { error: noHere(SH1) }, 'a shared id the caller does not list is refused');
   // The "at least one" rule (decision 5): `keep` is what is on here; a hide that covers all of it is refused, a person's own never counts.
   const keepAll = [...DECLARED, SH1, SH2];
   same(withShared({ hide: keepAll }, { keep: keepAll }), { error: 'Keep at least one workspace on.' }, 'every workspace hidden: refused');
@@ -130,7 +134,17 @@ const SH2 = 'lzz9x8y';
   // Without the modules' ids (a stored list read at start, an import) any well-formed id passes, in the order given.
   const loose = (v) => cleanTabs(v, { strict: true }).tabs;
   same(loose({ order: ['calendar', 'zebra', SH1], hide: ['zebra'] }), { order: ['calendar', 'zebra', SH1], hide: ['zebra'] }, 'a well-formed id is kept while the modules are not known');
-  same(cleanTabs({ order: ['Bad Id'] }, { strict: true }), { error: 'There is no such layout here.' }, 'a badly formed one is not');
+  same(cleanTabs({ order: ['Bad Id'] }, { strict: true }), { error: noHere('Bad Id') }, 'a badly formed one is not');
+  // `held`: ids the space's own record holds that are not known any more are dropped, not refused; any other unknown id still is.
+  const holding = (v, held) => cleanTabs(v, { strict: true, known: DECLARED, held });
+  same(holding({ order: ['map', ...IDS, 'gonemodule'], hide: ['map', 'maps'] }, ['map', 'gonemodule', ...IDS]), { tabs: { hide: ['maps'] } }, 'an id the record holds and nothing declares is dropped, in order and in hide');
+  same(holding({ order: ['map', 'nosuch'] }, ['map']), { error: noHere('nosuch') }, 'one the record does not hold is refused, held ids beside it or not');
+  same(holding({ order: ['map'] }, []).error, noHere('map'), 'nothing held: refused');
+  same(holding({ order: ['map'] }, null).error, noHere('map'), 'no record given: refused');
+  same(cleanTabs({ order: ['map'] }, { strict: true, held: ['map'] }), { tabs: { order: ['map'] } }, 'with no modules known the id is well-formed and stays (held changes nothing)');
+  same(holding({ order: ['documents', 'documents', 'map', 'map'] }, ['map']), { error: '"documents" is listed twice.' }, 'a repeated declared id is still refused beside a held one');
+  same(holding({ order: [...IDS, ...Array.from({ length: 9 }, (_, i) => `gone${i}x`)] }, Array.from({ length: 9 }, (_, i) => `gone${i}x`)), { tabs: null }, 'the count is of the ids that stay, so a record with many stale ids can save');
+  same(holding({ order: [...IDS, 'zzz'] }, ['zzz']).tabs, null, 'held is no extension of known: the saved list is the declared ids');
   // Read (lenient): the file or an import is cleaned, never refused.
   const lenient = (v) => cleanTabs(v).tabs;
   same(lenient({ order: ['nosuch', 'maps', 'maps', 7, 'workspace'], hide: ['workspace', 'nosuch', 'documents', 'documents'], extra: 1 }), { order: ['nosuch', 'maps'], hide: ['nosuch', 'documents'] }, 'a stored list is cleaned on read: repeats, numbers and the old Workspace go; a well-formed id stays');
@@ -164,7 +178,7 @@ const SH2 = 'lzz9x8y';
   same(new Store(dir).spaceById(a.id).tabs, space.tabs, 'read back as written');
   space = store.updateSpace(a.id, { name: 'Alpha 2' });
   same(space.tabs, new Store(dir).spaceById(a.id).tabs, 'another field leaves it');
-  assert.throws(() => store.updateSpace(a.id, { tabs: { hide: ['workspace'] } }), (e) => e.status === 400 && e.message === 'There is no such layout here.', 'the old Workspace is no tab');
+  assert.throws(() => store.updateSpace(a.id, { tabs: { hide: ['workspace'] } }), (e) => e.status === 400 && e.message === OLD_WORKSPACE, 'the old Workspace is no tab');
   assert.throws(() => store.updateSpace(a.id, { tabs: { hide: DECLARED } }), (e) => e.status === 400 && e.message === 'Keep at least one workspace on.', 'hiding every workspace that is on is refused');
   assert.throws(() => store.updateSpace(a.id, { tabs: { order: ['nosuch'] }, name: 'Changed' }), (e) => e.status === 400);
   same([store.spaceById(a.id).name, store.spaceById(a.id).tabs.hide], ['Alpha 2', ['documents']], 'a refused change changes nothing (the name in the same body too)');
@@ -182,6 +196,26 @@ const SH2 = 'lzz9x8y';
   raw.spaces.find((s) => s.id === a.id).tabs = { order: ['Bad Id', 'documents', 'documents', 'workspace'], hide: ['workspace', 'maps', 'X'], extra: 1 };
   fs.writeFileSync(file, JSON.stringify(raw));
   same(new Store(dir).spaceById(a.id).tabs, { order: ['documents'], hide: ['maps'] }, 'a stored record is cleaned on read (a well-formed id stays: the modules are not known yet when it is read; the old Workspace goes)');
+  // A space seeded before the workspaces changed holds ids nothing declares now (an old id of Maps, a module that was uninstalled, a
+  // shared workspace's id that is gone). The record keeps them (the modules are not known when it is read), Set up sends the record's
+  // tabs back whole, and that save must not be refused for ids the record itself handed out. Seen in Set up: "There is no such layout here."
+  raw.spaces.find((s) => s.id === a.id).tabs = { order: ['map', 'documents', 'gonemodule', 'lold001'], hide: ['map', 'maps', 'gonemodule'] };
+  fs.writeFileSync(file, JSON.stringify(raw));
+  const old = new Store(dir);
+  old.workspaceIds = () => DECLARED;
+  const held = old.spaceById(a.id).tabs;
+  same([held.order.includes('map'), held.order.includes('gonemodule'), held.order.includes('lold001')], [true, true, true], 'the record still holds the ids that nothing declares');
+  const whole = { order: [...held.order, ...DECLARED.filter((x) => !held.order.includes(x))], hide: [...held.hide] };
+  const saved = old.updateSpace(a.id, { tabs: whole }).tabs;
+  same(saved, { order: ['documents', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, 'the whole list as the page sends it saves, and the stored list holds no id that is not declared');
+  same(new Store(dir).spaceById(a.id).tabs, saved, 'and that is what is read back');
+  assert.throws(() => old.updateSpace(a.id, { tabs: { order: ['map'] } }), (e) => e.status === 400 && e.message === noHere('map'), 'once dropped the id is no tab: the record no longer holds it, so it is refused as any unknown id');
+  assert.throws(() => old.updateSpace(a.id, { tabs: { order: ['nosuch'] } }), (e) => e.status === 400 && e.message === noHere('nosuch'), 'an id the record never held is refused, and the sentence names it');
+  raw.spaces.find((s) => s.id === a.id).tabs = { order: ['map', ...Array.from({ length: 12 }, (_, i) => `gone${i}x`), 'documents'] };
+  fs.writeFileSync(file, JSON.stringify(raw));
+  const crowded = new Store(dir);
+  crowded.workspaceIds = () => DECLARED;
+  ok(crowded.updateSpace(a.id, { tabs: { order: crowded.spaceById(a.id).tabs.order, hide: ['maps'] } }).tabs, 'more ids than there are workspaces is no refusal when the extra ones are the record\'s own stale ones (was: "can name each layout once, at most 7")');
   raw.spaces.find((s) => s.id === a.id).tabs = 'junk';
   fs.writeFileSync(file, JSON.stringify(raw));
   ok(!('tabs' in new Store(dir).spaceById(a.id)), 'junk reads as none');
@@ -406,13 +440,13 @@ try {
   await bad('a number', 5, /\{ order, hide \}/);
   await bad('an unknown key', { order: ALL_IDS, shown: [] }, /"shown"/);
   await bad('order not a list', { order: 'maps' }, /order must be a list/);
-  await bad('an unknown id', { order: ['nosuch'] }, /^There is no such layout here\.$/);
-  await bad('an id that is Object prototype', { hide: ['__proto__'] }, /^There is no such layout here\.$/);
-  await bad('the old Workspace in hide', { hide: ['workspace'] }, /^There is no such layout here\.$/);
+  await bad('an unknown id', { order: ['nosuch'] }, NOT_HERE);
+  await bad('an id that is Object prototype', { hide: ['__proto__'] }, NOT_HERE);
+  await bad('the old Workspace in hide', { hide: ['workspace'] }, NOT_HERE);
   await bad('hide every workspace that is on', { hide: ALL_IDS }, /^Keep at least one workspace on\.$/);
   await bad('an id twice', { order: ['maps', 'maps'] }, /listed twice/);
   await bad('too many', { order: [...ALL_IDS, ...ALL_IDS] }, /at most 13/);
-  await bad('hide with objects', { hide: [{ id: 'maps' }] }, /^There is no such layout here\.$/);
+  await bad('hide with objects', { hide: [{ id: 'maps' }] }, NOT_HERE);
   // Bounds: the largest body a person can make is small and stored whole.
   r = await expect('the largest', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: [...ALL_IDS].reverse(), hide: ALL_IDS.filter((id) => id !== 'calendar') } } });
   same(r.json.space.tabs, { order: [...ALL_IDS].reverse(), hide: [...ALL_IDS].reverse().filter((id) => id !== 'calendar') }, 'every workspace but one hidden is allowed');

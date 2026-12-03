@@ -34,7 +34,7 @@ const path = require('path');
 const crypto = require('crypto');
 const words = require('./words');
 const { cleanShape, COLUMN_IDS } = require('./layout-shapes');
-const { isDeclaredShape } = require('./module-workspaces');
+const { isDeclaredShape, RETIRED_IDS } = require('./module-workspaces');
 
 const LAYOUT_LIMITS = Object.freeze({
   shared: 10, // per space
@@ -168,11 +168,18 @@ function cleanLayoutParts(input, { partial, icons, shapeOptions }) {
 //   lenient (what is read from the file or an import): wrong keys, unknown ids and repeats are dropped.
 // `keep` (strict only): the ids that count for the "at least one" rule (the workspaces that are on here: a module's while the
 // module is on, and the shared ones; a person's own never count). With none in it, nothing is refused.
+// `held` (strict only, with `known`): the ids the space's own record holds now. One of them that is not known any more (its module
+// is not installed, or the id is one an older seed wrote) is not an id the caller made up: the server handed it out in the record,
+// so a whole-list save that echoes it is no mistake. It is dropped, not refused, and the saved list holds none. An id the record
+// does not hold and `known` lacks (a shared workspace deleted meanwhile, an invented one) is still refused.
 // Answers { tabs } (an object or null) or { error }.
 const TABS_KEYS = ['order', 'hide'];
 const TABS_MAX = 40; // the most ids a list may hold when the workspaces here are not known
 const KEEP_ONE = 'Keep at least one workspace on.';
-function cleanTabs(input, { strict = false, known = null, keep = null } = {}) {
+// An id in a request that is no workspace here: say which and what to do (the list the person holds is out of date, and saving it
+// again cannot work). The old Workspace is named as the person knew it.
+const noLayout = (id) => `${RETIRED_IDS.includes(id) ? 'The old Workspace' : `A workspace in the list ("${plainId(id)}")`} is not here any more. Cancel and open Set up again to see the current list.`;
+function cleanTabs(input, { strict = false, known = null, keep = null, held = null } = {}) {
   if (input === null || input === undefined) return { tabs: null };
   if (!isObject(input)) return strict ? { error: 'Send the tabs as { order, hide }, each a list of layout ids.' } : { tabs: null };
   if (strict) {
@@ -181,6 +188,7 @@ function cleanTabs(input, { strict = false, known = null, keep = null } = {}) {
   }
   const base = Array.isArray(known) ? [...new Set(known)] : [];
   const valid = (id) => typeof id === 'string' && (Array.isArray(known) ? base.includes(id) : isDeclaredShape(id) || isSavedLayoutId(id));
+  const stale = (id) => strict && Array.isArray(known) && Array.isArray(held) && held.includes(id) && !base.includes(id);
   const lists = {};
   for (const key of TABS_KEYS) {
     const raw = input[key];
@@ -191,11 +199,12 @@ function cleanTabs(input, { strict = false, known = null, keep = null } = {}) {
       continue;
     }
     const most = Array.isArray(known) ? base.length : TABS_MAX;
-    if (strict && raw.length > most) return { error: `The ${key} can name each layout once, at most ${most}.` };
+    if (strict && raw.filter((id) => !stale(id)).length > most) return { error: `The ${key} can name each layout once, at most ${most}.` };
     const kept = [];
     for (const id of raw) {
+      if (stale(id)) continue;
       if (!valid(id)) {
-        if (strict) return { error: 'There is no such layout here.' };
+        if (strict) return { error: noLayout(id) };
         continue;
       }
       if (kept.includes(id)) {

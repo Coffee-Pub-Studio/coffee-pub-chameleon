@@ -1039,6 +1039,7 @@ try {
 
   // A data folder that holds a free-form shared layout (from before shared layouts were shapes): it is not listed, a space's
   // default that named it falls back to the Workspace, last layouts that named it are gone, and the shapes stay.
+  const campTabsBefore = (await call('GET', `${C}/layouts`, { cookie: owner2 })).json.tabs;
   await stopServer();
   const oldFile = readJson(path.join(dataDir, 'layouts.json'));
   const campEntry = oldFile.spaces[camp.id];
@@ -1051,6 +1052,10 @@ try {
   const appPath = path.join(dataDir, 'app.json');
   const appFile = readJson(appPath);
   appFile.spaces.find((r) => r.id === camp.id).defaultLayout = 'lfreefm';
+  // The same space also holds tabs from before the workspaces changed: the old Workspace, an old id of Maps, a module that is gone and a
+  // shared workspace that is gone. (The record the page reads echoes all but the old Workspace; see "Set up's whole list" below.)
+  const STALE = ['map', 'gonemodule', 'lgone001'];
+  appFile.spaces.find((r) => r.id === camp.id).tabs = { order: ['workspace', 'map', ...campTabsBefore.order, 'gonemodule', 'lgone001'], hide: ['map', ...(campTabsBefore.hide || []), 'gonemodule'] };
   fs.writeFileSync(appPath, JSON.stringify(appFile));
   await startServer();
   const pat4 = await login('pat', 'memberpass1234');
@@ -1067,6 +1072,30 @@ try {
   await expect('and cannot be made the default', 404, 'PATCH', C, { cookie: sam4, body: { defaultLayout: 'lfreefm' } });
   assert.ok(!('modules' in ((await sharedOf(sam4)).shared[0])), 'a moderator reads shapes too');
   n += 1;
+
+  // Set up's whole list from a space seeded before the workspaces changed (Bug Squash, seen live): the record the page reads still
+  // echoes the ids nothing declares (`map`, a module that is gone, a deleted shared workspace), Set up sends the record's tabs back
+  // whole with the ones it draws, and the save must not be refused for ids the server itself handed out. Nothing stale is stored after.
+  {
+    const owner4 = await login('admin', 'testpass1234');
+    const record = (await expect('the record Set up reads', 200, 'GET', C, { cookie: owner4 })).json.space.tabs;
+    assert.ok(STALE.every((id) => record.order.includes(id)), `the record still echoes the stale ids (${JSON.stringify(record.order)})`);
+    assert.ok(!record.order.includes('workspace'), 'but not the old Workspace, which is dropped on read');
+    const drawn = (await call('GET', `${C}/layouts`, { cookie: owner4 })).json.tabs;
+    assert.ok(STALE.every((id) => !drawn.order.includes(id)), 'the layouts answer holds none of them');
+    const whole = { order: [...record.order, ...drawn.order.filter((id) => !record.order.includes(id))], hide: [...(record.hide || []), 'conference'] };
+    const saved = await expect('a whole list that echoes the stale ids saves', 200, 'PATCH', C, { cookie: owner4, body: { tabs: whole } });
+    assert.ok(STALE.every((id) => !(saved.json.space.tabs.order || []).includes(id) && !(saved.json.space.tabs.hide || []).includes(id)), 'and the stored list holds none');
+    assert.deepEqual(saved.json.space.tabs.order, drawn.order, 'the order is the declared ids and the shared ones');
+    assert.ok(saved.json.space.tabs.hide.includes('conference'), 'the change in it was made');
+    const after = (await call('GET', `${C}/layouts`, { cookie: owner4 })).json.tabs;
+    assert.deepEqual(after.order, drawn.order, 'read back whole');
+    const refusedNow = await expect('an id the record does not hold is still refused', 400, 'PATCH', C, { cookie: owner4, body: { tabs: { order: ['nosuch'] } } });
+    assert.equal(refusedNow.json.error, 'A workspace in the list ("nosuch") is not here any more. Cancel and open Set up again to see the current list.', 'with its own sentence, which says what to do');
+    assert.equal((await expect('and so is one dropped by the save', 400, 'PATCH', C, { cookie: owner4, body: { tabs: { hide: ['map'] } } })).json.error, 'A workspace in the list ("map") is not here any more. Cancel and open Set up again to see the current list.');
+    await expect('put Conference back', 200, 'PATCH', C, { cookie: owner4, body: { tabs: { hide: (after.hide || []).filter((id) => id !== 'conference') } } });
+    n += 1;
+  }
 
   // Module names for the makers (owner, admin, moderator): every module a shared layout names and every one in cantOpen, as
   // the space shows it; a module not installed here (Vault) and a module the server has no manifest for (ghostmod) too: the
@@ -1160,7 +1189,7 @@ try {
 
     // The old Workspace is no workspace: refused in tabs and as a default, in a plain sentence.
     for (const tabs of [{ order: ['workspace'] }, { hide: ['workspace'] }, { order: ['workspace', 'calendar', first.id] }]) {
-      assert.equal((await patchTabs(`tabs with the old Workspace ${JSON.stringify(tabs)}`, 400, tabs)).json.error, 'There is no such layout here.');
+      assert.equal((await patchTabs(`tabs with the old Workspace ${JSON.stringify(tabs)}`, 400, tabs)).json.error, 'The old Workspace is not here any more. Cancel and open Set up again to see the current list.');
     }
     await expect('the old Workspace as the default', 404, 'PATCH', WP, { cookie: owner2, body: { defaultLayout: 'workspace' } });
     await patchTabs("another space's shared id in tabs", 400, { order: [sharedIds[0]] });
