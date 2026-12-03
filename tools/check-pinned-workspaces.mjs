@@ -180,8 +180,12 @@ try {
   const sharedIdOf = async (id) => (await expect('read', 200, 'GET', L(id), { token: admin })).json.shared[0].id;
   const SA = await sharedIdOf(A.id);
   const SB = await sharedIdOf(B.id);
-  same([A.tabs, A.defaultLayout], [{ order: ['documents', SA, 'calendar', 'maps', 'conference', 'whiteboard', 'schedule', 'todo'], hide: ['maps', 'conference', 'whiteboard', 'schedule', 'todo'] }, 'documents'], 'the record the route answers carries the seed');
-  same([B.tabs, B.defaultLayout], [{ order: [SB, 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['todo'] }, SB], 'a space with no template and an environment on the Default template seeds its Workspace first, the hidden To-do tab, and the Workspace as the first layout');
+  // The Default template lists seven workspaces; the six modules that declare one since follow in id order, hidden.
+  const NEW_SIX = ['budget', 'goals', 'polls', 'research', 'travel', 'vault'];
+  // The template names six of the workspaces: the rest follow in id order, hidden.
+  const LEFT_OUT = ['budget', 'goals', 'polls', 'research', 'schedule', 'todo', 'travel', 'vault'];
+  same([A.tabs, A.defaultLayout], [{ order: ['documents', SA, 'calendar', 'maps', 'conference', 'whiteboard', ...LEFT_OUT], hide: ['maps', 'conference', 'whiteboard', ...LEFT_OUT] }, 'documents'], 'the record the route answers carries the seed');
+  same([B.tabs, B.defaultLayout], [{ order: [SB, 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo', ...NEW_SIX], hide: ['todo', ...NEW_SIX] }, SB], 'a space with no template and an environment on the Default template seeds its Workspace first, the hidden To-do tab, and the Workspace as the first layout');
   let seen = await sysOf(A.id, T.member);
   same(Object.keys(seen), ['documents', 'calendar', 'conference', 'whiteboard'], 'the member lists what is on here, in the owner\'s order');
   same(Object.values(seen).map((l) => [l.id, l.shown, l.pinned, l.tab]), [['documents', true, true, true], ['calendar', true, true, true], ['conference', false, false, false], ['whiteboard', false, false, false]], 'shown ones are pinned and in the bar; hidden ones are neither');

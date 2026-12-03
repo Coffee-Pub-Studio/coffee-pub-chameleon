@@ -107,7 +107,7 @@ function problems(table, manifests = manifestOf) {
     envonly: { scope: ['environment'], settings: [{ key: 'flag', type: 'boolean', scope: 'environment' }] },
   };
   const stand = (id) => fake[id] || null;
-  const one = (item) => problems({ calendar: [item], maps: [], conference: [], whiteboard: [], documents: [], schedule: [], todo: [] }, stand);
+  const one = (item) => problems({ calendar: [item], maps: [], conference: [], whiteboard: [], documents: [], schedule: [], todo: [], budget: [], goals: [], polls: [], research: [], travel: [], vault: [] }, stand);
   same(one({ module: 'todo', setting: 'flag' }), [], 'a boolean of a module that can be on passes');
   same(one({ module: 'todo', setting: 'spacey' }), [], 'a space setting of a module with space scope passes');
   ok(one({ module: 'todo', setting: 'text' }).some((p) => /not a boolean/.test(p)), 'a string setting fails');
