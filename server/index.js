@@ -17027,7 +17027,16 @@ for (const dest of destinations.DESTINATIONS) {
 app.get('/m/:id/:version/*path', (req, res) => {
   const rel = [].concat(req.params.path).join('/');
   const file = modules.resolveFile(req.params.id, req.params.version, rel);
-  if (!file) return res.status(404).end();
+  if (!file) {
+    // A page loaded before the module was updated still asks for the old version: say so, and which one is current, so the page
+    // starts the module again with it (public/start-note.js). A file that is not there, or a module that is off, stays a bare 404.
+    const live = modules.enabled(req.params.id);
+    if (live && live.entry.version !== req.params.version) {
+      res.set('X-Module-Version', live.entry.version);
+      return res.status(404).json({ error: `This ${word('module')} was updated.` });
+    }
+    return res.status(404).end();
+  }
   // A module that runs in the page (not in a frame) is loaded in parts: its styles, its markup and its
   // script, taken from its single HTML file, each for the page to place in the module's own container.
   const part = req.query.part;

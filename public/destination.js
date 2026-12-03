@@ -22,6 +22,7 @@
 // window on the Workspace holds the parts' "+" and icons and the status bar; the toolbar row is this page's, the first
 // thing in it.
 import { loadBranding, api, wireOverlayBack, renderTopbar, word, withinSpacePage } from '/brand.js';
+import { guardStart, drawStartNote, noteHolder } from '/start-note.js';
 import { mountModule, createDestination, askCanvasToOpen, sameSiteOpener, createFrameBands, joinStream } from '/module-host.js';
 import { createModuleFrame } from '/module-frame.js';
 import { hashPanel } from '/primary-nav.js';
@@ -389,7 +390,7 @@ function mountPart(part, container, key) {
   container.appendChild(holder);
   const m = { part, key, holder, wrap: container, mounted: null, adds: [], status: [], header: [], toolbar: [] };
   m.mounted = mountModule({
-    module: { id: part.module.id, version: part.module.version, scope: part.module.scope, content: part.module.content },
+    module: { id: part.module.id, name: part.module.name, version: part.module.version, scope: part.module.scope, content: part.module.content },
     ...(inPage ? { container: holder } : { frame: holder }),
     // A view of one space mounts its parts there (the space's own data and permissions, a guest's token carried).
     ...(spaceId ? { scope: 'space', spaceId, guestToken } : { scope: 'environment' }),
@@ -806,4 +807,9 @@ function takeHash() {
   }
 }
 
-start().catch((err) => missing(`This page could not start: ${err.message}`));
+// A page that failed part way has parts mounted and listeners set, so it is not started a second time: the note offers Reload.
+const startNote = noteHolder($('dest-missing'));
+guardStart({
+  start,
+  show: (state) => drawStartNote(startNote, state.kind === 'failed' ? { ...state, again: true } : state, { what: 'This page', onReload: () => location.reload() }),
+}).run();

@@ -1877,7 +1877,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     const m = mod.m;
     if (compositeOf(m)) return compositeMount(mod, frame);
     const mount = mountModule({
-      module: { id: m.id, version: m.version, scope: m.scope, budget: m.budget === true, tags: m.tags === true, comments: m.comments === true, content: m.content },
+      module: { id: m.id, name: m.name, version: m.version, scope: m.scope, budget: m.budget === true, tags: m.tags === true, comments: m.comments === true, content: m.content },
       ...(frame.tagName === 'IFRAME' ? { frame } : { container: frame }),
       chrome: mod.frame,
       onOpenRef: (ref) => (opened.get(m.id)?.mount === mount ? openRef(ref) : false), // only while this page of it is open

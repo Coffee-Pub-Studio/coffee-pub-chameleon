@@ -4,6 +4,7 @@
 // drawing media into it (host.media.watch), so a keyed page is never a sandboxed frame.
 import { api, setAccessKey, word, setWords } from '/brand.js';
 import { mountModule } from '/module-host.js';
+import { guardStart, drawStartNote, noteHolder } from '/start-note.js';
 
 const [, rawPath, rawKey] = location.pathname.split('/');
 const path = decodeURIComponent(rawPath || '');
@@ -21,7 +22,7 @@ async function start() {
   if (page.module.runMode !== 'page') throw new Error(`the ${page.module.name} ${word('module')} must run in the page to serve this`);
   document.title = page.module.name;
   mountModule({
-    module: { id: page.module.id, version: page.module.version, scope: ['environment'] },
+    module: { id: page.module.id, name: page.module.name, version: page.module.version, scope: ['environment'] },
     container: document.getElementById('module-frame'),
     scope: 'environment',
     entry: page.entry,
@@ -30,8 +31,15 @@ async function start() {
   });
 }
 
-start().catch((err) => {
-  const note = document.getElementById('keyed-missing');
-  note.textContent = err.status === 404 ? `No ${word('module')} serves this page.` : err.status === 403 || err.status === 401 ? 'This page needs the access key.' : `This page could not start: ${err.message}`;
-  note.hidden = false;
+// A failed start is a note with Try again, then Reload (public/start-note.js). The two causes this page knows say so in its own words.
+const startNote = noteHolder(document.getElementById('keyed-missing'));
+startNote.classList.add('keyed-note');
+const startGuard = guardStart({
+  start,
+  show: (state) => {
+    const err = state.err;
+    const cause = err && err.status === 404 ? `No ${word('module')} serves this page.` : err && (err.status === 403 || err.status === 401) ? 'This page needs the access key.' : undefined;
+    drawStartNote(startNote, state, { what: 'This page', cause, onTry: () => startGuard.retry(), onReload: () => location.reload() });
+  },
 });
+startGuard.run();

@@ -6,6 +6,7 @@
   <title>View</title>
   <!-- The design system's tokens and font faces (no element rules): the module's type sizes and Figtree. -->
   <link rel="stylesheet" href="/sdk/system.css">
+  <link rel="stylesheet" href="/fa/css/all.min.css">
   <style>
     /* A module's keyed page (/<path>/<key>?s=<access key>): no header, no sign-in, a transparent
        background, the module filling the window. Meant to be loaded where nothing else is on the
@@ -14,6 +15,7 @@
     body { font-family: var(--font-ui); color: #f1e6d8; }
     .keyed-root { position: absolute; inset: 0; }
     .keyed-missing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 16px; text-align: center; color: #a8998a; font-size: var(--text-14); }
+    .keyed-note { position: absolute; inset: 0 0 auto 0; }
     [hidden] { display: none !important; }
   </style>
 </head>
