@@ -20,11 +20,11 @@ const SENTENCE = 'Close a window to open another.';
 // does: the Workspace tab's menu, Open for you, the Vault's switch.
 async function openVault(tab) {
   if (await tab.eval(`!!__q('[data-module-root=vault]')`)) return;
-  await tab.click('[data-tab-menu="workspace"]');
+  await tab.click('[data-tab-menu][aria-label="Workspace menu"]');
   await tab.waitFor('body > .host-menu .host-menu-item', 'Vault', 15000);
   await tab.click('body > .host-menu .host-menu-item', 'Vault');
   await tab.waitFor('[data-module-root=vault] >>> .vt-row', '', 15000);
-  await tab.click('[data-tab-menu="workspace"]'); // the menu away again
+  await tab.click('[data-tab-menu][aria-label="Workspace menu"]'); // the menu away again
   await sleep(500);
 }
 
@@ -278,13 +278,13 @@ export async function viewerCases({ S, api, say, fail, browser, until, open, dat
   {
     const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
     try {
-      await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true, space: true }, S.base, S.cookies, S.ctx);
+      await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true, space: true }, S.base, S.cookies, S.ctx);
       await sleep(1500);
       await openVault(tab);
       await tab.eval(`__q('[data-module-root=vault] >>> .vt-row .sdk-open', 'plain.pdf').click()`);
       const winOn = await until(tab, WINS, (v) => v === 1, 8000);
       if (winOn !== 1) fail('a file did not open in a window over the space\'s canvas');
-      await tab.click('[data-tab-menu="workspace"]');
+      await tab.click('[data-tab-menu][aria-label="Workspace menu"]');
       await until(tab, `[...document.querySelectorAll('[role=menuitem]')].some((e) => /Close all/.test(e.innerText))`, Boolean);
       const hasClose = await tab.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Close all/.test(e.innerText))`);
       if (!hasClose) fail('the tab menu has no Close all while a file window is open');
@@ -515,7 +515,7 @@ export async function viewerFixCases({ S, api, say, fail, browser, until, open, 
   {
     const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
     try {
-      await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true, space: true }, S.base, S.cookies, S.ctx);
+      await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true, space: true }, S.base, S.cookies, S.ctx);
       await sleep(1500);
       await openVault(tab);
       await tab.eval(`__q('[data-module-root=vault] >>> .vt-row .sdk-open', 'plain.pdf').click()`);

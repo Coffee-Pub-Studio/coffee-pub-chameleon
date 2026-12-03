@@ -57,7 +57,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   ok(/actions: \[\{ id: 'stay', label: 'Stay here', primary: true \}\]/.test(space) && /actions: \[\{ id: 'back', label: 'Go back' \}\]/.test(space) && /actions: \[\{ id: 'cancel', label: 'Cancel' \}\]/.test(space), 'Stay here, Go back and Cancel');
   ok(/export function actionToast\(/.test(brand) && /pushToast\(\{/.test(brand.slice(brand.indexOf('export function actionToast('))), 'the warning is the shared toast stack\'s');
   ok(/label: 'Bring everyone here'/.test(space) && /if \(mayBring\(\) && bringable\(id\)\)/.test(space), 'offered on a fixed tab\'s menu, to those who may');
-  ok(/function bringable\(id\) \{ return id !== 'workspace' && Boolean\(findSystemLayout\(id\)\); \}/.test(space), 'never the Workspace');
+  ok(/function bringable\(id\) \{ return layoutList\.bar\.includes\(id\); \}/.test(space), 'a workspace shown for everyone, a module\'s or a shared one (plan-shared-workspaces.md, step 3)');
   ok(/if \(layoutSpaceId\(\) !== space \|\| inAside\(\) \|\| currentLayoutTab === bring\.layout/.test(space), 'nobody is moved after entering an aside or leaving the space');
 }
 
@@ -213,11 +213,11 @@ try {
     await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: LIVE_AGAIN }, tab.sid);
     await tab.cdp.send('Page.navigate', { url: `${srv.base}/#join=${ctx.trip}` }, tab.sid);
     await tab.waitFor('#layout-tabs [data-layout-tab]');
-    // The space opens on its first workspace in the bar (Calendar here: the travel template has no default; plan-shared-workspaces.md, step 2),
-    // and the page still draws the old Workspace as its own base tab (step 3 retires it): the people in this check start on that tab.
-    await tab.waitFor('#layout-tabs [aria-current=page][data-layout-tab="calendar"]');
-    await tab.click('#layout-tabs [data-layout-tab="workspace"]');
-    await tab.waitFor('#layout-tabs [aria-current=page][data-layout-tab="workspace"]');
+    // The people in this check start on the template's shared Workspace (plan-shared-workspaces.md, step 3), whatever opened first.
+    await tab.waitFor('#layout-tabs [aria-current=page]');
+    await sleep(800);
+    if (!(await tab.eval(`Boolean(document.querySelector('#layout-tabs [aria-current=page][aria-label^="Workspace,"]'))`))) await tab.click('#layout-tabs [data-layout-tab][aria-label^="Workspace,"]');
+    await tab.waitFor('#layout-tabs [aria-current=page][aria-label^="Workspace,"]');
     return tab;
   };
   const toasts = (tab) => tab.eval(`document.getElementById('toast-layer')?.innerText.replace(/\\s+/g, ' ').trim() || ''`);
@@ -229,8 +229,9 @@ try {
   const sam = await open('sam');
   await sleep(2500);
   const miaLast = await lastOf('mia');
+  const WS = (await (await fetch(`${srv.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ') } })).json()).shared.find((l) => l.name === 'Workspace').id;
   // The faces: the Workspace tab wears everyone's; Who is here is not in the desktop bar.
-  const faces = await admin.eval(`document.querySelector('#layout-tabs > .layout-tab-side[data-tab-side="workspace"]')?.getAttribute('aria-label')`);
+  const faces = await admin.eval(`document.querySelector('#layout-tabs > .layout-tab-side[data-tab-side="${WS}"]')?.getAttribute('aria-label')`);
   ok(/^On Workspace: /.test(faces || '') && /Mia/.test(faces) && /Sam/.test(faces), `the Workspace tab's faces name who is on it (${faces})`);
   same(await admin.eval(`Boolean(document.querySelector('#who-here-toggle')?.getClientRects().length)`), false, 'Who is here is not in the desktop bar');
   // The moderator's caret menu on Calendar.
@@ -243,14 +244,14 @@ try {
   await waitText(sam, /Stay here/);
   await sam.click('.sdk-toast [data-toast-action="stay"]');
   await sleep(6000);
-  same(await shown(sam), 'workspace', 'Stay here: not moved');
+  same(await shown(sam), WS, 'Stay here: not moved');
   same(await shown(mia), 'calendar', 'the other is moved after the warning');
   ok(/admin brought everyone to Calendar Go back/.test(await toasts(mia)), 'then told, with Go back');
   ok(/1 person stayed where they were\./.test(await waitText(admin, /stayed where they were|Everyone is on/)), 'the mover is told how many stayed');
   same(await lastOf('mia'), miaLast, 'being moved wrote no last layout');
   await mia.click('.sdk-toast [data-toast-action="back"]');
   await sleep(600);
-  same(await shown(mia), 'workspace', 'Go back returns to the tab they were on');
+  same(await shown(mia), WS, 'Go back returns to the tab they were on');
   // Cancel stops it for everyone. (On Calendar again: the Conference tab can sit in the "...", and its button with it.)
   await sleep(1000);
   await admin.click('#layout-tabs > .layout-tab-side[data-tab-side="calendar"]');
@@ -259,7 +260,7 @@ try {
   await admin.click('.sdk-toast [data-toast-action="cancel"]');
   ok(/admin stopped it\. You stay here\./.test(await waitText(mia, /stopped it/)), 'the others are told it stopped');
   await sleep(5500);
-  same(await shown(mia), 'workspace', 'and nobody is moved');
+  same(await shown(mia), WS, 'and nobody is moved');
   for (const t of [admin, mia, sam]) await t.close();
 } catch (err) {
   failed += 1;

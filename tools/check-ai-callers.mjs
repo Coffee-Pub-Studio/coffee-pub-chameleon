@@ -56,7 +56,7 @@ async function main() {
       return tab;
     };
     const shot = async (t, name) => { if (process.env.AI_CALLERS_SHOTS) fs.writeFileSync(path.join(process.env.AI_CALLERS_SHOTS, `${name}.png`), Buffer.from((await t.cdp.send('Page.captureScreenshot', { format: 'png' }, t.sid)).data, 'base64')); };
-    const chat = (as) => ({ as, url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true });
+    const chat = (as) => ({ as, url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true });
     const pickerHas = async (t) => {
       await t.eval(`(() => { const i = document.getElementById('chat-input'); i.focus(); })()`);
       await t.click('#chat-command');
