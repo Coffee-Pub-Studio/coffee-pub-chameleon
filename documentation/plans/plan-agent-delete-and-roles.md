@@ -1,15 +1,17 @@
 # Agent Delete and Roles Plan
 
-**Audience:** Thomas decides whether an agent may delete without a person's approval of each delete, and whether and how an
-agent may change roles (the questions at the end). server-development builds the Roles rows, the gate, the delete path
+**Audience:** Thomas decided whether an agent may delete without a person's approval of each delete, and how an agent
+may change roles (Decisions). server-development builds the Roles rows, the gate, the delete path
 and the role asks (`server/`, `tools/`, larger model; security); experience-design builds the Roles grid's rows and
 sentence, the bell lines and the review list's words (`public/`); quality-assurance reads the server half as a security
 change; content-manager documents.
 
-**Status:** drafted 2026-12-03, not approved; nothing built. Thomas, 2026-12-03: "An admin should be able to opt in to
+**Status:** approved by Thomas 2026-12-03; nothing built. Thomas, 2026-12-03: "An admin should be able to opt in to
 things like delete if they choose", for all modules, and "there should be an option to let an agent create/delete/modify
-roles". This plan builds on [plan-agent-edit-delete](plan-agent-edit-delete.md), which is built (steps 1 to 8), and does
-not re-ask what it decided. Both parts change earlier decisions, named under "What it changes".
+roles". The same day he answered A1 to A3 and B1 directly, and A4 to A6, B2 to B4 and F1 took the planner's lean
+(decisions 1 to 13). This plan builds on [plan-agent-edit-delete](plan-agent-edit-delete.md), which is built (steps 1
+to 8), and does not re-ask what it decided. Both parts change earlier decisions, named under "What it changes". Nothing
+is open.
 
 ## What it is today
 
@@ -81,14 +83,39 @@ module's delete action's description, if any.
 **Delete {objects} without asking**, off by default. An owner or the admin who ticks it lets agents delete that module's
 objects at once, within the module's own rules as the agent; every such delete is still held for **Undo** for 7 days,
 listed in the review list and announced on the bell. Clear, restore and destructive actions stay out of reach. **Roles:**
-"create, delete and modify roles" can mean three different things here; the lean is the smallest, safe one: a set-up
+"create, delete and modify roles" can mean three different things here; Thomas chose the smallest, safe one: a set-up
 agent may *ask* to change ticks in the people's columns (moderator, member, guest), and an owner or the admin approves
 each change. An agent never touches the agent columns, the owner column, or anyone's account role.
 
 ## Decisions
 
-None yet. Thomas's two requests of 2026-12-03 (quoted in Status) are the starting point; everything below is the
-planner's draft with a lean, for him to decide.
+Thomas, 2026-12-03. Decisions 1 to 3 and 8 he answered directly; decisions 7 and 12 follow from them; the others took the planner's lean, recorded here as
+the rules allow (he may change any of them).
+
+1. **One row per module in the Agent column, "Delete {objects} without asking"** (A1), shown only for a module that
+   declares a delete action, off at first. Reason: the risk differs by module, and it matches the Agent column's module
+   rows.
+2. **Owners and the admin tick it** (A2), as every Roles row.
+3. **A direct delete reaches only objects the agent made itself** (A3). Other people's objects still need a person's
+   approval through Ask to delete; decision 7 of plan-agent-edit-delete stands. Reason: an agent misled into removing
+   people's work is the larger risk; cleaning up its own mistakes is the common case.
+4. **Direct deletes and asks to delete share one cap of 30 a day per agent** (A4, the lean), each also a write against
+   the agent's limits.
+5. **Clear, restore and destructive actions are never an agent's**, whatever is ticked (A5, the lean). They stay in the
+   never sentence.
+6. **One bell line for each direct delete** (A6, the lean), to that space's approvers, with Undo.
+7. **Every direct delete is held, recorded `deleted` and undoable for 7 days**, under the same Undo rules as an approved
+   delete (following from decisions 1 to 3 and decision 3 of plan-agent-edit-delete; the contract is A4 below).
+8. **The set-up agent may ask to change Roles ticks in the moderator, member and guest columns only; an owner or the
+   admin approves each ask; Undo for 7 days** (B1). Never the agent columns or the owner column, and never an account's
+   role. Reason: a tick changes what every member or guest may do at once, so it applies only after a person's yes.
+9. **Owners and the admin approve a role ask, not a moderator** (B2, the lean): the grid is the environment's.
+10. **The set-up agent only** (B3, the lean); the ordinary agent, which reads Chat, gets no roles right.
+11. **Giving people roles is not in this plan** (B4, the lean), beyond the set-up agent's existing moderator ask in spaces
+    it made.
+12. **Custom roles are not in this plan.** Following from B1; a plan of its own if wanted later.
+13. **Part A before the freeze if it can merge by about 2026-12-09 (A1 to A3 are answered), Part B after the release**
+    (F1, the lean). No freeze exception is asked for.
 
 ## Part A: deleting without an approval each time
 
@@ -100,13 +127,13 @@ planner's draft with a lean, for him to decide.
 | A1b. One row for every module, "Delete without asking". | Least work. | Opting in for To-do but not for Budget. |
 | A1c. A choice on the existing **Ask to delete** row: Off, Ask each time, Delete without asking. | A three-way cell the grid does not draw today. | The grid's one-box-per-cell rule; a new drawn piece. |
 
-Lean: **A1a**. It matches the Agent column's module rows, it is what "for all modules" most likely means, and the risk
+Decided (decision 1): **A1a**. It matches the Agent column's module rows, it is what "for all modules" most likely means, and the risk
 differs by module (a cost in Budget against a To-do task).
 
 - **Ticking it does not need Ask to delete.** The two rows are independent: Ask to delete covers modules without the direct
   row, and objects the direct row does not reach (A3).
 - **Asking still works** for a module with the direct row ticked: an agent may still choose to ask, for example for an
-  object it is unsure about. (Lean, small.)
+  object it is unsure about. (The planner's lean on a small choice, recorded.)
 
 ### A2. Who may tick it
 
@@ -115,7 +142,7 @@ differs by module (a cost in Budget against a To-do task).
 | **A2a. Owners and the admin**, as every Roles row today (`requireOwner`). | None. | Nothing new. |
 | A2b. The admin only (the host admin's stand-in, or the server's admin). | A per-row rule the grid does not have; an owner sees a box they can't tick. | An owner without an admin running their own environment. |
 
-Lean: **A2a**. Thomas's words were "an admin"; in this product the Roles grid is the owners' and the admin's, and an
+Decided (decision 2): **A2a**. Thomas's words were "an admin"; in this product the Roles grid is the owners' and the admin's, and an
 owner manages their environment. If he meant the admin alone, A2b.
 
 ### A3. Which objects a direct delete reaches
@@ -125,7 +152,7 @@ owner manages their environment. If he meant the admin alone, A2b.
 | **A3a. Only objects the agent made itself**; another person's object still goes through Ask to delete and an approval (decision 7 of plan-agent-edit-delete stands). | The object's `by` checked against the agent. | Cleaning up a person's old entries without an approval each time. |
 | A3b. Any object the module's own guards let the agent delete, as a member. | None beyond the guards. | Nothing; but where a module has no owner guard (a member may delete anyone's), an agent can delete people's work without a person seeing it first. |
 
-Lean: **A3a**. The risk Thomas's decision 7 answered (an agent misled into removing people's work) is the larger one;
+Decided (decision 3): **A3a**. The risk Thomas's decision 7 answered (an agent misled into removing people's work) is the larger one;
 cleaning up its own mistakes is the common case.
 
 ### A4. What a direct delete is
@@ -141,12 +168,12 @@ cleaning up its own mistakes is the common case.
   **Undo** for 7 days, under the same Undo rules and refusal sentences as an approved delete; who may undo is unchanged
   (decision 5 of plan-agent-edit-delete).
 - **Seen:** one bell line to the space's approvers for each direct delete: "Claude (agent) deleted the task "Book the
-  taxi" in To-do, in Lisbon 2027. Undo". The review list shows it with no "approved by". (Lean: a bell line for every
-  direct delete, because no person saw it before. A quieter option is a daily summary; question A6.)
+  taxi" in To-do, in Lisbon 2027. Undo". The review list shows it with no "approved by". (Decision 6: a bell line for every
+  direct delete, because no person saw it before.)
 - **Logged:** one agent log line as for any action (`kind: "write"`), never the title; **What it did** reads "Deleted a
   task in To-do in Lisbon 2027".
 - **Caps:** at most 30 direct deletes a day per agent, shared with the delete asks' 30 (one count, "deletes and asks to
-  delete"), each also a write against the agent's limits. Over: 429 with the existing sentence. (Lean, small.)
+  delete"), each also a write against the agent's limits. Over: 429 with the existing sentence. (Decision 4.)
 - **Turning it off** takes effect on the next call; deletes already made stay undoable.
 
 ### A5. Clear, restore and destructive actions
@@ -156,13 +183,13 @@ cleaning up its own mistakes is the common case.
 | **A5a. Never, whatever is ticked.** They stay in the never sentence. | None. | An agent emptying a module. |
 | A5b. Clear with an approval each time, never direct. | A new ask kind holding a whole scope's data; Clear's Undo is 30 seconds by default, so the hold must be the agent's 7 days instead. | Nothing, but a large hold and the worst blast radius of any ask. |
 
-Lean: **A5a**. Clear takes everything a module holds in a space at once, restore replaces it, and `destructive` means it
+Decided (decision 5): **A5a**. Clear takes everything a module holds in a space at once, restore replaces it, and `destructive` means it
 can't be had back; none of them fits an opt-in made by ticking a box. An agent that must empty a module can delete object
 by object, each undoable.
 
 ### A6. The bell for a direct delete
 
-- **A6a. One bell line per direct delete. (Lean.)**
+- **A6a. One bell line per direct delete. (Decision 6.)**
 - A6b. One line a day per agent and space: "Claude (agent) deleted 4 objects today. Review".
 - A6c. No bell line; the review list only.
 
@@ -209,12 +236,12 @@ an agent's own rights. A check proves it (step B3).
 | B1c. Custom roles first (meaning 3), then B1a on top. | A plan of its own and several builder-weeks; after the release. | Nothing, eventually. |
 | B1d. Not now: roles stay in the never sentence. | None. | Thomas's request. |
 
-Lean: **B1a**. A Roles tick changes what every member or guest of the environment may do at once, so it should not apply
+Decided (decision 8): **B1a**. A Roles tick changes what every member or guest of the environment may do at once, so it should not apply
 without a person's yes; the ask path, its list and its Undo already exist for the set-up agent. The set-up agent is the
 kind that configures; the ordinary agent reads space content and Chat, where text can steer it, so it gets no roles right
 (question B3).
 
-### B2. The contract, if B1a is chosen
+### B2. The contract (decision 8)
 
 - **The row:** `agentAskRoles`, "Ask to change roles", in the set-up agent's column only, off by default, ticked by owners
   and the admin.
@@ -236,7 +263,7 @@ kind that configures; the ordinary agent reads space content and Chat, where tex
 
 ### B3. Which kind of agent
 
-- **B3a. The set-up agent only. (Lean.)**
+- **B3a. The set-up agent only. (Decision 10.)**
 - B3b. Both kinds, each with its own row.
 
 ### What it changes
@@ -258,7 +285,7 @@ Each step is built and checked on its own. Part B waits for Part A only for the 
    `approval`, the MCP descriptions. `tools/check-agent-review.mjs` and `check-agent-tokens`.
 3. **A, the pages (experience-design; half a day).** The rows in the grid's Agent column, the never sentence, the review
    list's and **What it did**'s words for a direct delete. `tools/check-agent-pages.mjs`.
-4. **B (if B1a): the role asks (server-development, larger model; security; 2 days).** The row, the route, the MCP tools,
+4. **B: the role asks (server-development, larger model; security; 2 days).** The row, the route, the MCP tools,
    the ask kind, approve, decline, undo, the caps, the log. `tools/check-agent-setup.mjs`, `check-route-table`,
    `check-mcp`.
 5. **B, the pages (experience-design; 1 day).** The ask in **Waiting for you** and its dialog, the row in the set-up
@@ -267,7 +294,7 @@ Each step is built and checked on its own. Part B waits for Part A only for the 
    architecture-agent-access, userguide-agents, the roles guide, and dated notes on plan-agent-edit-delete decision 2,
    plan-agent-matrix decision 4, plan-agent-access and plan-admin-agent (product-planner's, once approved).
 
-About 6 builder-days with Part B as leaned; about 3 for Part A alone.
+About 6 builder-days in all; about 3 for Part A alone.
 
 ## Verify
 
@@ -304,34 +331,10 @@ needs a LiveKit call.
 The release freeze (about 2026-12-11 to 2026-12-18) stops new routes, stored keys and record kinds. Part A adds Roles
 rows (stored as ticks in `settings.roles.agent`) and no route; Part B adds a route, an ask kind and two MCP tools.
 
-**Lean:** Part A before the freeze if Thomas answers A1 to A3 by about 2026-12-07, else after the release; Part B after
-the release. Neither is needed for the release.
+**Decided (decision 13):** Part A before the freeze if it can merge by about 2026-12-09, else after the release; Part B
+after the release. Neither is needed for the release.
 
 ## Open questions
 
-Each has a lean, so it can be answered with one choice. A1 to A3 and B1 block their parts; the others can take the lean.
-
-**Part A, deleting**
-
-- **A1. The opt-in:** **(lean) a row per module, "Delete {objects} without asking"**; one row for every module; a
-  three-way choice on Ask to delete.
-- **A2. Who ticks it:** **(lean) owners and the admin**, as every Roles row; the admin only.
-- **A3. What a direct delete reaches:** **(lean) only what the agent made; others' objects still need an approval**; anything
-  the module's guards allow the agent.
-- **A4. The cap:** **(lean) 30 a day, shared with delete asks**; its own 30 a day; no cap beyond the write limits.
-- **A5. Clear, restore and destructive actions:** **(lean) never**; Clear with an approval each time.
-- **A6. The bell for a direct delete:** **(lean) one line per delete**; one line a day; none.
-
-**Part B, roles**
-
-- **B1. What and how:** **(lean) ask to change ticks in the moderator, member and guest columns, each approved**; the same
-  but direct with Undo; custom roles first (a plan of its own, after the release); not now.
-- **B2. Who approves a role ask:** **(lean) owners and the admin**; also a moderator.
-- **B3. Which agent:** **(lean) the set-up agent only**; both kinds.
-- **B4. Giving people roles** (owner, moderator), beyond the set-up agent's existing moderator ask in spaces it made:
-  **(lean) not in this plan**; add owner and moderator asks for any space.
-
-**Both**
-
-- **F1. The freeze:** **(lean) Part A before the freeze if answered by about 2026-12-07, Part B after the release**; both
-  after the release; both before, with an exception.
+None. Thomas answered A1 to A3 and B1 on 2026-12-03, and A4 to A6, B2 to B4 and F1 took the planner's lean the same day
+(decisions 1 to 13).
