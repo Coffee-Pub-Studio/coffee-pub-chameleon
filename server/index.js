@@ -30,7 +30,7 @@ const { liveLimits, effectiveLiveLimits, readSend, dataBytes } = require('./modu
 const { ChatHistory, cleanChatText, postedByAgent, CHAT_LIMITS } = require('./chat-history');
 const { cleanReport: cleanAttention } = require('./attention');
 const { cleanFacts, iconKnown } = require('./facts');
-const { TagError } = require('./tags');
+const { TagError, runnerTags, agentTagsRefusal, tagNotHere } = require('./tags');
 const { mountComments, objectAlive: commentObjectAlive } = require('./comments');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
 const { LayoutError, cleanLayout, tabsOf, KEEP_ONE } = require('./layouts');
@@ -11093,6 +11093,14 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
         if (others(marks) !== others(current ? marksOf(current.value) : [])) return fault('marks');
       }
       if ((current?.version || 0) !== (seen.get(w.key) || 0)) return end(409, { ok: false, error: ACTION_CHANGED });
+      // A record of an object's tags (`tags:<id>`) in a module that uses tags holds only ids of this space's list, as the list is
+      // now (plan-agent-documents-whiteboard.md, contract 4); an agent never makes a tag. Asked before anything is written, so a
+      // refusal changes nothing. Only an agent's action is held to it: a person's own write goes the data route as before.
+      if (now.manifest.tags === true && w.scope !== 'environment' && !w.delete) {
+        const why = agentTagsRefusal(w.key, w.value, (tagId) => tags.get(space.id, tagId) !== null);
+        if (why === 'shape') return fault('result');
+        if (why) return end(422, { ok: false, error: tagNotHere() });
+      }
       // A removal: only a part this agent added itself and nobody changed since (plan-agent-documents-whiteboard.md, decision 2).
       if (w.delete) {
         // And the delete path's own refusals as the agent (guards, hidden fields), asked before anything is written.
@@ -11290,6 +11298,7 @@ function ownObjectAt(manifest, scopeKey, key) {
 //   space: { id, name, currency (the space's budget's), defaultCurrency (the server's), phases: [{ id, label, main }], bands (the
 //     phase timeline, public/phases.js timelineOf, today where the server is; [] without phases) };
 //   people: [{ key, name }], the space's members, as host.people() gives them;
+//   tags: [{ id, name }], the space's tag list in name order, only for a module that says `"tags": true` (server/tags.js runnerTags);
 //   refs: { <objectKey>: { title, subtitle, kind, copy?, original?: { module, name } } } for each pointer in the input (its own
 //     fields), resolved as the agent may see it, through this module as the page's host.objects.resolve does (its own kinds
 //     with no approval to link needed). A pointer into
@@ -11316,6 +11325,8 @@ function actionFacts(who, space, manifest, input) {
     space: { id: space.id, name: typeof space.name === 'string' ? space.name : '', currency: budget, defaultCurrency: String(store.settings.currency || 'USD').trim().toUpperCase(), phases: phases.map((p) => ({ id: p.id, label: typeof p.label === 'string' ? p.label : '', main: Boolean(p.main) })), bands: JSON.parse(JSON.stringify(bands)) },
     people,
     refs,
+    // A module that says `"tags": true` is handed the space's tag list as plain data (server/tags.js runnerTags); any other, nothing.
+    ...(manifest.tags === true ? { tags: runnerTags(tags.list(space.id)) } : {}),
   };
 }
 // One pointer of a server-carried request, as the agent sees it (see actionFacts).

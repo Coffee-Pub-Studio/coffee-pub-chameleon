@@ -119,7 +119,7 @@ const ACTION_HANDLERS = {
   },
   // What the handler was given beside the data, written down as it came (the input, its facts and its carrier).
   facts(input, ctx) {
-    return { writes: [{ key: 'probe:facts', value: { input, space: ctx.space, people: ctx.people, refs: ctx.refs, carrier: ctx.carrier, tz: ctx.tz, keys: Object.keys(ctx).sort() } }] };
+    return { writes: [{ key: 'probe:facts', value: { input, space: ctx.space, people: ctx.people, refs: ctx.refs, carrier: ctx.carrier, tz: ctx.tz, keys: Object.keys(ctx).sort(), hasTags: 'tags' in ctx, tags: ctx.tags === undefined ? null : ctx.tags } }] };
   },
   // The settings, the newer helpers (label, order, rollup, geo) and the phases' names, written down as they came.
   helpers(input, ctx) {

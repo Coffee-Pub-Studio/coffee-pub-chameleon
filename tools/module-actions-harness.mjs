@@ -8,6 +8,9 @@
 // the runner as part of its ctx. `ctx.util` is the SDK's own helpers on both ways: on the page the stand-in host's util is
 // hostActions.util (public/sdk/host.js), and the runner's worker loads host.js itself and hands the library the same (server/
 // module-actions-worker.js). Only `id` is made the same both ways here (n1, n2, ... for each run), so the two give the same ids.
+// For a module whose manifest says `"tags": true`, the runner's ctx.tags is the world's `tags` ([{ id, name, color? }], the space's list) cut
+// to [{ id, name }], and a write at `tags:<id>` may hold only those ids (server/tags.js agentTagsRefusal, as server/index.js holds it):
+// { refused: <the sentence>, status: 422 }, or { fault: 'result' } for a record that holds no list of ids. The page adapter gives no ctx.tags.
 // The module's settings (ctx.settings) are the world's `settings` both ways ({} when none), and ctx.util.label reads the module's
 // own labels as its manifest names them (server/module-labels.js effectiveLabels with no template), as the server hands them.
 // A world is { space: { id, name, budget?, phases?, createdAt? }, phases: [{ id, label?, main? }], bands: [...], people: [{ key,
@@ -29,6 +32,7 @@ const require = createRequire(import.meta.url);
 const { libraryOf } = require('../server/module-build.js');
 const { createModuleActions, outcomeOf } = require('../server/module-actions.js');
 const { effectiveLabels } = require('../server/module-labels.js');
+const { runnerTags, agentTagsRefusal, tagNotHere } = require('../server/tags.js');
 
 const libCache = new Map();
 // Where a module's folder is: modules/<id>, or the folder a test registered for a fixture that ships outside modules/.
@@ -156,7 +160,8 @@ export async function onRunner(id, action, input, world, o = {}) {
   const { host } = standInHost(world, id);
   const facts = await sdk.hostActions.facts(host, input);
   // `o.carrier` 'server': as the server's own ctx says (nothing only a page does is done; a handler says so in its note).
-  const ctx = { from: 'agent', by: credit.name, byKey: credit.key, credit, now: o.now || Date.now(), tz: o.tz || process.env.TZ || 'UTC', ...(o.carrier ? { carrier: o.carrier } : {}), ...facts, settings: JSON.parse(JSON.stringify(world.settings || {})), action };
+  const usesTags = manifestOf(id).tags === true;
+  const ctx = { from: 'agent', by: credit.name, byKey: credit.key, credit, now: o.now || Date.now(), tz: o.tz || process.env.TZ || 'UTC', ...(o.carrier ? { carrier: o.carrier } : {}), ...facts, ...(usesTags ? { tags: runnerTags(world.tags) } : {}), settings: JSON.parse(JSON.stringify(world.settings || {})), action };
   const space = world.space && world.space.id;
   // The place search before the run, as server/index.js actionLookups cuts it: the declared inputs' text, at most 6 results.
   const looks = (o.lookups || lookupsOf(id))[action];
@@ -196,6 +201,16 @@ export async function onRunner(id, action, input, world, o = {}) {
     if (!marks || marks.some((m) => typeof m !== 'string') || !marks.includes(space)) return { fault: 'unmarked' };
     const others = (list) => [...new Set((list || []).filter((m) => m !== space))].sort().join('\n');
     if (others(marks) !== others(Object.hasOwn(shared, w.key) ? marksOf(shared[w.key]) : [])) return { fault: 'marks' };
+  }
+  // The tags a record names, held to the space's list as server/index.js holds them before anything is written.
+  if (usesTags) {
+    const known = new Set((world.tags || []).map((t) => t.id));
+    for (const w of out.writes || []) {
+      if (w.scope === 'environment' || w.delete) continue;
+      const why = agentTagsRefusal(w.key, w.value, (tagId) => known.has(tagId));
+      if (why === 'shape') return { fault: 'result' };
+      if (why) return { refused: tagNotHere(), status: 422 };
+    }
   }
   return out;
 }

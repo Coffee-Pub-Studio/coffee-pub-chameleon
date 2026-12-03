@@ -23,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
+const { word } = require('./words');
 
 const LIMITS = { name: 24, perObject: 8, perList: 200, rawName: 200 };
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
@@ -285,4 +286,24 @@ function moveTagIds(tags, { ids, fromSpace, toSpace, mayCreate, by } = {}) {
   return { ids: out, dropped };
 }
 
-module.exports = { Tags, TagError, cleanName, cleanColor, moveTagIds, LIMITS, ID_RE };
+// A module's action runner and its agents (documentation/plans/plan-agent-documents-whiteboard.md, contract 4). For a module that
+// says `"tags": true`, the runner hands a handler the space's tag list as plain data, `ctx.tags`: [{ id, name }] in name order
+// (no colour, nothing of who made a tag), at most the list's 200. A module keeps an object's tag ids in the record `tags:<id>`
+// (the shape `{ ..., tags: [tag id, ...] }`); an agent's action may write such a record only with ids of this space's list, and
+// never makes a tag (no agent route makes one: server/agent-routes.js). Both functions are pure, so the server and the checks'
+// harness (tools/module-actions-harness.mjs) hold one rule.
+const TAGS_KEY = /^tags:./;
+const runnerTags = (list) => (Array.isArray(list) ? list : []).map((t) => ({ id: t.id, name: t.name }));
+// Why an agent's write of `value` at `key` may not stand, for a module that uses tags: null when it may (any other key, a
+// removal or a record that names only tags of the list), 'shape' when a record at a tags key holds no list of ids, and 'unknown'
+// when a listed id is not a tag of this space (deleted, from another space, made up). `known` is an id -> boolean function.
+function agentTagsRefusal(key, value, known) {
+  if (typeof key !== 'string' || !TAGS_KEY.test(key)) return null;
+  const ids = isObject(value) ? value.tags : null;
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) return 'shape';
+  return ids.every((id) => known(id)) ? null : 'unknown';
+}
+// The sentence for 'unknown', in the words the environment uses (the module-actions refusals' style).
+const tagNotHere = () => `That tag isn't in this ${word('space')}.`;
+
+module.exports = { Tags, TagError, cleanName, cleanColor, moveTagIds, runnerTags, agentTagsRefusal, tagNotHere, LIMITS, ID_RE };

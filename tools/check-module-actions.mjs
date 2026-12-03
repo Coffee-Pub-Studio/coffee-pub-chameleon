@@ -92,6 +92,10 @@
  *     leave it without one and list them, none says so, the search off says so and sends nothing; an environment place
  *     marks the request's space; a place for the person is refused for the agent with its sentence and nothing is written;
  *     updatePlace and setPlacePoint on the environment place by its pointer; every Maps action an agent may ask is done now.
+ *   - plan-agent-documents-whiteboard.md, contract 4 (step 5): for a module that says `"tags": true`, ctx.tags is the space's tag list as plain
+ *     [{ id, name }] in name order, and absent for any other; a write at `tags:<id>` may hold only ids of that list: a foreign space's tag, a
+ *     deleted one, a made-up one or a name is refused with one sentence (422) and nothing of the request is written, a record with no list of
+ *     ids is a fault; an agent has no route to make a tag; a person's own write at the same key is unchanged.
  *   - plan-agent-server-actions.md step 11d, uploaded modules (the hostile cases of its Verify section). The slot share, with a
  *     stand-in worker: at most 2 of the 4 running slots for uploaded modules, a third waits while bundled runs take the free
  *     slots, at most 8 uploaded runs wait, and an uploaded run whose code does not hash to the approved hash never starts.
@@ -296,6 +300,10 @@ fs.cpSync(variant('shared', (m) => {
   // A pointer to its own objects (GitHub #1117): only one in this space or marked for it reaches the runner.
   m.actions.provides.push({ name: 'pointAt', label: 'Point at', description: 'Take a pointer to one of its own objects.', effect: 'write', input: { note: 'ref:fixture-shared:note?', memo: 'ref:fixture-shared:memo?' } });
 }), path.join(app, 'modules', 'fixture-shared'), { recursive: true });
+
+// And as a module that uses tags (`"tags": true`, plan-agent-documents-whiteboard.md, contract 4): it may keep a record of an object's tag
+// ids at `tags:<id>`, and the runner hands it the space's tag list.
+fs.cpSync(variant('tagged', (m) => { m.id = 'fixture-tagged'; m.name = 'Fixture tagged'; delete m.hooks; m.refs.consumes = []; m.tags = true; m.guards.keys.push({ key: 'tags:{id}' }); for (const a of m.actions.provides) delete a.phaseEnd; }), path.join(app, 'modules', 'fixture-tagged'), { recursive: true });
 
 const dir = path.join(base, 'data');
 const ENV = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' };
@@ -1434,6 +1442,127 @@ try {
     const r = await fx({ writes: w, links: [{ add: { from: pa, to: noteRef('pb', camp, P) } }] }, { module: P });
     ok(r, 'its own link');
     assert.deepEqual(r.json.effects, { links: { added: 1, removed: 0 } });
+  });
+
+  // --- tags in the runner (plan-agent-documents-whiteboard.md, contract 4, step 5) ----------------------------------------------
+  ok(await call('POST', '/api/modules/bundled/fixture-tagged/install', { cookie: admin, body: {} }), 'fixture-tagged installs', 201);
+  ok(await call('PATCH', '/api/modules/fixture-tagged', { cookie: admin, body: { enabled: true, allSpaces: true } }), 'fixture-tagged on');
+  const tgAgents = [];
+  for (let i = 0; i < 2; i += 1) {
+    const a = (await call('POST', '/api/users', { cookie: admin, body: { agent: true } })).json.user;
+    tgAgents.push(a);
+    await newToken(a);
+  }
+  for (const id of [camp, lodge]) {
+    const members = (await call('GET', `/api/spaces/${id}`, { cookie: admin })).json.space.members;
+    ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...tgAgents.map((a) => a.key)] } }), 'the tags agents join');
+  }
+  const TG = 'fixture-tagged';
+  const makeTag = async (name, space = camp) => { const r = await call('POST', `/api/spaces/${space}/tags`, { cookie: admin, body: { from: TG, name } }); ok(r, `tag ${name}`, 201); return r.json.tag; };
+  const tagRed = await makeTag('red');
+  const tagBlue = await makeTag('blue');
+  const tagForeign = await makeTag('green', lodge);
+  const tagsRecord = (id, ids) => ({ key: `tags:${id}`, value: { id, type: 'tags', tags: ids, by: 'x', at: 'now' } });
+  const NOT_HERE = "That tag isn't in this space.";
+  const factsOf = async (module, agentUser) => {
+    as = agentUser;
+    const r = await call('POST', `/api/spaces/${camp}/action`, { ...T(), body: { action: `${module}:facts`, input: {} } });
+    ok(r, `${module} facts`);
+    return (await call('GET', `/api/modules/${module}/data/probe:facts?scope=space&space=${camp}`, { cookie: miaC })).json.item.value;
+  };
+
+  await test('tags: ctx.tags is the space\'s list as plain [{ id, name }] in name order for a module that uses tags, and absent for any other', async () => {
+    const f = await factsOf(TG, tgAgents[0]);
+    assert.equal(f.hasTags, true);
+    assert.deepEqual(f.tags, [{ id: tagBlue.id, name: 'blue' }, { id: tagRed.id, name: 'red' }], 'this space\'s tags only, by name, with nothing else of a tag');
+    assert.ok(f.keys.includes('tags') && f.keys.join() === ['action', 'by', 'byKey', 'carrier', 'credit', 'from', 'list', 'now', 'people', 'read', 'refs', 'settings', 'space', 'tags', 'tz', 'util'].join(), `the rest of ctx as before: ${f.keys}`);
+    assert.ok(!JSON.stringify(f.tags).includes(tagForeign.id), 'no tag of another space');
+    const plain = await factsOf('fixture-plain', tgAgents[0]);
+    assert.deepEqual([plain.hasTags, plain.tags], [false, null], 'a module without "tags": true has no ctx.tags');
+    const notes = await factsOf('fixture-notes', tgAgents[0]);
+    assert.deepEqual([notes.hasTags, notes.tags], [false, null], 'nor has the fixture without the flag');
+    // A tag made or renamed since is what the next request reads.
+    const green = await makeTag('amber');
+    assert.deepEqual((await factsOf(TG, tgAgents[0])).tags.map((t) => t.name), ['amber', 'blue', 'red']);
+    ok(await call('DELETE', `/api/spaces/${camp}/tags/${green.id}?from=${TG}`, { cookie: admin }), 'amber deleted', 204);
+    assert.deepEqual((await factsOf(TG, tgAgents[0])).tags.map((t) => t.name), ['blue', 'red']);
+  });
+
+  await test('tags: a write holding only the space\'s listed ids (or none) passes, and is stored as the agent\'s', async () => {
+    as = tgAgents[0];
+    const r = await fx({ writes: [tagsRecord('d1', [tagRed.id, tagBlue.id])] }, { module: TG });
+    ok(r, 'two listed tags');
+    assert.equal(r.json.ok, true, r.text);
+    const d1 = (await everything(TG)).data['tags:d1'];
+    assert.deepEqual(d1.tags, [tagRed.id, tagBlue.id]);
+    const stored = (await call('GET', `/api/modules/${TG}/data/tags:d1?scope=space&space=${camp}`, { cookie: miaC })).json.item;
+    assert.equal(stored.by, as.key, 'the write is the agent\'s');
+    const cleared = await fx({ writes: [tagsRecord('d1', [])] }, { module: TG });
+    ok(cleared, 'no tags');
+    assert.deepEqual((await everything(TG)).data['tags:d1'].tags, []);
+    // Another key is not a tags record: held to nothing by this rule.
+    const note = await fx({ writes: [noteWrite('tgn', 'Plain')] }, { module: TG });
+    ok(note, 'a write at another key');
+  });
+
+  await test('tags: a tag of another space, a deleted one, a made-up one or a name is refused whole with one sentence, and nothing is written', async () => {
+    as = tgAgents[1];
+    const before = await everything(TG);
+    const gone = await makeTag('doomed');
+    ok(await call('DELETE', `/api/spaces/${camp}/tags/${gone.id}?from=${TG}`, { cookie: admin }), 'doomed deleted', 204);
+    const cases = {
+      'another space\'s tag': [tagsRecord('d2', [tagForeign.id])],
+      'one good, one foreign': [tagsRecord('d2', [tagRed.id, tagForeign.id])],
+      'a deleted tag': [tagsRecord('d2', [gone.id])],
+      'a made-up id': [tagsRecord('d2', ['abcdefghij'])],
+      'a name, which makes no tag': [tagsRecord('d2', ['violet'])],
+      'a good record after a note': [noteWrite('tgx', 'Not written'), tagsRecord('d2', [tagRed.id]), tagsRecord('d3', ['zzzzzzzzzz'])],
+    };
+    for (const [what, writes] of Object.entries(cases)) {
+      const r = await fx({ writes }, { module: TG });
+      ok(r, what, 422);
+      assert.equal(r.json.ok, false);
+      assert.equal(r.json.error, NOT_HERE, what);
+      assert.deepEqual(await everything(TG), before, `${what}: nothing changed`);
+    }
+    assert.deepEqual((await call('GET', `/api/spaces/${camp}/tags`, { cookie: admin })).json.tags.map((t) => t.name), ['blue', 'red'], 'no tag was made');
+  });
+
+  await test('tags: a tags record that holds no list of ids is a fault and writes nothing', async () => {
+    as = tgAgents[1];
+    const before = await everything(TG);
+    for (const value of [{ id: 'd2', type: 'tags' }, { id: 'd2', type: 'tags', tags: tagRed.id }, { id: 'd2', type: 'tags', tags: [7] }, 'red', null]) {
+      const r = await fx({ writes: [{ key: 'tags:d2', value }] }, { module: TG });
+      await refusedWhole(r, 500, 'Fixture tagged could not carry that out: it answered something the server can\'t use.', before, TG);
+    }
+  });
+
+  await test('tags: an agent has no way to make a tag, and a person\'s own write at the same key is as it was', async () => {
+    as = tgAgents[0];
+    for (const [method, route, body] of [['POST', `/api/spaces/${camp}/tags`, { from: TG, name: 'sneaky' }], ['GET', `/api/spaces/${camp}/tags`, undefined], ['PATCH', `/api/spaces/${camp}/tags/${tagRed.id}`, { name: 'crimson' }], ['DELETE', `/api/spaces/${camp}/tags/${tagRed.id}`, undefined]]) {
+      const r = await call(method, route, { ...T(), ...(body ? { body } : {}) });
+      assert.equal(r.status, 403, `${method} ${route}: ${r.status}`);
+      assert.equal(r.json.error, "An agent can't do that.");
+    }
+    assert.deepEqual((await call('GET', `/api/spaces/${camp}/tags`, { cookie: admin })).json.tags.map((t) => t.name), ['blue', 'red'], 'the list is as it was');
+    // Mia's own write of a record holding an id this space has no tag for goes through the data route, with its guards only.
+    const own = await call('PUT', `/api/modules/${TG}/data/tags:d9?scope=space&space=${camp}`, { cookie: miaC, body: { value: { id: 'd9', type: 'tags', tags: [tagForeign.id, 'abcdefghij'], by: mia.key, at: 'now' } } });
+    ok(own, 'a person\'s own write');
+    assert.deepEqual((await everything(TG)).data['tags:d9'].tags, [tagForeign.id, 'abcdefghij'], 'stored as sent: only an agent\'s action is narrowed');
+  });
+
+  await test('tags: the checks\' harness runs the same rule as the server', async () => {
+    const { onRunner, useModuleDir } = await import('./module-actions-harness.mjs');
+    useModuleDir(TG, path.join(base, 'variants', 'tagged'));
+    const world = { space: { id: 's1', name: 'Camp' }, tags: [{ id: 'redredred1', name: 'red', color: '#ff0000' }, { id: 'blueblue12', name: 'blue' }] };
+    const f = await onRunner(TG, 'facts', {}, world);
+    assert.deepEqual(f.writes[0].value.tags, [{ id: 'redredred1', name: 'red' }, { id: 'blueblue12', name: 'blue' }], 'ctx.tags: id and name only, as the world lists them');
+    const good = await onRunner(TG, 'effects', { plan: JSON.stringify({ writes: [tagsRecord('d1', ['redredred1'])] }) }, world);
+    assert.equal(good.writes.length, 1);
+    assert.deepEqual(await onRunner(TG, 'effects', { plan: JSON.stringify({ writes: [tagsRecord('d1', ['nopenopeno'])] }) }, world), { refused: NOT_HERE, status: 422 });
+    assert.deepEqual(await onRunner(TG, 'effects', { plan: JSON.stringify({ writes: [{ key: 'tags:d1', value: { tags: 'red' } }] }) }, world), { fault: 'result' });
+    const plain = await onRunner('fixture-notes', 'facts', {}, world).catch(() => null);
+    if (plain) assert.equal(plain.writes[0].value.hasTags, false, 'no ctx.tags for a module without the flag');
   });
 
   await test('effects: when a later effect fails, the writes, the links and the schedules before it are all put back', async () => {
