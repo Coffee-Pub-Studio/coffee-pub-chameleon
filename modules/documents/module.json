@@ -1,7 +1,7 @@
 {
   "id": "documents",
   "name": "Documents",
-  "version": "0.12.7",
+  "version": "0.12.8",
   "icon": "file-lines",
   "color": "orange",
   "description": "Shared notes for the {space}: session notes, handouts and plans. One person edits at a time and everyone reads along.",
@@ -107,6 +107,15 @@
         "aiChat": false,
         "input": { "document": "ref:documents:document", "title": "string" },
         "inputHints": { "title": "The new title, up to 120 characters." }
+      },
+      {
+        "name": "setTags",
+        "label": "Tag this document",
+        "description": "Put tags from the {space}'s own list on a document, or take them off.",
+        "effect": "write",
+        "aiChat": false,
+        "input": { "document": "ref:documents:document", "add": "string?", "remove": "string?" },
+        "inputHints": { "add": "Tags to put on, by name, with commas between them. Only tags the {space} already has.", "remove": "Tags to take off, by name, with commas between them." }
       },
       {
         "name": "appendText",

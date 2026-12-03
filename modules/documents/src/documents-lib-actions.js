@@ -287,4 +287,37 @@
       const { writes, record } = dlaSave(ctx, id, rec, undefined, { page: dlCleanPage(page), ...(dlaGiven(input.paper) ? { paper: input.paper } : {}) });
       return { writes, ...dlaAnswer(ctx, id, record, 'Changed the page settings.') };
     },
+    // Tags of the space's shared list put on or taken off a document. They are kept in their own record (`tags:<id>`), so this never touches the text and
+    // never waits for someone who is typing. An agent never makes a tag: a name that is not in the list is refused.
+    setTags(input, ctx) {
+      const { id, rec } = dlaDoc(input.document, ctx);
+      if (!Array.isArray(ctx.tags)) throw new Error('Tags are not available here.');
+      if (!dlaGiven(input.add) && !dlaGiven(input.remove)) throw new Error('Say at least one tag to add or to remove.');
+      if (rec.lock) throw new Error('That document is locked.');
+      const space = ctx.util && typeof ctx.util.word === 'function' ? ctx.util.word('space') : 'space';
+      const byName = new Map(ctx.tags.map((t) => [t.name, t.id]));
+      const named = (v, what) => {
+        if (!dlaGiven(v)) return [];
+        if (typeof v !== 'string') throw new Error(`Name the tags to ${what} in one line, with commas between them.`);
+        const ids = [];
+        for (const raw of v.split(',')) {
+          const name = raw.normalize('NFKC').replace(/[\s\p{Z}]+/gu, '-').toLowerCase().replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
+          if (!name) continue;
+          const tag = byName.get(name);
+          if (!tag) throw new Error(`That tag isn't in this ${space}.`);
+          if (!ids.includes(tag)) ids.push(tag);
+        }
+        return ids;
+      };
+      const delta = { add: named(input.add, 'add'), remove: named(input.remove, 'remove') };
+      const known = new Set(ctx.tags.map((t) => t.id));
+      const before = dlCleanTags(ctx.read(dlTagsKey(id)), id);
+      const out = dlTagsApply(before ? before.tags : [], delta, known);
+      if (out.full || delta.add.length > DL_TAGS_MAX) throw new Error(`A document holds at most ${DL_TAGS_MAX} tags.`);
+      const same = before && before.tags.length === out.ids.length && before.tags.every((t, i) => t === out.ids[i]);
+      if (same || (!before && !out.ids.length)) return { ref: dlaRef(ctx, id), data: dlaNote('Its tags are already as asked; nothing changed.') };
+      const who = dlaWho(ctx);
+      const names = out.ids.map((t) => (ctx.tags.find((x) => x.id === t) || {}).name).filter(Boolean);
+      return { writes: [{ key: dlTagsKey(id), value: { id, type: 'tags', tags: out.ids, by: who.me, at: dlaNow(ctx) } }], ref: dlaRef(ctx, id), data: { ...dlaNote(names.length ? `Its tags are now: ${names.join(', ')}.` : 'Took all its tags off.'), document: rec.title } };
+    },
   };

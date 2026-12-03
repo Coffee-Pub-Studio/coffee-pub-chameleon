@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { both, onRunner, library } from '../../../tools/module-actions-harness.mjs';
+import { both, onRunner, onPage, library } from '../../../tools/module-actions-harness.mjs';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'module.json'), 'utf8'));
@@ -89,7 +89,7 @@ await test('the manifest: the server carries it, what an agent may ask, the part
   for (const f of manifest.actions.pageOnly) assert.ok(fs.existsSync(path.join(dir, f)), `${f} exists`);
   assert.ok(!manifest.actions.pageOnly.includes(manifest.actions.server));
   assert.ok(manifest.actions.provides.length <= 10);
-  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['createDocument', 'renameDocument', 'appendText', 'replaceText', 'replaceSection', 'setPage', 'deleteDocument']);
+  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['createDocument', 'renameDocument', 'setTags', 'appendText', 'replaceText', 'replaceSection', 'setPage', 'deleteDocument']);
   for (const a of manifest.actions.provides) {
     assert.match(a.description, /^[^.!?]+\.$/, `${a.name}: one sentence`);
     assert.equal(a.aiChat, a.effect === 'write' ? false : undefined, `${a.name}: not offered to the chat`);
@@ -149,6 +149,31 @@ await test('createDocument: an empty one, the page choices, and what it refuses'
   await refuses('createDocument', { title: 'X', text: 'a'.repeat(8001) }, world(), 'The text is at most 8,000 characters. Send it in parts.');
 });
 
+await test('setTags: the space\'s own tags on and off, in the tags record only; a name it does not have, a locked document, the page without tags', async () => {
+  const tags = [{ id: 'aaaaaaaa1', name: 'food' }, { id: 'bbbbbbbb2', name: 'must-see' }, { id: 'cccccccc3', name: 'rain-plan' }];
+  const rows = DOC();
+  const run = (input, w, o = {}) => onRunner('documents', 'setTags', input, { ...w, tags }, { kinds: ['document'], now: NOW, carrier: 'server', ...o });
+  const on = await run({ document: ref('doc00001'), add: ' Must See, food ' }, world(rows));
+  assert.ok(!on.refused && !on.fault, on.refused || on.fault);
+  assert.deepEqual(on.writes.map((w) => w.key), ['tags:doc00001'], 'only the tags record');
+  assert.deepEqual(on.writes[0].value.tags, ['bbbbbbbb2', 'aaaaaaaa1']); assert.equal(on.writes[0].value.type, 'tags'); assert.equal(on.writes[0].value.id, 'doc00001');
+  assert.match(on.data.note, /^Its tags are now: must-see, food\.$/);
+  const had = { ...rows, 'tags:doc00001': { id: 'doc00001', type: 'tags', tags: ['aaaaaaaa1', 'bbbbbbbb2'], by: 'ann', at: iso(NOW - 1000) } };
+  const off = await run({ document: ref('doc00001'), add: 'rain-plan', remove: 'food' }, world(had));
+  assert.deepEqual(off.writes[0].value.tags, ['bbbbbbbb2', 'cccccccc3'], 'the stored list is changed, not replaced');
+  const none = await run({ document: ref('doc00001'), remove: 'food, must-see' }, world(had));
+  assert.deepEqual(none.writes[0].value.tags, []); assert.match(none.data.note, /Took all its tags off/);
+  const again = await run({ document: ref('doc00001'), add: 'food' }, world(had));
+  assert.equal(again.writes.length, 0); assert.match(again.data.note, /nothing changed/);
+  assert.equal((await run({ document: ref('doc00001'), add: 'beach' }, world(rows))).refused, "That tag isn't in this space.", 'an agent never makes a tag');
+  assert.match((await run({ document: ref('doc00001') }, world(rows))).refused, /at least one tag/);
+  assert.equal((await run({ document: ref('doc00001'), add: 'food' }, world(stored('doc00001', 'Trip plan', TEXT, { lock: { by: 'ann', name: 'Ann', at: NOW - 1000 } })))).refused, 'That document is locked.');
+  const nine = Array.from({ length: 9 }, (_x, i) => ({ id: `tagid${String(i).padStart(4, '0')}`, name: `t${i}` }));
+  { const r9 = await onRunner('documents', 'setTags', { document: ref('doc00001'), add: nine.map((t) => t.name).join(',') }, { ...world(rows), tags: nine }, { kinds: ['document'], now: NOW, carrier: 'server' }); assert.match(r9.refused, /at most 8 tags/); }
+  const page = await onPage('documents', 'setTags', { document: ref('doc00001'), add: 'food' }, world(rows), { kinds: ['document'], now: NOW, carrier: 'server' });
+  assert.equal(page.refused, 'Tags are not available here.', 'the page path gives no tag list');
+  assert.match(manifest.actions.provides.find((a) => a.name === 'setTags').description, /^[^.!?]+\.$/);
+});
 await test('renameDocument: the record only, a bumped revision, the agent as the editor', async () => {
   const rows = DOC();
   const r = await same('renameDocument', { document: ref('doc00001'), title: 'Lisbon plan' }, world(rows));
