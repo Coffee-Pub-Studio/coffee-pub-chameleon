@@ -138,7 +138,7 @@ async function start() {
   };
   mounted = mountModule({
     onOpenRef: openRef,
-    module: { id: mod.id, name: mod.name, version: mod.version, scope: mod.scope, budget: mod.budget === true, tags: mod.tags === true, comments: mod.comments === true, content: mod.content },
+    module: { id: mod.id, version: mod.version, scope: mod.scope, budget: mod.budget === true, tags: mod.tags === true, comments: mod.comments === true, content: mod.content, name: mod.name },
     ...(inPage ? { container: frame } : { frame }),
     // A window of its own is the module: its frame fills the window, so an editor window needs no lift (editor.lift).
     lift: !popout,

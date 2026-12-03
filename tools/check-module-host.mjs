@@ -711,8 +711,8 @@ test('the module objects the pages read carry content: flush for Maps, Whiteboar
 
 test('the budget target: a module is let in by its manifest flag, which the mounts hand the host; set() never clears by omission', () => {
   const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-  assert.match(read('public/canvas.js'), /module: \{ id: m\.id, version: m\.version, scope: m\.scope, budget: m\.budget === true, tags: m\.tags === true, comments: m\.comments === true, content: m\.content \},/, 'the canvas passes the flag');
-  assert.match(read('public/module.js'), /module: \{ id: mod\.id, version: mod\.version, scope: mod\.scope, budget: mod\.budget === true, tags: mod\.tags === true, comments: mod\.comments === true, content: mod\.content \},/, 'a pop-out passes the flag');
+  assert.match(read('public/canvas.js'), /module: \{ id: m\.id, version: m\.version, scope: m\.scope, budget: m\.budget === true, tags: m\.tags === true, comments: m\.comments === true, content: m\.content, name: m\.name \},/, 'the canvas passes the flag');
+  assert.match(read('public/module.js'), /module: \{ id: mod\.id, version: mod\.version, scope: mod\.scope, budget: mod\.budget === true, tags: mod\.tags === true, comments: mod\.comments === true, content: mod\.content, name: mod\.name \},/, 'a pop-out passes the flag');
   const host = read('public/module-host.js');
   assert.match(host, /if \(module\.budget !== true \|\| scope !== 'space'/, 'can() needs the flag');
   assert.match(host, /if \(module\.budget !== true\) throw[^\n]*\n\s*if \(budget === undefined\) throw/, 'set() needs the flag and a target');
@@ -974,4 +974,78 @@ test('host.menu.show takes onClose and calls it once from the one cleanup', () =
   const start = mh.slice(mh.indexOf('  async function startInPage() {'), mh.indexOf('\n  return {\n    send,'));
   assert.ok(start.indexOf('if (destroyed) return;') > -1 && start.indexOf('if (destroyed) return;') < start.indexOf('container.attachShadow('), 'a start still loading stops before it attaches anything');
   console.log('ok - a module torn down while starting keeps its markup and does not start late');
+}
+
+// A module that could not start (public/start-note.js): a refused old version starts again once, quietly, with the current one;
+// anything else is a plain note with Try again, and Reload after a second failure, never the address or the status. One piece for
+// the page's module areas, a sandboxed frame, a module's own page, a keyed page and a destination page.
+{
+  const note = fs.readFileSync(new URL('../public/start-note.js', import.meta.url), 'utf8');
+  const mod = await import(`data:text/javascript,${encodeURIComponent(note.replace("import { word } from '/words.js';", "const word = (k) => k;"))}`);
+  const { guardStart, startError, startCause, startNoteText } = mod;
+  const run = async ({ outcomes, versionIn = '0.1.56' }) => {
+    let version = versionIn;
+    const asked = [];
+    const shown = [];
+    const g = guardStart({
+      start: async () => { asked.push(version); const o = outcomes.shift(); if (o) throw o; },
+      adopt: (v) => { if (!v || v === version) return false; version = v; return true; },
+      show: (s) => shown.push(s),
+    });
+    return { g, asked, shown, version: () => version };
+  };
+  { // a stale version that heals: asked again once with the current version, and nothing shown
+    const r = await run({ outcomes: [startError(404, '0.1.57')] });
+    assert.equal(await r.g.run(), true);
+    assert.deepEqual(r.asked, ['0.1.56', '0.1.57'], 'started again once with the current version');
+    assert.deepEqual(r.shown.map((s) => s.kind), ['ok'], 'no message while it heals');
+  }
+  { // a stale version that cannot heal: one start again, then the note; a second failure adds Reload; Try again can still start it
+    const r = await run({ outcomes: [startError(404, '0.1.57'), startError(404, '0.1.57')] });
+    assert.equal(await r.g.run(), false);
+    assert.deepEqual(r.asked, ['0.1.56', '0.1.57'], 'it did not loop');
+    assert.deepEqual(r.shown.map((s) => [s.kind, Boolean(s.again)]), [['failed', false]]);
+    r.shown.length = 0;
+    r.asked.length = 0;
+    await r.g.retry();
+    assert.deepEqual(r.shown.map((s) => s.kind), ['trying', 'ok'], 'Try again says it is trying, then the note goes when it starts');
+    assert.deepEqual(r.asked, ['0.1.57'], 'and asks with the version it holds');
+  }
+  { // other statuses: no start again, a note; the second failure says Reload; the sentence has no address and no status
+    const r = await run({ outcomes: [startError(403), startError(500), new TypeError('Failed to fetch')] });
+    await r.g.run();
+    await r.g.retry();
+    await r.g.retry();
+    const failed = r.shown.filter((s) => s.kind === 'failed');
+    assert.deepEqual(failed.map((s) => Boolean(s.again)), [false, true, true]);
+    assert.equal(r.asked.length, 3, 'no hidden start again for a 403 or a 500');
+    const texts = failed.map((s) => startNoteText({ name: 'Schedule', err: s.err, again: s.again }));
+    assert.match(texts[0], /^Schedule could not start\. You may not have access to it here\.$/);
+    assert.match(texts[1], /The server did not answer\. Try again in a moment\. Reload the page if this keeps happening\.$/);
+    assert.match(texts[2], /Check your connection\./);
+    for (const t of texts) assert.ok(!/\/m\/|https?:|\b(403|404|500)\b|part=|undefined/.test(t), `no address or status in "${t}"`);
+  }
+  { // a version that is the one in use is not a stale one; a server's own sentence is kept; a closed area draws nothing
+    const r = await run({ outcomes: [startError(404, '0.1.56')] });
+    await r.g.run();
+    assert.deepEqual(r.asked, ['0.1.56'], 'the same version is not asked for again');
+    assert.equal(startCause(Object.assign(new Error('That space is closed.'), { status: 403, serverSaid: true })), 'That space is closed.');
+    const gone = [];
+    const g = guardStart({ start: async () => { throw startError(500); }, show: (s) => gone.push(s), isGone: () => true });
+    await g.run();
+    assert.deepEqual(gone, [], 'nothing is drawn once the area is closed');
+  }
+  // The pieces are wired: every place that said "could not start: <message>" goes through the piece, none shows err.message or the address.
+  const host = fs.readFileSync(new URL('../public/module-host.js', import.meta.url), 'utf8');
+  assert.ok(!/could not start: \$\{err\.message\}/.test(host), 'module-host.js no longer prints the error');
+  assert.match(host, /throw startError\(res\.status, res\.headers\.get\(STALE_HEADER\)\)/, 'a refused part carries its status and the current version');
+  assert.ok(!/throw new Error\(`\$\{url\} \$\{res\.status\}`\)/.test(host), 'and not the address');
+  assert.ok((host.match(/guardStart\(\{/g) || []).length === 2, 'a module in the page and a sandboxed frame both start through guardStart');
+  assert.match(host, /method: 'HEAD'/, 'a sandboxed frame\'s file is asked for beside it, since its 404 cannot be read');
+  for (const f of ['module.js', 'keyed.js', 'destination.js']) {
+    const src = fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
+    assert.match(src, /from '\/start-note\.js'/, `${f} uses the shared note`);
+    assert.ok(!/could not start: \$\{err\.message\}/.test(src), `${f} does not print the error`);
+  }
+  console.log('ok - a module that could not start heals a stale version once, else says what to do with Try again and Reload');
 }
