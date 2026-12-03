@@ -26,6 +26,7 @@ import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
 import { foldCallToolbar, callTitle, callTime, callDuration } from '/call-toolbar.js';
+import '/locked-workspace.js'; // what a locked workspace holds, as `LockedWorkspace` (isLockedTab, hasMenu)
 
 // Elements by id, wherever the canvas currently lives (the page or the pop-out
 // window, which takes the whole canvas with it).
@@ -3459,22 +3460,27 @@ const findOwn = (id) => layoutList.own.find((w) => w.id === id) || null;
 const findSystemLayout = (id) => layoutList.system.find((l) => l.id === id) || null;
 // A shared workspace in the bar (shown for everyone), by id, else null.
 const findShared = (id) => (layoutList.bar.includes(id) ? findLayout(id) : null);
-// A tab with a menu (a caret, right-click, a long press): a shared workspace's and one this person added (plan-workspaces.md,
-// decision 40). A module's workspace has none: its only entry, Bring everyone here, is on its faces.
-const hasMenu = (id) => Boolean(findOwn(id)) || (!guestMode && Boolean(findShared(id)));
+// A shared or module workspace is locked for everyone (plan-shared-workspaces.md, decisions 3 and 4): canvas.js adds, closes and
+// floats nothing in it. The one place that says which tabs are; one this person added is theirs to change.
+const isLockedTab = (id) => Boolean(findLayout(id) || findSystemLayout(id));
+// A tab with a menu (a caret, right-click, a long press): one this person added (plan-workspaces.md, decision 40); a locked one
+// while its menu has something ("A locked tab's menu"): for those who may share, a shared one's Edit layout and the rest, or Bring
+// everyone here; for anyone, Clean up while it holds a module. With nothing left, no caret (the Conference, for a member).
+const holdsAny = (id) => globalThis.LockedWorkspace.holdsOf(startOf(id).start).length > 0;
+const hasMenu = (id) => Boolean(findOwn(id)) || (!guestMode && Boolean(findShared(id) || (findSystemLayout(id) && layoutList.bar.includes(id))) && (mayBring() || (Boolean(findShared(id)) && layoutList.canShare) || holdsAny(id)));
 // Edit layout on a tab: on one this person added, theirs; on a shared one, for those who may share (it changes it for everyone).
 const mayEditLayout = (id) => mayOwn() && (Boolean(findOwn(id)) || (Boolean(findShared(id)) && layoutList.canShare));
-// Where a workspace starts on the canvas (canvas.showWorkspace's `start` and `base`): a shared one's shape and areas, with its
+// Where a workspace starts on the canvas (canvas.showWorkspace's `start`, `base` and `locked`): a shared one's shape and areas, with its
 // `at` (a person's arrangement of it is kept against that); a module's declared shape, else what it names (the module,
 // docked); one this person added, its shape (none: it starts empty).
 function startOf(id) {
   const shared = findLayout(id);
-  if (shared) return { start: isShapeLayout(shared) ? { shape: shared.shape, areas: shared.areas.slice() } : null, base: typeof shared.at === 'string' || typeof shared.at === 'number' ? String(shared.at) : null };
+  if (shared) return { start: isShapeLayout(shared) ? { shape: shared.shape, areas: shared.areas.slice() } : null, base: typeof shared.at === 'string' || typeof shared.at === 'number' ? String(shared.at) : null, locked: true };
   const own = findOwn(id);
-  if (own) return { start: own.shape && typeof own.shape.shape === 'string' ? own.shape : null, base: null };
+  if (own) return { start: own.shape && typeof own.shape.shape === 'string' ? own.shape : null, base: null, locked: false };
   const m = findSystemLayout(id);
-  if (m) return { start: m.shape && typeof m.shape.shape === 'string' && Array.isArray(m.shape.areas) ? m.shape : { modules: Array.isArray(m.modules) ? m.modules : [] }, base: null };
-  return { start: null, base: null };
+  if (m) return { start: m.shape && typeof m.shape.shape === 'string' && Array.isArray(m.shape.areas) ? m.shape : { modules: Array.isArray(m.modules) ? m.modules : [] }, base: null, locked: true };
+  return { start: null, base: null, locked: false };
 }
 // The tab to show when the one shown is gone or is left (`but`): the space's first visit while it is a tab, else the first
 // tab that is not `but`; null when there is none.
@@ -3527,7 +3533,8 @@ function renderLayouts() {
 // The page's entries in a tab's menu (host-menu.js's item shape; canvas.js draws Open for you before them and Arrange after).
 // `id` is the tab's workspace. On a shared workspace, for those who may share (the owner, the admin and the space's
 // moderators; plan-shared-workspaces.md, "What a person sees"): Edit layout, Rename, Change icon, Delete (asked once, in the
-// menu's own confirm row) and Bring everyone here; nothing of the page's for anyone else. On one this person added (decision
+// menu's own confirm row) and Bring everyone here; on a module's, Bring everyone here for them; nothing of the page's for anyone
+// else (canvas.js draws a locked tab's menu without Open for you or Panels and Windows). On one this person added (decision
 // 40): Edit layout, Rename and Delete.
 function tabMenuItems(id) {
   const items = [];
@@ -3542,6 +3549,11 @@ function tabMenuItems(id) {
       onConfirm: () => deleteShared(id),
     }) });
     if (mayBring()) items.push({ icon: 'people-arrows', label: 'Bring everyone here', hint: `Moves everyone to ${shared.name} in ${BRING_SECONDS} seconds`, onPick: () => bringEveryone(id) });
+    return items;
+  }
+  // A module's workspace: Bring everyone here for those who may (its faces offer it too).
+  if (!shared && findSystemLayout(id) && bringable(id) && mayBring()) {
+    items.push({ icon: 'people-arrows', label: 'Bring everyone here', hint: `Moves everyone to ${tabLabelOf(id)} in ${BRING_SECONDS} seconds`, onPick: () => bringEveryone(id) });
     return items;
   }
   const own = findOwn(id);
@@ -4278,10 +4290,13 @@ function showNoWorkspace() {
 // set up here yet." and, for those who may set it up, a button to Set up's Layout tab; else the usual "Nothing is open" line.
 const canvasEmptyOpen = document.querySelector('#canvas-empty [data-fill]');
 const canvasEmptyNone = document.getElementById('canvas-empty-none');
+const canvasEmptyLocked = document.getElementById('canvas-empty-locked');
 const canvasEmptySetup = document.getElementById('canvas-empty-setup');
 function paintNoWorkspace() {
   const none = !currentLayoutTab && Boolean(layoutSpaceId()) && entered && layoutList.spaceId === layoutSpaceId();
-  if (canvasEmptyOpen) canvasEmptyOpen.hidden = none;
+  const lockedHere = !none && Boolean(currentLayoutTab) && isLockedTab(currentLayoutTab);
+  if (canvasEmptyOpen) canvasEmptyOpen.hidden = none || lockedHere;
+  if (canvasEmptyLocked) canvasEmptyLocked.hidden = !lockedHere;
   if (canvasEmptyNone) canvasEmptyNone.hidden = !none;
   if (canvasEmptySetup) canvasEmptySetup.hidden = !none || !canSetUp();
 }
@@ -4459,7 +4474,8 @@ function rebaseLayout() {
   layoutBase = null;
   if (layoutModified) setModified(false);
   const id = currentLayoutTab;
-  if (!findLayout(id) || guestToken || me?.role === 'guest') return;
+  // A locked workspace has no "Modified": a resize there is this person's own, kept for them (plan-shared-workspaces.md).
+  if (!findLayout(id) || isLockedTab(id) || guestToken || me?.role === 'guest') return;
   layoutBaseTimer = setTimeout(() => {
     if (currentLayoutTab !== id) return;
     layoutBase = canvas.captureLayout();

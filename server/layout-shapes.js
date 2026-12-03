@@ -110,9 +110,11 @@ function cleanShape(input, options) {
 // The composites (public/composites.js COMPOSITES, which tools/check-layout-shapes.mjs checks this against with aliasesFor):
 // while a composite's `main` is on, each of its other `parts` opens as the composite, which is the main's page. So a layout
 // naming `calendar` opens the Calendar. To-do has no composite: it opens as itself under its own read permission. The Map's composite has only its main, so it changes nothing here.
+// `id` is the composite's own id on the canvas (what a person's arrangement names while it is on): a locked workspace reads it
+// as its main (public/locked-workspace.js).
 const COMPOSITES = Object.freeze([
-  Object.freeze({ main: 'calendar', parts: Object.freeze(['calendar']) }),
-  Object.freeze({ main: 'maps', parts: Object.freeze(['maps']) }),
+  Object.freeze({ id: 'dest:calendar', main: 'calendar', parts: Object.freeze(['calendar']) }),
+  Object.freeze({ id: 'dest:map', main: 'maps', parts: Object.freeze(['maps']) }),
 ]);
 // The main module `id` folds into while it is on, or null. `on` lists the ids on in the place (not known: nothing folds).
 const foldsInto = (id, on) => COMPOSITES.find((c) => c.main !== id && c.parts.includes(id) && Array.isArray(on) && on.includes(c.main))?.main || null;

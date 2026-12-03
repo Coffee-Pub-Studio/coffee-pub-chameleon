@@ -24,7 +24,12 @@ import { shapeById } from '/layout-shapes.js';
 import { TINTS, moduleTint } from '/module-tint.js';
 import { returnPlace } from '/pop-return.js';
 import { MIN_W, MIN_H, SNAP_GAP, gridFor, cellBox, snapCell, leastSpan, clampCell, nearestFree, nextFree, resettle, tidyBoxes, fillBoxes, TIDY_GAP, DOCK_MIN, FLEX_MIN, NARROW, dockLimit, fitDock } from '/snap-grid.js';
-import { composeList, aliasesFor, compositeById, compositesToAsk } from '/composites.js';
+import { composeList, aliasesFor, compositeById, compositesToAsk, COMPOSITES } from '/composites.js';
+import '/locked-workspace.js'; // what a locked workspace may hold, as `LockedWorkspace` (the one copy the server refuses with)
+
+const { holdsOf, isHeld, keepHeld } = globalThis.LockedWorkspace;
+// A composite's id read as its main, for a locked workspace's holds (dest:calendar is the Calendar it holds).
+const COMPOSITE_MAINS = Object.freeze(Object.fromEntries(COMPOSITES.map((c) => [c.id, c.main])));
 
 // What each space's Workspace remembers: the modules open when the person last used it, and each module's mode and sizes.
 // A signed-in person's is kept on the server, the Workspace's arrangement among their workspaces (server/workspaces.js;
@@ -217,6 +222,15 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // person's arrangement of it was made: it goes with each write, so a later save by a moderator passes the arrangement over.
   let undoArrange = null; // Clean up's or Unstack all's Undo while it is offered: { before, after, label, toast, busy } (undoable)
   let workspaceId = null;
+  // The locked canvas (plan-shared-workspaces.md, decisions 3 and 4, "The locked canvas"): a shared workspace and a module's are
+  // locked for everyone, a moderator too (they change it with Edit layout, which saves the workspace, not their arrangement).
+  // `locked` is read at the few places that add, close or float a module: no Close on the title bar of a module it holds, no
+  // Open as a window, no Windows mode, no Open for you, no empty area's chooser. Resize, a move within a column or between
+  // stacks, Clean up, Unstack all and Open in its own window stay. `lockedHolds` is what it holds (LockedWorkspace.holdsOf of
+  // its start): a module a link opened here is not the workspace's, so it may be closed, and it is left out of what is written.
+  let locked = false;
+  let lockedHolds = [];
+  const heldHere = (id) => locked && isHeld(id, lockedHolds, COMPOSITE_MAINS);
   const arrangements = new Map();
   const bases = new Map();
   let guestSaved = {}; // a guest's arrangement, from this browser: one for the space, whichever workspace they are shown
@@ -240,6 +254,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // Written once the changes stop (a drag ends, a slider is let go), the last one only, and not when it is what the
     // server already has (entering writes nothing).
     const body = { arrangement: toWire(saved), ...(bases.has(workspaceId) ? { base: bases.get(workspaceId) } : {}) };
+    // A locked workspace keeps only what it holds open (the server refuses anything else): a module a link opened is not kept.
+    if (locked && body.arrangement.open) body.arrangement.open = keepHeld(body.arrangement.open, lockedHolds, COMPOSITE_MAINS);
     const text = JSON.stringify(body.arrangement);
     if (text === arrangedAs.get(workspaceId)) { pendingArrange = null; clearTimeout(arrangeTimer); return; }
     if (pendingArrange && pendingArrange.workspace !== workspaceId) writeArrangement(); // another workspace's change goes first
@@ -455,9 +471,11 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // A module's own titlebar still moves it either way; a saved layout keeps each module's own mode (layouts.js), and
   // loading one sets the mode to what it holds (all floating: window; else panel). Nothing stored before this reads as
   // Panel Mode. On a narrow canvas (a phone) there is one view at a time and the mode is not offered.
-  const arrangeMode = () => (saved.__mode === 'window' ? 'window' : 'panel');
+  // A locked workspace is always Panel Mode: Window Mode floats its modules.
+  const arrangeMode = () => (saved.__mode === 'window' && !locked ? 'window' : 'panel');
   function setArrangeMode(mode) {
     const want = mode === 'window' ? 'window' : 'panel';
+    if (locked && want === 'window') return;
     arrangeOnWide = isNarrow(); // no columns or windows on a phone: put on the canvas when it is wide (placeForWidth)
     saved.__mode = want;
     persist();
@@ -950,6 +968,15 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     const full = !isNarrow() && columnsFrom(holders().filter(wantsColumn)).length >= dockLimit(canvasWidth(), fitOpts());
     return full ? 'The window is too narrow for another column' : '';
   }
+  // A locked workspace's own modules have no Close on their title bar (a module a link opened there keeps it).
+  // Set on the frame (its title bar's `close`), so a title bar drawn again keeps it; only when it changes.
+  function paintLock() {
+    for (const p of opened.values()) {
+      if (p.kind !== 'module' || !p.frame?.setTitlebar) continue;
+      const close = !heldHere(p.id);
+      if ((p.frame.lockClose ?? true) !== close) { p.frame.lockClose = close; p.frame.setTitlebar({ close }); } // made with Close
+    }
+  }
   // A waiting module's box says so (data-waiting).
   function paintDockButtons() {
     for (const p of opened.values()) {
@@ -960,7 +987,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // A waiting module dragged or resized by the person floats for good (and leaves its stack).
   function settleWaiting(id) {
     const mod = opened.get(id);
-    if (!mod?.waiting) return;
+    if (!mod?.waiting || locked) return; // in a locked workspace it keeps waiting for its column
     mod.waiting = false;
     const left = dropFromStack(id);
     remember(id, { mode: 'float' });
@@ -1856,7 +1883,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       onOpenRef: (ref) => (opened.get(m.id)?.mount === mount ? openRef(ref) : false), // only while this page of it is open
       // A request for an action waits for the page of the module that carries it: open that module if it is on here.
       // Only while the module that asked is still open with this page: one closed meanwhile (another layout loaded) opens nothing.
-      onOpenModule: (id) => { if (opened.get(m.id)?.mount !== mount) return; const target = available.find((x) => x.id === readId(id)); if (target && !opened.has(target.id)) openModule(target); },
+      onOpenModule: (id) => { if (opened.get(m.id)?.mount !== mount) return; const target = available.find((x) => x.id === readId(id)); if (target && !opened.has(target.id) && (!locked || heldHere(target.id))) openModule(target); },
       onChatAsk,
       onChatAttach,
       // The data changed (someone cleared it, or put it back): whether Clear is offered, and for how long Undo lasts, are asked again.
@@ -2266,6 +2293,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (!mod) return;
     // A waiting module already wants its column; floating it is the person's choice, so it stops waiting.
     if (mod.waiting && mode === 'dock') return;
+    if (locked && mode === 'float' && mod.kind === 'module') return; // a locked workspace floats nothing (its own window stays)
     if (mod.waiting && mode === 'float') { settleWaiting(id); update(); return; }
     if (mod.mode === mode) return;
     if (mod.kind === 'builtin') {
@@ -2399,6 +2427,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     out.clear = !compositeOf(mod.m) && mod.m.clear === true; // only where the server says this person may (for-space `clear`)
     if (isNarrow()) return out;
     if (mod.mode === 'dock' && supports(mod, 'float')) out.window = true;
+    if (locked) out.window = false; // a locked workspace floats nothing
     if (mod.mode === 'float' && supports(mod, 'dock')) {
       const why = dockBlocked(mod);
       out.dock = why ? { hint: why, disabled: true } : true;
@@ -2411,7 +2440,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   function titlebarAction(id, e) {
     const mod = opened.get(id);
     if (!mod) return;
-    if (e.id === 'close') return closeModule(id);
+    if (e.id === 'close') return heldHere(id) ? undefined : closeModule(id); // a locked workspace's own modules stay
     if (!e.standard) { mod.mount?.bandEvent?.(e); return; }
     if (e.id === 'window') return setMode(id, 'float');
     if (e.id === 'dock') return setMode(id, 'dock');
@@ -2596,7 +2625,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // (openWorkspace, from `start`: its shape or what it names, and `base`, a shared workspace's `at`). The page picks `tab`
   // (opens-with.js firstVisitLayout: the person's last, else the space's first visit); null when the space has no workspace
   // for them, and then the canvas stays empty (a phone shows the chat, and the call for a guest).
-  function restore({ tab = null, start = null, base = null } = {}) {
+  function restore({ tab = null, start = null, base = null, locked: lock = false } = {}) {
     suspended = true;
     restoring = true;
     clearAreas(); // a shape's empty areas last only until the arrangement is put back
@@ -2607,7 +2636,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // The column's own (plan-one-bar.md, step 6): wider than a phone the conference and the chat open in the side column,
     // whatever the lists or a layout say, and whatOpens leaves them out of what goes on the canvas.
     if (columnMode()) for (const id of builtins.keys()) if (canOpenHere(id)) api_openBuiltin(id);
-    takeWorkspace(tab, base);
+    takeWorkspace(tab, base, { lock, start });
     if (request) {
       openList([request.module]);
       openRef(request.ref);
@@ -2616,8 +2645,11 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     openWorkspace(start);
   }
   // Workspace `id` becomes the one on the canvas: its arrangement as kept here (a guest's from this browser), or none yet.
-  function takeWorkspace(id, base = null) {
+  // `lock`: it is a shared or module workspace (the page says so), locked to what its `start` holds.
+  function takeWorkspace(id, base = null, { lock = false, start = null } = {}) {
     workspaceId = typeof id === 'string' && id ? id : null;
+    locked = Boolean(workspaceId && lock);
+    lockedHolds = locked ? holdsOf(start) : [];
     if (workspaceId && typeof base === 'string' && base) bases.set(workspaceId, base);
     else if (workspaceId) bases.delete(workspaceId);
     if (guest) { saved = structuredClone(guestSaved); return; }
@@ -2839,7 +2871,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   function fillArea(id, moduleId) {
     const a = areas.get(id);
     const m = available.find((x) => x.id === moduleId);
-    if (!a || !m || opened.has(m.id) || !mayHoldHere(a.shape, a.area, m.id)) return;
+    if (!a || !m || locked || opened.has(m.id) || !mayHoldHere(a.shape, a.area, m.id)) return;
     // No personOpens(): the chooser is on the canvas itself, so the Conference layout (which hides it) is not shown.
     const spot = { order: a.order, width: a.width, stack: a.stack, at: a.at, h: a.h };
     removeArea(id, { keepStack: true });
@@ -2869,7 +2901,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (!spaceId || !def) return { left: [], waiting: [] };
     const narrow = isNarrow();
     const width = canvasWidth() || canvasArea().w;
-    const plan = placeShape(record, width, canOpenHere, { shape: def, aliases, narrow, chooser: !guest, mayHold: (area, id) => mayHoldHere(def, area, id) });
+    const plan = placeShape(record, width, canOpenHere, { shape: def, aliases, narrow, chooser: !guest && !locked, mayHold: (area, id) => mayHoldHere(def, area, id) });
     if (!plan.shape) return { left: [], waiting: [] };
     const named = new Set(plan.slots.filter((s) => s.id).map((s) => s.id));
     const keepCall = (p) => p.id === 'conference' && p.kind === 'builtin' && Boolean(p.def?.inCall?.());
@@ -3034,7 +3066,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // (openWorkspace, from `start` and `base` as restore takes them). `fresh`: its kept arrangement is dropped first, so it opens
   // from `start` (a shared workspace a moderator just saved, an Edit layout just placed). Answers whether the canvas changed.
   // `id` null: no workspace (the space has none for this person): the canvas empties and nothing is remembered.
-  function showWorkspace(id, { start = null, base = null, fresh = false } = {}) {
+  function showWorkspace(id, { start = null, base = null, fresh = false, locked: lock = false } = {}) {
     if (!spaceId || (id !== null && (typeof id !== 'string' || !id))) return false;
     if (id === workspaceId && !fresh) return false; // shown already
     dropUndo(); // Undo is the shown workspace's
@@ -3048,7 +3080,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     clearAreas();
     for (const p of [...opened.values()]) if (p.kind !== 'builtin' && !keepCall(p)) closeModule(p.id);
     keepLayout = false;
-    takeWorkspace(id, base);
+    takeWorkspace(id, base, { lock, start });
     openWorkspace(start);
     return true;
   }
@@ -3101,8 +3133,9 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (!builtin && !m) return;
     const open = () => { if (builtin) return api_openBuiltin(id); personOpens(m); return openModule(m); };
     const close = () => (builtin ? closeBuiltin(id) : closeModule(id));
-    if (tab && isNarrow()) { if (opened.has(id)) setView(id); else open(); return; }
+    if (tab && isNarrow()) { if (opened.has(id)) setView(id); else if (!locked) open(); return; }
     if (opened.has(id) && hiddenByView(id)) setView(id);
+    else if (locked) return; // a locked workspace's modules are neither added nor closed here
     else if (opened.has(id)) close();
     else open();
     update();
@@ -3133,7 +3166,16 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (undoArrange) items.push({ divider: true }, { icon: 'rotate-left', label: undoArrange.label, onPick: () => undoTidy() });
     return items;
   }
+  // A locked workspace's arrangement (plan-shared-workspaces.md, "A locked tab's menu"; question 11's lean): no Panels or Windows
+  // choice (Windows floats modules), only what resizes: Clean up, Unstack all while something is stacked, and Undo after either.
+  function lockedArrangeItems() {
+    const items = [{ icon: 'fa-solid fa-broom', label: 'Clean up', onPick: () => tidyUp() }];
+    if (hasStacks()) items.push({ icon: 'object-ungroup', label: 'Unstack all', onPick: () => undoable(unstackAll, { said: 'Unstacked', label: 'Undo unstack all' }) });
+    if (undoArrange) items.push({ icon: 'rotate-left', label: undoArrange.label, onPick: () => undoTidy() });
+    return items;
+  }
   function menuEntries() {
+    if (locked) return lockedMenuEntries();
     const shown = (id) => opened.has(id) && !hiddenByView(id);
     const builtinList = columnMode() ? [] : [...builtins.values()].sort((a, b) => a.order - b.order).filter((def) => !def.allowed || def.allowed());
     // Names only, so the menu stays short (issue #1091, item 4); a module's one-line description is the row's tooltip.
@@ -3150,6 +3192,19 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       items.push({ divider: true }, { heading: 'Arrange' });
       items.push({ icon: windowMode ? 'window-restore' : 'fa-solid fa-table-columns', label: windowMode ? 'Windows' : 'Panels', ariaLabel: `Arrange: ${windowMode ? 'Windows' : 'Panels'}`, items: arrangeItems });
     }
+    if (noteEl) items.push({ element: noteEl });
+    return items;
+  }
+  // The menu on a locked workspace's tab: no Open for you (nothing is added or closed here); the open files; the page's own
+  // entries (a moderator's Edit layout, Rename, Change icon, Delete, Bring everyone here); then the arrangement, not on a narrow
+  // canvas. Then the note.
+  function lockedMenuEntries() {
+    const items = [];
+    const filesOpen = fileWindowCount(canvasDoc());
+    if (filesOpen) items.push({ heading: 'Open files' }, { icon: 'xmark', label: 'Close all', badge: filesOpen, onPick: () => closeAllFiles(canvasDoc()) });
+    const extra = typeof menuExtra === 'function' ? menuExtra() : [];
+    if (Array.isArray(extra) && extra.length) items.push(...(items.length ? [{ divider: true }] : []), ...extra);
+    if (!isNarrow()) items.push(...(items.length ? [{ divider: true }] : []), { heading: 'Arrange' }, ...lockedArrangeItems());
     if (noteEl) items.push({ element: noteEl });
     return items;
   }
@@ -3175,6 +3230,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   function update() {
     snapshot();
     paintDockButtons();
+    paintLock();
     if (canvasEmpty) canvasEmpty.hidden = onCanvas();
     for (const a of areas.values()) a.menu?.redraw(); // an empty area's chooser lists only what is not open
     if (!inline()) { refreshMenu(); return; }
@@ -3195,7 +3251,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     };
     menu.innerHTML = '';
     for (const def of builtinList) tab({ builtin: def.id }, def.icon, def.name, opened.has(def.id) && (!isNarrow() || view === def.id), builtinUnread[def.id] || 0);
-    for (const m of available) tab({ module: m.id }, m.icon, m.name, opened.has(m.id) && (!isNarrow() || view === m.id), unreadOf(m.id));
+    // A locked workspace's tabs are the modules open in it: a tab never adds one (plan-shared-workspaces.md, "Phones").
+    for (const m of available) if (!locked || opened.has(m.id)) tab({ module: m.id }, m.icon, m.name, opened.has(m.id) && (!isNarrow() || view === m.id), unreadOf(m.id));
     // The tabs are new: the bar folds again (nav-bar.js, plan-phone-space-bar.md), so the tabs that do not fit and
     // their unread counts go into its "...", and the view being shown keeps its tab. On the next frame, before a paint.
     nav.draw('secondary');
@@ -3273,6 +3330,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     dropUndo();
     spaceId = id;
     workspaceId = null;
+    locked = false;
+    lockedHolds = [];
     arrangements.clear();
     arrangedAs.clear();
     bases.clear();
@@ -3438,6 +3497,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // Edit layout: how the canvas is arranged now; the workspace shown (null for none).
     arrangedNow,
     workspaceShown: () => workspaceId,
+    // Whether the workspace shown is locked (a shared or module one: showWorkspace's `locked`).
+    locked: () => locked,
     // Whether the canvas is narrow (640 px and below): the Layout panel's Layouts section is not drawn then.
     isNarrow,
     // `mode` (a module's own window asking to come back as a column or floating) is remembered. A module id that reads
@@ -3446,8 +3507,9 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       const m = available.find((x) => x.id === readId(id));
       if (!m) return;
       personOpens(m);
-      if (mode) remember(m.id, { mode });
-      openModule(m, mode);
+      const want = locked && mode === 'float' ? undefined : mode; // a locked workspace floats nothing
+      if (want) remember(m.id, { mode: want });
+      openModule(m, want);
     },
     // Whether the module supports a mode (the window's titlebar offers only what works).
     supportsMode: (id, mode) => {

@@ -431,10 +431,12 @@
     </aside>
 
     <!-- Shown when nothing is open on the canvas (on a phone: no conference, no chat, no module). With no workspace in the
-         space for this person, the second line instead, and for those who may set it up, the way to Set up's Layout tab. -->
+         space for this person, the second line instead, and for those who may set it up, the way to Set up's Layout tab. In a locked
+         workspace (a shared or module one: nothing is added there) the third line instead of the first. -->
     <div class="sdk-empty" id="canvas-empty" hidden>
       <p class="sdk-empty-text" data-fill>Nothing is open. Open {a module} from the menu on this tab.</p>
       <p class="sdk-empty-text" id="canvas-empty-none" hidden>Nothing is set up here yet.</p>
+      <p class="sdk-empty-text" id="canvas-empty-locked" hidden>Nothing of this workspace is open here.</p>
       <div class="sdk-empty-actions"><button type="button" class="btn btn-primary" id="canvas-empty-setup" hidden>Set up the tabs</button></div>
     </div>
 

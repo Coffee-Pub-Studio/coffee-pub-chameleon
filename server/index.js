@@ -56,7 +56,8 @@ const { ModuleUploads } = require('./module-uploads');
 const { inspectHead } = require('./image-clean');
 const { cleanName, nameForType, folderBytes, VISIBILITIES, PEOPLE_MAX } = require('./vault-store');
 const vaultTypes = require('./vault-types');
-const { whoCantOpen, canOpenArea } = require('./layout-shapes');
+const { whoCantOpen, canOpenArea, COMPOSITES: LAYOUT_COMPOSITES } = require('./layout-shapes');
+const lockedRule = require('../public/locked-workspace.js'); // what a locked workspace may hold: the page runs the same copy
 const { createScanner } = require('./vault-scan');
 const pdfViewer = require('./pdf-viewer');
 const { mountVaultShares } = require('./vault-share');
@@ -8942,10 +8943,15 @@ app.delete('/api/spaces/:id/layouts/:layoutId', (req, res) => {
 // the same finder as the layouts routes, so an aside, a closed space and a space the person is not in answer as they do there.
 // A person's resize and reorder of a shared or module workspace is kept here too (plan-shared-workspaces.md, "A person's resize and
 // reorder in a locked workspace"): `locked` says which there are (every id that can be a tab, with a shared one's `at`) and which are shown.
+// `holds` is what each holds (a shared one's areas, a module's declared shape or the module itself; public/locked-workspace.js
+// holdsOf), so the route refuses an arrangement that opens anything else; `composites` reads a composite's id as its main.
+const COMPOSITE_MAINS = Object.freeze(Object.fromEntries(LAYOUT_COMPOSITES.map((c) => [c.id, c.main])));
 const lockedOf = (found) => {
   const at = new Map(store.tabIdsOf(found.space.id).map((id) => [id, null]));
-  for (const l of store.layouts.sharedOf(found.space.id)) at.set(l.id, l.at);
-  return { at, shown: barFor(found) };
+  const holds = new Map();
+  for (const l of systemLayoutsFor(found)) holds.set(l.id, lockedRule.holdsOf(l.shape && typeof l.shape === 'object' ? l.shape : l));
+  for (const l of store.layouts.sharedOf(found.space.id)) { at.set(l.id, l.at); holds.set(l.id, lockedRule.holdsOf(l)); }
+  return { at, shown: barFor(found), holds, composites: COMPOSITE_MAINS };
 };
 mountWorkspaces(app, { store: () => store, spaceFor: layoutSpaceFor, shapeOptions: sharedShapeOptions, locked: lockedOf, word });
 
