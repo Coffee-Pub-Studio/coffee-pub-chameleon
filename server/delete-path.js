@@ -32,7 +32,7 @@ const UNDO_WHY = Object.freeze({
   gone: 'That is gone.',
   large: 'Too large to undo.',
   handedOver: 'This was applied in an open document; change it there.',
-  open: 'Someone has this open. Undo it when it is closed.',
+  open: 'Someone has this {kind} open. Undo it when it is closed.',
 });
 
 const { hasParts, partKeysOf, handedOverPart } = require('./object-parts');
@@ -225,6 +225,15 @@ function createDeletePath(d) {
     });
   }
 
+  // The sentence for a problem of a group (UNDO_WHY[problem]); `open` names the kind as the module shows it ("document").
+  function undoWhy(problem, group) {
+    const sentence = UNDO_WHY[problem];
+    if (problem !== 'open') return sentence;
+    const found = group && group[0] ? d.enabledModule(group[0].object.module) : null;
+    const kind = found && found.manifest.refs ? found.manifest.refs.produces.find((p) => p.kind === group[0].object.kind) : null;
+    return sentence.replace('{kind}', String((kind && kind.name) || group[0].object.kind).toLowerCase());
+  }
+
   // Why one request's adds and edits (`group`, oldest first; one change alone is a group of one) can't be undone now, as a key
   // of UNDO_WHY, or null. All or nothing: every key it changed must still be held (an edit's earlier value), and every key it
   // wrote must still be as it left it. An object it made whose parts someone wrote since is changed since too: the Undo would
@@ -277,7 +286,7 @@ function createDeletePath(d) {
   // and the error is thrown. Answers null when done, or a refusal { status, error }.
   function undoGroup(ctx, group, { tz = null } = {}) {
     const why = undoGroupProblem(group);
-    if (why) return { status: 409, error: UNDO_WHY[why] };
+    if (why) return { status: 409, error: undoWhy(why, group) };
     const id = ctx.manifest.id;
     const entries = keysOfGroup(group);
     const heldOf = (e) => d.moduleHolds.readKeyed(id, e.first.id).items[0];
@@ -400,7 +409,7 @@ function createDeletePath(d) {
     }
   }
 
-  return { removeObject, removeRefusal, goesWith, holdEdit, undoProblem, undoGroupProblem, handedOverGroup, undoChange, undoGroup, finishKeyed, holdersOf };
+  return { removeObject, removeRefusal, goesWith, holdEdit, undoProblem, undoGroupProblem, undoWhy, handedOverGroup, undoChange, undoGroup, finishKeyed, holdersOf };
 }
 
 module.exports = { createDeletePath, UNDO_WHY, keyOfChange };

@@ -6846,7 +6846,7 @@ function agentChangeOut(given, who, { withSpace = false } = {}) {
   const lead = group.find((x) => x.object.key === c.object.key && !x.part) || c;
   const title = objects.length === 1 ? agentChangeTitle({ ...lead, change: lead.part ? 'edited' : lead.change }, found) : '';
   const problem = c.change === 'commented' ? (c.undoneAt ? 'undone' : null) : deletePath.undoGroupProblem(group);
-  let why = problem ? UNDO_WHY[problem] : null;
+  let why = problem ? deletePath.undoWhy(problem, group) : null;
   const space = store.spaceById(c.space);
   if (!why && (!found || !space)) why = UNDO_WHY.gone;
   if (!why) {

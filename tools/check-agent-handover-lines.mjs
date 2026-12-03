@@ -115,9 +115,11 @@ await test('the delete path: an object open now has no Undo for the moment', () 
   const object = { module: 'fixture-handover', kind: 'document', id: 'd1', scope: 'space', key: 'doc:d1' };
   const group = [{ id: '1'.repeat(16), agent: 'agent001', space: 'camp01', change: 'edited', object, part: 'text:d1:c1', versionAfter: 1, held: true, request: 4 }];
   const row = (key, ago) => ({ key, value: { t: 'a', at: new Date(Date.now() - ago).toISOString() }, version: 1 });
-  assert.equal(UNDO_WHY.open, 'Someone has this open. Undo it when it is closed.');
+  assert.equal(UNDO_WHY.open, 'Someone has this {kind} open. Undo it when it is closed.');
   rows = [row('open:d1:w:mark', 3000)];
   assert.equal(d.undoGroupProblem(group), 'open', 'fresh');
+  assert.equal(d.undoWhy('open', group), 'Someone has this document open. Undo it when it is closed.', 'names the kind');
+  assert.equal(d.undoWhy('gone', group), UNDO_WHY.gone);
   rows = [row('open:d1:w:mark', 60000)];
   assert.notEqual(d.undoGroupProblem(group), 'open', 'stale');
   rows = [row('open:d2:w:mark', 1000)];
