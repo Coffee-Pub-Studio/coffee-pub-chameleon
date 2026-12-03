@@ -6,11 +6,12 @@
 //   /modules/<id>?space=<space>&popout=1   a module on a space's canvas, in a window of its own (?moduleRoom= redirects here)
 //                                          (add &guest=<token> for a guest)
 // (A module page opened over a call also carries from=space&spaceName=<the space's name>, for its Back link.)
-import { loadBranding, api, wireOverlayBack, renderTopbar, markModuleRead, word } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, markModuleRead } from '/brand.js';
 import { mountModule, openClearMenu, clearWithUndo, followClearable, askCanvasToOpen, sameSiteOpener } from '/module-host.js';
 import { moduleTint } from '/module-tint.js';
 import { compositesOn, compositesToAsk } from '/composites.js';
 import { createModuleFrame } from '/module-frame.js';
+import { guardStart, drawStartNote, noteHolder } from '/start-note.js';
 
 const $ = (id) => document.getElementById(id);
 const id = decodeURIComponent(location.pathname.split('/')[2] || '');
@@ -19,11 +20,16 @@ const spaceId = params.get('space');
 const guestToken = params.get('guest');
 const popout = params.get('popout') === '1';
 
+// The page's one-time set-up runs once, so Try again after a failed start does it only where it had not finished.
+let shellReady = false;
 async function start() {
-  if (popout) document.body.classList.add('module-popout'); // no header: the window is the module
-  renderTopbar({ location: '' });
-  await loadBranding();
-  wireOverlayBack();
+  if (!shellReady) {
+    if (popout) document.body.classList.add('module-popout'); // no header: the window is the module
+    renderTopbar({ location: '' });
+    await loadBranding();
+    wireOverlayBack();
+    shellReady = true;
+  }
   if (!guestToken) {
     let me;
     try {
@@ -132,7 +138,7 @@ async function start() {
   };
   mounted = mountModule({
     onOpenRef: openRef,
-    module: { id: mod.id, version: mod.version, scope: mod.scope, budget: mod.budget === true, tags: mod.tags === true, comments: mod.comments === true, content: mod.content },
+    module: { id: mod.id, version: mod.version, scope: mod.scope, budget: mod.budget === true, tags: mod.tags === true, comments: mod.comments === true, content: mod.content, name: mod.name },
     ...(inPage ? { container: frame } : { frame }),
     // A window of its own is the module: its frame fills the window, so an editor window needs no lift (editor.lift).
     lift: !popout,
@@ -223,8 +229,10 @@ function pageAction(mod, e, mounted) {
 }
 
 // Whatever goes wrong, say so on the page instead of leaving it blank.
-start().catch((err) => {
-  const note = $('module-missing');
-  note.textContent = `This ${word('module')} could not start: ${err.message}`;
-  note.hidden = false;
+// A failed start is a note with Try again, then Reload (public/start-note.js), never the address or the status.
+const startNote = noteHolder($('module-missing'));
+const startGuard = guardStart({
+  start,
+  show: (state) => drawStartNote(startNote, state, { onTry: () => startGuard.retry(), onReload: () => location.reload() }),
 });
+startGuard.run();

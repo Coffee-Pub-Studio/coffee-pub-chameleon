@@ -240,6 +240,22 @@ try {
     assert.ok(style[1].indexOf(sys.slice(0, 200)) < style[1].indexOf(hostCss.slice(-200)), 'system.css comes first');
   });
 
+  await test('a module file asked for by an old version is a 404 that names the current one; a file that is not there stays a bare 404', async () => {
+    const list = await call('GET', 'aaa', '/api/modules', { headers: { cookie: ownerCookie } });
+    const entry = (list.json.modules || []).find((m) => m.id === 'stream');
+    const page = entry.surfaces.page.entry;
+    const old = await call('GET', 'aaa', `/m/stream/0.0.1/${page}?part=css`, { headers: { cookie: ownerCookie } });
+    assert.equal(old.status, 404, 'an old version is refused');
+    assert.equal(old.headers['x-module-version'], entry.version, 'and the answer names the current version');
+    assert.equal(typeof old.json.error, 'string', 'with a sentence');
+    const gone = await call('GET', 'aaa', `/m/stream/${entry.version}/no-such-file.html`, { headers: { cookie: ownerCookie } });
+    assert.equal(gone.status, 404, 'a file that is not there is a 404');
+    assert.equal(gone.headers['x-module-version'], undefined, 'and says nothing about versions');
+    const nobody = await call('GET', 'aaa', `/m/no-such-module/${entry.version}/${page}`, { headers: { cookie: ownerCookie } });
+    assert.equal(nobody.status, 404);
+    assert.equal(nobody.headers['x-module-version'], undefined, 'a module that is not there says nothing either');
+  });
+
   await test('/fonts: served on the bare base domain, a subdomain and the console; font files (and /fa/webfonts) send a wildcard CORS header, nothing else does', async () => {
     for (const sub of ['', 'aaa', 'admin']) {
       const r = await call('GET', sub, '/fonts/figtree/latin.woff2');

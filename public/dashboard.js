@@ -109,7 +109,7 @@ function mountWidget(w) {
   body.appendChild(holder);
   section().appendChild(el);
   mountModule({
-    module: { id: w.id, version: w.version, scope: w.scope },
+    module: { id: w.id, name: w.name || w.title, version: w.version, scope: w.scope },
     ...(inPage ? { container: holder } : { frame: holder }),
     scope: 'environment',
     entry: w.entry,

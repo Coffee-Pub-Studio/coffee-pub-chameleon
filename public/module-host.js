@@ -16,6 +16,7 @@ import { shareDialog, printFrame } from '/module-actions.js';
 import { createStreamHub, createStreamRelay, createStreamRelayClient, createReconnectWatch } from '/module-stream.js';
 import { createLiveBridge } from '/module-live.js';
 import { createCommentsColumn } from '/module-comments.js';
+import { guardStart, startError, drawStartNote, STALE_HEADER } from '/start-note.js';
 
 // The design tokens a module's frame receives (see design-theme.md).
 const THEME_TOKENS = [
@@ -2858,6 +2859,14 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   let sdkEmit = null;
   // Torn down (destroy): a start still loading stops before it attaches anything or runs the module's script.
   let destroyed = false;
+  // The version this mount asks the server for. A page loaded before the module was updated still holds the old one; the server's
+  // answer for it names the current one (start-note.js), and the mount starts again with that.
+  let version = module.version;
+  const adoptVersion = (v) => {
+    if (typeof v !== 'string' || !v || v === version) return false;
+    version = v;
+    return true;
+  };
   function send(event, data) {
     // The stream dropped and came back: threads started, changed or deleted meanwhile are read again (module-comments.js).
     if (event === 'reconnected' && commentsOut) commentsOut.reload();
@@ -2976,11 +2985,38 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     frame.addEventListener('load', () => { if (findOut) findOut.findClose(); }); // nor is its find bar
     frame.setAttribute('sandbox', 'allow-scripts allow-forms');
     frame.setAttribute('referrerpolicy', 'no-referrer');
-    frame.src = `/m/${encodeURIComponent(module.id)}/${encodeURIComponent(module.version)}/${entry}?tk=${secret}`;
-  } else {
-    startInPage().catch((err) => {
-      container.textContent = `This ${word('module')} could not start: ${err.message}`;
+    // A frame shows a refused file as a blank page the page cannot read, so the file is asked for once beside it (a HEAD): a
+    // version the server has moved past starts the frame again with the current one, and a refusal is said on a note beside the frame.
+    const noteHolder = document.createElement('div');
+    let framed = false;
+    const guard = guardStart({
+      isGone: () => destroyed,
+      adopt: (v) => adoptVersion(v),
+      show: (state) => {
+        if (!framed && state.kind !== 'ok' && frame.parentNode) { frame.before(noteHolder); framed = true; }
+        if (!framed) return;
+        frame.hidden = state.kind === 'failed' || state.kind === 'trying';
+        drawStartNote(noteHolder, state, { name: module.name, onTry: () => guard.retry(), onReload: () => location.reload() });
+      },
+      start: async () => {
+        const src = `/m/${encodeURIComponent(module.id)}/${encodeURIComponent(version)}/${entry}?tk=${secret}`;
+        frame.src = src;
+        let res;
+        try { res = await fetch(src, { method: 'HEAD' }); } catch { return; } // no answer: the frame shows what the browser shows
+        if (!res.ok) throw startError(res.status, res.headers.get(STALE_HEADER));
+      },
     });
+    guard.run();
+  } else {
+    // The page's start: a file the server refuses for an old version starts the module again once with the current one, quietly;
+    // any other failure is a note with Try again (and Reload after a second failure), never the address or the status.
+    const guard = guardStart({
+      isGone: () => destroyed,
+      adopt: (v) => adoptVersion(v),
+      show: (state) => drawStartNote(container, state, { name: module.name, onTry: () => guard.retry(), onReload: () => location.reload() }),
+      start: () => startInPage(),
+    });
+    guard.run();
   }
 
   // A module running in the page: its styles, markup and script come from the server in parts, into a
@@ -2990,15 +3026,16 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   // beyond that: it runs with the page's power.
   async function startInPage() {
     const scopeCss = (text) => text.replace(/:root\s*\{[^}]*\}/g, '').replace(/(^|[\s,}])(html|body)(?=[\s,{.:[])/g, '$1:host');
-    const base = `/m/${encodeURIComponent(module.id)}/${encodeURIComponent(module.version)}/${entry}`;
+    const base = `/m/${encodeURIComponent(module.id)}/${encodeURIComponent(version)}/${entry}`;
     const text = async (url) => {
       const res = await fetch(url);
-      if (!res.ok) throw new Error(`${url} ${res.status}`);
+      if (!res.ok) throw startError(res.status, res.headers.get(STALE_HEADER));
       return res.text();
     };
     const [sdkCss, systemCss, css, body] = await Promise.all([text('/sdk/host.css'), text('/sdk/system.css'), text(`${base}?part=css`), text(`${base}?part=body`)]);
     if (destroyed) return; // closed while its parts loaded: nothing to start
-    const root = container.attachShadow({ mode: 'open' });
+    const root = container.shadowRoot || container.attachShadow({ mode: 'open' }); // a start again keeps the root it made and fills it afresh
+    root.replaceChildren();
     const style = document.createElement('style');
     // system.css after host.css, as the app's pages load it (the design system's tokens and roles; their :root is dropped here, so the module reads the page's, inherited).
     style.textContent = scopeCss(sdkCss) + '\n' + scopeCss(systemCss) + '\n' + scopeCss(css);
@@ -3031,10 +3068,10 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     sdkEmit = built.emit;
     await new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = `${base}?part=js&v=${encodeURIComponent(module.version)}`;
+      script.src = `${base}?part=js&v=${encodeURIComponent(version)}`;
       script.host = built.host; // the module reads it from document.currentScript when it starts
       script.onload = () => { script.remove(); resolve(); };
-      script.onerror = () => { script.remove(); reject(new Error('its script did not load')); };
+      script.onerror = () => { script.remove(); reject(Object.assign(new Error('its script did not load'), { startScript: true })); };
       document.head.appendChild(script);
     });
   }
