@@ -17,7 +17,7 @@ let passed = 0;
 const fails = [];
 const check = (ok, what) => { if (ok) passed += 1; else fails.push(what); };
 
-const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote, wbCommentGrab, wbCommentTip, wbCommentBlockUnder, wbCommentKey, wbCommentMovesPrune, wbCommentMoved, wbCommentRefind };`)();
+const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote, wbCommentWordAt, wbCommentGrab, wbCommentTip, wbCommentBlockUnder, wbCommentKey, wbCommentMovesPrune, wbCommentMoved, wbCommentRefind };`)();
 const blocks = { n: { type: 'note' }, r: { type: 'rect' }, s: { type: 'stroke' }, h: { type: 'highlight' }, c: { type: 'connector' }, f: { type: 'frame' } };
 const get = (id) => blocks[id] || null;
 
@@ -118,6 +118,10 @@ check(moves2.size === 0, 'a move past its time is dropped');
 const moves3 = new Map([['t', { anchor: newAnchor, until: 1000 }]]);
 lib.wbCommentMovesPrune(moves3, [{ id: 'u', anchor: oldAnchor }], 500);
 check(moves3.size === 0, 'a move whose thread is gone is dropped');
+check(lib.wbCommentWordAt('Meet at the harbour gate', 12) === 'harbour' && lib.wbCommentWordAt('Meet at the harbour gate', 7) === 'at', 'the word at a place in text is the run around it');
+check(lib.wbCommentWordAt('Meet at the harbour gate', 3) === 'Meet' && lib.wbCommentWordAt('Meet at', 7) === 'at', 'at a word\'s end it is that word; at the end of the text, the last word');
+check(lib.wbCommentWordAt('one  two', 3) === 'one' && lib.wbCommentWordAt('one  two', 4) === '' && lib.wbCommentWordAt('   ', 1) === '' && lib.wbCommentWordAt('', 0) === '', 'just after a word it is that word; further into a gap, no word');
+check(lib.wbCommentWordAt("don't - go", 3) === "don't" && lib.wbCommentWordAt('x'.repeat(100), 5).length === 80, 'an apostrophe stays in a word; a very long run is cut');
 check(pinBadges.every((b) => b.thread && b.thread.id === b.id), 'each badge carries its thread');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(mod, 'module.json'), 'utf8'));

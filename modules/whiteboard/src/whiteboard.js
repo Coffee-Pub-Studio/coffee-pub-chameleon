@@ -747,6 +747,7 @@
   let pasteButton = null;
   let commentPinButton = null; // the Comment on a spot button: the next press on the board drops a pin (#1419)
   let pinning = false; // that press is waited for
+  let pendingWord = ''; // the word under the pin just dropped, if any: the quote its new thread keeps
   let pendingPin = null; // the anchor of the pin just dropped, until the column has taken it for its new thread
   let commentAddButton = null; // the Add comment button (the shared comments column, host.ui.comments); the Comments toggle is the title bar's (setHeader)
   let commenter = null; // host.ui.comments once the host says this person may comment here
@@ -4040,14 +4041,26 @@
     surface.classList.toggle('wb-pinning', pinning);
     toolbarTail();
   }
+  // The word under a screen point, from the text the browser draws there ('' when there is none).
+  function pinWordAt(x, y) {
+    try {
+      const pos = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
+      const node = pos ? pos.offsetNode : null;
+      if (node && node.nodeType === 3 && surface.contains(node)) return wbCommentWordAt(node.data, pos.offset);
+      const r = !pos && document.caretRangeFromPoint ? document.caretRangeFromPoint(x, y) : null;
+      if (r && r.startContainer.nodeType === 3 && surface.contains(r.startContainer)) return wbCommentWordAt(r.startContainer.data, r.startOffset);
+    } catch { /* no text there */ }
+    return '';
+  }
   // The press that drops a pin: the anchor is the spot, and the block under it when there is one; the column opens with its box.
   async function placePin(e) {
     const p = renderer.toBoard(e.clientX, e.clientY);
     const id = renderer.blockAt(e.target);
     const b = id ? board.get(id) : null;
     pendingPin = wbCommentPinAt(p, b ? { id, type: b.type } : null, (x) => renderer.rectOf(x));
+    pendingWord = pinWordAt(e.clientX, e.clientY);
     pinMode(false);
-    try { if (commenter) await commenter.add(); } finally { pendingPin = null; }
+    try { if (commenter) await commenter.add(); } finally { pendingPin = null; pendingWord = ''; }
   }
   // A pin moved by dragging it stays where it was dropped while the host saves it: the page suggests the new anchor (refind), the host
   // keeps it once things are quiet, and the entry goes when it is saved, or after PIN_SAVE_WAIT if it was not (the pin goes back).
@@ -4130,7 +4143,7 @@
     if (commenter) return;
     commenter = host.ui.comments({
       anchorAt: commentAnchorAt,
-      describe: (anchor) => { const pin = wbCommentPin(anchor); return pin ? wbCommentPinQuote(pin.block ? board.get(pin.block) : null, wbFindWords) : wbCommentQuote(board.get(wbCommentBlock(anchor)), wbFindWords); },
+      describe: (anchor) => { const pin = wbCommentPin(anchor); return pin ? (pendingPin && pendingWord && JSON.stringify(pin) === JSON.stringify(pendingPin) ? pendingWord : wbCommentPinQuote(pin.block ? board.get(pin.block) : null, wbFindWords)) : wbCommentQuote(board.get(wbCommentBlock(anchor)), wbFindWords); },
       where: () => activeBoardName() || 'Board 1',
       isAlive: (anchor) => wbCommentAlive(anchor, (id) => board.has(id)),
       mark: commentDraw,

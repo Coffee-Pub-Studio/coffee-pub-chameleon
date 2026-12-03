@@ -51,6 +51,7 @@ try {
   const rect = { id: 's1', type: 'rect', x: 100, y: 120, w: 160, h: 100, fill: 'gold', stroke: 'auto', weight: 2, text: '' };
   await put(frame);
   await put(rect);
+  await put({ ...rect, id: 's2', x: 600, y: 120, w: 240, h: 100, text: 'Lighthouse' });
   browser = await launch(bin);
   tab = new Tab(browser.cdp, {});
   await tab.open(1200, 'light');
@@ -154,7 +155,7 @@ try {
   const a2 = await anchorOf(fid);
   check(a2.dx > 0.1 && a2.dx < 0.45 && a2.dy > 0.5 && a2.dy < 0.95, 'with the drop as a share of the block\'s width and height');
   const p2 = await pinById(fid);
-  await drag({ x: p2.cx, y: p2.cy }, { x: p2.cx + 100, y: p2.cy - 200 });
+  await drag({ x: p2.cx, y: p2.cy }, { x: p2.cx + 100, y: 150 }); // above every block, and in view
   check(await until(async () => { const a = await anchorOf(fid); return !a.block && a.at; }), 'dragging it off the block makes it a free point again');
   // A plain press, without a move, still opens the thread and changes nothing.
   const before2 = JSON.stringify(await anchorOf(fid));
@@ -185,6 +186,18 @@ try {
   const after = ((await call('GET', `/api/spaces/${space}/comments?module=whiteboard&object=board:main`)).threads || []).length;
   check(after === before, 'no thread is made until words are sent');
   void onBlock;
+  // A pin dropped on a word keeps that word as its quote; on a block with no words under the press, the block's name.
+  await closeColumn();
+  const quoteShown = () => tab.eval(`(() => { let out = ''; const walk = (root) => { const q = root.querySelector('aside.mf-comments .cm-quote-static'); if (q) out = q.textContent; for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; })()`);
+  const wordRect = await tab.eval(`(() => { const e = ${Q('.wb-block[data-id="s2"]')}; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  await tab.click('.mf-toolbar button, button', 'Comment on a spot');
+  await until(pinning);
+  await tab.mouse('mouseMoved', wordRect.x + wordRect.w / 2, wordRect.y + wordRect.h / 2, { button: 'none', clickCount: 0 });
+  await tab.mouse('mousePressed', wordRect.x + wordRect.w / 2, wordRect.y + wordRect.h / 2);
+  await tab.mouse('mouseReleased', wordRect.x + wordRect.w / 2, wordRect.y + wordRect.h / 2);
+  check(await until(async () => (await quoteShown()) !== ''), 'dropping a pin opens the new comment with its quote');
+  const wordQuote = await quoteShown();
+  check(wordQuote === 'Lighthouse', `a pin dropped on a word quotes that word (quote: ${JSON.stringify(wordQuote)})`);
 
   // Present: the badges are off.
   await tab.click('.mf-toolbar button, button', 'Present the frames');
