@@ -395,7 +395,7 @@ async function main() {
       const roles = (await call('admin', 'GET', '/api/roles')).json;
       expect(roles.columns.join() === 'owner,moderator,member,guest,agent', `the server's columns are ${roles.columns}`);
       const neverAgent = new Set(roles.never.agent);
-      const SENTENCE = "An agent never deletes or erases anything itself. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. It never changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin.";
+      const SENTENCE = "An agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. It never clears a module, changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin.";
       for (const [width, mode] of [[1280, 'dark'], [390, 'dark']]) {
         const t = await open(width, mode, 'admin');
         await go(t, '/admin#roles');
@@ -1088,6 +1088,78 @@ async function main() {
         expect(t.problems.length === 0, `review round: ${t.problems.join('; ')}`);
         await t.close();
       }
+      // Delete without asking (plan-agent-delete-and-roles.md, Part A, step 3): its rows are in the Roles grid's Agent column (only a module
+      // with a delete action has one, the server's label as given, last in its group, a box under Agent only); a tick saves through
+      // PATCH /api/roles/agent; the line of a delete made without asking reads so in both lists, with Undo and no "approved by"; the bell
+      // line opens the Agents view at it; What it did says it in words.
+      {
+        expect((await adm('POST', '/api/modules/bundled/vault/install', {})).status === 201 && (await adm('PATCH', '/api/modules/vault', { enabled: true, allSpaces: true })).status === 200, 'direct: Vault (no delete action) did not install');
+        const roles = (await adm('GET', '/api/roles')).json;
+        const direct = roles.permissions.filter((p) => /^module\.[a-z0-9-]+\.agentDeleteDirect$/.test(p.key));
+        expect(direct.some((p) => p.key === 'module.todo.agentDeleteDirect' && p.label === 'Delete tasks without asking') && direct.some((p) => p.key === 'module.polls.agentDeleteDirect') && !direct.some((p) => p.key === 'module.vault.agentDeleteDirect'), `direct: the server's rows are ${direct.map((p) => p.key)}`);
+        for (const [width, mode] of [[1280, 'dark'], [390, 'dark']]) {
+          const t = await open(width, mode, 'admin', rev);
+          await go(t, '/admin#roles');
+          await t.waitFor('#roles-table tbody tr');
+          const rows = await t.eval(`(() => { const out = []; let group = ''; for (const tr of document.querySelectorAll('#roles-table tbody tr')) { if (tr.classList.contains('sdk-table-group')) { group = tr.textContent.trim(); continue; } const b = tr.querySelector('input'); out.push({ group, key: b ? b.dataset.perm : '', label: tr.children[0].textContent.trim(), boxes: [...tr.querySelectorAll('td')].map((td) => !!td.querySelector('input')), checked: [...tr.querySelectorAll('input')].map((i) => i.checked) }); } return out; })()`);
+          const drawn = rows.filter((r) => /\.agentDeleteDirect$/.test(r.key));
+          expect(drawn.map((r) => r.key).sort().join() === direct.map((p) => p.key).sort().join(), `direct ${width}: the grid draws ${drawn.map((r) => r.key)}, the server lists ${direct.map((p) => p.key)}`);
+          for (const r of drawn) {
+            const p = direct.find((x) => x.key === r.key);
+            expect(r.label === p.label && r.group === p.group && r.boxes.join() === 'false,false,false,false,true' && (width !== 1280 || r.checked.join() === 'false'), `direct ${width}: the row ${r.key} reads ${JSON.stringify(r)}`);
+            const inGroup = rows.filter((x) => x.group === r.group);
+            expect(inGroup[inGroup.length - 1].key === r.key, `direct ${width}: ${r.key} is not last in ${r.group}`);
+          }
+          expect(rows.some((r) => /Vault/.test(r.group)) && !rows.filter((r) => /Vault/.test(r.group)).some((r) => /agentDeleteDirect/.test(r.key)), `direct ${width}: a module with no delete action has the row`);
+          if (width === 1280) {
+            // A tick saves through PATCH /api/roles/agent, and is kept.
+            await press(t, '#roles-table input[data-role="agent"][data-perm="module.todo.agentDeleteDirect"]');
+            await sleep(500);
+            expect((await adm('GET', '/api/roles')).json.roles.agent['module.todo.agentDeleteDirect'] === true, 'direct: the tick did not save on the server');
+            await go(t, '/admin#roles');
+            await t.waitFor('#roles-table tbody tr');
+            expect(await t.eval(`document.querySelector('#roles-table input[data-perm="module.todo.agentDeleteDirect"]').checked`), 'direct: the tick is not kept after a reload');
+          }
+          await t.eval(`(() => { document.querySelector('#roles-table input[data-perm="module.todo.agentDeleteDirect"]').scrollIntoView({ block: 'center' }); document.querySelector('#tab-roles .sdk-table-wrap').scrollLeft = 0; })()`);
+          await shot(t, `direct-roles-${width}-${mode}`, false);
+          expect(await wide(t) <= 0, `direct ${width}: the Roles page scrolls sideways`);
+          expect(t.problems.length === 0, `direct roles ${width}: ${t.problems.join('; ')}`);
+          await t.close();
+        }
+        // Ticked (above): the agent's own task goes at once, and its line reads as a delete made without asking.
+        const mine = await bot('POST', `/api/spaces/${camp}/action`, { action: 'todo:createTask', input: { title: 'Pitch the tent' } });
+        expect(mine.status === 200 && mine.json.ok, `direct: createTask was ${mine.status}`);
+        const gone = await bot('POST', `/api/spaces/${camp}/action`, { action: 'todo:deleteTask', input: { task: mine.json.ref } });
+        expect(gone.status === 200 && gone.json.ok, `direct: deleteTask was ${gone.status} ${JSON.stringify(gone.json)}`);
+        const lineOf = (await adm('GET', `/api/spaces/${camp}/agent-review`)).json.done.find((c) => c.change === 'deleted' && c.object.id === mine.json.ref.id);
+        expect(lineOf && lineOf.direct === true && lineOf.undoable, `direct: the review line is ${JSON.stringify(lineOf)}`);
+        const note = (await adm('GET', '/api/notifications')).json.notifications.find((x) => x.href === `/?agents=${camp}#change-${lineOf.id}`);
+        expect(!!note, 'direct: the bell has no line for the delete');
+        const doneView = (tab) => tab.eval(`(() => { const li = document.querySelector('dialog[data-agent-review][open] [data-agent-change="${lineOf.id}"]'); return li ? { text: li.querySelector('.agent-change-text').textContent, when: li.querySelector('.agent-change-when').textContent, direct: li.hasAttribute('data-agent-direct'), undo: !!li.querySelector('[data-agent-undo]'), marked: li.classList.contains('is-asked'), all: li.textContent } : null; })()`);
+        for (const [width, mode] of [[1280, 'dark'], [390, 'light']]) {
+          const t = await open(width, mode, 'admin', rev);
+          await go(t, `/?agents=${camp}#change-${lineOf.id}`);
+          await t.waitFor(`dialog[data-agent-review][open] [data-agent-change="${lineOf.id}"]`, '', 30000).catch(() => {});
+          await sleep(300);
+          const v = await doneView(t);
+          expect(v && v.direct && v.undo && v.marked && /^Claude \(agent\) deleted the task "Pitch the tent" in To-do$/.test(v.text) && /Deleted without asking/.test(v.when) && !/approved by/i.test(v.all), `direct ${width}: the line reads ${JSON.stringify(v)}`);
+          expect(await t.eval(`(() => { const li = document.querySelector('dialog[data-agent-review] [data-agent-change="${lineOf.id}"]'); const r = li.getBoundingClientRect(); const d = li.closest('.sdk-dialog-body').getBoundingClientRect(); return r.top >= d.top - 1 && r.bottom <= d.bottom + 1; })()`), `direct ${width}: the line is not scrolled into sight`);
+          if (width === 390) expect(await hit(t, `dialog[data-agent-review] [data-agent-change="${lineOf.id}"] [data-agent-undo]`) >= 44, 'direct 390: Undo is under 44 px');
+          expect(await wide(t) <= 0, `direct ${width}: the page scrolls sideways`);
+          await shot(t, `direct-review-${width}-${mode}`, false);
+          // The bell's line opens the view at it from inside the page, too.
+          await t.eval(`document.querySelector('dialog[data-agent-review] .sdk-dialog-close').click()`);
+          await sleep(200);
+          await t.eval(`document.getElementById('notifications-bell').click()`);
+          await t.waitFor(`#notifications-list [data-review$="#change-${lineOf.id}"]`).catch(() => {});
+          await t.eval(`document.querySelector('#notifications-list [data-review$="#change-${lineOf.id}"]').click()`);
+          await t.waitFor(`dialog[data-agent-review][open] [data-agent-change="${lineOf.id}"].is-asked`).catch(() => {});
+          const again = await doneView(t);
+          expect(!!again && again.marked, `direct ${width}: the bell line did not open the view at the delete`);
+          expect(t.problems.length === 0, `direct review ${width}: ${t.problems.join('; ')}`);
+          await t.close();
+        }
+      }
       // The agent's page: both lists for an ordinary agent, and What it did reads the ask with how it went.
       {
         const t = await open(1280, 'dark', 'admin', rev);
@@ -1098,6 +1170,10 @@ async function main() {
         expect(log.some((l) => /^Asked to delete a poll in Polls in Camp, undone by admin$/i.test(l)) && log.includes('Asked to delete a poll in Polls in Camp, declined'), `review: What it did reads ${JSON.stringify(log)}`);
         const changes = await t.eval(`[...document.querySelectorAll('[data-agent-change] .agent-change-text')].map((x) => x.textContent)`);
         expect(changes.some((c) => /deleted the poll "Lunch by the sea" in Polls, in Camp/.test(c)) && changes.some((c) => /added a task "Pack the tent" in To-do, in Camp/.test(c)), `review: the agent's page lists ${JSON.stringify(changes)}`);
+        expect(changes.some((c) => /^Claude \(agent\) deleted the task "Pitch the tent" in To-do, in Camp$/.test(c)), `direct: the agent's page lists ${JSON.stringify(changes)}`);
+        const direct = await t.eval(`(() => { const li = document.querySelector('[data-agent-change][data-agent-direct]'); return li ? { when: li.querySelector('.agent-change-when').textContent, undo: !!li.querySelector('[data-agent-undo]'), all: li.textContent } : null; })()`);
+        expect(direct && /Deleted without asking/.test(direct.when) && direct.undo && !/approved by/i.test(direct.all), `direct: the agent's page line reads ${JSON.stringify(direct)}`);
+        expect(log.includes('Deleted a task in To-do in Camp'), `direct: What it did reads ${JSON.stringify(log)}`);
         await shot(t, 'review-agent-page-1280-dark');
         expect(t.problems.length === 0, `review agent page: ${t.problems.join('; ')}`);
         await t.close();

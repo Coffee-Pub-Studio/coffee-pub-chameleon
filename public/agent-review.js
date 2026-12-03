@@ -8,7 +8,8 @@
 //     drawWaiting(ul, asks, status)   Waiting for you: each ask in words with Approve and Decline. When the server says it can't be
 //                                     approved now (`decidable` false), its `why` stands greyed in Approve's place; Decline stays.
 //                                     Approving a delete ask opens the approval dialog first; any other ask is answered at once.
-//     drawDone(ul, changes, status)   What it changed: each change in words with Undo, or its `why` greyed in Undo's place.
+//     drawDone(ul, changes, status)   What it changed: each change in words with Undo, or its `why` greyed in Undo's place. A delete
+//                                     made without asking (`direct`) says "Deleted without asking" beside its time; no one approved it.
 //   approvalDialog(ask, { word })     the question before a delete: what it is, where, who made it, what goes with it, the agent's
 //                                     own words, then Delete and Decline. Resolves 'approve', 'decline' or null (closed).
 //   mountSpaceReview({ nav, api, word, hour12, space(), mayReview() })   the space's Agents view and its nav entry.
@@ -280,7 +281,9 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
       li.dataset.agentChange = c.id;
       const what = make(doc, 'span', 'agent-change-what');
       const by = c.undoneBy && c.undoneBy.name ? ` by ${c.undoneBy.name}` : '';
-      const when = [whenWords(c.at, hour12()), c.undone ? `Undone${by}${c.undoneAt ? ` ${agoWords(c.undoneAt)}` : ''}` : ''].filter(Boolean).join(' · ');
+      // A delete made without asking (`direct`, plan-agent-delete-and-roles.md, A4): no person approved it, so it says so.
+      if (c.direct) li.dataset.agentDirect = '';
+      const when = [whenWords(c.at, hour12()), c.direct ? 'Deleted without asking' : '', c.undone ? `Undone${by}${c.undoneAt ? ` ${agoWords(c.undoneAt)}` : ''}` : ''].filter(Boolean).join(' · ');
       what.append(make(doc, 'span', 'agent-change-text', textOf(c)), make(doc, 'span', 'agent-change-when', when));
       li.append(what);
       if (!c.undone) {
@@ -310,7 +313,7 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
 // last days (GET /api/spaces/:id/agent-review), and opens the view: Waiting for you, then What it changed, in one dialog (the
 // object picker's shell: 560px, full screen on a phone). Closed with Close or Escape; a click outside does nothing.
 // `space()` is the space the page is in (or null); `mayReview()` whether this person approves there (owners, the admin, its
-// moderators). Returns { refresh(), open(askId?), forget() }.
+// moderators). Returns { refresh(), open(askId?, changeId?), forget() }.
 export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12 = () => true, space, mayReview, doc = document }) {
   let state = null; // { space, waiting, done, days } for the space shown
   let view = null; // { dlg, waitingList, doneList, ... } while open
@@ -363,10 +366,15 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     const m = review.drawDone(view.doneList, state.done, view.doneStatus);
     view.doneEmpty.hidden = m > 0;
     view.doneHint.textContent = `What agents added, changed or deleted here in the last ${state.days} days. Undo puts back what was there.`;
-    if (view.focusAsk) {
-      const li = view.waitingList.querySelector(`[data-agent-ask="${CSS.escape(view.focusAsk)}"]`);
-      view.focusAsk = '';
-      if (li) { li.classList.add('is-asked'); li.scrollIntoView({ block: 'nearest' }); (li.querySelector('[data-agent-answer]') || li).focus?.(); }
+    // The line the bell opened stays marked through the next draws (the view asks again as it opens); it scrolls into sight once.
+    const found = [['focusAsk', view.waitingList, 'data-agent-ask', '[data-agent-answer]'], ['focusChange', view.doneList, 'data-agent-change', '[data-agent-undo]']];
+    for (const [field, list, attr, control] of found) {
+      const id = view[field];
+      if (!id) continue;
+      const li = list.querySelector(`[${attr}="${CSS.escape(id)}"]`);
+      if (!li) { if (view.settled) view[field] = ''; continue; }
+      li.classList.add('is-asked');
+      if (!view.shown) { li.scrollIntoView({ block: 'nearest' }); (li.querySelector(control) || li).focus?.(); view.shown = true; }
     }
   }
 
@@ -379,8 +387,8 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
   }
 
-  async function open(askId = '') {
-    if (view) { if (askId) { view.focusAsk = askId; paintView(); } return; }
+  async function open(askId = '', changeId = '') {
+    if (view) { if (askId || changeId) { view.focusAsk = askId; view.focusChange = changeId; view.shown = false; paintView(); } return; }
     const opener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : nav.elementOf?.(id) || null;
     const dlg = make(doc, 'dialog', 'sdk-dialog sdk-dialog-pick agent-review-sheet');
     dlg.setAttribute('aria-labelledby', 'agent-review-title');
@@ -412,7 +420,7 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     d.ul.className = 'agent-changes';
     dlg.dataset.agentReview = '';
     dlg.append(head, body);
-    view = { dlg, opener, waitingList: w.ul, waitingStatus: w.status, waitingEmpty: w.empty, doneList: d.ul, doneStatus: d.status, doneEmpty: d.empty, doneHint: d.hint, focusAsk: askId };
+    view = { dlg, opener, waitingList: w.ul, waitingStatus: w.status, waitingEmpty: w.empty, doneList: d.ul, doneStatus: d.status, doneEmpty: d.empty, doneHint: d.hint, focusAsk: askId, focusChange: changeId };
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (!doc.querySelector('dialog.agent-approve[open]')) closeView(); });
     close.addEventListener('click', () => closeView());
     doc.body.append(dlg);
@@ -420,16 +428,17 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     close.focus();
     paintView();
     await refresh();
+    if (view) view.settled = true; // the list has been asked for: a line that is not in it is gone, so it is not marked
   }
 
   return { refresh, open, forget: () => { asking += 1; state = null; closeView(); paintEntry(); } };
 }
 
-// The address that opens a space's Agents view at one ask, as the bell line carries it: "/?agents=<space>#ask-<id>". Null for
-// anything else.
+// The address that opens a space's Agents view at one ask or one change, as the bell line carries it: "/?agents=<space>#ask-<id>"
+// (a delete waiting for a yes) or "#change-<id>" (a delete made without asking). Null for anything else.
 export function reviewAddress(search = '', hash = '') {
   const spaceId = new URLSearchParams(search).get('agents');
   if (!spaceId || !/^[A-Za-z0-9_-]{1,64}$/.test(spaceId)) return null;
-  const m = /^#ask-([a-f0-9]{1,32})$/.exec(String(hash || ''));
-  return { space: spaceId, ask: m ? m[1] : '' };
+  const m = /^#(ask|change)-([a-f0-9]{1,32})$/.exec(String(hash || ''));
+  return { space: spaceId, ask: m && m[1] === 'ask' ? m[2] : '', change: m && m[1] === 'change' ? m[2] : '' };
 }
