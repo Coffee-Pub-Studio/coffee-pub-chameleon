@@ -92,7 +92,9 @@ the options this plan laid out.
 5. **Limits:** 256 bytes a message, 20 a second for one person in one module, as environment variables.
 6. **Spaces first.** Environment pages (the Calendar's page) come later, if needed.
 7. **No acknowledgements.** A module that needs confirmation uses storage or an action.
-8. **The sender's other tabs are left out**, as the sending tab is.
+8. **The sender's other tabs are left out**, as the sending tab is. Replaced on 2026-12-03 (issue #1458): a person's
+   other windows now hear their messages and only the sending window is left out; see
+   [plan-live-own-windows](plan-live-own-windows.md).
 
 ## The contract
 
