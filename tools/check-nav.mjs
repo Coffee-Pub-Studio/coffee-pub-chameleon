@@ -527,7 +527,7 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.ok(!/modules-toggle/.test(space), 'no #modules-toggle');
   assert.ok(!/id: 'layout-menu'|openLayoutMenu|layoutButtonShown/.test(space), 'no Layout button');
   assert.match(space, /caret\.className = 'layout-tab-menu';\n\s*caret\.dataset\.tabMenu = t\.layout;/, 'an editable tab wears a caret');
-  assert.match(space, /canvas\.openMenu\(caret, \(\) => tabMenuItems\(id\)\);/, 'it opens the canvas\'s menu under the caret, with the tab\'s own entries');
+  assert.match(space, /canvas\.openMenu\(at, \(\) => tabMenuLead\(id\), \(\) => tabMenuItems\(id\)\);/, 'it opens the canvas\'s menu under the chevron, with the page\'s lead before Arrange and the tab\'s own entries after it');
   assert.match(space, /layoutTabsEl\.addEventListener\('contextmenu', \(event\) => \{/, 'right-click and the menu key open it too');
   assert.ok(!/canShowTab|mountMenu|show: /.test(space.slice(space.indexOf('function enterSetup('), space.indexOf('function leaveSetup('))), 'Set up draws no menu of modules: no Modules tab of personal controls');
   assert.match(space, /icon: 'sliders', label: setupLabel\(\), toggleable: true, active: false, visible: setupShown, onClick: \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)/, 'Set up opens on its first tab');
@@ -609,12 +609,14 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
 test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): the layouts for everyone that load as their tab does, New layout for everyone for those who may share, Rename and Delete only on a workspace the person added; New workspace in the tabs\' "..."; no saved layouts or favorites of one\'s own', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const items = space.slice(space.indexOf('function tabMenuItems(id) {'), space.indexOf('async function deleteShared('));
+  // Bring everyone here is the menu's lead (one menu per tab, Thomas, 2026-12-03), not an entry of the workspace's own.
+  assert.match(space.slice(space.indexOf('function bringItems(id) {'), space.indexOf('function tabMenuItems(id) {')), /if \(!layoutList\.spaceId \|\| !mayBring\(\) \|\| !bringable\(id\)\) return \[\];\n\s*return \[\{ icon: 'people-arrows', label: 'Bring everyone here',/, 'Bring everyone here, for those who may, on a workspace shown for everyone');
   // A shared workspace's tab (plan-shared-workspaces.md, step 3), for those who may share (the server's canShare, never a
   // guest): Edit layout, Rename, Change icon, Delete for everyone and Bring everyone here. No Layouts list: each is a tab.
   assert.match(items, /const shared = findShared\(id\);\n\s*if \(shared && layoutList\.canShare && !guestMode\) \{/, 'a shared tab\'s entries only for those who may share');
   for (const label of ['Edit layout', 'Rename', 'Change icon', 'Delete']) assert.ok(items.includes(`label: '${label}'`), `a shared tab offers ${label}`);
   assert.match(items, /confirm: `Delete \$\{shared\.name\} for everyone\?`, armed: true/);
-  assert.match(items, /if \(mayBring\(\)\) items\.push\(\{ icon: 'people-arrows', label: 'Bring everyone here',/);
+  assert.ok(!/Bring everyone here/.test(items), 'the workspace\'s own entries hold no Bring (it is the lead)');
   assert.ok(!/heading: 'Layouts'|layoutRowItems|mayChangeLayout|maySetDefault/.test(space), 'no Layouts list and no default to set in the tab menu: every shared workspace is a tab');
   assert.match(items, /const own = findOwn\(id\);\n\s*if \(own && mayOwn\(\)\) \{/, 'Rename and Delete on one the person added');
   // Edit layout (decisions 40 and 45) on a workspace the person added; the same picker sheet.

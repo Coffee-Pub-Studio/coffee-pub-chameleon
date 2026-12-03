@@ -1398,7 +1398,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/checked: shown\(def\.id\)/.test(canvasJs)) fail('public/canvas.js', 'a switch reads off while its module is hidden behind the narrow canvas\'s view');
   // The menu is each editable workspace tab's (plan-workspaces.md, decisions 40 and 44): the Layout button is gone.
   if (/modules-toggle|id: 'layout-menu'/.test(spaceJs)) fail('public/space.js', 'no #modules-toggle and no Layout button: the menu is on the tab');
-  if (!/canvas\.openMenu\(caret, \(\) => tabMenuItems\(id\)\);/.test(spaceJs)) fail('public/space.js', 'an editable tab\'s caret opens the canvas\'s menu under it (canvas.openMenu)');
+  if (!/canvas\.openMenu\(at, \(\) => tabMenuLead\(id\), \(\) => tabMenuItems\(id\)\);/.test(spaceJs)) fail('public/space.js', 'a tab\'s one chevron opens the canvas\'s menu under it (canvas.openMenu), with the page\'s lead before Arrange and the workspace\'s entries after it');
   if (/mountMenu|canShowTab/.test(spaceJs)) fail('public/space.js', 'Set up draws no menu of modules (no Modules tab of personal controls)');
   if (!/openHostMenu\(trigger, menuEntries\);/.test(canvasJs)) fail('public/canvas.js', 'the tab menu is the page\'s shared menu (host-menu.js openHostMenu), drawn from menuEntries()');
   for (const needle of ["{ heading: 'Open for you' }", "{ heading: 'Arrange' }", "label: 'Panels'", "label: 'Windows'", "label: 'Snap to grid'", "label: 'Clean up'"]) if (!canvasJs.includes(needle)) fail('public/canvas.js', `the tab menu has ${needle}`);
