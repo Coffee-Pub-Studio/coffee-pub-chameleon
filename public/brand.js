@@ -925,12 +925,13 @@ function noticeTime(at) {
 // A notice from the host itself (about the bundled modules) carries href "/admin#<tab>": it opens that tab of Manage.
 // A request to enter a space (href "/?setup=<space>#members"): the notice opens that space's Set up, where the waiting list is.
 const setupHrefOf = (n) => (typeof n.href === 'string' && /^\/\?setup=[A-Za-z0-9_-]{1,64}#members$/.test(n.href) ? n.href : '');
-// An agent's delete ask (href "/?agents=<space>#ask-<id>"): the notice opens that space's Agents view at the ask (space.js takes
+// An agent's delete ask (href "/?agents=<space>#ask-<id>") or a delete made without asking ("#change-<id>"): the notice opens that
+// space's Agents view at that line (space.js takes
 // app:open-agent-review when it can show it without leaving; otherwise the address does it).
-const reviewHrefOf = (n) => (typeof n.href === 'string' && /^\/\?agents=[A-Za-z0-9_-]{1,64}(#ask-[a-f0-9]{1,32})?$/.test(n.href) ? n.href : '');
+const reviewHrefOf = (n) => (typeof n.href === 'string' && /^\/\?agents=[A-Za-z0-9_-]{1,64}(#(ask|change)-[a-f0-9]{1,32})?$/.test(n.href) ? n.href : '');
 function openReviewHref(href) {
   const url = new URL(href, location.origin);
-  const detail = { space: url.searchParams.get('agents'), ask: url.hash.replace(/^#ask-/, '') };
+  const detail = { space: url.searchParams.get('agents'), ask: /^#ask-/.test(url.hash) ? url.hash.slice(5) : '', change: /^#change-/.test(url.hash) ? url.hash.slice(8) : '' };
   if (!document.dispatchEvent(new CustomEvent('app:open-agent-review', { detail, cancelable: true }))) return;
   window.location.href = href;
 }

@@ -3389,24 +3389,25 @@ function paintSetupLabel() {
 // --- the space's Agents view (plan-agent-edit-delete.md, step 7) --------------------------------------------------------------
 // For this space's approvers (those who may set it up: owners, the admin and its moderators), never in an aside or for a guest:
 // an "Agents" entry beside Set up while agents asked or changed something here, its count the asks waiting (agent-review.js).
-// A bell line about an ask opens it at that ask: app:open-agent-review from brand.js, or /?agents=<space>#ask-<id> by address.
+// A bell line about an ask opens it at that ask (or at a delete made without asking, #change-<id>): app:open-agent-review from
+// brand.js, or /?agents=<space>#ask-<id> by address.
 const agentReview = mountSpaceReview({ nav, api, word, hour12: () => undefined, space: () => (entered && !viewingHome ? currentSpace : null), mayReview: () => canSetUp() });
-async function openReviewFor(spaceId, ask = '') {
+async function openReviewFor(spaceId, ask = '', change = '') {
   if (!spaceId || currentSpace?.id !== spaceId || !entered) {
     if (!spaceId) return;
     await joinInvitedSpace(spaceId);
   }
-  if (entered && currentSpace?.id === spaceId && canSetUp()) agentReview.open(ask);
+  if (entered && currentSpace?.id === spaceId && canSetUp()) agentReview.open(ask, change);
 }
 document.addEventListener('app:open-agent-review', (event) => {
-  const { space, ask } = event.detail || {};
+  const { space, ask, change } = event.detail || {};
   if (!space) {
     // The bell's own line: this space's view when something waits here, else the bell does its own thing.
     if (entered && canSetUp() && nav.isVisible(nav.get('agent-review'))) { event.preventDefault(); agentReview.open(); }
     return;
   }
   event.preventDefault();
-  openReviewFor(space, ask);
+  openReviewFor(space, ask, change);
 });
 document.addEventListener('app:unread', () => { if (entered) agentReview.refresh(); }); // a new ask comes with a bell line
 document.addEventListener('visibilitychange', () => { if (!document.hidden && entered) agentReview.refresh(); });
@@ -9462,7 +9463,7 @@ async function init() {
     const rest = new URLSearchParams(location.search);
     rest.delete('agents');
     history.replaceState(null, '', `${location.pathname}${rest.toString() ? `?${rest}` : ''}`);
-    entering = openReviewFor(reviewAsked.space, reviewAsked.ask);
+    entering = openReviewFor(reviewAsked.space, reviewAsked.ask, reviewAsked.change);
   } else if (!guestMode && rememberedSpace()) {
     // A reload: back into the space this tab was in. Joining checks it is still there; presence
     // does not have to have answered first.
