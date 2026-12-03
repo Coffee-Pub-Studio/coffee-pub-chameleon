@@ -193,7 +193,7 @@ test('the manifest', () => {
   assert.equal(manifest.id, 'schedule');
   assert.equal(manifest.name, 'Planner - Projects', 'decision 43');
   assert.deepEqual(manifest.scope, ['environment', 'space']);
-  assert.deepEqual(Object.keys(manifest.surfaces).sort(), ['canvas', 'page'], 'a page and a canvas, no widget');
+  assert.deepEqual(Object.keys(manifest.surfaces).sort(), ['canvas', 'page', 'workspace'], 'a page, a canvas and its workspace, no widget');
   assert.deepEqual(manifest.permissions.map((p) => [p.key, p.label, p.default.member, p.default.guest, p.default.moderator]), [
     ['view', 'See the plan', true, true, true],
     ['edit', 'Add and change the plan', true, false, true],

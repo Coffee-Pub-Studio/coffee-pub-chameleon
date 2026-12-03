@@ -936,20 +936,20 @@ test('layoutTabs() (plan-layout-views.md, step 2; plan-workspaces.md, decisions 
   const system = [
     { id: 'workspace', kind: 'system', name: 'Workspace', icon: 'columns', tab: true },
     { id: 'calendar', kind: 'system', name: 'Calendar', icon: 'calendar-days', tab: true },
-    { id: 'map', kind: 'system', name: 'Map', icon: 'map-location-dot', tab: true },
+    { id: 'maps', kind: 'system', name: 'Maps', icon: 'map-location-dot', tab: true },
   ];
   const own = [{ id: 'wabc234', name: 'Planning' }, { id: 'wxyz789', name: 'Day plans' }];
   const layouts = [{ id: 'la', name: 'LA', icon: 'object-group' }];
   const t = layoutTabs({ system, own, layouts, space: 'keep' });
-  assert.deepEqual(t.map((x) => x.id), ['layout-tab-workspace', 'layout-tab-calendar', 'layout-tab-map', 'layout-tab-wabc234', 'layout-tab-wxyz789'], 'the owner\'s tabs, then the person\'s own, in their order');
+  assert.deepEqual(t.map((x) => x.id), ['layout-tab-workspace', 'layout-tab-calendar', 'layout-tab-maps', 'layout-tab-wabc234', 'layout-tab-wxyz789'], 'the owner\'s tabs, then the person\'s own, in their order');
   assert.deepEqual(t.map((x) => x.current), [true, false, false, false, false], 'the Workspace is current by default');
   assert.deepEqual(t.slice(3).map((x) => [x.kind, x.label]), [['own', 'Planning'], ['own', 'Day plans']]);
-  assert.deepEqual(layoutTabs({ system: [system[0], { ...system[1], tab: false }, system[2]], space: 'keep' }).map((x) => x.layout), ['workspace', 'map'], 'Calendar hidden: no tab');
+  assert.deepEqual(layoutTabs({ system: [system[0], { ...system[1], tab: false }, system[2]], space: 'keep' }).map((x) => x.layout), ['workspace', 'maps'], 'Calendar hidden: no tab');
   assert.deepEqual(layoutTabs({ system: [{ ...system[0], tab: false }], space: 'keep' }).map((x) => x.layout), ['workspace'], 'the Workspace is always a tab');
   assert.deepEqual(layoutTabs({ space: 'keep' }).map((x) => [x.layout, x.label, x.icon]), [['workspace', 'Workspace', 'columns']], 'the list not read yet: the Workspace alone');
   assert.equal(layoutTabs({ system: [{ ...system[0], icon: 'bad icon!' }], space: 'keep' })[0].icon, 'columns', 'a malformed icon: the default');
-  assert.deepEqual(layoutTabs({ system, own: [own[0], own[0], { id: 'map', name: 'X' }, { id: 'bad', name: 'Y' }], space: 'keep' }).map((x) => x.layout), ['workspace', 'calendar', 'map', 'wabc234'], 'a workspace listed twice or with an id not of one added: left out');
-  assert.deepEqual(layoutTabs({ system, layouts, space: 'keep' }).map((x) => x.layout), ['workspace', 'calendar', 'map'], 'no favorites: a layout for everyone has no tab of its own');
+  assert.deepEqual(layoutTabs({ system, own: [own[0], own[0], { id: 'maps', name: 'X' }, { id: 'bad', name: 'Y' }], space: 'keep' }).map((x) => x.layout), ['workspace', 'calendar', 'maps', 'wabc234'], 'a workspace listed twice or with an id not of one added: left out');
+  assert.deepEqual(layoutTabs({ system, layouts, space: 'keep' }).map((x) => x.layout), ['workspace', 'calendar', 'maps'], 'no favorites: a layout for everyone has no tab of its own');
   const shown = layoutTabs({ system, layouts, space: 'keep', current: 'la' });
   assert.deepEqual(shown.map((x) => [x.layout, x.temp === true, x.current]).slice(-1), [['la', true, true]], 'while shown it has a temporary tab');
   assert.equal(layoutTabs({ system, own, space: 'keep', current: 'wxyz789' }).find((x) => x.current).layout, 'wxyz789');
@@ -2724,14 +2724,14 @@ test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide a
   assert.match(setup, /Which tabs show in the bar at the top of this \$\{esc\(spaceWord\(\)\)\}/, 'the template\'s word for space');
   assert.match(setup, /name="setup-first-visit" value="\$\{escapeHtml\(r\.id\)\}"/, 'Opens first shares the First visit radios\' one name: one choice, not two');
   // the page: the bar follows the owner\'s order and hide
-  const bar = layoutTabs({ space: 's', system: [{ id: 'workspace' }, { id: 'conference', tab: true, shown: true }, { id: 'map', tab: false, shown: false }, { id: 'documents', tab: true, shown: true }, { id: 'calendar', tab: true, shown: true }] });
+  const bar = layoutTabs({ space: 's', system: [{ id: 'workspace' }, { id: 'conference', tab: true, shown: true }, { id: 'maps', tab: false, shown: false }, { id: 'documents', tab: true, shown: true }, { id: 'calendar', tab: true, shown: true }] });
   assert.deepEqual(bar.map((t) => t.layout), ['workspace', 'conference', 'documents', 'calendar'], 'the server\'s order, the owner\'s hide (tab false) left out');
   assert.deepEqual(layoutTabs({ space: 's', guest: true, system: [] }).map((t) => t.layout), ['workspace'], 'a guest has no fixed tabs');
   const moved1 = layoutTabs({ space: 's', system: [{ id: 'conference', tab: true }, { id: 'workspace' }, { id: 'calendar', tab: true }] });
   assert.deepEqual(moved1.map((t) => t.layout), ['conference', 'workspace', 'calendar'], 'the owner may put another layout before the Workspace: the bar follows');
   assert.deepEqual(tabOverflow({ avail: 100 + 2 + 30, gap: 2, widths: [80, 100, 60], more: 30, workspace: 1 }), { out: [0, 2], count: 1, more: true }, 'the Workspace stays wherever it sits');
-  const shownHidden = layoutTabs({ space: 's', current: 'map', system: [{ id: 'workspace' }, { id: 'map', tab: false, shown: false }] });
-  assert.deepEqual(shownHidden.map((t) => [t.layout, t.temp === true]), [['workspace', false], ['map', true]], 'shown all the same (a first visit, a bring), a hidden layout gets a temporary tab while it is shown');
+  const shownHidden = layoutTabs({ space: 's', current: 'maps', system: [{ id: 'workspace' }, { id: 'maps', tab: false, shown: false }] });
+  assert.deepEqual(shownHidden.map((t) => [t.layout, t.temp === true]), [['workspace', false], ['maps', true]], 'shown all the same (a first visit, a bring), a hidden layout gets a temporary tab while it is shown');
   const spacejs = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(spacejs, /saved\.includes\('defaultLayout'\) \|\| saved\.includes\('tabs'\)\) refreshLayouts\(\)/, 'a save of the owner\'s tabs draws the bar again');
 });
