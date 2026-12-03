@@ -11,7 +11,10 @@
 //   { from, by, byKey, credit: { name, key }, now, tz, carrier: 'server', action,
 //     space: { id, name, currency, defaultCurrency, phases: [{ id, label, main }], bands }, people: [{ key, name }],
 //     refs: { <objectKey>: { title, subtitle, kind, copy?, original?: { module, name } } | { error } }, settings,
-//     read(key), list(prefix), util }
+//     read(key), list(prefix), util, tags? }
+// `tags` is only for a module that says `"tags": true`: the space's tag list as plain data, [{ id, name }] in name order (server/tags.js
+// runnerTags). A write of its own at `tags:<id>` may hold only ids of that list (server/index.js, plan-agent-documents-whiteboard.md,
+// contract 4); an agent makes no tag.
 // The asker is the agent and so is the credit; read and list see only this module's data in the request's space, as the agent
 // may read it; the facts (space, people, refs) are server/index.js actionFacts, refs only for the input's own pointers as the
 // agent may see them. `settings` are the module's settings in that space as host.settings.get() gives them (server/index.js
