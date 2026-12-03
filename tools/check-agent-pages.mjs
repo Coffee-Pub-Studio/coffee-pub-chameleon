@@ -23,6 +23,11 @@
  *     it), What it did in plain words with no person's name, the connect guide for a set-up agent, what it has left today, the bell
  *     line's address opening the right agent, and no such lists on an ordinary agent's page; "Made by Claude (set-up agent)" with Keep
  *     on Manage's spaces list and on Home (owners and the admin only, one question, Keep does not enter the space); 1280 and 390 wide;
+ *   - the Limits panel (plan-agent-limits.md, step 2; own server with a ceiling above the default): the server's defaults as the
+ *     placeholders and the ceiling as each field's max, what is left today, Save limits sending only what changed (an emptied field
+ *     as null) and saying Saved with the server's numbers, a refused value showing the server's sentence and keeping the fields,
+ *     "Use the server's numbers" sending null, a number above a lowered ceiling shown held ("Held to 60 by the server.") and never
+ *     rewritten, the panel on a set-up agent's page too, none for a member or a space's moderator (the server's 403); 1280 and 390 wide;
  *   - a member has no Manage page and the server refuses them the agent's token and log (403);
  *   - a script-looking name, route, action, address, message and space name is drawn as text: no element is made, nothing runs;
  *   - a space's Set up, Members: the agent is there as "<name> (agent)" with no moderator tick, and adds like a member;
@@ -107,7 +112,7 @@ async function main() {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const dirs = [];
   const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-pages-')); dirs.push(d); return d; };
-  let server = null; let plain = null; let browser = null; let exp = null; let setup = null; let rev = null;
+  let server = null; let plain = null; let browser = null; let exp = null; let setup = null; let rev = null; let lim = null;
   try {
     plain = await startServer(tmp(), await freePort(), 'first', { AGENT_TOKENS: '' });
     const dataDir = tmp();
@@ -170,6 +175,183 @@ async function main() {
       expect(await hiddenOf(tab, '#agents-on-server') && await hiddenOf(tab, '#add-agent-toggle'), 'the server variable is off and the page still offers the switch or "Add an agent"');
       expect(tab.problems.length === 0, `server variable off: ${tab.problems.join('; ')}`);
       await tab.close();
+    }
+
+    // ---- the Limits panel (plan-agent-limits.md, step 2): own server, the ceiling for reads a minute and writes a day above the default ----
+    {
+      const failedBefore = failures.length;
+      const dir = tmp(); const port = await freePort();
+      const env = { AGENT_TOKENS: 'true', AGENT_SETUP: 'true', AGENT_MAX_READS_PER_MINUTE: '100', AGENT_MAX_WRITES_PER_DAY: '400' };
+      lim = await startServer(dir, port, 'first', env);
+      await signIn('admin', lim);
+      const adm = (method, url, body) => call('admin', method, url, body, lim);
+      expect((await adm('PATCH', '/api/settings', { agents: true, setupAgents: true })).status === 200, 'limits: could not turn Agents on');
+      const ag = (await adm('POST', '/api/users', { agent: true })).json.user;
+      const sag = (await adm('POST', '/api/users', { agent: true, kind: 'setup' })).json.user;
+      expect(ag && sag && sag.kind === 'setup', 'limits: could not make the two agents');
+      const made2 = {};
+      for (const [login, displayName] of [['mia', 'Mia'], ['max', 'Max']]) { const r = await adm('POST', '/api/users', { login, displayName, role: 'member', password: PASSWORD }); expect(r.status === 201, `limits: could not make ${login}`); made2[login] = r.json.user; }
+      const camp = (await adm('POST', '/api/spaces', { name: 'Camp', description: '', members: [made2.max.key, ag.key] })).json.space;
+      expect((await adm('PATCH', `/api/users/${made2.max.key}/spaces/${camp.id}`, { permissions: { moderator: true } })).status === 200, 'limits: could not make Max a moderator');
+      await signIn('mia', lim); await signIn('max', lim);
+      // Three reads by the agent itself, so there is something used today.
+      const made = await adm('POST', `/api/users/${ag.key}/token`, { expires: '30d' });
+      expect(typeof made.json.token === 'string', 'limits: could not make a token');
+      for (let i = 0; i < 3; i++) expect((await call('__none', 'GET', '/api/agent/me', undefined, lim, made.json.token)).status === 200, 'limits: the agent could not read its limits');
+      const used = (await adm('GET', `/api/users/${ag.key}/agent-log`)).json.usedToday;
+      expect(used && used.reads >= 3 && used.writes === 0, `limits: the log's usedToday is ${JSON.stringify(used)}`);
+      const KEYS = ['reads.perMinute', 'reads.perDay', 'writes.perMinute', 'writes.perDay'];
+      const view = (t) => t.eval(`(() => {
+        const p = document.querySelector('[data-agent-own-limits]');
+        const f = (k) => document.querySelector('[data-agent-limit="' + k + '"]');
+        const keys = ${JSON.stringify(KEYS)};
+        const clear = document.querySelector('[data-agent="limits-clear"]');
+        const st = p.querySelector('[data-agent-limits-status]');
+        return { shown: !p.hidden && p.getClientRects().length > 0, title: p.querySelector('h2').textContent,
+          labels: keys.map((k) => f(k).closest('label').firstChild.textContent.trim()), values: keys.map((k) => f(k).value), placeholders: keys.map((k) => f(k).placeholder), max: keys.map((k) => f(k).max), min: keys.map((k) => f(k).min),
+          held: keys.map((k) => { const n = f(k).closest('label').querySelector('[data-agent-held]'); return n.hidden ? '' : n.textContent; }),
+          hint: p.querySelector('[data-agent-limits-hint]').textContent, left: [...p.querySelectorAll('[data-agent-left] li')].map((li) => li.textContent),
+          save: p.querySelector('[data-agent="limits-save"]').textContent, clear: clear.textContent, clearShown: !clear.hidden && clear.getClientRects().length > 0, status: st.textContent, statusError: st.classList.contains('error') };
+      })()`);
+      const typeIn = (t, key, value) => t.eval(`(() => { const i = document.querySelector('[data-agent-limit="${key}"]'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      const bodies = (t) => t.eval(`window.__limitBodies.slice()`);
+      const userNow = async () => (await adm('GET', `/api/users/${ag.key}`)).json.user;
+      const fmt = (n) => n.toLocaleString('en-US');
+
+      const t = await open(1280, 'dark', 'admin', lim);
+      await go(t, `/admin#agent/${ag.key}`);
+      await t.waitFor('[data-agent-own-limits]:not([hidden])');
+      await t.waitFor('[data-agent-left] li');
+      await t.eval(`(() => { window.__limitBodies = []; const f = window.fetch; window.fetch = (u, o) => { if (o && o.method === 'PATCH' && /limits/.test(String(o.body))) window.__limitBodies.push(String(o.body)); return f(u, o); }; })()`);
+      let v = await view(t);
+      expect(v.shown && v.title === 'Limits', `limits: the panel is ${JSON.stringify({ s: v.shown, t: v.title })}`);
+      expect(v.labels.join('|') === 'Reads a minute|Reads a day|Writes a minute|Writes a day', `limits: the labels are ${v.labels.join('|')}`);
+      expect(v.placeholders.join() === '60,3000,20,300' && v.values.every((x) => x === ''), `limits: the placeholders are ${v.placeholders} and the values ${JSON.stringify(v.values)}`);
+      expect(v.max.join() === '100,3000,20,400' && v.min.every((x) => x === '1'), `limits: the fields' max is ${v.max} and min ${v.min}`);
+      expect(v.hint === "Leave a field empty to use the server's number. The most this server allows: 100 and 3,000 reads, 20 and 400 writes.", `limits: the hint is "${v.hint}"`);
+      expect(v.save === 'Save limits' && v.clear === "Use the server's numbers" && !v.clearShown, `limits: the buttons are ${v.save} / ${v.clear} (clear shown: ${v.clearShown})`);
+      expect(v.held.every((x) => x === ''), `limits: a held note shows with nothing held: ${v.held}`);
+      expect(v.left.join('|') === `Reads left today: ${fmt(3000 - used.reads)} of 3,000|Writes left today: 300 of 300`, `limits: what is left reads ${JSON.stringify(v.left)}`);
+      expect(await t.eval(`(() => { const p = document.querySelector('[data-agent-own-limits]'); const c = document.querySelector('[data-agent-connect]').closest('.panel'); const w = document.querySelector('[data-agent-changes-section]'); return !!(c.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(p.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'limits: the panel is not between the connect guide and What it changed');
+      await shot(t, 'limits-1280-dark');
+
+      // Save: only the fields that changed, and the server's numbers come back.
+      await typeIn(t, 'reads.perMinute', '90'); await typeIn(t, 'writes.perDay', '150');
+      await press(t, '[data-agent="limits-save"]');
+      expect(await waitText(t, '[data-agent-limits-status]', 'Saved'), 'limits: Save limits did not say Saved');
+      expect((await bodies(t)).join('|') === '{"limits":{"reads":{"perMinute":90},"writes":{"perDay":150}}}', `limits: the body sent was ${(await bodies(t)).join('|')}`);
+      expect(JSON.stringify((await userNow()).limits) === '{"reads":{"perMinute":90},"writes":{"perDay":150}}', `limits: the server keeps ${JSON.stringify((await userNow()).limits)}`);
+      v = await view(t);
+      expect(v.values.join() === '90,,,150' && v.clearShown && !v.statusError, `limits: after Save the fields are ${JSON.stringify(v.values)}, clear shown ${v.clearShown}`);
+      expect(v.left[1] === 'Writes left today: 150 of 150', `limits: after Save what is left reads ${JSON.stringify(v.left)}`);
+      await shot(t, 'limits-saved-1280-dark');
+
+      // A refused value: the server's sentence as given, the fields kept, nothing stored.
+      for (const [key, value, sentence] of [['reads.perMinute', '101', 'Reads a minute can be at most 100 on this server.'], ['reads.perMinute', '0', 'A limit is a whole number of 1 or more.'], ['reads.perDay', '50', "Reads a minute can't be more than reads a day."]]) {
+        await typeIn(t, key, value);
+        await press(t, '[data-agent="limits-save"]');
+        expect(await waitText(t, '[data-agent-limits-status]', sentence), `limits: ${key}=${value} did not show "${sentence}" (it shows "${await text(t, '[data-agent-limits-status]')}")`);
+        v = await view(t);
+        expect(v.statusError && v.values[KEYS.indexOf(key)] === value, `limits: after the refusal of ${key}=${value} the status error is ${v.statusError} and the field ${v.values[KEYS.indexOf(key)]}`);
+        expect(JSON.stringify((await userNow()).limits) === '{"reads":{"perMinute":90},"writes":{"perDay":150}}', `limits: a refused ${key}=${value} changed the server's numbers`);
+        await typeIn(t, key, key === 'reads.perMinute' ? '90' : '');
+      }
+      if (SHOTS) { await typeIn(t, 'reads.perMinute', '101'); await press(t, '[data-agent="limits-save"]'); await waitText(t, '[data-agent-limits-status]', 'at most 100'); await shot(t, 'limits-refused-1280-dark'); await typeIn(t, 'reads.perMinute', '90'); }
+
+      // An emptied field is sent as null, and only it.
+      await typeIn(t, 'reads.perMinute', '');
+      await press(t, '[data-agent="limits-save"]');
+      expect(await waitText(t, '[data-agent-limits-status]', 'Saved'), 'limits: emptying a field did not save');
+      const sent = await bodies(t);
+      expect(sent[sent.length - 1] === '{"limits":{"reads":{"perMinute":null}}}', `limits: the emptied field's body was ${sent[sent.length - 1]}`);
+      expect(JSON.stringify((await userNow()).limits) === '{"writes":{"perDay":150}}', `limits: after emptying the server keeps ${JSON.stringify((await userNow()).limits)}`);
+
+      // Nothing changed: nothing is sent.
+      const before = (await bodies(t)).length;
+      await press(t, '[data-agent="limits-save"]');
+      expect(await waitText(t, '[data-agent-limits-status]', 'Nothing changed') && (await bodies(t)).length === before, 'limits: Save limits with no change sent something or said nothing');
+
+      // Use the server's numbers: null, every field empty, the button gone.
+      await press(t, '[data-agent="limits-clear"]');
+      expect(await waitText(t, '[data-agent-limits-status]', "Using the server's numbers"), 'limits: "Use the server\'s numbers" said nothing');
+      const sent2 = await bodies(t);
+      expect(sent2[sent2.length - 1] === '{"limits":null}', `limits: the clear body was ${sent2[sent2.length - 1]}`);
+      v = await view(t);
+      expect(v.values.every((x) => x === '') && !v.clearShown && v.left[1] === 'Writes left today: 300 of 300', `limits: after clearing the page shows ${JSON.stringify({ v: v.values, c: v.clearShown, l: v.left })}`);
+      expect((await userNow()).limits === undefined, `limits: after clearing the server keeps ${JSON.stringify((await userNow()).limits)}`);
+      // The list in Users has no stale numbers: back to the list and the agent again.
+      await adm('PATCH', `/api/users/${ag.key}`, { limits: { reads: { perDay: 2000 } } });
+      await go(t, `/admin#agent/${ag.key}`);
+      await t.waitFor('[data-agent-left] li');
+      v = await view(t);
+      expect(v.values.join() === ',2000,,' && v.left[0] === `Reads left today: ${fmt(2000 - used.reads)} of 2,000`, `limits: a stored number reads ${JSON.stringify({ v: v.values, l: v.left })}`);
+      expect(t.problems.length === 0, `limits: ${t.problems.join('; ')}`);
+      await t.close();
+
+      // A set-up agent has the panel too, and keeps its own list of what it has left.
+      {
+        const s = await open(1280, 'dark', 'admin', lim);
+        await go(s, `/admin#agent/${sag.key}`);
+        await s.waitFor('[data-agent-own-limits]:not([hidden])');
+        const sv = await view(s);
+        expect(sv.shown && sv.placeholders.join() === '60,3000,20,300', `limits: the set-up agent's panel is ${JSON.stringify(sv)}`);
+        expect(await s.eval(`document.querySelectorAll('[data-agent-setup]:not([hidden]) [data-agent-limits] li').length`) >= 1, 'limits: the set-up agent lost its own "what it has left" list');
+        await s.close();
+      }
+
+      // A stored number above a lowered ceiling: kept on the server, shown held, nothing rewritten.
+      await adm('PATCH', `/api/users/${ag.key}`, { limits: null });
+      expect((await adm('PATCH', `/api/users/${ag.key}`, { limits: { reads: { perMinute: 90 } } })).status === 200, 'limits: could not store 90 under the ceiling of 100');
+      await stopServer(lim);
+      lim = await startServer(dir, port, 'second', { AGENT_TOKENS: 'true', AGENT_SETUP: 'true' });
+      await signIn('admin', lim);
+      {
+        const h = await open(1280, 'dark', 'admin', lim);
+        await go(h, `/admin#agent/${ag.key}`);
+        await h.waitFor('[data-agent-own-limits]:not([hidden])');
+        const hv = await view(h);
+        expect(hv.values.join() === '60,,,' && hv.held.join('|') === 'Held to 60 by the server.|||', `limits: the held field shows ${JSON.stringify({ v: hv.values, h: hv.held })}`);
+        expect(hv.hint === 'You can lower these. The person who runs the server can allow more.' && hv.max.join() === '60,3000,20,300' && hv.clearShown, `limits: with no ceiling set the hint is "${hv.hint}", the fields' max ${hv.max}`);
+        expect((await userNow()).limits.reads.perMinute === 90, `limits: the held number was rewritten to ${JSON.stringify((await userNow()).limits)}`);
+        await shot(h, 'limits-held-1280-dark');
+        await h.eval(`(() => { window.__limitBodies = []; const f = window.fetch; window.fetch = (u, o) => { if (o && o.method === 'PATCH') window.__limitBodies.push(String(o.body)); return f(u, o); }; })()`);
+        await press(h, '[data-agent="limits-save"]');
+        expect(await waitText(h, '[data-agent-limits-status]', 'Nothing changed') && (await bodies(h)).length === 0 && (await userNow()).limits.reads.perMinute === 90, 'limits: Save limits on a held field sent it back');
+        expect(h.problems.length === 0, `limits held: ${h.problems.join('; ')}`);
+        await h.close();
+      }
+
+      // A member and a space's moderator: no Manage page, no panel; the server refuses the numbers and the change.
+      for (const who of ['mia', 'max']) {
+        const m = await open(1280, 'dark', who, lim);
+        await go(m, `/admin#agent/${ag.key}`);
+        await sleep(1500);
+        expect(await m.eval(`(() => { const p = document.querySelector('[data-agent-own-limits]'); return !p || p.hidden || p.getClientRects().length === 0; })()`) && /Owners only/.test(await m.eval(`document.body.innerText`)), `limits: ${who} is shown the Limits panel`);
+        await m.close();
+        expect((await call(who, 'GET', '/api/settings', undefined, lim)).status === 403, `limits: ${who} could read the server's numbers`);
+        expect((await call(who, 'PATCH', `/api/users/${ag.key}`, { limits: { reads: { perMinute: 5 } } }, lim)).status === 403, `limits: ${who} could set limits`);
+      }
+      expect((await userNow()).limits.reads.perMinute === 90, 'limits: a refused person changed the numbers');
+
+      // 390 wide, and the light mode.
+      {
+        const ph = await open(390, 'dark', 'admin', lim);
+        await go(ph, `/admin#agent/${ag.key}`);
+        await ph.waitFor('[data-agent-own-limits]:not([hidden])');
+        expect(await wide(ph) <= 1, `limits: the page scrolls sideways at 390 (${await wide(ph)})`);
+        for (const sel of ['[data-agent="limits-save"]', '[data-agent="limits-clear"]']) expect(await hit(ph, sel) >= 44, `limits: ${sel} is ${await hit(ph, sel)} px tall at 390`);
+        expect(await ph.eval(`[...document.querySelectorAll('[data-agent-limit]')].every((i) => i.getBoundingClientRect().right <= window.innerWidth && i.getBoundingClientRect().height >= 36)`), 'limits: a field runs outside the window or is too short at 390');
+        await ph.eval(`document.querySelector('[data-agent-own-limits]').scrollIntoView()`);
+        await shot(ph, 'limits-390-dark', false);
+        expect(ph.problems.length === 0, `limits 390: ${ph.problems.join('; ')}`);
+        await ph.close();
+        const li = await open(1280, 'light', 'admin', lim);
+        await go(li, `/admin#agent/${ag.key}`);
+        await li.waitFor('[data-agent-own-limits]:not([hidden])');
+        await shot(li, 'limits-1280-light');
+        await li.close();
+      }
+      say(failures.length === failedBefore ? 'the Limits panel: every case passed' : `the Limits panel: ${failures.length - failedBefore} case(s) failed`); // printed here because a later block's known failure stops the run before its summary
     }
 
     // ---- the owner: the switch, add an agent, the row ----
@@ -1218,6 +1400,7 @@ async function main() {
     await stopServer(exp);
     await stopServer(setup);
     await stopServer(rev);
+    await stopServer(lim);
     for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   }
   if (failures.length) { for (const f of failures) console.error('check-agent-pages: ' + f); return 1; }
