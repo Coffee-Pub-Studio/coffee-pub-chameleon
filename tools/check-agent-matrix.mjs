@@ -11,6 +11,9 @@
  *     some entry (module rows by a `module` entry);
  *   - every entry's method and path is in tools/route-table.json, and none is a sign-in route (server/oauth.js);
  *   - the agent's page's own copy of the list (ROUTE_METHODS and READS in public/agent-page.js) agrees with it.
+ *   - the module rows an agent may be given (agentModuleRows): every bundled module's are its own declared permissions and
+ *     never a manager's (a guard's others.change, others.delete or clear); Polls' "create" is one, starting off; an object's
+ *     `need` is offered only for an object the module makes (refs.produces) and only beside an action an agent may ask for.
  * Live, on throwaway servers:
  *   - with AGENT_TOKENS on, GET /api/roles has `columns` (the four, then agent), `never` (guest, agent) and the "Agents"
  *     rows with agentOnly; the Agent column's defaults are today's (read Chat and see members on, Send chat messages off,
@@ -19,6 +22,8 @@
  *   - the defaults give today's behaviour; unticking chat makes a post 403 and leaves actions working; unticking chatRead
  *     makes a Chat read 403; unticking a module's read row hides its data and its actions; unticking agentMembers makes the
  *     members read 403; `me`'s `permissions` follows the column; the member column changing no longer changes the agent's;
+ *   - Polls' createPoll from an agent is refused with the guard's sentence until an owner ticks "create", then goes, and is
+ *     refused again once unticked; manage_any can't be ticked;
  *   - with AGENT_TOKENS off, the answer is as before plus `columns` and `never`, with no agent column and no agent rows,
  *     and PATCH /api/roles/agent is 404.
  */
@@ -108,6 +113,55 @@ await test('"Change it on GitHub" is a row the Agent column may tick, off to sta
   const src = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
   assert.ok(/const noRight = ctx\.who && ctx\.who\.user && ctx\.who\.user\.agent \? \{ status: 403, error: issuesLib\.SAY\.noWriteOut\(name\) \} : fromService;/.test(src) && /if \(!mayWriteOut && !\(d\.own && !sends && !d\.foreign\.length\)\) return noRight;/.test(src), 'an agent without it is refused with the plan\'s sentence (the space\'s own fields need only edit)');
   assert.ok(/who\.user\.agent \|\| !hasOwnerRights\(who\.user\)\) return res\.status\(403\)/.test(src), 'an agent never turns writing on');
+});
+
+// The rows an agent may be given in each module (server/agent-routes.js, agentModuleRows): its access guards, an askable
+// action's `takes`, and the guard `need` of an object the module makes (refs.produces), worked out from the manifest alone.
+const bundled = () => fs.readdirSync(path.join(ROOT, 'modules')).filter((d) => fs.existsSync(path.join(ROOT, 'modules', d, 'module.json')))
+  .map((id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')));
+await test('Polls\' "create" is an Agent row, starting off; its manage_any is never one', () => {
+  const polls = bundled().find((m) => m.id === 'polls');
+  const keys = routes.agentModuleKeys(polls);
+  assert.ok(keys.includes('module.polls.create'), 'the poll object\'s own need is offered');
+  assert.ok(!keys.includes('module.polls.manage_any'), 'changing or deleting others\' polls is never an agent\'s');
+  assert.deepEqual(routes.agentModuleOffKeys(polls), ['module.polls.create'], 'starts off for an agent, whatever the member default');
+  assert.equal(polls.permissions.find((p) => p.key === 'create').default.member, true, 'members still start with it');
+});
+
+await test('every bundled module\'s offered rows are its own declared permissions, never a manager\'s or a clear', () => {
+  for (const m of bundled()) {
+    const declared = new Set((m.permissions || []).map((p) => `module.${m.id}.${p.key}`));
+    const guards = m.guards || {};
+    const managers = new Set([guards.clear, ...(guards.keys || []).flatMap((r) => [r.others?.change, r.others?.delete])].filter((k) => typeof k === 'string').map((k) => `module.${m.id}.${k}`));
+    const access = new Set([m.access?.read, m.access?.write].filter(Boolean).map((k) => `module.${m.id}.${k}`));
+    for (const k of routes.agentModuleKeys(m)) {
+      assert.ok(declared.has(k), `${m.id}: ${k} is not a permission it declares`);
+      assert.ok(!managers.has(k) || access.has(k), `${m.id}: ${k} manages others' objects or clears, and is offered`);
+    }
+    for (const k of routes.agentModuleOffKeys(m)) assert.ok(routes.agentModuleKeys(m).includes(k), `${m.id}: ${k} starts off but is not offered`);
+  }
+});
+
+await test('an object need is offered only for an object the module makes, with an action an agent may ask for', () => {
+  const base = {
+    id: 'demo',
+    permissions: [{ key: 'view' }, { key: 'edit' }, { key: 'make' }, { key: 'boss' }, { key: 'layout' }],
+    access: { read: 'view', write: 'edit' },
+    refs: { produces: [{ kind: 'thing', key: 'thing:{id}' }] },
+    guards: { clear: 'boss', keys: [
+      { key: 'thing:{thing}', owner: 'by', need: 'make', others: { change: 'boss', delete: 'boss' } },
+      { key: 'layout:{id}', need: 'layout' },
+    ] },
+    actions: { provides: [{ name: 'addThing', effect: 'write', input: { title: 'string' } }] },
+  };
+  assert.deepEqual(routes.agentModuleRows(base), [
+    { key: 'module.demo.view', off: false }, { key: 'module.demo.edit', off: false }, { key: 'module.demo.make', off: true },
+  ], 'make (the object it makes, keys matched by shape), not layout (no object), not boss (a manager\'s)');
+  const managed = { ...base, guards: { ...base.guards, keys: [{ key: 'thing:{id}', owner: 'by', need: 'boss', others: { change: 'boss' } }] } };
+  assert.deepEqual(routes.agentModuleKeys(managed), ['module.demo.view', 'module.demo.edit'], 'a need that is also a manager\'s row is not offered');
+  for (const def of [{ name: 'a', effect: 'write', local: true }, { name: 'a', effect: 'write', askerOnly: true }, { name: 'a', effect: 'write', ai: false }, { name: 'a', effect: 'delete', input: { thing: 'ref:demo:thing' } }, { name: 'a', input: {} }]) {
+    assert.deepEqual(routes.agentModuleKeys({ ...base, actions: { provides: [def] } }), ['module.demo.view', 'module.demo.edit'], `no askable action (${JSON.stringify(def)}), no object row`);
+  }
 });
 
 await test('addComment is the agent\'s way to comment on an issue: an action it may ask for, under write_out, and no comment route on the list (plan-github-full-sync.md, section 8)', () => {
@@ -254,7 +308,7 @@ try {
   let server = await startServer(path.join(base, 'on'), { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' });
   const admin = await signIn(server, 'admin', 'admin-password-1');
   ok(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { agents: true } }), 'Agents on');
-  for (const id of ['todo', 'vault']) {
+  for (const id of ['todo', 'vault', 'polls']) {
     ok(await call(server, 'POST', `/api/modules/bundled/${id}/install`, { cookie: admin, body: {} }), `${id} installs`, 201);
     ok(await call(server, 'PATCH', `/api/modules/${id}`, { cookie: admin, body: { enabled: true } }), `${id} is on`);
   }
@@ -346,6 +400,21 @@ try {
     assert.equal((await call(server, 'POST', `/api/spaces/${S1}/action`, { ...A, body: { action: 'todo:createTask', input: { title: 'No' } } })).status, 403, 'asking');
     ok(await column({ 'module.todo.view': true }), 'back');
     ok(await call(server, 'GET', todoData, A), 'its data again');
+  });
+
+  await test('Polls: an agent starts a poll only once an owner ticks "create"; manage_any is never its', async () => {
+    const createPoll = () => call(server, 'POST', `/api/spaces/${S1}/action`, { ...A, body: { action: 'polls:createPoll', input: { question: 'Lunch?', options: 'Soup, Salad' } } });
+    assert.ok(!roles.never.agent.includes('module.polls.create'), 'an Agent row');
+    assert.ok(roles.never.agent.includes('module.polls.manage_any'), 'never: others\' polls');
+    assert.deepEqual([roles.roles.agent['module.polls.create'], roles.roles.member['module.polls.create']], [false, true], 'off for the agent, on for members');
+    refused(await createPoll(), 403, "Your role can't do that in this module.", 'unticked: the guard\'s sentence, as before');
+    refused(await column({ 'module.polls.manage_any': true }), 400, null, 'manage_any can\'t be ticked');
+    ok(await column({ 'module.polls.create': true }), 'an owner ticks it');
+    const made = await createPoll();
+    ok(made, 'ticked: the poll is started');
+    assert.equal(made.json.ok, true, `done: ${made.text.slice(0, 300)}`);
+    ok(await column({ 'module.polls.create': false }), 'and unticks it');
+    refused(await createPoll(), 403, "Your role can't do that in this module.", 'unticked again');
   });
 
   await test('unticking agentMembers makes the members read 403', async () => {
