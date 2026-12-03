@@ -7214,19 +7214,26 @@
   //   await host.live.publish('nudge', { text }, { to: [key] }); // only these people (keys, or a guest's id)
   //   const stop = host.live.on('people', ({ joined, left, people }) => { ... }); // who has joined it here
   //   host.live.state;                                           // 'connecting' | 'open' | 'closed'
+  //   host.live.window;                                          // this window's id, or null until the stream is ready
   //   host.live.on('state', (state) => { ... });                 // or host.on('live', ({ state }) => { ... })
   //   host.live.tint(key);                                       // that person's tint name
   //
-  // `from` is { key, name, guest, tint }: `tint` one of blue, green, teal, purple, orange, pink, gold and red, the same for
-  // a person everywhere (draw it with var(--tint-<tint>)). `meta` is { topic, at, seq }: the server's time and sequence.
+  // `from` is { key, name, guest, tint, window }: `tint` one of blue, green, teal, purple, orange, pink, gold and red, the
+  // same for a person everywhere (draw it with var(--tint-<tint>)); `window` which of that person's windows sent it (one
+  // window is one page's module stream: every module frame on that page shares it). host.live.window is this window's own,
+  // and it changes after a reconnect (heard as the 'state' event). `meta` is { topic, at, seq }: the server's time and
+  // sequence.
   // A topic is 1 to 40 of a-z, 0-9, dot, underscore and dash, and is this module's own: no other module hears it.
   // publish resolves once the server took the message, never when it was delivered. Messages are lossy: none is stored or
   // replayed after a reconnect, one may be dropped, and there is no acknowledgement (use storage or an action for that).
   // `data` is plain JSON of at most 256 bytes, with no `__proto__` key. The SDK sends at most 20 a second for the module,
   // keeping only the newest waiting for each topic (and `to`): a message replaced before it went settles as its
-  // replacement does. A message older than the last one heard from the same person is dropped. The sender's own pages
-  // never hear their own messages. The host joins while there is a subscription or a 'people' watch, joins again after
-  // every reconnect, and leaves when there is neither, when the module's page goes and when it is closed.
+  // replacement does. A message not newer than the last one heard from the same window of the same person is dropped (the
+  // last heard is kept for at most 500 windows, the oldest heard let go first). The window that sent a message never
+  // hears it; the sender's other windows do, unless `to` leaves the sender out (plan-live-own-windows.md). While the
+  // window has no stream yet (connecting, or after a lost connection) publish refuses with 409; nothing is held for
+  // later. The host joins while there is a subscription or a 'people' watch, joins again after every reconnect, and
+  // leaves when there is neither, when the module's page goes and when it is closed.
   function makeLive() {
     let state = 'connecting';
     let heardState = false;
@@ -7234,7 +7241,12 @@
     const peopleFns = new Set();
     const stateFns = new Set();
     let people = null; // [{ key, name, guest, tint }] once known
-    const lastSeq = new Map(); // a sender's key -> the last seq heard from them since this stream's `ready`
+    let myWindow = null; // this window's id (the stream's `ready`), or null
+    // A sender's key and window -> the last seq heard from that window since this stream's `ready`; in the order last
+    // heard (a hearing moves it to the end), so the first is the oldest heard and goes first past LIVE_SENDERS.
+    const lastSeq = new Map();
+    const LIVE_SENDERS = 500;
+    const senderOf = (from) => `${from.key}\u0000${from.window}`;
     const waiting = new Map(); // topic + to -> { topic, data, to, settle: [{ resolve, reject }] }
     let timer = null;
     let nextAt = 0;
@@ -7245,6 +7257,7 @@
     readyPromise.then((r) => {
       if (heardState) return;
       state = r && (r.live === 'open' || r.live === 'connecting' || r.live === 'closed') ? r.live : (r && r.context && r.context.scope === 'space' ? 'connecting' : 'closed');
+      myWindow = r && typeof r.liveWindow === 'string' && r.liveWindow ? r.liveWindow : null;
     }, () => { if (!heardState) state = 'closed'; });
 
     host.on('live.state', (e) => {
@@ -7252,20 +7265,25 @@
       heardState = true;
       // A new connection: the server's sequence numbers may have started over (a restart), so each sender's last-seen goes.
       if (e.fresh) lastSeq.clear();
+      myWindow = typeof e.window === 'string' && e.window ? e.window : null;
       if (e.state === state) return;
       state = e.state;
       for (const fn of [...stateFns]) { try { fn(state); } catch (err) { console.error(err); } }
       emit('live', { state });
     });
     host.on('live.message', (m) => {
-      if (!m || typeof m.topic !== 'string' || !m.from || typeof m.from.key !== 'string') return;
+      if (!m || typeof m.topic !== 'string' || !m.from || typeof m.from.key !== 'string' || typeof m.from.window !== 'string') return;
       const fns = topics.get(m.topic);
       if (!fns || !fns.size) return;
-      // Stale or out of order: not newer than the last heard from that person (the server counts up per module and space).
-      const last = lastSeq.get(m.from.key);
+      // Stale or out of order: not newer than the last heard from that window of that person (the server counts up per
+      // module and space, so one window's messages come in order; two windows of one person are kept apart).
+      const sender = senderOf(m.from);
+      const last = lastSeq.get(sender);
       if (typeof m.seq !== 'number' || (last !== undefined && m.seq <= last)) return;
-      lastSeq.set(m.from.key, m.seq);
-      const from = withTint(m.from);
+      lastSeq.delete(sender);
+      lastSeq.set(sender, m.seq);
+      while (lastSeq.size > LIVE_SENDERS) lastSeq.delete(lastSeq.keys().next().value);
+      const from = { ...withTint(m.from), window: m.from.window };
       // Each handler gets its own copy of the data, so one handler changing it can't change what the next one sees.
       for (const fn of [...fns]) {
         let data;
@@ -7277,7 +7295,8 @@
       if (!e || !Array.isArray(e.people)) return;
       people = e.people.map(withTint);
       const change = { joined: e.joined ? withTint(e.joined) : null, left: e.left ? withTint(e.left) : null };
-      if (change.left) lastSeq.delete(change.left.key);
+      // Everyone of theirs goes: every window of the person who left.
+      if (change.left) for (const k of [...lastSeq.keys()]) if (k.startsWith(`${change.left.key}\u0000`)) lastSeq.delete(k);
       for (const fn of [...peopleFns]) tellPeople(fn, change);
     });
 
@@ -7304,6 +7323,7 @@
 
     const live = {
       get state() { return state; },
+      get window() { return myWindow; },
       tint: personTint,
       publish(topic, data, options) {
         if (typeof topic !== 'string' || !LIVE_TOPIC.test(topic)) return Promise.reject(bad('the topic must be 1 to 40 of a-z, 0-9, dot, underscore and dash'));

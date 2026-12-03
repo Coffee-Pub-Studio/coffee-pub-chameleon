@@ -14,6 +14,12 @@
 //   - Publishing is held to the server's rate here too (MODULE_LIVE_PER_SECOND, 20 a second, with a burst of the same),
 //     so a module that floods is refused at once (429) instead of spending the person's rate on the server.
 //
+// Which window: the stream's `ready` says { stream, window }. `stream` is the connection's secret id: every publish names
+// it (and join and leave), so the server knows which connection sent a message and skips only that one; the person's
+// other windows hear it (plan-live-own-windows.md). `window` is the same connection's public id, the one others see as
+// `from.window`; the module is told it with the state (`live.state { state, window }`). With no stream (before the first
+// `ready`, after `lost`, after a 409) publish is refused with 409, as messages are never held for later.
+//
 // Join and leave: the mount joins the module's live messages (POST .../live/join with the stream's id from `ready`) while
 // the module subscribes to a topic or watches who is there, and joins again after every `ready` (a reconnect, a new
 // connection, the server started again). It leaves when the module stops wanting it, when its frame loads a new page
@@ -29,7 +35,9 @@
 export const LIVE_DEFAULTS = Object.freeze({ bytes: 256, perSecond: 20, to: 20 });
 export const LIVE_TOPIC = /^[a-z0-9._-]{1,40}$/;
 export const LIVE_PERSON = /^(?:[a-z0-9]{4,16}|guest-[A-Za-z0-9_-]{4,40})$/;
+export const LIVE_WINDOW = /^[A-Za-z0-9_-]{8,24}$/; // a connection's public id, as the server mints it (12 characters)
 const MAX_PEOPLE = 500; // people in one list handed on
+const CONNECTING = 'live messages are connecting; try again in a moment';
 const RETRY_MS = 3000; // a join that failed for no reason the server gave is asked again after this
 
 const refusal = (message, status = 400, extra = {}) => Object.assign(new Error(message), { status, ...extra });
@@ -102,12 +110,15 @@ export function cleanPerson(p) {
 }
 const cleanPeople = (list) => (Array.isArray(list) ? list.slice(0, MAX_PEOPLE).map(cleanPerson).filter(Boolean) : []);
 
-// A `live` event from the stream for this module in this space, as the module gets it: { topic, data, from, at, seq }, or
-// null (another module's or space's, a bad shape, data with a `__proto__` key).
+// A `live` event from the stream for this module in this space, as the module gets it: { topic, data, from, at, seq }
+// (`from` is { key, name, guest, window }), or null (another module's or space's, a bad shape, no well-formed
+// `from.window`, data with a `__proto__` key).
 export function cleanIncoming(d, moduleId, spaceId) {
   if (!d || typeof d !== 'object' || d.module !== moduleId || d.spaceId !== spaceId) return null;
   if (typeof d.topic !== 'string' || !LIVE_TOPIC.test(d.topic)) return null;
-  const from = cleanPerson(d.from);
+  const person = cleanPerson(d.from);
+  const sender = person && typeof d.from.window === 'string' && LIVE_WINDOW.test(d.from.window) ? d.from.window : null;
+  const from = sender ? { ...person, window: sender } : null;
   if (!from || !Number.isSafeInteger(d.seq) || d.seq < 1 || typeof d.at !== 'number' || !Number.isFinite(d.at)) return null;
   const data = d.data === undefined ? null : d.data;
   if (hasProtoKey(data)) return null;
@@ -121,7 +132,8 @@ export function cleanIncoming(d, moduleId, spaceId) {
 export function createLiveBridge({ moduleId, spaceId = null, request, send, notInSpace = 'live messages are off here', now = () => Date.now(), schedule = (fn, ms) => setTimeout(fn, ms), cancel = (t) => clearTimeout(t) }) {
   const inSpace = Boolean(spaceId);
   let limits = { ...LIVE_DEFAULTS };
-  let stream = null; // the stream's id now (the last `ready`)
+  let stream = null; // the stream's id now (the last `ready`): secret, named by publish, join and leave
+  let windowId = null; // the same connection's public id (the last `ready`), or null while there is no stream
   let joinedOn = null; // the stream id the server has this module joined on
   let joining = null; // the stream id a join is out for
   let refused = null; // the server's lasting refusal ({ message, status }) until the next `ready`
@@ -146,7 +158,7 @@ export function createLiveBridge({ moduleId, spaceId = null, request, send, notI
     const next = stateNow();
     if (next === state && !fresh) return;
     state = next;
-    tell('live.state', { state, ...(fresh ? { fresh: true } : {}), ...(state === 'closed' && refused ? { reason: refused.message } : {}) });
+    tell('live.state', { state, window: windowId, ...(fresh ? { fresh: true } : {}), ...(state === 'closed' && refused ? { reason: refused.message } : {}) });
   }
   function later(ms) {
     if (retry !== null) cancel(retry);
@@ -178,7 +190,7 @@ export function createLiveBridge({ moduleId, spaceId = null, request, send, notI
       if (joining === id) joining = null;
       if (destroyed || id !== stream) return;
       const status = err && err.status;
-      if (status === 409) { stream = null; update(); return; } // that connection is gone: the next `ready` brings one
+      if (status === 409) { stream = null; windowId = null; update(); return; } // that connection is gone: the next `ready` brings one
       if (status === 429) { later(Math.max(1, Number(err.retryAfter) || 1) * 1000); return; }
       if (status === 400 || status === 401 || status === 403 || status === 404) {
         refused = { message: err.message || 'live messages are off here', status };
@@ -207,13 +219,16 @@ export function createLiveBridge({ moduleId, spaceId = null, request, send, notI
     if (destroyed || !inSpace || !d || typeof d !== 'object') return;
     if (type === 'ready') {
       if (typeof d.stream !== 'string' || !d.stream || d.stream === stream) return; // said twice (a late mount): once
+      if (typeof d.window !== 'string' || !LIVE_WINDOW.test(d.window)) return;
       stream = d.stream;
+      windowId = d.window;
       joinedOn = null;
       refused = null; // access may have changed: ask again
       update(true);
       sync();
     } else if (type === 'lost') {
       stream = null;
+      windowId = null;
       joinedOn = null;
       update();
     } else if (type === 'live') {
@@ -240,13 +255,22 @@ export function createLiveBridge({ moduleId, spaceId = null, request, send, notI
 
   const handlers = {
     // { topic, data, to? }: resolves true once the server took it (never when it was delivered: live messages are lossy).
+    // Sent with this window's `stream`; with none (connecting, or lost) it is refused with 409, never held.
     async 'live.publish'(params) {
       if (!inSpace) throw refusal(notInSpace);
       if (destroyed) throw refusal('live messages are off here');
       const said = cleanPublish(params, limits);
       if (refused && (refused.status === 400 || refused.status === 404)) throw refusal(refused.message, refused.status);
+      if (!stream) throw refusal(CONNECTING, 409);
       if (!takeToken()) throw refusal('too many live messages; wait a moment', 429, { retryAfter: 1 });
-      await request('', { topic: said.topic, data: said.data, ...(said.to ? { to: said.to } : {}) });
+      const id = stream;
+      try {
+        await request('', { topic: said.topic, data: said.data, ...(said.to ? { to: said.to } : {}), stream: id });
+      } catch (err) {
+        // That connection is gone (the server no longer knows it): no stream until the next `ready`, as a join's 409.
+        if (err && err.status === 409 && stream === id) { stream = null; windowId = null; joinedOn = null; update(); }
+        throw err;
+      }
       return true;
     },
     async 'live.subscribe'(params) {
@@ -273,7 +297,7 @@ export function createLiveBridge({ moduleId, spaceId = null, request, send, notI
     },
     async 'live.state'(params) {
       onlyFields(params, [], 'send nothing');
-      return { state };
+      return { state, window: windowId };
     },
   };
 
@@ -281,6 +305,8 @@ export function createLiveBridge({ moduleId, spaceId = null, request, send, notI
     handlers,
     onStream,
     state: () => state,
+    // This window's public id now (from the last `ready`), or null.
+    window: () => windowId,
     // The module's frame loaded a page (its old subscriptions went with the old page): forget them, and leave.
     reset() {
       topics.clear();

@@ -5,7 +5,8 @@
  *
  * First server/module-live.js on its own, with a clock handed in: connections indexed by space, join and leave, the grace
  * after a stream closes (a reconnect within it is neither a leave nor a join), the rates (a burst, then a wait, refilled),
- * the sequence per module and space, and what a send's body may hold (topic, data, to; nothing else, `__proto__` included).
+ * the sequence per module and space, each connection's public window beside its secret id (never the same text), and what
+ * a send's body may hold (topic, data, to, stream; nothing else, `__proto__` included).
  *
  * Then the rule that this is not the call, read as code: server/module-live.js requires nothing but Node's crypto and
  * names no LiveKit, and the live section of server/index.js (between its markers) and the module stream's route name none
@@ -14,8 +15,13 @@
  *
  * Then three throwaway servers (PORT=0, DATA_DIR under the temp folder), with three modules built here: live-a (`live:
  * true`, read guarded by `view`), live-p (`live: { publish: "point" }`, `point` for moderators) and live-off (no `live`).
- *   1. No LiveKit keys at all, nobody on a call. Two members in a space: a message reaches the other, never the sender's own
- *      two tabs; `to` reaches only the named one; the owner and the space's guest receive; nothing reaches a member of
+ *   1. No LiveKit keys at all, nobody on a call. Two members in a space: `ready` is { stream, window }; a message reaches
+ *      the other, and the sender's other tab (with `from.window` the sending tab's window), never the sending tab; `to`
+ *      naming only the other does not reach the sender's other tab, `to` naming the sender does; naming the sender's own
+ *      other tab's stream reaches the first tab instead and changes nobody else's delivery; a send with no stream is 400,
+ *      another person's, a guest's, a closed one or one in another space is 409, and none of those reaches anyone or
+ *      takes from the rates; a reconnect is a new stream and window; no `from.window` is ever a stream id handed out (plan-live-own-windows.md);
+ *      `to` reaches only the named one; the owner and the space's guest receive; nothing reaches a member of
  *      another space (on their own space or on this one's stream), another space's guest, nor this space's stream opened
  *      with another space's guest link. The module and the space come from the server: a topic can't cross modules, the
  *      event is always `live`, a body can't set `from` or `module`, and data that looks like an event stays data. `at`
@@ -86,6 +92,16 @@ const quiet = (ms = 300) => new Promise((r) => setTimeout(r, ms));
   same(reg.inSpace('tower').map((c) => c.id), [t1], 'and only their own space');
   same(reg.connection('nope'), null, 'an unknown id is no connection');
   same(reg.connection({}), null, 'nor is anything that is not text');
+  // Each connection has a public window beside its secret id: neither the same text nor made from it.
+  const real = new ModuleLive();
+  const made = Array.from({ length: 50 }, () => real.connection(real.open({ who: 'al', space: 'keep', deliver: () => {}, mayRead: () => true })));
+  ok(made.every((c) => /^[A-Za-z0-9_-]{12}$/.test(c.window) && /^[A-Za-z0-9_-]{16}$/.test(c.id)), 'a window is 12 characters (9 random bytes), an id 16');
+  ok(made.every((c) => c.window !== c.id && !c.id.includes(c.window)) && new Set(made.map((c) => c.window)).size === 50, 'every window differs from its id and from every other window');
+  ok(!made.some((c) => made.some((d) => d.id === c.window)), 'and no window is any connection\'s id');
+  let w = 0;
+  const clash = new ModuleLive({ makeId: () => 'same0000', makeWindow: () => ((w += 1) === 1 ? 'same0000' : `win${w}aaaaa`) });
+  same(clash.connection(clash.open({ who: 'al', space: 'keep', deliver: () => {}, mayRead: () => true })).window, 'win2aaaaa', 'a window the maker made equal to the id is made again');
+  same(reg.connection(a1).window !== reg.connection(a2).window && typeof reg.connection(a1).window === 'string', true, 'two tabs of one person: two windows');
 
   same(reg.join(a1, 'board'), { joined: true }, 'the first join is new');
   same(reg.join(a2, 'board'), { joined: false }, 'a second tab of the same person is not');
@@ -164,6 +180,9 @@ const quiet = (ms = 300) => new Promise((r) => setTimeout(r, ms));
   same(readSend({ topic: 'pointer', data: { x: 1 } }, L), { topic: 'pointer', data: { x: 1 }, to: null }, 'topic and data');
   same(readSend({ topic: 'nudge' }, L), { topic: 'nudge', data: null, to: null }, 'no data is null');
   same(readSend({ topic: 'a', to: ['abcd', 'abcd', 'guest-Ab_9'] }, L).to, ['abcd', 'guest-Ab_9'], 'to: keys and guest ids, once each');
+  same(readSend({ topic: 'a', data: 1, stream: 'abc' }, L), { topic: 'a', data: 1, to: null }, 'stream is taken as a field (the route checks it against the register)');
+  same(readSend({ topic: 'a', window: 'x' }, L).error, 'send only topic, data, to and stream', 'and anything else is refused in the plain sentence, a window too');
+  same(readSend(null, L).error, 'send the message as JSON: { topic, data, to?, stream }', 'no body: the sentence names stream');
   for (const [body, why] of [
     [null, 'no body'], [[], 'a list'], ['x', 'text'],
     [{ topic: 'Pointer' }, 'upper case'], [{ topic: '' }, 'empty'], [{ topic: 'x'.repeat(41) }, 'too long'], [{ topic: 'a b' }, 'a space'], [{ topic: 5 }, 'a number'], [{}, 'no topic'],
@@ -415,6 +434,7 @@ function openStream(urlPath, { cookie, host = hostHeader } = {}) {
       }
       let buf = '';
       let endedResolve;
+      s.key = whose(cookie, urlPath.split('?')[1] || '');
       s.ended = new Promise((r) => { endedResolve = r; });
       res.setEncoding('utf8');
       res.on('data', (d) => {
@@ -431,7 +451,7 @@ function openStream(urlPath, { cookie, host = hostHeader } = {}) {
           for (const w of [...s.waiters]) w();
         }
       });
-      const done = () => endedResolve(true);
+      const done = () => { s.done = true; endedResolve(true); };
       res.on('end', done);
       res.on('close', done);
       res.on('error', done);
@@ -491,9 +511,33 @@ async function installModules(cookie) {
     assert.equal(on.status, 200, `${id} turns on: ${on.text}`);
   }
 }
-const ready = async (s) => (await s.until((e) => e.event === 'ready')).data.stream;
+// A stream's `ready`: its secret id (answered), with s.stream and s.window kept on the stream.
+const ready = async (s) => {
+  const { data } = await s.until((e) => e.event === 'ready');
+  s.stream = data.stream;
+  s.window = data.window;
+  return data.stream;
+};
+const refusalOf = async (r, status, error, why) => same([r.status, r.json?.error], [status, error], why);
 const MS = (space, extra = '') => `/api/modules/stream?space=${encodeURIComponent(space)}${extra}`;
-const send = (moduleId, space, body, cookie, extra = '') => call('POST', `/api/modules/${moduleId}/live?space=${encodeURIComponent(space)}${extra}`, { cookie, body });
+// Whose stream a request is: the environment (Host header), the session, the space, and a guest's link and pass.
+const whose = (cookie, query) => {
+  const q = new URLSearchParams(query);
+  return [hostHeader || '', cookie || '', q.get('space') || '', q.get('guest') || '', q.get('pass') || ''].join('|');
+};
+// A send names the sending connection (plan-live-own-windows.md): a body without `stream` is sent with the sender's
+// newest open module stream in that space (one opened with openStream and read with ready()), or with none when they hold
+// none (the server then says 400). A body that names `stream` itself is sent as it is.
+const send = (moduleId, space, body, cookie, extra = '') => {
+  const query = `space=${encodeURIComponent(space)}${extra}`;
+  let b = body;
+  if (b && typeof b === 'object' && !Array.isArray(b) && !Object.prototype.hasOwnProperty.call(b, 'stream')) {
+    const key = whose(cookie, query);
+    const mine = open.filter((s) => s.key === key && s.stream && !s.closed && !s.done).at(-1);
+    if (mine) b = { ...b, stream: mine.stream };
+  }
+  return call('POST', `/api/modules/${moduleId}/live?${query}`, { cookie, body: b });
+};
 
 let failed = false;
 try {
@@ -544,6 +588,9 @@ try {
   same(louK.status, 404, 'a stream for a space they may not enter is refused as an unknown space');
   const ids = await Promise.all(all.map(ready));
   ok(ids.every((id) => typeof id === 'string' && id.length >= 16) && new Set(ids).size === ids.length, 'each stream with a space says its own id first (`ready`), long enough not to be guessed');
+  ok(all.every((s) => Object.keys(s.events.find((e) => e.event === 'ready').data).sort().join() === 'stream,window'), 'ready is { stream, window }');
+  ok(all.every((s) => /^[A-Za-z0-9_-]{12}$/.test(s.window) && s.window !== s.stream) && new Set(all.map((s) => s.window)).size === all.length, 'each with its own window, never its id');
+  const handedOut = new Set(ids); // every stream id handed out (more below): no `from.window` may ever be one
   await quiet(200);
   ok(!home.events.some((e) => e.event === 'ready'), 'a stream with no space says no ready: live messages are only in a space');
   await quiet(5500); // the module activity the installs noted is written after 5 seconds (environment.js saveActivity)
@@ -555,7 +602,7 @@ try {
   same((await send('live-a', keep.id, { topic: 'pointer', data: { x: 1, y: 2 } }, samC)).json, { ok: true }, 'Sam sends: { ok: true }');
   const m1 = await pat1.until((e) => e.event === 'live');
   same(Object.keys(m1.data).sort(), ['at', 'data', 'from', 'module', 'seq', 'spaceId', 'topic'], 'the event: module, topic, data, from, at, seq, spaceId');
-  same([m1.data.module, m1.data.topic, m1.data.data, m1.data.from, m1.data.spaceId], ['live-a', 'pointer', { x: 1, y: 2 }, { key: sam.key, name: 'Sam', guest: false }, keep.id], 'what Sam sent, from Sam as the server knows him, in the Keep');
+  same([m1.data.module, m1.data.topic, m1.data.data, m1.data.from, m1.data.spaceId], ['live-a', 'pointer', { x: 1, y: 2 }, { key: sam.key, name: 'Sam', guest: false, window: samS.window }, keep.id], 'what Sam sent, from Sam as the server knows him and the window he sent from, in the Keep');
   ok(typeof m1.data.at === 'number' && m1.data.at >= t0 - 1000 && m1.data.at <= Date.now() + 1000 && Number.isInteger(m1.data.seq), 'at is the server\'s time and seq a whole number');
   ok(m1.id, 'the event has an id');
   for (const s of [pat2, ivyS, ownS, guestS]) await s.until((e) => e.event === 'live' && e.data.seq === m1.data.seq);
@@ -568,11 +615,61 @@ try {
   same(ownS.lives()[0].data.view, undefined, 'the page view of a page=1 stream does not get it twice');
   same(ownS.lives().length, 1, 'once on a page=1 stream');
 
-  await send('live-a', keep.id, { topic: 'pointer', data: { x: 3 } }, patC);
-  await samS.until((e) => e.event === 'live' && e.data.from.key === pat.key);
+  // A person's other windows (plan-live-own-windows.md): Pat sends from tab 1; tab 2 hears it, from tab 1's window; tab 1
+  // does not; Sam hears it as before.
+  const others = [samS, ivyS, ownS, guestS];
+  const countOf = (topic) => all.map((s) => s.lives().filter((e) => e.data.topic === topic).length);
+  same((await send('live-a', keep.id, { topic: 'pointer', data: { x: 3 }, stream: pat1.stream }, patC)).status, 200, 'Pat sends from tab 1');
+  const ownSeen = await pat2.until((e) => e.event === 'live' && e.data.from.key === pat.key);
+  same(ownSeen.data.from, { key: pat.key, name: 'Pat', guest: false, window: pat1.window }, 'Pat\'s tab 2 hears it, from tab 1\'s window');
+  for (const s of others) await s.until((e) => e.event === 'live' && e.data.from.key === pat.key);
   await quiet(300);
-  same(pat1.lives().filter((e) => e.data.from.key === pat.key).length + pat2.lives().filter((e) => e.data.from.key === pat.key).length, 0, 'Pat sends: neither of Pat\'s own two tabs gets it');
+  same(pat1.lives().filter((e) => e.data.from.key === pat.key).length, 0, 'tab 1, which sent it, does not');
+  same(countOf('pointer').slice(2), [1, 2, 2, 2, 0, 0, 0], 'everyone else as before: Sam, Ivy, the owner and the guest once more each; nobody outside');
   ok(samS.lives()[0].data.seq > m1.data.seq, 'seq counts up');
+  // `to` naming only someone else: Pat's other tab does not hear it. `to` naming Pat: it does (not the sending tab).
+  same((await send('live-a', keep.id, { topic: 'own.to.sam', data: {}, to: [sam.key], stream: pat1.stream }, patC)).status, 200, 'Pat sends to Sam alone');
+  await samS.until((e) => e.event === 'live' && e.data.topic === 'own.to.sam');
+  same((await send('live-a', keep.id, { topic: 'own.to.pat', data: {}, to: [pat.key], stream: pat1.stream }, patC)).status, 200, 'Pat sends to himself');
+  await pat2.until((e) => e.event === 'live' && e.data.topic === 'own.to.pat');
+  await quiet(300);
+  same(countOf('own.to.sam'), [0, 0, 1, 0, 0, 0, 0, 0, 0], '`to` naming only Sam: Sam alone, not Pat\'s other tab');
+  same(countOf('own.to.pat'), [0, 1, 0, 0, 0, 0, 0, 0, 0], '`to` naming Pat: his other tab alone, never the sending tab');
+  // Naming his own tab 2 instead: the message skips tab 2, reaches tab 1, and says tab 2's window. Nobody else changes.
+  same((await send('live-a', keep.id, { topic: 'own.swap', data: {}, stream: pat2.stream }, patC)).status, 200, 'Pat names his own tab 2\'s stream');
+  const swapped = await pat1.until((e) => e.event === 'live' && e.data.topic === 'own.swap');
+  same(swapped.data.from.window, pat2.window, 'tab 1 hears it, said to be from tab 2');
+  for (const s of others) await s.until((e) => e.event === 'live' && e.data.topic === 'own.swap');
+  await quiet(300);
+  same(countOf('own.swap'), [1, 0, 1, 1, 1, 1, 0, 0, 0], 'tab 2 does not; everyone else exactly as for any message');
+  // Refusals of the connection: none is delivered and none takes from the rates.
+  await refusalOf(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: patC, body: { topic: 'forge.none' } }), 400, 'stream must be the id the module stream gave', 'a send with no stream: 400');
+  await refusalOf(await send('live-a', keep.id, { topic: 'forge.num', stream: 42 }, patC), 400, 'stream must be the id the module stream gave', 'a stream that is not text: 400');
+  await refusalOf(await send('live-a', keep.id, { topic: 'forge.long', stream: 'z'.repeat(65) }, patC), 400, 'stream must be the id the module stream gave', 'a stream id over 64: 400');
+  const NOT_YOURS = 'open the space first; there is no module stream of yours there';
+  await refusalOf(await send('live-a', keep.id, { topic: 'forge.other', stream: samS.stream }, patC), 409, NOT_YOURS, 'another person\'s stream: 409');
+  await refusalOf(await send('live-a', keep.id, { topic: 'forge.guest', stream: guestS.stream }, patC), 409, NOT_YOURS, 'a guest\'s stream: 409');
+  const ownTower = await openStream(MS(tower.id), { cookie: owner });
+  await ready(ownTower);
+  handedOut.add(ownTower.stream);
+  await refusalOf(await send('live-a', keep.id, { topic: 'forge.space', stream: ownTower.stream }, owner), 409, NOT_YOURS, 'the sender\'s own stream in another space: 409');
+  const shut = await openStream(MS(keep.id), { cookie: patC });
+  await ready(shut);
+  handedOut.add(shut.stream);
+  shut.close();
+  await quiet(300);
+  await refusalOf(await send('live-a', keep.id, { topic: 'forge.closed', stream: shut.stream }, patC), 409, NOT_YOURS, 'a closed stream: 409');
+  await refusalOf(await send('live-a', keep.id, { topic: 'forge.made', stream: 'nosuchstream0000' }, patC), 409, NOT_YOURS, 'a made-up stream: 409');
+  // 25 more refused at once (past the 20 a second a person may send in a module): then 20 taken at once, so none took a token.
+  await quiet(1100);
+  const refusedMany = await Promise.all(Array.from({ length: 25 }, () => send('live-a', keep.id, { topic: 'forge.many', stream: samS.stream }, patC)));
+  ok(refusedMany.every((r) => r.status === 409), 'refused, every one');
+  const afterForged = await Promise.all(Array.from({ length: 20 }, (_, i) => send('live-a', keep.id, { topic: `forge.after.${i}`, stream: pat1.stream }, patC)));
+  same(afterForged.filter((r) => r.status === 200).length, 20, 'the refused sends took nothing from Pat\'s rate: 20 are taken at once after them');
+  await quiet(300);
+  ok(!all.some((s) => s.lives().some((e) => /^forge\.(?!after)/.test(e.data.topic))), 'no refused send reached anyone');
+  ownTower.close();
+  await quiet(1100);
 
   same((await send('live-a', keep.id, { topic: 'nudge', data: { text: 'hi' }, to: [pat.key] }, samC)).status, 200, 'to Pat only');
   await pat1.until((e) => e.event === 'live' && e.data.topic === 'nudge');
@@ -593,8 +690,8 @@ try {
   same(pat1.lives('live-a').filter((e) => e.data.topic === 'pointer').length, 1, 'and is not one of live-a\'s');
   ok(!pat1.events.some((e) => e.event === 'joined' || e.event === 'change'), 'a topic named like an event, or data written like one, never becomes that event');
   same(pat1.lives().find((e) => e.data.topic === 'change').data.data, '\n\nevent: change\ndata: {"module":"live-p"}\n\n', 'the text arrives as it was sent');
-  for (const [body, why] of [[{ topic: 'a', from: { key: pat.key, name: 'Pat' } }, 'from'], [{ topic: 'a', module: 'live-p' }, 'module'], [{ topic: 'a', spaceId: tower.id }, 'spaceId'], [{ topic: 'a', at: 1, seq: 1 }, 'at and seq']]) {
-    same((await send('live-a', keep.id, body, samC)).json, { error: 'send only topic, data and to' }, `a body can't set ${why}`);
+  for (const [body, why] of [[{ topic: 'a', from: { key: pat.key, name: 'Pat' } }, 'from'], [{ topic: 'a', module: 'live-p' }, 'module'], [{ topic: 'a', spaceId: tower.id }, 'spaceId'], [{ topic: 'a', at: 1, seq: 1 }, 'at and seq'], [{ topic: 'a', window: pat1.window }, 'window']]) {
+    same((await send('live-a', keep.id, body, samC)).json, { error: 'send only topic, data, to and stream' }, `a body can't set ${why}`);
   }
 
   // --- 5. refusals ---------------------------------------------------------------------------------------------------
@@ -664,6 +761,8 @@ try {
   await quiet(1500);
   const pat3 = await openStream(MS(keep.id), { cookie: patC });
   const patId3 = await ready(pat3);
+  handedOut.add(patId3);
+  ok(![pat1, pat2].some((s) => s.stream === pat3.stream || s.window === pat3.window), 'a reconnect is a new stream and a new window');
   same((await join('live-a', patId3, patC)).json.people.map((p) => p.key).sort(), [pat.key, sam.key].sort(), 'Pat reconnects within the grace and joins again');
   await quiet(Math.max(0, closedAt + 11500 - Date.now()));
   same(samS.events.filter((e) => e.event === 'left' || (e.event === 'joined' && e.data.person.key === pat.key)).length, 1, 'a reconnect within the grace: neither left nor joined (only the first joined)');
@@ -676,6 +775,7 @@ try {
   // A leave is at once.
   const pat4 = await openStream(MS(keep.id), { cookie: patC });
   const patId4 = await ready(pat4);
+  handedOut.add(patId4);
   await join('live-a', patId4, patC);
   await samS.until((e) => e.event === 'joined' && e.data.person.key === pat.key && e !== joinedEv);
   const leftBefore = samS.events.filter((e) => e.event === 'left').length;
@@ -700,9 +800,11 @@ try {
   const giaS = await openStream(MS(keep.id, gq(keepLink, gia.pass)));
   const gusS = await openStream(MS(keep.id, gq(keepLink, gus.pass)));
   const [giaId, gusId] = [await ready(giaS), await ready(gusS)];
+  handedOut.add(giaId).add(gusId);
   same((await send('live-a', keep.id, { topic: 'g.point', data: { x: 5 } }, null, gq(keepLink, gia.pass))).json, { ok: true }, 'a guest with their pass sends');
   const gm = await samS.until((e) => e.event === 'live' && e.data.topic === 'g.point');
-  same(gm.data.from, { key: gia.id, name: 'Gia (Guest)', guest: true }, 'from the guest as their pass names them');
+  same(gm.data.from, { key: gia.id, name: 'Gia (Guest)', guest: true, window: giaS.window }, 'from the guest as their pass names them, and their window');
+  await refusalOf(await send('live-a', keep.id, { topic: 'g.forge', stream: giaId }, null, gq(keepLink, gus.pass)), 409, 'open the space first; there is no module stream of yours there', 'Gus can\'t send on Gia\'s stream: 409');
   await gusS.until((e) => e.event === 'live' && e.data.topic === 'g.point');
   await guestS.until((e) => e.event === 'live' && e.data.topic === 'g.point');
   await quiet(300);
@@ -725,6 +827,8 @@ try {
   const noPassS = await openStream(MS(keep.id, gq(keepLink, 'not-a-pass')));
   same(noPassS.status, 200, 'a guest stream with a pass that is not one still opens (it receives)');
   const noPassId = await ready(noPassS);
+  handedOut.add(noPassId);
+  await refusalOf(await send('live-a', keep.id, { topic: 'g.nopass', stream: noPassId }, null, gq(keepLink, gia.pass)), 409, 'open the space first; there is no module stream of yours there', 'nor can anyone send on a stream with no pass');
   await refusal(await call('POST', `/api/modules/live-a/live/join?space=${keep.id}${gq(keepLink, gia.pass)}`, { body: { stream: noPassId } }), 409, 'open the space first; there is no module stream of yours there', 'but nobody can join with it, not even with a good pass');
   same((await send('live-a', keep.id, { topic: 'g.all', data: {} }, samC)).status, 200);
   await noPassS.until((e) => e.event === 'live' && e.data.topic === 'g.all');
@@ -873,6 +977,8 @@ try {
   const flooder = await mk('fay', 'Fay');
   const fayC = await login('fay', 'memberpass1234');
   await call('PATCH', `/api/spaces/${keep.id}`, { cookie: owner, body: { members: [pat.key, flooder.key] } });
+  const fayS = await openStream(MS(keep.id), { cookie: fayC });
+  handedOut.add(await ready(fayS));
   await quiet(5500);
   const beforeFlood = snapshot(dataDir);
   let floodTaken = 0;
@@ -887,20 +993,20 @@ try {
   const near = await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: JSON.stringify({ topic: 'a', data: 'x'.repeat(60000) }) });
   await refusal(near, 413, 'a live message\'s data can be at most 256 bytes', 'data of 60 KB: 413');
   await refusal(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: '{"topic":"a","data":' }), 400, 'bad JSON', 'malformed JSON: 400');
-  await refusal(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: '["topic"]' }), 400, 'send the message as JSON: { topic, data, to? }', 'a list: 400');
+  await refusal(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: '["topic"]' }), 400, 'send the message as JSON: { topic, data, to?, stream }', 'a list: 400');
   const deep = await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: `{"topic":"a","data":${'['.repeat(30000)}${']'.repeat(30000)}}` });
   ok([400, 413].includes(deep.status) && typeof deep.json?.error === 'string', `deeply nested data: refused (${deep.status} ${deep.json?.error})`);
-  await refusal(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: '{"topic":"a","__proto__":{"isAdmin":true}}' }), 400, 'send only topic, data and to', 'a __proto__ field: 400');
-  await refusal(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: '{"topic":"a","constructor":{"prototype":{"x":1}}}' }), 400, 'send only topic, data and to', 'a constructor field: 400');
+  await refusal(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: '{"topic":"a","__proto__":{"isAdmin":true}}' }), 400, 'send only topic, data, to and stream', 'a __proto__ field: 400');
+  await refusal(await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: '{"topic":"a","constructor":{"prototype":{"x":1}}}' }), 400, 'send only topic, data, to and stream', 'a constructor field: 400');
   await quiet(1100);
-  same((await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: '{"topic":"__proto__","data":{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}}}' })).status, 200, 'a __proto__ topic and pollution keys in data: taken as plain data');
+  same((await call('POST', `/api/modules/live-a/live?space=${keep.id}`, { cookie: fayC, raw: `{"topic":"__proto__","stream":${JSON.stringify(fayS.stream)},"data":{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}}}` })).status, 200, 'a __proto__ topic and pollution keys in data: taken as plain data');
   const polluted = await pat4.until((e) => e.event === 'live' && e.data.topic === '__proto__');
   same(JSON.stringify(polluted.data.data), '{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}}}', 'and delivered as it was');
   const me = await call('GET', '/api/me', { cookie: patC });
   ok(me.status === 200 && me.json.polluted === undefined && me.json.user.polluted === undefined && me.json.isAdmin === undefined, 'the server answers, unpolluted');
   // Many streams: 30 of Pat's in the Keep each get a message once.
   const many = await Promise.all(Array.from({ length: 30 }, () => openStream(MS(keep.id), { cookie: patC })));
-  await Promise.all(many.map(ready));
+  for (const id of await Promise.all(many.map(ready))) handedOut.add(id);
   same((await send('live-a', keep.id, { topic: 'many' }, fayC)).status, 200);
   await Promise.all(many.map((s) => s.until((e) => e.event === 'live' && e.data.topic === 'many')));
   ok(many.every((s) => s.lives().filter((e) => e.data.topic === 'many').length === 1), '30 streams each get it once');
@@ -910,7 +1016,11 @@ try {
   ok(joins.every((r) => r.status === 409 || r.status === 429), 'a flood of joins: 409 or 429');
 
   same(snapshot(dataDir), beforeFlood, 'the flood wrote nothing to DATA_DIR either');
-  ok(!/"topic"|polluted|zzzz/.test(serverLogHolds(dataDir)) && serverLogHolds(dataDir).split('\n').filter(Boolean).every((l) => JSON.parse(l).area === 'refused'), 'the server log holds only refused lines, never a live message\'s data');
+  // Every `from.window` any stream heard in all of the above: never a stream id handed out.
+  const fromWindows = new Set(open.flatMap((s) => (s.events || []).filter((e) => e.event === 'live').map((e) => e.data.from.window)));
+  ok(fromWindows.size >= 5 && [...fromWindows].every((w) => typeof w === 'string' && /^[A-Za-z0-9_-]{12}$/.test(w)), `every message carried a window (${fromWindows.size} seen)`);
+  same([...fromWindows].filter((w) => handedOut.has(w)), [], 'no from.window is ever a stream id handed out');
+  ok(!/"topic"|polluted|zzzz/.test(serverLogHolds(dataDir)) && serverLogHolds(dataDir).split('\n').filter(Boolean).every((l) => ['refused', 'startup'].includes(JSON.parse(l).area)), 'the server log holds only the start line and refused lines, never a live message\'s data');
   same(lkAsked.length, asked0, 'no call service was set, and nothing was asked of one');
   ok(!/A live stream's listener failed|server error/i.test(out), `the server logged no failure:\n${out.slice(-2000)}`);
   for (const s of open) s.close();
@@ -937,6 +1047,7 @@ try {
     const aS = await openStream(MS(sp.id), { cookie: aC });
     const bS = await openStream(MS(sp.id), { cookie: bC });
     const [aId, bId] = [await ready(aS), await ready(bS)];
+    await ready(await openStream(MS(sp.id), { cookie: own })); // the admin sends below, from a window of their own
     same((await call('POST', `/api/modules/live-a/live/join?space=${sp.id}`, { cookie: aC, body: { stream: aId } })).status, 200, 'Ann joins');
     same((await call('POST', `/api/modules/live-a/live/join?space=${sp.id}`, { cookie: bC, body: { stream: bId } })).status, 200, 'Ben joins');
     await aS.until((e) => e.event === 'joined');
@@ -960,14 +1071,20 @@ try {
     const r3 = await Promise.all([...Array.from({ length: 3 }, () => send('live-a', sp.id, { topic: 'r' }, own)), ...Array.from({ length: 3 }, () => send('live-p', sp.id, { topic: 'r' }, own))]);
     same(r3.filter((r) => r.status === 200).length, 5, 'MODULE_LIVE_PER_PERSON=5: five at once across modules');
     same(lkAsked.slice(from), [], 'still nothing asked of the call service');
-    // MODULE_LIVE_PER_GUEST_LINK=4: three guests on one link, three each at once (each under their own 3): four in all.
+    // MODULE_LIVE_PER_GUEST_LINK=4: two guests on one link, three each at once (each under their own 3): four in all. (Two:
+    // each sends from a module stream of their own, and one address may hold two on a link here.)
     const hallLink = (await call('POST', `/api/spaces/${sp.id}/guest-link`, { cookie: own, body: {} })).json.space.guestToken;
     const passes = [];
-    for (const name of ['Gil', 'Gwen', 'Gord']) passes.push((await call('POST', '/api/guest-join', { body: { token: hallLink, name } })).json.guest.pass);
+    for (const name of ['Gil', 'Gwen']) passes.push((await call('POST', '/api/guest-join', { body: { token: hallLink, name } })).json.guest.pass);
+    const gq2 = (pass) => `&guest=${encodeURIComponent(hallLink)}&pass=${encodeURIComponent(pass)}`;
+    const guestStreams = [];
+    for (const pass of passes) { const gs0 = await openStream(MS(sp.id, gq2(pass))); await ready(gs0); guestStreams.push(gs0); }
     await quiet(1100);
-    const rg = await Promise.all(passes.flatMap((pass) => Array.from({ length: 3 }, () => send('live-a', sp.id, { topic: 'g' }, null, `&guest=${encodeURIComponent(hallLink)}&pass=${encodeURIComponent(pass)}`))));
+    const rg = await Promise.all(passes.flatMap((pass) => Array.from({ length: 3 }, () => send('live-a', sp.id, { topic: 'g' }, null, gq2(pass)))));
     same(rg.filter((r) => r.status === 200).length, 4, 'MODULE_LIVE_PER_GUEST_LINK=4: four at once for everyone on one guest link');
     ok(rg.filter((r) => r.status === 429).every((r) => Number(r.retryAfter) >= 1), 'the rest 429 with Retry-After');
+    for (const gs0 of guestStreams) gs0.close();
+    await quiet(300);
 
     // Open module streams with a space are counted as GET /api/live's are (LIVE_STREAMS_PER_PERSON=4 here), apart from them.
     const more = [];
@@ -1097,6 +1214,8 @@ try {
     const watch2 = await openStream(MS(sp2.id), { cookie: cC });
     await ready(watch);
     await ready(watch2);
+    // The senders' own windows: Ann and Ben in the Hall, the admin there, Ann in the Yard.
+    for (const [cookie, space] of [[aC, sp.id], [bC, sp.id], [own, sp.id], [aC, sp2.id]]) await ready(await openStream(MS(space), { cookie }));
     const data = (bytes) => 'x'.repeat(bytes - 2);
     // Three people in two modules fill the 6000 a second together: 2000 each, taken.
     same((await send('live-big', sp.id, { topic: 'f', data: data(2000) }, aC)).status, 200, 'Ann, live-big: 2000 of the space\'s 6000 bytes');
@@ -1196,6 +1315,7 @@ try {
     }
     const { aaa, bbb } = envs;
     hostHeader = aaa.host;
+    await ready(await openStream(MS(aaa.sp.id), { cookie: aaa.ownC })); // aaa's owner sends below, from a window of their own
     same((await send('live-a', aaa.sp.id, { topic: 'pointer', data: { env: 'aaa' } }, aaa.ownC)).status, 200, 'the owner of aaa sends');
     await aaa.s.until((e) => e.event === 'live' && e.data.data.env === 'aaa');
     await refusal(await send('live-a', bbb.sp.id, { topic: 'x' }, aaa.ownC), 404, 'no such space', 'aaa\'s owner names bbb\'s space: 404');
@@ -1209,6 +1329,7 @@ try {
     hostHeader = aaa.host;
     const aLink = (await call('POST', `/api/spaces/${aaa.sp.id}/guest-link`, { cookie: aaa.ownC, body: {} })).json.space.guestToken;
     const aGuest = (await call('POST', '/api/guest-join', { body: { token: aLink, name: 'Ada' } })).json.guest;
+    await ready(await openStream(MS(aaa.sp.id, `&guest=${encodeURIComponent(aLink)}&pass=${encodeURIComponent(aGuest.pass)}`)));
     same((await send('live-a', aaa.sp.id, { topic: 'g' }, null, `&guest=${encodeURIComponent(aLink)}&pass=${encodeURIComponent(aGuest.pass)}`)).status, 200, 'aaa\'s guest sends in aaa');
     hostHeader = bbb.host;
     const bLink = (await call('POST', `/api/spaces/${bbb.sp.id}/guest-link`, { cookie: bbb.ownC, body: {} })).json.space.guestToken;

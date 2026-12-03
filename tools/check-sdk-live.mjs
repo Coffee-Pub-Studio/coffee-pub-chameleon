@@ -8,7 +8,10 @@
  *      call is cleaned and refused when it is bad (a field not named, a bad topic, a bad or long `to`, data over 256 bytes
  *      in UTF-8, data that is not plain JSON, a `__proto__` key anywhere); a module can't name another module or space,
  *      and only its own messages in its own space, on topics it subscribed to, are handed on; subscribe joins once the
- *      stream says `ready`, unsubscribing the last topic leaves; `lost` and a new `ready` join again with the new id and
+ *      stream says `ready`, unsubscribing the last topic leaves; `ready` keeps the window ({ stream, window }; one without a
+ *      well-formed window is not taken) and the module is told it with the state; publish sends `stream` and refuses with
+ *      409 before the first `ready`, after `lost` and after the server's 409; a message without a well-formed `from.window`
+ *      is dropped (plan-live-own-windows.md); `lost` and a new `ready` join again with the new id and
  *      tell the module `fresh` (its last-seen sequence numbers start over); the same `ready` twice joins once; a 409 waits
  *      for the next `ready`, a 403 closes until then, a 429 asks again after Retry-After; a message whose data has a
  *      `__proto__` key is dropped and every other reaches the module as its own copy; who is there only while watched;
@@ -27,13 +30,17 @@
  *      nobody on a call, three modules built here (live-t and live-u with `live: true`, live-n without), mounted by the
  *      real module host into real sandboxed frames on a page of the server, for two members and a guest (each in a
  *      browser context of their own; the guest by their pass). A topic subscribed as a module's page starts (before its
- *      frame's load event) is heard, also after the frame loads a new page. A message reaches the other two, never the sender;
+ *      frame's load event) is heard, also after the frame loads a new page. A message reaches the other two, never the
+ *      sending page; Ann's second page in the same browser context hears her, with `from.window` her first page's
+ *      host.live.window, and two pages of hers interleaved hear each other in order while Ben hears all of both;
  *      the same topic in another module is not heard; `from` has the sender's key, name, guest flag and tint (the same
  *      tint as Node's rule); `to` reaches only the one named; messages arrive in order; a burst is coalesced to the newest
  *      and every promise settles; the bridge refuses a bad topic, too much data, `__proto__`, extra fields and a raw call
  *      naming another module, and holds a raw flood to its rate; a module without `live` is closed and refused in the
  *      server's sentence; a message with a `__proto__` key in its data never reaches a module and pollutes nothing; a
- *      stale or repeated sequence number is dropped and a new `ready` starts them over; unsubscribe stops delivery; who is
+ *      stale or repeated sequence number from one window is dropped while a lower one from another window of the same
+ *      person is kept, and a new `ready` starts them over; host.live.window is set after ready and changes after the server
+ *      restarts, and is never a stream id; unsubscribe stops delivery; who is
  *      there arrives with tints, and a leave on unsubscribe, on a frame's new page, on unmount and on closing the tab
  *      (well inside the 10-second grace); the server restarted: every frame goes 'connecting', joins again on the new
  *      `ready`, and hears the new server's first sequence numbers. No page asks for the call's client, a call token or
@@ -133,6 +140,9 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
     };
   };
   const settle = () => new Promise((r) => setTimeout(r, 0));
+  // A stream's `ready`: its secret id and its public window (as the server mints it: 12 of A-Z, a-z, 0-9, _ and -).
+  const winOf = (id) => `w_${id}_window`;
+  const R = (id) => ({ stream: id, window: winOf(id) });
   const err = (message, status, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
   // Not in a space.
@@ -141,7 +151,7 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
     same(x.b.state(), 'closed', 'not in a space: closed');
     same(await x.call('live.publish', { topic: 'a' }), { error: 'live messages are only in a space', status: 400, retryAfter: undefined }, 'publish refused in the plan\'s sentence');
     same((await x.call('live.subscribe', { topic: 'a' })).status, 400, 'subscribe refused');
-    x.b.onStream('ready', { stream: 's1' });
+    x.b.onStream('ready', R('s1'));
     await settle();
     same(x.asked, [], 'and nothing is asked of the server');
   }
@@ -158,17 +168,19 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
     }
     same((await x.call('live.people', { on: 'yes' })).status, 400, 'people: on must be true or false');
     same((await x.call('live.state', { module: 'x' })).status, 400, 'state: no fields');
-    x.b.onStream('ready', { stream: 's1' });
+    x.b.onStream('ready', R('s1'));
     await settle(); await settle();
     same(x.asked.map((a) => [a.path, a.body]), [['/join', { stream: 's1' }]], 'ready: joins with the stream\'s id');
     same(x.b.state(), 'open', 'and is open once the server answered');
     same(x.events('live.state').map((e) => e.state), ['connecting', 'open'], 'the module heard connecting (fresh) then open');
     ok(x.events('live.state')[0].fresh === true, 'the first state after a ready says fresh');
-    x.b.onStream('ready', { stream: 's1' });
+    same(x.events('live.state').map((e) => e.window), [winOf('s1'), winOf('s1')], 'each state says this window\'s id, from the ready');
+    same([x.b.window(), await x.call('live.state', {})], [winOf('s1'), { state: 'open', window: winOf('s1') }], 'the bridge keeps the window, and live.state answers it');
+    x.b.onStream('ready', R('s1'));
     await settle();
     same(x.asked.length, 1, 'the same ready twice (a late mount) joins once');
     // Messages: only this module's, in this space, on a subscribed topic.
-    const msg = (o) => ({ module: 'board', spaceId: 'keep', topic: 'pointer', data: { x: 1 }, from: { key: 'al01', name: 'Al', guest: false }, at: 5, seq: 1, ...o });
+    const msg = (o) => ({ module: 'board', spaceId: 'keep', topic: 'pointer', data: { x: 1 }, from: { key: 'al01', name: 'Al', guest: false, window: 'AlWindow0001' }, at: 5, seq: 1, ...o });
     const original = { x: 1, nest: { y: 2 } };
     x.b.onStream('live', msg({ data: original }));
     x.b.onStream('live', msg({ module: 'other', seq: 2 }));
@@ -178,12 +190,18 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
     x.b.onStream('live', msg({ data: { deep: [JSON.parse('{"__proto__":{"polluted":true}}')] }, seq: 6 }));
     x.b.onStream('live', msg({ from: { key: 'NOT A KEY', name: 'x' }, seq: 7 }));
     x.b.onStream('live', msg({ seq: 0 }));
-    x.b.onStream('live', msg({ seq: 8, from: { key: 'guest-Zed01', name: 'Zed'.repeat(40), guest: true, extra: 1 } }));
+    x.b.onStream('live', msg({ seq: 8, from: { key: 'guest-Zed01', name: 'Zed'.repeat(40), guest: true, window: 'ZedWin_-0001', extra: 1 } }));
+    // From which window: a message without a well-formed `from.window` is dropped.
+    x.b.onStream('live', msg({ seq: 10, from: { key: 'al01', name: 'Al', guest: false } }));
+    for (const [w, i] of [[42, 11], ['', 12], ['short', 13], ['x'.repeat(25), 14], ['has space 01', 15], ['has.dot.0001', 16], [{}, 17]]) x.b.onStream('live', msg({ seq: i, from: { key: 'al01', name: 'Al', guest: false, window: w } }));
     const got = x.events('live.message');
-    same(got.map((m) => m.seq), [1, 8], 'only this module\'s, in this space, on a subscribed topic, well formed, with no __proto__ key in its data');
-    same(got[0], { topic: 'pointer', data: { x: 1, nest: { y: 2 } }, from: { key: 'al01', name: 'Al', guest: false }, at: 5, seq: 1 }, 'what the module gets: topic, data, from, at, seq');
+    same(got.map((m) => m.seq), [1, 8], 'only this module\'s, in this space, on a subscribed topic, well formed (with a well-formed from.window), with no __proto__ key in its data');
+    same(got[0], { topic: 'pointer', data: { x: 1, nest: { y: 2 } }, from: { key: 'al01', name: 'Al', guest: false, window: 'AlWindow0001' }, at: 5, seq: 1 }, 'what the module gets: topic, data, from (with its window), at, seq');
     ok(got[0].data !== original && got[0].data.nest !== original.nest, 'the data is a copy of its own, never the one shared with other mounts');
-    same(got[1].from, { key: 'guest-Zed01', name: 'Zed'.repeat(40).slice(0, 80), guest: true }, 'from: only key, name (cut to 80) and guest');
+    same(got[1].from, { key: 'guest-Zed01', name: 'Zed'.repeat(40).slice(0, 80), guest: true, window: 'ZedWin_-0001' }, 'from: only key, name (cut to 80), guest and window');
+    same(L.cleanIncoming(msg({ from: { key: 'al01', name: 'Al', window: 'abcdefgh' } }), 'board', 'keep').from.window, 'abcdefgh', 'cleanIncoming keeps a window of 8 characters');
+    same(L.cleanIncoming(msg({ from: { key: 'al01', name: 'Al', window: 'A'.repeat(24) } }), 'board', 'keep').from.window, 'A'.repeat(24), 'and of 24');
+    same(L.cleanIncoming(msg({ from: { key: 'al01', name: 'Al', window: 'abcdefg' } }), 'board', 'keep'), null, 'and drops one of 7');
     same(({}).polluted, undefined, 'nothing polluted');
     // Unsubscribe the last topic: leave.
     await x.call('live.unsubscribe', { topic: 'pointer' });
@@ -196,9 +214,9 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
     same((await x.call('live.publish', { topic: 'a', to: ['abcd', 'bcde', 'cdef'] })).error, 'to must list 1 to 2 people', 'and its `to`');
     // Publish: the body has only topic, data and to, and goes to this module's route ('').
     same(await x.call('live.publish', { topic: 'pointer', data: { x: 2 } }), true, 'publish resolves true once the server took it');
-    same(x.asked.at(-1), { path: '', body: { topic: 'pointer', data: { x: 2 } }, keepalive: false }, 'with only topic and data');
+    same(x.asked.at(-1), { path: '', body: { topic: 'pointer', data: { x: 2 }, stream: 's1' }, keepalive: false }, 'with topic, data and this window\'s stream');
     await x.call('live.publish', { topic: 'nudge', data: null, to: ['al01', 'al01'] });
-    same(x.asked.at(-1).body, { topic: 'nudge', data: null, to: ['al01'] }, 'to once each');
+    same(x.asked.at(-1).body, { topic: 'nudge', data: null, to: ['al01'], stream: 's1' }, 'to once each');
     same((await x.call('live.publish', { topic: 'pointer', data: 1, module: 'other' })).error, 'send only topic, data and to', 'publish naming another module: refused');
     // The rate: 3 a second here (from the join answer).
     x.tick(2000);
@@ -214,28 +232,28 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
   {
     const x = makeBridge();
     await x.call('live.subscribe', { topic: 'pointer' });
-    x.b.onStream('ready', { stream: 's1' });
+    x.b.onStream('ready', R('s1'));
     await settle(); await settle();
     x.b.onStream('lost', {});
     same(x.b.state(), 'connecting', 'lost: connecting');
-    x.b.onStream('ready', { stream: 's2' });
+    x.b.onStream('ready', R('s2'));
     await settle(); await settle();
     same(x.asked.map((a) => a.body.stream), ['s1', 's2'], 'a new ready: joins again with the new id');
     same(x.events('live.state').filter((e) => e.fresh).length, 2, 'and says fresh each time');
     same(x.b.state(), 'open', 'open again');
     x.answers['/join'] = err('open the space first; there is no module stream of yours there', 409);
-    x.b.onStream('ready', { stream: 's3' });
+    x.b.onStream('ready', R('s3'));
     await settle(); await settle();
     same(x.b.state(), 'connecting', 'a 409 (that stream is gone): connecting, waiting for the next ready');
     same(x.timers().length, 0, 'and not asked again on a timer');
     x.answers['/join'] = err('this module doesn\'t use live messages', 400);
-    x.b.onStream('ready', { stream: 's4' });
+    x.b.onStream('ready', R('s4'));
     await settle(); await settle();
     same(x.b.state(), 'closed', 'a 400: closed');
-    same(x.events('live.state').at(-1), { state: 'closed', reason: 'this module doesn\'t use live messages' }, 'with the server\'s sentence');
+    same(x.events('live.state').at(-1), { state: 'closed', window: winOf('s4'), reason: 'this module doesn\'t use live messages' }, 'with the server\'s sentence');
     same((await x.call('live.publish', { topic: 'a' })).error, 'this module doesn\'t use live messages', 'publish refused in it');
     x.answers['/join'] = err('too many live messages; wait a moment', 429, { retryAfter: 2 });
-    x.b.onStream('ready', { stream: 's5' });
+    x.b.onStream('ready', R('s5'));
     await settle(); await settle();
     same(x.timers().map((t) => t.ms), [2000], 'a 429: asked again after Retry-After');
     x.answers['/join'] = { ok: true, people: [] };
@@ -243,16 +261,48 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
     await settle(); await settle();
     same([x.asked.at(-1).body.stream, x.b.state()], ['s5', 'open'], 'and joined');
     x.answers['/join'] = err('the server failed', 500);
-    x.b.onStream('ready', { stream: 's6' });
+    x.b.onStream('ready', R('s6'));
     await settle(); await settle();
     same(x.timers().map((t) => t.ms), [3000], 'no answer or a failure: asked again in 3 seconds');
+  }
+
+  // Which window: no publish without a stream (before the first ready, after lost, after the server's 409); a ready
+  // without a well-formed window is not taken; a 409 on publish drops the stream until the next ready.
+  {
+    const CONNECTING = { error: 'live messages are connecting; try again in a moment', status: 409, retryAfter: undefined };
+    const x = makeBridge();
+    same(x.b.window(), null, 'no window before the first ready');
+    same(await x.call('live.publish', { topic: 'a' }), CONNECTING, 'publish before the first ready: 409, in a plain sentence');
+    x.b.onStream('ready', { stream: 's1' });
+    x.b.onStream('ready', { stream: 's1', window: 'short' });
+    same([x.b.window(), x.b.state()], [null, 'connecting'], 'a ready without a well-formed window is not taken');
+    same(await x.call('live.publish', { topic: 'a' }), CONNECTING, 'so publish still refuses');
+    x.b.onStream('ready', R('s1'));
+    await settle(); await settle();
+    same(x.b.window(), winOf('s1'), 'a good ready: the window is kept');
+    same(await x.call('live.publish', { topic: 'a' }), true, 'and publish goes');
+    same(x.asked.at(-1), { path: '', body: { topic: 'a', data: null, stream: 's1' }, keepalive: false }, 'naming this window\'s stream');
+    x.b.onStream('lost', {});
+    same([x.b.window(), x.events('live.state').at(-1)], [null, { state: 'connecting', window: null }], 'lost: no window, and the module is told so');
+    const asked = x.asked.length;
+    same(await x.call('live.publish', { topic: 'a' }), CONNECTING, 'publish after lost: 409');
+    same(x.asked.length, asked, 'and nothing was asked of the server (nothing is held for later)');
+    x.b.onStream('ready', R('s2'));
+    await settle(); await settle();
+    same(await x.call('live.publish', { topic: 'b' }), true, 'a new ready: publish goes again');
+    same(x.asked.at(-1).body.stream, 's2', 'with the new stream');
+    same(x.events('live.state').at(-1).window, winOf('s2'), 'and the module was told the new window');
+    x.answers[''] = err('open the space first; there is no module stream of yours there', 409);
+    same((await x.call('live.publish', { topic: 'c' })).status, 409, 'the server says that stream is gone: 409');
+    same([x.b.window(), x.b.state()], [null, 'connecting'], 'and the stream and window are dropped until the next ready');
+    same(await x.call('live.publish', { topic: 'c' }), CONNECTING, 'so the next publish refuses at once');
   }
 
   // Who is there: only while watched; joined and left of this module only.
   {
     const x = makeBridge({ answers: { '/join': { ok: true, people: [{ key: 'al01', name: 'Al', guest: false }] } } });
     same(await x.call('live.people', { on: true }), { state: 'connecting', people: [] }, 'watching before the join: nobody yet');
-    x.b.onStream('ready', { stream: 's1' });
+    x.b.onStream('ready', R('s1'));
     await settle(); await settle();
     same(x.events('live.people'), [{ joined: null, left: null, people: [{ key: 'al01', name: 'Al', guest: false }] }], 'the join answer: who is there');
     x.b.onStream('joined', { module: 'board', spaceId: 'keep', person: { key: 'bo02', name: 'Bo', guest: false }, people: [{ key: 'al01', name: 'Al' }, { key: 'bo02', name: 'Bo' }] });
@@ -271,12 +321,12 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
   {
     const x = makeBridge();
     await x.call('live.subscribe', { topic: 'pointer' });
-    x.b.onStream('ready', { stream: 's1' });
+    x.b.onStream('ready', R('s1'));
     await settle(); await settle();
     x.b.reset();
     await settle(); await settle();
     same(x.asked.at(-1), { path: '/leave', body: { stream: 's1' }, keepalive: false }, 'a new page in the frame: leaves');
-    x.b.onStream('live', { module: 'board', spaceId: 'keep', topic: 'pointer', data: 1, from: { key: 'al01', name: 'Al' }, at: 1, seq: 1 });
+    x.b.onStream('live', { module: 'board', spaceId: 'keep', topic: 'pointer', data: 1, from: { key: 'al01', name: 'Al', window: 'AlWindow0001' }, at: 1, seq: 1 });
     same(x.events('live.message').length, 0, 'and its old topics are forgotten');
     await x.call('live.subscribe', { topic: 'pointer' });
     await settle(); await settle();
@@ -284,14 +334,14 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
     same(x.asked.at(-1), { path: '/leave', body: { stream: 's1' }, keepalive: true }, 'the page going: leaves at once, with a keepalive request');
     const y = makeBridge();
     await y.call('live.subscribe', { topic: 'pointer' });
-    y.b.onStream('ready', { stream: 's9' });
+    y.b.onStream('ready', R('s9'));
     await settle(); await settle();
     y.b.destroy();
     await settle(); await settle();
     same(y.asked.at(-1), { path: '/leave', body: { stream: 's9' }, keepalive: false }, 'unmounted: leaves');
     const before = y.sent.length;
     y.b.onStream('live', { module: 'board', spaceId: 'keep', topic: 'pointer', data: 1, from: { key: 'al01', name: 'Al' }, at: 1, seq: 2 });
-    y.b.onStream('ready', { stream: 's10' });
+    y.b.onStream('ready', R('s10'));
     await settle();
     same([y.sent.length, y.asked.length, y.b.state()], [before, 2, 'closed'], 'and hears, says and asks nothing more');
     same((await y.call('live.publish', { topic: 'a' })).status, 400, 'publishing after it: refused');
@@ -333,6 +383,12 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
     hub.join('s1', 'tok', (t, d) => b.push([t, d]));
     run();
     same(b, [['ready', { stream: 'A1' }]], 'a mount that joins later is handed the id at once');
+    c1.send('ready', { stream: 'A1W', window: 'A1window0001' });
+    same(a.at(-1), ['ready', { stream: 'A1W', window: 'A1window0001' }], 'the window comes with the id');
+    const late = [];
+    hub.join('s1', 'tok', (t, d) => late.push([t, d]));
+    run();
+    same(late, [['ready', { stream: 'A1W', window: 'A1window0001' }]], 'and a mount that joins later is handed both');
     c1.fire('error');
     same(a.at(-1), ['lost', {}], 'an error: lost');
     c1.opened();
@@ -447,7 +503,7 @@ const MODULE_JS = String.raw`(function () {
     if (!c || c.livecmd !== 1) return;
     var answer = function (o) { report(Object.assign({ kind: 'answer', id: c.id }, o)); };
     try {
-      if (c.op === 'state') return answer({ state: host.live.state, states: states });
+      if (c.op === 'state') return answer({ state: host.live.state, states: states, window: host.live.window });
       if (c.op === 'inbox') return answer({ inbox: inbox.join('\n'), count: inbox.length });
       if (c.op === 'tint') return answer({ tints: c.keys.map(function (k) { return host.live.tint(k); }) });
       if (c.op === 'subscribe') {
@@ -577,7 +633,8 @@ else {
   let browser = null;
   const tabs = [];
   const asked = []; // every request a page made: [tab, url]
-  const streamIds = new Set(); // every module stream id a page named in a join or leave
+  const streamIds = new Set(); // every module stream id a page named in a send, join or leave
+  const lastStream = {}; // tab name -> the stream id that page named last
   try {
     await start();
     ok(/No LiveKit: voice and video are off\./.test(out), 'the throwaway server has no LiveKit');
@@ -599,8 +656,9 @@ else {
     const { cdp } = browser;
     // A tab of its own browser context (its own cookies), with no clock or random number stand-ins: the SDK's pacing and
     // the bridge's rate run on the real clock.
-    const openTab = async (name, cookie) => {
-      const { browserContextId } = await cdp.send('Target.createBrowserContext');
+    // `alongside`: another page in that tab's browser context (the same person, the same cookies: a second window).
+    const openTab = async (name, cookie, alongside = null) => {
+      const { browserContextId } = alongside ? { browserContextId: alongside.browserContextId } : await cdp.send('Target.createBrowserContext');
       const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', browserContextId });
       const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
       const s = (m, p) => cdp.send(m, p, sessionId);
@@ -610,9 +668,9 @@ else {
         asked.push([name, m.params.request.url]);
         // The stream ids the page joins and leaves with: none may ever reach a module.
         const said = /"stream":"([^"]+)"/.exec(m.params.request.postData || '');
-        if (said) streamIds.add(said[1]);
+        if (said) { streamIds.add(said[1]); lastStream[name] = said[1]; }
       });
-      if (cookie) await s('Network.setCookie', { name: 'app_session', value: cookie, url: base(), httpOnly: true });
+      if (cookie && !alongside) await s('Network.setCookie', { name: 'app_session', value: cookie, url: base(), httpOnly: true });
       const tab = {
         name, targetId, browserContextId, sessionId,
         eval: async (expr) => {
@@ -622,7 +680,7 @@ else {
         },
         close: async () => {
           await cdp.send('Target.closeTarget', { targetId }).catch(() => {});
-          await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+          if (!alongside) await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
         },
       };
       tabs.push(tab);
@@ -671,7 +729,11 @@ else {
     same((await cmd(A, 't', 'publish', { topic: 'pointer', data: { x: 1 } })).result, true, 'publish resolves true');
     const m1 = await until(B, "g.mod === 't' && g.kind === 'message' && g.name === 'p1'");
     same(m1[0].data, { x: 1 }, 'Ben\'s live-t hears it');
-    same(m1[0].from, { key: ann.key, name: 'Ann', guest: false, tint: personTint(ann.key) }, 'from Ann, with her tint');
+    const windowOf = async (T, k = 't') => (await cmd(T, k, 'state')).window;
+    const annWindow = await windowOf(A);
+    ok(/^[A-Za-z0-9_-]{12}$/.test(annWindow || ''), `host.live.window is set once the stream is ready (${annWindow})`);
+    same(await windowOf(A, 'u'), annWindow, 'every module frame on one page is one window: they share the page\'s stream');
+    same(m1[0].from, { key: ann.key, name: 'Ann', guest: false, tint: personTint(ann.key), window: annWindow }, 'from Ann, with her tint and her window');
     same([m1[0].meta.topic, typeof m1[0].meta.at, Number.isInteger(m1[0].meta.seq)], ['pointer', 'number', true], 'meta: topic, the server\'s time and sequence');
     const m1b = await until(B, "g.mod === 't' && g.kind === 'message' && g.name === 'p2'");
     ok(true, 'both handlers on the topic hear it');
@@ -683,7 +745,7 @@ else {
     // The guest sends, as themselves.
     await cmd(G, 't', 'publish', { topic: 'pointer', data: { x: 2 } });
     const gm = await until(B, "g.mod === 't' && g.kind === 'message' && g.name === 'p1' && g.data?.x === 2");
-    same(gm[0].from, { key: giaId, name: 'Gia (Guest)', guest: true, tint: personTint(giaId) }, 'a guest sends as the id and name on their pass');
+    same(gm[0].from, { key: giaId, name: 'Gia (Guest)', guest: true, tint: personTint(giaId), window: await windowOf(G) }, 'a guest sends as the id and name on their pass, from their window');
     await sleep(300);
     same((await got(G, "g.kind === 'message' && g.data?.x === 2")).length, 0, 'and never hears it');
     // Another module: live-u's 'pointer' is live-u's only.
@@ -699,6 +761,36 @@ else {
     // The tint in the frame is Node's.
     const tints = (await cmd(B, 't', 'tint', { keys: [ann.key, ben.key, giaId, 'abcd'] })).tints;
     same(tints, [ann.key, ben.key, giaId, 'abcd'].map(personTint), 'host.live.tint in a real frame gives the same tints');
+
+    // A person's other window (plan-live-own-windows.md): Ann in a second page of the same browser context. The page that
+    // sent never hears it; her other page does, with the sending page's window; two windows interleaved hear each other in
+    // order, and Ben hears both, all of it.
+    const A2 = await openTab('Ann 2', annC, A);
+    same(await A2.eval(PAGE_SETUP({ space: hall.id, mods })), true, 'Ann\'s second page mounts the modules');
+    for (const k of Object.keys(mods)) await until(A2, `g.mod === '${k}' && g.kind === 'ready'`, undefined, `${k} ready on Ann's second page`);
+    await cmd(A, 't', 'subscribe', { topic: 'mix', name: 'mix' });
+    await cmd(A2, 't', 'subscribe', { topic: 'mix', name: 'mix' });
+    await cmd(B, 't', 'subscribe', { topic: 'mix', name: 'mix' });
+    for (const [T, k] of [[A, 't'], [A2, 't'], [B, 't']]) await stateIs(T, k, 'open');
+    const ann2Window = await windowOf(A2);
+    ok(/^[A-Za-z0-9_-]{12}$/.test(ann2Window || '') && ann2Window !== annWindow, 'Ann\'s second page is a window of its own');
+    await cmd(A, 't', 'publish', { topic: 'mix', data: { i: 0 } });
+    const own = await until(A2, "g.mod === 't' && g.name === 'mix' && g.data?.i === 0");
+    same(own[0].from, { key: ann.key, name: 'Ann', guest: false, tint: personTint(ann.key), window: annWindow }, 'Ann\'s other page hears her, from the sending page\'s window');
+    await sleep(300);
+    same((await got(A, "g.kind === 'message' && g.name === 'mix'")).length, 0, 'the page that sent it does not');
+    for (let i = 1; i < 6; i += 1) await cmd(i % 2 ? A2 : A, 't', 'publish', { topic: 'mix', data: { i } });
+    await until(B, "g.name === 'mix' && g.data?.i === 5");
+    await until(A, "g.name === 'mix' && g.data?.i === 5");
+    await until(A2, "g.name === 'mix' && g.data?.i === 4");
+    await sleep(300);
+    same((await got(A, "g.name === 'mix'")).map((g) => [g.data.i, g.from.window]), [[1, ann2Window], [3, ann2Window], [5, ann2Window]], 'interleaved: the first page hears every one of the second\'s, in order');
+    same((await got(A2, "g.name === 'mix'")).map((g) => [g.data.i, g.from.window]), [[0, annWindow], [2, annWindow], [4, annWindow]], 'and the second every one of the first\'s');
+    const benMix = await got(B, "g.name === 'mix'");
+    same(benMix.map((g) => g.data.i), [0, 1, 2, 3, 4, 5], 'Ben hears all of both windows\' messages, in order: none dropped as stale');
+    ok(benMix.every((g, i) => i === 0 || g.meta.seq > benMix[i - 1].meta.seq), 'with rising sequence numbers');
+    await A2.close();
+    tabs.splice(tabs.indexOf(A2), 1);
 
     // In order, and a burst coalesced to the newest.
     await cmd(B, 't', 'subscribe', { topic: 'ord', name: 'ord' });
@@ -739,26 +831,33 @@ else {
 
     // __proto__ sent past every page (straight to the server): dropped by the host, nothing polluted.
     await sleep(1100);
-    const rawPost = await http('POST', `/api/modules/live-t/live?space=${hall.id}`, { cookie: annC, raw: '{"topic":"pointer","data":{"__proto__":{"polluted":true},"a":1}}' });
+    const annStream = lastStream.Ann; // Ann's page's stream, as her page named it
+    const rawPost = await http('POST', `/api/modules/live-t/live?space=${hall.id}`, { cookie: annC, raw: `{"topic":"pointer","stream":${JSON.stringify(annStream)},"data":{"__proto__":{"polluted":true},"a":1}}` });
     same(rawPost.status, 200, 'the server takes data with a __proto__ key (it is only data there)');
-    await http('POST', `/api/modules/live-t/live?space=${hall.id}`, { cookie: annC, body: { topic: 'pointer', data: { after: 1 } } });
+    await http('POST', `/api/modules/live-t/live?space=${hall.id}`, { cookie: annC, body: { topic: 'pointer', data: { after: 1 }, stream: annStream } });
     await until(B, "g.name === 'p1' && g.data?.after === 1");
     same((await got(B, "g.kind === 'message' && g.data && g.data?.a === 1")).length, 0, 'a message whose data has a __proto__ key never reaches the module');
     ok((await got(B, "g.kind === 'message'")).every((g) => g.polluted === null && g.plain === true), 'every message the module got is plain data, and nothing in the frame was polluted');
     same(await B.eval('({}).polluted === undefined && Object.prototype.polluted === undefined'), true, 'nor in the page');
 
-    // Stale and repeated sequence numbers: dropped; a fresh ready starts them over.
+    // Stale and repeated sequence numbers: dropped, per window of a person; a fresh ready starts them over. (The server never
+    // sends these: fed to the frame directly.)
     const lastSeq = (await got(B, "g.name === 'p1'")).at(-1).meta.seq;
-    const inject = (seq, mark) => B.eval(`(window.__mods.t.m.send('live.message', { topic: 'pointer', data: { inj: ${mark} }, from: { key: ${JSON.stringify(ann.key)}, name: 'Ann', guest: false }, at: Date.now(), seq: ${seq} }), true)`);
+    const inject = (seq, mark, win = annWindow) => B.eval(`(window.__mods.t.m.send('live.message', { topic: 'pointer', data: { inj: ${mark} }, from: { key: ${JSON.stringify(ann.key)}, name: 'Ann', guest: false, window: ${JSON.stringify(win)} }, at: Date.now(), seq: ${seq} }), true)`);
     await inject(lastSeq - 1, 1);
     await inject(lastSeq, 2);
     await inject(lastSeq + 100, 3);
     await inject(lastSeq + 100, 4);
     await inject(lastSeq + 50, 5);
-    await until(B, "g.name === 'p1' && g.data?.inj === 3");
+    await inject(lastSeq + 60, 7, 'AnnOtherWin1');
+    await inject(lastSeq + 60, 8, 'AnnOtherWin1');
+    await inject(lastSeq + 1, 9, 'AnnOtherWin2');
+    await B.eval(`(window.__mods.t.m.send('live.message', { topic: 'pointer', data: { inj: 10 }, from: { key: ${JSON.stringify(ann.key)}, name: 'Ann', guest: false }, at: Date.now(), seq: ${lastSeq + 200} }), true)`);
+    await until(B, "g.name === 'p1' && g.data?.inj === 9");
     await sleep(300);
-    same((await got(B, "g.name === 'p1' && g.data?.inj")).map((g) => g.data?.inj), [3], 'older, equal and repeated sequence numbers from the same person are dropped');
-    await B.eval("(window.__mods.t.m.send('live.state', { state: 'open', fresh: true }), true)");
+    same((await got(B, "g.name === 'p1' && g.data?.inj")).map((g) => g.data?.inj), [3, 7, 9], 'older, equal and repeated sequence numbers from the same window are dropped; a lower one from another window of the same person not heard from yet is kept; one with no window is dropped');
+    const benWindow = await windowOf(B);
+    await B.eval(`(window.__mods.t.m.send('live.state', { state: 'open', fresh: true, window: ${JSON.stringify(benWindow)} }), true)`);
     await inject(1, 6);
     await until(B, "g.name === 'p1' && g.data?.inj === 6");
     ok(true, 'after a fresh ready, sequence numbers start over');
@@ -769,7 +868,7 @@ else {
     await until(B, "g.name === 'p2' && g.data?.un === 1");
     await sleep(300);
     same((await got(B, "g.name === 'p1' && g.data?.un === 1")).length, 0, 'unsubscribed: that handler hears no more, the other still does');
-    for (const name of ['p2', 'ord', 'co', 'early']) await cmd(B, 't', 'unsubscribe', { name });
+    for (const name of ['p2', 'ord', 'co', 'early', 'mix']) await cmd(B, 't', 'unsubscribe', { name });
     const benLeft = await until(A, `g.mod === 't' && g.kind === 'people' && g.left && g.left.key === ${JSON.stringify(ben.key)}`, 3000, 'Ben left');
     ok(benLeft.length === 1, 'Ben\'s last topic unsubscribed: Ann is told he left, at once');
     await cmd(A, 't', 'publish', { topic: 'pointer', data: { gone: 1 } });
@@ -781,11 +880,14 @@ else {
     await cmd(B, 't', 'subscribe', { topic: 'after', name: 'after' });
     await stateIs(B, 't', 'open');
     const beforeSeq = (await got(G, "g.kind === 'message'")).at(-1).meta.seq;
+    const windowsBefore = [await windowOf(A), await windowOf(B), await windowOf(G)];
     const peopleBefore = (await got(A, "g.mod === 't' && g.kind === 'people'")).length;
     await stop();
     await start();
     same(child.exitCode, null, 'the server is back');
     for (const [T, k] of [[A, 't'], [B, 't'], [G, 't']]) await stateIs(T, k, 'open');
+    const windowsAfter = [await windowOf(A), await windowOf(B), await windowOf(G)];
+    ok(windowsAfter.every((w, i) => /^[A-Za-z0-9_-]{12}$/.test(w || '') && w !== windowsBefore[i]), 'host.live.window changed with the new stream after the restart');
     const states = (await cmd(B, 't', 'state')).states;
     ok(states.includes('connecting') && states.at(-1) === 'open', `the module heard 'connecting' then 'open' (${states.join(', ')})`);
     const peopleAfter = await until(A, `g.mod === 't' && g.kind === 'people' && g.people.length === 3`);
@@ -798,6 +900,8 @@ else {
     // the restart -- holds a module stream's id or the guest's pass.
     const pass = await G.eval('window.__guest.pass');
     ok(streamIds.size >= 6, `the stream ids the pages joined with are known (${streamIds.size})`);
+    const seenWindows = new Set([...windowsBefore, ...windowsAfter, annWindow, ann2Window]);
+    same([...seenWindows].filter((w) => streamIds.has(w)), [], 'no window is any stream id the pages named');
     for (const T of [A, B, G]) {
       for (const k of Object.keys(mods)) {
         const { inbox, count } = await cmd(T, k, 'inbox');
