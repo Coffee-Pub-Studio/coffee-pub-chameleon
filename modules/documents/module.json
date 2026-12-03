@@ -111,11 +111,11 @@
       {
         "name": "setTags",
         "label": "Tag this document",
-        "description": "Put tags from the space's own list on a document, or take them off.",
+        "description": "Put tags from the {space}'s own list on a document, or take them off.",
         "effect": "write",
         "aiChat": false,
         "input": { "document": "ref:documents:document", "add": "string?", "remove": "string?" },
-        "inputHints": { "add": "Tags to put on, by name, with commas between them. Only tags the space already has.", "remove": "Tags to take off, by name, with commas between them." }
+        "inputHints": { "add": "Tags to put on, by name, with commas between them. Only tags the {space} already has.", "remove": "Tags to take off, by name, with commas between them." }
       },
       {
         "name": "appendText",
