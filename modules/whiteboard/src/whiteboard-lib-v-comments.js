@@ -65,6 +65,21 @@
     if (said) return said.length > 200 ? `${said.slice(0, 199)}…` : said;
     return WB_COMMENT_NAMES[b.type] || 'a shape';
   }
+  // The word at a place in some text, for the quote of a pin dropped on a word: `offset` is a character position in `text`; the word is
+  // the run of letters, digits and marks around it (or just before it, when it is at a word's end), at most 80 characters; '' if none.
+  function wbCommentWordAt(text, offset) {
+    const s = String(text || '');
+    const word = /[\p{L}\p{N}\p{M}_'’-]/u;
+    let i = Math.max(0, Math.min(s.length, Math.floor(Number(offset) || 0)));
+    if (i === s.length || !word.test(s[i])) i -= 1;
+    if (i < 0 || !word.test(s[i])) return '';
+    let a = i;
+    let z = i + 1;
+    while (a > 0 && word.test(s[a - 1])) a -= 1;
+    while (z < s.length && word.test(s[z])) z += 1;
+    const w = s.slice(a, z).replace(/^[-'’]+|[-'’]+$/g, '');
+    return w.length > 80 ? `${w.slice(0, 79)}…` : w;
+  }
   // The quote of a pin: the words of the block it is on, else the block's name, else "a spot on the board".
   const wbCommentPinQuote = (b, words) => (b ? wbCommentQuote(b, words) : 'a spot on the board');
   // Where a thread sits on the board, { x, y, pin }, or null when what it is on is not drawn: a block's thread at the block's top right
