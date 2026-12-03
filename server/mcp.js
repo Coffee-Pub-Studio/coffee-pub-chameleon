@@ -78,7 +78,7 @@ const TOOLS = [
   {
     name: 'me',
     title: 'Who I am',
-    description: 'Your agent account: your name, your spaces (id and name), your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run), when your token ends, and your limits with what you have used today. Call this first: the other tools need a space id from here.',
+    description: 'Your agent account: your name, your spaces (id and name), your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, and your limits with what you have used today. Call this first: the other tools need a space id from here.',
     inputSchema: object({}),
     annotations: READ_ONLY,
     plan: () => ({ method: 'GET', path: '/api/agent/me' }),
@@ -173,7 +173,7 @@ const TOOLS = [
   {
     name: 'list_actions',
     title: 'What I can ask for',
-    description: 'The changes you may ask the modules in a space for (ask_for_change): each action\'s name, label, description, input and hints. clears: inputs you may send as "" to clear them (one left out is kept). patch: true: its object input changes only what it gives. objectKinds: the kinds an object input takes, with their details fields and types ("*": any kind, see object_format). now: true: made at once; may: false with why: refused at once. effect: "delete" with approval: "each": not for ask_for_change, use ask_to_delete. Read its description and hints before you call ask_for_change.',
+    description: 'The changes you may ask the modules in a space for (ask_for_change): each action\'s name, label, description, input and hints. clears: inputs you may send as "" to clear them (one left out is kept). patch: true: its object input changes only what it gives. objectKinds: the kinds an object input takes, with their details fields and types ("*": any kind, see object_format). now: true: made at once; may: false with why: refused at once. effect: "delete": approval "each", use ask_to_delete; "none", ask_for_change deletes what you made. Read its description and hints before you call ask_for_change.',
     inputSchema: object({ space: SPACE }, ['space']),
     annotations: READ_ONLY,
     plan: (a) => ({ method: 'GET', path: `/api/spaces/${seg(a.space)}/actions` }),
@@ -181,7 +181,7 @@ const TOOLS = [
   {
     name: 'ask_for_change',
     title: 'Ask a module for a change',
-    description: 'Ask a module to add or change something in a space, like { action: "schedule:setDone", input: { ref, done: true } }, under its rules and your rights; read its description and hints in list_actions first. It is done at once: the answer has ok, ref (what it changed), note and data (when the module says more) or the module\'s error; where list_actions says may: false it is refused at once with why. Adds and edits are direct; the people who run the space may undo them for seven days. Counts as a write.',
+    description: 'Ask a module to add or change something in a space, like { action: "schedule:setDone", input: { ref, done: true } }, under its rules and your rights; read its description and hints in list_actions first. It is done at once: the answer has ok, ref (what it changed), note and data (when the module says more) or the module\'s error; where list_actions says may: false it is refused at once with why. Adds, edits and a delete with approval "none" (only of what you made yourself) are direct; the people who run the space may undo them for seven days. Counts as a write.',
     inputSchema: object({
       space: SPACE,
       action: { type: 'string', minLength: 3, maxLength: 100, description: '<module>:<name>, from list_actions.' },
@@ -201,7 +201,7 @@ const TOOLS = [
   {
     name: 'ask_to_delete',
     title: 'Ask a person to delete something',
-    description: `Ask a person to delete one object in a space. You never delete: nothing goes until an owner, the admin or the space's moderator approves this one ask, and they may undo it for ${AGENT_UNDO_DAYS} days. Works only when permissions in me includes agentDelete and list_actions shows a delete action (effect: "delete", may: true) for that kind. An ask waits up to ${AGENT_ASK_DAYS} days; at most ${DELETE_ASK_LIMITS.waiting} wait at once and ${DELETE_ASK_LIMITS.perDay} a day; a declined one can't be asked again for ${DELETE_ASK_LIMITS.cooldownDays} days. Answers the ask's id; see ask_status. Counts as a write.`,
+    description: `Ask a person to delete one object in a space (what you made yourself, under approval: "none", ask_for_change deletes). Nothing goes until an owner, the admin or the space's moderator approves this one ask, and they may undo it for ${AGENT_UNDO_DAYS} days. Works only when permissions in me includes agentDelete and list_actions shows a delete action (effect: "delete", may: true) for that kind. An ask waits up to ${AGENT_ASK_DAYS} days; at most ${DELETE_ASK_LIMITS.waiting} wait at once and ${DELETE_ASK_LIMITS.perDay} asks and deletes a day; a declined one can't be asked again for ${DELETE_ASK_LIMITS.cooldownDays} days. Answers the ask's id; see ask_status. Counts as a write.`,
     inputSchema: object({
       space: SPACE,
       object: REF,

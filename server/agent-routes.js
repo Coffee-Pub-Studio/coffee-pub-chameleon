@@ -128,7 +128,8 @@ const TICKABLE = Object.freeze({ agent: AGENT_BUILT_IN, setup: SETUP_BUILT_IN })
 
 // What an agent may ask a module for through the action route (plan-agent-access.md, decision 5): a `write`, never local,
 // asker-only, destructive, a delete, without an effect, or kept from AI (`ai: false`). A delete action is asked for through
-// its own route and waits for a person (isDeleteAction, below).
+// its own route and waits for a person (isDeleteAction, below), or, with its module's "Delete without asking" row ticked, is
+// done at once for an object the agent made itself (agentDeleteDirectRow, below).
 const agentMayAsk = (def) => Boolean(def) && !def.local && !def.askerOnly && def.effect === 'write' && def.ai !== false;
 
 // A delete action: declared `effect: "delete"` (server/modules.js holds it to one required pointer to the module's own kind).
@@ -200,6 +201,30 @@ function agentModuleRows(manifest) {
   return [...own].filter((k) => declared.has(k)).map((k) => ({ key: `module.${manifest.id}.${k}`, off: off.has(k) }));
 }
 const agentModuleKeys = (manifest) => agentModuleRows(manifest).map((r) => r.key);
+
+// "Delete {objects} without asking" (plan-agent-delete-and-roles.md, decisions 1 to 3): one Agent-column row for each module
+// that declares a delete action, off until an owner or the admin ticks it. With it, the agent's delete action through the
+// action route deletes at once, but only an object the agent made itself (index.js agentMadeRefusal); anything else still
+// waits for a person (ask_to_delete). Clear, restore and `destructive` actions are never offered, whatever is ticked. Its
+// key is `module.<id>.agentDeleteDirect`: camel case, so it can never be one of a module's own permission keys (those are
+// lower case and underscores, server/modules.js PERMISSION_KEY_RE).
+const AGENT_DELETE_DIRECT = 'agentDeleteDirect';
+const agentDeleteDirectKey = (moduleId) => `module.${moduleId}.${AGENT_DELETE_DIRECT}`;
+// "task" -> "tasks", "entry" -> "entries".
+const pluralOf = (w) => (/[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(s|x|z|ch|sh)$/.test(w) ? `${w}es` : `${w}s`);
+// The row for one manifest, or null when it has no delete action: { key, label, kinds }. The label names the module's own
+// objects when every kind it deletes has a plain name ("Delete tasks without asking", "Delete notes and links without
+// asking"), else the environment's word ("Delete {objects} without asking", filled by the store).
+function agentDeleteDirectRow(manifest) {
+  if (!manifest || typeof manifest !== 'object' || typeof manifest.id !== 'string') return null;
+  const kinds = [...new Set((manifest.actions?.provides || []).map(deleteKindOf).filter(Boolean))];
+  if (!kinds.length) return null;
+  const names = kinds.map((k) => (manifest.refs?.produces || []).find((p) => p && p.kind === k)?.name);
+  const plain = names.every((n) => typeof n === 'string' && /^[A-Za-z][A-Za-z -]{0,39}$/.test(n));
+  const many = plain ? names.map((n) => pluralOf(n.toLowerCase())) : [];
+  const objects = !plain ? '{objects}' : many.length === 1 ? many[0] : `${many.slice(0, -1).join(', ')} and ${many[many.length - 1]}`;
+  return { key: agentDeleteDirectKey(manifest.id), label: `Delete ${objects} without asking`, kinds };
+}
 // The module rows that start off in the Agent column (agentModuleRows' `off`).
 const agentModuleOffKeys = (manifest) => agentModuleRows(manifest).filter((r) => r.off).map((r) => r.key);
 
@@ -237,4 +262,4 @@ function assertAgentRoutes(list = AGENT_ROUTES) {
 
 assertAgentRoutes();
 
-module.exports = { AGENT_ROUTES, AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS, SETUP_LIMITS, SETUP_CHANGES, SETUP_ASK_CHANGES, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentModuleRows, agentModuleKeys, agentModuleOffKeys, agentRouteProblems, assertAgentRoutes };
+module.exports = { AGENT_ROUTES, AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS, SETUP_LIMITS, SETUP_CHANGES, SETUP_ASK_CHANGES, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentModuleRows, agentModuleKeys, agentModuleOffKeys, AGENT_DELETE_DIRECT, agentDeleteDirectKey, agentDeleteDirectRow, agentRouteProblems, assertAgentRoutes };

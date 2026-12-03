@@ -165,6 +165,27 @@ await test('records: one waiting ask an object, the caps, the cooldown after a d
   assert.ok(!fs.readFileSync(path.join(base, 'records', 'agent-records.json'), 'utf8').includes('Secret'));
 });
 
+await test('records: deletes without asking and asks to delete share one count of 30 a day (plan-agent-delete-and-roles.md, decision 4)', () => {
+  const r = new AgentRecords(path.join(base, 'records-shared'), { log: quiet });
+  const object = (i) => ({ module: 'todo', kind: 'task', id: `s${i}`, scope: 'space', key: `task:s${i}` });
+  const t0 = Date.now();
+  const half = DELETE_ASK_LIMITS.perDay / 2;
+  // Half the day's count as deletes without asking (`deleted`, no ask, no part), half as asks (each answered, so none waits).
+  for (let i = 0; i < half; i += 1) assert.ok(r.noteObject({ agent: 'agent001', space: 'camp01', change: 'deleted', object: object(i), versionAfter: 2, held: true }, t0 + i));
+  // An approved delete (with its ask) and the removal of an own part are not direct: each counts once, as its ask or not at all.
+  r.noteObject({ agent: 'agent001', space: 'camp01', change: 'deleted', object: object(90), versionAfter: 2, held: true, ask: 'f'.repeat(16) }, t0);
+  r.noteObject({ agent: 'agent001', space: 'camp01', change: 'deleted', object: object(91), part: 'task:s91:p', versionAfter: 2, held: true, request: 4 }, t0);
+  assert.equal(r.deletesToday('agent001', t0 + 100).length, half, 'only the direct deletes count');
+  for (let i = half; i < DELETE_ASK_LIMITS.perDay; i += 1) {
+    const a = r.addDeleteAsk({ agent: 'agent001', space: 'camp01', object: object(i), version: 1 }, DELETE_ASK_LIMITS, t0 + 100 + i);
+    r.decide(a.id, 'agent001', 'decline', 'owner001', () => {}, t0 + 100 + i);
+  }
+  assert.throws(() => r.addDeleteAsk({ agent: 'agent001', space: 'camp01', object: object(200), version: 1 }, DELETE_ASK_LIMITS, t0 + 1000), (e) => e.status === 429 && e.message === OVER && e.retrySeconds > 0, 'no thirty-first ask');
+  assert.throws(() => r.directDeletesLeft('agent001', DELETE_ASK_LIMITS, t0 + 1000), (e) => e.status === 429 && e.message === OVER && e.retrySeconds > 0, 'no thirty-first delete');
+  assert.doesNotThrow(() => r.directDeletesLeft('agent002', DELETE_ASK_LIMITS, t0 + 1000), 'each agent its own count');
+  assert.doesNotThrow(() => r.directDeletesLeft('agent001', DELETE_ASK_LIMITS, t0 + DAY + 1000), 'a day later there is room');
+});
+
 // --- against a server ---------------------------------------------------------------------------------------------------
 const servers = [];
 async function startServer(dataDir) {
@@ -344,6 +365,10 @@ try {
     const copy = Object.values(await data('calendar')).find((i) => i.value?.title === 'Quiet harbour walk');
     assert.ok(copy, 'its Calendar copy is there');
     refused(await askFor(ref('calendar', 'event', copy.key.slice('event:'.length))), 409, /^That is a copy; ask to delete it in .*Itinerary\.$/, 'a Calendar copy');
+    // Nor deleted without asking (plan-agent-delete-and-roles.md, A4), with Calendar's row ticked.
+    ok(await column({ 'module.calendar.agentDeleteDirect': true }), 'Delete events without asking on');
+    refused(await call('POST', `/api/spaces/${camp}/action`, { ...T5, body: { action: 'calendar:deleteEvent', input: { event: ref('calendar', 'event', copy.key.slice('event:'.length)) } } }), 409, /^That is a copy; it goes from .*Itinerary\.$/, 'a Calendar copy, directly');
+    ok(await column({ 'module.calendar.agentDeleteDirect': false }), 'off again');
     // Without the module's write row.
     ok(await column({ 'module.todo.edit': false }), 'To-do\'s write row off');
     refused(await askFor(t1, T5), 403, 'your role can\'t do that in this module', 'without the module\'s write row');

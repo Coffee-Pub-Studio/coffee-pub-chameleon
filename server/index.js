@@ -105,8 +105,8 @@ const { tokenView, LIFETIMES, DEFAULT_LIFETIME: DEFAULT_TOKEN_LIFETIME } = requi
 const { readAgentLimits, agentLimitsOf, changeAgentLimits, routeTrie, refusedRoute, matchRoute, safeModule } = require('./agent-log');
 const serverLogLib = require('./server-log');
 const pageReport = require('./page-report');
-const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor } = require('./agent-routes');
-const { RecordsError, writtenByOthers, groupKeyOf: agentGroupKeyOf } = require('./agent-records');
+const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentDeleteDirectKey } = require('./agent-routes');
+const { RecordsError, writtenByOthers, groupKeyOf: agentGroupKeyOf, directDelete } = require('./agent-records');
 const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall } = require('./mcp');
@@ -6727,7 +6727,8 @@ app.get('/api/users/:key/agent-log', requireOwner, (req, res) => {
   // in To-do") and `outcome` ("approved by Ana", "declined", "expired", "undone by Thomas"; none while it waits). Never a title.
   const asked = (e) => {
     const a = typeof e.ask === 'string' ? agentRecordsHere().ask(e.ask) : null;
-    if (!a || a.ask !== 'delete' || a.agent !== agent.key) return e;
+    if (!a) return directDeleteLogLine(e);
+    if (a.ask !== 'delete' || a.agent !== agent.key) return e;
     const outcome = deleteAskOutcome(a);
     return { ...e, text: deleteAskLogText(a), ...(outcome ? { outcome } : {}) };
   };
@@ -6735,6 +6736,16 @@ app.get('/api/users/:key/agent-log', requireOwner, (req, res) => {
   const used = before === null ? currentEnvironment().agentLog.usedToday(agent.key) : null;
   res.set('Cache-Control', 'no-store').json({ ...page, entries: page.entries.map(named).map(asked), ...(used ? { usedToday: { reads: used.read, writes: used.write } } : {}) });
 });
+// A delete without asking on the agent's log: its line through the action route (`action`, a module's delete action, status
+// 200) says it in words, with no content: `text` "Deleted a task in To-do". Any other line is as it is.
+function directDeleteLogLine(e) {
+  if (e.status !== 200 || e.ask || typeof e.action !== 'string') return e; // an ask to delete answers 202 and names its ask
+  const [mod, name] = e.action.split(':');
+  const found = modules.enabled(mod) || null;
+  const def = found ? (found.manifest.actions?.provides || []).find((x) => x.name === name) : null;
+  if (!isDeleteAction(def)) return e;
+  return { ...e, text: `Deleted ${aKind(kindWord(found, deleteKindOf(def)))} in ${modules.shownName(found.manifest)}` };
+}
 // An agent's asks and changes, for owners and the admin (plan-admin-agent.md, step 2; plan-agent-edit-delete.md, "The
 // contract", 4; the routes the agent uses and the rules are with its own routes, below).
 // GET /api/users/:key/asks: { asks: [...] }, newest first, answered ones for 30 days. A set-up agent's: { id, ask, person:
@@ -6937,6 +6948,8 @@ function agentChangeOut(given, who, { withSpace = false } = {}) {
   const kinds = [...new Set(objects.map((x) => x.object.kind))];
   return {
     id: c.id, change, agent: { key: c.agent, name: store.userByKey(c.agent)?.displayName ?? null },
+    // A delete made without asking (no person approved it; plan-agent-delete-and-roles.md, A4).
+    ...(group.length === 1 && directDelete(c) ? { direct: true } : {}),
     space: { id: c.space, name: space?.name ?? null },
     object: { module: c.object.module, kind: c.object.kind, id: c.object.id, scope: 'space', space: c.space },
     ...(objects.length > 1 ? { count: objects.length } : {}),
@@ -7270,19 +7283,37 @@ function agentOwnPartRefusal(ctx, key, agent) {
   const stored = moduleData.get(id, ctx.scopeKey, key);
   if (!stored) return no;
   if (deletePath.goesWith(ctx.manifest, ctx.scopeKey, key).children) return no;
+  return agentAddedAlone(ctx, key, agent, stored) ? null : no;
+}
+// Whether the agents' records show that `agent` added the value stored at `key` (where ctx writes) and that every write to it
+// since was this agent's own and recorded: walked newest first, each record is this agent's, not undone and not a delete, and
+// the value at that point is the one the record left (the same version, written by the agent, no later than the record was
+// made); an edit's hold gives what was there before it, which must in turn be what the record before it left, back to the add.
+// False whenever that can't be shown (a record or hold gone past its days, undone, another's, a person's write since).
+function agentAddedAlone(ctx, key, agent, stored) {
+  const id = ctx.manifest.id;
   const records = agentRecordsHere().changesIn(ctx.scopeKey.slice(6)).filter((c) => c.object.module === id && c.change !== 'commented' && keyOfChange(c) === key);
   let now = stored;
   for (const c of records) {
-    if (c.undoneAt || c.agent !== agent.key || c.change === 'deleted') return no;
+    if (c.undoneAt || c.agent !== agent.key || c.change === 'deleted') return false;
     const at = Date.parse(now.updatedAt);
-    if (now.version !== c.versionAfter || now.by !== agent.key || !Number.isFinite(at) || at > c.at) return no;
-    if (c.change === 'added') return null;
+    if (now.version !== c.versionAfter || now.by !== agent.key || !Number.isFinite(at) || at > c.at) return false;
+    if (c.change === 'added') return true;
     const hold = c.held ? moduleHolds.readKeyed(id, c.id) : null;
     const before = hold && Array.isArray(hold.items) ? hold.items[0] : null;
-    if (!before || before.key !== key) return no;
+    if (!before || before.key !== key) return false;
     now = before;
   }
-  return no;
+  return false;
+}
+// Whether the object stored at `key` is one `agent` made itself, for a delete without asking (plan-agent-delete-and-roles.md,
+// decision 3): where the kind's guard names who added it (a rule's `owner` field, set by the server and never changed after),
+// that field is the agent's key; else the agents' records show the agent added it and nobody else wrote it since
+// (agentAddedAlone, kept AGENT_UNDO_DAYS). The object's `by` alone is never enough: it is whoever wrote it last.
+function agentMade(ctx, key, agent, stored) {
+  const rule = moduleGuards.ruleFor(ctx.manifest.guards, key)?.rule;
+  if (rule && rule.owner) return Boolean(stored.value && typeof stored.value === 'object' && stored.value[rule.owner] === agent.key);
+  return agentAddedAlone(ctx, key, agent, stored);
 }
 
 // The agent's own view of itself, through its token only: who it is, when its token ends, its spaces, its limits with what
@@ -7293,7 +7324,11 @@ function agentOwnPartRefusal(ctx, key, agent) {
 // for an owner's answer (plan-admin-agent.md, step 2).
 const routeKeysOf = (kind) => [...new Set(AGENT_ROUTES.filter((r) => r.kind === kind && r.needs !== 'module' && r.needs !== 'always').map((r) => r.needs))];
 const AGENT_ROUTE_KEYS = { agent: routeKeysOf('agent'), setup: routeKeysOf('setup') };
-const agentPermissions = (kind) => { const set = store.roleSet(kind); return AGENT_ROUTE_KEYS[kind].filter((k) => set[k]); };
+// An ordinary agent's also lists each module's "Delete without asking" row that is ticked (module.<id>.agentDeleteDirect).
+const agentPermissions = (kind) => {
+  const set = store.roleSet(kind);
+  return [...AGENT_ROUTE_KEYS[kind].filter((k) => set[k]), ...(kind === 'agent' ? store.agentDeleteRows().map((p) => p.key).filter((k) => set[k]) : [])];
+};
 app.get('/api/agent/me', (req, res) => {
   if (!req.agent) return currentUser(req) ? res.status(403).json({ error: "This is for an agent's token only." }) : res.status(401).json({ error: 'sign in first' });
   const agent = req.agent.user;
@@ -7829,6 +7864,95 @@ app.post('/api/spaces/:id/asks/:askId', requireUser, (req, res) => {
   if (!a || a.ask !== 'delete' || a.space !== space.id) return res.status(404).json({ error: 'No such ask.' });
   answerDeleteAsk(req, res, a);
 });
+
+// --- an ordinary agent's delete without asking (plan-agent-delete-and-roles.md, Part A, A4) ----------------------------
+// With its module's "Delete {objects} without asking" row ticked in the Agent column (module.<id>.agentDeleteDirect, off by
+// default), the agent's delete action through POST /api/spaces/:id/action deletes at once, but only an object the agent made
+// itself (agentMade; decision 3): anything else is refused with DIRECT_OWN_ONLY and is still asked for with ask_to_delete.
+// The delete is the approved delete without the approval: the same checks as the agent (the module's write row, its guards,
+// copies, the object's own space), the shared delete path, a hold for Undo for AGENT_UNDO_DAYS, a `deleted` record (no ask),
+// the module's activity line, one bell line to each of the space's approvers who could undo it, and one count with the asks
+// to delete (DELETE_ASK_LIMITS.perDay, decision 4) besides the agent's write limit and the module's. One synchronous step from
+// the check to the write. Unticked, the route refuses a delete action with DELETE_VIA_ASK, as before.
+const DIRECT_OWN_ONLY = 'An agent deletes without asking only what it made itself; ask with ask_to_delete for this one.';
+function agentDirectDelete(req, res, { agent, who, space, found, def }) {
+  const manifest = found.manifest;
+  const id = manifest.id;
+  if (agentKindOf(agent) !== 'agent') return res.status(403).json({ error: AGENT_CANT });
+  if (!store.roleSet('agent')[agentDeleteDirectKey(id)]) return res.status(403).json({ error: DELETE_VIA_ASK });
+  const kind = deleteKindOf(def);
+  const field = Object.keys(def.input || {})[0];
+  const input = req.body?.input;
+  const POINTER = `input.${field} is a pointer: { module, kind, id, scope: "space", space }.`;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return res.status(400).json({ error: POINTER });
+  if (Object.keys(input).some((k) => k !== field)) return res.status(400).json({ error: `Only ${field} can be sent.` });
+  const o = input[field];
+  if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => !['module', 'kind', 'id', 'scope', 'space'].includes(k))) return res.status(400).json({ error: POINTER });
+  if (o.module !== id || o.kind !== kind || typeof o.id !== 'string' || !REF_ID_RE.test(o.id)) return res.status(400).json({ error: POINTER });
+  // Only an object of this very space: never the environment's, a person's or another space's.
+  if (o.scope !== 'space' || o.space !== space.id) return res.status(403).json({ error: `An agent can only delete ${word('object', { a: true })} in the ${word('space')} it asks in.` });
+  let at = null;
+  for (const need of ['read', 'own']) {
+    at = moduleAccessAt(found, who, 'space', space, need);
+    if (at.error) return res.status(at.status).json({ error: at.error });
+  }
+  const ctx = at.ctx;
+  const produce = manifest.refs.produces.find((p) => p.kind === kind);
+  const key = produce.key.replace('{id}', o.id);
+  const ref = { module: id, kind, id: o.id, scope: 'space', space: space.id };
+  const stored = moduleData.get(id, ctx.scopeKey, key);
+  const original = takesCopies(manifest) ? copySight(who).originalOf(ref) : null;
+  if (!stored || (original && copySight(who).hides(ref))) return res.status(404).json({ error: "That isn't there." });
+  // Pulled work in a space that writes back is never deleted from here (plan-github-two-way.md, section 11).
+  if (id === issuesLib.MODULE_ID && issuesLib.WORK_KEY.test(key)) {
+    const pull = issuePulls.get(space.id);
+    if (pull && pull.on && pull.write) { const a = issueAdapterOf(pull.provider); return res.status(403).json({ error: issuesLib.SAY.noDelete(a ? a.name : 'GitHub') }); }
+  }
+  if (original) {
+    const from = modules.enabled(original.module);
+    return res.status(409).json({ error: `That is a copy; it goes from ${from ? modules.shownName(from.manifest) : `its own ${word('module')}`}.` });
+  }
+  if (!agentMade(ctx, key, agent, stored)) return res.status(403).json({ error: DIRECT_OWN_ONLY });
+  const records = agentRecordsHere();
+  try {
+    records.directDeletesLeft(agent.key, DELETE_ASK_LIMITS);
+  } catch (err) {
+    if (!(err instanceof RecordsError)) throw err;
+    if (err.retrySeconds) res.set('Retry-After', String(err.retrySeconds));
+    return res.status(err.status).json({ error: err.message });
+  }
+  const slow = overLimit(id, ctx.by, 'write');
+  if (slow) { res.set('Retry-After', String(slow.retrySeconds)); return res.status(429).json({ error: limitMessage() }); }
+  const changeId = records.newId();
+  let out;
+  try {
+    out = deletePath.removeObject(ctx, key, { expected: stored.version, tz: ACTION_TZ, hold: { changeId, by: agent.key, days: AGENT_UNDO_DAYS } });
+  } catch (err) {
+    if (!(err instanceof StoreError)) throw err;
+    moduleHolds.dropKeyed(id, changeId);
+    return res.status(err.status).json({ error: err.status === 409 ? ACTION_CHANGED : err.message });
+  }
+  if (out.error) { moduleHolds.dropKeyed(id, changeId); return res.status(out.status).json({ error: out.error }); }
+  if (!out.had) { moduleHolds.dropKeyed(id, changeId); return res.status(409).json({ error: ACTION_CHANGED }); }
+  const change = records.noteObject({ id: changeId, agent: agent.key, space: space.id, change: 'deleted', object: { module: id, kind, id: o.id, scope: 'space', key }, versionAfter: out.removed.version, held: out.held === true });
+  if (!change) moduleHolds.dropKeyed(id, changeId);
+  noteActivity(id, `deleted ${aKind(kindWord(found, kind))}`, agent.key, ctx.scopeKey);
+  if (change) tellApproversOfDirectDelete(change, found, space);
+  res.json({ status: 'done', ok: true, ref, note: change && change.held ? `Deleted. The people who run the ${word('space')} may undo it for ${AGENT_UNDO_DAYS} days.` : 'Deleted.' });
+}
+// One bell line for a direct delete to each of the space's approvers who could undo it (decision 6): 'Claude (agent) deleted
+// the task "Book the taxi" in To-do, in Lisbon 2027.', the title only for a person who may read the module there. It opens
+// the space's Agents view at the change.
+function tellApproversOfDirectDelete(c, found, space) {
+  try {
+    for (const u of agentReviewersOf(space)) {
+      const who = { user: u, guestSpace: null };
+      if (moduleAccessAt(found, who, 'space', space, 'own').error) continue;
+      const title = moduleAccessAt(found, who, 'space', space, 'read').error ? '' : agentChangeTitle(c, found);
+      moduleHooks.announce([u.key], { title: `${agentChangeText(c, found, title, true)}.`, body: `It was deleted without asking. Undo it within ${AGENT_UNDO_DAYS} days if it should stay.`, href: `/?agents=${encodeURIComponent(space.id)}#change-${encodeURIComponent(c.id)}` });
+    }
+  } catch (err) { console.warn('could not tell the approvers of an agent\'s delete:', err.message); }
+}
 
 // The MCP door for agents (server/mcp.js): POST /mcp and GET /mcp (405), through the agent gate like every route above.
 mcp.mount();
@@ -10624,11 +10748,15 @@ app.get('/api/spaces/:id/actions', (req, res) => {
       // deletes), and for an agent it is asked through its own route and approved by a person, one ask at a time.
       if (isDeleteAction(a)) {
         if (req.agent && agentKindOf(req.agent.user) === 'agent') {
+          // With the module's "Delete without asking" row (plan-agent-delete-and-roles.md, A4): approval "none", through
+          // ask_for_change, for an object the agent made itself; anything else is still asked for.
+          const set = store.roleSet('agent');
+          const direct = Boolean(set[agentDeleteDirectKey(manifest.id)]);
           actions.push({
             action: `${manifest.id}:${a.name}`, module: manifest.id, moduleName: shown.name || manifest.name, name: a.name, label: a.label,
-            description: `${a.description ? `${a.description} ` : ''}Use ask_to_delete; a person approves each one.`,
-            input: a.input, local: false, effect: 'delete', approval: 'each', kind: deleteKindOf(a),
-            may: Boolean(store.roleSet('agent').agentDelete) && mayWrite(), now: false,
+            description: `${a.description ? `${a.description} ` : ''}${direct ? 'Deleted at once with ask_for_change, but only one you made yourself; for any other, use ask_to_delete.' : 'Use ask_to_delete; a person approves each one.'}`,
+            input: a.input, local: false, effect: 'delete', approval: direct ? 'none' : 'each', kind: deleteKindOf(a),
+            may: (direct || Boolean(set.agentDelete)) && mayWrite(), now: direct,
           });
         }
         continue;
@@ -10685,14 +10813,16 @@ app.post('/api/spaces/:id/action', async (req, res) => {
     return res.status(err.status || 404).json({ error: err.message });
   }
   const def = provider.found.manifest.actions.provides.find((a) => a.name === name);
-  // A delete action is never carried out as a request: a person's page deletes, and an agent asks a person (ask_to_delete).
+  // A delete action is never carried out as a request: a person's page deletes, and an agent asks a person (ask_to_delete),
+  // or deletes its own object at once with its module's "Delete without asking" row (agentDirectDelete).
   if (isDeleteAction(def) && !req.agent) return res.status(404).json({ error: `that ${word('module')} does not offer that action` });
   if (!def) return res.status(404).json({ error: `that ${word('module')} does not offer that action` });
   // An agent asks only for a `write` that is not local, asker-only, destructive or kept from AI (plan-agent-access.md,
   // decision 5); its log line names the action, never its input.
   if (req.agent) {
     res.locals.agentLog = { action: `${provider.found.manifest.id}:${def.name}` };
-    if (isDeleteAction(def)) return res.status(403).json({ error: DELETE_VIA_ASK });
+    // A delete: at once only with its module's "Delete without asking" row and only of the agent's own object; else asked.
+    if (isDeleteAction(def)) return agentDirectDelete(req, res, { agent: req.agent.user, who, space, found: provider.found, def });
     if (!agentMayAsk(def)) return res.status(403).json({ error: AGENT_CANT_ASK });
     // The server carries it now or it is refused now (plan-agent-server-actions.md, section 8): an uploaded module the admin
     // has not approved, or on a server without the network wall, is 409 with its sentence, and no request is made.

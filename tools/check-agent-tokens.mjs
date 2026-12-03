@@ -509,6 +509,8 @@ try {
       ['DELETE', `/api/users/${agent.key}/token`], ['GET', `/api/users/${agent.key}/agent-log`], ['GET', '/api/server-log'], ['GET', '/api/server-log?level=problems'], ['POST', '/api/logout'], ['GET', '/'], ['GET', '/style.css'],
       ['POST', '/api/me/mfa/start'], ['PATCH', `/api/spaces/${S1}`, { name: 'x' }], ['POST', `/api/spaces/${S1}/join`], ['OPTIONS', '/api/agent/me'],
       ['GET', `/api/modules/todo/data/task:t1/x?scope=space&space=${S1}`], ['POST', `/api/spaces/${S1}/command`, { name: 'todo', text: 'x' }],
+      // Its own rights: never the Roles grid, so never its own "Delete without asking" row (plan-agent-delete-and-roles.md).
+      ['GET', '/api/roles'], ['PATCH', '/api/roles/agent', { 'module.todo.agentDeleteDirect': true }], ['PATCH', '/api/roles/member', { chat: true }],
     ]) {
       refused(await call(server, method, url, { ...(await P()), body }), 403, CANT, `${method} ${url}`);
     }

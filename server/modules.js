@@ -1623,11 +1623,16 @@ class ModuleManager {
   // The permissions enabled modules add to the Roles grid: module.<id>.<key>. `defaults` is keyed by the editable
   // roles (moderator, member, guest), whatever the stored manifest calls them. Only the approved ones: a permission an
   // update newly asks for is held by nobody, owners included, until an owner approves the update in Modules.
+  // The Roles grid's group a module's rows sit in: "Module: To-do".
+  permissionGroup(manifest) {
+    return `${word('module', { cap: true })}: ${this.shownName(manifest)}`;
+  }
+
   permissionList() {
     return this.enabledAll().flatMap(({ manifest, entry }) => manifest.permissions.filter((p) => (entry.approved?.permissions || []).includes(p.key)).map((p) => ({
       key: `module.${manifest.id}.${p.key}`,
       label: p.label,
-      group: `${word('module', { cap: true })}: ${this.shownName(manifest)}`,
+      group: this.permissionGroup(manifest),
       // A library's permissions, a shared page's `share` and booking pages' `booking` are never on for guests (their routes refuse them whatever Roles says).
       defaults: (manifest.library && LIBRARY_PERMISSIONS.includes(p.key)) || (manifest.share && p.key === 'share') || (manifest.booking && p.key === 'booking') ? { ...permissionDefaults(p.default), guest: false } : permissionDefaults(p.default),
     })));
