@@ -74,6 +74,22 @@
         <div class="panel">
           <div data-agent-connect></div>
         </div>
+        <div class="panel" data-agent-own-limits hidden>
+          <h2>Limits</h2>
+          <ul class="agent-limits" data-agent-left aria-label="What it has left today"></ul>
+          <div class="fields">
+            <label>Reads a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perMinute"><span class="hint" data-agent-held hidden></span></label>
+            <label>Reads a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perDay"><span class="hint" data-agent-held hidden></span></label>
+            <label>Writes a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perMinute"><span class="hint" data-agent-held hidden></span></label>
+            <label>Writes a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perDay"><span class="hint" data-agent-held hidden></span></label>
+          </div>
+          <p class="hint" data-agent-limits-hint></p>
+          <div class="row">
+            <button class="btn btn-small" type="button" data-agent="limits-save">Save limits</button>
+            <button class="btn btn-small" type="button" data-agent="limits-clear" hidden>Use the server's numbers</button>
+          </div>
+          <p class="status" data-agent-limits-status role="status"></p>
+        </div>
         <div class="panel" data-agent-ordinary>
           <h2>Chat</h2>
           <p class="hint">What agents may do is set on <a href="#roles" data-agent-roles-link>Roles</a>.</p>
