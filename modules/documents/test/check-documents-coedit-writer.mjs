@@ -21,6 +21,7 @@ const t0 = Date.now();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const src = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(root, 'modules/documents/src'));
 
+const peer = (k) => `${k}:${`w-${k}`.padEnd(8, '0')}`; // a page's peer id on the stand-in bus: its key and its window
 let passed = 0; const fails = []; const facts = [];
 async function test(name, fn) { try { await fn(); passed += 1; } catch (err) { fails.push(`${name}: ${err.message}`); } }
 
@@ -65,14 +66,14 @@ async function test(name, fn) { try { await fn(); passed += 1; } catch (err) { f
     const ps = [];
     for (const k of ['cccc3333', 'aaaa1111', 'bbbb2222']) { ps.push(await W.page(k)); await W.run(800); }
     await W.run(3000);
-    for (const p of ps) { const st = p.session.stats(); assert.equal(st.writer, 'aaaa1111', `${p.key} sees ${st.writer}`); assert.equal(st.isWriter, p.key === 'aaaa1111'); }
+    for (const p of ps) { const st = p.session.stats(); assert.equal(st.writer, peer('aaaa1111'), `${p.key} sees ${st.writer}`); assert.equal(st.isWriter, p.key === 'aaaa1111'); }
     assert.ok(ps.every((p) => p.session.stats().elections >= 1));
   });
   await test('the writer leaves (its {x:1}): the next lowest takes over only after the quiet beat, and nobody is the writer between', async () => {
     const W = world(src); W.make();
     const a = await W.page('aaaa1111'); await W.run(300); const b = await W.page('bbbb2222'); await W.run(300); const c = await W.page('cccc3333');
     await W.run(4000);
-    assert.equal(b.session.writer(), 'aaaa1111');
+    assert.equal(b.session.writer(), peer('aaaa1111'));
     const gone = W.clock.t;
     a.session.stop(); W.bus.disconnect('aaaa1111');
     let took = -1; let none = false;
@@ -84,7 +85,7 @@ async function test(name, fn) { try { await fn(); passed += 1; } catch (err) { f
     assert.ok(none, 'there was a moment with no writer');
     assert.ok(took >= 1000, `taken after ${took} ms: not before a quiet beat`);
     assert.ok(took <= 1700, `taken after ${took} ms`);
-    assert.equal(c.session.writer(), 'bbbb2222');
+    assert.equal(c.session.writer(), peer('bbbb2222'));
     assert.equal(c.session.isWriter(), false);
     facts.push(`the writer left: next writer ${took} ms later (quiet beat 1000 ms + tick 500 ms)`);
   });
@@ -93,14 +94,14 @@ async function test(name, fn) { try { await fn(); passed += 1; } catch (err) { f
     const b = await W.page('bbbb2222'); await W.run(2000); assert.equal(b.session.isWriter(), true);
     const a = await W.page('aaaa1111');
     let handed = -1; const t = W.clock.t;
-    for (let i = 0; i < 400 && handed < 0; i += 1) { await W.run(20); if (!b.session.isWriter() && b.session.writer() === 'aaaa1111') handed = W.clock.t - t; }
+    for (let i = 0; i < 400 && handed < 0; i += 1) { await W.run(20); if (!b.session.isWriter() && b.session.writer() === peer('aaaa1111')) handed = W.clock.t - t; }
     assert.ok(handed >= 1000, `handed over after ${handed} ms`);
-    assert.equal(a.session.writer(), 'aaaa1111');
+    assert.equal(a.session.writer(), peer('aaaa1111'));
   });
   await test('a writer that goes silent (no {x:1}, still in the module) is replaced when presenceMs has passed', async () => {
     const W = world(src); W.make();
     const a = await W.page('aaaa1111'); await W.run(300); const b = await W.page('bbbb2222'); await W.run(4000);
-    assert.equal(b.session.writer(), 'aaaa1111');
+    assert.equal(b.session.writer(), peer('aaaa1111'));
     W.bus.members.get('aaaa1111').state = 'closed'; // its page is stuck: nothing reaches it and nothing comes from it
     const t = W.clock.t; let took = -1;
     for (let i = 0; i < 400 && took < 0; i += 1) { await W.run(500); if (b.session.isWriter()) took = W.clock.t - t; }
@@ -115,7 +116,7 @@ async function test(name, fn) { try { await fn(); passed += 1; } catch (err) { f
     await W.run(3000);
     const reader = await W.page('k0', { editor: false }); await W.run(2000);
     assert.equal(reader.session.isWriter(), false);
-    assert.ok(ps.every((p) => p.session.writer() === 'k2'), `the writer is ${ps[0].session.writer()}: the reader k0 is lower but only reads`);
+    assert.ok(ps.every((p) => p.session.writer() === peer('k2')), `the writer is ${ps[0].session.writer()}: the reader k0 is lower but only reads`);
   });
 }
 
@@ -164,7 +165,7 @@ const count = (W, p) => W.textOf(p.doc(), null).split('Alpha one.').length - 1;
     const b = await W2.page('bbbb2222'); await W2.run(2000);
     assert.deepEqual([...W2.L.dlSyncVector(W2.PM.encodeStateVector(b.doc()), 100).keys()], [want]);
     assert.deepEqual(W2.store.peek(W2.L.dlSeedMarkerKey(ID)).value.id, want);
-    assert.equal(W2.store.peek(W2.L.dlSeedMarkerKey(ID)).value.by, 'bbbb2222');
+    assert.equal(W2.store.peek(W2.L.dlSeedMarkerKey(ID)).value.by, peer('bbbb2222'));
   });
   await test('a marker whose writer is gone, with nobody in the document: the next page takes it over and seeds with the marker\'s id (one text)', async () => {
     const W = world(src); W.make();
@@ -173,7 +174,7 @@ const count = (W, p) => W.textOf(p.doc(), null).split('Alpha one.').length - 1;
     const a = await W.page('aaaa1111'); await W.run(4000);
     assert.equal(a.how, 'alone'); assert.equal(a.session.stats().marker, 'took');
     assert.deepEqual([...W.L.dlSyncVector(W.PM.encodeStateVector(a.doc()), 100).keys()], [old], 'seeded with the marker\'s id');
-    assert.equal(W.store.peek(W.L.dlSeedMarkerKey(ID)).value.by, 'aaaa1111');
+    assert.equal(W.store.peek(W.L.dlSeedMarkerKey(ID)).value.by, peer('aaaa1111'));
     assert.equal(a.text(), TEXT);
   });
   await test('two pages find the same stale marker at once: one takes it over, one waits and takes its state', async () => {
@@ -191,7 +192,7 @@ const count = (W, p) => W.textOf(p.doc(), null).split('Alpha one.').length - 1;
     const W = world(src); W.make();
     W.bus.connect('keep0001'); // at the module (in the people list), never on the document's topic
     const at = W.clock.now();
-    W.store.data.set(W.L.dlSeedMarkerKey(ID), { json: JSON.stringify({ id: 777, by: 'keep0001', at: new Date(at).toISOString() }), version: 9002 });
+    W.store.data.set(W.L.dlSeedMarkerKey(ID), { json: JSON.stringify({ id: 777, by: W.L.dlSyncPeer('keep0001', 'w-keep0001'), at: new Date(at).toISOString() }), version: 9002 });
     const a = await W.page('aaaa1111'); await W.run(2000);
     assert.equal(a.how, null, 'younger than the grace: its writer may be seeding right now');
     await W.run(W.L.DL_SYNC.seedGraceMs + 2500);
@@ -203,7 +204,7 @@ const count = (W, p) => W.textOf(p.doc(), null).split('Alpha one.').length - 1;
     const k = W.bus.connect('keep0001');
     k.subs.set(W.L.dlSyncTopic(ID), () => {});
     const at = W.clock.now();
-    W.store.data.set(W.L.dlSeedMarkerKey(ID), { json: JSON.stringify({ id: 777, by: 'keep0001', at: new Date(at).toISOString() }), version: 9002 });
+    W.store.data.set(W.L.dlSeedMarkerKey(ID), { json: JSON.stringify({ id: 777, by: W.L.dlSyncPeer('keep0001', k.window), at: new Date(at).toISOString() }), version: 9002 });
     const emptyVector = W.L.dlSyncB64(W.PM.encodeStateVector(new W.PM.Doc()));
     const beat = () => { k.live.publish(W.L.dlSyncTopic(ID), { v: emptyVector, e: 0, a: 0 }); W.clock.set(beat, 2000); };
     beat();

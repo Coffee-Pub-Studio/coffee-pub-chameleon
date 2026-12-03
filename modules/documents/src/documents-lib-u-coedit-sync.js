@@ -149,7 +149,7 @@ function dlSyncWriterHold(quietMs) {
 
 // ---- the seed marker -------------------------------------------------------------------------------------------------------------------------
 const dlSeedMarkerKey = (id) => `ydoc:${id}:seed`;
-// { id: <the seed's writer id>, by: <person key>, at: <time> } or null. Anything else in the key is no marker (a marker is never a block).
+// { id: <the seed's writer id>, by: <peer: person key and window>, at: <time> } or null. Anything else in the key is no marker (a marker is never a block).
 function dlCleanSeedMarker(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const id = v.id; const by = v.by; const at = v.at;
@@ -293,6 +293,12 @@ function dlSyncClean(data, cfg) {
   return null;
 }
 
+// A peer is one window of one person: `<person key>:<window id>` (host.live's `from.key` and `from.window`; a person's two windows are two peers, and a
+// window that reconnects is a new peer). A key has no ':' in it, so the person is what stands before the first one. The roster, the writer, the cursors
+// and the seed marker name peers; a directed message and the gate's refusal counts name the person.
+const dlSyncPeer = (key, win) => `${key}:${typeof win === 'string' ? win : ''}`;
+const dlSyncPersonOf = (peer) => { const s = String(peer); const i = s.indexOf(':'); return i < 0 ? s : s.slice(0, i); };
+
 // Who is editing this document, as this page has heard. Presence comes from any message on the document's topic; the list of people at the module
 // (host.live's 'people') says who has left. `a` (admitted) is how many other editors the person counted when they joined: with the key it puts a crowd
 // in one order that every page computes the same way, so the person past the cap is the same one everywhere (an older editor is never the one who loses it).
@@ -302,7 +308,7 @@ function dlSyncRoster(o) {
   const seen = new Map(); // key -> { at, editor, admitted }
   let present = null; // the keys at the module now, or null while unknown
   const fresh = (p) => now() - p.at < cfg.presenceMs;
-  const here = (k) => present === null || present.has(k);
+  const here = (k) => present === null || present.has(dlSyncPersonOf(k)); // `present` names people; a key here names a peer
   const roster = {
     hear(key, mark) {
       if (typeof key !== 'string' || !key) return;
@@ -332,7 +338,7 @@ function dlSyncRoster(o) {
 // One page's share of a shared document's channel. `o`:
 //   doc, lex                         the Y.Doc (may be replaced: see onRebuild) and the reader's lexer (the gate needs it)
 //   topic                            dlSyncTopic(id)
-//   me                               this person's key
+//   me                               this person's key (this window is `me` and `live.window`: see dlSyncPeer)
 //   live                             host.live: { subscribe(topic, fn(data, from, meta)), publish(topic, data, { to }), on(event, fn), state }
 //   editor                           true when this page may type (false: it listens and answers, never publishes an edit)
 //   clock                            { now(), set(fn, ms), clear(id) } (tests hand in a manual clock)
@@ -354,6 +360,7 @@ function dlSyncSession(PM, o) {
   const ORIGIN = 'dl-sync-net';
   const SEED = 'dl-sync-seed';
   const roster = dlSyncRoster({ now: clock.now, config: cfg });
+  const myPeer = () => dlSyncPeer(o.me, live.window); // this window; it is a new one after a reconnect
   const stats = {
     sent: 0, sentBytes: 0, maxSentBytes: 0, edits: 0, editBytes: 0, maxEditBytes: 0, got: 0, applied: 0, refused: 0, quiet: 0, bad: 0, gaps: 0,
     vectorsOut: 0, vectorsIn: 0, answers: 0, pieces: 0, piecesIn: 0, assembled: 0, assemblyLost: 0, big: 0, rebuilt: 0, resized: 0, failed: 0, slow: 0, lastError: '', lastRefusal: '', details: {}, reasons: {},
@@ -398,7 +405,7 @@ function dlSyncSession(PM, o) {
   let dsKey = ''; let dsVal = '';
   let lastMendNote = -Infinity;
   let atModule = null; // keys at the module now, from host.live's people
-  const othersAtModule = () => (atModule || []).some((k) => k !== o.me);
+  const othersAtModule = () => (atModule || []).some((k) => k !== o.me); // people: a person's own other window is heard on the topic, not named here
 
   const setTimer = (fn, ms) => { const t = clock.set(() => { timers = timers.filter((x) => x !== t); if (!stopped) fn(); }, ms); timers.push(t); return t; };
   const clearTimer = (t) => { timers = timers.filter((x) => x !== t); clock.clear(t); };
@@ -408,7 +415,7 @@ function dlSyncSession(PM, o) {
   function elect() {
     if (stopped) return;
     const keys = roster.others().map((p) => p.key);
-    if (editor && announced) keys.push(o.me);
+    if (editor && announced) keys.push(myPeer());
     const w = hold.update(keys, clock.now());
     if (w !== writerKey) { writerKey = w; stats.elections += 1; changed(); }
   }
@@ -475,7 +482,7 @@ function dlSyncSession(PM, o) {
     const data = vectorMessage();
     if (!data) { stats.failed += 1; reason('vector_too_long'); return; }
     stats.vectorsOut += 1;
-    direct.push({ data, to: to ? [to] : null });
+    direct.push({ data, to: to ? [dlSyncPersonOf(to)] : null });
     pump();
   }
   // One message at a time: the SDK keeps only the newest message for a topic and recipient, so the next goes when the last was taken.
@@ -524,7 +531,7 @@ function dlSyncSession(PM, o) {
 
   // ---- receiving -----------------------------------------------------------------------------------------------------------------------
   function receiveUpdate(bytes, from) {
-    const r = guard.receive(bytes, from);
+    const r = guard.receive(bytes, dlSyncPersonOf(from)); // refusals are counted per person, whatever window they came from
     if (r.ok) { stats.applied += 1; quietSince = 0; guard.syncDone(); if (joinCheck) joinCheck('applied'); return r; }
     if (r.reason === 'quiet') {
       stats.quiet += 1;
@@ -566,7 +573,7 @@ function dlSyncSession(PM, o) {
     if (mine0 && !dlSyncHasMore(mine0, vec.map)) stats.dsAnswered += 1;
     stats.answers += 1;
     const data = { u: dlSyncB64(diff) };
-    if (size(data) <= bytesMax) { direct.push({ data, to: [from] }); } else if (!pieces(diff, [from])) { stats.failed += 1; reason('difference_too_big'); }
+    if (size(data) <= bytesMax) { direct.push({ data, to: [dlSyncPersonOf(from)] }); } else if (!pieces(diff, [dlSyncPersonOf(from)])) { stats.failed += 1; reason('difference_too_big'); }
     pump();
   }
   // The pieces of a difference are put together per sender and per id. A sender holds at most `assembliesPerSender` at once (a new one drops that
@@ -609,7 +616,8 @@ function dlSyncSession(PM, o) {
     if (stopped || frozen) return;
     stats.got += 1;
     // The sender is the transport's `from.key`. A message with none is still checked, as one shared sender 'unknown' (never a free pass, never its own bucket).
-    const key = from && typeof from.key === 'string' && from.key ? from.key : 'unknown';
+    const key = from && typeof from.key === 'string' && from.key ? dlSyncPeer(from.key, from.window) : 'unknown';
+    const me = myPeer();
     if (meta && Number.isSafeInteger(meta.seq)) {
       if (lastSeq && meta.seq > lastSeq + 1) { stats.gaps += 1; askAfterGap(key); }
       if (meta.seq > lastSeq) lastSeq = meta.seq;
@@ -618,19 +626,19 @@ function dlSyncSession(PM, o) {
     if (!m) { stats.bad += 1; reason('not_a_message'); changed(); return; }
     if (m.t === 'x') { roster.forget(key); if (o.onCursor) o.onCursor(key, null, null); elect(); changed(); return; } // a person who left has no cursor
     // Another lineage (a re-seeded document): never applied. The marker says which of the two is the stale one.
-    if (key !== o.me && m.l !== undefined && m.l !== null) {
+    if (key !== me && m.l !== undefined && m.l !== null) {
       if (epoch === null) { if (joining) heardEpoch = m.l; } else if (m.l !== epoch) { stats.lineageSeen += 1; reason('other_lineage'); checkLineage(); changed(); return; }
     }
     const known = roster.has(key);
     roster.hear(key, m.t === 'v' ? { editor: m.editor, admitted: m.admitted } : undefined);
     if (m.t === 'v') elect();
-    if (joining && key !== o.me) {
+    if (joining && key !== me) {
       peerAt = clock.now();
       if (m.t === 'u' || m.t === 'k') { peerSeen = true; pieceAt = peerAt; }
     }
-    if (m.t === 'c') { if (key !== o.me && o.onCursor) o.onCursor(key, m.a, m.h); return; } // somebody's cursor: the page draws it (or takes it away)
+    if (m.t === 'c') { if (key !== me && o.onCursor) o.onCursor(key, m.a, m.h); return; } // somebody's cursor: the page draws it (or takes it away)
     if (m.t === 'm') { // the writer removed a block that could not be saved: this page says so, once in a while
-      if (key === writerKey && key !== o.me) { stats.mendsIn += 1; if (o.onMend && clock.now() - lastMendNote >= cfg.mendNoteMs) { lastMendNote = clock.now(); o.onMend(m.n); } }
+      if (key === writerKey && key !== me) { stats.mendsIn += 1; if (o.onMend && clock.now() - lastMendNote >= cfg.mendNoteMs) { lastMendNote = clock.now(); o.onMend(m.n); } }
     } else if (m.t === 'u') {
       const bytes = dlSyncUnb64(m.b64, cfg.messageBytes);
       if (!bytes) { stats.bad += 1; reason('not_base64'); changed(); return; }
@@ -642,7 +650,7 @@ function dlSyncSession(PM, o) {
       const map = bytes ? dlSyncVector(bytes, cfg.clients) : null;
       if (!map) { stats.bad += 1; reason('vector_unreadable'); changed(); return; }
       // a vector with content is someone with a state to give; an empty one is another page that is joining, or a document with nothing in it
-      if (joining && key !== o.me && map.size > 0) peerSeen = true;
+      if (joining && key !== me && map.size > 0) peerSeen = true;
       answer({ bytes, map, ds: m.ds }, key);
       if (!known) sendVector(key); // someone new: say who this page is (the cap is counted from these)
       const mine = dlSyncVector(PM.encodeStateVector(doc), 100000);
@@ -664,7 +672,7 @@ function dlSyncSession(PM, o) {
       if (!m || epoch === null) return; // no marker we can read: no decision
       if ((m.epoch || 0) !== epoch || (seedId !== null && m.id !== seedId)) {
         // Any editor can write the marker: this page leaves its lineage only for a marker a person here wrote (or this person did), and at most once a minute (the page's rule).
-        if (m.by !== o.me && !roster.has(m.by)) return;
+        if (m.by !== myPeer() && !roster.has(m.by)) return;
         if (o.lineageOk && !o.lineageOk(m)) return;
         frozen = true; editor = false; local.length = 0; direct.length = 0; stats.lineageChanged += 1; writerKey = '';
         changed();
@@ -774,7 +782,7 @@ function dlSyncSession(PM, o) {
         elect();
         done(how, editor);
       };
-      const markerStale = (m) => dlSeedMarkerStale(m, { me: o.me, now: clock.now(), seenAt: heldAt, here: (k) => roster.has(k), graceMs: cfg.seedGraceMs, capMs: cfg.seedCapMs });
+      const markerStale = (m) => dlSeedMarkerStale(m, { me: myPeer(), now: clock.now(), seenAt: heldAt, here: (k) => roster.has(k), graceMs: cfg.seedGraceMs, capMs: cfg.seedCapMs });
       // The page wants to seed. With a marker: it asks for the right first (dlSeedClaim); the page that gets it seeds, any other waits for the state of
       // the one that has it. Without one (no store, or a page that may not write): the 4a rule, seed now.
       const trySeed = (how) => {
@@ -793,7 +801,7 @@ function dlSyncSession(PM, o) {
           });
           return;
         }
-        dlSeedClaim(o.marker.store, { doc: o.marker.doc, seedId: o.marker.seedId, me: o.me, now: () => clock.now(), seenAt: heldAt, here: (k) => roster.has(k), graceMs: cfg.seedGraceMs, capMs: cfg.seedCapMs }).then((r) => {
+        dlSeedClaim(o.marker.store, { doc: o.marker.doc, seedId: o.marker.seedId, me: myPeer(), now: () => clock.now(), seenAt: heldAt, here: (k) => roster.has(k), graceMs: cfg.seedGraceMs, capMs: cfg.seedCapMs }).then((r) => {
           claiming = false;
           if (finished || stopped) return;
           if (content()) return; // the state came while the marker was asked for: the tick settles
@@ -884,7 +892,7 @@ function dlSyncSession(PM, o) {
     admitted: () => admitted,
     // Who writes the text now: the key, '' for none; and whether that is this page.
     writer: () => writerKey,
-    isWriter: () => writerKey !== '' && writerKey === o.me && !stopped && !frozen,
+    isWriter: () => writerKey !== '' && writerKey === myPeer() && !stopped && !frozen,
     // The lineage of this page's document: { epoch, seed } (null where not known yet).
     lineage: () => ({ epoch, seed: seedId }),
     frozen: () => frozen,
@@ -907,7 +915,7 @@ function dlSyncSession(PM, o) {
     sendCursor(a, h) { if (!started || stopped || frozen || !editor) return; try { Promise.resolve(publish(a && h ? { c: 1, a, h } : { c: 1 })).catch(() => {}); } catch (e) { /* closing */ } },
     hearPeople(keys) { atModule = keys; roster.people(keys); },
     roster,
-    stats: () => ({ ...stats, epoch, frozen, writer: writerKey, isWriter: writerKey !== '' && writerKey === o.me && !frozen, reasons: { ...stats.reasons }, details: { ...stats.details }, guard: guard ? guard.stats() : null, bytesMax, sending, hold: Math.max(0, holdUntil - clock.now()), sinceSend: sentAt ? clock.now() - sentAt : -1, pending: local.length + direct.length, assembling: assemblies.size }),
+    stats: () => ({ ...stats, epoch, frozen, writer: writerKey, isWriter: writerKey !== '' && writerKey === myPeer() && !frozen, reasons: { ...stats.reasons }, details: { ...stats.details }, guard: guard ? guard.stats() : null, bytesMax, sending, hold: Math.max(0, holdUntil - clock.now()), sinceSend: sentAt ? clock.now() - sentAt : -1, pending: local.length + direct.length, assembling: assemblies.size }),
     doc: () => doc,
     rebuild,
     sendVector,

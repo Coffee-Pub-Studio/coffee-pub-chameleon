@@ -60,14 +60,9 @@
   const locks = new Map(); // id -> { rec, version, seenAt }: the locks heard, with when this page saw them change
   let ed = null; // the editing session, or null
   // Shared documents only (the `coediting` switch): this window's token for the person's one edit window, and the read-only view of a document edited elsewhere.
-  const OTHER_WINDOW = 'You are editing this document in another window.'; // the status line and the editing page's banner
-  const OTHER_NOTICE = 'This document is open for editing in another tab or window of this browser, so it is read only here.';
-  const OTHER_ASKED = 'Asked your other window to let go. This one takes over in a few seconds.';
-  const OTHER_NO_ANSWER = 'The other window did not answer. It may be closed or offline. Try again, or close it.';
-  const pageTab = dlNewId(Math.random, 12);
   let finder = null; // core's find bar, made further down (host.ui.findBar)
   let commenter = null; // core's comment column, made further down (host.ui.comments) once the host says this person may comment here
-  let otherWindow = null; let otherWhy = OTHER_WINDOW; let otherTimer = 0; let coOpening = false;
+  let coOpening = false;
   const tagsOf = new Map(); // id -> the tag ids of that document (cleaned; a dead id is dropped when shown)
   const knownTags = new Map(); // the space's tags now: id -> { id, name, color }
   let filterTags = []; // the tags chosen in the list's filter (not stored)
@@ -891,11 +886,10 @@
     paginateRead();
     $('read').scrollTop = top;
   }
-  function openDoc(id, other) {
+  function openDoc(id) {
     if (!docs.has(id)) return;
-    if (coediting && canEdit && host.live && !other) { openCoDoc(id).catch((err) => { note(cleanMsg(err)); }); return; }
+    if (coediting && canEdit && host.live) { openCoDoc(id).catch((err) => { note(cleanMsg(err)); }); return; }
     openId = id; shownRev = 0;
-    otherWindow = other ? id : null;
     $('list').hidden = true; $('read').hidden = false;
     updateEditButton();
     clearPage();
@@ -910,7 +904,7 @@
   // ring (#778); the ring comes back once the person tabs away and back to the sheet.
   function focusPage() { const p = $('page'); p.classList.add('quiet'); p.focus(); }
   $('page').addEventListener('blur', () => $('page').classList.remove('quiet'));
-  function closeDoc() { closeTagPicker(); openId = null; otherWindow = null; clearTimeout(otherTimer); paintOther(); $('read').hidden = true; $('list').hidden = false; render(); }
+  function closeDoc() { closeTagPicker(); openId = null; $('read').hidden = true; $('list').hidden = false; render(); }
 
   // ---- wiring --------------------------------------------------------------------------------------------------------------
   $('make-cancel').addEventListener('click', () => { $('make').hidden = true; });
@@ -1186,36 +1180,8 @@
   // The Edit button: on, or off with the reason beside it.
   let editOff = false;
   let why = '';
-  // The banner over a document that this person is editing in another window: what it is, and one button to edit here instead.
-  let otherAsk = ''; // '', 'asked' or 'none' (no answer yet): what the button did
-  let otherAskTimer = 0;
-  function paintOther() {
-    const on = Boolean(canEdit && openId && !ed && otherWindow === openId);
-    const banner = $('other');
-    banner.hidden = !on;
-    if (!on) { otherAsk = ''; clearTimeout(otherAskTimer); return; }
-    const plain = otherWhy === OTHER_WINDOW; // else a try that failed (no other window is known)
-    $('other-text').textContent = !plain ? otherWhy : otherAsk === 'asked' ? OTHER_ASKED : otherAsk === 'none' ? OTHER_NO_ANSWER : OTHER_NOTICE;
-    $('other-take').hidden = !plain;
-    $('other-take').disabled = otherAsk === 'asked';
-    $('other-take').textContent = otherAsk === 'none' ? 'Ask again' : 'Edit here instead';
-  }
-  // The banner's one icon: the SDK's icon as inline SVG, drawn once (an element with only data-icon is a plain dot here).
-  if (host.ui && host.ui.icon) host.ui.icon('window-restore').then((svg) => { const i = $('other').querySelector('.sdk-banner-icon'); if (svg && i) i.innerHTML = svg; }).catch(() => { /* the banner reads without it */ });
-  async function takeOver() {
-    const id = openId;
-    if (!id || otherWindow !== id || ed || otherAsk === 'asked') return;
-    otherAsk = 'asked';
-    paintOther();
-    const sent = await dlAskSend(host.storage, { doc: id, me, tab: pageTab, now: () => Date.now() });
-    if (!sent) { otherAsk = 'none'; paintOther(); return; }
-    clearTimeout(otherAskTimer);
-    otherAskTimer = setTimeout(() => { if (openId === id && otherWindow === id && !ed) { otherAsk = 'none'; paintOther(); } }, 15000); // the other window beats every 5 s; this one looks for the key every second
-  }
-  $('other-take').addEventListener('click', () => { takeOver().catch((err) => note(cleanMsg(err))); });
   function updateEditButton() {
     if (!canEdit || !openId || ed) return;
-    if (otherWindow === openId) { editOff = true; why = ''; paintOther(); renderChrome(); return; } // read only here: this person edits in another window; the banner says so
     const l = liveLock(openId);
     const st = dlLockEditState({ canEdit, me, rec: l && l.rec, fresh: Boolean(l), mine: false });
     editOff = !st.enabled;
@@ -1361,11 +1327,10 @@
   function coStatus() {
     const c = ed.co;
     if (c.dead === 'gone') return 'This document was deleted.';
-    if (c.dead === 'window') return OTHER_WINDOW;
     if (c.dead === 'lineage') return 'This document was updated. Reopening…';
     if (!c.ready) return 'Joining…';
     if (!c.editor) return dlSyncFullNote(DL_SYNC.editorsMax);
-    if (c.channel === 'closed' || c.offline) return 'Offline. Your changes are kept here.';
+    if (c.channel === 'closed') return 'Offline. Your changes are kept here.';
     if (c.saver.state.failed) {
       if (c.saver.state.why === 'full') { let w = 'module'; try { w = host.util.word('module') || w; } catch (err) { /* the default */ } return `The ${w}'s storage is full. Your changes are kept here.`; }
       return c.saver.state.why === 'limit' ? 'Saving is slow right now. Your changes are kept here.' : 'Could not save. Your changes are kept here.';
@@ -1382,41 +1347,16 @@
       $('app').dataset.coStats = JSON.stringify({ ...st, guard: undefined, editors: ed.co.session.roster.others().length, editor: ed.co.editor, box: ed.co.box, shared: ed.co.session.doc().getXmlFragment('prosemirror').length, shown: ed.editor ? ed.editor.state().doc.childCount : -1, textLen: ed.co.text.length, channel: ed.co.channel, dead: ed.co.dead, lease: ed.co.lease ? ed.co.lease.held() : null, save: { ...ed.co.saver.counts, textRev: ed.rec.textRev || 0, heard: ed.textHeard || 0, version: ed.docVersion, failed: ed.co.saver.state.failed, saving: ed.co.saver.state.saving, hold: ed.co.saver.hold(), snap: { ...ed.co.snap.counts, have: ed.co.snap.state.have, running: ed.co.snap.state.running }, ops: ed.co.ops, writes: ed.co.writeLog.filter((t) => Date.now() - t < 60000).length } });
     } catch (err) { /* only for the tests */ }
   }
-  // ---- one person, one window (documents-lib-x-coedit-meta.js: the edit window) ----------------------------------------------------------
-  // The server does not send a person's live messages to the person's other sessions, so a second window of the same person could not hear the first: it
-  // opens the document to read only, says so, and asks again for the key every few seconds (the other window closed: this one edits).
+  // ---- opening a shared document ---------------------------------------------------------------------------------------------------------
+  // Every window is a peer of its own (host.live.window): two windows of one person co-edit like two people, so there is no one-window rule.
   const lineageAt = new Map(); // document id -> when it last reopened because of a new seed marker
   async function openCoDoc(id) {
     if (ed || coOpening) return;
     coOpening = true;
-    try {
-      const r = await dlLeaseAcquire(host.storage, { doc: id, me, tab: pageTab, now: () => Date.now(), sleep, checking: () => note('Checking for another window…') });
-      if (ed) { if (r.won) host.storage.delete(dlLeaseKey(id, me), { version: r.version }).catch(() => {}); return; }
-      if (!r.won) {
-        otherWhy = r.error ? 'Could not start editing. Trying again.' : OTHER_WINDOW;
-        openDoc(id, true);
-        coWatchWindow(id);
-        return;
-      }
-      try { await openCoEditor(id, r); } catch (err) { host.storage.delete(dlLeaseKey(id, me), { version: r.version }).catch(() => {}); throw err; }
-    } finally { coOpening = false; }
-  }
-  // The read-only view of a document edited in another window: ask for the key again, and open the editor when it is free.
-  function coWatchWindow(id) {
-    clearTimeout(otherTimer);
-    otherTimer = setTimeout(async () => {
-      if (!$('app') || openId !== id || otherWindow !== id || ed) return;
-      const r = await dlLeaseAcquire(host.storage, { doc: id, me, tab: pageTab, now: () => Date.now(), sleep });
-      if (!$('app') || openId !== id || otherWindow !== id || ed) { if (r.won) host.storage.delete(dlLeaseKey(id, me), { version: r.version }).catch(() => {}); return; }
-      if (!r.won) { coWatchWindow(id); return; }
-      otherWindow = null; openId = null; closeTagPicker();
-      $('read').hidden = true;
-      coOpening = true;
-      try { await openCoEditor(id, r); note('You can edit this document here now.'); } catch (err) { host.storage.delete(dlLeaseKey(id, me), { version: r.version }).catch(() => {}); note(cleanMsg(err)); closeDoc(); } finally { coOpening = false; }
-    }, 1000);
+    try { await openCoEditor(id); } finally { coOpening = false; }
   }
 
-  async function openCoEditor(id, leased) {
+  async function openCoEditor(id) {
     if (ed) return;
     const { rec, version, got } = await readForEdit(id);
     if (ed) return;
@@ -1435,16 +1375,13 @@
     c.store = coStore(c);
     c.names = {}; // person key -> name, from the host's list of people (the roster has keys only)
     ed.co = c;
-    c.dead = ''; // '' while alive; 'gone' (the document was deleted), 'window' (another window took the key), 'lineage' (the document was re-seeded under this page)
-    if (leased) {
-      c.writeLog.push(Date.now()); // the write that took the key
-      c.lease = dlLeaseHold(c.store, { doc: id, me, tab: pageTab, version: leased.version, now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t), onLost: () => coDead(c, 'window'), onOffline: (v) => { c.offline = v; if (ed && ed.co === c) renderStatus(); }, onNote: () => note('Another window may be editing this document.'), onAsked: () => coAsked(c) });
-    }
+    c.dead = ''; // '' while alive; 'gone' (the document was deleted), 'lineage' (the document was re-seeded under this page)
+    c.lease = dlLeaseBeat(c.store, { doc: id, me, tab: dlNewId(Math.random, 12), now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) }); // "this person is editing now" for the list and for agents
     c.saver = coSaver(c);
     c.snap = coSnapSaver(c);
     const curBeat = setInterval(() => { if (!$('app')) return void clearInterval(curBeat); coCursorPaint(c); coCursorSend(c, true); }, 8000); // the beat: my cursor again while it stays, theirs not heard for 20 s taken away
     c.curTimer = curBeat;
-    const snapJoin = dlSnapJoin(DlPM, { store: c.store, id, lex, storedText: got.text, storedRev: rec.textRev || 0, storedRec: rec, me, now: () => Date.now() });
+    const snapJoin = dlSnapJoin(DlPM, { store: c.store, id, lex, storedText: got.text, storedRev: rec.textRev || 0, storedRec: rec, me: () => dlSyncPeer(me, host.live.window), now: () => Date.now() });
     rich = true;
     c.session = dlSyncSession(DlPM, {
       doc: ydoc, lex, topic: dlSyncTopic(id), me, live: host.live, editor: true,
@@ -1646,7 +1583,7 @@
     const l = coLockNow();
     let tint = dlCoTintOf;
     try { if (host.live && typeof host.live.tint === 'function') tint = (k) => host.live.tint(k) || dlCoTintOf(k); } catch (err) { /* the page's own rule is the same */ }
-    const list = dlCoEditorsList({ me, myName, meEditor: c.editor, others: c.session.roster.others().map((p) => p.key), names: c.names, lockBy: l ? l.by : '', lockNote: 'locked this document', tint, max: DL_SYNC.editorsMax });
+    const list = dlCoEditorsList({ me, myName, meEditor: c.editor, others: c.session.roster.others().map((p) => dlSyncPersonOf(p.key)), names: c.names, lockBy: l ? l.by : '', lockNote: 'locked this document', tint, max: DL_SYNC.editorsMax });
     const sig = JSON.stringify(list.map((x) => [x.key, x.name, x.tint, x.locker]));
     bar.hidden = list.length < 2; // alone, there is nothing to list
     if (sig === c.editorsSig) return;
@@ -1683,7 +1620,7 @@
   function coCursorPaint(c) {
     if (!ed || ed.co !== c || !c.ready || c.dead || !ed.editor || !ed.editor.cursorMark) return;
     const list = [];
-    if (cursorsOn && c.cursors) for (const [key, v] of c.cursors) { if (Date.now() - v.at > CURSOR_FRESH) { c.cursors.delete(key); continue; } list.push({ key, name: (c.names && c.names[key]) || nameOfPerson(key), tint: dlCoTintOf(key), a: v.a, h: v.h }); }
+    if (cursorsOn && c.cursors) for (const [key, v] of c.cursors) { if (Date.now() - v.at > CURSOR_FRESH) { c.cursors.delete(key); continue; } const who = dlSyncPersonOf(key); const nm = who === me ? myName : (c.names && c.names[who]) || nameOfPerson(who); list.push({ key, name: who === me ? `${nm} (other window)` : nm, tint: dlCoTintOf(who), a: v.a, h: v.h }); }
     ed.editor.cursorMark(list);
   }
   function coCursorPaintSoon(c) { if (c.curPaint) return; c.curPaint = setTimeout(() => { c.curPaint = 0; coCursorPaint(c); }, 60); }
@@ -1696,7 +1633,7 @@
     c.session.sendCursor(out && out.a, out && out.h);
   }
   function coCursorSoon(c) { if (c.curSend) return; c.curSend = setTimeout(() => { c.curSend = 0; coCursorSend(c, false); }, 125); }
-  function coCursorGo(c, key) { if (!ed || ed.co !== c || !ed.editor || !ed.editor.cursorReveal || !ed.editor.cursorReveal(key)) note('Their cursor is not on the page right now.'); }
+  function coCursorGo(c, person) { const key = [...((c.cursors && c.cursors.keys()) || [])].find((k) => dlSyncPersonOf(k) === person); if (!ed || ed.co !== c || !ed.editor || !ed.editor.cursorReveal || !key || !ed.editor.cursorReveal(key)) note('Their cursor is not on the page right now.'); }
   function toggleCursors() {
     cursorsOn = !cursorsOn;
     try { window.localStorage.setItem(CURSORS_KEY, cursorsOn ? '1' : '0'); } catch { /* kept for this visit only */ }
@@ -1822,7 +1759,7 @@
   }
   // What the shared settings say now (null where there is no shared document yet or any more): the save and the unsaved test read this, not the controls.
   const metaNow = () => (ed && ed.co && ed.co.ready && !ed.co.dead ? dlMetaRead(ed.co.session.doc(), ed.saved) : null);
-  // The document was deleted, another window took the key, or the document was re-seeded under this page: the editor stops taking keys, the text stays on
+  // The document was deleted, or the document was re-seeded under this page: the editor stops taking keys, the text stays on
   // the screen, nothing more is written for it (a deleted document is never saved back).
   function coDead(c, kind) {
     if (!ed || ed.co !== c || c.dead) return;
@@ -1837,7 +1774,7 @@
       $('lost-text').textContent = 'This document was deleted. Your text is kept here.';
       $('lost').hidden = false; // the banner says it once; the status bar says it once more; no note above
     } else {
-      note(kind === 'window' ? OTHER_WINDOW : 'This document was updated. Reopening…');
+      note('This document was updated. Reopening…');
       c.saver.save(true).catch(() => {}); // what this window holds goes out once more; nothing else is written for the lost window
     }
     renderChrome();
@@ -1886,7 +1823,7 @@
     const mine = ed;
     const stat = () => c.session.stats();
     return dlSnapSaver({
-      store: c.store, id: mine.id, me, now: () => Date.now(), iso: () => new Date().toISOString(),
+      store: c.store, id: mine.id, me: () => dlSyncPeer(me, host.live.window), now: () => Date.now(), iso: () => new Date().toISOString(),
       isWriter: () => c.session.isWriter(), ready: () => ed === mine && c.ready && !c.box && !c.dead,
       dirty: () => ed !== mine || dirtyNow() || c.saver.state.saving,
       savedText: () => mine.saved.text, rev: () => mine.rec.textRev || 0,
@@ -1918,12 +1855,6 @@
       closeDoc();
       done = true;
     } finally { if (!done) mine.leaving = false; } // if anything threw, Back works again
-  }
-  // Another window of this person asked to edit here ("Edit here instead"): this one saves and leaves, which gives that window the key.
-  function coAsked(c) {
-    if (!ed || ed.co !== c || ed.lost) return;
-    note('Your other window took over editing this document.');
-    leaveCo().catch(() => {});
   }
   function coClose(c) {
     clearInterval(c.statsTimer); clearInterval(c.snapTimer); clearInterval(c.curTimer); clearTimeout(c.curSend); clearTimeout(c.curPaint);

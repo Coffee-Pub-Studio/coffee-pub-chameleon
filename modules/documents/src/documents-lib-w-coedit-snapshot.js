@@ -125,6 +125,8 @@ function dlSnapCompaction(o) {
 }
 
 // The marker with the next epoch, by compare-and-set. -> { won: true, id, epoch } | { won: false, marker } | { error }.
+// Who wrote a marker: this window's peer (documents-lib-u-coedit-sync.js dlSyncPeer). `me` is that string, or a function that gives it (the window id can change).
+const dlSnapWho = (me) => (typeof me === 'function' ? me() : me);
 async function dlSnapReseed(store, o) {
   const key = dlSeedMarkerKey(o.doc);
   try {
@@ -133,7 +135,7 @@ async function dlSnapReseed(store, o) {
       const m = cur && dlCleanSeedMarker(cur.value);
       const epoch = Math.min(1e6, ((m && m.epoch) || 0) + 1);
       const id = dlSyncSeedId(`${o.doc}#${epoch}`, o.text);
-      const next = { id, by: o.me, at: new Date(o.now()).toISOString(), epoch };
+      const next = { id, by: dlSnapWho(o.me), at: new Date(o.now()).toISOString(), epoch };
       try { await store.set(key, next, { version: cur ? cur.version : 0 }); return { won: true, id, epoch }; } catch (err) { if (!err || err.status !== 409) throw err; }
       const again = await store.get(key);
       const m2 = again && dlCleanSeedMarker(again.value);
@@ -250,7 +252,7 @@ function dlSnapSaver(o) {
         // The marker is not this page's lineage (someone wrote it, or it is gone or garbage). With others in the room the copy waits; a page that is alone puts
         // the marker back under its own lineage, so the copy is written and a page that opens next can load it. The text is not touched either way.
         if (!mine || !o.alone || !o.alone()) { skip(marker ? 'lineage_changed' : 'no_marker'); hold = t + DL_SNAP.holdFailMs; return; }
-        const next = { id: mine.seed, by: o.me, at: o.iso(), ...(mine.epoch ? { epoch: mine.epoch } : {}) };
+        const next = { id: mine.seed, by: dlSnapWho(o.me), at: o.iso(), ...(mine.epoch ? { epoch: mine.epoch } : {}) };
         try { await o.store.set(dlSeedMarkerKey(o.id), next, { version: mk ? mk.version : 0 }); } catch (err) { if (err && err.status === 409) { skip('marker_busy'); hold = t + DL_SNAP.holdConflictMs; return; } throw err; }
         marker = next; counts.healed += 1;
       }
