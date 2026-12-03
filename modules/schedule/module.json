@@ -1,7 +1,7 @@
 {
   "id": "schedule",
   "name": "Planner - Projects",
-  "version": "0.1.56",
+  "version": "0.1.57",
   "content": "flush",
   "icon": "diagram-project",
   "color": "blue",
@@ -12,6 +12,7 @@
     "space"
   ],
   "surfaces": {
+    "workspace": {},
     "page": {
       "entry": "page.html"
     },

@@ -1,6 +1,6 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
-import { loadBranding, api, noticeToast, showNote, actionToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, configurationLabel } from '/space-setup.js';
@@ -9,13 +9,13 @@ import { renderModuleSettings, holdLinkReturn } from '/module-settings.js';
 import { actionBar } from '/action-bar.js';
 import { openManageTabs } from '/manage-tabs.js';
 import { createCanvas } from '/canvas.js';
-import { layoutDiffers, sharedRowNotice, shapeColumns, COLUMN_IDS } from '/layouts.js';
+import { layoutDiffers, shapeColumns, COLUMN_IDS } from '/layouts.js';
 import { SHAPES, shapeById } from '/layout-shapes.js';
 import { createLayoutPicker, cleanText } from '/layout-picker.js';
-import { conferenceAllowed, layoutLine, shouldAutoJoin } from '/opens-with.js';
+import { conferenceAllowed, firstVisitLayout, shouldAutoJoin } from '/opens-with.js';
 import { switchListHtml, wireSwitchList } from '/switch-list.js';
 import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
-import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount } from '/space-live.js';
+import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
 import { nav } from '/nav-bar.js';
@@ -26,6 +26,7 @@ import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
 import { foldCallToolbar, callTitle, callTime, callDuration } from '/call-toolbar.js';
+import '/locked-workspace.js'; // what a locked workspace holds, as `LockedWorkspace` (isLockedTab, hasMenu)
 
 // Elements by id, wherever the canvas currently lives (the page or the pop-out
 // window, which takes the whole canvas with it).
@@ -65,12 +66,12 @@ subnav.innerHTML = `
   <span class="nav-right subnav-tools"></span>`;
 topbarEl.appendChild(subnav);
 nav.attach('secondary', subnav); // its tools are registered further down, once the state their `visible` reads exists
-// The layout tab whose layout the canvas holds (plan-layout-views.md, steps 2 and 3): 'workspace', a fixed layout's id (calendar, map, conference, whiteboard, documents)
-// a layout for everyone's id, or a workspace this person added. Every view is a layout: Calendar and Map are their
-// composite on the canvas, loaded as a shared layout is. The Workspace's tools (Full screen, Pop out) show on every tab (workspaceShown,
-// below). For the visit only: entering a space resets it. (setView() further down is the
-// conference's own layout, another thing.)
-let currentLayoutTab = 'workspace';
+// The workspace tab the canvas holds (plan-layout-views.md, steps 2 and 3; plan-shared-workspaces.md, step 3): a module's
+// workspace (calendar, maps, conference, whiteboard, documents ...), a shared workspace's id, or a workspace this person added;
+// null while the space has none for them (or none is shown yet). Every view is a workspace: Calendar and Maps are their
+// composite on the canvas. The canvas's tools (Full screen, Pop out) show on every tab (workspaceShown, below). For the
+// visit only: entering a space resets it. (setView() further down is the conference's own layout, another thing.)
+let currentLayoutTab = null;
 let conferenceWas = false; // the Conference layout is drawn now (syncConferenceView)
 // Where the call sits in this space, for this person (plan-workspaces.md, decision 7 and step 5): read on entering from
 // the browser's record for the space (readColumnPref, applyColumnPref) and written with every choice (saveColumnPref).
@@ -1231,9 +1232,9 @@ const canvas = createCanvas({
   onMenu: (open) => { if (open) refreshLayouts(); },
   onArrange: () => arrangementChanged(),
   // A person opens a module while the Conference layout hides the canvas (a link in the chat, a switch in the Layout
-  // menu, a fact in the status strip): the Workspace comes back first, so it opens where it can be seen. The call stays
-  // on and goes back to the column. Never for a module asking for another by itself (canvas.js, personOpens).
-  onOpening: () => { if (currentLayoutTab === 'conference') pressLayoutTab('workspace'); },
+  // menu, a fact in the status strip): the first other workspace comes back first, so it opens where it can be seen. The call
+  // stays on and goes back to the column. Never for a module asking for another by itself (canvas.js, personOpens).
+  onOpening: () => { if (currentLayoutTab === 'conference') { const to = fallbackTab('conference'); if (to) pressLayoutTab(to); } },
   noteEl: menuNote,
   // A composite's page (the Calendar and Map tabs' too) gets the handoff a page over the call gets, and its links home
   // stay in this page (overlayParams, homeLinksIn, below).
@@ -1374,6 +1375,7 @@ function openLive(spaceId) {
     onChat: liveChatNotice,
     onAside: asideNudge,
     onBring: bringNudge,
+    onWorkspace: workspaceNudge,
     onState: (state) => {
       chatStream = state;
       paintChatConn();
@@ -3204,7 +3206,7 @@ nav.register({ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside'
 // in order, and leaves the mode; Cancel and Escape leave it and drop the edits, asking "Discard your changes?" first
 // when something was edited; a click outside does nothing. A member has no Set up. /?setup=<id>#<tab> opens it from an
 // address (openSetupFor, step 6), as do the space card's Set up link on Home and Manage's Edit link.
-const spaceSetup = createSpaceSetup({ tabOverflow, openMenu: openHostMenu, api, word, verb, icons: getIcons, switchListHtml, wireSwitchList, layoutLine, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
+const spaceSetup = createSpaceSetup({ tabOverflow, openMenu: openHostMenu, api, word, verb, icons: getIcons, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
 let settingUp = false;
 const setupNameInput = document.createElement('input');
 setupNameInput.type = 'text';
@@ -3333,7 +3335,7 @@ function setupSaved(space, said, saved = []) {
   loadPresence();
   updateCrumb();
   if (saved.includes('template') || saved.includes('call')) refreshSpaceLook(); // a change of the space's template: its words and phases follow at once
-  if (saved.includes('defaultLayout') || saved.includes('tabs')) refreshLayouts(); // the tab menu's Default mark follows the first visit, the bar the owner's tabs
+  if (saved.includes('defaultLayout') || saved.includes('tabs')) refreshLayouts(); // the bar follows the owner's tabs and what opens first
   if (said) saySetup(said);
 }
 // After Delete (the panel's own question; it does not wait for Save): the space is gone, so this page leaves it and
@@ -3409,20 +3411,20 @@ document.addEventListener('app:open-agent-review', (event) => {
 document.addEventListener('app:unread', () => { if (entered) agentReview.refresh(); }); // a new ask comes with a bell line
 document.addEventListener('visibilitychange', () => { if (!document.hidden && entered) agentReview.refresh(); });
 
-// --- the layouts and workspaces of the space (plan-saved-layouts.md, step 3; plan-workspaces.md, decisions 39, 40, 44) -----
-// GET /api/spaces/:id/layouts answers { system, shared, defaultLayout, canShare, canSetDefault, firstVisit, last }: the
-// fixed layouts (the tabs) and the layouts for everyone. GET /api/spaces/:id/workspaces answers this person's own
-// workspaces (server/workspaces.js): the ones they added are tabs after the owner's (`own`: { id, name, shape }). A guest
-// has none. Each editable tab (the Workspace and one the person added) wears a caret whose menu (tabMenuItems, drawn by
-// canvas.js around Open for you and Arrange) holds the Layouts section: the layouts for everyone, each loading as its tab
-// does, with a ... for an owner (Make default or Stop using as default) and for those who may share (Edit, Rename, Change
-// icon, Delete); New layout for everyone (the layout picker, openShapeSheet); then Rename and Delete on a workspace the
-// person added. A person's own saved layouts and favorites are gone (decision 44): a person adds a workspace instead, from
-// the tabs' "..." (New workspace). The server keeps the limits and says what it refuses; its sentence is shown as it is.
-const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, defaultLayout: null, last: null, canShare: false, canSetDefault: false });
+// --- the workspaces of the space (plan-workspaces.md, decisions 39, 40, 44; plan-shared-workspaces.md, step 3) ---------------
+// GET /api/spaces/:id/layouts answers { system, shared, bar, defaultLayout, canShare, canSetDefault, firstVisit, tabs?, last? }:
+// the modules' workspaces (`system`, the Conference's too), the shared workspaces (`shared`, each with `shown`), and the bar
+// (`bar`: every one shown for everyone that this person can open, in the owner's order). GET /api/spaces/:id/workspaces
+// answers this person's own (server/workspaces.js): the ones they added are tabs after the bar (`own`: { id, name, shape }).
+// A guest has no tabs (decision 14). A shared workspace's tab and one the person added wear a caret whose menu
+// (tabMenuItems, drawn by canvas.js around Open for you and Arrange) holds, on a shared one for those who may share (the
+// owner, the admin and the space's moderators), Edit layout, Rename, Change icon, Delete and Bring everyone here; on one the
+// person added, Edit layout, Rename and Delete. New workspace and, for those who may share, New workspace for everyone are
+// in the tabs' "...". The server keeps the limits and says what it refuses; its sentence is shown as it is.
+const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, defaultLayout: null, last: null, canShare: false, canSetDefault: false });
 let layoutList = emptyLayoutList();
 let layoutAsk = 0; // the latest request for the list; an older answer arriving late is dropped
-const layoutSpaceId = () => (currentSpace && !currentSpace.isAside ? currentSpace.id : null); // an aside has no layouts
+const layoutSpaceId = () => (currentSpace && !currentSpace.isAside ? currentSpace.id : null); // an aside has no workspaces
 const layoutUrl = (id, layoutId = '') => `/api/spaces/${encodeURIComponent(id)}/layouts${layoutId ? `/${encodeURIComponent(layoutId)}` : ''}${guestToken ? `?guest=${encodeURIComponent(guestToken)}` : ''}`;
 // A request that keeps the server's whole answer on a refusal: a taken name answers 409 with the id of the layout that
 // has it, so the sheet can offer to replace that one; a refused layout answers every sentence (`problems`) and the field
@@ -3439,16 +3441,9 @@ async function layoutRequest(method, url, body) {
   }
   return data;
 }
-const mayChangeLayout = (shared) => !guestMode && (!shared || layoutList.canShare);
 // A layout for everyone is a shape (plan-layout-picker.md, decision 5): it is changed only with the picker (Edit), never
 // by writing the canvas over it (Replace, Update), which is for your own layouts.
 const isShapeLayout = (l) => Boolean(l) && typeof l.shape === 'string' && Array.isArray(l.areas);
-// The maker's notice on a shared row (decisions 17, 19 and 20): only where the server answered `cantOpen`, which it does for
-// those who may edit a layout for everyone (the owner, the admin and the space's moderators); '' for everyone else.
-function sharedRowLine(l) {
-  if (!layoutList.cantOpen || !isShapeLayout(l)) return '';
-  return sharedRowNotice(l.areas, layoutList.cantOpen, { nameOf: moduleNameHere, roleWord: (role) => word(role, { many: true }), space: word('space') });
-}
 // A module's name for the notice and the picker: as this space shows it (the canvas's list), else, for one that is off
 // here or that this person can't open, the name the server sends a layout's makers with `cantOpen` (GET .../layouts
 // `names`: every module a shared layout's areas name and every module in `cantOpen`; absent for members and guests), else
@@ -3457,16 +3452,43 @@ function sharedRowLine(l) {
 const moduleHere = (id) => canvas.list().find((m) => m.id === id) || null;
 const nameFromServer = (id) => (layoutList.names && Object.prototype.hasOwnProperty.call(layoutList.names, id) && typeof layoutList.names[id] === 'string' && layoutList.names[id].trim() ? layoutList.names[id] : '');
 const moduleNameHere = (id) => cleanText(moduleHere(id)?.name || '') || cleanText(nameFromServer(id)) || cleanText(String(id));
-// Making a shared layout the space's default is the owners' and the admin's, as Opens with is (decision 4).
-const maySetDefault = (shared) => !guestMode && shared && layoutList.canSetDefault;
 const findLayout = (id) => layoutList.shared.find((l) => l.id === id) || null;
 // Workspaces of one's own, and the last layout, are each signed-in person's; a guest keeps none.
 const mayOwn = () => !guestToken && Boolean(me?.key) && me.role !== 'guest';
 // A workspace this person added (plan-workspaces.md, decision 39), by id, else null.
 const findOwn = (id) => layoutList.own.find((w) => w.id === id) || null;
-// An editable workspace: the Workspace or one this person added. Its tab has a menu; it remembers its own arrangement.
-const isEditable = (id) => id === 'workspace' || Boolean(findOwn(id));
 const findSystemLayout = (id) => layoutList.system.find((l) => l.id === id) || null;
+// A shared workspace in the bar (shown for everyone), by id, else null.
+const findShared = (id) => (layoutList.bar.includes(id) ? findLayout(id) : null);
+// A shared or module workspace is locked for everyone (plan-shared-workspaces.md, decisions 3 and 4): canvas.js adds, closes and
+// floats nothing in it. The one place that says which tabs are; one this person added is theirs to change.
+const isLockedTab = (id) => Boolean(findLayout(id) || findSystemLayout(id));
+// A tab with a menu (a caret, right-click, a long press): one this person added (plan-workspaces.md, decision 40); a locked one
+// while its menu has something ("A locked tab's menu"): for those who may share, a shared one's Edit layout and the rest, or Bring
+// everyone here; for anyone, Clean up while it holds a module. With nothing left, no caret (the Conference, for a member).
+const holdsAny = (id) => globalThis.LockedWorkspace.holdsOf(startOf(id).start).length > 0;
+const hasMenu = (id) => Boolean(findOwn(id)) || (!guestMode && Boolean(findShared(id) || (findSystemLayout(id) && layoutList.bar.includes(id))) && (mayBring() || (Boolean(findShared(id)) && layoutList.canShare) || holdsAny(id)));
+// Edit layout on a tab: on one this person added, theirs; on a shared one, for those who may share (it changes it for everyone).
+const mayEditLayout = (id) => mayOwn() && (Boolean(findOwn(id)) || (Boolean(findShared(id)) && layoutList.canShare));
+// Where a workspace starts on the canvas (canvas.showWorkspace's `start`, `base` and `locked`): a shared one's shape and areas, with its
+// `at` (a person's arrangement of it is kept against that); a module's declared shape, else what it names (the module,
+// docked); one this person added, its shape (none: it starts empty).
+function startOf(id) {
+  const shared = findLayout(id);
+  if (shared) return { start: isShapeLayout(shared) ? { shape: shared.shape, areas: shared.areas.slice() } : null, base: typeof shared.at === 'string' || typeof shared.at === 'number' ? String(shared.at) : null, locked: true };
+  const own = findOwn(id);
+  if (own) return { start: own.shape && typeof own.shape.shape === 'string' ? own.shape : null, base: null, locked: false };
+  const m = findSystemLayout(id);
+  if (m) return { start: m.shape && typeof m.shape.shape === 'string' && Array.isArray(m.shape.areas) ? m.shape : { modules: Array.isArray(m.modules) ? m.modules : [] }, base: null, locked: true };
+  return { start: null, base: null, locked: false };
+}
+// The tab to show when the one shown is gone or is left (`but`): the space's first visit while it is a tab, else the first
+// tab that is not `but`; null when there is none.
+function fallbackTab(but = null) {
+  const tabs = layoutTabList().map((t) => t.layout).filter((id) => id !== but);
+  const first = layoutList.firstVisit?.layout;
+  return first && tabs.includes(first) ? first : tabs[0] || null;
+}
 
 // Reads the list again (the menu opening, after a change) and draws it: the menu's section (while it is open) and the
 // layout tabs in the top bar.
@@ -3484,9 +3506,9 @@ async function refreshLayouts() {
       mayOwn() ? layoutRequest('GET', `/api/spaces/${encodeURIComponent(id)}/workspaces`).catch(() => null) : null,
     ]);
     if (ask !== layoutAsk || layoutSpaceId() !== id) return;
-    const added = (own && Array.isArray(own.workspaces) ? own.workspaces : []).filter((w) => w && typeof w.id === 'string' && w.id !== 'workspace' && typeof w.name === 'string')
+    const added = (own && Array.isArray(own.workspaces) ? own.workspaces : []).filter((w) => w && typeof w.id === 'string' && typeof w.name === 'string')
       .map((w) => ({ id: w.id, name: w.name, shape: w.shape || null }));
-    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, defaultLayout: got.defaultLayout || null, last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault) };
+    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, defaultLayout: got.defaultLayout || null, last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault) };
   } catch {
     if (ask !== layoutAsk) return;
     layoutList = emptyLayoutList(id);
@@ -3494,45 +3516,49 @@ async function refreshLayouts() {
   renderLayouts();
 }
 function renderLayouts() {
-  renderLayoutTabs(); // the top bar's layout tabs, from the same list
-  // The tab shown was deleted or turned off: back to the Workspace.
-  if (currentLayoutTab !== 'workspace' && layoutList.spaceId && layoutList.spaceId === layoutSpaceId() && !layoutTabList().some((t) => t.layout === currentLayoutTab) && !findLayout(currentLayoutTab)) pressLayoutTab('workspace', null, { remember: false });
-  canvas.refreshMenu(); // and the menu's Layouts section, while it is open
+  renderLayoutTabs(); // the top bar's workspace tabs, from the same list
+  // The tab shown was deleted or turned off: the space's first visit (else its first tab) comes instead, written for nobody.
+  // A guest has no tabs: what they were shown stays.
+  if (currentLayoutTab && !guestMode && layoutList.spaceId && layoutList.spaceId === layoutSpaceId() && !layoutTabList().some((t) => t.layout === currentLayoutTab)) {
+    const gone = currentLayoutTab;
+    const to = fallbackTab(gone);
+    if (to) pressLayoutTab(to, null, { remember: false });
+    else showNoWorkspace();
+    canvas.forgetWorkspace(gone);
+  }
+  paintNoWorkspace();
+  canvas.refreshMenu(); // and the menu, while it is open
 }
 
-// The page's entries in an editable tab's menu (host-menu.js's item shape; canvas.js draws Open for you before them and
-// Arrange after). `id` is the tab's workspace. The Layouts section: the layouts for everyone, then New layout for everyone
-// for those who may share; nothing for a guest with none to load. Then Rename and Delete on a workspace the person added
-// (decision 40; the Workspace is the space's, so it has neither).
+// The page's entries in a tab's menu (host-menu.js's item shape; canvas.js draws Open for you before them and Arrange after).
+// `id` is the tab's workspace. On a shared workspace, for those who may share (the owner, the admin and the space's
+// moderators; plan-shared-workspaces.md, "What a person sees"): Edit layout, Rename, Change icon, Delete (asked once, in the
+// menu's own confirm row) and Bring everyone here; on a module's, Bring everyone here for them; nothing of the page's for anyone
+// else (canvas.js draws a locked tab's menu without Open for you or Panels and Windows). On one this person added (decision
+// 40): Edit layout, Rename and Delete.
 function tabMenuItems(id) {
-  const { shared } = layoutList;
   const items = [];
-  const mayShare = Boolean(layoutList.spaceId) && !guestMode && layoutList.canShare;
-  if (layoutList.spaceId && (shared.length || mayShare)) {
-    items.push({ heading: 'Layouts' });
-    for (const l of shared) {
-      items.push({
-        icon: userLayoutIcon(l),
-        label: l.name,
-        // The maker's notice (plan-layout-picker.md, decisions 17, 19 and 20): who won't see which module, a line under the
-        // name, read after it; only for those who may edit a layout for everyone, and never on the canvas.
-        ...(sharedRowLine(l) ? { hint: sharedRowLine(l), clamp: true } : {}),
-        tag: l.id === layoutList.defaultLayout ? 'Default' : undefined,
-        onPick: () => { pressLayoutTab(l.id); },
-        more: mayChangeLayout(true) || maySetDefault(true) ? (anchor) => layoutRowItems(l.id, anchor) : undefined,
-      });
-    }
-    // A layout for everyone is made with the layout picker (plan-layout-picker.md, decisions 4 and 5): a shape and a module
-    // in each area. Only for those who may share (the owner, the admin and the space's moderators).
-    if (mayShare) items.push({ icon: 'user-group', label: 'New layout for everyone', onPick: () => openShapeSheet() });
-  }
-  // Edit layout (decision 40): the layout picker on this workspace, for anyone who keeps workspaces (not a guest).
-  if (layoutList.spaceId && mayOwn() && isEditable(id)) {
-    if (items.length) items.push({ divider: true });
+  if (!layoutList.spaceId) return items;
+  const shared = findShared(id);
+  if (shared && layoutList.canShare && !guestMode) {
     items.push({ icon: 'table-columns', label: 'Edit layout', onPick: () => editLayout(id) });
+    items.push({ icon: 'pen', label: 'Rename', onPick: () => startRename(id) });
+    items.push({ icon: 'icons', label: 'Change icon', onPick: () => startChangeIcon(id) });
+    items.push({ icon: 'trash', label: 'Delete', danger: true, onPick: () => openConfirmMenu(menuOpener(), {
+      label: 'Delete', confirm: `Delete ${shared.name} for everyone?`, armed: true, fail: 'It could not be deleted.',
+      onConfirm: () => deleteShared(id),
+    }) });
+    if (mayBring()) items.push({ icon: 'people-arrows', label: 'Bring everyone here', hint: `Moves everyone to ${shared.name} in ${BRING_SECONDS} seconds`, onPick: () => bringEveryone(id) });
+    return items;
+  }
+  // A module's workspace: Bring everyone here for those who may (its faces offer it too).
+  if (!shared && findSystemLayout(id) && bringable(id) && mayBring()) {
+    items.push({ icon: 'people-arrows', label: 'Bring everyone here', hint: `Moves everyone to ${tabLabelOf(id)} in ${BRING_SECONDS} seconds`, onPick: () => bringEveryone(id) });
+    return items;
   }
   const own = findOwn(id);
-  if (own) {
+  if (own && mayOwn()) {
+    items.push({ icon: 'table-columns', label: 'Edit layout', onPick: () => editLayout(id) });
     items.push({ icon: 'pen', label: 'Rename', onPick: () => renameWorkspace(own.id) });
     items.push({ icon: 'trash', label: 'Delete', danger: true, onPick: () => openConfirmMenu(menuOpener(), {
       label: 'Delete', confirm: `Delete ${own.name}?`, armed: true, fail: 'It could not be deleted.',
@@ -3542,57 +3568,15 @@ function tabMenuItems(id) {
   return items;
 }
 
-// A layout for everyone's row icon: the one chosen for it (Change icon), else the two people.
-const userLayoutIcon = (l) => (/^[a-z0-9-]{1,40}$/.test(l.icon || '') && l.icon !== 'object-group' ? l.icon : 'user-group');
-
-// A layout for everyone's ...: for an owner, Make default or Stop using as default (decision 4); then, for those who may
-// share, Edit, Rename, Change icon and Delete (asked once, in the menu's own confirm row). A divider between the two runs.
-function layoutRowItems(layoutId, anchor = null) {
+// Delete a shared workspace, for everyone: DELETE .../layouts/:id. The server keeps the last one shown ("Keep at least one
+// workspace on.", said in the menu's confirm row as its refusal). Shown now, another tab comes first.
+async function deleteShared(layoutId) {
   const layout = findLayout(layoutId);
-  if (!layout) return [];
-  const shared = true;
-  // The confirm opens by the row's "..." that was pressed; if that is gone (the list drew again), the tab's caret.
-  const trigger = () => (anchor && anchor.isConnected ? anchor : menuOpener());
-  const entries = [];
-  if (maySetDefault(shared)) {
-    if (entries.length) entries.push({ divider: true });
-    entries.push(layoutList.defaultLayout === layoutId
-      ? { icon: 'star', regular: true, label: 'Stop using as default', onPick: () => setDefaultLayout(null, layout) }
-      : { icon: 'star', label: 'Make default', onPick: () => setDefaultLayout(layoutId, layout) });
-  }
-  if (!mayChangeLayout(shared)) return entries;
-  if (entries.length) entries.push({ divider: true });
-  return [
-    ...entries,
-    // A layout for everyone is a shape: Edit opens the picker on it.
-    { icon: 'table-columns', label: 'Edit', onPick: () => openShapeSheet(layout) },
-    { icon: 'pen', label: 'Rename', onPick: () => startRename(layoutId) },
-    { icon: 'icons', label: 'Change icon', onPick: () => startChangeIcon(layoutId) },
-    { icon: 'trash', label: 'Delete', danger: true, onPick: () => openConfirmMenu(trigger(), {
-      label: 'Delete', confirm: `Delete ${layout.name}?`, armed: true, fail: 'It could not be deleted.',
-      onConfirm: async () => {
-        await layoutRequest('DELETE', layoutUrl(layoutSpaceId(), layoutId));
-        layoutNote(`Deleted ${layout.name}.`);
-        await refreshLayouts();
-      },
-    }) },
-  ];
-}
-
-// Makes a shared layout what a first visit opens, or stops (`layoutId` null: the Workspace again): PATCH /api/spaces/:id
-// with `defaultLayout` alone. The template's layout is not touched either way (plan-layout-views.md, step 5: it is the
-// Workspace's own content). Then the list again, for the Default mark.
-async function setDefaultLayout(layoutId, layout) {
   const id = layoutSpaceId();
-  if (!id) return;
-  try {
-    const { space } = await api('PATCH', `/api/spaces/${encodeURIComponent(id)}`, { defaultLayout: layoutId });
-    if (space && currentSpace?.id === space.id) Object.assign(currentSpace, { defaultLayout: space.defaultLayout ?? null });
-    layoutNote(layoutId ? `A first visit opens ${layout.name} now.` : `${layout.name} is no longer the default. A first visit opens the Workspace.`);
-  } catch (err) {
-    layoutNote(err.message || 'That did not work. Try again.');
-  }
-  await refreshLayouts();
+  if (!layout || !id) return;
+  await layoutRequest('DELETE', layoutUrl(id, layoutId));
+  layoutNote(`Deleted ${layout.name}.`);
+  await refreshLayouts(); // the tab goes; if it was shown, renderLayouts shows the first visit instead
 }
 
 // The small sheet (a <dialog>) for New workspace and Rename (a workspace the person added, or a layout for everyone):
@@ -3691,6 +3675,25 @@ function openNewWorkspace() {
     },
   });
 }
+// New workspace for everyone (plan-shared-workspaces.md, decision 11 and question 19, the lean taken): a shared workspace, made
+// the way New workspace makes one of your own. The name first, in its own sheet (a name another shared workspace here has is
+// said there), then the layout picker's two steps, Pick a shape and Choose {modules} (openShapeSheet with the name), whose
+// Save sends POST .../layouts { name, shared: true, shape, areas }. Only for those who may share (the owner, the admin and the
+// space's moderators); the server keeps the limit (10) and says what it refuses.
+function openNewSharedWorkspace() {
+  const id = layoutSpaceId();
+  if (!id || !layoutList.canShare || guestMode) return;
+  openLayoutSheet({
+    title: 'New workspace for everyone',
+    what: 'workspace',
+    onSave: async (name, sheet) => {
+      const same = layoutList.shared.find((l) => String(l.name || '').toLowerCase() === name.toLowerCase());
+      if (same) { sheet.error(`There is already a workspace called ${same.name} here.`); return; }
+      sheet.close();
+      if (layoutSpaceId() === id) openShapeSheet(null, { name });
+    },
+  });
+}
 // Rename a workspace the person added: PATCH .../workspaces/:id { name }. A layout for everyone: PUT .../layouts/:id
 // { name }. The tab and the menu are drawn again.
 function renameWorkspace(workspaceId) {
@@ -3718,7 +3721,7 @@ async function deleteWorkspace(workspaceId) {
   const own = findOwn(workspaceId);
   const id = layoutSpaceId();
   if (!own || !id) return;
-  if (currentLayoutTab === workspaceId) pressLayoutTab('workspace');
+  if (currentLayoutTab === workspaceId) { const to = fallbackTab(workspaceId); if (to) pressLayoutTab(to); else showNoWorkspace(); }
   await layoutRequest('DELETE', `/api/spaces/${encodeURIComponent(id)}/workspaces/${encodeURIComponent(workspaceId)}`);
   canvas.forgetWorkspace(workspaceId);
   layoutNote(`Deleted ${own.name}.`);
@@ -3730,7 +3733,7 @@ async function deleteWorkspace(workspaceId) {
 function manageTabs() {
   const id = layoutSpaceId();
   if (!id || !mayOwn()) return;
-  const owners = layoutTabList().filter((t) => t.kind === 'system' && !t.temp);
+  const owners = layoutTabList().filter((t) => t.kind !== 'own');
   const before = layoutList.own.map((w) => w.id);
   openManageTabs({
     doc: canvasDoc(),
@@ -3745,7 +3748,7 @@ function manageTabs() {
     onSave: async ({ order, removed }) => {
       try {
         for (const gone of removed) {
-          if (currentLayoutTab === gone) pressLayoutTab('workspace');
+          if (currentLayoutTab === gone) { const to = fallbackTab(gone); if (to) pressLayoutTab(to); else showNoWorkspace(); }
           await layoutRequest('DELETE', `/api/spaces/${encodeURIComponent(id)}/workspaces/${encodeURIComponent(gone)}`);
           canvas.forgetWorkspace(gone);
         }
@@ -3764,12 +3767,14 @@ function startRename(layoutId) {
   openLayoutSheet({
     title: 'Rename',
     name: layout.name,
+    what: 'workspace',
     onSave: async (name, sheet) => {
       if (name === layout.name) { sheet.close(); return; }
       try {
         await layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { name });
         sheet.close();
         await refreshLayouts();
+        savedForEveryone(layoutId, () => layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { name: layout.name }));
       } catch (err) {
         sheet.error(err.message);
       }
@@ -3777,40 +3782,40 @@ function startRename(layoutId) {
   });
 }
 
-// New layout for everyone, and Edit on a layout for everyone (plan-layout-picker.md, step 6; decisions 4, 5, 17 to 20):
-// a <dialog> in the layout sheet's shell, wider, holding the layout's Name and the layout picker (layout-picker.js, its own
-// bar off), then the shared action bar: Save, off until the name or the layout changed, and Cancel (Escape and Cancel
-// ask "Discard changes?" when something changed; a click outside does nothing). The picker's areas offer the modules on
-// in this space (canvas.list(), never the chat or the call; Calendar and To-do kept out of a stacked area where they are
-// part of the Calendar here, canvas.compositeParts()). Under each area whose module someone can't open, the maker's
-// notice, from GET .../layouts's `cantOpen` (answered only to those who may edit a layout for everyone). Save sends
+// New workspace for everyone, and Edit layout on a shared workspace (plan-layout-picker.md, step 6; decisions 4, 5, 17 to 20;
+// plan-shared-workspaces.md, decision 11): a <dialog> in the layout sheet's shell, wider, holding the workspace's Name and the
+// layout picker (layout-picker.js, its own bar off), then the shared action bar: Save, off until the name or the layout
+// changed, and Cancel (Escape and Cancel ask "Discard changes?" when something changed; a click outside does nothing). A new
+// one was named first (openNewSharedWorkspace, `name`), so its sheet has no Name field and opens on Pick a shape. The
+// picker's areas offer the modules on in this space (canvas.list(), never the chat or the call; Calendar and To-do kept out of
+// a stacked area where they are part of the Calendar here, canvas.compositeParts()). Under each area whose module someone
+// can't open, the maker's notice, from GET .../layouts's `cantOpen` (answered only to those who may share). Save sends
 // { name, shared: true, shape, areas } (POST), or on Edit only what changed (PUT: the name, and the shape with its areas
 // together). A refusal is filed where it belongs: the sentences about the shape and its areas under the shape, in the
-// picker; the rest (the name, the limit of 10, a refused right) under the name. Every sentence is shown as text.
-// `layout` is the shared layout to edit, or null for a new one. Opened from a tab menu's Layouts section, which opens
-// again when the sheet closes, the keyboard on the row it was opened from (backToLayouts). A new layout is shown at once (its tab is
-// pressed); an edited one again if it is shown now. A module an area names that is off here, or that this person can't
-// open, is named as the catalog names it (moduleNameHere), never offered. Save is off, and Escape asks nothing, until
-// something is changed: the start is the record as the picker read it (a stored arrangement it had to move is that).
+// picker; the rest (the name, the limit of 10, a refused right) under the name. Every sentence is shown as text. A new one's
+// tab is shown at once; an edited one is placed again, fresh, for the editor while it is shown (their own older arrangement of
+// it is passed over by the server too). A module an area names that is off here, or that this person can't open, is named
+// as the catalog names it (moduleNameHere), never offered. Save is off, and Escape asks nothing, until something is
+// changed: the start is the record as the picker read it (a stored arrangement it had to move is that).
 //
-// Edit layout (plan-workspaces.md, decisions 40 and 45) is the same sheet on one of this person's editable workspaces
-// (`workspace`: 'workspace' or the id of one they added), the one shown: `start` is { record, moved } from
-// workspaceStart(). Yours alone, so no maker's notice; the Workspace has no Name (it is the space's). It opens on the
+// Edit layout on a workspace this person added (plan-workspaces.md, decisions 40 and 45) is the same sheet (`workspace`: its
+// id, the one shown): `start` is { record, moved } from workspaceStart(). Yours alone, so no maker's notice. It opens on the
 // step 1 (Pick a shape) with the shape as it is on the canvas chosen, and a line when things were moved off any shape. Save asks first
-// what moves and what closes (confirmLayoutChange), then sends the shape of one the person added (PATCH .../workspaces/:id
-// { name?, shape? }; the Workspace's shape is the person's arrangement only) and places it (canvas.loadLayout: the
-// modules go into their areas, the rest close, and that is the workspace's arrangement from then on).
-function openShapeSheet(layout = null, { workspace = null, start = null } = {}) {
+// what moves and what closes (confirmLayoutChange), then sends its shape (PATCH .../workspaces/:id { name?, shape? }) and
+// places it (canvas.loadLayout: the modules go into their areas, the rest close, and that is the workspace's arrangement
+// from then on).
+function openShapeSheet(layout = null, { workspace = null, start = null, name: newName = '' } = {}) {
   const id = layoutSpaceId();
   const own = workspace ? findOwn(workspace) : null;
-  const personal = workspace === 'workspace' || Boolean(own);
+  const personal = Boolean(own);
   if (!id || (personal ? !mayOwn() || !start : !layoutList.canShare)) return;
   const editing = !personal && isShapeLayout(layout) ? layout : null;
-  const whose = personal ? (own ? own.name : 'Workspace') : '';
-  let backTo = personal ? { label: 'Edit layout' } : editing ? { more: editing.name } : { label: 'New layout for everyone' };
+  if (!personal && !editing && !newName) return; // a new shared workspace is named first
+  const backTo = personal || editing ? { label: 'Edit layout' } : null;
   const doc = canvasDoc();
-  const title = personal ? `Edit layout: ${whose}` : editing ? `Edit ${editing.name}` : 'New layout for everyone';
-  const startName = personal ? (own ? own.name : '') : editing ? editing.name : '';
+  const title = personal ? `Edit layout: ${own.name}` : editing ? `Edit layout: ${editing.name}` : `New workspace for everyone: ${newName}`;
+  const startName = personal ? own.name : editing ? editing.name : newName;
+  const nameHidden = !personal && !editing;
   const dlg = doc.createElement('dialog');
   dlg.className = 'layout-sheet layout-shape-sheet';
   dlg.setAttribute('aria-labelledby', 'layout-shape-title');
@@ -3830,9 +3835,9 @@ function openShapeSheet(layout = null, { workspace = null, start = null } = {}) 
   dlg.querySelector('#layout-shape-title').textContent = title;
   dlg.querySelector('#layout-shape-lead').textContent = personal
     ? `Yours alone. Saving puts each ${word('module')} into its area; drag them by their title bars afterwards as you like.`
-    : `Everyone in this ${word('space')} can open it. Each person can still change it for themselves.`;
-  // The Workspace is the space's: it keeps its name.
-  if (personal && !own) dlg.querySelector('.layout-field').hidden = true;
+    : `Everyone in this ${word('space')} has it as a tab. Each person can still arrange it for themselves.`;
+  // A new shared workspace was named first: the sheet holds the two steps alone.
+  if (nameHidden) dlg.querySelector('.layout-field').hidden = true;
   input.value = startName;
   const modules = canvas.list()
     .filter((m) => m && !COLUMN_IDS.includes(m.id) && m.canvas)
@@ -3896,12 +3901,13 @@ function openShapeSheet(layout = null, { workspace = null, start = null } = {}) 
       showError('');
       picker.refuse('');
       if (personal) return saveWorkspaceLayout({ workspace, own, name, record, start, startRecord, dlg, showError, input, picker, fileRefusal, done: () => { savedNow = true; } });
-      if (!name) { showError('Give the layout a name.'); input.focus(); return false; }
+      if (!name) { showError('Give the workspace a name.'); input.focus(); return false; }
       if (!record) { picker.refuse('Pick a shape first.'); return false; }
       const body = editing
         ? { ...(name !== editing.name ? { name } : {}), ...(!same(record, startRecord) ? { shape: record.shape, areas: record.areas } : {}) }
         : { name, shared: true, shape: record.shape, areas: record.areas };
       if (editing && !Object.keys(body).length) { dlg.close(); return true; }
+      const was = editing ? { name: editing.name, shape: editing.shape, areas: editing.areas.slice() } : null; // for Undo
       let saved;
       try {
         ({ layout: saved } = await layoutRequest(editing ? 'PUT' : 'POST', layoutUrl(id, editing ? editing.id : ''), body));
@@ -3910,14 +3916,16 @@ function openShapeSheet(layout = null, { workspace = null, start = null } = {}) 
         return false;
       }
       savedNow = true;
-      backTo = editing ? { more: saved.name } : { label: 'New layout for everyone' };
       dlg.close();
-      layoutNote(editing ? `Saved ${saved.name}.` : `Created ${saved.name}.`);
+      layoutNote(editing ? `Saved ${saved.name} for everyone.` : `Added ${saved.name} for everyone.`);
+      if (editing) savedForEveryone(editing.id, () => layoutRequest('PUT', layoutUrl(id, editing.id), { ...(body.name !== undefined ? { name: was.name } : {}), ...(body.shape !== undefined ? { shape: was.shape, areas: was.areas } : {}) }), { fresh: body.shape !== undefined });
+      else savedForEveryone(saved.id, () => layoutRequest('DELETE', layoutUrl(id, saved.id)), { said: 'Taken away for everyone.' });
       await refreshLayouts();
       if (layoutSpaceId() !== id) return true;
       if (!editing) pressLayoutTab(saved.id);
-      else if (currentLayoutTab === saved.id) pressLayoutTab(saved.id, null, { remember: false });
-      setTimeout(() => backToLayouts(backTo), 0); // once the list is drawn again
+      else if (currentLayoutTab === saved.id) pressLayoutTab(saved.id, null, { remember: false, fresh: true });
+      // The keyboard on the tab's caret once the list is drawn again (the menu stays shut, so the new arrangement is in view).
+      setTimeout(() => { const caret = tabMenuButton(currentLayoutTab); (caret && caret.isConnected && caret.getClientRects().length ? caret : tabButton(currentLayoutTab))?.focus(); }, 0);
       return true;
     },
   });
@@ -3928,7 +3936,8 @@ function openShapeSheet(layout = null, { workspace = null, start = null } = {}) 
   dlg.addEventListener('close', () => {
     picker.destroy();
     dlg.remove();
-    if (!savedNow) backToLayouts(backTo); // a save puts it back once the list is drawn again (above)
+    if (!savedNow && backTo) backToLayouts(backTo); // a save puts it back once the list is drawn again (above)
+    else if (!savedNow && layoutTabsMore.isConnected && !layoutTabsMore.hidden) layoutTabsMore.focus(); // a new one was asked for in the "..."
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -3937,24 +3946,21 @@ function openShapeSheet(layout = null, { workspace = null, start = null } = {}) 
   doc.body.appendChild(dlg);
   dlg.showModal();
   bar.refresh();
-  if (personal && !own) (picker.el.querySelector('.layout-picker-shape[tabindex="0"]') || picker.el.querySelector('.layout-picker-area, button'))?.focus();
+  if (nameHidden) (picker.el.querySelector('.layout-picker-shape[tabindex="0"]') || picker.el.querySelector('.layout-picker-area, button'))?.focus();
   else input.focus();
   if (editing) input.select();
 }
 
 // --- Edit layout (plan-workspaces.md, decisions 40, 42 and 45) ---------------------------------------------------------
-// The shape last placed on the Workspace by Edit layout here, this visit (its shape is the person's arrangement only, so
-// the server keeps none); else the template's shape stands for it.
-const placedWorkspaceShape = new Map(); // space id -> { shape, areas }
 const asModuleId = (x) => (typeof x === 'string' && x.startsWith('dest:') ? x.slice(5) : x); // a composite reads as its main
 // Where Edit layout starts for workspace `ws`, which is shown: { record, moved }. The canvas's columns (canvas.arrangedNow)
-// are read against the workspace's shape (its own, the one last placed, else the template's), then every other shape: the
+// are read against the workspace's own shape, then every other shape: the
 // first whose columns and stacks are the canvas's gives the record, each area holding what is there now (an empty area's
 // placeholder is empty). Nothing open: that shape, its areas empty. Anything floating, or columns no shape has: `moved`,
 // and the record is the workspace's shape (else the first with room) carrying what is open, in column order.
 function workspaceStart(ws) {
   const own = findOwn(ws);
-  const kept = own ? own.shape : placedWorkspaceShape.get(layoutSpaceId()) || canvas.spaceShape();
+  const kept = own ? own.shape : null;
   const base = kept && shapeById(kept.shape) ? kept : null;
   const now = canvas.arrangedNow();
   const cols = now.columns.map((c) => c.map(asModuleId));
@@ -3972,10 +3978,12 @@ function workspaceStart(ws) {
   const def = base ? shapeById(base.shape) : SHAPES.find((d) => d.areas >= open.length) || SHAPES[SHAPES.length - 1];
   return { record: { shape: def.id, areas: open.slice() }, moved: true, open };
 }
-// Edit layout from a tab's menu: its workspace is shown first (its own arrangement is the one read and replaced).
+// Edit layout from a tab's menu: its workspace is shown first. On a shared workspace (for those who may share) the picker
+// edits it for everyone; on one this person added, their own arrangement is the one read and replaced.
 function editLayout(ws) {
-  if (!isEditable(ws) || !mayOwn()) return;
+  if (!mayEditLayout(ws)) return;
   if (currentLayoutTab !== ws) pressLayoutTab(ws);
+  if (findShared(ws)) { openShapeSheet(findLayout(ws)); return; }
   openShapeSheet(null, { workspace: ws, start: workspaceStart(ws) });
 }
 // What placing `record` does to what is open now, in words for the question before it (decision 45): each module that
@@ -4011,29 +4019,25 @@ async function confirmLayoutChange(record, start, startRecord) {
 // sheet open (asked and declined, or refused: the refusal filed as for a layout for everyone).
 async function saveWorkspaceLayout({ workspace, own, name, record, start, startRecord, dlg, showError, input, picker, fileRefusal, done }) {
   const id = layoutSpaceId();
-  if (own && !name) { showError('Give the workspace a name.'); input.focus(); return false; }
+  if (!name) { showError('Give the workspace a name.'); input.focus(); return false; }
   if (!record) { picker.refuse('Pick a shape first.'); return false; }
   if (!await confirmLayoutChange(record, start, startRecord)) return false;
-  if (own) {
-    const sameShape = JSON.stringify(own.shape) === JSON.stringify(record);
-    const body = { ...(name !== own.name ? { name } : {}), ...(!sameShape ? { shape: record } : {}) };
-    if (Object.keys(body).length) {
-      try {
-        await layoutRequest('PATCH', `/api/spaces/${encodeURIComponent(id)}/workspaces/${encodeURIComponent(workspace)}`, body);
-      } catch (err) {
-        if (/shape|area|column/i.test(err.message || '')) picker.refuse(err.message); else fileRefusal(err);
-        return false;
-      }
+  const sameShape = JSON.stringify(own.shape) === JSON.stringify(record);
+  const body = { ...(name !== own.name ? { name } : {}), ...(!sameShape ? { shape: record } : {}) };
+  if (Object.keys(body).length) {
+    try {
+      await layoutRequest('PATCH', `/api/spaces/${encodeURIComponent(id)}/workspaces/${encodeURIComponent(workspace)}`, body);
+    } catch (err) {
+      if (/shape|area|column/i.test(err.message || '')) picker.refuse(err.message); else fileRefusal(err);
+      return false;
     }
-  } else {
-    placedWorkspaceShape.set(id, { shape: record.shape, areas: record.areas.slice() });
   }
   done();
   dlg.close();
   if (layoutSpaceId() !== id) return true;
   if (currentLayoutTab !== workspace) pressLayoutTab(workspace);
   canvas.loadLayout(record);
-  if (own) await refreshLayouts();
+  await refreshLayouts();
   // The keyboard back on the tab's caret (the menu stays shut, so the new arrangement is in view).
   setTimeout(() => { const caret = tabMenuButton(currentLayoutTab); if (caret && caret.isConnected && caret.getClientRects().length) caret.focus(); }, 0);
   return true;
@@ -4044,7 +4048,7 @@ async function saveWorkspaceLayout({ workspace, own, name, record, start, startR
 // the caret. Not when the tab shown now has no menu (the new layout's tab was pressed): its tab takes the keyboard.
 function backToLayouts({ more = '', label = '' } = {}) {
   const shown = (b) => Boolean(b) && b.isConnected && b.getClientRects().length > 0;
-  const caret = isEditable(currentLayoutTab) ? tabMenuButton(currentLayoutTab) : null;
+  const caret = hasMenu(currentLayoutTab) ? tabMenuButton(currentLayoutTab) : null;
   if (!shown(caret)) { tabButton(currentLayoutTab)?.focus(); return; }
   const button = caret;
   if (!canvas.menuOpen()) openTabMenu(currentLayoutTab);
@@ -4198,6 +4202,7 @@ function startChangeIcon(layoutId) {
         sheet.close();
         layoutNote(`${layout.name} has a new icon.`);
         await refreshLayouts();
+        savedForEveryone(layoutId, () => layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { icon: current }));
       } catch (err) {
         sheet.error(err.message);
       }
@@ -4205,24 +4210,22 @@ function startChangeIcon(layoutId) {
   });
 }
 
-// --- the layout tabs (plan-layout-views.md, steps 2 and 3) ----------------------------------------------------------
-// Every view is a layout: in the top bar's left zone, right after the space switcher, one tab per layout (layoutTabs()
-// in primary-nav.js): the owner's tabs (the Workspace and the fixed layouts on here, in the owner's order), then the
-// workspaces this person added (plan-workspaces.md, decision 39), in the order they were added. Each wears the top bar's
-// link look, its icon and its name, `aria-current="page"` on the one shown; each is a button of its own, reached by Tab
-// in order, shown by Enter or Space. A press shows its layout: an editable workspace (the Workspace or one added) puts
-// back this person's own arrangement of it (canvas.showWorkspace: each remembers its own); a fixed tab loads its layout
-// through canvas.loadLayout, the path a layout for everyone takes: Calendar and Map are the system layouts `calendar` and
-// `map` (one docked module, `calendar` or `maps`, which reads as the composite `dest:calendar` or `dest:map` filling the
-// canvas). While a fixed tab is shown the canvas writes nothing (canvas.holdMemory), so the editable workspace comes back
-// as it was. An editable tab wears a caret (.layout-tab-menu) that opens its menu (openTabMenu: Open for you, Layouts,
-// Rename and Delete on one added, Arrange last); right-click, the menu key or a long press on the tab opens it too. The
-// tabs' "..." after the last tab shown lists the tabs that did not fit (tabOverflow()), each with its icon, then New
-// workspace for everyone signed in who may keep one; it shows while a tab is out or New workspace is offered. The
-// Workspace and the tab shown never leave. That happens first, before anything
-// folds (nav-bar.js's fitLeft; only Who is here, after them, gives way before they do, Thomas 2026-10-14). No tabs for a guest, in an aside, while home is shown,
-// or on a phone (640px and below: the tab bar holds the composites as module tabs). A load that leaves something out
-// says so under the tab for 6 seconds (#layout-favorites-note, seen) and to #layout-announce (heard, layoutNote).
+// --- the workspace tabs (plan-layout-views.md, steps 2 and 3; plan-shared-workspaces.md, step 3) --------------------------
+// Every view is a workspace: in the top bar's left zone, right after the space switcher, one tab per workspace (layoutTabs()
+// in primary-nav.js): the bar (the shared and module workspaces shown for everyone, in the owner's order), then the
+// workspaces this person added (plan-workspaces.md, decision 39), in their order. Each wears the top bar's link look, its
+// icon and its name, `aria-current="page"` on the one shown; each is a button of its own, reached by Tab in order, shown by
+// Enter or Space. A press shows its workspace as this person left it (canvas.showWorkspace: each remembers this person's
+// own arrangement of it), else as it starts (startOf: a shared one's shape, a module's composite or module docked). A
+// shared workspace's tab and one the person added wear a caret (.layout-tab-menu) that opens its menu (openTabMenu: Open for
+// you, the page's entries, Arrange last); right-click, the menu key or a long press on the tab opens it too. The tabs' "..."
+// after the last tab shown lists the tabs that did not fit (tabOverflow()), each with its icon, then New workspace (and New
+// workspace for everyone, for those who may share); it shows while a tab is out or New workspace is offered. The tab that
+// opens first and the tab shown never leave. That happens first, before anything folds (nav-bar.js's fitLeft; only Who is
+// here, after them, gives way before they do, Thomas 2026-10-14). No tabs for a guest (decision 14), in an aside, while home
+// is shown, or on a phone (640px and below: the tab bar holds the modules of the workspace shown as module tabs). A load that
+// leaves something out says so under the tab for 6 seconds (#layout-favorites-note, seen) and to #layout-announce (heard,
+// layoutNote).
 const layoutTabsEl = document.createElement('span');
 layoutTabsEl.id = 'layout-tabs';
 layoutTabsEl.className = 'layout-tabs';
@@ -4260,22 +4263,51 @@ function showFavoritesNote(text) {
 }
 // The layout shown now: the canvas's tab.
 const shownLayoutTab = () => currentLayoutTab;
-// A first visit that opens on Calendar or Map (canvas.restore()'s answer; plan-layout-views.md, step 5): once the space's
-// layouts are read, its tab is pressed as a person would, so the Workspace stays behind, remembered. Not when the space
-// was left meanwhile, another tab was pressed, or the tab is not there (turned off, or the workspace deleted).
-function showFirstVisitTab(id, spaceId) {
-  if (!id || currentLayoutTab !== 'workspace' || layoutSpaceId() !== spaceId || layoutList.spaceId !== spaceId) return;
-  // Restoring is not a change: nothing is written (remember: false). A saved layout has no tab until it is shown.
-  if (layoutTabList().some((t) => t.layout === id) || findLayout(id)) pressLayoutTab(id, null, { remember: false });
+// The workspace a visit opens on (plan-shared-workspaces.md, decisions 5, 13, 14 and 20; opens-with.js firstVisitLayout): this
+// person's last one while it can still be shown, else the space's first visit as the server resolved it for them (the
+// default while it is in the bar, else the first in the bar; for a guest the shared workspace they get), else the first tab, else none. Read
+// from the list, so only once it is this space's.
+function firstTabFor() {
+  if (!layoutList.spaceId || layoutList.spaceId !== layoutSpaceId()) return null;
+  const guest = guestMode || Boolean(guestToken) || me?.role === 'guest';
+  const id = firstVisitLayout({ firstVisit: layoutList.firstVisit, guest, last: restorableLast() });
+  // None set ("None" in Set up): the first tab, for a guest the first shared workspace in the bar.
+  if (guest) return id && findLayout(id) ? id : layoutList.bar.find((b) => findLayout(b)) || null;
+  if (!id) return fallbackTab();
+  return layoutTabList().some((t) => t.layout === id) ? id : fallbackTab();
 }
+// No workspace to show (none in the bar for this person, or the last one gone): the canvas empties, and #canvas-empty says
+// so (paintNoWorkspace).
+function showNoWorkspace() {
+  currentLayoutTab = null;
+  syncConferenceView();
+  canvas.showWorkspace(null);
+  renderLayoutTabs();
+  paintNoWorkspace();
+  sayWhere();
+}
+// The canvas's empty note (plan-shared-workspaces.md, the at-least-one rule's lean): with no workspace in a space, "Nothing is
+// set up here yet." and, for those who may set it up, a button to Set up's Layout tab; else the usual "Nothing is open" line.
+const canvasEmptyOpen = document.querySelector('#canvas-empty [data-fill]');
+const canvasEmptyNone = document.getElementById('canvas-empty-none');
+const canvasEmptyLocked = document.getElementById('canvas-empty-locked');
+const canvasEmptySetup = document.getElementById('canvas-empty-setup');
+function paintNoWorkspace() {
+  const none = !currentLayoutTab && Boolean(layoutSpaceId()) && entered && layoutList.spaceId === layoutSpaceId();
+  const lockedHere = !none && Boolean(currentLayoutTab) && isLockedTab(currentLayoutTab);
+  if (canvasEmptyOpen) canvasEmptyOpen.hidden = none || lockedHere;
+  if (canvasEmptyLocked) canvasEmptyLocked.hidden = !lockedHere;
+  if (canvasEmptyNone) canvasEmptyNone.hidden = !none;
+  if (canvasEmptySetup) canvasEmptySetup.hidden = !none || !canSetUp();
+}
+canvasEmptySetup?.addEventListener('click', () => { if (currentSpace && canSetUp()) enterSetup({ tab: '#layout' }); });
 // The layout this person last used in this space (workspaces step 6), when it can still be shown now: the server only
 // answers one that exists and is not hidden by the owner; here also one this person has not turned off for themselves.
 // A guest and an Aside have none (a guest follows the owner's default). Else null, quietly: the first visit rules apply.
 function restorableLast() {
   const id = layoutList.spaceId && layoutList.spaceId === layoutSpaceId() ? layoutList.last : null;
   if (!id || guestToken || guestMode || !mayOwn()) return null;
-  if (id === 'workspace') return id;
-  return layoutTabList().some((t) => t.layout === id) || findLayout(id) ? id : null;
+  return layoutTabList().some((t) => t.layout === id) ? id : null;
 }
 // A change of layout by the person is written for them (PUT .../last-layout), so the next visit, in any browser, opens
 // it. Never for a guest, and never for a restore. A refusal is dropped quietly: the layout is shown all the same.
@@ -4289,24 +4321,25 @@ function rememberLayout(id) {
   });
 }
 function layoutTabList() {
+  const here = layoutList.spaceId === layoutSpaceId();
   return layoutTabs({
-    system: layoutList.spaceId === layoutSpaceId() ? layoutList.system : [],
-    own: mayOwn() && layoutList.spaceId === layoutSpaceId() ? layoutList.own : [],
-    layouts: layoutList.shared,
+    bar: here ? layoutList.bar : [],
+    system: here ? layoutList.system : [],
+    shared: here ? layoutList.shared : [],
+    own: mayOwn() && here ? layoutList.own : [],
     current: shownLayoutTab(),
     guest: Boolean(guestToken) || me?.role === 'guest',
     aside: inAside(),
     space: layoutSpaceId() || '',
   });
 }
-// A guest's bar has no tabs but the Workspace's own (plan-workspaces.md, decision 44: the Layout button is gone, and its
-// menu is the Workspace tab's), with no faces and no "...".
-const guestTabs = () => Boolean(currentSpace) && !viewingHome && (Boolean(guestToken) || guestMode || me?.role === 'guest');
-const layoutTabsWanted = () => (oneBar() || guestTabs()) && !inAside() && !phoneWidth() && layoutTabList().length > 0;
+// A guest has no tabs (plan-shared-workspaces.md, decision 14). The group shows while there is a tab, or New workspace to
+// offer in its "..." (a space with nothing in the bar yet).
+const layoutTabsWanted = () => oneBar() && !inAside() && !phoneWidth() && (layoutTabList().length > 0 || mayAddWorkspace());
 let layoutTabsDrawn = ''; // what the tabs show now, so an unchanged list keeps its buttons (and the keyboard on one)
 function renderLayoutTabs() {
   const list = layoutTabList();
-  const key = JSON.stringify([list.map((t) => [t.id, t.icon, t.label, t.temp === true, t.pinned === true, isEditable(t.layout)]), mayBring()]);
+  const key = JSON.stringify([list.map((t) => [t.id, t.icon, t.label, t.pinned === true, hasMenu(t.layout)]), mayBring()]);
   if (key !== layoutTabsDrawn) {
     layoutTabsDrawn = key;
     const doc = layoutTabsEl.ownerDocument;
@@ -4324,8 +4357,8 @@ function renderLayoutTabs() {
       if (t.pinned) { b.title = `${t.label}. Kept in the bar by the ${word('owner')}.`; b.setAttribute('aria-label', `${t.label}, kept in the bar by the ${word('owner')}`); }
       b.innerHTML = `<i class="fa-solid fa-${escapeHtml(t.icon)} fa-fw" aria-hidden="true"></i><span class="core-label">${escapeHtml(t.label)}</span>`;
       const side = tabSide(doc, t); // who is on it, and a moderator's caret
-      if (!isEditable(t.layout)) return [b, side];
-      // An editable workspace's menu (plan-workspaces.md, decision 40): a caret of its own, after the faces.
+      if (!hasMenu(t.layout)) return [b, side];
+      // A shared workspace's or one added's menu (plan-workspaces.md, decision 40): a caret of its own, after the faces.
       const caret = doc.createElement('button');
       caret.type = 'button';
       caret.className = 'layout-tab-menu';
@@ -4356,7 +4389,7 @@ function markLayoutTabs() {
   layoutTabsMore.classList.toggle('layout-tabs-more-current', outCurrent); // the one shown is in the "..."
 }
 // The width the bar gives the group (nav-bar.js's fitLeft, while it measures with nothing shrunk): every tab while they
-// all fit; else the tabs leave from the right into the "..." after them, never the Workspace nor the tab shown
+// all fit; else the tabs leave from the right into the "..." after them, never the tab that opens first nor the tab shown
 // (tabOverflow()). The keyboard on a tab that leaves goes to the "...", where it is now.
 function fitLayoutTabs(avail) {
   const doc = layoutTabsEl.ownerDocument;
@@ -4381,54 +4414,38 @@ function fitLayoutTabs(avail) {
   const widths = tabs.map((b, i) => w(b) + after(sides[i]) + after(carets[i]));
   // The "..." and its gap are counted once, by tabOverflow (keepMore: it is there whatever fits).
   const room = avail - 1;
-  const { out, more: showMore } = tabOverflow({ avail: room, gap, widths, more, keepMore: always, current, workspace: Math.max(0, tabs.findIndex((b) => b.dataset.layoutTab === 'workspace')) });
+  const { out, more: showMore } = tabOverflow({ avail: room, gap, widths, more, keepMore: always, current, first: tabs.findIndex((b) => b.dataset.layoutTab === layoutList.firstVisit?.layout) });
   tabs.forEach((b, i) => { b.classList.toggle('layout-tab-out', out.includes(i)); sides[i]?.classList.toggle('layout-tab-out', out.includes(i)); carets[i]?.classList.toggle('layout-tab-out', out.includes(i)); });
   layoutTabsMore.hidden = !(showMore || always);
   markLayoutTabs();
   if (focused && focused.closest('.layout-tab-out')) layoutTabsMore.focus();
 }
-// A press shows the tab's layout, one click, no confirm; the keyboard stays on the tab. The bars are drawn again (the
-// focused module's own tools change with the layout) and the tabs fitted again (the one shown never goes into the "...").
-function pressLayoutTab(id, from = null, { load = true, remember = true } = {}) {
-  const tab = layoutTabList().find((t) => t.layout === id);
-  if (!tab && id !== 'workspace' && !findLayout(id) && !findSystemLayout(id)) return;
-  if (isEditable(id)) {
-    currentLayoutTab = id;
-    syncConferenceView(); // the canvas is back before its modules open in it
-    canvas.showWorkspace(id); // its own arrangement, as it was left (each editable workspace remembers its own)
-    rebaseLayout();
-    renderLayoutTabs(); // the temporary tab goes
-    nav.draw();
-    canvas.refreshMenu();
-    if (remember) rememberLayout(id);
-    sayWhere();
-    return;
-  }
-  // Calendar and Map are system layouts (their `modules`: the composite, docked, filling the canvas), reloaded as saved
-  // on every press (decision 15). A layout for everyone loads the same way. A layout for everyone is a shape
-  // ({ shape, areas }; plan-layout-picker.md, step 6): canvas.loadLayout places it by loadShape, an area this person
-  // can't open closed up (a guest's answer reads such an area as empty, which closes up for a guest too).
-  const layout = findSystemLayout(id) || findLayout(id);
-  if (!layout || !(Array.isArray(layout.modules) || isShapeLayout(layout))) return;
-  canvas.holdMemory(); // only an editable workspace remembers: nothing is written until one is shown again
+// A press shows the tab's workspace, one click, no confirm; the keyboard stays on the tab. The bars are drawn again (the
+// focused module's own tools change with the workspace) and the tabs fitted again (the one shown never goes into the "...").
+// Each workspace comes back as this person left it, else as it starts (startOf): a module's composite or module docked,
+// filling the canvas; a shared one's shape, placed by loadShape (an area this person can't open closed up). The Conference
+// names no module: the canvas empties as for any workspace, then gives way to the call and the chat (syncConferenceView).
+// `fresh`: the workspace is placed again from its start (a moderator's save of the shared workspace shown).
+function pressLayoutTab(id, from = null, { remember = true, fresh = false } = {}) {
+  if (!layoutTabList().some((t) => t.layout === id)) return;
   currentLayoutTab = id;
   layoutBase = null;
-  renderLayoutTabs(); // a layout for everyone gets its temporary tab
+  renderLayoutTabs();
   nav.draw();
   showFavoritesNote('');
   favoritesNoteAt = from;
   noteUnderFavorites = true;
-  // The Conference layout (step 4) names no module: the canvas empties as for any layout, then gives way to the call and
-  // the chat (syncConferenceView). Any other layout gets the canvas back first, so it loads at the canvas's real size.
+  // Any other workspace gets the canvas back first, so it opens at the canvas's real size.
   if (id !== 'conference') syncConferenceView();
   try {
-    if (load) canvas.loadLayout(layout);
+    canvas.showWorkspace(id, { ...startOf(id), fresh });
   } finally {
     noteUnderFavorites = false;
     if (id === 'conference') syncConferenceView(); // whatever the load did: the tab shown and the page agree
   }
   if (id === 'conference') layoutNote('Conference layout.');
   rebaseLayout();
+  paintNoWorkspace();
   canvas.refreshMenu();
   if (remember) rememberLayout(id);
   sayWhere();
@@ -4457,7 +4474,8 @@ function rebaseLayout() {
   layoutBase = null;
   if (layoutModified) setModified(false);
   const id = currentLayoutTab;
-  if (!findLayout(id) || guestToken || me?.role === 'guest') return;
+  // A locked workspace has no "Modified": a resize there is this person's own, kept for them (plan-shared-workspaces.md).
+  if (!findLayout(id) || isLockedTab(id) || guestToken || me?.role === 'guest') return;
   layoutBaseTimer = setTimeout(() => {
     if (currentLayoutTab !== id) return;
     layoutBase = canvas.captureLayout();
@@ -4497,17 +4515,18 @@ layoutTabsEl.addEventListener('click', (event) => {
   pressLayoutTab(button.dataset.layoutTab, button);
   if (button.isConnected && !button.classList.contains('layout-tab-out')) button.focus();
 });
-// Right-click, the menu key (Shift+F10) or a long press on an editable tab: its menu, as the caret opens it.
+// Right-click, the menu key (Shift+F10) or a long press on a tab with a menu: its menu, as the caret opens it.
 layoutTabsEl.addEventListener('contextmenu', (event) => {
   const button = event.target.closest('[data-layout-tab], [data-tab-menu]');
   const id = button ? button.dataset.layoutTab || button.dataset.tabMenu : '';
-  if (!id || !isEditable(id)) return;
+  if (!id || !hasMenu(id)) return;
   event.preventDefault();
   openTabMenu(id);
 });
 // The "..." (the tab bar's menu): the tabs that did not fit, in their order, each with its icon; then New workspace for
-// everyone signed in who may keep one (plan-workspaces.md, decisions 39 and 43), while they have fewer than the limit, and
-// Manage tabs (decision 43, manageTabs).
+// everyone signed in who may keep one (plan-workspaces.md, decisions 39 and 43), while they have fewer than the limit; New
+// workspace for everyone for those who may share (plan-shared-workspaces.md, decision 11), while the space has fewer than
+// 10; and Manage tabs (decision 43, manageTabs).
 const mayAddWorkspace = () => mayOwn() && Boolean(layoutList.spaceId) && layoutList.spaceId === layoutSpaceId() && !inAside();
 layoutTabsMore.addEventListener('click', () => {
   const out = new Set([...layoutTabsEl.querySelectorAll(':scope > [data-layout-tab].layout-tab-out')].map((b) => b.dataset.layoutTab));
@@ -4525,12 +4544,20 @@ layoutTabsMore.addEventListener('click', () => {
     items.push(full
       ? { icon: 'plus', label: 'New workspace', disabled: true, hint: `You have ${layoutList.ownLimit} here. Delete one first.` }
       : { icon: 'plus', label: 'New workspace', onPick: () => { tabMenuOpener = layoutTabsMore; openNewWorkspace(); } });
+    if (layoutList.canShare && !guestMode) {
+      const many = layoutList.shared.length >= SHARED_LIMIT;
+      items.push(many
+        ? { icon: 'user-group', label: 'New workspace for everyone', disabled: true, hint: `This ${word('space')} has ${SHARED_LIMIT}. Delete one first.` }
+        : { icon: 'user-group', label: 'New workspace for everyone', onPick: () => { tabMenuOpener = layoutTabsMore; openNewSharedWorkspace(); } });
+    }
     items.push({ icon: 'sliders', label: 'Manage tabs', onPick: () => { tabMenuOpener = layoutTabsMore; manageTabs(); } });
   }
   tabMenuOpener = layoutTabsMore;
   openHostMenu(layoutTabsMore, items);
 });
-// An editable tab's own buttons, by workspace id.
+// The shared workspaces a space may have (server/layouts.js LAYOUT_LIMITS.shared): the server keeps the limit; this only greys the entry.
+const SHARED_LIMIT = 10;
+// A tab's own buttons, by workspace id.
 const tabButton = (id) => layoutTabsEl.querySelector(`:scope > [data-layout-tab="${CSS.escape(id)}"]`);
 const tabMenuButton = (id) => layoutTabsEl.querySelector(`:scope > [data-tab-menu="${CSS.escape(id)}"]`);
 // The control a tab's menu or the tabs' "..." was last opened from, while it is still drawn; else the caret of the tab
@@ -4542,11 +4569,11 @@ function menuOpener() {
   const caret = tabMenuButton(currentLayoutTab);
   return shown(caret) ? caret : tabButton(currentLayoutTab) || layoutTabsMore;
 }
-// Opens an editable tab's menu under its caret (canvas.openMenu: Open for you, then tabMenuItems, then Arrange). The menu
+// Opens a tab's menu under its caret (canvas.openMenu: Open for you, then tabMenuItems, then Arrange). The menu
 // acts on the workspace shown, so a tab that is not shown is shown first. A tab in the "..." comes back into the bar as it
 // is shown (the tab shown never leaves), so its caret is there to open from.
 function openTabMenu(id) {
-  if (!isEditable(id)) return;
+  if (!hasMenu(id)) return;
   if (currentLayoutTab !== id) pressLayoutTab(id);
   nav.draw('primary'); // fitted again, so the caret is drawn where it is now
   const caret = tabMenuButton(id);
@@ -4554,12 +4581,12 @@ function openTabMenu(id) {
   tabMenuOpener = caret;
   canvas.openMenu(caret, () => tabMenuItems(id));
 }
-// A long press on an editable tab, by touch (no right-click there): its menu, and the press is not also a click.
+// A long press on a tab with a menu, by touch (no right-click there): its menu, and the press is not also a click.
 let tabPress = null;
 layoutTabsEl.addEventListener('pointerdown', (event) => {
   if (event.pointerType !== 'touch') return;
   const button = event.target.closest('[data-layout-tab]');
-  if (!button || !isEditable(button.dataset.layoutTab)) return;
+  if (!button || !hasMenu(button.dataset.layoutTab)) return;
   const id = button.dataset.layoutTab;
   clearTimeout(tabPress?.timer);
   tabPress = { x: event.clientX, y: event.clientY, fired: false, timer: setTimeout(() => { tabPress.fired = true; openTabMenu(id); }, 500) };
@@ -4614,7 +4641,8 @@ async function sendWhere() {
 function myWhere() {
   if (!layoutSpaceId() || guestToken || !mayOwn()) return null;
   const id = currentLayoutTab;
-  return findSystemLayout(id) || id === 'workspace' || layoutList.shared.some((l) => l.id === id) ? id : 'personal';
+  if (!id) return null;
+  return findSystemLayout(id) || layoutList.shared.some((l) => l.id === id) ? id : 'personal';
 }
 // The name this person sees for a tab, for the list and the warnings.
 function tabLabelOf(id) {
@@ -4623,7 +4651,8 @@ function tabLabelOf(id) {
 }
 // Bring everyone here: owners, the admin and this space's moderators (the server's canShare), never a guest or in an aside.
 function mayBring() { return Boolean(layoutList.canShare) && !guestToken && !inAside(); }
-function bringable(id) { return id !== 'workspace' && Boolean(findSystemLayout(id)); }
+// What may be brought (plan-workspaces.md, decision 36; plan-shared-workspaces.md): a workspace shown for everyone, a module's or a shared one.
+function bringable(id) { return layoutList.bar.includes(id); }
 function sideOfTab(id) { return layoutTabsEl.querySelector(`:scope > [data-tab-side="${CSS.escape(id)}"]`); }
 const tabStacks = new Map(); // layout id -> its face stack
 function tabSide(doc, t) {
@@ -4786,7 +4815,7 @@ function bringNudge(data) {
     }
     return;
   }
-  if (!entered || bringAction({ data, spaceId: layoutSpaceId(), aside: inAside(), current: currentLayoutTab, canOpen: Boolean(findSystemLayout(data.layout)) }) !== 'warn') return;
+  if (!entered || bringAction({ data, spaceId: layoutSpaceId(), aside: inAside(), current: currentLayoutTab, canOpen: layoutList.bar.includes(data.layout) }) !== 'warn') return;
   dropPendingBring(); // a newer bring replaces a warning still showing
   const by = String(data.by || 'Someone');
   const name = tabLabelOf(data.layout);
@@ -4809,7 +4838,7 @@ function bringNudge(data) {
     pendingBring = null;
     clearInterval(bring.tick);
     bring.toast?.close();
-    if (layoutSpaceId() !== space || inAside() || currentLayoutTab === bring.layout || !findSystemLayout(bring.layout)) return;
+    if (layoutSpaceId() !== space || inAside() || currentLayoutTab === bring.layout || !layoutList.bar.includes(bring.layout)) return;
     const from = goBackToast && goBackTo ? goBackTo : currentLayoutTab;
     goBackToast?.close();
     pressLayoutTab(bring.layout, null, { remember: false });
@@ -4826,6 +4855,48 @@ function bringNudge(data) {
   }, seconds * 1000);
 }
 // --- end Bring everyone here ---
+
+// --- The notice (plan-shared-workspaces.md, decision 6, "The notice") ------------------------------------------------------
+// A shared workspace saved, added or removed, or the tabs or the first visit changed, applies at once for everyone. The others
+// with the page open get `workspace-changed` on the live stream (never held; the server leaves out the editor, a guest and an
+// agent): the layouts are read again, the workspace that was saved is placed again for a person on it (their own resize of it
+// dropped; one they are not on is forgotten here, so it opens from the saved version), one that was removed while they were on
+// it gives way to the first visit, and one toast says what happened. The editor gets "Saved for everyone." with Undo for
+// UNDO_SECONDS, which puts the earlier version back through the same route (so the others are told again).
+const UNDO_SECONDS = 10;
+let workspaceToast = null; // the notice showing now: a newer one replaces it
+async function workspaceNudge(data) {
+  if (!entered || workspaceAction({ data, spaceId: layoutSpaceId(), aside: inAside(), guest: guestMode }) !== 'refresh') return;
+  const id = typeof data.layout === 'string' && data.layout ? data.layout : null;
+  const space = data.spaceId;
+  const wasName = id ? tabLabelOf(id) : '';
+  const wasOn = Boolean(id) && currentLayoutTab === id;
+  await refreshLayouts(); // a workspace that was removed while shown: renderLayouts moves the person to the first visit
+  if (layoutSpaceId() !== space) return;
+  if (id && data.change === 'saved') {
+    if (currentLayoutTab === id && layoutList.bar.includes(id)) pressLayoutTab(id, null, { remember: false, fresh: true });
+    else canvas.forgetWorkspace(id);
+  } else if (id && data.change === 'removed') canvas.forgetWorkspace(id);
+  const name = data.change === 'removed' ? wasName : tabLabelOf(id) || wasName;
+  const words = workspaceWords({ change: data.change, by: data.by, name, wasOn, now: wasOn && currentLayoutTab !== id ? tabLabelOf(currentLayoutTab) : '' });
+  workspaceToast?.close();
+  const mine = actionToast({ icon: 'table-columns', title: words.title, text: words.text, ms: 8000, onClose: () => { if (workspaceToast === mine) workspaceToast = null; } });
+  workspaceToast = mine;
+}
+// The editor's side: "Saved for everyone." with Undo for UNDO_SECONDS. `undo()` sends the earlier version back (its request
+// refused: the sentence shows in the toast, Undo ready again); the page then reads the layouts again, and `fresh` places the
+// workspace again when it is shown (a shape came back). Answers the sentence that gives way to the toast.
+function savedForEveryone(layoutId, undo, { fresh = false, said = 'Put back for everyone.' } = {}) {
+  const space = layoutSpaceId();
+  undoToast('Saved for everyone.', async () => {
+    await undo();
+    if (layoutSpaceId() !== space) return said;
+    await refreshLayouts();
+    if (fresh && currentLayoutTab === layoutId && layoutList.bar.includes(layoutId)) pressLayoutTab(layoutId, null, { remember: false, fresh: true });
+    return said;
+  }, { until: Date.now() + UNDO_SECONDS * 1000 });
+}
+// --- end The notice ---
 
 // A toast about a space module opens it on the canvas; an environment module opens over the call.
 document.addEventListener('app:notification', (event) => {
@@ -6761,7 +6832,7 @@ function leaveSpaceNow(said = `left the ${word('space')}`) {
   agentReview.forget();
   heldLook = null;
   useEnvironmentLook(); // Home's words and phases are the environment's
-  currentLayoutTab = 'workspace'; // the tab is remembered for the visit only
+  currentLayoutTab = null; // the tab is remembered for the visit only
   syncConferenceView();
   canvas.refresh(null);
   refreshLayouts(); // no space, no layouts
@@ -7066,7 +7137,7 @@ async function join(spaceId = 'lobby', { joinCall = false, pull = false } = {}) 
   viewingHome = false; // entering any space shows it, and its breadcrumb, whatever was on screen before
   homeChatEntering = true; // the chat leaves Home's column at once: the space's history fills it (enterSpace)
   hideHomeChat();
-  currentLayoutTab = 'workspace'; // entering a space opens on the Workspace tab (plan-layout-views.md), never the last space's
+  currentLayoutTab = null; // entering a space opens on its own first workspace (firstTabFor), never the last space's
   syncConferenceView();
   $('join-error').hidden = true;
   for (const b of document.querySelectorAll('[data-join]')) b.disabled = true;
@@ -7104,7 +7175,7 @@ async function join(spaceId = 'lobby', { joinCall = false, pull = false } = {}) 
     adoptLook(lookId, lookIn);
     await canvas.refresh(currentSpace.isAside ? null : currentSpace.id); // asides have no modules
     if (entry !== entries) return;
-    if (!currentSpace.isAside && !guestMode) await refreshLayouts(); // the person's last layout (workspaces step 6) is known before the canvas opens
+    if (!currentSpace.isAside) await refreshLayouts(); // the workspaces, and the person's last one, are known before the canvas opens
     if (entry !== entries) return;
     spaceName = spaceDisplayName(currentSpace);
     applyPermissions();
@@ -7164,6 +7235,8 @@ async function joinAsGuest(joinedId, joinedName) {
     if (entry !== entries) return;
     await canvas.refresh(currentSpace.isAside ? null : currentSpace.id);
     if (entry !== entries) return;
+    if (!currentSpace.isAside) await refreshLayouts(); // the shared workspace a guest is shown (decision 14), known before the canvas opens
+    if (entry !== entries) return;
     applyPermissions();
     updateRecallButton();
     enterSpace();
@@ -7198,12 +7271,18 @@ function enterSpace({ joinCall = false } = {}) {
   }
   canvas.updateMenu();
   agentReview.refresh(); // the Agents entry, for this space's approvers
-  // A fresh request, else the remembered layout, else what this space or environment opens with, else the chat and the modules.
-  // The conference among them opens in "Not in a call": entering never joins, and the microphone is asked for only on a join.
-  const firstTab = canvas.restore({ last: restorableLast() }); // the tab to show: this person's last layout, else the owner's default when it is a fixed layout
+  // A fresh request, else the workspace this visit opens on (firstTabFor: the person's last, else the space's first visit) as
+  // this person left it. The conference in the column opens in "Not in a call": entering never joins, and the microphone is
+  // asked for only on a join. Restoring is not a change: nothing is written for the tab.
+  currentLayoutTab = currentSpace.isAside ? null : firstTabFor();
+  syncConferenceView();
+  canvas.restore({ tab: currentLayoutTab, ...startOf(currentLayoutTab) });
+  if (currentLayoutTab === 'conference') { syncConferenceView(); layoutNote('Conference layout.'); }
+  rebaseLayout();
   applyColumnPref(); // the always-on column, open or a rail, as this space was left
   const enteredId = currentSpace.id;
-  refreshLayouts().then(() => showFirstVisitTab(firstTab, enteredId)); // and its saved layouts
+  refreshLayouts(); // drawn again: the tab shown marked, the faces
+  sayWhere();
   syncCallControl(); // who is in the call, for the conference's "Not in a call" note
   // An aside is the call only: its conference shows, "Not in a call" with Join the call until someone joins.
   if (currentSpace.isAside && !joinCall) canvas.showBuiltin('conference');

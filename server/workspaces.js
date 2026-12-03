@@ -5,13 +5,20 @@
 //   { "spaces": { "<space id>": { "<user key>": [workspace] } } }
 //
 // A workspace, in the person's order:
-//   { id: 'workspace', at, arrangement }                    the space's Workspace, as this person has arranged it. It has
-//                                                           no name or shape of its own (the space's), and is kept only
-//                                                           once the person has arranged it.
 //   { id: 'w' + 6 characters, name, shape, at, arrangement } one the person added: a name, a shape ({ shape, areas }, as
 //                                                           a layout for everyone, or null for a free canvas) and its own
 //                                                           arrangement (null until arranged).
-// `at` is when it was last written, by the server. Others never see a person's workspaces (decision 39).
+//   { id, at, base?, arrangement }                          the person's resize and reorder of a shared or module workspace
+//                                                           (plan-shared-workspaces.md, "A person's resize and reorder in a
+//                                                           locked workspace"): `id` is the shared workspace's (`l` and six
+//                                                           characters) or the module's, `base` the shared workspace's `at`
+//                                                           when this was made (none for a module's). Kept only once the person
+//                                                           has arranged it. Not a tab of theirs and not counted in the limit.
+//                                                           When the shared workspace is saved again its `at` moves, and this is
+//                                                           passed over when read and dropped at the person's next write; an id
+//                                                           that is no workspace here any more is dropped the same way.
+// `at` is when it was last written, by the server. Others never see a person's workspaces (decision 39). The old `workspace`
+// entry (the space's single Workspace, decision 13) is no workspace: it is never returned, and it goes at the next write.
 //
 // An arrangement is what a workspace remembers of its canvas, as the page keeps it (public/canvas.js):
 //   { open: [module id], placed: bool, mode: 'panel' | 'window', snap: { all, pitch }, stacks: [stack],
@@ -34,9 +41,12 @@ const path = require('path');
 const crypto = require('crypto');
 const { cleanShape } = require('./layout-shapes');
 const { word } = require('./words');
+const { RETIRED_IDS } = require('./module-workspaces');
+const { lockedProblem } = require('../public/locked-workspace.js');
 
 const WORKSPACE_LIMITS = Object.freeze({
-  added: 10, // workspaces a person may add per space, besides the Workspace
+  added: 10, // workspaces a person may add per space
+  arranged: 50, // shared and module workspaces whose arrangement a person keeps per space
   name: 40, // characters, after trimming
   open: 40, // ids in an arrangement's `open`
   modules: 60, // records in an arrangement's `modules`
@@ -47,8 +57,11 @@ const WORKSPACE_LIMITS = Object.freeze({
   pitchMin: 50,
   pitchMax: 320,
 });
-const WORKSPACE_ID = 'workspace'; // the space's own Workspace
 const ADDED_ID = /^w[a-z0-9]{6}$/;
+// The id of a shared workspace (`l` and six characters) or of a module's declared workspace (server/module-workspaces.js).
+const LOCKED_ID = /^([a-z][a-z0-9-]{1,31})$/;
+const BASE_MAX = 40; // characters of a `base`
+const isAdded = (w) => ADDED_ID.test(w.id);
 const ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 // A module id as the canvas keeps it: a module's (as a template's) or a composite's (`dest:calendar`).
 const MODULE_ID = /^(dest:)?[a-z][a-z0-9-]{0,31}$/;
@@ -163,14 +176,20 @@ function storedWorkspace(w) {
   const at = isNum(w.at) ? w.at : 0;
   const arr = cleanArrangement(w.arrangement === undefined ? null : w.arrangement);
   if (arr.error) return null;
-  if (w.id === WORKSPACE_ID) return { id: WORKSPACE_ID, at, arrangement: arr.arrangement };
-  if (!ADDED_ID.test(w.id)) return null;
+  if (!ADDED_ID.test(w.id)) {
+    if (!LOCKED_ID.test(w.id) || RETIRED_IDS.includes(w.id)) return null; // a workspace's arrangement, not the old Workspace's
+    if (w.base !== undefined && !(typeof w.base === 'string' && w.base.length > 0 && w.base.length <= BASE_MAX)) return null;
+    return { id: w.id, at, ...(w.base === undefined ? {} : { base: w.base }), arrangement: arr.arrangement };
+  }
   const name = cleanWorkspaceName(w.name);
   if (name.error) return null;
   const shape = w.shape === null || w.shape === undefined ? null : cleanShape(w.shape, {});
   if (shape && shape.error) return null;
   return { id: w.id, name: name.name, shape: shape ? shape.shape : null, at, arrangement: arr.arrangement };
 }
+
+// Whether a kept arrangement of a shared or module workspace still stands (see Workspaces#arranged).
+const fresh = (w, current) => current.at.has(w.id) && (w.base ?? null) === current.at.get(w.id);
 
 class Workspaces {
   constructor(dataDir) {
@@ -192,9 +211,7 @@ class Workspaces {
         if (!Array.isArray(list)) continue;
         const seen = new Set();
         const kept = list.map(storedWorkspace).filter((w) => w && !seen.has(w.id) && seen.add(w.id));
-        const added = kept.filter((w) => w.id !== WORKSPACE_ID).slice(0, WORKSPACE_LIMITS.added);
-        const own = kept.find((w) => w.id === WORKSPACE_ID);
-        const out = own ? [own, ...added] : added;
+        const out = [...kept.filter(isAdded).slice(0, WORKSPACE_LIMITS.added), ...kept.filter((w) => !isAdded(w)).slice(0, WORKSPACE_LIMITS.arranged)];
         if (out.length) this.peopleIn(spaceId, true)[key] = out;
       }
     }
@@ -208,12 +225,16 @@ class Workspaces {
     fs.renameSync(tmp, this.file);
   }
 
-  // The person's workspaces in a space, in their order, the Workspace first (with a null arrangement when they have not
-  // arranged it). Copies.
+  // The workspaces the person added in a space, in their order. Copies.
   list(spaceId, userKey) {
-    const own = this.listFor(spaceId, userKey, false);
-    const workspace = own.find((w) => w.id === WORKSPACE_ID) || { id: WORKSPACE_ID, at: 0, arrangement: null };
-    return structuredClone([workspace, ...own.filter((w) => w.id !== WORKSPACE_ID)]);
+    return structuredClone(this.listFor(spaceId, userKey, false).filter(isAdded));
+  }
+
+  // The person's arrangements of shared and module workspaces in a space: [{ id, at, base?, arrangement }]. `current` is
+  // { at: Map<id, the shared workspace's `at`, or null for a module's> } for every workspace there is here: an entry whose id is not
+  // there, or whose `base` is not the shared workspace's `at` now (it was saved again since), is passed over. Copies.
+  arranged(spaceId, userKey, current) {
+    return structuredClone(this.listFor(spaceId, userKey, false).filter((w) => !isAdded(w) && fresh(w, current)));
   }
 
   find(spaceId, userKey, id) {
@@ -257,7 +278,7 @@ class Workspaces {
   add(spaceId, userKey, { name, shape = null }) {
     if (this.unreadable) this.save();
     const list = this.listFor(spaceId, userKey, false);
-    const added = list.filter((w) => w.id !== WORKSPACE_ID);
+    const added = list.filter(isAdded);
     if (added.length >= WORKSPACE_LIMITS.added) throw new WorkspaceError(`You can add at most ${WORKSPACE_LIMITS.added} workspaces here; delete one first.`, 409);
     if (added.some((w) => w.name.toLowerCase() === name.toLowerCase())) throw new WorkspaceError('You already have a workspace with that name here.', 409);
     const w = { id: this.newId(new Set(list.map((x) => x.id))), name, shape, at: Date.now(), arrangement: null };
@@ -269,9 +290,9 @@ class Workspaces {
   // Renames one the person added, or gives it another shape: { name?, shape? } already cleaned.
   change(spaceId, userKey, id, patch) {
     if (this.unreadable) this.save();
-    const w = this.listFor(spaceId, userKey, false).find((x) => x.id === id && x.id !== WORKSPACE_ID);
+    const w = this.listFor(spaceId, userKey, false).find((x) => x.id === id && isAdded(x));
     if (!w) throw new WorkspaceError('There is no such workspace here.', 404);
-    if ('name' in patch && patch.name.toLowerCase() !== w.name.toLowerCase() && this.listFor(spaceId, userKey, false).some((x) => x.id !== id && x.id !== WORKSPACE_ID && x.name.toLowerCase() === patch.name.toLowerCase())) {
+    if ('name' in patch && patch.name.toLowerCase() !== w.name.toLowerCase() && this.listFor(spaceId, userKey, false).some((x) => x.id !== id && isAdded(x) && x.name.toLowerCase() === patch.name.toLowerCase())) {
       throw new WorkspaceError('You already have a workspace with that name here.', 409);
     }
     if ('name' in patch) w.name = patch.name;
@@ -284,7 +305,7 @@ class Workspaces {
   remove(spaceId, userKey, id) {
     if (this.unreadable) this.save();
     const list = this.listFor(spaceId, userKey, false);
-    const i = list.findIndex((x) => x.id === id && x.id !== WORKSPACE_ID);
+    const i = list.findIndex((x) => x.id === id && isAdded(x));
     if (i < 0) throw new WorkspaceError('There is no such workspace here.', 404);
     list.splice(i, 1);
     this.tidy(spaceId, userKey);
@@ -293,41 +314,52 @@ class Workspaces {
 
   // Puts the workspaces the person added in a new order (Manage tabs, plan-workspaces.md decision 43): `ids` is every id
   // they added here, each once, already checked for its type. 409 when it names a different set (the list changed since it
-  // was read). The Workspace's own record is not a tab of theirs and stays where it is. Returns the list, as list().
+  // was read). Their arrangements of shared and module workspaces are not tabs of theirs and stay where they are. Returns the list, as list().
   reorder(spaceId, userKey, ids) {
     if (this.unreadable) this.save();
     const list = this.listFor(spaceId, userKey, false);
-    const added = list.filter((w) => w.id !== WORKSPACE_ID);
+    const added = list.filter(isAdded);
     const byId = new Map(added.map((w) => [w.id, w]));
     if (ids.length !== added.length || new Set(ids).size !== ids.length || !ids.every((id) => byId.has(id))) throw new WorkspaceError('Your workspaces here have changed. Open Manage tabs again and try once more.', 409);
     if (added.length) {
-      const own = list.filter((w) => w.id === WORKSPACE_ID);
-      list.splice(0, list.length, ...own, ...ids.map((id) => byId.get(id)));
+      const kept = list.filter((w) => !isAdded(w));
+      list.splice(0, list.length, ...ids.map((id) => byId.get(id)), ...kept);
       this.save();
     }
     return this.list(spaceId, userKey);
   }
 
-  // Writes a workspace's arrangement (already cleaned; null forgets it). The Workspace's record is made on its first write
-  // and dropped again when its arrangement is forgotten. 404 for an id the person has not added.
-  arrange(spaceId, userKey, id, arrangement) {
+  // Writes a workspace's arrangement (already cleaned; null forgets it): 404 for an id the person has not added, unless it is a
+  // shared or module workspace here, which `current` names (as for arranged(); `shown` is not this class's). For a shared one
+  // `base` is the `at` the person's page saw (else the one now); a module's has none. The person's older arrangements that
+  // no longer stand are dropped in the same write. Answers { id, at, base?, arrangement }.
+  arrange(spaceId, userKey, id, arrangement, current = null, base = null) {
     if (this.unreadable) this.save();
-    let w = this.listFor(spaceId, userKey, false).find((x) => x.id === id);
-    if (!w && id !== WORKSPACE_ID) throw new WorkspaceError('There is no such workspace here.', 404);
-    if (!w) {
-      if (arrangement === null) return { id, at: 0, arrangement: null };
-      w = { id: WORKSPACE_ID, at: 0, arrangement: null };
-      this.listFor(spaceId, userKey, true).unshift(w);
+    const list = this.listFor(spaceId, userKey, false);
+    if (isAdded({ id })) {
+      const w = list.find((x) => x.id === id);
+      if (!w) throw new WorkspaceError('There is no such workspace here.', 404);
+      w.arrangement = arrangement;
+      w.at = Date.now();
+      this.save();
+      return { id, at: w.at, arrangement: structuredClone(arrangement) };
     }
-    w.arrangement = arrangement;
-    w.at = Date.now();
-    if (id === WORKSPACE_ID && arrangement === null) {
-      const list = this.listFor(spaceId, userKey, false);
-      list.splice(list.indexOf(w), 1);
+    if (!current || !current.at.has(id)) throw new WorkspaceError('There is no such workspace here.', 404);
+    const stands = (w) => isAdded(w) || (w.id !== id && fresh(w, current));
+    const kept = list.filter(stands);
+    let out = { id, at: 0, arrangement: null };
+    if (arrangement !== null) {
+      const now = current.at.get(id);
+      out = { id, at: Date.now(), ...(now === null ? {} : { base: base ?? now }), arrangement: structuredClone(arrangement) };
+      kept.push(structuredClone(out));
+    }
+    if (kept.length !== list.length || arrangement !== null) {
+      if (kept.length) this.listFor(spaceId, userKey, true).splice(0, list.length, ...kept);
+      else list.splice(0, list.length);
       this.tidy(spaceId, userKey);
+      this.save();
     }
-    this.save();
-    return { id, at: w.at, arrangement: structuredClone(arrangement) };
+    return out;
   }
 
   forgetSpace(spaceId) {
@@ -352,10 +384,14 @@ class Workspaces {
 //                 space, or null with the refusal already sent (401 not signed in, 404 an aside or no such space or one
 //                 closed to them, 403 a space they are not in)
 //   shapeOptions(space)  what an area may name in the space ({ modules, on, names }), as for a layout for everyone
+//   locked(found)  the shared and module workspaces here, { at: Map<id, the shared workspace's `at` (a string), or null for a
+//                 module's>, shown: [id], holds: Map<id, [module id]>, composites: { <composite id>: <main> } }: `at` has every
+//                 one there is (hidden too), `shown` the ones in everyone's bar now, which are the ones whose arrangement may be
+//                 written, `holds` what each holds (public/locked-workspace.js: an arrangement of one may open nothing else)
 //   word(key, opts)      the environment's words
 // Each answer is JSON; every refusal is { error } with one sentence.
 function mountWorkspaces(app, deps) {
-  const { store, spaceFor, shapeOptions, word } = deps;
+  const { store, spaceFor, shapeOptions, locked, word } = deps;
   const base = '/api/spaces/:id/workspaces';
   // The person whose workspaces these are, or null with the refusal sent. A guest and an agent keep none (403).
   function personIn(req, res) {
@@ -363,7 +399,7 @@ function mountWorkspaces(app, deps) {
     if (!found) return null;
     if (!found.who.user) return void res.status(403).json({ error: `${word('guest', { many: true, cap: true })} don't keep workspaces of their own.` });
     if (found.who.user.agent) return void res.status(403).json({ error: "Agents don't keep workspaces of their own." });
-    return { space: found.space, me: found.who.user.key };
+    return { found, space: found.space, me: found.who.user.key };
   }
   const body = (req) => (isObject(req.body) ? req.body : null);
   const fail = (err, res) => {
@@ -377,11 +413,13 @@ function mountWorkspaces(app, deps) {
     return out.error ? { error: out.error } : { shape: out.shape };
   };
 
-  // GET: { workspaces: [the Workspace, then those added], limits }.
+  // GET: { workspaces: [those the person added], arranged: [{ id, at, base?, arrangement }], limits }. `arranged` is the person's
+  // resize and reorder of the shared and module workspaces here (any, shown or hidden), less those a later save of the shared
+  // workspace passed over.
   app.get(base, (req, res) => {
     const p = personIn(req, res);
     if (!p) return;
-    res.json({ workspaces: store().workspaces.list(p.space.id, p.me), limits: { added: WORKSPACE_LIMITS.added, name: WORKSPACE_LIMITS.name } });
+    res.json({ workspaces: store().workspaces.list(p.space.id, p.me), arranged: store().workspaces.arranged(p.space.id, p.me, locked(p.found)), limits: { added: WORKSPACE_LIMITS.added, name: WORKSPACE_LIMITS.name } });
   });
 
   // POST { name, shape? }: 201 { workspace }.
@@ -402,26 +440,23 @@ function mountWorkspaces(app, deps) {
   });
 
   // PUT { ids } (Manage tabs, decision 43): every workspace the person added here, each once, in their new order. 200
-  // { workspaces } as GET lists them. 400 for anything but { ids } as a list of distinct ids, or for the Workspace in it (the
-  // owner's tabs keep the owner's order); 409 when the ids are not exactly the ones the person added here.
+  // { workspaces } as GET lists them. 400 for anything but { ids } as a list of distinct ids; 409 when the ids are not exactly the ones the person added here.
   app.put(`${base}/order`, (req, res) => {
     const p = personIn(req, res);
     if (!p) return;
     const b = body(req);
     if (!b || !Array.isArray(b.ids) || Object.keys(b).length !== 1) return res.status(400).json({ error: 'Send { ids }: the workspaces you added, in their new order.' });
     if (b.ids.length > WORKSPACE_LIMITS.added || !b.ids.every((id) => typeof id === 'string')) return res.status(400).json({ error: 'Each id is the id of a workspace you added.' });
-    if (b.ids.includes(WORKSPACE_ID)) return res.status(400).json({ error: `The Workspace is the ${word('space')}'s, so it stays where the ${word('owner')} put it.` });
     if (new Set(b.ids).size !== b.ids.length) return res.status(400).json({ error: 'Name each workspace once.' });
     try {
       res.json({ workspaces: store().workspaces.reorder(p.space.id, p.me, b.ids) });
     } catch (err) { fail(err, res); }
   });
 
-  // PATCH { name?, shape? } of one the person added: 200 { workspace }. The Workspace is the space's: 403.
+  // PATCH { name?, shape? } of one the person added: 200 { workspace }. Another id is no workspace of theirs: 404.
   app.patch(`${base}/:workspaceId`, (req, res) => {
     const p = personIn(req, res);
     if (!p) return;
-    if (req.params.workspaceId === WORKSPACE_ID) return res.status(403).json({ error: `The Workspace is the ${word('space')}'s, so only its arrangement is yours to change.` });
     const b = body(req);
     if (!b || !Object.keys(b).length) return res.status(400).json({ error: 'Send a new name or a new shape.' });
     const extra = Object.keys(b).find((k) => !['name', 'shape'].includes(k));
@@ -434,29 +469,43 @@ function mountWorkspaces(app, deps) {
     } catch (err) { fail(err, res); }
   });
 
-  // DELETE one the person added: 204. The Workspace can't be: 403.
+  // DELETE one the person added: 204. Another id is no workspace of theirs: 404.
   app.delete(`${base}/:workspaceId`, (req, res) => {
     const p = personIn(req, res);
     if (!p) return;
-    if (req.params.workspaceId === WORKSPACE_ID) return res.status(403).json({ error: `The Workspace is the ${word('space')}'s, so it can't be deleted.` });
     try {
       store().workspaces.remove(p.space.id, p.me, req.params.workspaceId);
       res.status(204).end();
     } catch (err) { fail(err, res); }
   });
 
-  // PUT { arrangement } (an arrangement, or null to forget it): 200 { id, at, arrangement }.
+  // PUT { arrangement, base? } (an arrangement, or null to forget it): 200 { id, at, base?, arrangement }. The id is one the person
+  // added, or a shared or module workspace that is shown here (the same arrangement limits for both). `base` is only for a shared
+  // workspace: the `at` of it the person's page saw (else the one now); it is kept with the arrangement, and a later save of the
+  // shared workspace passes the arrangement over. 400 for a `base` that is not text or on a module's or added workspace, and for an
+  // arrangement of a shared or module workspace that opens a module it does not hold (it is locked: plan-shared-workspaces.md,
+  // decision 3; a moderator changes it with Edit layout, PUT .../layouts/:id); 404 for an id that is none of these, or a shared
+  // or module workspace that is hidden here.
   app.put(`${base}/:workspaceId/arrangement`, (req, res) => {
     const p = personIn(req, res);
     if (!p) return;
     const b = body(req);
-    if (!b || !('arrangement' in b) || Object.keys(b).length !== 1) return res.status(400).json({ error: 'Send { arrangement }: the arrangement, or null to forget it.' });
+    if (!b || !('arrangement' in b) || Object.keys(b).some((k) => !['arrangement', 'base'].includes(k))) return res.status(400).json({ error: 'Send { arrangement }: the arrangement, or null to forget it.' });
     const out = cleanArrangement(b.arrangement);
     if (out.error) return res.status(400).json({ error: out.error });
+    const id = req.params.workspaceId;
+    const current = ADDED_ID.test(id) ? null : locked(p.found);
+    if (current && !current.shown.includes(id)) return res.status(404).json({ error: 'There is no such workspace here.' });
+    if ('base' in b) {
+      if (typeof b.base !== 'string' || !b.base || b.base.length > BASE_MAX) return res.status(400).json({ error: 'The base must be the time the shared workspace was last saved, as text.' });
+      if (!current || current.at.get(id) === null) return res.status(400).json({ error: 'Only a shared workspace has a base.' });
+    }
+    const refused = current ? lockedProblem(out.arrangement, current.holds?.get(id) || [], current.composites) : null;
+    if (refused) return res.status(400).json({ error: refused.replace('{modules}', word('module', { many: true })) });
     try {
-      res.json(store().workspaces.arrange(p.space.id, p.me, req.params.workspaceId, out.arrangement));
+      res.json(store().workspaces.arrange(p.space.id, p.me, id, out.arrangement, current, 'base' in b ? b.base : null));
     } catch (err) { fail(err, res); }
   });
 }
 
-module.exports = { Workspaces, WorkspaceError, cleanArrangement, cleanWorkspaceName, mountWorkspaces, WORKSPACE_LIMITS, WORKSPACE_ID };
+module.exports = { Workspaces, WorkspaceError, cleanArrangement, cleanWorkspaceName, mountWorkspaces, WORKSPACE_LIMITS };

@@ -2,7 +2,7 @@
 // profile menu has for an account, the host console's address, the space switcher's entries and what a pick does, the
 // bell's count and words, and the breadcrumb's segments. brand.js and space.js draw them; nothing here touches a
 // document, so tools/check-nav.mjs runs them in node.
-import { LAYOUT_IDS, LAYOUT_NAMES, LAYOUT_ICONS } from './layout-ids.js';
+import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 
 // The profile menu's entries, in order, as a pure function of the account, the install and the browser's offer
 // (decisions 4 and 17):
@@ -269,83 +269,68 @@ export function destinationTools(list, { path = '', present = false } = {}) {
   });
 }
 
-// The layout tabs in the top bar's left zone, right after the space switcher (plan-layout-views.md, decisions 1, 2, 5,
-// 13 and 17, step 2): every view is a layout. The Workspace first, always (it can be renamed, never left out); then
-// the system layouts Calendar, Map, Conference, Whiteboards, Documents and Projects while the server lists them for this space and the person keeps their tab
-// (`tab` not false), in the owner's order; then the workspaces this person added (plan-workspaces.md, decision 39: `own`,
-// GET /api/spaces/:id/workspaces's, { id, name }), in their order, kind `own`. There are no favorites (decision 44): a
-// layout for everyone (`layouts`, GET .../layouts's `shared`) has a tab only while it is the one shown (temp). A guest
-// has the Workspace alone (and no workspaces of their own); an aside and a page outside a space have none. `current` is
-// the id of the layout shown. Returns [{ id: 'layout-tab-<layout id>', layout, kind, icon, label, current, temp? }]; the
-// ids are the tabs' element ids.
+// The workspace tabs in the top bar's left zone, right after the space switcher (plan-layout-views.md, decisions 1, 2, 5,
+// 13 and 17; plan-shared-workspaces.md, decisions 1, 13 and 14, step 3): every view is a workspace. First the bar
+// (`bar`, GET /api/spaces/:id/layouts's: every workspace shown for everyone that this person can open, a module's, the
+// Conference or a shared one, in the owner's order), each named and iconed by its record (`system` for a module's and the
+// Conference, `shared` for a shared one) and pinned: the owner keeps it in the bar for everyone. Then the workspaces this
+// person added (plan-workspaces.md, decision 39: `own`, GET /api/spaces/:id/workspaces's, { id, name }), in their order. No
+// tab is the page's own: none is named "Workspace" unless a moderator names a shared one so. A guest has no tabs (decision
+// 14); an aside and a page outside a space have none. `current` is the id of the workspace shown. Returns [{ id:
+// 'layout-tab-<workspace id>', layout, kind ('system', 'shared' or 'own'), icon, label, current, pinned? }]; the ids are the
+// tabs' element ids.
 const TAB_ICON = /^[a-z0-9-]{1,40}$/;
 const OWN_ID = /^w[a-z0-9]{6}$/; // a workspace a person added (server/workspaces.js)
-// A fixed layout's word and icon until the server names it: public/layout-ids.js, the one list.
-const SYSTEM_TAB_DEFAULTS = Object.fromEntries(LAYOUT_IDS.map((id) => [id, [LAYOUT_NAMES[id], LAYOUT_ICONS[id]]]));
-export function layoutTabs({ system = [], own = [], layouts = [], current = 'workspace', guest = false, aside = false, space = '' } = {}) {
-  if (aside || !space) return [];
+export function layoutTabs({ bar = [], system = [], shared = [], own = [], current = null, guest = false, aside = false, space = '' } = {}) {
+  if (aside || !space || guest) return [];
   const name = (s, fallback) => String((s && s.name) || '').trim().slice(0, 40) || fallback;
   const icon = (s, fallback) => (s && TAB_ICON.test(s.icon || '') ? s.icon : fallback);
-  const list = Array.isArray(system) ? system.filter((s) => s && SYSTEM_TAB_DEFAULTS[s.id]) : [];
-  const ws = list.find((s) => s.id === 'workspace') || null;
-  // The fixed layouts in the order the server lists them (the owner's order, plan-workspaces.md decision 13: the owner may put
-  // any first, the Workspace too); the Workspace is there whatever the list says, first when the list leaves it out.
+  const modules = Array.isArray(system) ? system.filter((s) => s && typeof s.id === 'string' && WORKSPACE_ID.test(s.id)) : [];
+  const layouts = Array.isArray(shared) ? shared.filter((l) => l && typeof l.id === 'string' && isSavedLayoutId(l.id)) : [];
   const out = [];
-  const workspaceTab = { layout: 'workspace', kind: 'system', icon: icon(ws, 'columns'), label: name(ws, 'Workspace') };
-  if (!ws) out.push(workspaceTab);
-  for (const s of list) {
-    if (out.some((t) => t.layout === s.id)) continue;
-    if (s.id === 'workspace') { out.push(workspaceTab); continue; }
-    if (s.tab === false) continue;
-    const [word, glyph] = SYSTEM_TAB_DEFAULTS[s.id];
-    // `pinned`: the owner shows it, so it is in the bar for everyone and nobody hides it (plan-templates-redesign.md, decision 35).
-    out.push({ layout: s.id, kind: 'system', icon: icon(s, glyph), label: name(s, word), ...(s.pinned === true ? { pinned: true } : {}) });
+  for (const id of Array.isArray(bar) ? bar : []) {
+    if (typeof id !== 'string' || out.some((t) => t.layout === id)) continue;
+    const m = modules.find((s) => s.id === id);
+    if (m) { out.push({ layout: id, kind: 'system', icon: icon(m, 'puzzle-piece'), label: name(m, id), pinned: true }); continue; }
+    const l = layouts.find((s) => s.id === id);
+    if (l) out.push({ layout: id, kind: 'shared', icon: icon(l, 'columns'), label: name(l, id), pinned: true });
   }
-  for (const w of guest || !Array.isArray(own) ? [] : own) {
+  for (const w of Array.isArray(own) ? own : []) {
     if (!w || typeof w.id !== 'string' || !OWN_ID.test(w.id) || out.some((t) => t.layout === w.id)) continue;
-    out.push({ layout: w.id, kind: 'own', icon: 'object-group', label: name(w, 'Workspace') });
-  }
-  const known = Array.isArray(layouts) ? layouts.filter((l) => l && typeof l.id === 'string') : [];
-  // A layout for everyone gets a temporary tab while it is shown, with its name; it is gone when another layout is shown.
-  // Not stored. The same for a fixed layout whose tab is off.
-  if (current !== 'workspace' && !out.some((t) => t.layout === current)) {
-    const l = known.find((x) => x.id === current);
-    if (l && !SYSTEM_TAB_DEFAULTS[current]) out.push({ layout: current, kind: 'user', icon: icon(l, 'object-group'), label: name(l, 'Layout'), temp: true });
-    // A fixed layout with no tab (the owner hid it) shown all the same (a first visit, a bring): a temporary tab while it is
-    // shown, as a layout for everyone gets.
-    const fixed = list.find((s) => s.id === current);
-    if (fixed) out.push({ layout: current, kind: 'system', icon: icon(fixed, SYSTEM_TAB_DEFAULTS[current][1]), label: name(fixed, SYSTEM_TAB_DEFAULTS[current][0]), temp: true });
+    out.push({ layout: w.id, kind: 'own', icon: 'object-group', label: name(w, 'Your workspace') });
   }
   return out.map((t) => ({ id: `layout-tab-${t.layout}`, ...t, current: t.layout === current }));
 }
 
 // Which layout tabs stay in the bar when it is tight (plan-layout-views.md, decisions 11, 14 and 17): all of them while
 // they fit side by side in `avail`; else the tabs leave from the right, one at a time, into a "..." after the last one
-// shown, as many staying as fit with the "..." (`more`, its width) beside them. The Workspace and the
-// tab shown now (`current`, its index; -1 for none) never leave (Thomas, 2026-10-13): they stay even where nothing
-// else fits, and the bar's other tools give way after them. Tabs are never shortened. `widths` are the tabs' widths in
-// order, `workspace` the Workspace's index (0, first, unless the owner put another layout before it), `gap` the space between two neighbours.
+// shown, as many staying as fit with the "..." (`more`, its width) beside them. The tab that opens first (`first`, its
+// index; -1 for none) and the tab shown now (`current`, its index; -1 for none) never leave (Thomas, 2026-10-13, for the
+// Workspace that opened first then): they stay even where nothing else fits, and the bar's other tools give way after them;
+// with neither, the leftmost stays.
+// Tabs are never shortened. `widths` are the tabs' widths in order, `gap` the space between two neighbours.
 // `keepMore`: the "..." shows whatever fits (it holds New workspace), so it and its gap are counted even when every tab
 // fits; they are counted once, here, and never taken off `avail` by the caller as well. Gives { out, count, more }: the
 // indexes of the tabs in the "...", in order, how many tabs show, and whether the "..." shows. Pure, for check-nav.
-export function tabOverflow({ avail, gap = 0, widths = [], more = 0, current = -1, workspace = 0, keepMore = false } = {}) {
+export function tabOverflow({ avail, gap = 0, widths = [], more = 0, current = -1, first = -1, keepMore = false } = {}) {
   const limit = Number.isFinite(avail) ? avail : Infinity;
   const n = widths.length;
   const row = (list) => list.reduce((sum, i) => sum + widths[i], 0) + gap * Math.max(0, list.length - 1);
   const all = widths.map((_, i) => i);
   if (row(all) + (keepMore && n ? gap + more : 0) <= limit + 0.5) return { out: [], count: n, more: keepMore };
-  const pinned = (i) => i === workspace || i === current; // `workspace`: the Workspace's index (first unless the owner moved it)
+  const pinned = (i) => i === first || i === current;
   const others = all.filter((i) => !pinned(i));
   if (!others.length) return { out: [], count: n, more: keepMore }; // nothing that may leave
   let keep = others.length - 1;
+  const least = all.some(pinned) ? 0 : 1; // with none that stays, the leftmost does: the bar is never only the "..."
   const shownWith = (k) => all.filter((i) => pinned(i) || others.slice(0, k).includes(i));
-  while (keep > 0 && row(shownWith(keep)) + gap + more > limit + 0.5) keep -= 1;
+  while (keep > least && row(shownWith(keep)) + gap + more > limit + 0.5) keep -= 1;
   const out = others.slice(keep);
   return { out, count: n - out.length, more: true };
 }
 
 // The icons a layout may wear (plan-layout-views.md, decision 4 and "Icons", step 4): what Change icon's grid offers.
-// The defaults first (the Workspace's, the Layout button's, Calendar's and Map's as this environment shows them, from
+// The defaults first (the shared workspace's, the Layout button's, Calendar's and Map's as this environment shows them, from
 // GET .../layouts's `system` list), then the environment's own icon list (Manage > Theme, brand.js getIcons()), only
 // the ones drawn as `fa-solid fa-<id>` (the way the tabs and the menu draw an icon; the server takes these), then the
 // layout's current icon if it is none of those, so it is always there to be marked. Each { id, label }: the label is

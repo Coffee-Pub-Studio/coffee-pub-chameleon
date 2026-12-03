@@ -196,7 +196,7 @@ same(whoCantOpen(['goals', 5, null], { manifests, rolePermissions: defaults }), 
 // every set a person can read: the page reads the layout's id through aliasesFor() over the ids this person can open, and
 // opens the composite when it is there, else the module itself when it is among them.
 {
-  same(server.COMPOSITES.map((c) => [c.main, [...c.parts]]), COMPOSITES.map((c) => [c.main, [...c.parts]]), 'the server\'s composite table is the page\'s');
+  same(server.COMPOSITES.map((c) => [c.id, c.main, [...c.parts]]), COMPOSITES.map((c) => [c.id, c.main, [...c.parts]]), 'the server\'s composite table is the page\'s');
   const ids = ['calendar', 'todo', 'maps', 'polls'];
   const subsets = (list) => list.reduce((all, x) => all.concat(all.map((s) => [...s, x])), [[]]);
   const manifests = Object.fromEntries(ids.map((id) => [id, { id, access: { read: 'view' } }]));

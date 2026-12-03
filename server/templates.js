@@ -25,7 +25,9 @@ const words = require('./words');
 const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, LOBBY, displayNameProblem } = require('./store');
 const { deepFreeze } = require('./deep-freeze');
 const { DESTINATIONS } = require('./destinations');
-const { SYSTEM_IDS } = require('./layouts');
+const { LAYOUT_LIMITS } = require('./layouts');
+const { BUILTIN_MODULES } = require('./builtin-modules');
+const { declaredWorkspaces } = require('./module-workspaces');
 const { bundledModules, bundledBuild } = require('./module-build');
 const { cleanValue } = require('./module-settings');
 const { CALL_KEYS, CALL_POSITIONS, CALL_LAYOUTS } = require('./call-settings');
@@ -60,9 +62,14 @@ const MAX_REACTIONS = 40;
 const MAX_ICON_SET = 60;
 const REACTION_ID_RE = /^[a-z0-9][a-z0-9-]{0,23}$/;
 // The core call settings a template may give (decision 16). The tile layouts are the call's own (public/space.js).
-// The Default Workspace (decision 8): its layout and its tab list (the order and which tabs show; the first shown one opens first).
-// `layout` is a shape and its areas (plan-layout-picker.md, decision 12), checked by cleanShape against the template's modules.
-const WORKSPACE_KEYS = ['layout', 'tabs'];
+// What a new space opens with (plan-shared-workspaces.md, decision 13 and question 7): the template's first version of the shared
+// workspaces, `shared`, each { name, icon?, shape, areas } (a shape and its areas as a layout for everyone has them, plan-layout-picker.md,
+// decision 12, checked by cleanShape against the template's modules; at most LAYOUT_LIMITS.shared, each name once), and its tab list,
+// `tabs` (the order and which tabs show; the first shown one opens first). A row of `tabs` is { id, show } for a module's workspace
+// (the Conference's too) or { shared: <a shared workspace's name>, show } for one of `shared`. Seeded on a new space only (Store#seedWorkspaces).
+const WORKSPACE_KEYS = ['shared', 'tabs'];
+const SHARED_KEYS = ['name', 'icon', 'shape', 'areas'];
+const SHARED_ICON_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const MAX_STARTER_SPACES = 5;
 const STARTER_SPACE_NAME_MAX = SPACE_NAME_MAX; // what the store keeps, so a longer name is refused rather than cut
 const STARTER_SPACE_DESCRIPTION_MAX = 300;
@@ -314,10 +321,11 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
     }
   }
   if (raw.workspace !== undefined) {
-    if (!isObject(raw.workspace) || Object.keys(raw.workspace).some((k) => !WORKSPACE_KEYS.includes(k))) say('"workspace" takes only layout and tabs.');
+    if (!isObject(raw.workspace) || Object.keys(raw.workspace).some((k) => !WORKSPACE_KEYS.includes(k))) say('workspace takes only shared and tabs.');
     else {
       const w = raw.workspace;
-      if (w.layout !== undefined) {
+      const sharedNames = [];
+      if (w.shared !== undefined) {
         // The modules an area may name: this template's own; the Default template's "*" is the whole catalog, and then
         // the Calendar counts as on (the conservative reading, so To-do in a stacked area is refused).
         // Only modules with a place on the canvas can fill an area (the Assistant and the Stream have none).
@@ -335,29 +343,47 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
         // Only a well-formed id is ever put in a sentence by name; anything else is quoted, plain and short.
         const plain = (id) => String(id).replace(/[^\x20-\x7e]/g, '').slice(0, 40);
         const nameOf = (id) => names[id] || plain(id);
-        const areas = isObject(w.layout) && Array.isArray(w.layout.areas) ? w.layout.areas : [];
-        const strings = areas.filter((id) => typeof id === 'string');
-        const unusable = [...new Set(strings.filter((id) => !named.includes(id) && !BUILTIN_MODULE_IDS.includes(id)))];
-        for (const id of unusable) {
-          if (!ID_RE.test(id)) say(`"${plain(id)}" is not a module you can use here.`, 'workspace');
-          else say(catalog.has(id) && (listed.has(id) || raw.modules === '*') ? `The layout uses ${nameOf(id)}, which can't go in an area.` : `The layout uses ${nameOf(id)}, which this template doesn't include.`, 'workspace');
-        }
-        const twice = [...new Set(strings.filter((id, i) => named.includes(id) && strings.indexOf(id) !== i))];
-        for (const id of twice) say(`${nameOf(id)} is in two areas; a module can be in one area only.`, 'workspace');
-        if (!unusable.length && !twice.length) {
-          const { error } = cleanShape(w.layout, { modules: named, on: named, names });
-          if (error) say(error, 'workspace');
+        if (!Array.isArray(w.shared) || w.shared.length > LAYOUT_LIMITS.shared) say(`workspace.shared must be a list of at most ${LAYOUT_LIMITS.shared} shared workspaces.`, 'workspace');
+        else {
+          w.shared.forEach((spec, i) => {
+            const label = isObject(spec) && typeof spec.name === 'string' && spec.name.trim() ? `The workspace "${plain(spec.name.trim())}"` : `workspace.shared[${i}]`;
+            if (!isObject(spec) || Object.keys(spec).some((k) => !SHARED_KEYS.includes(k))) { say(`${label} takes only a name, an icon, a shape and its areas.`, 'workspace'); return; }
+            const name = typeof spec.name === 'string' ? spec.name.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim() : '';
+            if (!name || [...name].length > LAYOUT_LIMITS.name) { say(`${label} needs a name of 1 to ${LAYOUT_LIMITS.name} characters.`, 'workspace'); return; }
+            if (sharedNames.some((n) => n.toLowerCase() === name.toLowerCase())) { say(`${label} is named twice.`, 'workspace'); return; }
+            sharedNames.push(name);
+            if (spec.icon !== undefined && !(typeof spec.icon === 'string' && SHARED_ICON_RE.test(spec.icon))) say(`${label} has an icon that is not an icon name.`, 'workspace');
+            const areas = Array.isArray(spec.areas) ? spec.areas : [];
+            const strings = areas.filter((id) => typeof id === 'string');
+            const unusable = [...new Set(strings.filter((id) => !named.includes(id) && !BUILTIN_MODULE_IDS.includes(id)))];
+            for (const id of unusable) {
+              if (!ID_RE.test(id)) say(`"${plain(id)}" is not a module you can use here.`, 'workspace');
+              else say(catalog.has(id) && (listed.has(id) || raw.modules === '*') ? `${label} uses ${nameOf(id)}, which can't go in an area.` : `${label} uses ${nameOf(id)}, which this template doesn't include.`, 'workspace');
+            }
+            const twice = [...new Set(strings.filter((id, j) => named.includes(id) && strings.indexOf(id) !== j))];
+            for (const id of twice) say(`${nameOf(id)} is in two areas; a module can be in one area only.`, 'workspace');
+            if (!unusable.length && !twice.length) {
+              const { error } = cleanShape({ shape: spec.shape, areas: spec.areas }, { modules: named, on: named, names });
+              if (error) say(error, 'workspace');
+            }
+          });
         }
       }
       if (w.tabs !== undefined) {
-        // The tab list: rows { id, show } over the layouts, each at most once, the first shown row what a new space opens first.
-        // The Workspace is always in the bar, so a row for it cannot say show false.
+        // The tab list: rows { id, show } over the modules' workspaces and rows { shared, show } over this template's shared ones,
+        // each at most once, the first shown row what a new space opens first, with at least one shown.
+        // The ids a row may name: each workspace a module of the catalog declares (and the Conference's).
+        const tabIds = declaredWorkspaces({ builtins: BUILTIN_MODULES, enabled: [...catalog.values()].map((manifest) => ({ manifest })) }).map((d) => d.id);
         const rows = w.tabs;
-        const ids = Array.isArray(rows) ? rows.map((r) => (isObject(r) ? r.id : null)) : [];
-        const good = Array.isArray(rows) && rows.length > 0 && rows.length <= SYSTEM_IDS.length
-          && rows.every((r) => isObject(r) && Object.keys(r).every((k) => k === 'id' || k === 'show') && SYSTEM_IDS.includes(r.id) && typeof r.show === 'boolean')
-          && new Set(ids).size === ids.length && rows.some((r) => r.show) && !rows.some((r) => r.id === 'workspace' && !r.show);
-        if (!good) say(`workspace.tabs must be a list of rows { id, show }, each of ${SYSTEM_IDS.join(', ')} at most once, with at least one shown and the workspace never hidden.`, 'workspace');
+        const key = (r) => (isObject(r) ? (typeof r.shared === 'string' ? `shared:${r.shared}` : r.id) : null);
+        const keys = Array.isArray(rows) ? rows.map(key) : [];
+        const rowOk = (r) => isObject(r) && typeof r.show === 'boolean'
+          && (typeof r.shared === 'string'
+            ? Object.keys(r).every((k) => k === 'shared' || k === 'show') && sharedNames.includes(r.shared)
+            : Object.keys(r).every((k) => k === 'id' || k === 'show') && tabIds.includes(r.id));
+        const good = Array.isArray(rows) && rows.length > 0 && rows.length <= tabIds.length + sharedNames.length
+          && rows.every(rowOk) && new Set(keys).size === keys.length && rows.some((r) => r.show);
+        if (!good) say(`workspace.tabs must be a list of rows { id, show } (each of ${tabIds.join(', ')}) or { shared, show } (the name of one of workspace.shared), each at most once, with at least one shown.`, 'workspace');
       }
     }
   }
@@ -484,10 +510,13 @@ function cleanTemplate(raw, { manifests = null } = {}) {
   const call = {};
   for (const key of CALL_KEYS) if (raw.call && raw.call[key] !== undefined) call[key] = raw.call[key];
   const workspace = {};
-  if (raw.workspace?.layout) workspace.layout = { shape: raw.workspace.layout.shape, areas: [...raw.workspace.layout.areas] };
-  if (raw.workspace?.tabs) workspace.tabs = raw.workspace.tabs.map((r) => ({ id: r.id, show: r.show }));
-  // Conference is a workspace tab wherever the template offers it (Thomas, 2026-11-19): a list that leaves it out gets it last, shown.
-  if (workspace.tabs && offers(raw, 'conference') && !workspace.tabs.some((r) => r.id === 'conference')) workspace.tabs.push({ id: 'conference', show: true });
+  if (raw.workspace?.shared) {
+    workspace.shared = raw.workspace.shared.map((spec) => ({ name: spec.name.replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim(), ...(spec.icon ? { icon: spec.icon } : {}), shape: spec.shape, areas: [...spec.areas] }));
+  }
+  if (raw.workspace?.tabs) workspace.tabs = raw.workspace.tabs.map((r) => (typeof r.shared === 'string' ? { shared: r.shared, show: r.show } : { id: r.id, show: r.show }));
+  // The Conference is a workspace tab wherever the template offers it (Thomas, 2026-11-19): a list that leaves it out gets it last, shown.
+  // (A built-in module's workspace is declared on its entry, server/builtin-modules.js: the Conference's is the one.)
+  if (workspace.tabs) for (const b of BUILTIN_MODULES) if (b.workspace && offers(raw, b.id) && !workspace.tabs.some((r) => r.id === b.id)) workspace.tabs.push({ id: b.id, show: true });
   return {
     id: raw.id,
     name: raw.name.trim(),

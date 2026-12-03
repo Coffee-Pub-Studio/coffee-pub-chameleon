@@ -3,14 +3,14 @@
 // on one object (which wins, and is handled there). Pure, no document and no imports, so tools/check-canvas.mjs runs it
 // in node.
 //
-// In order:
-//   1. the person's remembered arrangement for this space (`__open`), once they have chosen something in it (firstVisitShape);
-//      never for a guest;
-//   2. the template's layout (workspace.layout, a shape and its areas): firstVisitShape() answers it, and restore()
-//      places it with the canvas's own shape loader (loadShape, the one canvas.loadLayout uses for a shape), so it is
-//      only the starting arrangement (decision 6);
-//   3. with no layout: the chat and every module on in the space, without the conference; for a guest, the
-//      conference and the chat (whatOpens).
+// Each workspace opens, in order (plan-shared-workspaces.md, step 3):
+//   1. the person's own arrangement of it (`__open`), once they have chosen something in it (firstVisitShape); never for a
+//      guest;
+//   2. its shape (a shared workspace's, or a module's declared one): firstVisitShape() answers it, and the canvas places it
+//      with its own shape loader (loadShape), so it is only the starting arrangement (plan-layout-picker.md, decision 6);
+//   3. what it names otherwise (a module's workspace: the module, docked), or nothing.
+// whatOpens is the list a kept arrangement reopens; with none remembered, the chat and every module on in the space, without
+// the conference (for a guest, the conference and the chat).
 //
 // `canOpen(id)` says whether this person may open a module here (the conference by conferenceAllowed() below, the chat
 // by its permission; any other id by being on in the space for them). `modules` is the ids on in the space for
@@ -37,8 +37,8 @@ export function whatOpens({ remembered = null, modules = [], canOpen = () => tru
   return keep(readAliased(guest ? ['conference', 'chat'] : ['chat', ...modules], aliases).filter((id) => canOpen(id)));
 }
 
-// The template's layout a visit starts from (step 2 above), or null: `shape` is the server's { shape, areas }
-// (GET /api/modules/for-space, `layout`; the Default template's is `one` with its area empty). Only while this person has
+// The shape a workspace starts from (step 2 above), or null: `shape` is its { shape, areas } (a shared workspace's, as
+// GET .../layouts lists it; the Default template's first is `one` with its area empty). Only while this person has
 // chosen nothing here (Thomas, 2026-11-19): `placed` (the canvas's `__placed`) says a module of theirs has ever been on the
 // canvas here, chosen in an empty area, opened by them, or placed by a shape or a layout; a remembered list naming any
 // module but the chat and the call says so too. Nothing chosen is nothing remembered: the chat alone is not a choice, so
@@ -52,25 +52,19 @@ export function firstVisitShape({ shape = null, remembered = null, placed = fals
   return shape && typeof shape === 'object' && typeof shape.shape === 'string' && Array.isArray(shape.areas) ? shape : null;
 }
 
-// Which layout a visit opens on (plan-layout-views.md, step 5, "Opens with and the default layout, as one choice"):
-// 'workspace' (the Workspace with whatOpens's list), a fixed layout's id (that tab, with the Workspace behind it), or a
-// shared layout's id (loaded into the Workspace). `firstVisit` is the server's resolved { layout, shape }
-// (GET /api/modules/for-space); the template's shape is the Workspace's own content and sits beside any layout, so a
-// layout never needs a shape to open, and a shape never stops a layout. Only the restore on entering asks (`entering`), and only a
-// first visit: a person's remembered arrangement (`remembered`, never a guest's) wins afterwards. A guest has no tabs,
-// so Calendar or Map open the Workspace for one (the server already answers 'workspace' for a guest).
-// SYSTEM_TABS (every fixed layout but the Workspace) is public/layout-ids.js's, the one list; re-exported for the pages that ask here.
-import { SYSTEM_TABS } from './layout-ids.js';
-export { SYSTEM_TABS };
-// `last` (plan-workspaces.md, step 6) is the layout this person last used here, already checked as still available by
-// the page: it wins over the owner's default for anyone signed in ('workspace' too: the Workspace, as it was). A guest
-// has none, so the owner's default is theirs every time.
-export function firstVisitLayout({ firstVisit = null, remembered = null, guest = false, entering = true, last = null } = {}) {
-  if (!entering) return 'workspace';
+// Which workspace a visit opens on (plan-shared-workspaces.md, decisions 5, 13 and 14; plan-workspaces.md, decision 20): the
+// person's own last one (`last`, already checked by the page as still there: in the bar, or one of their own) wins for anyone
+// signed in; else the first visit as the server resolved it for this viewer (`firstVisit`, GET .../layouts or
+// GET /api/modules/for-space: the default while it is in the bar, else the first in the bar; for a guest the default when it is a
+// shared workspace that is shown, else the first shared one shown); else null: no workspace at all, so the page shows the call
+// and the chat alone. A guest has no last. The id is any workspace's: a module's, the Conference, a shared one or one of the
+// person's own. The page keeps no list of them; the server names the ones there are.
+import { isSavedLayoutId } from './layout-ids.js';
+export { isSavedLayoutId };
+export function firstVisitLayout({ firstVisit = null, guest = false, last = null } = {}) {
   if (!guest && typeof last === 'string' && last) return last;
-  if (!guest && Array.isArray(remembered)) return 'workspace';
-  const layout = firstVisit && typeof firstVisit.layout === 'string' && firstVisit.layout ? firstVisit.layout : 'workspace';
-  if (guest && SYSTEM_TABS.includes(layout)) return 'workspace';
+  const layout = firstVisit && typeof firstVisit.layout === 'string' && firstVisit.layout ? firstVisit.layout : null;
+  if (guest && layout && !isSavedLayoutId(layout)) return null;
   return layout;
 }
 
@@ -101,7 +95,7 @@ export function shouldAutoJoin({ setting = false, inCall = false, canJoin = fals
 const EMPTY = 'an empty area';
 const or = (name) => name || EMPTY;
 const SHAPE_WORDS = {
-  one: ([a]) => `${or(a)} fills the Workspace.`,
+  one: ([a]) => `${or(a)} fills the workspace.`,
   'two-equal': ([a, b]) => (!a && !b ? 'Two empty areas open side by side, the same width.' : `${or(a)} and ${or(b)} open side by side, the same width.`),
   'wide-narrow': ([a, b]) => (!a && !b ? 'Two empty areas open, one wide and one narrow beside it.' : `${or(a)} opens wide, with ${or(b)} narrow beside it.`),
   'three-equal': (areas) => {

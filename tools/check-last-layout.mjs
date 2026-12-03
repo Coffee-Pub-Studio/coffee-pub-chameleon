@@ -45,11 +45,12 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   same(layouts.lastOf('s1', null), null, 'a guest has none');
   ok(!fs.readFileSync(file, 'utf8').includes('"last"'), 'nothing stored while nobody has one');
   // knows(): a fixed id, a shared layout, one of the person's own workspaces; never another person's, never a long or odd id.
-  ok(layouts.knows('s1', 'conference') && layouts.knows('s1', 'workspace'), 'a fixed id');
+  ok(layouts.knows('s1', 'conference', [], ['conference']) && !layouts.knows('s1', 'workspace'), 'a module\'s id (the caller says which), and no id for the old Workspace');
+  ok(!layouts.knows('s1', 'conference'), 'and a module\'s only when the caller names it');
   ok(layouts.knows('s1', own.id, [own.id]) && layouts.knows('s1', shared.id), 'their own workspace, a shared layout');
   ok(!layouts.knows('s1', own.id, [sams.id]), "not another person's own workspace");
   ok(!layouts.knows('s1', 'lnotone', ['lnotone']), 'only a workspace id counts as one of theirs');
-  for (const bad of ['', 'nosuch', 'x'.repeat(65), 7, null, undefined, ['map'], {}, '__proto__', 'constructor']) ok(!layouts.knows('s1', bad, [own.id]), `not ${JSON.stringify(bad)}`);
+  for (const bad of ['', 'nosuch', 'x'.repeat(65), 7, null, undefined, ['maps'], {}, '__proto__', 'constructor']) ok(!layouts.knows('s1', bad, [own.id]), `not ${JSON.stringify(bad)}`);
   // Round trip.
   const before = Date.now();
   same(layouts.setLast('s1', 'pat', 'conference'), 'conference', 'set');
@@ -65,7 +66,7 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   layouts.setLast('s1', 'pat', own.id);
   same(layouts.lastOf('s1', 'pat'), own.id, 'a workspace of their own');
   // Bounds: many writes leave one entry per person.
-  for (let i = 0; i < 200; i++) { layouts.setLast('s1', 'pat', i % 2 ? 'map' : 'calendar'); layouts.setLast('s1', 'sam', i % 3 ? 'workspace' : shared.id); }
+  for (let i = 0; i < 200; i++) { layouts.setLast('s1', 'pat', i % 2 ? 'maps' : 'calendar'); layouts.setLast('s1', 'sam', i % 3 ? 'documents' : shared.id); }
   same(Object.keys(readJson(file).spaces.s1.last).sort(), ['pat', 'sam'], 'one entry per person');
   ok(JSON.stringify(readJson(file).spaces.s1.last).length < 200, 'about 100 bytes each');
   // Clean-up: deleting a layout clears the `last` that names it, for everyone; the rest stay.
@@ -74,8 +75,8 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   layouts.setLast('s1', 'bob', 'conference');
   layouts.remove('s1', shared.id);
   same(Object.keys(readJson(file).spaces.s1.last), ['bob'], 'deleting a shared layout clears every last that names it');
-  layouts.setLast('s1', 'pat', 'map');
-  layouts.setLast('s2', 'pat', 'map');
+  layouts.setLast('s1', 'pat', 'maps');
+  layouts.setLast('s2', 'pat', 'maps');
   layouts.forgetPerson('pat');
   same([layouts.lastOf('s1', 'pat'), layouts.lastOf('s2', 'pat'), layouts.lastOf('s1', 'bob')], [null, null, 'conference'], 'a removed person takes theirs in every space, nobody else\'s');
   layouts.forgetSpace('s1');
@@ -83,7 +84,7 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   layouts.forgetPerson('bob');
   same(readJson(file), { spaces: {} }, 'nothing is left behind');
   // A space whose only record is a last layout is kept, and goes when it is the last one.
-  layouts.setLast('s3', 'pat', 'workspace');
+  layouts.setLast('s3', 'pat', 'documents');
   same(Object.keys(readJson(file).spaces), ['s3'], 'a space with only a last layout has an entry');
   layouts.forgetPerson('pat');
   same(readJson(file), { spaces: {} }, 'and none after');
@@ -93,32 +94,32 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   const raw = readJson(file);
   raw.spaces.s4.last = {
     pat: { layout: keep.id, at: 5 }, sam: { layout: keep.id, at: 5 }, gone: { layout: 'lzzzzzz', at: 5 }, long: { layout: 'x'.repeat(65), at: 5 },
-    noat: { layout: 'map' }, strat: { layout: 'map', at: '5' }, junk: 'map', list: ['map'], nolayout: { at: 1 }, num: { layout: 7, at: 1 }, fixed: { layout: 'documents', at: 9, extra: 1 },
+    noat: { layout: 'maps' }, strat: { layout: 'maps', at: '5' }, junk: 'maps', list: ['maps'], nolayout: { at: 1 }, num: { layout: 7, at: 1 }, fixed: { layout: 'documents', at: 9, extra: 1 }, old: { layout: 'workspace', at: 9 },
   };
   fs.writeFileSync(file, JSON.stringify(raw));
-  same(JSON.parse(JSON.stringify(new Layouts(dir).spaces.s4.last)), { pat: { layout: keep.id, at: 5 }, sam: { layout: keep.id, at: 5 }, fixed: { layout: 'documents', at: 9 } }, 'a gone, long or malformed record is dropped, extra keys too');
+  same(JSON.parse(JSON.stringify(new Layouts(dir).spaces.s4.last)), { pat: { layout: keep.id, at: 5 }, sam: { layout: keep.id, at: 5 }, fixed: { layout: 'documents', at: 9 } }, 'a gone, long or malformed record, and the old Workspace\'s, is dropped, extra keys too');
   raw.spaces.s4.last = 'junk';
   fs.writeFileSync(file, JSON.stringify(raw));
   ok(!('last' in new Layouts(dir).spaces.s4), 'junk reads as none');
-  fs.writeFileSync(file, '{"spaces": {"s5": {"shared": [], "people": {}, "last": {"pat": {"layout": "map", "at": 1}}}}}');
-  same(new Layouts(dir).lastOf('s5', 'pat'), 'map', 'a file with only last is read');
+  fs.writeFileSync(file, '{"spaces": {"s5": {"shared": [], "people": {}, "last": {"pat": {"layout": "maps", "at": 1}}}}}');
+  same(new Layouts(dir).lastOf('s5', 'pat'), 'maps', 'a file with only last is read');
   // A hand-edited or restored file whose keys are named like Object properties must boot (it crashed once: people["constructor"]
   // is a function): such a key in favorites or in last reads as a person with no saved layouts, and a fixed id still counts.
-  fs.writeFileSync(file, '{"spaces": {"s6": {"shared": [], "people": {}, "favorites": {"constructor": ["map"], "toString": ["x"]}, "last": {"constructor": {"layout": "map", "at": 1}, "toString": {"layout": "nosuch", "at": 2}, "hasOwnProperty": {"layout": "calendar", "at": 3}}}}}');
+  fs.writeFileSync(file, '{"spaces": {"s6": {"shared": [], "people": {}, "favorites": {"constructor": ["map"], "toString": ["x"]}, "last": {"constructor": {"layout": "maps", "at": 1}, "toString": {"layout": "No Such", "at": 2}, "hasOwnProperty": {"layout": "calendar", "at": 3}}}}}');
   const odd = new Layouts(dir);
   same(odd.lastOf('s6', 'hasOwnProperty'), 'calendar', 'a key named hasOwnProperty is just a person: its fixed layout is kept');
   same(odd.lastOf('s6', 'toString'), null, 'and an unknown layout under such a key is dropped, not a crash');
   // An unreadable file is never written over.
   fs.writeFileSync(file, '{not json');
   const broken = new Layouts(dir);
-  assert.throws(() => broken.setLast('s1', 'pat', 'map'), (e) => e instanceof LayoutError && e.status === 500);
+  assert.throws(() => broken.setLast('s1', 'pat', 'maps'), (e) => e instanceof LayoutError && e.status === 500);
   same(fs.readFileSync(file, 'utf8'), '{not json', 'and the file is as it was');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
 // --- the environment copy leaves it out -------------------------------------------------------------------------------------
 {
-  const file = Buffer.from(JSON.stringify({ spaces: { s1: { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] }, last: { pat: { layout: 'labc', at: 1 } } }, s2: { shared: [], people: {}, last: { pat: { layout: 'map', at: 1 } } } } }));
+  const file = Buffer.from(JSON.stringify({ spaces: { s1: { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] }, last: { pat: { layout: 'labc', at: 1 } } }, s2: { shared: [], people: {}, last: { pat: { layout: 'maps', at: 1 } } } } }));
   const out = JSON.parse(exportLayouts(file).toString('utf8'));
   same(out.spaces.s1, { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] } }, 'the copy keeps the layouts and favorites and drops last');
   ok(!JSON.stringify(out).includes('"last"'), 'no last anywhere in it');
@@ -197,15 +198,17 @@ try {
   const file = path.join(dir, 'layouts.json');
   const stored = () => (fs.existsSync(file) ? readJson(file) : { spaces: {} });
   const lastOf = (token, id = A) => call('GET', L(id), { token }).then((r) => r.json.last);
+  // The Default template gives each new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the one a person's last may be.
+  const SHA = (await call('GET', L(A), { token: admin })).json.shared[0].id;
   const NONE = 'There is no such layout here.';
 
   // -- every kind of viewer ------------------------------------------------------------------------------------------------
   same(await lastOf(T.member), undefined, 'nobody has one to begin with: the key is left out');
-  for (const [who, token, want] of [['admin', T.admin, 'conference'], ['owner', T.owner, 'calendar'], ['moderator', T.mod, 'documents'], ['member', T.member, 'workspace']]) {
+  for (const [who, token, want] of [['admin', T.admin, 'conference'], ['owner', T.owner, 'calendar'], ['moderator', T.mod, 'documents'], ['member', T.member, SHA]]) {
     const r = await expect(`${who} sets theirs`, 200, 'PUT', LAST(A), { token, body: { layout: want } });
     same(r.json, { layout: want }, `${who}: 200 { layout }`);
   }
-  for (const [who, token, want] of [['admin', T.admin, 'conference'], ['owner', T.owner, 'calendar'], ['moderator', T.mod, 'documents'], ['member', T.member, 'workspace']]) {
+  for (const [who, token, want] of [['admin', T.admin, 'conference'], ['owner', T.owner, 'calendar'], ['moderator', T.mod, 'documents'], ['member', T.member, SHA]]) {
     same(await lastOf(token), want, `${who}: reads back their own`);
   }
   const at = stored().spaces[A].last;
@@ -221,22 +224,22 @@ try {
   await expect('a member names the moderator', 200, 'PUT', LAST(A), { token: T.member, body: { layout: 'conference', key: keys.mod, user: keys.mod, userKey: keys.mod, at: 1 } });
   same([await lastOf(T.member), await lastOf(T.mod)], ['conference', 'documents'], "only the member's own changed");
   ok(stored().spaces[A].last[keys.member].at > 1e12, 'and `at` is the server\'s, not the request\'s');
-  await expect('a member sets it back', 200, 'PUT', LAST(A), { token: T.member, body: { layout: 'workspace' } });
+  await expect('a member sets it back', 200, 'PUT', LAST(A), { token: T.member, body: { layout: SHA } });
   // Not in, not a person.
-  await expect('someone outside the space', 403, 'PUT', LAST(A), { token: T.other, body: { layout: 'workspace' } });
-  await expect('the moderator of another space', 403, 'PUT', LAST(A), { token: T.modB, body: { layout: 'workspace' } });
-  await expect('nobody signed in', 401, 'PUT', LAST(A), { body: { layout: 'workspace' } });
-  let r = await expect('a guest link', 403, 'PUT', `${LAST(A)}${asGuest}`, { body: { layout: 'workspace' } });
+  await expect('someone outside the space', 403, 'PUT', LAST(A), { token: T.other, body: { layout: SHA } });
+  await expect('the moderator of another space', 403, 'PUT', LAST(A), { token: T.modB, body: { layout: SHA } });
+  await expect('nobody signed in', 401, 'PUT', LAST(A), { body: { layout: SHA } });
+  let r = await expect('a guest link', 403, 'PUT', `${LAST(A)}${asGuest}`, { body: { layout: SHA } });
   same(r.json.error, "Guests follow the owner's default layout, so nothing is remembered for them.", 'the sentence for a guest');
-  await expect('a door guest', 403, 'PUT', `${LAST(A)}?space=${A}`, { cookie: doorCookie, body: { layout: 'workspace' } });
-  await expect('a door guest with no space named', 403, 'PUT', LAST(A), { cookie: doorCookie, body: { layout: 'workspace' } });
-  await expect('a guest link of this space on another', 403, 'PUT', `${LAST(B)}${asGuest}`, { body: { layout: 'workspace' } });
+  await expect('a door guest', 403, 'PUT', `${LAST(A)}?space=${A}`, { cookie: doorCookie, body: { layout: SHA } });
+  await expect('a door guest with no space named', 403, 'PUT', LAST(A), { cookie: doorCookie, body: { layout: SHA } });
+  await expect('a guest link of this space on another', 403, 'PUT', `${LAST(B)}${asGuest}`, { body: { layout: SHA } });
   for (const [who, query, extra] of [['guest link', asGuest, {}], ['door guest', `?space=${A}`, { cookie: doorCookie }]]) {
     const g = await call('GET', `${L(A)}${query}`, extra);
     same([g.status, 'last' in (g.json || {})], [200, false], `${who}: reads the layouts and has no last`);
   }
-  await expect('an Aside id', 404, 'PUT', LAST('zzzz9999'), { token: T.owner, body: { layout: 'workspace' } });
-  await expect('a space that is not there', 404, 'PUT', LAST('nosuchsp'), { token: T.admin, body: { layout: 'workspace' } });
+  await expect('an Aside id', 404, 'PUT', LAST('zzzz9999'), { token: T.owner, body: { layout: SHA } });
+  await expect('a space that is not there', 404, 'PUT', LAST('nosuchsp'), { token: T.admin, body: { layout: SHA } });
   ok(!stored().spaces.zzzz9999 && !stored().spaces.nosuchsp, 'and nothing is stored for either');
   for (const method of ['DELETE', 'GET', 'POST']) ok((await call(method, LAST(A), { token: T.member })).status === 404, `no ${method} on it (the layouts answer carries it)`);
   const before = JSON.stringify(stored());
@@ -265,7 +268,7 @@ try {
   await refused('a space-padded id', { body: { layout: ' conference' } });
   await refused('__proto__', { body: { layout: '__proto__' } });
   await refused('constructor', { body: { layout: 'constructor' } });
-  await refused('a fixed layout that is not on (Map, no Maps)', { body: { layout: 'map' } });
+  await refused('a fixed layout that is not on (Map, no Maps)', { body: { layout: 'maps' } });
   await refused('64 characters that do not exist', { body: { layout: 'a'.repeat(64) } });
   await refused('65 characters', { body: { layout: 'a'.repeat(65) } });
   await refused('a long id', { body: { layout: 'a'.repeat(5000) } });
@@ -300,7 +303,7 @@ try {
   await expect('the owner hides Conference', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { hide: ['conference'] } } });
   same([await lastOf(T.member), await lastOf(T.admin)], [undefined, undefined], "the owner's hide wins: it is passed over");
   same(stored().spaces[A].last[keys.member].layout, 'conference', 'the record is not rewritten');
-  await expect('but it stays in the menu: choosing it sets the record', 200, 'PUT', LAST(A), { token: T.member, body: { layout: 'conference' } });
+  await expect('and a hidden one cannot be chosen: only what the bar lists (plan-shared-workspaces.md, step 2)', 400, 'PUT', LAST(A), { token: T.member, body: { layout: 'conference' } });
   await expect('the owner shows it again', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: null } });
   same([await lastOf(T.member), await lastOf(T.admin)], ['conference', 'conference'], 'and it comes back by itself');
   await expect('members lose the conference', 200, 'PATCH', '/api/roles/member', { token: admin, body: { conference: false } });
@@ -319,27 +322,27 @@ try {
   same(await lastOf(T.member, B), undefined, 'Beta has none for the member');
   await expect('member sets Beta', 200, 'PUT', LAST(B), { token: T.member, body: { layout: 'calendar' } });
   same([await lastOf(T.member, B), await lastOf(T.member, A)], ['calendar', 'conference'], 'one per space');
-  r = await call('PUT', LAST(B), { token: T.mod, body: { layout: 'workspace' } });
+  r = await call('PUT', LAST(B), { token: T.mod, body: { layout: SHA } });
   ok(r.status === 404 && same(await lastOf(T.member, B), 'calendar', 'untouched') === undefined, `a moderator of Alpha is not in Beta: it is not there for them (${r.status})`);
 
   // -- a closed space (#762): the rules are not weakened ---------------------------------------------------------------------------
   await expect('close Alpha', 200, 'PATCH', P(A), { token: T.mod, body: { closed: true } });
   const closedBefore = JSON.stringify(stored());
   for (const [who, token] of [['a member', T.member], ['someone outside', T.other]]) {
-    r = await call('PUT', LAST(A), { token, body: { layout: 'workspace' } });
+    r = await call('PUT', LAST(A), { token, body: { layout: SHA } });
     ok(r.status === 403 || r.status === 404, `${who}: a closed space's last layout is not written (${r.status})`);
   }
-  r = await call('PUT', `${LAST(A)}${asGuest}`, { body: { layout: 'workspace' } });
+  r = await call('PUT', `${LAST(A)}${asGuest}`, { body: { layout: SHA } });
   ok(r.status === 401 || r.status === 403, `a guest link: refused (${r.status})`);
-  r = await call('PUT', LAST(A), { cookie: doorCookie, body: { layout: 'workspace' } });
+  r = await call('PUT', LAST(A), { cookie: doorCookie, body: { layout: SHA } });
   ok(r.status !== 200, `a door guest: refused (${r.status})`);
   same(JSON.stringify(stored()), closedBefore, 'nothing changed');
-  await expect('the space\'s moderator still may', 200, 'PUT', LAST(A), { token: T.mod, body: { layout: 'workspace' } });
-  await expect('the owner still may', 200, 'PUT', LAST(A), { token: T.owner, body: { layout: 'workspace' } });
+  await expect('the space\'s moderator still may', 200, 'PUT', LAST(A), { token: T.mod, body: { layout: SHA } });
+  await expect('the owner still may', 200, 'PUT', LAST(A), { token: T.owner, body: { layout: SHA } });
   await expect('reopen', 200, 'PATCH', P(A), { token: T.mod, body: { closed: false } });
 
   // -- the file stays small after many writes ------------------------------------------------------------------------------------
-  for (let i = 0; i < 40; i++) await call('PUT', LAST(A), { token: T.member, body: { layout: ['workspace', 'calendar', 'conference'][i % 3] } });
+  for (let i = 0; i < 40; i++) await call('PUT', LAST(A), { token: T.member, body: { layout: [SHA, 'calendar', 'conference'][i % 3] } });
   same(Object.keys(stored().spaces[A].last).length, 4, 'one entry per person after 40 writes');
   ok(JSON.stringify(stored().spaces[A].last).length < 4 * 130, 'and about 100 bytes each');
 
@@ -348,7 +351,7 @@ try {
   ok(!JSON.stringify(stored()).includes(keys.member), 'a removed person leaves nothing behind');
   await expect('remove Alpha', 200, 'DELETE', P(A), { token: admin });
   ok(!stored().spaces[A], 'a removed space takes its entry');
-  await expect('its route is gone', 404, 'PUT', LAST(A), { token: T.admin, body: { layout: 'workspace' } });
+  await expect('its route is gone', 404, 'PUT', LAST(A), { token: T.admin, body: { layout: SHA } });
   console.log(`check-last-layout: OK (${n} checks)`);
 } finally {
   await stop();

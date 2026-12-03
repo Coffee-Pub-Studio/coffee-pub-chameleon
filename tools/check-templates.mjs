@@ -27,7 +27,10 @@ const PRODUCT = 'Testname';
 process.env.PRODUCT_NAME = PRODUCT;
 const templates = require('../server/templates.js');
 const layoutShapes = require('../server/layout-shapes.js');
-const layoutIds = require('../server/layouts.js').SYSTEM_IDS;
+// The ids a template's tab list may name, in the order the shipped templates write them: the Workspace and each workspace the modules declare
+// (server/module-workspaces.js; the declared ones, by id, are what the refusal's sentence lists).
+const layoutIds = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+const declaredTabIds = [...require('../server/module-workspaces.js').declaredWorkspaces({ builtins: require('../server/builtin-modules.js').BUILTIN_MODULES, enabled: [...require('../server/templates.js').bundledManifests().values()].map((manifest) => ({ manifest })) }).map((d) => d.id)];
 const templateFile = require('../server/template-file.js');
 const { buildEnvironment } = require('../server/environment.js');
 const { bundledModules, buildModule, bundledBuild, bundledBuildCount, zipFiles } = require('../server/module-build.js');
@@ -129,16 +132,20 @@ try {
       project: { shape: 'wide-narrow', areas: ['schedule', 'todo'] },
       travel: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] },
     };
+    // Each ships today's Workspace as one shared workspace of that name (plan-shared-workspaces.md, decision 13); Gaming's, which named no layout, is one empty area.
+    want.games = { shape: 'one', areas: [null] };
     for (const t of templates.all().values()) {
-      assert.deepEqual(t.workspace.layout, want[t.id], `${t.id}: its layout (Gaming names none)`);
-      assert.equal('opensWith' in t.workspace, false, `${t.id}: no opensWith`);
-      if (t.workspace.layout) {
-        const named = t.modules === '*' ? [...templates.bundledManifests().keys()] : Object.keys(t.modules);
-        assert.deepEqual(layoutShapes.cleanShape(t.workspace.layout, { modules: named, on: named }), { shape: t.workspace.layout }, t.id);
-      }
+      assert.equal(t.workspace.shared.length, 1, `${t.id}: one shared workspace`);
+      const [shared] = t.workspace.shared;
+      assert.equal(shared.name, 'Workspace', `${t.id}: its name`);
+      assert.deepEqual({ shape: shared.shape, areas: shared.areas }, want[t.id], `${t.id}: its shape`);
+      assert.equal('layout' in t.workspace || 'opensWith' in t.workspace, false, `${t.id}: no layout or opensWith`);
+      const named = t.modules === '*' ? [...templates.bundledManifests().keys()] : Object.keys(t.modules);
+      assert.deepEqual(layoutShapes.cleanShape(want[t.id], { modules: named, on: named }), { shape: want[t.id] }, t.id);
     }
     assert.equal(Object.hasOwn(templates.get('learning').modules, 'whiteboard'), true, 'Education lists the Whiteboard (decision 21)');
     assert.equal(templates.get('games').workspace.tabs[0].id, 'conference', 'Gaming opens on the Conference: its first row');
+    for (const t of templates.all().values()) assert.deepEqual(t.workspace.tabs.map((r) => r.shared ?? r.id).indexOf('Workspace'), t.id === 'games' ? 1 : 0, `${t.id}: the Workspace row's place`);
     for (const t of templates.all().values()) assert.equal(Object.keys(t.workspace).some((k) => k === 'show' || k === 'opensFirst'), false, `${t.id}: no show or opensFirst`);
   });
 
@@ -147,14 +154,19 @@ try {
     env.store.templateById = (id) => templates.get(id) || null;
     for (const t of templates.all().values()) {
       const space = env.store.addSpace({ name: `On ${t.id}`, template: t.id });
-      // What each shipped template seeded before it had a tab list: the same now (the list is written out in every file).
       // The Projects tab (`schedule`, Thomas 2026-11-23): Projects shows it second; Default and Travel show every layout, so it too;
-      // Gaming, Education and Mentoring list it hidden.
-      const before = { default: { hide: ['todo'] }, games: { order: ['conference', 'workspace', 'calendar', 'map', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['whiteboard', 'documents', 'schedule', 'todo'] }, learning: { hide: ['map', 'whiteboard', 'schedule', 'todo'] }, mentoring: { hide: ['map', 'whiteboard', 'schedule', 'todo'] }, project: { order: ['workspace', 'schedule', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['map', 'whiteboard', 'todo'] }, travel: { hide: ['todo'] } };
-      // To-do (`todo`, plan-todo-list.md, decision 7): every shipped list names it hidden, so no template shows it.
+      // Gaming, Education and Mentoring list it hidden. To-do (`todo`, plan-todo-list.md, decision 7): every shipped list names it hidden.
+      // The order is stored whole (no host list says what the default order is, so a template's own is kept as it is written). The Workspace
+      // is the space's shared workspace now (its id is made when the space is: wid), listed where the template puts it.
+      const [shared] = env.store.layouts.sharedOf(space.id);
+      const wid = shared.id;
+      assert.equal(env.store.layouts.sharedOf(space.id).length, 1, `${t.id}: one shared workspace`);
+      assert.deepEqual([shared.name, shared.by], ['Workspace', null], `${t.id}: its name, and nobody made it (no creator)`);
+      const standard = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+      const before = { default: { order: [wid, ...standard], hide: ['todo'] }, games: { order: ['conference', wid, 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['whiteboard', 'documents', 'schedule', 'todo'] }, learning: { order: [wid, ...standard], hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, mentoring: { order: [wid, ...standard], hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, project: { order: [wid, 'schedule', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['maps', 'whiteboard', 'todo'] }, travel: { order: [wid, ...standard], hide: ['todo'] } };
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
-      assert.equal(space.defaultLayout, t.id === 'games' ? 'conference' : undefined, `${t.id}: what opens first`);
-      assert.equal(t.workspace.tabs.length, layoutIds.length, `${t.id}: the list names every layout`);
+      assert.equal(space.defaultLayout, t.id === 'games' ? 'conference' : wid, `${t.id}: what opens first`);
+      assert.equal(t.workspace.tabs.length, layoutIds.length + 1, `${t.id}: the list names every layout and the shared workspace`);
     }
     const gaming = env.store.spaces.find((x) => x.template === 'games');
     assert.deepEqual([gaming.defaultLayout, gaming.tabs.hide], ['conference', ['whiteboard', 'documents', 'schedule', 'todo']], 'Gaming opens on the Conference, which is shown');
@@ -162,7 +174,7 @@ try {
 
   await test('the Default template (decisions 3 and 33): the whole catalog as "*", no words, the core call, nothing added', () => {
     const d = templates.get('default');
-    assert.deepEqual([d.id, d.name, d.version, d.modules, d.words, d.home, d.phases, d.reactions, d.iconSet, d.starterSpaces, d.settings, d.lobby], ['default', 'Default', 5, '*', {}, null, [], [], [], [], {}, {}]);
+    assert.deepEqual([d.id, d.name, d.version, d.modules, d.words, d.home, d.phases, d.reactions, d.iconSet, d.starterSpaces, d.settings, d.lobby], ['default', 'Default', 7, '*', {}, null, [], [], [], [], {}, {}]);
     assert.deepEqual(d.call, { joinOnEntry: false, position: 'top', layout: 'grid' });
     assert.equal(templates.defaultTemplate(), d);
     assert.deepEqual(templates.moduleIdsOf(d), '*');
@@ -179,7 +191,7 @@ try {
     assert.deepEqual(t.words, { space: { one: 'trip', many: 'trips' } });
     assert.deepEqual(Object.keys(t.modules), ['travel', 'maps', 'research', 'vault', 'assistant', 'calendar', 'budget', 'polls', 'todo', 'documents', 'whiteboard', 'chat', 'conference']);
     assert.deepEqual([t.modules.travel, t.modules.vault, t.modules.maps], [{ name: 'Itinerary' }, {}, {}]);
-    assert.deepEqual([t.icons.home, t.lobby, t.spaceDefaults, t.workspace], ['suitcase-rolling', { name: 'Home base', description: 'Everyone on every trip.' }, { profile: 'participants' }, { layout: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, tabs: layoutIds.map((id) => ({ id, show: id !== 'todo' })) }]);
+    assert.deepEqual([t.icons.home, t.lobby, t.spaceDefaults, t.workspace], ['suitcase-rolling', { name: 'Home base', description: 'Everyone on every trip.' }, { profile: 'participants' }, { shared: [{ name: 'Workspace', shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }], tabs: [{ shared: 'Workspace', show: true }, ...layoutIds.map((id) => ({ id, show: id !== 'todo' }))] }]);
     assert.deepEqual(t.settings, { showCalendar: true, showMap: true, calendarFeeds: true, otherCalendars: true });
     assert.deepEqual(t.phases.map((p) => [p.id, p.icon]), [['planning', 'clipboard-list'], ['booking', 'ticket'], ['buffer', 'hourglass-half'], ['pre-trip', 'suitcase-rolling'], ['trip', 'plane'], ['post-trip', 'camera']]);
     assert.equal(t.phases.find((p) => p.main).id, 'trip');
@@ -188,7 +200,7 @@ try {
     assert.deepEqual(g.words, { space: { one: 'campaign', many: 'campaigns' }, member: { one: 'player', many: 'players' } }, 'Games loses group, game master and whisper (decisions 5 and 32)');
     assert.equal(Object.hasOwn(g.modules, 'travel'), false, 'Games has the Schedule outline, not the Planner (decision 42)');
     assert.deepEqual([g.modules.calendar.name, g.modules.todo.name, g.modules.research.name, g.modules.vault], ['Sessions', 'Quests', 'Lore', {}]);
-    assert.equal(g.workspace.layout, undefined, 'Gaming names no layout');
+    assert.deepEqual(g.workspace.shared, [{ name: 'Workspace', shape: 'one', areas: [null] }], 'Gaming\'s Workspace is one empty area');
     assert.deepEqual([g.name, templates.get('learning').name, templates.get('project').name], ['Gaming', 'Education', 'Projects'], 'the names a person reads; the ids stay');
   });
 
@@ -202,12 +214,12 @@ try {
       assert.deepEqual(planners, { travel: ['travel'], games: ['schedule'], project: ['schedule'], learning: ['goals'], mentoring: ['goals'] }[id], `${id} lists its own planner, and only that one`);
     }
     const p = templates.get('project');
-    assert.deepEqual([p.modules.schedule, p.workspace.layout], [{ name: 'Project plan', settings: { datesRequired: true, dependencies: true } }, { shape: 'wide-narrow', areas: ['schedule', 'todo'] }]);
+    assert.deepEqual([p.modules.schedule, { shape: p.workspace.shared[0].shape, areas: p.workspace.shared[0].areas }], [{ name: 'Project plan', settings: { datesRequired: true, dependencies: true } }, { shape: 'wide-narrow', areas: ['schedule', 'todo'] }]);
     const gs = templates.get('games').modules.schedule;
     assert.deepEqual([gs.name, gs.settings.datesRequired, gs.settings.dependencies, gs.labels.milestone.one, gs.labels.work.one, gs.labels.tag.one, gs.settings.tags.length > 0], ['Campaign', false, false, 'session', 'scene', 'story thread', true]);
     for (const [id, name] of [['learning', 'Learning plan'], ['mentoring', 'Development plan']]) {
       const l = templates.get(id);
-      assert.deepEqual([l.modules.goals.name, l.modules.goals.settings, l.workspace.layout], [name, { dates: 'optional', progressBy: 'steps' }, { learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'] }, mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'] } }[id]], id);
+      assert.deepEqual([l.modules.goals.name, l.modules.goals.settings, { shape: l.workspace.shared[0].shape, areas: l.workspace.shared[0].areas }], [name, { dates: 'optional', progressBy: 'steps' }, { learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'] }, mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'] } }[id]], id);
     }
     assert.deepEqual(templates.get('mentoring').modules.goals.labels, { owner: { one: 'mentee', many: 'mentees' } });
     assert.deepEqual([p.words.space.one, p.icons.home, p.modules.budget.name, p.modules.todo.settings, p.phases.map((x) => x.id), p.phaseMeasure], ['project', 'diagram-project', 'Budget', { inCalendar: true }, ['start', 'build', 'wrap'], 'dates']);
@@ -344,53 +356,68 @@ try {
     assert.deepEqual(problems(minimal({ call: { joinOnEntry: 'yes' } })), ['call.joinOnEntry must be true or false.']);
     assert.deepEqual(problems(minimal({ call: { position: 'middle' } })), ['call.position must be one of top, bottom, left, right, float, workspace, window.']);
     assert.deepEqual(problems(minimal({ call: { layout: 'mosaic' } })), ['call.layout must be one of grid, strip, focus, spotlight.']);
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { layout: { shape: 'two-equal', areas: ['polls', null] }, tabs: [{ id: 'calendar', show: true }, { id: 'map', show: false }] } })), []);
-    assert.deepEqual(problems(minimal({ workspace: { layout: { shape: 'one', areas: ['polls'] } } })), ['The layout uses Polls, which this template doesn\'t include.'], 'an area names only this template\'s modules');
-    assert.deepEqual(problems(minimal({ modules: '*', workspace: { layout: { shape: 'two-equal', areas: ['polls', 'nope'] } } })), ['The layout uses nope, which this template doesn\'t include.']);
-    assert.deepEqual(problems(minimal({ modules: '*', workspace: { layout: { shape: 'two-equal', areas: ['polls', null] } } })), [], 'with "*", any module of the catalog');
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { layout: { shape: 'two-equal', areas: ['polls', 'polls'] } } })), ['Polls is in two areas; a module can be in one area only.']);
-    assert.deepEqual(problems(minimal({ workspace: { layout: { shape: 'two-equal', areas: ['chat', null] } } })), ["The chat and the call are in the column on the left; they can't go in an area."]);
-    assert.deepEqual(problems(minimal({ workspace: { layout: { shape: 'ring', areas: [] } } })), ['Pick a shape from the list.']);
-    assert.deepEqual(problems(minimal({ workspace: { layout: { shape: 'three-equal', areas: [null] } } })), ['This shape has 3 areas.']);
-    assert.deepEqual(problems(minimal({ workspace: { layout: { shape: 'one', areas: [null], widths: [100] } } })), ['A shape does not take "widths"; it is a shape and its areas.']);
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', null] }], tabs: [{ id: 'calendar', show: true }, { id: 'maps', show: false }] } })), []);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['polls'] }] } })), ['The workspace "Main" uses Polls, which this template doesn\'t include.'], 'an area names only this template\'s modules');
+    assert.deepEqual(problems(minimal({ modules: '*', workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'nope'] }] } })), ['The workspace "Main" uses nope, which this template doesn\'t include.']);
+    assert.deepEqual(problems(minimal({ modules: '*', workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', null] }] } })), [], 'with "*", any module of the catalog');
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'polls'] }] } })), ['Polls is in two areas; a module can be in one area only.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['chat', null] }] } })), ["The chat and the call are in the column on the left; they can't go in an area."]);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'ring', areas: [] }] } })), ['Pick a shape from the list.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'three-equal', areas: [null] }] } })), ['This shape has 3 areas.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'one', areas: [null], widths: [100] }] } })), ['The workspace "Main" takes only a name, an icon, a shape and its areas.']);
     for (const id of ['assistant', 'stream']) {
       if (!templates.bundledManifests().has(id)) continue;
-      assert.deepEqual(problems(minimal({ modules: { chat: {}, [id]: {} }, workspace: { layout: { shape: 'one', areas: [id] } } })).length, 1, `${id} has no place on the canvas, so no area takes it`);
+      assert.deepEqual(problems(minimal({ modules: { chat: {}, [id]: {} }, workspace: { shared: [{ name: 'Main', shape: 'one', areas: [id] }] } })).length, 1, `${id} has no place on the canvas, so no area takes it`);
     }
-    assert.deepEqual(problems(minimal({ modules: { chat: {} }, workspace: { layout: { shape: 'one', areas: ['todo'] } } })), ['The layout uses To-do, which this template doesn\'t include.'], 'the manifest\'s name when the template names none');
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: { name: 'Votes' } }, workspace: { layout: { shape: 'one', areas: ['todo'] } } })), ['The layout uses To-do, which this template doesn\'t include.']);
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: { name: 'Votes' } }, workspace: { layout: { shape: 'two-equal', areas: ['polls', 'polls'] } } })), ['Votes is in two areas; a module can be in one area only.']);
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, todo: { name: 'Quests' } }, workspace: { layout: { shape: 'one', areas: ['polls'] } } })), ['The layout uses Polls, which this template doesn\'t include.'], 'a module left out of the template');
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, maps: { name: 'Atlas' }, calendar: {} }, workspace: { layout: { shape: 'tall-split', areas: [null, 'maps', null] } } })), ['Atlas can\'t share a column; put it in area 1.'], 'the template\'s own name for a module');
+    assert.deepEqual(problems(minimal({ modules: { chat: {} }, workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['todo'] }] } })), ['The workspace "Main" uses To-do, which this template doesn\'t include.'], 'the manifest\'s name when the template names none');
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: { name: 'Votes' } }, workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['todo'] }] } })), ['The workspace "Main" uses To-do, which this template doesn\'t include.']);
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: { name: 'Votes' } }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'polls'] }] } })), ['Votes is in two areas; a module can be in one area only.']);
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, todo: { name: 'Quests' } }, workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['polls'] }] } })), ['The workspace "Main" uses Polls, which this template doesn\'t include.'], 'a module left out of the template');
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, maps: { name: 'Atlas' }, calendar: {} }, workspace: { shared: [{ name: 'Main', shape: 'tall-split', areas: [null, 'maps', null] }] } })), ['Atlas can\'t share a column; put it in area 1.'], 'the template\'s own name for a module');
     // Odd ids in an area: one plain line each, never the id raw and never JavaScript's own text.
     for (const id of ['__proto__', 'constructor', 'toString', '', 'a\nb', '\u202eevil', '<img src=x onerror=1>', 'x'.repeat(80)]) {
-      const got = problems(minimal({ workspace: { layout: { shape: 'one', areas: [id] } } }));
+      const got = problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'one', areas: [id] }] } }));
       assert.equal(got.length, 1, JSON.stringify(id));
       assert.ok(!/\[object|native code|function|[\n\u202e\u0000-\u001f]/.test(got[0]) && got[0].length < 120, `${JSON.stringify(id)}: ${got[0]}`);
-      assert.ok(got[0].startsWith('The layout uses') || /^"[ -~]{0,40}" is not a module you can use here\.$/.test(got[0]), got[0]);
+      assert.ok(got[0].startsWith('The workspace "Main" uses') || /^"[ -~]{0,40}" is not a module you can use here\.$/.test(got[0]), got[0]);
     }
-    assert.deepEqual(problems(minimal({ workspace: { layout: { shape: 'one', areas: ['a\nb'] } } })), ['"ab" is not a module you can use here.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['a\nb'] }] } })), ['"ab" is not a module you can use here.']);
     // A template's own module name is used only when it is a good display name.
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, todo: { name: '<b>x</b>' }, calendar: {} }, workspace: { layout: { shape: 'tall-split', areas: [null, 'todo', null] } } })).filter((p) => p.includes('<b>')), [], 'a refused name never reaches a layout sentence');
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: { name: 'Votes' } }, workspace: { layout: { shape: 'two-equal', areas: ['polls', 'polls'] } } })), ['Votes is in two areas; a module can be in one area only.'], 'the duplicate names the module as the template shows it');
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, todo: { name: '<b>x</b>' }, calendar: {} }, workspace: { shared: [{ name: 'Main', shape: 'tall-split', areas: [null, 'todo', null] }] } })).filter((p) => p.includes('<b>')), [], 'a refused name never reaches a layout sentence');
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: { name: 'Votes' } }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'polls'] }] } })), ['Votes is in two areas; a module can be in one area only.'], 'the duplicate names the module as the template shows it');
     // The field a layout sentence is about rides on the answer, for the page to file it.
-    const withParts = problems(minimal({ workspace: { layout: { shape: 'ring', areas: [] } } }));
+    const withParts = problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'ring', areas: [] }] } }));
     assert.deepEqual([withParts.parts, Object.keys(withParts)], [['workspace'], ['0']], 'parts is not part of the list');
-    assert.deepEqual(problems(minimal({ workspace: { opensWith: ['chat'] } })), ['"workspace" takes only layout and tabs.'], 'opensWith is gone: the layout replaces it');
+    assert.deepEqual(problems(minimal({ workspace: { layout: { shape: 'one', areas: [null] } } })), ['workspace takes only shared and tabs.'], 'layout is gone: shared replaces it');
+    assert.deepEqual(problems(minimal({ workspace: { opensWith: ['chat'] } })), ['workspace takes only shared and tabs.'], 'opensWith is gone: shared replaces the layout');
     // To-do in a stacked area: always allowed, the Calendar on or not (it has its own window).
-    const stacked = (modules) => problems(minimal({ modules, workspace: { layout: { shape: 'tall-split', areas: ['polls', 'todo', null] } } }));
+    const stacked = (modules) => problems(minimal({ modules, workspace: { shared: [{ name: 'Main', shape: 'tall-split', areas: ['polls', 'todo', null] }] } }));
     assert.deepEqual(stacked({ chat: {}, polls: {}, todo: {} }), [], 'no Calendar: To-do stacks');
     assert.deepEqual(stacked({ chat: {}, polls: {}, todo: {}, calendar: {} }), [], 'with the Calendar: To-do stacks too');
     assert.deepEqual(stacked('*'), [], '"*" counts the Calendar as on, and To-do still stacks');
-    for (const old of [{ show: ['calendar'] }, { opensFirst: 'calendar' }]) assert.deepEqual(problems(minimal({ workspace: old })), ['"workspace" takes only layout and tabs.'], 'show and opensFirst are gone');
-    const sentence = `workspace.tabs must be a list of rows { id, show }, each of ${layoutIds.join(', ')} at most once, with at least one shown and the workspace never hidden.`;
+    for (const old of [{ show: ['calendar'] }, { opensFirst: 'calendar' }]) assert.deepEqual(problems(minimal({ workspace: old })), ['workspace takes only shared and tabs.'], 'show and opensFirst are gone');
+    const sentence = `workspace.tabs must be a list of rows { id, show } (each of ${declaredTabIds.join(', ')}) or { shared, show } (the name of one of workspace.shared), each at most once, with at least one shown.`;
     const row = (id, show = true) => ({ id, show });
-    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('conference'), row('workspace'), row('map', false)] } })), [], 'a list in the owner\'s order, a row hidden, some layouts left out');
-    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('calendar'), row('map', false)] } })), [], 'the Workspace row may be left out');
-    for (const bad of [[], 'calendar', [row('nope')], [row('calendar'), row('calendar', false)], [row('calendar', false), row('map', false)], [row('workspace', false), row('calendar')], [{ id: 'calendar' }], [{ id: 'calendar', show: 'yes' }], [{ id: 'calendar', show: true, extra: 1 }], ['calendar'], [null], Array.from({ length: 7 }, () => row('calendar'))]) {
+    const main = [{ name: 'Main', shape: 'one', areas: [null] }];
+    assert.deepEqual(problems(minimal({ workspace: { shared: main, tabs: [row('conference'), { shared: 'Main', show: true }, row('maps', false)] } })), [], 'a list in the owner\'s order, a shared workspace by its name, a row hidden, some layouts left out');
+    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('calendar'), row('maps', false)] } })), [], 'a shared workspace\'s row may be left out');
+    assert.deepEqual(problems(minimal({ workspace: { shared: main, tabs: [{ shared: 'Main', show: false }, row('maps')] } })), [], 'a shared workspace may be listed hidden');
+    for (const bad of [[], 'calendar', [row('nope')], [row('calendar'), row('calendar', false)], [row('calendar', false), row('maps', false)], [row('workspace')], [{ shared: 'Main', show: true }], [{ shared: 'Nope', show: true }], [{ id: 'calendar', shared: 'Main', show: true }], [{ id: 'calendar' }], [{ id: 'calendar', show: 'yes' }], [{ id: 'calendar', show: true, extra: 1 }], ['calendar'], [null], Array.from({ length: 7 }, () => row('calendar'))]) {
       assert.deepEqual(problems(minimal({ workspace: { tabs: bad } })), [sentence], JSON.stringify(bad));
     }
     assert.deepEqual(problems(minimal({ workspace: { tabs: [row('nope')] } })).parts, ['workspace'], 'the sentence goes under the Default Workspace');
+    // The shared workspaces themselves (plan-shared-workspaces.md, question 7): at most 10, a name each, once, an icon name, a shape and its areas.
+    const named = (name, extra = {}) => ({ name, shape: 'one', areas: [null], ...extra });
+    assert.deepEqual(problems(minimal({ workspace: { shared: [named('One'), named('Two', { icon: 'star' })] } })), [], 'two shared workspaces, one with an icon');
+    assert.deepEqual(problems(minimal({ workspace: { shared: Array.from({ length: 10 }, (_, i) => named(`W${i}`)) } })), [], 'ten is the most');
+    assert.deepEqual(problems(minimal({ workspace: { shared: Array.from({ length: 11 }, (_, i) => named(`W${i}`)) } })), ['workspace.shared must be a list of at most 10 shared workspaces.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: 'x' } })), ['workspace.shared must be a list of at most 10 shared workspaces.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [named('Same'), named('same')] } })), ['The workspace "same" is named twice.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [named('')] } })), ['workspace.shared[0] needs a name of 1 to 40 characters.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [named('x'.repeat(41))] } })).length, 1, 'a name past 40 characters');
+    assert.deepEqual(problems(minimal({ workspace: { shared: [named('Odd', { icon: 'No Such!' })] } })), ['The workspace "Odd" has an icon that is not an icon name.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [named('Odd', { modules: ['chat'] })] } })), ['The workspace "Odd" takes only a name, an icon, a shape and its areas.']);
+    assert.deepEqual(problems(minimal({ workspace: { shared: ['x'] } })), ['workspace.shared[0] takes only a name, an icon, a shape and its areas.']);
     const phase = (id, extra = {}) => ({ id, label: id[0].toUpperCase() + id.slice(1), ...extra });
     assert.deepEqual(problems(minimal({ phases: [phase('a'), phase('a')] })), ['phases: "a" is listed twice.']);
     assert.deepEqual(problems(minimal({ phases: [phase('a', { main: true }), phase('b', { main: true })] })), ['phases: only one phase can be the main one.']);
@@ -701,13 +728,13 @@ try {
       const copy = await api('POST', '/api/environment/templates', { from: 'default', id: 'plain', name: 'Plain' });
       assert.equal(copy.status, 201, copy.text);
       const t = copy.json.template;
-      assert.deepEqual([t.id, t.name, t.version, t.source, t.editable, t.copiedFrom], ['plain', 'Plain', 1, 'own', true, { id: 'default', version: 5 }]);
+      assert.deepEqual([t.id, t.name, t.version, t.source, t.editable, t.copiedFrom], ['plain', 'Plain', 1, 'own', true, { id: 'default', version: 7 }]);
       assert.ok(t.modules && typeof t.modules === 'object' && t.modules.chat && t.modules.conference, 'chat and the conference listed by id');
       const enabled = (await api('GET', '/api/modules')).json.modules.filter((m) => m.enabled).map((m) => m.id);
       for (const id of enabled) assert.ok(id in t.modules, `${id} is listed`);
       const trip = await api('POST', '/api/environment/templates', { from: 'travel', id: 'trips', name: 'Trips' });
       assert.equal(trip.status, 201, trip.text);
-      assert.deepEqual([trip.json.template.modules.travel, trip.json.template.words, trip.json.template.workspace], [{ name: 'Itinerary' }, { space: { one: 'trip', many: 'trips' } }, { layout: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, tabs: layoutIds.map((id) => ({ id, show: id !== 'todo' })) }]);
+      assert.deepEqual([trip.json.template.modules.travel, trip.json.template.words, trip.json.template.workspace], [{ name: 'Itinerary' }, { space: { one: 'trip', many: 'trips' } }, { shared: [{ name: 'Workspace', shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }], tabs: [{ shared: 'Workspace', show: true }, ...layoutIds.map((id) => ({ id, show: id !== 'todo' }))] }]);
       for (const [body, status, error] of [
         [{ from: 'travel', id: 'trips', name: 'Again' }, 409, 'There is already a template called trips.'],
         [{ from: 'travel', id: 'default', name: 'Again' }, 409, 'There is already a template called default.'],
@@ -720,7 +747,7 @@ try {
         assert.deepEqual([r.status, r.json.error], [status, error], JSON.stringify(body));
       }
       const stored = JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).templates;
-      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'default', version: 5 }], ['trips', 1, { id: 'travel', version: 18 }]]);
+      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'default', version: 7 }], ['trips', 1, { id: 'travel', version: 20 }]]);
       for (const x of stored) assert.ok(x.createdAt && x.updatedAt, 'dated');
     });
 
@@ -774,10 +801,10 @@ try {
       assert.equal(file.status, 200, file.text);
       const imported = await api('POST', '/api/templates/import?id=from-file', file.json);
       assert.equal(imported.status, 201, imported.text);
-      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 18, null]);
+      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 20, null]);
       const theme = await api('POST', '/api/templates/import?id=themed', { ...file.json, theme: { name: 'x' } });
       assert.deepEqual([theme.status, theme.json.error.slice(0, 32)], [400, '"theme" is not a template field;']);
-      const badLayout = { ...file.json, workspace: { layout: { shape: 'one', areas: ['zzz'] } } };
+      const badLayout = { ...file.json, workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['zzz'] }] } };
       for (const url of ['/api/templates/import', '/api/templates/import?id=layoutcopy']) {
         const refused = await api('POST', url, badLayout);
         assert.equal(refused.status, 400, `${url}: ${refused.text}`);
@@ -972,7 +999,7 @@ try {
     assert.deepEqual(file.json.words.space, { one: 'journey', many: 'journeys' });
     assert.ok('whiteboard' in file.json.modules);
     for (const url of ['/api/host/templates/import', '/api/host/templates/import?id=layoutcopy']) {
-      const refused = await console_('POST', url, { ...file.json, workspace: { layout: { shape: 'one', areas: ['zzz'] } } });
+      const refused = await console_('POST', url, { ...file.json, workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['zzz'] }] } });
       assert.equal(refused.status, 400, `${url}: ${refused.text}`);
       assert.deepEqual([refused.json.problems.length, refused.json.parts.length, refused.json.parts.includes('workspace')], [refused.json.parts.length, refused.json.problems.length, true], `${url}: parts line up`);
     }

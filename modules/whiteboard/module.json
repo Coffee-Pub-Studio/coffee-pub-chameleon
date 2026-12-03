@@ -17,6 +17,7 @@
     "space"
   ],
   "surfaces": {
+    "workspace": {},
     "canvas": {
       "entry": "canvas.html",
       "width": 640,

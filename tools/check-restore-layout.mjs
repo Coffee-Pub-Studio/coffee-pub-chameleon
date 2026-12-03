@@ -6,10 +6,11 @@
  *   - a change of layout is written (PUT .../last-layout); a reload opens it, and the restore writes nothing
  *   - the person's own last layout wins over the owner's default; someone with none still gets the default
  *   - a last layout the owner hid, or a saved layout that was deleted, falls back quietly to the default
- *   - a guest follows the owner's default (the Workspace when it is a tab they cannot have), has no fixed tab and writes nothing
- *   - nothing chosen is nothing remembered (Thomas, 2026-11-19): a new space on the Default template shows its empty area
- *     with the chooser on every visit until the person puts a module in; then their own arrangement wins, even after
- *     they close it (a blank canvas, not the area again); a phone shows the chat and no area
+ *   - a guest has no tabs: the owner's default when it is a shared workspace, else the first shared one; nothing written
+ *   - nothing chosen is nothing remembered (Thomas, 2026-11-19): a workspace of one's own with an empty area shows it with
+ *     the chooser on every visit until the person puts a module in; then their own arrangement wins, even after they close it
+ *     (a blank canvas, not the area again). A shared workspace (the Default template's Workspace) is locked
+ *     (plan-shared-workspaces.md, step 4): no area and no chooser there
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -30,19 +31,18 @@ const test = async (name, fn) => {
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-restore-layout-'));
   fs.copyFileSync(path.join(ROOT, 'public/opens-with.js'), path.join(dir, 'opens-with.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(dir, 'layout-ids.js')); // the Workspace's id and the saved layout's form, imported from beside opens-with
   const { firstVisitLayout, firstVisitShape } = await import(pathToFileURL(path.join(dir, 'opens-with.mjs')).href);
   fs.rmSync(dir, { recursive: true, force: true });
   const fv = (layout) => ({ layout, shape: null });
   const cases = [
     ['no last: the owner\'s default', firstVisitLayout({ firstVisit: fv('calendar') }), 'calendar'],
     ['a last layout beats the owner\'s default', firstVisitLayout({ firstVisit: fv('conference'), last: 'calendar' }), 'calendar'],
-    ['a last layout beats a remembered arrangement', firstVisitLayout({ firstVisit: fv('conference'), remembered: ['todo'], last: 'calendar' }), 'calendar'],
-    ['a last Workspace keeps the Workspace over the owner\'s default', firstVisitLayout({ firstVisit: fv('calendar'), last: 'workspace' }), 'workspace'],
-    ['a saved layout as last', firstVisitLayout({ firstVisit: fv('calendar'), last: 'labc123' }), 'labc123'],
-    ['a guest has no last: the owner\'s default, a tab they cannot have gives the Workspace', firstVisitLayout({ firstVisit: fv('calendar'), guest: true, last: 'map' }), 'workspace'],
-    ['a guest follows a shared default', firstVisitLayout({ firstVisit: fv('labc123'), guest: true, last: 'map' }), 'labc123'],
-    ['not entering: the Workspace', firstVisitLayout({ firstVisit: fv('calendar'), last: 'map', entering: false }), 'workspace'],
-    ['no last, a remembered arrangement: the Workspace', firstVisitLayout({ firstVisit: fv('calendar'), remembered: ['todo'] }), 'workspace'],
+    ['a last shared workspace keeps it over the owner\'s default', firstVisitLayout({ firstVisit: fv('calendar'), last: 'labc123' }), 'labc123'],
+    ['a workspace of one\'s own as last', firstVisitLayout({ firstVisit: fv('calendar'), last: 'wabc123' }), 'wabc123'],
+    ['a guest has no last, and no tab of a module\'s: none (the page opens the first shared one)', firstVisitLayout({ firstVisit: fv('calendar'), guest: true, last: 'maps' }), null],
+    ['a guest follows a shared default', firstVisitLayout({ firstVisit: fv('labc123'), guest: true, last: 'maps' }), 'labc123'],
+    ['nothing resolved: none (the page opens the first tab)', firstVisitLayout({}), null],
   ];
   for (const [label, got, want] of cases) await test(label, () => assert.equal(got, want));
   // The template's layout (plan-layout-picker.md, step 3; Thomas, 2026-11-19): it comes back until something is chosen.
@@ -96,7 +96,7 @@ try {
     return tab;
   };
   const enter = async (as) => {
-    const tab = await open(`/#join=${ctx.trip}`, as);
+    const tab = await open(`/#join=${ctx.trip}`, as, 1440); // wide enough that every tab is in the bar, none in its "..."
     await tab.waitFor('#layout-tabs [data-layout-tab]');
     await sleep(1500); // the restored tab is pressed once the layouts are read
     return tab;
@@ -129,11 +129,12 @@ try {
     await reload(tab);
     assert.equal(await shown(tab), 'calendar', 'the last layout, over the owner\'s default (conference)');
     assert.equal(await puts(tab), 0, 'no write on restore');
-    await tab.click('[data-layout-tab=workspace]');
+    const ws = (await layoutsAs('mia')).shared.find((l) => l.name === 'Workspace').id;
+    await tab.click(`[data-layout-tab=${ws}]`);
     await sleep(600);
-    assert.equal((await layoutsAs('mia')).last, 'workspace', 'back to the Workspace is a change too');
+    assert.equal((await layoutsAs('mia')).last, ws, 'to the shared Workspace is a change too');
     await reload(tab);
-    assert.equal(await shown(tab), 'workspace', 'a last Workspace is not pushed to the default');
+    assert.equal(await shown(tab), ws, 'a last shared workspace is not pushed to the default');
     assert.equal(await puts(tab), 0);
   });
 
@@ -148,9 +149,6 @@ try {
     assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/last-layout`, { layout: 'calendar' })).status, 200);
     assert.equal((await asAdmin({ tabs: { hide: ['calendar'] } })).status, 200);
     assert.equal((await layoutsAs('mia')).last, undefined, 'the server no longer answers it');
-    // Her Workspace's arrangement follows her to any browser (server/workspaces.js) and, remembered, wins over the default
-    // (firstVisitLayout); forgotten here, so what is checked is the fallback itself.
-    assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/workspaces/workspace/arrangement`, { arrangement: null })).status, 200);
     const tab = await enter('mia');
     assert.equal(await shown(tab), 'conference', 'the default');
     assert.equal(await puts(tab), 0);
@@ -171,25 +169,38 @@ try {
     assert.equal(await puts(tab), 0);
     assert.equal((await api('mia', 'DELETE', `/api/spaces/${ctx.trip}/workspaces/${id}`)).status, 204, 'deleted');
     assert.equal((await layoutsAs('mia')).last, undefined, 'the server passes it over');
-    assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/workspaces/workspace/arrangement`, { arrangement: null })).status, 200, 'her remembered Workspace forgotten, as above');
     const again = await enter('mia');
     assert.equal(await shown(again), 'conference', 'the default');
     assert.equal(await puts(again), 0);
   });
 
-  await test('nothing chosen is nothing remembered: a Default space\'s empty area comes back until a module is put in; after that, the person\'s own', async () => {
+  await test('nothing chosen is nothing remembered: a workspace of one\'s own with an empty area shows it until a module is put in; after that, the person\'s own. A shared one is locked: no area, no chooser', async () => {
     const made = await api('admin', 'POST', '/api/spaces', { name: 'Plain', template: 'default' });
     assert.equal(made.status, 200, JSON.stringify(made.json));
     const plain = made.json.space.id;
-    const state = (tab) => tab.eval(`({ areas: document.querySelectorAll('.module-area').length, choices: document.querySelectorAll('.module-area .host-menu-item').length, modules: [...document.querySelectorAll('.module-docked[data-module]')].map((s) => s.dataset.module).filter((id) => id !== 'chat' && id !== 'conference'), placed: await new Promise((r) => setTimeout(r, 900)).then(() => fetch(${JSON.stringify(`/api/spaces/${plain}/workspaces`)})).then((r) => r.json()).then((a) => (a.workspaces || []).find((w) => w.id === 'workspace')?.arrangement?.placed === true) })`);
-    const tab = await open(`/#join=${plain}`, 'admin');
-    await tab.waitFor('#layout-tabs [data-layout-tab]');
-    await sleep(1500);
+    // The Default template's empty area is its shared workspace, "Workspace" (plan-shared-workspaces.md, step 6). It is locked
+    // (step 4): nothing is added there, so its empty area is not drawn and offers no chooser, for the admin too.
+    const shared = (await api('admin', 'GET', `/api/spaces/${plain}/layouts`)).json.shared.find((l) => l.name === 'Workspace').id;
+    const mine = await api('admin', 'POST', `/api/spaces/${plain}/workspaces`, { name: 'Mine', shape: { shape: 'one', areas: [null] } });
+    assert.equal(mine.status, 201, JSON.stringify(mine.json));
+    const ws = mine.json.workspace.id;
+    const state = (tab) => tab.eval(`({ areas: document.querySelectorAll('.module-area').length, choices: document.querySelectorAll('.module-area .host-menu-item').length, modules: [...document.querySelectorAll('.module-docked[data-module]')].map((s) => s.dataset.module).filter((id) => id !== 'chat' && id !== 'conference'), placed: await new Promise((r) => setTimeout(r, 900)).then(() => fetch(${JSON.stringify(`/api/spaces/${plain}/workspaces`)})).then((r) => r.json()).then((a) => (a.workspaces || []).find((w) => w.id === ${JSON.stringify(ws)})?.arrangement?.placed === true) })`);
+    const toTab = async (t, id) => {
+      await t.waitFor('#layout-tabs [data-layout-tab]');
+      await sleep(1500);
+      if (await shown(t) !== id) { await t.click(`[data-layout-tab=${id}]`); await sleep(800); }
+    };
+    const tab = await open(`/#join=${plain}`, 'admin', 1440); // wide enough that every tab is in the bar
+    await toTab(tab, shared);
     let s = await state(tab);
-    assert.equal(s.areas, 1, 'a first visit: one empty area');
+    assert.deepEqual([s.areas, s.choices, s.modules], [0, 0, []], 'the shared workspace is locked: no empty area, no chooser');
+    await toTab(tab, ws);
+    s = await state(tab);
+    assert.equal(s.areas, 1, 'one\'s own, a first visit: one empty area');
     assert.ok(s.choices > 0, 'with the chooser');
     assert.deepEqual(s.modules, [], 'and nothing else on the canvas');
     await reload(tab);
+    await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules, s.placed], [1, [], false], 'back with nothing chosen: the empty area and its chooser again');
     await tab.eval(`document.querySelector('.module-area .host-menu-item').click()`);
@@ -200,26 +211,18 @@ try {
     assert.equal(s.placed, true, 'remembered as a choice');
     const chosen = s.modules[0];
     await reload(tab);
+    await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules], [0, [chosen]], 'after a reload: the chosen module, no chooser');
     await tab.eval(`document.querySelector('.module-docked[data-module=${JSON.stringify(chosen)}] .mf-close-btn').click()`);
     await sleep(800);
     await reload(tab);
+    await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules], [0, []], 'closed again: their own arrangement, a blank canvas, not the area');
-    // A phone has no placeholder: the chat is the view, and the same on every visit. The person's own choice follows them
-    // there (their Workspace's arrangement is on the server), so it is still a choice made.
-    const phone = await open(`/#join=${plain}`, 'admin', 390); // a browser context of its own
-    await sleep(3500);
-    const p1 = await state(phone);
-    assert.deepEqual([p1.areas, p1.modules, p1.placed], [0, [], true], 'a phone: no area, no module, the choice kept');
-    await phone.cdp.send('Page.reload', {}, phone.sid);
-    await sleep(3500);
-    const p2 = await state(phone);
-    assert.deepEqual([p2.areas, p2.modules, p2.placed], [0, [], true], 'a phone, again: the same');
   });
 
-  await test('a guest follows the owner\'s default (the Workspace for a tab they cannot have), has no fixed tab, writes nothing', async () => {
+  await test('a guest has no tabs: a module\'s workspace as the owner\'s default gives the first shared workspace; nothing written', async () => {
     const link = await api('admin', 'POST', `/api/spaces/${ctx.trip}/guest-link`, {});
     assert.equal(link.status, 200);
     const url = new URL(link.json.guestUrl);
@@ -230,14 +233,12 @@ try {
     await sleep(3000);
     const dbg = await tab.eval(`({ inSpace: document.body.classList.contains('in-space'), err: document.getElementById('guest-join-error')?.textContent, form: !document.getElementById('guest-join').hidden, status: document.getElementById('status')?.textContent })`);
     assert.equal(dbg.inSpace, true, JSON.stringify(dbg));
-    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('#layout-tabs [data-layout-tab]')].map((b) => b.dataset.layoutTab)`), ['workspace'], 'a guest has the Workspace and shared layouts only, no fixed tab');
-    assert.equal(await shown(tab), 'workspace', 'the default (Conference) is a tab a guest cannot have: the Workspace');
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('#layout-tabs [data-layout-tab]')].map((b) => b.dataset.layoutTab)`), [], 'a guest has no tabs');
     assert.equal(await tab.eval(`document.body.classList.contains('in-space')`), true, 'in the space');
-    assert.equal(await tab.eval(`document.querySelector('body.view-conference') === null`), true, 'on the Workspace, not Conference');
-    await tab.click('[data-layout-tab=workspace]');
-    await sleep(500);
-    assert.equal(await puts(tab), 0, 'nothing written for a guest, even on a press');
-    assert.equal((await api('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { defaultLayout: 'workspace' })).status, 200);
+    assert.equal(await tab.eval(`document.querySelector('body.view-conference') === null`), true, 'the default (Conference) is a module\'s workspace a guest cannot have: not the Conference layout');
+    assert.equal(await tab.eval(`document.getElementById('canvas-empty-none')?.hidden !== false`), true, 'a shared workspace opens: not "Nothing is set up here yet."');
+    assert.equal(await puts(tab), 0, 'nothing written for a guest');
+    assert.equal((await api('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { defaultLayout: null })).status, 200);
   });
 } finally {
   for (const t of tabs) await t.close().catch(() => {});

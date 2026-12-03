@@ -19,6 +19,8 @@ const { StoreError, LOBBY } = require('./store');
 const weatherProviders = require('./weather-providers');
 const { word, fill } = require('./words');
 const { DESTINATION_IDS, DESTINATION_PARTS } = require('./destinations');
+const { cleanShape } = require('./layout-shapes');
+const { cleanWorkspaceId } = require('./module-workspaces');
 const objectFormat = require('./object-format');
 const { cleanGuards, unreadableGuards } = require('./module-guards');
 const { cleanActionAi } = require('./action-catalog');
@@ -1126,6 +1128,38 @@ function cleanDestinationParts(raw, files, scope) {
     return part;
   });
 }
+// A module's own workspace (documentation/plans/plan-shared-workspaces.md, "The module workspace declaration"): one object,
+// { name?, icon?, shape?, areas? }, a tab that comes and goes with the module; its id is the module's own id.
+// `name` (at most 40 characters) and `icon` (a Font Awesome name) are the module's own when left out. `shape` and `areas` are
+// one shape's check (cleanShape, with no module list: the space decides which modules are on); left out, the workspace is the
+// module alone, docked. Needs the "space" scope and a place to be shown: a canvas, or a destination.
+const WORKSPACE_KEYS = ['name', 'icon', 'shape', 'areas'];
+function cleanWorkspace(raw, { moduleId, scope, surfaces }) {
+  const what = 'module.json: surfaces.workspace';
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ModuleError(`${what} must be an object`);
+  if (!scope.includes('space')) throw new ModuleError(`${what} needs the "space" scope`);
+  if (!surfaces.canvas && !surfaces.destination) throw new ModuleError(`${what} needs a surfaces.canvas or a surfaces.destination`);
+  const extra = Object.keys(raw).find((k) => !WORKSPACE_KEYS.includes(k));
+  if (extra) throw new ModuleError(`${what} does not take "${String(extra).slice(0, 40)}"`);
+  const out = {};
+  const idProblem = cleanWorkspaceId(moduleId);
+  if (idProblem) throw new ModuleError(`${what}: ${idProblem}`);
+  if (raw.name !== undefined) {
+    const name = typeof raw.name === 'string' ? text(raw.name, 41) : '';
+    if (!name || name.length > 40) throw new ModuleError(`${what}: the name is words, 1 to 40 characters`);
+    out.name = name;
+  }
+  if (raw.icon !== undefined) {
+    if (typeof raw.icon !== 'string' || !/^[a-z0-9-]{1,40}$/.test(raw.icon)) throw new ModuleError(`${what}: the icon is a Font Awesome name, such as "calendar-days"`);
+    out.icon = raw.icon;
+  }
+  if (raw.shape !== undefined || raw.areas !== undefined) {
+    const checked = cleanShape({ shape: raw.shape, areas: raw.areas }, { on: [] });
+    if (checked.error) throw new ModuleError(`${what}: ${checked.error}`);
+    out.shape = checked.shape;
+  }
+  return out;
+}
 function cleanManifest(raw, files) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ModuleError('module.json must be an object');
   const old = oldNameIn(raw);
@@ -1192,6 +1226,7 @@ function cleanManifest(raw, files) {
     surfaces.keyed = { path: kpath, entry: cleanEntry(k.entry, files, 'surfaces.keyed') };
   }
   if (raw.surfaces?.destination !== undefined) surfaces.destination = cleanDestinationParts(raw.surfaces.destination, files, scope);
+  if (raw.surfaces?.workspace !== undefined) surfaces.workspace = cleanWorkspace(raw.surfaces.workspace, { moduleId: id, scope, surfaces });
   // A service-only module (the AI Assistant, the Weather module) declares no surface of any kind and an `ai` hook (true, which also needs
   // requires: ["assistant"], or "optional", which is what the Assistant itself declares) or `weather: true` (it is the weather
   // service's settings): it has no page or canvas to need. Any surface at all, or no ai hook (schedule, notify and external alone do not count), and the usual rules hold.

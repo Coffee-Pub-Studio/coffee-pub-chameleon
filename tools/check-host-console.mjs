@@ -462,17 +462,18 @@ try {
       assert.deepEqual([got.words, got.locked], [3, 8], 'Space, Member and the Home page, and eight locked words');
       assert.ok(got.modules >= 3 && got.call === 7 && got.measure === 'dates' && got.phases > 0, JSON.stringify(got));
       assert.ok(!got.parts.some((p) => /verb|theme/i.test(p)), 'no verbs or theme part');
-      // The Default Workspace's layout (plan-layout-picker.md, step 5): the layout picker, opened on the template's areas, with
-      // the maker's notice "by default" (Vault's guests, from the manifest's defaults), Remove the layout, no Opens with list.
+      // The Default Workspace's shared workspaces (plan-shared-workspaces.md, step 6): a card per shared workspace with the layout
+      // picker, opened on its areas, with the maker's notice "by default" (Vault's guests, from the manifest's defaults), and
+      // Remove <name>; no Opens with list.
       await tab.go('#templates/travel/workspace');
       await tab.waitFor(tab.visible('#te-layout .layout-picker-board .layout-picker-area'), 'the layout picker in the editor');
-      assert.deepEqual(await tab.evaluate(`({ areas: [...document.querySelectorAll('#te-layout .layout-picker-board .layout-picker-area')].map((a) => a.getAttribute('aria-label')), notices: [...document.querySelectorAll('#te-layout .layout-picker-board .layout-picker-notice')].map((n) => n.textContent), bar: document.querySelectorAll('#te-layout .action-bar').length, remove: Boolean(document.querySelector('#te-layout [data-layout-remove]')), held: document.getElementById('te-layout').dataset.twLayout, list: document.querySelectorAll('#te-part-workspace .opens-row, #te-part-workspace [data-opens]').length })`),
+      assert.deepEqual(await tab.evaluate(`({ areas: [...document.querySelectorAll('#te-layout .layout-picker-board .layout-picker-area')].map((a) => a.getAttribute('aria-label')), notices: [...document.querySelectorAll('#te-layout .layout-picker-board .layout-picker-notice')].map((n) => n.textContent), bar: document.querySelectorAll('#te-layout .action-bar').length, remove: Boolean(document.querySelector('#te-layout [data-tw-remove]:not([hidden])')), held: (document.querySelector('#te-layout .tp-layout')?.dataset.twLayout ?? ''), list: document.querySelectorAll('#te-part-workspace .opens-row, #te-part-workspace [data-opens]').length })`),
         { areas: ['Area 1 of 3: Itinerary', 'Area 2 of 3: Vault', 'Area 3 of 3: To-do'], notices: ["Guests can't open this by default."], bar: 0, remove: true, held: '{"shape":"wide-split","areas":["travel","vault","todo"]}', list: 0 }, 'the picker, with the notice by default and no bar of its own');
       await tab.go('#templates/default/workspace');
       await tab.waitFor(`${tab.visible('#template-editor-view')} && document.getElementById('template-editor-title').textContent === 'The Default template'`, 'the Default template, read only');
       assert.equal(await tab.evaluate(`document.getElementById('te-save').hidden && document.querySelectorAll('#template-editor .hc-part input:not(:disabled)').length === 0`), true, 'the Default template shows no way to save');
       await tab.waitFor(tab.visible('#te-layout .layout-picker'), 'the Default template\'s layout');
-      assert.deepEqual(await tab.evaluate(`({ readOnly: document.querySelector('#te-layout .layout-picker').classList.contains('layout-picker-readonly'), areas: [...document.querySelectorAll('#te-layout .layout-picker-board [data-area]')].filter((a) => a.getClientRects().length).map((a) => [a.tagName, a.getAttribute('aria-label')]), controls: document.querySelectorAll('#te-layout [data-layout-remove], #te-layout [data-layout-add], #te-layout .layout-picker-board button').length })`),
+      assert.deepEqual(await tab.evaluate(`({ readOnly: document.querySelector('#te-layout .layout-picker').classList.contains('layout-picker-readonly'), areas: [...document.querySelectorAll('#te-layout .layout-picker-board [data-area]')].filter((a) => a.getClientRects().length).map((a) => [a.tagName, a.getAttribute('aria-label')]), controls: document.querySelectorAll('#te-layout :is([data-layout-remove], [data-layout-add], [data-tw-remove], [data-tw-add]):not([hidden]), #te-layout .layout-picker-board button').length })`),
         { readOnly: true, areas: [['DIV', 'Area 1 of 1: Empty']], controls: 0 }, 'the Default template\'s layout is read only: one empty area, nothing to press');
       await tab.go('#templates/travel');
       await tab.waitFor(`${tab.visible('#template-editor-view')} && document.getElementById('template-editor-title').textContent.startsWith('Edit ')`, 'the editor again');
@@ -530,7 +531,7 @@ try {
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent)", 'Add a reaction and Save template is accepted');
       await tab.waitFor("document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'after a save the focus is on the saved template in the list');
-      { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.reactions.map((r) => [r.id, r.glyph, r.label]), [['party-time', '\u{1F389}', 'Party Time']], got.text); assert.deepEqual(got.json.template.workspace.layout, { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, 'saving never loses the layout'); }
+      { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.reactions.map((r) => [r.id, r.glyph, r.label]), [['party-time', '\u{1F389}', 'Party Time']], got.text); assert.deepEqual(got.json.template.workspace.shared, [{ name: 'Workspace', shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }], 'saving never loses the shared workspace'); }
       // A layout changed in the picker (step 5): another shape, Vault moved into area 1, saved with the form's Save and read
       // back from the server and in the editor.
       await tab.go('#templates/tabs-copy/workspace');
@@ -543,28 +544,28 @@ try {
       await tab.waitFor("[...document.querySelectorAll('.host-menu-item')].some((b) => b.querySelector('.host-menu-label').textContent.trim() === 'Vault')", 'the area\'s menu');
       assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('.host-menu-item')].map((b) => b.querySelector('.host-menu-label').textContent.trim()).filter((t) => /^(Chat|Conference|Empty)$/.test(t))"), ['Empty'], 'Empty first; never the chat or the call');
       await tab.evaluate("[...document.querySelectorAll('.host-menu-item')].find((b) => b.querySelector('.host-menu-label').textContent.trim() === 'Vault').click()");
-      await tab.waitFor("document.getElementById('te-layout').dataset.twLayout === '{\"shape\":\"two-equal\",\"areas\":[\"vault\",null]}'", 'Vault moved to area 1');
+      await tab.waitFor("(document.querySelector('#te-layout .tp-layout')?.dataset.twLayout ?? '') === '{\"shape\":\"two-equal\",\"areas\":[\"vault\",null]}'", 'Vault moved to area 1');
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'the layout saved');
-      { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.workspace.layout, { shape: 'two-equal', areas: ['vault', null] }, 'the layout as the picker held it'); }
+      { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.workspace.shared, [{ name: 'Workspace', shape: 'two-equal', areas: ['vault', null] }], 'the shared workspace as the picker held it'); }
       await tab.go('#templates/tabs-copy/workspace');
       await tab.waitFor(tab.visible('#te-layout .layout-picker-board .layout-picker-area'), 'the copy reopened');
       assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('#te-layout .layout-picker-board .layout-picker-area')].map((a) => a.getAttribute('aria-label'))"), ['Area 1 of 2: Vault', 'Area 2 of 2: Empty'], 'reopened as saved');
       // The tab list (plan-template-tab-list.md): in the order a new space shows its tabs, the first shown one marked; a move keeps the
       // focus on the pressed button and says where the row went; a hidden row and the order save and read back.
       const tabIds = "[...document.querySelectorAll('#te-tabs [data-tab-id]')].map((r) => r.dataset.tabId + (r.querySelector('[data-tab-show]').checked ? '' : '-'))";
-      assert.deepEqual(await tab.evaluate(tabIds), ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule', 'todo-'], 'a copy of the Default: the default order, all shown but To-do (hidden, as every shipped template has it), Projects and To-do last');
-      assert.equal(await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId"), 'workspace', 'the Workspace opens first');
-      await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=workspace] [data-tab-move=down]').click()");
-      assert.deepEqual([await tab.evaluate("document.getElementById('te-tabs').querySelector('[data-tab-live]').textContent"), await tab.evaluate("document.activeElement.dataset.tabMove + ':' + document.activeElement.closest('[data-tab-id]').dataset.tabId"), await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId")], ['Workspace moved to position 2.', 'down:workspace', 'calendar'], 'said, the focus kept on the button, the mark follows');
+      assert.deepEqual(await tab.evaluate(tabIds), ['shared:k0', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo-'], 'a copy of Travel: its shared Workspace first, then the modules\' workspaces, all shown but To-do (hidden, as every shipped template has it), Projects and To-do last');
+      assert.equal(await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId"), 'shared:k0', 'the shared Workspace opens first');
+      await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=\"shared:k0\"] [data-tab-move=down]').click()");
+      assert.deepEqual([await tab.evaluate("document.getElementById('te-tabs').querySelector('[data-tab-live]').textContent"), await tab.evaluate("document.activeElement.dataset.tabMove + ':' + document.activeElement.closest('[data-tab-id]').dataset.tabId"), await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId")], ['Workspace moved to position 2.', 'down:shared:k0', 'calendar'], 'said, the focus kept on the button, the mark follows');
       await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=calendar] [data-tab-show]').click()");
-      assert.equal(await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId"), 'workspace', 'hiding the first row moves the mark to the next one shown');
-      await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=calendar] [data-tab-show]').click(); document.querySelector('#te-tabs [data-tab-id=map] [data-tab-show]').click()");
+      assert.equal(await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId"), 'shared:k0', 'hiding the first row moves the mark to the next one shown');
+      await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=calendar] [data-tab-show]').click(); document.querySelector('#te-tabs [data-tab-id=maps] [data-tab-show]').click()");
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'the tab list saved');
-      { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.workspace.tabs, [['calendar', true], ['workspace', true], ['map', false], ['conference', true], ['whiteboard', true], ['documents', true], ['schedule', true], ['todo', false]].map(([id, show]) => ({ id, show })), 'the list as the page held it, Projects offered, To-do offered and hidden'); }
+      { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.workspace.tabs, [['calendar', true], ['Workspace', true], ['maps', false], ['conference', true], ['whiteboard', true], ['documents', true], ['schedule', true], ['todo', false]].map(([id, show]) => (id === 'Workspace' ? { shared: id, show } : { id, show })), 'the list as the page held it, the shared Workspace by its name, Projects offered, To-do offered and hidden'); }
       await tab.go('#templates/tabs-copy/workspace');
-      await tab.waitFor(`${tab.visible('#te-tabs [data-tab-id]')} && ${tabIds}.join() === 'calendar,workspace,map-,conference,whiteboard,documents,schedule,todo-'`, 'the list read back');
+      await tab.waitFor(`${tab.visible('#te-tabs [data-tab-id]')} && ${tabIds}.join() === 'calendar,shared:k0,maps-,conference,whiteboard,documents,schedule,todo-'`, 'the list read back');
       // A layout refusal (plan-layout-picker.md, step 3): untick a module the layout uses and save. Before saving, the
       // Modules tab and the picker both say so (step 5); the Vault area keeps its name and Vault is no longer offered.
       // sentence with `parts: ['workspace']`, so it lands once in the Default Workspace part and badges that tab alone; the
@@ -585,7 +586,7 @@ try {
       {
         const got = await tab.evaluate("({ part: [...document.querySelectorAll('#te-part-workspace .problems li')].map((li) => li.textContent), top: [...document.querySelectorAll('#tp-problems li')].map((li) => li.textContent), all: [...document.querySelectorAll('#template-editor .problems li')].map((li) => li.textContent), status: document.getElementById('te-status').textContent, badged: [...document.querySelectorAll('#te-jump [data-part]')].filter((b) => !b.querySelector('[data-problems]').hidden).map((b) => b.dataset.part) })");
         assert.equal(got.part.length, 1, JSON.stringify(got));
-        assert.match(got.part[0], /^The layout uses .*Vault/, 'the layout sentence, in the Default Workspace part');
+        assert.match(got.part[0], /^The workspace "[^"]+" uses .*Vault/, 'the layout sentence, in the Default Workspace part');
         assert.deepEqual(got.top, [], 'not in the list at the top');
         assert.equal(got.all.filter((t) => t === got.part[0]).length, 1, 'once');
         assert.deepEqual(got.badged, ['te-part-workspace'], 'its tab badged, no other');
@@ -593,18 +594,19 @@ try {
       }
       await tab.evaluate("document.querySelector('#te-modules [data-module=vault]').click()"); // ticked again: nothing changed on the server
       assert.equal(await tab.evaluate("document.getElementById('te-modules-layout').textContent + document.querySelector('#te-layout .tp-layout-missing').textContent"), '', 'ticked again: the lines go');
-      // Remove the layout: a line in plain words and Pick a shape; saved, the template has no layout.
+      // Remove the shared workspace: its card and its tab row go, the keyboard on Add; saved, the template has none. Add gives a
+      // new card, its name field focused, with nothing to send until it has a name and a shape.
       await tab.go('#templates/tabs-copy/workspace');
-      await tab.evaluate("document.querySelector('#te-layout [data-layout-remove]').click()");
-      assert.deepEqual(await tab.evaluate("({ words: document.querySelector('#te-layout .tp-layout-words').textContent, add: document.activeElement.matches('#te-layout [data-layout-add]'), held: document.getElementById('te-layout').dataset.twLayout })"),
-        { words: 'No layout. A new space opens the chat and every module that is on.', add: true, held: '' }, 'no layout: said plainly, the focus on Pick a shape');
+      await tab.evaluate("document.querySelector('#te-layout [data-tw-remove]').click()");
+      assert.deepEqual(await tab.evaluate("({ entries: document.querySelectorAll('#te-layout .tp-shared').length, add: document.activeElement.matches('#te-layout [data-tw-add]'), row: Boolean(document.querySelector('#te-tabs [data-tab-id^=\"shared:\"]')) })"),
+        { entries: 0, add: true, row: false }, 'no shared workspace: its card and its row gone, the focus on Add');
       await tab.evaluate("document.getElementById('te-save').click()");
-      await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'saved with no layout');
-      { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.equal(got.json.template.workspace?.layout, undefined, 'no layout sent, none kept'); }
+      await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'saved with no shared workspace');
+      { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.equal((got.json.template.workspace?.shared || []).length, 0, 'none sent, none kept'); }
       await tab.go('#templates/tabs-copy/workspace');
-      await tab.waitFor(tab.visible('#te-layout [data-layout-add]'), 'Pick a shape');
-      await tab.evaluate("document.querySelector('#te-layout [data-layout-add]').click()");
-      assert.equal(await tab.evaluate("document.activeElement.matches('#te-layout .layout-picker-shape') && document.getElementById('te-layout').dataset.twLayout === ''"), true, 'Pick a shape opens step 1 on the first shape; nothing to send until one is picked');
+      await tab.waitFor(tab.visible('#te-layout [data-tw-add]'), 'Add a shared workspace');
+      await tab.evaluate("document.querySelector('#te-layout [data-tw-add]').click()");
+      assert.equal(await tab.evaluate("document.activeElement.matches('#te-layout [data-tw-name]') && (document.querySelector('#te-layout .tp-layout')?.dataset.twLayout ?? '') === ''"), true, 'Add gives a new card, its name focused; nothing to send until it has a shape');
       { const rm = await call(port, 'DELETE', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.ok(rm.status < 300, rm.text); }
       // A tick that moves modules (decision 25): To-do stacked in area 3 while the Calendar is unticked; ticking the Calendar
       // moves To-do into area 1 (it can't share a column then) and Itinerary down, and a line says so; unticking it again
@@ -614,19 +616,19 @@ try {
         assert.ok(mk.status < 300, mk.text);
         const { modules } = (await call(port, 'GET', 'admin', '/api/host/templates/cal-copy', undefined, { cookie })).json.template;
         delete modules.calendar;
-        const put = await call(port, 'PATCH', 'admin', '/api/host/templates/cal-copy', { modules, workspace: { layout: { shape: 'tall-split', areas: ['travel', 'vault', 'todo'] } } }, { cookie });
+        const put = await call(port, 'PATCH', 'admin', '/api/host/templates/cal-copy', { modules, workspace: { shared: [{ name: 'Workspace', shape: 'tall-split', areas: ['travel', 'vault', 'todo'] }] } }, { cookie });
         assert.ok(put.status < 300, put.text);
       }
       await tab.go('#templates/cal-copy/modules');
-      await tab.waitFor(`${tab.visible('#te-part-modules')} && document.getElementById('te-layout').dataset.twLayout === '{"shape":"tall-split","areas":["travel","vault","todo"]}'`, 'the Calendar copy, To-do stacked');
+      await tab.waitFor(`${tab.visible('#te-part-modules')} && (document.querySelector('#te-layout .tp-layout')?.dataset.twLayout ?? '') === '{"shape":"tall-split","areas":["travel","vault","todo"]}'`, 'the Calendar copy, To-do stacked');
       await tab.evaluate("document.querySelector('#te-modules [data-module=calendar]').click()");
       {
-        const got = await tab.evaluate("({ held: document.getElementById('te-layout').dataset.twLayout, note: document.querySelector('#te-layout .tp-layout-missing').textContent })");
+        const got = await tab.evaluate("({ held: (document.querySelector('#te-layout .tp-layout')?.dataset.twLayout ?? ''), note: document.querySelector('#te-layout .tp-layout-missing').textContent })");
         assert.equal(got.held, '{"shape":"tall-split","areas":["travel","vault","todo"]}', 'the Calendar ticked: To-do stays its own area, nothing moves');
         assert.equal(got.note, '', 'and nothing is said beside the picker');
       }
       await tab.evaluate("document.querySelector('#te-modules [data-module=calendar]').click()");
-      assert.deepEqual(await tab.evaluate("({ held: document.getElementById('te-layout').dataset.twLayout, note: document.querySelector('#te-layout .tp-layout-missing').textContent })"),
+      assert.deepEqual(await tab.evaluate("({ held: (document.querySelector('#te-layout .tp-layout')?.dataset.twLayout ?? ''), note: document.querySelector('#te-layout .tp-layout-missing').textContent })"),
         { held: '{"shape":"tall-split","areas":["travel","vault","todo"]}', note: '' }, 'the Calendar unticked again: the same arrangement');
       // The canvas field (GET /api/host/settings): a module with no place on the canvas is never offered in an area.
       await tab.evaluate("document.querySelector('#te-tab-workspace').click()");

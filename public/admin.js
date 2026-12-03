@@ -6,7 +6,8 @@ import { wireServiceTerms } from '/service-terms.js';
 import '/slot-paste.js'; // paste a picture into any image slot
 import { workspaceHtml, readWorkspace, phasesHtml, readPhases, additionsHtml, readAdditions, markAllDups, modulesHtml, readModules, moduleLabelsHtml, readModuleLabels, upgradeLists, wirePages } from '/template-pages.js';
 import { renderOffer, switchConfirm, madeSentence } from '/template-offer.js';
-import { mountTemplateLayout, templateLayoutModules } from '/template-layout.js';
+import { mountTemplateWorkspaces, templateLayoutModules } from '/template-layout.js';
+import { syncSharedRows } from '/tab-list.js';
 import { moduleShift } from '/template-choice.js';
 import { openSpaceAdd } from '/space-add.js';
 import { confirmDialog } from '/confirm.js';
@@ -2791,13 +2792,14 @@ async function drawTplPage(kind) {
   panel.querySelector('[data-tpl-save]').hidden = !editable;
   say(panel.querySelector('[data-tpl-status]'), '');
 }
-// The Default Workspace's layout (plan-layout-picker.md, step 5): the layout picker in the place workspaceHtml drew, read
-// only on a template that is not the owner's own (with its notices). Its areas offer the template's modules with a place
-// on the canvas: an installed module's manifest says so (surfaces.canvas); one not installed or not on here is in the
-// route's `cantOpen` as off exactly when it has one. The notice is this environment's Roles grid (`cantOpen`). The
-// page's Save sends what the picker holds (readWorkspace reads it from the place).
+// The Default Workspace's shared workspaces (plan-layout-picker.md, step 5; plan-shared-workspaces.md, step 6): the cards, each
+// its name and the layout picker, in the place workspaceHtml drew, read only on a template that is not the owner's own (with
+// its notices). The areas offer the template's modules with a place on the canvas: an installed module's manifest says so
+// (surfaces.canvas); one not installed or not on here is in the route's `cantOpen` as off exactly when it has one. The notice
+// is this environment's Roles grid (`cantOpen`). A card added, removed or renamed moves the tab list's rows with it
+// (tab-list.js syncSharedRows). The page's Save sends what the cards hold (readWorkspace reads them from the place).
 function drawTplLayout(box, t, editable) {
-  const holder = box.querySelector('[data-tw-layout]');
+  const holder = box.querySelector('[data-tw-shared]');
   if (!holder) return;
   const cantOpen = tplCantOpen.get(t.id) || {};
   const own = (id) => (t.modules && typeof t.modules === 'object' && t.modules[id] && typeof t.modules[id] === 'object' ? t.modules[id] : {});
@@ -2807,14 +2809,16 @@ function drawTplLayout(box, t, editable) {
   const nameOf = (id) => own(id).name || installed(id)?.name || bundled(id)?.name || id;
   const iconOf = (id) => own(id).icon || installed(id)?.icon || bundled(id)?.icon || 'puzzle-piece';
   const ids = t.modules === '*' ? [...installedModules.map((m) => m.id), ...bundledModules.map((b) => b.id)] : Object.keys(t.modules || {});
-  mountTemplateLayout(holder, {
-    record: t.workspace && t.workspace.layout ? t.workspace.layout : null,
-    modules: templateLayoutModules(ids, { isCanvas, nameOf, iconOf }),
-    cantOpen,
-    offIn: 'environment',
+  let shared = [];
+  try { shared = JSON.parse(holder.dataset.twShared || '[]'); } catch { shared = []; }
+  const tabs = box.querySelector('[data-tw-tabs]');
+  mountTemplateWorkspaces(holder, {
+    shared,
+    layout: () => ({ modules: templateLayoutModules(ids, { isCanvas, nameOf, iconOf }), cantOpen, offIn: 'environment' }),
     readOnly: !editable,
     word,
     nameOf,
+    onCards: (entries) => { if (tabs) syncSharedRows(tabs, entries); },
   });
 }
 // The modules a template can offer (the installed ones that are on, and the built-in ones), each { id, name, icon, settings, labels,
@@ -2824,7 +2828,7 @@ async function loadCatalog() {
   if (!modulesLoaded) await loadModules().catch(() => {});
 }
 function templateCatalog(full = false) {
-  const own = (m) => ({ id: m.id, name: m.name, icon: m.icon || 'puzzle-piece', ...(full ? { settings: m.settings || [], labels: m.labels || {}, starter: m.starter === true } : {}) });
+  const own = (m) => ({ id: m.id, name: m.name, icon: m.icon || 'puzzle-piece', ...(m.workspace || m.surfaces?.workspace ? { workspace: m.workspace || m.surfaces.workspace } : {}), ...(full ? { settings: m.settings || [], labels: m.labels || {}, starter: m.starter === true } : {}) });
   const ids = new Set();
   const out = [];
   for (const m of [...builtinModules.filter((b) => b.id === 'chat' || b.id === 'conference'), ...installedModules.filter((m) => m.enabled)]) {

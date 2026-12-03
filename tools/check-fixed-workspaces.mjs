@@ -24,13 +24,16 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { SYSTEM_IDS } = require('../server/layouts.js');
+const { declaredWorkspaces } = require('../server/module-workspaces.js');
+const { BUILTIN_MODULES } = require('../server/builtin-modules.js');
+const { bundledManifests } = require('../server/templates.js');
 const { FIXED_WORKSPACE_SETTINGS } = require('../server/fixed-workspaces.js');
 
 let n = 0;
 const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
 const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1; };
-const FIXED = SYSTEM_IDS.filter((id) => id !== 'workspace');
+// Every Fixed Workspace is a module's declared workspace (plan-shared-workspaces.md, step 1).
+const FIXED = declaredWorkspaces({ builtins: BUILTIN_MODULES, enabled: [...bundledManifests().values()].map((manifest) => ({ manifest })) }).map((d) => d.id);
 
 const manifestOf = (id) => {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8')); } catch { return null; }
@@ -69,7 +72,7 @@ function problems(table, manifests = manifestOf) {
 // --- 1. the list ---------------------------------------------------------------------------------------------------------------
 {
   same(problems(FIXED_WORKSPACE_SETTINGS), [], 'the schema in server/fixed-workspaces.js is sound');
-  same(Object.keys(FIXED_WORKSPACE_SETTINGS), FIXED, 'one entry per Fixed Workspace, in the default order, and none for the Workspace');
+  same(Object.keys(FIXED_WORKSPACE_SETTINGS).sort(), [...FIXED].sort(), 'one entry per Fixed Workspace (each module\'s declared workspace), and none for the Workspace');
   same(FIXED_WORKSPACE_SETTINGS.calendar, [{ module: 'todo', setting: 'inCalendar' }], 'Calendar offers the To-do switch');
   same(FIXED.filter((id) => FIXED_WORKSPACE_SETTINGS[id].length), ['calendar'], 'and it is the only one that offers anything');
   ok(Object.isFrozen(FIXED_WORKSPACE_SETTINGS) && Object.isFrozen(FIXED_WORKSPACE_SETTINGS.calendar) && Object.isFrozen(FIXED_WORKSPACE_SETTINGS.calendar[0]), 'the list cannot be changed while the server runs');
@@ -86,15 +89,15 @@ function problems(table, manifests = manifestOf) {
     const found = problems(table);
     ok(found.length > 0 && found.some((p) => pattern.test(p)), `${label} fails the check (${found.join('; ') || 'passed'})`);
   };
-  bad('a Fixed Workspace missing', (t) => { delete t.map; }, /map is a Fixed Workspace and has no entry/);
+  bad('a Fixed Workspace missing', (t) => { delete t.maps; }, /maps is a Fixed Workspace and has no entry/);
   bad('every one missing', (t) => { delete t.documents; delete t.whiteboard; }, /whiteboard is a Fixed Workspace/);
   bad('an unknown key', (t) => { t.nosuch = []; }, /nosuch is not a Fixed Workspace/);
   bad('the Workspace given an entry', (t) => { t.workspace = []; }, /workspace is not a Fixed Workspace/);
-  bad('an entry that is not a list', (t) => { t.map = { module: 'todo' }; }, /map: its entry is not a list/);
-  bad('a setting that does not exist', (t) => { t.map = [{ module: 'todo', setting: 'nosuch' }]; }, /no setting nosuch/);
-  bad('a setting that is not a boolean', (t) => { t.map = [{ module: 'todo', setting: 'inCalendar' }]; t.documents = [{ module: 'maps', setting: 'mapFiles' }]; }, /not a boolean|no setting/);
-  bad('a module that is not there', (t) => { t.map = [{ module: 'nosuchmodule', setting: 'x' }]; }, /no bundled module nosuchmodule/);
-  bad('a module with no space scope', (t) => { t.map = [{ module: 'nospace', setting: 'x' }]; }, /nospace/);
+  bad('an entry that is not a list', (t) => { t.maps = { module: 'todo' }; }, /maps: its entry is not a list/);
+  bad('a setting that does not exist', (t) => { t.maps = [{ module: 'todo', setting: 'nosuch' }]; }, /no setting nosuch/);
+  bad('a setting that is not a boolean', (t) => { t.maps = [{ module: 'todo', setting: 'inCalendar' }]; t.documents = [{ module: 'maps', setting: 'mapFiles' }]; }, /not a boolean|no setting/);
+  bad('a module that is not there', (t) => { t.maps = [{ module: 'nosuchmodule', setting: 'x' }]; }, /no bundled module nosuchmodule/);
+  bad('a module with no space scope', (t) => { t.maps = [{ module: 'nospace', setting: 'x' }]; }, /nospace/);
   bad('an extra key', (t) => { t.calendar[0].label = 'x'; }, /only module and setting/);
   bad('a setting listed twice', (t) => { t.calendar.push({ module: 'todo', setting: 'inCalendar' }); }, /listed twice/);
   bad('an entry that is text', (t) => { t.calendar = ['todo']; }, /not \{ module, setting \}/);
@@ -104,7 +107,7 @@ function problems(table, manifests = manifestOf) {
     envonly: { scope: ['environment'], settings: [{ key: 'flag', type: 'boolean', scope: 'environment' }] },
   };
   const stand = (id) => fake[id] || null;
-  const one = (item) => problems({ calendar: [item], map: [], conference: [], whiteboard: [], documents: [], schedule: [], todo: [] }, stand);
+  const one = (item) => problems({ calendar: [item], maps: [], conference: [], whiteboard: [], documents: [], schedule: [], todo: [], budget: [], goals: [], polls: [], research: [], travel: [], vault: [] }, stand);
   same(one({ module: 'todo', setting: 'flag' }), [], 'a boolean of a module that can be on passes');
   same(one({ module: 'todo', setting: 'spacey' }), [], 'a space setting of a module with space scope passes');
   ok(one({ module: 'todo', setting: 'text' }).some((p) => /not a boolean/.test(p)), 'a string setting fails');
@@ -172,8 +175,8 @@ try {
     const list = await system(token);
     same(entry(list, 'calendar').settings, offered(canChange), `${who}: Calendar offers the To-do switch (canChange ${canChange})`);
     for (const id of ['conference', 'whiteboard', 'documents', 'schedule', 'todo']) same(entry(list, id).settings, [], `${who}: ${id} offers nothing: an empty list`);
-    ok(!('settings' in entry(list, 'workspace')), `${who}: the Workspace has no settings: it is no Fixed Workspace`);
-    same(list.map((l) => l.id), ['workspace', 'calendar', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], `${who}: the layouts are as before, Projects then To-do last`);
+    ok(!entry(list, 'workspace'), `${who}: the old Workspace is not listed: it is a shared workspace now`);
+    same(list.map((l) => l.id), ['calendar', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], `${who}: the layouts are as before, Projects then To-do last`);
   }
   for (const [who, query, extra] of [['guest link', asGuest, {}], ['door guest', `?space=${A}`, { cookie: doorCookie }]]) {
     const g = await expect(who, 200, 'GET', `${L}${query}`, extra);
@@ -204,7 +207,7 @@ try {
   await expect('the To-do on again', 200, 'PATCH', '/api/modules/todo', { token: admin, body: { enabled: true } });
   same(entry(await system(T.member), 'calendar').settings.length, 1, 'back with the module');
   await expect('the Calendar turns off', 200, 'PATCH', '/api/modules/calendar', { token: admin, body: { enabled: false } });
-  same((await system(T.owner)).map((l) => l.id), ['workspace', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], 'no Calendar: no Calendar entry, so no switch');
+  same((await system(T.owner)).map((l) => l.id), ['conference', 'whiteboard', 'documents', 'schedule', 'todo'], 'no Calendar: no Calendar entry, so no switch');
   await expect('the Calendar on again', 200, 'PATCH', '/api/modules/calendar', { token: admin, body: { enabled: true } });
   same(entry(await system(T.owner), 'calendar').settings.length, 1, 'back');
 

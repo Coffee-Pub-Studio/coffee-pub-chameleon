@@ -1,11 +1,13 @@
-// A template's layout in its editor (plan-layout-picker.md, step 5): the Default Workspace part of the host console's
-// template editor (host-templates.js) and of Manage's own-template page (admin.js, template-pages.js) draw the layout
-// picker (layout-picker.js) in place of the plain line. The editor's own Save carries the layout, so the picker has no
-// bar of its own (`bar: false`) and this piece keeps what it holds:
+// A template's shared workspaces in its editor (plan-layout-picker.md, step 5; plan-shared-workspaces.md, step 6): the Default
+// Workspace part of the host console's template editor (host-templates.js) and of Manage's own-template page (admin.js,
+// template-pages.js) list the template's shared workspaces (mountTemplateWorkspaces, below), each its Name and the layout
+// picker (layout-picker.js, the one the space's New workspace for everyone uses). The editor's own Save carries them, so the
+// picker has no bar of its own (`bar: false`) and each card's piece (mountTemplateLayout) keeps what it holds:
 //   - a layout: the picker, opened on its areas, and "Remove the layout";
 //   - no layout (Gaming, or one removed): a line saying so in plain words, and "Pick a shape" to add one;
 //   - read only (a shipped template in Manage, the Default template in the console): the picker read only, with its
 //     notices, and nothing to press.
+// A shared workspace always has a shape (`required`): its picker is there from the start, with no "Remove the layout".
 // The areas offer the template's own modules that have a place on the canvas (the server's rule: surfaces.canvas; never
 // the chat or the call), and the Calendar rule reads the template's modules (`parts`, as the server's `on`). The maker's
 // notice comes from the editor route's `cantOpen` ("by default" in the host console). A module the layout uses that is no
@@ -138,6 +140,8 @@ export function mountTemplateLayout(holder, {
   word = (key) => key,
   nameOf = (id) => id,
   onChange = null,
+  required = false,
+  label = 'Layout',
 } = {}) {
   const doc = holder.ownerDocument;
   const opts = { modules, others, parts, ticked };
@@ -148,7 +152,7 @@ export function mountTemplateLayout(holder, {
   let base = areasOf(record);
   let current = layoutRecord(base, { parts: partsNow() });
   let moved = ''; // what the last change of the template's modules moved (movedNote), until the person changes something
-  let started = Boolean(base); // a picker is shown (a layout, or "Pick a shape" pressed)
+  let started = required || Boolean(base); // a picker is shown (a layout, or "Pick a shape" pressed; a shared workspace's always)
 
   const keep = () => {
     holder.dataset.twLayout = current ? JSON.stringify(current) : '';
@@ -178,7 +182,7 @@ export function mountTemplateLayout(holder, {
       readOnly,
       bar: false,
       step,
-      label: 'Layout',
+      label,
       onChange: (v) => {
         base = areasOf(v);
         current = layoutRecord(v, { parts: partsNow() });
@@ -231,7 +235,7 @@ export function mountTemplateLayout(holder, {
     noteEl.setAttribute('role', 'status');
     holder.append(noteEl, picker.el);
     drawNote();
-    if (!readOnly) {
+    if (!readOnly && !required) {
       const remove = doc.createElement('button');
       remove.type = 'button';
       remove.className = 'btn btn-small tp-layout-button';
@@ -281,5 +285,138 @@ export function mountTemplateLayout(holder, {
     // The modules the layout uses that are not ticked now, in area order (none when the ticks are not known here).
     missingIds: () => (Array.isArray(opts.ticked) ? layoutMissing(current, opts.ticked) : []),
     destroy: () => { if (picker) picker.destroy(); holder.replaceChildren(); },
+  };
+}
+
+// --- a template's shared workspaces --------------------------------------------------------------------------------------
+// The Default Workspace page's list (plan-shared-workspaces.md, decision 13 and step 6, question 7's lean taken): the template's
+// first version of its shared workspaces, `workspace.shared` ([{ name, icon?, shape, areas }], at most SHARED_MAX), which a new
+// space is given as tabs for everyone. Each is a card: its Name, and the layout picker (mountTemplateLayout, `required`), then
+// "Remove <name>"; after the cards, "Add a shared workspace". Read only, each card is its name and the picker read only. Each
+// card has a key (`k0`, `k1` ... in the order read; new ones count on) that the tab list keys its row by (tab-list.js), so a
+// rename keeps the row's place.
+//
+//   const part = mountTemplateWorkspaces(holder, { shared, readOnly, word, nameOf, layout: () => ({ modules, others, parts, ticked,
+//                                                  cantOpen, byDefault, offIn }), onCards, onChange });
+//   part.value()       -> [{ name, icon?, shape, areas }]: each card with a name and a valid shape, in order
+//   part.entries()       -> [{ key, name, icon? }] in order (the tab list's shared rows)
+//   part.update(next)  the template's modules changed: each picker is drawn again (mountTemplateLayout's update)
+//   part.missingIds()  the modules the cards use that are not ticked now; part.arrangements() each card's arrangement
+// `onCards(cards)` after a card is added, removed or renamed; `onChange()` after any change.
+export const SHARED_MAX = 10;
+export function mountTemplateWorkspaces(holder, {
+  shared = [],
+  readOnly = false,
+  word = (key) => key,
+  nameOf = (id) => id,
+  layout = () => ({}),
+  onCards = null,
+  onChange = null,
+} = {}) {
+  const doc = holder.ownerDocument;
+  const entries = []; // { key, icon, el, input, part }
+  let next = 0;
+  const list = doc.createElement('div');
+  list.className = 'tp-shared-list';
+  const add = doc.createElement('button');
+  add.type = 'button';
+  add.className = 'btn btn-small tp-layout-button';
+  add.dataset.twAdd = '';
+  add.innerHTML = '<i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span>Add a shared workspace</span>';
+  const live = doc.createElement('p');
+  live.className = 'visually-hidden';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  const cardsNow = () => entries.map((c) => ({ key: c.key, name: (c.input ? c.input.value : c.name).trim(), ...(c.icon ? { icon: c.icon } : {}) }));
+  const changed = (withCards) => {
+    if (withCards && typeof onCards === 'function') onCards(cardsNow());
+    if (typeof onChange === 'function') onChange();
+  };
+  const paintAdd = () => {
+    add.hidden = readOnly;
+    add.disabled = entries.length >= SHARED_MAX;
+    add.title = add.disabled ? `A template has at most ${SHARED_MAX}.` : '';
+  };
+  function makeCard(spec, { focus = false } = {}) {
+    const key = `k${next}`;
+    next += 1;
+    const el = doc.createElement('section');
+    el.className = 'tp-shared';
+    el.dataset.twKey = key;
+    const name = String(spec.name || '');
+    const card = { key, icon: typeof spec.icon === 'string' && spec.icon ? spec.icon : '', el, input: null, name, part: null };
+    if (readOnly) {
+      const h = doc.createElement('h4');
+      h.className = 'tp-shared-name';
+      h.textContent = name;
+      el.append(h);
+    } else {
+      const field = doc.createElement('label');
+      field.className = 'tf-field';
+      field.innerHTML = '<span class="field-label">Name</span><input type="text" data-tw-name maxlength="40" autocomplete="off" spellcheck="false">';
+      card.input = field.querySelector('input');
+      card.input.value = name;
+      card.input.addEventListener('input', () => {
+        remove.querySelector('span').textContent = `Remove ${card.input.value.trim() || 'this workspace'}`;
+        changed(true);
+      });
+      el.append(field);
+    }
+    if (card.icon) el.dataset.twIcon = card.icon;
+    const box = doc.createElement('div');
+    box.className = 'tp-layout';
+    el.append(box);
+    card.part = mountTemplateLayout(box, { ...layout(), record: spec.shape ? { shape: spec.shape, areas: spec.areas } : null, readOnly, word, nameOf, required: true, label: name ? `Layout of ${name}` : 'Layout', onChange: () => changed(false) });
+    const remove = doc.createElement('button');
+    remove.type = 'button';
+    remove.className = 'btn btn-small tp-layout-button';
+    remove.dataset.twRemove = '';
+    remove.innerHTML = '<i class="fa-solid fa-xmark fa-fw" aria-hidden="true"></i><span></span>';
+    remove.querySelector('span').textContent = `Remove ${name || 'this workspace'}`;
+    remove.hidden = readOnly;
+    remove.addEventListener('click', () => {
+      const at = entries.indexOf(card);
+      if (at < 0) return;
+      const said = (card.input ? card.input.value : card.name).trim() || 'The workspace';
+      card.part.destroy();
+      el.remove();
+      entries.splice(at, 1);
+      paintAdd();
+      live.textContent = `${said} removed.`;
+      (entries[at] || entries[at - 1])?.input?.focus() || add.focus();
+      changed(true);
+    });
+    el.append(remove);
+    entries.push(card);
+    list.append(el);
+    if (focus && card.input) card.input.focus();
+    return card;
+  }
+  holder.replaceChildren(list, add, live);
+  for (const spec of Array.isArray(shared) ? shared : []) if (spec && typeof spec === 'object') makeCard(spec);
+  if (!entries.length && readOnly) {
+    const p = doc.createElement('p');
+    p.className = 'tp-layout-words';
+    p.textContent = `None. A new ${word('space')} has only the ${word('module', { many: true })}' own workspaces.`;
+    list.append(p);
+  }
+  add.addEventListener('click', () => {
+    if (entries.length >= SHARED_MAX) return;
+    makeCard({ name: '' }, { focus: true });
+    paintAdd();
+    changed(true);
+  });
+  paintAdd();
+  return {
+    value: () => entries.map((c) => {
+      const record = c.part.value();
+      const name = (c.input ? c.input.value : c.name).trim();
+      return record && name ? { name, ...(c.icon ? { icon: c.icon } : {}), shape: record.shape, areas: record.areas } : null;
+    }).filter(Boolean),
+    entries: cardsNow,
+    update: (nextOpts) => { for (const c of entries) c.part.update(nextOpts); },
+    missingIds: () => [...new Set(entries.flatMap((c) => c.part.missingIds()))],
+    arrangements: () => entries.map((c) => c.part.arrangement()).filter(Boolean),
+    destroy: () => { for (const c of entries) c.part.destroy(); holder.replaceChildren(); },
   };
 }

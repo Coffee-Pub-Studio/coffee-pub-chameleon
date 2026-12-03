@@ -6,7 +6,8 @@ import { escapeHtml } from '/brand.js';
 import { listControl, readList, listClick, listWords } from '/list-rows.js';
 import { colourFields } from '/colour-field.js';
 import { layoutLine } from '/opens-with.js';
-import { tabListHtml, tabListClick, tabListChange, readTabList } from '/tab-list.js';
+import { tabListHtml, tabListClick, tabListChange, readTabList, sharedCards } from '/tab-list.js';
+import { workspacesOf } from './layout-ids.js';
 
 const e = escapeHtml;
 const cap = (s) => (s ? s[0].toLocaleUpperCase('en') + s.slice(1) : s);
@@ -26,35 +27,42 @@ export const offers = (t, id) => !t || t.modules === '*' || (isObject(t.modules)
 const entryOf = (t, id) => (t && isObject(t.modules) && isObject(t.modules[id]) ? t.modules[id] : {});
 
 // --- Default Workspace ----------------------------------------------------------------------------------------------------
-// How the Workspace starts on a first visit (the template's layout, a shape and its modules; plan-layout-picker.md, step 3)
-// and the tab list: which workspaces a new space shows and in what order, the first shown one opening first (/tab-list.js).
-// A workspace shown here is shown for everyone: nobody can hide it (decision 9). The layout is drawn here as a place for the layout picker (step 5; the page mounts it with
-// template-layout.js's mountTemplateLayout), holding the layout in plain words until then and the record in the markup
-// (`data-tw-layout`), which the picker keeps as it changes, so a save sends what it holds.
-const layoutOf = (w) => (w && isObject(w.layout) && typeof w.layout.shape === 'string' && Array.isArray(w.layout.areas) ? w.layout : null);
-// The layout in plain words: its shape and the modules in it, by the names `nameOf` gives; with none, what the product opens.
+// The template's first version of its shared workspaces (plan-shared-workspaces.md, decision 13 and step 6): `workspace.shared`,
+// each a name, a shape and its modules, which a new space gets as tabs for everyone; and the tab list: which workspaces a new
+// space shows and in what order, the first shown one opening first (/tab-list.js), its shared ones among the modules' own.
+// A workspace shown here is shown for everyone: nobody can hide it (decision 9). The shared workspaces are drawn here in plain
+// words as a place (`data-tw-shared`, the list as JSON) for the page to mount the cards with the layout picker in
+// (template-layout.js mountTemplateWorkspaces), which keep their own markup: a save reads what they hold (readWorkspace).
+const sharedOf = (w) => (w && Array.isArray(w.shared) ? w.shared.filter((s) => isObject(s) && typeof s.name === 'string' && typeof s.shape === 'string' && Array.isArray(s.areas)) : []);
+// A shared workspace in plain words: its name, then its shape and the modules in it, by the names `nameOf` gives.
 export function layoutWords(layout, { nameOf = (id) => id, word }) {
-  if (!layout) return `None: the chat and every ${word('module')} that is on.`;
+  if (!layout) return `None: a new ${word('space')} has only the ${word('module', { many: true })}' own workspaces.`;
   return layoutLine({ layout, nameOf, space: word('space') });
 }
 export function workspaceHtml(t, { editable, catalog, word }) {
   const w = (t && t.workspace) || {};
-  const layout = layoutOf(w);
+  const shared = sharedOf(w);
   // The template's own name for a module, as the Modules page shows it, else the catalog's.
   const nameOf = (id) => entryOf(t, id).name || (catalog.find((x) => x.id === id) || { name: id }).name;
-  const layoutText = e(layoutWords(layout, { nameOf, word }));
-  const layoutAbout = `How the Workspace first looks to each person in a new ${e(word('space'))}. Once they open something, their own arrangement is kept.`;
-  const layoutBox = `<div class="tp-layout" data-tw-layout="${e(layout ? JSON.stringify(layout) : '')}">${layoutText}</div>`;
+  const words = shared.length ? shared.map((s) => `<p><strong>${e(s.name)}</strong>: ${e(layoutWords(s, { nameOf, word }))}</p>`).join('') : `<p>${e(layoutWords(null, { nameOf, word }))}</p>`;
+  const sharedAbout = `The workspaces a new ${e(word('space'))} starts with, the same for everyone. A ${e(word('moderator'))} can change them in the ${e(word('space'))} later. Each person's own arrangement of one is kept once they change it.`;
+  const sharedBox = `<div class="tp-shared-box" data-tw-shared="${e(JSON.stringify(shared))}">${words}</div>`;
   const tabsAbout = `The tabs of a new ${e(word('space'))}, first to last. The first one shown opens first. A workspace shown here is shown for everyone; nobody can hide it.`;
-  const tabs = `<h3>Tabs</h3><p class="hint">${tabsAbout}</p>${tabListHtml(w.tabs, { editable })}`;
-  return `<div class="tf-labels"><h3>Layout</h3><p class="hint">${layoutAbout}</p>${layoutBox}${tabs}</div>`;
+  const tabs = `<h3>Tabs</h3><p class="hint">${tabsAbout}</p><div data-tw-tabs>${tabListHtml(w.tabs, { editable, workspaces: workspacesOf(catalog), shared: sharedCards(shared) })}</div>`;
+  return `<div class="tf-labels"><h3>Shared workspaces</h3><p class="hint">${sharedAbout}</p>${sharedBox}${tabs}</div>`;
 }
-// The Default Workspace's fields: the layout the picker holds (only a whole record; none when it was removed) and the tab list.
+// The Default Workspace's fields: the shared workspaces the cards hold (each with a name and a whole shape; template-layout.js
+// draws them) and the tab list.
 export function readWorkspace(root, { editing = true } = {}) {
-  let layout = null;
-  try { const held = root.querySelector('[data-tw-layout]')?.dataset.twLayout; layout = held ? JSON.parse(held) : null; } catch { layout = null; }
+  const shared = [...root.querySelectorAll('[data-tw-key]')].map((card) => {
+    let record = null;
+    try { const held = card.querySelector('[data-tw-layout]')?.dataset.twLayout; record = held ? JSON.parse(held) : null; } catch { record = null; }
+    const name = (card.querySelector('[data-tw-name]')?.value || '').trim();
+    const icon = card.dataset.twIcon || '';
+    return record && typeof record.shape === 'string' && Array.isArray(record.areas) && name ? { name, ...(icon ? { icon } : {}), shape: record.shape, areas: record.areas } : null;
+  }).filter(Boolean);
   const tabs = readTabList(root);
-  const workspace = { ...(layoutOf({ layout }) ? { layout } : {}), ...(tabs ? { tabs } : {}) };
+  const workspace = { ...(shared.length || root.querySelector('[data-tw-key], [data-tw-add]') ? { shared } : {}), ...(tabs ? { tabs } : {}) };
   return { workspace: Object.keys(workspace).length ? workspace : (editing ? null : {}) };
 }
 
@@ -217,10 +225,10 @@ function settingControl(def, v, set) {
   if (def.type === 'list') return `<div class="tp-list"${set ? '' : ' inert'}>${listControl({ ...def, value: Array.isArray(v) ? v : (Array.isArray(def.default) ? def.default : []) })}</div>`;
   return `<input type="text" data-ts-value="${key}" aria-label="${e(def.label)}" maxlength="${def.maxLength || 100}" value="${e(v === undefined ? (def.default ?? '') : v)}"${off}>`;
 }
-// The modules a template's layout puts in an area.
-const layoutUses = (t) => { const l = layoutOf(t && t.workspace); return l ? l.areas.filter((id) => typeof id === 'string' && id) : []; };
-// Beside an offered module the layout uses: unticking it says so at once, before saving (the server refuses it).
-export const LAYOUT_USES_NOTE = 'The layout on the Default Workspace page uses this. Take it out of the layout first, or this page won\'t save.';
+// The modules a template's shared workspaces put in an area.
+const layoutUses = (t) => sharedOf(t && t.workspace).flatMap((l) => l.areas.filter((id) => typeof id === 'string' && id));
+// Beside an offered module a shared workspace uses: unticking it says so at once, before saving (the server refuses it).
+export const LAYOUT_USES_NOTE = 'A shared workspace on the Default Workspace page uses this. Take it out of that workspace first, or this page won\'t save.';
 function moduleRow(t, m, { editable, word }) {
   const entry = entryOf(t, m.id);
   const used = editable && layoutUses(t).includes(m.id);
