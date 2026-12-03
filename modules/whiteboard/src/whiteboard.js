@@ -4049,8 +4049,16 @@
     pinMode(false);
     try { if (commenter) await commenter.add(); } finally { pendingPin = null; }
   }
+  // A pin moved by dragging it stays where it was dropped while the host saves it: the page suggests the new anchor (refind), the host
+  // keeps it once things are quiet, and the entry goes when it is saved, or after PIN_SAVE_WAIT if it was not (the pin goes back).
+  const pinMoves = new Map();
+  const PIN_SAVE_WAIT = 5000;
+  let pinSuppressClick = false;
+  let commentThreads = []; // the host's threads as of the last draw (what refind looks a thread up in)
   function commentDraw(threads, current) {
-    const badges = wbCommentBadges(threads, current, commentWhere);
+    commentThreads = Array.isArray(threads) ? threads : [];
+    wbCommentMovesPrune(pinMoves, threads, Date.now());
+    const badges = wbCommentBadges(wbCommentMoved(threads, pinMoves, Date.now()), current, commentWhere);
     const kids = commentMarks.children;
     while (kids.length > badges.length) kids[kids.length - 1].remove();
     badges.forEach((m, i) => {
@@ -4069,8 +4077,44 @@
       b.classList.toggle('wb-comment-resolved', m.resolved);
       b.classList.toggle('wb-comment-now', m.current);
       b.classList.toggle('wb-comment-pin', m.pin);
-      b.onclick = () => { if (commenter) commenter.open(commentObject(), m.id); };
+      b.dataset.thread = m.id;
+      b.onclick = () => { if (pinSuppressClick) return; if (commenter) commenter.open(commentObject(), m.id); };
+      b.onpointerdown = m.pin ? (e) => pinDragStart(e, b, m) : null;
     });
+  }
+  // Dragging a pin by its badge: its tip follows the pointer (a press that does not move is a plain press, which opens the thread); the drop
+  // is a new anchor, on the block under the tip if there is one, which the page suggests to the host (refind) to save.
+  function pinDragStart(e, b, m) {
+    if (presenting || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const grab = wbCommentGrab(renderer.toBoard(e.clientX, e.clientY), { x: m.x, y: m.y });
+    let moved = false;
+    let tip = null;
+    try { b.setPointerCapture(e.pointerId); } catch { /* the pointer is gone already */ }
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+      moved = true;
+      b.classList.add('wb-comment-dragging');
+      tip = wbCommentTip(renderer.toBoard(ev.clientX, ev.clientY), grab);
+      b.style.left = `${tip.x}px`;
+      b.style.top = `${tip.y}px`;
+    };
+    const end = () => {
+      b.removeEventListener('pointermove', move);
+      b.removeEventListener('pointerup', end);
+      b.removeEventListener('pointercancel', end);
+      b.classList.remove('wb-comment-dragging');
+      if (!moved || !tip) return;
+      pinSuppressClick = true; // the click after a drag is not a press on the pin
+      setTimeout(() => { pinSuppressClick = false; }, 0);
+      const box = (id) => renderer.rectOf(id);
+      const hit = wbCommentBlockUnder(tip, [...board.all()], box);
+      pinMoves.set(m.id, { anchor: wbCommentPinAt(tip, hit, box), until: Date.now() + PIN_SAVE_WAIT });
+      if (commenter) commenter.refresh();
+      setTimeout(() => { if (commenter) commenter.refresh(); }, PIN_SAVE_WAIT + 200);
+    };
+    b.addEventListener('pointermove', move);
+    b.addEventListener('pointerup', end);
+    b.addEventListener('pointercancel', end);
   }
   // Bring the block a thread is on into sight, as Find does a match.
   function commentScrollTo(anchor) {
@@ -4090,6 +4134,7 @@
       where: () => activeBoardName() || 'Board 1',
       isAlive: (anchor) => wbCommentAlive(anchor, (id) => board.has(id)),
       mark: commentDraw,
+      refind: (anchor) => wbCommentRefind(pinMoves, commentThreads, anchor, Date.now()),
       clear: () => { commentMarks.replaceChildren(); },
       scrollTo: commentScrollTo,
     });

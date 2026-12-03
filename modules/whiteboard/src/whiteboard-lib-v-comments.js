@@ -88,7 +88,49 @@
       if (!t || t.alive === false) continue;
       const spot = wbCommentSpot(t.anchor, where);
       if (!spot) continue;
-      out.push({ id: t.id, count: Number(t.count) > 0 ? Math.floor(Number(t.count)) : 0, resolved: Boolean(t.resolved), current: t.id === current, x: spot.x, y: spot.y, pin: spot.pin });
+      out.push({ id: t.id, count: Number(t.count) > 0 ? Math.floor(Number(t.count)) : 0, resolved: Boolean(t.resolved), current: t.id === current, x: spot.x, y: spot.y, pin: spot.pin, thread: t });
     }
     return out;
+  }
+
+  // ---- moving a pin by dragging it (#1419) -------------------------------------------------------------------------------------
+  // The pin's own tip is what moves, not the point the pointer pressed on the badge: `grab` is how far the press was from the tip.
+  const wbCommentGrab = (press, tip) => ({ dx: press.x - tip.x, dy: press.y - tip.y });
+  const wbCommentTip = (point, grab) => ({ x: point.x - grab.dx, y: point.y - grab.dy });
+  // The block under a board point, { id, type }, or null: the topmost (highest z) of `blocks` ([{ id, type, z }]) whose box holds the point,
+  // never a pen or highlighter stroke and never a block with no box (`box(id)` -> { x0, y0, x1, y1 } or null).
+  function wbCommentBlockUnder(point, blocks, box) {
+    let hit = null;
+    for (const b of blocks || []) {
+      if (!b || WB_COMMENT_NOT_ON.has(b.type)) continue;
+      const r = box(b.id);
+      if (!r || !(r.x1 > r.x0) || !(r.y1 > r.y0)) continue;
+      if (point.x < r.x0 || point.x > r.x1 || point.y < r.y0 || point.y > r.y1) continue;
+      if (!hit || (Number(b.z) || 0) >= hit.z) hit = { id: b.id, type: b.type, z: Number(b.z) || 0 };
+    }
+    return hit && { id: hit.id, type: hit.type };
+  }
+  // A moved pin stays where it was dropped while the host saves it (the module suggests the new anchor, `refind`; the host keeps it once
+  // things are quiet): `moves` is a Map from the thread's id to { anchor, until } (a time in ms). An entry is dropped when its time has
+  // passed (the save did not happen: the pin goes back to where the host has it), when its thread is gone, or when the thread holds the
+  // dropped anchor (it was saved).
+  const wbCommentKey = (anchor) => JSON.stringify(anchor);
+  function wbCommentMovesPrune(moves, threads, now) {
+    const byId = new Map((Array.isArray(threads) ? threads : []).map((t) => [t && t.id, t]));
+    for (const [id, m] of [...moves]) {
+      const t = byId.get(id);
+      if (!(m.until > now) || !t || wbCommentKey(t.anchor) === wbCommentKey(m.anchor)) moves.delete(id);
+    }
+  }
+  // The threads as drawn: a moved pin's anchor is where it was dropped.
+  const wbCommentMoved = (threads, moves, now) => (Array.isArray(threads) ? threads : []).map((t) => {
+    const m = t && moves.get(t.id);
+    return m && m.until > now ? { ...t, anchor: m.anchor } : t;
+  });
+  // The module's answer to the host asking for a fresher anchor for the thread that holds `anchor`: the dropped place of a pin moved and
+  // not yet saved, else null.
+  function wbCommentRefind(moves, threads, anchor, now) {
+    const t = (Array.isArray(threads) ? threads : []).find((x) => x && wbCommentKey(x.anchor) === wbCommentKey(anchor));
+    const m = t && moves.get(t.id);
+    return m && m.until > now ? m.anchor : null;
   }

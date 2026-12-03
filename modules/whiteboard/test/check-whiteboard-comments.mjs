@@ -104,7 +104,8 @@ try {
 
   // Pins (#1419): a thread on a spot of the board, or on a spot of a block.
   const column = () => tab.eval(`(() => { let n = 0; const walk = (root) => { for (const e of root.querySelectorAll('aside.mf-comments')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) n += 1; } for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return n; })()`);
-  const pinsOf = () => tab.eval(`(() => { const out = []; const els = __all('#module-frame >>> .wb-comment-pin'); for (const e of els) { const r = e.getBoundingClientRect(); out.push({ text: e.textContent, x: r.x + r.width / 2, y: r.y + r.height, resolved: e.classList.contains('wb-comment-resolved') }); } return out; })()`);
+  const closeColumn = async () => { if ((await column()) > 0) await tab.click('.mf-titlebar-btn', 'Comments'); return until(async () => (await column()) === 0); };
+  const pinsOf = () => tab.eval(`(() => { const out = []; const els = __all('#module-frame >>> .wb-comment-pin'); for (const e of els) { const r = e.getBoundingClientRect(); out.push({ id: e.dataset.thread, text: e.textContent, x: r.x + r.width / 2, y: r.y + r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2, resolved: e.classList.contains('wb-comment-resolved') }); } return out; })()`);
   const blockRect = () => tab.eval(`(() => { const r = ${Q('.wb-block[data-id="s1"]')}.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   const free = await call('POST', `/api/spaces/${space}/comments`, { module: 'whiteboard', object: 'board:main', anchor: { at: { x: 700, y: 480 } }, quote: 'a spot on the board', where: 'Board 1', text: 'Look here', mentions: [] });
   const onBlock = await call('POST', `/api/spaces/${space}/comments`, { module: 'whiteboard', object: 'board:main', anchor: { at: { x: 180, y: 170 }, block: 's1', dx: 0.5, dy: 0.5 }, quote: 'a rectangle', where: 'Board 1', text: 'This corner', mentions: [] });
@@ -127,8 +128,44 @@ try {
   check(await until(async () => (await pinsOf()).length === 2), 'the block back under its id: its pin is back');
   await call('PATCH', `/api/spaces/${space}/comments/${free.thread.id}?module=whiteboard`, { resolved: true });
   check(await until(async () => (await pinsOf()).some((p) => p.resolved)), 'a resolved pin is marked resolved');
-  await tab.click('.mf-titlebar-btn', 'Comments');
-  check(await until(async () => (await column()) === 0), 'the column is closed before the pin is dropped');
+  check(await closeColumn(), 'the column is closed, so it does not cover the board\'s right edge, and nothing waits for a pin yet');
+  // Dragging a pin by its badge (#1419): the tip follows the pointer; the drop is saved as the thread's new anchor (on the block under it, if any).
+  const anchorOf = async (id) => ((await call('GET', `/api/spaces/${space}/comments?module=whiteboard&object=board:main`)).threads || []).find((x) => x.id === id).anchor;
+  const pinById = async (id) => (await pinsOf()).find((p) => p.id === id);
+  const drag = async (from, to) => {
+    await tab.mouse('mouseMoved', from.x, from.y, { button: 'none', clickCount: 0 });
+    await tab.mouse('mousePressed', from.x, from.y);
+    for (let k = 1; k <= 8; k += 1) await tab.mouse('mouseMoved', from.x + ((to.x - from.x) * k) / 8, from.y + ((to.y - from.y) * k) / 8, { button: 'left', clickCount: 0 });
+    await tab.mouse('mouseReleased', to.x, to.y);
+  };
+  const fid = free.thread.id;
+  const startAt = await anchorOf(fid);
+  const p0 = await pinById(fid);
+  await drag({ x: p0.cx, y: p0.cy }, { x: p0.cx + 120, y: p0.cy - 240 });
+  check(await until(async () => { const a = await anchorOf(fid); return a.at && Math.abs(a.at.x - startAt.at.x) > 60; }), 'dragging a pin to an empty spot saves its new spot as the thread\'s anchor');
+  const a1 = await anchorOf(fid);
+  check(!a1.block && a1.at.y < startAt.at.y - 100, 'on empty board the new anchor is a free point, up where it was dropped');
+  const p1 = await pinById(fid);
+  check(Boolean(p1) && Math.abs(p1.cx - (p0.cx + 120)) < 8 && Math.abs(p1.cy - (p0.cy - 240)) < 8, 'and the pin is drawn at the drop, to the pixel of the grab');
+  const rBlock = await blockRect();
+  const tipBelow = p1.y + 5 - p1.cy; // the tip is 5 px under the badge's bottom edge: the pointer goes that much above where the tip should land
+  await drag({ x: p1.cx, y: p1.cy }, { x: rBlock.x + rBlock.w * 0.25, y: rBlock.y + rBlock.h * 0.75 - tipBelow });
+  check(await until(async () => { const a = await anchorOf(fid); return a.block === 's1'; }), 'dropping a pin on a block pins it to that block');
+  const a2 = await anchorOf(fid);
+  check(a2.dx > 0.1 && a2.dx < 0.45 && a2.dy > 0.5 && a2.dy < 0.95, 'with the drop as a share of the block\'s width and height');
+  const p2 = await pinById(fid);
+  await drag({ x: p2.cx, y: p2.cy }, { x: p2.cx + 100, y: p2.cy - 200 });
+  check(await until(async () => { const a = await anchorOf(fid); return !a.block && a.at; }), 'dragging it off the block makes it a free point again');
+  // A plain press, without a move, still opens the thread and changes nothing.
+  const before2 = JSON.stringify(await anchorOf(fid));
+  const p3 = await pinById(fid);
+  await tab.mouse('mouseMoved', p3.cx, p3.cy, { button: 'none', clickCount: 0 });
+  await tab.mouse('mousePressed', p3.cx, p3.cy);
+  await tab.mouse('mouseReleased', p3.cx, p3.cy);
+  check(await until(async () => (await column()) > 0), 'a press on a pin that does not move opens its thread');
+  await sleep(1800);
+  check(JSON.stringify(await anchorOf(fid)) === before2, 'and the anchor is as it was');
+  await closeColumn();
   // The button waits for the press that drops a pin: the crosshair, ended by Escape, and a press on the board ends it too.
   const pinning = () => tab.eval(`${Q('#board')}.classList.contains('wb-pinning')`);
   check(await has('Comment on a spot'), 'a person who may comment has a Comment on a spot button');
