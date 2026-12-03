@@ -2,7 +2,7 @@
   "id": "travel",
   "name": "Travel",
   "description": "Plan trips together: the itinerary, places, maps, research and a calendar.",
-  "version": 18,
+  "version": 19,
   "words": {
     "space": {
       "one": "trip",
@@ -38,7 +38,7 @@
     "tabs": [
       { "id": "workspace", "show": true },
       { "id": "calendar", "show": true },
-      { "id": "map", "show": true },
+      { "id": "maps", "show": true },
       { "id": "conference", "show": true },
       { "id": "whiteboard", "show": true },
       { "id": "documents", "show": true },

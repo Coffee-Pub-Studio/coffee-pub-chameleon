@@ -26,6 +26,8 @@ const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, 
 const { deepFreeze } = require('./deep-freeze');
 const { DESTINATIONS } = require('./destinations');
 const { SYSTEM_IDS } = require('./layouts');
+const { BUILTIN_MODULES } = require('./builtin-modules');
+const { declaredWorkspaces } = require('./module-workspaces');
 const { bundledModules, bundledBuild } = require('./module-build');
 const { cleanValue } = require('./module-settings');
 const { CALL_KEYS, CALL_POSITIONS, CALL_LAYOUTS } = require('./call-settings');
@@ -352,12 +354,14 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
       if (w.tabs !== undefined) {
         // The tab list: rows { id, show } over the layouts, each at most once, the first shown row what a new space opens first.
         // The Workspace is always in the bar, so a row for it cannot say show false.
+        // The ids a row may name: the Workspace and each workspace a module of the catalog declares (and the Conference's).
+        const tabIds = [...SYSTEM_IDS, ...declaredWorkspaces({ builtins: BUILTIN_MODULES, enabled: [...catalog.values()].map((manifest) => ({ manifest })) }).map((d) => d.id)];
         const rows = w.tabs;
         const ids = Array.isArray(rows) ? rows.map((r) => (isObject(r) ? r.id : null)) : [];
-        const good = Array.isArray(rows) && rows.length > 0 && rows.length <= SYSTEM_IDS.length
-          && rows.every((r) => isObject(r) && Object.keys(r).every((k) => k === 'id' || k === 'show') && SYSTEM_IDS.includes(r.id) && typeof r.show === 'boolean')
+        const good = Array.isArray(rows) && rows.length > 0 && rows.length <= tabIds.length
+          && rows.every((r) => isObject(r) && Object.keys(r).every((k) => k === 'id' || k === 'show') && tabIds.includes(r.id) && typeof r.show === 'boolean')
           && new Set(ids).size === ids.length && rows.some((r) => r.show) && !rows.some((r) => r.id === 'workspace' && !r.show);
-        if (!good) say(`workspace.tabs must be a list of rows { id, show }, each of ${SYSTEM_IDS.join(', ')} at most once, with at least one shown and the workspace never hidden.`, 'workspace');
+        if (!good) say(`workspace.tabs must be a list of rows { id, show }, each of ${tabIds.join(', ')} at most once, with at least one shown and the workspace never hidden.`, 'workspace');
       }
     }
   }
@@ -486,8 +490,9 @@ function cleanTemplate(raw, { manifests = null } = {}) {
   const workspace = {};
   if (raw.workspace?.layout) workspace.layout = { shape: raw.workspace.layout.shape, areas: [...raw.workspace.layout.areas] };
   if (raw.workspace?.tabs) workspace.tabs = raw.workspace.tabs.map((r) => ({ id: r.id, show: r.show }));
-  // Conference is a workspace tab wherever the template offers it (Thomas, 2026-11-19): a list that leaves it out gets it last, shown.
-  if (workspace.tabs && offers(raw, 'conference') && !workspace.tabs.some((r) => r.id === 'conference')) workspace.tabs.push({ id: 'conference', show: true });
+  // The Conference is a workspace tab wherever the template offers it (Thomas, 2026-11-19): a list that leaves it out gets it last, shown.
+  // (A built-in module's workspace is declared on its entry, server/builtin-modules.js: the Conference's is the one.)
+  if (workspace.tabs) for (const b of BUILTIN_MODULES) if (b.workspace && offers(raw, b.id) && !workspace.tabs.some((r) => r.id === b.id)) workspace.tabs.push({ id: b.id, show: true });
   return {
     id: raw.id,
     name: raw.name.trim(),

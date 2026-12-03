@@ -2824,7 +2824,7 @@ async function loadCatalog() {
   if (!modulesLoaded) await loadModules().catch(() => {});
 }
 function templateCatalog(full = false) {
-  const own = (m) => ({ id: m.id, name: m.name, icon: m.icon || 'puzzle-piece', ...(full ? { settings: m.settings || [], labels: m.labels || {}, starter: m.starter === true } : {}) });
+  const own = (m) => ({ id: m.id, name: m.name, icon: m.icon || 'puzzle-piece', ...(m.workspace || m.surfaces?.workspace ? { workspace: m.workspace || m.surfaces.workspace } : {}), ...(full ? { settings: m.settings || [], labels: m.labels || {}, starter: m.starter === true } : {}) });
   const ids = new Set();
   const out = [];
   for (const m of [...builtinModules.filter((b) => b.id === 'chat' || b.id === 'conference'), ...installedModules.filter((m) => m.enabled)]) {

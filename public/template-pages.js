@@ -7,6 +7,7 @@ import { listControl, readList, listClick, listWords } from '/list-rows.js';
 import { colourFields } from '/colour-field.js';
 import { layoutLine } from '/opens-with.js';
 import { tabListHtml, tabListClick, tabListChange, readTabList } from '/tab-list.js';
+import { workspacesOf } from './layout-ids.js';
 
 const e = escapeHtml;
 const cap = (s) => (s ? s[0].toLocaleUpperCase('en') + s.slice(1) : s);
@@ -46,7 +47,7 @@ export function workspaceHtml(t, { editable, catalog, word }) {
   const layoutAbout = `How the Workspace first looks to each person in a new ${e(word('space'))}. Once they open something, their own arrangement is kept.`;
   const layoutBox = `<div class="tp-layout" data-tw-layout="${e(layout ? JSON.stringify(layout) : '')}">${layoutText}</div>`;
   const tabsAbout = `The tabs of a new ${e(word('space'))}, first to last. The first one shown opens first. A workspace shown here is shown for everyone; nobody can hide it.`;
-  const tabs = `<h3>Tabs</h3><p class="hint">${tabsAbout}</p>${tabListHtml(w.tabs, { editable })}`;
+  const tabs = `<h3>Tabs</h3><p class="hint">${tabsAbout}</p>${tabListHtml(w.tabs, { editable, workspaces: workspacesOf(catalog) })}`;
   return `<div class="tf-labels"><h3>Layout</h3><p class="hint">${layoutAbout}</p>${layoutBox}${tabs}</div>`;
 }
 // The Default Workspace's fields: the layout the picker holds (only a whole record; none when it was removed) and the tab list.

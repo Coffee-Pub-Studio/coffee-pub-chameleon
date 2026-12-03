@@ -1,7 +1,7 @@
 {
   "id": "calendar",
   "name": "Calendar",
-  "version": "1.24.58",
+  "version": "1.24.59",
   "icon": "calendar-days",
   "color": "red",
   "description": "Sessions and events for the whole {environment} and for each {space}, with reminders.",
@@ -11,6 +11,7 @@
     "space"
   ],
   "surfaces": {
+    "workspace": {},
     "destination": [
       { "id": "calendar", "part": "main", "entry": "page.html" },
       { "id": "calendar", "part": "panel", "entry": "page.html", "label": "Agenda", "order": 10 }

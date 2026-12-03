@@ -59,9 +59,10 @@ export function firstVisitShape({ shape = null, remembered = null, placed = fals
 // layout never needs a shape to open, and a shape never stops a layout. Only the restore on entering asks (`entering`), and only a
 // first visit: a person's remembered arrangement (`remembered`, never a guest's) wins afterwards. A guest has no tabs,
 // so Calendar or Map open the Workspace for one (the server already answers 'workspace' for a guest).
-// SYSTEM_TABS (every fixed layout but the Workspace) is public/layout-ids.js's, the one list; re-exported for the pages that ask here.
-import { SYSTEM_TABS } from './layout-ids.js';
-export { SYSTEM_TABS };
+// A fixed layout is any id that is not the Workspace and not a saved layout's (public/layout-ids.js isSavedLayoutId): the page keeps no
+// list of the modules' workspaces, the server names the ones that are on.
+import { isSavedLayoutId } from './layout-ids.js';
+export { isSavedLayoutId };
 // `last` (plan-workspaces.md, step 6) is the layout this person last used here, already checked as still available by
 // the page: it wins over the owner's default for anyone signed in ('workspace' too: the Workspace, as it was). A guest
 // has none, so the owner's default is theirs every time.
@@ -70,7 +71,7 @@ export function firstVisitLayout({ firstVisit = null, remembered = null, guest =
   if (!guest && typeof last === 'string' && last) return last;
   if (!guest && Array.isArray(remembered)) return 'workspace';
   const layout = firstVisit && typeof firstVisit.layout === 'string' && firstVisit.layout ? firstVisit.layout : 'workspace';
-  if (guest && SYSTEM_TABS.includes(layout)) return 'workspace';
+  if (guest && layout !== 'workspace' && !isSavedLayoutId(layout)) return 'workspace';
   return layout;
 }
 

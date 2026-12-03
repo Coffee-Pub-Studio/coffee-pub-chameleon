@@ -37,7 +37,7 @@
 // budgetEntryProblem, budgetWanted, fixedRows, saveCue) touch no document, so tools/check-nav.mjs runs them in node; the
 // page hands the panel what it needs (createSpaceSetup's `deps`).
 import { actionBar } from './action-bar.js';
-import { LAYOUT_IDS } from './layout-ids.js';
+import { LAYOUT_IDS, WORKSPACE_ID } from './layout-ids.js';
 import { groupOf } from './composites.js';
 import { confirmDialog } from './confirm.js';
 import { previewSpaceWelcome } from './welcome-note.js';
@@ -231,17 +231,18 @@ function budgetSent(v) {
 }
 const sameBudget = (a, b) => JSON.stringify(budgetSent(a)) === JSON.stringify(budgetSent(b));
 
-// The owner's tabs (plan-workspaces.md, "Owner controls"; server/layouts.js cleanTabs and tabsOf): the fixed layouts' ids in
-// their default order, and `tabs` whole as { order: [every id], hide: [ids] }. The Layouts section works on a draft that holds
+// The owner's tabs (plan-workspaces.md, "Owner controls"; server/layouts.js cleanTabs and tabsOf): the Workspace's id, and
+// `tabs` whole as { order: [every id], hide: [ids] }, as the server answers it (the modules' own workspaces are the server's to
+// list, so an id is any well-formed one). The Layouts section works on a draft that holds
 // `tabs` and `defaultLayout`; each helper answers a new draft and never changes the one it was given. Pure, for check-nav.
 export { LAYOUT_IDS };
 // Whole tabs from what is stored or sent: unknown ids and repeats are dropped, any id left out is added at the end in the
 // default order, and the Workspace is never in hide.
 export function tabsWhole(raw) {
   const have = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const list = (v) => (Array.isArray(v) ? v.filter((id, i) => LAYOUT_IDS.includes(id) && v.indexOf(id) === i) : []);
+  const list = (v) => (Array.isArray(v) ? v.filter((id, i) => typeof id === 'string' && (LAYOUT_IDS.includes(id) || WORKSPACE_ID.test(id)) && v.indexOf(id) === i) : []);
   const order = list(have.order);
-  return { order: [...order, ...LAYOUT_IDS.filter((id) => !order.includes(id))], hide: LAYOUT_IDS.filter((id) => id !== 'workspace' && list(have.hide).includes(id)) };
+  return { order: [...order, ...LAYOUT_IDS.filter((id) => !order.includes(id))], hide: list(have.hide).filter((id) => id !== 'workspace') };
 }
 const sameTabs = (a, b) => {
   const x = tabsWhole(a);
@@ -252,9 +253,10 @@ const sameTabs = (a, b) => {
 // owner's order, each { id, name, icon, shown, locked }. The Workspace is locked on (it can never be hidden). A name is the
 // layout's own (its default), not one person's rename.
 export function layoutRows(tabs, system = []) {
-  const here = new Map((Array.isArray(system) ? system : []).filter((l) => l && LAYOUT_IDS.includes(l.id)).map((l) => [l.id, l]));
+  const here = new Map((Array.isArray(system) ? system : []).filter((l) => l && typeof l.id === 'string' && (LAYOUT_IDS.includes(l.id) || WORKSPACE_ID.test(l.id))).map((l) => [l.id, l]));
   const whole = tabsWhole(tabs);
-  return whole.order.filter((id) => here.has(id)).map((id) => {
+  // A layout the server lists that the owner's order leaves out follows it, in the server's order.
+  return [...whole.order, ...[...here.keys()].filter((id) => !whole.order.includes(id))].filter((id) => here.has(id)).map((id) => {
     const l = here.get(id);
     return { id, name: String(l.defaultName || l.name || id), icon: l.defaultIcon || l.icon || '', shown: id === 'workspace' || !whole.hide.includes(id), locked: id === 'workspace' };
   });
@@ -262,7 +264,7 @@ export function layoutRows(tabs, system = []) {
 // Show or hide one layout in the bar. The Workspace and an unknown id are no change. Hiding the layout that opens first puts
 // the Workspace back as what opens first (the default must be a layout that is shown).
 export function withLayoutShown(draft = {}, id, on) {
-  if (id === 'workspace' || !LAYOUT_IDS.includes(id)) return draft;
+  if (id === 'workspace' || typeof id !== 'string' || !WORKSPACE_ID.test(id)) return draft;
   const whole = tabsWhole(draft.tabs);
   const hide = on ? whole.hide.filter((h) => h !== id) : [...whole.hide.filter((h) => h !== id), id];
   const next = { ...draft, tabs: tabsWhole({ order: whole.order, hide }) };
@@ -271,28 +273,31 @@ export function withLayoutShown(draft = {}, id, on) {
 }
 // Move one layout up (`by` -1) or down (+1) past its neighbour among the layouts this space can show (`available`, ids);
 // ids it cannot show keep their places. At the end of the list, or an unknown id, no change.
-export function withLayoutMoved(draft = {}, id, by, available = LAYOUT_IDS) {
+export function withLayoutMoved(draft = {}, id, by, available = null) {
   const whole = tabsWhole(draft.tabs);
-  const here = whole.order.filter((x) => available.includes(x));
+  // A layout the space can show that the owner's order leaves out follows it.
+  const all = [...whole.order, ...(available || []).filter((x) => !whole.order.includes(x))];
+  const here = all.filter((x) => !available || available.includes(x));
   const at = here.indexOf(id);
   const to = at + (by < 0 ? -1 : 1);
   if (at < 0 || to < 0 || to >= here.length) return draft;
-  const order = [...whole.order];
+  const order = [...all];
   const a = order.indexOf(here[at]);
   const b = order.indexOf(here[to]);
   [order[a], order[b]] = [order[b], order[a]];
   return { ...draft, tabs: { order, hide: whole.hide } };
 }
 // "<name> moved to position N." for the live region: N counts the layouts this space can show, from 1.
-export function movedWords(draft = {}, id, name, available = LAYOUT_IDS) {
-  const at = tabsWhole(draft.tabs).order.filter((x) => available.includes(x)).indexOf(id);
+export function movedWords(draft = {}, id, name, available = null) {
+  const order = tabsWhole(draft.tabs).order;
+  const at = [...order, ...(available || []).filter((x) => !order.includes(x))].filter((x) => !available || available.includes(x)).indexOf(id);
   return at < 0 ? '' : `${name} moved to position ${at + 1}.`;
 }
 // Pick what opens first: the Workspace is no default (null), a fixed layout the owner hid cannot be picked, anything else
 // (a fixed layout shown, or a shared layout's id) is.
 export function withOpensFirst(draft = {}, id) {
   if (id === 'workspace' || !id) return { ...draft, defaultLayout: null };
-  if (LAYOUT_IDS.includes(id) && tabsWhole(draft.tabs).hide.includes(id)) return draft;
+  if (tabsWhole(draft.tabs).hide.includes(id)) return draft;
   return { ...draft, defaultLayout: id };
 }
 
@@ -301,7 +306,7 @@ export function withOpensFirst(draft = {}, id) {
 // aiOff, budget }; a field left out of `after` is unchanged. The budget goes as null (none) or { amount, currency? }. The phase dates go whole, when any phase's start or end changed
 // (the order of the keys is no change). A name is trimmed, and an empty one is no change. The first visit's layout and
 // Opens with are independent (plan-layout-views.md, step 5): each goes only when it changed, never one for the other.
-// `defaultLayout` is 'calendar', 'map' or a shared layout's id; the Workspace (null, or 'workspace') goes as null. The
+// `defaultLayout` is a module's workspace id ('calendar', 'maps') or a shared layout's id; the Workspace (null, or 'workspace') goes as null. The
 // members are a set (their order is no change). {} when nothing changed.
 const sameAiSees = (a, b) => (a ? (b ? sameSees(a, b) : false) : !b);
 const layoutOrNull = (v) => (typeof v === 'string' && v && v !== 'workspace' ? v : null);
@@ -1299,7 +1304,7 @@ export function createSpaceSetup(deps) {
     const picked = choices.some((c) => c.id === draft.defaultLayout) ? draft.defaultLayout : 'workspace';
     for (const r of el.querySelectorAll('input[name="setup-first-visit"]')) {
       r.checked = r.value === picked;
-      const hid = LAYOUT_IDS.includes(r.value) && r.value !== 'workspace' && tabsWhole(draft.tabs).hide.includes(r.value);
+      const hid = r.value !== 'workspace' && tabsWhole(draft.tabs).hide.includes(r.value);
       r.disabled = !layouts.canSetDefault || hid;
     }
   };

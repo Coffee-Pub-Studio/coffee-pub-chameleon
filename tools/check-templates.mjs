@@ -27,7 +27,10 @@ const PRODUCT = 'Testname';
 process.env.PRODUCT_NAME = PRODUCT;
 const templates = require('../server/templates.js');
 const layoutShapes = require('../server/layout-shapes.js');
-const layoutIds = require('../server/layouts.js').SYSTEM_IDS;
+// The ids a template's tab list may name, in the order the shipped templates write them: the Workspace and each workspace the modules declare
+// (server/module-workspaces.js; the declared ones, by id, are what the refusal's sentence lists).
+const layoutIds = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+const declaredTabIds = ['workspace', ...require('../server/module-workspaces.js').declaredWorkspaces({ builtins: require('../server/builtin-modules.js').BUILTIN_MODULES, enabled: [...require('../server/templates.js').bundledManifests().values()].map((manifest) => ({ manifest })) }).map((d) => d.id)];
 const templateFile = require('../server/template-file.js');
 const { buildEnvironment } = require('../server/environment.js');
 const { bundledModules, buildModule, bundledBuild, bundledBuildCount, zipFiles } = require('../server/module-build.js');
@@ -150,7 +153,9 @@ try {
       // What each shipped template seeded before it had a tab list: the same now (the list is written out in every file).
       // The Projects tab (`schedule`, Thomas 2026-11-23): Projects shows it second; Default and Travel show every layout, so it too;
       // Gaming, Education and Mentoring list it hidden.
-      const before = { default: { hide: ['todo'] }, games: { order: ['conference', 'workspace', 'calendar', 'map', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['whiteboard', 'documents', 'schedule', 'todo'] }, learning: { hide: ['map', 'whiteboard', 'schedule', 'todo'] }, mentoring: { hide: ['map', 'whiteboard', 'schedule', 'todo'] }, project: { order: ['workspace', 'schedule', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['map', 'whiteboard', 'todo'] }, travel: { hide: ['todo'] } };
+      // The order is stored whole (no host list says what the default order is, so a template's own is kept as it is written).
+      const standard = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+      const before = { default: { order: standard, hide: ['todo'] }, games: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['whiteboard', 'documents', 'schedule', 'todo'] }, learning: { order: standard, hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, mentoring: { order: standard, hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, project: { order: ['workspace', 'schedule', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['maps', 'whiteboard', 'todo'] }, travel: { order: standard, hide: ['todo'] } };
       // To-do (`todo`, plan-todo-list.md, decision 7): every shipped list names it hidden, so no template shows it.
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
       assert.equal(space.defaultLayout, t.id === 'games' ? 'conference' : undefined, `${t.id}: what opens first`);
@@ -162,7 +167,7 @@ try {
 
   await test('the Default template (decisions 3 and 33): the whole catalog as "*", no words, the core call, nothing added', () => {
     const d = templates.get('default');
-    assert.deepEqual([d.id, d.name, d.version, d.modules, d.words, d.home, d.phases, d.reactions, d.iconSet, d.starterSpaces, d.settings, d.lobby], ['default', 'Default', 5, '*', {}, null, [], [], [], [], {}, {}]);
+    assert.deepEqual([d.id, d.name, d.version, d.modules, d.words, d.home, d.phases, d.reactions, d.iconSet, d.starterSpaces, d.settings, d.lobby], ['default', 'Default', 6, '*', {}, null, [], [], [], [], {}, {}]);
     assert.deepEqual(d.call, { joinOnEntry: false, position: 'top', layout: 'grid' });
     assert.equal(templates.defaultTemplate(), d);
     assert.deepEqual(templates.moduleIdsOf(d), '*');
@@ -344,7 +349,7 @@ try {
     assert.deepEqual(problems(minimal({ call: { joinOnEntry: 'yes' } })), ['call.joinOnEntry must be true or false.']);
     assert.deepEqual(problems(minimal({ call: { position: 'middle' } })), ['call.position must be one of top, bottom, left, right, float, workspace, window.']);
     assert.deepEqual(problems(minimal({ call: { layout: 'mosaic' } })), ['call.layout must be one of grid, strip, focus, spotlight.']);
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { layout: { shape: 'two-equal', areas: ['polls', null] }, tabs: [{ id: 'calendar', show: true }, { id: 'map', show: false }] } })), []);
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { layout: { shape: 'two-equal', areas: ['polls', null] }, tabs: [{ id: 'calendar', show: true }, { id: 'maps', show: false }] } })), []);
     assert.deepEqual(problems(minimal({ workspace: { layout: { shape: 'one', areas: ['polls'] } } })), ['The layout uses Polls, which this template doesn\'t include.'], 'an area names only this template\'s modules');
     assert.deepEqual(problems(minimal({ modules: '*', workspace: { layout: { shape: 'two-equal', areas: ['polls', 'nope'] } } })), ['The layout uses nope, which this template doesn\'t include.']);
     assert.deepEqual(problems(minimal({ modules: '*', workspace: { layout: { shape: 'two-equal', areas: ['polls', null] } } })), [], 'with "*", any module of the catalog');
@@ -383,11 +388,11 @@ try {
     assert.deepEqual(stacked({ chat: {}, polls: {}, todo: {}, calendar: {} }), [], 'with the Calendar: To-do stacks too');
     assert.deepEqual(stacked('*'), [], '"*" counts the Calendar as on, and To-do still stacks');
     for (const old of [{ show: ['calendar'] }, { opensFirst: 'calendar' }]) assert.deepEqual(problems(minimal({ workspace: old })), ['"workspace" takes only layout and tabs.'], 'show and opensFirst are gone');
-    const sentence = `workspace.tabs must be a list of rows { id, show }, each of ${layoutIds.join(', ')} at most once, with at least one shown and the workspace never hidden.`;
+    const sentence = `workspace.tabs must be a list of rows { id, show }, each of ${declaredTabIds.join(', ')} at most once, with at least one shown and the workspace never hidden.`;
     const row = (id, show = true) => ({ id, show });
-    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('conference'), row('workspace'), row('map', false)] } })), [], 'a list in the owner\'s order, a row hidden, some layouts left out');
-    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('calendar'), row('map', false)] } })), [], 'the Workspace row may be left out');
-    for (const bad of [[], 'calendar', [row('nope')], [row('calendar'), row('calendar', false)], [row('calendar', false), row('map', false)], [row('workspace', false), row('calendar')], [{ id: 'calendar' }], [{ id: 'calendar', show: 'yes' }], [{ id: 'calendar', show: true, extra: 1 }], ['calendar'], [null], Array.from({ length: 7 }, () => row('calendar'))]) {
+    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('conference'), row('workspace'), row('maps', false)] } })), [], 'a list in the owner\'s order, a row hidden, some layouts left out');
+    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('calendar'), row('maps', false)] } })), [], 'the Workspace row may be left out');
+    for (const bad of [[], 'calendar', [row('nope')], [row('calendar'), row('calendar', false)], [row('calendar', false), row('maps', false)], [row('workspace', false), row('calendar')], [{ id: 'calendar' }], [{ id: 'calendar', show: 'yes' }], [{ id: 'calendar', show: true, extra: 1 }], ['calendar'], [null], Array.from({ length: 7 }, () => row('calendar'))]) {
       assert.deepEqual(problems(minimal({ workspace: { tabs: bad } })), [sentence], JSON.stringify(bad));
     }
     assert.deepEqual(problems(minimal({ workspace: { tabs: [row('nope')] } })).parts, ['workspace'], 'the sentence goes under the Default Workspace');
@@ -701,7 +706,7 @@ try {
       const copy = await api('POST', '/api/environment/templates', { from: 'default', id: 'plain', name: 'Plain' });
       assert.equal(copy.status, 201, copy.text);
       const t = copy.json.template;
-      assert.deepEqual([t.id, t.name, t.version, t.source, t.editable, t.copiedFrom], ['plain', 'Plain', 1, 'own', true, { id: 'default', version: 5 }]);
+      assert.deepEqual([t.id, t.name, t.version, t.source, t.editable, t.copiedFrom], ['plain', 'Plain', 1, 'own', true, { id: 'default', version: 6 }]);
       assert.ok(t.modules && typeof t.modules === 'object' && t.modules.chat && t.modules.conference, 'chat and the conference listed by id');
       const enabled = (await api('GET', '/api/modules')).json.modules.filter((m) => m.enabled).map((m) => m.id);
       for (const id of enabled) assert.ok(id in t.modules, `${id} is listed`);
@@ -720,7 +725,7 @@ try {
         assert.deepEqual([r.status, r.json.error], [status, error], JSON.stringify(body));
       }
       const stored = JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).templates;
-      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'default', version: 5 }], ['trips', 1, { id: 'travel', version: 18 }]]);
+      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'default', version: 6 }], ['trips', 1, { id: 'travel', version: 19 }]]);
       for (const x of stored) assert.ok(x.createdAt && x.updatedAt, 'dated');
     });
 
@@ -774,7 +779,7 @@ try {
       assert.equal(file.status, 200, file.text);
       const imported = await api('POST', '/api/templates/import?id=from-file', file.json);
       assert.equal(imported.status, 201, imported.text);
-      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 18, null]);
+      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 19, null]);
       const theme = await api('POST', '/api/templates/import?id=themed', { ...file.json, theme: { name: 'x' } });
       assert.deepEqual([theme.status, theme.json.error.slice(0, 32)], [400, '"theme" is not a template field;']);
       const badLayout = { ...file.json, workspace: { layout: { shape: 'one', areas: ['zzz'] } } };

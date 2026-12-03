@@ -1,7 +1,7 @@
 {
   "id": "whiteboard",
   "name": "Whiteboard",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "icon": "chalkboard",
   "color": "teal",
   "content": "flush",
@@ -17,6 +17,7 @@
     "space"
   ],
   "surfaces": {
+    "workspace": {},
     "canvas": {
       "entry": "canvas.html",
       "width": 640,

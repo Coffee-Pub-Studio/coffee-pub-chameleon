@@ -1,7 +1,7 @@
 {
   "id": "maps",
   "name": "Maps",
-  "version": "0.10.20",
+  "version": "0.10.21",
   "content": "flush",
   "icon": "map-location-dot",
   "color": "pink",
@@ -13,6 +13,7 @@
     "person"
   ],
   "surfaces": {
+    "workspace": {},
     "destination": [
       {
         "id": "map",

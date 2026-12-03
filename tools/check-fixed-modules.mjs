@@ -38,9 +38,9 @@ const { bootSeeded, stopServer, freePort, findBrowser, launch, Tab, sleep } = aw
   assert.equal(cannot.note, `Also in the side panel. ${fixedSwitchReason('environment')}`, 'the reason follows the help');
   assert.equal(fixedSwitchReason('environment'), 'Only the owner can change this.');
   assert.equal(fixedSwitchReason('space'), 'Only the owner or the moderator can change this.');
-  const twice = fixedRows([{ id: 'calendar', name: 'Calendar', settings: [todo] }, { id: 'map', name: 'Map', settings: [todo] }]);
+  const twice = fixedRows([{ id: 'calendar', name: 'Calendar', settings: [todo] }, { id: 'maps', name: 'Maps', settings: [todo] }]);
   assert.equal(twice.length, 1, 'a setting two workspaces offer is one switch');
-  assert.deepEqual(twice[0].where, ['Calendar', 'Map']);
+  assert.deepEqual(twice[0].where, ['Calendar', 'Maps']);
   assert.equal(fixedRows([{ id: 'workspace', settings: [todo] }]).length, 0, 'the Workspace is no Fixed Workspace');
   assert.equal(fixedRows([{ id: 'calendar', settings: [{ ...todo, type: 'choice' }, { ...todo, module: 5 }, null] }]).length, 0, 'only boolean settings with a module and a key are drawn');
   assert.equal(fixedRows([{ ...system[1], settings: [{ ...todo, label: '<img src=x onerror=alert(1)>' }] }])[0].label, '<img src=x onerror=alert(1)>', 'text stays text here; the page sets it with textContent');
