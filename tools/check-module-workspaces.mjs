@@ -9,7 +9,7 @@
  *      each cleans, and its workspace id is its module's own id (Maps' is `maps`: the old `map` is gone, not an alias). The
  *      Conference declares its in code, on its built-in entry.
  *   3. The replacing check: no host list names a module workspace. The server's host list (server/layouts.js), the page's
- *      (public/layout-ids.js) and the files that read them hold the Workspace alone; the one list that still names modules by id is
+ *      (public/layout-ids.js) and the files that read them hold no workspace; the one list that still names modules by id is
  *      server/fixed-workspaces.js (the switches of decision 35, kept as it is), and it names only declared workspaces.
  *   4. declaredWorkspaces (server/module-workspaces.js): by id, one per id, built-in ones included, nothing the host reserves.
  */
@@ -102,7 +102,7 @@ const bundled = bundledManifests();
     ok(!/\b(MODULE_LAYOUT_IDS|SYSTEM_TABS|SYSTEM_TAB_DEFAULTS|SYSTEM_DEFAULTS)\b/.test(code(file)), `${file} reads none of the old host lists`);
   }
   const ids = fs.readFileSync(path.join(ROOT, 'public/layout-ids.js'), 'utf8');
-  same([...ids.matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]), ['workspace'], 'public/layout-ids.js lists the Workspace alone');
+  same([...ids.matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]), [], 'public/layout-ids.js lists no workspace (plan-shared-workspaces.md, step 3)');
   // The one host list that still names modules (decision 35's switches) names declared workspaces only.
   const declaredIds = new Set(['conference', ...SIX]);
   ok(Object.keys(FIXED_WORKSPACE_SETTINGS).every((id) => declaredIds.has(id)), 'server/fixed-workspaces.js keys are declared workspaces (the old `map` is not one)');

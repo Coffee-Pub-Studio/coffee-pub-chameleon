@@ -6,10 +6,10 @@
 // /new), its parts as tabs, one at a time, each with its own address (#templates/<id>/<part>; decision 52).
 import { api, escapeHtml, word } from '/brand.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields } from '/template-fields.js';
-import { tabListHtml, tabListClick, tabListChange, readTabList } from '/tab-list.js';
+import { tabListHtml, tabListClick, tabListChange, readTabList, syncSharedRows, sharedCards } from '/tab-list.js';
 import { workspacesOf } from './layout-ids.js';
 import { setFoldHtml, setReactionChips, setIconChips, problemPlaces } from '/template-pages.js';
-import { mountTemplateLayout, templateLayoutModules, usesNote } from '/template-layout.js';
+import { mountTemplateWorkspaces, templateLayoutModules, usesNote } from '/template-layout.js';
 import { partsFor } from '/layout-picker.js';
 import { fileText } from '/file-text.js';
 import { confirmDialog } from '/confirm.js';
@@ -32,7 +32,7 @@ let nameOf = (slug) => slug; // an environment's name, from host.js's list
 let ready = false; // the list has come from host.js
 let pendingView = null; // an editor asked for (#templates/<id>/<part>) before the list came: [id, part]
 let editing = null; // the template being edited in full, or null for a new one
-let layoutPart = null; // the Default Workspace's layout (template-layout.js): the picker, or a line and Pick a shape
+let layoutPart = null; // the Default Workspace's shared workspaces (template-layout.js mountTemplateWorkspaces): a card each, its name and the picker
 let editingCantOpen = {}; // who can't open each of the template's modules by default (the editor route's `cantOpen`)
 let comparing = null; // the bundled id whose update is open in the compare panel
 let moduleIds = [...BUILT_IN]; // the modules a template can list: the ones the image ships, then any other a template names
@@ -387,22 +387,24 @@ async function openEditor(t, cantOpen = {}) {
     + `<input type="text" data-name maxlength="40" value="${escapeHtml((entries[id] && entries[id].name) || '')}" placeholder="${escapeHtml(moduleName(id))}" aria-label="${escapeHtml(moduleName(id))}: name">`
     + `${iconField(entries[id] && entries[id].icon, `${moduleName(id)}: icon, a Font Awesome name`, moduleIcon(id))}</div>`).join('');
   const w = (t && t.workspace) || {};
-  // The template's layout (plan-layout-picker.md, step 5): the layout picker, its areas offering the modules ticked under
-  // Modules (those with a place on the canvas), the notice "by default" from the route's cantOpen. The form's Save sends it.
+  // The template's shared workspaces (plan-layout-picker.md, step 5; plan-shared-workspaces.md, step 6): a card each, its name
+  // and the layout picker, its areas offering the modules ticked under Modules (those with a place on the canvas), the notice
+  // "by default" from the route's cantOpen. A card added, removed or renamed moves the tab list's rows with it. The form's
+  // Save sends them.
   if (layoutPart) layoutPart.destroy();
-  const layoutNow = layoutModules();
-  layoutPart = mountTemplateLayout($('te-layout'), {
-    record: w.layout || null,
-    ...layoutNow,
-    cantOpen: editingCantOpen,
-    byDefault: true,
+  layoutPart = null;
+  const shared = Array.isArray(w.shared) ? w.shared : [];
+  layoutPart = mountTemplateWorkspaces($('te-layout'), {
+    shared,
+    layout: () => ({ ...layoutModules(), cantOpen: editingCantOpen, byDefault: true }),
     readOnly: fixed,
     word,
     nameOf: shownName,
+    onCards: (cards) => syncSharedRows($('te-tabs'), cards),
     onChange: () => markLayoutUses(),
   });
   markLayoutUses();
-  $('te-tabs').innerHTML = tabListHtml(w.tabs, { editable: !fixed, workspaces: workspacesOf(shipped) });
+  $('te-tabs').innerHTML = tabListHtml(w.tabs, { editable: !fixed, workspaces: workspacesOf(shipped), shared: sharedCards(shared) });
   const c = (t && t.call) || {};
   $('te-join').checked = c.joinOnEntry === true;
   $('te-call-position').innerHTML = options(CALL_POSITIONS, c.position || 'top');
@@ -496,8 +498,8 @@ function layoutModules() {
   const all = editing && editing.modules === '*';
   const ticked = all ? moduleIds : selectedModules();
   const list = templateLayoutModules(ticked, { isCanvas: onCanvas, nameOf: shownName, iconOf: shownIcon });
-  const used = layoutPart ? layoutPart.arrangement() : (editing && editing.workspace && editing.workspace.layout) || null;
-  const gone = (used && Array.isArray(used.areas) ? used.areas : []).filter((id) => id && !list.some((m) => m.id === id));
+  const used = layoutPart ? layoutPart.arrangements() : ((editing && editing.workspace && Array.isArray(editing.workspace.shared)) ? editing.workspace.shared : []);
+  const gone = [...new Set(used.flatMap((u) => (u && Array.isArray(u.areas) ? u.areas : [])))].filter((id) => id && !list.some((m) => m.id === id));
   return { modules: list, others: templateLayoutModules(gone, { nameOf: shownName, iconOf: shownIcon }), parts: partsFor(list.map((m) => m.id)), ticked: all ? null : ticked };
 }
 // Under the Modules list: the modules the layout uses that are no longer ticked, said before saving (the same line is
@@ -591,8 +593,8 @@ function fields() {
   });
   const iconSet = iconSetNames();
   const tabs = readTabList($('te-tabs'));
-  const layout = layoutPart ? layoutPart.value() : null;
-  const workspace = { ...(layout ? { layout } : {}), ...(tabs ? { tabs } : {}) };
+  const shared = layoutPart && !$('te-layout').querySelector('[data-tw-add][hidden]') ? layoutPart.value() : null;
+  const workspace = { ...(shared ? { shared } : {}), ...(tabs ? { tabs } : {}) };
   const call = { joinOnEntry: $('te-join').checked, position: $('te-call-position').value, layout: $('te-call-layout').value };
   const starterSpaces = [...$('te-starter').children].map((row) => ({ name: row.querySelector('[data-starter-name]').value.trim(), description: row.querySelector('[data-starter-description]').value.trim() })).filter((sp) => sp.name || sp.description);
   const out = {

@@ -37,8 +37,7 @@
 // budgetEntryProblem, budgetWanted, fixedRows, saveCue) touch no document, so tools/check-nav.mjs runs them in node; the
 // page hands the panel what it needs (createSpaceSetup's `deps`).
 import { actionBar } from './action-bar.js';
-import { LAYOUT_IDS, WORKSPACE_ID } from './layout-ids.js';
-import { groupOf } from './composites.js';
+import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 import { confirmDialog } from './confirm.js';
 import { previewSpaceWelcome } from './welcome-note.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
@@ -118,7 +117,7 @@ export const fixedSwitchReason = (scope, word = (w) => w) => (scope === 'space' 
 export function fixedRows(system = [], word = (w) => w) {
   const rows = new Map();
   for (const entry of Array.isArray(system) ? system : []) {
-    if (!entry || entry.id === 'workspace' || !Array.isArray(entry.settings)) continue;
+    if (!entry || !Array.isArray(entry.settings)) continue;
     const place = String(entry.name || entry.defaultName || entry.id || '');
     for (const d of entry.settings) {
       if (!d || d.type !== 'boolean' || typeof d.module !== 'string' || typeof d.key !== 'string') continue;
@@ -231,56 +230,50 @@ function budgetSent(v) {
 }
 const sameBudget = (a, b) => JSON.stringify(budgetSent(a)) === JSON.stringify(budgetSent(b));
 
-// The owner's tabs (plan-workspaces.md, "Owner controls"; server/layouts.js cleanTabs and tabsOf): the Workspace's id, and
-// `tabs` whole as { order: [every id], hide: [ids] }, as the server answers it (the modules' own workspaces are the server's to
-// list, so an id is any well-formed one). The Layouts section works on a draft that holds
-// `tabs` and `defaultLayout`; each helper answers a new draft and never changes the one it was given. Pure, for check-nav.
-export { LAYOUT_IDS };
-// Whole tabs from what is stored or sent: unknown ids and repeats are dropped, any id left out is added at the end in the
-// default order, and the Workspace is never in hide.
-// TRANSITIONAL (plan-shared-workspaces.md, step 2; step 3 rewrites this list): the server no longer lists the Workspace as a tab
-// (decision 13) and refuses its id in `tabs`, but this page still draws it as its own base tab, first and locked on. So it is put
-// first here, and left out of what is sent (withoutBase, at the one PATCH).
+// The owner's tabs (plan-workspaces.md, "Owner controls"; plan-shared-workspaces.md, decisions 1, 5 and 13; server/layouts.js
+// cleanTabs and tabsOf): `tabs` whole as { order: [every id], hide: [ids] }, as the server answers it, over the modules'
+// workspaces (the Conference's too) and the shared workspaces. No workspace is the page's own or locked on: the server keeps at
+// least one shown ("Keep at least one workspace on.", said where Save says what it refused). The Layout tab works on a draft
+// that holds `tabs` and `defaultLayout`; each helper answers a new draft and never changes the one it was given. Pure, for
+// check-nav.
+const tabId = (id) => typeof id === 'string' && (WORKSPACE_ID.test(id) || isSavedLayoutId(id));
+// Whole tabs from what is stored or sent: anything that is not a workspace's id, and repeats, are dropped.
 export function tabsWhole(raw) {
   const have = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const list = (v) => (Array.isArray(v) ? v.filter((id, i) => typeof id === 'string' && (LAYOUT_IDS.includes(id) || WORKSPACE_ID.test(id)) && v.indexOf(id) === i) : []);
-  const order = list(have.order).filter((id) => !LAYOUT_IDS.includes(id));
-  return { order: [...LAYOUT_IDS, ...order], hide: list(have.hide).filter((id) => id !== 'workspace') };
+  const list = (v) => (Array.isArray(v) ? v.filter((id, i) => tabId(id) && v.indexOf(id) === i) : []);
+  return { order: list(have.order), hide: list(have.hide) };
 }
-// The PATCH body as the server takes it: the page's base tab is no tab there (TRANSITIONAL, as tabsWhole says).
-export const withoutBase = (patch) => (patch && patch.tabs ? { ...patch, tabs: { ...patch.tabs, order: patch.tabs.order.filter((id) => !LAYOUT_IDS.includes(id)) } } : patch);
 const sameTabs = (a, b) => {
   const x = tabsWhole(a);
   const y = tabsWhole(b);
   return x.order.join() === y.order.join() && x.hide.join() === y.hide.join();
 };
-// The rows of the Layouts section: the layouts this space can show (`system`, the server's list for this person), in the
-// owner's order, each { id, name, icon, shown, locked }. The Workspace is locked on (it can never be hidden). A name is the
-// layout's own (its default), not one person's rename.
-export function layoutRows(tabs, system = []) {
-  const here = new Map((Array.isArray(system) ? system : []).filter((l) => l && typeof l.id === 'string' && (LAYOUT_IDS.includes(l.id) || WORKSPACE_ID.test(l.id))).map((l) => [l.id, l]));
+// The rows of Tabs in the bar: the workspaces this space can show, in the owner's order, each { id, kind, name, icon, shown }:
+// a module's (`system`, the server's list for this person: the Conference's too), kind 'module', its own name and icon; a
+// shared one (`shared`, GET .../layouts's), kind 'shared', its name and icon (none: the columns). One the owner's order leaves
+// out follows it, in the server's order.
+export function layoutRows(tabs, system = [], shared = []) {
+  const here = new Map();
+  for (const l of Array.isArray(system) ? system : []) if (l && typeof l.id === 'string' && WORKSPACE_ID.test(l.id) && !here.has(l.id)) here.set(l.id, { kind: 'module', name: String(l.defaultName || l.name || l.id), icon: l.defaultIcon || l.icon || '' });
+  for (const l of Array.isArray(shared) ? shared : []) if (l && isSavedLayoutId(l.id) && !here.has(l.id)) here.set(l.id, { kind: 'shared', name: String(l.name || l.id), icon: l.icon || 'columns' });
   const whole = tabsWhole(tabs);
-  // A layout the server lists that the owner's order leaves out follows it, in the server's order.
-  return [...whole.order, ...[...here.keys()].filter((id) => !whole.order.includes(id))].filter((id) => here.has(id)).map((id) => {
-    const l = here.get(id);
-    return { id, name: String(l.defaultName || l.name || id), icon: l.defaultIcon || l.icon || '', shown: id === 'workspace' || !whole.hide.includes(id), locked: id === 'workspace' };
-  });
+  return [...whole.order, ...[...here.keys()].filter((id) => !whole.order.includes(id))].filter((id) => here.has(id)).map((id) => ({ id, ...here.get(id), shown: !whole.hide.includes(id) }));
 }
-// Show or hide one layout in the bar. The Workspace and an unknown id are no change. Hiding the layout that opens first puts
-// the Workspace back as what opens first (the default must be a layout that is shown).
+// Show or hide one workspace in the bar; an id that is not a workspace's is no change. Hiding the one that opens first leaves
+// none picked (the first one shown opens first): the default must be a workspace that is shown.
 export function withLayoutShown(draft = {}, id, on) {
-  if (id === 'workspace' || typeof id !== 'string' || !WORKSPACE_ID.test(id)) return draft;
+  if (!tabId(id)) return draft;
   const whole = tabsWhole(draft.tabs);
   const hide = on ? whole.hide.filter((h) => h !== id) : [...whole.hide.filter((h) => h !== id), id];
   const next = { ...draft, tabs: tabsWhole({ order: whole.order, hide }) };
   if (!on && draft.defaultLayout === id) next.defaultLayout = null;
   return next;
 }
-// Move one layout up (`by` -1) or down (+1) past its neighbour among the layouts this space can show (`available`, ids);
+// Move one workspace up (`by` -1) or down (+1) past its neighbour among the ones this space can show (`available`, ids);
 // ids it cannot show keep their places. At the end of the list, or an unknown id, no change.
 export function withLayoutMoved(draft = {}, id, by, available = null) {
   const whole = tabsWhole(draft.tabs);
-  // A layout the space can show that the owner's order leaves out follows it.
+  // A workspace the space can show that the owner's order leaves out follows it.
   const all = [...whole.order, ...(available || []).filter((x) => !whole.order.includes(x))];
   const here = all.filter((x) => !available || available.includes(x));
   const at = here.indexOf(id);
@@ -292,16 +285,16 @@ export function withLayoutMoved(draft = {}, id, by, available = null) {
   [order[a], order[b]] = [order[b], order[a]];
   return { ...draft, tabs: { order, hide: whole.hide } };
 }
-// "<name> moved to position N." for the live region: N counts the layouts this space can show, from 1.
+// "<name> moved to position N." for the live region: N counts the workspaces this space can show, from 1.
 export function movedWords(draft = {}, id, name, available = null) {
   const order = tabsWhole(draft.tabs).order;
   const at = [...order, ...(available || []).filter((x) => !order.includes(x))].filter((x) => !available || available.includes(x)).indexOf(id);
   return at < 0 ? '' : `${name} moved to position ${at + 1}.`;
 }
-// Pick what opens first: the Workspace is no default (null), a fixed layout the owner hid cannot be picked, anything else
-// (a fixed layout shown, or a shared layout's id) is.
+// Pick what opens first (decisions 5 and 18): none (null or '': the first one shown opens first), or a workspace that is shown,
+// a module's or a shared one. One the owner hid cannot be picked.
 export function withOpensFirst(draft = {}, id) {
-  if (id === 'workspace' || !id) return { ...draft, defaultLayout: null };
+  if (!id) return { ...draft, defaultLayout: null };
   if (tabsWhole(draft.tabs).hide.includes(id)) return draft;
   return { ...draft, defaultLayout: id };
 }
@@ -311,10 +304,10 @@ export function withOpensFirst(draft = {}, id) {
 // aiOff, budget }; a field left out of `after` is unchanged. The budget goes as null (none) or { amount, currency? }. The phase dates go whole, when any phase's start or end changed
 // (the order of the keys is no change). A name is trimmed, and an empty one is no change. The first visit's layout and
 // Opens with are independent (plan-layout-views.md, step 5): each goes only when it changed, never one for the other.
-// `defaultLayout` is a module's workspace id ('calendar', 'maps') or a shared layout's id; the Workspace (null, or 'workspace') goes as null. The
+// `defaultLayout` is a module's workspace id ('calendar', 'maps') or a shared workspace's id; none goes as null. The
 // members are a set (their order is no change). {} when nothing changed.
 const sameAiSees = (a, b) => (a ? (b ? sameSees(a, b) : false) : !b);
-const layoutOrNull = (v) => (typeof v === 'string' && v && v !== 'workspace' ? v : null);
+const layoutOrNull = (v) => (typeof v === 'string' && v ? v : null);
 // `phaseIds`, when given, are the phases the panel shows (the space's template's): the dates go only for those. A date the
 // space holds for a phase its template no longer has (the template was changed) is neither sent nor a change, so a save
 // never carries it and the server keeps it (plan-space-templates.md, "Phase dates after a change").
@@ -682,46 +675,36 @@ export function createSpaceSetup(deps) {
         <p class="setup-phases-status" id="setup-phases-status" role="status" aria-live="polite"></p></section>`;
   }
 
-  // Tabs in the bar, the first section of the Layout tab (plan-workspaces.md, step 3, decisions 4, 13, 22 and 38): one row per fixed layout this
-  // space can show, in the owner's order, each with Show in the bar (the Workspace's is on and cannot be turned off), Move up
-  // and Move down (buttons, so no dragging), and Opens first: the radios of one name, `setup-first-visit`, that First visit's
-  // shared layouts share. One choice, the space's defaultLayout. Painted by paintLayoutRows(); a draft, saved with Save.
+  // Tabs in the bar, the first section of the Layout tab (plan-workspaces.md, decisions 4, 13, 22 and 38; plan-shared-workspaces.md,
+  // step 3): one row per workspace this space can show, shared and module ones alike, in the owner's order, each with Show in
+  // the bar, Move up and Move down (buttons, so no dragging), and Opens first: the radios of one name, `setup-first-visit`,
+  // that First visit's None shares. One choice, the space's defaultLayout. Painted by paintLayoutRows(); a draft, saved with
+  // Save. The server keeps at least one shown; its sentence is said where Save says what it refused.
   function layoutsSectionHtml() {
     return `<section class="setup-section" data-section="layouts"><h3 class="setup-heading" id="setup-layouts-heading">Tabs in the bar</h3>
-        <p class="hint" id="setup-layouts-hint">Which tabs show in the bar at the top of this ${esc(spaceWord())}, in what order, and which opens first. Everyone in this ${esc(spaceWord())} sees them. One you show is pinned: it stays in the bar for everyone, and nobody can hide it for themselves.</p>
+        <p class="hint" id="setup-layouts-hint">Which workspaces show as tabs at the top of this ${esc(spaceWord())}, in what order, and which opens first. Everyone in this ${esc(spaceWord())} sees them. One you show is pinned: it stays in the bar for everyone, and nobody can hide it for themselves. Keep at least one on.</p>
         <ul class="setup-layout-rows" id="setup-layout-rows" aria-labelledby="setup-layouts-heading" aria-describedby="setup-layouts-hint"></ul>
         <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p></section>`;
   }
-  // Layouts for everyone, a section of the Layout tab (plan-workspaces.md, decisions 39 and 49; the designer's revised2.md,
-  // section 6): the space's layouts for everyone by name, and Copy one of mine, which offers one of the person's own
-  // workspaces to everyone as a layout (its shape and areas), at once. Only for those who may make one (`canShare`: the
-  // owner, the admin and this space's moderators). Painted by paintShared(); the copy is copyMine().
+  // Shared workspaces, a section of the Layout tab (plan-workspaces.md, decisions 39 and 49; plan-shared-workspaces.md, step 3):
+  // Copy one of mine, which offers one of the person's own workspaces to everyone as a shared workspace (its shape and areas),
+  // at once; its tab then joins the rows above. Only for those who may make one (`canShare`: the owner, the admin and this
+  // space's moderators). The copy is copyMine().
   function sharedSectionHtml() {
-    return `<section class="setup-section" data-section="shared-layouts" id="setup-shared-section" hidden><h3 class="setup-heading" id="setup-shared-heading">Layouts for everyone</h3>
-        <p class="hint" id="setup-shared-hint">Anyone in this ${esc(spaceWord())} can open these from a tab's menu. To offer one of your own workspaces, copy it. This happens at once.</p>
-        <ul class="setup-layout-rows" id="setup-shared-rows" aria-labelledby="setup-shared-heading"></ul>
+    return `<section class="setup-section" data-section="shared-layouts" id="setup-shared-section" hidden><h3 class="setup-heading" id="setup-shared-heading">Shared workspaces</h3>
+        <p class="hint" id="setup-shared-hint">A shared workspace is a tab for everyone in this ${esc(spaceWord())}. Make one with New workspace for everyone, in the menu at the end of the tabs. To share one of your own workspaces, copy it. This happens at once.</p>
         <p><button type="button" class="btn btn-small" id="setup-copy-mine" aria-haspopup="menu" aria-describedby="setup-shared-hint"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copy one of mine</button></p>
         <p class="hint" id="setup-copy-status" role="status" aria-live="polite"></p></section>`;
   }
-  // First visit, a section of the Layout tab (plan-layout-views.md, step 5; plan-workspaces.md, step 3): what a new person sees
-  // in the Workspace (the template's layout, one read-only line; plan-layout-picker.md, step 3), and the shared layouts by name, which share Opens first's radios with the
-  // fixed layouts above (paintLayouts). Each person's own arrangement is remembered once they have a module open.
+  // First visit, a section of the Layout tab (plan-shared-workspaces.md, decisions 5 and 18): what a new person sees is the tab
+  // picked with Opens first above; None (a radio of the same group) picks none, and then the first tab shown opens first. Each
+  // person's own arrangement of each workspace is remembered once they change it.
   function firstVisitHtml() {
     return `<section class="setup-section" data-section="first-visit"><h3 class="setup-heading" id="setup-first-visit-heading">First visit</h3>
-        <p class="hint setup-first-visit-hint" id="setup-first-visit-hint">What someone sees the first time they enter this ${esc(spaceWord())}. Once they open something, their own arrangement is remembered. Opens first, above, picks the layout; a shared layout can be picked here.</p>
-        <div class="setup-opens-with-layout" id="setup-opens-with-layout" hidden>
-          <span class="setup-opens-with-layout-text" id="setup-opens-with-layout-text"></span>
-          <button type="button" class="btn btn-small" id="setup-opens-with-layout-stop">Stop using it</button>
-        </div>
+        <p class="hint setup-first-visit-hint" id="setup-first-visit-hint">What someone sees the first time they enter this ${esc(spaceWord())}: the tab that opens first, picked above. With none picked, the first tab shown opens first. Once they change a workspace, their own arrangement of it is remembered.</p>
         <fieldset class="setup-first-visit" id="setup-first-visit" aria-labelledby="setup-first-visit-heading" aria-describedby="setup-first-visit-hint">
-          <div class="setup-workspace-content">
-            <p class="setup-subheading" id="setup-opens-with-label">In the Workspace, a new person sees these open</p>
-            <p class="setup-opens-with-read" id="setup-opens-with"></p>
-            <p class="hint" id="setup-opens-with-hint">This comes from the ${esc(spaceWord())}'s template.</p>
-          </div>
-          <div class="setup-first-layouts" id="setup-first-visit-layouts"></div>
-        </fieldset>
-        <p class="hint" id="setup-layout-note" hidden></p></section>`;
+          <label class="setup-choice"><input type="radio" name="setup-first-visit" value="" id="setup-first-none"><span class="setup-choice-name">None: the first tab opens first</span></label>
+        </fieldset></section>`;
   }
 
   // The Layout tab (plan-workspaces.md, decision 38): Tabs in the bar, then First visit; for a moderator, who has no Members
@@ -1118,7 +1101,6 @@ export function createSpaceSetup(deps) {
     paintMembers();
     paintGuestLink();
     if (q('#setup-first-visit')) paintLayouts();
-    if (q('#setup-opens-with')) paintOpensWith();
     const ai = q('#setup-ai-off');
     if (ai) ai.checked = draft.aiOff;
     paintAiSees();
@@ -1268,67 +1250,36 @@ export function createSpaceSetup(deps) {
     note.hidden = !note.textContent;
   }
 
-  // Opens with, as space-settings draws it: what can open now (the chat, the modules on here), then any saved id that
-  // cannot open now, kept and said why. The conference is not a switch here: the call follows joining (GitHub #199), so
-  // a `conference` id a list still holds is kept in the stored list and not drawn.
-  function choices() {
-    const o = state.options;
-    const shown = (id, name, icon) => ({ id, name, icon, ...(o.builtin.find((b) => b.id === id) || {}) });
-    return [
-      shown('chat', 'Chat', 'message'),
-      ...o.modules.map((m) => ({ id: m.id, name: m.name, icon: m.icon })),
-    ];
-  }
-  // What the template opens a new person with, as a sentence: read only (the template's Default Workspace decides): its
-  // layout's shape and the modules in it, in plain words (opens-with.js, layoutLine).
-  function paintOpensWith() {
-    const all = choices();
-    q('#setup-opens-with').textContent = layoutLine({
-      layout: state.options.layout,
-      space: spaceWord(),
-      modules: state.options.modules.map((m) => m.id),
-      canOpen: (id) => all.some((c) => c.id === id),
-      nameOf: (id) => all.find((c) => c.id === id)?.name || id,
-      groupOf: (id) => (all.some((c) => c.id === groupOf(id)) ? groupOf(id) : id),
-    });
-  }
-  // The layouts that can be what opens first: the fixed ones the server lists for this space (Layouts section), then the shared
-  // layouts by name, each with its icon. `fixed` and `shared` are the two parts; the radios of both are one group.
+  // The rows of Tabs in the bar, from the draft and the workspaces the server lists for this space.
   const iconOk = (icon) => /^[a-z0-9-]{1,40}$/.test(icon || '');
-  const fixedAvailable = () => layoutRows(state.draft.tabs, state.layouts.system);
-  function layoutChoices() {
-    const { shared } = state.layouts;
-    return [
-      ...fixedAvailable().filter((r) => r.id !== 'workspace').map((r) => ({ id: r.id, name: r.name, icon: iconOk(r.icon) ? r.icon : 'object-group' })),
-      ...shared.map((l) => ({ id: l.id, name: l.name, icon: iconOk(l.icon) && l.icon !== 'object-group' ? l.icon : 'user-group' })),
-    ];
-  }
+  const rowsNow = () => layoutRows(state.draft.tabs, state.layouts.system, state.layouts.shared);
+  // Opens first's radios (the rows' and First visit's None): the one picked, else None; a hidden workspace's is off.
   const radioChecks = () => {
     const { draft, layouts } = state;
-    const choices = [{ id: 'workspace' }, ...layoutChoices()];
-    const picked = choices.some((c) => c.id === draft.defaultLayout) ? draft.defaultLayout : 'workspace';
+    const rows = rowsNow();
+    const picked = rows.some((r) => r.id === draft.defaultLayout && r.shown) ? draft.defaultLayout : '';
     for (const r of el.querySelectorAll('input[name="setup-first-visit"]')) {
       r.checked = r.value === picked;
-      const hid = r.value !== 'workspace' && tabsWhole(draft.tabs).hide.includes(r.value);
+      const hid = Boolean(r.value) && tabsWhole(draft.tabs).hide.includes(r.value);
       r.disabled = !layouts.canSetDefault || hid;
     }
   };
-  // The Layouts section's rows, from the draft: written fresh on each change, the keyboard put back where it was.
+  // Tabs in the bar's rows, from the draft: written fresh on each change, the keyboard put back where it was.
   function paintLayoutRows(focus = null) {
     const list = q('#setup-layout-rows');
     if (!list) return;
-    const rows = fixedAvailable();
+    const rows = rowsNow();
     const can = state.layouts.canSetDefault;
-    list.innerHTML = rows.map((r, i) => {
+    list.innerHTML = rows.length ? rows.map((r, i) => {
       const name = escapeHtml(r.name);
-      return `<li class="setup-layout-row" data-layout="${escapeHtml(r.id)}">
-        <div class="setup-layout-head"><i class="fa-solid fa-${iconOk(r.icon) ? escapeHtml(r.icon) : 'object-group'} fa-fw" aria-hidden="true"${r.id === 'workspace' ? ' id="setup-workspace-icon"' : ''}></i><span class="setup-layout-name"${r.id === 'workspace' ? ' id="setup-workspace-name"' : ''}>${name}</span>${r.shown && !r.locked ? '<i class="fa-solid fa-thumbtack setup-layout-pinned" data-pinned title="Pinned: kept in the bar for everyone" aria-hidden="true"></i>' : ''}
+      return `<li class="setup-layout-row" data-layout="${escapeHtml(r.id)}" data-kind="${r.kind}">
+        <div class="setup-layout-head"><i class="fa-solid fa-${iconOk(r.icon) ? escapeHtml(r.icon) : 'object-group'} fa-fw" aria-hidden="true"></i><span class="setup-layout-name">${name}</span>${r.shown ? '<i class="fa-solid fa-thumbtack setup-layout-pinned" data-pinned title="Pinned: kept in the bar for everyone" aria-hidden="true"></i>' : ''}
           <span class="setup-layout-move"><button type="button" class="btn btn-small" data-move="up" aria-label="Move ${name} up"${i === 0 || !can ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Move up</button><button type="button" class="btn btn-small" data-move="down" aria-label="Move ${name} down"${i === rows.length - 1 || !can ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Move down</button></span></div>
         <div class="setup-layout-controls">
-          <label class="sdk-choice-row setup-layout-show"><span class="sdk-choice-text"><span class="sdk-choice-label">Show in the bar</span>${r.locked ? '<span class="sdk-choice-desc">The Workspace is always shown.</span>' : r.shown ? '<span class="sdk-choice-desc">Pinned: kept in the bar for everyone.</span>' : ''}</span><input type="checkbox" class="sdk-switch" role="switch" data-layout-show="${escapeHtml(r.id)}" aria-label="Show ${name} in the bar"${r.shown ? ' checked' : ''}${r.locked || !can ? ' disabled' : ''}></label>
-          <label class="setup-choice setup-layout-first"><input type="radio" name="setup-first-visit" value="${escapeHtml(r.id)}"${r.id === 'workspace' ? ' id="setup-first-workspace"' : ''} aria-label="${name} opens first"><span class="setup-choice-name">Opens first</span></label>
+          <label class="sdk-choice-row setup-layout-show"><span class="sdk-choice-text"><span class="sdk-choice-label">Show in the bar</span>${r.shown ? '<span class="sdk-choice-desc">Pinned: kept in the bar for everyone.</span>' : ''}</span><input type="checkbox" class="sdk-switch" role="switch" data-layout-show="${escapeHtml(r.id)}" aria-label="Show ${name} in the bar"${r.shown ? ' checked' : ''}${!can ? ' disabled' : ''}></label>
+          <label class="setup-choice setup-layout-first"><input type="radio" name="setup-first-visit" value="${escapeHtml(r.id)}" aria-label="${name} opens first"><span class="setup-choice-name">Opens first</span></label>
         </div></li>`;
-    }).join('');
+    }).join('') : `<li class="hint">Nothing can show here yet. Turn a ${esc(word('module'))} on, or make a workspace with New workspace for everyone.</li>`;
     radioChecks();
     if (focus) {
       const row = list.querySelector(`[data-layout="${CSS.escape(focus.id)}"]`);
@@ -1338,35 +1289,15 @@ export function createSpaceSetup(deps) {
     }
   }
   function paintLayouts() {
-    const { layouts } = state;
     paintLayoutRows();
-    const choices = layoutChoices().filter((c) => layouts.shared.some((l) => l.id === c.id));
-    q('#setup-first-visit-layouts').innerHTML = choices.map((c) => `<label class="setup-choice"><input type="radio" name="setup-first-visit" value="${escapeHtml(c.id)}"><i class="fa-solid fa-${escapeHtml(c.icon)} fa-fw" aria-hidden="true"></i><span class="setup-choice-name">${escapeHtml(c.name)}</span></label>`).join('');
-    radioChecks();
-    const note = q('#setup-layout-note');
-    // A layout for everyone is made with the layout picker, New layout for everyone in the menu on the Workspace's tab (plan-layout-picker.md, step 6).
-    note.textContent = layouts.shared.length ? '' : 'A shared layout can be picked too: make one with New layout for everyone, in the menu on the Workspace tab.';
-    note.hidden = !note.textContent;
-    paintLayoutLine();
-    paintShared();
-  }
-  // Layouts for everyone: shown to those who may make one, each layout a row with its icon and name, or a line saying
-  // there is none yet.
-  function paintShared() {
     const box = q('#setup-shared-section');
-    if (!box) return;
-    const { layouts } = state;
-    box.hidden = !layouts.canShare;
-    const rows = q('#setup-shared-rows');
-    rows.innerHTML = layouts.shared.length
-      ? layouts.shared.map((l) => `<li class="setup-layout-row"><div class="setup-layout-head"><i class="fa-solid fa-${iconOk(l.icon) ? escapeHtml(l.icon) : 'user-group'} fa-fw" aria-hidden="true"></i><span class="setup-layout-name">${escapeHtml(l.name || '')}</span></div></li>`).join('')
-      : '<li class="hint">None yet.</li>';
+    if (box) box.hidden = !state.layouts.canShare;
   }
-  // Copy one of mine: the person's own workspaces (GET .../workspaces; the Workspace is the space's, so not one of them),
-  // in the page's shared menu under the button. One with a layout (a shape) is copied as a layout for everyone under its
-  // name (POST .../layouts, shared, as New layout for everyone sends: the server checks the shape against what is on here
-  // and keeps its limits); one with no layout yet, or with the name of a layout for everyone, can't be, and says why.
-  // With none of their own, the line under the button says so and how to add one.
+  // Copy one of mine: the person's own workspaces (GET .../workspaces), in the page's shared menu under the button. One with a
+  // layout (a shape) is copied as a shared workspace under its name (POST .../layouts, shared, as New workspace for everyone
+  // sends: the server checks the shape against what is on here and keeps its limits), shown, at the end of the tabs; one with
+  // no layout yet, or with the name of a shared workspace, can't be, and says why. With none of their own, the line under the
+  // button says so and how to add one.
   async function copyMine(button) {
     if (!state || !state.layouts.canShare) return;
     const { space } = state;
@@ -1376,7 +1307,7 @@ export function createSpaceSetup(deps) {
     let own = [];
     try {
       const got = await api('GET', `/api/spaces/${encodeURIComponent(space.id)}/workspaces`);
-      own = (Array.isArray(got.workspaces) ? got.workspaces : []).filter((w) => w && w.id !== 'workspace' && typeof w.name === 'string');
+      own = (Array.isArray(got.workspaces) ? got.workspaces : []).filter((w) => w && typeof w.name === 'string');
     } catch (err) {
       say((err && err.message) || 'Your workspaces could not be read. Try again.');
       return;
@@ -1391,7 +1322,7 @@ export function createSpaceSetup(deps) {
       const hasShape = Boolean(w.shape && typeof w.shape.shape === 'string' && Array.isArray(w.shape.areas));
       const same = taken(w.name);
       if (!hasShape) return { icon: 'table-cells-large', label: w.name, disabled: true, hint: 'It has no layout yet. Pick one with Edit layout.' };
-      if (same) return { icon: 'table-cells-large', label: w.name, disabled: true, hint: `There is already a layout called ${same.name}.` };
+      if (same) return { icon: 'table-cells-large', label: w.name, disabled: true, hint: `There is already a shared workspace called ${same.name}.` };
       return { icon: 'table-cells-large', label: w.name, onPick: () => copyOne(w, button) };
     })];
     openHostMenu(button, items);
@@ -1405,24 +1336,24 @@ export function createSpaceSetup(deps) {
       if (!state || state.space.id !== space.id) return;
       if (got && got.layout) state.layouts.shared = [...state.layouts.shared, got.layout];
       paintLayouts();
-      if (status) status.textContent = `${w.name} is now a layout for everyone.`;
+      if (status) status.textContent = `${w.name} is now a workspace for everyone.`;
       if (typeof deps.onLayouts === 'function') deps.onLayouts(space.id);
     } catch (err) {
       if (status) status.textContent = (err && err.message) || `${w.name} could not be copied. Try again.`;
     }
     if (button && button.isConnected) button.focus();
   }
-  // One of the Layouts section's controls changed or was pressed: the draft follows, the rows are drawn again.
+  // One of the Layout tab's controls changed or was pressed: the draft follows, the rows are drawn again.
   function layoutsEvent(event) {
     if (!state) return;
     const t = event.target;
     const live = q('#setup-layouts-live');
-    const available = fixedAvailable().map((r) => r.id);
+    const available = rowsNow().map((r) => r.id);
     if (event.type === 'click') {
       const b = t.closest ? t.closest('[data-move]') : null;
       if (!b || b.disabled) return;
       const id = b.closest('[data-layout]').dataset.layout;
-      const name = (fixedAvailable().find((r) => r.id === id) || {}).name || id;
+      const name = (rowsNow().find((r) => r.id === id) || {}).name || id;
       state.draft = withLayoutMoved(state.draft, id, b.dataset.move === 'up' ? -1 : 1, available);
       paintLayoutRows({ id, move: b.dataset.move });
       if (live) live.textContent = movedWords(state.draft, id, name, available);
@@ -1433,27 +1364,7 @@ export function createSpaceSetup(deps) {
       paintLayouts();
       return;
     }
-    if (t.name === 'setup-first-visit' && t.checked) {
-      state.draft = withOpensFirst(state.draft, t.value);
-      paintLayoutLine();
-    }
-  }
-  // While the first visit is a layout (a shared one, Calendar or Map), the line above the choices names it, with Stop
-  // using it (the old page's, now a draft: the Workspace is picked, the Opens with switches stay as they are).
-  function paintLayoutLine() {
-    const box = q('#setup-opens-with-layout');
-    if (!box) return;
-    const id = layoutOrNull(state.draft.defaultLayout);
-    const known = id ? layoutChoices().find((c) => c.id === id) : null;
-    box.hidden = !id;
-    q('#setup-opens-with-layout-text').textContent = id ? (known ? `Opens with the layout ${known.name}` : 'Opens with a saved layout') : '';
-  }
-  function stopUsingLayout() {
-    state.draft.defaultLayout = null;
-    paintLayouts();
-    const workspace = q('#setup-first-workspace');
-    if (workspace && !workspace.disabled) workspace.focus();
-    refresh();
+    if (t.name === 'setup-first-visit' && t.checked) state.draft = withOpensFirst(state.draft, t.value);
   }
 
   // --- the phases: the sheet's rows, inline, as a draft (phasesTabHtml) ---
@@ -1836,8 +1747,6 @@ export function createSpaceSetup(deps) {
       q('#setup-phase-first-go').addEventListener('click', phaseStartFirst);
       q('#setup-phase-first-day').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); phaseStartFirst(); } });
     }
-    const stop = q('#setup-opens-with-layout-stop');
-    if (stop) stop.addEventListener('click', () => stopUsingLayout());
     const copy = q('#setup-copy-mine');
     if (copy) copy.addEventListener('click', () => copyMine(copy));
     const ai = q('#setup-ai-off');
@@ -2083,15 +1992,12 @@ export function createSpaceSetup(deps) {
     state.options = {
       modules: (answer.modules || []).filter((m) => !m.canvas || m.canvas.menu !== false),
       builtin: answer.builtin || [],
-      // What the template opens a new person with (its Default Workspace's layout, { shape, areas }); the space keeps none of its own. Read only.
-      layout: answer.layout && typeof answer.layout.shape === 'string' && Array.isArray(answer.layout.areas) ? answer.layout : null,
       budgetModules: answer.modules || [], // a moderator's list for the Budget section (an owner has GET /api/modules)
     };
-    // The server's own view is the freshest: the presence record may lag a save by someone else. What was not touched
-    // while it was asked is set from it; the first visit as the server resolved it (a layout no longer there reads as
-    // the Workspace, and stays stored until another is picked).
-    const fv = layouts.firstVisit || answer.firstVisit;
-    const served = fv && typeof fv.layout === 'string' ? layoutOrNull(fv.layout) : answer.defaultLayout !== undefined ? (answer.defaultLayout ? answer.defaultLayout.id : null) : undefined;
+    // The server's own view is the freshest: the presence record may lag a save by someone else. What was not touched while
+    // it was asked is set from it: a shared default as the server names it (`defaultLayout`). A module's default, or none,
+    // is the record's (the first visit the server resolves is the first tab when there is none, so it can't say which).
+    const served = typeof layouts.defaultLayout === 'string' && layouts.defaultLayout ? layouts.defaultLayout : undefined;
     if (served !== undefined && layoutOrNull(state.draft.defaultLayout) === layoutOrNull(state.before.defaultLayout)) {
       state.draft.defaultLayout = served;
       state.before.defaultLayout = served;
@@ -2101,9 +2007,7 @@ export function createSpaceSetup(deps) {
       state.before.tabs = tabsWhole(layouts.tabs);
       state.draft.tabs = tabsWhole(layouts.tabs);
     }
-    // The server lists only the modules' workspaces; the page's own base tab leads the rows (TRANSITIONAL: tabsWhole says why).
-    const base = { id: 'workspace', name: 'Workspace', defaultName: 'Workspace', icon: 'columns', defaultIcon: 'columns' };
-    state.layouts = { system: [base, ...(Array.isArray(layouts.system) ? layouts.system.filter((l) => l.id !== 'workspace') : [])], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true };
+    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true };
   }
 
   function open(opts) {
@@ -2117,7 +2021,7 @@ export function createSpaceSetup(deps) {
     const before = beforeOf(space);
     state = {
       space, tabs, tab: null, opts, owner: Boolean(opts.owner), before, draft: copyOf(before),
-      options: { modules: [], builtin: [], layout: null }, layouts: { system: [], shared: [], canSetDefault: true },
+      options: { modules: [], builtin: [] }, layouts: { system: [], shared: [], canSetDefault: true },
       image: { file: null, url: '', remove: false }, links: { guestToken: space.guestToken || null, allowGuests: space.allowGuests !== false },
       users: null, saving: false, rule, phaseList, today: opts.today || null, installed: null, moduleSettings: null, fixedRows: [], fixedDraft: {},
     };
@@ -2135,7 +2039,7 @@ export function createSpaceSetup(deps) {
     fitTabs();
     (doc.defaultView || window).requestAnimationFrame(() => fitTabs());
     refresh();
-    loadOptions().then(() => { if (state && state.space.id === space.id) { if (q('#setup-opens-with')) paintOpensWith(); if (q('#setup-first-visit')) paintLayouts(); paintFixed(); paintBudgetSection(); refresh(); } });
+    loadOptions().then(() => { if (state && state.space.id === space.id) { if (q('#setup-first-visit')) paintLayouts(); paintFixed(); paintBudgetSection(); refresh(); } });
     if (state.owner) loadOwnerParts(space);
     else if (opts.moderator && !space.isLobby) loadModeratorParts(space);
     if (state.tabs.includes('modules')) { loadModuleSettings(space); if (!space.isLobby) loadTags(space); }
@@ -2244,7 +2148,7 @@ export function createSpaceSetup(deps) {
     try {
       if (Object.keys(patch).length) {
         try {
-          answered = (await api('PATCH', `/api/spaces/${encodeURIComponent(space.id)}`, withoutBase(patch))).space;
+          answered = (await api('PATCH', `/api/spaces/${encodeURIComponent(space.id)}`, patch)).space;
           saved.push(...Object.keys(patch));
           // What went through is now what was: a later refusal leaves only the rest to save.
           if (answered) {

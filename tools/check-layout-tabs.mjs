@@ -49,17 +49,17 @@ const SH2 = 'lzz9x8y';
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(sharedDir, 'layout-ids.mjs'));
   const shared = await import(pathToFileURL(path.join(sharedDir, 'layout-ids.mjs')).href);
   fs.rmSync(sharedDir, { recursive: true, force: true });
-  same([[...shared.LAYOUT_IDS], shared.LAYOUT_NAMES.workspace, shared.LAYOUT_ICONS.workspace], [['workspace'], 'Workspace', 'columns'], 'public/layout-ids.js holds the page\'s base tab alone, until step 3 (the server lists none)');
+  same(['LAYOUT_IDS', 'LAYOUT_NAMES', 'LAYOUT_ICONS'].filter((k) => k in shared), [], 'public/layout-ids.js holds no workspace of the page\'s own (plan-shared-workspaces.md, step 3): every tab is the server\'s');
   same(shared.workspacesOf([
     { id: 'whiteboard', name: 'Whiteboard', icon: 'chalkboard', workspace: {} },
     { id: 'maps', name: 'Maps', icon: 'map-location-dot', surfaces: { workspace: { name: 'The map' } } },
     { id: 'polls', name: 'Polls', icon: 'square-poll-vertical' },
-    { id: 'workspace', name: 'Nope', workspace: {} },
-  ]), [{ id: 'maps', name: 'The map', icon: 'map-location-dot' }, { id: 'whiteboard', name: 'Whiteboard', icon: 'chalkboard' }], 'the page reads a module\'s declaration: its own name and icon unless the declaration gives one; a module with none, and the Workspace\'s id, are left out');
+    { id: 'Bad id', name: 'Nope', workspace: {} },
+  ]), [{ id: 'maps', name: 'The map', icon: 'map-location-dot' }, { id: 'whiteboard', name: 'Whiteboard', icon: 'chalkboard' }], 'the page reads a module\'s declaration: its own name and icon unless the declaration gives one; a module with none, and a malformed id, are left out');
   for (const [file, pattern] of [
-    ['space-setup.js', /import \{ LAYOUT_IDS, WORKSPACE_ID \} from '\.\/layout-ids\.js';/],
-    ['tab-list.js', /import \{ LAYOUT_IDS, LAYOUT_NAMES, LAYOUT_ICONS, WORKSPACE_ID \} from '\.\/layout-ids\.js';/],
-    ['primary-nav.js', /import \{ WORKSPACE_ID \} from '\.\/layout-ids\.js';/],
+    ['space-setup.js', /import \{ WORKSPACE_ID, isSavedLayoutId \} from '\.\/layout-ids\.js';/],
+    ['tab-list.js', /import \{ WORKSPACE_ID \} from '\.\/layout-ids\.js';/],
+    ['primary-nav.js', /import \{ WORKSPACE_ID, isSavedLayoutId \} from '\.\/layout-ids\.js';/],
     ['opens-with.js', /import \{ isSavedLayoutId \} from '\.\/layout-ids\.js';/]
   ]) {
     const src = fs.readFileSync(path.join(ROOT, 'public', file), 'utf8');
