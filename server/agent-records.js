@@ -313,7 +313,7 @@ class AgentRecords {
 
   // Whether `agent` may delete one more object without asking today: throws RecordsError 429 (with `retrySeconds`) when it
   // has asked to delete or deleted `perDay` times in 24 hours.
-  directDeleteRoom(agent, { perDay }, now = Date.now()) {
+  directDeletesLeft(agent, { perDay }, now = Date.now()) {
     this.tidy(now);
     const today = this.deletesToday(agent, now);
     if (today.length < perDay) return;

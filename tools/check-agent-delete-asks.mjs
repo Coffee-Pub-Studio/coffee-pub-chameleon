@@ -181,9 +181,9 @@ await test('records: deletes without asking and asks to delete share one count o
     r.decide(a.id, 'agent001', 'decline', 'owner001', () => {}, t0 + 100 + i);
   }
   assert.throws(() => r.addDeleteAsk({ agent: 'agent001', space: 'camp01', object: object(200), version: 1 }, DELETE_ASK_LIMITS, t0 + 1000), (e) => e.status === 429 && e.message === OVER && e.retrySeconds > 0, 'no thirty-first ask');
-  assert.throws(() => r.directDeleteRoom('agent001', DELETE_ASK_LIMITS, t0 + 1000), (e) => e.status === 429 && e.message === OVER && e.retrySeconds > 0, 'no thirty-first delete');
-  assert.doesNotThrow(() => r.directDeleteRoom('agent002', DELETE_ASK_LIMITS, t0 + 1000), 'each agent its own count');
-  assert.doesNotThrow(() => r.directDeleteRoom('agent001', DELETE_ASK_LIMITS, t0 + DAY + 1000), 'a day later there is room');
+  assert.throws(() => r.directDeletesLeft('agent001', DELETE_ASK_LIMITS, t0 + 1000), (e) => e.status === 429 && e.message === OVER && e.retrySeconds > 0, 'no thirty-first delete');
+  assert.doesNotThrow(() => r.directDeletesLeft('agent002', DELETE_ASK_LIMITS, t0 + 1000), 'each agent its own count');
+  assert.doesNotThrow(() => r.directDeletesLeft('agent001', DELETE_ASK_LIMITS, t0 + DAY + 1000), 'a day later there is room');
 });
 
 // --- against a server ---------------------------------------------------------------------------------------------------

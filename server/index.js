@@ -7888,7 +7888,7 @@ function agentDirectDelete(req, res, { agent, who, space, found, def }) {
   if (!agentMade(ctx, key, agent, stored)) return res.status(403).json({ error: DIRECT_OWN_ONLY });
   const records = agentRecordsHere();
   try {
-    records.directDeleteRoom(agent.key, DELETE_ASK_LIMITS);
+    records.directDeletesLeft(agent.key, DELETE_ASK_LIMITS);
   } catch (err) {
     if (!(err instanceof RecordsError)) throw err;
     if (err.retrySeconds) res.set('Retry-After', String(err.retrySeconds));
