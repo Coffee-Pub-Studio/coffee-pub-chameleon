@@ -608,7 +608,7 @@ try {
     assert.deepEqual([after.settings.reactions, after.settings.icons, after.lobby], [before.settings.reactions, before.settings.icons, before.lobby]);
     assert.equal(after.settings.conferenceEnabled, true);
     const offer = templates.offerFor(env, templates.defaultTemplate());
-    assert.deepEqual(offer, { modules: [], lobby: null, spaceDefaults: null });
+    assert.deepEqual(offer, { modules: [], lobby: null, spaceDefaults: null, workspace: null });
   });
 
   await test('a module the plan leaves out is skipped and recorded; a template that leaves the conference out switches it off', async () => {
