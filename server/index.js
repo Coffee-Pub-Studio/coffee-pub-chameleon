@@ -33,7 +33,7 @@ const { cleanFacts, iconKnown } = require('./facts');
 const { TagError } = require('./tags');
 const { mountComments, objectAlive: commentObjectAlive } = require('./comments');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
-const { LayoutError, cleanLayout, tabsOf, PAGE_BASE_ID, KEEP_ONE } = require('./layouts');
+const { LayoutError, cleanLayout, tabsOf, KEEP_ONE } = require('./layouts');
 const { declaredWorkspaces } = require('./module-workspaces');
 const { ModuleLimits } = require('./module-limits');
 const { ModuleSettings, SettingError } = require('./module-settings');
@@ -2202,15 +2202,16 @@ function branding() {
 // the template the space reads (plan-templates-redesign.md, decision 12). Never the template's id or name, and never its
 // modules: which modules a person sees there is /api/modules/for-space's, by their permissions.
 const phaseView = (list) => (Array.isArray(list) ? list : []).map((p) => ({ id: p.id, label: p.label, ...(p.main ? { main: true } : {}), ...(p.icon ? { icon: p.icon } : {}), ...(p.color ? { color: p.color } : {}) }));
-// `guest`: the viewer has no account; the template's layout then reads as a guest is shown it (guestShape).
+// `guest`: the viewer has no account; the template's shared workspaces then read as a guest is shown them (guestShape).
 function lookView(spaceId, guest = false) {
   const look = store.lookOf(spaceId);
-  let workspace = look.workspace && look.workspace.layout ? { ...look.workspace, layout: guestShape(look.workspace.layout, guest, spaceId) } : look.workspace;
-  // A guest has no Fixed Workspaces at all (systemLayoutsFor answers none), so the template's `tabs` are
-  // not theirs to be told: the list reads as the Workspace alone, which is what opens. No page of a guest reads it.
+  let workspace = look.workspace;
+  // A guest has no tabs (plan-shared-workspaces.md, decision 14), so the template's `tabs` are not theirs to be told; its shared
+  // workspaces read with the areas they can't open emptied. No page of a guest reads it.
   if (guest && workspace) {
     workspace = { ...workspace };
-    if ('tabs' in workspace) workspace.tabs = [{ id: 'workspace', show: true }];
+    delete workspace.tabs;
+    if (Array.isArray(workspace.shared)) workspace.shared = workspace.shared.map((w) => guestShape(w, guest, spaceId));
   }
   return { words: look.words, verbs: look.verbs, phases: phaseView(look.phases), phaseMeasure: look.phaseMeasure, call: { ...CALL_DEFAULTS, ...look.call }, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, workspace };
 }
@@ -8699,9 +8700,8 @@ function barFor(found) {
   const open = new Set([...systemLayoutsFor(found).filter((l) => l.shown).map((l) => l.id), ...store.layouts.sharedOf(found.space.id).map((l) => l.id)]);
   return order.filter((id) => open.has(id) && !hide.includes(id));
 }
-// Whether a person's page may say it is on `id` (PUT .../last-layout, PUT .../where): a workspace in the bar, one of their own, or the
-// page's base tab (PAGE_BASE_ID; TRANSITIONAL, until step 3: the page still draws it and keeps the person's own canvas on it).
-const knownTab = (found, id) => typeof id === 'string' && (id === PAGE_BASE_ID || barFor(found).includes(id) || ownWorkspaceIds(found).includes(id));
+// Whether a person's page may say it is on `id` (PUT .../last-layout, PUT .../where): a workspace in the bar or one of their own.
+const knownTab = (found, id) => typeof id === 'string' && (barFor(found).includes(id) || ownWorkspaceIds(found).includes(id));
 // The switches on one Fixed Workspace's Modules tab for this viewer (plan-workspaces.md, decisions 34 and 35): the
 // schema's { module, setting } entries (server/fixed-workspaces.js), kept only while the setting exists in the module's
 // manifest and is a boolean, the module is on in this space and in this person's reach (the same rules as its own
@@ -8733,33 +8733,30 @@ function fixedSettingsFor(found, id) {
   return out;
 }
 // The layout this person last used in the space (store.layouts, plan-workspaces.md decision 20), when it can still be opened: a
-// workspace in the bar (shown here and open to them: the owner's hide wins), one of their own, or the page's base tab (PAGE_BASE_ID,
-// transitional). Else null, and the stored record stays, so it comes back with the workspace. A guest has none.
+// workspace in the bar (shown here and open to them: the owner's hide wins) or one of their own. Else null, and the stored record stays, so it comes back with the workspace. A guest has none.
 function lastLayoutFor(found, bar) {
   if (!found.who.user) return null;
   const id = store.layouts.lastOf(found.space.id, found.who.user.key);
   if (!id) return null;
-  if (id === PAGE_BASE_ID || ownWorkspaceIds(found).includes(id)) return id;
+  if (ownWorkspaceIds(found).includes(id)) return id;
   return bar.includes(id) ? id : null;
 }
 // The ids of the workspaces a signed-in person added in the space (server/workspaces.js); [] for a guest.
 function ownWorkspaceIds(found) {
   if (!found.who.user) return [];
-  return store.workspaces.list(found.space.id, found.who.user.key).map((w) => w.id).filter((id) => id !== 'workspace');
+  return store.workspaces.list(found.space.id, found.who.user.key).map((w) => w.id);
 }
 // What a first visit to a space shows for this viewer, resolved from the stored fields so the page does not re-derive it
-// (plan-layout-views.md, step 5; plan-shared-workspaces.md, decisions 5 and 14): { layout: <workspace id> | null, shape: { shape, areas } | null }.
+// (plan-layout-views.md, step 5; plan-shared-workspaces.md, decisions 5 and 14): { layout: <workspace id> | null }.
 // `layout` is the space's defaultLayout while it is in this viewer's bar (shown and open to them), else the first workspace in the
 // bar. A guest has no tabs: the default if it is a shared workspace that is shown, else the first shared workspace shown, else null.
-// null is nothing: no workspace to open (the page then opens as the product does, on its own base tab). `shape` is the space's
-// template's layout (what the page's base tab starts with, workspace.layout), or null when it names none; it is sent whatever `layout` is.
+// null is nothing: no workspace to open (the page then shows the call and the chat alone).
 function firstVisitFor(found) {
   const space = found.space;
   const { order, hide } = tabsOf(space.tabs, store.tabIdsOf(space.id));
   const list = found.who.user ? barFor(found) : order.filter((id) => !hide.includes(id) && store.layouts.sharedOf(space.id).some((l) => l.id === id));
   const layout = space.defaultLayout && list.includes(space.defaultLayout) ? space.defaultLayout : list[0] || null;
-  // The template's shape, as this viewer is shown it: a guest's areas for modules they can't open read empty (guestShape).
-  return { layout, shape: guestShape(store.layoutOf(space.id), !found.who.user, space.id) };
+  return { layout };
 }
 // The icon ids a layout in space `spaceId` may use: the icons that space offers (its own template's additions when it has
 // one, as its /look lists them, else the environment's), the modules' own icons, and the defaults.
@@ -8842,7 +8839,7 @@ app.get('/api/spaces/:id/layouts', (req, res) => {
 // The layout a person last used in a space (plan-workspaces.md, decision 20): PUT { layout } writes the signed-in person's
 // own record, 200 { layout }. The person comes from the session, never from the request; the server writes `at`; a
 // guest has none (403: they follow the owner's default); 400 for a missing, too long or unknown id (a workspace in the bar, as
-// GET .../layouts lists it in `bar`, a workspace this person added, or the page's base tab, which is transitional); 404 for an Aside or a space that is not
+// GET .../layouts lists it in `bar`, or a workspace this person added); 404 for an Aside or a space that is not
 // there, 403 for a space the person is not in, as the other layouts routes. There is no DELETE and no way to read anyone else's.
 app.put('/api/spaces/:id/last-layout', (req, res) => {
   const found = layoutSpaceFor(req, res);
@@ -8931,7 +8928,14 @@ app.delete('/api/spaces/:id/layouts/:layoutId', (req, res) => {
 
 // A person's own workspaces in a space and each one's arrangement (plan-workspaces.md, decisions 39 and 49; server/workspaces.js):
 // the same finder as the layouts routes, so an aside, a closed space and a space the person is not in answer as they do there.
-mountWorkspaces(app, { store: () => store, spaceFor: layoutSpaceFor, shapeOptions: sharedShapeOptions, word });
+// A person's resize and reorder of a shared or module workspace is kept here too (plan-shared-workspaces.md, "A person's resize and
+// reorder in a locked workspace"): `locked` says which there are (every id that can be a tab, with a shared one's `at`) and which are shown.
+const lockedOf = (found) => {
+  const at = new Map(store.tabIdsOf(found.space.id).map((id) => [id, null]));
+  for (const l of store.layouts.sharedOf(found.space.id)) at.set(l.id, l.at);
+  return { at, shown: barFor(found) };
+};
+mountWorkspaces(app, { store: () => store, spaceFor: layoutSpaceFor, shapeOptions: sharedShapeOptions, locked: lockedOf, word });
 
 // --- chat history --------------------------------------------------------------------------------
 // A message is posted here, kept (see server/chat-history.js for what is kept and for how long) and told live on the
@@ -9446,7 +9450,7 @@ const BRING_SECONDS = 5;
 // null when the page has not said (a guest, a page still loading).
 function sharedWhere(spaceId, layout) {
   if (!layout) return null;
-  if (layout === PAGE_BASE_ID || isSystemId(layout)) return layout; // the page's base tab (transitional), or a module's workspace
+  if (isSystemId(layout)) return layout; // a module's workspace
   return store.layouts.find(spaceId, layout) ? layout : 'personal';
 }
 // At most PRESENCE_CHANGES_PER_MINUTE tab changes a minute a person in a space (429), counted apart from away and the
@@ -9466,7 +9470,7 @@ setInterval(() => {
   for (const [key, times] of whereChanges) if (!times.some((t) => now - t < 60000)) whereChanges.delete(key);
 }, 60000).unref();
 // PUT /api/spaces/:id/where { layout, stream? }: the tab this person's page shows in a space. `layout` is a fixed layout
-// in the bar for them (`bar`), a workspace they added or the page's base tab (transitional), as PUT .../last-layout takes; `stream`
+// in the bar for them (`bar`) or a workspace they added, as PUT .../last-layout takes; `stream`
 // is the id the live stream gave (`ready`), else every live stream of theirs there. Members of the space, its owners and
 // the admin; never a guest (403: they have no tabs) nor an agent (403). 200 { layout }, and the space's streams get
 // presence when what they read changed; 400 for an id that is not one; 409 with no live stream of theirs there; 429 past
@@ -16913,12 +16917,10 @@ app.get('/api/modules/for-space', (req, res) => {
       .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest, space.id), color: manifest.color || null, ...(manifest.description ? { description: manifest.description } : {}), version: manifest.version, budget: manifest.budget === true, tags: manifest.tags === true, scope: manifest.scope, runMode: modules.runModeOf(entry), canvas: manifest.surfaces.canvas, commands: manifest.commands || [], permissions: manifest.permissions.map((p) => `module.${manifest.id}.${p.key}`).filter((k) => perms[k]), clear: mayClearHere(manifest, who, perms, space.id), undoSeconds: moduleHolds.seconds, comments: Boolean(manifest.comments) })),
     // The built-in modules' names and icons as this environment shows them (the canvas's Conference and Chat switches).
     builtin: BUILTIN_MODULES.map((b) => ({ id: b.id, ...shownModule(b, space.id), ...(b.description ? { description: fillWords(b.description) } : {}) })),
-    // What this space starts with: its template's Default Workspace layout (store.layoutOf), { shape, areas }, or null when the template names none.
-    layout: guestShape(store.layoutOf(space.id), !who.user, space.id),
     // The space's default layout, whole (as GET /api/spaces/:id/layouts lists it), or null: what a first visit opens,
     // with its places (plan-saved-layouts.md, decision 4).
     defaultLayout: guestShape(store.defaultLayoutOf(space.id), !who.user, space.id),
-    // What a first visit shows for this viewer, resolved (firstVisitFor): { layout, shape }.
+    // What a first visit shows for this viewer, resolved (firstVisitFor): { layout }.
     firstVisit: firstVisitFor({ who, space }),
   });
 });

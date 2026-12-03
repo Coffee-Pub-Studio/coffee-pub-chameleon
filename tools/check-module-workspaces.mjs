@@ -104,12 +104,12 @@ const bundled = bundledManifests();
   const ids = fs.readFileSync(path.join(ROOT, 'public/layout-ids.js'), 'utf8');
   same([...ids.matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]), ['workspace'], 'public/layout-ids.js lists the Workspace alone');
   // The one host list that still names modules (decision 35's switches) names declared workspaces only.
-  const declaredIds = new Set(['workspace', 'conference', ...SIX]);
+  const declaredIds = new Set(['conference', ...SIX]);
   ok(Object.keys(FIXED_WORKSPACE_SETTINGS).every((id) => declaredIds.has(id)), 'server/fixed-workspaces.js keys are declared workspaces (the old `map` is not one)');
   // The shipped templates write their tab lists with declared ids only.
   for (const file of fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json'))) {
     const t = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', file), 'utf8'));
-    ok((t.workspace?.tabs || []).every((r) => declaredIds.has(r.id)), `templates/${file} names declared workspaces only`);
+    ok((t.workspace?.tabs || []).every((r) => (typeof r.shared === 'string' ? (t.workspace.shared || []).some((w) => w.name === r.shared) : declaredIds.has(r.id))), `templates/${file} names declared workspaces, or its own shared ones, only`);
   }
 }
 

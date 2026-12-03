@@ -34,7 +34,7 @@ const path = require('path');
 const crypto = require('crypto');
 const words = require('./words');
 const { cleanShape, COLUMN_IDS } = require('./layout-shapes');
-const { isDeclaredShape, HOST_WORKSPACE_IDS } = require('./module-workspaces');
+const { isDeclaredShape } = require('./module-workspaces');
 
 const LAYOUT_LIMITS = Object.freeze({
   shared: 10, // per space
@@ -42,11 +42,7 @@ const LAYOUT_LIMITS = Object.freeze({
 });
 // The host owns no workspace (plan-shared-workspaces.md, decision 13): a module's workspace is declared by the module
 // (`surfaces.workspace`; server/module-workspaces.js) and a shared workspace is a layout for everyone, so no id is listed here.
-// TRANSITIONAL, until step 3 (the pages half): the page still draws one base tab, `workspace`, which holds the person's own
-// arrangement of the canvas. It is not a workspace here: never in `tabs`, `defaultLayout`, `system`, `bar` or a bring. The server
-// only still accepts it as a person's own `last`, `where` and arrangement (server/workspaces.js), so the page keeps working;
-// step 3 deletes this constant and every use of it.
-const PAGE_BASE_ID = HOST_WORKSPACE_IDS[0];
+// Today's Workspace is a shared workspace too (decision 13); a stored `workspace` id is no id of anything and is dropped on read.
 const USER_ICON = 'object-group';
 const ICON_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // A module id: the same rule as a template's module ids (server/layout-shapes.js).
@@ -272,7 +268,7 @@ class Layouts {
         if (key === '__proto__' || !isObject(record)) continue;
         const { layout, at } = record;
         if (typeof layout !== 'string' || !layout || layout.length > LAST_ID_MAX || typeof at !== 'number' || !Number.isFinite(at)) continue;
-        if (layout === PAGE_BASE_ID || isDeclaredShape(layout) || sharedIds.has(layout) || ADDED_WORKSPACE_ID.test(layout)) last[key] = { layout, at };
+        if (isDeclaredShape(layout) || sharedIds.has(layout) || ADDED_WORKSPACE_ID.test(layout)) last[key] = { layout, at };
       }
       if (shared.length || Object.keys(last).length) {
         this.spaces[spaceId] = { shared, ...(Object.keys(last).length ? { last } : {}) };
@@ -325,12 +321,12 @@ class Layouts {
     return userKey ? this.spaces[spaceId]?.last?.[userKey]?.layout || null : null;
   }
 
-  // Whether `layoutId` can be a person's last layout: the page's base tab (PAGE_BASE_ID, transitional), one of `declared` (the ids the modules declare as
+  // Whether `layoutId` can be a person's last layout: one of `declared` (the ids the modules declare as
   // workspaces), a shared layout, or one of `ownIds` (the workspaces the person added, server/workspaces.js). The caller
   // decides whether a declared one is on here.
   knows(spaceId, layoutId, ownIds = [], declared = []) {
     return typeof layoutId === 'string' && layoutId.length > 0 && layoutId.length <= LAST_ID_MAX
-      && (layoutId === PAGE_BASE_ID || declared.includes(layoutId) || Boolean(this.find(spaceId, layoutId)) || (ADDED_WORKSPACE_ID.test(layoutId) && ownIds.includes(layoutId)));
+      && (declared.includes(layoutId) || Boolean(this.find(spaceId, layoutId)) || (ADDED_WORKSPACE_ID.test(layoutId) && ownIds.includes(layoutId)));
   }
 
   // Sets `userKey`'s last layout in a space; the server writes `at`. The same layout again changes nothing (no write).
@@ -445,4 +441,4 @@ class Layouts {
   }
 }
 
-module.exports = { Layouts, LayoutError, cleanLayout, cleanTabs, tabsOf, LAYOUT_LIMITS, PAGE_BASE_ID, KEEP_ONE, isSavedLayoutId, USER_ICON };
+module.exports = { Layouts, LayoutError, cleanLayout, cleanTabs, tabsOf, LAYOUT_LIMITS, KEEP_ONE, isSavedLayoutId, USER_ICON };

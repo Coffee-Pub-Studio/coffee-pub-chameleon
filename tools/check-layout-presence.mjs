@@ -105,6 +105,8 @@ try {
   const { call, openStream } = client(server.port);
   const { T, keys, A, B, link, pass, expect } = await seedSpace(call, () => { n += 1; });
   const W = (id = A) => `/api/spaces/${id}/where`;
+  // The Default template gives each new space a shared workspace, "Workspace": a tab to say (plan-shared-workspaces.md, step 6).
+  const SH = (await call('GET', `/api/spaces/${A}/layouts`, { who: T.admin })).json.shared[0].id;
   const live = async (who, id = A) => { const s = await openStream(`/api/live?space=${id}`, who); open.push(s); return s; };
   const sentence = (r, label) => { assert.match(r.json?.error || '', /^[A-Z"][^\n]*\.$/, `${label}: one plain sentence (${r.text})`); n += 1; };
   const refuse = async (label, status, opts, id = A) => { const r = await expect(label, status, 'PUT', W(id), opts); sentence(r, label); return r; };
@@ -113,13 +115,13 @@ try {
   const watch = await live(T.member2);
   const streams = {};
   for (const who of ['admin', 'owner', 'mod', 'member']) streams[who] = await live(T[who]);
-  for (const [who, layout] of [['admin', 'calendar'], ['owner', 'documents'], ['mod', 'conference'], ['member', 'workspace']]) {
+  for (const [who, layout] of [['admin', 'calendar'], ['owner', 'documents'], ['mod', 'conference'], ['member', SH]]) {
     const r = await expect(`${who} says their tab`, 200, 'PUT', W(), { who: T[who], body: { layout, stream: streams[who].ready.stream } });
     same(r.json, { layout }, `${who}: 200 { layout }`);
   }
   const memberKey = keys.member;
-  const said = await watch.until((e) => e.type === 'presence' && e.people.find((p) => p.key === keys.mod)?.layout === 'conference' && e.people.find((p) => p.key === keys.member)?.layout === 'workspace');
-  same(said.people.find((p) => p.key === memberKey).layout, 'workspace', 'another page reads each person\'s tab on the presence event');
+  const said = await watch.until((e) => e.type === 'presence' && e.people.find((p) => p.key === keys.mod)?.layout === 'conference' && e.people.find((p) => p.key === keys.member)?.layout === SH);
+  same(said.people.find((p) => p.key === memberKey).layout, SH, 'another page reads each person\'s tab on the presence event');
   same(said.people.find((p) => p.key === keys.member2).layout, null, 'one that has said nothing reads null');
   // With no `stream`, every stream of theirs there.
   await expect('the member, no stream named', 200, 'PUT', W(), { who: T.member, body: { layout: 'calendar' } });
@@ -152,38 +154,38 @@ try {
   await refuse('a shared layout of this space, in another space', 400, { who: T.member, body: { layout: shared.id } }, B);
 
   // Who may not.
-  await refuse('nobody signed in', 401, { body: { layout: 'workspace' } });
-  await refuse('someone outside the space', 403, { who: T.other, body: { layout: 'workspace' } });
-  await refuse('the moderator of another space', 403, { who: T.modB, body: { layout: 'workspace' } });
-  const gl = await call('PUT', `${W()}?guest=${encodeURIComponent(link)}`, { body: { layout: 'workspace' } });
+  await refuse('nobody signed in', 401, { body: { layout: SH } });
+  await refuse('someone outside the space', 403, { who: T.other, body: { layout: SH } });
+  await refuse('the moderator of another space', 403, { who: T.modB, body: { layout: SH } });
+  const gl = await call('PUT', `${W()}?guest=${encodeURIComponent(link)}`, { body: { layout: SH } });
   same(gl.status, 403, 'a guest link: 403');
   sentence(gl, 'a guest link');
   const g = await openStream(`/api/live?space=${A}&guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, null);
   open.push(g);
-  const gr = await call('PUT', `${W()}?guest=${encodeURIComponent(link)}`, { body: { layout: 'workspace', stream: g.ready.stream } });
+  const gr = await call('PUT', `${W()}?guest=${encodeURIComponent(link)}`, { body: { layout: SH, stream: g.ready.stream } });
   same(gr.status, 403, 'a guest with a stream open: 403 (no tabs)');
-  const agentAnswer = await call('PUT', W(), { who: T.agent, body: { layout: 'workspace' } });
+  const agentAnswer = await call('PUT', W(), { who: T.agent, body: { layout: SH } });
   same([agentAnswer.status, agentAnswer.json?.error], [403, "An agent can't do that."], 'an agent: 403');
-  await refuse('an Aside id or no such space', 404, { who: T.admin, body: { layout: 'workspace' } }, 'zzzz9999');
+  await refuse('an Aside id or no such space', 404, { who: T.admin, body: { layout: SH } }, 'zzzz9999');
   // No stream of theirs there (Beta's moderator, in Beta): 409.
-  const noStream = await call('PUT', W(B), { who: T.modB, body: { layout: 'workspace' } });
+  const noStream = await call('PUT', W(B), { who: T.modB, body: { layout: (await call('GET', `/api/spaces/${B}/layouts`, { who: T.admin })).json.shared[0].id } });
   same(noStream.status, 409, 'no live stream of theirs there: 409');
   sentence(noStream, '409');
-  const otherStream = await call('PUT', W(), { who: T.member, body: { layout: 'workspace', stream: streams.mod.ready.stream } });
+  const otherStream = await call('PUT', W(), { who: T.member, body: { layout: SH, stream: streams.mod.ready.stream } });
   same(otherStream.status, 409, 'naming another person\'s stream: 409, nothing changed');
 
   // A closed space: its members are refused; its moderator, the owners and the admin are not.
   await expect('close Alpha', 200, 'PATCH', `/api/spaces/${A}`, { who: T.mod, body: { closed: true } });
-  const closed = await call('PUT', W(), { who: T.member, body: { layout: 'workspace' } });
+  const closed = await call('PUT', W(), { who: T.member, body: { layout: SH } });
   ok(closed.status === 403 || closed.status === 404, `a closed space's member: refused (${closed.status})`);
-  await expect('the moderator still may', 200, 'PUT', W(), { who: T.mod, body: { layout: 'workspace' } });
+  await expect('the moderator still may', 200, 'PUT', W(), { who: T.mod, body: { layout: SH } });
   await expect('reopen', 200, 'PATCH', `/api/spaces/${A}`, { who: T.mod, body: { closed: false } });
 
   // The limit: PRESENCE_CHANGES_PER_MINUTE (12 here) tab changes a minute, then 429 with Retry-After.
   const fresh = await live(T.owner);
   let got = null;
   for (let i = 0; i < 20 && !got; i += 1) {
-    const r = await call('PUT', W(), { who: T.owner, body: { layout: i % 2 ? 'calendar' : 'workspace', stream: fresh.ready.stream } });
+    const r = await call('PUT', W(), { who: T.owner, body: { layout: i % 2 ? 'calendar' : SH, stream: fresh.ready.stream } });
     if (r.status === 429) got = r;
   }
   ok(got && Number(got.retryAfter) >= 1, 'past the minute\'s changes: 429 with Retry-After');

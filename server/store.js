@@ -16,8 +16,8 @@ const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const words = require('./words');
 const { shortProductName } = require('./product-name');
-const { Layouts, PAGE_BASE_ID, cleanTabs, tabsOf, isSavedLayoutId } = require('./layouts');
-const { isDeclaredShape } = require('./module-workspaces');
+const { Layouts, cleanTabs, tabsOf, isSavedLayoutId } = require('./layouts');
+const { isDeclaredShape, RETIRED_IDS } = require('./module-workspaces');
 const { Workspaces } = require('./workspaces');
 const { DESTINATIONS } = require('./destinations');
 const { LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
@@ -90,7 +90,8 @@ function budgetProblem(v, settingsCurrency) {
 // A saved layout's id as a space's defaultLayout keeps it (server/layouts.js makes `l` and six letters or digits; a
 // looser rule here so an id from a later version is not dropped). null when it is not one.
 const LAYOUT_ID = /^[a-z][a-z0-9]{1,31}$/;
-const cleanLayoutId = (id) => (typeof id === 'string' && LAYOUT_ID.test(id) ? id : null);
+// The old Workspace's id is no default (module-workspaces.js RETIRED_IDS): a stored one is dropped on read.
+const cleanLayoutId = (id) => (typeof id === 'string' && LAYOUT_ID.test(id) && !RETIRED_IDS.includes(id) ? id : null);
 // A space's optional "launch" link (their VTT, wiki, playlist, whatever) --
 // shown as a button next to Join and in the in-call toolbar. The icon is
 // picked from the admin's Font Awesome list (Theme tab), stored as that
@@ -1013,10 +1014,10 @@ class Store {
       ...(id !== LOBBY && welcomeNoteLib.cleanEvery(r.welcomeEvery) !== welcomeNoteLib.DEFAULT_EVERY ? { welcomeEvery: welcomeNoteLib.cleanEvery(r.welcomeEvery) } : {}),
       // Closed for set up: only owners, the admin and the space's moderators enter it (space-access.js); absent while open. Not the Lobby.
       ...(id !== LOBBY && r.closed === true ? { closed: true } : {}),
-      // What the space opens with is its template's (lookOf(...).workspace.layout); the record keeps no list of its own.
+      // What the space opens with is its own tabs and default, seeded from its template on creation (Store#seedWorkspaces).
       // The shared saved layout this space opens with on a first visit (plan-saved-layouts.md, decision 4): its id,
       // absent while not set. Kept by updateSpace and syncDefaultLayout.
-      ...(cleanLayoutId(r.defaultLayout) && r.defaultLayout !== PAGE_BASE_ID ? { defaultLayout: r.defaultLayout } : {}),
+      ...(cleanLayoutId(r.defaultLayout) ? { defaultLayout: r.defaultLayout } : {}),
       // The owner's tabs (plan-shared-workspaces.md): { order?, hide? } of the module workspaces' and shared workspaces' ids,
       // cleaned as read (unknown ids and the old `workspace` dropped); absent while nothing is set. The Lobby has them like any space.
       ...(cleanTabs(r.tabs).tabs ? { tabs: cleanTabs(r.tabs).tabs } : {}),
@@ -2603,9 +2604,9 @@ class Store {
     if (linkIcon !== undefined && linkIcon !== null && !this.spaceIconIds(own).includes(linkIcon)) throw new StoreError(`That icon is not one this ${this.word('environment')} offers.`);
     const startsWith = profile ?? own?.spaceDefaults?.profile ?? this.data.settings.spaceDefaults?.profile; // the environment's default (a template's)
     const space = this.sanitizeSpace({ id, name: name || `New ${this.word('space')}`, description, members, profile: startsWith, link, linkIcon, createdAt: new Date().toISOString(), ...(own ? { template: own.id } : {}), ...(madeBy ? { madeBy } : {}) });
-    // The template seeds the space's tab order, which Fixed Workspaces it shows and which opens first (decisions 36 and 8): the owner
-    // changes them in Set up (tabs, defaultLayout). The environment's template when the space has none of its own.
-    const seeded = this.workspaceSeed((own || this.environmentTemplate())?.workspace);
+    // The template seeds the space's shared workspaces, its tab order, which workspaces it shows and which opens first (plan-shared-workspaces.md,
+    // decision 13 and question 7): the owner changes them in Set up. The environment's template when the space has none of its own.
+    const seeded = this.seedWorkspaces(id, (own || this.environmentTemplate())?.workspace, creator || null);
     if (seeded.tabs) space.tabs = seeded.tabs;
     if (seeded.defaultLayout) space.defaultLayout = seeded.defaultLayout;
     space.members = space.members.filter((k) => this.userByKey(k));
@@ -2626,33 +2627,46 @@ class Store {
     return true;
   }
 
-  // What a template's `workspace` seeds on a new space: { tabs, defaultLayout }, each null when it gives nothing. `tabs` is the
-  // ordered list of { id, show }: the rows are the owner's order (every workspace left out follows in the default order and is
-  // hidden), a row that does not show is hidden, and the first shown row is the first visit's layout. A template's row for the
-  // old Workspace (`workspace`) is no tab any more (plan-shared-workspaces.md, decision 13; step 6 gives the template its shared
-  // workspaces): it is passed over, and as the first shown row it means no default. Pure; the template is trusted as templates.js cleaned it.
-  workspaceSeed(workspace) {
+  // Writes what a template's `workspace` gives a new space `spaceId`: its shared workspaces into layouts.json (`by`: the person who made the
+  // space, a user key or null), then answers { tabs, defaultLayout } (workspaceSeed), to be put on the space record. A later change of
+  // template touches none of it. Writes nothing when the template names no shared workspace; the template is trusted as templates.js cleaned it.
+  seedWorkspaces(spaceId, workspace, by) {
+    const w = isPlainObject(workspace) ? workspace : {};
+    const ids = new Map();
+    for (const spec of Array.isArray(w.shared) ? w.shared : []) {
+      const made = this.layouts.add(spaceId, by, { name: spec.name, shape: spec.shape, areas: spec.areas, ...(spec.icon ? { icon: spec.icon } : {}) });
+      ids.set(spec.name, made.id);
+    }
+    return this.workspaceSeed(w, ids);
+  }
+
+  // What a template's `workspace` seeds on a new space: { tabs, defaultLayout }, each null when it gives nothing. `shared` is the
+  // ids the space's shared workspaces were given, by the template's name for each (seedWorkspaces; a Map). The rows of `tabs` are the
+  // owner's order (every workspace left out follows in the default order and is hidden), a row that does not show is hidden, and the
+  // first shown row is the first visit's layout. With shared workspaces and no `tabs`, they come first in the order they are listed, all
+  // shown, the first one the default (the modules' workspaces follow, shown). A row naming a shared workspace this space does not have
+  // is passed over. Pure.
+  workspaceSeed(workspace, shared = new Map()) {
     const w = isPlainObject(workspace) ? workspace : {};
     // The modules declare which workspaces there are (workspaceIds); a store with none knows none, and any well-formed id passes.
     const known = this.workspaceIds();
+    const sharedIds = [...shared.values()];
+    const all = [...known, ...sharedIds];
     const rows = [];
-    const rowed = (id) => id === PAGE_BASE_ID || (known.length ? known.includes(id) : isDeclaredShape(id));
-    for (const r of Array.isArray(w.tabs) ? w.tabs : []) if (isPlainObject(r) && rowed(r.id) && !rows.some((x) => x.id === r.id)) rows.push({ id: r.id, show: r.show === true });
-    if (!rows.length) return { tabs: null, defaultLayout: null };
-    const tabRows = rows.filter((r) => r.id !== PAGE_BASE_ID);
-    const listed = tabRows.map((r) => r.id);
+    const rowId = (r) => (typeof r.shared === 'string' ? shared.get(r.shared) : (known.length ? known.includes(r.id) : isDeclaredShape(r.id)) ? r.id : undefined);
+    for (const r of Array.isArray(w.tabs) ? w.tabs : []) {
+      const id = isPlainObject(r) ? rowId(r) : undefined;
+      if (id && !rows.some((x) => x.id === id)) rows.push({ id, show: r.show === true });
+    }
+    if (!rows.length) {
+      if (!sharedIds.length) return { tabs: null, defaultLayout: null };
+      return { tabs: cleanTabs({ order: sharedIds }, { known: known.length ? all : null }).tabs, defaultLayout: sharedIds[0] };
+    }
+    const listed = rows.map((r) => r.id);
     // A workspace the template leaves out is hidden.
-    const hide = [...tabRows.filter((r) => !r.show).map((r) => r.id), ...known.filter((id) => !listed.includes(id))];
-    const first = rows.find((r) => r.show || r.id === PAGE_BASE_ID);
-    return { tabs: cleanTabs({ order: listed, hide }, { known: known.length ? known : null }).tabs, defaultLayout: first && first.id !== PAGE_BASE_ID ? first.id : null };
-  }
-
-  // What a space's Workspace starts with, from its template (the environment's when it has none of its own): the shape
-  // and its areas, { shape, areas }, or null while the template names none (the page then opens as the product does).
-  // Never stored on the space.
-  layoutOf(spaceId) {
-    const layout = this.lookOf(spaceId).workspace.layout;
-    return layout ? { shape: layout.shape, areas: [...layout.areas] } : null;
+    const hide = [...rows.filter((r) => !r.show).map((r) => r.id), ...all.filter((id) => !listed.includes(id))];
+    const first = rows.find((r) => r.show);
+    return { tabs: cleanTabs({ order: listed, hide }, { known: known.length ? all : null }).tabs, defaultLayout: first ? first.id : null };
   }
 
   // A template named for a space, checked: the catalog's entry. 400 with one sentence for a value that is not an id, an id
@@ -2854,7 +2868,7 @@ class Store {
       if (patch.defaultLayout === null) {
         delete draft.defaultLayout;
       } else {
-        if (typeof patch.defaultLayout !== 'string') throw new StoreError('The default workspace must be the id of a shared workspace or a module\'s workspace, or null for none.');
+        if (typeof patch.defaultLayout !== 'string') throw new StoreError(`The default workspace must be the id of a shared workspace or ${this.word('module', { a: true })}'s workspace, or null for none.`);
         if (this.workspaceIds().includes(patch.defaultLayout)) {
           if (typeof this.systemLayoutOn !== 'function' || !this.systemLayoutOn(id, patch.defaultLayout)) {
             throw new StoreError(`${this.workspaceWord(patch.defaultLayout)} is not on in this ${this.word('space')}, so it can't be the first visit.`, 400);

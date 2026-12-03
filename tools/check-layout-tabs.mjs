@@ -23,7 +23,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { cleanTabs, tabsOf, PAGE_BASE_ID, KEEP_ONE } = require('../server/layouts.js');
+const layoutsLib = require('../server/layouts.js');
+const { cleanTabs, tabsOf, KEEP_ONE } = layoutsLib;
 const { Store } = require('../server/store.js');
 const { exportApp, SPACE_FIELDS } = require('../server/environment-export.js');
 
@@ -43,7 +44,7 @@ const SH2 = 'lzz9x8y';
 
 // --- the host names no workspace ------------------------------------------------------------------------------------------
 {
-  same(PAGE_BASE_ID, 'workspace', 'server/layouts.js lists no workspace; only the page\'s base tab keeps its id until step 3 (plan-shared-workspaces.md)');
+  same(['PAGE_BASE_ID' in layoutsLib, 'HOST_WORKSPACE_IDS' in require('../server/module-workspaces.js')], [false, false], 'the server keeps no id for the old Workspace (plan-shared-workspaces.md, decision 13)');
   const sharedDir = tmp('ids');
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(sharedDir, 'layout-ids.mjs'));
   const shared = await import(pathToFileURL(path.join(sharedDir, 'layout-ids.mjs')).href);
@@ -286,6 +287,10 @@ try {
   const keys = { owner: await mk('olive', 'owner'), mod: await mk('mona'), member: await mk('mia'), other: await mk('otto'), modB: await mk('mox') };
   const space = async (name, members, entry) => {
     const id = (await expect(`space ${name}`, 200, 'POST', '/api/spaces', { token: admin, body: { name, members } })).json.space.id;
+    // The Default template gives a new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6; tools/check-template-seed.mjs
+    // checks it). This check is about the modules' workspaces and the tabs, so these spaces start without it.
+    const seeded = (await expect('layouts', 200, 'GET', `/api/spaces/${id}/layouts`, { token: admin })).json.shared.map((l) => l.id);
+    for (const sid of seeded) await expect('the seeded Workspace goes', 204, 'DELETE', `/api/spaces/${id}/layouts/${sid}`, { token: admin });
     await expect('members', 200, 'PATCH', `/api/spaces/${id}`, { token: admin, body: { members } });
     if (entry) await expect('entry', 200, 'PATCH', `/api/spaces/${id}`, { token: admin, body: { entry } });
     return id;
@@ -496,7 +501,7 @@ try {
   same([r.json.space.defaultLayout, (await call('GET', L(G), { token: T.member })).json.firstVisit.layout], ['schedule', 'schedule'], 'Opens first may name it, and the first visit opens it');
   const gLink = (await expect('Gamma guest link', 200, 'POST', `/api/spaces/${G}/guest-link`, { token: admin, body: {} })).json.space.guestToken;
   r = await call('GET', `${L(G)}?guest=${encodeURIComponent(gLink)}`);
-  same([r.status, r.json?.system, r.json?.firstVisit?.layout], [200, [], null], 'a guest: no tabs, and no shared workspace here, so nothing');
+  same([r.status, r.json?.system, r.json?.firstVisit?.layout], [200, [], r.json?.shared?.[0]?.id], 'a guest: no tabs, and the first shared workspace shown (the template\'s Workspace) opens');
   await expect('the owner hides it', 200, 'PATCH', P(G), { token: T.owner, body: { tabs: { order: ['schedule'], hide: ['schedule'] }, defaultLayout: null } });
   const hid = (await call('GET', L(G), { token: T.member })).json.system.find((l) => l.id === 'schedule');
   same([hid.shown, hid.tab, hid.pinned], [false, false, false], 'the owner\'s hide wins: listed for the Layout menu, not in the bar');
