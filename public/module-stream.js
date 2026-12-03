@@ -28,8 +28,9 @@
 // frame starts over and the old page's subscriptions go. When the relay is made again for the same frame it says
 // 'app:streamhello' and the frame joins again.
 //
-// Live messages (plan-module-live.md). A connection with a space says `ready` { stream } first: its id, which the page's
-// live calls (public/module-live.js) name to join and leave. `ready` is never deduplicated (a reconnect says it again, and
+// Live messages (plan-module-live.md). A connection with a space says `ready` { stream, window } first: its secret id,
+// which the page's live calls (public/module-live.js) name to send, join and leave, and its public id (`window`, what
+// others see as a message's `from.window`; plan-live-own-windows.md). `ready` is never deduplicated (a reconnect says it again, and
 // it must be heard every time), only an open connection that is not retiring hands it on, and a mount that joins a view
 // later is handed the latest at once, so every mount (and a window frame, through the relay) knows the id now. `lost` is
 // the hub's own, never the server's: the connection carrying that space dropped (the browser is trying again), so its id
@@ -140,8 +141,9 @@ export function createStreamHub({ EventSourceImpl = globalThis.EventSource, sche
           let data;
           try { data = JSON.parse(ev.data); } catch { return; }
           if (!c.space || !data || typeof data.stream !== 'string') return;
-          c.ready = { stream: data.stream };
-          if (!c.retiring) deliver(g, c.space, 'ready', '', { stream: data.stream });
+          // The window is handed on as it came; the live bridge (public/module-live.js) decides whether it is well formed.
+          c.ready = { stream: data.stream, ...(typeof data.window === 'string' ? { window: data.window } : {}) };
+          if (!c.retiring) deliver(g, c.space, 'ready', '', { ...c.ready });
           return;
         }
         let data;
@@ -226,7 +228,7 @@ export function createStreamHub({ EventSourceImpl = globalThis.EventSource, sche
         schedule(() => {
           const c = readyFor(g, space);
           if (left || !c || !g.views.get(view)?.has(onEvent)) return;
-          try { onEvent('ready', { stream: c.ready.stream }); } catch (err) { console.error(err); }
+          try { onEvent('ready', { ...c.ready }); } catch (err) { console.error(err); }
         }, 0);
       }
       return () => {
