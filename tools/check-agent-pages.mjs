@@ -202,7 +202,7 @@ async function main() {
       expect(used && used.reads >= 3 && used.writes === 0, `limits: the log's usedToday is ${JSON.stringify(used)}`);
       const KEYS = ['reads.perMinute', 'reads.perDay', 'writes.perMinute', 'writes.perDay'];
       const view = (t) => t.eval(`(() => {
-        const p = document.querySelector('[data-agent-limits-panel]');
+        const p = document.querySelector('[data-agent-own-limits]');
         const f = (k) => document.querySelector('[data-agent-limit="' + k + '"]');
         const keys = ${JSON.stringify(KEYS)};
         const clear = document.querySelector('[data-agent="limits-clear"]');
@@ -220,7 +220,7 @@ async function main() {
 
       const t = await open(1280, 'dark', 'admin', lim);
       await go(t, `/admin#agent/${ag.key}`);
-      await t.waitFor('[data-agent-limits-panel]:not([hidden])');
+      await t.waitFor('[data-agent-own-limits]:not([hidden])');
       await t.waitFor('[data-agent-left] li');
       await t.eval(`(() => { window.__limitBodies = []; const f = window.fetch; window.fetch = (u, o) => { if (o && o.method === 'PATCH' && /limits/.test(String(o.body))) window.__limitBodies.push(String(o.body)); return f(u, o); }; })()`);
       let v = await view(t);
@@ -232,7 +232,7 @@ async function main() {
       expect(v.save === 'Save limits' && v.clear === "Use the server's numbers" && !v.clearShown, `limits: the buttons are ${v.save} / ${v.clear} (clear shown: ${v.clearShown})`);
       expect(v.held.every((x) => x === ''), `limits: a held note shows with nothing held: ${v.held}`);
       expect(v.left.join('|') === `Reads left today: ${fmt(3000 - used.reads)} of 3,000|Writes left today: 300 of 300`, `limits: what is left reads ${JSON.stringify(v.left)}`);
-      expect(await t.eval(`(() => { const p = document.querySelector('[data-agent-limits-panel]'); const c = document.querySelector('[data-agent-connect]').closest('.panel'); const w = document.querySelector('[data-agent-changes-section]'); return !!(c.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(p.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'limits: the panel is not between the connect guide and What it changed');
+      expect(await t.eval(`(() => { const p = document.querySelector('[data-agent-own-limits]'); const c = document.querySelector('[data-agent-connect]').closest('.panel'); const w = document.querySelector('[data-agent-changes-section]'); return !!(c.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(p.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'limits: the panel is not between the connect guide and What it changed');
       await shot(t, 'limits-1280-dark');
 
       // Save: only the fields that changed, and the server's numbers come back.
@@ -292,7 +292,7 @@ async function main() {
       {
         const s = await open(1280, 'dark', 'admin', lim);
         await go(s, `/admin#agent/${sag.key}`);
-        await s.waitFor('[data-agent-limits-panel]:not([hidden])');
+        await s.waitFor('[data-agent-own-limits]:not([hidden])');
         const sv = await view(s);
         expect(sv.shown && sv.placeholders.join() === '60,3000,20,300', `limits: the set-up agent's panel is ${JSON.stringify(sv)}`);
         expect(await s.eval(`document.querySelectorAll('[data-agent-setup]:not([hidden]) [data-agent-limits] li').length`) >= 1, 'limits: the set-up agent lost its own "what it has left" list');
@@ -308,7 +308,7 @@ async function main() {
       {
         const h = await open(1280, 'dark', 'admin', lim);
         await go(h, `/admin#agent/${ag.key}`);
-        await h.waitFor('[data-agent-limits-panel]:not([hidden])');
+        await h.waitFor('[data-agent-own-limits]:not([hidden])');
         const hv = await view(h);
         expect(hv.values.join() === '60,,,' && hv.held.join('|') === 'Held to 60 by the server.|||', `limits: the held field shows ${JSON.stringify({ v: hv.values, h: hv.held })}`);
         expect(hv.hint === 'You can lower these. The person who runs the server can allow more.' && hv.max.join() === '60,3000,20,300' && hv.clearShown, `limits: with no ceiling set the hint is "${hv.hint}", the fields' max ${hv.max}`);
@@ -326,7 +326,7 @@ async function main() {
         const m = await open(1280, 'dark', who, lim);
         await go(m, `/admin#agent/${ag.key}`);
         await sleep(1500);
-        expect(await m.eval(`(() => { const p = document.querySelector('[data-agent-limits-panel]'); return !p || p.hidden || p.getClientRects().length === 0; })()`) && /Owners only/.test(await m.eval(`document.body.innerText`)), `limits: ${who} is shown the Limits panel`);
+        expect(await m.eval(`(() => { const p = document.querySelector('[data-agent-own-limits]'); return !p || p.hidden || p.getClientRects().length === 0; })()`) && /Owners only/.test(await m.eval(`document.body.innerText`)), `limits: ${who} is shown the Limits panel`);
         await m.close();
         expect((await call(who, 'GET', '/api/settings', undefined, lim)).status === 403, `limits: ${who} could read the server's numbers`);
         expect((await call(who, 'PATCH', `/api/users/${ag.key}`, { limits: { reads: { perMinute: 5 } } }, lim)).status === 403, `limits: ${who} could set limits`);
@@ -337,17 +337,17 @@ async function main() {
       {
         const ph = await open(390, 'dark', 'admin', lim);
         await go(ph, `/admin#agent/${ag.key}`);
-        await ph.waitFor('[data-agent-limits-panel]:not([hidden])');
+        await ph.waitFor('[data-agent-own-limits]:not([hidden])');
         expect(await wide(ph) <= 1, `limits: the page scrolls sideways at 390 (${await wide(ph)})`);
         for (const sel of ['[data-agent="limits-save"]', '[data-agent="limits-clear"]']) expect(await hit(ph, sel) >= 44, `limits: ${sel} is ${await hit(ph, sel)} px tall at 390`);
         expect(await ph.eval(`[...document.querySelectorAll('[data-agent-limit]')].every((i) => i.getBoundingClientRect().right <= window.innerWidth && i.getBoundingClientRect().height >= 36)`), 'limits: a field runs outside the window or is too short at 390');
-        await ph.eval(`document.querySelector('[data-agent-limits-panel]').scrollIntoView()`);
+        await ph.eval(`document.querySelector('[data-agent-own-limits]').scrollIntoView()`);
         await shot(ph, 'limits-390-dark', false);
         expect(ph.problems.length === 0, `limits 390: ${ph.problems.join('; ')}`);
         await ph.close();
         const li = await open(1280, 'light', 'admin', lim);
         await go(li, `/admin#agent/${ag.key}`);
-        await li.waitFor('[data-agent-limits-panel]:not([hidden])');
+        await li.waitFor('[data-agent-own-limits]:not([hidden])');
         await shot(li, 'limits-1280-light');
         await li.close();
       }

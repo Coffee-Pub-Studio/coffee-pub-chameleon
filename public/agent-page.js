@@ -677,9 +677,9 @@ export function mountAgentPage(ctx) {
   const limitInputs = () => [...document.querySelectorAll('#agent-page [data-agent-limit]')];
   const limitsStatus = () => $('[data-agent-limits-status]');
   function paintOwnLimits(keepTyped = false) {
-    const panel = $('[data-agent-limits-panel]');
-    panel.hidden = !serverLimits || !agent;
-    if (panel.hidden) return;
+    const limitsBox = $('[data-agent-own-limits]');
+    limitsBox.hidden = !serverLimits || !agent;
+    if (limitsBox.hidden) return;
     const own = agent.limits || {};
     for (const input of limitInputs()) {
       const [kind, period] = input.dataset.agentLimit.split('.');
