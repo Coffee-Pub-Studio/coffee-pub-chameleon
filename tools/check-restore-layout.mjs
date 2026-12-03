@@ -30,6 +30,7 @@ const test = async (name, fn) => {
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-restore-layout-'));
   fs.copyFileSync(path.join(ROOT, 'public/opens-with.js'), path.join(dir, 'opens-with.mjs'));
+  fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(dir, 'layout-ids.js')); // the Workspace's id and the saved layout's form, imported from beside opens-with
   const { firstVisitLayout, firstVisitShape } = await import(pathToFileURL(path.join(dir, 'opens-with.mjs')).href);
   fs.rmSync(dir, { recursive: true, force: true });
   const fv = (layout) => ({ layout, shape: null });
@@ -39,9 +40,9 @@ const test = async (name, fn) => {
     ['a last layout beats a remembered arrangement', firstVisitLayout({ firstVisit: fv('conference'), remembered: ['todo'], last: 'calendar' }), 'calendar'],
     ['a last Workspace keeps the Workspace over the owner\'s default', firstVisitLayout({ firstVisit: fv('calendar'), last: 'workspace' }), 'workspace'],
     ['a saved layout as last', firstVisitLayout({ firstVisit: fv('calendar'), last: 'labc123' }), 'labc123'],
-    ['a guest has no last: the owner\'s default, a tab they cannot have gives the Workspace', firstVisitLayout({ firstVisit: fv('calendar'), guest: true, last: 'map' }), 'workspace'],
-    ['a guest follows a shared default', firstVisitLayout({ firstVisit: fv('labc123'), guest: true, last: 'map' }), 'labc123'],
-    ['not entering: the Workspace', firstVisitLayout({ firstVisit: fv('calendar'), last: 'map', entering: false }), 'workspace'],
+    ['a guest has no last: the owner\'s default, a tab they cannot have gives the Workspace', firstVisitLayout({ firstVisit: fv('calendar'), guest: true, last: 'maps' }), 'workspace'],
+    ['a guest follows a shared default', firstVisitLayout({ firstVisit: fv('labc123'), guest: true, last: 'maps' }), 'labc123'],
+    ['not entering: the Workspace', firstVisitLayout({ firstVisit: fv('calendar'), last: 'maps', entering: false }), 'workspace'],
     ['no last, a remembered arrangement: the Workspace', firstVisitLayout({ firstVisit: fv('calendar'), remembered: ['todo'] }), 'workspace'],
   ];
   for (const [label, got, want] of cases) await test(label, () => assert.equal(got, want));

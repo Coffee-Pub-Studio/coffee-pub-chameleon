@@ -670,7 +670,7 @@ test('the default layout (plan-saved-layouts.md, step 4): Make default in a shar
   // one object wins over both. Calendar or Map: the Workspace opens and restore() answers the tab the page presses.
   const restore = canvasJs.slice(canvasJs.indexOf('  function restore('), canvasJs.indexOf('  // --- saved layouts'));
   assert.match(restore, /const firstLayout = request \? 'workspace' : firstVisitLayout\(\{ firstVisit: spaceFirstVisit, remembered: saved\.__open, guest, entering: enteringNow, last \}\);/);
-  assert.match(restore, /if \(firstLayout !== 'workspace' && !SYSTEM_TABS\.includes\(firstLayout\) && firstLayout !== last && spaceDefaultLayout && spaceDefaultLayout\.id === firstLayout\) \{[\s\S]*?loadLayout\(spaceDefaultLayout\);\n\s*return null;/);
+  assert.match(restore, /if \(firstLayout !== 'workspace' && firstLayout !== last && spaceDefaultLayout && spaceDefaultLayout\.id === firstLayout\) \{[\s\S]*?loadLayout\(spaceDefaultLayout\);\n\s*return null;/);
   assert.ok(!/Array\.isArray\(spaceOpensWith\) &&/.test(restore), 'a layout no longer needs Opens with to be set');
   assert.ok(restore.indexOf('loadLayout(spaceDefaultLayout)') < restore.indexOf('whatOpens({'), 'before the module list');
   assert.match(restore, /return tab && !isNarrow\(\) \? tab : null;/, 'Calendar or Map: the tab, wider than a phone');
@@ -2613,44 +2613,47 @@ test('Set up: one PATCH of what changed; Opens with is never sent (the template\
   assert.deepEqual(setupPatch(before, { ...before, opensWith: ['todo'] }), {}, 'Opens with is the template\'s: a draft that carries one sends nothing');
   assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'l1' }), { defaultLayout: 'l1' }, 'a layout picked goes alone: Opens with is not touched');
   assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'calendar' }), { defaultLayout: 'calendar' }, 'Calendar');
-  assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'map' }), { defaultLayout: 'map' }, 'Map');
+  assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'maps' }), { defaultLayout: 'maps' }, 'Maps');
   assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'workspace' }), {}, 'the Workspace is no layout: no change from none');
   const withLayout = { ...before, defaultLayout: 'l1' };
   assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: null }), { defaultLayout: null }, 'back to the Workspace, the list kept');
   assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: 'workspace' }), { defaultLayout: null }, 'the Workspace picked goes as null');
-  assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: 'map' }), { defaultLayout: 'map' }, 'one layout for another');
+  assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: 'maps' }), { defaultLayout: 'maps' }, 'one layout for another');
   assert.deepEqual(setupPatch(withLayout, { ...withLayout }), {}, 'the same layout again is no change');
   assert.deepEqual(setupPatch(before, { name: 'Porto' }), { name: 'Porto' }, 'fields left out of the draft are unchanged');
   assert.deepEqual(setupPatch({ name: 'A' }, { name: 'A', profile: 'participants', opensWith: null, defaultLayout: null }), {}, 'a space with nothing set, a draft saying so');
 });
 
 test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide as pure steps on a draft, the Workspace never hidden, unknown ids dropped, the default a shown layout, one PATCH of only what changed', () => {
-  const ALL = ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
-  assert.deepEqual([...LAYOUT_IDS], ALL, 'the fixed layouts, in their default order (server/layouts.js SYSTEM_IDS; public/layout-ids.js)');
+  // What the server answers as the tabs whole (GET .../layouts `tabs`): the page keeps no list of the modules' workspaces.
+  const ALL = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+  assert.deepEqual([...LAYOUT_IDS], ['workspace'], 'the page holds the Workspace alone (server/layouts.js SYSTEM_IDS; public/layout-ids.js); a module\'s workspace is the server\'s to list');
+  const WHOLE = tabsWhole({ order: ALL });
   // tabs whole
-  assert.deepEqual(tabsWhole(undefined), { order: ALL, hide: [] }, 'unset reads as the defaults');
-  assert.deepEqual(tabsWhole({ order: ['conference', 'nope', 'conference', 'map'], hide: ['workspace', 'documents', 'zzz'] }), { order: ['conference', 'map', 'workspace', 'calendar', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['documents'] }, 'unknown and repeated ids dropped, the rest added at the end, no Workspace in hide');
+  assert.deepEqual(tabsWhole(undefined), { order: ['workspace'], hide: [] }, 'unset reads as the Workspace alone');
+  assert.deepEqual(WHOLE, { order: ALL, hide: [] }, 'what the server answered reads as it is');
+  assert.deepEqual(tabsWhole({ order: ['conference', 'No Id', 'conference', 'maps'], hide: ['workspace', 'documents', 'No Id'] }), { order: ['conference', 'maps', 'workspace'], hide: ['documents'] }, 'unknown and repeated ids dropped, the rest added at the end, no Workspace in hide');
   // rows: the layouts this space can show, in the owner\'s order
-  const system = [{ id: 'workspace', name: 'My place', defaultName: 'Workspace', defaultIcon: 'columns' }, { id: 'map', name: 'Map', defaultName: 'Map', defaultIcon: 'map-location-dot' }, { id: 'conference', name: 'Conference', defaultName: 'Conference', defaultIcon: 'video' }, { id: 'documents', name: 'Documents', defaultName: 'Documents', defaultIcon: 'file-lines' }];
+  const system = [{ id: 'workspace', name: 'My place', defaultName: 'Workspace', defaultIcon: 'columns' }, { id: 'maps', name: 'Map', defaultName: 'Map', defaultIcon: 'map-location-dot' }, { id: 'conference', name: 'Conference', defaultName: 'Conference', defaultIcon: 'video' }, { id: 'documents', name: 'Documents', defaultName: 'Documents', defaultIcon: 'file-lines' }];
   const rows = layoutRows({ order: ['conference', 'calendar', 'workspace'], hide: ['documents'] }, system);
-  assert.deepEqual(rows.map((r) => r.id), ['conference', 'workspace', 'map', 'documents'], 'only what is available (no Calendar here), in the owner\'s order');
+  assert.deepEqual(rows.map((r) => r.id), ['conference', 'workspace', 'maps', 'documents'], 'only what is available (no Calendar here), in the owner\'s order');
   assert.deepEqual(rows.map((r) => r.shown), [true, true, true, false]);
   assert.deepEqual(rows.map((r) => r.locked), [false, true, false, false], 'only the Workspace is locked on');
   assert.equal(rows[1].name, 'Workspace', 'a layout\'s own name, not one person\'s rename');
   // hide and show
-  const base = { tabs: tabsWhole(null), defaultLayout: null };
+  const base = { tabs: WHOLE, defaultLayout: null };
   assert.equal(withLayoutShown(base, 'workspace', false), base, 'the Workspace cannot be hidden');
-  assert.equal(withLayoutShown(base, 'nope', false), base, 'an unknown id is dropped');
+  assert.equal(withLayoutShown(base, 'No Id', false), base, 'an ill-formed id is dropped');
   const hid = withLayoutShown(base, 'documents', false);
   assert.deepEqual(hid.tabs.hide, ['documents']);
   assert.deepEqual(base.tabs.hide, [], 'the draft given is not changed');
   assert.deepEqual(withLayoutShown(hid, 'documents', true).tabs.hide, [], 'shown again');
-  assert.equal(withLayoutShown({ ...base, defaultLayout: 'map' }, 'map', false).defaultLayout, null, 'hiding what opens first puts the Workspace back');
-  assert.equal(withLayoutShown({ ...base, defaultLayout: 'map' }, 'documents', false).defaultLayout, 'map', 'hiding another leaves it');
+  assert.equal(withLayoutShown({ ...base, defaultLayout: 'maps' }, 'maps', false).defaultLayout, null, 'hiding what opens first puts the Workspace back');
+  assert.equal(withLayoutShown({ ...base, defaultLayout: 'maps' }, 'documents', false).defaultLayout, 'maps', 'hiding another leaves it');
   // moves, among what is available; the ones that are not keep their places
-  const avail = ['workspace', 'map', 'conference', 'documents'];
+  const avail = ['workspace', 'maps', 'conference', 'documents'];
   const moved = withLayoutMoved(base, 'conference', -1, avail);
-  assert.deepEqual(moved.tabs.order, ['workspace', 'calendar', 'conference', 'map', 'whiteboard', 'documents', 'schedule', 'todo'], 'Conference past Map; Calendar and Whiteboards stay where they were');
+  assert.deepEqual(moved.tabs.order, ['workspace', 'calendar', 'conference', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], 'Conference past Map; Calendar and Whiteboards stay where they were');
   assert.equal(withLayoutMoved(base, 'workspace', -1, avail), base, 'the first cannot go up');
   assert.equal(withLayoutMoved(base, 'documents', 1, avail), base, 'the last cannot go down');
   assert.equal(withLayoutMoved(base, 'calendar', 1, avail), base, 'one this space cannot show cannot be moved');
@@ -2659,22 +2662,22 @@ test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide a
   // Projects (`schedule`, Thomas 2026-11-23): a row like the others where the space has it; it moves, hides and can open first.
   const withProjects = [...system, { id: 'schedule', name: 'Planner - Projects', defaultName: 'Planner - Projects', defaultIcon: 'diagram-project' }];
   const pRows = layoutRows(null, withProjects);
-  assert.deepEqual(pRows.map((r) => r.id), ['workspace', 'map', 'conference', 'documents', 'schedule'], 'Projects is a row, last in the default order');
+  assert.deepEqual(pRows.map((r) => r.id), ['workspace', 'maps', 'conference', 'documents', 'schedule'], 'Projects is a row, last in the default order');
   assert.deepEqual([pRows.at(-1).name, pRows.at(-1).icon, pRows.at(-1).shown, pRows.at(-1).locked], ['Planner - Projects', 'diagram-project', true, false], 'its own name and icon, shown, not locked');
   assert.ok(!layoutRows(null, system).some((r) => r.id === 'schedule'), 'no row where the space does not have it (the module off)');
   const availP = [...avail, 'schedule'];
-  assert.deepEqual(withLayoutMoved(base, 'schedule', -1, availP).tabs.order, ['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'schedule', 'documents', 'todo'], 'Projects moves up past Documents');
+  assert.deepEqual(withLayoutMoved(base, 'schedule', -1, availP).tabs.order, ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'schedule', 'documents', 'todo'], 'Projects moves up past Documents');
   assert.equal(withLayoutMoved(base, 'schedule', 1, availP), base, 'and, last, cannot go down');
   assert.equal(movedWords(withLayoutMoved(base, 'schedule', -1, availP), 'schedule', 'Planner - Projects', availP), 'Planner - Projects moved to position 4.', 'said with its name');
   assert.deepEqual(withLayoutShown(base, 'schedule', false).tabs.hide, ['schedule'], 'Projects can be hidden');
   assert.equal(withOpensFirst(base, 'schedule').defaultLayout, 'schedule', 'and can open first');
   // what opens first
   assert.equal(withOpensFirst(base, 'conference').defaultLayout, 'conference');
-  assert.equal(withOpensFirst({ ...base, defaultLayout: 'map' }, 'workspace').defaultLayout, null, 'the Workspace is none');
+  assert.equal(withOpensFirst({ ...base, defaultLayout: 'maps' }, 'workspace').defaultLayout, null, 'the Workspace is none');
   assert.equal(withOpensFirst(hid, 'documents'), hid, 'a hidden layout cannot open first');
   assert.equal(withOpensFirst(base, 'a-shared-layout-id').defaultLayout, 'a-shared-layout-id', 'a shared layout can');
   // the PATCH: tabs go whole and only when the order or the hidden set changed; defaultLayout alone when only it did
-  const before = { name: 'Lisbon', tabs: tabsWhole(null), defaultLayout: null };
+  const before = { name: 'Lisbon', tabs: WHOLE, defaultLayout: null };
   assert.deepEqual(setupPatch(before, { ...before }), {}, 'nothing changed, nothing sent');
   assert.deepEqual(setupPatch({ name: 'Lisbon' }, { name: 'Lisbon', tabs: tabsWhole(null) }), {}, 'a space with no tabs stored, the defaults drawn: no change');
   assert.deepEqual(setupPatch(before, { ...before, tabs: moved.tabs }), { tabs: { order: moved.tabs.order, hide: [] } }, 'a move goes alone');
@@ -2682,7 +2685,7 @@ test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide a
   assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'conference' }), { defaultLayout: 'conference' }, 'what opens first goes alone');
   const both = withOpensFirst(withLayoutMoved(base, 'conference', -1, avail), 'conference');
   assert.deepEqual(setupPatch(before, { ...before, ...both }), { tabs: { order: moved.tabs.order, hide: [] }, defaultLayout: 'conference' }, 'both changed: both go');
-  assert.deepEqual(setupPatch(before, { ...before, tabs: { order: ['workspace', 'calendar'], hide: ['workspace'] } }), {}, 'tabs are read whole before they are compared: a Workspace in hide and a short order are the defaults');
+  assert.deepEqual(setupPatch(before, { ...before, tabs: { order: ALL, hide: ['workspace'] } }), {}, 'tabs are read whole before they are compared: a Workspace in hide is dropped');
   const hidFirst = { ...before, tabs: hid.tabs, defaultLayout: 'documents' };
   assert.deepEqual(setupPatch(hidFirst, { ...hidFirst, ...withLayoutShown(hidFirst, 'documents', true) }), { tabs: { order: ALL, hide: [] } }, 'shown again: the whole list');
   // who sends it, which tab it is on, what is said
@@ -2692,9 +2695,9 @@ test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide a
   assert.equal(problemField({ tabs: {}, defaultLayout: 'x' }, 'The Workspace is always shown.'), 'tabs');
   assert.equal(problemField({ tabs: {}, defaultLayout: 'x' }, 'There is no such layout here.'), 'defaultLayout', 'one sentence for both: the default is the one a person can point at');
   assert.match(setupSaidWords({ saved: ['tabs'] }), /^Saved the tabs in the bar\./);
-  const taken = takeSaved({ tabs: tabsWhole(null) }, { tabs: moved.tabs }, ['tabs'], { tabs: { order: moved.tabs.order } });
+  const taken = takeSaved({ tabs: WHOLE }, { tabs: moved.tabs }, ['tabs'], { tabs: { order: moved.tabs.order } });
   assert.deepEqual(taken.before.tabs, taken.draft.tabs, 'after a save, what the server answered is what was');
-  assert.deepEqual(takeSaved({ tabs: moved.tabs }, { tabs: moved.tabs }, ['tabs'], {}).draft.tabs, tabsWhole(null), 'an answer with no tabs is the defaults');
+  assert.deepEqual(takeSaved({ tabs: moved.tabs }, { tabs: moved.tabs }, ['tabs'], {}).draft.tabs, tabsWhole(null), 'an answer with no tabs is the defaults (the Workspace alone: the server lists the rest)');
   // the panel's markup and code
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
   assert.match(setup, /<h3 class="setup-heading" id="setup-layouts-heading">Tabs in the bar<\/h3>/);

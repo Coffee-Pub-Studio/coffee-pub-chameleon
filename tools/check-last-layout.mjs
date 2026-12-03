@@ -45,11 +45,12 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   same(layouts.lastOf('s1', null), null, 'a guest has none');
   ok(!fs.readFileSync(file, 'utf8').includes('"last"'), 'nothing stored while nobody has one');
   // knows(): a fixed id, a shared layout, one of the person's own workspaces; never another person's, never a long or odd id.
-  ok(layouts.knows('s1', 'conference') && layouts.knows('s1', 'workspace'), 'a fixed id');
+  ok(layouts.knows('s1', 'conference', [], ['conference']) && layouts.knows('s1', 'workspace'), 'a fixed id: the Workspace, or one a module declares (the caller says which)');
+  ok(!layouts.knows('s1', 'conference'), 'and a module\'s only when the caller names it');
   ok(layouts.knows('s1', own.id, [own.id]) && layouts.knows('s1', shared.id), 'their own workspace, a shared layout');
   ok(!layouts.knows('s1', own.id, [sams.id]), "not another person's own workspace");
   ok(!layouts.knows('s1', 'lnotone', ['lnotone']), 'only a workspace id counts as one of theirs');
-  for (const bad of ['', 'nosuch', 'x'.repeat(65), 7, null, undefined, ['map'], {}, '__proto__', 'constructor']) ok(!layouts.knows('s1', bad, [own.id]), `not ${JSON.stringify(bad)}`);
+  for (const bad of ['', 'nosuch', 'x'.repeat(65), 7, null, undefined, ['maps'], {}, '__proto__', 'constructor']) ok(!layouts.knows('s1', bad, [own.id]), `not ${JSON.stringify(bad)}`);
   // Round trip.
   const before = Date.now();
   same(layouts.setLast('s1', 'pat', 'conference'), 'conference', 'set');
@@ -65,7 +66,7 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   layouts.setLast('s1', 'pat', own.id);
   same(layouts.lastOf('s1', 'pat'), own.id, 'a workspace of their own');
   // Bounds: many writes leave one entry per person.
-  for (let i = 0; i < 200; i++) { layouts.setLast('s1', 'pat', i % 2 ? 'map' : 'calendar'); layouts.setLast('s1', 'sam', i % 3 ? 'workspace' : shared.id); }
+  for (let i = 0; i < 200; i++) { layouts.setLast('s1', 'pat', i % 2 ? 'maps' : 'calendar'); layouts.setLast('s1', 'sam', i % 3 ? 'workspace' : shared.id); }
   same(Object.keys(readJson(file).spaces.s1.last).sort(), ['pat', 'sam'], 'one entry per person');
   ok(JSON.stringify(readJson(file).spaces.s1.last).length < 200, 'about 100 bytes each');
   // Clean-up: deleting a layout clears the `last` that names it, for everyone; the rest stay.
@@ -74,8 +75,8 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   layouts.setLast('s1', 'bob', 'conference');
   layouts.remove('s1', shared.id);
   same(Object.keys(readJson(file).spaces.s1.last), ['bob'], 'deleting a shared layout clears every last that names it');
-  layouts.setLast('s1', 'pat', 'map');
-  layouts.setLast('s2', 'pat', 'map');
+  layouts.setLast('s1', 'pat', 'maps');
+  layouts.setLast('s2', 'pat', 'maps');
   layouts.forgetPerson('pat');
   same([layouts.lastOf('s1', 'pat'), layouts.lastOf('s2', 'pat'), layouts.lastOf('s1', 'bob')], [null, null, 'conference'], 'a removed person takes theirs in every space, nobody else\'s');
   layouts.forgetSpace('s1');
@@ -93,32 +94,32 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   const raw = readJson(file);
   raw.spaces.s4.last = {
     pat: { layout: keep.id, at: 5 }, sam: { layout: keep.id, at: 5 }, gone: { layout: 'lzzzzzz', at: 5 }, long: { layout: 'x'.repeat(65), at: 5 },
-    noat: { layout: 'map' }, strat: { layout: 'map', at: '5' }, junk: 'map', list: ['map'], nolayout: { at: 1 }, num: { layout: 7, at: 1 }, fixed: { layout: 'documents', at: 9, extra: 1 },
+    noat: { layout: 'maps' }, strat: { layout: 'maps', at: '5' }, junk: 'maps', list: ['maps'], nolayout: { at: 1 }, num: { layout: 7, at: 1 }, fixed: { layout: 'documents', at: 9, extra: 1 },
   };
   fs.writeFileSync(file, JSON.stringify(raw));
   same(JSON.parse(JSON.stringify(new Layouts(dir).spaces.s4.last)), { pat: { layout: keep.id, at: 5 }, sam: { layout: keep.id, at: 5 }, fixed: { layout: 'documents', at: 9 } }, 'a gone, long or malformed record is dropped, extra keys too');
   raw.spaces.s4.last = 'junk';
   fs.writeFileSync(file, JSON.stringify(raw));
   ok(!('last' in new Layouts(dir).spaces.s4), 'junk reads as none');
-  fs.writeFileSync(file, '{"spaces": {"s5": {"shared": [], "people": {}, "last": {"pat": {"layout": "map", "at": 1}}}}}');
-  same(new Layouts(dir).lastOf('s5', 'pat'), 'map', 'a file with only last is read');
+  fs.writeFileSync(file, '{"spaces": {"s5": {"shared": [], "people": {}, "last": {"pat": {"layout": "maps", "at": 1}}}}}');
+  same(new Layouts(dir).lastOf('s5', 'pat'), 'maps', 'a file with only last is read');
   // A hand-edited or restored file whose keys are named like Object properties must boot (it crashed once: people["constructor"]
   // is a function): such a key in favorites or in last reads as a person with no saved layouts, and a fixed id still counts.
-  fs.writeFileSync(file, '{"spaces": {"s6": {"shared": [], "people": {}, "favorites": {"constructor": ["map"], "toString": ["x"]}, "last": {"constructor": {"layout": "map", "at": 1}, "toString": {"layout": "nosuch", "at": 2}, "hasOwnProperty": {"layout": "calendar", "at": 3}}}}}');
+  fs.writeFileSync(file, '{"spaces": {"s6": {"shared": [], "people": {}, "favorites": {"constructor": ["map"], "toString": ["x"]}, "last": {"constructor": {"layout": "maps", "at": 1}, "toString": {"layout": "No Such", "at": 2}, "hasOwnProperty": {"layout": "calendar", "at": 3}}}}}');
   const odd = new Layouts(dir);
   same(odd.lastOf('s6', 'hasOwnProperty'), 'calendar', 'a key named hasOwnProperty is just a person: its fixed layout is kept');
   same(odd.lastOf('s6', 'toString'), null, 'and an unknown layout under such a key is dropped, not a crash');
   // An unreadable file is never written over.
   fs.writeFileSync(file, '{not json');
   const broken = new Layouts(dir);
-  assert.throws(() => broken.setLast('s1', 'pat', 'map'), (e) => e instanceof LayoutError && e.status === 500);
+  assert.throws(() => broken.setLast('s1', 'pat', 'maps'), (e) => e instanceof LayoutError && e.status === 500);
   same(fs.readFileSync(file, 'utf8'), '{not json', 'and the file is as it was');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
 // --- the environment copy leaves it out -------------------------------------------------------------------------------------
 {
-  const file = Buffer.from(JSON.stringify({ spaces: { s1: { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] }, last: { pat: { layout: 'labc', at: 1 } } }, s2: { shared: [], people: {}, last: { pat: { layout: 'map', at: 1 } } } } }));
+  const file = Buffer.from(JSON.stringify({ spaces: { s1: { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] }, last: { pat: { layout: 'labc', at: 1 } } }, s2: { shared: [], people: {}, last: { pat: { layout: 'maps', at: 1 } } } } }));
   const out = JSON.parse(exportLayouts(file).toString('utf8'));
   same(out.spaces.s1, { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] } }, 'the copy keeps the layouts and favorites and drops last');
   ok(!JSON.stringify(out).includes('"last"'), 'no last anywhere in it');
@@ -265,7 +266,7 @@ try {
   await refused('a space-padded id', { body: { layout: ' conference' } });
   await refused('__proto__', { body: { layout: '__proto__' } });
   await refused('constructor', { body: { layout: 'constructor' } });
-  await refused('a fixed layout that is not on (Map, no Maps)', { body: { layout: 'map' } });
+  await refused('a fixed layout that is not on (Map, no Maps)', { body: { layout: 'maps' } });
   await refused('64 characters that do not exist', { body: { layout: 'a'.repeat(64) } });
   await refused('65 characters', { body: { layout: 'a'.repeat(65) } });
   await refused('a long id', { body: { layout: 'a'.repeat(5000) } });

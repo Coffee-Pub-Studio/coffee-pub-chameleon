@@ -150,7 +150,7 @@ try {
     ['an unknown id', { layout: 'nosuch' }, 'Only the fixed workspaces can be shown to everyone.'],
     ['no layout', {}, 'Only the fixed workspaces can be shown to everyone.'],
     ['a number', { layout: 7 }, 'Only the fixed workspaces can be shown to everyone.'],
-    ['Map, with Maps not on', { layout: 'map' }, 'That workspace is not on here.'],
+    ['Maps, with Maps not on', { layout: 'maps' }, 'That workspace is not on here.'],
   ]) {
     const x = await call('POST', BR(), { who: T.mod, body });
     same([x.status, x.json?.error], [400, said], `${label}: 400`);

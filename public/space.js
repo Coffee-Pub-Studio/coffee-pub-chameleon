@@ -4212,8 +4212,8 @@ function startChangeIcon(layoutId) {
 // link look, its icon and its name, `aria-current="page"` on the one shown; each is a button of its own, reached by Tab
 // in order, shown by Enter or Space. A press shows its layout: an editable workspace (the Workspace or one added) puts
 // back this person's own arrangement of it (canvas.showWorkspace: each remembers its own); a fixed tab loads its layout
-// through canvas.loadLayout, the path a layout for everyone takes: Calendar and Map are the system layouts `calendar` and
-// `map` (one docked module, `calendar` or `maps`, which reads as the composite `dest:calendar` or `dest:map` filling the
+// through canvas.loadLayout, the path a layout for everyone takes: Calendar and Maps are the system layouts `calendar` and
+// `maps` (one docked module, `calendar` or `maps`, which reads as the composite `dest:calendar` or `dest:map` filling the
 // canvas). While a fixed tab is shown the canvas writes nothing (canvas.holdMemory), so the editable workspace comes back
 // as it was. An editable tab wears a caret (.layout-tab-menu) that opens its menu (openTabMenu: Open for you, Layouts,
 // Rename and Delete on one added, Arrange last); right-click, the menu key or a long press on the tab opens it too. The

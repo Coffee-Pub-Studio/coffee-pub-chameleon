@@ -7,6 +7,7 @@
 import { api, escapeHtml, word } from '/brand.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields } from '/template-fields.js';
 import { tabListHtml, tabListClick, tabListChange, readTabList } from '/tab-list.js';
+import { workspacesOf } from './layout-ids.js';
 import { setFoldHtml, setReactionChips, setIconChips, problemPlaces } from '/template-pages.js';
 import { mountTemplateLayout, templateLayoutModules, usesNote } from '/template-layout.js';
 import { partsFor } from '/layout-picker.js';
@@ -401,7 +402,7 @@ async function openEditor(t, cantOpen = {}) {
     onChange: () => markLayoutUses(),
   });
   markLayoutUses();
-  $('te-tabs').innerHTML = tabListHtml(w.tabs, { editable: !fixed });
+  $('te-tabs').innerHTML = tabListHtml(w.tabs, { editable: !fixed, workspaces: workspacesOf(shipped) });
   const c = (t && t.call) || {};
   $('te-join').checked = c.joinOnEntry === true;
   $('te-call-position').innerHTML = options(CALL_POSITIONS, c.position || 'top');

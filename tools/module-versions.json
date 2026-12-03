@@ -8,20 +8,20 @@
     "hash": "f91d538d06db14ec"
   },
   "calendar": {
-    "version": "1.24.58",
-    "hash": "56cca5c7408b217c"
+    "version": "1.24.59",
+    "hash": "1b6d70149d87aaa8"
   },
   "documents": {
-    "version": "0.12.4",
-    "hash": "93c7e906670ad264"
+    "version": "0.12.5",
+    "hash": "a7c0616ee5da3e0e"
   },
   "goals": {
     "version": "0.1.12",
     "hash": "752d79518251b496"
   },
   "maps": {
-    "version": "0.10.20",
-    "hash": "351063de71eb88af"
+    "version": "0.10.21",
+    "hash": "7de69dc8d3bf57c6"
   },
   "polls": {
     "version": "1.15.35",
@@ -32,16 +32,16 @@
     "hash": "6fffdaaee3e22a97"
   },
   "schedule": {
-    "version": "0.1.56",
-    "hash": "4993643fedc58daa"
+    "version": "0.1.57",
+    "hash": "cbb1aad49b9fb41f"
   },
   "stream": {
     "version": "0.1.16",
     "hash": "0f03de5a254fe51d"
   },
   "todo": {
-    "version": "1.15.40",
-    "hash": "26cf69ad56a40fbc"
+    "version": "1.15.41",
+    "hash": "0fd5544aa3fe9cfb"
   },
   "travel": {
     "version": "0.16.46",
@@ -56,7 +56,7 @@
     "hash": "419c7bcb47715830"
   },
   "whiteboard": {
-    "version": "0.2.2",
-    "hash": "8f9ed17bf7778f06"
+    "version": "0.2.3",
+    "hash": "7bebde6020596b66"
   }
 }

@@ -6,45 +6,56 @@
 import { escapeHtml } from '/brand.js';
 
 const e = escapeHtml;
-import { LAYOUT_IDS as TAB_IDS, LAYOUT_NAMES as NAMES, LAYOUT_ICONS as ICONS } from './layout-ids.js';
-export { TAB_IDS };
-export const tabName = (id) => NAMES[id] || id;
+import { LAYOUT_IDS, LAYOUT_NAMES, LAYOUT_ICONS, WORKSPACE_ID } from './layout-ids.js';
 
-// The rows a list draws, whole: the listed rows in their order, then every layout it leaves out, hidden, in the default
-// order (the Workspace is never hidden). No list is today's default: every layout shown, the Workspace first.
-export function tabRows(tabs) {
+// The workspaces a row may name: the Workspace, then each one the modules declare (`workspaces`, [{ id, name, icon }], from
+// layout-ids.js workspacesOf over the modules the page lists), in the default order. A row a template names that is not in the
+// list (a module this environment does not have on) keeps its place, shown by its id.
+const KNOWN = (workspaces) => [
+  ...LAYOUT_IDS.map((id) => ({ id, name: LAYOUT_NAMES[id], icon: LAYOUT_ICONS[id] })),
+  ...(Array.isArray(workspaces) ? workspaces : []).filter((w) => w && WORKSPACE_ID.test(w.id) && !LAYOUT_IDS.includes(w.id))
+];
+const nameIn = (known, id) => (known.find((k) => k.id === id) || {}).name || id;
+const iconIn = (known, id) => (known.find((k) => k.id === id) || {}).icon || 'puzzle-piece';
+export const tabName = (id, workspaces = []) => nameIn(KNOWN(workspaces), id);
+
+// The rows a list draws, whole: the listed rows in their order, then every workspace it leaves out, hidden, in the default
+// order (the Workspace is never hidden). No list is today's default: every workspace shown, the Workspace first.
+export function tabRows(tabs, workspaces = []) {
+  const ids = KNOWN(workspaces).map((k) => k.id);
   const seen = new Set();
   const rows = [];
   for (const r of Array.isArray(tabs) ? tabs : []) {
-    if (!r || typeof r !== 'object' || !TAB_IDS.includes(r.id) || seen.has(r.id)) continue;
+    if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !(ids.includes(r.id) || WORKSPACE_ID.test(r.id)) || seen.has(r.id)) continue;
     seen.add(r.id);
     rows.push({ id: r.id, show: r.id === 'workspace' || r.show === true });
   }
-  if (!rows.length) return TAB_IDS.map((id) => ({ id, show: true }));
-  return [...rows, ...TAB_IDS.filter((id) => !seen.has(id)).map((id) => ({ id, show: id === 'workspace' }))];
+  if (!rows.length) return ids.map((id) => ({ id, show: true }));
+  return [...rows, ...ids.filter((id) => !seen.has(id)).map((id) => ({ id, show: id === 'workspace' }))];
 }
 // The row that opens first: the first one shown.
 const firstOf = (rows) => (rows.find((r) => r.show) || {}).id;
 const mark = '<span class="sdk-status" data-tone="ok" data-tab-first>Opens first</span>';
 
 // The list as markup. Read only: names in order, hidden ones said, the first one marked, no controls.
-export function tabListHtml(tabs, { editable }) {
-  const rows = tabRows(tabs);
+export function tabListHtml(tabs, { editable, workspaces = [] }) {
+  const known = KNOWN(workspaces);
+  const rows = tabRows(tabs, workspaces);
   const first = firstOf(rows);
   if (!editable) {
-    return `<ol class="tp-phase-list" data-tab-read>${rows.map((r) => `<li>${e(tabName(r.id))}${r.show ? '' : ' <span class="hint">(hidden)</span>'}${r.id === first ? ` ${mark}` : ''}</li>`).join('')}</ol>`;
+    return `<ol class="tp-phase-list" data-tab-read>${rows.map((r) => `<li>${e(nameIn(known, r.id))}${r.show ? '' : ' <span class="hint">(hidden)</span>'}${r.id === first ? ` ${mark}` : ''}</li>`).join('')}</ol>`;
   }
   const items = rows.map((r, i) => {
-    const name = e(tabName(r.id));
+    const name = e(nameIn(known, r.id));
     const locked = r.id === 'workspace';
     return `<li class="setup-layout-row" data-tab-id="${e(r.id)}">
-        <div class="setup-layout-head"><i class="fa-solid fa-${ICONS[r.id]} fa-fw" aria-hidden="true"></i><span class="setup-layout-name" data-tab-name>${name}</span>${r.id === first ? mark : ''}
+        <div class="setup-layout-head"><i class="fa-solid fa-${e(iconIn(known, r.id))} fa-fw" aria-hidden="true"></i><span class="setup-layout-name" data-tab-name>${name}</span>${r.id === first ? mark : ''}
           <span class="setup-layout-move"><button type="button" class="btn btn-small" data-tab-move="up" aria-label="Move ${name} up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Move up</button><button type="button" class="btn btn-small" data-tab-move="down" aria-label="Move ${name} down"${i === rows.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Move down</button></span></div>
         <div class="setup-layout-controls">
           <label class="sdk-choice-row setup-layout-show"><span class="sdk-choice-text"><span class="sdk-choice-label">Show in the bar</span>${locked ? '<span class="sdk-choice-desc">The Workspace is always shown.</span>' : ''}</span><input type="checkbox" class="sdk-switch" role="switch" data-tab-show aria-label="Show ${name} in the bar"${r.show ? ' checked' : ''}${locked ? ' disabled' : ''}></label>
         </div></li>`;
   }).join('');
-  return `<ul class="setup-layout-rows" data-tab-list>${items}</ul><p class="visually-hidden" data-tab-live role="status" aria-live="polite"></p>`;
+  return `<ul class="setup-layout-rows" data-tab-list data-tab-default="${e(known.map((k) => k.id).join(' '))}">${items}</ul><p class="visually-hidden" data-tab-live role="status" aria-live="polite"></p>`;
 }
 
 // What the rows say now, the first shown one marked and the ends' buttons off. Called after every move or Show change.
@@ -87,11 +98,12 @@ export function tabListChange(ev) {
   return true;
 }
 
-// The rows as the template's `workspace.tabs`, in the order on the page; null while they are the default (every layout shown,
+// The rows as the template's `workspace.tabs`, in the order on the page; null while they are the default (every workspace shown,
 // in the default order), which a template says by leaving the list out. Null too with no list on the page (read only).
 export function readTabList(root) {
   const items = [...root.querySelectorAll('[data-tab-id]')];
   if (!items.length) return null;
   const rows = items.map((li) => ({ id: li.dataset.tabId, show: li.querySelector('[data-tab-show]').checked }));
-  return rows.every((r, i) => r.show && r.id === TAB_IDS[i]) ? null : rows;
+  const standard = String(root.querySelector('[data-tab-list]')?.dataset.tabDefault || '').split(' ');
+  return rows.length === standard.length && rows.every((r, i) => r.show && r.id === standard[i]) ? null : rows;
 }

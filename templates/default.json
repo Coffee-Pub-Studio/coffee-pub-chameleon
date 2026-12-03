@@ -2,14 +2,14 @@
   "id": "default",
   "name": "Default",
   "description": "Every module this server has, with the usual words. Copy it to make your own.",
-  "version": 5,
+  "version": 6,
   "modules": "*",
   "workspace": {
     "layout": { "shape": "one", "areas": [null] },
     "tabs": [
       { "id": "workspace", "show": true },
       { "id": "calendar", "show": true },
-      { "id": "map", "show": true },
+      { "id": "maps", "show": true },
       { "id": "conference", "show": true },
       { "id": "whiteboard", "show": true },
       { "id": "documents", "show": true },

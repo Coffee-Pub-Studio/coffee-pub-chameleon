@@ -94,7 +94,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const copy = path.join(tmp, 'opens-with.mjs');
   fs.copyFileSync(path.join(ROOT, 'public/opens-with.js'), copy);
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(tmp, 'layout-ids.js')); // the one list of fixed layouts, imported from beside it
-  const { whatOpens, conferenceAllowed, layoutLine, shouldAutoJoin, firstVisitLayout, firstVisitShape, SYSTEM_TABS } = await import(pathToFileURL(copy).href);
+  const { whatOpens, conferenceAllowed, layoutLine, shouldAutoJoin, firstVisitLayout, firstVisitShape } = await import(pathToFileURL(copy).href);
   fs.rmSync(tmp, { recursive: true, force: true });
   // GitHub #199: entering joins the call by itself only with the environment's setting on, out of the call, where Join
   // the call would show, not in an aside, and not for a person who left the call since they entered.
@@ -288,15 +288,16 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     ['an old answer with no firstVisit: the Workspace', firstVisitLayout({ firstVisit: null }), 'workspace'],
     ['the Workspace with a shape', firstVisitLayout({ firstVisit: fv('workspace', { shape: 'one', areas: [null] }) }), 'workspace'],
     ['Calendar on a first visit', firstVisitLayout({ firstVisit: fv('calendar') }), 'calendar'],
-    ['Map on a first visit, a shape beside it', firstVisitLayout({ firstVisit: fv('map', { shape: 'one', areas: ['notes'] }) }), 'map'],
+    ['Maps on a first visit, a shape beside it', firstVisitLayout({ firstVisit: fv('maps', { shape: 'one', areas: ['notes'] }) }), 'maps'],
     ['a shared layout with no shape: it opens all the same', firstVisitLayout({ firstVisit: fv('labc123') }), 'labc123'],
     ['a shared layout with the template\'s shape too: the shared layout', firstVisitLayout({ firstVisit: fv('labc123', { shape: 'one', areas: ['todo'] }) }), 'labc123'],
     ['remembered: the Workspace as remembered, whatever the first visit says', firstVisitLayout({ firstVisit: fv('calendar'), remembered: ['todo'] }), 'workspace'],
     ['remembered empty is still remembered', firstVisitLayout({ firstVisit: fv('labc123'), remembered: [] }), 'workspace'],
-    ['not entering (the Workspace tab pressed): the Workspace', firstVisitLayout({ firstVisit: fv('map'), entering: false }), 'workspace'],
+    ['not entering (the Workspace tab pressed): the Workspace', firstVisitLayout({ firstVisit: fv('maps'), entering: false }), 'workspace'],
     ['a guest: a shared layout every time', firstVisitLayout({ firstVisit: fv('labc123'), remembered: ['todo'], guest: true }), 'labc123'],
     ['a guest: no Calendar tab', firstVisitLayout({ firstVisit: fv('calendar'), guest: true }), 'workspace'],
-    ['the tabs a first visit may open', [...SYSTEM_TABS], ['calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule', 'todo']],
+    ['a guest: no workspace of any module (the page keeps no list of them: anything but a saved layout is one)', ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => firstVisitLayout({ firstVisit: fv(id), guest: true })), Array(6).fill('workspace')],
+    ['a member: any module\'s workspace', ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => firstVisitLayout({ firstVisit: fv(id) })), ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo']],
   ];
   for (const [name, got, want] of firstCases) {
     try {
@@ -336,7 +337,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // A phone has no layout tabs: the fixed layout that opens first there is its composite or module, as the first tab; for
   // Conference it is the call itself (plan-workspaces.md, step 7), opened as its switch opens it ("Not in a call": it
   // never joins), only where this person may open it, and shown first.
-  if (!/const lead = tab && isNarrow\(\) \? \(tab === 'conference' \? \['conference'\] : readAliased\(\[tab === 'map' \? 'maps' : tab\], aliases\)\)\.filter\(\(id\) => canOpenHere\(id\)\) : \[\];/.test(restore)) fail('public/canvas.js', 'on a phone, a fixed layout as the first visit opens its composite or module first, and Conference opens the call first, where the person may open it');
+  if (!/const lead = tab && isNarrow\(\) \? \(tab === 'conference' \? \['conference'\] : readAliased\(\[tab\], aliases\)\)\.filter\(\(id\) => canOpenHere\(id\)\) : \[\];/.test(restore)) fail('public/canvas.js', 'on a phone, a fixed layout as the first visit opens its composite or module first, and Conference opens the call first, where the person may open it');
   if (!/const first = want\.find\(\(id\) => opened\.has\(id\)\);\n\s*if \(first\) view = first;/.test(restore) || !/return tab && !isNarrow\(\) \? tab : null;/.test(restore)) fail('public/canvas.js', 'on a phone the first module opened is the view shown, and no layout tab is answered (a phone has none)');
   if (!/const builtinList = columnMode\(\) \? \[\] :/.test(canvasJs)) fail('public/canvas.js', 'the Show list leaves the conference and the chat out in column mode');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');

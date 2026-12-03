@@ -18,7 +18,7 @@ import { createModuleFrame } from '/module-frame.js';
 import { mountHostMenu, openHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import { fileWindowCount, closeAllFiles, openFile } from '/file-viewer.js';
 import { nav } from '/nav-bar.js';
-import { whatOpens, readAliased, firstVisitLayout, firstVisitShape, SYSTEM_TABS } from '/opens-with.js';
+import { whatOpens, readAliased, firstVisitLayout, firstVisitShape } from '/opens-with.js';
 import { layoutOf, placeLayout, placeShape, areaMayHold, leftOutNote, partOfNote, groupColumns, splitHeights, dragShares, evenShares, cleanShares, stackRefusal, STACK, STACK_ID } from '/layouts.js';
 import { shapeById } from '/layout-shapes.js';
 import { TINTS, moduleTint } from '/module-tint.js';
@@ -2603,7 +2603,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // every module on here without the conference (for a guest, the conference and the chat). See opens-with.js.
   // On entering, a first visit opens the space's first visit layout (plan-layout-views.md, step 5; firstVisitLayout):
   // a shared layout loads into the Workspace here; for Calendar or Map the Workspace opens as above and restore()
-  // answers the tab's id ('calendar' or 'map', or the person's own last layout, step 6), which the page shows through the tab's own press once its layouts are
+  // answers the tab's id ('calendar' or 'maps', or the person's own last layout, step 6), which the page shows through the tab's own press once its layouts are
   // read (the Workspace stays behind, remembered). Otherwise it answers null. A phone has no tabs: there the Calendar's
   // or the Map's composite opens first, as the phone's first tab, and for Conference the call is the view shown first.
   function restore({ last = null } = {}) {
@@ -2623,18 +2623,20 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // A shared layout as the first visit (plan-saved-layouts.md, decision 4): a shape (plan-layout-picker.md, step 6), it
     // opens through loadLayout, which places it by loadShape (an area this person can't open closed up, an empty one
     // with the chooser, none for a guest). A person's remembered layout still wins after their first visit (plan-entering, decision 5).
-    if (firstLayout !== 'workspace' && !SYSTEM_TABS.includes(firstLayout) && firstLayout !== last && spaceDefaultLayout && spaceDefaultLayout.id === firstLayout) {
+    if (firstLayout !== 'workspace' && firstLayout !== last && spaceDefaultLayout && spaceDefaultLayout.id === firstLayout) {
       restoring = false;
       suspended = false;
       loadLayout(spaceDefaultLayout);
       return null;
     }
     // The person's own last layout is shown as its tab is pressed, a saved one included (the page checked it is there).
-    const tab = SYSTEM_TABS.includes(firstLayout) || (firstLayout !== 'workspace' && firstLayout === last && !guest) ? firstLayout : null;
-    // A phone with Calendar or Map as the first visit: that composite first (a stored `calendar` or `maps` read as it).
+    // (A fixed layout is any first visit that is not the Workspace and not the space's saved default, which loaded above.)
+    const fixedFirst = firstLayout !== 'workspace' && !(spaceDefaultLayout && spaceDefaultLayout.id === firstLayout);
+    const tab = fixedFirst || (firstLayout !== 'workspace' && firstLayout === last && !guest) ? firstLayout : null;
+    // A phone with Calendar or Maps as the first visit: that composite first (a stored `calendar` or `maps` read as it).
     // With Conference as the first visit the call is first (plan-workspaces.md, step 7): a phone has no Conference
     // layout, the call is its own view there, shown "Not in a call" until the person joins (opening it never joins).
-    const lead = tab && isNarrow() ? (tab === 'conference' ? ['conference'] : readAliased([tab === 'map' ? 'maps' : tab], aliases)).filter((id) => canOpenHere(id)) : [];
+    const lead = tab && isNarrow() ? (tab === 'conference' ? ['conference'] : readAliased([tab], aliases)).filter((id) => canOpenHere(id)) : [];
     // The template's layout (plan-layout-picker.md, step 3; decisions 2, 6 and 14): until this person has chosen anything
     // here (no module of theirs ever on the canvas; a guest every time) the Workspace starts from the template's shape, placed by loadShape exactly as a shape loaded
     // by hand is (an empty area with the chooser, an area this person can't open closed up, the left-out note), and that

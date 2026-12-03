@@ -16,7 +16,8 @@ const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const words = require('./words');
 const { shortProductName } = require('./product-name');
-const { Layouts, SYSTEM_IDS: LAYOUT_SYSTEM_IDS, SYSTEM_WORDS, cleanTabs } = require('./layouts');
+const { Layouts, SYSTEM_IDS: LAYOUT_SYSTEM_IDS, cleanTabs, isSavedLayoutId } = require('./layouts');
+const { isDeclaredShape } = require('./module-workspaces');
 const { Workspaces } = require('./workspaces');
 const { DESTINATIONS } = require('./destinations');
 const { LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
@@ -89,8 +90,6 @@ function budgetProblem(v, settingsCurrency) {
 // A saved layout's id as a space's defaultLayout keeps it (server/layouts.js makes `l` and six letters or digits; a
 // looser rule here so an id from a later version is not dropped). null when it is not one.
 const LAYOUT_ID = /^[a-z][a-z0-9]{1,31}$/;
-// The system layouts a space's defaultLayout may also name (server/layouts.js; Workspace is "no default layout").
-const SYSTEM_DEFAULTS = LAYOUT_SYSTEM_IDS.filter((id) => id !== 'workspace');
 const cleanLayoutId = (id) => (typeof id === 'string' && LAYOUT_ID.test(id) ? id : null);
 // A space's optional "launch" link (their VTT, wiki, playlist, whatever) --
 // shown as a button next to Join and in the in-call toolbar. The icon is
@@ -2633,13 +2632,16 @@ class Store {
   // (the Workspace is what no default layout means). Pure; the template is trusted as templates.js cleaned it.
   workspaceSeed(workspace) {
     const w = isPlainObject(workspace) ? workspace : {};
+    // The modules declare which workspaces there are (workspaceIds); a store with none knows none, and any well-formed id passes.
+    const known = this.workspaceIds();
     const rows = [];
-    for (const r of Array.isArray(w.tabs) ? w.tabs : []) if (isPlainObject(r) && LAYOUT_SYSTEM_IDS.includes(r.id) && !rows.some((x) => x.id === r.id)) rows.push({ id: r.id, show: r.show === true });
+    for (const r of Array.isArray(w.tabs) ? w.tabs : []) if (isPlainObject(r) && (LAYOUT_SYSTEM_IDS.includes(r.id) || (known.length ? known.includes(r.id) : isDeclaredShape(r.id))) && !rows.some((x) => x.id === r.id)) rows.push({ id: r.id, show: r.show === true });
     if (!rows.length) return { tabs: null, defaultLayout: null };
     const listed = rows.map((r) => r.id);
-    const hide = [...rows.filter((r) => !r.show).map((r) => r.id), ...LAYOUT_SYSTEM_IDS.filter((id) => !listed.includes(id))].filter((id) => id !== 'workspace');
+    // A workspace the template leaves out is hidden.
+    const hide = [...rows.filter((r) => !r.show).map((r) => r.id), ...known.filter((id) => !listed.includes(id))].filter((id) => id !== 'workspace');
     const first = rows.find((r) => r.show || r.id === 'workspace');
-    return { tabs: cleanTabs({ order: listed, hide }).tabs, defaultLayout: first && first.id !== 'workspace' ? first.id : null };
+    return { tabs: cleanTabs({ order: listed, hide }, { known: known.length ? known : null }).tabs, defaultLayout: first && first.id !== 'workspace' ? first.id : null };
   }
 
   // What a space's Workspace starts with, from its template (the environment's when it has none of its own): the shape
@@ -2841,8 +2843,8 @@ class Store {
       draft.allowGuests = patch.allowGuests;
       if (!draft.allowGuests && draft.guestToken) draft.guestToken = null;
     }
-    // The first visit's layout (plan-layout-views.md, step 5): a shared layout's id, `calendar` or `map` (the system
-    // layouts, while they are on in this space), or null for the Workspace with its template's layout.
+    // The first visit's layout (plan-layout-views.md, step 5): a shared layout's id, a module's declared workspace (while it
+    // is on in this space), or null for the Workspace with its template's layout.
     // Who may do this is the route's to decide (owners, the admin and this space's moderators).
     if (patch.defaultLayout !== undefined) {
       if (patch.defaultLayout === null) {
@@ -2851,9 +2853,9 @@ class Store {
         if (typeof patch.defaultLayout !== 'string') throw new StoreError('The default layout must be a shared layout\'s id, one of the fixed layouts, or null to stop using one.');
         if (patch.defaultLayout === 'workspace') {
           delete draft.defaultLayout; // Workspace is what no default layout means
-        } else if (SYSTEM_DEFAULTS.includes(patch.defaultLayout)) {
+        } else if (this.workspaceIds().includes(patch.defaultLayout)) {
           if (typeof this.systemLayoutOn !== 'function' || !this.systemLayoutOn(id, patch.defaultLayout)) {
-            throw new StoreError(`${SYSTEM_WORDS[patch.defaultLayout]} is not on in this ${this.word('space')}, so it can't be the first visit.`, 400);
+            throw new StoreError(`${this.workspaceWord(patch.defaultLayout)} is not on in this ${this.word('space')}, so it can't be the first visit.`, 400);
           }
           draft.defaultLayout = patch.defaultLayout;
         } else {
@@ -2867,7 +2869,8 @@ class Store {
     // it. Strict: an unknown id, an id twice, the Workspace in hide or any other shape is refused (layouts.js cleanTabs).
     // Who may send it is the route's to decide (owners, the admin and this space's moderators).
     if (patch.tabs !== undefined) {
-      const { tabs, error } = cleanTabs(patch.tabs, { strict: true });
+      const known = this.workspaceIds(); // none known (a store with no modules behind it): any well-formed id passes
+      const { tabs, error } = cleanTabs(patch.tabs, { strict: true, known: known.length ? known : null });
       if (error) throw new StoreError(error);
       if (tabs) draft.tabs = tabs;
       else delete draft.tabs;
@@ -2963,20 +2966,20 @@ class Store {
   }
 
   // After a shared layout is deleted: a space whose default it was stops using it and Opens with stays as it was.
-  // (Replaced, it changes nothing here: Opens with no longer follows a layout.) A system id (calendar, map) stays.
+  // (Replaced, it changes nothing here: Opens with no longer follows a layout.) A module's workspace (calendar, map) stays.
   syncDefaultLayout(id) {
     const space = this.data.spaces.find((r) => r.id === id);
-    if (!space || !space.defaultLayout || SYSTEM_DEFAULTS.includes(space.defaultLayout)) return;
+    if (!space || !space.defaultLayout || !isSavedLayoutId(space.defaultLayout)) return;
     if (this.layouts.sharedOf(id).some((l) => l.id === space.defaultLayout)) return;
     delete space.defaultLayout;
     this.save();
   }
 
-  // A space's default layout when it is a shared one, whole, or null while it has none, it is Calendar or Map, or its
+  // A space's default layout when it is a shared one, whole, or null while it has none, it is a module's workspace, or its
   // id no longer finds a shared layout.
   defaultLayoutOf(id) {
     const space = this.spaceById(id);
-    if (!space || !space.defaultLayout || SYSTEM_DEFAULTS.includes(space.defaultLayout)) return null;
+    if (!space || !space.defaultLayout || !isSavedLayoutId(space.defaultLayout)) return null;
     return this.layouts.find(id, space.defaultLayout)?.layout || null;
   }
 
@@ -3140,6 +3143,10 @@ class Store {
   // The permission keys a guest never has and Roles can't turn on for guests: a library module's (server/vault-types.js,
   // GUEST_LOCKED); the server sets this once modules are loaded.
   guestLocked = () => [];
+  // The ids the modules declare as workspaces here, and the word a refusal calls one: set by server/index.js, which reads the
+  // modules (this file knows no module). With none set, there are none.
+  workspaceIds = () => [];
+  workspaceWord = (id) => id;
   // Whether the server has a call service (LiveKit keys set); the server sets it. Without one nobody has the conference.
   callService = true;
   // Whether the Roles grid shows the Agent column (the server's AGENT_TOKENS); the server sets it

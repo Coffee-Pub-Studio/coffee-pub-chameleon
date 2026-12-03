@@ -2,7 +2,7 @@
 // profile menu has for an account, the host console's address, the space switcher's entries and what a pick does, the
 // bell's count and words, and the breadcrumb's segments. brand.js and space.js draw them; nothing here touches a
 // document, so tools/check-nav.mjs runs them in node.
-import { LAYOUT_IDS, LAYOUT_NAMES, LAYOUT_ICONS } from './layout-ids.js';
+import { WORKSPACE_ID } from './layout-ids.js';
 
 // The profile menu's entries, in order, as a pure function of the account, the install and the browser's offer
 // (decisions 4 and 17):
@@ -271,7 +271,7 @@ export function destinationTools(list, { path = '', present = false } = {}) {
 
 // The layout tabs in the top bar's left zone, right after the space switcher (plan-layout-views.md, decisions 1, 2, 5,
 // 13 and 17, step 2): every view is a layout. The Workspace first, always (it can be renamed, never left out); then
-// the system layouts Calendar, Map, Conference, Whiteboards, Documents and Projects while the server lists them for this space and the person keeps their tab
+// the system layouts (each module's declared workspace: Calendar, Maps, Conference and the rest) while the server lists them for this space and the person keeps their tab
 // (`tab` not false), in the owner's order; then the workspaces this person added (plan-workspaces.md, decision 39: `own`,
 // GET /api/spaces/:id/workspaces's, { id, name }), in their order, kind `own`. There are no favorites (decision 44): a
 // layout for everyone (`layouts`, GET .../layouts's `shared`) has a tab only while it is the one shown (temp). A guest
@@ -280,13 +280,15 @@ export function destinationTools(list, { path = '', present = false } = {}) {
 // ids are the tabs' element ids.
 const TAB_ICON = /^[a-z0-9-]{1,40}$/;
 const OWN_ID = /^w[a-z0-9]{6}$/; // a workspace a person added (server/workspaces.js)
-// A fixed layout's word and icon until the server names it: public/layout-ids.js, the one list.
-const SYSTEM_TAB_DEFAULTS = Object.fromEntries(LAYOUT_IDS.map((id) => [id, [LAYOUT_NAMES[id], LAYOUT_ICONS[id]]]));
+// A system layout's word and icon when the server names none: the Workspace's own, else the id and the module icon. The server
+// names every one it lists (a module's workspace is the module's declaration, server/module-workspaces.js), so this is only a floor.
+const systemDefaults = (id) => (id === 'workspace' ? ['Workspace', 'columns'] : [id, 'puzzle-piece']);
+const isSystem = (s) => Boolean(s) && typeof s.id === 'string' && (s.id === 'workspace' || WORKSPACE_ID.test(s.id));
 export function layoutTabs({ system = [], own = [], layouts = [], current = 'workspace', guest = false, aside = false, space = '' } = {}) {
   if (aside || !space) return [];
   const name = (s, fallback) => String((s && s.name) || '').trim().slice(0, 40) || fallback;
   const icon = (s, fallback) => (s && TAB_ICON.test(s.icon || '') ? s.icon : fallback);
-  const list = Array.isArray(system) ? system.filter((s) => s && SYSTEM_TAB_DEFAULTS[s.id]) : [];
+  const list = Array.isArray(system) ? system.filter(isSystem) : [];
   const ws = list.find((s) => s.id === 'workspace') || null;
   // The fixed layouts in the order the server lists them (the owner's order, plan-workspaces.md decision 13: the owner may put
   // any first, the Workspace too); the Workspace is there whatever the list says, first when the list leaves it out.
@@ -297,7 +299,7 @@ export function layoutTabs({ system = [], own = [], layouts = [], current = 'wor
     if (out.some((t) => t.layout === s.id)) continue;
     if (s.id === 'workspace') { out.push(workspaceTab); continue; }
     if (s.tab === false) continue;
-    const [word, glyph] = SYSTEM_TAB_DEFAULTS[s.id];
+    const [word, glyph] = systemDefaults(s.id);
     // `pinned`: the owner shows it, so it is in the bar for everyone and nobody hides it (plan-templates-redesign.md, decision 35).
     out.push({ layout: s.id, kind: 'system', icon: icon(s, glyph), label: name(s, word), ...(s.pinned === true ? { pinned: true } : {}) });
   }
@@ -310,11 +312,11 @@ export function layoutTabs({ system = [], own = [], layouts = [], current = 'wor
   // Not stored. The same for a fixed layout whose tab is off.
   if (current !== 'workspace' && !out.some((t) => t.layout === current)) {
     const l = known.find((x) => x.id === current);
-    if (l && !SYSTEM_TAB_DEFAULTS[current]) out.push({ layout: current, kind: 'user', icon: icon(l, 'object-group'), label: name(l, 'Layout'), temp: true });
+    if (l && !list.some((s) => s.id === current)) out.push({ layout: current, kind: 'user', icon: icon(l, 'object-group'), label: name(l, 'Layout'), temp: true });
     // A fixed layout with no tab (the owner hid it) shown all the same (a first visit, a bring): a temporary tab while it is
     // shown, as a layout for everyone gets.
     const fixed = list.find((s) => s.id === current);
-    if (fixed) out.push({ layout: current, kind: 'system', icon: icon(fixed, SYSTEM_TAB_DEFAULTS[current][1]), label: name(fixed, SYSTEM_TAB_DEFAULTS[current][0]), temp: true });
+    if (fixed) out.push({ layout: current, kind: 'system', icon: icon(fixed, systemDefaults(current)[1]), label: name(fixed, systemDefaults(current)[0]), temp: true });
   }
   return out.map((t) => ({ id: `layout-tab-${t.layout}`, ...t, current: t.layout === current }));
 }
