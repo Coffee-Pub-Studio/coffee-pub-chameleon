@@ -146,6 +146,9 @@ function cleanChange(c) {
 // one with no request).
 const grouped = (c) => c.change === 'added' || c.change === 'edited' || (c.change === 'deleted' && Boolean(c.part));
 const groupKeyOf = (c) => (c && c.object && c.request && grouped(c) ? `${c.agent}|${c.space}|${c.object.module}|${c.request}|${c.undoneAt || ''}` : null);
+// A direct delete: an agent's delete of a whole object it made itself, with its module's "Delete without asking" row ticked
+// (plan-agent-delete-and-roles.md, A4): `deleted` with no ask (no person approved it) and no part (not an own part's removal).
+const directDelete = (c) => c.change === 'deleted' && Boolean(c.object) && !c.ask && !c.part;
 const copyOf = (r) => (r.object ? { ...r, object: { ...r.object }, ...(r.fields ? { fields: [...r.fields] } : {}) } : { ...r });
 
 class AgentRecords {
@@ -287,10 +290,10 @@ class AgentRecords {
     }
     const mine = this.asks.filter((a) => a.ask === 'delete' && a.agent === agent);
     const waiting = mine.filter((a) => this.stateOf(a, now) === 'waiting').sort((a, b) => a.at - b.at);
-    const today = mine.filter((a) => now - a.at < DAY).sort((a, b) => a.at - b.at);
+    const today = this.deletesToday(agent, now);
     if (waiting.length >= cap || today.length >= perDay) {
       const err = new RecordsError('The agent has done as much as it may for now.', 429);
-      const frees = waiting.length >= cap ? this.endsAt(waiting[0]) : today[0].at + DAY;
+      const frees = waiting.length >= cap ? this.endsAt(waiting[0]) : today[0] + DAY;
       err.retrySeconds = Math.max(1, Math.ceil((frees - now) / 1000));
       throw err;
     }
@@ -298,6 +301,25 @@ class AgentRecords {
     this.asks.push(made);
     this.commit(() => { this.asks.pop(); });
     return copyOf(made);
+  }
+
+  // When `agent` asked to delete, or deleted without asking, in the last 24 hours, oldest first: one count for both, capped
+  // at DELETE_ASK_LIMITS.perDay (plan-agent-delete-and-roles.md, decision 4).
+  deletesToday(agent, now = Date.now()) {
+    const asked = this.asks.filter((a) => a.ask === 'delete' && a.agent === agent && now - a.at < DAY).map((a) => a.at);
+    const deleted = this.changes.filter((c) => c.agent === agent && directDelete(c) && now - c.at < DAY).map((c) => c.at);
+    return [...asked, ...deleted].sort((a, b) => a - b);
+  }
+
+  // Whether `agent` may delete one more object without asking today: throws RecordsError 429 (with `retrySeconds`) when it
+  // has asked to delete or deleted `perDay` times in 24 hours.
+  directDeleteRoom(agent, { perDay }, now = Date.now()) {
+    this.tidy(now);
+    const today = this.deletesToday(agent, now);
+    if (today.length < perDay) return;
+    const err = new RecordsError('The agent has done as much as it may for now.', 429);
+    err.retrySeconds = Math.max(1, Math.ceil((today[0] + DAY - now) / 1000));
+    throw err;
   }
 
   // The delete asks waiting in `space` (every agent's), oldest first.
@@ -499,4 +521,4 @@ function writtenByOthers(env, spaceId, agent) {
   return false;
 }
 
-module.exports = { AgentRecords, RecordsError, writtenByOthers, groupKeyOf, STATES, OBJECT_CHANGES, REASON_MAX, AGENT_RECORDS_FILE: FILE };
+module.exports = { directDelete, AgentRecords, RecordsError, writtenByOthers, groupKeyOf, STATES, OBJECT_CHANGES, REASON_MAX, AGENT_RECORDS_FILE: FILE };

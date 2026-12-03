@@ -54,7 +54,7 @@ const { AgentLog } = require('./agent-log');
 const { ServerLog } = require('./server-log');
 const { fill: fillWords } = require('./words');
 const { AgentRecords } = require('./agent-records');
-const { agentModuleKeys, agentModuleOffKeys } = require('./agent-routes');
+const { agentModuleKeys, agentModuleOffKeys, agentDeleteDirectRow } = require('./agent-routes');
 const { IssuePulls } = require('./issues');
 
 // The same read-access guard index.js's route handlers use (its own moduleCan), needed here only for
@@ -133,6 +133,12 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // The module rows the Roles grid's Agent column may tick: those guarding what an agent can reach (server/agent-routes.js).
   store.agentModuleKeys = () => modules.enabledAll().flatMap(({ manifest }) => agentModuleKeys(manifest));
   store.agentModuleOffKeys = () => modules.enabledAll().flatMap(({ manifest }) => agentModuleOffKeys(manifest));
+  // The Agent column's "Delete {objects} without asking" rows, one for each enabled module with a delete action, in that
+  // module's group (plan-agent-delete-and-roles.md, step 1).
+  store.agentDeleteRows = () => modules.enabledAll().map(({ manifest }) => {
+    const row = agentDeleteDirectRow(manifest);
+    return row ? { key: row.key, label: row.label, group: modules.permissionGroup(manifest), agentOnly: true, column: 'agent' } : null;
+  }).filter(Boolean);
   // A manifest's text in this environment's words, and a module's display name and icon (server/store.js).
   modules.wordsOf = () => store.resolvedWords();
   modules.displayOf = (id) => store.moduleDisplay(id);

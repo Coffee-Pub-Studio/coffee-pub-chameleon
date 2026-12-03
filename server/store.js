@@ -3218,6 +3218,10 @@ class Store {
   // Of those, the rows that start off for an agent whatever their member default (agentModuleOffKeys): the guard `need` of an
   // object an agent's action writes, which agents never had before the row was offered (plan-agent-matrix.md, decision 5).
   agentModuleOffKeys = () => [];
+  // The Agent column's "Delete {objects} without asking" rows (server/agent-routes.js, agentDeleteDirectRow, over the enabled
+  // modules with a delete action): { key, label, group, agentOnly: true, column: 'agent' }. Off until an owner ticks one, and
+  // never a person's or the set-up agent's (plan-agent-delete-and-roles.md, step 1). The server sets this once modules load.
+  agentDeleteRows = () => [];
 
   // Every permission the Roles grid knows: the built-in ones, then the modules'.
   // The built-in labels and groups name levels by {space}-style placeholders, filled with this environment's words.
@@ -3226,12 +3230,20 @@ class Store {
     const resolved = this.resolvedWords();
     const fill = (p) => ({ ...p, label: words.fill(p.label, resolved), group: words.fill(p.group, resolved) });
     const agentRows = AGENT_ONLY_PERMISSIONS.filter((p) => (p.column === 'setup' ? this.setupColumn : this.agentColumn));
-    return [...ROLE_PERMISSIONS.map(fill), ...agentRows.map(fill), ...this.extraPermissions()];
+    const extras = [...this.extraPermissions()];
+    // Each module's "Delete {objects} without asking" closes that module's own rows, while the Agent column is shown.
+    if (this.agentColumn) {
+      for (const row of this.agentDeleteRows()) {
+        const last = extras.map((p) => p.group).lastIndexOf(row.group);
+        extras.splice(last < 0 ? extras.length : last + 1, 0, fill(row));
+      }
+    }
+    return [...ROLE_PERMISSIONS.map(fill), ...agentRows.map(fill), ...extras];
   }
 
   // The rows the Agent column may ever tick: its built-in ones and the module rows that guard what an agent can reach.
   agentTickable() {
-    return [...AGENT_BUILT_IN, ...this.agentModuleKeys()];
+    return [...AGENT_BUILT_IN, ...this.agentModuleKeys(), ...this.agentDeleteRows().map((p) => p.key)];
   }
 
   // The rows each column can never have (GET /api/roles, `never`): a guest's locked ones, and, while the Agent column is
@@ -3284,6 +3296,7 @@ class Store {
     const set = Object.fromEntries([...ROLE_PERMISSIONS, ...AGENT_ONLY_PERMISSIONS].map((p) => [p.key, tickable.has(p.key) && AGENT_DEFAULTS[p.key] === true]));
     const startsOff = new Set(this.agentModuleOffKeys());
     for (const p of extras) set[p.key] = tickable.has(p.key) && !startsOff.has(p.key) && Boolean(p.defaults?.member);
+    for (const p of this.agentDeleteRows()) set[p.key] = false; // Delete without asking: off until an owner ticks it
     for (const [k, v] of Object.entries(this.data.settings.roles?.agent || {})) if (tickable.has(k) && k in set) set[k] = Boolean(v);
     return set;
   }
@@ -3293,7 +3306,7 @@ class Store {
   setupSetRaw(extras = this.extraPermissions()) {
     const tickable = new Set(SETUP_BUILT_IN);
     const set = Object.fromEntries([...ROLE_PERMISSIONS, ...AGENT_ONLY_PERMISSIONS].map((p) => [p.key, tickable.has(p.key) && SETUP_DEFAULTS[p.key] === true]));
-    for (const p of extras) set[p.key] = false;
+    for (const p of [...extras, ...this.agentDeleteRows()]) set[p.key] = false;
     for (const [k, v] of Object.entries(this.data.settings.roles?.setup || {})) if (tickable.has(k) && k in set) set[k] = Boolean(v);
     return set;
   }
@@ -3311,7 +3324,7 @@ class Store {
       const asked = this.allPermissions().find((p) => !tickable.has(p.key) && patch?.[p.key] !== undefined);
       if (asked) throw new StoreError(`${role === 'setup' ? 'A set-up agent' : 'An agent'} can never have "${words.fill(asked.label, resolved)}".`);
     } else {
-      const agentOnly = AGENT_ONLY_PERMISSIONS.find((p) => patch?.[p.key] !== undefined);
+      const agentOnly = [...AGENT_ONLY_PERMISSIONS, ...this.agentDeleteRows()].find((p) => patch?.[p.key] !== undefined);
       if (agentOnly) throw new StoreError(`Only an agent can have "${words.fill(agentOnly.label, resolved)}".`);
     }
     if (role === 'guest') {

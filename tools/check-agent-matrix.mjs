@@ -14,6 +14,9 @@
  *   - the module rows an agent may be given (agentModuleRows): every bundled module's are its own declared permissions and
  *     never a manager's (a guard's others.change, others.delete or clear); Polls' "create" is one, starting off; an object's
  *     `need` is offered only for an object the module makes (refs.produces) and only beside an action an agent may ask for.
+ *   - "Delete {objects} without asking" (plan-agent-delete-and-roles.md, step 1): one row exactly for each bundled module with
+ *     a delete action, in its own words, and none for a module without one or with only a `destructive` action; its key can
+ *     never be a module's own permission key.
  * Live, on throwaway servers:
  *   - with AGENT_TOKENS on, GET /api/roles has `columns` (the four, then agent), `never` (guest, agent) and the "Agents"
  *     rows with agentOnly; the Agent column's defaults are today's (read Chat and see members on, Send chat messages off,
@@ -24,6 +27,9 @@
  *     members read 403; `me`'s `permissions` follows the column; the member column changing no longer changes the agent's;
  *   - Polls' createPoll from an agent is refused with the guard's sentence until an owner ticks "create", then goes, and is
  *     refused again once unticked; manage_any can't be ticked;
+ *   - the "Delete without asking" rows: in the Agent column only (agentOnly, column agent, in the module's group after its own
+ *     rows), off by default, on no person's column (400 "Only an agent can have ..."), ticked and unticked by an owner through
+ *     PATCH /api/roles/agent and listed in `me`'s permissions while ticked; an agent's token can't tick it (403);
  *   - with AGENT_TOKENS off, the answer is as before plus `columns` and `never`, with no agent column and no agent rows,
  *     and PATCH /api/roles/agent is 404.
  */
@@ -140,6 +146,35 @@ await test('every bundled module\'s offered rows are its own declared permission
     }
     for (const k of routes.agentModuleOffKeys(m)) assert.ok(routes.agentModuleKeys(m).includes(k), `${m.id}: ${k} starts off but is not offered`);
   }
+});
+
+await test('"Delete {objects} without asking": one row for each module with a delete action, in its own words; never for Clear or destructive', () => {
+  const labels = {};
+  for (const m of bundled()) {
+    const row = routes.agentDeleteDirectRow(m);
+    const deletes = (m.actions?.provides || []).filter((a) => a.effect === 'delete');
+    if (!deletes.length) { assert.equal(row, null, `${m.id} has no delete action, so no row`); continue; }
+    assert.equal(row.key, `module.${m.id}.agentDeleteDirect`);
+    assert.equal(row.key, routes.agentDeleteDirectKey(m.id));
+    assert.deepEqual(row.kinds, [...new Set(deletes.map((a) => routes.deleteKindOf(a)))], `${m.id}: the kinds its delete actions take`);
+    assert.ok(!(m.permissions || []).some((p) => `module.${m.id}.${p.key}` === row.key), `${m.id}: never one of its own permissions`);
+    assert.ok(!routes.agentModuleKeys(m).includes(row.key), `${m.id}: not a module row (agentModuleRows offers only declared permissions)`);
+    assert.match(row.label, /^Delete .+ without asking$/);
+    labels[m.id] = row.label;
+  }
+  assert.deepEqual(labels, {
+    budget: 'Delete costs without asking', calendar: 'Delete events without asking', documents: 'Delete documents without asking',
+    goals: 'Delete {objects} without asking', maps: 'Delete places without asking', polls: 'Delete polls without asking',
+    research: 'Delete notes and links without asking', schedule: 'Delete {objects} without asking', todo: 'Delete tasks without asking',
+    travel: 'Delete {objects} without asking',
+  }, 'a kind named "{name}" (its objects name themselves) takes the environment\'s word');
+  // A module's own permission keys are lower case and underscores, so the row's key can never be one.
+  assert.ok(!/^[a-z][a-z0-9_]{0,23}$/.test(routes.AGENT_DELETE_DIRECT));
+  // Clear and restore are routes, never actions; a destructive action, or any other effect, gives no row.
+  const demo = { id: 'demo', refs: { produces: [{ kind: 'thing', key: 'thing:{id}', name: 'Thing' }] } };
+  for (const effect of ['destructive', 'write']) assert.equal(routes.agentDeleteDirectRow({ ...demo, actions: { provides: [{ name: 'x', effect, input: { thing: 'ref:demo:thing' } }] } }), null, `${effect}: no row`);
+  assert.equal(routes.agentDeleteDirectRow({ ...demo, actions: { provides: [{ name: 'x', effect: 'delete', input: { thing: 'ref:demo:thing' } }] } }).label, 'Delete things without asking');
+  assert.ok(!AGENT_ROUTES.some((e) => e.kind === 'agent' && (e.method === 'delete' || /\/data\/restore$/.test(e.path))), 'Clear and restore are no agent route');
 });
 
 await test('an object need is offered only for an object the module makes, with an action an agent may ask for', () => {
@@ -347,7 +382,8 @@ try {
     assert.equal(roles.roles.agent.agentDelete, false, 'off by default');
     assert.ok(!roles.never.agent.includes('agentDelete'), 'tickable for an agent');
     if (roles.never.setup) assert.ok(roles.never.setup.includes('agentDelete'), 'never the set-up agent\'s');
-    for (const p of roles.permissions.filter((x) => x.key !== 'agentMembers' && x.key !== 'agentDelete')) assert.ok(!p.agentOnly, `${p.key} is not agent-only`);
+    const direct = (k) => /^module\.[a-z0-9-]+\.agentDeleteDirect$/.test(k);
+    for (const p of roles.permissions.filter((x) => x.key !== 'agentMembers' && x.key !== 'agentDelete' && !direct(x.key))) assert.ok(!p.agentOnly, `${p.key} is not agent-only`);
   });
 
   await test('the Agent column starts as agents work today', async () => {
@@ -415,6 +451,47 @@ try {
     assert.equal(made.json.ok, true, `done: ${made.text.slice(0, 300)}`);
     ok(await column({ 'module.polls.create': false }), 'and unticks it');
     refused(await createPoll(), 403, "Your role can't do that in this module.", 'unticked again');
+  });
+
+  await test('"Delete without asking": Agent column only, off by default, ticked by an owner, never by the agent', async () => {
+    const r = (await call(server, 'GET', '/api/roles', { cookie: admin })).json;
+    const keys = r.permissions.map((p) => p.key);
+    for (const id of ['todo', 'polls']) {
+      const key = `module.${id}.agentDeleteDirect`;
+      const row = r.permissions.find((p) => p.key === key);
+      assert.ok(row && row.agentOnly === true && row.column === 'agent', `${id}: an Agent-column row`);
+      const group = r.permissions.filter((p) => p.group === row.group).map((p) => p.key);
+      assert.equal(group.at(-1), key, `${id}: last in its module's group`);
+      assert.ok(group.length > 1 && !group.slice(0, -1).some((k) => k.endsWith('.agentDeleteDirect')), `${id}: after the module's own rows`);
+      assert.equal(r.roles.agent[key], false, `${id}: off by default`);
+      assert.ok(!r.never.agent.includes(key), `${id}: tickable for an agent`);
+      for (const col of ['moderator', 'member', 'guest']) assert.ok(!r.roles[col][key], `${id}: no ${col} has it`);
+    }
+    assert.equal(r.permissions.find((p) => p.key === 'module.todo.agentDeleteDirect').label, 'Delete tasks without asking');
+    assert.ok(!keys.includes('module.vault.agentDeleteDirect'), 'a module without a delete action has no row');
+    assert.match((await call(server, 'PATCH', '/api/roles/member', { cookie: admin, body: { 'module.todo.agentDeleteDirect': true } })).json.error, /^Only an agent can have "Delete tasks without asking"\.$/);
+    refused(await call(server, 'PATCH', '/api/roles/agent', { ...A, body: { 'module.todo.agentDeleteDirect': true } }), 403, CANT, 'the agent ticks its own row');
+    refused(await call(server, 'PATCH', '/api/roles/agent', { cookie: miaC, body: { 'module.todo.agentDeleteDirect': true } }), 403, null, 'a member');
+    assert.equal((await call(server, 'GET', '/api/roles', { cookie: admin })).json.roles.agent['module.todo.agentDeleteDirect'], false, 'still off');
+    ok(await column({ 'module.todo.agentDeleteDirect': true }), 'an owner ticks it');
+    assert.ok((await call(server, 'GET', '/api/agent/me', A)).json.permissions.includes('module.todo.agentDeleteDirect'), 'me lists it');
+    const del = (await todoActions()).find((a) => a.effect === 'delete');
+    assert.deepEqual([del.approval, del.may], ['none', true], 'list_actions: approval none');
+    // Polls names who added a poll (its guard's owner, byKey): the agent's own poll goes, a person's never does.
+    ok(await column({ 'module.polls.create': true, 'module.polls.agentDeleteDirect': true }), 'create and Delete polls without asking');
+    const made = await call(server, 'POST', `/api/spaces/${S1}/action`, { ...A, body: { action: 'polls:createPoll', input: { question: 'Tea?', options: 'Yes, No' } } });
+    ok(made, 'the agent starts a poll');
+    const poll = made.json.ref;
+    ok(await call(server, 'PUT', `/api/modules/polls/data/poll%3Amia1?scope=space&space=${S1}`, { cookie: miaC, body: { value: { id: 'mia1', question: 'Coffee?', options: [{ id: 'a', label: 'Yes' }, { id: 'b', label: 'No' }], multi: false, addable: false, closed: false, closesAt: null } } }), 'Mia starts one');
+    const delPoll = (id) => call(server, 'POST', `/api/spaces/${S1}/action`, { ...A, body: { action: 'polls:deletePoll', input: { poll: { module: 'polls', kind: 'poll', id, scope: 'space', space: S1 } } } });
+    refused(await delPoll('mia1'), 403, 'An agent deletes without asking only what it made itself; ask with ask_to_delete for this one.', 'Mia\'s poll');
+    ok(await delPoll(poll.id), 'its own poll goes');
+    const polls = (await call(server, 'GET', `/api/modules/polls/data?scope=space&space=${S1}`, { cookie: admin })).json.items.map((i) => i.key);
+    assert.ok(!polls.includes(`poll:${poll.id}`) && polls.includes('poll:mia1'), 'only its own');
+    ok(await column({ 'module.polls.create': false, 'module.polls.agentDeleteDirect': false }), 'both off');
+    ok(await column({ 'module.todo.agentDeleteDirect': false }), 'and unticks it');
+    assert.ok(!(await call(server, 'GET', '/api/agent/me', A)).json.permissions.includes('module.todo.agentDeleteDirect'), 'me no longer lists it');
+    assert.equal((await todoActions()).find((a) => a.effect === 'delete').approval, 'each', 'list_actions: approval each again');
   });
 
   await test('unticking agentMembers makes the members read 403', async () => {
