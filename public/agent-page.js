@@ -492,7 +492,30 @@ export function changeText(c, word = (w) => w) {
   return `Changed ${named}`;
 }
 // What it has left of a daily limit, in plain words: "Spaces it can still make today: 3 of 5".
-export const leftText = (label, limit) => (limit && Number.isInteger(limit.perDay) ? `${label}: ${Math.max(0, limit.perDay - (limit.usedToday || 0))} of ${limit.perDay}` : '');
+const numberText = (n) => n.toLocaleString('en-US');
+export const leftText = (label, limit) => (limit && Number.isInteger(limit.perDay) ? `${label}: ${numberText(Math.max(0, limit.perDay - (limit.usedToday || 0)))} of ${numberText(limit.perDay)}` : '');
+
+// The numbers an agent is counted against, as the server works them out (plan-agent-limits.md, "The effective number"): its own
+// number if set, else the server's default; then at most the server's ceiling; then a minute at most a day. `own` is the agent's
+// stored `limits`, `server` the settings' `agentLimits`. { reads: { perMinute, perDay }, writes: { ... } }.
+export function effectiveLimits(own, server) {
+  const out = {};
+  for (const kind of ['reads', 'writes']) {
+    const n = {};
+    for (const period of ['perMinute', 'perDay']) n[period] = Math.min(own?.[kind]?.[period] ?? server.default[kind][period], server.most[kind][period]);
+    if (n.perMinute > n.perDay) n.perMinute = n.perDay;
+    out[kind] = n;
+  }
+  return out;
+}
+// The line under the fields. When the server allows no more than its own numbers, an owner can only lower them.
+export function limitsHint(server) {
+  const kinds = ['reads', 'writes'];
+  const periods = ['perMinute', 'perDay'];
+  if (kinds.every((k) => periods.every((p) => server.most[k][p] === server.default[k][p]))) return "You can lower these. The person who runs the server can allow more.";
+  const pair = (k) => `${numberText(server.most[k].perMinute)} and ${numberText(server.most[k].perDay)}`;
+  return `Leave a field empty to use the server's number. The most this server allows: ${pair('reads')} reads, ${pair('writes')} writes.`;
+}
 
 // Wires #agent-page. `ctx`: { api, say(el, text, error), spaces() (the spaces as the page knows them), hour12(), word, onChanged(user)
 // (a name or the switch changed), onDeleted(key) }. Returns { open(user), close() }.
@@ -506,6 +529,8 @@ export function mountAgentPage(ctx) {
   let guide = null; // the Connect an app block drawn by paint(), for its live line
   let timer = null;
   let changeLimits = null; // the daily limits the changes route carries
+  let serverLimits = null; // GET /api/settings' agentLimits: the server's default and the most any agent may be given (null: not known, no panel)
+  let usedToday = null; // the log's first page's usedToday: { reads, writes }
   const tokenUrl = () => `/api/users/${encodeURIComponent(agent.key)}/token`;
   const spaceHint = () => { const first = ctx.spaces()[0]; return { spaceWord: ctx.word('space'), spaceName: first ? first.name : '', spaceWords: (n) => ctx.word('space', { many: n !== 1 }), agentLabel: agentName(agent), setup: agent.kind === 'setup', word: ctx.word }; };
   // The names of the spaces the agent is a member of (the Lobby is never one), from the spaces list.
@@ -647,6 +672,75 @@ export function mountAgentPage(ctx) {
     list.replaceChildren(...lines.map((t) => make('li', '', t)));
   }
 
+  // The Limits panel: what it has left today, the four fields (its own number, else the server's as the placeholder) and the
+  // buttons. Shown only once the server's numbers are known (they come with the owner's settings, which a moderator can't read).
+  const limitInputs = () => [...document.querySelectorAll('#agent-page [data-agent-limit]')];
+  const limitsStatus = () => $('[data-agent-limits-status]');
+  function paintOwnLimits(keepTyped = false) {
+    const panel = $('[data-agent-limits-panel]');
+    panel.hidden = !serverLimits || !agent;
+    if (panel.hidden) return;
+    const own = agent.limits || {};
+    for (const input of limitInputs()) {
+      const [kind, period] = input.dataset.agentLimit.split('.');
+      const most = serverLimits.most[kind][period];
+      const stored = own[kind] && own[kind][period];
+      const held = Number.isInteger(stored) && stored > most; // the ceiling was lowered under it: kept as stored, used as the ceiling
+      const shown = Number.isInteger(stored) ? Math.min(stored, most) : '';
+      input.dataset.was = String(shown);
+      if (!keepTyped) input.value = String(shown);
+      input.placeholder = String(serverLimits.default[kind][period]);
+      input.max = String(most);
+      const note = input.closest('label').querySelector('[data-agent-held]');
+      note.textContent = held ? `Held to ${numberText(most)} by the server.` : '';
+      note.hidden = !held;
+      if (held) input.setAttribute('aria-describedby', (note.id = note.id || `agent-held-${kind}-${period}`)); else input.removeAttribute('aria-describedby');
+    }
+    $('[data-agent-limits-hint]').textContent = limitsHint(serverLimits);
+    $('[data-agent="limits-clear"]').hidden = !(own.reads && Object.keys(own.reads).length) && !(own.writes && Object.keys(own.writes).length);
+    const now = effectiveLimits(own, serverLimits);
+    const lines = usedToday ? [leftText('Reads left today', { perDay: now.reads.perDay, usedToday: usedToday.reads }), leftText('Writes left today', { perDay: now.writes.perDay, usedToday: usedToday.writes })].filter(Boolean) : [];
+    $('[data-agent-left]').replaceChildren(...lines.map((t) => make('li', '', t)));
+  }
+  async function loadServerLimits() {
+    const key = agent.key;
+    let got = null;
+    try { got = (await ctx.api('GET', '/api/settings')).settings; } catch { /* not an owner's to read: no panel */ }
+    if (!agent || agent.key !== key) return;
+    serverLimits = got && got.agentLimits ? got.agentLimits : null;
+    paintOwnLimits();
+  }
+  // Save limits sends only the fields that changed (an emptied field as null); Use the server's numbers sends null. A refusal
+  // shows the server's sentence and leaves the fields as they are, so a typing slip can be put right.
+  async function sendLimits(body) {
+    const status = limitsStatus();
+    const key = agent.key;
+    for (const b of document.querySelectorAll('#agent-page [data-agent^="limits-"]')) b.disabled = true;
+    try {
+      const { user } = await ctx.api('PATCH', `/api/users/${encodeURIComponent(key)}`, { limits: body });
+      if (!agent || agent.key !== key) return;
+      agent = { ...agent, ...user, limits: user.limits }; // no `limits` in the answer: it has none now
+      ctx.onChanged(agent);
+      paintOwnLimits();
+      ctx.say(status, body === null ? "Using the server's numbers" : 'Saved');
+    } catch (err) {
+      ctx.say(status, err.message, true);
+    } finally {
+      for (const b of document.querySelectorAll('#agent-page [data-agent^="limits-"]')) b.disabled = false;
+    }
+  }
+  function saveLimits() {
+    const body = {};
+    for (const input of limitInputs()) {
+      const typed = input.value.trim();
+      if (typed === input.dataset.was) continue;
+      const [kind, period] = input.dataset.agentLimit.split('.');
+      body[kind] = { ...body[kind], [period]: typed === '' ? null : Number(typed) };
+    }
+    if (!Object.keys(body).length) { ctx.say(limitsStatus(), 'Nothing changed'); return Promise.resolve(); }
+    return sendLimits(body);
+  }
+
   async function loadLog(more) {
     const list = $('[data-agent-log]');
     const key = agent.key;
@@ -661,6 +755,7 @@ export function mountAgentPage(ctx) {
     $('[data-agent-log-status]').textContent = '';
     if (!more) { list.replaceChildren(); oldest = null; }
     if (!more) lastRun = null;
+    if (!more && answer.usedToday) { usedToday = answer.usedToday; paintOwnLimits(true); }
     for (const run of foldLines(answer.entries, more ? lastRun : null)) {
       const { entry, last, count } = run;
       const line = logLine(entry, { spaceName, moduleName: ctx.moduleName, hour12: ctx.hour12(), word: ctx.word });
@@ -725,7 +820,9 @@ export function mountAgentPage(ctx) {
         paint();
         speak(agent.off ? 'Turned off' : 'Turned on');
         loadLog(false);
-      } else if (what === 'delete') {
+      } else if (what === 'limits-save') await saveLimits();
+      else if (what === 'limits-clear') await sendLimits(null);
+      else if (what === 'delete') {
         if (!await confirmDialog({ title: `Delete ${agentName(agent)}?`, message: 'Its token stops working. What it added keeps its name.', action: 'Delete', kind: 'final', typed: String(agent.displayName || agent.key) })) return;
         const key = agent.key;
         await ctx.api('DELETE', `/api/users/${encodeURIComponent(key)}`);
@@ -762,14 +859,18 @@ export function mountAgentPage(ctx) {
       paint();
       changeLimits = null;
       limitsWaiting = 0;
+      serverLimits = null;
+      usedToday = null;
+      paintOwnLimits();
+      ctx.say(limitsStatus(), '');
       for (const sel of ['[data-agent-asks]', '[data-agent-changes]', '[data-agent-limits]']) $(sel).replaceChildren();
       $('[data-agent-asks-status]').textContent = '';
       $('[data-agent-changes-status]').textContent = '';
       await loadToken();
       paint();
       startPolling();
-      await Promise.all([loadLog(false), loadAsks(), loadChanges()]);
+      await Promise.all([loadLog(false), loadAsks(), loadChanges(), loadServerLimits()]);
     },
-    close() { stopPolling(); agent = null; token = null; connection = null; guide = null; changeLimits = null; },
+    close() { stopPolling(); agent = null; token = null; connection = null; guide = null; changeLimits = null; serverLimits = null; usedToday = null; },
   };
 }
