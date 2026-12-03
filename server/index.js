@@ -102,7 +102,7 @@ const moduleNotices = require('./module-notices');
 const themeCssLib = require('./theme-css');
 const { eraseSpace } = require('./space-erase');
 const { tokenView, LIFETIMES, DEFAULT_LIFETIME: DEFAULT_TOKEN_LIFETIME } = require('./tokens');
-const { AGENT_LIMITS, routeTrie, refusedRoute, matchRoute, safeModule } = require('./agent-log');
+const { readAgentLimits, agentLimitsOf, changeAgentLimits, routeTrie, refusedRoute, matchRoute, safeModule } = require('./agent-log');
 const serverLogLib = require('./server-log');
 const pageReport = require('./page-report');
 const { AGENT_ROUTES, SETUP_LIMITS, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor } = require('./agent-routes');
@@ -403,6 +403,10 @@ const agentSetupAsked = String(AGENT_SETUP).trim() === 'true';
 const setupOn = agentTokensOn && agentSetupAsked;
 if (!agentSetupAsked && !['', 'false'].includes(String(AGENT_SETUP).trim())) { console.warn(`AGENT_SETUP=${String(AGENT_SETUP).trim().slice(0, 40)} is not true or false: set-up agents stay off.`); startLine('warn', START_SAY.agentSetupBad); }
 if (agentSetupAsked && !agentTokensOn) { console.warn('AGENT_SETUP=true needs AGENT_TOKENS=true too: set-up agents stay off.'); startLine('warn', START_SAY.agentSetupAlone); }
+// Every agent's default limits and the ceiling no agent may pass (plan-agent-limits.md): read once, the same for every
+// environment; each line names its variable, never its value.
+const AGENT_SERVER_LIMITS = readAgentLimits(process.env, (line) => { console.warn(line); startLine('warn', line); });
+const limitsOfAgent = (agent) => agentLimitsOf(agent, AGENT_SERVER_LIMITS);
 const adminMfaLockoutBypass = ADMIN_MFA_LOCKOUT_BYPASS === 'true';
 const hostMfaRequired = HOST_MFA_REQUIRED === 'true' || HOST_MFA === 'required';
 // BILLING_CHECKOUT_<PLAN ID>, e.g. BILLING_CHECKOUT_PRO for the plan "pro"; none set means that plan is not
@@ -2106,7 +2110,8 @@ function publicUser(req, u, opts = {}) {
     ...(u.demo ? { demo: true } : {}), // a demo person, made by a demo load (server/demo-loader.js)
     // An agent account (plan-agent-access.md): the pages add "(agent)" after its name; `off` while its owner turned it off.
     // `kind: "setup"` for a set-up agent (plan-admin-agent.md): the pages show "(set-up agent)" instead.
-    ...(u.agent ? { agent: true, off: u.off === true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}) } : {}),
+    // `limits`: its own numbers exactly as stored, only those set (plan-agent-limits.md), so its page tells "set" from the default.
+    ...(u.agent ? { agent: true, off: u.off === true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(u.limits ? { limits: u.limits } : {}) } : {}),
     mfaEnrolled: Boolean(u.mfa), // the only mfa field a person other than the account itself ever sees
     // The personal link only for those maySeeLink allows; left out entirely for anyone else.
     ...(maySeeLink(req, u, opts) ? { link: u.linkToken ? `${baseUrl(req)}/j/${u.linkToken}` : null } : {}),
@@ -4387,7 +4392,7 @@ function agentGate(req, res, next) {
     const line = () => ({ agent: agent.key, token: record.id, method: req.method, ...agentLogRoute(req, res, env), space: rule ? rule.space : null, status: res.statusCode, address });
     // Counted first, so a refused call costs as much as any other: hammering the gate is bounded by the same limits. A call
     // over a limit counts against nothing and leaves no line of its own: the first of each minute is noted (agentLog.note).
-    const taken = env.agentLog.take(agent.key, kind);
+    const taken = env.agentLog.take(agent.key, kind, limitsOfAgent(agent));
     if (!taken.ok) {
       res.status(429).set('Retry-After', String(taken.retrySeconds));
       env.agentLog.note(line());
@@ -6423,7 +6428,7 @@ app.post('/api/users', requireOwner, (req, res) => {
 });
 
 app.patch('/api/users/:key', requireOwner, (req, res) => {
-  const { login, displayName, role, password, player, off } = req.body || {};
+  const { login, displayName, role, password, player, off, limits } = req.body || {};
   // The demo mark is set only when a demo load makes the account (POST /api/users), never changed afterwards.
   if ((req.body || {}).demo !== undefined) return res.status(400).json({ error: "demo can't be changed here" });
   // An agent's kind is chosen when it is made and never changes (plan-admin-agent.md, decision 1); nobody else has one.
@@ -6433,6 +6438,17 @@ app.patch('/api/users/:key', requireOwner, (req, res) => {
     const target = store.userByKey(req.params.key);
     if (target && !target.agent) return res.status(400).json({ error: 'Only an agent can be turned off.' });
     if (typeof off !== 'boolean') return res.status(400).json({ error: 'off is true or false' });
+  }
+  // `limits` sets an agent's own numbers (plan-agent-limits.md, "Setting it"): checked before anything changes. Needs neither
+  // switch, as `off` doesn't, so an owner can always lower one. An agent's own token never gets here (the gate's 403).
+  let limitsChange = null;
+  if (limits !== undefined) {
+    const target = store.userByKey(req.params.key);
+    if (target && !target.agent) return res.status(400).json({ error: 'Only an agent has limits.' });
+    if (target) {
+      limitsChange = changeAgentLimits(target.limits, limits, AGENT_SERVER_LIMITS);
+      if (limitsChange.error) return res.status(400).json({ error: limitsChange.error });
+    }
   }
   if (password !== undefined && store.userByKey(req.params.key)?.hostAdmin) {
     throw new StoreError('this account signs in through the host console; its password cannot be changed here');
@@ -6449,6 +6465,14 @@ app.patch('/api/users/:key', requireOwner, (req, res) => {
   }
   let user = store.updateUser(req.params.key, patch);
   if (off !== undefined) user = store.setAgentOff(req.params.key, off);
+  if (limitsChange) {
+    const before = JSON.stringify(user.limits || null);
+    user = store.setAgentLimits(req.params.key, limitsChange.next);
+    // One line a change: the agent's key and who changed it, nothing else (no numbers, no name; decision 7).
+    if (JSON.stringify(user.limits || null) !== before) {
+      environmentLine({ area: 'server', level: 'info', reason: "An agent's limits were changed.", detail: `Agent ${user.key}.`, fold: false, ...requestPersonOf(req, currentEnvironment()) });
+    }
+  }
   if (off === true) { endAgentAsks(); tidySetupAsks(); } // what it asked for and no page carried out yet is dropped; a set-up agent's asks end
   liveAccessChanged(); // a role changed, or a new password signed them out everywhere: their streams ask again now
   res.json({ user: publicUser(req, user) });
@@ -6707,7 +6731,9 @@ app.get('/api/users/:key/agent-log', requireOwner, (req, res) => {
     const outcome = deleteAskOutcome(a);
     return { ...e, text: deleteAskLogText(a), ...(outcome ? { outcome } : {}) };
   };
-  res.set('Cache-Control', 'no-store').json({ ...page, entries: page.entries.map(named).map(asked) });
+  // The first page also says what the agent has used today, so its page can say what is left (plan-agent-limits.md, decision 6).
+  const used = before === null ? currentEnvironment().agentLog.usedToday(agent.key) : null;
+  res.set('Cache-Control', 'no-store').json({ ...page, entries: page.entries.map(named).map(asked), ...(used ? { usedToday: { reads: used.read, writes: used.write } } : {}) });
 });
 // An agent's asks and changes, for owners and the admin (plan-admin-agent.md, step 2; plan-agent-edit-delete.md, "The
 // contract", 4; the routes the agent uses and the rules are with its own routes, below).
@@ -7273,6 +7299,7 @@ app.get('/api/agent/me', (req, res) => {
   const agent = req.agent.user;
   const kind = agentKindOf(agent);
   const used = currentEnvironment().agentLog.usedToday(agent.key);
+  const own = limitsOfAgent(agent); // its own numbers, else the server's default, held to the ceiling (plan-agent-limits.md)
   const waiting = kind === 'setup' ? setupWaitingOf(agent) : [];
   res.json({
     agent: { key: agent.key, name: agent.displayName },
@@ -7281,8 +7308,8 @@ app.get('/api/agent/me', (req, res) => {
     expiresAt: req.agent.token.expiresAt,
     spaces: (kind === 'setup' ? agentMadeSpaces(agent) : agentSpaces(agent)).map((r) => ({ id: r.id, name: r.name })),
     limits: {
-      reads: { perMinute: AGENT_LIMITS.read.perMinute, perDay: AGENT_LIMITS.read.perDay, usedToday: used.read },
-      writes: { perMinute: AGENT_LIMITS.write.perMinute, perDay: AGENT_LIMITS.write.perDay, usedToday: used.write },
+      reads: { perMinute: own.read.perMinute, perDay: own.read.perDay, usedToday: used.read },
+      writes: { perMinute: own.write.perMinute, perDay: own.write.perDay, usedToday: used.write },
       ...(kind === 'setup' ? {
         made: { perDay: SETUP_LIMITS.made, usedToday: used.made },
         changes: { perDay: SETUP_LIMITS.changes, usedToday: used.changes },
@@ -11257,7 +11284,7 @@ async function actionLookups(found, who, space, def, input) {
     if (moduleAccessAt(found, who, 'space', space, 'read').error) continue;
     const setup = geocodeSetup(manifest);
     if (!setup) continue;
-    const taken = currentEnvironment().agentLog.take(who.user.key, 'read');
+    const taken = currentEnvironment().agentLog.take(who.user.key, 'read', limitsOfAgent(who.user));
     if (!taken.ok) return { refusal: { status: 429, error: AGENT_OVER } };
     if (overLimit(id, who.user.key, 'search')) return { refusal: { status: 429, error: limitMessage() } };
     const saved = setup.save ? geocodeCache.search(id, q, null, 10) : [];
@@ -18280,7 +18307,12 @@ app.get('/api/currencies', requireUser, (_req, res) => res.json({ currencies: cu
 // at first); `publishedCalendarFeed`: { on, made, readAt }, the published calendar's one
 // address as it stands (plan-space-calendars.md, section 2), never its hash. `topBarReasons`: { <destination id>: ... }, why
 // each cannot show whatever its switch (one sentence), or null.
-const ownerSettings = () => ({ ...branding(), guestDoorHost: hostGuestDoorOn(), guestDoorOpen: guestDoorHasOpenSpace(), guestHours: currentEnvironment().guestLimits.hours, ownWords: store.ownWords(), ownHomeIcon: store.settings.homeIcon || null, ownReactions: store.settings.reactions, ownIcons: store.settings.icons, builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST }, template: templateView(store, currentEnvironment()), templateWords: store.templateWordsView(), templateHomeIcon: store.templateHomeIcon || null, spaceDefaults: store.settings.spaceDefaults || null, ...Object.fromEntries(destinations.DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, store.settings[d.setting] === true])), calendarFeeds: store.settings.calendarFeeds === true, otherCalendars: store.otherCalendarsOn(), publishedCalendar: store.settings.publishedCalendar === true, bookingPages: store.settings.bookingPages === true, publishedCalendarFeed: feedView(store.publishedCalendarFeed), topBarReasons: destinationReasons(), agentTokens: agentTokensOn, agents: store.settings.agents === true, agentSetup: setupOn, setupAgents: store.settings.setupAgents === true });
+const ownerSettings = () => ({ ...branding(), guestDoorHost: hostGuestDoorOn(), guestDoorOpen: guestDoorHasOpenSpace(), guestHours: currentEnvironment().guestLimits.hours, ownWords: store.ownWords(), ownHomeIcon: store.settings.homeIcon || null, ownReactions: store.settings.reactions, ownIcons: store.settings.icons, builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST }, template: templateView(store, currentEnvironment()), templateWords: store.templateWordsView(), templateHomeIcon: store.templateHomeIcon || null, spaceDefaults: store.settings.spaceDefaults || null, ...Object.fromEntries(destinations.DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, store.settings[d.setting] === true])), calendarFeeds: store.settings.calendarFeeds === true, otherCalendars: store.otherCalendarsOn(), publishedCalendar: store.settings.publishedCalendar === true, bookingPages: store.settings.bookingPages === true, publishedCalendarFeed: feedView(store.publishedCalendarFeed), topBarReasons: destinationReasons(), agentTokens: agentTokensOn, agents: store.settings.agents === true, agentSetup: setupOn, setupAgents: store.settings.setupAgents === true, agentLimits: agentLimitsView() });
+// The server's default limits for every agent and the most any may be given, for the agent's page (plan-agent-limits.md).
+const agentLimitsView = () => {
+  const view = (n) => ({ reads: { ...n.read }, writes: { ...n.write } });
+  return { default: view(AGENT_SERVER_LIMITS.default), most: view(AGENT_SERVER_LIMITS.most) };
+};
 app.get('/api/settings', requireOwner, (_req, res) => res.json({ settings: ownerSettings(), streamKey: store.streamKey }));
 // `template` (an id) switches the environment's template (the switching addendum): taken out of the body before the
 // settings; an unknown one refuses the whole change. With it, the answer also carries `template` and `offer`.

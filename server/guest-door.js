@@ -148,4 +148,4 @@ function stripGuestMark(typed, word) {
 // The name as kept and shown everywhere: the typed name and the mark once.
 const markedGuestName = (typed, word) => `${stripGuestMark(typed, word)} ${guestMark(word)}`;
 
-module.exports = { endsWithAgentMark, endsWithSetupMark, hasCarriedWords, endsWithGuestMark, stripGuestMark, markedGuestName, guestMark, nameSkeleton, mixesScripts, COOKIE, ACTIVE_MS, WINDOW_MS, GUEST_ID_RE, readLimits, issue, read, GuestRegister, NewSessionLimiter, nameKey };
+module.exports = { endsWithAgentMark, endsWithSetupMark, hasCarriedWords, endsWithGuestMark, stripGuestMark, markedGuestName, guestMark, nameSkeleton, mixesScripts, COOKIE, ACTIVE_MS, WINDOW_MS, GUEST_ID_RE, whole, readLimits, issue, read, GuestRegister, NewSessionLimiter, nameKey };

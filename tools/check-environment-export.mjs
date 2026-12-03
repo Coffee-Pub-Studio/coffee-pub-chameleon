@@ -82,7 +82,7 @@ function seededApp(secrets = strong) {
       // An agent account, turned off (plan-agent-access.md): the marks are kept in a copy; its token (tokens.json) is not. A
       // `chatPost` left from before the Agent column (plan-agent-matrix.md) is dropped when the record is read.
       // A set-up agent (plan-admin-agent.md): its kind is kept in a copy too.
-      { key: 'agentkey', login: 'agent-agentkey', displayName: 'Claude', role: 'member', passwordHash: null, agent: true, kind: 'setup', off: true, chatPost: true, createdAt: '2026-01-01T00:00:00.000Z' },
+      { key: 'agentkey', login: 'agent-agentkey', displayName: 'Claude', role: 'member', passwordHash: null, agent: true, kind: 'setup', off: true, limits: { reads: { perMinute: 30 }, writes: { perDay: 100 } }, chatPost: true, createdAt: '2026-01-01T00:00:00.000Z' },
     ],
     spaces: [
       { id: 'lobby', name: 'Lobby', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z' },
