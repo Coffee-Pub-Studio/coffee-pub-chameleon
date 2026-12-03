@@ -96,11 +96,13 @@ const BIG = { modules: Object.fromEntries(Array.from({ length: 59 }, (_, i) => [
   // The page reads and writes through the routes, and keeps nothing in the browser for a signed-in person.
   ok(/api\('GET', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`\)/.test(src), 'the page reads its workspaces from the server');
   ok(src.includes('/workspaces/${encodeURIComponent(job.workspace)}/arrangement`') && /keepalive: true/.test(src), 'and writes each workspace\'s own arrangement, the last change kept as the page goes');
-  // Every editable workspace remembers its own (plan-workspaces.md, decisions 39 and 49): read by id, swapped by showWorkspace,
-  // one added and never arranged starting empty.
-  ok(/else if \(got\) arrangements\.set\(w\.id, got\);/.test(src), 'the added workspaces\' arrangements are read with the Workspace\'s');
-  ok(/function showWorkspace\(id\) \{/.test(src) && /saved = back \? structuredClone\(back\) : id === 'workspace' \? \{\} : \{ __open: \[\], __placed: true \};/.test(src), 'showWorkspace swaps the arrangement; a new one starts empty');
-  ok(/if \(guest\) \{\n\s*try \{\n\s*localStorage\.setItem\(GUEST_KEY\(spaceId\)/.test(src) && (src.match(/localStorage\.setItem/g) || []).length === 1, 'only a guest\'s arrangement is kept in the browser');
+  // Every workspace remembers its own (plan-workspaces.md, decisions 39 and 49; plan-shared-workspaces.md, step 3): read by id,
+  // the added ones' and the shared and module ones' (`arranged`, a shared one's with its `base`), swapped by showWorkspace; one
+  // never arranged starts from its own start (takeWorkspace, openWorkspace).
+  ok(/for \(const w of \[\.\.\.\(answer\.workspaces \|\| \[\]\), \.\.\.\(answer\.arranged \|\| \[\]\)\]\) \{/.test(src) && /arrangements\.set\(w\.id, got\);\n\s*if \(typeof w\.base === 'string' && w\.base\) bases\.set\(w\.id, w\.base\);/.test(src), 'the added workspaces\' arrangements are read with the shared and module ones\', a shared one\'s with its base');
+  ok(/function showWorkspace\(id, \{ start = null, base = null, fresh = false \} = \{\}\) \{/.test(src) && /saved = back \? structuredClone\(back\) : \{\};/.test(src), 'showWorkspace swaps the arrangement; one never arranged starts from its own start');
+  ok(/const body = \{ arrangement: toWire\(saved\), \.\.\.\(bases\.has\(workspaceId\) \? \{ base: bases\.get\(workspaceId\) \} : \{\}\) \};/.test(src), 'a shared workspace\'s arrangement goes with the version it was arranged from');
+  ok(/if \(guest\) \{\n\s*guestSaved = saved;\n\s*try \{\n\s*localStorage\.setItem\(GUEST_KEY\(spaceId\)/.test(src) && (src.match(/localStorage\.setItem/g) || []).length === 1, 'only a guest\'s arrangement is kept in the browser');
 }
 
 // --- the Workspaces class -----------------------------------------------------------------------------------------------------
@@ -108,52 +110,72 @@ const BIG = { modules: Object.fromEntries(Array.from({ length: 59 }, (_, i) => [
   const dir = tmp('class');
   const file = path.join(dir, 'workspaces.json');
   const ws = new Workspaces(dir);
-  same(ws.list('s1', 'pat'), [{ id: 'workspace', at: 0, arrangement: null }], 'the Workspace is always there, unarranged at first');
+  // The shared and module workspaces there are in the space: `at` is a shared one's `at`, null for a module's (index.js lockedOf).
+  const AT1 = '2026-12-03T10:00:00.000Z';
+  const AT2 = '2026-12-03T11:00:00.000Z';
+  const here = (shared) => ({ at: new Map([['conference', null], ['lshared1', shared]]) });
+  same(ws.list('s1', 'pat'), [], 'none added at first (the old Workspace is no workspace)');
   ok(!fs.existsSync(file), 'reading writes nothing');
   const a = ws.add('s1', 'pat', { name: 'Planning', shape: { shape: 'one', areas: [null] } });
   ok(/^w[a-z0-9]{6}$/.test(a.id) && a.name === 'Planning' && a.arrangement === null && a.at > 1e12, 'added: an id, the name, no arrangement yet, `at` by the server');
   assert.throws(() => ws.add('s1', 'pat', { name: 'planning' }), (e) => e instanceof WorkspaceError && e.status === 409 && SENTENCE.test(e.message)); n += 1;
-  same(ws.list('s1', 'sam').length, 1, "another person sees none of pat's");
-  ws.arrange('s1', 'pat', 'workspace', FULL);
+  same(ws.list('s1', 'sam').length, 0, "another person sees none of pat's");
   ws.arrange('s1', 'pat', a.id, { open: ['budget'] });
-  const back = new Workspaces(dir).list('s1', 'pat');
-  same(back.map((w) => [w.id, w.arrangement]), [['workspace', FULL], [a.id, { open: ['budget'] }]], 'each workspace keeps its own arrangement, read back by a new instance');
+  same(new Workspaces(dir).list('s1', 'pat').map((w) => [w.id, w.arrangement]), [[a.id, { open: ['budget'] }]], 'each workspace keeps its own arrangement, read back by a new instance');
   assert.throws(() => ws.arrange('s1', 'pat', 'wnosuch', {}), (e) => e.status === 404); n += 1;
   assert.throws(() => ws.arrange('s1', 'sam', a.id, {}), (e) => e.status === 404); n += 1; // not sam's
+  // A shared or module workspace's arrangement (plan-shared-workspaces.md): kept apart from the added ones, with the shared one's `at` as `base`.
+  assert.throws(() => ws.arrange('s1', 'pat', 'lshared1', FULL), (e) => e.status === 404); n += 1; // no word of what is here: nothing is kept
+  assert.throws(() => ws.arrange('s1', 'pat', 'lother99', FULL, here(AT1)), (e) => e.status === 404); n += 1; // not a workspace here
+  same(ws.arrange('s1', 'pat', 'lshared1', FULL, here(AT1)), { id: 'lshared1', at: ws.arranged('s1', 'pat', here(AT1))[0].at, base: AT1, arrangement: FULL }, 'a shared workspace: the arrangement, with its base');
+  same(ws.arrange('s1', 'pat', 'conference', { open: ['chat'] }, here(AT1)).base, undefined, 'a module\'s has no base');
+  same(ws.arranged('s1', 'pat', here(AT1)).map((w) => [w.id, w.base, w.arrangement]), [['lshared1', AT1, FULL], ['conference', undefined, { open: ['chat'] }]], 'both read back');
+  same(ws.list('s1', 'pat').map((w) => w.id), [a.id], 'and neither is one the person added');
+  same(new Workspaces(dir).arranged('s1', 'pat', here(AT1)).map((w) => w.id), ['lshared1', 'conference'], 'kept on disk');
+  same(ws.arranged('s1', 'pat', here(AT2)).map((w) => w.id), ['conference'], 'the shared workspace saved again (its `at` moved): that arrangement is passed over when read');
+  same(ws.arranged('s1', 'sam', here(AT1)), [], "nobody else's");
+  same(ws.arranged('s1', 'pat', { at: new Map([['lshared1', AT1]]) }).map((w) => w.id), ['lshared1'], 'an id that is no workspace here is passed over');
+  ws.arrange('s1', 'pat', 'conference', { open: ['budget'] }, here(AT2));
+  same(readJson(file).spaces.s1.pat.map((w) => w.id).sort(), [a.id, 'conference'].sort(), 'and the next write drops what was passed over');
+  same(ws.arrange('s1', 'pat', 'lshared1', { open: ['a'] }, here(AT2), AT1).base, AT1, 'a base the page names is kept as it is');
+  same(ws.arranged('s1', 'pat', here(AT2)).map((w) => w.id), ['conference'], 'one made on an older version never reads');
+  ws.arrange('s1', 'pat', 'lshared1', null, here(AT2));
+  same(readJson(file).spaces.s1.pat.map((w) => w.id).sort(), [a.id, 'conference'].sort(), 'null forgets it');
+  ws.arrange('s1', 'pat', 'conference', null, here(AT2));
+  same(readJson(file).spaces.s1.pat.map((w) => w.id), [a.id], 'and the record goes');
   const b = ws.add('s1', 'pat', { name: 'Second' });
-  same(ws.reorder('s1', 'pat', [b.id, a.id]).map((w) => w.id), ['workspace', b.id, a.id], 'reordered: the Workspace first, then the new order');
-  same(new Workspaces(dir).list('s1', 'pat').map((w) => [w.id, w.arrangement]), [['workspace', FULL], [b.id, null], [a.id, { open: ['budget'] }]], 'kept, each with its own arrangement');
-  for (const ids of [[a.id], [a.id, a.id], [a.id, b.id, 'wnosuch'], ['workspace', a.id]]) {
+  ws.arrange('s1', 'pat', 'conference', {}, here(AT2));
+  same(ws.reorder('s1', 'pat', [b.id, a.id]).map((w) => w.id), [b.id, a.id], 'reordered: the new order');
+  same(new Workspaces(dir).list('s1', 'pat').map((w) => [w.id, w.arrangement]), [[b.id, null], [a.id, { open: ['budget'] }]], 'kept, each with its own arrangement');
+  same(new Workspaces(dir).arranged('s1', 'pat', here(AT2)).map((w) => w.id), ['conference'], 'and the arrangement of a module\'s workspace stays through a reorder');
+  for (const ids of [[a.id], [a.id, a.id], [a.id, b.id, 'wnosuch'], ['workspace', a.id], ['conference', a.id, b.id]]) {
     assert.throws(() => ws.reorder('s1', 'pat', ids), (e) => e instanceof WorkspaceError && e.status === 409 && SENTENCE.test(e.message)); n += 1;
   }
-  same(ws.reorder('s1', 'sam', []).map((w) => w.id), ['workspace'], 'none added: an empty order is the list as it is');
+  same(ws.reorder('s1', 'sam', []).map((w) => w.id), [], 'none added: an empty order is the list as it is');
   ws.remove('s1', 'pat', b.id);
   same(ws.change('s1', 'pat', a.id, { name: 'Plans' }).name, 'Plans', 'renamed');
-  assert.throws(() => ws.change('s1', 'pat', 'workspace', { name: 'X' }), (e) => e.status === 404); n += 1;
+  for (const id of ['workspace', 'conference', 'lshared1']) assert.throws(() => ws.change('s1', 'pat', id, { name: 'X' }), (e) => e.status === 404); n += 1;
   for (let i = 1; i < WORKSPACE_LIMITS.added; i++) ws.add('s1', 'pat', { name: `W${i}` });
   assert.throws(() => ws.add('s1', 'pat', { name: 'One more' }), (e) => e.status === 409 && /at most 10/.test(e.message)); n += 1;
   ws.remove('s1', 'pat', a.id);
   ok(!ws.find('s1', 'pat', a.id), 'deleted');
-  assert.throws(() => ws.remove('s1', 'pat', 'workspace'), (e) => e.status === 404); n += 1;
-  ws.arrange('s1', 'pat', 'workspace', null);
-  same(ws.find('s1', 'pat', 'workspace').arrangement, null, 'the Workspace\'s arrangement forgotten');
-  ok(!readJson(file).spaces.s1.pat.some((w) => w.id === 'workspace'), 'and its record dropped');
-  ws.arrange('s2', 'pat', 'workspace', {});
-  ws.arrange('s2', 'bob', 'workspace', {});
+  for (const id of ['workspace', 'conference']) assert.throws(() => ws.remove('s1', 'pat', id), (e) => e.status === 404); n += 1;
+  ws.arrange('s2', 'pat', 'conference', {}, here(AT1));
+  ws.arrange('s2', 'bob', 'conference', {}, here(AT1));
   ws.forgetPerson('pat');
   same(Object.keys(readJson(file).spaces), ['s2'], 'a removed person takes theirs in every space');
   ws.forgetSpace('s2');
   same(readJson(file), { spaces: {} }, 'a removed space takes the rest');
-  // Hand-edited, odd keys and junk: dropped on read, never a crash.
-  fs.writeFileSync(file, JSON.stringify({ spaces: { s3: { constructor: [{ id: 'workspace', at: 1, arrangement: { placed: true } }], toString: 'junk', pat: [{ id: 'wabcdef', name: '', shape: null }, { id: 'wabcdeg', name: 'Ok', shape: null, arrangement: { bad: 1 } }, { id: 'nope', name: 'X' }, { id: 'wabcdeh', name: 'Kept', shape: { shape: 'nosuch' } }, { id: 'wabcdei', name: 'Good', shape: null, at: 5 }, { id: 'wabcdei', name: 'Twice' }] }, __proto__: { x: [] } } }));
+  // Hand-edited, odd keys and junk: dropped on read, never a crash. The old Workspace's entry goes with them.
+  fs.writeFileSync(file, JSON.stringify({ spaces: { s3: { constructor: [{ id: 'workspace', at: 1, arrangement: { placed: true } }, { id: 'conference', at: 1, arrangement: { placed: true } }], toString: 'junk', pat: [{ id: 'wabcdef', name: '', shape: null }, { id: 'wabcdeg', name: 'Ok', shape: null, arrangement: { bad: 1 } }, { id: 'Nope!', name: 'X' }, { id: 'lshared1', at: 1, base: 7, arrangement: {} }, { id: 'lshared2', at: 1, base: 'x'.repeat(41), arrangement: {} }, { id: 'wabcdeh', name: 'Kept', shape: null }, { id: 'wabcdei', name: 'Kept', shape: null }, { id: 'wabcdei', name: 'Twice', shape: null }], hasOwnProperty: [{ id: 'wabcdej', name: 'Any key', shape: null }] } } }));
   const odd = new Workspaces(dir);
-  same(odd.list('s3', 'constructor')[0].arrangement, { placed: true }, 'a key named constructor is just a person');
-  same(odd.list('s3', 'toString'), [{ id: 'workspace', at: 0, arrangement: null }], 'junk reads as none');
-  same(odd.list('s3', 'pat').map((w) => w.id), ['workspace', 'wabcdei'], 'a nameless, malformed, unknown-shaped or repeated workspace is dropped');
+  same(odd.arranged('s3', 'constructor', { at: new Map([['workspace', null], ['conference', null]]) }).map((w) => [w.id, w.arrangement]), [['conference', { placed: true }]], 'a key named constructor is just a person, and the old Workspace\'s arrangement is dropped on read');
+  same(odd.list('s3', 'toString'), [], 'junk reads as none');
+  same(odd.list('s3', 'pat').map((w) => w.id), ['wabcdeh', 'wabcdei'], 'a nameless, malformed, unknown-shaped or repeated workspace is dropped, and so is an arrangement with a base that is not text or too long');
   same(odd.list('s3', 'hasOwnProperty').length, 1, 'any key name reads');
   fs.writeFileSync(file, '{not json');
   const broken = new Workspaces(dir);
-  assert.throws(() => broken.arrange('s1', 'pat', 'workspace', {}), (e) => e instanceof WorkspaceError && e.status === 500); n += 1;
+  assert.throws(() => broken.arrange('s1', 'pat', 'wabcdef', {}), (e) => e instanceof WorkspaceError && e.status === 500); n += 1;
   same(fs.readFileSync(file, 'utf8'), '{not json', 'an unreadable file is never written over');
   fs.rmSync(dir, { recursive: true, force: true });
 }
@@ -229,19 +251,52 @@ try {
   const file = path.join(dir, 'workspaces.json');
   const stored = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 
-  // Every person in the space keeps their own.
+  // The Default template gave the space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the one everyone arranges for themselves.
+  const L = `/api/spaces/${A}/layouts`;
+  const SH = (await call('GET', L, { token: admin })).json.shared[0];
+  // Every person in the space keeps their own arrangement of it: not a tab of theirs, and a `base` of the shared workspace's `at`.
   for (const who of ['admin', 'owner', 'mod', 'member']) {
     const r = await expect(`${who} reads theirs`, 200, 'GET', W(), { token: T[who] });
-    same(r.json, { workspaces: [{ id: 'workspace', at: 0, arrangement: null }], limits: { added: 10, name: 40 } }, `${who}: the Workspace, unarranged`);
-    const put = await expect(`${who} arranges the Workspace`, 200, 'PUT', ARR('workspace'), { token: T[who], body: { arrangement: { open: [who === 'mod' ? 'polls' : 'chat'], placed: true } } });
-    ok(put.json.id === 'workspace' && put.json.at > 1e12, `${who}: 200 { id, at, arrangement }`);
+    same(r.json, { workspaces: [], arranged: [], limits: { added: 10, name: 40 } }, `${who}: none added, none arranged`);
+    const put = await expect(`${who} arranges the shared workspace`, 200, 'PUT', ARR(SH.id), { token: T[who], body: { arrangement: { open: [who === 'mod' ? 'polls' : 'chat'], placed: true } } });
+    ok(put.json.id === SH.id && put.json.at > 1e12 && put.json.base === SH.at, `${who}: 200 { id, at, base, arrangement }`);
   }
-  same((await call('GET', W(), { token: T.mod })).json.workspaces[0].arrangement, { open: ['polls'], placed: true }, 'each reads back their own');
-  same((await call('GET', W(), { token: T.member })).json.workspaces[0].arrangement, { open: ['chat'], placed: true }, "and nobody else's");
+  same((await call('GET', W(), { token: T.mod })).json.arranged.map((w) => [w.id, w.base, w.arrangement]), [[SH.id, SH.at, { open: ['polls'], placed: true }]], 'each reads back their own');
+  same((await call('GET', W(), { token: T.member })).json.arranged[0].arrangement, { open: ['chat'], placed: true }, "and nobody else's");
+  same((await call('GET', W(), { token: T.member })).json.workspaces, [], 'and it is not one the person added');
+  // A module's workspace (the Conference's, the one here) takes one too, with no base.
+  const conf = await expect('and a module\'s workspace', 200, 'PUT', ARR('conference'), { token: T.member, body: { arrangement: { open: ['chat'] } } });
+  same([conf.json.id, 'base' in conf.json], ['conference', false], 'no base for a module\'s');
+  await expect('a base on a module\'s is refused', 400, 'PUT', ARR('conference'), { token: T.member, body: { arrangement: {}, base: SH.at } });
+  await expect('a base that is not text', 400, 'PUT', ARR(SH.id), { token: T.member, body: { arrangement: {}, base: 5 } });
+  const baseTest = (await expect('adds one', 201, 'POST', W(), { token: T.member, body: { name: 'Base test' } })).json.workspace.id;
+  await expect('a base on one the person added', 400, 'PUT', ARR(baseTest), { token: T.member, body: { arrangement: {}, base: SH.at } });
+  await expect('and it goes again', 204, 'DELETE', `${W()}/${baseTest}`, { token: T.member });
+  await expect('a module that is not on here', 404, 'PUT', ARR('calendar'), { token: T.member, body: { arrangement: {} } });
+  await expect('the old Workspace is no workspace', 404, 'PUT', ARR('workspace'), { token: T.member, body: { arrangement: {} } });
+  same((await call('GET', W(), { token: T.member })).json.arranged.map((w) => w.id).sort(), ['conference', SH.id].sort(), 'those that were refused changed nothing');
+  // The shared workspace saved again (its `at` moves): the person's arrangement of the old one is passed over, and their next write drops it.
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  const renamed = await expect('the moderator saves it again', 200, 'PUT', `${L}/${SH.id}`, { token: T.mod, body: { name: 'Main workspace' } });
+  ok(renamed.json.layout.at > SH.at, 'its `at` moved');
+  same((await call('GET', W(), { token: T.member })).json.arranged.map((w) => w.id), ['conference'], 'an arrangement made on an earlier version is passed over');
+  await expect('the member arranges the new version', 200, 'PUT', ARR(SH.id), { token: T.member, body: { arrangement: { open: ['budget'] } } });
+  same((await call('GET', W(), { token: T.member })).json.arranged.map((w) => [w.id, w.base]), [['conference', undefined], [SH.id, renamed.json.layout.at]], 'with the new base');
+  same((await call('GET', W(), { token: T.mod })).json.arranged, [], 'the moderator\'s own was made on the earlier version: passed over');
+  await expect('and the moderator\'s next write drops it', 200, 'PUT', ARR('conference'), { token: T.mod, body: { arrangement: { open: ['chat'] } } });
+  same(JSON.parse(stored()).spaces[A][keys.mod].map((w) => w.id), ['conference'], 'the moderator\'s record of the earlier version is gone (the others\' stay until they write)');
+  // A hidden shared workspace is not one to arrange; what a person kept of it is still theirs to read until it goes.
+  await expect('the owner hides it', 200, 'PATCH', `/api/spaces/${A}`, { token: T.owner, body: { tabs: { hide: [SH.id] } } });
+  await expect('hidden: no arrangement written', 404, 'PUT', ARR(SH.id), { token: T.member, body: { arrangement: {} } });
+  same((await call('GET', W(), { token: T.member })).json.arranged.map((w) => w.id), ['conference', SH.id], 'but it is still read');
+  await expect('the owner shows it again', 200, 'PATCH', `/api/spaces/${A}`, { token: T.owner, body: { tabs: null } });
+  await expect('deleted: no arrangement written', 204, 'DELETE', `${L}/${SH.id}`, { token: T.owner });
+  await expect('gone', 404, 'PUT', ARR(SH.id), { token: T.member, body: { arrangement: {} } });
+  same((await call('GET', W(), { token: T.member })).json.arranged.map((w) => w.id), ['conference'], 'and what was kept of it is not read');
   const mine = (await expect('the member adds one', 201, 'POST', W(), { token: T.member, body: { name: '  Planning   desk ', shape: { shape: 'one', areas: [null] } } })).json.workspace;
   same([mine.name, mine.shape, mine.arrangement], ['Planning desk', { shape: 'one', areas: [null] }, null], 'the name cleaned, the shape kept, no arrangement yet');
   await expect('arranged', 200, 'PUT', ARR(mine.id), { token: T.member, body: { arrangement: FULL } });
-  same((await call('GET', W(), { token: T.member })).json.workspaces.map((w) => w.id), ['workspace', mine.id], 'the Workspace first, then those added');
+  same((await call('GET', W(), { token: T.member })).json.workspaces.map((w) => w.id), [mine.id], 'those added');
   ok(!(await call('GET', W(), { token: T.mod })).text.includes(mine.id), "another person never sees it");
   await expect("the moderator can't arrange the member's", 404, 'PUT', ARR(mine.id), { token: T.mod, body: { arrangement: {} } });
   await expect("nor rename it", 404, 'PATCH', `${W()}/${mine.id}`, { token: T.mod, body: { name: 'Mine now' } });
@@ -252,19 +307,20 @@ try {
   const two = (await expect('a second one', 201, 'POST', W(), { token: T.member, body: { name: 'Two' } })).json.workspace;
   const three = (await expect('a third one', 201, 'POST', W(), { token: T.member, body: { name: 'Three' } })).json.workspace;
   const ordered = await expect('reordered', 200, 'PUT', `${W()}/order`, { token: T.member, body: { ids: [three.id, mine.id, two.id] } });
-  same(ordered.json.workspaces.map((w) => w.id), ['workspace', three.id, mine.id, two.id], 'the answer is the list in the new order, the Workspace first');
-  same((await call('GET', W(), { token: T.member })).json.workspaces.map((w) => w.id), ['workspace', three.id, mine.id, two.id], 'and it is kept');
-  same((await call('GET', W(), { token: T.member })).json.workspaces[0].arrangement, { open: ['chat'], placed: true }, "the Workspace's own arrangement is untouched");
+  same(ordered.json.workspaces.map((w) => w.id), [three.id, mine.id, two.id], 'the answer is the list in the new order');
+  same((await call('GET', W(), { token: T.member })).json.workspaces.map((w) => w.id), [three.id, mine.id, two.id], 'and it is kept');
+  same((await call('GET', W(), { token: T.member })).json.arranged.map((w) => w.id), ['conference'], "the arrangement of a module's workspace is untouched");
   same((await call('GET', W(), { token: T.member })).json.workspaces.find((w) => w.id === mine.id).arrangement, FULL, "and so is each one's");
-  same((await call('GET', W(), { token: T.mod })).json.workspaces.map((w) => w.id), ['workspace'], "another person's list is untouched");
-  same((await expect('the moderator has none to order', 200, 'PUT', `${W()}/order`, { token: T.mod, body: { ids: [] } })).json.workspaces.map((w) => w.id), ['workspace'], 'an empty order with none added is fine');
+  same((await call('GET', W(), { token: T.mod })).json.workspaces.map((w) => w.id), [], "another person's list is untouched");
+  same((await expect('the moderator has none to order', 200, 'PUT', `${W()}/order`, { token: T.mod, body: { ids: [] } })).json.workspaces.map((w) => w.id), [], 'an empty order with none added is fine');
   // Refusals, each with its status and one sentence, nothing changed.
   const before = stored();
   for (const [label, status, method, url, body, token = T.member] of [
     ['no name', 400, 'POST', W(), { shape: null }], ['a long name', 400, 'POST', W(), { name: 'x'.repeat(41) }], ['an unknown key', 400, 'POST', W(), { name: 'X', colour: 'red' }],
     ['a name taken', 409, 'POST', W(), { name: 'desk' }], ['an unknown shape', 400, 'POST', W(), { name: 'Y', shape: { shape: 'nosuch', areas: [] } }],
     ['a module that is not on here', 400, 'POST', W(), { name: 'Y', shape: { shape: 'one', areas: ['nosuchmodule'] } }],
-    ['rename the Workspace', 403, 'PATCH', `${W()}/workspace`, { name: 'Mine' }], ['delete the Workspace', 403, 'DELETE', `${W()}/workspace`, undefined],
+    ['rename the old Workspace', 404, 'PATCH', `${W()}/workspace`, { name: 'Mine' }], ['delete the old Workspace', 404, 'DELETE', `${W()}/workspace`, undefined],
+    ['rename a module\'s workspace', 404, 'PATCH', `${W()}/conference`, { name: 'Mine' }], ['delete a module\'s workspace', 404, 'DELETE', `${W()}/conference`, undefined],
     ['patch nothing', 400, 'PATCH', `${W()}/${mine.id}`, {}], ['patch a bad name', 400, 'PATCH', `${W()}/${mine.id}`, { name: ' ' }],
     ['no such workspace', 404, 'PATCH', `${W()}/wzzzzzz`, { name: 'X' }], ['delete no such', 404, 'DELETE', `${W()}/wzzzzzz`, undefined],
     ['arrange no such', 404, 'PUT', ARR('wzzzzzz'), { arrangement: {} }], ['arrange without the key', 400, 'PUT', ARR('workspace'), { open: [] }],
@@ -272,7 +328,8 @@ try {
     ['too large an arrangement', 400, 'PUT', ARR('workspace'), { arrangement: BIG }],
     ['order without ids', 400, 'PUT', `${W()}/order`, { order: [] }], ['order with more keys', 400, 'PUT', `${W()}/order`, { ids: [], x: 1 }],
     ['order ids not a list', 400, 'PUT', `${W()}/order`, { ids: 'all' }], ['order ids not text', 400, 'PUT', `${W()}/order`, { ids: [1, 2, 3] }],
-    ['order with the Workspace', 400, 'PUT', `${W()}/order`, { ids: ['workspace', three.id, mine.id, two.id] }],
+    ['order with the old Workspace', 409, 'PUT', `${W()}/order`, { ids: ['workspace', three.id, mine.id, two.id] }],
+    ['order with a module\'s workspace', 409, 'PUT', `${W()}/order`, { ids: ['conference', three.id, mine.id, two.id] }],
     ['order with a repeat', 400, 'PUT', `${W()}/order`, { ids: [two.id, two.id, mine.id] }],
     ['order missing one', 409, 'PUT', `${W()}/order`, { ids: [two.id, mine.id] }], ['order with one not added', 409, 'PUT', `${W()}/order`, { ids: [two.id, mine.id, 'wzzzzzz'] }],
     ['order with another person\'s', 409, 'PUT', `${W()}/order`, { ids: [three.id, mine.id, two.id] }, T.mod],

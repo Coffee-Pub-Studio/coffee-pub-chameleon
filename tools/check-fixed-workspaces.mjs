@@ -175,8 +175,8 @@ try {
     const list = await system(token);
     same(entry(list, 'calendar').settings, offered(canChange), `${who}: Calendar offers the To-do switch (canChange ${canChange})`);
     for (const id of ['conference', 'whiteboard', 'documents', 'schedule', 'todo']) same(entry(list, id).settings, [], `${who}: ${id} offers nothing: an empty list`);
-    ok(!('settings' in entry(list, 'workspace')), `${who}: the Workspace has no settings: it is no Fixed Workspace`);
-    same(list.map((l) => l.id), ['workspace', 'calendar', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], `${who}: the layouts are as before, Projects then To-do last`);
+    ok(!entry(list, 'workspace'), `${who}: the old Workspace is not listed: it is a shared workspace now`);
+    same(list.map((l) => l.id), ['calendar', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], `${who}: the layouts are as before, Projects then To-do last`);
   }
   for (const [who, query, extra] of [['guest link', asGuest, {}], ['door guest', `?space=${A}`, { cookie: doorCookie }]]) {
     const g = await expect(who, 200, 'GET', `${L}${query}`, extra);
@@ -207,7 +207,7 @@ try {
   await expect('the To-do on again', 200, 'PATCH', '/api/modules/todo', { token: admin, body: { enabled: true } });
   same(entry(await system(T.member), 'calendar').settings.length, 1, 'back with the module');
   await expect('the Calendar turns off', 200, 'PATCH', '/api/modules/calendar', { token: admin, body: { enabled: false } });
-  same((await system(T.owner)).map((l) => l.id), ['workspace', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], 'no Calendar: no Calendar entry, so no switch');
+  same((await system(T.owner)).map((l) => l.id), ['conference', 'whiteboard', 'documents', 'schedule', 'todo'], 'no Calendar: no Calendar entry, so no switch');
   await expect('the Calendar on again', 200, 'PATCH', '/api/modules/calendar', { token: admin, body: { enabled: true } });
   same(entry(await system(T.owner), 'calendar').settings.length, 1, 'back');
 

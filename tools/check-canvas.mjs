@@ -180,7 +180,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       const line = (layout, more = {}) => layoutLine({ layout, nameOf, ...more });
       return [
         ['the Default template: one empty area', line({ shape: 'one', areas: [null] }), 'One empty area opens. Each person chooses what goes in it.'],
-        ['one module', line({ shape: 'one', areas: ['polls'] }), 'Polls fills the Workspace.'],
+        ['one module', line({ shape: 'one', areas: ['polls'] }), 'Polls fills the workspace.'],
         ['two equal, one empty', line({ shape: 'two-equal', areas: ['calendar', null] }), 'Calendar and an empty area open side by side, the same width. Each person chooses what goes in the empty area.'],
         ['Projects: wide and narrow, To-do narrow beside the Project plan', line({ shape: 'wide-narrow', areas: ['schedule', 'todo'] }), 'Project plan opens wide, with To-do narrow beside it.'],
         ['three equal', line({ shape: 'three-equal', areas: ['goals', null, 'polls'] }), 'Goals, an empty area and Polls open side by side, the same width. Each person chooses what goes in the empty area.'],
@@ -195,7 +195,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
         // Every shape with every mix of empty and filled areas (34): two or three empty areas are counted, never named one by
         // one, so no sentence says "an empty area" twice; the line never needs the word for a module (no "a activity").
         ...[
-          ['one', ['whiteboard'], "Whiteboard fills the Workspace."],
+          ['one', ['whiteboard'], "Whiteboard fills the workspace."],
           ['one', [null], "One empty area opens. Each person chooses what goes in it."],
           ['two-equal', ['whiteboard', 'goals'], "Whiteboard and Goals open side by side, the same width."],
           ['two-equal', ['whiteboard', null], "Whiteboard and an empty area open side by side, the same width. Each person chooses what goes in the empty area."],
@@ -279,24 +279,22 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       fail('public/opens-with.js', `${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
     }
   }
-  // The first visit's layout (plan-layout-views.md, step 5): the server's resolved firstVisit.layout on entering, for a
-  // first visit (or a guest); a remembered arrangement wins after; a guest has no Calendar or Map tab. Opens with sits
-  // beside a layout (no layout needs a shape, a shape never stops a layout).
+  // The workspace a visit opens on (plan-shared-workspaces.md, step 3): the person's last one, else the space's first visit
+  // (the server's firstVisit.layout), else none (the page opens its first tab). A guest has no last one and opens on a
+  // shared workspace only: a module's workspace is never a guest's tab.
   const fv = (layout, shape = null) => ({ layout, shape });
   const firstCases = [
-    ['nothing resolved: the Workspace', firstVisitLayout({}), 'workspace'],
-    ['an old answer with no firstVisit: the Workspace', firstVisitLayout({ firstVisit: null }), 'workspace'],
-    ['the Workspace with a shape', firstVisitLayout({ firstVisit: fv('workspace', { shape: 'one', areas: [null] }) }), 'workspace'],
+    ['nothing resolved: none', firstVisitLayout({}), null],
+    ['an answer with no firstVisit: none', firstVisitLayout({ firstVisit: null }), null],
     ['Calendar on a first visit', firstVisitLayout({ firstVisit: fv('calendar') }), 'calendar'],
     ['Maps on a first visit, a shape beside it', firstVisitLayout({ firstVisit: fv('maps', { shape: 'one', areas: ['notes'] }) }), 'maps'],
-    ['a shared layout with no shape: it opens all the same', firstVisitLayout({ firstVisit: fv('labc123') }), 'labc123'],
-    ['a shared layout with the template\'s shape too: the shared layout', firstVisitLayout({ firstVisit: fv('labc123', { shape: 'one', areas: ['todo'] }) }), 'labc123'],
-    ['remembered: the Workspace as remembered, whatever the first visit says', firstVisitLayout({ firstVisit: fv('calendar'), remembered: ['todo'] }), 'workspace'],
-    ['remembered empty is still remembered', firstVisitLayout({ firstVisit: fv('labc123'), remembered: [] }), 'workspace'],
-    ['not entering (the Workspace tab pressed): the Workspace', firstVisitLayout({ firstVisit: fv('maps'), entering: false }), 'workspace'],
-    ['a guest: a shared layout every time', firstVisitLayout({ firstVisit: fv('labc123'), remembered: ['todo'], guest: true }), 'labc123'],
-    ['a guest: no Calendar tab', firstVisitLayout({ firstVisit: fv('calendar'), guest: true }), 'workspace'],
-    ['a guest: no workspace of any module (the page keeps no list of them: anything but a saved layout is one)', ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => firstVisitLayout({ firstVisit: fv(id), guest: true })), Array(6).fill('workspace')],
+    ['a shared workspace on a first visit', firstVisitLayout({ firstVisit: fv('labc123') }), 'labc123'],
+    ['a returning person: their last one, whatever the first visit says', firstVisitLayout({ firstVisit: fv('calendar'), last: 'ldef456' }), 'ldef456'],
+    ['a returning person on a module\'s workspace', firstVisitLayout({ firstVisit: fv('labc123'), last: 'maps' }), 'maps'],
+    ['an empty last is no last', firstVisitLayout({ firstVisit: fv('labc123'), last: '' }), 'labc123'],
+    ['a guest: the shared first visit, never a last one', firstVisitLayout({ firstVisit: fv('labc123'), last: 'maps', guest: true }), 'labc123'],
+    ['a guest: no Calendar tab', firstVisitLayout({ firstVisit: fv('calendar'), guest: true }), null],
+    ['a guest: no workspace of any module (the page keeps no list of them: anything but a saved layout is one)', ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => firstVisitLayout({ firstVisit: fv(id), guest: true })), Array(6).fill(null)],
     ['a member: any module\'s workspace', ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => firstVisitLayout({ firstVisit: fv(id) })), ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo']],
   ];
   for (const [name, got, want] of firstCases) {
@@ -310,7 +308,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/allowed: \(\) => conferenceAllowed\(\{ callService: features\.callService, conferenceEnabled: features\.conferenceEnabled/.test(spaceJs)) fail('public/space.js', 'the conference module\'s allowed() must follow the server\'s call service and the environment\'s switch (conferenceAllowed), for owners too');
   if (!/callService: branding\.callService !== false/.test(spaceJs)) fail('public/space.js', 'features.callService must come from branding.callService, so a server with no call service shows no conference');
   const settingsJs = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
-  if (!/layoutLine\(\{\s*layout: state\.options\.layout/.test(settingsJs)) fail('public/space-setup.js', 'the Opens with line must come from the template\'s layout (layoutLine with layout: state.options.layout)');
+  if (/setup-opens-with|layoutLine/.test(settingsJs)) fail('public/space-setup.js', 'Set up draws no Opens with line: each workspace\'s own layout is what opens (plan-shared-workspaces.md, step 3)');
   if (/opensWith/.test(settingsJs)) fail('public/space-setup.js', 'no Opens with list is read: the template\'s layout replaces it (plan-layout-picker.md, decision 12)');
   if (/spaceDefaultsOpensWith|state\.draft\.opensWith|data-opens/.test(settingsJs) || /spaceDefaultsOpensWith/.test(fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8'))) fail('public/space-setup.js', 'Opens with is read only: no switches, no draft, no environment list (the template decides)');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
@@ -321,14 +319,14 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // the column, whatever the lists say, and asks whatOpens with `column` so neither goes on the canvas.
   if (!/if \(columnMode\(\)\) for \(const id of builtins\.keys\(\)\) if \(canOpenHere\(id\)\) api_openBuiltin\(id\);/.test(restore)) fail('public/canvas.js', 'restore() opens the conference and the chat in the side column (column mode) before anything else');
   if (!/whatOpens\(\{[^}]*column: columnMode\(\)/s.test(restore)) fail('public/canvas.js', 'restore() must ask whatOpens with column: columnMode()');
-  // The first visit's layout (plan-layout-views.md, step 5): restore() asks firstVisitLayout, and no longer asks for Opens
-  // with to be set before a layout opens; a phone opens Calendar's or Map's composite first.
-  if (!/firstVisitLayout\(\{ firstVisit: spaceFirstVisit, remembered: saved\.__open, guest, entering: enteringNow, last \}\)/.test(restore)) fail('public/canvas.js', 'restore() must ask firstVisitLayout (opens-with.js) for the first visit\'s layout');
-  // The template's layout (plan-layout-picker.md, step 3): a first visit with no remembered arrangement starts from the
-  // template's shape, placed by the canvas's own loader (loadShape), before the product's default list; no Opens with is read.
-  if (!/const shape = request \? null : firstVisitShape\(\{ shape: spaceShape, remembered: saved\.__open, placed: saved\.__placed === true, guest \}\);/.test(restore)) fail('public/canvas.js', 'restore() must ask firstVisitShape (opens-with.js) with the template\'s layout');
-  if (!/if \(shape && shapeById\(shape\.shape\)\) \{[\s\S]*?loadShape\(shape\);/.test(restore) || restore.indexOf('loadShape(shape)') > restore.indexOf('whatOpens({')) fail('public/canvas.js', 'restore() must place the template\'s shape through loadShape, before the product\'s default list');
-  if (!/spaceShape = answer\.layout && typeof answer\.layout\.shape === 'string'/.test(canvasJs)) fail('public/canvas.js', 'the template\'s layout comes from GET /api/modules/for-space, `layout`');
+  // The workspace that opens (plan-shared-workspaces.md, step 3): the page names it (restore's `tab`, `start`, `base`), and
+  // the canvas opens its shape until the person has chosen anything in it (firstVisitShape), placed by the canvas's own loader
+  // (loadShape), before a module's workspace (loadLayout) and the person's own list (openList, whatOpens).
+  const opener = canvasJs.slice(canvasJs.indexOf('  function openWorkspace(start) {'), canvasJs.indexOf('  // --- saved layouts'));
+  if (!/function restore\(\{ tab = null, start = null, base = null \} = \{\}\)/.test(canvasJs) || !/takeWorkspace\(tab, base\);/.test(restore) || !/openWorkspace\(start\);/.test(restore)) fail('public/canvas.js', 'restore() takes the workspace the page names, as this person left it, and opens it');
+  if (!/const shape = start && typeof start\.shape === 'string' \? firstVisitShape\(\{ shape: start, remembered: saved\.__open, placed: saved\.__placed === true, guest \}\) : null;/.test(opener)) fail('public/canvas.js', 'openWorkspace() asks firstVisitShape (opens-with.js) with the workspace\'s shape');
+  if (!/if \(shape && shapeById\(shape\.shape\)\) \{[\s\S]*?loadShape\(shape\);/.test(opener) || opener.indexOf('loadShape(shape)') > opener.indexOf('loadLayout(start)') || opener.indexOf('loadLayout(start)') > opener.indexOf('openList(')) fail('public/canvas.js', 'openWorkspace() places the shape through loadShape, then a module\'s workspace through loadLayout, then the person\'s own list');
+  if (/spaceShape|spaceFirstVisit|spaceDefaultLayout|holdMemory|resumeMemory/.test(canvasJs)) fail('public/canvas.js', 'the canvas keeps no template layout, first visit or held memory of its own: the page names the workspace (plan-shared-workspaces.md, step 3)');
   // Whether anything was chosen (Thomas, 2026-11-19): snapshot() marks `__placed` once a module of the person's own (not
   // the chat or the call) is on the canvas, never on a one-object request (keepLayout returns first), and never unsets it.
   const snapFn = canvasJs.slice(canvasJs.indexOf('  function snapshot() {'), canvasJs.indexOf('  function remember('));
@@ -337,8 +335,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // A phone has no layout tabs: the fixed layout that opens first there is its composite or module, as the first tab; for
   // Conference it is the call itself (plan-workspaces.md, step 7), opened as its switch opens it ("Not in a call": it
   // never joins), only where this person may open it, and shown first.
-  if (!/const lead = tab && isNarrow\(\) \? \(tab === 'conference' \? \['conference'\] : readAliased\(\[tab\], aliases\)\)\.filter\(\(id\) => canOpenHere\(id\)\) : \[\];/.test(restore)) fail('public/canvas.js', 'on a phone, a fixed layout as the first visit opens its composite or module first, and Conference opens the call first, where the person may open it');
-  if (!/const first = want\.find\(\(id\) => opened\.has\(id\)\);\n\s*if \(first\) view = first;/.test(restore) || !/return tab && !isNarrow\(\) \? tab : null;/.test(restore)) fail('public/canvas.js', 'on a phone the first module opened is the view shown, and no layout tab is answered (a phone has none)');
+  if (!/function phoneBuiltins\(lead = \[\]\) \{\n    if \(columnMode\(\) \|\| !isNarrow\(\)\) return;/.test(canvasJs) || !/const first = lead\.map\(readId\)\.find\(\(id\) => opened\.has\(id\)\);\n    if \(first\) view = first;/.test(canvasJs)) fail('public/canvas.js', 'on a phone the workspace\'s own modules show first (phoneBuiltins), with the chat as a tab beside them');
+  if (!/const first = want\.find\(\(id\) => opened\.has\(id\)\);\n\s*if \(first\) view = first;/.test(opener)) fail('public/canvas.js', 'on a phone the first module opened is the view shown');
   if (!/const builtinList = columnMode\(\) \? \[\] :/.test(canvasJs)) fail('public/canvas.js', 'the Show list leaves the conference and the chat out in column mode');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   for (const id of ['side-column', 'side-column-toggle', 'side-column-strip', 'side-column-chat', 'side-column-rail', 'work']) if (!html.includes(`id="${id}"`)) fail('public/space.html', `the always-on column needs #${id}`);
@@ -848,7 +846,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/p\.waiting \? 'dock'/.test(capture)) fail(C, 'captureLayout() saves a module waiting for a column as docked');
   if (!/placeLayout\(layout, area, canOpenHere, aliases\)/.test(load)) fail(C, 'loadLayout() must place the layout with placeLayout(), canOpenHere() and the composites\' aliases');
   if (!/id: compositeOf\(p\.m\) \? compositeOf\(p\.m\)\.main : p\.id/.test(capture)) fail(C, 'captureLayout() saves a composite under its main module\'s id (the server\'s layout store takes module ids only)');
-  if (!/aliases,/.test(canvasJs.slice(canvasJs.indexOf('  function restore('), canvasJs.indexOf('  // --- saved layouts')))) fail(C, 'restore() must ask whatOpens with the composites\' aliases');
+  if (!/whatOpens\(\{[^}]*\baliases \}\)/.test(canvasJs.slice(canvasJs.indexOf('  function restore('), canvasJs.indexOf('  // --- saved layouts')))) fail(C, 'restore() must ask whatOpens with the composites\' aliases');
   if (!/p\.id === 'conference' && p\.kind === 'builtin' && Boolean\(p\.def\?\.inCall\?\.\(\)\)/.test(load) || !/p\.kind !== 'builtin' && !named\.has\(p\.id\) && !keepCall\(p\)\) closeModule\(p\.id\)/.test(load)) fail(C, 'loadLayout() closes what the layout does not name, never the conference or the chat (the column\'s; plan-one-bar.md step 6)');
   if (!/syncDock\(\)/.test(load) || !/snapshot\(\)/.test(load)) fail(C, 'loadLayout() fits the columns (syncDock, fitDock) and becomes the remembered layout (snapshot)');
   if (!/leftOutNote\(plan\.left/.test(load)) fail(C, 'loadLayout() says in one line what it left out');
@@ -2299,8 +2297,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     const sync = spaceJs.slice(spaceJs.indexOf('function syncConferenceView()'), spaceJs.indexOf('const POPUP_BLOCKED'));
     if (!sync || /stopCall|hangUp|closeBuiltin|leftCall/.test(sync)) fail(F, 'showing and leaving the Conference layout never hangs up or closes the call (syncConferenceView)');
     const press = spaceJs.slice(spaceJs.indexOf('function pressLayoutTab('), spaceJs.indexOf('// Modified (Thomas, 2026-11-11)'));
-    if (!/currentLayoutTab = id;\n    syncConferenceView\(\);[^\n]*\n    canvas\.showWorkspace\(id\);/.test(press)) fail(F, 'back on an editable workspace the canvas is shown again before its arrangement is put back');
-    if (!/canvas\.holdMemory\(\);/.test(press) || !/if \(id !== 'conference'\) syncConferenceView\(\);\n  try \{\n    if \(load\) canvas\.loadLayout\(layout\);\n  \} finally \{\n    noteUnderFavorites = false;\n    if \(id === 'conference'\) syncConferenceView\(\);/.test(press) || !/if \(id === 'conference'\) layoutNote\('Conference layout\.'\);/.test(press)) fail(F, 'the Conference tab holds the Workspace\'s memory as every other tab does, then shows the Conference layout and says so; another tab gets the canvas back before it loads');
+    if (!/if \(id !== 'conference'\) syncConferenceView\(\);\n  try \{\n    canvas\.showWorkspace\(id, \{ \.\.\.startOf\(id\), fresh \}\);\n  \} finally \{\n    noteUnderFavorites = false;\n    if \(id === 'conference'\) syncConferenceView\(\);/.test(press) || !/if \(id === 'conference'\) layoutNote\('Conference layout\.'\);/.test(press)) fail(F, 'every tab is a workspace shown through canvas.showWorkspace with its own start; another tab gets the canvas back before it opens, and the Conference tab shows the Conference layout and says so');
     if (/stopCall|hangUp|closeBuiltin\('conference'\)/.test(press)) fail(F, 'pressing a layout tab never hangs up');
   }
   // A person opening a module while the Conference layout hides the canvas brings the Workspace back first: the canvas
@@ -2310,7 +2307,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // layout they pressed meanwhile, and a module closed meanwhile opens nothing.
   {
     const cj = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
-    if (!/onOpening: \(\) => \{ if \(currentLayoutTab === 'conference'\) pressLayoutTab\('workspace'\); \},/.test(spaceJs)) fail(F, 'a module a person opens from the Conference layout shows the Workspace first (onOpening)');
+    if (!/onOpening: \(\) => \{ if \(currentLayoutTab === 'conference'\) \{ const to = fallbackTab\('conference'\); if \(to\) pressLayoutTab\(to\); \} \},/.test(spaceJs)) fail(F, 'a module a person opens from the Conference layout shows another workspace first (onOpening, fallbackTab)');
     if (!/function personOpens\(m\) \{\n    if \(m && !restoring && !suspended\) onOpening\?\.\(m\.id\);\n  \}/.test(cj)) fail('public/canvas.js', 'personOpens() tells the page a person asked for a module, never while a layout loads or is put back');
     const from = cj.indexOf('  function openModule(m, mode) {');
     const body = from < 0 ? '' : cj.slice(from, cj.indexOf('\n  }\n', from));
@@ -2319,7 +2316,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     if (!/onOpenModule: \(id\) => \{ if \(opened\.get\(m\.id\)\?\.mount !== mount\) return; const target = /.test(cj) || /onOpenModule: [^\n]*personOpens/.test(cj)) fail('public/canvas.js', 'a module asking for another opens it only while it is still open itself, and never as a person\'s act');
     if (!/onOpenRef: \(ref\) => \(opened\.get\(m\.id\)\?\.mount === mount \? openRef\(ref\) : false\),/.test(cj)) fail('public/canvas.js', 'a module closed meanwhile opens no object');
   }
-  if ((spaceJs.match(/currentLayoutTab = 'workspace'; \/\/[^\n]*\n  syncConferenceView\(\);/g) || []).length !== 2) fail(F, 'leaving a space and entering one drop the Conference layout with the tab');
+  if ((spaceJs.match(/currentLayoutTab = null; \/\/[^\n]*\n  syncConferenceView\(\);/g) || []).length !== 2) fail(F, 'leaving a space and entering one drop the Conference layout with the tab');
   if (!/beside: \{ \.\.\.pick, checked: on\('beside'\), icon: 'table-columns', label: 'Beside the chat'/.test(spaceJs) || !/const from = conference \? conferenceItems : columnItems;/.test(spaceJs)) fail(F, 'on the Conference layout Call position offers its own choices (Beside the chat first) and Its own window; nothing floats there');
   if (!/id="call-empty-note"/.test(emptyHtml) || !/said\.textContent = tapPending \? `\$\{TAP_SAID\} \$\{TAP_WHY\}` : verb === 'Join' \? 'A call is running\. You are not in it\.' : 'You are not in a call\.';/.test(spaceJs)) fail(F, 'under the large Start call a plain line says there is no call, or that one is running');
   {
@@ -2896,7 +2893,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (sharedRowNotice(['odd'], { odd: { roles: ['guest'] } }, { roleWord: () => 'guests' }) !== "Guests won't see odd.") fail(F, 'sharedRowNotice: a module with no name is named by its id');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   const C = 'public/canvas.js';
-  if (!/spaceDefaultLayout = answer\.defaultLayout && typeof answer\.defaultLayout\.shape === 'string' && Array\.isArray\(answer\.defaultLayout\.areas\) \? answer\.defaultLayout : null;/.test(canvasJs)) fail(C, 'the first visit\'s shared default is a shape (for-space\'s defaultLayout), loaded through loadLayout and loadShape');
+  if (!/if \(shared\) return \{ start: isShapeLayout\(shared\) \? \{ shape: shared\.shape, areas: shared\.areas\.slice\(\) \} : null, base:/.test(fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8'))) fail('public/space.js', 'a shared workspace opens from its shape (startOf), with the version it was arranged from as the base');
   if (!/if \(layout && typeof layout\.shape === 'string'\) return loadShape\(layout\);/.test(canvasJs)) fail(C, 'loadLayout() sends a shape to loadShape()');
   if (!/compositeParts: \(\) => compositePartsHere\(\),/.test(canvasJs)) fail(C, 'the canvas answers the composite parts here, for the picker\'s stacked areas');
 }

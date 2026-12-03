@@ -5,19 +5,20 @@
 // (tools/check-module-workspaces.mjs fails when a host list names one). Pure.
 'use strict';
 
-// The one host workspace that is not a module's (the Workspace, server/layouts.js). A declared id may not be it.
-const HOST_WORKSPACE_IDS = Object.freeze(['workspace']);
 const WORKSPACE_ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
+// An id no workspace has any more: today's Workspace is a shared workspace now (plan-shared-workspaces.md, decision 13). Nothing
+// is migrated: a stored one (in tabs, a last layout or a person's arrangements) is dropped on read, so no module may claim it.
+const RETIRED_IDS = Object.freeze(['workspace']);
 
 // What is wrong with a workspace id, as the end of a sentence, or null when it is fine.
 function cleanWorkspaceId(id) {
   if (typeof id !== 'string' || !WORKSPACE_ID_RE.test(id)) return 'the id is 2 to 32 lowercase letters, digits and dashes, starting with a letter';
-  if (HOST_WORKSPACE_IDS.includes(id)) return `"${id}" is the Workspace's own id`;
+  if (RETIRED_IDS.includes(id)) return `"${id}" is the id of the old Workspace, which is a shared workspace now`;
   // A layout for everyone's id is `l` and six characters, a person's added workspace `w` and six (server/layouts.js, server/workspaces.js).
   if (/^[lw][a-z0-9]{6}$/.test(id)) return `"${id}" looks like the id of a saved or added workspace`;
   return null;
 }
-// Whether `id` could be a module's workspace id: well formed and not the host's.
+// Whether `id` could be a module's workspace id: well formed, and not the form of a shared or added workspace's.
 const isDeclaredShape = (id) => cleanWorkspaceId(id) === null;
 
 // Every declared workspace, by id (the id of the module that declares it): [{ id, workspace, builtin?, manifest?, entry?, destination? }]. `builtins` are the
@@ -25,7 +26,7 @@ const isDeclaredShape = (id) => cleanWorkspaceId(id) === null;
 // the main part the module declares for a host destination (the Calendar, the Map, the To-do list): such a workspace is listed
 // while that destination answers in the space, as the destination's own page is. The first declaration of an id wins (the
 // built-in ones, then the modules in id order); an id the host does not allow is passed over. In id order, which is the
-// default tab order after the Workspace.
+// default tab order.
 function declaredWorkspaces({ builtins = [], enabled = [] } = {}) {
   const found = [];
   for (const b of builtins) {
@@ -43,4 +44,4 @@ function declaredWorkspaces({ builtins = [], enabled = [] } = {}) {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
-module.exports = { HOST_WORKSPACE_IDS, WORKSPACE_ID_RE, cleanWorkspaceId, isDeclaredShape, declaredWorkspaces };
+module.exports = { RETIRED_IDS, WORKSPACE_ID_RE, cleanWorkspaceId, isDeclaredShape, declaredWorkspaces };

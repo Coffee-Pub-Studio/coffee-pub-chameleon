@@ -210,15 +210,15 @@ await test('a new space starts from its template, else the environment; later ch
   const store = fresh('seed');
   store.updateSettings({ spaceDefaults: { profile: 'characters' } });
   const g = store.addSpace({ name: 'G', template: 'games' });
-  assert.equal(store.layoutOf(g.id), null, 'the games template names no layout');
+  assert.deepEqual(store.layouts.sharedOf(g.id).map((l) => [l.name, l.shape, l.areas]), [['Workspace', 'one', [null]]], 'the games template gives one empty shared Workspace');
   assert.equal('layout' in g, false, 'and never stored on the space');
   assert.equal(g.profile, 'characters', "games has no profile of its own: the environment's");
   const t = store.addSpace({ name: 'T', template: 'travel' });
   assert.equal(t.profile, 'participants');
-  assert.deepEqual(store.layoutOf(t.id), { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, "the travel template's layout, read live");
+  assert.deepEqual(store.layouts.sharedOf(t.id).map((l) => [l.name, l.shape, l.areas]), [['Workspace', 'wide-split', ['travel', 'vault', 'todo']]], "the travel template's shared workspace, written to the space when it was made");
   const plain = store.addSpace({ name: 'P' });
   assert.equal(plain.profile, 'characters');
-  assert.deepEqual(store.layoutOf(plain.id), { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, 'no template of its own: the environment\'s, read live');
+  assert.deepEqual(store.layouts.sharedOf(plain.id).map((l) => [l.name, l.shape, l.areas]), [['Workspace', 'wide-split', ['travel', 'vault', 'todo']]], 'no template of its own: the environment\'s');
   const picked = store.addSpace({ name: 'Q', template: 'travel', profile: 'roleplaying' });
   assert.equal(picked.profile, 'roleplaying', 'a profile given wins');
   // A change of template touches only the key.

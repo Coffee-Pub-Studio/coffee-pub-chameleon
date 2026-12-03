@@ -78,10 +78,12 @@ try {
   // A docked section is display: contents; its frame (.mf-docked) is the box that is drawn.
   const docked = (tab) => tab.eval(`(() => { const c = document.getElementById('canvas'); const s = [...document.querySelectorAll('#canvas section.module-docked')]; const f = s[0] && s[0].querySelector('.mf-docked'); const cw = c ? c.getBoundingClientRect().width : 0; return { ids: s.map((x) => x.dataset.module), share: f && cw ? f.getBoundingClientRect().width / cw : 0, debug: { cw, fw: f ? Math.round(f.getBoundingClientRect().width) : -1 }, floats: document.querySelectorAll('#canvas .module-float, #canvas [data-module].floating').length }; })()`);
 
+  // The template's shared Workspace (plan-shared-workspaces.md, step 6): its id is the space's own.
+  const wsOf = async (space) => (await call('admin', 'GET', `/api/spaces/${space}/layouts`)).json.shared.find((l) => l.name === 'Workspace').id;
   await test('a Projects space: the tab is second, with the module\'s name and its own icon, 1280', async () => {
     const tab = await enter(P, 'mia');
     const t = await bar(tab);
-    assert.deepEqual(t.map((x) => x.id).slice(0, 2), ['workspace', 'schedule'], 'Projects second, as the template lists it');
+    assert.deepEqual(t.map((x) => x.id).slice(0, 2), [await wsOf(P), 'schedule'], 'Projects second, after the shared Workspace, as the template lists it');
     const pj = t.find((x) => x.id === 'schedule');
     assert.equal(pj.label, 'Planner - Projects', 'the module\'s own name, as the environment shows it');
     assert.equal(pj.icon, 'fa-diagram-project', 'the module\'s own icon');
@@ -151,7 +153,7 @@ try {
     assert.deepEqual(parts, { name: 'Planner - Projects', icon: true, show: true, showOff: false, up: true, down: true, first: true }, 'a row like the others');
     await tab.click('#setup-layout-rows [data-layout=schedule] [data-move=up]');
     await sleep(400);
-    assert.deepEqual((await rows()).slice(0, 2), ['schedule', 'workspace'], 'moved up, to the top');
+    assert.deepEqual((await rows()).slice(0, 2), ['schedule', await wsOf(P)], 'moved up, to the top');
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout=schedule] [data-layout-show]').click()`);
     await sleep(300);
     await tab.click('#setup-save');
@@ -164,7 +166,7 @@ try {
   await test('the owner\'s hide takes it out of the bar for a member', async () => {
     const tab = await enter(P, 'mia');
     assert.ok(!(await bar(tab)).some((x) => x.id === 'schedule'), 'hidden by the owner: not in the bar');
-    assert.equal((await call('admin', 'PATCH', `/api/spaces/${P}`, { tabs: { order: ['workspace', 'schedule'] } })).status, 200, 'shown again');
+    assert.equal((await call('admin', 'PATCH', `/api/spaces/${P}`, { tabs: { order: [await wsOf(P), 'schedule'] } })).status, 200, 'shown again');
     const again = await enter(P, 'mia');
     assert.ok((await bar(again)).some((x) => x.id === 'schedule'), 'and back');
   });

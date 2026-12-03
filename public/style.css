@@ -7082,12 +7082,20 @@ body.chat-window {
 .tp-layout { margin: var(--space-2) 0 var(--space-3); min-width: 0; }
 .tp-layout .layout-picker { border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--surface); }
 .tp-layout-words { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+/* A template's shared workspaces (template-layout.js mountTemplateWorkspaces): a card each, its name and its layout picker. */
+.tp-shared-box { margin: var(--space-2) 0 var(--space-3); min-width: 0; }
+.tp-shared-list { display: grid; gap: var(--space-3); min-width: 0; }
+.tp-shared { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-medium); }
+.tp-shared .tp-layout { margin: 0; }
+.tp-shared-name { margin: 0; overflow-wrap: anywhere; }
+.tp-shared > .tp-layout-button { justify-self: start; }
+.tp-shared-box > .tp-layout-button { margin-top: var(--space-3); }
 .tp-layout-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .tp-layout-missing { margin: 0; color: var(--status-warn-text); font-size: var(--text-13); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .tp-layout-missing:not(:empty) { margin: var(--space-2) 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: var(--status-warn-tint); }
 .tp-module-head .tp-uses { grid-column: 2 / -1; }
 .tp-module-head .tp-uses:empty { display: none; }
-@media (max-width: 640px) { .tp-layout .tp-layout-button { --btn-h: 44px; min-height: 44px; } }
+@media (max-width: 640px) { .tp-layout .tp-layout-button, .tp-shared-box .tp-layout-button { --btn-h: 44px; min-height: 44px; } }
 .tp-module-body { padding: 4px 12px 12px; border-top: 1px solid var(--border); min-width: 0; }
 .tp-module-body .tf-form { margin-top: 8px; }
 .tp-settings { display: grid; gap: 0; }
@@ -8988,12 +8996,6 @@ h4.setup-subheading {
   white-space: nowrap;
 }
 
-.setup-workspace-content {
-  margin: 0 0 6px 28px;
-  padding-left: 10px;
-  border-left: 2px solid var(--border);
-}
-
 .setup-subheading {
   margin: 2px 0 0;
   color: var(--text-dim);
@@ -9064,29 +9066,6 @@ h4.setup-subheading {
 
 .setup-layout-first {
   flex: none;
-}
-
-/* First visit: the line naming a default layout, with Stop using it. */
-.setup-opens-with-layout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin: 6px 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
-  background: var(--bg-card);
-  font-size: var(--text-14);
-}
-
-.setup-opens-with-layout[hidden] {
-  display: none;
-}
-
-.setup-opens-with-layout-text {
-  flex: 1 1 12em;
-  min-width: 0;
 }
 
 /* Phases: the phase sheet's rows (phase-sheet:start above), inline, each a card as on a phone: the name, then Start and
@@ -9238,17 +9217,12 @@ h4.setup-subheading {
 
   .setup-picture-pick,
   #setup-picture-remove,
-  #setup-opens-with-layout-stop,
   .setup-choice {
     min-height: 44px;
   }
 
   .setup-layout-move .btn {
     --btn-h: 44px;
-  }
-
-  .setup-workspace-content {
-    margin-left: 18px;
   }
 
   .topbar .setup-bar-name {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /*
- * check-layout-delete-anchor.mjs -- the tab menu's Layouts (the Workspace tab's caret; plan-workspaces.md, decisions 38 and 40):
- * Delete on a layout for everyone asks "Delete <name>?" in the shared confirm menu (openConfirmMenu) where the tab menu was, under
- * the caret it opened from (the menu closes as the row's "..." entry is picked), never under Set up. In a real browser
+ * check-layout-delete-anchor.mjs -- a shared workspace's tab menu (its own caret; plan-shared-workspaces.md, step 3):
+ * Delete asks "Delete <name> for everyone?" in the shared confirm menu (openConfirmMenu) where the tab menu was, under the caret
+ * it opened from (the menu closes as Delete is picked), never under Set up. In a real browser
  * against a throwaway seeded server (tools/shots.mjs; no LiveKit), at 1280 and 390 wide.
  * Keep it closes the confirm and keeps the layout; Delete deletes it. Run it under the browser lock:
  *   flock /tmp/browser-checks.lock node tools/check-layout-delete-anchor.mjs
@@ -67,40 +67,35 @@ try {
     await tab.waitFor('#space-setup .setup-tab');
     await sleep(900);
     assert.equal(await tab.eval(`document.querySelectorAll('#space-setup .host-menu-more').length`), 0, 'no layout rows in Set up');
-    assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu="workspace"]')?.getClientRects().length)`), false, 'no tab menu on a phone');
+    assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu][aria-label="Workspace menu"]')?.getClientRects().length)`), false, 'no tab menu on a phone');
     if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${WORDS}-390-setup.png`), await tab.shoot(false));
   });
   for (const [width, mode] of [[1280, 'dark']]) {
-    await test(`at ${width}: Delete's confirm opens where the tab menu was, under the Workspace tab's caret; Keep it closes it, Delete deletes`, async () => {
+    await test(`at ${width}: Delete's confirm opens where the tab menu was, under the shared Workspace tab's caret; Keep it closes it, Delete deletes`, async () => {
       const tab = new Tab(browser.cdp, ctx);
       await tab.open(width, mode);
       tabs.push(tab);
       for (const c of cookies.admin) await tab.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: server.base, httpOnly: true }, tab.sid);
       await tab.cdp.send('Page.navigate', { url: `${server.base}/#join=${ctx.trip}` }, tab.sid);
-      await tab.waitFor('[data-tab-menu="workspace"]');
+      await tab.waitFor('[data-tab-menu][aria-label="Workspace menu"]');
       await sleep(900);
-      const openMenu = async () => { await tab.click('[data-tab-menu="workspace"]'); await tab.waitFor('body > .host-menu .host-menu-more'); await sleep(500); };
+      // The trip's shared Workspace, the first tab: its caret is in sight at any width the bar shows a caret.
+      const target = (await saved()).find((l) => l.name === 'Workspace');
+      assert.ok(target, 'the trip\'s shared Workspace');
+      const openMenu = async () => { await tab.click('[data-tab-menu][aria-label="Workspace menu"]'); await tab.waitFor('body > .host-menu .host-menu-item.danger'); await sleep(500); };
       await openMenu();
-      const list = await saved();
-      const target = list[list.length - 1]; // the last one: the farthest from the top bar
-      const find = (name) => `(() => { const m = [...document.querySelectorAll('body > .host-menu .host-menu-more')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify('More for ' + name)}); return m || null; })()`;
-      const more = await tab.eval(`(() => { const b = ${find(target.name)}; if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
-      assert.ok(more, `a "..." for ${target.name}`);
-      const moreSel = `body > .host-menu .host-menu-more[aria-label="More for ${target.name.replace(/"/g, '\\"')}"]`;
-      await tab.click(moreSel);
-      await sleep(400);
-      if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${WORDS}-${width}-1-row-menu.png`), await tab.shoot(false));
-      await tab.click('.host-menu-flyout .host-menu-item.danger, .host-menu .host-menu-item.danger', 'Delete');
+      if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${WORDS}-${width}-1-tab-menu.png`), await tab.shoot(false));
+      await tab.click('body > .host-menu .host-menu-item.danger', 'Delete');
       await sleep(500);
       const seen = await tab.eval(`(() => {
-        const confirm = [...document.querySelectorAll('.host-menu')].find((m) => m.textContent.includes(${JSON.stringify('Delete ' + target.name + '?')}));
+        const confirm = [...document.querySelectorAll('.host-menu')].find((m) => m.textContent.includes(${JSON.stringify('Delete ' + target.name + ' for everyone?')}));
         if (!confirm) return null;
         const c = confirm.getBoundingClientRect();
         const t = document.getElementById('setup').getBoundingClientRect();
-        const b = document.querySelector('[data-tab-menu="workspace"]').getBoundingClientRect();
+        const b = document.querySelector('[data-tab-menu][aria-label="Workspace menu"]').getBoundingClientRect();
         return { c: { top: c.top, bottom: c.bottom, left: c.left, right: c.right }, setup: { left: t.left, right: t.right }, button: { top: b.top, bottom: b.bottom, left: b.left, right: b.right }, keep: confirm.textContent.includes('Keep it'), lists: document.querySelectorAll('.host-menu:not(.host-menu-inline)').length };
       })()`);
-      assert.ok(seen, 'the confirm menu "Delete <name>?" is open');
+      assert.ok(seen, 'the confirm menu "Delete <name> for everyone?" is open');
       assert.ok(seen.keep, 'it offers Keep it');
       if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${WORDS}-${width}-2-confirm.png`), await tab.shoot(false));
       assert.equal(seen.lists, 1, 'one menu at a time: the confirm replaced the tab menu');
@@ -113,11 +108,9 @@ try {
       assert.ok((await saved()).some((l) => l.id === target.id), 'Keep it keeps the layout');
       // Delete: ask again, then confirm.
       await openMenu();
-      await tab.click(moreSel);
-      await sleep(300);
-      await tab.click('.host-menu .host-menu-item.danger', 'Delete');
+      await tab.click('body > .host-menu .host-menu-item.danger', 'Delete');
       await sleep(400);
-      await tab.click('.host-menu .host-menu-item.danger', `Delete ${target.name}?`);
+      await tab.click('.host-menu .host-menu-item.danger', `Delete ${target.name} for everyone?`);
       await sleep(900);
       assert.ok(!(await saved()).some((l) => l.id === target.id), 'Delete deleted the layout');
       if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${WORDS}-${width}-3-deleted.png`), await tab.shoot(false));

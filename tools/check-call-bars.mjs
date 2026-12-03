@@ -46,7 +46,7 @@ async function run(browser, S, people) {
   const states = [];
   try {
     await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('shots.call.people', '${people - 1}'); } catch (e) {}` }, tab.sid);
-    await driveScreen(tab, { id: 'call', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true, steps: [{ click: '#join-call' }] }, S.base, S.cookies, S.ctx);
+    await driveScreen(tab, { id: 'call', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true, steps: [{ click: '#join-call' }] }, S.base, S.cookies, S.ctx);
     const end = Date.now() + 15000;
     while (Date.now() < end && (await tab.eval(`document.querySelectorAll('#grid .tile').length`)) < people) await sleep(200);
     // Pop the call out, as its title bar's button does (a click is a user gesture, so the window is not blocked).
@@ -105,7 +105,7 @@ async function runArea(browser, S) {
   const box = (id) => `(() => { const e = document.getElementById('${id}'); if (!e) return null; const r = e.getBoundingClientRect(); return { shown: !e.hidden && r.width > 0 && r.height > 0, w: Math.round(r.width), h: Math.round(r.height), label: e.getAttribute('aria-label'), parent: e.parentElement && e.parentElement.id } })()`;
   const items = `[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemradio]')].map((e) => e.textContent.trim())`;
   try {
-    await driveScreen(tab, { id: 'area', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
+    await driveScreen(tab, { id: 'area', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
     const head = await tab.eval(box('call-head')); const join = await tab.eval(box('join-call')); const big = await tab.eval(box('call-start')); const empty = await tab.eval(box('call-empty'));
     if (!head?.shown) failures.push('no call: the call\'s title bar is not drawn (decision 15)');
     if (!join?.shown || join.parent !== 'call-head-tools' || join.label !== 'Start call') failures.push(`no call: Start call is not on the call's title bar (${JSON.stringify(join)})`);
@@ -167,7 +167,9 @@ async function runConference(browser, S) {
   // off with it (both are set in the press itself), waited for rather than timed, then a moment for the modules to draw.
   // `quick`: no waiting at all, only that many milliseconds, for the round trips a person makes in a hurry.
   const tabState = `(() => ({ tab: (document.querySelector('[data-layout-tab][aria-current=page]') || { dataset: {} }).dataset.layoutTab || '', view: document.body.classList.contains('view-conference') }))()`;
-  const press = async (id, quick = null) => {
+  const realTab = (id) => (id === 'workspace' ? tab.eval(`document.querySelector('[data-layout-tab][aria-label^="Workspace,"]')?.dataset.layoutTab || 'workspace'`) : id); // the template's shared Workspace (plan-shared-workspaces.md, step 3)
+  const press = async (want, quick = null) => {
+    const id = await realTab(want);
     await tab.eval(`document.querySelector('[data-layout-tab="${id}"]').click()`);
     if (quick !== null) { await sleep(quick); return; }
     const end = Date.now() + 8000;
@@ -187,7 +189,7 @@ async function runConference(browser, S) {
   const waitCall = async (on) => { await waitForPage(tab, () => tab.eval(`document.getElementById('side-column').classList.contains('in-call')`), { test: (v) => v === on, soft: true }); await sleep(700); }; // tools/lib/page-wait.mjs, 30 s, then goes on either way as before
   const near = (a, b, by = 2) => Math.abs(a - b) <= by;
   try {
-    await driveScreen(tab, { id: 'conference', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
+    await driveScreen(tab, { id: 'conference', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
     const before = await tab.eval(M);
     const open = `JSON.stringify((window.hostModules.captureLayout().modules || []).map((m) => m.id + ':' + m.mode).sort())`;
     // The Workspace opens with its template's list only, and the round trips below open Budget; so it has Budget docked from the start (as it once opened).
@@ -259,10 +261,10 @@ async function runConference(browser, S) {
     if (await has('calendar')) await way('the Calendar tab', () => press('calendar'));
     if (await has('map')) await way('the Map tab', () => press('map'));
     for (const id of ['whiteboard', 'documents']) if (await has(id)) await way(`the ${id} tab`, () => press(id));
-    const saved = await tab.eval(`([...document.querySelectorAll('[data-layout-tab]')].map((b) => b.dataset.layoutTab).find((id) => !['workspace', 'calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].includes(id)) || '')`);
+    const saved = await tab.eval(`([...document.querySelectorAll('[data-layout-tab]')].map((b) => b.dataset.layoutTab).find((id) => !['calendar', 'map', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].includes(id)) || '')`);
     if (saved) await way('a saved layout tab', () => press(saved));
     await way('the keyboard on the Workspace tab', async () => {
-      await tab.eval(`document.querySelector('[data-layout-tab=workspace]').focus()`);
+      await tab.eval(`document.querySelector('[data-layout-tab][aria-label^="Workspace,"]').focus()`);
       for (const type of ['keyDown', 'keyUp']) await tab.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) }, tab.sid);
     });
     const pick = `(() => { const ids = ${JSON.stringify(['budget', 'polls', 'research', 'maps', 'places'])}; return ids.find((id) => (window.hostModules.NAME(id), window.hostModules.isOpen(id))) || ''; })()`;
@@ -355,7 +357,7 @@ async function runPopout(browser, S, conference) {
   const reopenColumn = async () => { if (await tab.eval(`document.getElementById('side-column').classList.contains('collapsed')`)) { await tab.eval(`document.getElementById('side-column-toggle').click()`); await sleep(800); } };
   const seen = [];
   try {
-    await driveScreen(tab, { id: 'popout', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
+    await driveScreen(tab, { id: 'popout', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
     if (conference) { await tab.eval(`document.querySelector('[data-layout-tab=conference]').click()`); await sleep(1200); }
     await tab.click(conference ? '#call-start' : '#join-call');
     const end = Date.now() + 15000;
@@ -407,8 +409,9 @@ async function runPositions(browser, S) {
   const esc = async () => { for (let i = 0; i < 2; i++) { await tab.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(150); } };
   const menu = async () => { await tab.click('#call-more'); await sleep(350); await tab.hover('[role=menu] [role=menuitem]', 'Call position'); await sleep(450); const list = await tab.eval(ITEMS); return list; };
   const pick = async (label) => { await menu(); await tab.click('[role=menuitemradio]', label); await sleep(900); await esc(); return tab.eval(P); };
-  const press = async (id) => { await tab.eval(`document.querySelector('[data-layout-tab="${id}"]').click()`); await sleep(1400); return tab.eval(P); };
-  const hasTab = (id) => tab.eval(`Boolean(document.querySelector('[data-layout-tab="${id}"]'))`);
+  const realTab = (id) => (id === 'workspace' ? tab.eval(`document.querySelector('[data-layout-tab][aria-label^="Workspace,"]')?.dataset.layoutTab || 'workspace'`) : id); // the template's shared Workspace (plan-shared-workspaces.md, step 3)
+  const press = async (want) => { const id = await realTab(want); await tab.eval(`document.querySelector('[data-layout-tab="${id}"]').click()`); await sleep(1400); return tab.eval(P); };
+  const hasTab = async (want) => { const id = await realTab(want); return tab.eval(`Boolean(document.querySelector('[data-layout-tab="${id}"]'))`); };
   const waitCall = async (on) => { await waitForPage(tab, () => tab.eval(`document.getElementById('side-column').classList.contains('in-call')`), { test: (v) => v === on, soft: true }); await sleep(800); }; // tools/lib/page-wait.mjs, 30 s, then goes on either way as before
   const keyOn = async (id, key, shift, n) => { for (let i = 0; i < n; i++) { await tab.eval(`document.getElementById('${id}').dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', shiftKey: ${shift}, bubbles: true }))`); await sleep(60); } await sleep(600); };
   // The call's own controls, pressed with the mouse where they are drawn: each one shown must respond, and one at least is shown.
@@ -434,9 +437,9 @@ async function runPositions(browser, S) {
   const theSame = (m, where, tiles) => { if (!m.inCall || m.tiles !== tiles) bad(`${where}: the call did not stay on (${m.tiles} tiles, in the call: ${m.inCall})`); };
   const LABELS = ['Top of the column', 'Bottom of the column', 'Left of the chat', 'Right of the chat', 'Floating window', 'In the workspace', 'Its own window'];
   try {
-    await driveScreen(tab, { id: 'positions', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab="workspace"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
+    await driveScreen(tab, { id: 'positions', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true, steps: [] }, S.base, S.cookies, S.ctx);
     // A visit opens on the layout this person last used (workspaces step 6), and the pop-out run before this one left mia on Conference: start on the Workspace.
-    if ((await tab.eval(P)).tab !== 'workspace') await press('workspace');
+    if ((await tab.eval(P)).tab !== await realTab('workspace')) await press('workspace');
     const before = await tab.eval(P);
     // The menu beside the work, in a 320px column: all seven, Left and Right saying why they cannot be picked.
     const m0 = await menu(); await esc();
@@ -590,7 +593,7 @@ async function runPositions(browser, S) {
     await pick('In the workspace');
     // Kept for the space across a reload, the Conference's choice apart from the one beside the work.
     await tab.eval(`location.reload()`); await sleep(1500);
-    await tab.waitFor('[data-layout-tab="workspace"]'); await sleep(3500);
+    await tab.waitFor('[data-layout-tab][aria-label^="Workspace,"]'); await sleep(3500);
     const a1 = await tab.eval(P);
     if (!has(a1, 'call-work') || !a1.start?.shown) bad(`after a reload: In the workspace is not kept (${a1.cls})`);
     const a2 = await press('conference');

@@ -206,11 +206,16 @@ async function openTab(browser, S, size, mode, url, { call = false, before = nul
   await browser.cdp.send('Page.navigate', { url: S.base + fill(url, S.ctx) }, tab.sid);
   return tab;
 }
-// What a person's Workspace (mia's unless named) opens with in the trip: her arrangement on the server (server/workspaces.js), the modules `open` in order.
+// What a person's shared Workspace (mia's unless named) opens with in the trip: her arrangement on the server (server/workspaces.js), the modules `open` in order.
 async function arrangeAs(S, open, as = 'mia') {
   const cookie = S.cookies[as].map((c) => `${c.name}=${c.value}`).join('; ');
-  const r = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/workspaces/workspace/arrangement`, { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ arrangement: { open } }) });
+  // The template's shared Workspace (plan-shared-workspaces.md, step 3): her arrangement of it, from its current version, and it
+  // as her last tab, so the trip opens on it.
+  const ws = (await (await fetch(`${S.base}/api/spaces/${S.ctx.trip}/layouts`, { headers: { cookie } })).json()).shared.find((l) => l.name === 'Workspace');
+  const r = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/workspaces/${ws.id}/arrangement`, { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ arrangement: { open }, base: String(ws.at) }) });
   if (!r.ok) throw new Error(`mia's arrangement was refused: ${r.status} ${await r.text()}`);
+  const last = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/last-layout`, { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ layout: ws.id }) });
+  if (!last.ok) throw new Error(`mia's last tab was refused: ${last.status} ${await last.text()}`);
 }
 // Measured once the page holds still: ready, and two readings 300 ms apart the same.
 async function settled(tab, wantWindows = 1) {

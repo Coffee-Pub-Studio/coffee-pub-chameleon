@@ -57,7 +57,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   ok(/actions: \[\{ id: 'stay', label: 'Stay here', primary: true \}\]/.test(space) && /actions: \[\{ id: 'back', label: 'Go back' \}\]/.test(space) && /actions: \[\{ id: 'cancel', label: 'Cancel' \}\]/.test(space), 'Stay here, Go back and Cancel');
   ok(/export function actionToast\(/.test(brand) && /pushToast\(\{/.test(brand.slice(brand.indexOf('export function actionToast('))), 'the warning is the shared toast stack\'s');
   ok(/label: 'Bring everyone here'/.test(space) && /if \(mayBring\(\) && bringable\(id\)\)/.test(space), 'offered on a fixed tab\'s menu, to those who may');
-  ok(/function bringable\(id\) \{ return id !== 'workspace' && Boolean\(findSystemLayout\(id\)\); \}/.test(space), 'never the Workspace');
+  ok(/function bringable\(id\) \{ return layoutList\.bar\.includes\(id\); \}/.test(space), 'a workspace shown for everyone, a module\'s or a shared one (plan-shared-workspaces.md, step 3)');
   ok(/if \(layoutSpaceId\(\) !== space \|\| inAside\(\) \|\| currentLayoutTab === bring\.layout/.test(space), 'nobody is moved after entering an aside or leaving the space');
 }
 
@@ -78,7 +78,9 @@ try {
   const guest = await openStream(`/api/live?space=${A}&guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, null);
   open.push(guest);
   const elsewhere = await live(T.modB, B); // a page in Beta (a person is in the space of their latest page, so another person's)
-  await expect('the member\'s last layout', 200, 'PUT', `/api/spaces/${A}/last-layout`, { who: T.member, body: { layout: 'workspace' } });
+  // The Default template gave the space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the member's last tab is that.
+  const SEEDED = (await call('GET', `/api/spaces/${A}/layouts`, { who: T.admin })).json.shared[0].id;
+  await expect('the member\'s last layout', 200, 'PUT', `/api/spaces/${A}/last-layout`, { who: T.member, body: { layout: SEEDED } });
   const before = stored();
 
   // Who may: the moderator, the owner, the admin. The event reaches the others with a stream open, never the mover.
@@ -142,19 +144,25 @@ try {
   same((await call('POST', BR('zzzz9999'), { who: T.admin, body: { layout: 'calendar' } })).status, 404, 'an Aside id or no such space: 404');
   same((await call('POST', BR(B), { who: T.mod, body: { layout: 'calendar' } })).status, 404, 'a moderator of Alpha in Beta: not there for them');
 
-  // What may be brought: a fixed layout other than the Workspace, on here.
+  // What may be brought: a workspace that is shown for everyone, a module's or a shared one (plan-shared-workspaces.md, step 2); never a hidden one.
   const shared = (await expect('the owner shares a layout', 201, 'POST', `/api/spaces/${A}/layouts`, { who: T.owner, body: { name: 'Everyone', shape: 'one', areas: [null], shared: true } })).json.layout;
   for (const [label, body, said] of [
-    ['the Workspace (each person\'s own)', { layout: 'workspace' }, 'Only the fixed workspaces can be shown to everyone.'],
-    ['a saved layout', { layout: shared.id }, 'Only the fixed workspaces can be shown to everyone.'],
-    ['an unknown id', { layout: 'nosuch' }, 'Only the fixed workspaces can be shown to everyone.'],
-    ['no layout', {}, 'Only the fixed workspaces can be shown to everyone.'],
-    ['a number', { layout: 7 }, 'Only the fixed workspaces can be shown to everyone.'],
+    ['the old Workspace (each person\'s own)', { layout: 'workspace' }, "That workspace can't be shown to everyone."],
+    ['an unknown id', { layout: 'nosuch' }, "That workspace can't be shown to everyone."],
+    ['no layout', {}, "That workspace can't be shown to everyone."],
+    ['a number', { layout: 7 }, "That workspace can't be shown to everyone."],
     ['Maps, with Maps not on', { layout: 'maps' }, 'That workspace is not on here.'],
   ]) {
     const x = await call('POST', BR(), { who: T.mod, body });
     same([x.status, x.json?.error], [400, said], `${label}: 400`);
   }
+  const sharedBring = await expect('a shared workspace is brought', 200, 'POST', BR(), { who: T.mod, body: { layout: shared.id } });
+  same(sharedBring.json.layout, shared.id, 'the shared workspace');
+  await stop(T.mod);
+  await expect('the owner hides it', 200, 'PATCH', `/api/spaces/${A}`, { who: T.owner, body: { tabs: { hide: [shared.id] } } });
+  const hidden = await call('POST', BR(), { who: T.mod, body: { layout: shared.id } });
+  same([hidden.status, hidden.json?.error], [400, 'That workspace is not on here.'], 'a hidden shared workspace is not brought');
+  await expect('and shows it again', 200, 'PATCH', `/api/spaces/${A}`, { who: T.owner, body: { tabs: null } });
 
   // A closed space: its moderator still may; its member is refused as for a space that is not there to them.
   await expect('close Alpha', 200, 'PATCH', `/api/spaces/${A}`, { who: T.mod, body: { closed: true } });
@@ -166,7 +174,7 @@ try {
 
   // Nothing stored: layouts.json changed only by the shared layout made above; nobody's last layout moved.
   ok(!/bring/i.test(stored()), 'nothing about a bring is stored');
-  ok(stored().length > before.length && JSON.parse(stored()).spaces[A].last[keys.member].layout === 'workspace', 'the member\'s last layout is as it was');
+  ok(stored().length > before.length && JSON.parse(stored()).spaces[A].last[keys.member].layout === SEEDED, 'the member\'s last layout is as it was');
 } catch (err) {
   failed += 1;
   console.error(`FAIL the routes\n${err.stack || err}`);
@@ -205,6 +213,11 @@ try {
     await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: LIVE_AGAIN }, tab.sid);
     await tab.cdp.send('Page.navigate', { url: `${srv.base}/#join=${ctx.trip}` }, tab.sid);
     await tab.waitFor('#layout-tabs [data-layout-tab]');
+    // The people in this check start on the template's shared Workspace (plan-shared-workspaces.md, step 3), whatever opened first.
+    await tab.waitFor('#layout-tabs [aria-current=page]');
+    await sleep(800);
+    if (!(await tab.eval(`Boolean(document.querySelector('#layout-tabs [aria-current=page][aria-label^="Workspace,"]'))`))) await tab.click('#layout-tabs [data-layout-tab][aria-label^="Workspace,"]');
+    await tab.waitFor('#layout-tabs [aria-current=page][aria-label^="Workspace,"]');
     return tab;
   };
   const toasts = (tab) => tab.eval(`document.getElementById('toast-layer')?.innerText.replace(/\\s+/g, ' ').trim() || ''`);
@@ -216,8 +229,9 @@ try {
   const sam = await open('sam');
   await sleep(2500);
   const miaLast = await lastOf('mia');
+  const WS = (await (await fetch(`${srv.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ') } })).json()).shared.find((l) => l.name === 'Workspace').id;
   // The faces: the Workspace tab wears everyone's; Who is here is not in the desktop bar.
-  const faces = await admin.eval(`document.querySelector('#layout-tabs > .layout-tab-side[data-tab-side="workspace"]')?.getAttribute('aria-label')`);
+  const faces = await admin.eval(`document.querySelector('#layout-tabs > .layout-tab-side[data-tab-side="${WS}"]')?.getAttribute('aria-label')`);
   ok(/^On Workspace: /.test(faces || '') && /Mia/.test(faces) && /Sam/.test(faces), `the Workspace tab's faces name who is on it (${faces})`);
   same(await admin.eval(`Boolean(document.querySelector('#who-here-toggle')?.getClientRects().length)`), false, 'Who is here is not in the desktop bar');
   // The moderator's caret menu on Calendar.
@@ -230,14 +244,14 @@ try {
   await waitText(sam, /Stay here/);
   await sam.click('.sdk-toast [data-toast-action="stay"]');
   await sleep(6000);
-  same(await shown(sam), 'workspace', 'Stay here: not moved');
+  same(await shown(sam), WS, 'Stay here: not moved');
   same(await shown(mia), 'calendar', 'the other is moved after the warning');
   ok(/admin brought everyone to Calendar Go back/.test(await toasts(mia)), 'then told, with Go back');
   ok(/1 person stayed where they were\./.test(await waitText(admin, /stayed where they were|Everyone is on/)), 'the mover is told how many stayed');
   same(await lastOf('mia'), miaLast, 'being moved wrote no last layout');
   await mia.click('.sdk-toast [data-toast-action="back"]');
   await sleep(600);
-  same(await shown(mia), 'workspace', 'Go back returns to the tab they were on');
+  same(await shown(mia), WS, 'Go back returns to the tab they were on');
   // Cancel stops it for everyone. (On Calendar again: the Conference tab can sit in the "...", and its button with it.)
   await sleep(1000);
   await admin.click('#layout-tabs > .layout-tab-side[data-tab-side="calendar"]');
@@ -246,7 +260,7 @@ try {
   await admin.click('.sdk-toast [data-toast-action="cancel"]');
   ok(/admin stopped it\. You stay here\./.test(await waitText(mia, /stopped it/)), 'the others are told it stopped');
   await sleep(5500);
-  same(await shown(mia), 'workspace', 'and nobody is moved');
+  same(await shown(mia), WS, 'and nobody is moved');
   for (const t of [admin, mia, sam]) await t.close();
 } catch (err) {
   failed += 1;

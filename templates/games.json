@@ -2,7 +2,7 @@
   "id": "games",
   "name": "Gaming",
   "description": "Run a campaign together: the chat, the calendar for sessions, a campaign planner, quests, lore and polls, and every player as an OBS source.",
-  "version": 12,
+  "version": 13,
   "words": {
     "space": {
       "one": "campaign",
@@ -198,9 +198,12 @@
     "conference": {}
   },
   "workspace": {
+    "shared": [
+      { "name": "Workspace", "shape": "one", "areas": [null] }
+    ],
     "tabs": [
       { "id": "conference", "show": true },
-      { "id": "workspace", "show": true },
+      { "shared": "Workspace", "show": true },
       { "id": "calendar", "show": true },
       { "id": "maps", "show": true },
       { "id": "whiteboard", "show": false },

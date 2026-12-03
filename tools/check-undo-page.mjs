@@ -194,7 +194,7 @@ try {
   // (UNDO_PAGE_WIDTH); the workspace is where the bars are.
   await test('Undo note: no overlap with the composer, the tab bar or an open menu on the workspace', async () => {
     const tab = await open('/#join=' + T);
-    await tab.waitFor('[data-layout-tab="workspace"]');
+    await tab.waitFor('[data-layout-tab][aria-label^="Workspace,"]');
     await sleep(2500);
     await tab.eval(`(async () => { const b = await import('/brand.js'); b.undoToast('Cleared Polls.', async () => 'x', { until: Date.now() + 15000 }); return true; })()`);
     await tab.waitFor('.sdk-toast [data-undo]');
@@ -210,7 +210,7 @@ try {
     } else {
       assert.equal(hit(o.toast, o.composer), false, 'the note is clear of the composer');
       // The tab menu (the Workspace tab caret's popover) opens over the note: it is the top thing where they meet.
-      await tab.click('[data-tab-menu="workspace"]').catch(() => {});
+      await tab.click('[data-tab-menu][aria-label="Workspace menu"]').catch(() => {});
       await sleep(500);
       const m = await boxes();
       if (m.menu && hit(m.toast, m.menu)) {

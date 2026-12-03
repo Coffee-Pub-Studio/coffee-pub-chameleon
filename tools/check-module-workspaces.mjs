@@ -9,7 +9,7 @@
  *      each cleans, and its workspace id is its module's own id (Maps' is `maps`: the old `map` is gone, not an alias). The
  *      Conference declares its in code, on its built-in entry.
  *   3. The replacing check: no host list names a module workspace. The server's host list (server/layouts.js), the page's
- *      (public/layout-ids.js) and the files that read them hold the Workspace alone; the one list that still names modules by id is
+ *      (public/layout-ids.js) and the files that read them hold no workspace; the one list that still names modules by id is
  *      server/fixed-workspaces.js (the switches of decision 35, kept as it is), and it names only declared workspaces.
  *   4. declaredWorkspaces (server/module-workspaces.js): by id, one per id, built-in ones included, nothing the host reserves.
  */
@@ -26,7 +26,7 @@ const { cleanManifest } = require('../server/modules.js');
 const { declaredWorkspaces, cleanWorkspaceId } = require('../server/module-workspaces.js');
 const { BUILTIN_MODULES } = require('../server/builtin-modules.js');
 const { bundledManifests } = require('../server/templates.js');
-const { SYSTEM_IDS, SYSTEM_ICONS, SYSTEM_WORDS } = require('../server/layouts.js');
+const layoutsLib = require('../server/layouts.js');
 const { FIXED_WORKSPACE_SETTINGS } = require('../server/fixed-workspaces.js');
 
 let n = 0;
@@ -85,7 +85,7 @@ const bundled = bundledManifests();
 // --- 3. the replacing check: no host list names a module workspace -----------------------------------------------------------
 {
   const moduleWorkspaces = [...SIX, 'conference', 'map'];
-  same([[...SYSTEM_IDS], Object.keys(SYSTEM_ICONS), Object.keys(SYSTEM_WORDS)], [['workspace'], ['workspace'], ['workspace']], 'server/layouts.js lists the Workspace alone (ids, icons, words)');
+  same(['SYSTEM_IDS', 'SYSTEM_ICONS', 'SYSTEM_WORDS'].filter((k) => k in layoutsLib), [], 'server/layouts.js lists no workspace at all (plan-shared-workspaces.md, decision 13): the old Workspace is a shared workspace now');
   const code = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/BUILTIN_MODULE_IDS =/.test(line)).map((line) => line.replace(/\s\/\/.*$/, '')).join('\n');
   // The files that hold or read a list of layout ids: none of them quotes a module workspace's id as a list entry or a key 
   for (const file of ['server/layouts.js', 'server/store.js', 'server/module-workspaces.js', 'public/layout-ids.js', 'public/primary-nav.js', 'public/tab-list.js']) {
@@ -102,14 +102,14 @@ const bundled = bundledManifests();
     ok(!/\b(MODULE_LAYOUT_IDS|SYSTEM_TABS|SYSTEM_TAB_DEFAULTS|SYSTEM_DEFAULTS)\b/.test(code(file)), `${file} reads none of the old host lists`);
   }
   const ids = fs.readFileSync(path.join(ROOT, 'public/layout-ids.js'), 'utf8');
-  same([...ids.matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]), ['workspace'], 'public/layout-ids.js lists the Workspace alone');
+  same([...ids.matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]), [], 'public/layout-ids.js lists no workspace (plan-shared-workspaces.md, step 3)');
   // The one host list that still names modules (decision 35's switches) names declared workspaces only.
-  const declaredIds = new Set(['workspace', 'conference', ...SIX]);
+  const declaredIds = new Set(['conference', ...SIX]);
   ok(Object.keys(FIXED_WORKSPACE_SETTINGS).every((id) => declaredIds.has(id)), 'server/fixed-workspaces.js keys are declared workspaces (the old `map` is not one)');
   // The shipped templates write their tab lists with declared ids only.
   for (const file of fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json'))) {
     const t = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', file), 'utf8'));
-    ok((t.workspace?.tabs || []).every((r) => declaredIds.has(r.id)), `templates/${file} names declared workspaces only`);
+    ok((t.workspace?.tabs || []).every((r) => (typeof r.shared === 'string' ? (t.workspace.shared || []).some((w) => w.name === r.shared) : declaredIds.has(r.id))), `templates/${file} names declared workspaces, or its own shared ones, only`);
   }
 }
 

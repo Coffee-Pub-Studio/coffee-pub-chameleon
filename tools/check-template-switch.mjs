@@ -134,7 +134,7 @@ try {
     const sideModules = (await as('GET', `/api/modules/for-space?space=${side}`)).json.modules;
     assert.ok(sideModules.every((m) => m.description === undefined || (typeof m.description === 'string' && m.description && !/[{}]/.test(m.description))), 'a module\'s description is its manifest\'s, filled, or absent');
     assert.ok(sideModules.some((m) => m.description), 'at least one bundled module is described');
-    assert.deepEqual(lobbyModules.layout, { shape: 'one', areas: [null] }, 'with no template, the Default template\'s: one empty area');
+    assert.equal('layout' in lobbyModules, false, 'no layout is sent: the template\'s Workspace is a shared workspace of the space now (plan-shared-workspaces.md)');
     assert.equal('opensWith' in lobbyModules, false, 'opensWith is gone');
     assert.equal((await as('GET', '/api/modules')).json.modules.find((m) => m.id === 'polls').lobby, false);
     assert.equal((await as('GET', '/api/modules')).json.modules.find((m) => m.id === 'calendar').lobby, true);
@@ -148,8 +148,9 @@ try {
     assert.equal('layout' in stored(), false, 'nothing is stored');
     assert.equal('layout' in (await as('GET', '/api/spaces')).json.spaces.find((s) => s.id === side), false, 'absent');
     const answer = await forSpace(side);
-    assert.deepEqual(answer.layout, { shape: 'one', areas: [null] }, 'no template of its own: the Default\'s');
-    assert.deepEqual(answer.firstVisit.shape, { shape: 'one', areas: [null] }, 'a first visit carries it');
+    assert.equal('layout' in answer, false, 'no layout is sent');
+    assert.deepEqual(Object.keys(answer.firstVisit), ['layout'], 'a first visit is the workspace that opens, and nothing else');
+    assert.match(answer.firstVisit.layout, /^l[a-z0-9]{6}$/, 'the Default template\'s Workspace, seeded when the space was made, opens first');
     assert.equal('opensWith' in answer || 'opensWith' in answer.firstVisit, false);
     assert.equal((await as('PATCH', `/api/spaces/${side}`, { name: 'Renamed', layout: { shape: 'two-equal', areas: [null, null] } })).status, 200);
     assert.equal('layout' in stored(), false, 'a layout sent to the space is not kept');
@@ -173,7 +174,7 @@ try {
     assert.equal((await as('PATCH', `/api/spaces/${side}`, { opensWith: ['chat'] })).status, 200, 'the owner sending opensWith: ignored');
     assert.equal('opensWith' in stored(), false, 'and nothing stored');
     assert.deepEqual(await asMember('PATCH', `/api/spaces/${side}`, { name: 'Side 2' }).then((x) => [x.status, x.json]), [403, { error: 'owners only' }], 'the name is still the owners\'');
-    assert.deepEqual((await asMember('GET', '/api/modules/for-space?space=lobby')).json.layout, { shape: 'one', areas: [null] }, 'a member reads it');
+    assert.equal('layout' in (await asMember('GET', '/api/modules/for-space?space=lobby')).json, false, 'a member is sent no layout either');
     assert.equal((await as('DELETE', `/api/users/${key}`)).status, 200);
   });
 
@@ -354,10 +355,10 @@ try {
     assert.equal(lobby.name, 'Home base', 'the Lobby\'s name, ticked, taken');
     const home = (await call(server, 'beta', 'GET', '/api/modules/for-space?space=lobby', { cookie: owner })).json;
     assert.deepEqual(home.modules.map((m) => m.id), ['calendar'], 'the Planner is not in "Home base"');
-    assert.deepEqual(home.layout, { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, 'the Lobby reads the environment\'s template: the Planner, the Vault and To-do');
-    // The layout is the template's, on a hosted environment as on a single one: nobody sets it on a space.
+    assert.equal('layout' in home, false, 'no layout is sent: the template\'s Workspace is a shared workspace of each space it makes (plan-shared-workspaces.md)');
+    // Nobody sets a layout on a space, on a hosted environment as on a single one.
     await call(server, 'beta', 'PATCH', '/api/spaces/lobby', { cookie: owner, body: { layout: { shape: 'one', areas: [null] } } });
-    assert.deepEqual((await call(server, 'beta', 'GET', '/api/modules/for-space?space=lobby', { cookie: owner })).json.layout, { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }, 'and nothing changed');
+    assert.equal('layout' in (await call(server, 'beta', 'GET', '/api/modules/for-space?space=lobby', { cookie: owner })).json, false, 'and nothing changed');
     assert.equal((await call(server, 'beta', 'GET', '/api/environment', { cookie: owner })).json.template.id, 'travel');
     const history = readJson(path.join(hosted, 'environments', 'beta', 'app.json')).templateHistory;
     assert.deepEqual(history.map((h) => [h.from, h.to, h.by]), [['default', 'travel', 'host']]);
@@ -392,7 +393,7 @@ try {
     assert.deepEqual(inside.filter((m) => m.id === 'schedule').map((m) => m.name), ['Campaign']);
     assert.deepEqual([shown.calendar[0], shown.todo[0]], ['Sessions', 'Quests']);
     const home = (await asOwner('GET', '/api/modules/for-space?space=lobby')).json;
-    assert.equal(home.layout, null, 'Gaming names no layout');
+    assert.equal('layout' in home, false, 'no layout is sent');
     assert.equal((await asOwner('GET', '/api/settings')).json.settings.showMap, true, 'Games has Maps now, so the map is shown');
     assert.equal((await console_('DELETE', '/api/host/environments/dice')).status < 500, true);
   });

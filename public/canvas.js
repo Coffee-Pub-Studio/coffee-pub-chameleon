@@ -18,7 +18,7 @@ import { createModuleFrame } from '/module-frame.js';
 import { mountHostMenu, openHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import { fileWindowCount, closeAllFiles, openFile } from '/file-viewer.js';
 import { nav } from '/nav-bar.js';
-import { whatOpens, readAliased, firstVisitLayout, firstVisitShape } from '/opens-with.js';
+import { whatOpens, readAliased, firstVisitShape } from '/opens-with.js';
 import { layoutOf, placeLayout, placeShape, areaMayHold, leftOutNote, partOfNote, groupColumns, splitHeights, dragShares, evenShares, cleanShares, stackRefusal, STACK, STACK_ID } from '/layouts.js';
 import { shapeById } from '/layout-shapes.js';
 import { TINTS, moduleTint } from '/module-tint.js';
@@ -168,15 +168,6 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   let colors = new Map();
   const colorOf = (id) => { const c = compositeById(id); const base = c ? c.main : id; return moduleTint(base, colors.get(base) || null); };
   const tintAttr = (id) => (colorOf(id) ? ` data-tint="${colorOf(id)}"` : '');
-  // What this space's Workspace starts from (its template's layout, { shape, areas }; plan-layout-picker.md, step 3), or
-  // null when the template names none. Null until a space is loaded.
-  let spaceShape = null;
-  let spaceDefaultLayout = null; // the space's default layout when it is a shared one, whole (plan-saved-layouts.md, decision 4), or null
-  // What a first visit opens, as the server resolved it (plan-layout-views.md, step 5): { layout, shape }, or null.
-  let spaceFirstVisit = null;
-  // Set by refresh() for the space just entered, used up by the restore that follows: only entering shows the first
-  // visit's layout (a press on the Workspace tab restores the Workspace alone).
-  let entering = false;
   let z = 40;
   let order = 0;
   let unread = {}; // module id -> unread notifications, from brand.js
@@ -219,23 +210,25 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
 
   // `holdStore`: the grid-size slider's preview changes the layout on every step but writes it once, when let go.
   let holdStore = false;
-  // Every editable workspace remembers its own arrangement (plan-workspaces.md, decisions 39 and 49): the Workspace and
-  // each one this person added. `workspaceId` is the one on the canvas now ('workspace' or an added one's id), and
-  // `arrangements` keeps the others' as last read or left, by id. While a fixed or shared layout is shown (holdMemory)
-  // nothing is written, and `held` keeps the editable workspace's arrangement as it was, for showWorkspace to put back.
-  // { space, saved }: the space it belongs to and a copy of what was remembered.
-  let held = null;
+  // Every workspace remembers this person's own arrangement of it (plan-workspaces.md, decisions 39 and 49;
+  // plan-shared-workspaces.md, step 3): a shared one, a module's (the Conference's too) and each one this person added.
+  // `workspaceId` is the one on the canvas now (null while the space has none for them), and `arrangements` keeps the
+  // others' as last read or left, by id. `bases` holds, for a shared workspace, the time it was saved (its `at`) when this
+  // person's arrangement of it was made: it goes with each write, so a later save by a moderator passes the arrangement over.
   let undoArrange = null; // Clean up's or Unstack all's Undo while it is offered: { before, after, label, toast, busy } (undoable)
-  let workspaceId = 'workspace';
+  let workspaceId = null;
   const arrangements = new Map();
+  const bases = new Map();
+  let guestSaved = {}; // a guest's arrangement, from this browser: one for the space, whichever workspace they are shown
   // An arrangement (Panel Mode or Window Mode) chosen while the window is a phone's, for placeForWidth to put on the
   // canvas once it is wide again (GitHub #268).
   let arrangeOnWide = false;
   function persist() {
     if (undoArrange && !undoArrange.busy && arrangeSig() !== undoArrange.after) dropUndo(); // any other change ends Undo
     if (spaceId && !suspended && !restoring) onArrange?.(); // the arrangement changed (space.js checks for Modified, once a frame)
-    if (!spaceId || holdStore || held) return; // an aside remembers nothing; another tab than the Workspace neither
+    if (!spaceId || holdStore) return; // an aside remembers nothing
     if (guest) {
+      guestSaved = saved;
       try {
         localStorage.setItem(GUEST_KEY(spaceId), JSON.stringify(saved));
       } catch {
@@ -243,9 +236,10 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       }
       return;
     }
+    if (!workspaceId) return; // no workspace shown: nothing to remember it by
     // Written once the changes stop (a drag ends, a slider is let go), the last one only, and not when it is what the
     // server already has (entering writes nothing).
-    const body = { arrangement: toWire(saved) };
+    const body = { arrangement: toWire(saved), ...(bases.has(workspaceId) ? { base: bases.get(workspaceId) } : {}) };
     const text = JSON.stringify(body.arrangement);
     if (text === arrangedAs.get(workspaceId)) { pendingArrange = null; clearTimeout(arrangeTimer); return; }
     if (pendingArrange && pendingArrange.workspace !== workspaceId) writeArrangement(); // another workspace's change goes first
@@ -272,25 +266,23 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     api('PUT', url, job.body).catch(() => { if (job.space === spaceId && arrangedAs.get(job.workspace) === job.text) arrangedAs.delete(job.workspace); }); // tried again on the next change
   }
   window.addEventListener('pagehide', () => writeArrangement({ leaving: true }));
-  // What the Workspace remembers in space `id`: the person's own from the server, a guest's from this browser; {} for none.
-  // The person's added workspaces' arrangements are kept in `arrangements` as they are read, for showWorkspace.
+  // What this person remembers in space `id`: a guest's one arrangement from this browser; else, from the server, the
+  // arrangement of each workspace they added (`workspaces`) and of each shared or module workspace they arranged
+  // (`arranged`, with a shared one's `base`), kept in `arrangements` for the workspace's next showing. Never refused: a
+  // failed read is nothing remembered.
   async function readArrangement(id) {
-    if (guest) return readStore(GUEST_KEY(id)) || {};
+    if (guest) { guestSaved = readStore(GUEST_KEY(id)) || {}; return; }
     try {
       const answer = await api('GET', `/api/spaces/${encodeURIComponent(id)}/workspaces`);
-      if (spaceId !== id) return {};
-      let read = {};
-      for (const w of answer.workspaces || []) {
-        if (!w || typeof w.id !== 'string') continue;
-        const got = w.arrangement ? fromWire(w.arrangement) : null;
-        if (w.id === 'workspace') read = got || {};
-        else if (got) arrangements.set(w.id, got);
-        if (got) arrangedAs.set(w.id, JSON.stringify(toWire(got)));
+      if (spaceId !== id) return;
+      for (const w of [...(answer.workspaces || []), ...(answer.arranged || [])]) {
+        if (!w || typeof w.id !== 'string' || !w.arrangement) continue;
+        const got = fromWire(w.arrangement);
+        arrangements.set(w.id, got);
+        if (typeof w.base === 'string' && w.base) bases.set(w.id, w.base);
+        arrangedAs.set(w.id, JSON.stringify(toWire(got)));
       }
-      return read;
-    } catch {
-      return {};
-    }
+    } catch { /* nothing remembered */ }
   }
 
   // The modules open now, in column order.
@@ -2598,20 +2590,16 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     return available.some((m) => m.id === readId(id));
   }
 
-  // Open what this space starts with (plan-entering.md, "What opens on entering"): a fresh request, then the
-  // remembered layout (never for a guest), then the template's layout (a shape, placed by loadShape), then the chat and
-  // every module on here without the conference (for a guest, the conference and the chat). See opens-with.js.
-  // On entering, a first visit opens the space's first visit layout (plan-layout-views.md, step 5; firstVisitLayout):
-  // a shared layout loads into the Workspace here; for Calendar or Map the Workspace opens as above and restore()
-  // answers the tab's id ('calendar' or 'maps', or the person's own last layout, step 6), which the page shows through the tab's own press once its layouts are
-  // read (the Workspace stays behind, remembered). Otherwise it answers null. A phone has no tabs: there the Calendar's
-  // or the Map's composite opens first, as the phone's first tab, and for Conference the call is the view shown first.
-  function restore({ last = null } = {}) {
+  // Open what this space starts with (plan-entering.md, "What opens on entering"; plan-shared-workspaces.md, step 3): the
+  // column's conference and chat (wider than a phone), then a fresh request to open one module on one object, which wins
+  // and is remembered nowhere until the person changes something; else workspace `tab` as this person left it
+  // (openWorkspace, from `start`: its shape or what it names, and `base`, a shared workspace's `at`). The page picks `tab`
+  // (opens-with.js firstVisitLayout: the person's last, else the space's first visit); null when the space has no workspace
+  // for them, and then the canvas stays empty (a phone shows the chat, and the call for a guest).
+  function restore({ tab = null, start = null, base = null } = {}) {
     suspended = true;
     restoring = true;
     clearAreas(); // a shape's empty areas last only until the arrangement is put back
-    const enteringNow = entering;
-    entering = false;
     // A pending request to open one item wins, when the module is on for this space and the request is fresh.
     const request = openRequest && Date.now() - openRequest.at < 20000 && available.some((x) => x.id === readId(openRequest.module)) ? openRequest : null;
     openRequest = null;
@@ -2619,61 +2607,66 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // The column's own (plan-one-bar.md, step 6): wider than a phone the conference and the chat open in the side column,
     // whatever the lists or a layout say, and whatOpens leaves them out of what goes on the canvas.
     if (columnMode()) for (const id of builtins.keys()) if (canOpenHere(id)) api_openBuiltin(id);
-    const firstLayout = request ? 'workspace' : firstVisitLayout({ firstVisit: spaceFirstVisit, remembered: saved.__open, guest, entering: enteringNow, last });
-    // A shared layout as the first visit (plan-saved-layouts.md, decision 4): a shape (plan-layout-picker.md, step 6), it
-    // opens through loadLayout, which places it by loadShape (an area this person can't open closed up, an empty one
-    // with the chooser, none for a guest). A person's remembered layout still wins after their first visit (plan-entering, decision 5).
-    if (firstLayout !== 'workspace' && firstLayout !== last && spaceDefaultLayout && spaceDefaultLayout.id === firstLayout) {
-      restoring = false;
-      suspended = false;
-      loadLayout(spaceDefaultLayout);
-      return null;
+    takeWorkspace(tab, base);
+    if (request) {
+      openList([request.module]);
+      openRef(request.ref);
+      return;
     }
-    // The person's own last layout is shown as its tab is pressed, a saved one included (the page checked it is there).
-    // (A fixed layout is any first visit that is not the Workspace and not the space's saved default, which loaded above.)
-    const fixedFirst = firstLayout !== 'workspace' && !(spaceDefaultLayout && spaceDefaultLayout.id === firstLayout);
-    const tab = fixedFirst || (firstLayout !== 'workspace' && firstLayout === last && !guest) ? firstLayout : null;
-    // A phone with Calendar or Maps as the first visit: that composite first (a stored `calendar` or `maps` read as it).
-    // With Conference as the first visit the call is first (plan-workspaces.md, step 7): a phone has no Conference
-    // layout, the call is its own view there, shown "Not in a call" until the person joins (opening it never joins).
-    const lead = tab && isNarrow() ? (tab === 'conference' ? ['conference'] : readAliased([tab], aliases)).filter((id) => canOpenHere(id)) : [];
-    // The template's layout (plan-layout-picker.md, step 3; decisions 2, 6 and 14): until this person has chosen anything
-    // here (no module of theirs ever on the canvas; a guest every time) the Workspace starts from the template's shape, placed by loadShape exactly as a shape loaded
-    // by hand is (an empty area with the chooser, an area this person can't open closed up, the left-out note), and that
-    // becomes the person's remembered arrangement, which wins from then on.
-    const shape = request ? null : firstVisitShape({ shape: spaceShape, remembered: saved.__open, placed: saved.__placed === true, guest });
+    openWorkspace(start);
+  }
+  // Workspace `id` becomes the one on the canvas: its arrangement as kept here (a guest's from this browser), or none yet.
+  function takeWorkspace(id, base = null) {
+    workspaceId = typeof id === 'string' && id ? id : null;
+    if (workspaceId && typeof base === 'string' && base) bases.set(workspaceId, base);
+    else if (workspaceId) bases.delete(workspaceId);
+    if (guest) { saved = structuredClone(guestSaved); return; }
+    const back = workspaceId ? arrangements.get(workspaceId) : null;
+    if (workspaceId) arrangements.delete(workspaceId);
+    saved = back ? structuredClone(back) : {};
+  }
+  // On a phone (no column) the chat is a tab of every workspace, and the conference too for a guest, as whatOpens opens
+  // them; `lead` are ids to put first (the workspace's own), in order.
+  function phoneBuiltins(lead = []) {
+    if (columnMode() || !isNarrow()) return;
+    const want = (guest ? ['conference', 'chat'] : ['chat']).filter((id) => canOpenHere(id) && !opened.has(id));
+    for (const id of want) api_openBuiltin(id);
+    const first = lead.map(readId).find((id) => opened.has(id));
+    if (first) view = first;
+    syncDock();
+    update();
+    snapshot();
+  }
+  // The workspace on the canvas opens (plan-shared-workspaces.md, step 3), from `saved` (takeWorkspace) and `start`: its shape
+  // ({ shape, areas }: a shared workspace's, a module's declared one, one this person added) until this person has chosen
+  // anything in it (firstVisitShape; a guest every time), placed by loadShape exactly as a shape loaded by hand is (an empty
+  // area with the chooser, an area this person can't open closed up, the left-out note), which becomes their arrangement
+  // from then on; else what it names (a module's workspace, `modules`: the module docked, filling the canvas, through
+  // loadLayout) while they have no arrangement of it; else their own arrangement as left, or nothing.
+  function openWorkspace(start) {
+    const kept = Array.isArray(saved.__open);
+    const shape = start && typeof start.shape === 'string' ? firstVisitShape({ shape: start, remembered: saved.__open, placed: saved.__placed === true, guest }) : null;
     if (shape && shapeById(shape.shape)) {
       restoring = false;
       suspended = false;
       loadShape(shape);
-      // A phone has no column: the chat is a tab after the shape's modules (the conference and the chat for a guest, as
-      // whatOpens opens them), and a first visit's Calendar, Map or call is the first tab.
-      if (isNarrow()) {
-        const builtinsHere = (guest ? ['conference', 'chat'] : ['chat']).filter((id) => !lead.includes(id));
-        for (const id of [...lead, ...builtinsHere]) {
-          if (opened.has(readId(id)) || !canOpenHere(id)) continue;
-          if (builtins.has(id)) api_openBuiltin(id);
-          else { const m = available.find((x) => x.id === readId(id)); if (m) openModule(m); }
-        }
-        const first = Math.min(0, ...[...opened.values()].map((p) => p.order));
-        lead.forEach((id, i) => { const p = opened.get(readId(id)); if (p) p.order = first - lead.length + i; });
-        const shown = [...lead.map(readId), ...shape.areas.filter(Boolean).map(readId), ...builtinsHere].find((id) => opened.has(id));
-        if (shown) view = shown;
-        syncDock();
-        update();
-        snapshot();
-      }
-      return tab && !isNarrow() ? tab : null;
+      phoneBuiltins(shape.areas.filter(Boolean));
+      return;
     }
-    const opens = request ? [request.module] : whatOpens({
-      remembered: saved.__open,
-      modules: available.map((m) => m.id),
-      canOpen: canOpenHere,
-      guest,
-      column: columnMode(),
-      aliases, // a stored `calendar` opens the composite while the Calendar is on here (composites.js)
-    });
-    const want = [...lead, ...opens.filter((id) => !lead.includes(id))];
+    if (!kept && start && Array.isArray(start.modules) && start.modules.length) {
+      restoring = false;
+      suspended = false;
+      loadLayout(start);
+      phoneBuiltins(start.modules.map((m) => m && m.id).filter(Boolean));
+      return;
+    }
+    // A guest's list is whatOpens's own (the conference and the chat); anyone else's is what they left open here, or nothing.
+    openList(guest ? null : kept ? saved.__open : []);
+  }
+  // Open `list` (ids, read through the aliases; null: whatOpens's default), in that column order; then the canvas settles.
+  function openList(list) {
+    const opens = whatOpens({ remembered: list, modules: available.map((m) => m.id), canOpen: canOpenHere, guest, column: columnMode(), aliases });
+    const want = isNarrow() && !columnMode() ? [...opens, ...(guest ? [] : ['chat']).filter((id) => !opens.includes(id) && canOpenHere(id))] : opens;
     for (const id of want) {
       if (builtins.has(id)) { if (canOpenHere(id)) api_openBuiltin(id); }
       else {
@@ -2682,7 +2675,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       }
     }
     // The remembered order is the column order, for the built-in modules as well as the installed ones.
-    if (!request) {
+    if (!keepLayout) {
       const docked = [...opened.values()].filter(wantsColumn).sort(byOrder); // waiting ones keep their place too
       const sequence = want.map((id) => opened.get(id)).filter((p) => p && wantsColumn(p));
       if (sequence.length === docked.length) {
@@ -2701,8 +2694,6 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     syncDock();
     update();
     snapshot();
-    if (request) openRef(request.ref);
-    return tab && !isNarrow() ? tab : null;
   }
 
   // --- saved layouts (plan-saved-layouts.md) ------------------------------------------------------------------------
@@ -3036,47 +3027,38 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     note(lines.filter(Boolean).join(' '));
     return { left: plan.left, waiting };
   }
-  // The layout tabs (plan-layout-views.md, step 2): a press on a tab other than the Workspace holds the Workspace's
-  // memory (a copy of what is remembered, and nothing written while held), so the layout it loads, and any change made
-  // on it, never becomes the Workspace's. Back on the Workspace (resumeMemory) the modules that tab opened close and the
-  // Workspace's own open again as remembered, exactly as entering the space opens them (restore). A space left or
-  // entered drops the hold (refresh): the copy is that space's, and what is stored was never overwritten.
-  function holdMemory() {
-    if (held || !spaceId) return;
-    held = { space: spaceId, saved: structuredClone(saved) };
-  }
-  function resumeMemory() {
-    return showWorkspace(workspaceId);
-  }
-  // Shows an editable workspace (plan-workspaces.md, decisions 39 and 49): the Workspace ('workspace') or one this person
-  // added (its id). The one on the canvas keeps its arrangement as it was (the copy held while another layout was shown,
-  // else what it remembers now), the canvas empties as for any layout (the call stays) and the chosen one opens as it
-  // was left, exactly as entering the space opens it (restore). One added and never arranged starts empty: nothing open,
-  // and nothing of the template's layout. A guest has only the Workspace. Answers whether the canvas changed.
-  function showWorkspace(id) {
-    if (!spaceId || typeof id !== 'string' || !id || (guest && id !== 'workspace')) return false;
-    if (id === workspaceId && !held) return false; // shown already
+  // Shows a workspace (plan-workspaces.md, decisions 39 and 49; plan-shared-workspaces.md, step 3): a shared one, a module's
+  // or one this person added, each remembering this person's own arrangement of it. The one on the canvas keeps its
+  // arrangement as it was left (its last change is written first), the canvas empties (the conference stays while this person
+  // is on the call; the column's own stay) and the chosen one opens as it was left, exactly as entering the space opens it
+  // (openWorkspace, from `start` and `base` as restore takes them). `fresh`: its kept arrangement is dropped first, so it opens
+  // from `start` (a shared workspace a moderator just saved, an Edit layout just placed). Answers whether the canvas changed.
+  // `id` null: no workspace (the space has none for this person): the canvas empties and nothing is remembered.
+  function showWorkspace(id, { start = null, base = null, fresh = false } = {}) {
+    if (!spaceId || (id !== null && (typeof id !== 'string' || !id))) return false;
+    if (id === workspaceId && !fresh) return false; // shown already
     dropUndo(); // Undo is the shown workspace's
-    const leaving = held ? (held.space === spaceId ? held.saved : null) : saved;
-    held = null;
     writeArrangement(); // the one left's last change goes first
-    if (leaving) arrangements.set(workspaceId, structuredClone(leaving));
+    if (workspaceId && workspaceId !== id && !guest) arrangements.set(workspaceId, structuredClone(saved));
+    if (fresh) { arrangements.delete(id); if (guest) guestSaved = {}; }
+    else if (guest && workspaceId) guestSaved = structuredClone(saved);
     const keepCall = (p) => p.id === 'conference' && p.kind === 'builtin' && Boolean(p.def?.inCall?.());
     suspended = true;
+    restoring = true;
+    clearAreas();
     for (const p of [...opened.values()]) if (p.kind !== 'builtin' && !keepCall(p)) closeModule(p.id);
-    workspaceId = id;
-    const back = arrangements.get(id);
-    arrangements.delete(id);
-    saved = back ? structuredClone(back) : id === 'workspace' ? {} : { __open: [], __placed: true };
-    restore();
+    keepLayout = false;
+    takeWorkspace(id, base);
+    openWorkspace(start);
     return true;
   }
-  // An added workspace deleted: its arrangement is forgotten here too (the server took its own). Not the one shown: the
-  // page shows another first.
+  // A workspace that is gone (one this person added, deleted; a shared one deleted): its arrangement is forgotten here too
+  // (the server took its own). Not the one shown: the page shows another first.
   function forgetWorkspace(id) {
-    if (id === 'workspace' || id === workspaceId) return;
+    if (!id || id === workspaceId) return;
     arrangements.delete(id);
     arrangedAs.delete(id);
+    bases.delete(id);
     if (pendingArrange && pendingArrange.workspace === id) pendingArrange = null;
   }
   // How the canvas is arranged now, for Edit layout (plan-workspaces.md, decisions 40 and 45): `columns`, the docked
@@ -3284,34 +3266,30 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // The modules on for this space and this viewer, or none (null = not in a space).
   async function refresh(id) {
     suspended = true;
-    held = null; // a hold is the space left's; its stored arrangement was never overwritten
     arrangeOnWide = false; // an arrangement chosen on a phone is the space left's
     closeAllModules();
     note('');
     writeArrangement(); // the space left's last change, before anything is read for the next
     dropUndo();
     spaceId = id;
-    workspaceId = 'workspace';
+    workspaceId = null;
     arrangements.clear();
     arrangedAs.clear();
+    bases.clear();
+    guestSaved = {};
     saved = {};
     modules = [];
     available = [];
     aliases = {};
     colors = new Map();
-    spaceShape = null;
-    spaceDefaultLayout = null;
-    spaceFirstVisit = null;
-    entering = Boolean(id);
     if (id) {
       const reading = readArrangement(id); // asked beside the modules, never refused (none reads as {})
       try {
         const q = new URLSearchParams({ space: id });
         if (guestToken) q.set('guest', guestToken);
         const answer = await api('GET', `/api/modules/for-space?${q}`);
-        const got = await reading;
+        await reading;
         if (spaceId !== id) return; // another space was entered while this one was read
-        saved = got;
         modules = (answer.modules || []).filter((m) => !m.canvas || m.canvas.menu !== false);
         // A composite that asks (the Map: Maps on here is not enough, the space's Map needs a map file; plan-map-places.md
         // step 3) is on only where its destination answers for this space. The same question the one bar's view and the
@@ -3322,18 +3300,10 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
         available = composeList(modules, shown);
         aliases = aliasesFor(modules.map((m) => m.id), shown);
         colors = new Map((answer.modules || []).filter((m) => TINTS.includes(m.color)).map((m) => [m.id, m.color]));
-        spaceShape = answer.layout && typeof answer.layout.shape === 'string' && Array.isArray(answer.layout.areas) ? answer.layout : null;
-        // A layout for everyone is a shape (plan-layout-picker.md, step 6): restore() loads it through loadLayout, which places it by loadShape.
-        spaceDefaultLayout = answer.defaultLayout && typeof answer.defaultLayout.shape === 'string' && Array.isArray(answer.defaultLayout.areas) ? answer.defaultLayout : null;
-        // The first visit, as the server resolved it.
-        spaceFirstVisit = answer.firstVisit && typeof answer.firstVisit.layout === 'string'
-          ? answer.firstVisit
-          : { layout: 'workspace', shape: spaceShape };
         showBuiltin(answer.builtin);
       } catch {
-        const got = await reading;
+        await reading;
         if (spaceId !== id) return;
-        saved = got;
         available = [];
       }
     }
@@ -3462,16 +3432,12 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // Saved layouts (plan-saved-layouts.md): the canvas as a layout to save, and a saved layout put on the canvas.
     captureLayout,
     loadLayout,
-    // The layout tabs: only the Workspace remembers. Hold its memory while another tab shows; put it back on the Workspace.
-    holdMemory,
-    resumeMemory,
+    // The workspace tabs: each workspace remembers this person's own arrangement of it; show one, forget one that is gone.
     showWorkspace,
     forgetWorkspace,
-    // Edit layout: how the canvas is arranged now, and the template's shape for the Workspace (null when it has none).
+    // Edit layout: how the canvas is arranged now; the workspace shown (null for none).
     arrangedNow,
-    spaceShape: () => spaceShape,
     workspaceShown: () => workspaceId,
-    holdingMemory: () => Boolean(held),
     // Whether the canvas is narrow (640 px and below): the Layout panel's Layouts section is not drawn then.
     isNarrow,
     // `mode` (a module's own window asking to come back as a column or floating) is remembered. A module id that reads
