@@ -10,6 +10,10 @@
  *     restart (a space's "AI off" kept across it);
  *   - a hosted server: the host switching an environment made with no template, the plan's refusal in the offer and
  *     recorded as skipped when confirmed, the console's list showing it;
+ *   - the template's workspaces for the spaces that exist (plan-template-workspaces.md): the offer's `workspace` part (rows, "Already
+ *     here", who differs, the cap's `full`, an empty workspace never a row), the confirm's `workspaces` and `replace` (add at the end,
+ *     replace by name, tabs and default never written, every space reading the template and no other), the refusals, the notice, on
+ *     the owner's route (two single installs) and the host's (a hosted one);
  *   - the enter verb (addendum 4) on both: the owner's own kept over a switched-to template's, null back to the
  *     template's or the default, a host template's verb live at once and never in the offer.
  */
@@ -85,6 +89,46 @@ function call(server, host, method, urlPath, { body, cookie, raw, type } = {}) {
   });
 }
 const cookieOf = (res) => [].concat(res.headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
+
+// A live stream (GET /api/live?space=...) read as it arrives, as `host` and `cookie`: { events, until(pred), close }.
+function openLive(server, host, urlPath, cookie) {
+  const events = [];
+  const waiters = [];
+  let req = null;
+  const opened = new Promise((resolve, reject) => {
+    req = http.request({ host: '127.0.0.1', port: server.port, method: 'GET', path: urlPath, headers: { host: host ? `${host}.localhost:${server.port}` : `127.0.0.1:${server.port}`, cookie, accept: 'text/event-stream' } }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error(`the stream answered ${res.statusCode}`)); }
+      let buf = '';
+      res.on('data', (chunk) => {
+        buf += chunk;
+        let at;
+        while ((at = buf.indexOf('\n\n')) >= 0) {
+          const line = buf.slice(0, at).split('\n').find((l) => l.startsWith('data: '));
+          buf = buf.slice(at + 2);
+          if (!line) continue;
+          events.push(JSON.parse(line.slice(6)));
+          for (const w of [...waiters]) w();
+        }
+      });
+      const stream = {
+        events,
+        close: () => req.destroy(),
+        until: (pred, ms = 5000) => new Promise((ok, no) => {
+          const look = () => { const e = events.find(pred); if (e) { clearTimeout(timer); waiters.splice(waiters.indexOf(look), 1); ok(e); } };
+          const timer = setTimeout(() => { waiters.splice(waiters.indexOf(look), 1); no(new Error(`no such event; got ${JSON.stringify(events).slice(0, 800)}`)); }, ms);
+          waiters.push(look);
+          look();
+        }),
+      };
+      stream.until((e) => e.type === 'ready').then(() => resolve(stream), reject);
+    });
+    req.on('error', () => {});
+    req.end();
+  });
+  return opened;
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const noticesOf = (stream) => stream.events.filter((e) => e.type === 'workspace-changed');
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-template-switch-'));
 let server = null;
@@ -321,6 +365,306 @@ try {
   await server.stop();
   server = null;
 
+  // --- the template's workspaces for the spaces that exist (plan-template-workspaces.md), on a single install -------------------
+  // One server, the Default template to Travel and back and forth: an away-and-back switch is an offer every time.
+  const tws1 = path.join(base, 'tws1');
+  server = await startServer(tws1, env);
+  cookie = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
+  as = (method, url, body) => call(server, '', method, url, { cookie, body });
+  const adminCookie = cookie;
+  const makeSpace = async (name, extra = {}) => {
+    const r = await as('POST', '/api/spaces', { name, ...extra });
+    assert.equal(r.status, 200, r.text);
+    return r.json.space.id;
+  };
+  const layoutsOf = async (id) => (await as('GET', `/api/spaces/${id}/layouts`)).json;
+  const sharedOf = async (id) => (await layoutsOf(id)).shared;
+  const storedSpace = (dir, id) => readJson(path.join(dir, 'app.json')).spaces.find((x) => x.id === id);
+  // Each space's tabs and first visit as stored, whole: "byte for byte".
+  const barsOf = (dir, ids) => JSON.stringify(ids.map((id) => { const r = storedSpace(dir, id); return [r.tabs ?? null, r.defaultLayout ?? null]; }));
+  assert.equal((await as('POST', '/api/modules/bundled/calendar/install')).status, 201);
+  assert.equal((await as('PATCH', '/api/modules/calendar', { enabled: true, allSpaces: true })).status, 200);
+  const s1 = await makeSpace('One');
+  const s2 = await makeSpace('Two');
+  const own = await makeSpace('Own', { template: 'project' }); // its own template: Project's, whatever the environment reads
+  // A person is in one space at a time (server/live.js), so each space has a member of its own to be told.
+  const memberIn = async (space, login) => {
+    const key = (await as('POST', '/api/users', { login, displayName: login, role: 'member', password: 'mem-password-1' })).json.user.key;
+    assert.equal((await as('PATCH', `/api/spaces/${space}`, { members: [key] })).status, 200);
+    return cookieOf(await call(server, '', 'POST', '/api/login', { body: { login, password: 'mem-password-1' } }));
+  };
+  const memberOne = await memberIn(s1, 'mem1');
+  const memberTwo = await memberIn(s2, 'mem2');
+  const switchTo = async (id) => { const r = await as('PATCH', '/api/settings', { template: id }); assert.equal(r.status, 200, r.text); return r.json; };
+  const openOffer = async () => (await as('GET', '/api/environment/template')).json.offer;
+  const confirmWith = async (body, offer = null) => { const o = offer || await openOffer(); return as('POST', '/api/environment/template/apply', { offerId: o.offerId, version: o.version, ...body }); };
+  const appliedPrint = () => readJson(path.join(tws1, 'app.json')).template.applied;
+
+  await test('workspaces: a switch from Default to Travel with two spaces offers one row, Already here in both, differing in both; the Lobby and a space on its own template are left out', async () => {
+    const r = await switchTo('travel');
+    assert.deepEqual(r.offer.workspace, { spaces: 2, rows: [{ index: 0, name: 'Workspace', add: 0, here: 2, differs: [{ id: s1, name: 'One' }, { id: s2, name: 'Two' }], differsMore: 0 }], full: [] }, 'Default\'s Workspace is empty, so both differ');
+  });
+
+  await test('workspaces: confirming with nothing ticked records the part; the same version offers it no more', async () => {
+    const r = await confirmWith({});
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual([r.json.workspaces, r.json.offer, r.json.template.offerOpen], [{ added: 0, replaced: 0, spaces: 0, full: [] }, null, false]);
+    assert.match(appliedPrint().workspace, /^[0-9a-f]{16}$/, 'its fingerprint is recorded with the others');
+    assert.equal((await as('GET', '/api/environment/template')).json.offer, null);
+  });
+
+  const beforeShared = async () => JSON.stringify([await sharedOf(s1), await sharedOf(s2), await sharedOf(own)]);
+  await test('workspaces: ticking a row without Replace mine changes nothing in a space that has it (shared, tabs, first visit and `at` as they were)', async () => {
+    await switchTo('project');
+    await switchTo('travel');
+    const shared = await beforeShared();
+    const bars = barsOf(tws1, [s1, s2, own]);
+    const r = await confirmWith({ workspaces: [0] });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.workspaces, { added: 0, replaced: 0, spaces: 0, full: [] });
+    assert.equal(await beforeShared(), shared);
+    assert.equal(barsOf(tws1, [s1, s2, own]), bars);
+  });
+
+  await test('workspaces: Replace mine overwrites by name in each space reading the template, keeping the id, the tabs and the first visit; the notice goes to the others once per space', async () => {
+    await switchTo('project');
+    await switchTo('travel');
+    const [before1, before2, beforeOwn] = [await sharedOf(s1), await sharedOf(s2), await sharedOf(own)];
+    const bars = barsOf(tws1, [s1, s2, own]);
+    const sMember1 = await openLive(server, '', `/api/live?space=${s1}`, memberOne);
+    const sMember2 = await openLive(server, '', `/api/live?space=${s2}`, memberTwo);
+    const sAdmin1 = await openLive(server, '', `/api/live?space=${s1}`, adminCookie);
+    const r = await confirmWith({ workspaces: [0], replace: [0] });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.workspaces, { added: 0, replaced: 2, spaces: 2, full: [] });
+    const travel = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8')).workspace.shared[0];
+    for (const [id, before] of [[s1, before1], [s2, before2]]) {
+      const after = await sharedOf(id);
+      assert.equal(after.length, 1);
+      assert.deepEqual([after[0].id, after[0].name, after[0].shape, after[0].areas], [before[0].id, 'Workspace', travel.shape, travel.areas], 'the template\'s shape and areas on the same id');
+      assert.notEqual(after[0].at, before[0].at, 'saved: `at` moves');
+    }
+    assert.equal(barsOf(tws1, [s1, s2, own]), bars, 'tabs and first visit byte for byte');
+    assert.deepEqual(await sharedOf(own), beforeOwn, 'the space on its own other template is not touched');
+    for (const [stream, id, space] of [[sMember1, (await sharedOf(s1))[0].id, s1], [sMember2, (await sharedOf(s2))[0].id, s2]]) {
+      const e = await stream.until((x) => x.type === 'workspace-changed');
+      assert.deepEqual([e.spaceId, e.layout, e.change, e.by], [space, id, 'saved', 'admin']);
+    }
+    await pause(300);
+    assert.deepEqual([noticesOf(sMember1).length, noticesOf(sMember2).length, noticesOf(sAdmin1).length], [1, 1, 0], 'once each; the person who confirmed is not told');
+    for (const x of [sMember1, sMember2, sAdmin1]) x.close();
+  });
+
+  await test('workspaces: differs lists the spaces whose workspace changed, not one identical to the template\'s; past 20 the rest are counted', async () => {
+    const id1 = (await sharedOf(s1))[0].id;
+    assert.equal((await as('PUT', `/api/spaces/${s1}/layouts/${id1}`, { shape: 'one', areas: ['calendar'] })).status, 200, 'a moderator changes it');
+    const project = await switchTo('project');
+    assert.deepEqual(project.offer.workspace.rows[0].differs, [{ id: s1, name: 'One' }, { id: s2, name: 'Two' }], 'Project\'s differs in both; the space on its own Project template has it already');
+    assert.deepEqual([project.offer.workspace.spaces, project.offer.workspace.rows[0].here], [3, 3], 'a space whose own template is the offered one is counted');
+    const travel = await switchTo('travel');
+    assert.deepEqual([travel.offer.workspace.spaces, travel.offer.workspace.rows[0].differs, travel.offer.workspace.rows[0].differsMore], [2, [{ id: s1, name: 'One' }], 0], 'only the one a moderator changed');
+    const more = [];
+    for (let i = 1; i <= 21; i += 1) more.push(await makeSpace(`X${i}`));
+    const wide = await switchTo('project');
+    const row = wide.offer.workspace.rows[0];
+    assert.deepEqual([row.differs.length, row.differsMore, row.here, wide.offer.workspace.spaces], [20, 3, 24, 24], '23 differ: 20 named, 3 more');
+    for (const id of more) assert.equal((await as('DELETE', `/api/spaces/${id}`)).status < 300, true);
+    await switchTo('travel');
+  });
+
+  await test('workspaces: Default and Gaming (an empty Workspace) offer no workspace part', async () => {
+    const games = await switchTo('games');
+    assert.ok(games.offer && games.offer.modules.length, 'Games has an offer');
+    assert.equal(games.offer.workspace, null);
+    const plain = await switchTo('default');
+    assert.deepEqual([plain.offer], [null]);
+    assert.match(appliedPrint().workspace, /^[0-9a-f]{16}$/, 'the Default template records every part, the workspace one too');
+  });
+  await server.stop();
+  server = null;
+
+  // --- the owner's own template with three workspaces (one empty), spaces that read it and spaces that don't --------------------
+  const tws2 = path.join(base, 'tws2');
+  server = await startServer(tws2, env);
+  const loginAdmin = async () => { cookie = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } })); as = (method, url, body) => call(server, '', method, url, { cookie, body }); };
+  await loginAdmin();
+  assert.equal((await as('POST', '/api/modules/bundled/calendar/install')).status, 201);
+  assert.equal((await as('PATCH', '/api/modules/calendar', { enabled: true, allSpaces: true })).status, 200);
+  const sharedList = [
+    { name: 'Plan', icon: 'star', shape: 'one', areas: ['calendar'] },
+    { name: 'Empty', shape: 'one', areas: [null] },
+    { name: 'Board', shape: 'one', areas: ['calendar'] },
+  ];
+  const travelFile = (await as('GET', '/api/templates/travel/export')).json;
+  const imported = await as('POST', '/api/templates/import?id=my-ws', { ...travelFile, name: 'My workspaces', workspace: { shared: sharedList } });
+  assert.equal(imported.status, 201, imported.text);
+  const t1 = await makeSpace('One');
+  const t2 = await makeSpace('Two');
+  const mine = await makeSpace('Mine', { template: 'my-ws' }); // reads the offered template through its own, and has all three already
+  const other = await makeSpace('Other', { template: 'project' });
+  const nine = await makeSpace('Nine');
+  for (let i = 1; i <= 8; i += 1) assert.equal((await as('POST', `/api/spaces/${nine}/layouts`, { name: `W${i}`, shared: true, shape: 'one', areas: [null] })).status, 201);
+  const dark = await makeSpace('Dark');
+  const members2 = {};
+  for (const [name, id] of [['t1', t1], ['t2', t2], ['nine', nine], ['dark', dark]]) {
+    const key = (await as('POST', '/api/users', { login: `m-${name}`, displayName: name, role: 'member', password: 'mem-password-1' })).json.user.key;
+    assert.equal((await as('PATCH', `/api/spaces/${id}`, { members: [key] })).status, 200);
+    members2[name] = `m-${name}`;
+  }
+  const darkBar = (await layoutsOf(dark)).bar;
+  await server.stop();
+  // A space with nothing shown (a hand-edited or old record: Keep at least one workspace on refuses it through the API).
+  const appFile2 = path.join(tws2, 'app.json');
+  const app2 = readJson(appFile2);
+  const darkRecord = app2.spaces.find((x) => x.id === dark);
+  darkRecord.tabs = { ...(darkRecord.tabs || {}), hide: [...new Set([...(darkRecord.tabs?.hide || []), ...darkBar])] };
+  fs.writeFileSync(appFile2, JSON.stringify(app2));
+  server = await startServer(tws2, env);
+  await loginAdmin();
+  const adminCookie2 = cookie;
+  const memberCookie2 = {};
+  for (const [name, login] of Object.entries(members2)) memberCookie2[name] = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login, password: 'mem-password-1' } }));
+  const statsOf = async (ids) => JSON.stringify(await Promise.all(ids.map(sharedOf)));
+  const everySpace = [t1, t2, mine, other, nine, dark];
+  const confirmOwn = async (body, offer = null) => { const o = offer || (await as('GET', '/api/environment/template')).json.offer; return as('POST', '/api/environment/template/apply', { offerId: o.offerId, version: o.version, ...body }); };
+
+  // The refusals of both routes. `a` and `b` are two rows of the offer, `none` a number that is not a row.
+  const refusals = async (post, label, unchanged, { a, b, none }) => {
+    const add = 'Name the workspaces to add as a list of their numbers from the offer.';
+    const replace = 'Name the workspaces to replace as a list of their numbers from the offer.';
+    const noRow = `This offer has no workspace ${none}.`;
+    const ticked = 'Replace mine needs its workspace ticked too.';
+    for (const [body, sentence] of [
+      [{ workspaces: 'x' }, add], [{ workspaces: [1.5] }, add], [{ workspaces: [-1] }, add], [{ workspaces: ['0'] }, add], [{ workspaces: { 0: 0 } }, add],
+      [{ replace: 'x' }, replace], [{ replace: [null] }, replace],
+      [{ workspaces: [a, a] }, 'Each workspace is named once.'], [{ workspaces: [a, b], replace: [b, b] }, 'Each workspace is named once.'],
+      [{ workspaces: [none] }, noRow], [{ workspaces: [a, none] }, noRow], [{ workspaces: [a], replace: [none] }, noRow],
+      [{ replace: [a] }, ticked], [{ workspaces: [a], replace: [b] }, ticked],
+    ]) assert.deepEqual(await post(body).then((r) => [r.status, r.json]), [400, { error: sentence }], `${label}: ${JSON.stringify(body)}`);
+    assert.equal(await unchanged(), true, `${label}: a refusal changes nothing`);
+  };
+
+  const whole = async () => statsOf(everySpace);
+
+  await test('workspaces: an empty workspace is never a row; a space on the offered template is counted and has it already; the cap\'s `full`; a space on another template is left out unless spaces may not have their own', async () => {
+    const r = await switchTo('my-ws');
+    const plan = { index: 0, name: 'Plan', icon: 'star', add: 4, here: 1, differs: [], differsMore: 0 };
+    const board = { index: 2, name: 'Board', add: 4, here: 1, differs: [], differsMore: 0 };
+    assert.deepEqual(r.offer.workspace, { spaces: 5, rows: [plan, board], full: [{ id: nine, name: 'Nine', free: 1 }] }, 'no row for index 1; Mine has all three; Other reads Project; the Lobby is no space here');
+    assert.equal((await as('PATCH', '/api/settings', { spaceTemplates: false })).status, 200);
+    const off = (await openOffer()).workspace;
+    assert.deepEqual([off.spaces, off.rows.map((x) => [x.name, x.add, x.here])], [6, [['Plan', 5, 1], ['Board', 5, 1]]], 'with the switch off, Other reads the environment\'s template too');
+    assert.equal((await as('PATCH', '/api/settings', { spaceTemplates: true })).status, 200);
+    assert.equal((await openOffer()).workspace.spaces, 5);
+  });
+
+  await test('workspaces: every refusal has its one sentence on the owner\'s route and changes nothing; a stale offer is refused whole', async () => {
+    const stats = await whole();
+    await refusals((body) => confirmOwn(body), 'owner', async () => (await whole()) === stats, { a: 0, b: 2, none: 1 });
+    assert.deepEqual(await confirmOwn({ workspaces: [0], offerId: '0000000000000000' }).then((r) => [r.status, r.json]), [409, { error: 'This template changed since it was offered; look at the offer again.' }]);
+    assert.deepEqual(await confirmOwn({ workspaces: [0], version: 99 }).then((r) => [r.status, r.json]), [409, { error: 'This template changed since it was offered; look at the offer again.' }]);
+    assert.equal(await whole(), stats);
+    assert.equal((await as('GET', '/api/environment/template')).json.template.offerOpen, true, 'the offer is still open');
+  });
+
+  await test('workspaces: ticked rows are added at the end and shown, to every space reading the template that has room and has none of the name; tabs and first visit are never written; the notice goes once per workspace to the others', async () => {
+    assert.deepEqual((await layoutsOf(dark)).bar, [], 'a space with nothing shown');
+    const before = await whole();
+    const bars = barsOf(tws2, everySpace);
+    const sT1 = await openLive(server, '', `/api/live?space=${t1}`, memberCookie2.t1);
+    const sDark = await openLive(server, '', `/api/live?space=${dark}`, memberCookie2.dark);
+    const sNine = await openLive(server, '', `/api/live?space=${nine}`, memberCookie2.nine);
+    const sAdmin = await openLive(server, '', `/api/live?space=${t1}`, adminCookie2);
+    const r = await confirmOwn({ workspaces: [0, 2] });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.workspaces, { added: 6, replaced: 0, spaces: 3, full: [{ id: nine, name: 'Nine' }] }, 'One, Two and Dark; Mine has both; Nine is full');
+    for (const id of [t1, t2, dark]) {
+      const shared = await sharedOf(id);
+      assert.deepEqual(shared.map((l) => l.name), ['Workspace', 'Plan', 'Board'], 'at the end, in the template\'s order');
+      assert.deepEqual([shared[1].shape, shared[1].areas, shared[1].icon, shared[1].by], ['one', ['calendar'], 'star', (await as('GET', '/api/me')).json.user.key], 'the template\'s, added by the person who confirmed');
+      assert.deepEqual((await layoutsOf(id)).bar.slice(-2), [shared[1].id, shared[2].id], 'shown, last in the bar');
+    }
+    assert.deepEqual((await layoutsOf(dark)).bar, (await sharedOf(dark)).slice(1).map((l) => l.id), 'in a space with nothing shown, only the two added are');
+    assert.equal(barsOf(tws2, everySpace), bars, 'tabs and first visit byte for byte, in every space');
+    const after = JSON.parse(await whole());
+    const was = JSON.parse(before);
+    for (const [i, id] of everySpace.entries()) if (![t1, t2, dark].includes(id)) assert.deepEqual(after[i], was[i], `${id} is as it was (Mine has them, Other reads Project, Nine is full)`);
+    assert.equal((await sharedOf(nine)).length, 9, 'Nine, at 9 with two to add, gets neither');
+    for (const [stream, id] of [[sT1, t1], [sDark, dark]]) {
+      const ids = (await sharedOf(id)).slice(1).map((l) => l.id);
+      await stream.until(() => noticesOf(stream).length === 2);
+      assert.deepEqual(noticesOf(stream).map((e) => [e.spaceId, e.layout, e.change, e.by]), ids.map((l) => [id, l, 'added', 'admin']), `${id}: one notice for each workspace`);
+    }
+    await pause(300);
+    assert.deepEqual([noticesOf(sT1).length, noticesOf(sDark).length, noticesOf(sNine).length, noticesOf(sAdmin).length], [2, 2, 0, 0], 'none for the full space, none to the person who confirmed');
+    for (const x of [sT1, sDark, sNine, sAdmin]) x.close();
+  });
+
+  await test('workspaces: a space with room for only some of the ticked rows gets none of them; with room for the one ticked, it gets it', async () => {
+    await switchTo('travel');
+    const open = (await switchTo('my-ws')).offer;
+    assert.deepEqual([open.workspace.rows.map((x) => [x.name, x.add, x.here]), open.workspace.full], [[['Plan', 1, 4], ['Board', 1, 4]], [{ id: nine, name: 'Nine', free: 1 }]]);
+    const one = await confirmOwn({ workspaces: [0] }, open);
+    assert.deepEqual(one.json.workspaces, { added: 1, replaced: 0, spaces: 1, full: [] }, 'one row, one place');
+    const list = await sharedOf(nine);
+    assert.deepEqual([list.length, list.at(-1).name], [10, 'Plan']);
+    await switchTo('travel');
+    const next = (await switchTo('my-ws')).offer;
+    assert.deepEqual(next.workspace.full, [{ id: nine, name: 'Nine', free: 0 }]);
+    const none = await confirmOwn({ workspaces: [2] }, next);
+    assert.deepEqual(none.json.workspaces, { added: 0, replaced: 0, spaces: 0, full: [{ id: nine, name: 'Nine' }] });
+    assert.equal((await sharedOf(nine)).length, 10, 'never an eleventh');
+  });
+
+  await test('workspaces: Replace mine matches the name without regard to case and keeps the space\'s spelling, its id and its place; a workspace that is the template\'s already is left alone and not told', async () => {
+    const t2Ids = (await sharedOf(t2)).map((l) => l.id);
+    const t2Plan = t2Ids[1];
+    assert.equal((await as('PUT', `/api/spaces/${t2}/layouts/${t2Plan}`, { name: 'PLAN', shape: 'two-equal', areas: ['calendar', null] })).status, 200);
+    await switchTo('travel');
+    const open = (await switchTo('my-ws')).offer;
+    const planRow = open.workspace.rows.find((x) => x.name === 'Plan');
+    assert.deepEqual([planRow.here, planRow.differs], [5, [{ id: t2, name: 'Two' }]], 'One\'s, Dark\'s, Mine\'s and Nine\'s are the template\'s');
+    const t1Before = JSON.stringify(await sharedOf(t1));
+    const bars = barsOf(tws2, everySpace);
+    const sT2 = await openLive(server, '', `/api/live?space=${t2}`, memberCookie2.t2);
+    const sT1 = await openLive(server, '', `/api/live?space=${t1}`, memberCookie2.t1);
+    const r = await confirmOwn({ workspaces: [0], replace: [0] }, open);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.workspaces, { added: 0, replaced: 1, spaces: 1, full: [] });
+    const replaced = (await sharedOf(t2)).find((l) => l.id === t2Plan);
+    assert.deepEqual([replaced.name, replaced.shape, replaced.areas, replaced.icon], ['PLAN', 'one', ['calendar'], 'star']);
+    assert.deepEqual((await sharedOf(t2)).map((l) => l.id), t2Ids, 'its place is the same');
+    assert.equal(JSON.stringify(await sharedOf(t1)), t1Before, 'One\'s was the template\'s already: not written');
+    assert.equal(barsOf(tws2, everySpace), bars);
+    const e = await sT2.until((x) => x.type === 'workspace-changed');
+    assert.deepEqual([e.spaceId, e.layout, e.change, e.by], [t2, t2Plan, 'saved', 'admin']);
+    await pause(300);
+    assert.deepEqual([noticesOf(sT2).length, noticesOf(sT1).length], [1, 0]);
+    sT2.close();
+    sT1.close();
+  });
+
+  await test('workspaces: an edit of the owner\'s own template raises its version; words alone offer nothing, a changed workspace is offered again, and the other template\'s space is never touched', async () => {
+    const otherBefore = JSON.stringify(await sharedOf(other));
+    assert.equal((await as('GET', '/api/environment/template')).json.offer, null, 'confirmed above');
+    assert.equal((await as('PATCH', '/api/environment/templates/my-ws', { description: 'Words only.' })).status, 200);
+    const words = (await as('GET', '/api/environment/template')).json;
+    assert.deepEqual([words.template.version, words.template.appliedVersion, words.template.offerOpen, words.offer], [21, 20, false, null], 'the workspaces\' fingerprint is the same');
+    const notes = { name: 'Notes', shape: 'one', areas: ['calendar'] };
+    assert.equal((await as('PATCH', '/api/environment/templates/my-ws', { workspace: { shared: [...sharedList, notes] } })).status, 200);
+    const again = (await as('GET', '/api/environment/template')).json;
+    assert.equal(again.template.offerOpen, true);
+    assert.deepEqual(again.offer.workspace.rows.map((x) => [x.index, x.name, x.add, x.here]), [[0, 'Plan', 0, 5], [2, 'Board', 1, 4], [3, 'Notes', 5, 0]], 'a row for each, Already here or not; the empty one still none');
+    assert.deepEqual(again.offer.workspace.full, [{ id: nine, name: 'Nine', free: 0 }]);
+    const r = await confirmOwn({ workspaces: [3] }, again.offer);
+    assert.deepEqual(r.json.workspaces, { added: 4, replaced: 0, spaces: 4, full: [{ id: nine, name: 'Nine' }] }, 'One, Two, Mine and Dark; Nine is full');
+    assert.deepEqual((await sharedOf(t1)).at(-1).name, 'Notes');
+    assert.equal(JSON.stringify(await sharedOf(other)), otherBefore, 'Other reads Project: not touched');
+    assert.equal((await as('GET', '/api/environment/template')).json.offer, null);
+  });
+  await server.stop();
+  server = null;
+
   // --- a hosted server --------------------------------------------------------------------------------------------
   const hosted = path.join(base, 'hosted');
   server = await startServer(hosted, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1' });
@@ -492,6 +836,62 @@ try {
     assert.deepEqual(mods.slice(0, 2), [{ id: 'conference', name: 'Conference', icon: 'video', canvas: false }, { id: 'chat', name: 'Chat', icon: 'message', canvas: false }]);
     assert.deepEqual(mods.find((m) => m.id === 'travel'), { id: 'travel', name: 'Planner - Itinerary', icon: 'suitcase-rolling', canvas: true });
     assert.deepEqual((await call(server, 'admin', 'GET', '/api/host/settings')).status, 401, 'host only');
+  });
+  await test('hosted: the host edits a bundled template; its workspaces are offered and confirmed on the host\'s route, told as the admin; words alone offer nothing, a changed workspace is offered again', async () => {
+    const made = await console_('POST', '/api/host/environments', { slug: 'delta', name: 'Delta', template: 'learning', owner: { login: 'owner', password: 'owner-password-1' } });
+    assert.equal(made.status, 201, made.text);
+    await waitForOutput(server, '[delta] Applied the "learning" template');
+    const owner = cookieOf(await call(server, 'delta', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
+    const asOwner = (method, url, body) => call(server, 'delta', method, url, { cookie: owner, body });
+    const alpha = (await asOwner('POST', '/api/spaces', { name: 'Alpha' })).json.space.id;
+    const lens = (await asOwner('POST', '/api/spaces', { name: 'Beta', template: 'project' })).json.space.id; // its own template: not Learning's
+    const memberKey = (await asOwner('POST', '/api/users', { login: 'mem', displayName: 'Mem', role: 'member', password: 'mem-password-1' })).json.user.key;
+    assert.equal((await asOwner('PATCH', `/api/spaces/${alpha}`, { members: [memberKey] })).status, 200);
+    const member = cookieOf(await call(server, 'delta', 'POST', '/api/login', { body: { login: 'mem', password: 'mem-password-1' } }));
+    const shared = async (id) => (await asOwner('GET', `/api/spaces/${id}/layouts`)).json.shared;
+    const stream = await openLive(server, 'delta', `/api/live?space=${alpha}`, member);
+    const lensBefore = JSON.stringify(await shared(lens));
+    const learningWorkspace = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).workspace;
+    const withNotes = (areas) => ({ shared: [...learningWorkspace.shared, { name: 'Notes', shape: 'one', areas }], tabs: learningWorkspace.tabs });
+    const edit = (body) => console_('PATCH', '/api/host/templates/learning', body);
+    const review = async () => (await console_('GET', '/api/host/environments/delta/template')).json;
+    assert.equal((await edit({ workspace: withNotes(['documents']) })).status, 200);
+    const open = await review();
+    assert.equal(open.template.offerOpen, true, 'a changed workspace opens the offer');
+    assert.deepEqual(open.offer.workspace, { spaces: 1, rows: [
+      { index: 0, name: 'Workspace', add: 0, here: 1, differs: [], differsMore: 0 },
+      { index: 1, name: 'Notes', add: 1, here: 0, differs: [], differsMore: 0 },
+    ], full: [] }, 'Beta reads Project through its own template: not counted');
+    const confirm = (body, offer = open.offer) => console_('POST', '/api/host/environments/delta/template/apply', { offerId: offer.offerId, version: offer.version, ...body });
+    const before = JSON.stringify(await shared(alpha));
+    await refusals(confirm, 'host', async () => JSON.stringify(await shared(alpha)) === before, { a: 0, b: 1, none: 7 });
+    assert.deepEqual(await confirm({ workspaces: [1], offerId: '0000000000000000' }).then((r) => [r.status, r.json]), [409, { error: 'This template changed since it was offered; look at the offer again.' }]);
+    const applied = await confirm({ workspaces: [1] });
+    assert.equal(applied.status, 200, applied.text);
+    assert.deepEqual(applied.json.environment.workspaces, { added: 1, replaced: 0, spaces: 1, full: [] });
+    const list = await shared(alpha);
+    assert.deepEqual([list.map((l) => l.name), list[1].by, list[1].areas], [['Workspace', 'Notes'], null, ['documents']], 'no person on the host\'s route: no `by`');
+    const told = await stream.until((e) => e.type === 'workspace-changed');
+    assert.deepEqual([told.spaceId, told.layout, told.change, told.by], [alpha, list[1].id, 'added', 'Admin'], 'the member is told as the admin');
+    assert.deepEqual((await review()).offer, null, 'confirmed');
+    assert.equal(JSON.stringify(await shared(lens)), lensBefore, 'the space on its own template is not touched');
+    // Words alone, then the workspace changed.
+    assert.equal((await edit({ description: 'Words only.' })).status, 200);
+    const words = await review();
+    assert.deepEqual([words.template.offerOpen, words.offer], [false, null], 'a new version whose workspaces are the same offers nothing');
+    assert.equal((await edit({ workspace: withNotes(['whiteboard']) })).status, 200);
+    const changed = await review();
+    assert.deepEqual(changed.offer.workspace.rows.map((x) => [x.index, x.name, x.add, x.here, x.differs]), [[0, 'Workspace', 0, 1, []], [1, 'Notes', 0, 1, [{ id: alpha, name: 'Alpha' }]]]);
+    const replaced = await confirm({ workspaces: [1], replace: [1] }, changed.offer);
+    assert.deepEqual(replaced.json.environment.workspaces, { added: 0, replaced: 1, spaces: 1, full: [] });
+    assert.deepEqual((await shared(alpha)).map((l) => [l.name, l.areas]), [['Workspace', learningWorkspace.shared[0].areas], ['Notes', ['whiteboard']]]);
+    const saved = await stream.until((e) => e.type === 'workspace-changed' && e.change === 'saved');
+    assert.deepEqual([saved.layout, saved.by], [list[1].id, 'Admin']);
+    await pause(300);
+    assert.equal(noticesOf(stream).length, 2, 'one notice for each workspace added or replaced');
+    stream.close();
+    assert.equal((await console_('DELETE', '/api/host/templates/learning/edits')).status, 200, 'the shipped template again');
+    assert.equal((await console_('DELETE', '/api/host/environments/delta')).status < 500, true);
   });
 } finally {
   if (server) await server.stop();

@@ -88,15 +88,24 @@ const TEMPLATE_MARKS = ['driven', 'default'];
 // The applied-once parts an update can offer, each with a fingerprint of the template's value kept in the record once
 // applied or passed over (addendum 2), so a part is offered again only when the template changed it.
 // Reactions and icons are not among them: a template's additions are read live (Store#lookOf), at once, on any change.
-const PARTS = ['modules', 'lobby', 'spaceDefaults'];
+// `workspace` is the template's shared workspaces that have a module in them (offeredWorkspaces), the offer of the workspaces
+// plan-template-workspaces.md names; its `tabs` are never applied to a space that exists, so they are not in the value.
+const PARTS = ['modules', 'lobby', 'spaceDefaults', 'workspace'];
 const fingerprint = (value) => crypto.createHash('sha256').update(JSON.stringify(value ?? null)).digest('hex').slice(0, 16);
 // The value of one applied-once part: the module ids (their names and icons are live), and what a new space starts with
 // (its profile; the Default Workspace is read live from the template, so it is not part of this).
 function partValue(template, part) {
   if (part === 'modules') return moduleIdsOf(template);
   if (part === 'spaceDefaults') return template.spaceDefaults ?? null;
+  if (part === 'workspace') { const given = offeredWorkspaces(template).map(({ spec }) => spec); return given.length ? given : null; }
   return template[part] ?? null;
 }
+// The template's shared workspaces an existing space may be offered, each with its place in `workspace.shared`: one whose every
+// area is empty is never offered, as an add or as a replace (plan-template-workspaces.md, decision 10), so it can't put nothing
+// over a moderator's workspace.
+const offeredWorkspaces = (template) => (Array.isArray(template.workspace?.shared) ? template.workspace.shared : [])
+  .map((spec, index) => ({ spec, index }))
+  .filter(({ spec }) => Array.isArray(spec.areas) && spec.areas.some((a) => a !== null));
 function partFingerprints(template) {
   return Object.fromEntries(PARTS.map((part) => [part, fingerprint(partValue(template, part))]));
 }
@@ -681,6 +690,7 @@ async function applyTemplate(env, template, { allowed = () => true, modulesDir =
 //            the plan allows it ({ id, name, allowed, why? }); the conference when listed and off
 //   lobby: the template's Lobby name and description when they differ from the Lobby's own, else null
 //   spaceDefaults: the new-space profile, for each that differs from the environment's, else null
+//   workspace: the template's shared workspaces for the spaces that read it (workspaceOffer), else null
 function offerFor(env, template, { allowed = () => true, modulesDir = MODULES_DIR, name = (id) => id, applied = null } = {}) {
   const { store, modules } = env;
   // With fingerprints from the last time this template's once-only part was applied or passed over, a part is offered
@@ -707,7 +717,83 @@ function offerFor(env, template, { allowed = () => true, modulesDir = MODULES_DI
     modules: offered,
     lobby: changed('lobby') && lobbyDiffers ? { name: template.lobby.name ?? lobby?.name ?? '', description: template.lobby.description ?? lobby?.description ?? '' } : null,
     spaceDefaults: changed('spaceDefaults') && Object.keys(defaultsOffer).length ? defaultsOffer : null,
+    workspace: changed('workspace') ? workspaceOffer(env, template) : null,
   };
+}
+
+// --- the template's shared workspaces, for the spaces that exist (plan-template-workspaces.md) ---------------------------
+// The spaces a template's workspaces reach: every space but the Lobby (never seeded; asides are not spaces) that reads the template,
+// through its own (while the environment lets a space have one) or the environment's: Store#lensTemplateOf, the one resolver.
+const DIFFERS_LISTED = 20;
+const spacesReading = (store, template) => store.spaces.filter((sp) => !sp.isLobby && (store.lensTemplateOf(sp.id).template?.id ?? DEFAULT_ID) === template.id);
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+const hasWorkspace = (store, spaceId, spec) => store.layouts.sharedOf(spaceId).find((l) => sameName(l.name, spec.name)) || null;
+// Whether a space's workspace is not what the template gives: another shape or areas, or another icon when the template gives
+// one (a replace never takes an icon away, so one it leaves alone is not a difference).
+const workspaceDiffers = (have, spec) => JSON.stringify([have.shape, have.areas]) !== JSON.stringify([spec.shape, spec.areas]) || (Boolean(spec.icon) && have.icon !== spec.icon);
+// What the template's workspaces offer the spaces that read it, or null when it has none to offer (one with no area filled is
+// never offered):
+//   { spaces: <spaces reading it>,
+//     rows: [{ index, name, icon?, add, here, differs: [{ id, name }], differsMore }],
+//           index: the place in the template's workspace.shared; add: spaces with no workspace of the name; here: spaces with one
+//           (case not counted); differs: of those, the spaces whose own differs from the template's, at most 20 (differsMore: the rest)
+//     full: [{ id, name, free }] } spaces that can't take every row that adds to them: `free` places left
+function workspaceOffer(env, template) {
+  const offered = offeredWorkspaces(template);
+  if (!offered.length) return null;
+  const { store } = env;
+  const spaces = spacesReading(store, template);
+  const rows = offered.map(({ spec, index }) => {
+    const here = spaces.map((sp) => ({ sp, have: hasWorkspace(store, sp.id, spec) })).filter((x) => x.have);
+    const differs = here.filter(({ have }) => workspaceDiffers(have, spec)).map(({ sp }) => ({ id: sp.id, name: sp.name }));
+    return { index, name: spec.name, ...(spec.icon ? { icon: spec.icon } : {}), add: spaces.length - here.length, here: here.length, differs: differs.slice(0, DIFFERS_LISTED), differsMore: Math.max(0, differs.length - DIFFERS_LISTED) };
+  });
+  const full = [];
+  for (const sp of spaces) {
+    const free = LAYOUT_LIMITS.shared - store.layouts.sharedOf(sp.id).length;
+    if (offered.filter(({ spec }) => !hasWorkspace(store, sp.id, spec)).length > free) full.push({ id: sp.id, name: sp.name, free });
+  }
+  return { spaces: spaces.length, rows, full };
+}
+
+// Adds and replaces the template's workspaces in each space that reads it, as confirmed (decisions 4 to 7, 10 and 11):
+// `add`: the `index` of each row to add where a space has none of the name; `replace`: the rows whose same-named workspace to
+// overwrite. Both are checked against the offer by the caller. For each space:
+//   - an add that would take it over the cap (LAYOUT_LIMITS.shared) adds none to that space (it is listed in `full`); a replace
+//     still applies to it, because it adds nothing;
+//   - an added workspace goes last (Layouts#add; the space's tabs and default are never written, so it is shown and the space opens
+//     where it did), by `by` (a user key, or null);
+//   - a replaced one takes the template's shape and areas, and its icon when the template gives one, through Layouts#update: its
+//     id, its own spelling of the name and its place stay. One that is the template's already is left alone.
+// Answers { added, replaced, spaces, full: [{ id, name }], changes: [{ space, layout, change: 'added' | 'saved' }] }.
+function applyWorkspaces(env, template, { add = [], replace = [], by = null } = {}) {
+  const { store } = env;
+  const offered = new Map(offeredWorkspaces(template).map(({ spec, index }) => [index, spec]));
+  const adds = [...add].sort((a, b) => a - b).map((i) => offered.get(i)).filter(Boolean);
+  const replaces = [...replace].sort((a, b) => a - b).map((i) => offered.get(i)).filter(Boolean);
+  const out = { added: 0, replaced: 0, spaces: 0, full: [], changes: [] };
+  if (!adds.length && !replaces.length) return out;
+  for (const sp of spacesReading(store, template)) {
+    const before = out.changes.length;
+    const toAdd = adds.filter((spec) => !hasWorkspace(store, sp.id, spec));
+    if (toAdd.length > LAYOUT_LIMITS.shared - store.layouts.sharedOf(sp.id).length) out.full.push({ id: sp.id, name: sp.name });
+    else {
+      for (const spec of toAdd) {
+        const made = store.layouts.add(sp.id, by, { name: spec.name, shape: spec.shape, areas: spec.areas, ...(spec.icon ? { icon: spec.icon } : {}) });
+        out.added += 1;
+        out.changes.push({ space: sp.id, layout: made.id, change: 'added' });
+      }
+    }
+    for (const spec of replaces) {
+      const have = hasWorkspace(store, sp.id, spec);
+      if (!have || !workspaceDiffers(have, spec)) continue;
+      store.layouts.update(sp.id, have.id, { shape: spec.shape, areas: spec.areas, ...(spec.icon ? { icon: spec.icon } : {}) });
+      out.replaced += 1;
+      out.changes.push({ space: sp.id, layout: have.id, change: 'saved' });
+    }
+    if (out.changes.length > before) out.spaces += 1;
+  }
+  return out;
 }
 
 // Applies what was confirmed of the offer: `modules` (ids from the offer; anything else is ignored), and `lobby` and
@@ -729,7 +815,7 @@ async function applyOffer(env, template, { modules: ids = [], lobby = false, spa
 
 module.exports = {
   PARTS, partFingerprints, appliedPartsChanged, appliedOnceFingerprint, wholeFingerprint, loadTemplates, problemsOf, cleanTemplate, storedFields,
-  get, list, all, defaultTemplate, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, moduleIdsOf, offers,
+  get, list, all, defaultTemplate, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, applyWorkspaces, moduleIdsOf, offers,
   bundledManifests, FIELDS, MODULE_KEYS, BUILTIN_MODULE_IDS, SETTINGS, TEMPLATES_DIR, DEFAULT_ID, CALL_POSITIONS, CALL_LAYOUTS, PHASE_MEASURES,
   MAX_VERSION, MAX_TEMPLATE_BYTES, MAX_STARTER_BYTES, MAX_STARTER_KEYS, MAX_REACTIONS, MAX_ICON_SET, MAX_STARTER_SPACES, STARTER_SPACE_NAME_MAX, MAX_MODULES,
 };

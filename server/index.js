@@ -1295,7 +1295,7 @@ function offerIsOpen(record, template, env = null) {
   // read, so a changed part the environment already has still shows as an offer until it is opened.
   if (!env?.modules) return templates.appliedPartsChanged(record, template);
   const offer = templates.offerFor(env, template, { ...templateOptions(env, env.slug), applied: record.applied || null });
-  return Boolean(offer.modules.length || offer.lobby || offer.spaceDefaults);
+  return Boolean(offer.modules.length || offer.lobby || offer.spaceDefaults || offer.workspace);
 }
 
 // Why a `template` a switch names can't be used (one sentence), or null: a template this environment can see and that
@@ -1357,7 +1357,7 @@ const offerIdOf = (record, template) => crypto.createHash('sha256').update(JSON.
 const starterOffer = (record, template) => (record?.switchedAt && !record.appliedAt ? starter.starterSpacesOf(template).map((sp, index) => ({ index, ...sp })) : []);
 
 // Applies what was confirmed of the open offer ({ modules: [ids], lobby: boolean, spaceDefaults: boolean,
-// starterSpaces: [indexes], version, offerId }), then records appliedAt and what was skipped, so the offer is not made
+// starterSpaces: [indexes], workspaces: [indexes], replace: [indexes], version, offerId }), then records appliedAt and what was skipped, so the offer is not made
 // again for this template. `starterSpaces`: the offer's starter spaces ticked, by their `index`; each is made once, by
 // `creator` (the person who confirmed on the environment's own route, the host's stand-in included, as for POST
 // /api/spaces; the host console's confirm: the environment's first owner), through makeStarterSpaces.
@@ -1366,7 +1366,10 @@ const starterOffer = (record, template) => (record?.switchedAt && !record.applie
 // whole. Throws a StoreError for a refusal, before anything changes.
 // Confirms and switches of one environment run one at a time (templateTurn), so a confirm sees the record as the one
 // before it left it and only the first of two confirms of one offer changes anything. Answers templateAnswer with
-// `made`: the ids of the starter spaces made.
+// `made`: the ids of the starter spaces made, and `workspaces`: { added, replaced, spaces, full: [{ id, name }] }.
+// `workspaces` and `replace` (plan-template-workspaces.md): the offer's workspace rows, by their `index`, to add to each space that
+// reads the template and has none of the name, and those whose same-named workspace in each space that has one is overwritten
+// (Replace mine; each also in `workspaces`). Both the owner's route and the host's run this, so the rules are the same.
 function applyTemplateOffer(env, slug, body, creator = null) {
   return templateTurn(env, () => applyTemplateOfferNow(env, slug, body, creator));
 }
@@ -1380,6 +1383,14 @@ async function applyTemplateOfferNow(env, slug, body, creator) {
   if (!Array.isArray(ticked) || ticked.some((i) => !Number.isInteger(i) || i < 0)) throw new StoreError(`Name the starter ${spaces} to make as a list of their numbers from the offer.`);
   if (ticked.length > templates.MAX_STARTER_SPACES) throw new StoreError(`At most ${templates.MAX_STARTER_SPACES} starter ${spaces} can be made.`);
   if (new Set(ticked).size !== ticked.length) throw new StoreError(`Each starter ${env.store.word('space')} is named once.`);
+  const rowList = (key, sentence) => {
+    const list = b[key] === undefined ? [] : b[key];
+    if (!Array.isArray(list) || list.some((i) => !Number.isInteger(i) || i < 0)) throw new StoreError(sentence);
+    if (new Set(list).size !== list.length) throw new StoreError('Each workspace is named once.');
+    return list;
+  };
+  const addRows = rowList('workspaces', 'Name the workspaces to add as a list of their numbers from the offer.');
+  const replaceRows = rowList('replace', 'Name the workspaces to replace as a list of their numbers from the offer.');
   if (b.version !== undefined && !Number.isInteger(b.version)) throw new StoreError("version is the template's version from the offer.");
   if (b.offerId !== undefined && (typeof b.offerId !== 'string' || !b.offerId)) throw new StoreError('offerId is the offer\'s own, as the offer gave it.');
   if (b.version === undefined || b.offerId === undefined) throw new StoreError("Send the offer's offerId and version.");
@@ -1393,17 +1404,32 @@ async function applyTemplateOfferNow(env, slug, body, creator) {
   const offered = starterOffer(record, template);
   const missing = ticked.find((i) => !offered.some((sp) => sp.index === i));
   if (missing !== undefined) throw new StoreError(`This offer has no starter ${env.store.word('space')} ${missing}.`);
-  const skipped = await templates.applyOffer(env, template, { modules: b.modules || [], lobby: b.lobby === true, spaceDefaults: b.spaceDefaults === true }, { ...templateOptions(env, slug), applied: record.applied || null });
+  const options = { ...templateOptions(env, slug), applied: record.applied || null };
+  const rows = templates.offerFor(env, template, options).workspace?.rows || [];
+  const noRow = [...addRows, ...replaceRows].find((i) => !rows.some((row) => row.index === i));
+  if (noRow !== undefined) throw new StoreError(`This offer has no workspace ${noRow}.`);
+  if (replaceRows.some((i) => !addRows.includes(i))) throw new StoreError('Replace mine needs its workspace ticked too.');
+  if (addRows.length) env.store.layouts.mustWrite(); // an unreadable layouts file refuses before anything is changed
+  const skipped = await templates.applyOffer(env, template, { modules: b.modules || [], lobby: b.lobby === true, spaceDefaults: b.spaceDefaults === true }, options);
+  // The confirming person, when there is one: the owner's own route (the host's stand-in is no one the store knows).
+  const person = creator && env.store.userByKey(creator.key) ? creator : null;
   // Nothing that changes the record runs while this one waits (templateTurn, which a delete of the owner's own template in use
   // also runs inside; a restore does not): if it changed anyway, nothing more is recorded or made.
   const now = env.store.templateRecord;
   if (!now || now.id !== record.id || now.switchedAt !== record.switchedAt || now.appliedAt !== record.appliedAt || templateFor(env, record.id)?.version !== template.version) throw new StoreError('This template changed since it was offered; look at the offer again.', 409);
+  const added = templates.applyWorkspaces(env, template, { add: addRows, replace: replaceRows, by: person ? person.key : null });
   // Every part is recorded as seen, applied or passed over: it is offered again only when the template changes it.
   env.store.recordTemplate({ ...record, appliedAt: new Date().toISOString(), appliedVersion: template.version, applied: templates.partFingerprints(template), skipped });
   const where = slug ? `[${slug}] ` : '';
   const made = ticked.length ? envContext.run(env, () => makeStarterSpaces(env, template, where, { only: ticked, creator: creator && env.store.userByKey(creator.key) ? creator : null })) : [];
-  console.log(`${where}Applied the "${template.id}" template's offer${skipped.length ? `; skipped ${skipped.map((x) => `${x.id} (${x.why})`).join(', ')}` : ''}.`);
-  return { ...templateAnswer(env, slug), made };
+  // Everyone with a changed space open is told, once for each workspace added or replaced, except the person who confirmed; on the
+  // host's route it is the admin who did, by that word.
+  if (added.changes.length) {
+    const byName = env.store.word('admin', { cap: true });
+    envContext.run(env, () => { for (const c of added.changes) tellWorkspaceChanged(c.space, person, c.layout, c.change, byName); });
+  }
+  console.log(`${where}Applied the "${template.id}" template's offer${skipped.length ? `; skipped ${skipped.map((x) => `${x.id} (${x.why})`).join(', ')}` : ''}${added.added || added.replaced ? `; ${added.added} workspace${added.added === 1 ? '' : 's'} added and ${added.replaced} replaced in ${added.spaces} ${env.store.word('space', { many: added.spaces !== 1 })}` : ''}.`);
+  return { ...templateAnswer(env, slug), made, workspaces: { added: added.added, replaced: added.replaced, spaces: added.spaces, full: added.full } };
 }
 
 // One template change at a time per environment: a switch and a confirm each wait for the one before to finish (failed
@@ -9547,11 +9573,13 @@ function tellLiveOpen(space, data, skip = null, accept = null) {
 // workspace's id, or null for a change to the bar alone; `change` is one of WORKSPACE_CHANGES. Live event:
 //   workspace-changed { type, spaceId, layout, change, by, at }
 // `by` is the editor's display name; `at` an ISO time. Answers how many were told.
+// `name`: for a change no signed-in person made (the host console's confirm of a template's workspaces; `me` null): `by` reads
+// this, and nobody is left out.
 const WORKSPACE_CHANGES = ['saved', 'added', 'removed', 'tabs', 'default'];
-function tellWorkspaceChanged(spaceId, me, layout, change) {
-  if (!me || !WORKSPACE_CHANGES.includes(change)) return 0;
-  const data = { type: 'workspace-changed', spaceId, layout: layout || null, change, by: me.displayName, at: new Date().toISOString() };
-  return tellLiveOpen(spaceId, data, me.key, (p) => !p.guest && !store.userByKey(p.key)?.agent);
+function tellWorkspaceChanged(spaceId, me, layout, change, name = null) {
+  if ((!me && !name) || !WORKSPACE_CHANGES.includes(change)) return 0;
+  const data = { type: 'workspace-changed', spaceId, layout: layout || null, change, by: me ? me.displayName : name, at: new Date().toISOString() };
+  return tellLiveOpen(spaceId, data, me ? me.key : null, (p) => !p.guest && !store.userByKey(p.key)?.agent);
 }
 // Who may bring everyone here, and to what: { found, error }. Owners, the admin and this space's moderators (the people
 // who set the tabs, layoutSpaceFor's canShare); never a member, a guest or an agent.
@@ -18460,9 +18488,11 @@ app.get('/api/templates/:id/export', requireOwner, (req, res) => {
   sendTemplateFile(res, t && (!t.hidden || env.store.templateRecord?.id === t.id) ? t : null, req.params.id);
 });
 // Confirms the open offer: { offerId, version, modules: [ids], lobby: boolean, spaceDefaults: boolean, starterSpaces:
-// [indexes] } (applyTemplateOffer); `offerId` and `version` as the offer gave them, always; the ticked starter spaces are
-// made by the person confirming. 400 without offerId and version; 409 with no template, one already applied, or an offer
-// that is no longer the open one.
+// [indexes], workspaces: [indexes], replace: [indexes] } (applyTemplateOffer); `offerId` and `version` as the offer gave them,
+// always; the ticked starter spaces are made by the person confirming, and the ticked workspaces (the offer's `workspace` rows)
+// are added to, or with `replace` overwrite, those of every space reading the template. 400 without offerId and version, or
+// for a workspace list that is not one or not the offer's; 409 with no template, one already applied, or an offer that is no
+// longer the open one.
 app.post('/api/environment/template/apply', requireOwner, async (req, res) => {
   const env = currentEnvironment();
   res.json(await applyTemplateOffer(env, env.slug, req.body, currentUser(req)));
