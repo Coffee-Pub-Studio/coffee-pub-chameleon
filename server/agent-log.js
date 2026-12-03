@@ -28,13 +28,18 @@
 //
 // What a call over a limit (429) or with a token that is the agent's but no longer good (401: turned off, past its end,
 // Agents off) leaves: not a line each, but one line a minute per agent and status, the first such call of that minute
-// (note). So every file is bounded by the limits: at most 3,000 reads and 300 writes a day, and 1,440 lines a day for
-// each of the two notes, and each read of the log is of one agent's files only.
+// (note). So every file is bounded by the code's bound on the limits (AGENT_LIMIT_BOUND: at most 15,000 reads and 1,500
+// writes a day, whatever the environment or an owner says), and 1,440 lines a day for each of the two notes; at the
+// longest lines the gate writes that is under the 8 MB a day's file is read back from (MAX_READ in server/server-log.js;
+// tools/check-agent-limits.mjs measures it). Each read of the log is of one agent's files only.
 //
-// The limits, per agent: 60 reads and 20 writes a minute, 3,000 reads and 300 writes a day. The minute's counts are in
-// memory only (a restart clears them, which costs at most one more minute's worth). The day's counts are read back from
-// the agent's file for the day the first time it calls that day, so a restart does not reset them: every line with a
-// kind counts, except a 429.
+// The limits, per agent (plan-agent-limits.md): its own numbers if an owner set them (`limits` on its user record), else
+// the server's defaults (AGENT_READS_PER_MINUTE, AGENT_READS_PER_DAY, AGENT_WRITES_PER_MINUTE, AGENT_WRITES_PER_DAY;
+// unset, 60 reads and 20 writes a minute, 3,000 reads and 300 writes a day), each held to the server's ceiling
+// (AGENT_MAX_*; unset, the default) and per minute to per day: agentLimitsOf. The minute's counts are in memory only (a
+// restart clears them, which costs at most one more minute's worth). The day's counts are read back from the agent's file
+// for the day the first time it calls that day, so a restart does not reset them: every line with a kind counts, except a
+// 429.
 //
 // A set-up agent's daily caps (SETUP_LIMITS in server/agent-routes.js: spaces made, and changes to them) are counted the same
 // way: from the lines of the day with a `change` and status 200, read back from the file the first time it is asked that
@@ -49,11 +54,141 @@ const { SETUP_CHANGES, SETUP_ASK_CHANGES, DELETE_ASK_CHANGE } = require('./agent
 // both logs keep a day log the same way.
 const { DayFolder, dayOf, storageLine, writeReason } = require('./server-log');
 
+const { whole } = require('./guest-door');
+
+// The code's starting defaults, used when the environment sets none (plan-agent-access.md, decision 15).
 const AGENT_LIMITS = deepFreeze({
   read: { perMinute: 60, perDay: 3000 },
   write: { perMinute: 20, perDay: 300 },
 });
+// The most any number may be, default, ceiling or an agent's own, whatever the environment says (plan-agent-limits.md,
+// decision 3): five times the starting defaults, so a day's file stays under the 8 MB it is read back from.
+const AGENT_LIMIT_BOUND = deepFreeze({
+  read: { perMinute: 300, perDay: 15000 },
+  write: { perMinute: 100, perDay: 1500 },
+});
 const KINDS = ['read', 'write'];
+const PERIODS = ['perMinute', 'perDay'];
+// The stored setting's and the answers' word for each kind (`limits.reads` on the record and in `me`).
+const STORED_KIND = { read: 'reads', write: 'writes' };
+// The eight variables, written out whole so each can be found by its name.
+const LIMIT_VARIABLES = deepFreeze({
+  read: { perMinute: ['AGENT_READS_PER_MINUTE', 'AGENT_MAX_READS_PER_MINUTE'], perDay: ['AGENT_READS_PER_DAY', 'AGENT_MAX_READS_PER_DAY'] },
+  write: { perMinute: ['AGENT_WRITES_PER_MINUTE', 'AGENT_MAX_WRITES_PER_MINUTE'], perDay: ['AGENT_WRITES_PER_DAY', 'AGENT_MAX_WRITES_PER_DAY'] },
+});
+const isPlain = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+// The server's default and ceiling, read once at start from `env` (plan-agent-limits.md, "The environment variables"):
+// { default: { read: { perMinute, perDay }, write }, most: { read, write } }. A value that is not a whole number above 0 is
+// ignored; every number is held to AGENT_LIMIT_BOUND; a default above its ceiling is held to the ceiling; per minute above
+// per day is held to per day. `warn(line)` is told each of these once, naming the variable and never the value.
+function readAgentLimits(env = process.env, warn = () => {}) {
+  const out = { default: { read: {}, write: {} }, most: { read: {}, write: {} } };
+  const isSet = (name) => env[name] !== undefined && String(env[name]).trim() !== '';
+  const given = (name) => {
+    if (!isSet(name)) return null;
+    const n = whole(String(env[name]).trim(), null);
+    if (n === null) warn(`${name} is not a whole number above 0, so it is ignored.`);
+    return n;
+  };
+  const bounded = (name, n, bound) => {
+    if (n === null || n <= bound) return n;
+    warn(`${name} is above the most this server allows (${bound}), so ${bound} is used.`);
+    return bound;
+  };
+  for (const kind of KINDS) {
+    for (const period of PERIODS) {
+      const [defName, maxName] = LIMIT_VARIABLES[kind][period];
+      const bound = AGENT_LIMIT_BOUND[kind][period];
+      const def = bounded(defName, given(defName), bound) ?? AGENT_LIMITS[kind][period];
+      const most = bounded(maxName, given(maxName), bound) ?? def;
+      if (most < def) warn(`${defName} is above ${maxName}, so ${maxName} is used.`);
+      out.default[kind][period] = Math.min(def, most);
+      out.most[kind][period] = most;
+    }
+    // Said only about variables that were set: a ceiling left unset follows its default, which is said already.
+    for (const which of ['default', 'most']) {
+      const n = out[which][kind];
+      if (n.perMinute > n.perDay) {
+        const [m, d] = [LIMIT_VARIABLES[kind].perMinute[which === 'most' ? 1 : 0], LIMIT_VARIABLES[kind].perDay[which === 'most' ? 1 : 0]];
+        if (which === 'default' || isSet(m) || isSet(d)) warn(`${m} is above ${d}, so ${d} is used for both.`);
+        n.perMinute = n.perDay;
+      }
+    }
+  }
+  return deepFreeze(out);
+}
+
+// An agent's own numbers as stored (`limits` on its user record): { reads?: { perMinute?, perDay? }, writes?: {...} },
+// keeping only whole numbers from 1 to the code's bound; null when none is left (the record then has no `limits` key).
+function cleanAgentLimits(v) {
+  if (!isPlain(v)) return null;
+  const out = {};
+  for (const kind of KINDS) {
+    const given = v[STORED_KIND[kind]];
+    if (!isPlain(given)) continue;
+    const kept = {};
+    for (const period of PERIODS) {
+      const n = given[period];
+      if (Number.isInteger(n) && n >= 1 && n <= AGENT_LIMIT_BOUND[kind][period]) kept[period] = n;
+    }
+    if (Object.keys(kept).length) out[STORED_KIND[kind]] = kept;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// The numbers `agent` (its user record) is counted against, the one place they are worked out: its own number if set,
+// else the server's default; then at most the server's ceiling; then per minute at most per day.
+// { read: { perMinute, perDay }, write: { perMinute, perDay } }. `server` is readAgentLimits' answer.
+function agentLimitsOf(agent, server) {
+  const own = cleanAgentLimits(agent && agent.limits) || {};
+  const out = {};
+  for (const kind of KINDS) {
+    const n = {};
+    for (const period of PERIODS) n[period] = Math.min(own[STORED_KIND[kind]]?.[period] ?? server.default[kind][period], server.most[kind][period]);
+    if (n.perMinute > n.perDay) n.perMinute = n.perDay;
+    out[kind] = n;
+  }
+  return out;
+}
+
+// Why a change to an agent's numbers (PATCH /api/users/:key's `limits`) is refused: a sentence, or null. On null, `next`
+// is what the record keeps afterwards (null: no `limits` key). `stored` is the record's `limits` now, `body` the asked
+// change: null (all back to the default), or { reads?, writes? }, each null or { perMinute?, perDay? }, each a whole
+// number or null (back to the default); only the numbers named change.
+const LIMIT_WORDS = { read: 'Reads', write: 'Writes' };
+const PERIOD_WORDS = { perMinute: 'a minute', perDay: 'a day' };
+const LIMIT_NOT_WHOLE = 'A limit is a whole number of 1 or more.';
+function changeAgentLimits(stored, body, server) {
+  if (body === null) return { error: null, next: null };
+  if (!isPlain(body) || Object.keys(body).some((k) => k !== 'reads' && k !== 'writes')) return { error: LIMIT_NOT_WHOLE };
+  const next = structuredClone(cleanAgentLimits(stored) || {});
+  for (const kind of KINDS) {
+    const name = STORED_KIND[kind];
+    if (body[name] === undefined) continue;
+    if (body[name] === null) { delete next[name]; continue; }
+    const asked = body[name];
+    if (!isPlain(asked) || Object.keys(asked).some((k) => !PERIODS.includes(k))) return { error: LIMIT_NOT_WHOLE };
+    for (const period of PERIODS) {
+      const n = asked[period];
+      if (n === undefined) continue;
+      if (n === null) { if (next[name]) delete next[name][period]; continue; }
+      if (!Number.isInteger(n) || n < 1) return { error: LIMIT_NOT_WHOLE };
+      const most = server.most[kind][period];
+      if (n > most) return { error: `${LIMIT_WORDS[kind]} ${PERIOD_WORDS[period]} can be at most ${most.toLocaleString('en-US')} on this server.` };
+      next[name] = { ...(next[name] || {}), [period]: n };
+    }
+  }
+  const kept = cleanAgentLimits(next);
+  const result = agentLimitsOf({ limits: kept }, server);
+  // Per minute above per day is refused rather than held, so an owner sees why (agentLimitsOf would hold it).
+  for (const kind of KINDS) {
+    const name = STORED_KIND[kind];
+    const pm = Math.min(kept?.[name]?.perMinute ?? server.default[kind].perMinute, server.most[kind].perMinute);
+    if (pm > result[kind].perDay) return { error: `${LIMIT_WORDS[kind]} a minute can't be more than ${LIMIT_WORDS[kind].toLowerCase()} a day.` };
+  }
+  return { error: null, next: kept };
+}
 const NOTE_MS = 60 * 1000;
 const KEY_RE = /^[a-z0-9]{4,16}$/;
 const MESSAGE_ID_RE = /^[a-f0-9]{12}$/;
@@ -199,11 +334,12 @@ class AgentLog {
     return c;
   }
 
-  // One more call of `kind` for `agent`: { ok: true } (and counted), or { ok: false, retrySeconds } when a limit is reached.
-  take(agent, kind) {
+  // One more call of `kind` for `agent` (its key), counted against `limits` (agentLimitsOf's answer for it): { ok: true }
+  // (and counted), or { ok: false, retrySeconds } when a limit is reached.
+  take(agent, kind, limits) {
     const now = this.now();
     this.roll(now);
-    const limit = AGENT_LIMITS[kind];
+    const limit = limits[kind];
     const c = this.countsOf(agent);
     if (c[kind] >= limit.perDay) {
       const midnight = Date.parse(`${this.today}T00:00:00.000Z`) + 86400000;
@@ -303,4 +439,4 @@ class AgentLog {
   }
 }
 
-module.exports = { AgentLog, AGENT_LIMITS, EVENTS, routeTrie, refusedRoute, matchRoute, safeModule };
+module.exports = { AgentLog, AGENT_LIMITS, AGENT_LIMIT_BOUND, readAgentLimits, cleanAgentLimits, agentLimitsOf, changeAgentLimits, EVENTS, routeTrie, refusedRoute, matchRoute, safeModule };

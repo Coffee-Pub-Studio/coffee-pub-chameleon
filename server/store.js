@@ -32,6 +32,7 @@ const { cleanAgreed, hasAgreed } = require('./agreements');
 const welcomeNoteLib = require('./welcome-note');
 const { endsWithGuestMark, endsWithAgentMark, endsWithSetupMark, hasCarriedWords } = require('./guest-door');
 const { AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS } = require('./agent-routes');
+const { cleanAgentLimits } = require('./agent-log');
 
 // Image slots. Participant: what the video box shows when the camera is
 // off, plus optional overlays drawn on top while they talk, are muted, are
@@ -1138,7 +1139,9 @@ class Store {
       // An agent account, and whether its owner turned it off (its token answers 401 while it is); left off for a person.
       // `kind: "setup"` marks a set-up agent (plan-admin-agent.md, decision 1), chosen when it is made and never changed;
       // absent for the ordinary agent and for every person.
-      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(u.off === true ? { off: true } : {}) } : {}),
+      // `limits`: the agent's own numbers (plan-agent-limits.md), only those set and each a whole number up to the code's
+      // bound; left off while it follows the server's default, and never on a person's record.
+      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(u.off === true ? { off: true } : {}), ...(cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : {}),
       images,
       spaces,
       player: {}, // borders and the plate are server-wide now; older per-user values are dropped
@@ -2218,6 +2221,18 @@ class Store {
     if (typeof off !== 'boolean') throw new StoreError('off is true or false');
     if (off) user.off = true;
     else delete user.off;
+    this.save();
+    return user;
+  }
+
+  // An agent's own limits (plan-agent-limits.md): `limits` as changeAgentLimits worked it out (null: back to the default).
+  setAgentLimits(key, limits) {
+    const user = this.userByKey(key);
+    if (!user) throw new StoreError('no such user', 404);
+    if (!user.agent) throw new StoreError('Only an agent has limits.');
+    const kept = cleanAgentLimits(limits);
+    if (kept) user.limits = kept;
+    else delete user.limits;
     this.save();
     return user;
   }
