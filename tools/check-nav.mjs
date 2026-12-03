@@ -2842,6 +2842,12 @@ test('Set up: the line after Save says what was saved and what to do next', () =
   assert.equal(setupSaidWords({ saved: ['name', 'defaultLayout', 'image'] }), 'Saved the name, the first visit and the picture. Everyone sees it now; press Set up to change more.');
   assert.equal(setupSaidWords({ saved: ['image', 'imageRemoved'] }), 'Saved the picture. Everyone sees it now; press Set up to change more.', 'one field named once');
   assert.equal(setupSaidWords({ saved: [], failed: 'name', problem: 'owners only' }), 'The name was not saved. Owners only. Change it and press Save again, or Cancel.');
+  // A refusal that says what to do ends there: "Change it and press Save again" would be refused the same (a workspace in the list is gone).
+  const GONE = 'A workspace in the list ("lgone001") is not here any more. Cancel and open Set up again to see the current list.';
+  assert.equal(setupSaidWords({ saved: [], failed: 'tabs', problem: GONE }), `The tabs in the bar was not saved. ${GONE}`, 'no second instruction after one');
+  assert.equal(setupSaidWords({ saved: ['name'], failed: 'tabs', problem: GONE }), `The tabs in the bar was not saved. ${GONE} The name was saved.`);
+  assert.equal(problemField({ name: 'x', tabs: { order: [] } }, GONE), 'tabs', 'the sentence is about the tabs, whatever else was sent');
+  assert.equal(problemField({ name: 'x', tabs: { order: [] } }, 'The old Workspace is not here any more. Cancel and open Set up again to see the current list.'), 'tabs');
   assert.equal(setupSaidWords({ saved: ['name'], failed: 'image', problem: 'too big.' }), 'The picture was not saved. Too big. The name was saved. Change it and press Save again, or Cancel.', 'what went through before stays said');
   assert.equal(setupSaidWords({ saved: [] }, { setUp: 'Einrichten' }), 'Nothing changed. Press Einrichten to change something.', 'the tool\'s own word');
   assert.equal(setupSaidWords({ saved: ['name', 'members'] }, { words: { members: 'the players' } }), 'Saved the name and the players. Everyone sees it now; press Set up to change more.', 'the environment\'s words');
