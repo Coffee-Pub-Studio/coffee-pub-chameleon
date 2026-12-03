@@ -9,7 +9,10 @@
 // nothing in it knows the call exists.
 //
 // Four things are held:
-//   - connections: one entry per open module stream with a space, { id, who, name, guest, space, deliver, mayRead }. `who`
+//   - connections: one entry per open module stream with a space, { id, window, who, name, guest, space, deliver, mayRead }.
+//     `id` is secret: it proves the connection is the person's own (send, join and leave name it). `window` is public: it
+//     names the same connection to everyone else (a message's `from.window`), so a module can tell a person's windows
+//     apart without being handed the secret (plan-live-own-windows.md, decision 7). Neither is derived from the other. `who`
 //     is a person's key, or a guest's id from their guest pass (step 3), or null for a guest who gave no valid pass (they
 //     only receive, and nobody can name them in `to`). `name` is kept for a guest only, whose name is on their pass
 //     and in no account (a person's name is read from their account when it is shown). `deliver(bytes)` writes to that stream; `mayRead(moduleId)` answers whether its reader may
@@ -75,11 +78,13 @@ function effectiveLiveLimits(live, limits) {
 
 // A send's body read: { topic, data, to } or { error } (one plain sentence). `to` is null for everyone, else a list of
 // distinct ids. Only own fields are read, and any other field is refused, so a body can't set `from`, `module`, the
-// time or the sequence, and a `__proto__` key is just an unknown field.
+// time or the sequence, and a `__proto__` key is just an unknown field. `stream` (the sending connection's id) is
+// allowed here and checked by the route against the register (index.js, moduleLiveConnection), as join and leave are.
+const SEND_FIELDS = ['topic', 'data', 'to', 'stream'];
 function readSend(body, limits) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'send the message as JSON: { topic, data, to? }' };
-  const extra = Object.keys(body).find((k) => k !== 'topic' && k !== 'data' && k !== 'to');
-  if (extra !== undefined) return { error: 'send only topic, data and to' };
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'send the message as JSON: { topic, data, to?, stream }' };
+  const extra = Object.keys(body).find((k) => !SEND_FIELDS.includes(k));
+  if (extra !== undefined) return { error: 'send only topic, data, to and stream' };
   const topic = Object.prototype.hasOwnProperty.call(body, 'topic') ? body.topic : undefined;
   if (typeof topic !== 'string' || !TOPIC_RE.test(topic)) return { error: 'the topic must be 1 to 40 of a-z, 0-9, dot, underscore and dash' };
   const data = Object.prototype.hasOwnProperty.call(body, 'data') ? body.data : null;
@@ -96,12 +101,14 @@ function readSend(body, limits) {
 const dataBytes = (data) => Buffer.byteLength(JSON.stringify(data === undefined ? null : data));
 
 class ModuleLive {
-  constructor({ now = Date.now, graceMs = GRACE_MS, makeId } = {}) {
+  constructor({ now = Date.now, graceMs = GRACE_MS, makeId, makeWindow } = {}) {
     this.now = now;
     this.graceMs = graceMs;
-    // A connection's id is a person's proof that the connection is theirs (join and leave), so it can't be guessed.
+    // A connection's id is a person's proof that the connection is theirs (send, join and leave), so it can't be guessed.
     this.makeId = makeId || (() => crypto.randomBytes(12).toString('base64url'));
-    this.connections = new Map(); // id -> { id, who, name, guest, space, deliver, mayRead, joined: Set<moduleId> }
+    // Its window is what everyone else sees of it: random on its own (9 bytes, 12 characters), never derived from the id.
+    this.makeWindow = makeWindow || (() => crypto.randomBytes(9).toString('base64url'));
+    this.connections = new Map(); // id -> { id, window, who, name, guest, space, deliver, mayRead, joined: Set<moduleId> }
     this.bySpace = new Map(); // space -> Set<id>
     this.joins = new Map(); // pairKey -> Map<who, { who, name, guest, conns: Set<id>, until }>
     this.buckets = new Map(); // key -> { tokens, at }
@@ -109,10 +116,13 @@ class ModuleLive {
     this.takes = 0;
   }
 
-  // A module stream with a space opened: its id. `name` only for a guest (the name on their pass).
+  // A module stream with a space opened: its id (connection(id).window is its public id). `name` only for a guest (the
+  // name on their pass). A window is never the same text as any connection's id (a guess at one is no use as the other).
   open({ who = null, name = '', guest = false, space, deliver, mayRead }) {
     const id = this.makeId();
-    const entry = { id, who: who || null, name: guest && typeof name === 'string' ? name : '', guest: Boolean(guest), space, deliver, mayRead, joined: new Set() };
+    let window = this.makeWindow();
+    while (window === id || this.connections.has(window)) window = this.makeWindow();
+    const entry = { id, window, who: who || null, name: guest && typeof name === 'string' ? name : '', guest: Boolean(guest), space, deliver, mayRead, joined: new Set() };
     this.connections.set(id, entry);
     if (!this.bySpace.has(space)) this.bySpace.set(space, new Set());
     this.bySpace.get(space).add(id);

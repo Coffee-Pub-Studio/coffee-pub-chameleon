@@ -17853,10 +17853,13 @@ app.get('/api/modules/stream', (req, res) => {
 // guards, its read permission and its `publish` permission, from the guest role.
 //
 // Events on GET /api/modules/stream?space=<id> (a stream with a space; each `event:` named, data JSON):
-//   ready   { stream }: first, once. `stream` names this connection to join and leave.
-//   live    { module, topic, data, from: { key, name, guest }, at, seq, spaceId }: a message, to every connection in that
-//           space whose reader may read the module there now, never the sender's own, and for `to` only those people's.
-//           `at` is the server's time (ms) and `seq` counts up per module and space.
+//   ready   { stream, window }: first, once. `stream` is secret and names this connection to send, join and leave;
+//           `window` is public, the same connection as everyone else sees it (plan-live-own-windows.md).
+//   live    { module, topic, data, from: { key, name, guest, window }, at, seq, spaceId }: a message, to every connection
+//           in that space whose reader may read the module there now, never the sending connection (the sender's other
+//           windows hear it), and for `to` only those people's (the sender's other windows only when `to` names them).
+//           `from.window` is the sending connection's public id, set here. `at` is the server's time (ms) and `seq`
+//           counts up per module and space.
 //   joined  { module, spaceId, person: { key, name, guest }, people: [...] }: someone joined that module's live messages
 //           there; `people` is everyone joined now. To the other readers.
 //   left    { module, spaceId, person, people }: someone left (a leave, access lost, or their stream closed and did not
@@ -17880,11 +17883,14 @@ function livePerson(key) {
 const liveShown = (p) => (p.guest ? { key: p.key, name: p.name, guest: true } : livePerson(p.key));
 const liveModulePeople = (moduleId, spaceId) => moduleLive.people(moduleId, spaceId).map(liveShown).filter(Boolean);
 
-// Writes `bytes` to the connections in the space whose reader may read the module there now; never to `except`'s own
-// connections, and with `to`, only to those people's.
-function tellModuleLive(moduleId, spaceId, bytes, { except = null, to = null } = {}) {
+// Writes `bytes` to the connections in the space whose reader may read the module there now; never to the connection
+// `exceptConnection` (a message's sending connection: the sender's other windows still hear it), never to any connection
+// of the person `exceptPerson` (joined and left: a person's own windows are not told of their own coming and going), and
+// with `to`, only to those people's.
+function tellModuleLive(moduleId, spaceId, bytes, { exceptConnection = null, exceptPerson = null, to = null } = {}) {
   for (const c of moduleLive.inSpace(spaceId)) {
-    if (except && c.who === except) continue;
+    if (exceptConnection && c.id === exceptConnection) continue;
+    if (exceptPerson && c.who === exceptPerson) continue;
     if (to && (!c.who || !to.includes(c.who))) continue;
     if (!c.mayRead(moduleId)) continue;
     c.deliver(bytes);
@@ -17893,7 +17899,7 @@ function tellModuleLive(moduleId, spaceId, bytes, { except = null, to = null } =
 // `who` is { key, name, guest } (a guest's name is the one on their pass; a person's is read again from their account).
 function tellModuleLivePeople(type, moduleId, spaceId, who) {
   const person = liveShown(who) || { key: who.key, name: '', guest: false };
-  tellModuleLive(moduleId, spaceId, liveEventBytes(type, { module: moduleId, spaceId, person, people: liveModulePeople(moduleId, spaceId) }), { except: who.key });
+  tellModuleLive(moduleId, spaceId, liveEventBytes(type, { module: moduleId, spaceId, person, people: liveModulePeople(moduleId, spaceId) }), { exceptPerson: who.key });
 }
 // Those whose grace ran out are told as left.
 function sweepModuleLive() {
@@ -17924,6 +17930,7 @@ function openModuleLive(req, res, env, who, me, space, readable) {
     return seen.get(moduleId);
   };
   const id = moduleLive.open({ who: me ? me.key : null, name: me ? me.name : '', guest: !who.user, space: space.id, deliver: (bytes) => sseWrite(res, bytes), mayRead });
+  const { window: windowId } = moduleLive.connection(id);
   const recheck = () => {
     if (!viewer) return;
     req._user = undefined;
@@ -17949,9 +17956,10 @@ function openModuleLive(req, res, env, who, me, space, readable) {
   liveEvents.on('access', onAccess);
   moduleEvents.on('modules', onAccess);
   const again = setInterval(onAccess, STREAM_RECHECK_MS);
-  sseWrite(res, `event: ready\ndata: ${JSON.stringify({ stream: id })}\n\n`);
+  sseWrite(res, `event: ready\ndata: ${JSON.stringify({ stream: id, window: windowId })}\n\n`);
   return {
     id,
+    window: windowId,
     close() {
       clearInterval(again);
       liveEvents.off('access', onAccess);
@@ -17989,7 +17997,9 @@ function moduleLiveFor(req, res) {
   if (!me) return void res.status(403).json({ error: `that ${word('guest')} pass is not valid; enter again` });
   return { manifest, space, who, perms, me };
 }
-// The module stream named by the body's `stream`, if it is this person's and in this space: else null, once refused.
+// The module stream named by the body's `stream`, if it is this person's, open and in this space: else null, once refused
+// (400 for a missing or malformed id, 409 for one that is not theirs, closed or in another space). Send, join and leave
+// all prove the connection this way.
 function moduleLiveConnection(req, res, ctx) {
   const stream = req.body && typeof req.body === 'object' && !Array.isArray(req.body) && Object.prototype.hasOwnProperty.call(req.body, 'stream') ? req.body.stream : undefined;
   if (typeof stream !== 'string' || !stream || stream.length > 64) return void res.status(400).json({ error: `stream must be the id the ${word('module')} stream gave` });
@@ -18011,12 +18021,17 @@ function moduleLiveWait(res, ctx, bytes = null) {
   return wait;
 }
 
-// POST /api/modules/:id/live?space=<id> { topic, data, to? }: a live message. Answers { ok: true } once the server took
-// it (never when it was delivered; nothing confirms that), or 400 (no `live` in the module, a bad topic, data or `to`),
+// POST /api/modules/:id/live?space=<id> { topic, data, to?, stream }: a live message from the connection `stream` (the
+// `ready` id of the sender's module stream there). Answers { ok: true } once the server took it (never when it was
+// delivered; nothing confirms that), or 400 (no `live` in the module, a bad topic, data or `to`, no `stream`), 409
+// (`stream` not the sender's own open connection in this space: nobody receives it and no rate is taken),
 // 401, 403 (no read there, the `publish` permission missing, a guest without a valid pass), 404, 413 (data over
 // the module's bytes: MODULE_LIVE_BYTES, or its `live.bytes` kept to MODULE_LIVE_MAX_BYTES) or 429 with Retry-After (past MODULE_LIVE_PER_SECOND, MODULE_LIVE_PER_PERSON or, for a guest,
 // MODULE_LIVE_PER_GUEST_LINK) or the space's MODULE_LIVE_SPACE_BYTES_PER_SECOND (a different sentence). The module and the space come from the
-// route and the server's own check, never from the message; `from`, `at` and `seq` are the server's.
+// route and the server's own check, never from the message; `from` (with `window`, the named connection's public id),
+// `at` and `seq` are the server's. The checks run in this order: who may use it, the publish permission, the body, the
+// size, the connection, the rates. It reaches every reader there but the sending connection (plan-live-own-windows.md):
+// the sender's other windows hear it, unless `to` leaves the sender out.
 app.post('/api/modules/:id/live', (req, res) => {
   const ctx = moduleLiveFor(req, res);
   if (!ctx) return;
@@ -18033,10 +18048,12 @@ app.post('/api/modules/:id/live', (req, res) => {
     return res.status(400).json({ error: 'the data must be plain JSON' });
   }
   if (bytes > mine.bytes) return res.status(413).json({ error: `a live message's data can be at most ${mine.bytes} bytes` });
+  const conn = moduleLiveConnection(req, res, ctx);
+  if (!conn) return;
   if (moduleLiveWait(res, ctx, bytes)) return;
   const { at, seq } = moduleLive.stamp(moduleId, ctx.space.id);
-  const message = { module: moduleId, topic: said.topic, data: said.data, from: liveShown(ctx.me), at, seq, spaceId: ctx.space.id };
-  tellModuleLive(moduleId, ctx.space.id, liveEventBytes('live', message), { except: ctx.me.key, to: said.to });
+  const message = { module: moduleId, topic: said.topic, data: said.data, from: { ...liveShown(ctx.me), window: conn.window }, at, seq, spaceId: ctx.space.id };
+  tellModuleLive(moduleId, ctx.space.id, liveEventBytes('live', message), { exceptConnection: conn.id, to: said.to });
   res.json({ ok: true });
 });
 // POST /api/modules/:id/live/join?space=<id> { stream }: this person's module stream there (the `ready` id) joins the

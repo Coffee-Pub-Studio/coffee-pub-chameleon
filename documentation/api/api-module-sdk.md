@@ -503,17 +503,21 @@ Short messages between the people using one module in one space: a pointer, a ty
 
 ```js
 const off = host.live.subscribe('pointer', (data, from, meta) => { ... }); // many handlers per topic; off() removes one
-await host.live.publish('pointer', { x, y });              // everyone else here who may see the module
+await host.live.publish('pointer', { x, y });              // everyone else here who may see the module, and your other windows
 await host.live.publish('nudge', { text }, { to: [key] }); // only these people (keys, or a guest's id)
 const stop = host.live.on('people', ({ joined, left, people }) => { ... }); // who has joined it here
 host.live.state;                                           // 'connecting' | 'open' | 'closed'
+host.live.window;                                          // this window's id, or null until the stream is ready
 host.live.on('state', (state) => { ... });                 // or host.on('live', ({ state }) => { ... })
 host.live.tint(key);                                       // that person's colour name
 ```
 
 - A topic is 1 to 40 of `a-z`, `0-9`, dot, underscore and dash.
-- `from` is `{ key, name, guest, tint }`. `tint` is one of `blue`, `green`, `teal`, `purple`, `orange`, `pink`, `gold`, `red`, the same for a person everywhere; draw it with `var(--tint-<tint>)`. `meta` is `{ topic, at, seq }`: the server's time and a sequence that counts up. A message older than the last one heard from that person is dropped.
-- You never hear your own messages. A message reaches only people who may read the module in that space now; access is asked again while the stream is open.
+- `from` is `{ key, name, guest, tint, window }`. `tint` is one of `blue`, `green`, `teal`, `purple`, `orange`, `pink`, `gold`, `red`, the same for a person everywhere; draw it with `var(--tint-<tint>)`. `window` says which of that person's windows sent the message. `meta` is `{ topic, at, seq }`: the server's time and a sequence that counts up.
+- **Windows.** One window is one page's connection to the server; every module frame on that page shares it. The same person with the space open in two browser tabs has two windows. `host.live.window` is this window's own id: `null` until the connection is ready, and a new one after every reconnect (you hear that as the `state` event). It is public, so it is safe to keep in a message or compare with `from.window`; the secret id the page sends with each message never reaches the module.
+- **Who hears a message.** The window that sent it never hears it. The same person's other windows do, so a pointer sent from one tab shows in the person's other tab; compare `from.window` with `host.live.window` to tell your own from another window's. With `to`, only the named people's windows hear it, and the sender's other windows hear it only when the sender's own key is in `to`. A message reaches only people who may read the module in that space now; access is asked again while the stream is open. `people`, `joined` and `left` stay per person, not per window.
+- **Old messages.** A message is dropped when its `seq` is not above the last one heard from that same sender and window, so a person's two windows never drop each other's messages. The SDK remembers the last `seq` for at most 500 senders' windows (the one heard longest ago goes first), forgets all of them when the connection is made again, and forgets every window of a person when that person leaves (`left`).
+- **Not connected yet.** While `host.live.state` is `connecting` (or after the connection was lost), `publish` rejects with status 409, "live messages are connecting; try again in a moment". Nothing is held for later. A 409 from the server for a connection it no longer knows puts the window back to connecting until the next ready.
 - The limits are the server's, and `publish` is refused past them: 256 bytes of `data`, 20 messages a second for one person in one module, 40 across modules, 60 for everyone on one guest link, 20 people in `to`. They are set by `MODULE_LIVE_BYTES`, `MODULE_LIVE_PER_SECOND`, `MODULE_LIVE_PER_PERSON`, `MODULE_LIVE_PER_GUEST_LINK` and `MODULE_LIVE_TO`.
 - A guest takes part with the pass from their guest link; a guest without a valid pass only receives.
 - The Whiteboard's live pointers use it. Verified: read from code, plus the checks named in the plan; a real call is not needed for this, and the limits were not run against a large crowd.

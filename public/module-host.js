@@ -1751,8 +1751,10 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
         // How the content fills the slot (the manifest's `content`): the SDK marks the module's document with it.
         content: contentFit,
         debug: debugOn(),
-        // host.live.state as it is now ('connecting', 'open' or 'closed'); each change after it is the 'live.state' event.
+        // host.live.state as it is now ('connecting', 'open' or 'closed') and host.live.window (this window's public id, or
+        // null); each change after it is the 'live.state' event, { state, window }.
         live: live.state(),
+        liveWindow: live.window(),
       };
     },
     // Live messages (host.live): cleaned and kept to this module and this space in public/module-live.js.
