@@ -3113,9 +3113,10 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // flyout at the bottom): the page's shared menu (host-menu.js) under the tab's caret, opened by space.js (openMenu with
   // the page's own entries). Its sections: Open for you, a switch per module (the conference and the chat too where they
   // are the canvas's: a page with no side column), each showing or hiding its module and leaving the menu open; Open files;
-  // the page's entries (Layouts, Rename, Delete); then, last and not on a narrow canvas, Arrange: one row naming the mode
+  // the page's entries (Bring everyone here, who is here); then, not on a narrow canvas, Arrange: one row naming the mode
   // (Panels or Windows) whose flyout holds the two modes and what each offers (Unstack all in Panels; Snap to grid, its
-  // grid size and Clean up in Windows). Then the note (noteEl). Drawn again from these items on every change while it is
+  // grid size and Clean up in Windows). Then the page's entries for editing the workspace (Edit layout, Rename, Change icon,
+  // Delete; `after`), then the note (noteEl). Drawn again from these items on every change while it is
   // open (refreshMenu), so a switch flipped shows what happened.
   const snapSizeRow = document.createElement('label');
   snapSizeRow.className = 'host-menu-range';
@@ -3192,12 +3193,14 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       items.push({ divider: true }, { heading: 'Arrange' });
       items.push({ icon: windowMode ? 'window-restore' : 'fa-solid fa-table-columns', label: windowMode ? 'Windows' : 'Panels', ariaLabel: `Arrange: ${windowMode ? 'Windows' : 'Panels'}`, items: arrangeItems });
     }
+    const after = typeof menuAfter === 'function' ? menuAfter() : [];
+    if (Array.isArray(after) && after.length) items.push({ divider: true }, ...after);
     if (noteEl) items.push({ element: noteEl });
     return items;
   }
   // The menu on a locked workspace's tab: no Open for you (nothing is added or closed here); the open files; the page's own
-  // entries (a moderator's Edit layout, Rename, Change icon, Delete, Bring everyone here); then the arrangement, not on a narrow
-  // canvas. Then the note.
+  // entries (Bring everyone here, who is here); then the arrangement, not on a narrow canvas; then the page's entries after it
+  // (a moderator's Edit layout, Rename, Change icon, Delete). Then the note.
   function lockedMenuEntries() {
     const items = [];
     const filesOpen = fileWindowCount(canvasDoc());
@@ -3205,20 +3208,24 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     const extra = typeof menuExtra === 'function' ? menuExtra() : [];
     if (Array.isArray(extra) && extra.length) items.push(...(items.length ? [{ divider: true }] : []), ...extra);
     if (!isNarrow()) items.push(...(items.length ? [{ divider: true }] : []), { heading: 'Arrange' }, ...lockedArrangeItems());
+    const after = typeof menuAfter === 'function' ? menuAfter() : [];
+    if (Array.isArray(after) && after.length) items.push(...(items.length ? [{ divider: true }] : []), ...after);
     if (noteEl) items.push({ element: noteEl });
     return items;
   }
   let menuTrigger = null; // the tab's caret the menu opened from
-  let menuExtra = null; // the page's own entries for that tab
+  let menuExtra = null; // the page's own entries for that tab, before Arrange (Bring everyone here, who is here)
+  let menuAfter = null; // the page's own entries after Arrange (a workspace's Edit layout, Rename, Change icon, Delete)
   const menuOpen = () => Boolean(menuTrigger) && hostMenuOpen(menuTrigger);
   // Open the tab menu under `trigger` (a popover: the page's shared menu, no Save; every entry acts at once), with the
   // page's own entries (`extra()`), or close it when it is open from there already. Never on a phone, where the tab bar
   // is the list. While it is open it is drawn again on every change (refreshMenu), so a switch flipped shows what happened.
-  function openMenu(trigger, extra = null) {
+  function openMenu(trigger, extra = null, after = null) {
     if (inline() || !trigger) return;
     if (hostMenuOpen(trigger)) { openHostMenu(trigger, menuEntries); return; } // the same button again: closes it
     menuTrigger = trigger;
     menuExtra = extra;
+    menuAfter = after;
     onMenu?.(true);
     openHostMenu(trigger, menuEntries);
   }
