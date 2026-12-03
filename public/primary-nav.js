@@ -306,7 +306,8 @@ export function layoutTabs({ bar = [], system = [], shared = [], own = [], curre
 // they fit side by side in `avail`; else the tabs leave from the right, one at a time, into a "..." after the last one
 // shown, as many staying as fit with the "..." (`more`, its width) beside them. The tab that opens first (`first`, its
 // index; -1 for none) and the tab shown now (`current`, its index; -1 for none) never leave (Thomas, 2026-10-13, for the
-// Workspace that opened first then): they stay even where nothing else fits, and the bar's other tools give way after them.
+// Workspace that opened first then): they stay even where nothing else fits, and the bar's other tools give way after them;
+// with neither, the leftmost stays.
 // Tabs are never shortened. `widths` are the tabs' widths in order, `gap` the space between two neighbours.
 // `keepMore`: the "..." shows whatever fits (it holds New workspace), so it and its gap are counted even when every tab
 // fits; they are counted once, here, and never taken off `avail` by the caller as well. Gives { out, count, more }: the
@@ -321,8 +322,9 @@ export function tabOverflow({ avail, gap = 0, widths = [], more = 0, current = -
   const others = all.filter((i) => !pinned(i));
   if (!others.length) return { out: [], count: n, more: keepMore }; // nothing that may leave
   let keep = others.length - 1;
+  const least = all.some(pinned) ? 0 : 1; // with none that stays, the leftmost does: the bar is never only the "..."
   const shownWith = (k) => all.filter((i) => pinned(i) || others.slice(0, k).includes(i));
-  while (keep > 0 && row(shownWith(keep)) + gap + more > limit + 0.5) keep -= 1;
+  while (keep > least && row(shownWith(keep)) + gap + more > limit + 0.5) keep -= 1;
   const out = others.slice(keep);
   return { out, count: n - out.length, more: true };
 }

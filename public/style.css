@@ -8996,12 +8996,6 @@ h4.setup-subheading {
   white-space: nowrap;
 }
 
-.setup-workspace-content {
-  margin: 0 0 6px 28px;
-  padding-left: 10px;
-  border-left: 2px solid var(--border);
-}
-
 .setup-subheading {
   margin: 2px 0 0;
   color: var(--text-dim);
@@ -9072,29 +9066,6 @@ h4.setup-subheading {
 
 .setup-layout-first {
   flex: none;
-}
-
-/* First visit: the line naming a default layout, with Stop using it. */
-.setup-opens-with-layout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin: 6px 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
-  background: var(--bg-card);
-  font-size: var(--text-14);
-}
-
-.setup-opens-with-layout[hidden] {
-  display: none;
-}
-
-.setup-opens-with-layout-text {
-  flex: 1 1 12em;
-  min-width: 0;
 }
 
 /* Phases: the phase sheet's rows (phase-sheet:start above), inline, each a card as on a phone: the name, then Start and
@@ -9246,17 +9217,12 @@ h4.setup-subheading {
 
   .setup-picture-pick,
   #setup-picture-remove,
-  #setup-opens-with-layout-stop,
   .setup-choice {
     min-height: 44px;
   }
 
   .setup-layout-move .btn {
     --btn-h: 44px;
-  }
-
-  .setup-workspace-content {
-    margin-left: 18px;
   }
 
   .topbar .setup-bar-name {

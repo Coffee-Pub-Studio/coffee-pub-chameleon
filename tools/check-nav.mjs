@@ -608,23 +608,20 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
 
 test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): the layouts for everyone that load as their tab does, New layout for everyone for those who may share, Rename and Delete only on a workspace the person added; New workspace in the tabs\' "..."; no saved layouts or favorites of one\'s own', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  const items = space.slice(space.indexOf('function tabMenuItems(id) {'), space.indexOf('function layoutRowItems(layoutId, anchor = null) {'));
-  assert.match(items, /items\.push\(\{ heading: 'Layouts' \}\);\n\s*for \(const l of shared\) \{/, 'the layouts for everyone, under Layouts');
-  assert.match(items, /tag: l\.id === layoutList\.defaultLayout \? 'Default' : undefined,/);
-  assert.match(items, /onPick: \(\) => \{ pressLayoutTab\(l\.id\); \},/, 'a press shows it as its tab does');
-  assert.match(items, /more: mayChangeLayout\(true\) \|\| maySetDefault\(true\) \? \(anchor\) => layoutRowItems\(l\.id, anchor\) : undefined,/);
-  assert.match(items, /if \(mayShare\) items\.push\(\{ icon: 'user-group', label: 'New layout for everyone', onPick: \(\) => openShapeSheet\(\) \}\);/);
-  assert.match(items, /const own = findOwn\(id\);\n\s*if \(own\) \{/, 'Rename and Delete only on one the person added');
-  // Edit layout (decisions 40 and 45) on every editable workspace, for anyone who keeps workspaces; the same picker sheet.
-  assert.match(items, /if \(layoutList\.spaceId && mayOwn\(\) && isEditable\(id\)\) \{\n[^\n]*\n\s*items\.push\(\{ icon: 'table-columns', label: 'Edit layout', onPick: \(\) => editLayout\(id\) \}\);/, 'Edit layout on an editable workspace');
+  const items = space.slice(space.indexOf('function tabMenuItems(id) {'), space.indexOf('async function deleteShared('));
+  // A shared workspace's tab (plan-shared-workspaces.md, step 3), for those who may share (the server's canShare, never a
+  // guest): Edit layout, Rename, Change icon, Delete for everyone and Bring everyone here. No Layouts list: each is a tab.
+  assert.match(items, /const shared = findShared\(id\);\n\s*if \(shared && layoutList\.canShare && !guestMode\) \{/, 'a shared tab\'s entries only for those who may share');
+  for (const label of ['Edit layout', 'Rename', 'Change icon', 'Delete']) assert.ok(items.includes(`label: '${label}'`), `a shared tab offers ${label}`);
+  assert.match(items, /confirm: `Delete \$\{shared\.name\} for everyone\?`, armed: true/);
+  assert.match(items, /if \(mayBring\(\)\) items\.push\(\{ icon: 'people-arrows', label: 'Bring everyone here',/);
+  assert.ok(!/heading: 'Layouts'|layoutRowItems|mayChangeLayout|maySetDefault/.test(space), 'no Layouts list and no default to set in the tab menu: every shared workspace is a tab');
+  assert.match(items, /const own = findOwn\(id\);\n\s*if \(own && mayOwn\(\)\) \{/, 'Rename and Delete on one the person added');
+  // Edit layout (decisions 40 and 45) on a workspace the person added; the same picker sheet.
+  assert.match(items, /items\.push\(\{ icon: 'table-columns', label: 'Edit layout', onPick: \(\) => editLayout\(id\) \}\);/, 'Edit layout on an editable workspace');
   assert.match(space, /openShapeSheet\(null, \{ workspace: ws, start: workspaceStart\(ws\) \}\)/, 'Edit layout is the layout picker sheet, not a second editor');
   assert.match(items, /label: 'Delete', confirm: `Delete \$\{own\.name\}\?`, armed: true/);
   assert.ok(!/label: 'New layout'|Save as new layout|openSaveLayout|isFavorite|setFavorite/.test(space), 'no layouts or favorites of one\'s own');
-  assert.match(space, /const mayChangeLayout = \(shared\) => !guestMode && \(!shared \|\| layoutList\.canShare\);/, 'a guest changes nothing; shared ones only with the right');
-  // The ... on a layout for everyone: Edit (the picker), Rename, Change icon, Delete.
-  const menuFn = space.slice(space.indexOf('function layoutRowItems(layoutId, anchor = null) {'), space.indexOf('async function setDefaultLayout('));
-  for (const label of ['Edit', 'Rename', 'Change icon', 'Delete']) assert.ok(menuFn.includes(`label: '${label}'`), `the ... offers ${label}`);
-  assert.ok(!menuFn.includes('Replace with this layout'), 'no Replace: a layout for everyone is a shape');
   // Read again as a menu opens, drawn again while it is open.
   assert.match(space, /onMenu: \(open\) => \{ if \(open\) refreshLayouts\(\); \},/);
   assert.match(space, /mayOwn\(\) \? layoutRequest\('GET', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`\)\.catch\(\(\) => null\) : null,/, 'the person\'s own workspaces, beside the layouts');
@@ -636,7 +633,7 @@ test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): t
   const ren = space.slice(space.indexOf('function renameWorkspace('), space.indexOf('async function deleteWorkspace('));
   assert.match(ren, /layoutRequest\('PATCH', `\/api\/spaces\/\$\{encodeURIComponent\(layoutSpaceId\(\)\)\}\/workspaces\/\$\{encodeURIComponent\(workspaceId\)\}`, \{ name \}\)/);
   const del = space.slice(space.indexOf('async function deleteWorkspace('), space.indexOf('function startRename('));
-  assert.match(del, /if \(currentLayoutTab === workspaceId\) pressLayoutTab\('workspace'\);/, 'the Workspace first, when it is the one shown');
+  assert.match(del, /if \(currentLayoutTab === workspaceId\) \{ const to = fallbackTab\(workspaceId\); if \(to\) pressLayoutTab\(to\); else showNoWorkspace\(\); \}/, 'another tab first, when it is the one shown');
   assert.match(del, /canvas\.forgetWorkspace\(workspaceId\);/);
   // The sheet: a <dialog> with Name, the refusal, Save and Cancel.
   const sheet = space.slice(space.indexOf('function openLayoutSheet('), space.indexOf('function openNewWorkspace() {'));
@@ -647,43 +644,21 @@ test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): t
   assert.match(space, /const layoutSpaceId = \(\) => \(currentSpace && !currentSpace\.isAside \? currentSpace\.id : null\);/);
 });
 
-test('the default layout (plan-saved-layouts.md, step 4): Make default in a shared row\'s ..., restore() on a first visit, the Set up panel\'s line', () => {
+test('the first visit (plan-shared-workspaces.md, step 3): the workspace a visit opens on, named by the page and restored by the canvas; no Make default in a tab menu; availability is gone from the pages', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   const settings = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
   const settingsHtml = settings; // the panel draws its markup in space-setup.js (space-settings.html is gone)
-  // Only on a shared row, only for those the server says may set it (canSetDefault), never a guest.
-  assert.match(space, /const maySetDefault = \(shared\) => !guestMode && shared && layoutList\.canSetDefault;/);
+  // What opens first is Set up's (Opens first on the Layout tab), never a tab menu's Make default.
+  assert.ok(!/Make default|Stop using as default|function setDefaultLayout\(|function layoutRowItems\(/.test(space), 'no Make default in the page');
   assert.match(space, /canSetDefault: Boolean\(got\.canSetDefault\)/, 'read from GET .../layouts');
-  assert.match(space, /more: mayChangeLayout\(true\) \|\| maySetDefault\(true\) \? \(anchor\) => layoutRowItems\(l\.id, anchor\) : undefined,/, 'the ... shows for one who may only set the default');
-  assert.match(space, /tag: l\.id === layoutList\.defaultLayout \? 'Default' : undefined,/, 'the default entry is marked Default');
-  const menuFn = space.slice(space.indexOf('function layoutRowItems(layoutId, anchor = null) {'), space.indexOf('async function setDefaultLayout('));
-  assert.match(menuFn, /if \(maySetDefault\(shared\)\) \{/);
-  assert.match(menuFn, /layoutList\.defaultLayout === layoutId\n\s*\? \{ icon: 'star', regular: true, label: 'Stop using as default', onPick: \(\) => setDefaultLayout\(null, layout\) \}\n\s*: \{ icon: 'star', label: 'Make default', onPick: \(\) => setDefaultLayout\(layoutId, layout\) \}\);/);
-  const setFn = space.slice(space.indexOf('async function setDefaultLayout('), space.indexOf('// The small sheet (a <dialog>)'));
-  assert.match(setFn, /api\('PATCH', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}`, \{ defaultLayout: layoutId \}\)/);
-  assert.match(setFn, /await refreshLayouts\(/, 'the list again, for the Default mark');
-  // Delete reads the list again (the server clears the default).
-  assert.match(menuFn, /await layoutRequest\('DELETE', layoutUrl\(layoutSpaceId\(\), layoutId\)\);[\s\S]*?await refreshLayouts\(/);
-  // restore(): on entering, a first visit (or a guest) whose first visit is a shared layout loads it through loadLayout,
-  // whether or not Opens with is set (plan-layout-views.md, step 5); a remembered layout wins; a fresh request to open
-  // one object wins over both. Calendar or Map: the Workspace opens and restore() answers the tab the page presses.
-  const restore = canvasJs.slice(canvasJs.indexOf('  function restore('), canvasJs.indexOf('  // --- saved layouts'));
-  assert.match(restore, /const firstLayout = request \? 'workspace' : firstVisitLayout\(\{ firstVisit: spaceFirstVisit, remembered: saved\.__open, guest, entering: enteringNow, last \}\);/);
-  assert.match(restore, /if \(firstLayout !== 'workspace' && firstLayout !== last && spaceDefaultLayout && spaceDefaultLayout\.id === firstLayout\) \{[\s\S]*?loadLayout\(spaceDefaultLayout\);\n\s*return null;/);
-  assert.ok(!/Array\.isArray\(spaceOpensWith\) &&/.test(restore), 'a layout no longer needs Opens with to be set');
-  assert.ok(restore.indexOf('loadLayout(spaceDefaultLayout)') < restore.indexOf('whatOpens({'), 'before the module list');
-  assert.match(restore, /return tab && !isNarrow\(\) \? tab : null;/, 'Calendar or Map: the tab, wider than a phone');
-  assert.match(canvasJs, /const enteringNow = entering;\n\s*entering = false;/, 'only the restore on entering (not the Workspace tab\'s) shows the first visit\'s layout');
-  assert.match(canvasJs, /entering = Boolean\(id\);/, 'refresh() of a space arms it');
-  assert.match(space, /const firstTab = canvas\.restore\(\{ last: restorableLast\(\) \}\);[^\n]*\n[\s\S]*?refreshLayouts\(\)\.then\(\(\) => showFirstVisitTab\(firstTab, enteredId\)\);/, 'the tab is pressed once the layouts are read');
-  const showFirst = space.slice(space.indexOf('function showFirstVisitTab('), space.indexOf('function layoutTabList() {'));
-  assert.match(showFirst, /if \(!id \|\| currentLayoutTab !== 'workspace' \|\| layoutSpaceId\(\) !== spaceId \|\| layoutList\.spaceId !== spaceId\) return;\n\s*(?:\/\/[^\n]*\n\s*)?if \(layoutTabList\(\)\.some\(\(t\) => t\.layout === id\) \|\| findLayout\(id\)\) pressLayoutTab\(id, null, \{ remember: false \}\);/, 'through the tab\'s own press, so the Workspace stays behind');
-  assert.match(canvasJs, /spaceDefaultLayout = answer\.defaultLayout && typeof answer\.defaultLayout\.shape === 'string' && Array\.isArray\(answer\.defaultLayout\.areas\) \? answer\.defaultLayout : null;/, 'from GET /api/modules/for-space: a layout for everyone is a shape (plan-layout-picker.md, step 6)');
-  assert.match(canvasJs, /spaceFirstVisit = answer\.firstVisit && typeof answer\.firstVisit\.layout === 'string'\n\s*\? answer\.firstVisit/, 'the first visit as the server resolved it');
-  // Make default sets the default alone, and says what a first visit opens.
-  assert.ok(!/defaultLayout: layoutId, opensWith|opensWith[^\n]*defaultLayout: layoutId/.test(setFn), 'Make default never sends Opens with');
-  assert.match(setFn, /`A first visit opens \$\{layout\.name\} now\.`/);
+  // The workspace a visit opens on: this person's last, else the server's first visit, else the first tab (firstVisitLayout);
+  // the canvas restores it as this person left it, from its own start (startOf).
+  const firstFn = space.slice(space.indexOf('function firstTabFor() {'), space.indexOf('function showNoWorkspace() {'));
+  assert.match(firstFn, /const id = firstVisitLayout\(\{ firstVisit: layoutList\.firstVisit, guest, last: restorableLast\(\) \}\);/);
+  assert.match(firstFn, /if \(!id\) return fallbackTab\(\);/, 'none set: the first tab');
+  assert.match(space, /currentLayoutTab = currentSpace\.isAside \? null : firstTabFor\(\);\n\s*syncConferenceView\(\);\n\s*canvas\.restore\(\{ tab: currentLayoutTab, \.\.\.startOf\(currentLayoutTab\) \}\);/, 'entering a space restores the workspace it opens on');
+  assert.ok(!/spaceDefaultLayout|spaceFirstVisit|entering = Boolean/.test(canvasJs), 'the canvas reads no first visit of its own: the page names the workspace');
   // Availability is gone from the pages (plan-layout-views.md, step 6): no "every space" checkbox on Manage > Modules,
   // no per-module switches in space settings' Modules tab, and the Lobby note beside Enable.
   const adminSrc = fs.readFileSync(path.join(ROOT, 'public/admin.js'), 'utf8');
@@ -701,32 +676,25 @@ test('the default layout (plan-saved-layouts.md, step 4): Make default in a shar
   assert.match(fs.readFileSync(path.join(ROOT, 'public/host-menu.js'), 'utf8'), /aria-describedby/, 'the menu reads the description after the name');
   assert.match(fs.readFileSync(path.join(ROOT, 'public/composites.js'), 'utf8'), /icon: m\.icon, description: m\.description,/, 'a composite keeps its main\'s description');
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8'), /\.setup-module-(about|list|text)/, 'the list\'s styles went with it');
-  // Space settings: the line and Stop using it; a list set by hand refreshes it from the answered space.
-  assert.match(settingsHtml, /<button type="button" class="btn btn-small" id="setup-opens-with-layout-stop">Stop using it<\/button>/);
-  assert.ok(settingsHtml.indexOf('id="setup-opens-with-layout"') < settingsHtml.indexOf('id="setup-opens-with"'), 'above the Opens with line');
-  assert.match(settings, /`Opens with the layout \$\{known\.name\}`/);
-  // Moved to the panel: Calendar or Map as the first visit are choices of their own, named from the layouts payload.
-  assert.match(settings, /fixedAvailable\(\)\.filter\(\(r\) => r\.id !== 'workspace'\)\.map\(\(r\) => \(\{ id: r\.id, name: r\.name,/, 'the fixed layouts (Calendar and Map among them) are named choices');
-  // Changed on purpose: the page PATCHed defaultLayout at once; the panel keeps it as a draft for Save. Opens with is read only.
-  assert.match(settings, /function stopUsingLayout\(\) \{\n\s*state\.draft\.defaultLayout = null;/, 'Stop using it is a draft change, saved with Save');
+  // Set up has no Opens with line and no Stop using it: Opens first is a radio on the Layout tab's rows.
+  assert.ok(!/setup-opens-with|Stop using it|stopUsingLayout|fixedAvailable/.test(settings), 'no Opens with line in Set up');
   assert.ok(!/state\.draft\.opensWith|data-opens|setSwitch/.test(settings), 'Opens with has no switches and no draft: the template decides');
 });
 
-const sharedRowLineSrc = (space) => space.slice(space.indexOf('function sharedRowLine('), space.indexOf('const moduleHere'));
 test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layout for everyone and Edit open the picker in a sheet, Save sends the shape, a refusal is filed by part, the maker\'s line on the shared row only where cantOpen came, and no free-form save for everyone', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
   const hostMenu = fs.readFileSync(path.join(ROOT, 'public/host-menu.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
-  const items = space.slice(space.indexOf('function tabMenuItems(id) {'), space.indexOf('function layoutRowItems(layoutId, anchor = null) {'));
-  // New layout for everyone: only for those who may share (never a guest: canSave), after your own two.
-  assert.match(items, /if \(mayShare\) items\.push\(\{ icon: 'user-group', label: 'New layout for everyone', onPick: \(\) => openShapeSheet\(\) \}\);/);
-  // The maker's line: a shared row's hint, read after its name, worked out only from the server's cantOpen (owner, admin, moderators).
-  assert.match(items, /\.\.\.\(sharedRowLine\(l\) \? \{ hint: sharedRowLine\(l\), clamp: true \} : \{\}\),/);
-  const line = space.slice(space.indexOf('function sharedRowLine('), space.indexOf('const moduleNameHere'));
-  assert.match(line, /if \(!layoutList\.cantOpen \|\| !isShapeLayout\(l\)\) return '';/, 'nothing for a member or a guest: the server answers cantOpen only to those who may edit');
+  // New workspace for everyone (plan-shared-workspaces.md, step 3): in the tabs' "...", only for those who may share; a name
+  // first (openNewSharedWorkspace), then the picker's two steps. The maker's notice is the picker's (cantOpen), no row line.
+  assert.match(space, /\{ icon: 'user-group', label: 'New workspace for everyone', onPick: \(\) => \{ tabMenuOpener = layoutTabsMore; openNewSharedWorkspace\(\); \} \}/);
+  const newShared = space.slice(space.indexOf('function openNewSharedWorkspace() {'), space.indexOf('function renameWorkspace('));
+  assert.match(newShared, /if \(!id \|\| !layoutList\.canShare \|\| guestMode\) return;/, 'only for those who may share');
+  assert.match(newShared, /if \(layoutSpaceId\(\) === id\) openShapeSheet\(null, \{ name \}\);/, 'then the picker, with the name');
+  assert.ok(!/function sharedRowLine\(/.test(space), 'no row line: the Layouts list is gone');
   assert.match(space, /cantOpen: got\.cantOpen && typeof got\.cantOpen === 'object' && !Array\.isArray\(got\.cantOpen\) \? got\.cantOpen : null,/, 'read from GET .../layouts');
-  assert.match(space, /const emptyLayoutList = \(spaceId = null\) => \(\{ spaceId, shared: \[\], system: \[\], own: \[\], ownLimit: 0, cantOpen: null, firstVisit: null,/, 'every empty list has no cantOpen');
+  assert.match(space, /const emptyLayoutList = \(spaceId = null\) => \(\{ spaceId, shared: \[\], system: \[\], bar: \[\], own: \[\], ownLimit: 0, cantOpen: null, firstVisit: null,/, 'every empty list has no cantOpen');
   // The sheet: the picker, its own bar off, in a <dialog> on the shared action bar.
   const sheet = space.slice(space.indexOf('function openShapeSheet('), space.indexOf('// Change icon (plan-layout-views.md'));
   assert.match(sheet, /if \(!id \|\| \(personal \? !mayOwn\(\) \|\| !start : !layoutList\.canShare\)\) return;/, 'only for those who may share (Edit layout: anyone who keeps workspaces)');
@@ -759,10 +727,10 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.match(space, /names: got\.cantOpen && got\.names && typeof got\.names === 'object' && !Array\.isArray\(got\.names\) \? got\.names : null,/, 'names are read only beside cantOpen');
   assert.match(space, /const nameFromServer = \(id\) => \(layoutList\.names && Object\.prototype\.hasOwnProperty\.call\(layoutList\.names, id\)/, 'an own key only (no __proto__)');
   assert.ok(!/api\('GET', '\/api\/modules'\)/.test(space.slice(space.indexOf('// --- the layouts and workspaces of the space'), space.indexOf('// Change icon (plan-layout-views.md'))), 'the Layouts section asks for no catalog: nothing beyond GET .../layouts');
-  assert.match(sharedRowLineSrc(space), /nameOf: moduleNameHere,/, 'the row\'s line names a module the same way');
   assert.ok(sheet.indexOf('const startRecord = picker.value();') > sheet.indexOf('const picker = createLayoutPicker({'), 'the start record is the picker\'s read, so an unchanged Edit sheet is not dirty');
-  assert.match(sheet, /if \(!savedNow\) backToLayouts\(backTo\);/, 'Cancel and Escape put the keyboard back on the Layouts row');
-  assert.match(sheet, /setTimeout\(\(\) => backToLayouts\(backTo\), 0\);/, 'and so does Save, once the list is drawn again');
+  assert.match(sheet, /if \(!savedNow && backTo\) backToLayouts\(backTo\);/, 'Cancel and Escape put the keyboard back on Edit layout in the tab menu');
+  assert.match(sheet, /else if \(!savedNow && layoutTabsMore\.isConnected && !layoutTabsMore\.hidden\) layoutTabsMore\.focus\(\);/, 'a new one asked for in the "..." goes back there');
+  assert.match(sheet, /setTimeout\(\(\) => \{ const caret = tabMenuButton\(currentLayoutTab\);/, 'Save puts the keyboard on the tab\'s caret once the list is drawn again');
   const back = space.slice(space.indexOf('function backToLayouts('), space.indexOf('// Change icon (plan-layout-views.md'));
   assert.match(back, /if \(!canvas\.menuOpen\(\)\) openTabMenu\(currentLayoutTab\);/, 'the tab menu opens again under the shown tab\'s caret');
   assert.match(back, /querySelector\('\.host-menu:not\(\.host-menu-inline\)'\)/, 'and the row is found in that popover');
@@ -776,7 +744,7 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /:is\([^)]*\.layout-shape-sheet[^)]*\) \{ --dlg-w: var\(--dlg-w-browse\); \}/);
   assert.ok(!/--dlg-w:/.test(css), 'no --dlg-w in style.css');
   // Set up's First visit points to the picker, not to a free-form save.
-  assert.match(setup, /make one with New layout for everyone, in the menu on the Workspace tab\./, "First visit points to the Workspace tab's menu, where a layout for everyone is made");
+  assert.match(setup, /Make one with New workspace for everyone, in the menu at the end of the tabs\./, "Set up's Layout tab points to the tabs' menu, where a workspace for everyone is made");
   assert.ok(!/save one from the/.test(setup), 'the old way is gone');
 });
 
@@ -799,7 +767,7 @@ test('the layout tabs (plan-layout-views.md, steps 2 and 3): after the switcher 
   ];
   assert.deepEqual(arrange(left).flat().map((t) => t.id), ['space-switcher', 'layout-tabs'], 'the switcher, the tabs');
   assert.ok(!/id: 'view-workspace'|`dest-\$\{|spaceViews/.test(space), 'no view tools beside the tabs (plan-layout-views.md, step 3)');
-  assert.match(space, /const layoutTabsWanted = \(\) => \(oneBar\(\) \|\| guestTabs\(\)\) && !inAside\(\) && !phoneWidth\(\) && layoutTabList\(\)\.length > 0;/, 'never in an aside, home over the space, or on a phone; a guest has the Workspace\'s alone');
+  assert.match(space, /const layoutTabsWanted = \(\) => oneBar\(\) && !inAside\(\) && !phoneWidth\(\) && \(layoutTabList\(\)\.length > 0 \|\| mayAddWorkspace\(\)\);/, 'never in an aside, home over the space, or on a phone; a guest has no tabs');
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.topbar > \.nav-left > \.layout-tabs \{\n\s*display: none;/);
   // The group and its tabs: ids `layout-tab-<id>`, the link look, the current one marked, a "..." after them.
   assert.match(space, /layoutTabsEl\.id = 'layout-tabs';/);
@@ -811,31 +779,28 @@ test('the layout tabs (plan-layout-views.md, steps 2 and 3): after the switcher 
   assert.match(render, /if \(on\) b\.setAttribute\('aria-current', 'page'\); else b\.removeAttribute\('aria-current'\);/);
   assert.match(space, /function renderLayouts\(\) \{\n\s*renderLayoutTabs\(\);/, 'drawn whenever the menu\'s list is');
   assert.match(space, /const shownLayoutTab = \(\) => currentLayoutTab;/, 'the tab shown is the canvas\'s, no view over it');
-  // A press: Workspace puts back the remembered arrangement; any other tab, Calendar and Map (system layouts, their
-  // composite docked) as a saved favorite, holds the Workspace's memory and loads through canvas.loadLayout; the bars
-  // are drawn again (the focused module's own tools change with the layout; the Layout menu, Full screen and Pop out stay).
+  // A press (plan-shared-workspaces.md, step 3): every tab is a workspace, shown through canvas.showWorkspace with its own
+  // start (startOf: a shared one's shape and the version arranged from, a module's own, one the person added); the canvas
+  // puts back this person's arrangement of it. The bars are drawn again (the focused module's tools change with it).
   const press = space.slice(space.indexOf('function pressLayoutTab('), space.indexOf("layoutTabsEl.addEventListener('click'"));
-  assert.match(press, /if \(isEditable\(id\)\) \{\n\s*currentLayoutTab = id;\n\s*syncConferenceView\(\);[^\n]*\n\s*canvas\.showWorkspace\(id\);[^\n]*\n\s*rebaseLayout\(\);\n\s*renderLayoutTabs\(\);[^\n]*\n\s*nav\.draw\(\);\n\s*canvas\.refreshMenu\(\);/, 'an editable workspace (the Workspace or one added) puts back its own arrangement');
-  assert.match(press, /const layout = findSystemLayout\(id\) \|\| findLayout\(id\);\n\s*if \(!layout \|\| !\(Array\.isArray\(layout\.modules\) \|\| isShapeLayout\(layout\)\)\) return;/, 'a fixed layout (shown, or chosen from the menu with its tab off) is its system layout, loaded as a saved one is; a layout for everyone is a shape, loaded the same way');
-  assert.match(press, /canvas\.holdMemory\(\);[^\n]*\n\s*currentLayoutTab = id;\n\s*layoutBase = null;\n\s*renderLayoutTabs\(\);[^\n]*\n\s*nav\.draw\(\);[\s\S]*canvas\.loadLayout\(layout\);/);
-  assert.ok(press.indexOf('canvas.holdMemory()') < press.indexOf('canvas.loadLayout(layout)'), 'held before the load writes anything');
+  assert.match(press, /currentLayoutTab = id;\n\s*layoutBase = null;\n\s*renderLayoutTabs\(\);\n\s*nav\.draw\(\);/);
+  assert.match(press, /canvas\.showWorkspace\(id, \{ \.\.\.startOf\(id\), fresh \}\);/, 'one path for every tab');
+  assert.ok(!/holdMemory|loadLayout|isEditable/.test(press), 'nothing held, nothing loaded over an arrangement');
   assert.ok(!/showView|viewFrame|destinationsNow/.test(press), 'no view code: one path for every tab');
   assert.ok(!/function showView\(|function drawViews\(|function markViews\(|let currentView\b|currentView ===/.test(space), 'the view code is gone');
-  assert.match(space, /currentLayoutTab = 'workspace'; \/\/ entering a space opens on the Workspace tab/);
-  // Every editable workspace remembers its own (plan-workspaces.md, decisions 39 and 49): canvas.js writes nothing while
-  // a fixed tab holds, keeps each one's arrangement by id, and a space change drops the hold.
-  assert.match(canvasJs, /if \(!spaceId \|\| holdStore \|\| held\) return;/);
-  assert.match(canvasJs, /held = \{ space: spaceId, saved: structuredClone\(saved\) \};/);
-  assert.match(canvasJs, /if \(leaving\) arrangements\.set\(workspaceId, structuredClone\(leaving\)\);/);
-  assert.match(canvasJs, /saved = back \? structuredClone\(back\) : id === 'workspace' \? \{\} : \{ __open: \[\], __placed: true \};\n\s*restore\(\);/, 'one added and never arranged starts empty');
+  assert.match(space, /currentLayoutTab = null; \/\/ entering a space opens on its own first workspace/);
+  // Every workspace remembers its own: canvas.js keeps each one's arrangement by id, writes it to its own arrangement, with
+  // the version of a shared one it was arranged from (base), and holds nothing.
+  assert.ok(!/holdMemory|resumeMemory|held = \{ space/.test(canvasJs), 'no hold: every tab is a workspace');
+  assert.match(canvasJs, /if \(!spaceId \|\| holdStore\) return; \/\/ an aside remembers nothing/);
+  assert.match(canvasJs, /if \(workspaceId && workspaceId !== id && !guest\) arrangements\.set\(workspaceId, structuredClone\(saved\)\);/);
   assert.match(canvasJs, /const url = `\/api\/spaces\/\$\{encodeURIComponent\(job\.space\)\}\/workspaces\/\$\{encodeURIComponent\(job\.workspace\)\}\/arrangement`;/, 'each written to its own arrangement');
-  assert.match(canvasJs, /held = null; \/\/ a hold is the space left's/);
   // The fit: tabOverflow, the keyboard on a tab that leaves to the "..."; the "..." menu on the shared menu.
   const fit = space.slice(space.indexOf('function fitLayoutTabs('), space.indexOf('function pressLayoutTab('));
   assert.match(fit, /const current = tabs\.findIndex\(\(b\) => b\.dataset\.layoutTab === shownLayoutTab\(\)\);/, 'the tab shown is told to the fit');
   // A tab's width is its own and its faces' (plan-workspaces.md, decision 47): the two leave into the "..." together.
   assert.match(fit, /const widths = tabs\.map\(\(b, i\) => w\(b\) \+ after\(sides\[i\]\) \+ after\(carets\[i\]\)\);/, 'a tab, its faces and its caret leave together');
-  assert.match(fit, /tabOverflow\(\{ avail: room, gap, widths, more, keepMore: always, current, workspace: [^\n]*\}\)/, 'the "..." is always there while New workspace is offered');
+  assert.match(fit, /tabOverflow\(\{ avail: room, gap, widths, more, keepMore: always, current, first: [^\n]*\}\)/, 'the "..." is always there while New workspace is offered; the tab that opens first stays');
   // Issue #1091, item 3: the "..." and its gap are counted once (tabOverflow's keepMore), never also taken off the room.
   assert.match(fit, /const room = avail - 1;\n/, 'the room is the width given, a pixel spare, and nothing taken off for the "..."');
   assert.match(fit, /sides\[i\]\?\.classList\.toggle\('layout-tab-out', out\.includes\(i\)\)/);
@@ -861,10 +826,10 @@ test('Rename and Change icon (plan-layout-views.md, step 4; plan-workspaces.md, 
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.ok(!/function systemRowItems\(|systemLayoutUrl/.test(space), 'no system row: a person neither renames nor re-icons the owner\'s tabs');
-  const rowFn = space.slice(space.indexOf('function layoutRowItems(layoutId, anchor = null) {'), space.indexOf('async function setDefaultLayout('));
-  assert.match(rowFn, /label: 'Rename', onPick: \(\) => startRename\(layoutId\) \},\n\s*\{ icon: 'icons', label: 'Change icon', onPick: \(\) => startChangeIcon\(layoutId\) \},\n\s*\{ icon: 'trash', label: 'Delete'/);
-  assert.ok(rowFn.indexOf("label: 'Change icon'") > rowFn.indexOf('if (!mayChangeLayout(shared)) return entries;'), 'only where the layout may be changed');
-  assert.match(space, /const userLayoutIcon = \(l\) => \(\/\^\[a-z0-9-\]\{1,40\}\$\/\.test\(l\.icon \|\| ''\) && l\.icon !== 'object-group' \? l\.icon : 'user-group'\);/);
+  // On a shared workspace's tab menu, for those who may share (plan-shared-workspaces.md, step 3).
+  const rowFn = space.slice(space.indexOf('function tabMenuItems(id) {'), space.indexOf('async function deleteShared('));
+  assert.match(rowFn, /label: 'Rename', onPick: \(\) => startRename\(id\) \}\);\n\s*items\.push\(\{ icon: 'icons', label: 'Change icon', onPick: \(\) => startChangeIcon\(id\) \}\);\n\s*items\.push\(\{ icon: 'trash', label: 'Delete'/);
+  assert.ok(rowFn.indexOf("label: 'Change icon'") > rowFn.indexOf('if (shared && layoutList.canShare && !guestMode) {'), 'only where the workspace may be changed');
   const rename = space.slice(space.indexOf('function startRename('), space.indexOf('// New layout for everyone, and Edit'));
   assert.match(rename, /await layoutRequest\('PUT', layoutUrl\(layoutSpaceId\(\), layoutId\), \{ name \}\);\n\s*sheet\.close\(\);\n\s*await refreshLayouts\(\);/);
   const sheet = space.slice(space.indexOf('function openLayoutSheet('), space.indexOf('function openNewWorkspace() {'));
@@ -888,7 +853,7 @@ test('Rename and Change icon (plan-layout-views.md, step 4; plan-workspaces.md, 
   assert.match(change, /await refreshLayouts\(\);/);
   // The tabs redraw on a new icon or name (their key holds both).
   // (and whether this person may bring everyone here: a fixed tab's faces then wear a caret)
-  assert.match(space, /const key = JSON\.stringify\(\[list\.map\(\(t\) => \[t\.id, t\.icon, t\.label, t\.temp === true, t\.pinned === true, isEditable\(t\.layout\)\]\), mayBring\(\)\]\);/);
+  assert.match(space, /const key = JSON\.stringify\(\[list\.map\(\(t\) => \[t\.id, t\.icon, t\.label, t\.pinned === true, hasMenu\(t\.layout\)\]\), mayBring\(\)\]\);/);
   assert.match(css, /\.layout-icon-grid \{[^}]*overflow-y: auto;/);
   assert.match(css, /\.layout-field-hint \{[^}]*color: var\(--text-dim\);/);
 });
@@ -932,55 +897,58 @@ test('layoutIconChoices(), iconMatches() and gridStep() (plan-layout-views.md, s
   assert.equal(gridStep(3, 'ArrowDown', 10, 0), 4, 'columns at least one');
 });
 
-test('layoutTabs() (plan-layout-views.md, step 2; plan-workspaces.md, decisions 39 and 44): Workspace first, the fixed tabs while their tab holds, then the workspaces the person added, in order; a layout for everyone only while shown; none for an aside; a guest the Workspace alone', () => {
+test('layoutTabs() (plan-shared-workspaces.md, step 3): the bar in its order, a module\'s workspace or a shared one, then the workspaces the person added; none for an aside, a guest or no space', () => {
   const system = [
-    { id: 'workspace', kind: 'system', name: 'Workspace', icon: 'columns', tab: true },
-    { id: 'calendar', kind: 'system', name: 'Calendar', icon: 'calendar-days', tab: true },
-    { id: 'maps', kind: 'system', name: 'Maps', icon: 'map-location-dot', tab: true },
+    { id: 'calendar', name: 'Calendar', icon: 'calendar-days', modules: [{ id: 'calendar', mode: 'dock' }] },
+    { id: 'maps', name: 'Maps', icon: 'map-location-dot', modules: [{ id: 'maps', mode: 'dock' }] },
+    { id: 'conference', name: 'Conference', icon: 'video', modules: [] },
   ];
-  const own = [{ id: 'wabc234', name: 'Planning' }, { id: 'wxyz789', name: 'Day plans' }];
-  const layouts = [{ id: 'la', name: 'LA', icon: 'object-group' }];
-  const t = layoutTabs({ system, own, layouts, space: 'keep' });
-  assert.deepEqual(t.map((x) => x.id), ['layout-tab-workspace', 'layout-tab-calendar', 'layout-tab-maps', 'layout-tab-wabc234', 'layout-tab-wxyz789'], 'the owner\'s tabs, then the person\'s own, in their order');
-  assert.deepEqual(t.map((x) => x.current), [true, false, false, false, false], 'the Workspace is current by default');
-  assert.deepEqual(t.slice(3).map((x) => [x.kind, x.label]), [['own', 'Planning'], ['own', 'Day plans']]);
-  assert.deepEqual(layoutTabs({ system: [system[0], { ...system[1], tab: false }, system[2]], space: 'keep' }).map((x) => x.layout), ['workspace', 'maps'], 'Calendar hidden: no tab');
-  assert.deepEqual(layoutTabs({ system: [{ ...system[0], tab: false }], space: 'keep' }).map((x) => x.layout), ['workspace'], 'the Workspace is always a tab');
-  assert.deepEqual(layoutTabs({ space: 'keep' }).map((x) => [x.layout, x.label, x.icon]), [['workspace', 'Workspace', 'columns']], 'the list not read yet: the Workspace alone');
-  assert.equal(layoutTabs({ system: [{ ...system[0], icon: 'bad icon!' }], space: 'keep' })[0].icon, 'columns', 'a malformed icon: the default');
-  assert.deepEqual(layoutTabs({ system, own: [own[0], own[0], { id: 'maps', name: 'X' }, { id: 'bad', name: 'Y' }], space: 'keep' }).map((x) => x.layout), ['workspace', 'calendar', 'maps', 'wabc234'], 'a workspace listed twice or with an id not of one added: left out');
-  assert.deepEqual(layoutTabs({ system, layouts, space: 'keep' }).map((x) => x.layout), ['workspace', 'calendar', 'maps'], 'no favorites: a layout for everyone has no tab of its own');
-  const shown = layoutTabs({ system, layouts, space: 'keep', current: 'la' });
-  assert.deepEqual(shown.map((x) => [x.layout, x.temp === true, x.current]).slice(-1), [['la', true, true]], 'while shown it has a temporary tab');
-  assert.equal(layoutTabs({ system, own, space: 'keep', current: 'wxyz789' }).find((x) => x.current).layout, 'wxyz789');
-  assert.deepEqual(layoutTabs({ system: [], own, layouts, space: 'keep', guest: true }).map((x) => x.layout), ['workspace'], 'a guest: the Workspace alone');
-  assert.deepEqual(layoutTabs({ system, own, layouts, space: 'keep', aside: true }), [], 'an aside: none');
-  assert.deepEqual(layoutTabs({ system }), [], 'no space: none');
+  const shared = [{ id: 'labc123', name: 'Workspace', icon: 'columns', shape: 'one', areas: [null] }, { id: 'ldef456', name: 'Planning', shape: 'one', areas: [null] }];
+  const own = [{ id: 'wabc234', name: 'Mine' }, { id: 'wxyz789', name: 'Day plans' }];
+  const bar = ['labc123', 'calendar', 'maps', 'conference'];
+  const t = layoutTabs({ bar, system, shared, own, space: 'keep' });
+  assert.deepEqual(t.map((x) => x.id), ['layout-tab-labc123', 'layout-tab-calendar', 'layout-tab-maps', 'layout-tab-conference', 'layout-tab-wabc234', 'layout-tab-wxyz789'], 'the bar in its order, then the person\'s own, in their order');
+  assert.deepEqual(t.map((x) => x.kind), ['shared', 'system', 'system', 'system', 'own', 'own']);
+  assert.deepEqual(t.map((x) => x.pinned === true), [true, true, true, true, false, false], 'what the bar shows is pinned for everyone');
+  assert.deepEqual(t.map((x) => x.current), [false, false, false, false, false, false], 'nothing is current by default: the page names the tab shown');
+  assert.deepEqual(t.slice(4).map((x) => [x.kind, x.label]), [['own', 'Mine'], ['own', 'Day plans']]);
+  assert.ok(!t.some((x) => x.layout === 'ldef456'), 'a shared workspace hidden in the bar has no tab');
+  assert.ok(!t.some((x) => x.label === 'Workspace' && x.layout === 'workspace'), 'no host Workspace: it is a shared workspace like any other');
+  assert.deepEqual(layoutTabs({ bar: ['ldef456', 'labc123'], shared, space: 'keep' }).map((x) => x.layout), ['ldef456', 'labc123'], 'the bar\'s order, a shared one anywhere in it');
+  assert.equal(layoutTabs({ bar: ['ldef456'], shared, space: 'keep' })[0].icon, 'columns', 'a shared one with no icon: columns');
+  assert.equal(layoutTabs({ bar: ['calendar'], system: [{ ...system[0], icon: 'bad icon!' }], space: 'keep' })[0].icon, 'puzzle-piece', 'a malformed icon: the default');
+  assert.deepEqual(layoutTabs({ bar: ['calendar', 'calendar', 'nothing', 'lzzzzzz'], system, shared, space: 'keep' }).map((x) => x.layout), ['calendar'], 'listed twice, or not a workspace here: once, or none');
+  assert.deepEqual(layoutTabs({ bar, system, shared, own: [own[0], own[0], { id: 'maps', name: 'X' }, { id: 'bad', name: 'Y' }], space: 'keep' }).map((x) => x.layout), ['labc123', 'calendar', 'maps', 'conference', 'wabc234'], 'a workspace listed twice or with an id not of one added: left out');
+  assert.deepEqual(layoutTabs({ space: 'keep' }), [], 'the list not read yet: no tabs');
+  assert.equal(layoutTabs({ bar, system, shared, own, space: 'keep', current: 'wxyz789' }).find((x) => x.current).layout, 'wxyz789');
+  assert.deepEqual(layoutTabs({ bar, system, shared, own, space: 'keep', guest: true }), [], 'a guest: no tabs');
+  assert.deepEqual(layoutTabs({ bar, system, shared, own, space: 'keep', aside: true }), [], 'an aside: none');
+  assert.deepEqual(layoutTabs({ bar, system, shared }), [], 'no space: none');
 });
 
-test('tabOverflow() (plan-layout-views.md, decisions 14 and 17; Thomas, 2026-10-13): all while they fit; else the tabs leave from the right into the "...", never the Workspace or the tab shown', () => {
+test('tabOverflow() (plan-layout-views.md, decisions 14 and 17; plan-shared-workspaces.md, step 3): all while they fit; else the tabs leave from the right into the "...", never the tab that opens first (`first`) or the tab shown', () => {
   const widths = [100, 90, 60, 80];
   const all = 100 + 90 + 60 + 80 + 3 * 2;
-  assert.deepEqual(tabOverflow({ avail: 1000, gap: 2, widths, more: 30 }), { out: [], count: 4, more: false }, 'wide enough: every tab, no "..."');
-  assert.deepEqual(tabOverflow({ avail: all, gap: 2, widths, more: 30 }), { out: [], count: 4, more: false }, 'exactly the width: every tab');
-  assert.deepEqual(tabOverflow({ avail: all - 1, gap: 2, widths, more: 30 }), { out: [3], count: 3, more: true }, 'a pixel short: the last tab into the "..."');
-  assert.deepEqual(tabOverflow({ avail: 100 + 90 + 60 + 2 * 2 + 2 + 30, gap: 2, widths, more: 30 }), { out: [3], count: 3, more: true }, 'three and the "..."');
-  assert.deepEqual(tabOverflow({ avail: 100 + 90 + 60 + 2 * 2 + 2 + 29, gap: 2, widths, more: 30 }), { out: [2, 3], count: 2, more: true }, 'one more leaves, from the right');
-  assert.deepEqual(tabOverflow({ avail: 100 + 2 + 30, gap: 2, widths, more: 30 }), { out: [1, 2, 3], count: 1, more: true }, 'the Workspace and the "..."');
-  assert.deepEqual(tabOverflow({ avail: 40, gap: 2, widths, more: 30 }), { out: [1, 2, 3], count: 1, more: true }, 'the Workspace never leaves, even where it does not fit (the bar\'s other tools give way after it)');
-  assert.deepEqual(tabOverflow({ avail: 0, gap: 2, widths, more: 30 }), { out: [1, 2, 3], count: 1, more: true });
-  assert.deepEqual(tabOverflow({ avail: Infinity, widths }), { out: [], count: 4, more: false });
-  assert.deepEqual(tabOverflow({ avail: 10, widths: [] }), { out: [], count: 0, more: false }, 'no tabs: nothing');
-  assert.deepEqual(tabOverflow({ avail: 10, widths: [100] }), { out: [], count: 1, more: false }, 'the Workspace alone: no "..." for nothing');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 1000, gap: 2, widths, more: 30 }), { out: [], count: 4, more: false }, 'wide enough: every tab, no "..."');
+  assert.deepEqual(tabOverflow({ first: 0, avail: all, gap: 2, widths, more: 30 }), { out: [], count: 4, more: false }, 'exactly the width: every tab');
+  assert.deepEqual(tabOverflow({ first: 0, avail: all - 1, gap: 2, widths, more: 30 }), { out: [3], count: 3, more: true }, 'a pixel short: the last tab into the "..."');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 100 + 90 + 60 + 2 * 2 + 2 + 30, gap: 2, widths, more: 30 }), { out: [3], count: 3, more: true }, 'three and the "..."');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 100 + 90 + 60 + 2 * 2 + 2 + 29, gap: 2, widths, more: 30 }), { out: [2, 3], count: 2, more: true }, 'one more leaves, from the right');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 100 + 2 + 30, gap: 2, widths, more: 30 }), { out: [1, 2, 3], count: 1, more: true }, 'the Workspace and the "..."');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 40, gap: 2, widths, more: 30 }), { out: [1, 2, 3], count: 1, more: true }, 'the Workspace never leaves, even where it does not fit (the bar\'s other tools give way after it)');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 0, gap: 2, widths, more: 30 }), { out: [1, 2, 3], count: 1, more: true });
+  assert.deepEqual(tabOverflow({ first: 0, avail: Infinity, widths }), { out: [], count: 4, more: false });
+  assert.deepEqual(tabOverflow({ first: 0, avail: 10, widths: [] }), { out: [], count: 0, more: false }, 'no tabs: nothing');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 10, widths: [100] }), { out: [], count: 1, more: false }, 'the Workspace alone: no "..." for nothing');
   // The tab shown stays where it is, with the Workspace; the others leave from the right.
-  assert.deepEqual(tabOverflow({ avail: 100 + 80 + 2 + 2 + 30, gap: 2, widths, more: 30, current: 3 }), { out: [1, 2], count: 2, more: true }, 'the last tab shown: it stays, the two before it leave');
-  assert.deepEqual(tabOverflow({ avail: 100 + 90 + 80 + 2 * 2 + 2 + 30, gap: 2, widths, more: 30, current: 3 }), { out: [2], count: 3, more: true }, 'the rightmost of the others leaves first, not the tab shown');
-  assert.deepEqual(tabOverflow({ avail: 100 + 2 + 30, gap: 2, widths, more: 30, current: 1 }), { out: [2, 3], count: 2, more: true }, 'the second tab shown: it stays past the width');
-  assert.deepEqual(tabOverflow({ avail: 0, gap: 2, widths, more: 30, current: 0 }), tabOverflow({ avail: 0, gap: 2, widths, more: 30 }), 'the Workspace shown: as with none');
-  assert.deepEqual(tabOverflow({ avail: 0, gap: 2, widths: [100, 90], more: 30, current: 1 }), { out: [], count: 2, more: false }, 'nothing that may leave: no "..."');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 100 + 80 + 2 + 2 + 30, gap: 2, widths, more: 30, current: 3 }), { out: [1, 2], count: 2, more: true }, 'the last tab shown: it stays, the two before it leave');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 100 + 90 + 80 + 2 * 2 + 2 + 30, gap: 2, widths, more: 30, current: 3 }), { out: [2], count: 3, more: true }, 'the rightmost of the others leaves first, not the tab shown');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 100 + 2 + 30, gap: 2, widths, more: 30, current: 1 }), { out: [2, 3], count: 2, more: true }, 'the second tab shown: it stays past the width');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 0, gap: 2, widths, more: 30, current: 0 }), tabOverflow({ first: 0, avail: 0, gap: 2, widths, more: 30 }), 'the Workspace shown: as with none');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 0, gap: 2, widths: [100, 90], more: 30, current: 1 }), { out: [], count: 2, more: false }, 'nothing that may leave: no "..."');
   for (let current = -1; current < widths.length; current += 1) {
     for (let avail = 0; avail <= all + 5; avail += 1) {
-      const { out, count, more } = tabOverflow({ avail, gap: 2, widths, more: 30, current });
+      const { out, count, more } = tabOverflow({ first: 0, avail, gap: 2, widths, more: 30, current });
       assert.ok(!out.includes(0) && !out.includes(current), `at ${avail} px the Workspace and tab ${current} stay`);
       assert.equal(count, widths.length - out.length);
       assert.equal(more, out.length > 0);
@@ -994,13 +962,17 @@ test('tabOverflow() (plan-layout-views.md, decisions 14 and 17; Thomas, 2026-10-
   }
   // keepMore (New workspace is in the "...", so it always shows): the "..." and its one gap are counted once, also while
   // every tab fits (issue #1091, item 3: the gap was counted twice, and a tab that fitted left).
+  // No tab opens first (none set, or none of them): any tab but the one shown may leave.
+  assert.deepEqual(tabOverflow({ avail: 100 + 2 + 30, gap: 2, widths, more: 30 }), { out: [1, 2, 3], count: 1, more: true }, 'with no first, the leftmost stays while it fits');
+  assert.deepEqual(tabOverflow({ avail: 0, gap: 2, widths, more: 30 }), { out: [1, 2, 3], count: 1, more: true }, 'with no first, one tab is always left in the bar');
+  assert.deepEqual(tabOverflow({ avail: 90 + 2 + 30, gap: 2, widths, more: 30, first: 1 }), { out: [0, 2, 3], count: 1, more: true }, 'the first tab elsewhere: it stays, the others leave');
   const withMore = all + 2 + 30;
-  assert.deepEqual(tabOverflow({ avail: withMore, gap: 2, widths, more: 30, keepMore: true }), { out: [], count: 4, more: true }, 'every tab and the "...": exactly the width');
-  assert.deepEqual(tabOverflow({ avail: withMore - 1, gap: 2, widths, more: 30, keepMore: true }), { out: [3], count: 3, more: true }, 'a pixel short: the last tab leaves');
-  assert.deepEqual(tabOverflow({ avail: 100 + 90 + 60 + 2 * 2 + 2 + 30, gap: 2, widths, more: 30, keepMore: true }), { out: [3], count: 3, more: true }, 'three and the "...", the gap counted once');
-  assert.deepEqual(tabOverflow({ avail: 0, gap: 2, widths: [100, 90], more: 30, current: 1, keepMore: true }), { out: [], count: 2, more: true }, 'nothing may leave, and the "..." still shows');
+  assert.deepEqual(tabOverflow({ first: 0, avail: withMore, gap: 2, widths, more: 30, keepMore: true }), { out: [], count: 4, more: true }, 'every tab and the "...": exactly the width');
+  assert.deepEqual(tabOverflow({ first: 0, avail: withMore - 1, gap: 2, widths, more: 30, keepMore: true }), { out: [3], count: 3, more: true }, 'a pixel short: the last tab leaves');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 100 + 90 + 60 + 2 * 2 + 2 + 30, gap: 2, widths, more: 30, keepMore: true }), { out: [3], count: 3, more: true }, 'three and the "...", the gap counted once');
+  assert.deepEqual(tabOverflow({ first: 0, avail: 0, gap: 2, widths: [100, 90], more: 30, current: 1, keepMore: true }), { out: [], count: 2, more: true }, 'nothing may leave, and the "..." still shows');
   for (let avail = 0; avail <= withMore + 5; avail += 1) {
-    const { out } = tabOverflow({ avail, gap: 2, widths, more: 30, keepMore: true });
+    const { out } = tabOverflow({ first: 0, avail, gap: 2, widths, more: 30, keepMore: true });
     const shown = widths.map((_, i) => i).filter((i) => !out.includes(i));
     const used = shown.reduce((sum, i) => sum + widths[i], 0) + 2 * (shown.length - 1) + 2 + 30;
     if (shown.length > 1) assert.ok(used <= avail + 0.5, `keepMore at ${avail} px: what shows fits`);
@@ -1417,7 +1389,7 @@ test('Leave in the switcher (plan-one-bar.md, step 5): the top bar draws it last
   // The views became layout tabs (plan-layout-views.md, step 3): no body.view-<id>; the page starts on the Workspace tab,
   // and wider than a phone the second row hides itself when empty (the Workspace's tools are the top bar's).
   assert.ok(!/showSpaceView|classList\.add\(`view-/.test(space), 'no body.view-<id> any more');
-  assert.match(space, /^let currentLayoutTab = 'workspace';$/m, 'the Workspace is the tab the page starts on');
+  assert.match(space, /^let currentLayoutTab = null;$/m, 'no tab until a space is entered (firstTabFor names it)');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.ok(!/body\.view-|\.view-workspace|\.view-frame/.test(css), 'no view rules in the stylesheet');
 });
@@ -1498,7 +1470,7 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   const placeSub = space.slice(space.indexOf('function placeSubnav()'), space.indexOf('\nplaceSubnav();'));
   assert.match(placeSub, /nav\.setWorkspace\(\{ bar: tabs \? 'secondary' : 'primary' \}\);/, 'placeSubnav() names the bar by the header\'s own window');
   const pressed = space.slice(space.indexOf('function pressLayoutTab('), space.indexOf("layoutTabsEl.addEventListener('click'"));
-  assert.equal((pressed.match(/renderLayoutTabs\(\);[^\n]*\n\s*nav\.draw\(\);/g) || []).length, 2, 'a tab change draws the bars again, to the Workspace and away from it');
+  assert.equal((pressed.match(/renderLayoutTabs\(\);[^\n]*\n\s*nav\.draw\(\);/g) || []).length, 1, 'a tab change draws the bars again (one path for every tab)');
   assert.match(space, /function updateRecallButton\(\) \{\n\s*nav\.draw\(\);/, 'Pull participants back is drawn in whichever bar it is in');
   assert.ok(!/nav\.setWorkspace/.test(fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8')), 'only the space page moves the Workspace\'s tools');
   // The stylesheet: the empty second row is not drawn wider than a phone; the top bar's fold and "..." are styled; the
@@ -2405,7 +2377,7 @@ fs.copyFileSync(path.join(ROOT, 'public/space-setup.js'), setupCopy);
   copyImports('space-setup.js');
   assert.ok(['action-bar.js', 'phase-sheet.js', 'ai-sees.js'].every((f) => copied.has(f)), 'the panel\'s imports are copied with it');
 }
-const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, configurationLabel, MODERATOR_FIELDS, tabOfField, LAYOUT_IDS, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, withOpensFirst, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
+const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, configurationLabel, MODERATOR_FIELDS, tabOfField, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, withOpensFirst, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 test('Set up: a right-zone tool after your picture, before the window controls, for owners, the admin and moderators; Save and Cancel are the panel\'s action bar, not the top bar\'s', () => {
@@ -2553,7 +2525,7 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.ok(!/conference character/i.test(setup), 'the panel never says "conference character"');
   assert.ok(!/switchRowHtml\([^)]*'module'\)|data-module-switch|\{ spaces \}/.test(setup), 'no module switches: availability per space was removed (an enabled module is on in every space)');
   // Phases inline (step 4): the sheet's rows, every edit through the rule, a draft in the one PATCH.
-  for (const id of ['setup-phase-list', 'setup-phase-first', 'setup-phase-first-day', 'setup-phase-first-go', 'setup-phases-status', 'setup-opens-with-layout', 'setup-opens-with-layout-stop', 'setup-ai-off', 'setup-module-settings']) {
+  for (const id of ['setup-phase-list', 'setup-phase-first', 'setup-phase-first-day', 'setup-phase-first-go', 'setup-phases-status', 'setup-first-none', 'setup-layouts-keep', 'setup-ai-off', 'setup-module-settings']) {
     assert.match(setup, new RegExp(`id="${id}"`), `the panel has #${id}`);
   }
   assert.match(setup, /state\.rule\.setPhaseDate\(state\.phaseList, state\.draft\.phases, id, edge, day, \{ created \}\)/);
@@ -2563,30 +2535,25 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(setup, /state\.draft\.phases = answer\.dates;/, 'an edit kept is the draft, sent by Save');
   assert.match(space, /phases: templatePhases, \/\/ drawn inline/);
   assert.match(space, /phaseChip\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/, 'the chip\'s sheet is unchanged');
-  // First visit complete: Stop using it for a default layout, a draft (the kept ids and their notes went with the switches).
-  assert.match(setup, /`Opens with the layout \$\{known\.name\}`/);
-  assert.match(setup, /function stopUsingLayout\(\) \{\n\s*state\.draft\.defaultLayout = null;/, 'Stop using it is a draft, as every field is');
+  // First visit (plan-shared-workspaces.md, step 3): no Opens with line and no Stop using it; None is a radio of Opens first.
+  assert.ok(!/Opens with the layout|function stopUsingLayout\(/.test(setup), 'no Opens with line');
   // The modules tab (step 5): what is on, Turn AI off (an owner's space field), the module settings in the draft mode.
   assert.ok(!/dropTab/.test(setup), 'no tab is dropped but Phases');
   assert.match(setup, /aiSection\.hidden = !ai \|\| ai\.moduleOn === false \|\| !ai\.active \|\| ai\.active\.provider === 'none';/, 'Turn AI off only while the AI Assistant module is on and set up');
   assert.match(setup, /seesSection\.hidden = !ai \|\| ai\.moduleOn === false \|\| !ai\.active \|\| ai\.active\.provider === 'none';/, 'What AI may see hides the same way');
-  // First visit (plan-layout-views.md, step 5): one choice, radios of one name in a fieldset named by the heading; the
-  // Workspace first with the Opens with switches directly under it, then Calendar and Map from the layouts' `system`
-  // list, then the shared layouts; no select, no "Picking one sets Opens with".
+  // First visit: one choice, radios of one name in a fieldset named by the heading: each row's Opens first on the Layout tab,
+  // and None here (the first tab shown opens first). No Opens with: each workspace's own layout is what opens.
   assert.match(setup, /<h3 class="setup-heading" id="setup-first-visit-heading">First visit<\/h3>/);
   assert.match(setup, /<fieldset class="setup-first-visit" id="setup-first-visit" aria-labelledby="setup-first-visit-heading"/);
-  // Workspace's Opens first radio is the Layouts section's (plan-workspaces.md, step 3); the Workspace's Opens with switches stay in First visit.
-  assert.match(setup, /<fieldset class="setup-first-visit" id="setup-first-visit"[^>]*>\n\s*<div class="setup-workspace-content">[\s\S]*?<p class="setup-subheading" id="setup-opens-with-label">[^<]*<\/p>\n\s*<p class="setup-opens-with-read" id="setup-opens-with"><\/p>[\s\S]*?<\/div>\n\s*<div class="setup-first-layouts" id="setup-first-visit-layouts"><\/div>/);
-  assert.match(setup, /layoutRows\(state\.draft\.tabs, state\.layouts\.system\)/, 'the fixed layouts only while the payload lists them');
-  assert.match(setup, /\.\.\.shared\.map\(\(l\) => \(\{ id: l\.id, name: l\.name,/, 'the shared layouts by name');
-  assert.match(setup, /state\.draft = withOpensFirst\(state\.draft, t\.value\);/, 'Opens first is one group of radios, the Layouts rows and the shared layouts');
-  assert.match(setup, /<p class="setup-opens-with-read" id="setup-opens-with"[^>]*><\/p>\n\s*<p class="hint" id="setup-opens-with-hint">This comes from the \$\{esc\(spaceWord\(\)\)\}'s template\.<\/p>/, 'Opens with is one read-only line and its reason');
-  assert.ok(!/Picking one sets Opens with|id="setup-layout"|picked\.modules\.map/.test(setup), 'the old drop-the-list wording and behaviour are gone');
+  assert.match(setup, /<input type="radio" name="setup-first-visit" value="" id="setup-first-none"><span class="setup-choice-name">None: the first tab opens first<\/span>/);
+  assert.match(setup, /layoutRows\(state\.draft\.tabs, state\.layouts\.system, state\.layouts\.shared\)/, 'the rows are the module workspaces and the shared ones the payload lists');
+  assert.match(setup, /state\.draft = withOpensFirst\(state\.draft, t\.value\);/, 'Opens first is one group of radios');
+  assert.ok(!/setup-opens-with|Picking one sets Opens with|id="setup-layout"|picked\.modules\.map/.test(setup), 'the old Opens with line and drop-the-list wording are gone');
   assert.ok(!/state\.draft\.opensWith = [^;\n]*modules/.test(setup), 'picking a layout never writes Opens with');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.match(css, /\.setup-first-visit \{[^}]*border: 0;/);
   assert.match(css, /\.setup-choice:has\(input:focus-visible\) \{[^}]*outline: 2px solid var\(--accent\);/, 'the keyboard ring on the row');
-  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?#setup-opens-with-layout-stop,\n\s*\.setup-choice \{\n\s*min-height: 44px;/, 'a 44px row on a phone');
+  assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?#setup-picture-remove,\n\s*\.setup-choice \{\n\s*min-height: 44px;/, 'a 44px row on a phone');
   assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.setup-layout-move \.btn \{\n\s*--btn-h: 44px;/, 'and the layout move buttons are 44px through --btn-h (buttons size through it)');
   assert.match(css, /\.space-setup \.phase-row \{\n\s*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);\n\s*grid-template-areas: "name name" "start end" "days tools" "problem problem";/, 'the rows as cards in the narrow panel');
   assert.match(css, /\.setup-status \{\n\s*margin: 8px 0 0;/, 'the refusal line stands clear of the last hint');
@@ -2614,68 +2581,71 @@ test('Set up: one PATCH of what changed; Opens with is never sent (the template\
   assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'l1' }), { defaultLayout: 'l1' }, 'a layout picked goes alone: Opens with is not touched');
   assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'calendar' }), { defaultLayout: 'calendar' }, 'Calendar');
   assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'maps' }), { defaultLayout: 'maps' }, 'Maps');
-  assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'workspace' }), {}, 'the Workspace is no layout: no change from none');
+  assert.deepEqual(setupPatch(before, { ...before, defaultLayout: '' }), {}, 'None is no change from none');
   const withLayout = { ...before, defaultLayout: 'l1' };
-  assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: null }), { defaultLayout: null }, 'back to the Workspace, the list kept');
-  assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: 'workspace' }), { defaultLayout: null }, 'the Workspace picked goes as null');
+  assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: null }), { defaultLayout: null }, 'back to none');
+  assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: '' }), { defaultLayout: null }, 'None picked goes as null');
   assert.deepEqual(setupPatch(withLayout, { ...withLayout, defaultLayout: 'maps' }), { defaultLayout: 'maps' }, 'one layout for another');
   assert.deepEqual(setupPatch(withLayout, { ...withLayout }), {}, 'the same layout again is no change');
   assert.deepEqual(setupPatch(before, { name: 'Porto' }), { name: 'Porto' }, 'fields left out of the draft are unchanged');
   assert.deepEqual(setupPatch({ name: 'A' }, { name: 'A', profile: 'participants', opensWith: null, defaultLayout: null }), {}, 'a space with nothing set, a draft saying so');
 });
 
-test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide as pure steps on a draft, the Workspace never hidden, unknown ids dropped, the default a shown layout, one PATCH of only what changed', () => {
-  // What the server answers as the tabs whole (GET .../layouts `tabs`): the page keeps no list of the modules' workspaces.
-  const ALL = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
-  assert.deepEqual([...LAYOUT_IDS], ['workspace'], 'the page holds the Workspace alone (server/layouts.js SYSTEM_IDS; public/layout-ids.js); a module\'s workspace is the server\'s to list');
+test('Set up Layouts (plan-shared-workspaces.md, step 3): the owner\'s order and hide as pure steps on a draft, a module\'s workspace and a shared one alike, unknown ids dropped, the default a shown workspace, one PATCH of only what changed', () => {
+  // What the server answers as the tabs whole (GET .../layouts `tabs`): the page keeps no list of workspaces of its own.
+  const ALL = ['labc123', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
   const WHOLE = tabsWhole({ order: ALL });
   // tabs whole
-  assert.deepEqual(tabsWhole(undefined), { order: ['workspace'], hide: [] }, 'unset reads as the Workspace alone');
+  assert.deepEqual(tabsWhole(undefined), { order: [], hide: [] }, 'unset reads as nothing listed: the server lists the rest');
   assert.deepEqual(WHOLE, { order: ALL, hide: [] }, 'what the server answered reads as it is');
-  assert.deepEqual(tabsWhole({ order: ['conference', 'No Id', 'conference', 'maps'], hide: ['workspace', 'documents', 'No Id'] }), { order: ['workspace', 'conference', 'maps'], hide: ['documents'] }, 'unknown and repeated ids dropped, the page\'s base tab first (the server lists none: step 2 of plan-shared-workspaces.md), no Workspace in hide');
-  // rows: the layouts this space can show, in the owner\'s order
-  const system = [{ id: 'workspace', name: 'My place', defaultName: 'Workspace', defaultIcon: 'columns' }, { id: 'maps', name: 'Map', defaultName: 'Map', defaultIcon: 'map-location-dot' }, { id: 'conference', name: 'Conference', defaultName: 'Conference', defaultIcon: 'video' }, { id: 'documents', name: 'Documents', defaultName: 'Documents', defaultIcon: 'file-lines' }];
-  const rows = layoutRows({ order: ['conference', 'calendar', 'workspace'], hide: ['documents'] }, system);
-  assert.deepEqual(rows.map((r) => r.id), ['workspace', 'conference', 'maps', 'documents'], 'only what is available (no Calendar here), in the owner\'s order, the page\'s base tab first');
-  assert.deepEqual(rows.map((r) => r.shown), [true, true, true, false]);
-  assert.deepEqual(rows.map((r) => r.locked), [true, false, false, false], 'only the Workspace is locked on');
-  assert.equal(rows[0].name, 'Workspace', 'a layout\'s own name, not one person\'s rename');
+  assert.deepEqual(tabsWhole({ order: ['conference', 'No Id', 'conference', 'maps', 'lxyz789'], hide: ['labc123', 'documents', 'No Id'] }), { order: ['conference', 'maps', 'lxyz789'], hide: ['labc123', 'documents'] }, 'unknown and repeated ids dropped; a shared workspace\'s id is one');
+  // rows: the workspaces this space can show, in the owner's order, a module's and a shared one alike
+  const system = [{ id: 'maps', name: 'Map', defaultName: 'Map', defaultIcon: 'map-location-dot' }, { id: 'conference', name: 'Conference', defaultName: 'Conference', defaultIcon: 'video' }, { id: 'documents', name: 'Documents', defaultName: 'Documents', defaultIcon: 'file-lines' }];
+  const shared = [{ id: 'labc123', name: 'Workspace', icon: 'columns' }, { id: 'ldef456', name: 'Planning' }];
+  const rows = layoutRows({ order: ['conference', 'calendar', 'labc123'], hide: ['documents'] }, system, shared);
+  assert.deepEqual(rows.map((r) => r.id), ['conference', 'labc123', 'maps', 'documents', 'ldef456'], 'only what is available (no Calendar here), in the owner\'s order, then the rest in the server\'s order');
+  assert.deepEqual(rows.map((r) => r.kind), ['module', 'shared', 'module', 'module', 'shared']);
+  assert.deepEqual(rows.map((r) => r.shown), [true, true, true, false, true]);
+  assert.ok(!rows.some((r) => 'locked' in r), 'no workspace is locked on: any may be hidden while one stays');
+  assert.equal(rows[0].name, 'Conference', 'a module\'s workspace by its own name, not one person\'s rename');
+  assert.deepEqual([rows.at(-1).name, rows.at(-1).icon], ['Planning', 'columns'], 'a shared one by its name, columns with no icon');
   // hide and show
   const base = { tabs: WHOLE, defaultLayout: null };
-  assert.equal(withLayoutShown(base, 'workspace', false), base, 'the Workspace cannot be hidden');
   assert.equal(withLayoutShown(base, 'No Id', false), base, 'an ill-formed id is dropped');
+  assert.deepEqual(withLayoutShown(base, 'labc123', false).tabs.hide, ['labc123'], 'a shared workspace can be hidden as any other');
   const hid = withLayoutShown(base, 'documents', false);
   assert.deepEqual(hid.tabs.hide, ['documents']);
   assert.deepEqual(base.tabs.hide, [], 'the draft given is not changed');
   assert.deepEqual(withLayoutShown(hid, 'documents', true).tabs.hide, [], 'shown again');
-  assert.equal(withLayoutShown({ ...base, defaultLayout: 'maps' }, 'maps', false).defaultLayout, null, 'hiding what opens first puts the Workspace back');
+  assert.equal(withLayoutShown({ ...base, defaultLayout: 'maps' }, 'maps', false).defaultLayout, null, 'hiding what opens first leaves none picked');
   assert.equal(withLayoutShown({ ...base, defaultLayout: 'maps' }, 'documents', false).defaultLayout, 'maps', 'hiding another leaves it');
   // moves, among what is available; the ones that are not keep their places
-  const avail = ['workspace', 'maps', 'conference', 'documents'];
+  const avail = ['labc123', 'maps', 'conference', 'documents'];
   const moved = withLayoutMoved(base, 'conference', -1, avail);
-  assert.deepEqual(moved.tabs.order, ['workspace', 'calendar', 'conference', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], 'Conference past Map; Calendar and Whiteboards stay where they were');
-  assert.equal(withLayoutMoved(base, 'workspace', -1, avail), base, 'the first cannot go up');
+  assert.deepEqual(moved.tabs.order, ['labc123', 'calendar', 'conference', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], 'Conference past Map; Calendar and Whiteboards stay where they were');
+  assert.equal(withLayoutMoved(base, 'labc123', -1, avail), base, 'the first cannot go up');
   assert.equal(withLayoutMoved(base, 'documents', 1, avail), base, 'the last cannot go down');
   assert.equal(withLayoutMoved(base, 'calendar', 1, avail), base, 'one this space cannot show cannot be moved');
   assert.deepEqual(withLayoutMoved(moved, 'conference', 1, avail).tabs.order, ALL, 'down again, as it was');
   assert.equal(movedWords(moved, 'conference', 'Conference', avail), 'Conference moved to position 2.', 'the live region counts what is shown here');
+  assert.deepEqual(withLayoutMoved(base, 'maps', -1, avail).tabs.order.slice(0, 3), ['maps', 'calendar', 'labc123'], 'a module\'s workspace may go before a shared one');
   // Projects (`schedule`, Thomas 2026-11-23): a row like the others where the space has it; it moves, hides and can open first.
   const withProjects = [...system, { id: 'schedule', name: 'Planner - Projects', defaultName: 'Planner - Projects', defaultIcon: 'diagram-project' }];
   const pRows = layoutRows(null, withProjects);
-  assert.deepEqual(pRows.map((r) => r.id), ['workspace', 'maps', 'conference', 'documents', 'schedule'], 'Projects is a row, last in the default order');
-  assert.deepEqual([pRows.at(-1).name, pRows.at(-1).icon, pRows.at(-1).shown, pRows.at(-1).locked], ['Planner - Projects', 'diagram-project', true, false], 'its own name and icon, shown, not locked');
+  assert.deepEqual(pRows.map((r) => r.id), ['maps', 'conference', 'documents', 'schedule'], 'Projects is a row, last in the server\'s order');
+  assert.deepEqual([pRows.at(-1).name, pRows.at(-1).icon, pRows.at(-1).shown], ['Planner - Projects', 'diagram-project', true], 'its own name and icon, shown');
   assert.ok(!layoutRows(null, system).some((r) => r.id === 'schedule'), 'no row where the space does not have it (the module off)');
   const availP = [...avail, 'schedule'];
-  assert.deepEqual(withLayoutMoved(base, 'schedule', -1, availP).tabs.order, ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'schedule', 'documents', 'todo'], 'Projects moves up past Documents');
+  assert.deepEqual(withLayoutMoved(base, 'schedule', -1, availP).tabs.order, ['labc123', 'calendar', 'maps', 'conference', 'whiteboard', 'schedule', 'documents', 'todo'], 'Projects moves up past Documents');
   assert.equal(withLayoutMoved(base, 'schedule', 1, availP), base, 'and, last, cannot go down');
   assert.equal(movedWords(withLayoutMoved(base, 'schedule', -1, availP), 'schedule', 'Planner - Projects', availP), 'Planner - Projects moved to position 4.', 'said with its name');
   assert.deepEqual(withLayoutShown(base, 'schedule', false).tabs.hide, ['schedule'], 'Projects can be hidden');
   assert.equal(withOpensFirst(base, 'schedule').defaultLayout, 'schedule', 'and can open first');
   // what opens first
   assert.equal(withOpensFirst(base, 'conference').defaultLayout, 'conference');
-  assert.equal(withOpensFirst({ ...base, defaultLayout: 'maps' }, 'workspace').defaultLayout, null, 'the Workspace is none');
-  assert.equal(withOpensFirst(hid, 'documents'), hid, 'a hidden layout cannot open first');
-  assert.equal(withOpensFirst(base, 'a-shared-layout-id').defaultLayout, 'a-shared-layout-id', 'a shared layout can');
+  assert.equal(withOpensFirst({ ...base, defaultLayout: 'maps' }, '').defaultLayout, null, 'None is none');
+  assert.equal(withOpensFirst(hid, 'documents'), hid, 'a hidden workspace cannot open first');
+  assert.equal(withOpensFirst(base, 'labc123').defaultLayout, 'labc123', 'a shared workspace can');
   // the PATCH: tabs go whole and only when the order or the hidden set changed; defaultLayout alone when only it did
   const before = { name: 'Lisbon', tabs: WHOLE, defaultLayout: null };
   assert.deepEqual(setupPatch(before, { ...before }), {}, 'nothing changed, nothing sent');
@@ -2685,53 +2655,49 @@ test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide a
   assert.deepEqual(setupPatch(before, { ...before, defaultLayout: 'conference' }), { defaultLayout: 'conference' }, 'what opens first goes alone');
   const both = withOpensFirst(withLayoutMoved(base, 'conference', -1, avail), 'conference');
   assert.deepEqual(setupPatch(before, { ...before, ...both }), { tabs: { order: moved.tabs.order, hide: [] }, defaultLayout: 'conference' }, 'both changed: both go');
-  assert.deepEqual(setupPatch(before, { ...before, tabs: { order: ALL, hide: ['workspace'] } }), {}, 'tabs are read whole before they are compared: a Workspace in hide is dropped');
+  assert.deepEqual(setupPatch(before, { ...before, tabs: { order: ALL, hide: ['No Id'] } }), {}, 'tabs are read whole before they are compared: an unknown id in hide is dropped');
   const hidFirst = { ...before, tabs: hid.tabs, defaultLayout: 'documents' };
   assert.deepEqual(setupPatch(hidFirst, { ...hidFirst, ...withLayoutShown(hidFirst, 'documents', true) }), { tabs: { order: ALL, hide: [] } }, 'shown again: the whole list');
   // who sends it, which tab it is on, what is said
   assert.ok(MODERATOR_FIELDS.includes('tabs') && MODERATOR_FIELDS.includes('defaultLayout'), 'a moderator may send both (decision 22)');
   assert.equal(tabOfField('tabs'), 'layout', 'on the Layout tab, with First visit');
   assert.deepEqual([...dirtyTabs({ tabs: { order: ALL, hide: [] } })], ['layout']);
-  assert.equal(problemField({ tabs: {}, defaultLayout: 'x' }, 'The Workspace is always shown.'), 'tabs');
+  assert.equal(problemField({ tabs: {}, defaultLayout: 'x' }, 'Keep at least one workspace on.'), 'tabs', 'the at-least-one refusal is about the tabs');
   assert.equal(problemField({ tabs: {}, defaultLayout: 'x' }, 'There is no such layout here.'), 'defaultLayout', 'one sentence for both: the default is the one a person can point at');
   assert.match(setupSaidWords({ saved: ['tabs'] }), /^Saved the tabs in the bar\./);
   const taken = takeSaved({ tabs: WHOLE }, { tabs: moved.tabs }, ['tabs'], { tabs: { order: moved.tabs.order } });
   assert.deepEqual(taken.before.tabs, taken.draft.tabs, 'after a save, what the server answered is what was');
-  assert.deepEqual(takeSaved({ tabs: moved.tabs }, { tabs: moved.tabs }, ['tabs'], {}).draft.tabs, tabsWhole(null), 'an answer with no tabs is the defaults (the Workspace alone: the server lists the rest)');
+  assert.deepEqual(takeSaved({ tabs: moved.tabs }, { tabs: moved.tabs }, ['tabs'], {}).draft.tabs, tabsWhole(null), 'an answer with no tabs is the defaults (the server lists them)');
   // the panel's markup and code
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
   assert.match(setup, /<h3 class="setup-heading" id="setup-layouts-heading">Tabs in the bar<\/h3>/);
   assert.match(setup, /const parts = \[layoutsSectionHtml\(\), sharedSectionHtml\(\), firstVisitHtml\(\)\];/, 'on the Layout tab, which a moderator has too');
-  // Copy one of mine (plan-workspaces.md, decisions 39 and 49): only for those who may make a layout for everyone, the
-  // person's own workspaces (never the Workspace) in the page's shared menu, one with a shape POSTed as a layout for
-  // everyone under its name; one with no shape or a taken name is offered disabled with why; none at all says so plainly.
-  assert.match(setup, /<h3 class="setup-heading" id="setup-shared-heading">Layouts for everyone<\/h3>/);
+  // At least one stays on: the hint says so, the last switch on stays on and says why, in the server's words.
+  assert.match(setup, /Keep at least one on\.<\/p>/);
+  assert.match(setup, /const KEEP_ONE = 'Keep at least one workspace on\.';/);
+  assert.match(setup, /if \(!t\.checked && !rowsNow\(\)\.some\(\(r\) => r\.shown && r\.id !== t\.dataset\.layoutShow\)\) \{\n\s*t\.checked = true;\n\s*if \(keep\) keep\.hidden = false;/);
+  // Copy one of mine (plan-workspaces.md, decisions 39 and 49): only for those who may make a workspace for everyone, the
+  // person's own workspaces in the page's shared menu, one with a shape POSTed as a shared workspace under its name; one
+  // with no shape or a taken name is offered disabled with why; none at all says so plainly.
+  assert.match(setup, /<h3 class="setup-heading" id="setup-shared-heading">Shared workspaces<\/h3>/);
   assert.match(setup, /id="setup-copy-mine" aria-haspopup="menu"[^>]*><i class="fa-solid fa-copy" aria-hidden="true"><\/i> Copy one of mine<\/button>/);
-  assert.match(setup, /box\.hidden = !layouts\.canShare;/, 'only for those who may make a layout for everyone');
-  const copyCode = setup.slice(setup.indexOf('  async function copyMine(button) {'), setup.indexOf('    const stop = q(\'#setup-opens-with-layout-stop\');'));
+  assert.match(setup, /box\.hidden = !state\.layouts\.canShare;/, 'only for those who may make a workspace for everyone');
+  const copyCode = setup.slice(setup.indexOf('  async function copyMine(button) {'), setup.indexOf('  function layoutsEvent(event) {'));
   assert.match(copyCode, /api\('GET', `\/api\/spaces\/\$\{encodeURIComponent\(space\.id\)\}\/workspaces`\)/);
-  assert.match(copyCode, /w\.id !== 'workspace'/, 'the Workspace is the space\'s, not one of mine');
   assert.match(copyCode, /You have no workspace of your own here to copy\./);
   assert.match(copyCode, /openHostMenu\(button, items\);/, 'the page\'s shared menu');
   assert.match(copyCode, /api\('POST', `\/api\/spaces\/\$\{encodeURIComponent\(space\.id\)\}\/layouts`, \{ shared: true, name: w\.name, shape: w\.shape\.shape, areas: w\.shape\.areas \}\)/);
   assert.match(copyCode, /disabled: true, hint: 'It has no layout yet\. Pick one with Edit layout\.'/);
   assert.match(saveCue('layout'), /Copy one of mine happens at once\./);
-  for (const words of ['Show in the bar', 'Opens first', 'Move up', 'Move down', 'The Workspace is always shown.']) assert.ok(setup.includes(words), words);
+  for (const words of ['Show in the bar', 'Opens first', 'Move up', 'Move down']) assert.ok(setup.includes(words), words);
+  assert.ok(!/The Workspace is always shown\./.test(setup), 'no workspace is always shown');
   assert.match(setup, /data-move="up" aria-label="Move \$\{name\} up"/, 'real buttons with names that say which');
   assert.match(setup, /role="switch" data-layout-show=/, 'a switch');
-  assert.match(setup, /\$\{r\.locked \|\| !can \? ' disabled' : ''\}/, 'the Workspace\'s switch is on and disabled');
-  assert.match(setup, /role="status" aria-live="polite"><\/p><\/section>/, 'a live region says where a layout moved to');
-  assert.match(setup, /Which tabs show in the bar at the top of this \$\{esc\(spaceWord\(\)\)\}/, 'the template\'s word for space');
   assert.match(setup, /name="setup-first-visit" value="\$\{escapeHtml\(r\.id\)\}"/, 'Opens first shares the First visit radios\' one name: one choice, not two');
-  // the page: the bar follows the owner\'s order and hide
-  const bar = layoutTabs({ space: 's', system: [{ id: 'workspace' }, { id: 'conference', tab: true, shown: true }, { id: 'maps', tab: false, shown: false }, { id: 'documents', tab: true, shown: true }, { id: 'calendar', tab: true, shown: true }] });
-  assert.deepEqual(bar.map((t) => t.layout), ['workspace', 'conference', 'documents', 'calendar'], 'the server\'s order, the owner\'s hide (tab false) left out');
-  assert.deepEqual(layoutTabs({ space: 's', guest: true, system: [] }).map((t) => t.layout), ['workspace'], 'a guest has no fixed tabs');
-  const moved1 = layoutTabs({ space: 's', system: [{ id: 'conference', tab: true }, { id: 'workspace' }, { id: 'calendar', tab: true }] });
-  assert.deepEqual(moved1.map((t) => t.layout), ['conference', 'workspace', 'calendar'], 'the owner may put another layout before the Workspace: the bar follows');
-  assert.deepEqual(tabOverflow({ avail: 100 + 2 + 30, gap: 2, widths: [80, 100, 60], more: 30, workspace: 1 }), { out: [0, 2], count: 1, more: true }, 'the Workspace stays wherever it sits');
-  const shownHidden = layoutTabs({ space: 's', current: 'maps', system: [{ id: 'workspace' }, { id: 'maps', tab: false, shown: false }] });
-  assert.deepEqual(shownHidden.map((t) => [t.layout, t.temp === true]), [['workspace', false], ['maps', true]], 'shown all the same (a first visit, a bring), a hidden layout gets a temporary tab while it is shown');
+  // the page: the bar follows the owner's order and hide (the server's `bar`)
+  const bar = layoutTabs({ space: 's', bar: ['conference', 'labc123', 'calendar'], system: [{ id: 'conference' }, { id: 'maps' }, { id: 'calendar' }], shared });
+  assert.deepEqual(bar.map((t) => t.layout), ['conference', 'labc123', 'calendar'], 'the server\'s bar: its order, the owner\'s hide left out');
+  assert.deepEqual(tabOverflow({ avail: 100 + 2 + 30, gap: 2, widths: [80, 100, 60], more: 30, first: 1 }), { out: [0, 2], count: 1, more: true }, 'the tab that opens first stays wherever it sits');
   const spacejs = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(spacejs, /saved\.includes\('defaultLayout'\) \|\| saved\.includes\('tabs'\)\) refreshLayouts\(\)/, 'a save of the owner\'s tabs draws the bar again');
 });
@@ -2900,7 +2866,7 @@ test('the one bar: the switcher in the Spaces slot\'s place, the layout tabs aft
   assert.ok(!/drawViews|app:destinations', \(\) => draw/.test(space), 'no views drawn from the destinations');
   assert.ok(!/view-frame|viewFrame/.test(space), 'nothing reads a view frame');
   assert.equal((space.match(/canvas\.showFloating\(false\)/g) || []).length, 1, 'floating modules hide only for home over the space, never for a tab');
-  assert.match(space, /currentLayoutTab = 'workspace'; \/\/ entering a space opens on the Workspace tab \(plan-layout-views\.md\), never the last space's/, 'entering a space shows the Workspace');
+  assert.match(space, /currentLayoutTab = null; \/\/ entering a space opens on its own first workspace \(firstTabFor\), never the last space's/, 'entering a space shows its own first workspace');
   // The links inside the Calendar's or Map's page, which the view frame handled, are the composite frame's now: the page
   // gets the handoff a page over the call gets (?from=space, the names: a page a link leads on to keeps its way back and
   // the switcher's picks reach this page), its home links stay in this page, and its Back returns the frame to the page.
@@ -3052,7 +3018,7 @@ test('a selected, active, on or current state is a fill: no state rule adds a bo
 const layoutsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nav-layouts-')); // layouts.js takes the grid arithmetic from /snap-grid.js; the copy reads it beside it
 for (const f of ['layouts.js', 'snap-grid.js']) fs.writeFileSync(path.join(layoutsDir, f.replace('.js', '.mjs')), fs.readFileSync(path.join(ROOT, 'public', f), 'utf8').replace(/from '\/([\w-]+)\.js'/g, "from './$1.mjs'"));
 const { layoutDiffers } = await import(pathToFileURL(path.join(layoutsDir, 'layouts.mjs')).href);
-test('Modified and the temporary tab (layout menu, 2026-11-11): layoutDiffers() compares arrangements; a shown layout that is not pinned gets a temporary tab; Update and who sees it', () => {
+test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements; no temporary tab; no Update, and who sees the mark', () => {
   const base = () => ({ arrange: 'dock', snap: { all: false, pitch: 100 }, modules: [{ id: 'chat', mode: 'dock', dockW: 400 }, { id: 'todo', mode: 'dock', dockW: 360 }] });
   assert.equal(layoutDiffers(base(), base()), false, 'equal');
   assert.equal(layoutDiffers(base(), { ...base(), modules: [{ id: 'chat', mode: 'dock', dockW: 401 }, { id: 'todo', mode: 'dock', dockW: 359 }] }), false, 'a width within 2 pixels is noise');
@@ -3068,13 +3034,11 @@ test('Modified and the temporary tab (layout menu, 2026-11-11): layoutDiffers() 
   assert.equal(layoutDiffers(win(), { ...win(), modules: [{ id: 'chat', mode: 'float', box: { x: 0.1004, y: 0.1, w: 0.3, h: 0.4 }, z: 9, scroll: 40, zoom: 2 }] }), false, 'z-order, scroll, zoom and a hair of movement are noise');
   assert.equal(layoutDiffers({ modules: [] }, { modules: [], arrange: 'dock' }), false, 'a blank layout without arrange reads as dock');
   assert.equal(layoutDiffers({ modules: [], arrange: 'window' }, { modules: [], arrange: 'dock' }), true, 'a blank layout in the other mode');
-  // The temporary tab: the layout for everyone shown; gone once another is shown.
-  const system = [{ id: 'workspace', kind: 'system', name: 'Workspace', icon: 'columns', tab: true }];
-  const layouts = [{ id: 'la', name: 'A' }, { id: 'lb', name: 'B' }];
-  const tabs = layoutTabs({ system, layouts, current: 'la', space: 'keep' });
-  assert.deepEqual(tabs.map((x) => [x.layout, x.temp === true, x.current]), [['workspace', false, false], ['la', true, true]], 'the shown layout is a temporary tab');
-  assert.deepEqual(layoutTabs({ system, layouts, current: 'workspace', space: 'keep' }).map((x) => x.layout), ['workspace'], 'gone once another is shown');
-  assert.ok(!layoutTabs({ system, layouts, current: 'gone', space: 'keep' }).some((x) => x.temp), 'an id that is not a layout makes no tab');
+  // No temporary tab (plan-shared-workspaces.md, step 3): a shared workspace is a tab while the bar shows it, else none.
+  const shared = [{ id: 'labc123', name: 'A' }, { id: 'ldef456', name: 'B' }];
+  const tabs = layoutTabs({ bar: ['labc123'], shared, current: 'ldef456', space: 'keep' });
+  assert.deepEqual(tabs.map((x) => [x.layout, x.temp === true, x.current]), [['labc123', false, false]], 'one the bar hides has no tab, even while shown');
+  assert.ok(!layoutTabs({ bar: ['labc123'], shared, current: 'gone', space: 'keep' }).some((x) => x.temp), 'no tab is temporary');
   // The code: Update is a PUT of the canvas, with the toast; Modified is computed once a frame from persist(); a guest has no baseline;
   // the mark shows Update only where the layouts routes let this person change the layout.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');

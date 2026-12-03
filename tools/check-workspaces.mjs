@@ -96,11 +96,13 @@ const BIG = { modules: Object.fromEntries(Array.from({ length: 59 }, (_, i) => [
   // The page reads and writes through the routes, and keeps nothing in the browser for a signed-in person.
   ok(/api\('GET', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`\)/.test(src), 'the page reads its workspaces from the server');
   ok(src.includes('/workspaces/${encodeURIComponent(job.workspace)}/arrangement`') && /keepalive: true/.test(src), 'and writes each workspace\'s own arrangement, the last change kept as the page goes');
-  // Every editable workspace remembers its own (plan-workspaces.md, decisions 39 and 49): read by id, swapped by showWorkspace,
-  // one added and never arranged starting empty.
-  ok(/else if \(got\) arrangements\.set\(w\.id, got\);/.test(src), 'the added workspaces\' arrangements are read with the Workspace\'s');
-  ok(/function showWorkspace\(id\) \{/.test(src) && /saved = back \? structuredClone\(back\) : id === 'workspace' \? \{\} : \{ __open: \[\], __placed: true \};/.test(src), 'showWorkspace swaps the arrangement; a new one starts empty');
-  ok(/if \(guest\) \{\n\s*try \{\n\s*localStorage\.setItem\(GUEST_KEY\(spaceId\)/.test(src) && (src.match(/localStorage\.setItem/g) || []).length === 1, 'only a guest\'s arrangement is kept in the browser');
+  // Every workspace remembers its own (plan-workspaces.md, decisions 39 and 49; plan-shared-workspaces.md, step 3): read by id,
+  // the added ones' and the shared and module ones' (`arranged`, a shared one's with its `base`), swapped by showWorkspace; one
+  // never arranged starts from its own start (takeWorkspace, openWorkspace).
+  ok(/for \(const w of \[\.\.\.\(answer\.workspaces \|\| \[\]\), \.\.\.\(answer\.arranged \|\| \[\]\)\]\) \{/.test(src) && /arrangements\.set\(w\.id, got\);\n\s*if \(typeof w\.base === 'string' && w\.base\) bases\.set\(w\.id, w\.base\);/.test(src), 'the added workspaces\' arrangements are read with the shared and module ones\', a shared one\'s with its base');
+  ok(/function showWorkspace\(id, \{ start = null, base = null, fresh = false \} = \{\}\) \{/.test(src) && /saved = back \? structuredClone\(back\) : \{\};/.test(src), 'showWorkspace swaps the arrangement; one never arranged starts from its own start');
+  ok(/const body = \{ arrangement: toWire\(saved\), \.\.\.\(bases\.has\(workspaceId\) \? \{ base: bases\.get\(workspaceId\) \} : \{\}\) \};/.test(src), 'a shared workspace\'s arrangement goes with the version it was arranged from');
+  ok(/if \(guest\) \{\n\s*guestSaved = saved;\n\s*try \{\n\s*localStorage\.setItem\(GUEST_KEY\(spaceId\)/.test(src) && (src.match(/localStorage\.setItem/g) || []).length === 1, 'only a guest\'s arrangement is kept in the browser');
 }
 
 // --- the Workspaces class -----------------------------------------------------------------------------------------------------

@@ -236,6 +236,7 @@ const sameBudget = (a, b) => JSON.stringify(budgetSent(a)) === JSON.stringify(bu
 // least one shown ("Keep at least one workspace on.", said where Save says what it refused). The Layout tab works on a draft
 // that holds `tabs` and `defaultLayout`; each helper answers a new draft and never changes the one it was given. Pure, for
 // check-nav.
+const KEEP_ONE = 'Keep at least one workspace on.';
 const tabId = (id) => typeof id === 'string' && (WORKSPACE_ID.test(id) || isSavedLayoutId(id));
 // Whole tabs from what is stored or sent: anything that is not a workspace's id, and repeats, are dropped.
 export function tabsWhole(raw) {
@@ -370,7 +371,7 @@ const PROBLEM_FIELDS = [
   [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
   [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/icon/i, 'linkIcon'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
-  [/tabs|order|hide|always shown|listed twice|each layout once/i, 'tabs'], [/layout|first visit/i, 'defaultLayout'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
+  [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace/i, 'tabs'], [/layout|first visit/i, 'defaultLayout'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
 ];
 export function problemField(patch = {}, problem = '') {
   const keys = Object.keys(patch);
@@ -451,7 +452,7 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // --- the panel ----------------------------------------------------------------------------------------------------
 
-// `deps`: { tabOverflow, openMenu, api, word, verb, icons, switchListHtml, wireSwitchList, layoutLine, escapeHtml, doc,
+// `deps`: { tabOverflow, openMenu, api, word, verb, icons, switchListHtml, wireSwitchList, escapeHtml, doc,
 // renderModuleSettings, onLayouts }: `onLayouts(spaceId)` is told after Copy one of mine made a layout for everyone. Returns { open(opts), close(), done(), cancel(), isOpen(), select(tab), el }. `open({ space,
 // owner, moderator, phases, rule, today, tab, onDone, onSaved, onDeleted, onLinks, onTab, onLeave, nameInput })`:
 // `space` the space's record, `phases` the template's phases (a list) and `rule` the Phases object (public/phases.js),
@@ -460,7 +461,7 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // a part of it did and a later request was refused, `onDeleted(space)` after Delete, `onLinks(space)` after an invite
 // or guest link action, `onTab(id)` as the tab changes, `onLeave()` when the mode ends either way.
 export function createSpaceSetup(deps) {
-  const { api, word, switchListHtml, wireSwitchList, layoutLine, escapeHtml, tabOverflow, openMenu: openHostMenu } = deps; // tabOverflow (primary-nav.js) and openMenu (host-menu.js) come from the page
+  const { api, word, switchListHtml, wireSwitchList, escapeHtml, tabOverflow, openMenu: openHostMenu } = deps; // tabOverflow (primary-nav.js) and openMenu (host-menu.js) come from the page
   const doc = deps.doc || document;
   const el = doc.createElement('aside');
   el.id = 'space-setup';
@@ -684,6 +685,7 @@ export function createSpaceSetup(deps) {
     return `<section class="setup-section" data-section="layouts"><h3 class="setup-heading" id="setup-layouts-heading">Tabs in the bar</h3>
         <p class="hint" id="setup-layouts-hint">Which workspaces show as tabs at the top of this ${esc(spaceWord())}, in what order, and which opens first. Everyone in this ${esc(spaceWord())} sees them. One you show is pinned: it stays in the bar for everyone, and nobody can hide it for themselves. Keep at least one on.</p>
         <ul class="setup-layout-rows" id="setup-layout-rows" aria-labelledby="setup-layouts-heading" aria-describedby="setup-layouts-hint"></ul>
+        <p class="hint" id="setup-layouts-keep" hidden>${KEEP_ONE}</p>
         <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p></section>`;
   }
   // Shared workspaces, a section of the Layout tab (plan-workspaces.md, decisions 39 and 49; plan-shared-workspaces.md, step 3):
@@ -1360,6 +1362,15 @@ export function createSpaceSetup(deps) {
       return;
     }
     if (t.dataset && t.dataset.layoutShow) {
+      // The last one shown stays on (the server refuses it in the same words).
+      const keep = q('#setup-layouts-keep');
+      if (!t.checked && !rowsNow().some((r) => r.shown && r.id !== t.dataset.layoutShow)) {
+        t.checked = true;
+        if (keep) keep.hidden = false;
+        if (live) live.textContent = KEEP_ONE;
+        return;
+      }
+      if (keep) keep.hidden = true;
       state.draft = withLayoutShown(state.draft, t.dataset.layoutShow, t.checked);
       paintLayouts();
       return;

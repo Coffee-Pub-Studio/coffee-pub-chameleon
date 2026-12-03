@@ -23,7 +23,7 @@ const { bootSeeded, stopServer, freePort, findBrowser, launch, Tab, sleep } = aw
   for (const gone of ['fixedWorkspaceOf', 'modulesTabView', 'NOTHING_TO_CONFIGURE', 'FIXED_WORKSPACES']) assert.equal(setup[gone], undefined, `${gone} is gone with the old Modules tab`);
   const todo = { module: 'todo', moduleName: 'To-do', key: 'inCalendar', label: 'Show in the Calendar', type: 'boolean', scope: 'environment', value: true, canChange: true, help: 'Also in the side panel.' };
   const system = [
-    { id: 'workspace', name: 'Workspace' },
+    { id: 'labc123', name: 'Workspace' },
     { id: 'calendar', name: 'Calendar', settings: [todo] },
     ...['map', 'conference', 'whiteboard', 'documents', 'schedule'].map((id) => ({ id, name: id, settings: [] })),
   ];
@@ -41,7 +41,7 @@ const { bootSeeded, stopServer, freePort, findBrowser, launch, Tab, sleep } = aw
   const twice = fixedRows([{ id: 'calendar', name: 'Calendar', settings: [todo] }, { id: 'maps', name: 'Maps', settings: [todo] }]);
   assert.equal(twice.length, 1, 'a setting two workspaces offer is one switch');
   assert.deepEqual(twice[0].where, ['Calendar', 'Maps']);
-  assert.equal(fixedRows([{ id: 'workspace', settings: [todo] }]).length, 0, 'the Workspace is no Fixed Workspace');
+  assert.equal(fixedRows([{ id: 'labc123', name: 'Workspace' }]).length, 0, 'a workspace that offers no settings draws none');
   assert.equal(fixedRows([{ id: 'calendar', settings: [{ ...todo, type: 'choice' }, { ...todo, module: 5 }, null] }]).length, 0, 'only boolean settings with a module and a key are drawn');
   assert.equal(fixedRows([{ ...system[1], settings: [{ ...todo, label: '<img src=x onerror=alert(1)>' }] }])[0].label, '<img src=x onerror=alert(1)>', 'text stays text here; the page sets it with textContent');
   assert.deepEqual(fixedRows(null), []);
@@ -80,7 +80,7 @@ try {
   };
   const inSpace = async (as, width, mode) => {
     const tab = await open(`/#join=${ctx.trip}`, as, width, mode);
-    await tab.waitFor('[data-layout-tab="workspace"]'); // the space has loaded (what opens on entering is its template's now, so no module is a sure sign)
+    await tab.waitFor('#layout-tabs [aria-current="page"]'); // the space has loaded and a tab is shown (what opens is its template's, so no module is a sure sign)
     await sleep(600);
     return tab;
   };
@@ -117,10 +117,11 @@ try {
       };
     })()`);
   };
-  for (const where of ['workspace', 'calendar']) {
+  for (const where of ['shared', 'calendar']) {
     await test(`${where}: the owner finds the To-do switch under To-do on the Modules tab; no show tab, no canvas menu, no "nothing to configure"`, async () => {
       const tab = await inSpace('admin', 1280);
-      if (where !== 'workspace') await pressTab(tab, where);
+      // The shared workspace the template seeds ("Workspace", plan-shared-workspaces.md step 6), or Calendar's own.
+      await pressTab(tab, where === 'shared' ? (await layoutsAs('admin')).shared.find((l) => l.name === 'Workspace').id : where);
       await openSetup(tab);
       const m = await modulesTab(tab);
       assert.ok(!m.tabs.includes('show'), `no show tab: ${m.tabs}`);
