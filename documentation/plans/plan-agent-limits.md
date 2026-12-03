@@ -1,13 +1,13 @@
 # Agent Limits Plan
 
-**Audience:** Thomas decides how far an agent's limits may be changed and by whom (the questions at the end).
+**Audience:** Thomas decided how far an agent's limits may be changed and by whom (Decisions).
 server-development builds the server half (`server/`, `docker-compose.yml`, the checks); experience-design builds the
 agent's page (`public/agent-page.js`, `public/admin.html`); content-manager documents.
 
-**Status:** drafted 2026-12-03, not approved. Thomas asked for an agent's limits to be settable and chose "a compose
-default plus a per-agent setting": the compose file sets the server's default and a ceiling, and an owner or the admin
-sets each agent's limits on its page, up to the ceiling. Everything else here is the planner's draft for him to decide.
-Nothing is built.
+**Status:** approved by Thomas 2026-12-03; nothing built. Thomas asked for an agent's limits to be settable and chose
+"a compose default plus a per-agent setting": the compose file sets the server's default and a ceiling, and an owner or
+the admin sets each agent's limits on its page, up to the ceiling. The same day he answered all nine questions:
+questions 1, 2 and 9 directly, and questions 3 to 8 by taking the planner's lean (decisions 2 to 10). Nothing is open.
 
 ## What it is today
 
@@ -66,8 +66,30 @@ The gate counts each agent against its own numbers; the agent reads them from `m
    number for every agent is too tight for a busy project agent and too loose for a small one, and the runner of the
    server must still bound what any owner can allow.
 
-No other decision is made yet. The contract below is the planner's draft; each point Thomas has not decided is marked
-with its lean and listed under "Open questions".
+Thomas answered the nine questions of the draft on 2026-12-03: 1, 2 and 9 directly, 3 to 8 by taking the planner's
+lean.
+
+2. **Eight environment variables** (question 1): `AGENT_READS_PER_MINUTE`, `AGENT_READS_PER_DAY`,
+   `AGENT_WRITES_PER_MINUTE` and `AGENT_WRITES_PER_DAY` for the defaults, and the same names with `AGENT_MAX_` for the
+   ceilings. Reason: each reads plainly in the settings reference, and they follow `MODULE_LIVE_BYTES` and
+   `MODULE_LIVE_MAX_BYTES`.
+3. **A fixed bound in code of five times today's numbers** (question 2): reads 300 a minute and 15,000 a day, writes 100
+   a minute and 1,500 a day, whatever the environment says. Reason: the day's count is read back from at most the last
+   8 MB of the agent's day file, and the bound keeps the file under it.
+4. **A stored number above a lowered ceiling is kept and used as the ceiling** (question 3, the lean), shown on the page
+   as "Held to N by the server". Reason: the server never rewrites an owner's setting on its own, and raising the
+   ceiling again restores it.
+5. **The 429 is unchanged** (question 4, the lean): the same sentence and `Retry-After`. Reason: agents' clients
+   already handle it.
+6. **The owner sees what is left today** (question 5, the lean), from `usedToday` on the agent log's first page.
+   Reason: the owner can see why an agent stopped.
+7. **A change of limits leaves one server-log line** (question 6, the lean): the agent's key and who changed it.
+   Reason: a raised limit is worth a trace.
+8. **The set-up agent's own day caps stay in code** (question 7, the lean), out of this plan. Reason: nobody has asked,
+   and they are small on purpose.
+9. **One ceiling for the whole server** (question 8, the lean); no per-environment ceiling on the host console now.
+10. **Before the freeze only if step 1 can merge by about 2026-12-09, else after the release** (question 9). No freeze
+    exception is asked for.
 
 ## The contract
 
@@ -87,7 +109,7 @@ defaults, beside `AGENT_TOKENS`.
 | `AGENT_MAX_WRITES_PER_MINUTE` | the default above | The same, writes a minute. |
 | `AGENT_MAX_WRITES_PER_DAY` | the default above | The same, writes a day. |
 
-(Lean, open question 1: these eight names, following `MODULE_LIVE_BYTES` and `MODULE_LIVE_MAX_BYTES`.)
+(Decision 2.)
 
 - **Read once at start-up**, like every other variable; a change needs the container recreated.
 - **A value that is not a whole number above 0 is ignored** (the guest door's `whole()`), and the start-up log says so
@@ -96,7 +118,7 @@ defaults, beside `AGENT_TOKENS`.
   minute, 15,000 reads a day, 100 writes a minute, 1,500 writes a day (five times today's). Reason: each call is one
   line in the agent's day file, and the day's count is read back from at most the file's last 8 MB; 16,500 call lines
   plus 2,880 note lines at about 300 bytes is under 6 MB. A larger bound needs that read changed first. (The line size
-  is an estimate read from code; the check in step 1 measures it. Lean, open question 2.)
+  is an estimate read from code; the check in step 1 measures it. Decision 3.)
 - **A default above its ceiling** is held to the ceiling, and the start-up log says so once.
 - **Per minute above per day** (in the default or the ceiling) is held to the day's number.
 - `GET /api/agent/me` and the page always show the numbers actually used after all of this.
@@ -112,7 +134,7 @@ defaults, beside `AGENT_TOKENS`.
   `writes` when empty. A person's record never carries it. An export and a restore carry it as part of the user record,
   as they carry `off`.
 - **A stored number above today's ceiling** (the ceiling was lowered after it was set) is kept as stored but used as the
-  ceiling, and the page says so (below). Nothing rewrites the record. (Lean, open question 3.)
+  ceiling, and the page says so (below). Nothing rewrites the record. (Decision 4.)
 - The product is unreleased: no migration. Agents made before this have no `limits` and follow the default, which is
   today's numbers.
 
@@ -141,14 +163,14 @@ the admin). No new route, so the route table does not change.
   | 400 | `Reads a minute can't be more than reads a day.` (or writes) | The result would have per minute above per day. |
 
 - **Never needs the switches.** Setting limits works with `AGENT_TOKENS` or **Agents** off, as turning an agent off
-  does, so an owner can always lower one. (Lean: the same rule as `off`; small, taken.)
+  does, so an owner can always lower one. (The planner's lean on a small choice, the same rule as `off`; recorded here as the rules allow.)
 - **Takes effect at once**, on the agent's next call. The minute's counts and the day's counts are not reset: an agent
   lowered below what it has used today is refused until the next day.
 - **An agent never sets its own.** `PATCH /api/users/:key` is not on the gate's list for either kind, so an agent's token
   gets 403 "An agent can't do that." before the route runs. The check proves it (step 1).
 - **A moderator** can't set them: `requireOwner` refuses a moderator, as for every other field of an agent.
 - **One line in the server log** (`server/server-log.js`) each time an agent's limits change: the agent's key, who
-  changed them, and nothing else. (Lean, open question 6.)
+  changed them, and nothing else. (Decision 7.)
 
 ### What the page is told (server)
 
@@ -157,7 +179,7 @@ the admin). No new route, so the route table does not change.
 - `ownerSettings()` gains `agentLimits: { default: { reads: { perMinute, perDay }, writes: {...} }, most: { reads: {...},
   writes: {...} } }`, after the code's bound and the start-up rules. The Users tab already reads these settings.
 - `GET /api/users/:key/agent-log` (the first page, without `before`) gains `usedToday: { reads, writes }` from
-  `agentLog.usedToday`, so the page can say what is left today without the agent's token. (Lean, open question 5.)
+  `agentLog.usedToday`, so the page can say what is left today without the agent's token. (Decision 6.)
 
 ### The gate and `me` (server)
 
@@ -166,9 +188,9 @@ the admin). No new route, so the route table does not change.
 - `GET /api/agent/me`: the same shape as today; `perMinute` and `perDay` are the agent's effective numbers. No new
   field, so an agent's client needs no change.
 - **The 429 stays as it is:** status, `Retry-After`, `{ error: "The agent has done as much as it may for now." }`.
-  (Lean, open question 4.)
+  (Decision 5.)
 - **The agent's log does not change:** no new field on a line, no new note. The page's "Over its limit" note stays.
-- The set-up agent's own day caps (`SETUP_LIMITS`) are not part of this plan and stay in code. (Lean, open question 7.)
+- The set-up agent's own day caps (`SETUP_LIMITS`) are not part of this plan and stay in code. (Decision 8.)
 
 ### The agent's page (experience-design)
 
@@ -203,7 +225,7 @@ status line through `ctx.say`. Colors only from the theme tokens; nothing new is
   environment. Each environment's owners set their own agents' numbers, stored in that environment's `users.json`; the
   counts stay per environment, as today. The host console shows nothing of agent limits. A per-environment ceiling set by
   the host (beside the plan caps on the host console: members, storage, AI calls a month, calls at once) is not in this
-  plan. (Lean, open question 8.)
+  plan. (Decision 9.)
 
 ## What it touches, and the freeze
 
@@ -219,9 +241,9 @@ keys and any change to a stored format. This plan adds:
   `server/store.js` (`sanitizeUser`), `public/admin.html`, `public/agent-page.js`, `docker-compose.yml`, and the checks.
   The gate is security code, so this is a core change.
 
-**Lean on the freeze:** it fits before the freeze if the server step is merged by about 2026-12-09, because with nothing
-set every number is today's, it adds no route, and the one stored key is optional. If it is not merged by then, hold it
-until after the release rather than ask for a freeze exception: nothing in the release depends on it. (Open question 9.)
+**The freeze (decision 10):** build it before the freeze if step 1 can be merged by about 2026-12-09; with nothing set
+every number is today's, it adds no route, and the one stored key is optional. If step 1 can't merge by then, it waits
+until after the release; no freeze exception is asked for, as nothing in the release depends on it.
 
 ## Left to build, in order
 
@@ -230,7 +252,7 @@ Sizes in builder-days. Each step is built and checked before the next.
 1. **The server (1 day, server-development, larger model: it touches the gate).** `readAgentLimits` with the code's
    bound and the start-up warnings; `agentLimitsOf`; `take(agent, kind, limits)`; `limits` in `sanitizeUser` and on
    `PATCH /api/users/:key` with its refusals; `agentLimits` in `ownerSettings`; `usedToday` on the agent log's first
-   page; `me` from `agentLimitsOf`; the server-log line if question 6 is taken; the commented lines in
+   page; `me` from `agentLimitsOf`; the server-log line (decision 7); the commented lines in
    `docker-compose.yml`. The comments at the top of `server/agent-log.js` that name 3,000 and 300 as the file bound are
    rewritten to name the code's bound. The check cases below, in `tools/check-agent-tokens.mjs` (its limit cases are
    there) or a new `tools/check-agent-limits.mjs` if that file grows too long; a new check file gets its line in
@@ -300,46 +322,5 @@ checked; the tool proves only the server's answers.
 
 ## Open questions
 
-Each has a lean so it can be answered with one choice.
-
-1. **The variable names.**
-   a. Eight variables: `AGENT_READS_PER_MINUTE`, `AGENT_READS_PER_DAY`, `AGENT_WRITES_PER_MINUTE`,
-      `AGENT_WRITES_PER_DAY`, and the same with `AGENT_MAX_` for the ceiling. Clear in the settings reference; follows
-      `MODULE_LIVE_MAX_BYTES`. **(Lean.)**
-   b. Four defaults and one `AGENT_LIMITS_MAX_TIMES` (the ceiling is the default times this). Fewer lines, but a reader
-      must multiply.
-   c. Two packed values, `AGENT_LIMITS="60,3000,20,300"` and `AGENT_LIMITS_MAX`. Shortest, easiest to get wrong.
-2. **The code's fixed bound on every number.**
-   a. Five times today's (300 and 15,000 reads, 100 and 1,500 writes), held under the 8 MB read. **(Lean.)**
-   b. No bound in code; the runner's ceiling is the only limit. Simpler, but a large ceiling breaks the restart count.
-   c. Ten times today's, and change the day count to keep a running total instead of reading the file back. More work in
-      the gate before the freeze.
-3. **A stored number above a lowered ceiling.**
-   a. Kept, used as the ceiling, and shown as "Held to N by the server". Raising the ceiling again restores it.
-      **(Lean.)**
-   b. Dropped from the record at start-up. Cleaner data, but the server rewrites owners' settings on its own.
-4. **The 429.**
-   a. Unchanged: the same sentence and `Retry-After`. **(Lean.)** Clients already handle it.
-   b. Add a `limit` field (`{ kind: "writes", per: "minute", most: 20 }`) beside the same sentence, so an agent can say
-      which limit it met.
-5. **What the owner sees of today's use.**
-   a. "Reads left today" and "Writes left today" in the panel, from `usedToday` on the agent log's first page.
-      **(Lean.)** One small field, and the owner can see why an agent stopped.
-   b. Nothing new; the owner reads "Over its limit" in **What it did**.
-6. **Recording a change of limits.**
-   a. One line in the server log: the agent's key and who changed it. **(Lean.)** A raised limit is worth a trace.
-   b. Nothing recorded; the page shows the current numbers.
-7. **The set-up agent's own day caps** (5 spaces, 30 changes, 10 asks waiting).
-   a. Stay in code, out of this plan. **(Lean.)** Nobody has asked, and they are small on purpose.
-   b. Join this plan with their own variables and fields.
-8. **A per-environment ceiling on a hosted server.**
-   a. Not now: one ceiling for the whole server, from the compose file. **(Lean.)**
-   b. The host console's plan caps gain agent limits, held under the server's ceiling. Useful for paid plans; a host
-      console change and a host registry field.
-9. **Before or after the freeze.**
-   a. Build before the freeze if step 1 is merged by about 2026-12-09; otherwise after the release. **(Lean.)**
-   b. After the release only.
-   c. Before the freeze, with an exception if it runs late.
-
-Nothing else blocks step 1 once questions 1, 2 and 9 are answered; questions 3 to 8 each change one small part and can
-take the lean.
+None. Thomas answered all nine on 2026-12-03 (decisions 2 to 10). Nothing blocks step 1; the only condition is the
+date in decision 10.
