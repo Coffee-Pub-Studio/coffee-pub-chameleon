@@ -26,7 +26,7 @@ const { cleanManifest } = require('../server/modules.js');
 const { declaredWorkspaces, cleanWorkspaceId } = require('../server/module-workspaces.js');
 const { BUILTIN_MODULES } = require('../server/builtin-modules.js');
 const { bundledManifests } = require('../server/templates.js');
-const { SYSTEM_IDS, SYSTEM_ICONS, SYSTEM_WORDS } = require('../server/layouts.js');
+const layoutsLib = require('../server/layouts.js');
 const { FIXED_WORKSPACE_SETTINGS } = require('../server/fixed-workspaces.js');
 
 let n = 0;
@@ -85,7 +85,7 @@ const bundled = bundledManifests();
 // --- 3. the replacing check: no host list names a module workspace -----------------------------------------------------------
 {
   const moduleWorkspaces = [...SIX, 'conference', 'map'];
-  same([[...SYSTEM_IDS], Object.keys(SYSTEM_ICONS), Object.keys(SYSTEM_WORDS)], [['workspace'], ['workspace'], ['workspace']], 'server/layouts.js lists the Workspace alone (ids, icons, words)');
+  same(['SYSTEM_IDS', 'SYSTEM_ICONS', 'SYSTEM_WORDS'].filter((k) => k in layoutsLib), [], 'server/layouts.js lists no workspace at all (plan-shared-workspaces.md, decision 13): the old Workspace is a shared workspace now');
   const code = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/BUILTIN_MODULE_IDS =/.test(line)).map((line) => line.replace(/\s\/\/.*$/, '')).join('\n');
   // The files that hold or read a list of layout ids: none of them quotes a module workspace's id as a list entry or a key 
   for (const file of ['server/layouts.js', 'server/store.js', 'server/module-workspaces.js', 'public/layout-ids.js', 'public/primary-nav.js', 'public/tab-list.js']) {

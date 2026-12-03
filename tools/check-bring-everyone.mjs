@@ -142,19 +142,25 @@ try {
   same((await call('POST', BR('zzzz9999'), { who: T.admin, body: { layout: 'calendar' } })).status, 404, 'an Aside id or no such space: 404');
   same((await call('POST', BR(B), { who: T.mod, body: { layout: 'calendar' } })).status, 404, 'a moderator of Alpha in Beta: not there for them');
 
-  // What may be brought: a fixed layout other than the Workspace, on here.
+  // What may be brought: a workspace that is shown for everyone, a module's or a shared one (plan-shared-workspaces.md, step 2); never a hidden one.
   const shared = (await expect('the owner shares a layout', 201, 'POST', `/api/spaces/${A}/layouts`, { who: T.owner, body: { name: 'Everyone', shape: 'one', areas: [null], shared: true } })).json.layout;
   for (const [label, body, said] of [
-    ['the Workspace (each person\'s own)', { layout: 'workspace' }, 'Only the fixed workspaces can be shown to everyone.'],
-    ['a saved layout', { layout: shared.id }, 'Only the fixed workspaces can be shown to everyone.'],
-    ['an unknown id', { layout: 'nosuch' }, 'Only the fixed workspaces can be shown to everyone.'],
-    ['no layout', {}, 'Only the fixed workspaces can be shown to everyone.'],
-    ['a number', { layout: 7 }, 'Only the fixed workspaces can be shown to everyone.'],
+    ['the old Workspace (each person\'s own)', { layout: 'workspace' }, "That workspace can't be shown to everyone."],
+    ['an unknown id', { layout: 'nosuch' }, "That workspace can't be shown to everyone."],
+    ['no layout', {}, "That workspace can't be shown to everyone."],
+    ['a number', { layout: 7 }, "That workspace can't be shown to everyone."],
     ['Maps, with Maps not on', { layout: 'maps' }, 'That workspace is not on here.'],
   ]) {
     const x = await call('POST', BR(), { who: T.mod, body });
     same([x.status, x.json?.error], [400, said], `${label}: 400`);
   }
+  const sharedBring = await expect('a shared workspace is brought', 200, 'POST', BR(), { who: T.mod, body: { layout: shared.id } });
+  same(sharedBring.json.layout, shared.id, 'the shared workspace');
+  await stop(T.mod);
+  await expect('the owner hides it', 200, 'PATCH', `/api/spaces/${A}`, { who: T.owner, body: { tabs: { hide: [shared.id] } } });
+  const hidden = await call('POST', BR(), { who: T.mod, body: { layout: shared.id } });
+  same([hidden.status, hidden.json?.error], [400, 'That workspace is not on here.'], 'a hidden shared workspace is not brought');
+  await expect('and shows it again', 200, 'PATCH', `/api/spaces/${A}`, { who: T.owner, body: { tabs: null } });
 
   // A closed space: its moderator still may; its member is refused as for a space that is not there to them.
   await expect('close Alpha', 200, 'PATCH', `/api/spaces/${A}`, { who: T.mod, body: { closed: true } });
@@ -205,6 +211,11 @@ try {
     await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: LIVE_AGAIN }, tab.sid);
     await tab.cdp.send('Page.navigate', { url: `${srv.base}/#join=${ctx.trip}` }, tab.sid);
     await tab.waitFor('#layout-tabs [data-layout-tab]');
+    // The space opens on its first workspace in the bar (Calendar here: the travel template has no default; plan-shared-workspaces.md, step 2),
+    // and the page still draws the old Workspace as its own base tab (step 3 retires it): the people in this check start on that tab.
+    await tab.waitFor('#layout-tabs [aria-current=page][data-layout-tab="calendar"]');
+    await tab.click('#layout-tabs [data-layout-tab="workspace"]');
+    await tab.waitFor('#layout-tabs [aria-current=page][data-layout-tab="workspace"]');
     return tab;
   };
   const toasts = (tab) => tab.eval(`document.getElementById('toast-layer')?.innerText.replace(/\\s+/g, ' ').trim() || ''`);

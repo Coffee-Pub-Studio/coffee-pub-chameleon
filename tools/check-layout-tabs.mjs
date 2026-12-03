@@ -23,7 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { cleanTabs, tabsOf, SYSTEM_IDS, MODULE_LAYOUT_IDS, SYSTEM_ICONS, SYSTEM_WORDS } = require('../server/layouts.js');
+const { cleanTabs, tabsOf, PAGE_BASE_ID, KEEP_ONE } = require('../server/layouts.js');
 const { Store } = require('../server/store.js');
 const { exportApp, SPACE_FIELDS } = require('../server/environment-export.js');
 
@@ -32,22 +32,23 @@ const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
 const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1; };
 const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `check-layout-tabs-${name}-`));
 
-// The ids the modules declare here, in their default order (server/module-workspaces.js, by id), and the whole set with the Workspace first.
+// The ids the modules declare here, in their default order (server/module-workspaces.js, by id). The old Workspace is no tab (plan-shared-workspaces.md, decision 13).
 const DECLARED = ['calendar', 'conference', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'];
-const IDS = ['workspace', ...DECLARED];
-// The order a space made on the Default template starts with (the template writes it; no host list says what it is).
-const SEEDED = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+const IDS = DECLARED;
+// The order a space made on the Default template starts with (the template writes it; no host list says what it is; its row for the Workspace is passed over).
+const SEEDED = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+// A shared workspace's id, as the tabs read it (`l` and six characters).
+const SH1 = 'lqa2b3c';
+const SH2 = 'lzz9x8y';
 
-// --- the host names only the Workspace ------------------------------------------------------------------------------------
+// --- the host names no workspace ------------------------------------------------------------------------------------------
 {
-  same([...SYSTEM_IDS], ['workspace'], 'server/layouts.js SYSTEM_IDS is the Workspace alone');
-  same(Object.keys(SYSTEM_ICONS), ['workspace'], 'SYSTEM_ICONS too');
-  same(Object.keys(SYSTEM_WORDS), ['workspace'], 'and SYSTEM_WORDS');
+  same(PAGE_BASE_ID, 'workspace', 'server/layouts.js lists no workspace; only the page\'s base tab keeps its id until step 3 (plan-shared-workspaces.md)');
   const sharedDir = tmp('ids');
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(sharedDir, 'layout-ids.mjs'));
   const shared = await import(pathToFileURL(path.join(sharedDir, 'layout-ids.mjs')).href);
   fs.rmSync(sharedDir, { recursive: true, force: true });
-  same([[...shared.LAYOUT_IDS], shared.LAYOUT_NAMES.workspace, shared.LAYOUT_ICONS.workspace], [['workspace'], SYSTEM_WORDS.workspace, SYSTEM_ICONS.workspace], 'public/layout-ids.js holds the Workspace alone, with the server\'s word and glyph');
+  same([[...shared.LAYOUT_IDS], shared.LAYOUT_NAMES.workspace, shared.LAYOUT_ICONS.workspace], [['workspace'], 'Workspace', 'columns'], 'public/layout-ids.js holds the page\'s base tab alone, until step 3 (the server lists none)');
   same(shared.workspacesOf([
     { id: 'whiteboard', name: 'Whiteboard', icon: 'chalkboard', workspace: {} },
     { id: 'maps', name: 'Maps', icon: 'map-location-dot', surfaces: { workspace: { name: 'The map' } } },
@@ -80,15 +81,15 @@ const SEEDED = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'do
   same(strict({}), { tabs: null }, '{} clears');
   same(strict({ order: IDS }), { tabs: null }, 'the default order is nothing stored');
   same(strict({ order: [], hide: [] }), { tabs: null }, 'empty lists are nothing stored');
-  same(strict({ order: ['conference', 'workspace'] }).tabs, { order: ['conference', 'workspace', 'calendar', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'] }, 'a missing id is added at the end, in the default order');
+  same(strict({ order: ['conference', 'calendar'] }).tabs, { order: ['conference', 'calendar', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'] }, 'a missing id is added at the end, in the default order');
   same(strict({ hide: ['documents', 'conference'] }).tabs, { hide: ['conference', 'documents'] }, 'hide is kept in the order');
-  same(strict({ order: ['documents'], hide: ['maps'] }).tabs, { order: ['documents', 'workspace', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] });
+  same(strict({ order: ['documents'], hide: ['maps'] }).tabs, { order: ['documents', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] });
   same(strict({ order: null, hide: ['maps'] }).tabs, { hide: ['maps'] }, 'null for a list is none');
   refused('maps', /\{ order, hide \}/, 'text');
   refused([], /\{ order, hide \}/, 'a list');
   refused(7, /\{ order, hide \}/, 'a number');
   refused({ order: IDS, shown: [] }, /"shown"/, 'a key it does not take');
-  refused({ order: 'workspace' }, /order must be a list/, 'order not a list');
+  refused({ order: 'calendar' }, /order must be a list/, 'order not a list');
   refused({ hide: { 0: 'maps' } }, /hide must be a list/, 'hide not a list');
   refused({ order: ['nosuch'] }, /^There is no such layout here\.$/, 'an unknown id');
   refused({ hide: ['nosuch'] }, /^There is no such layout here\.$/, 'an unknown id in hide');
@@ -100,31 +101,48 @@ const SEEDED = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'do
   refused({ order: ['constructor'] }, /^There is no such layout here\.$/, 'constructor');
   refused({ order: ['Maps'] }, /^There is no such layout here\.$/, 'a different case');
   refused({ order: ['map'] }, /^There is no such layout here\.$/, 'the old id of Maps is not an alias');
-  refused({ hide: ['workspace'] }, /^The Workspace is always shown\.$/, 'the Workspace in hide');
+  refused({ hide: ['workspace'] }, /^There is no such layout here\.$/, 'the old Workspace is no tab: refused in hide, as any unknown id');
+  refused({ order: ['workspace'] }, /^There is no such layout here\.$/, 'and in order');
   refused({ order: ['maps', 'maps'] }, /listed twice/, 'an id twice');
   refused({ hide: ['maps', 'maps'] }, /listed twice/, 'an id twice in hide');
-  refused({ order: [...IDS, 'maps'] }, /at most 8/, 'more than there are layouts');
-  refused({ order: Array.from({ length: 5000 }, () => 'x') }, /at most 8/, 'a long list is cut off before it is read');
-  ok(strict({ order: ['workspace'], hide: ['workspace'].slice(1) }).tabs === null, 'Workspace in order alone is the default');
+  refused({ order: [...IDS, 'maps'] }, /at most 7/, 'more than there are layouts');
+  refused({ order: Array.from({ length: 5000 }, () => 'x') }, /at most 7/, 'a long list is cut off before it is read');
+  // Shared workspaces (`l` and six characters) are tabs beside the modules' (plan-shared-workspaces.md, step 2): known when the caller lists them.
+  const withShared = (v, extra = {}) => cleanTabs(v, { strict: true, known: [...DECLARED, SH1, SH2], ...extra });
+  same(withShared({ order: [SH2, 'calendar'], hide: [SH1] }).tabs, { order: [SH2, 'calendar', 'conference', 'documents', 'maps', 'schedule', 'todo', 'whiteboard', SH1], hide: [SH1] }, 'a shared id is a tab: in order and in hide, the rest at the end in the default order');
+  same(withShared({ order: [...DECLARED, SH1, SH2] }), { tabs: null }, 'the default order puts the shared ones after the modules\' (in the order they were made): nothing stored');
+  same(withShared({ order: ['lnoone1'] }), { error: 'There is no such layout here.' }, 'a shared id that is not in this space');
+  same(cleanTabs({ order: [SH1] }, { strict: true, known: DECLARED }), { error: 'There is no such layout here.' }, 'a shared id the caller does not list is refused');
+  // The "at least one" rule (decision 5): `keep` is what is on here; a hide that covers all of it is refused, a person's own never counts.
+  const keepAll = [...DECLARED, SH1, SH2];
+  same(withShared({ hide: keepAll }, { keep: keepAll }), { error: 'Keep at least one workspace on.' }, 'every workspace hidden: refused');
+  same(withShared({ hide: [...keepAll].reverse() }, { keep: keepAll }), { error: 'Keep at least one workspace on.' }, 'in any order');
+  ok(withShared({ hide: keepAll.slice(1) }, { keep: keepAll }).tabs, 'one left on: fine');
+  ok(withShared({ hide: DECLARED }, { keep: keepAll }).tabs, 'a shared one left on: fine');
+  ok(withShared({ hide: keepAll }, { keep: [] }).tabs, 'with nothing on here there is nothing to keep: not refused');
+  ok(withShared({ hide: ['calendar', 'conference'] }, { keep: ['calendar', 'conference'] }).error === KEEP_ONE, 'only what is on here counts');
+  ok(cleanTabs({ hide: keepAll }, { known: keepAll, keep: keepAll }).tabs, 'a stored list is never refused for it (read, not a request)');
   // Without the modules' ids (a stored list read at start, an import) any well-formed id passes, in the order given.
   const loose = (v) => cleanTabs(v, { strict: true }).tabs;
-  same(loose({ order: ['calendar', 'zebra'], hide: ['zebra'] }), { order: ['calendar', 'zebra', 'workspace'], hide: ['zebra'] }, 'a well-formed id is kept while the modules are not known');
+  same(loose({ order: ['calendar', 'zebra', SH1], hide: ['zebra'] }), { order: ['calendar', 'zebra', SH1], hide: ['zebra'] }, 'a well-formed id is kept while the modules are not known');
   same(cleanTabs({ order: ['Bad Id'] }, { strict: true }), { error: 'There is no such layout here.' }, 'a badly formed one is not');
   // Read (lenient): the file or an import is cleaned, never refused.
   const lenient = (v) => cleanTabs(v).tabs;
-  same(lenient({ order: ['nosuch', 'maps', 'maps', 7, 'workspace'], hide: ['workspace', 'nosuch', 'documents', 'documents'], extra: 1 }), { order: ['nosuch', 'maps', 'workspace'], hide: ['nosuch', 'documents'] }, 'a stored list is cleaned on read: repeats, numbers and the Workspace in hide go; a well-formed id stays');
-  same(cleanTabs({ order: ['nosuch', 'maps'], hide: ['documents', 'x'] }, { known: DECLARED }).tabs, { order: ['maps', 'workspace', 'calendar', 'conference', 'documents', 'schedule', 'todo', 'whiteboard'], hide: ['documents'] }, 'and with the modules\' ids, an id no module declares is dropped');
+  same(lenient({ order: ['nosuch', 'maps', 'maps', 7, 'workspace'], hide: ['workspace', 'nosuch', 'documents', 'documents'], extra: 1 }), { order: ['nosuch', 'maps'], hide: ['nosuch', 'documents'] }, 'a stored list is cleaned on read: repeats, numbers and the old Workspace go; a well-formed id stays');
+  same(cleanTabs({ order: ['nosuch', 'maps'], hide: ['documents', 'x'] }, { known: DECLARED }).tabs, { order: ['maps', 'calendar', 'conference', 'documents', 'schedule', 'todo', 'whiteboard'], hide: ['documents'] }, 'and with the modules\' ids, an id no module declares is dropped');
   same(lenient('junk'), null, 'junk reads as nothing');
   same(lenient(['maps']), null, 'a list reads as nothing');
   same(lenient({ order: 'maps', hide: 5 }), null, 'lists that are not lists read as nothing');
   same(tabsOf(undefined, DECLARED), { order: IDS, hide: [] }, 'unset reads as the defaults');
-  same(tabsOf(undefined), { order: ['workspace'], hide: [] }, 'with no modules named, the Workspace alone');
-  same(tabsOf({ order: ['conference'], hide: ['maps'] }, DECLARED), { order: ['conference', 'workspace', 'calendar', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, 'tabsOf is whole');
+  same(tabsOf(undefined), { order: [], hide: [] }, 'with no workspaces named, none');
+  same(tabsOf({ order: ['conference'], hide: ['maps'] }, DECLARED), { order: ['conference', 'calendar', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, 'tabsOf is whole');
+  same(tabsOf({ order: [SH2, 'conference'], hide: [SH1] }, [...DECLARED, SH1, SH2]).order, [SH2, 'conference', 'calendar', 'documents', 'maps', 'schedule', 'todo', 'whiteboard', SH1], 'a shared workspace is whole in it too');
+  same(tabsOf({ order: [SH1, 'conference'], hide: [SH1] }, DECLARED), { order: ['conference', 'calendar', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'], hide: [] }, 'and a deleted one is left out');
   same(tabsOf({ order: ['gone', 'conference'], hide: ['gone'] }, DECLARED).order.includes('gone'), false, 'and leaves out an id no module declares (its module is not installed)');
   const t = tabsOf(undefined, DECLARED);
   t.order.push('x');
   same(tabsOf(undefined, DECLARED).order, IDS, 'and a copy, not the list itself');
-  ok(JSON.stringify(strict({ order: [...IDS].reverse(), hide: IDS.slice(1) })).length < 400, 'the largest record is small (at most 13 ids)');
+  ok(JSON.stringify(strict({ order: [...IDS].reverse(), hide: IDS.slice(1) })).length < 400, 'the largest record is small');
 }
 
 // --- the store: the space record --------------------------------------------------------------------------------------
@@ -137,11 +155,12 @@ const SEEDED = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'do
   const a = store.addSpace({ name: 'Alpha', creator: null });
   ok(!('tabs' in a), 'a new space has no tabs');
   let space = store.updateSpace(a.id, { tabs: { order: ['conference'], hide: ['documents'] } });
-  same(space.tabs, { order: ['conference', 'workspace', 'calendar', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['documents'] }, 'kept whole');
+  same(space.tabs, { order: ['conference', 'calendar', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['documents'] }, 'kept whole');
   same(new Store(dir).spaceById(a.id).tabs, space.tabs, 'read back as written');
   space = store.updateSpace(a.id, { name: 'Alpha 2' });
   same(space.tabs, new Store(dir).spaceById(a.id).tabs, 'another field leaves it');
-  assert.throws(() => store.updateSpace(a.id, { tabs: { hide: ['workspace'] } }), (e) => e.status === 400 && e.message === 'The Workspace is always shown.');
+  assert.throws(() => store.updateSpace(a.id, { tabs: { hide: ['workspace'] } }), (e) => e.status === 400 && e.message === 'There is no such layout here.', 'the old Workspace is no tab');
+  assert.throws(() => store.updateSpace(a.id, { tabs: { hide: DECLARED } }), (e) => e.status === 400 && e.message === 'Keep at least one workspace on.', 'hiding every workspace that is on is refused');
   assert.throws(() => store.updateSpace(a.id, { tabs: { order: ['nosuch'] }, name: 'Changed' }), (e) => e.status === 400);
   same([store.spaceById(a.id).name, store.spaceById(a.id).tabs.hide], ['Alpha 2', ['documents']], 'a refused change changes nothing (the name in the same body too)');
   n += 1;
@@ -155,9 +174,9 @@ const SEEDED = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'do
   // A hand-edited file is cleaned on read.
   const file = path.join(dir, 'app.json');
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-  raw.spaces.find((s) => s.id === a.id).tabs = { order: ['Bad Id', 'documents', 'documents'], hide: ['workspace', 'maps', 'X'], extra: 1 };
+  raw.spaces.find((s) => s.id === a.id).tabs = { order: ['Bad Id', 'documents', 'documents', 'workspace'], hide: ['workspace', 'maps', 'X'], extra: 1 };
   fs.writeFileSync(file, JSON.stringify(raw));
-  same(new Store(dir).spaceById(a.id).tabs, { order: ['documents', 'workspace'], hide: ['maps'] }, 'a stored record is cleaned on read (a well-formed id stays: the modules are not known yet when it is read)');
+  same(new Store(dir).spaceById(a.id).tabs, { order: ['documents'], hide: ['maps'] }, 'a stored record is cleaned on read (a well-formed id stays: the modules are not known yet when it is read; the old Workspace goes)');
   raw.spaces.find((s) => s.id === a.id).tabs = 'junk';
   fs.writeFileSync(file, JSON.stringify(raw));
   ok(!('tabs' in new Store(dir).spaceById(a.id)), 'junk reads as none');
@@ -169,8 +188,10 @@ const SEEDED = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'do
   assert.throws(() => store.updateSpace(a.id, { defaultLayout: 'maps' }), (e) => e.status === 400 && /^Maps is not on/.test(e.message));
   same(store.spaceById(a.id).defaultLayout, 'documents', 'a refusal leaves the default');
   same(store.defaultLayoutOf(a.id), null, 'a fixed layout is not a shared layout: defaultLayoutOf answers null');
-  store.updateSpace(a.id, { defaultLayout: 'workspace' });
-  ok(!('defaultLayout' in store.spaceById(a.id)), 'workspace still means none');
+  assert.throws(() => store.updateSpace(a.id, { defaultLayout: 'workspace' }), (e) => e.status === 404, 'the old Workspace is no workspace: refused, and the default stays');
+  same(store.spaceById(a.id).defaultLayout, 'documents');
+  store.updateSpace(a.id, { defaultLayout: null });
+  ok(!('defaultLayout' in store.spaceById(a.id)), 'null means none');
   store.updateSpace(a.id, { defaultLayout: 'conference' });
   store.syncDefaultLayout(a.id);
   same(store.spaceById(a.id).defaultLayout, 'conference', 'a layout clean-up leaves a fixed id');
@@ -207,8 +228,8 @@ const SEEDED = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'do
   raw.spaces.find((x) => x.id === a.id).tabs = { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['documents'] };
   fs.writeFileSync(file, JSON.stringify(raw));
   const read = new Store(dir).spaceById(a.id).tabs;
-  same(read, { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['documents'] }, 'a saved order is read as saved');
-  same(tabsOf(read, DECLARED).order, ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], 'and a workspace it leaves out follows it, last (its hide does not name it, so it is shown)');
+  same(read, { order: ['conference', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['documents'] }, 'a saved order is read as saved (the old Workspace in it is dropped)');
+  same(tabsOf(read, DECLARED).order, ['conference', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], 'and a workspace it leaves out follows it, last (its hide does not name it, so it is shown)');
   same(tabsOf({ hide: ['maps'] }, DECLARED).order.slice(-2), ['todo', 'whiteboard'], 'and a space with no saved order lists the modules\' own by id');
   fs.rmSync(dir, { recursive: true, force: true });
 }
@@ -283,7 +304,7 @@ try {
   const idsOf = async (id, token) => (await expect('ids', 200, 'GET', L(id), { token })).json.system.map((l) => l.id);
 
   // -- step 1: the ids come and go ---------------------------------------------------------------------------------
-  same(await idsOf(A, T.member), ['workspace', 'calendar', 'conference', 'whiteboard', 'documents'], 'a member: the default order, with Map left out (no Maps)');
+  same(await idsOf(A, T.member), ['calendar', 'conference', 'whiteboard', 'documents'], 'a member: the default order, with Map left out (no Maps)');
   let got = (await call('GET', L(A), { token: T.member })).json;
   const byId = Object.fromEntries(got.system.map((l) => [l.id, l]));
   same([byId.conference.icon, byId.whiteboard.icon, byId.documents.icon], ['video', 'chalkboard', 'file-lines'], 'icons');
@@ -307,21 +328,21 @@ try {
   // The module and the permission: Whiteboards and Documents follow their module and read permission; Conference the
   // permission and the environment's switch.
   await expect('members lose the whiteboard', 200, 'PATCH', '/api/roles/member', { token: admin, body: { 'module.whiteboard.view': false } });
-  same(await idsOf(A, T.member), ['workspace', 'calendar', 'conference', 'documents'], 'Whiteboards is not listed without the read permission');
-  same(await idsOf(A, T.mod), ['workspace', 'calendar', 'conference', 'whiteboard', 'documents'], 'a moderator also has the moderator role\'s grants, so keeps it');
+  same(await idsOf(A, T.member), ['calendar', 'conference', 'documents'], 'Whiteboards is not listed without the read permission');
+  same(await idsOf(A, T.mod), ['calendar', 'conference', 'whiteboard', 'documents'], 'a moderator also has the moderator role\'s grants, so keeps it');
   same(await idsOf(A, T.owner), SEEDED.filter((id) => id !== 'maps' && id !== 'schedule' && id !== 'todo'), 'the owner still has it (Projects and To-do are not installed here)');
   await expect('members get it back', 200, 'PATCH', '/api/roles/member', { token: admin, body: { 'module.whiteboard.view': true } });
   await expect('members lose the conference', 200, 'PATCH', '/api/roles/member', { token: admin, body: { conference: false } });
-  same(await idsOf(A, T.member), ['workspace', 'calendar', 'whiteboard', 'documents'], 'Conference is not listed without the permission');
+  same(await idsOf(A, T.member), ['calendar', 'whiteboard', 'documents'], 'Conference is not listed without the permission');
   same((await idsOf(A, T.owner)).includes('conference'), true, 'the owner keeps it');
   await expect('members get the conference back', 200, 'PATCH', '/api/roles/member', { token: admin, body: { conference: true } });
   await expect('the module turns off', 200, 'PATCH', '/api/modules/documents', { token: admin, body: { enabled: false } });
-  same(await idsOf(A, T.member), ['workspace', 'calendar', 'conference', 'whiteboard'], 'Documents goes with its module');
-  same(await idsOf(A, T.owner), ['workspace', 'calendar', 'conference', 'whiteboard'], 'for the owner too');
+  same(await idsOf(A, T.member), ['calendar', 'conference', 'whiteboard'], 'Documents goes with its module');
+  same(await idsOf(A, T.owner), ['calendar', 'conference', 'whiteboard'], 'for the owner too');
   await expect('default Documents while off', 400, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: 'documents' } });
   await expect('and back on', 200, 'PATCH', '/api/modules/documents', { token: admin, body: { enabled: true } });
   await expect('the switch', 200, 'PATCH', '/api/settings', { token: admin, body: { conferenceEnabled: false } });
-  same(await idsOf(A, T.owner), ['workspace', 'calendar', 'whiteboard', 'documents'], 'the environment\'s switch takes Conference from everyone, the owner included');
+  same(await idsOf(A, T.owner), ['calendar', 'whiteboard', 'documents'], 'the environment\'s switch takes Conference from everyone, the owner included');
   let r = await expect('default conference with the switch off', 400, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: 'conference' } });
   same(r.json.error, "Conference is not on in this space, so it can't be the first visit.", 'the sentence');
   await expect('the switch back', 200, 'PATCH', '/api/settings', { token: admin, body: { conferenceEnabled: true } });
@@ -331,7 +352,7 @@ try {
     r = await expect(`default ${id}`, 200, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: id } });
     same(r.json.space.defaultLayout, id, `${id} accepted`);
     same((await call('GET', L(A), { token: T.member })).json.firstVisit.layout, id, `${id}: the first visit`);
-    same((await call('GET', `${L(A)}${asGuest}`)).json.firstVisit.layout, 'workspace', `${id}: a guest has no layouts, so the Workspace`);
+    same((await call('GET', `${L(A)}${asGuest}`)).json.firstVisit.layout, null, `${id}: a guest has no tabs and this space has no shared workspace, so nothing`);
   }
   await expect('default Map, no Maps', 400, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: 'maps' } });
   await expect('default nonsense', 404, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: 'nosuch' } });
@@ -340,17 +361,17 @@ try {
   await expect('null clears', 200, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: null } });
 
   // -- step 2: who may write tabs -----------------------------------------------------------------------------------
-  const tabs = { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['documents'] };
+  const tabs = { order: ['conference', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['documents'] };
   for (const [who, token] of [['owner', T.owner], ['admin', T.admin], ['moderator of the space', T.mod]]) {
     r = await expect(`${who} writes tabs`, 200, 'PATCH', P(A), { token, body: { tabs: { order: ['documents'], hide: ['maps'] } } });
-    same(r.json.space.tabs, { order: ['documents', 'workspace', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, `${who}: stored whole`);
+    same(r.json.space.tabs, { order: ['documents', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, `${who}: stored whole`);
   }
   for (const [who, token, status] of [['a member', T.member, 403], ['a moderator of another space', T.modB, 404], ['someone not in the space', T.other, 403], ['nobody', undefined, 401]]) {
     r = await call('PATCH', P(A), { token, body: { tabs } });
     ok(r.status === status || (who === 'a moderator of another space' && r.status === 403), `${who} is refused (${r.status})`);
     ok(!JSON.stringify(r.json).includes('conference'), `${who}: the answer says nothing of the tabs`);
   }
-  same((await call('GET', P(A), { token: T.admin })).json.space.tabs, { order: ['documents', 'workspace', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, 'refusals changed nothing');
+  same((await call('GET', P(A), { token: T.admin })).json.space.tabs, { order: ['documents', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, 'refusals changed nothing');
   await expect('a guest link writes tabs', 401, 'PATCH', `${P(A)}${asGuest}`, { body: { tabs } });
   await expect('a door guest writes tabs', 401, 'PATCH', P(A), { cookie: doorCookie, body: { tabs } });
   // A moderator may send tabs with the other moderator fields, and not with an owners-only field.
@@ -376,13 +397,14 @@ try {
   await bad('order not a list', { order: 'maps' }, /order must be a list/);
   await bad('an unknown id', { order: ['nosuch'] }, /^There is no such layout here\.$/);
   await bad('an id that is Object prototype', { hide: ['__proto__'] }, /^There is no such layout here\.$/);
-  await bad('workspace in hide', { hide: ['workspace'] }, /^The Workspace is always shown\.$/);
+  await bad('the old Workspace in hide', { hide: ['workspace'] }, /^There is no such layout here\.$/);
+  await bad('hide every workspace that is on', { hide: IDS }, /^Keep at least one workspace on\.$/);
   await bad('an id twice', { order: ['maps', 'maps'] }, /listed twice/);
-  await bad('too many', { order: [...IDS, ...IDS] }, /at most 8/);
+  await bad('too many', { order: [...IDS, ...IDS] }, /at most 7/);
   await bad('hide with objects', { hide: [{ id: 'maps' }] }, /^There is no such layout here\.$/);
   // Bounds: the largest body a person can make is small and stored whole.
   r = await expect('the largest', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: [...IDS].reverse(), hide: IDS.slice(1) } } });
-  same(r.json.space.tabs, { order: [...IDS].reverse(), hide: [...IDS].reverse().filter((id) => id !== 'workspace') }, 'every layout but the Workspace hidden is allowed');
+  same(r.json.space.tabs, { order: [...IDS].reverse(), hide: [...IDS].reverse().filter((id) => id !== IDS[0]) }, 'every workspace but one hidden is allowed');
   r = await expect('null', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: null } });
   ok(!('tabs' in r.json.space) && !('tabs' in (await call('GET', P(A), { token: T.admin })).json.space), 'null clears it: nothing is stored');
   await expect('the default order is nothing', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: IDS } } });
@@ -393,8 +415,8 @@ try {
   // -- GET: the owner's order, `shown`, and the person's own tab ----------------------------------------------------
   await expect('the owner sets the tabs', 200, 'PATCH', P(A), { token: T.owner, body: { tabs } });
   got = (await expect('member reads', 200, 'GET', L(A), { token: T.member })).json;
-  same(got.system.map((l) => [l.id, l.shown, l.tab]), [['conference', true, true], ['workspace', true, true], ['calendar', true, true], ['whiteboard', true, true], ['documents', false, false]], 'the owner\'s order, and Documents hidden: shown false and no tab');
-  same(got.system[3].modules, [{ id: 'whiteboard', mode: 'dock' }], 'the layout itself is still listed with its modules');
+  same(got.system.map((l) => [l.id, l.shown, l.tab]), [['conference', true, true], ['calendar', true, true], ['whiteboard', true, true], ['documents', false, false]], 'the owner\'s order, and Documents hidden: shown false and no tab');
+  same(got.system[3].modules, [{ id: 'documents', mode: 'dock' }], 'the hidden layout itself is still listed with its modules');
   ok(!('tabs' in got), 'a member still gets no tabs');
   same((await call('GET', L(A), { token: T.mod })).json.tabs, { order: tabs.order, hide: tabs.hide }, 'a moderator gets the owner\'s record');
   same((await call('GET', `${L(A)}${asGuest}`)).json.system, [], 'a guest still has none');
@@ -411,9 +433,9 @@ try {
   // The owner shows a tab again: it is pinned again; the order is the owner's.
   await expect('the owner shows Documents again', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: tabs.order } } });
   got = (await call('GET', L(A), { token: T.member })).json;
-  same(got.system.map((l) => [l.id, l.tab]), [['conference', true], ['workspace', true], ['calendar', true], ['whiteboard', true], ['documents', true]], 'shown again, and so pinned again');
+  same(got.system.map((l) => [l.id, l.tab]), [['conference', true], ['calendar', true], ['whiteboard', true], ['documents', true]], 'shown again, and so pinned again');
   await expect('the owner reorders', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: ['calendar', 'documents'] } } });
-  same((await call('GET', L(A), { token: T.member })).json.system.map((l) => [l.id, l.tab]), [['calendar', true], ['documents', true], ['workspace', true], ['conference', true], ['whiteboard', true]], 'the order is the owner\'s; every shown tab is on for the member');
+  same((await call('GET', L(A), { token: T.member })).json.system.map((l) => [l.id, l.tab]), [['calendar', true], ['documents', true], ['conference', true], ['whiteboard', true]], 'the order is the owner\'s; every shown tab is on for the member');
   // Workspace can be anywhere in the order, and is never hidden.
   same((await call('GET', L(A), { token: T.mod })).json.tabs.hide, [], 'nothing hidden');
 
@@ -466,7 +488,7 @@ try {
   };
   const G = await made('Gamma', 'project');
   got = (await expect('Projects space', 200, 'GET', L(G), { token: T.member })).json;
-  same(got.system.filter((l) => l.shown).map((l) => l.id), ['workspace', 'schedule', 'calendar', 'conference', 'documents'], 'a Projects space: Projects second, as its template lists it');
+  same(got.system.filter((l) => l.shown).map((l) => l.id), ['schedule', 'calendar', 'conference', 'documents'], 'a Projects space: Projects second, as its template lists it');
   const pj = got.system.find((l) => l.id === 'schedule');
   same([pj.kind, pj.icon, pj.defaultIcon, pj.tab, pj.pinned, pj.modules, pj.settings], ['system', 'diagram-project', 'diagram-project', true, true, [{ id: 'schedule', mode: 'dock' }], []], 'its own icon, docked large, nothing to configure');
   same([pj.name, pj.defaultName], ['Planner - Projects', 'Planner - Projects'], 'its name: the module\'s, as the environment shows it (as Whiteboards and Documents are named)');
@@ -474,11 +496,11 @@ try {
   same([r.json.space.defaultLayout, (await call('GET', L(G), { token: T.member })).json.firstVisit.layout], ['schedule', 'schedule'], 'Opens first may name it, and the first visit opens it');
   const gLink = (await expect('Gamma guest link', 200, 'POST', `/api/spaces/${G}/guest-link`, { token: admin, body: {} })).json.space.guestToken;
   r = await call('GET', `${L(G)}?guest=${encodeURIComponent(gLink)}`);
-  same([r.status, r.json?.system, r.json?.firstVisit?.layout], [200, [], 'workspace'], 'a guest: no Fixed Workspaces, so the Workspace');
-  await expect('the owner hides it', 200, 'PATCH', P(G), { token: T.owner, body: { tabs: { order: ['workspace', 'schedule'], hide: ['schedule'] }, defaultLayout: null } });
+  same([r.status, r.json?.system, r.json?.firstVisit?.layout], [200, [], null], 'a guest: no tabs, and no shared workspace here, so nothing');
+  await expect('the owner hides it', 200, 'PATCH', P(G), { token: T.owner, body: { tabs: { order: ['schedule'], hide: ['schedule'] }, defaultLayout: null } });
   const hid = (await call('GET', L(G), { token: T.member })).json.system.find((l) => l.id === 'schedule');
   same([hid.shown, hid.tab, hid.pinned], [false, false, false], 'the owner\'s hide wins: listed for the Layout menu, not in the bar');
-  await expect('shown again', 200, 'PATCH', P(G), { token: T.owner, body: { tabs: { order: ['workspace', 'schedule'] } } });
+  await expect('shown again', 200, 'PATCH', P(G), { token: T.owner, body: { tabs: { order: ['schedule'] } } });
   same((await call('GET', L(G), { token: T.member })).json.system.find((l) => l.id === 'schedule').shown, true, 'and back in the bar');
   // A space whose template does not offer the Planner (Travel): the module is off there, so no tab and no first visit.
   const H = await made('Eta', 'travel');
@@ -510,7 +532,7 @@ try {
   await expect('a guest link has no layouts', 200, 'GET', `${L(Z)}?guest=${encodeURIComponent((await expect('guest link', 200, 'POST', `/api/spaces/${Z}/guest-link`, { token: admin, body: {} })).json.space.guestToken)}`);
   await expect('the To-do turns off', 200, 'PATCH', '/api/modules/todo', { token: admin, body: { enabled: false } });
   ok(!(await idsOf(Z, T.owner)).includes('todo'), 'the module off: no To-do tab, the owner included');
-  same((await call('GET', L(Z), { token: T.member })).json.firstVisit.layout, 'workspace', 'and a first visit that named it opens the Workspace');
+  same((await call('GET', L(Z), { token: T.member })).json.firstVisit.layout, 'calendar', 'and a first visit that named it opens the first workspace in the bar');
   r = await expect('To-do first where it is off', 400, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: 'todo' } });
   same(r.json.error.startsWith("To-do is not on in this"), true, 'refused in a plain sentence');
   await expect('and back on', 200, 'PATCH', '/api/modules/todo', { token: admin, body: { enabled: true } });

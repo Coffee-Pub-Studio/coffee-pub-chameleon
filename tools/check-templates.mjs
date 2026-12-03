@@ -154,8 +154,9 @@ try {
       // The Projects tab (`schedule`, Thomas 2026-11-23): Projects shows it second; Default and Travel show every layout, so it too;
       // Gaming, Education and Mentoring list it hidden.
       // The order is stored whole (no host list says what the default order is, so a template's own is kept as it is written).
-      const standard = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
-      const before = { default: { order: standard, hide: ['todo'] }, games: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['whiteboard', 'documents', 'schedule', 'todo'] }, learning: { order: standard, hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, mentoring: { order: standard, hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, project: { order: ['workspace', 'schedule', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['maps', 'whiteboard', 'todo'] }, travel: { order: standard, hide: ['todo'] } };
+      // The Workspace is no tab (plan-shared-workspaces.md, decision 13): a template's row for it is passed over when a space is seeded (step 6 gives templates shared workspaces).
+      const standard = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+      const before = { default: { order: standard, hide: ['todo'] }, games: { order: ['conference', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['whiteboard', 'documents', 'schedule', 'todo'] }, learning: { order: standard, hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, mentoring: { order: standard, hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, project: { order: ['schedule', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['maps', 'whiteboard', 'todo'] }, travel: { order: standard, hide: ['todo'] } };
       // To-do (`todo`, plan-todo-list.md, decision 7): every shipped list names it hidden, so no template shows it.
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
       assert.equal(space.defaultLayout, t.id === 'games' ? 'conference' : undefined, `${t.id}: what opens first`);

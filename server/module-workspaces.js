@@ -5,7 +5,8 @@
 // (tools/check-module-workspaces.mjs fails when a host list names one). Pure.
 'use strict';
 
-// The one host workspace that is not a module's (the Workspace, server/layouts.js). A declared id may not be it.
+// The old Workspace's id (plan-shared-workspaces.md, decision 13: it is a shared workspace now, no module's and no tab). A declared id may not be
+// it, and the page's base tab still uses it until step 3 (server/layouts.js PAGE_BASE_ID).
 const HOST_WORKSPACE_IDS = Object.freeze(['workspace']);
 const WORKSPACE_ID_RE = /^[a-z][a-z0-9-]{1,31}$/;
 

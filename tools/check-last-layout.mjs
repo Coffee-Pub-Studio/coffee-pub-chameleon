@@ -45,7 +45,7 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   same(layouts.lastOf('s1', null), null, 'a guest has none');
   ok(!fs.readFileSync(file, 'utf8').includes('"last"'), 'nothing stored while nobody has one');
   // knows(): a fixed id, a shared layout, one of the person's own workspaces; never another person's, never a long or odd id.
-  ok(layouts.knows('s1', 'conference', [], ['conference']) && layouts.knows('s1', 'workspace'), 'a fixed id: the Workspace, or one a module declares (the caller says which)');
+  ok(layouts.knows('s1', 'conference', [], ['conference']) && layouts.knows('s1', 'workspace'), 'a fixed id: the page\'s base tab (transitional), or one a module declares (the caller says which)');
   ok(!layouts.knows('s1', 'conference'), 'and a module\'s only when the caller names it');
   ok(layouts.knows('s1', own.id, [own.id]) && layouts.knows('s1', shared.id), 'their own workspace, a shared layout');
   ok(!layouts.knows('s1', own.id, [sams.id]), "not another person's own workspace");
@@ -301,7 +301,7 @@ try {
   await expect('the owner hides Conference', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { hide: ['conference'] } } });
   same([await lastOf(T.member), await lastOf(T.admin)], [undefined, undefined], "the owner's hide wins: it is passed over");
   same(stored().spaces[A].last[keys.member].layout, 'conference', 'the record is not rewritten');
-  await expect('but it stays in the menu: choosing it sets the record', 200, 'PUT', LAST(A), { token: T.member, body: { layout: 'conference' } });
+  await expect('and a hidden one cannot be chosen: only what the bar lists (plan-shared-workspaces.md, step 2)', 400, 'PUT', LAST(A), { token: T.member, body: { layout: 'conference' } });
   await expect('the owner shows it again', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: null } });
   same([await lastOf(T.member), await lastOf(T.admin)], ['conference', 'conference'], 'and it comes back by itself');
   await expect('members lose the conference', 200, 'PATCH', '/api/roles/member', { token: admin, body: { conference: false } });
