@@ -228,14 +228,14 @@ await test('module.json: the live limits agree with the code and the setting is 
   // the page reads the setting and touches nothing live without it: every use of the channel in documents.js sits behind coediting
   const page = fs.readFileSync(path.join(src, 'documents.js'), 'utf8');
   const uses = [...page.matchAll(/host\.live|dlSyncSession\(|dlSyncSeed\(|DlPM\.Doc\(\)/g)].map((x) => page.slice(0, x.index).split('\n').length);
-  assert.ok(uses.length > 0 && uses.length < 12, `uses: ${uses.join(',')}`);
-  const entry = page.indexOf('if (coediting && canEdit && host.live && !other) { openCoDoc(id)');
+  assert.ok(uses.length > 0 && uses.length < 16, `uses: ${uses.join(',')}`);
+  const entry = page.indexOf('if (coediting && canEdit && host.live) { openCoDoc(id)');
   assert.ok(entry > 0, 'the one door into the shared editor is behind the switch');
   const code = page.split('\n').map((l) => l.replace(/\/\/.*$/, '').replace('coediting && canEdit && host.live', '')).join('\n');
   const firstUse = code.search(/host\.live|dlSyncSession\(|dlSyncSeed\(/);
   const fn = code.indexOf('async function openCoEditor');
   assert.ok(firstUse > fn, 'no use of the channel before the shared editor opens');
-  assert.equal([...page.matchAll(/openCoEditor\(/g)].length, 3, 'openCoEditor is defined once and called from the two places that hold the person\'s edit window key (slice 3)');
+  assert.equal([...page.matchAll(/openCoEditor\(/g)].length, 2, 'openCoEditor is defined once and called from one place');
 });
 
 // ---- 3. sessions on the bus ------------------------------------------------------------------------------------------------------------

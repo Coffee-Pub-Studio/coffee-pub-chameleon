@@ -11,7 +11,7 @@
  *  5. A hostile marker: rewritten, huge, garbage, deleted: the text is never lost, the copy heals when the writer is alone.
  *  6. Two writers that both think they are the writer: chunks and headers interleave; a reader never applies half; one writer wins afterwards.
  *  7. A viewer cannot write (403) and is never the writer.
- *  8. One person, two windows: the key; a second window reads only; a dead holder is replaced; the writer is per person.
+ *  8. One person, two windows: two peers (a window of its own each); the writer is one window; a dropped window ages out; the presence key.
  *  9. The mend is reported: the others are told once; the text of the dropped block is handed to the page.
  * 10. Writes per minute.
  *
@@ -214,10 +214,10 @@ await test('a forged marker whose author is nobody in the room, and one message 
   assert.equal(a.session.frozen() || b.session.frozen(), false);
 });
 await test('a marker written by a person who is in the room still moves the pages (a real re-seed), once; the page can refuse it (one reopen a minute)', async () => {
-  const real = await forgeLineage('mallory9');
+  const real = await forgeLineage(L.dlSyncPeer('mallory9', 'w-mallory9'));
   assert.equal(real.a.lineage.length, 1); assert.equal(real.b.lineage.length, 1);
   let asked = 0;
-  const limited = await forgeLineage('mallory9', { lineageOk: () => { asked += 1; return false; } });
+  const limited = await forgeLineage(L.dlSyncPeer('mallory9', 'w-mallory9'), { lineageOk: () => { asked += 1; return false; } });
   assert.ok(asked >= 1, 'the page was asked'); assert.equal(limited.a.lineage.length + limited.b.lineage.length, 0, 'refused: nobody stopped');
   assert.equal(limited.a.session.frozen(), false);
   // and it keeps editing: a change reaches the other page
@@ -373,7 +373,7 @@ await test('a viewer: the store refuses every write with 403, it is never the wr
     assert.equal(status, 403);
   }
   assert.equal(v.session.isWriter(), false); assert.equal(e.session.isWriter(), true);
-  assert.equal(e.session.writer(), 'bbbb2222');
+  assert.equal(e.session.writer(), L.dlSyncPeer('bbbb2222', 'w-bbbb2222'));
   typeAt(W, e, 0, ' read along'); await W.run(14000);
   assert.ok(v.text().includes('read along'), 'the viewer reads along');
   assert.ok(W.stored().text.includes('read along'), 'and the editor saved');
@@ -381,103 +381,81 @@ await test('a viewer: the store refuses every write with 403, it is never the wr
 });
 
 // ---- 8. one person, two windows ----------------------------------------------------------------------------------------------------------
-// openWindow stands for the page's openCoDoc: take the key; if it is taken, read only and ask again later.
-const windowOf = (W, me, tab) => {
-  const handle = W.store.as(me);
-  const o = { doc: ID, me, tab, now: () => W.clock.now(), sleep: (ms) => new Promise((r) => W.clock.set(r, ms)) };
-  return { handle, o, tab, res: null, hold: null };
-};
-await test('the key: the first window takes it and renews it; a second window of the same person finds a live holder and reads only', async () => {
+// A window is a peer of its own (`from.window`): two windows of one person co-edit like two people. The presence key only says "this person is editing now".
+const beatOf = (W, me, tab) => L.dlLeaseBeat(W.store.as(me), { doc: ID, me, tab, now: () => W.clock.now(), set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i) });
+await test('two windows of one person are two peers: they hear each other, converge, have one writer between them, and another person counts two editors', async () => {
   const W = world(src); W.make();
-  const w1 = windowOf(W, 'aaaa1111', 'tab1tab1tab1'); const w2 = windowOf(W, 'aaaa1111', 'tab2tab2tab2');
-  w1.res = await L.dlLeaseAcquire(w1.handle, w1.o);
-  assert.equal(w1.res.won, true);
-  w1.hold = L.dlLeaseHold(w1.handle, { doc: ID, me: 'aaaa1111', tab: w1.tab, version: w1.res.version, now: w1.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => { w1.lost = true; } });
-  let r2 = null; L.dlLeaseAcquire(w2.handle, w2.o).then((r) => { r2 = r; });
-  await W.run(9000);
-  assert.deepEqual(r2, { won: false }, 'the second window does not edit');
-  assert.equal(w1.hold.held(), true);
+  const w1 = await W.page('aaaa1111'); await W.run(500);
+  const w2 = await W.page('aaaa1111', { window: 'win-two0' }); await W.run(2500);
+  const bob = await W.page('bbbb2222'); await W.run(3000);
+  assert.equal(w2.how === null, false, 'the second window joined');
+  assert.equal(w1.session.roster.others().length, 2, 'the first window sees the other window and bob');
+  assert.equal(w2.session.roster.others().length, 2);
+  assert.equal(bob.session.roster.others().length, 2, 'bob sees two peers; they are one person');
+  assert.deepEqual([...new Set(bob.session.roster.others().map((p) => L.dlSyncPersonOf(p.key)))], ['aaaa1111']);
+  assert.equal([w1, w2, bob].filter((p) => p.session.isWriter()).length, 1, 'one writer among the three');
+  typeAt(W, w1, 0, ' from one'); typeAt(W, w2, 1, ' from two'); await W.run(14000);
+  for (const p of [w1, w2, bob]) assert.ok(p.text().includes('from one') && p.text().includes('from two'), 'converged');
+  assert.ok(W.stored().text.includes('from one') && W.stored().text.includes('from two'), 'saved once, with both');
+  assert.equal(w1.session.stats().guard.refused, 0);
+});
+await test('a person alone with two windows: each window is not alone, and a window that leaves saves; the other goes on', async () => {
+  const W = world(src); W.make();
+  const w1 = await W.page('aaaa1111'); await W.run(500);
+  const w2 = await W.page('aaaa1111', { window: 'win-two0' }); await W.run(3000);
+  typeAt(W, w2, 2, ' end'); await W.run(1000);
+  const r = W.leave(w2); await W.run(3000); assert.equal(await r, 'go');
+  assert.ok(W.stored().text.includes('end'), 'the window that left saved');
+  assert.equal(w1.session.roster.others().length, 0, 'its {x:1} took it out of the first window\'s roster');
+  typeAt(W, w1, 0, ' after'); await W.run(14000);
+  assert.ok(W.stored().text.includes('after'));
+});
+await test('a window that reconnects is a new peer; the old one that never said goodbye ages out of the roster', async () => {
+  const W = world(src); W.make();
+  const a = await W.page('aaaa1111'); await W.run(500);
+  const old = await W.page('bbbb2222', { window: 'win-old00' }); await W.run(3000);
+  assert.equal(a.session.roster.others().length, 1);
+  old.m.state = 'closed'; W.bus.disconnect(old.id); // the connection dropped: nothing more goes out, and no {x:1}
+  const fresh = await W.page('bbbb2222', { window: 'win-new00' }); await W.run(3000);
+  assert.equal(a.session.roster.others().filter((p) => L.dlSyncPersonOf(p.key) === 'bbbb2222').length >= 1, true);
+  W.pages = W.pages.filter((p) => p !== old); old.left = true;
+  await W.run(L.DL_SYNC.presenceMs + 2000);
+  const keys = a.session.roster.others().map((p) => p.key);
+  assert.equal(keys.filter((k) => k.endsWith(':win-old00')).length, 0, 'the dropped window is gone: ' + keys.join(','));
+  assert.equal(keys.filter((k) => k.endsWith(':win-new00')).length, 1, 'the new one is there');
+});
+await test('the seed marker names a window: a second window of the person that wrote it does not take it over while it is here', async () => {
+  const W = world(src); W.make();
+  const at = W.clock.now();
+  const mine = L.dlSyncPeer('aaaa1111', 'w-aaaa1111');
+  const m = (by) => ({ id: 5, by, at: new Date(at).toISOString() });
+  const o = (me, here) => ({ me, now: at + L.DL_SYNC.seedGraceMs + 1000, seenAt: 0, here, graceMs: L.DL_SYNC.seedGraceMs, capMs: L.DL_SYNC.seedCapMs });
+  assert.equal(L.dlSeedMarkerStale(m(mine), o(mine, () => true)), true, 'its own old marker is taken over');
+  assert.equal(L.dlSeedMarkerStale(m(mine), o(L.dlSyncPeer('aaaa1111', 'win-two0'), (k) => k === mine)), false, 'another window of the person, which is here, keeps it');
+  assert.equal(L.dlSeedMarkerStale(m(mine), o(L.dlSyncPeer('aaaa1111', 'win-two0'), () => false)), true, 'and when it is not here, it is taken over');
+});
+await test('the presence key: renewed every renewMs, deleted on leaving only by the window whose token is on it', async () => {
+  const W = world(src); W.make();
+  const b1 = beatOf(W, 'aaaa1111', 'tab1tab1tab1'); await W.run(1);
+  const key = L.dlLeaseKey(ID, 'aaaa1111');
+  assert.equal(W.store.peek(key).value.t, 'tab1tab1tab1', 'written at once');
   await W.run(60000);
-  const renews = W.store.log.filter((x) => x.op === 'set' && x.key === L.dlLeaseKey(ID, 'aaaa1111') && x.status === 200).length;
-  assert.ok(renews >= 11 && renews <= 14, `${renews} renewals in 69 s`);
-  facts.push(`the edit window key: renewed every ${L.DL_LEASE.renewMs / 1000} s (${Math.round(renews / 69 * 60)} writes a minute); a second window waits ${L.DL_LEASE.watchMs / 1000} s to see it is alive`);
-});
-await test('the second window opens read only; the writer is the first window\'s, per person; the other people see one editor for the person', async () => {
-  const W = world(src); W.make();
-  const open = async (me, tab) => { const w = windowOf(W, me, tab); w.res = await L.dlLeaseAcquire(w.handle, w.o); if (w.res.won) { w.hold = L.dlLeaseHold(w.handle, { doc: ID, me, tab, version: w.res.version, now: w.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => { w.lost = true; } }); w.page = await W.page(me); } return w; };
-  const t1 = await open('aaaa1111', 'tab1tab1tab1'); await W.run(1500);
-  const bob = await open('bbbb2222', 'bobtabbobtab'); await W.run(2000);
-  let t2 = null; open('aaaa1111', 'tab2tab2tab2').then((w) => { t2 = w; });
-  await W.run(10000);
-  assert.ok(t2 && t2.res.won === false && !t2.page, 'the second window of aaaa1111 has no session');
-  assert.equal(bob.page.session.roster.others().filter((p) => p.key === 'aaaa1111').length, 1, 'bob counts one editor for the person');
-  assert.equal(t1.page.session.isWriter(), true); assert.equal(bob.page.session.isWriter(), false);
-  assert.equal(bob.page.session.writer(), 'aaaa1111');
-  typeAt(W, t1.page, 0, ' from window one'); await W.run(14000);
-  assert.ok(bob.page.text().includes('from window one'));
-  assert.ok(W.stored().text.includes('from window one'));
-  assert.equal(W.store.log.filter((x) => x.op === 'set' && x.status === 200 && x.key === `doc:${ID}`).every((x) => x.who === 'aaaa1111' || x.who === 'bbbb2222'), true);
-});
-await test('a window that closed on purpose releases the key: the next window takes it at once; a dead holder is replaced after the wait; a very old key at once', async () => {
-  const W = world(src); W.make();
-  const w1 = windowOf(W, 'aaaa1111', 'tab1tab1tab1');
-  w1.res = await L.dlLeaseAcquire(w1.handle, w1.o);
-  w1.hold = L.dlLeaseHold(w1.handle, { doc: ID, me: 'aaaa1111', tab: w1.tab, version: w1.res.version, now: w1.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => {} });
-  await W.run(6000);
-  await w1.hold.release();
-  assert.equal(W.store.peek(L.dlLeaseKey(ID, 'aaaa1111')), null, 'the key is deleted');
-  const w2 = windowOf(W, 'aaaa1111', 'tab2tab2tab2');
-  const t = W.clock.now(); w2.res = await L.dlLeaseAcquire(w2.handle, w2.o);
-  assert.equal(w2.res.won, true); assert.equal(W.clock.now(), t, 'no wait');
-  // the holder dies (a closed tab: no release, no renewals)
-  const w3 = windowOf(W, 'aaaa1111', 'tab3tab3tab3');
-  const h2 = L.dlLeaseHold(w2.handle, { doc: ID, me: 'aaaa1111', tab: w2.tab, version: w2.res.version, now: w2.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => { w2.lost = true; } });
-  await W.run(6000);
-  h2.release; // the tab is gone: its timer is cleared with it
-  for (const tm of [...W.clock.timers]) W.clock.clear(tm.id); // all timers of the dead tab
-  let r3 = null; const started = W.clock.now(); L.dlLeaseAcquire(w3.handle, w3.o).then((r) => { r3 = r; });
-  await W.run(L.DL_LEASE.watchMs + 500);
-  assert.equal(r3 && r3.won, true, 'the dead holder\'s key was taken over');
-  facts.push(`a dead window: replaced ${Math.round((W.clock.now() - started) / 100) / 10} s after the second window looked (at most ${(L.DL_LEASE.watchMs + 500) / 1000} s)`);
-  // a key written long ago (by a clock far from ours) is dead at once
-  const old = new Date(W.clock.now() - 120000).toISOString();
-  put(W, L.dlLeaseKey(ID, 'cccc3333'), { t: 'oldtaboldtab', at: old });
-  const w4 = windowOf(W, 'cccc3333', 'tab4tab4tab4'); const t4 = W.clock.now();
-  w4.res = await L.dlLeaseAcquire(w4.handle, w4.o);
-  assert.equal(w4.res.won, true); assert.equal(W.clock.now(), t4, 'no wait for a key that old');
-});
-await test('garbage in the key is no holder; a holder whose key another window took finds out at its next renewal and is told once', async () => {
-  const W = world(src); W.make();
-  put(W, L.dlLeaseKey(ID, 'aaaa1111'), { junk: 1 });
-  const w1 = windowOf(W, 'aaaa1111', 'tab1tab1tab1'); const t = W.clock.now();
-  w1.res = await L.dlLeaseAcquire(w1.handle, w1.o);
-  assert.equal(w1.res.won, true); assert.equal(W.clock.now(), t);
-  let lost = 0;
-  L.dlLeaseHold(w1.handle, { doc: ID, me: 'aaaa1111', tab: w1.tab, version: w1.res.version, now: w1.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => { lost += 1; } });
-  await W.run(3000);
-  put(W, L.dlLeaseKey(ID, 'aaaa1111'), { t: 'othertabother', at: iso(W) }); // another window took it (this one was starved) and renews it
-  for (let i = 0; i < 6; i += 1) { await W.run(L.DL_LEASE.renewMs - 200); put(W, L.dlLeaseKey(ID, 'aaaa1111'), { t: 'othertabother', at: iso(W) }); }
-  assert.equal(lost, 1, 'told once');
+  const renews = W.store.log.filter((x) => x.op === 'set' && x.key === key && x.status === 200).length;
+  assert.ok(renews >= 12 && renews <= 14, `${renews} writes in 60 s`);
+  const b2 = beatOf(W, 'aaaa1111', 'tab2tab2tab2'); await W.run(1);
+  await b1.release();
+  assert.ok(W.store.peek(key), 'the first window leaving does not delete the second one\'s key (its token is on it)');
+  await W.run(L.DL_LEASE.renewMs + 100);
+  await b2.release();
+  assert.equal(W.store.peek(key), null, 'the last window deletes it');
   await W.run(30000);
-  assert.equal(lost, 1);
-  assert.equal(W.store.peek(L.dlLeaseKey(ID, 'aaaa1111')).value.t, 'othertabother', 'the holder does not write over the new holder');
-});
-await test('the key deleted by someone else while held: the holder takes it again and carries on (it is not thrown out by a deleted key)', async () => {
-  const W = world(src); W.make();
-  const w1 = windowOf(W, 'aaaa1111', 'tab1tab1tab1');
-  w1.res = await L.dlLeaseAcquire(w1.handle, w1.o);
-  let lost = 0;
-  const h = L.dlLeaseHold(w1.handle, { doc: ID, me: 'aaaa1111', tab: w1.tab, version: w1.res.version, now: w1.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => { lost += 1; } });
-  W.store.data.delete(L.dlLeaseKey(ID, 'aaaa1111'));
-  await W.run(L.DL_LEASE.renewMs * 3);
-  assert.equal(lost, 0); assert.equal(h.held(), true);
-  assert.equal(W.store.peek(L.dlLeaseKey(ID, 'aaaa1111')).value.t, 'tab1tab1tab1');
+  assert.equal(W.store.peek(key), null, 'and nothing writes it again');
+  facts.push(`the presence key: renewed every ${L.DL_LEASE.renewMs / 1000} s (${Math.round(renews)} writes a minute)`);
 });
 await test('the key\'s cleaner: only { t, at }', () => {
   assert.ok(L.dlCleanLease({ t: 'abcdefgh1234', at: '2026-11-13T10:00:00.000Z' }));
   for (const bad of [null, 5, 'x', [], {}, { t: 'abc', at: '2026-11-13T10:00:00.000Z' }, { t: 'abcdefgh1234', at: 'never' }, { t: 'abcdefgh1234', at: '2026-11-13T10:00:00.000Z', x: 1 }, { t: 'ABCDEFGH1234', at: '2026-11-13T10:00:00.000Z' }]) assert.equal(L.dlCleanLease(bad), null, JSON.stringify(bad));
 });
-
 // ---- 9. the mend ------------------------------------------------------------------------------------------------------------------------
 await test('the mend is reported: the writer\'s page hears what was dropped, the others are told once, the writer\'s copy is written after it', async () => {
   const W = world(src); W.make();
@@ -526,8 +504,7 @@ await test('writes per minute: three people typing for three minutes, one of the
   const W = world(src); W.make();
   const a = await W.page('aaaa1111', { snap: true, meta: true }); await W.run(500); const b = await W.page('bbbb2222', { snap: true, meta: true }); const c = await W.page('cccc3333', { snap: true, meta: true });
   await W.run(3000);
-  const w1 = windowOf(W, 'aaaa1111', 'tab1tab1tab1'); w1.res = await L.dlLeaseAcquire(w1.handle, w1.o);
-  L.dlLeaseHold(w1.handle, { doc: ID, me: 'aaaa1111', tab: w1.tab, version: w1.res.version, now: w1.o.now, set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i), onLost: () => {} });
+  beatOf(W, 'aaaa1111', 'tab1tab1tab1');
   for (let i = 0; i < 180; i += 1) { typeAt(W, [a, b, c][i % 3], i % 3, String.fromCharCode(97 + (i % 26))); await W.run(1000); }
   const perMinute = new Map();
   for (const x of W.store.log) if (x.status === 200 && (x.op === 'set' || x.op === 'delete')) { const m = Math.floor(x.at / 60000); const k = `${x.who}:${m}`; perMinute.set(k, (perMinute.get(k) || 0) + 1); }

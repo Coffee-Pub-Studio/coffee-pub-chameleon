@@ -11,10 +11,10 @@ import { Clock, Bus, run } from './sync-bus.mjs';
 
 export { Clock, Bus, run, FakeStore };
 
-export const NAMES = ['dlRichRead', 'dlRichText', 'dlRichSchema', 'dlCoeditGate', 'dlSyncSession', 'dlSyncTopic', 'dlSyncSeed', 'dlSyncSeedId', 'dlSyncElect', 'dlSyncWriterHold', 'dlSyncRoster', 'dlSyncVector', 'dlSyncB64', 'DL_SYNC',
+export const NAMES = ['dlRichRead', 'dlRichText', 'dlRichSchema', 'dlCoeditGate', 'dlSyncSession', 'dlSyncTopic', 'dlSyncSeed', 'dlSyncSeedId', 'dlSyncElect', 'dlSyncPeer', 'dlSyncPersonOf', 'dlSyncWriterHold', 'dlSyncRoster', 'dlSyncVector', 'dlSyncB64', 'DL_SYNC',
   'dlSeedClaim', 'dlCleanSeedMarker', 'dlSeedMarkerStale', 'dlSeedMarkerKey', 'dlCoeditSave', 'dlCoSaver', 'dlCoReadStored', 'dlCoSaveDelay', 'dlCoBackoff', 'dlCoErr', 'DL_COSAVE',
   'dlSnapJoin', 'dlSnapSaver', 'dlSnapPrepare', 'dlSnapSplit', 'dlSnapHash', 'dlSnapCleanHeader', 'dlSnapCleanChunk', 'dlSnapCompaction', 'dlSnapReseed', 'DL_SNAP', 'dlSnapHeaderKey', 'dlSnapChunkKey', 'dlSyncUnb64',
-  'dlCoLockClean', 'dlCoRenamePlan', 'dlCoLockSame', 'dlCoLockRules', 'dlCoRemoveRules', 'dlCoTintOf', 'dlCoInitials', 'dlCoEditorsList', 'DL_TINTS', 'dlPlanSave', 'dlMetaOf', 'dlMetaRead', 'dlMetaSet', 'dlMetaFill', 'dlMetaSame', 'dlMetaProblem', 'DL_META', 'dlLeaseAcquire', 'dlLeaseHold', 'dlAskKey', 'dlAskSend', 'dlLeaseKey', 'dlCleanLease', 'DL_LEASE', 'dlSyncHashBytes', 'dlSyncClean', 'dlSeedMarkerKey', 'dlCleanPaper', 'DL', 'dlCleanDoc', 'dlCleanPage', 'dlSplit', 'dlPlanChunks', 'dlNewId', 'dlExcerpt', 'dlPreview', 'DL_PAPER_DEFAULT', 'dlDocKey', 'dlTextKey', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS'];
+  'dlCoLockClean', 'dlCoRenamePlan', 'dlCoLockSame', 'dlCoLockRules', 'dlCoRemoveRules', 'dlCoTintOf', 'dlCoInitials', 'dlCoEditorsList', 'DL_TINTS', 'dlPlanSave', 'dlMetaOf', 'dlMetaRead', 'dlMetaSet', 'dlMetaFill', 'dlMetaSame', 'dlMetaProblem', 'DL_META', 'dlLeaseKey', 'dlLeaseBeat', 'DL_LEASE', 'dlCleanLease', 'dlSyncHashBytes', 'dlSyncClean', 'dlSeedMarkerKey', 'dlCleanPaper', 'DL', 'dlCleanDoc', 'dlCleanPage', 'dlSplit', 'dlPlanChunks', 'dlNewId', 'dlExcerpt', 'dlPreview', 'DL_PAPER_DEFAULT', 'dlDocKey', 'dlTextKey', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS'];
 
 export const TEXT = 'Alpha one.\n\nBeta two.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nOmega.\n';
 export const ID = 'doc12345';
@@ -56,17 +56,17 @@ export function world(src, o = {}) {
   // One page. o: { editor, marker (false: none), config, title }
   W.page = async (key, po = {}) => {
     const useMeta = po.meta !== undefined ? po.meta : Boolean(po.snap); // the page the module makes always has the settings map; the older tests do without it
-    const m = bus.connect(key, key, { hidden: po.hidden });
+    const m = bus.connect(key, key, { hidden: po.hidden, window: po.window });
     const handle = store.as(key, { role: po.role || 'editor' });
     const read = await L.dlCoReadStored(handle, ID); // what readForEdit hands the page
-    const p = { key, m, handle, ydoc: new PM.Doc(), rev: 0, savedRev: NaN, notes: [], refused: [], title: read.rec.title, how: null, lineage: [], mends: [], mended: [], queue: Promise.resolve(), left: false };
+    const p = { key, m, id: m.id, handle, ydoc: new PM.Doc(), rev: 0, savedRev: NaN, notes: [], refused: [], title: read.rec.title, how: null, lineage: [], mends: [], mended: [], queue: Promise.resolve(), left: false };
     p.st = { id: ID, rec: read.rec, docVersion: read.version, old: read.parts, saved: { text: read.text, title: read.rec.title, paper: read.rec.paper, page: L.dlCleanPage(read.rec), lock: L.dlCoLockClean(read.rec.lock) }, log: [], stray: [] };
     p.table = L.dlRichRead(PM, read.text, lex).stored;
     p.session = L.dlSyncSession(PM, {
       doc: p.ydoc, lex, topic: L.dlSyncTopic(ID), me: key, live: m.live, editor: po.editor !== false, clock: clock.api(), config: po.config,
       seed: (d, sid) => L.dlSyncSeed(PM, d, W.pmDoc(read.text), ID, read.text, sid),
       marker: po.marker === false ? undefined : { store: handle, doc: ID, seedId: L.dlSyncSeedId(ID, read.text) },
-      snapshot: po.snap ? { ...L.dlSnapJoin(PM, { store: handle, id: ID, lex, storedText: read.text, storedRev: read.rec.textRev || 0, storedRec: read.rec, me: key, now: () => clock.now() }), adopted: (h) => p.snapSaver.adopted(h, h.hashes) } : undefined,
+      snapshot: po.snap ? { ...L.dlSnapJoin(PM, { store: handle, id: ID, lex, storedText: read.text, storedRev: read.rec.textRev || 0, storedRec: read.rec, me: () => L.dlSyncPeer(key, m.live.window), now: () => clock.now() }), adopted: (h) => p.snapSaver.adopted(h, h.hashes) } : undefined,
       onLineage: (i) => { p.lineage.push(i); }, lineageOk: po.lineageOk,
       onMend: (n) => { p.mends.push(n); },
       onState: () => { if (p.saver && (p.ready || !po.snap)) { const w = p.session.isWriter(); if (w && !p.wasWriter) p.saver.plan(false); p.wasWriter = w; } },
@@ -90,7 +90,7 @@ export function world(src, o = {}) {
       const stat = () => p.session.stats();
       p.writeLog = [];
       p.snapSaver = L.dlSnapSaver({
-        store: handle, id: ID, me: key, now: () => clock.now(), iso: () => new Date(clock.now()).toISOString(),
+        store: handle, id: ID, me: () => L.dlSyncPeer(key, m.live.window), now: () => clock.now(), iso: () => new Date(clock.now()).toISOString(),
         isWriter: () => p.session.isWriter(), ready: () => p.ready, dirty: () => p.rev !== p.savedRev || p.saver.state.saving,
         savedText: () => p.st.saved.text, rev: () => p.st.rec.textRev || 0,
         stateKey: () => { const s2 = stat(); return s2.changes + s2.rebuilt; }, largeKey: () => { const s2 = stat(); return s2.big + s2.assembled; },
@@ -112,7 +112,7 @@ export function world(src, o = {}) {
   // type into text paragraph i (0 Alpha, 1 Beta, 2 Omega; the grid is skipped): a change by this person
   W.type = (p, i, text, at) => { const para = p.doc().getXmlFragment(W.frag).get([0, 1, 3][i]); const t = para.get(0); p.doc().transact(() => t.insert(at === undefined ? t.length : at, text), 'local'); };
   // Back: the saver's leave, then the session stops (leaveCo)
-  W.leave = async (p) => { const r = await p.saver.leave(); if (r === 'go') { p.saver.stop(); p.session.stop(); bus.disconnect(p.key); p.left = true; } return r; };
+  W.leave = async (p) => { const r = await p.saver.leave(); if (r === 'go') { p.saver.stop(); p.session.stop(); bus.disconnect(p.id); p.left = true; } return r; };
   W.run = async (ms, step) => {
     if (!W.pages.some((p) => p.snapSaver)) return run(clock, bus, ms, step);
     for (let left = ms; left > 0; left -= 500) { for (const p of W.pages) if (p.snapSaver && !p.left) p.snapSaver.tick(); await run(clock, bus, Math.min(500, left), step); }

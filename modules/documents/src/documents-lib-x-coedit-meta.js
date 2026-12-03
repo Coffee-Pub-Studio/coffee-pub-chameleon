@@ -175,32 +175,15 @@ function dlCoEditorsList({ me, myName, meEditor, others, names, lockBy, lockNote
   });
 }
 
-// ---- the edit window -----------------------------------------------------------------------------------------------------------------------
+// ---- who is editing now (the presence key) ------------------------------------------------------------------------------------------------
+// A window that edits a document writes `ydoc:<doc>:w:<person>` = { t, at } every renewMs, and deletes it when it closes. It says "this person is editing now": the list's
+// "<name> is editing", and the actions library (an agent's edit to a document someone has open is handed over, not made behind them) read it. It decides nothing about
+// who may edit: every window of a person is a peer of its own (host.live's `from.window`), and two windows of one person co-edit like two people. The key holds the
+// newest beat of any of the person's windows; a window deletes it on leaving only if the token on it is still its own.
 const DL_LEASE = Object.freeze({
-  renewMs: 5000, // the holder renews this often
-  watchMs: 7500, // a window that finds a key it does not own looks again after this long
-  staleMs: 60000, // a key whose time is older than this (by this window's clock) is dead at once, with no wait
-  failMs: 20000, // a holder whose renewals have failed this long says it is offline (it keeps editing and keeps asking)
-  askMs: 30000, // a request to take the editing over ("Edit here instead") is heard for this long, then it is dead
-  forgeMs: 8000, // another token that has not changed for this long (a renewing window changes it every renewMs) is forged or dead: it is taken back
+  renewMs: 5000, // a window that edits writes the key this often
 });
 const dlLeaseKey = (doc, me) => `ydoc:${doc}:w:${me}`;
-// "Edit here instead": the window that is only reading leaves this request, the same two fields as the lease (its own token and the time);
-// the window that edits finds it on its next beat, saves, leaves, and so frees the lease. Any editor can write any key (as with the lease):
-// the worst a forged request does is make its person's editing window leave, saving first.
-const dlAskKey = (doc, me) => `ydoc:${doc}:ask:${me}`;
-// Leaves (or renews) the request. -> true when it is written.
-async function dlAskSend(store, o) {
-  const key = dlAskKey(o.doc, o.me);
-  const mine = () => ({ t: o.tab, at: new Date(o.now()).toISOString() });
-  try {
-    try { await store.set(key, mine(), { version: 0 }); return true; } catch (err) { if (!err || err.status !== 409) throw err; }
-    const cur = await store.get(key);
-    if (!cur) return false;
-    await store.set(key, mine(), { version: cur.version });
-    return true;
-  } catch (err) { return false; }
-}
 // The key's value, or null. Anything else is no lease.
 function dlCleanLease(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -210,102 +193,30 @@ function dlCleanLease(v) {
   if (typeof v.at !== 'string' || v.at.length > 40 || !Number.isFinite(Date.parse(v.at))) return null;
   return { t: v.t, at: v.at };
 }
-// Takes the key for this window, or finds that another window of the person holds it. store: host.storage; o: { doc, me, tab, now() (ms), sleep(ms) }.
-// -> { won: true, version } | { won: false } (another window edits) | { error }.
-async function dlLeaseAcquire(store, o) {
+// The editing window's beat: writes the key now and every renewMs, with the same two fields (its own token and the time). A failed write is tried again at the next beat.
+// o: { doc, me, tab (this window's token), now() (ms), set(fn, ms) -> id, clear(id) }. -> { release() } (deletes the key if the token on it is this window's).
+function dlLeaseBeat(store, o) {
   const key = dlLeaseKey(o.doc, o.me);
+  let timer = null; let done = false; let busy = false;
   const mine = () => ({ t: o.tab, at: new Date(o.now()).toISOString() });
-  const conflict = (err) => Boolean(err) && err.status === 409;
-  try {
-    for (let round = 0; round < 4; round += 1) {
-      try { const r = await store.set(key, mine(), { version: 0 }); return { won: true, version: r && r.version }; } catch (err) { if (!conflict(err)) throw err; }
-      const cur = await store.get(key);
-      if (!cur) continue; // gone in between: ask again
-      const v = dlCleanLease(cur.value);
-      let dead = !v;
-      if (v && v.t === o.tab) dead = true; // this window's own key (a renewal that was lost on its way back)
-      else if (v && o.now() - Date.parse(v.at) >= DL_LEASE.staleMs) dead = true;
-      if (!dead) {
-        if (o.checking) o.checking(); // the page says so while it waits
-        await o.sleep(DL_LEASE.watchMs);
-        const again = await store.get(key);
-        if (again && again.version !== cur.version) return { won: false }; // renewed (or changed): its holder is there
-        if (!again) continue;
-        cur.version = again.version;
-      }
-      try { const r = await store.set(key, mine(), { version: cur.version }); return { won: true, version: r && r.version }; } catch (err) { if (!conflict(err)) throw err; return { won: false }; }
-    }
-    return { won: false };
-  } catch (err) { return { error: err }; }
-}
-// The holder's side: renews every renewMs, deletes the key on release. o: { doc, me, tab, version, now(), set(fn, ms) -> id, clear(id), onLost(), onOffline?(bool), onNote?() }.
-// A failing write is never "another window": the holder stays, keeps asking every renewMs, and says onOffline(true) once the writes have failed for failMs (onOffline(false) when they work again).
-// onLost fires once, and only when the key shows ANOTHER window: a different token, fresh, whose key keeps changing (it renews). A different token that never changes is a forged or dead
-// one (any editor can write any key): after forgeMs it is taken back by compare-and-set, at most 3 times in 60 s (then onNote() is called once, for the page to say so, and the holder stays as it is).
-function dlLeaseHold(store, o) {
-  const key = dlLeaseKey(o.doc, o.me);
-  let version = o.version; let timer = null; let done = false; let lost = false; let failedSince = 0; let busy = false; let offline = false; let other = null; let said = false;
-  const takeovers = [];
-  let asked = false;
-  const mine = () => ({ t: o.tab, at: new Date(o.now()).toISOString() });
-  const lose = () => { if (lost || done) return; lost = true; if (timer !== null) { o.clear(timer); timer = null; } if (o.onLost) o.onLost(); };
-  const setOffline = (v) => { if (offline === v) return; offline = v; if (o.onOffline) o.onOffline(v); };
-  const worked = () => { failedSince = 0; setOffline(false); };
-  const failed = () => { if (!failedSince) failedSince = o.now(); if (o.now() - failedSince >= DL_LEASE.failMs) setOffline(true); };
-  // Another token is on the key: keep the key (forged or dead), or lose it (a window that renews).
-  async function contested(cur, v) {
-    const n = o.now();
-    const dead = !v || n - Date.parse(v.at) >= DL_LEASE.staleMs;
-    if (!dead) {
-      if (!other || other.t !== v.t) { other = { t: v.t, version: cur.version, since: n }; return; }
-      if (other.version !== cur.version) { lose(); return; } // it renews: a real window
-      if (n - other.since < DL_LEASE.forgeMs) return; // not yet sure it is dead
-    }
-    while (takeovers.length && n - takeovers[0] >= 60000) takeovers.shift();
-    if (takeovers.length >= 3) { if (!said) { said = true; if (o.onNote) o.onNote(); } return; }
-    takeovers.push(n);
-    try { const r = await store.set(key, mine(), { version: cur.version }); version = r && r.version; other = null; } catch (err) { if (!err || err.status !== 409) throw err; other = null; }
-  }
-  // Another window of this person asked to edit here: the request is taken off the key (heard, or too old, or from this window) and, when fresh, onAsked() fires once.
-  async function heard() {
-    try {
-      const key = dlAskKey(o.doc, o.me);
-      const a = await store.get(key);
-      if (!a) return;
-      const v = dlCleanLease(a.value);
-      Promise.resolve(store.delete(key, { version: a.version })).catch(() => {});
-      if (v && v.t !== o.tab && o.now() - Date.parse(v.at) < DL_LEASE.askMs) { asked = true; o.onAsked(); }
-    } catch (err) { /* the next beat asks again */ }
-  }
-  async function renew() {
+  async function beat() {
     timer = null;
-    if (done || lost || busy) return;
+    if (done || busy) return;
     busy = true;
-    try {
-      try { const r = await store.set(key, mine(), { version }); version = r && r.version; other = null; } catch (err) {
-        if (!err || err.status !== 409) throw err;
-        const cur = await store.get(key);
-        const v = cur && dlCleanLease(cur.value);
-        if (cur && v && v.t === o.tab) { version = cur.version; other = null; } else if (!cur) {
-          try { const r = await store.set(key, mine(), { version: 0 }); version = r && r.version; } catch (e2) { if (!e2 || e2.status !== 409) throw e2; } // the key was deleted: take it again (someone else did first: the next round sees whose it is)
-        } else await contested(cur, v);
-      }
-      worked();
-      if (o.onAsked && !asked) heard(); // not waited for: the beat keeps its own rhythm
-    } catch (err) { failed(); } finally { busy = false; }
-    if (!done && !lost) timer = o.set(renew, DL_LEASE.renewMs);
+    try { await store.set(key, mine()); } catch (err) { /* the next beat writes it again */ } finally { busy = false; }
+    if (!done) timer = o.set(beat, DL_LEASE.renewMs);
   }
-  timer = o.set(renew, DL_LEASE.renewMs);
+  beat();
   return {
-    held: () => !done && !lost,
-    lost: () => lost,
-    // Deletes the key if this window still holds it (a window closed on purpose).
-    release() {
-      if (done) return Promise.resolve();
+    async release() {
+      if (done) return;
       done = true;
       if (timer !== null) { o.clear(timer); timer = null; }
-      if (lost) return Promise.resolve();
-      return Promise.resolve(store.delete(key, { version })).catch(() => {});
+      try {
+        const cur = await store.get(key);
+        const v = cur && dlCleanLease(cur.value);
+        if (cur && v && v.t === o.tab) await store.delete(key, { version: cur.version });
+      } catch (err) { /* the key goes stale by itself */ }
     },
   };
 }

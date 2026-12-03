@@ -15,11 +15,14 @@ export class Clock {
 export class Bus {
   constructor(clock, { bytes = 2048, paceMs = 0 } = {}) { this.paceMs = paceMs; this.clock = clock; this.members = new Map(); this.seq = 0; this.bytes = bytes; this.drop = () => false; this.dup = () => false; this.log = []; this.held = null; this.refuse = null; }
   connect(key, name = key, opt = {}) {
-    const m = { key, name, subs: new Map(), people: [], state: 'open', ups: [], hidden: Boolean(opt.hidden) };
-    this.members.set(key, m);
+    // `opt.window`: a second window of the same person (a window is one connection; the member's id is then `key#window`). The first is the person's own key.
+    const id = opt.window ? `${key}#${opt.window}` : key;
+    const m = { id, key, window: opt.window || `w-${key}`.padEnd(8, '0'), name, subs: new Map(), people: [], state: 'open', ups: [], hidden: Boolean(opt.hidden) };
+    this.members.set(id, m);
     const bus = this;
     const live = {
       get state() { return m.state; },
+      get window() { return m.window; },
       subscribe(topic, fn) { m.subs.set(topic, fn); return () => m.subs.delete(topic); },
       on(ev, fn) {
         if (ev === 'state') { m.stateFn = fn; return () => { m.stateFn = null; }; }
@@ -33,8 +36,8 @@ export class Bus {
         if (n > bus.bytes) return Promise.reject(Object.assign(new Error('too big'), { status: 413 }));
         if (bus.refuse) { const r = bus.refuse(topic, data); if (r) return Promise.reject(r); }
         bus.seq += 1;
-        const msg = { topic, data: JSON.parse(JSON.stringify(data)), from: { key: m.key, name: m.name, guest: false, tint: 'blue' }, seq: bus.seq, to: opt && opt.to ? opt.to : null, bytes: n };
-        bus.log.push({ topic, bytes: n, from: key, to: msg.to, kind: Object.keys(data).join('') });
+        const msg = { topic, data: JSON.parse(JSON.stringify(data)), from: { key: m.key, name: m.name, guest: false, tint: 'blue', window: m.window }, fromId: m.id, seq: bus.seq, to: opt && opt.to ? opt.to : null, bytes: n };
+        bus.log.push({ topic, bytes: n, from: m.key, to: msg.to, kind: Object.keys(data).join('') });
         // paceMs: the module's rate (30 messages a second is 33 ms): the publish is answered, and the message goes, after that long
         if (bus.paceMs) return new Promise((resolve) => { bus.clock.set(() => { bus.pending.push(msg); resolve(true); }, bus.paceMs); });
         bus.pending.push(msg);
@@ -43,18 +46,18 @@ export class Bus {
     };
     this.pending = this.pending || [];
     m.live = live;
-    for (const o of this.members.values()) if (o.peopleFn) o.peopleFn({ joined: o === m ? null : { key, name, guest: false, tint: 'blue' }, left: null, people: this.people() });
+    for (const o of this.members.values()) if (o.peopleFn) o.peopleFn({ joined: o === m || o.key === key ? null : { key, name, guest: false, tint: 'blue' }, left: null, people: this.people() });
     return m;
   }
-  people() { return [...this.members.values()].filter((x) => !x.hidden).map((x) => ({ key: x.key, name: x.name, guest: false, tint: 'blue' })); }
-  disconnect(key) { const m = this.members.get(key); this.members.delete(key); for (const o of this.members.values()) if (o.peopleFn) o.peopleFn({ joined: null, left: { key, name: key, guest: false, tint: 'blue' }, people: this.people() }); return m; }
+  people() { const seen = new Set(); return [...this.members.values()].filter((x) => { if (x.hidden || seen.has(x.key)) return false; seen.add(x.key); return true; }).map((x) => ({ key: x.key, name: x.name, guest: false, tint: 'blue' })); }
+  disconnect(id) { const m = this.members.get(id); this.members.delete(id); const key = m ? m.key : id; const still = [...this.members.values()].some((x) => x.key === key); if (!still) for (const o of this.members.values()) if (o.peopleFn) o.peopleFn({ joined: null, left: { key, name: key, guest: false, tint: 'blue' }, people: this.people() }); return m; }
   flush() {
     const out = this.pending.splice(0);
     let n = 0;
     for (const msg of out) {
       if (this.drop(msg)) continue;
       for (const [k, m] of this.members) {
-        if (k === msg.from.key || (msg.to && !msg.to.includes(k)) || m.state !== 'open') continue;
+        if (k === msg.fromId || (msg.to && !msg.to.includes(m.key)) || m.state !== 'open') continue;
         const fn = m.subs.get(msg.topic);
         if (!fn) continue;
         for (let c = this.dup(msg) ? 2 : 1; c > 0; c -= 1) fn(JSON.parse(JSON.stringify(msg.data)), { ...msg.from }, { topic: msg.topic, at: this.clock.now(), seq: msg.seq });
