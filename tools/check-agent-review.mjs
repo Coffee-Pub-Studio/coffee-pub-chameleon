@@ -36,6 +36,12 @@
  *     agent's token 403 on every review and undo route); another space's change is 404 there;
  *   - a person's DELETE through the shared path still deletes and cancels a schedule about the object;
  *   - the records and holds survive a restart; deleting the space takes them; no title is in the agent's log.
+ *   - a delete without asking (plan-agent-delete-and-roles.md, step 2): with To-do's "Delete tasks without asking" unticked,
+ *     the delete action is refused as before and nothing goes; ticked, the agent's own task is deleted in the same call,
+ *     held, recorded `deleted` (direct, no ask) in the review list, said once on each approver's bell (never a member's), named
+ *     in the activity list, written to the agent's log as "Deleted a task in To-do" with no title, and undone by an approver;
+ *     a person's task, and the agent's own task a person changed since, are refused (403) and still askable; another
+ *     space's object, a bad body and an environment pointer are refused; unticked again, it is asked for again.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -76,6 +82,8 @@ const { cleanManifest } = require(path.join(ROOT, 'server', 'modules.js'));
 const objectParts = require(path.join(ROOT, 'server', 'object-parts.js'));
 
 const UNDONE = 'That was undone already.';
+const VIA_ASK = 'Ask for that with ask_to_delete; a person must approve it.';
+const OWN_ONLY = 'An agent deletes without asking only what it made itself; ask with ask_to_delete for this one.';
 const CHANGED = 'That has been changed since, so undo would lose that change.';
 const DAY = 24 * 3600000;
 
@@ -628,6 +636,74 @@ try {
     assert.equal(c.undoable, true);
     ok(await call('POST', `/api/spaces/${camp}/changes/${c.id}/undo`, { cookie: admin, body: {} }), 'undo the add');
     assert.equal((await todo())[`task:${fresh.json.ref.id}`], undefined, 'gone');
+  });
+
+  await test('a delete without asking: off as before; ticked, only the agent\'s own object, held, recorded, on the bell, undone', async () => {
+    const column = (body) => call('PATCH', '/api/roles/agent', { cookie: admin, body });
+    const del = (id, space = camp, extra = {}) => ask('todo:deleteTask', { task: { module: 'todo', kind: 'task', id, scope: 'space', space: camp }, ...extra }, space);
+    const make = async (title) => { const r = await ask('todo:createTask', { title }); ok(r, 'createTask'); return r.json.ref.id; };
+    const van = await make('Wash the van');
+    const off = await del(van);
+    ok(off, 'unticked: as before', 403);
+    assert.equal(off.json.error, VIA_ASK);
+    assert.ok((await todo())[`task:${van}`], 'nothing went');
+    ok(await column({ 'module.todo.agentDeleteDirect': true }), 'an owner ticks Delete tasks without asking');
+    // Hostile bodies first: nothing goes.
+    ok(await ask('todo:deleteTask', { task: { module: 'todo', kind: 'task', id: van, scope: 'space', space: fort } }), 'another space\'s pointer', 403);
+    ok(await ask('todo:deleteTask', { task: { module: 'todo', kind: 'task', id: van, scope: 'environment' } }), 'an environment pointer', 403);
+    ok(await ask('todo:deleteTask', { task: { module: 'todo', kind: 'task', id: van, scope: 'space', space: camp }, title: 'x' }), 'another key', 400);
+    ok(await ask('todo:deleteTask', { task: 'task:x' }), 'not a pointer', 400);
+    ok(await ask('todo:deleteTask', { task: { module: 'todo', kind: 'task', id: 'nothere', scope: 'space', space: camp } }), 'not there', 404);
+    assert.ok((await todo())[`task:${van}`], 'still nothing went');
+    // A person's own task is refused, and still askable.
+    const theirs = await del('mine1');
+    ok(theirs, 'Mia\'s task', 403);
+    assert.equal(theirs.json.error, OWN_ONLY);
+    // The agent's own task a person changed since is refused too.
+    const kite = await make('Fly the kite');
+    const k = (await todo())[`task:${kite}`];
+    ok(await call('PUT', `/api/modules/todo/data/task%3A${kite}?scope=space&space=${camp}`, { cookie: miaC, body: { value: { ...k.value, title: 'Fly the red kite' }, expected: k.version } }), 'Mia changes it');
+    ok(await del(kite), 'changed by a person since', 403);
+    ok(await column({ agentDelete: true }), 'Ask to delete on');
+    ok(await call('POST', `/api/spaces/${camp}/delete-asks`, { ...T, body: { object: { module: 'todo', kind: 'task', id: 'mine1', scope: 'space', space: camp } } }), 'Mia\'s task is still askable', 202);
+    ok(await column({ agentDelete: false }), 'Ask to delete off');
+    // Its own task goes at once.
+    const gone = await del(van);
+    ok(gone, 'its own task');
+    assert.equal(gone.json.ok, true);
+    assert.deepEqual(gone.json.ref, { module: 'todo', kind: 'task', id: van, scope: 'space', space: camp });
+    assert.equal((await todo())[`task:${van}`], undefined, 'deleted in the same call');
+    const line = (await review(admin)).json.done.find((c) => c.change === 'deleted' && c.object.id === van);
+    assert.ok(line, 'in the review list');
+    assert.equal(line.direct, true, 'made without asking');
+    assert.equal(line.text, 'Claude (agent) deleted the task "Wash the van" in To-do');
+    assert.equal(line.undoable, true);
+    assert.ok(fs.existsSync(path.join(dir, 'modules', 'todo', 'trash', 'agent', `${line.id}.json`)), 'held beside the data');
+    const records = JSON.parse(fs.readFileSync(path.join(dir, 'agent-records.json'), 'utf8'));
+    const rec = records.changes.find((c) => c.id === line.id);
+    assert.ok(rec && rec.change === 'deleted' && !rec.ask && !rec.part, 'recorded deleted, no ask');
+    assert.ok(!JSON.stringify(records).includes('van'), 'the records hold no content');
+    const bellOf = async (cookie) => (await call('GET', '/api/notifications', { cookie })).json.notifications.filter((x) => x.href === `/?agents=${camp}#change-${line.id}`);
+    for (const [who, c] of [['the admin', admin], ['Camp\'s moderator', maxC]]) {
+      const b = await bellOf(c);
+      assert.equal(b.length, 1, `${who}: one bell line`);
+      assert.equal(b[0].title, 'Claude (agent) deleted the task "Wash the van" in To-do, in Camp.');
+    }
+    assert.equal((await bellOf(miaC)).length, 0, 'a member is told nothing');
+    const activity = (await call('GET', '/api/modules/activity', { cookie: admin })).json.activity;
+    assert.ok(activity.some((a) => a.module === 'todo' && a.what === 'deleted a task' && a.by === agent.key), 'named in the activity list');
+    const log = (await call('GET', `/api/users/${agent.key}/agent-log`, { cookie: admin })).json.entries;
+    assert.ok(log.some((e) => e.action === 'todo:deleteTask' && e.status === 200 && e.text === 'Deleted a task in To-do'), 'What it did says it in words');
+    const logs = path.join(dir, 'agent-log', agent.key);
+    assert.ok(!fs.readdirSync(logs).map((f) => fs.readFileSync(path.join(logs, f), 'utf8')).join('\n').includes('van'), 'no title in the log');
+    // An approver undoes it.
+    ok(await call('POST', `/api/spaces/${camp}/changes/${line.id}/undo`, { cookie: maxC, body: {} }), 'Max undoes it');
+    assert.equal((await todo())[`task:${van}`].value.title, 'Wash the van', 'back');
+    // Unticked again: asked for again.
+    ok(await column({ 'module.todo.agentDeleteDirect': false }), 'unticked');
+    const again = await del(van);
+    ok(again, 'unticked again', 403);
+    assert.equal(again.json.error, VIA_ASK);
   });
 
   await test('a page write tied to the agent\'s claimed request is recorded, one line a request; one with no tie is not', async () => {
