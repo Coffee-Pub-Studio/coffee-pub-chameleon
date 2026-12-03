@@ -338,13 +338,36 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(render, 180);
   }
-  const ADDS = () => (canAdd() ? SC_KINDS.map((k) => ({ id: k, label: cap(`Add ${kindWord(k, { a: true })}`), icon: KIND_ICON[k] })) : []);
+  // ---- adding work (begin) ----
+  // The bar's + : by hand in a plan that is the space's own; in a space where changes go back to GitHub, only the kind GitHub has (work,
+  // no milestone), made as an issue through the same newIssue as a column's +. A space that only follows offers nothing.
+  const canIssue = () => through() && Boolean(host.issues && host.issues.create);
+  const addItem = (k) => ({ id: k, label: cap(`Add ${kindWord(k, { a: true })}`), icon: KIND_ICON[k] });
+  const ADDS = () => (canAdd() ? SC_KINDS.map(addItem) : canIssue() ? [addItem('work')] : []);
+  function addFrom(e) {
+    if (canAdd() && SC_KINDS.includes(e.id)) openEditor(null, { kind: e.id });
+    else if (canIssue() && e.id === 'work') newIssue('inbox');
+  }
+  // A new issue in a column (or the inbox, from the bar): the title is asked for, GitHub makes it, and it is drawn as GitHub answered.
+  async function newIssue(columnId) {
+    if (!through() || !host.issues || !host.issues.create) return;
+    const text = await host.ui.prompt({ title: `Add an issue to ${state.pull.name}`, label: 'Title', placeholder: 'Area: what is wrong', action: 'Add', maxLength: SC_TITLE_MAX, validate: (v) => (scLine(v, 10000) ? '' : 'Give it a title.') });
+    if (text === null || !scLine(text, 10000)) return;
+    try {
+      const made = await host.issues.create({ title: scLine(text, SC_TITLE_MAX), column: columnId });
+      if (made && made.key && made.value) remember(String(made.key).slice(SC_PREFIX.length), made.value, made.version);
+      render();
+    } catch (err) { sayWhy((err && err.message) || `${state.pull.name} did not answer. Nothing was changed; try again.`); }
+  }
+  // Where changes go back, the one button pulls what GitHub changed (what was done here went out at once), so the two sides match: "Sync now".
+  const pullWord = () => (writeOn() ? 'Sync now' : 'Pull now');
+  // ---- adding work (end) ----
   function chrome() {
     host.add.set(ADDS()).catch(() => {});
     const onBoard = state.view === 'board' && state.entries.size > 0;
     host.toolbar.set([
       ...(state.entries.size ? [{ type: 'search', id: 'plan-search', value: state.search, placeholder: `Find in the ${label('plan')}`, label: `Find in the ${label('plan')}` }] : []),
-      ...(pullOn() && canEdit ? [{ type: 'button', id: 'plan-pull', icon: 'rotate', label: pulling ? 'Pulling' : 'Pull now', zone: 'end' }] : []),
+      ...(pullOn() && canEdit ? [{ type: 'button', id: 'plan-pull', icon: 'rotate', label: pulling ? (writeOn() ? 'Syncing' : 'Pulling') : pullWord(), zone: 'end' }] : []),
       { type: 'button', id: 'plan-more', icon: 'right-left', label: 'Export and import', zone: 'end' },
       ...(onBoard ? boardBarItems() : []),
       ...(onBoard ? filterItems() : []),
@@ -444,7 +467,7 @@
     return a;
   }
   const sourceMenu = (e) => (e.source && e.source.url ? [{ id: 'github', label: `Open on ${e.source.from === 'github' ? 'GitHub' : state.pull.name}`, icon: 'arrow-up-right-from-square', href: e.source.url }] : []);
-  host.on('add', (e) => { if (canAdd() && SC_KINDS.includes(e.id)) openEditor(null, { kind: e.id }); });
+  host.on('add', addFrom);
 
   // --- render ----------------------------------------------------------------------------------------------------------
   function render() {
@@ -693,17 +716,6 @@
     const out = lane.then(run, run);
     lane = out.catch(() => {});
     return out;
-  }
-  // A new issue in a column: the title is asked for, GitHub makes it, and it is drawn as GitHub answered.
-  async function newIssue(columnId) {
-    if (!through() || !host.issues || !host.issues.create) return;
-    const text = await host.ui.prompt({ title: `Add an issue to ${state.pull.name}`, label: 'Title', placeholder: 'Area: what is wrong', action: 'Add', maxLength: SC_TITLE_MAX, validate: (v) => (scLine(v, 10000) ? '' : 'Give it a title.') });
-    if (text === null || !scLine(text, 10000)) return;
-    try {
-      const made = await host.issues.create({ title: scLine(text, SC_TITLE_MAX), column: columnId });
-      if (made && made.key && made.value) remember(String(made.key).slice(SC_PREFIX.length), made.value, made.version);
-      render();
-    } catch (err) { sayWhy((err && err.message) || `${state.pull.name} did not answer. Nothing was changed; try again.`); }
   }
   // Close, for pulled work: the issue is closed on GitHub (it moves to the done column); Reopen is the tick taken off.
   const closeItem = (e) => ({ id: 'done', label: e.done ? 'Reopen' : 'Close', icon: e.done ? 'rotate-left' : 'circle-check', onClick: () => toggleDone(e.id) });
@@ -1059,7 +1071,7 @@
     // A stored board is patched where it stands (only this column's colour differs); the template's default board is stored whole, as a rename does.
     const patched = scColourBoardValue(state.boardRaw, c.id, color);
     // A followed plan's board is the pull's: the colour goes onto the stored board where it stands, and nothing is stored before the first pull.
-    if (pullOn() && !patched) { say(`The board has not come from ${state.pull.name || 'GitHub'} yet. Pull now first.`, 'danger'); return; }
+    if (pullOn() && !patched) { say(`The board has not come from ${state.pull.name || 'GitHub'} yet. ${pullWord()} first.`, 'danger'); return; }
     await changeColumns(r.board, [], color ? `Coloured the column ${c.label}.` : `Took the colour off the column ${c.label}.`, patched || undefined);
   }
   // The menu hands the column without its colour, so it is read from the board; the picker opens where the menu's row was (the row goes
