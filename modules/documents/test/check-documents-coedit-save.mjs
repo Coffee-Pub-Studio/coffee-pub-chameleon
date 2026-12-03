@@ -138,6 +138,42 @@ await test('an idle page that is leaving never writes an older text over a newer
   b.text = TEXT.replace('Alpha', 'Alpha NEWER').replace('Beta', 'Beta B');
   assert.equal((await b.save()).status, 'saved'); assert.equal(W.stored().text, b.text);
 });
+await test('dlCoMerge3: a paragraph only one side changed is taken from that side; one both changed is kept twice; nothing is lost', () => {
+  const m = W0.L.dlCoMerge3;
+  const base = 'one\n\ntwo\n\nthree\n\nfour\n';
+  assert.deepEqual(m(base, base, base), { text: base, conflicts: 0 });
+  assert.deepEqual(m(base, 'one\n\ntwo\n\nthree\n\nfour 2\n', base), { text: 'one\n\ntwo\n\nthree\n\nfour 2\n', conflicts: 0 }, 'only theirs');
+  assert.deepEqual(m(base, base, 'one\n\ntwo X\n\nthree\n\nfour\n'), { text: 'one\n\ntwo X\n\nthree\n\nfour\n', conflicts: 0 }, 'only mine');
+  assert.deepEqual(m(base, 'one 1\n\ntwo\n\nthree\n\nfour\n', 'one\n\ntwo\n\nthree 3\n\nfour\n'), { text: 'one 1\n\ntwo\n\nthree 3\n\nfour\n', conflicts: 0 }, 'different paragraphs');
+  assert.deepEqual(m(base, 'one\n\ntwo T\n\nthree\n\nfour\n', 'one\n\ntwo M\n\nthree\n\nfour\n'), { text: 'one\n\ntwo T\n\ntwo M\n\nthree\n\nfour\n', conflicts: 1 }, 'the same paragraph: both, theirs first');
+  assert.deepEqual(m(base, 'one\n\ntwo T\n\nthree\n\nfour\n', 'one\n\ntwo T\n\nthree\n\nfour\n'), { text: 'one\n\ntwo T\n\nthree\n\nfour\n', conflicts: 0 }, 'the same change on both sides is one change');
+  const added = m(base, 'one\n\nnew T\n\ntwo\n\nthree\n\nfour\n', 'one\n\ntwo\n\nthree\n\nfour\n\nnew M\n');
+  assert.equal(added.conflicts, 0); assert.ok(added.text.includes('new T') && added.text.includes('new M'), 'two additions in different places');
+  const gone = m(base, 'one\n\nthree\n\nfour\n', 'one\n\ntwo\n\nthree\n\nfour 2\n');
+  assert.deepEqual(gone, { text: 'one\n\nthree\n\nfour 2\n', conflicts: 0 }, 'a paragraph removed on one side, another changed on the other');
+});
+await test('a page that is behind joins the stored text it never heard with its own, and says so; one that is not behind keeps the old way', async () => {
+  const W = world(src); W.make();
+  const a = await solo(W, 'aaaa1111'); const b = await solo(W, 'bbbb2222');
+  a.text = TEXT.replace('Alpha', 'Alpha FROM A'); assert.equal((await a.save()).status, 'saved'); // saved while b was not listening
+  b.text = TEXT.replace('Beta', 'Beta FROM B'); // b types
+  const r = await W.L.dlCoeditSave(b.handle, b.st, { ...b.io, behind: () => true });
+  assert.equal(r.status, 'saved'); assert.deepEqual(r.merged, { conflicts: 0 });
+  assert.equal(W.stored().text, TEXT.replace('Alpha', 'Alpha FROM A').replace('Beta', 'Beta FROM B'), 'both are in the stored text');
+  // both changed the same paragraph: both are kept
+  const c = await solo(W, 'cccc3333'); const d = await solo(W, 'dddd4444');
+  c.text = W.stored().text.replace('Alpha FROM A', 'Alpha C'); assert.equal((await c.save()).status, 'saved');
+  d.text = W.stored().text.replace('Alpha C', 'Alpha D');
+  const two = await W.L.dlCoeditSave(d.handle, d.st, { ...d.io, behind: () => true });
+  assert.equal(two.status, 'saved'); assert.equal(two.merged.conflicts, 1);
+  assert.ok(W.stored().text.includes('Alpha C') && W.stored().text.includes('Alpha D'), 'neither version is lost');
+  // not behind (it heard the others): its own state is written as before, and no join is reported
+  const e = await solo(W, 'eeee5555'); const f = await solo(W, 'ffff6666');
+  e.text = W.stored().text.replace('Omega', 'Omega E'); assert.equal((await e.save()).status, 'saved');
+  f.text = W.stored().text.replace('Omega', 'Omega E').replace('Beta FROM B', 'Beta F');
+  const old = await W.L.dlCoeditSave(f.handle, f.st, { ...f.io, behind: () => false });
+  assert.equal(old.status, 'saved'); assert.equal(old.merged, undefined);
+});
 await test('a 409 on the record: read again and go round; the chunk written for the lost commit is deleted', async () => {
   const W = world(src); W.make(big(40));
   const a = await solo(W, 'aaaa1111', { text: big(40) }); const b = await solo(W, 'bbbb2222', { text: big(40) });
