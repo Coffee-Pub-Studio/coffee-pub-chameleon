@@ -17,7 +17,7 @@ let passed = 0;
 const fails = [];
 const check = (ok, what) => { if (ok) passed += 1; else fails.push(what); };
 
-const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote };`)();
+const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote, wbCommentGrab, wbCommentTip, wbCommentBlockUnder, wbCommentKey, wbCommentMovesPrune, wbCommentMoved, wbCommentRefind };`)();
 const blocks = { n: { type: 'note' }, r: { type: 'rect' }, s: { type: 'stroke' }, h: { type: 'highlight' }, c: { type: 'connector' }, f: { type: 'frame' } };
 const get = (id) => blocks[id] || null;
 
@@ -86,6 +86,39 @@ check(pinBadges[1].resolved && pinBadges[1].current && pinBadges[0].count === 3,
 const words2 = (b) => (b.type === 'note' ? 'Check this' : '');
 check(lib.wbCommentPinQuote(null, words2) === 'a spot on the board', 'a free pin is quoted "a spot on the board"');
 check(lib.wbCommentPinQuote({ type: 'note' }, words2) === 'Check this' && lib.wbCommentPinQuote({ type: 'image' }, words2) === 'a picture', 'a pin on a block is quoted by the block\'s words, else its name');
+
+
+// Moving a pin by dragging it (#1419).
+const grab = lib.wbCommentGrab({ x: 205, y: 118 }, { x: 200, y: 130 });
+check(grab.dx === 5 && grab.dy === -12, 'the grab is how far the press was from the pin\'s tip');
+check(JSON.stringify(lib.wbCommentTip({ x: 305, y: 218 }, grab)) === '{"x":300,"y":230}', 'the tip follows the pointer by the grab, not the pointer itself');
+const stack = [{ id: 'frame', type: 'frame', z: 0 }, { id: 'pic', type: 'image', z: 3 }, { id: 'stroke', type: 'stroke', z: 9 }, { id: 'none', type: 'note', z: 8 }, { id: 'conn', type: 'connector', z: 4 }];
+const boxes = { frame: { x0: 0, y0: 0, x1: 500, y1: 400 }, pic: { x0: 100, y0: 100, x1: 300, y1: 200 }, stroke: { x0: 0, y0: 0, x1: 500, y1: 400 }, none: { x0: 10, y0: 10, x1: 10, y1: 50 }, conn: null };
+const boxOf = (id) => boxes[id] || null;
+check(JSON.stringify(lib.wbCommentBlockUnder({ x: 150, y: 150 }, stack, boxOf)) === '{"id":"pic","type":"image"}', 'under a point: the topmost block whose box holds it (the picture in the frame)');
+check(JSON.stringify(lib.wbCommentBlockUnder({ x: 400, y: 300 }, stack, boxOf)) === '{"id":"frame","type":"frame"}', 'under a point only the frame holds: the frame; a stroke over everything is never the block');
+check(lib.wbCommentBlockUnder({ x: 600, y: 300 }, stack, boxOf) === null && lib.wbCommentBlockUnder({ x: 10, y: 20 }, [stack[3]], boxOf) === null, 'no block under it, or only a block with no area: none');
+const oldAnchor = { at: { x: 5, y: 6 } };
+const newAnchor = { at: { x: 50, y: 60 } };
+const moves = new Map([['t', { anchor: newAnchor, until: 1000 }]]);
+const held = [{ id: 't', anchor: oldAnchor, count: 1 }, { id: 'u', anchor: { block: 'a' }, count: 1 }];
+const drawn = lib.wbCommentMoved(held, moves, 500);
+check(JSON.stringify(drawn[0].anchor) === JSON.stringify(newAnchor), 'a moved pin is drawn where it was dropped');
+check(JSON.stringify(drawn[1].anchor) === '{"block":"a"}', 'a thread that was not moved is drawn as it is');
+check(lib.wbCommentMoved(held, moves, 1500)[0].anchor.at.x === 5, 'past its time (the save did not happen) the pin is drawn where the host has it');
+check(JSON.stringify(lib.wbCommentRefind(moves, held, oldAnchor, 500)) === JSON.stringify(newAnchor), 'the host asking for a fresher anchor is told where the pin was dropped');
+check(lib.wbCommentRefind(moves, held, oldAnchor, 1500) === null && lib.wbCommentRefind(moves, held, { block: 'a' }, 500) === null, 'nothing for a pin past its time, or one that was not moved');
+lib.wbCommentMovesPrune(moves, held, 500);
+check(moves.size === 1, 'a move waiting to be saved is kept');
+lib.wbCommentMovesPrune(moves, [{ id: 't', anchor: newAnchor }], 500);
+check(moves.size === 0, 'once a thread holds the new anchor (it was saved) the move is dropped');
+const moves2 = new Map([['t', { anchor: newAnchor, until: 100 }]]);
+lib.wbCommentMovesPrune(moves2, held, 500);
+check(moves2.size === 0, 'a move past its time is dropped');
+const moves3 = new Map([['t', { anchor: newAnchor, until: 1000 }]]);
+lib.wbCommentMovesPrune(moves3, [{ id: 'u', anchor: oldAnchor }], 500);
+check(moves3.size === 0, 'a move whose thread is gone is dropped');
+check(pinBadges.every((b) => b.thread && b.thread.id === b.id), 'each badge carries its thread');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(mod, 'module.json'), 'utf8'));
 check(manifest.comments === true && manifest.refs.produces.some((p) => p.kind === 'board' && p.parts.includes('block')), 'module.json: comments are on, and a board\'s blocks are the parts of the board (refs.produces), so a board with blocks is alive with no record');
