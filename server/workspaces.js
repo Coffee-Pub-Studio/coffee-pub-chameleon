@@ -501,7 +501,7 @@ function mountWorkspaces(app, deps) {
       if (!current || current.at.get(id) === null) return res.status(400).json({ error: 'Only a shared workspace has a base.' });
     }
     const refused = current ? lockedProblem(out.arrangement, current.holds?.get(id) || [], current.composites) : null;
-    if (refused) return res.status(400).json({ error: refused });
+    if (refused) return res.status(400).json({ error: refused.replace('{modules}', word('module', { many: true })) });
     try {
       res.json(store().workspaces.arrange(p.space.id, p.me, id, out.arrangement, current, 'base' in b ? b.base : null));
     } catch (err) { fail(err, res); }

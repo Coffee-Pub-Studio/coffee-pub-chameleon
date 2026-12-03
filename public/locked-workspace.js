@@ -17,7 +17,8 @@
   else root.LockedWorkspace = factory();
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const COLUMN_IDS = Object.freeze(['conference', 'chat']);
-  const LOCKED_REFUSAL = 'This workspace is locked: you can resize and reorder its modules only.';
+  // The refusal, with `{modules}` for the environment's word (the server fills it: server/workspaces.js).
+  const LOCKED_REFUSAL = 'This workspace is locked: you can resize and reorder its {modules} only.';
 
   // The module ids a workspace holds, from its start: { areas } or { modules: [{ id } | id] }. Each once, in order.
   function holdsOf(start) {
@@ -43,8 +44,9 @@
     return (Array.isArray(open) ? open : []).filter((id) => isHeld(id, holds, composites));
   }
 
-  // The refusal for an arrangement of a locked workspace (the server's wire form: { open?, ... }, or null to forget it), or null
-  // when it may be kept: it opens nothing the workspace does not hold. An arrangement with no `open` opens nothing.
+  // The refusal (LOCKED_REFUSAL, its word still to fill) for an arrangement of a locked workspace (the server's wire form:
+  // { open?, ... }, or null to forget it), or null when it may be kept: it opens nothing the workspace does not hold. An
+  // arrangement with no `open` opens nothing.
   function lockedProblem(arrangement, holds, composites) {
     if (!arrangement || typeof arrangement !== 'object' || !Array.isArray(arrangement.open)) return null;
     return arrangement.open.every((id) => isHeld(id, holds, composites)) ? null : LOCKED_REFUSAL;

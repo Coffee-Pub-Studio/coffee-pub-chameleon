@@ -439,7 +439,7 @@ async function main() {
         // Window Mode keeps the stacks it puts away in that memory: so this part starts from a Workspace of its own, the stack of
         // three stored (as a person's stack is), entered and shown by the Workspace tab, not the layout loaded above.
         await enter(['travel', 'maps', 'polls', 'research'], { maps: { stack: 's1', at: 0, h: 0.4, dockW: 520 }, polls: { stack: 's1', at: 1, h: 0.3, dockW: 520 }, research: { stack: 's1', at: 2, h: 0.3, dockW: 520 } });
-        await tab.click(`[data-layout-tab="${WSID}"]`);
+        await tab.eval(`document.querySelector('[data-layout-tab="${WSID}"]').click()`); // it may sit in the "..." at 1280
         await sleep(1500);
         // Uneven heights and the lowest collapsed, in a stack of three beside the Itinerary.
         await tab.eval(`document.querySelectorAll('#canvas > .stack-divider')[0].focus()`);
@@ -531,7 +531,8 @@ async function main() {
         await sleep(1500);
         fa = forAllStack(await state());
         expect(fa.stack === 'polls,research' && fa.groups.length === 1 && Math.abs(fa.hs[0] - fa.hs[1]) <= 2, `${L} after a reload the layout for everyone came back as ${JSON.stringify(fa)}`);
-        await tab.click(`[data-layout-tab="${WSID}"]`);
+        await tab.eval(`document.querySelector('[data-layout-tab="${WSID}"]').click()`); // it may sit in the "..." at 1280
+        await tab.waitFor(`[data-layout-tab="${WSID}"][aria-current="page"]`);
         await tab.waitFor('#canvas .module-docked.in-stack');
         await sleep(1500);
         expect(sameStack(whole(await state()), workspaceStack), `${L} the Workspace tab brought back ${whole(await state())}, not ${workspaceStack}`);

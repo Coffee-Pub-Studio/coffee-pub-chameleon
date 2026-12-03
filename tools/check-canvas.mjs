@@ -2927,7 +2927,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (rule.lockedProblem({ placed: true }, holds, mains) !== null) fail(F, 'an arrangement with no open list opens nothing');
   // Opening a module it does not hold is refused, with the one sentence.
   for (const open of [['documents', 'budget'], ['dest:map'], ['research']]) {
-    if (rule.lockedProblem({ open }, holds, mains) !== 'This workspace is locked: you can resize and reorder its modules only.') fail(F, `${JSON.stringify(open)} opens a module: refused`);
+    if (rule.lockedProblem({ open }, holds, mains) !== 'This workspace is locked: you can resize and reorder its {modules} only.') fail(F, `${JSON.stringify(open)} opens a module: refused`);
   }
   if (rule.lockedProblem({ open: ['dest:calendar'] }, holds, {}) === null) fail(F, 'a composite counts only through the composites table');
   same(rule.keepHeld(['chat', 'budget', 'documents', 'dest:calendar'], holds, mains), ['chat', 'documents', 'dest:calendar'], 'keepHeld keeps the workspace\'s own, in order');
@@ -2947,7 +2947,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     spaceFor: () => ({ who: { user: { key: 'pat' } }, space: { id: 's1' } }),
     shapeOptions: () => ({}),
     locked: () => locked,
-    word: (w) => w,
+    word: (w, o) => (o?.many ? `${w}s` : w),
   });
   const put = routes.get('PUT /api/spaces/:id/workspaces/:workspaceId/arrangement');
   const send = (id, body) => { let status = 200; let json = null; put({ params: { id: 's1', workspaceId: id }, body }, { status(c) { status = c; return this; }, json(j) { json = j; return this; } }); return { status, json }; };
@@ -2987,7 +2987,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   ];
   for (const [text, what] of need) if (!src.includes(text)) fail(C, `the locked canvas: ${what}`);
   const lockedMenu = src.slice(src.indexOf('  function lockedMenuEntries() {'), src.indexOf('  let menuTrigger = null;'));
-  if (/Open for you|'Panels'|'Windows'/.test(lockedMenu)) fail(C, 'a locked tab\'s menu has no Open for you and no Panels or Windows');
+  if (/Open for you|radio: true|setArrangeMode|arrangeItems/.test(lockedMenu)) fail(C, 'a locked tab\'s menu has no Open for you and no choice of the arrange mode');
   const lockedArrange = src.slice(src.indexOf('  function lockedArrangeItems() {'), src.indexOf('  function menuEntries() {'));
   for (const label of ["'Clean up'", "'Unstack all'", 'undoArrange.label']) if (!lockedArrange.includes(label)) fail(C, `a locked tab's menu offers ${label}`);
   const spaceJs = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
