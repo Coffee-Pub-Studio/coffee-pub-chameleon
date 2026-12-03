@@ -82,7 +82,7 @@ async function dlCoReadStored(store, id) {
 // One save. `st` is the page's state for the open document and is changed here:
 //   id, rec (the cleaned record last read or written), docVersion (its version), old ([{ id, text }] the chunks it lists), saved ({ text, title, paper, page }:
 //   what this page last read or wrote, and what its own fields were then), log (times of this page's writes), stray (ids of chunks written for a commit that failed)
-// `io`: current() -> { text, title, paper, page, rev } (the merged state now; called again after a read), onStored(text) (the stored text this page just read),
+// `io`: current() -> { text, title, paper, page, rev } (the merged state now; called again after a read), idle (true: the page is leaving with no change of its own; it never writes over a newer stored text), onStored(text) (the stored text this page just read),
 //   me, name, now() (an ISO time), nowMs(), fresh() (a new chunk id), lex, sleep(ms) (waits for the write rate).
 // -> { status, rev, conflicts, wrote, adopted, error, retryAfter }; status is 'saved' (written), 'same' (nothing to write: stored text is this text), 'title'
 //   or 'long' (the text cannot be saved as it is), 'busy' (kept losing the race), 'full', 'limit', 'failed' (asked again later), 'gone' (the document is deleted).
@@ -135,6 +135,9 @@ async function dlCoeditSave(store, st, io) {
       cur = io.current(); // the state may have moved while the stored text was read
       const mine = fieldsOf(cur);
       st.saved = { ...st.saved, text: read.text };
+      // A page that has changed nothing since it last saved or adopted (it is only leaving) has nothing to add. If the stored text is not its own, someone
+      // saved what it never heard (a window left open, a lost connection): it takes the stored text as read and writes nothing, so it never puts an old text back.
+      if (io.idle && cur.text !== read.text) { out.status = 'same'; out.rev = cur.rev; out.adopted = true; sweep(); return out; }
       if (cur.text === read.text && mine.title === read.rec.title && mine.paper === read.rec.paper && dlSamePage(mine.page, read.rec) && lockIs(mine, read.rec)) {
         adopt(cur); sweep(); out.status = 'same'; out.rev = cur.rev; out.adopted = true; return out; // the stored text is this text: nothing to write
       }
@@ -197,7 +200,7 @@ function dlCoSaver(o) {
       if (!leave && !o.dirty()) return 'saved';
       state.saving = true; state.failed = false; state.why = ''; lastSave = clock.now(); since = 0; change();
       let r;
-      try { r = await dlCoeditSave(o.store, o.st, o.io); } catch (err) { r = { status: 'failed', error: err, retryAfter: 0, conflicts: 0 }; }
+      try { r = await dlCoeditSave(o.store, o.st, leave && !o.dirty() ? { ...o.io, idle: true } : o.io); } catch (err) { r = { status: 'failed', error: err, retryAfter: 0, conflicts: 0 }; }
       if (stopped) return 'lost';
       state.saving = false; counts.rounds += 1; counts.conflicts += r.conflicts || 0;
       if (r.status === 'saved' || r.status === 'same') {

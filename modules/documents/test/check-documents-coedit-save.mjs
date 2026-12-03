@@ -124,6 +124,20 @@ await test('merge before write: the record changed and the text differs: the pag
   assert.equal(r.status, 'saved'); assert.equal(W.stored().text, b.text); assert.equal(W.stored().rec.textRev, 2);
   assert.deepEqual(b.stored, [a.text], 'b read the stored text first and handed it to the editor');
 });
+await test('an idle page that is leaving never writes an older text over a newer stored one (the stale window of "Edit here instead")', async () => {
+  const W = world(src); W.make();
+  const a = await solo(W, 'aaaa1111'); const b = await solo(W, 'bbbb2222');
+  a.text = TEXT.replace('Alpha', 'Alpha NEWER'); assert.equal((await a.save()).status, 'saved'); // someone saved what b never heard
+  const n = W.store.count('set');
+  const r = await W.L.dlCoeditSave(b.handle, b.st, { ...b.io, idle: true }); // b: no change of its own, only leaving; its text is still the old one
+  assert.equal(r.status, 'same'); assert.equal(r.adopted, true);
+  assert.equal(W.store.count('set'), n, 'nothing written'); assert.equal(W.stored().text, a.text, 'the newer text stays');
+  assert.deepEqual(b.stored, [a.text], 'b took the stored text as read');
+  assert.equal(b.st.docVersion, W.stored().version);
+  // a page with changes of its own still writes its merged state (the case above)
+  b.text = TEXT.replace('Alpha', 'Alpha NEWER').replace('Beta', 'Beta B');
+  assert.equal((await b.save()).status, 'saved'); assert.equal(W.stored().text, b.text);
+});
 await test('a 409 on the record: read again and go round; the chunk written for the lost commit is deleted', async () => {
   const W = world(src); W.make(big(40));
   const a = await solo(W, 'aaaa1111', { text: big(40) }); const b = await solo(W, 'bbbb2222', { text: big(40) });
