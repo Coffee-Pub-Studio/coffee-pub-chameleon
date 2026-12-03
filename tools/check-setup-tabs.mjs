@@ -566,6 +566,30 @@ try {
     await tab.close();
   });
 
+  // Delete closes the panel with its `saving` class on (the space is gone, nothing else clears it). The next Set up on the same page
+  // opened see-through (opacity .7) and dead (pointer-events none) until a reload (#1496).
+  await test('Set up: after Delete the next Set up on the same page opens whole, not see-through or dead', async () => {
+    const made = await (await fetch(`${server.base}/api/spaces`, { method: 'POST', headers: { cookie: cookieOf('admin'), 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Gone soon' }) })).json();
+    const gone = made.space.id;
+    const tab = await open(`/#join=${gone}`, 'admin', 1280);
+    await tab.waitFor('#layout-tabs [aria-current="page"]');
+    await sleep(600);
+    await openSetup(tab);
+    await tab.click('#setup-delete');
+    await sleep(300);
+    await tab.click('#setup-delete-yes');
+    await sleep(1500);
+    const look = `(() => { const p = document.getElementById('space-setup'); const c = getComputedStyle(p); return { hidden: p.hidden, saving: p.classList.contains('saving'), opacity: c.opacity, events: c.pointerEvents }; })()`;
+    const closed = await tab.eval(look);
+    assert.deepEqual([closed.hidden, closed.saving], [true, false], `Delete closed the panel and left no saving class: ${JSON.stringify(closed)}`);
+    await tab.eval(`document.dispatchEvent(new CustomEvent('app:enter-space', { detail: { id: '${ctx.trip}', action: 'setup' } }))`);
+    await tab.waitFor('#space-setup .setup-tab');
+    await sleep(600);
+    const again = await tab.eval(look);
+    assert.deepEqual([again.hidden, again.saving, again.opacity, again.events], [false, false, '1', 'auto'], `the next Set up is whole: ${JSON.stringify(again)}`);
+    await tab.close();
+  });
+
   // A space seeded before the workspaces changed holds tabs nothing declares now (an old id of Maps, a module that is gone, a deleted
   // shared workspace). Set up draws the rows it can and sends the record's tabs back whole: Save must work, and the stored list holds
   // none of them after. (Seen in Bug Squash: "There is no such layout here. Change it and press Save again, or Cancel.") Last: it

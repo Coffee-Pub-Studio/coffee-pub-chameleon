@@ -2084,6 +2084,7 @@ export function createSpaceSetup(deps) {
     state.fitWatch?.disconnect();
     state = null;
     el.hidden = true;
+    el.classList.remove('saving'); // Delete closes with the class on (the space is gone); it must not carry to the next open (#1496)
     el.innerHTML = '';
     if (typeof opts.onLeave === 'function') opts.onLeave();
   }
