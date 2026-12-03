@@ -227,6 +227,7 @@ No setting is added. Each step is its own commit and reverts alone, in reverse o
 - Personal workspaces on a phone.
 - Any change to the call's position or the Conference page's own rules.
 - What tools a trip or a product brainstorm needs, and how often a mixed workspace is wanted: Thomas has asked colleagues; their answers are not in.
+- A template's shared workspaces reaching spaces that already exist: [plan-template-workspaces](plan-template-workspaces.md).
 
 ## What is not decided / Open questions
 
