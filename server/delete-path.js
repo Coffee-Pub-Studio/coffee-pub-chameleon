@@ -32,6 +32,7 @@ const UNDO_WHY = Object.freeze({
   gone: 'That is gone.',
   large: 'Too large to undo.',
   handedOver: 'This was applied in an open document; change it there.',
+  open: 'Someone has this open. Undo it when it is closed.',
 });
 
 const { hasParts, partKeysOf, handedOverPart } = require('./object-parts');
@@ -210,6 +211,20 @@ function createDeletePath(d) {
   // in the request keeps the Undo, so a handler can't hide an Undo by adding a hand-over key beside it.
   const handedOverGroup = (found, group) => Boolean(found.entry) && found.entry.source === 'bundled' && group.every((c) => Boolean(c.part) && c.change !== 'deleted' && handedOverPart(found.manifest, c.part));
 
+  // Whether the object is open now, as its kind says (`openWhile`, module.js cleanManifest) in a module that ships with the server: a key of the
+  // module's data under the prefix whose value has an `at` within freshMs. Nothing is written to find out.
+  function openNow(found, object, scopeKey) {
+    if (!found.entry || found.entry.source !== 'bundled' || !found.manifest.refs) return false;
+    const kind = found.manifest.refs.produces.find((p) => p.kind === object.kind);
+    if (!kind || !kind.openWhile || typeof object.id !== 'string') return false;
+    const prefix = kind.openWhile.prefix.replace('{id}', object.id);
+    const now = Date.now();
+    return d.moduleData.list(object.module, scopeKey, prefix).some((item) => {
+      const at = item.value && typeof item.value === 'object' ? Date.parse(item.value.at) : NaN;
+      return Number.isFinite(at) && now - at < kind.openWhile.freshMs && at - now < kind.openWhile.freshMs;
+    });
+  }
+
   // Why one request's adds and edits (`group`, oldest first; one change alone is a group of one) can't be undone now, as a key
   // of UNDO_WHY, or null. All or nothing: every key it changed must still be held (an edit's earlier value), and every key it
   // wrote must still be as it left it. An object it made whose parts someone wrote since is changed since too: the Undo would
@@ -226,6 +241,7 @@ function createDeletePath(d) {
     if (!found) return 'gone';
     if (handedOverGroup(found, group)) return 'handedOver';
     const scopeKey = `space:${group[0].space}`;
+    if (openNow(found, group[0].object, scopeKey)) return 'open';
     const entries = keysOfGroup(group);
     // What was there before the request must still be held: an edit's earlier value, a removed part's.
     for (const e of entries) {

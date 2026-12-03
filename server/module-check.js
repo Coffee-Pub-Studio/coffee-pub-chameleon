@@ -124,6 +124,7 @@ function checkModule(given, o = {}) {
     }
     for (const k of manifest.refs.produces) {
       if (k.handedOver) add('manifest', 'refuse', say(`module.json: "${k.kind}" says its page applies some changes itself, so they have no Undo, which only a {module} that ships with the server may say`), { file: 'module.json' });
+      if (k.openWhile) add('manifest', 'refuse', say(`module.json: "${k.kind}" says when one is open, so an Undo waits, which only a {module} that ships with the server may say`), { file: 'module.json' });
     }
   }
   if (manifest) {

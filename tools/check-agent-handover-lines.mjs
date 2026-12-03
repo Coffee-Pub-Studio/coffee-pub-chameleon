@@ -89,6 +89,48 @@ await test('the delete path: only a request made wholly of handed-over parts has
   assert.notEqual(d.undoGroupProblem(hand), 'handedOver', 'nothing said of where it came from');
 });
 
+const OPEN = { prefix: 'open:{id}:w:', freshMs: 15000 };
+
+await test('module.json: openWhile is kept, with one {id} in the prefix and a sane freshMs', () => {
+  assert.deepEqual(cleanManifest(withKind({ openWhile: OPEN }), files).refs.produces[0].openWhile, OPEN);
+  assert.equal(cleanManifest(manifest, files).refs.produces[0].openWhile, undefined, 'none unless said');
+  for (const bad of [{ prefix: 'open:w:', freshMs: 15000 }, { prefix: '{id}{id}', freshMs: 15000 }, { prefix: 'open:{id}', freshMs: 5 }, { prefix: 'open:{id}', freshMs: 1.5 }, { prefix: 'open:{id}', freshMs: 15000, more: 1 }, 'open', []]) {
+    assert.throws(() => cleanManifest(withKind({ openWhile: bad }), files), /openWhile must be/, JSON.stringify(bad));
+  }
+});
+
+await test('an upload that declares openWhile is refused; a bundled module is not', () => {
+  const zip = { 'module.json': JSON.stringify(withKind({ openWhile: OPEN })), 'canvas.html': '<!doctype html><title>x</title>' };
+  const refusals = (via) => checkModule(zip, { via }).findings.filter((f) => f.grade === 'refuse' && /says when one is open/.test(f.text));
+  assert.equal(refusals('upload').length, 1);
+  assert.equal(refusals('bundled').length, 0);
+});
+
+await test('the delete path: an object open now has no Undo for the moment', () => {
+  const cleaned = cleanManifest(withKind({ openWhile: OPEN }), files);
+  const entry = { source: 'bundled' };
+  let found = { manifest: cleaned, entry };
+  let rows = [];
+  const d = createDeletePath({ enabledModule: () => found, moduleData: { get: () => ({ version: 1 }), list: (m, scope, prefix = '') => rows.filter((r) => r.key.startsWith(prefix)) }, moduleHolds: { readKeyed: () => ({ items: [] }) } });
+  const object = { module: 'fixture-handover', kind: 'document', id: 'd1', scope: 'space', key: 'doc:d1' };
+  const group = [{ id: '1'.repeat(16), agent: 'agent001', space: 'camp01', change: 'edited', object, part: 'text:d1:c1', versionAfter: 1, held: true, request: 4 }];
+  const row = (key, ago) => ({ key, value: { t: 'a', at: new Date(Date.now() - ago).toISOString() }, version: 1 });
+  assert.equal(UNDO_WHY.open, 'Someone has this open. Undo it when it is closed.');
+  rows = [row('open:d1:w:mark', 3000)];
+  assert.equal(d.undoGroupProblem(group), 'open', 'fresh');
+  rows = [row('open:d1:w:mark', 60000)];
+  assert.notEqual(d.undoGroupProblem(group), 'open', 'stale');
+  rows = [row('open:d2:w:mark', 1000)];
+  assert.notEqual(d.undoGroupProblem(group), 'open', 'another object');
+  rows = [{ key: 'open:d1:w:mark', value: { t: 'a', at: 'nope' }, version: 1 }];
+  assert.notEqual(d.undoGroupProblem(group), 'open', 'no time');
+  rows = [row('open:d1:w:mark', 1000)];
+  found = { manifest: cleanManifest(manifest, files), entry };
+  assert.notEqual(d.undoGroupProblem(group), 'open', 'a module that does not declare it');
+  found = { manifest: cleaned, entry: { source: 'upload' } };
+  assert.notEqual(d.undoGroupProblem(group), 'open', 'not a bundled module');
+});
+
 // --- against a real server -------------------------------------------------------------------------------------------------
 const app = path.join(base, 'app');
 fs.mkdirSync(path.join(app, 'modules'), { recursive: true });

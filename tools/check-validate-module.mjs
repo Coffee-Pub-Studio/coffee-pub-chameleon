@@ -167,13 +167,13 @@ try {
   const root = path.join(ROOT, 'modules');
   const shipped = bundledModules(root);
   assert.ok(shipped.length >= 10, 'the bundled modules are found');
-  const onlyShipped = /^module\.json: action "[A-Za-z0-9]+" (asks the server to search places|says when to skip a place search|asks to move the main phase's end), which only a module that ships with the server may (do|ask for)$|^module\.json: "[A-Za-z0-9]+" says its page applies some changes itself, so they have no Undo, which only a module that ships with the server may say$/;
+  const onlyShipped = /^module\.json: action "[A-Za-z0-9]+" (asks the server to search places|says when to skip a place search|asks to move the main phase's end), which only a module that ships with the server may (do|ask for)$|^module\.json: "[A-Za-z0-9]+" says its page applies some changes itself, so they have no Undo, which only a module that ships with the server may say$|^module\.json: "[A-Za-z0-9]+" says when one is open, so an Undo waits, which only a module that ships with the server may say$/;
   for (const m of shipped) {
     const r = run(path.join(root, m.id), '--json');
     const out = JSON.parse(r.stdout);
     const refusals = (out.findings || []).filter((f) => f.grade === 'refuse');
     const asks = (m.actions?.provides || []).filter((a) => a.lookups || a.skipLookupWhen || a.phaseEnd === true);
-    const handed = (m.refs?.produces || []).filter((k) => k.handedOver).length;
+    const handed = (m.refs?.produces || []).filter((k) => k.handedOver).length + (m.refs?.produces || []).filter((k) => k.openWhile).length;
     if (!asks.length && !handed) assert.equal(r.status, 0, `${m.id} validates as accepted (${refusals.map((f) => f.text).join('; ')})`);
     else {
       assert.equal(r.status, 1, `${m.id} would be refused as an upload`);
