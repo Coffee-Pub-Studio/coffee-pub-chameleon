@@ -1,7 +1,7 @@
 {
   "id": "budget",
   "name": "Budget",
-  "version": "0.1.34",
+  "version": "0.1.35",
   "icon": "wallet",
   "color": "gold",
   "description": "What your {space} spends: costs planned and paid, a target, and who owes whom.",
@@ -11,6 +11,7 @@
   ],
   "budget": true,
   "surfaces": {
+    "workspace": {},
     "canvas": {
       "entry": "canvas.html",
       "width": 440,

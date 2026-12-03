@@ -36,8 +36,12 @@ const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `check-layout-tabs-$
 // The ids the modules declare here, in their default order (server/module-workspaces.js, by id). The old Workspace is no tab (plan-shared-workspaces.md, decision 13).
 const DECLARED = ['calendar', 'conference', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'];
 const IDS = DECLARED;
+// Every module the server declares a workspace for (the unit cases above pass their own `known`; the server cases see these).
+const ALL_IDS = [...DECLARED, ...['budget', 'goals', 'polls', 'research', 'travel', 'vault']].sort();
 // The order a space made on the Default template starts with (the template writes it; no host list says what it is; its row for the Workspace is passed over).
 const SEEDED = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
+// The workspaces the Default template does not list: appended to a new space's order in id order, and seeded hidden.
+const LEFT_OUT = ['budget', 'goals', 'polls', 'research', 'travel', 'vault'];
 // A shared workspace's id, as the tabs read it (`l` and six characters).
 const SH1 = 'lqa2b3c';
 const SH2 = 'lzz9x8y';
@@ -320,7 +324,7 @@ try {
   ok(got.canSetDefault === false, 'and cannot set them');
   for (const [who, token] of [['admin', T.admin], ['owner', T.owner], ['moderator of the space', T.mod]]) {
     const r = (await call('GET', L(A), { token })).json;
-    same([r.canSetDefault, r.tabs], [true, { order: SEEDED, hide: ['todo'] }], `${who}: canSetDefault and the tabs, whole (the Default template's order, and it hides To-do)`);
+    same([r.canSetDefault, r.tabs], [true, { order: [...SEEDED, ...LEFT_OUT], hide: ['todo', ...LEFT_OUT] }], `${who}: canSetDefault and the tabs, whole (the Default template's order and it hides To-do, then the workspaces it leaves out, hidden)`);
   }
   // No existence leaks and no tabs for a guest: system is [] and nothing about tabs.
   for (const [who, query, extra] of [['guest link', asGuest, {}], ['door guest', `?space=${A}`, { cookie: doorCookie }]]) {
@@ -367,16 +371,18 @@ try {
 
   // -- step 2: who may write tabs -----------------------------------------------------------------------------------
   const tabs = { order: ['conference', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['documents'] };
+  // What the server keeps of it: whole, the ids it was not sent following in id order (and shown).
+  const stored = { order: [...tabs.order, ...LEFT_OUT], hide: tabs.hide };
   for (const [who, token] of [['owner', T.owner], ['admin', T.admin], ['moderator of the space', T.mod]]) {
     r = await expect(`${who} writes tabs`, 200, 'PATCH', P(A), { token, body: { tabs: { order: ['documents'], hide: ['maps'] } } });
-    same(r.json.space.tabs, { order: ['documents', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, `${who}: stored whole`);
+    same(r.json.space.tabs, { order: ['documents', 'budget', 'calendar', 'conference', 'goals', 'maps', 'polls', 'research', 'schedule', 'todo', 'travel', 'vault', 'whiteboard'], hide: ['maps'] }, `${who}: stored whole`);
   }
   for (const [who, token, status] of [['a member', T.member, 403], ['a moderator of another space', T.modB, 404], ['someone not in the space', T.other, 403], ['nobody', undefined, 401]]) {
     r = await call('PATCH', P(A), { token, body: { tabs } });
     ok(r.status === status || (who === 'a moderator of another space' && r.status === 403), `${who} is refused (${r.status})`);
     ok(!JSON.stringify(r.json).includes('conference'), `${who}: the answer says nothing of the tabs`);
   }
-  same((await call('GET', P(A), { token: T.admin })).json.space.tabs, { order: ['documents', 'calendar', 'conference', 'maps', 'schedule', 'todo', 'whiteboard'], hide: ['maps'] }, 'refusals changed nothing');
+  same((await call('GET', P(A), { token: T.admin })).json.space.tabs, { order: ['documents', 'budget', 'calendar', 'conference', 'goals', 'maps', 'polls', 'research', 'schedule', 'todo', 'travel', 'vault', 'whiteboard'], hide: ['maps'] }, 'refusals changed nothing');
   await expect('a guest link writes tabs', 401, 'PATCH', `${P(A)}${asGuest}`, { body: { tabs } });
   await expect('a door guest writes tabs', 401, 'PATCH', P(A), { cookie: doorCookie, body: { tabs } });
   // A moderator may send tabs with the other moderator fields, and not with an owners-only field.
@@ -385,7 +391,7 @@ try {
   await expect('a moderator: tabs with a name', 403, 'PATCH', P(A), { token: T.mod, body: { tabs: null, name: 'Mine' } });
   same((await call('GET', P(A), { token: T.admin })).json.space.name, 'Alpha', 'and nothing of it applied');
   r = (await expect('the moderator\'s Set up read carries the tabs', 200, 'GET', P(A), { token: T.mod })).json.space;
-  same(r.tabs, tabs.order && { order: tabs.order, hide: tabs.hide }, 'tabs is a moderator\'s field');
+  same(r.tabs, stored, 'tabs is a moderator\'s field (the ids it did not send follow, in id order)');
   ok(!('name' in r), 'and only the moderator\'s fields');
   await expect('the other space\'s moderator reads Set up', 403, 'GET', P(A), { token: T.modB });
 
@@ -393,26 +399,26 @@ try {
   const bad = async (label, body, sentence) => {
     const res = await expect(label, 400, 'PATCH', P(A), { token: T.owner, body: { tabs: body } });
     if (sentence) assert.match(res.json.error, sentence, label);
-    same((await call('GET', P(A), { token: T.admin })).json.space.tabs, tabs, `${label}: nothing changed`);
+    same((await call('GET', P(A), { token: T.admin })).json.space.tabs, stored, `${label}: nothing changed`);
   };
   await bad('text', 'maps', /\{ order, hide \}/);
   await bad('a list', ['maps'], /\{ order, hide \}/);
   await bad('a number', 5, /\{ order, hide \}/);
-  await bad('an unknown key', { order: IDS, shown: [] }, /"shown"/);
+  await bad('an unknown key', { order: ALL_IDS, shown: [] }, /"shown"/);
   await bad('order not a list', { order: 'maps' }, /order must be a list/);
   await bad('an unknown id', { order: ['nosuch'] }, /^There is no such layout here\.$/);
   await bad('an id that is Object prototype', { hide: ['__proto__'] }, /^There is no such layout here\.$/);
   await bad('the old Workspace in hide', { hide: ['workspace'] }, /^There is no such layout here\.$/);
-  await bad('hide every workspace that is on', { hide: IDS }, /^Keep at least one workspace on\.$/);
+  await bad('hide every workspace that is on', { hide: ALL_IDS }, /^Keep at least one workspace on\.$/);
   await bad('an id twice', { order: ['maps', 'maps'] }, /listed twice/);
-  await bad('too many', { order: [...IDS, ...IDS] }, /at most 7/);
+  await bad('too many', { order: [...ALL_IDS, ...ALL_IDS] }, /at most 13/);
   await bad('hide with objects', { hide: [{ id: 'maps' }] }, /^There is no such layout here\.$/);
   // Bounds: the largest body a person can make is small and stored whole.
-  r = await expect('the largest', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: [...IDS].reverse(), hide: IDS.slice(1) } } });
-  same(r.json.space.tabs, { order: [...IDS].reverse(), hide: [...IDS].reverse().filter((id) => id !== IDS[0]) }, 'every workspace but one hidden is allowed');
+  r = await expect('the largest', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: [...ALL_IDS].reverse(), hide: ALL_IDS.filter((id) => id !== 'calendar') } } });
+  same(r.json.space.tabs, { order: [...ALL_IDS].reverse(), hide: [...ALL_IDS].reverse().filter((id) => id !== 'calendar') }, 'every workspace but one hidden is allowed');
   r = await expect('null', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: null } });
   ok(!('tabs' in r.json.space) && !('tabs' in (await call('GET', P(A), { token: T.admin })).json.space), 'null clears it: nothing is stored');
-  await expect('the default order is nothing', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: IDS } } });
+  await expect('the default order is nothing', 200, 'PATCH', P(A), { token: T.owner, body: { tabs: { order: ALL_IDS } } });
   ok(!('tabs' in (await call('GET', P(A), { token: T.admin })).json.space), 'the default order stores nothing');
   await expect('an Aside id', 404, 'PATCH', '/api/spaces/zzzz9999', { token: T.owner, body: { tabs } });
   await expect('tabs on an Aside\'s layouts', 404, 'GET', L('zzzz9999'), { token: T.owner });
@@ -423,7 +429,7 @@ try {
   same(got.system.map((l) => [l.id, l.shown, l.tab]), [['conference', true, true], ['calendar', true, true], ['whiteboard', true, true], ['documents', false, false]], 'the owner\'s order, and Documents hidden: shown false and no tab');
   same(got.system[3].modules, [{ id: 'documents', mode: 'dock' }], 'the hidden layout itself is still listed with its modules');
   ok(!('tabs' in got), 'a member still gets no tabs');
-  same((await call('GET', L(A), { token: T.mod })).json.tabs, { order: tabs.order, hide: tabs.hide }, 'a moderator gets the owner\'s record');
+  same((await call('GET', L(A), { token: T.mod })).json.tabs, stored, 'a moderator gets the owner\'s record');
   same((await call('GET', `${L(A)}${asGuest}`)).json.system, [], 'a guest still has none');
   // A person changes none of the owner's tabs (issue #1091): no route renames, re-icons or hides one for oneself.
   const SYS = `${L(A)}/system`;
@@ -476,7 +482,7 @@ try {
   // -- the environment copy round trip over the server's own export -------------------------------------------------
   await expect('the owner sets Alpha\'s tabs', 200, 'PATCH', P(A), { token: T.owner, body: { tabs } });
   const spaceNow = (await call('GET', P(A), { token: T.admin })).json.space;
-  same(spaceNow.tabs, { order: tabs.order, hide: tabs.hide }, 'the record at rest');
+  same(spaceNow.tabs, stored, 'the record at rest');
   const saved = JSON.parse(fs.readFileSync(path.join(srv.dir, 'app.json'), 'utf8')).spaces.find((s) => s.id === A);
   same(saved.tabs, spaceNow.tabs, 'stored in app.json on the space');
   same(exportApp(JSON.parse(fs.readFileSync(path.join(srv.dir, 'app.json'), 'utf8'))).spaces.find((s) => s.id === A).tabs, spaceNow.tabs, 'and carried by the environment copy');

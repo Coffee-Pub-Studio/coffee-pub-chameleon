@@ -5,7 +5,7 @@
  *   1. The declaration. `surfaces.workspace` in cleanManifest (server/modules.js): its shape, and each refusal with its one plain
  *      sentence (a missing "space" scope, no canvas or destination, a key it does not take, a bad name, icon or shape, an id that
  *      looks like a saved or added workspace's).
- *   2. The bundled modules. The six that had a host workspace (Calendar, Maps, Whiteboard, Documents, Projects, To-do) declare one,
+ *   2. The bundled modules. The twelve (Calendar, Maps, Whiteboard, Documents, Projects, To-do, Budget, Goals, Polls, Research, Travel, Vault) declare one,
  *      each cleans, and its workspace id is its module's own id (Maps' is `maps`: the old `map` is gone, not an alias). The
  *      Conference declares its in code, on its built-in entry.
  *   3. The replacing check: no host list names a module workspace. The server's host list (server/layouts.js), the page's
@@ -64,27 +64,27 @@ const refused = (raw, sentence, label) => {
 }
 
 // --- 2. the bundled modules ---------------------------------------------------------------------------------------------
-const SIX = ['calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'];
+const TWELVE = ['calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo', 'budget', 'goals', 'polls', 'research', 'travel', 'vault'];
 const bundled = bundledManifests();
 {
-  for (const id of SIX) {
+  for (const id of TWELVE) {
     const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', id, 'module.json'), 'utf8'));
     ok(raw.surfaces && 'workspace' in raw.surfaces, `${id}: module.json declares surfaces.workspace`);
     ok(bundled.get(id)?.surfaces?.workspace, `${id}: the declaration cleans`);
     ok(!('id' in bundled.get(id).surfaces.workspace), `${id}: its workspace id is the module's own`);
   }
   const declared = declaredWorkspaces({ builtins: BUILTIN_MODULES, enabled: [...bundled.values()].map((manifest) => ({ manifest })) });
-  same(declared.map((d) => d.id), ['calendar', 'conference', 'documents', 'maps', 'schedule', 'todo', 'whiteboard'], 'the declared workspaces, by id: the six and the Conference, and no other module');
+  same(declared.map((d) => d.id), ['budget', 'calendar', 'conference', 'documents', 'goals', 'maps', 'polls', 'research', 'schedule', 'todo', 'travel', 'vault', 'whiteboard'], 'the declared workspaces, by id: the twelve and the Conference, and no other module');
   ok(!declared.some((d) => d.id === 'map'), 'the old id of Maps is not one');
   ok(declared.find((d) => d.id === 'conference').builtin === BUILTIN_MODULES.find((b) => b.id === 'conference'), 'the Conference declares its workspace in code, on its built-in entry');
   same(declared.filter((d) => d.destination).map((d) => [d.id, d.destination]), [['calendar', 'calendar'], ['maps', 'map'], ['todo', 'todo']], 'a module with a main part of a host destination is listed by that destination');
   // No other bundled module declares one by accident.
-  same([...bundled.values()].filter((m) => m.surfaces?.workspace).map((m) => m.id).sort(), [...SIX].sort(), 'only the six declare one');
+  same([...bundled.values()].filter((m) => m.surfaces?.workspace).map((m) => m.id).sort(), [...TWELVE].sort(), 'only the twelve declare one');
 }
 
 // --- 3. the replacing check: no host list names a module workspace -----------------------------------------------------------
 {
-  const moduleWorkspaces = [...SIX, 'conference', 'map'];
+  const moduleWorkspaces = [...TWELVE, 'conference', 'map'];
   same(['SYSTEM_IDS', 'SYSTEM_ICONS', 'SYSTEM_WORDS'].filter((k) => k in layoutsLib), [], 'server/layouts.js lists no workspace at all (plan-shared-workspaces.md, decision 13): the old Workspace is a shared workspace now');
   const code = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/BUILTIN_MODULE_IDS =/.test(line)).map((line) => line.replace(/\s\/\/.*$/, '')).join('\n');
   // The files that hold or read a list of layout ids: none of them quotes a module workspace's id as a list entry or a key 
@@ -104,7 +104,7 @@ const bundled = bundledManifests();
   const ids = fs.readFileSync(path.join(ROOT, 'public/layout-ids.js'), 'utf8');
   same([...ids.matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]), [], 'public/layout-ids.js lists no workspace (plan-shared-workspaces.md, step 3)');
   // The one host list that still names modules (decision 35's switches) names declared workspaces only.
-  const declaredIds = new Set(['conference', ...SIX]);
+  const declaredIds = new Set(['conference', ...TWELVE]);
   ok(Object.keys(FIXED_WORKSPACE_SETTINGS).every((id) => declaredIds.has(id)), 'server/fixed-workspaces.js keys are declared workspaces (the old `map` is not one)');
   // The shipped templates write their tab lists with declared ids only.
   for (const file of fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json'))) {

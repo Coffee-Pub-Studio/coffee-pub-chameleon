@@ -10,7 +10,7 @@
  *      shipped templates' layouts as they were before step 6; Gaming named none, so its Workspace is one empty area), `by` the
  *      person who made the space, and an `at`;
  *   2. the space's tabs: the template's list in its order with the Workspace where the template puts it (second in Gaming, first
- *      in the others), the rows it does not show hidden;
+ *      in the others), the rows it does not show hidden, then every known workspace it leaves out appended in id order, hidden;
  *   3. the first visit: `defaultLayout` on the space and what GET .../layouts says opens first: the Workspace, except Gaming,
  *      which opens on the Conference as before; a guest gets the first shared workspace shown;
  *   4. a later change of template (or of the shared workspace's template) touches none of it.
@@ -24,6 +24,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Every workspace a module declares (the twelve and the Conference): a new space's tabs are the template's list, then each of these it leaves out.
+const KNOWN = ['calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo', 'budget', 'goals', 'polls', 'research', 'travel', 'vault', 'conference'];
 let n = 0;
 const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1; };
 const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
@@ -97,7 +99,11 @@ try {
     same([shared.shown, shared.pinned], [true, true], `${id}: shown, and pinned for everyone`);
 
     // 2. the tabs, in the template's order with the Workspace where the template puts it
-    const rows = file.workspace.tabs.map((r) => ({ id: typeof r.shared === 'string' ? shared.id : r.id, show: r.show }));
+    // Then every known workspace the template leaves out, appended in id order and seeded hidden.
+    const listed = file.workspace.tabs.map((r) => ({ id: typeof r.shared === 'string' ? shared.id : r.id, show: r.show }));
+    const left = KNOWN.filter((w) => !listed.some((r) => r.id === w)).sort().map((w) => ({ id: w, show: false }));
+    ok(left.length > 0 && left.every((r) => ['budget', 'goals', 'polls', 'research', 'travel', 'vault'].includes(r.id)), `${id}: the workspaces the template leaves out are the new six`);
+    const rows = [...listed, ...left];
     same(got.tabs.order, rows.map((r) => r.id), `${id}: the order is the template's list, the Workspace where the list puts it`);
     same(got.tabs.hide, rows.filter((r) => !r.show).map((r) => r.id), `${id}: and the rows it does not show are hidden`);
     same(rows.findIndex((r) => r.id === shared.id), want.first === 'conference' ? 1 : 0, `${id}: the Workspace is ${want.first === 'conference' ? 'second behind the Conference' : 'first'}, as before`);

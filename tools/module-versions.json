@@ -4,8 +4,8 @@
     "hash": "78fa61c739d6f431"
   },
   "budget": {
-    "version": "0.1.34",
-    "hash": "f91d538d06db14ec"
+    "version": "0.1.35",
+    "hash": "aab02d6826c9aaaf"
   },
   "calendar": {
     "version": "1.24.59",
@@ -16,20 +16,20 @@
     "hash": "6d682b59054c3aa8"
   },
   "goals": {
-    "version": "0.1.12",
-    "hash": "752d79518251b496"
+    "version": "0.1.13",
+    "hash": "faed2d3b01837c1f"
   },
   "maps": {
     "version": "0.10.21",
     "hash": "7de69dc8d3bf57c6"
   },
   "polls": {
-    "version": "1.15.35",
-    "hash": "9619d41f6445a4fb"
+    "version": "1.15.36",
+    "hash": "a4c6e377d0d8952e"
   },
   "research": {
-    "version": "0.4.42",
-    "hash": "6fffdaaee3e22a97"
+    "version": "0.4.43",
+    "hash": "227f6ae53e0b56ea"
   },
   "schedule": {
     "version": "0.1.57",
@@ -44,12 +44,12 @@
     "hash": "0fd5544aa3fe9cfb"
   },
   "travel": {
-    "version": "0.16.46",
-    "hash": "c943f1f95b21b78a"
+    "version": "0.16.47",
+    "hash": "d0bb8ca1b2d1d571"
   },
   "vault": {
-    "version": "0.4.10",
-    "hash": "395521f716537ccc"
+    "version": "0.4.11",
+    "hash": "b7fcc3ad9649ad57"
   },
   "weather": {
     "version": "0.1.0",
