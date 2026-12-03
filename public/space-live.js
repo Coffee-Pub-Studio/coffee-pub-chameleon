@@ -61,7 +61,9 @@ export function peopleFromPresence(list, { you = null, youName = '', meOnCall = 
 // only the first time, so the page catches up on the others), `onPresence(people)` on every presence event for this
 // space, `onChat(data)` on every chat event (`chat`, `chat-delete`, ... each with its `space`), `onAside(data)` on every
 // aside nudge (`aside-pull`, `aside-started`, `aside-recall`, `aside-return`, each with its `spaceId`), `onBring(data)` on
-// every Bring everyone here (`layout-bring`, `layout-bring-cancel`, each with its `spaceId` and `bring`), `onState('live' |
+// every Bring everyone here (`layout-bring`, `layout-bring-cancel`, each with its `spaceId` and `bring`), `onWorkspace(data)` on
+// each change to the shared workspaces or the tabs (`workspace-changed`, with its `spaceId`, `layout`, `change`, `by`, `at`;
+// plan-shared-workspaces.md, decision 6), `onState('live' |
 // 'reconnecting')` as it goes, `onEnd({ reason, error })` once when it ends for good (never on close()); `reason` is the
 // server's (`access`, `kicked`) or `refused` (with `status`, and `error`, the server's sentence, when the probe had one).
 // `probe(url)` answers the HTTP status of a fresh request (0 when the server was not reached), or { status, error }, asked
@@ -70,6 +72,30 @@ export function peopleFromPresence(list, { you = null, youName = '', meOnCall = 
 export const ASIDE_NUDGES = ['aside-pull', 'aside-started', 'aside-recall', 'aside-return'];
 // Bring everyone here (plan-workspaces.md, decisions 36 and 48): `onBring(data)` on each, with its `spaceId` and `bring`.
 export const BRING_NUDGES = ['layout-bring', 'layout-bring-cancel'];
+// The notice (plan-shared-workspaces.md, decision 6): `change` is one of these, as the server sends it.
+export const WORKSPACE_CHANGES = ['saved', 'added', 'removed', 'tabs', 'default'];
+
+// What a page does with a `workspace-changed` (pure, for check-workspace-notice): 'refresh' (read the layouts again, re-place
+// the workspace that was saved, say it once) or 'ignore': a message for another space, a page in an aside (no workspaces there)
+// or with no space, a guest's page (the server sends none; a stray one is not acted on), or a message that is not well formed.
+export function workspaceAction({ data, spaceId, aside = false, guest = false } = {}) {
+  if (!data || data.type !== 'workspace-changed' || !WORKSPACE_CHANGES.includes(data.change)) return 'ignore';
+  if (data.layout !== null && data.layout !== undefined && typeof data.layout !== 'string') return 'ignore';
+  if (!spaceId || aside || guest || data.spaceId !== spaceId) return 'ignore';
+  return 'refresh';
+}
+
+// The words of the notice, plain and short (plan-shared-workspaces.md, question 12): { title, text }. `by` is who changed it,
+// `name` the workspace's name, `wasOn` whether this person was on it, `now` the name of the tab they are on now (said when a
+// removal moved them).
+export function workspaceWords({ change, by = '', name = '', wasOn = false, now = '' } = {}) {
+  const who = String(by || '').trim() || 'Someone';
+  const ws = String(name || '').trim() || 'a workspace';
+  if (change === 'saved') return { title: `${who} updated ${ws}.`, text: '' };
+  if (change === 'added') return { title: `${who} added ${ws}.`, text: '' };
+  if (change === 'removed') return { title: `${who} removed ${ws}.`, text: wasOn && now ? `You are on ${now} now.` : '' };
+  return { title: `${who} changed the workspaces.`, text: '' };
+}
 
 // The people on one tab, as its faces show them: you first, then the rest in the list's order; at most `max` faces and
 // the count of the rest (`more`, the "+N"). `all` is everyone on it.
@@ -98,7 +124,7 @@ export function stayedCount(people, layout) {
   return (Array.isArray(people) ? people : []).filter((p) => p && !p.you && typeof p.layout === 'string' && p.layout && p.layout !== layout).length;
 }
 
-export function openLiveStream({ url, onReady = () => {}, onPresence = () => {}, onChat = () => {}, onAside = () => {}, onBring = () => {}, onState = () => {}, onEnd = () => {}, probe = async () => 0, EventSourceImpl = globalThis.EventSource, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (t) => clearTimeout(t) }) {
+export function openLiveStream({ url, onReady = () => {}, onPresence = () => {}, onChat = () => {}, onAside = () => {}, onBring = () => {}, onWorkspace = () => {}, onState = () => {}, onEnd = () => {}, probe = async () => 0, EventSourceImpl = globalThis.EventSource, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (t) => clearTimeout(t) }) {
   let source = null;
   let timer = null;
   let tries = 0;
@@ -159,6 +185,8 @@ export function openLiveStream({ url, onReady = () => {}, onPresence = () => {},
         if (live && typeof data.spaceId === 'string' && data.spaceId) onAside(data);
       } else if (BRING_NUDGES.includes(data.type)) {
         if (live && typeof data.spaceId === 'string' && data.spaceId && typeof data.bring === 'string') onBring(data);
+      } else if (data.type === 'workspace-changed') {
+        if (live && typeof data.spaceId === 'string' && data.spaceId) onWorkspace(data);
       } else if (data.type === 'removed') {
         end({ reason: data.reason || 'removed', error: data.error || '' });
       }
