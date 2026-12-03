@@ -54,7 +54,7 @@ const { AgentLog } = require('./agent-log');
 const { ServerLog } = require('./server-log');
 const { fill: fillWords } = require('./words');
 const { AgentRecords } = require('./agent-records');
-const { agentModuleKeys } = require('./agent-routes');
+const { agentModuleKeys, agentModuleOffKeys } = require('./agent-routes');
 const { IssuePulls } = require('./issues');
 
 // The same read-access guard index.js's route handlers use (its own moduleCan), needed here only for
@@ -132,6 +132,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   ];
   // The module rows the Roles grid's Agent column may tick: those guarding what an agent can reach (server/agent-routes.js).
   store.agentModuleKeys = () => modules.enabledAll().flatMap(({ manifest }) => agentModuleKeys(manifest));
+  store.agentModuleOffKeys = () => modules.enabledAll().flatMap(({ manifest }) => agentModuleOffKeys(manifest));
   // A manifest's text in this environment's words, and a module's display name and icon (server/store.js).
   modules.wordsOf = () => store.resolvedWords();
   modules.displayOf = (id) => store.moduleDisplay(id);
