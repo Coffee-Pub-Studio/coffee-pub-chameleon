@@ -82,16 +82,18 @@ async function main() {
     const made = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/layouts`, { method: 'POST', headers: { cookie: adminCookie, 'content-type': 'application/json', origin: S.base }, body: JSON.stringify({ name: 'Stacked for all', shared: true, shape: 'wide-split', areas: ['travel', 'polls', 'research'] }) });
     if (made.status !== 201) throw new Error(`the layout for everyone was refused: ${made.status} ${await made.text()}`);
     const forAll = (await made.json()).layout.id;
-    // The shared Workspace's arrangement is the person's on the server (server/workspaces.js), written a moment after each
-    // change, with the version of the shared workspace it was arranged from (plan-shared-workspaces.md, step 3).
+    // A shared workspace is locked (plan-shared-workspaces.md, step 4: nothing opened, closed or floated there), so each person
+    // works on a workspace of their own, "Desk" (server/workspaces.js), whose arrangement is written a moment after each change.
     const WS = `/api/spaces/${S.ctx.trip}/workspaces`;
-    const sharedWs = (await (await fetch(`${S.base}/api/spaces/${S.ctx.trip}/layouts`, { headers: { cookie: adminCookie } })).json()).shared.find((l) => l.name === 'Workspace');
-    const WSID = sharedWs.id;
+    let WSID = null;
     const only = process.argv.find((a) => a.startsWith('--mode='))?.slice(7);
     // Each look by another person of the trip, so nothing one tab left (its presence on the trip) meets the next.
     for (const [mode, who] of (only ? [only] : ['light', 'dark']).map((m) => [m, m === 'dark' ? 'sam' : 'mia'])) {
       const tab = new Tab(browser.cdp, S.ctx);
       await tab.open(1280, mode, true);
+      const desk = await fetch(`${S.base}${WS}`, { method: 'POST', headers: { cookie: S.cookies[who].map((c) => `${c.name}=${c.value}`).join('; '), 'content-type': 'application/json', origin: S.base }, body: JSON.stringify({ name: 'Desk' }) });
+      if (desk.status !== 201) throw new Error(`${who}'s own workspace was refused: ${desk.status} ${await desk.text()}`);
+      WSID = (await desk.json()).workspace.id;
       // A page after a reload can take longer than 15 s on a busy machine; wait longer before calling it missing.
       const waitFor = tab.waitFor.bind(tab); tab.waitFor = (sel, text, ms = 45000) => waitFor(sel, text, ms);
       const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
@@ -103,8 +105,8 @@ async function main() {
       tab.cdp.listeners.push(listen);
       const L = `[${mode}]`;
       const state = () => tab.eval(STATE);
-      const stored = async () => { await sleep(900); return savedOf(JSON.parse(await tab.eval(`fetch(${JSON.stringify(WS)}).then((r) => r.json()).then((a) => JSON.stringify((a.arranged || []).find((w) => w.id === ${JSON.stringify(WSID)})?.arrangement || null))`))); };
-      const store = (saved) => tab.eval(`Promise.all([fetch(${JSON.stringify(`${WS}/${WSID}/arrangement`)}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ arrangement: wireOf(saved), base: String(sharedWs.at) }))} }).then((r) => r.status), fetch(${JSON.stringify(`/api/spaces/${S.ctx.trip}/last-layout`)}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ layout: WSID }))} })]).then(([s]) => s)`);
+      const stored = async () => { await sleep(900); return savedOf(JSON.parse(await tab.eval(`fetch(${JSON.stringify(WS)}).then((r) => r.json()).then((a) => JSON.stringify((a.workspaces || []).find((w) => w.id === ${JSON.stringify(WSID)})?.arrangement || null))`))); };
+      const store = (saved) => tab.eval(`Promise.all([fetch(${JSON.stringify(`${WS}/${WSID}/arrangement`)}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ arrangement: wireOf(saved) }))} }).then((r) => r.status), fetch(${JSON.stringify(`/api/spaces/${S.ctx.trip}/last-layout`)}, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ layout: WSID }))} })]).then(([s]) => s)`);
       const size = async (w, h = 900) => { await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }, tab.sid); await sleep(1200); };
       const key = async (k, shift = false) => {
         for (const type of ['keyDown', 'keyUp']) await tab.cdp.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: KEYS[k], modifiers: shift ? 8 : 0, ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }, tab.sid);
@@ -133,7 +135,7 @@ async function main() {
       };
       // The Workspace tab's menu (the modules' switches, Layouts, Arrange last; plan-workspaces.md, decision 40): the popover
       // under the tab's caret, closed with Escape. Arrange's row opens its flyout (the two modes and what each offers).
-      const showTab = async () => { await tab.eval(`document.querySelector('[data-tab-menu][aria-label="Workspace menu"]').click()`); await tab.waitFor('.host-menu:not(.host-menu-inline) .host-menu-item'); await sleep(300); };
+      const showTab = async () => { await tab.eval(`document.querySelector('[data-tab-menu][aria-label="Desk menu"]').click()`); await tab.waitFor('.host-menu:not(.host-menu-inline) .host-menu-item'); await sleep(300); };
       const showArrange = async () => { await showTab(); await tab.eval(`[...document.querySelectorAll('body > .host-menu:not(.host-menu-inline):not(.host-menu-flyout) .host-menu-item')].reverse().find((b) => /^(Panels|Windows)$/.test(b.querySelector('.host-menu-label')?.textContent.trim() || '')).click()`); await tab.waitFor('.host-menu-flyout .host-menu-item'); await sleep(300); };
       const openFromLayoutMenu = async (name) => { await showTab(); await pick(name); await closeMenus(); await sleep(400); };
       // Enter the trip with a remembered layout of these modules, docked (Panel Mode, what nothing remembered reads as).
@@ -437,7 +439,7 @@ async function main() {
         // Window Mode keeps the stacks it puts away in that memory: so this part starts from a Workspace of its own, the stack of
         // three stored (as a person's stack is), entered and shown by the Workspace tab, not the layout loaded above.
         await enter(['travel', 'maps', 'polls', 'research'], { maps: { stack: 's1', at: 0, h: 0.4, dockW: 520 }, polls: { stack: 's1', at: 1, h: 0.3, dockW: 520 }, research: { stack: 's1', at: 2, h: 0.3, dockW: 520 } });
-        await tab.click('[data-layout-tab][aria-label^="Workspace,"]');
+        await tab.click(`[data-layout-tab="${WSID}"]`);
         await sleep(1500);
         // Uneven heights and the lowest collapsed, in a stack of three beside the Itinerary.
         await tab.eval(`document.querySelectorAll('#canvas > .stack-divider')[0].focus()`);
@@ -529,7 +531,7 @@ async function main() {
         await sleep(1500);
         fa = forAllStack(await state());
         expect(fa.stack === 'polls,research' && fa.groups.length === 1 && Math.abs(fa.hs[0] - fa.hs[1]) <= 2, `${L} after a reload the layout for everyone came back as ${JSON.stringify(fa)}`);
-        await tab.click('[data-layout-tab][aria-label^="Workspace,"]');
+        await tab.click(`[data-layout-tab="${WSID}"]`);
         await tab.waitFor('#canvas .module-docked.in-stack');
         await sleep(1500);
         expect(sameStack(whole(await state()), workspaceStack), `${L} the Workspace tab brought back ${whole(await state())}, not ${workspaceStack}`);

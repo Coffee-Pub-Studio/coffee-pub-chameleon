@@ -574,7 +574,7 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.ok(!/Dock all|Snap to a grid/.test(items), 'Dock all is Panel Mode now, Snap to a grid reads Snap to grid');
   // The modes: remembered per person per space (__mode; Panel Mode where nothing is stored), Panel Mode docks everything
   // (dockAll), Window Mode floats what can float, new modules follow the mode, a loaded layout sets it.
-  assert.match(canvasJs, /const arrangeMode = \(\) => \(saved\.__mode === 'window' \? 'window' : 'panel'\);/);
+  assert.match(canvasJs, /const arrangeMode = \(\) => \(saved\.__mode === 'window' && !locked \? 'window' : 'panel'\);/); // always Panel Mode in a locked workspace
   const setMode = canvasJs.slice(canvasJs.indexOf('  function setArrangeMode(mode) {'), canvasJs.indexOf('  function dockAll() {'));
   // Panel Mode docks every floating module, then brings back the stacks Window Mode put away (plan-panel-stacking.md).
   assert.match(setMode, /saved\.__mode = want;\n\s*persist\(\);\n\s*if \(want === 'panel'\) \{[\s\S]*?\n\s*dockAll\(\);\n\s*if \(!isNarrow\(\)\) restoreStacks\(floating\);\n\s*return;\n\s*\}/);

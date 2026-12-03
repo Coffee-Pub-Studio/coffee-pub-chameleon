@@ -323,7 +323,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // the canvas opens its shape until the person has chosen anything in it (firstVisitShape), placed by the canvas's own loader
   // (loadShape), before a module's workspace (loadLayout) and the person's own list (openList, whatOpens).
   const opener = canvasJs.slice(canvasJs.indexOf('  function openWorkspace(start) {'), canvasJs.indexOf('  // --- saved layouts'));
-  if (!/function restore\(\{ tab = null, start = null, base = null \} = \{\}\)/.test(canvasJs) || !/takeWorkspace\(tab, base\);/.test(restore) || !/openWorkspace\(start\);/.test(restore)) fail('public/canvas.js', 'restore() takes the workspace the page names, as this person left it, and opens it');
+  if (!/function restore\(\{ tab = null, start = null, base = null, locked: lock = false \} = \{\}\)/.test(canvasJs) || !/takeWorkspace\(tab, base, \{ lock, start \}\);/.test(restore) || !/openWorkspace\(start\);/.test(restore)) fail('public/canvas.js', 'restore() takes the workspace the page names, as this person left it, and opens it');
   if (!/const shape = start && typeof start\.shape === 'string' \? firstVisitShape\(\{ shape: start, remembered: saved\.__open, placed: saved\.__placed === true, guest \}\) : null;/.test(opener)) fail('public/canvas.js', 'openWorkspace() asks firstVisitShape (opens-with.js) with the workspace\'s shape');
   if (!/if \(shape && shapeById\(shape\.shape\)\) \{[\s\S]*?loadShape\(shape\);/.test(opener) || opener.indexOf('loadShape(shape)') > opener.indexOf('loadLayout(start)') || opener.indexOf('loadLayout(start)') > opener.indexOf('openList(')) fail('public/canvas.js', 'openWorkspace() places the shape through loadShape, then a module\'s workspace through loadLayout, then the person\'s own list');
   if (/spaceShape|spaceFirstVisit|spaceDefaultLayout|holdMemory|resumeMemory/.test(canvasJs)) fail('public/canvas.js', 'the canvas keeps no template layout, first visit or held memory of its own: the page names the workspace (plan-shared-workspaces.md, step 3)');
@@ -1010,7 +1010,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const load = between('  function loadLayout(', '  const nameOfLayout');
   const shape = between('  function loadShape(', '  // Put a saved layout on the canvas');
   if (!/typeof layout\.shape === 'string'\) return loadShape\(layout\)/.test(load)) fail(C, 'loadLayout() takes a shape record through loadShape()');
-  if (!/placeShape\(record, width, canOpenHere, \{ shape: def, aliases, narrow, chooser: !guest, mayHold: \(area, id\) => mayHoldHere\(def, area, id\) \}\)/.test(shape)) fail(C, 'loadShape() places with placeShape(), canOpenHere(), the aliases, no chooser for a guest, and the chooser\'s own rule (mayHoldHere)');
+  if (!/placeShape\(record, width, canOpenHere, \{ shape: def, aliases, narrow, chooser: !guest && !locked, mayHold: \(area, id\) => mayHoldHere\(def, area, id\) \}\)/.test(shape)) fail(C, 'loadShape() places with placeShape(), canOpenHere(), the aliases, no chooser for a guest or in a locked workspace, and the chooser\'s own rule (mayHoldHere)');
   if (!/p\.kind !== 'builtin' && !named\.has\(p\.id\) && !keepCall\(p\)\) closeModule\(p\.id\)/.test(shape)) fail(C, 'loadShape() closes what the shape does not name, never the conference while on the call');
   if (!/leftOutNote\(plan\.left/.test(shape) || !/syncDock\(\)/.test(shape) || !/snapshot\(\)/.test(shape)) fail(C, 'loadShape() says what it left out, fits the columns and becomes the remembered arrangement');
   if (!/partOfNote\(folded, partName\)/.test(shape) || !/compositeById\(f\.into\)\?\.main !== f\.id/.test(shape)) fail(C, 'loadShape() names a module left out as part of a composite (To-do with the Calendar on), never the composite\'s own main');
@@ -1416,7 +1416,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/return undoable\(\(\) => \(windows \? cleanUp\(\) : cleanUpPanels\(\)\), \{ said: 'Cleaned up', label: 'Undo clean up' \}\);/.test(undo)) fail('public/canvas.js', 'tidyUp() runs the mode\'s Clean up, undoably');
   if (!/if \(undoArrange && !undoArrange\.busy && arrangeSig\(\) !== undoArrange\.after\) dropUndo\(\);/.test(canvasJs)) fail('public/canvas.js', 'any other change to the arrangement ends Undo (persist)');
   if (!/dropUndo\(\); \/\/ Undo is the shown workspace's/.test(canvasJs)) fail('public/canvas.js', 'another workspace shown ends Undo');
-  if (!/const arrangeMode = \(\) => \(saved\.__mode === 'window' \? 'window' : 'panel'\);/.test(canvasJs)) fail('public/canvas.js', 'the arrange mode is remembered with the space\'s layout (__mode), Panel Mode unless said otherwise');
+  if (!/const arrangeMode = \(\) => \(saved\.__mode === 'window' && !locked \? 'window' : 'panel'\);/.test(canvasJs)) fail('public/canvas.js', 'the arrange mode is remembered with the space\'s layout (__mode), Panel Mode unless said otherwise (and always in a locked workspace)');
   if (/guest-mic-note/.test(spaceHtml + spaceJs)) fail('public/space.html', 'entering never joins the call, so the guest form must not say the browser will ask for the microphone');
 }
 
@@ -2896,6 +2896,104 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/if \(shared\) return \{ start: isShapeLayout\(shared\) \? \{ shape: shared\.shape, areas: shared\.areas\.slice\(\) \} : null, base:/.test(fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8'))) fail('public/space.js', 'a shared workspace opens from its shape (startOf), with the version it was arranged from as the base');
   if (!/if \(layout && typeof layout\.shape === 'string'\) return loadShape\(layout\);/.test(canvasJs)) fail(C, 'loadLayout() sends a shape to loadShape()');
   if (!/compositeParts: \(\) => compositePartsHere\(\),/.test(canvasJs)) fail(C, 'the canvas answers the composite parts here, for the picker\'s stacked areas');
+}
+
+// The locked canvas (plan-shared-workspaces.md, decisions 3 and 4, step 4): a shared or module workspace adds, closes and floats
+// nothing. The one rule (public/locked-workspace.js), run as the server runs it; the route that refuses with it, in-process; and
+// the few places in canvas.js and space.js that read the locked state.
+{
+  const F = 'public/locked-workspace.js';
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const rule = req('../public/locked-workspace.js');
+  const compDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-canvas-locked-'));
+  fs.copyFileSync(path.join(ROOT, 'public/composites.js'), path.join(compDir, 'composites.mjs')); // the page's table, as an ES module
+  const { COMPOSITES } = await import(pathToFileURL(path.join(compDir, 'composites.mjs')).href);
+  fs.rmSync(compDir, { recursive: true, force: true });
+  const mains = Object.fromEntries(COMPOSITES.map((c) => [c.id, c.main]));
+  const same = (a, b, what) => { try { assert.deepEqual(a, b); } catch { fail(F, `${what}: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`); } };
+  // What a workspace holds, from its start: a shape's areas (empty ones left out), else what a module's workspace names.
+  same(rule.holdsOf({ shape: 'tall-split', areas: ['documents', null, 'polls'] }), ['documents', 'polls'], 'a shape holds its areas');
+  same(rule.holdsOf({ modules: [{ id: 'calendar', mode: 'dock' }] }), ['calendar'], "a module's workspace holds the module");
+  same(rule.holdsOf({ shape: 'one', areas: [null] }), [], 'an empty area holds nothing');
+  same(rule.holdsOf(null), [], 'no start holds nothing');
+  same(rule.holdsOf({ modules: [] }), [], 'the Conference holds nothing');
+  // Resize, reorder and stack: the open list of what it holds, in any order, with the column's conference and chat, is taken.
+  const holds = ['documents', 'polls', 'calendar'];
+  for (const open of [['documents', 'polls'], ['polls', 'documents'], ['chat', 'documents'], ['conference', 'chat', 'polls', 'dest:calendar'], [], ['documents']]) {
+    if (rule.lockedProblem({ open, modules: { documents: { mode: 'dock', dockW: 400, stack: 'abc', at: 0, h: 0.5 } } }, holds, mains) !== null) fail(F, `${JSON.stringify(open)} is a resize or reorder, taken`);
+  }
+  if (rule.lockedProblem(null, holds, mains) !== null) fail(F, 'forgetting the arrangement is taken');
+  if (rule.lockedProblem({ placed: true }, holds, mains) !== null) fail(F, 'an arrangement with no open list opens nothing');
+  // Opening a module it does not hold is refused, with the one sentence.
+  for (const open of [['documents', 'budget'], ['dest:map'], ['research']]) {
+    if (rule.lockedProblem({ open }, holds, mains) !== 'This workspace is locked: you can resize and reorder its modules only.') fail(F, `${JSON.stringify(open)} opens a module: refused`);
+  }
+  if (rule.lockedProblem({ open: ['dest:calendar'] }, holds, {}) === null) fail(F, 'a composite counts only through the composites table');
+  same(rule.keepHeld(['chat', 'budget', 'documents', 'dest:calendar'], holds, mains), ['chat', 'documents', 'dest:calendar'], 'keepHeld keeps the workspace\'s own, in order');
+  if (rule.isHeld('__proto__', holds, mains) || rule.isHeld('constructor', [], {})) fail(F, 'no inherited name reads as held');
+  // The server reads the composites from its own table: the same ids and mains as the page's.
+  const server = req('../server/layout-shapes.js');
+  same(Object.fromEntries(server.COMPOSITES.map((c) => [c.id, c.main])), mains, "the server's composite ids are the page's");
+
+  // The route: PUT .../workspaces/:id/arrangement, in-process (server/workspaces.js mountWorkspaces with a stand-in app and store).
+  const { mountWorkspaces } = req('../server/workspaces.js');
+  const routes = new Map();
+  const app = new Proxy({}, { get: (_, verb) => (url, handler) => routes.set(`${verb.toUpperCase()} ${url}`, handler) });
+  const written = [];
+  const locked = { at: new Map([['lshared1', '1700000000000'], ['calendar', null]]), shown: ['lshared1', 'calendar'], holds: new Map([['lshared1', ['documents', 'polls']], ['calendar', ['calendar']]]), composites: mains };
+  mountWorkspaces(app, {
+    store: () => ({ workspaces: { arrange: (space, me, id, arrangement) => { written.push([id, arrangement]); return { id, at: 1, arrangement }; } } }),
+    spaceFor: () => ({ who: { user: { key: 'pat' } }, space: { id: 's1' } }),
+    shapeOptions: () => ({}),
+    locked: () => locked,
+    word: (w) => w,
+  });
+  const put = routes.get('PUT /api/spaces/:id/workspaces/:workspaceId/arrangement');
+  const send = (id, body) => { let status = 200; let json = null; put({ params: { id: 's1', workspaceId: id }, body }, { status(c) { status = c; return this; }, json(j) { json = j; return this; } }); return { status, json }; };
+  const LOCKED = 'This workspace is locked: you can resize and reorder its modules only.';
+  const R = 'server/workspaces.js';
+  let r = send('lshared1', { arrangement: { open: ['polls', 'documents'], modules: { polls: { dockW: 320 } } } });
+  if (r.status !== 200) fail(R, `a reorder and resize of a shared workspace is taken (${r.status})`);
+  r = send('lshared1', { arrangement: { open: ['documents', 'budget'] } });
+  if (r.status !== 400 || r.json?.error !== LOCKED) fail(R, `a shared workspace's arrangement that opens a module is refused with the locked sentence (${r.status} ${JSON.stringify(r.json)})`);
+  r = send('calendar', { arrangement: { open: ['dest:calendar', 'chat'] } });
+  if (r.status !== 200) fail(R, `a module's workspace takes its composite (${r.status})`);
+  r = send('calendar', { arrangement: { open: ['dest:calendar', 'polls'] } });
+  if (r.status !== 400 || r.json?.error !== LOCKED) fail(R, "a module's workspace refuses another module");
+  r = send('lshared1', { arrangement: null });
+  if (r.status !== 200) fail(R, 'forgetting is taken');
+  r = send('wabc123', { arrangement: { open: ['budget', 'research'] } });
+  if (r.status !== 200) fail(R, "one the person added is theirs: it is not locked");
+  same(written.map((w) => w[0]), ['lshared1', 'calendar', 'lshared1', 'wabc123'], 'only what was taken was written');
+
+  // The page: one `locked` state, read where a module is added, closed or floated.
+  const src = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
+  const C = 'public/canvas.js';
+  const need = [
+    ["import '/locked-workspace.js';", 'the one rule, the server\'s copy'],
+    ["const arrangeMode = () => (saved.__mode === 'window' && !locked ? 'window' : 'panel');", 'a locked workspace is always Panel Mode'],
+    ["if (locked && want === 'window') return;", 'no Windows mode'],
+    ["if (locked && mode === 'float' && mod.kind === 'module') return;", 'nothing floats'],
+    ['if (locked) out.window = false;', 'no Open as a window in the title bar\'s menu'],
+    ["out.popout = true;", 'Open in its own window stays'],
+    ["if (e.id === 'close') return heldHere(id) ? undefined : closeModule(id);", 'a held module is not closed'],
+    ['p.frame.setTitlebar({ close })', 'and its title bar has no Close'],
+    ['chooser: !guest && !locked', 'no empty area\'s chooser'],
+    ['if (locked) return lockedMenuEntries();', 'a locked tab\'s menu'],
+    ['if (!locked || opened.has(m.id)) tab(', 'a phone\'s tabs never add one'],
+    ['body.arrangement.open = keepHeld(body.arrangement.open, lockedHolds, COMPOSITE_MAINS);', 'what is written is what the server takes'],
+    ["if (!mod?.waiting || locked) return;", 'a waiting module keeps waiting'],
+  ];
+  for (const [text, what] of need) if (!src.includes(text)) fail(C, `the locked canvas: ${what}`);
+  const lockedMenu = src.slice(src.indexOf('  function lockedMenuEntries() {'), src.indexOf('  let menuTrigger = null;'));
+  if (/Open for you|'Panels'|'Windows'/.test(lockedMenu)) fail(C, 'a locked tab\'s menu has no Open for you and no Panels or Windows');
+  const lockedArrange = src.slice(src.indexOf('  function lockedArrangeItems() {'), src.indexOf('  function menuEntries() {'));
+  for (const label of ["'Clean up'", "'Unstack all'", 'undoArrange.label']) if (!lockedArrange.includes(label)) fail(C, `a locked tab's menu offers ${label}`);
+  const spaceJs = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  if (!spaceJs.includes('const isLockedTab = (id) => Boolean(findLayout(id) || findSystemLayout(id));')) fail('public/space.js', 'a shared or module workspace is locked, for everyone');
+  if (!/base: null, locked: true \};\n  return \{ start: null, base: null, locked: false \};/.test(spaceJs)) fail('public/space.js', 'startOf says whether the workspace is locked');
+  if (!spaceJs.includes('if (!findLayout(id) || isLockedTab(id) ||')) fail('public/space.js', 'a locked workspace shows no "Modified"');
 }
 
 if (problems.length) {

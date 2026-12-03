@@ -7,9 +7,10 @@
  *   - the person's own last layout wins over the owner's default; someone with none still gets the default
  *   - a last layout the owner hid, or a saved layout that was deleted, falls back quietly to the default
  *   - a guest has no tabs: the owner's default when it is a shared workspace, else the first shared one; nothing written
- *   - nothing chosen is nothing remembered (Thomas, 2026-11-19): a new space on the Default template shows its empty area
- *     (its shared Workspace's) with the chooser on every visit until the person puts a module in; then their own
- *     arrangement wins, even after they close it (a blank canvas, not the area again); a phone shows the chat and no area
+ *   - nothing chosen is nothing remembered (Thomas, 2026-11-19): a workspace of one's own with an empty area shows it with
+ *     the chooser on every visit until the person puts a module in; then their own arrangement wins, even after they close it
+ *     (a blank canvas, not the area again). A shared workspace (the Default template's Workspace) is locked
+ *     (plan-shared-workspaces.md, step 4): no area and no chooser there
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -173,25 +174,33 @@ try {
     assert.equal(await puts(again), 0);
   });
 
-  await test('nothing chosen is nothing remembered: a Default space\'s empty area comes back until a module is put in; after that, the person\'s own', async () => {
+  await test('nothing chosen is nothing remembered: a workspace of one\'s own with an empty area shows it until a module is put in; after that, the person\'s own. A shared one is locked: no area, no chooser', async () => {
     const made = await api('admin', 'POST', '/api/spaces', { name: 'Plain', template: 'default' });
     assert.equal(made.status, 200, JSON.stringify(made.json));
     const plain = made.json.space.id;
-    // The Default template's empty area is its shared workspace, "Workspace" (plan-shared-workspaces.md, step 6).
-    const ws = (await api('admin', 'GET', `/api/spaces/${plain}/layouts`)).json.shared.find((l) => l.name === 'Workspace').id;
-    const state = (tab) => tab.eval(`({ areas: document.querySelectorAll('.module-area').length, choices: document.querySelectorAll('.module-area .host-menu-item').length, modules: [...document.querySelectorAll('.module-docked[data-module]')].map((s) => s.dataset.module).filter((id) => id !== 'chat' && id !== 'conference'), placed: await new Promise((r) => setTimeout(r, 900)).then(() => fetch(${JSON.stringify(`/api/spaces/${plain}/workspaces`)})).then((r) => r.json()).then((a) => (a.arranged || []).find((w) => w.id === ${JSON.stringify(ws)})?.arrangement?.placed === true) })`);
-    const toWorkspace = async (t) => {
+    // The Default template's empty area is its shared workspace, "Workspace" (plan-shared-workspaces.md, step 6). It is locked
+    // (step 4): nothing is added there, so its empty area is not drawn and offers no chooser, for the admin too.
+    const shared = (await api('admin', 'GET', `/api/spaces/${plain}/layouts`)).json.shared.find((l) => l.name === 'Workspace').id;
+    const mine = await api('admin', 'POST', `/api/spaces/${plain}/workspaces`, { name: 'Mine', shape: { shape: 'one', areas: [null] } });
+    assert.equal(mine.status, 201, JSON.stringify(mine.json));
+    const ws = mine.json.workspace.id;
+    const state = (tab) => tab.eval(`({ areas: document.querySelectorAll('.module-area').length, choices: document.querySelectorAll('.module-area .host-menu-item').length, modules: [...document.querySelectorAll('.module-docked[data-module]')].map((s) => s.dataset.module).filter((id) => id !== 'chat' && id !== 'conference'), placed: await new Promise((r) => setTimeout(r, 900)).then(() => fetch(${JSON.stringify(`/api/spaces/${plain}/workspaces`)})).then((r) => r.json()).then((a) => (a.workspaces || []).find((w) => w.id === ${JSON.stringify(ws)})?.arrangement?.placed === true) })`);
+    const toTab = async (t, id) => {
       await t.waitFor('#layout-tabs [data-layout-tab]');
       await sleep(1500);
-      if (await shown(t) !== ws) { await t.click(`[data-layout-tab=${ws}]`); await sleep(800); }
+      if (await shown(t) !== id) { await t.click(`[data-layout-tab=${id}]`); await sleep(800); }
     };
-    const tab = await open(`/#join=${plain}`, 'admin');
-    await toWorkspace(tab);
+    const tab = await open(`/#join=${plain}`, 'admin', 1440); // wide enough that every tab is in the bar
+    await toTab(tab, shared);
     let s = await state(tab);
-    assert.equal(s.areas, 1, 'a first visit: one empty area');
+    assert.deepEqual([s.areas, s.choices, s.modules], [0, 0, []], 'the shared workspace is locked: no empty area, no chooser');
+    await toTab(tab, ws);
+    s = await state(tab);
+    assert.equal(s.areas, 1, 'one\'s own, a first visit: one empty area');
     assert.ok(s.choices > 0, 'with the chooser');
     assert.deepEqual(s.modules, [], 'and nothing else on the canvas');
     await reload(tab);
+    await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules, s.placed], [1, [], false], 'back with nothing chosen: the empty area and its chooser again');
     await tab.eval(`document.querySelector('.module-area .host-menu-item').click()`);
@@ -202,23 +211,15 @@ try {
     assert.equal(s.placed, true, 'remembered as a choice');
     const chosen = s.modules[0];
     await reload(tab);
+    await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules], [0, [chosen]], 'after a reload: the chosen module, no chooser');
     await tab.eval(`document.querySelector('.module-docked[data-module=${JSON.stringify(chosen)}] .mf-close-btn').click()`);
     await sleep(800);
     await reload(tab);
+    await toTab(tab, ws);
     s = await state(tab);
     assert.deepEqual([s.areas, s.modules], [0, []], 'closed again: their own arrangement, a blank canvas, not the area');
-    // A phone has no placeholder: the chat is the view, and the same on every visit. The person's own choice follows them
-    // there (their arrangement of the shared Workspace is on the server), so it is still a choice made.
-    const phone = await open(`/#join=${plain}`, 'admin', 390); // a browser context of its own
-    await sleep(3500);
-    const p1 = await state(phone);
-    assert.deepEqual([p1.areas, p1.modules, p1.placed], [0, [], true], 'a phone: no area, no module, the choice kept');
-    await phone.cdp.send('Page.reload', {}, phone.sid);
-    await sleep(3500);
-    const p2 = await state(phone);
-    assert.deepEqual([p2.areas, p2.modules, p2.placed], [0, [], true], 'a phone, again: the same');
   });
 
   await test('a guest has no tabs: a module\'s workspace as the owner\'s default gives the first shared workspace; nothing written', async () => {

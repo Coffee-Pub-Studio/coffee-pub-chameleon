@@ -100,7 +100,7 @@ const BIG = { modules: Object.fromEntries(Array.from({ length: 59 }, (_, i) => [
   // the added ones' and the shared and module ones' (`arranged`, a shared one's with its `base`), swapped by showWorkspace; one
   // never arranged starts from its own start (takeWorkspace, openWorkspace).
   ok(/for \(const w of \[\.\.\.\(answer\.workspaces \|\| \[\]\), \.\.\.\(answer\.arranged \|\| \[\]\)\]\) \{/.test(src) && /arrangements\.set\(w\.id, got\);\n\s*if \(typeof w\.base === 'string' && w\.base\) bases\.set\(w\.id, w\.base\);/.test(src), 'the added workspaces\' arrangements are read with the shared and module ones\', a shared one\'s with its base');
-  ok(/function showWorkspace\(id, \{ start = null, base = null, fresh = false \} = \{\}\) \{/.test(src) && /saved = back \? structuredClone\(back\) : \{\};/.test(src), 'showWorkspace swaps the arrangement; one never arranged starts from its own start');
+  ok(/function showWorkspace\(id, \{ start = null, base = null, fresh = false, locked: lock = false \} = \{\}\) \{/.test(src) && /saved = back \? structuredClone\(back\) : \{\};/.test(src), 'showWorkspace swaps the arrangement; one never arranged starts from its own start');
   ok(/const body = \{ arrangement: toWire\(saved\), \.\.\.\(bases\.has\(workspaceId\) \? \{ base: bases\.get\(workspaceId\) \} : \{\}\) \};/.test(src), 'a shared workspace\'s arrangement goes with the version it was arranged from');
   ok(/if \(guest\) \{\n\s*guestSaved = saved;\n\s*try \{\n\s*localStorage\.setItem\(GUEST_KEY\(spaceId\)/.test(src) && (src.match(/localStorage\.setItem/g) || []).length === 1, 'only a guest\'s arrangement is kept in the browser');
 }
@@ -258,10 +258,18 @@ try {
   for (const who of ['admin', 'owner', 'mod', 'member']) {
     const r = await expect(`${who} reads theirs`, 200, 'GET', W(), { token: T[who] });
     same(r.json, { workspaces: [], arranged: [], limits: { added: 10, name: 40 } }, `${who}: none added, none arranged`);
-    const put = await expect(`${who} arranges the shared workspace`, 200, 'PUT', ARR(SH.id), { token: T[who], body: { arrangement: { open: [who === 'mod' ? 'polls' : 'chat'], placed: true } } });
+    const put = await expect(`${who} arranges the shared workspace`, 200, 'PUT', ARR(SH.id), { token: T[who], body: { arrangement: { open: [who === 'mod' ? 'conference' : 'chat'], placed: true } } });
     ok(put.json.id === SH.id && put.json.at > 1e12 && put.json.base === SH.at, `${who}: 200 { id, at, base, arrangement }`);
   }
-  same((await call('GET', W(), { token: T.mod })).json.arranged.map((w) => [w.id, w.base, w.arrangement]), [[SH.id, SH.at, { open: ['polls'], placed: true }]], 'each reads back their own');
+  same((await call('GET', W(), { token: T.mod })).json.arranged.map((w) => [w.id, w.base, w.arrangement]), [[SH.id, SH.at, { open: ['conference'], placed: true }]], 'each reads back their own');
+  // It is locked (plan-shared-workspaces.md, decision 3): an arrangement that opens a module it does not hold is refused, for a
+  // moderator too (they change it with Edit layout); one with no `open`, and forgetting it, are taken.
+  const holds = SH.areas.filter(Boolean);
+  for (const who of ['mod', 'member']) {
+    const r = await expect(`${who} opens a module the shared workspace does not hold`, 400, 'PUT', ARR(SH.id), { token: T[who], body: { arrangement: { open: ['chat', 'polls'].filter((id) => !holds.includes(id)).concat(holds) } } });
+    same(r.json, { error: 'This workspace is locked: you can resize and reorder its modules only.' }, `${who}: the locked sentence`);
+  }
+  await expect("a module's workspace is locked too", 400, 'PUT', ARR('conference'), { token: T.member, body: { arrangement: { open: ['polls'] } } });
   same((await call('GET', W(), { token: T.member })).json.arranged[0].arrangement, { open: ['chat'], placed: true }, "and nobody else's");
   same((await call('GET', W(), { token: T.member })).json.workspaces, [], 'and it is not one the person added');
   // A module's workspace (the Conference's, the one here) takes one too, with no base.
@@ -280,7 +288,7 @@ try {
   const renamed = await expect('the moderator saves it again', 200, 'PUT', `${L}/${SH.id}`, { token: T.mod, body: { name: 'Main workspace' } });
   ok(renamed.json.layout.at > SH.at, 'its `at` moved');
   same((await call('GET', W(), { token: T.member })).json.arranged.map((w) => w.id), ['conference'], 'an arrangement made on an earlier version is passed over');
-  await expect('the member arranges the new version', 200, 'PUT', ARR(SH.id), { token: T.member, body: { arrangement: { open: ['budget'] } } });
+  await expect('the member arranges the new version', 200, 'PUT', ARR(SH.id), { token: T.member, body: { arrangement: { open: ['chat'] } } });
   same((await call('GET', W(), { token: T.member })).json.arranged.map((w) => [w.id, w.base]), [['conference', undefined], [SH.id, renamed.json.layout.at]], 'with the new base');
   same((await call('GET', W(), { token: T.mod })).json.arranged, [], 'the moderator\'s own was made on the earlier version: passed over');
   await expect('and the moderator\'s next write drops it', 200, 'PUT', ARR('conference'), { token: T.mod, body: { arrangement: { open: ['chat'] } } });
