@@ -312,6 +312,17 @@ function cleanRefs(rawRefs, id) {
       }
       produced.handedOver = [...new Set(p.handedOver)];
     }
+    // While an object of this kind is open (server/delete-path.js undoGroupProblem): `openWhile: { prefix: "ydoc:{id}:w:", freshMs: 15000 }`. A key of the
+    // module's space data that starts with the prefix (`{id}` is the object's id) and whose value has an `at` time within freshMs says someone has the
+    // object open, and an agent's change to it is not undone meanwhile. Only a bundled module may declare it (server/module-check.js).
+    if (p.openWhile !== undefined && p.openWhile !== null) {
+      const o = p.openWhile;
+      const ok = o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every((k) => k === 'prefix' || k === 'freshMs')
+        && typeof o.prefix === 'string' && /^[a-z0-9_.:-]*\{id\}[a-z0-9_.:-]*$/.test(o.prefix) && o.prefix.split('{id}').length === 2 && o.prefix.length <= 80
+        && Number.isInteger(o.freshMs) && o.freshMs >= 1000 && o.freshMs <= 600000;
+      if (!ok) throw new ModuleError(`module.json: refs "${kind}" openWhile must be { "prefix": "<key start with {id} once>", "freshMs": 1000 to 600000 }`);
+      produced.openWhile = { prefix: o.prefix, freshMs: o.freshMs };
+    }
     refs.produces.push(produced);
   }
   // A stored key belongs to one thing: a part prefix is no kind's own key, and only one kind names it.
