@@ -115,7 +115,7 @@ await test('the page: Colour and No colour in the column menu, the picker with n
   assert.match(items, /label: 'Colour'/);
   assert.match(items, /colourOf\(c\.id\) \? \[\{ id: 'nocolour', label: 'No colour'/, 'No colour only once there is one');
   assert.match(page, /const canColour = \(\) => host\.can\('columns'\);/, 'the same right as the columns, followed or not');
-  assert.match(page, /if \(pullOn\(\) && !patched\) \{ say\(`The board has not come from \$\{state\.pull\.name \|\| 'GitHub'\} yet\. Pull now first\.`, 'danger'\); return; \}/, 'nothing is stored on a followed plan before the first pull');
+  assert.match(page, /if \(pullOn\(\) && !patched\) \{ say\(`The board has not come from \$\{state\.pull\.name \|\| 'GitHub'\} yet\. \$\{pullWord\(\)\} first\.`, 'danger'\); return; \}/, 'nothing is stored on a followed plan before the first pull');
   assert.match(page, /host\.ui\.colorPicker\(\{ at, value: was \|\| undefined, opacity: false, label: 'Column colour' \}\)/);
   assert.match(page, /scSetColumnColor\(currentBoard\(\), c\.id, color\);[\s\S]{0,300}const patched = scColourBoardValue\(state\.boardRaw, c\.id, color\);[\s\S]{0,500}await changeColumns\(r\.board, \[\], [^\n]*patched \|\| undefined\)/, 'one board write with Undo, patching the stored board');
   assert.match(page, /const columns = b\.columns\.map\(\(c\) => \(\{ id: c\.id, label: c\.label, done: Boolean\(c\.done\), \.\.\.\(c\.color \? \{ color: c\.color \} : \{\}\) \}\)\)/);
