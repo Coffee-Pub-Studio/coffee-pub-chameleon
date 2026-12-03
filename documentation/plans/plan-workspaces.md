@@ -81,16 +81,34 @@ These are Thomas's answers in a discussion with the project manager, by clickabl
 3. **Personal workspaces.** Thomas chose one "Personal" tab with a chooser (like the space chooser) that replaces favorites. Others are shown that a person is in a personal workspace.
 4. **Where presence lives.** Thomas, in his own words, not with a box option: "I was thinking we'd show a little portrait of who was on each tab on the appropriate tabs, so they would see it change." This settles, for the draft, that presence is shown as small portraits on the tabs where people are, updating live. He did not say whether a person can step off after a moderator's pull. The portraits changing implies it, but he was not asked and did not answer, so it stays open (point 4 below).
 5. **A Module Workspace (Thomas, 2026-12-03, still part of the DRAFT).** He asked to revisit the workspace types and put them as three kinds: a Module Workspace (for example Planner or Maps), a Fixed Workspace (the default one that cannot be turned off) and a Custom Workspace (anyone can create). A Module Workspace is a workspace the module ships with: the module declares its own workspace, and it appears as a tab when the module is on. It is locked like a fixed one (resize and reorder only, answer 1). Today's Calendar, Map, Whiteboards, Documents, Projects and To-do tabs are the same idea, but the host defines them, not the module. **Not built, and no contract exists.** What was found in code (read as code only): a module cannot declare a workspace today. The list of module tabs is fixed in `server/layouts.js` (`MODULE_LAYOUT_IDS`: `whiteboard`, `documents`, `schedule`, `todo`; `SYSTEM_IDS` adds `workspace`, `calendar`, `map`, `conference`) and `systemLayoutsFor()` in `server/index.js` builds the tabs from it. `server/fixed-workspaces.js` only says which module settings show on each Fixed Workspace's Modules tab, and its own header says a module cannot add one through its manifest. A search of `server/modules.js` found no manifest key for a workspace or a layout (its one match, line 1299, is about how a module's content sits in its slot). No `module.json` under `modules/` has a workspace key either.
-6. **The Fixed Workspace, the default that cannot be turned off (Thomas, 2026-12-03). NOT FINAL.** Today this is the Workspace: always present, and each person arranges it (it is the Customizable one in decisions 33 and 39). Thomas wrote that it "may change after we speak". His words, as nearly as he gave them: "Today it is this ... which may change after we speak". Nothing here is decided about what it becomes.
+6. **(Superseded by answer 10a, 2026-12-03: the default is folded into shared workspaces.)** **The Fixed Workspace, the default that cannot be turned off (Thomas, 2026-12-03). NOT FINAL.** Today this is the Workspace: always present, and each person arranges it (it is the Customizable one in decisions 33 and 39). Thomas wrote that it "may change after we speak". His words, as nearly as he gave them: "Today it is this ... which may change after we speak". Nothing here is decided about what it becomes.
 7. **A Custom Workspace (Thomas, 2026-12-03).** Anyone makes a personal one, which only they see, as now. A moderator or owner can make one for everyone, locked like a fixed one. This answers his 2026-11-17 point 4 (moderator-made fixed workspaces) in the direction of yes. **Not built.** Today a moderator, an owner or the admin can only save a shared layout ("For everyone in this space"), and a person who loads it can change it in their own copy (see "What exists today").
 
-**Where this leaves the three kinds (2026-12-03, DRAFT):**
-- Module Workspace is today's owner-controlled tabs (Calendar, Map, Whiteboards, Documents, Projects, To-do) but declared by the module, not by the host.
-- Fixed Workspace is the Workspace today (always there, each person arranges it); Thomas says it may change.
-- Custom Workspace is today's added (personal) workspaces plus a new kind, made by a moderator or owner for everyone and locked.
-- Conference is not named in his three; where it falls is open (question 11 below).
+8. **What Thomas saw watching people use the workspaces (2026-12-03, in a discussion with the project manager; still part of the DRAFT).** In his words: "they are overwhelmed"; "it is not clear what they are supposed to do when it first opens"; "they immediately started turning things on and off, which means the version the moderator set up has a short life and makes it hard to collaborate." What they turned on and off were modules in the default workspace, not tabs. This is the cohesion problem of 2026-11-17 (see "The problem") seen in use.
+9. **Direction for the default workspace (Thomas, 2026-12-03, DRAFT).** In his words: "the default 'fixed' workspace is not changeable. It is set up with purpose by the moderator+. They can change it and it changes for everyone. Also, they can choose not to enable one at all so long as at least one other [workspace] is enabled." He wrote "module" there; in the discussion he confirmed that any workspace counts, Conference included, so this says "workspace". He chose, by clickable box: "Locked for everyone; personal changes live in their own workspace".
+10. **Three answers by clickable box (Thomas, 2026-12-03, DRAFT).**
+    - **a. The kinds.** He chose to fold the default into shared. The kinds become **module workspaces** (a module ships them), **shared workspaces** (a moderator, owner or admin owns them; everyone sees the same; the default is the one that opens first) and **personal workspaces** (anyone's own, free to arrange). This replaces his earlier split that had a separate Fixed Workspace kind (answers 5 and 6).
+    - **b. A change to a shared workspace** applies on save, and everyone gets a notice. The notice's wording is not decided. The project manager suggested "The group's workspace was updated" and an Undo for the editor; both are suggestions, not Thomas's.
+    - **c. "At least one other enabled"** means any workspace counts, Conference included.
+11. **Parked by Thomas (2026-12-03).** The way out for a person who wants it their way ("make this mine", copying the shared arrangement into a personal workspace) is a job for the onboarding experience, which is not designed yet. The first-open experience (what a newcomer sees or is told) belongs there too.
+
+**Where this leaves the three kinds (2026-12-03, DRAFT):** Superseded by answer 10a: the three kinds are now module, shared and personal. The earlier mapping stays below as history.
+- (Superseded) Module Workspace is today's owner-controlled tabs (Calendar, Map, Whiteboards, Documents, Projects, To-do) but declared by the module, not by the host.
+- (Superseded) Fixed Workspace is the Workspace today (always there, each person arranges it); Thomas says it may change.
+- (Superseded) Custom Workspace is today's added (personal) workspaces plus a new kind, made by a moderator or owner for everyone and locked.
+- (Superseded) Conference is not named in his three; where it falls is open (question 11 below).
 
 Thomas's outcome-focused statement still stands and may change any of this. He is asking colleagues what tools a trip or a product brainstorm needs, and how often a mixed workspace is wanted against a single-use one. Those answers are not in yet.
+
+### What this changes in what is built (read as code only; nothing decided)
+
+This lists what a person gets today that the direction in answers 8 to 11 would move. It says nothing about what to do with any of it.
+
+- The Workspace as each person's own arrangement (decision 39): the per-person last layout route is `PUT /api/spaces/:id/last-layout` in `server/index.js:8816`; the page side was not read.
+- The tab menu and Edit layout on the Workspace (decision 40): the Edit layout entry is added at `public/space.js:3529-3532` (`editLayout`); the rest of the tab menu was not read.
+- Panels, Windows and Clean up (decisions 41 and 45): the Clean up entries are at `public/canvas.js:3133-3146`; the mode switch and Edit layout's re-placing were not read line by line.
+- Each person's stored last layout (decision 20, a stored record, so core): `lastLayoutFor()` at `server/index.js:8704` and `store.layouts.setLast` called at line 8825; the store itself was not read.
+- The Modules tab and the "Show in the menu" switches: the switch is drawn at `public/module-config.js:287`; the Modules tab of a workspace was not read.
 
 ### Open questions (no recommendation yet)
 
@@ -114,6 +132,12 @@ Open after the three kinds (2026-12-03). These are what answers 5 to 7 leave uns
 13. Who orders the Module Workspaces and can a template or the owner turn one off? Today the owner orders and hides them (`tabs.order`, `tabs.hide`) and a template can only set `show` and `opensFirst`. Lean: keep that as it is, with a module's workspace shown whenever the module is on, unless the owner hides it.
 14. A moderator's or owner's Custom Workspace for everyone: who may edit or remove it afterwards, is there a cap (shared saved layouts are limited to 10 per space today), and does it replace "For everyone in this space"? Lean: it replaces shared saved layouts; the maker, the owner and the admin may edit it; keep a cap.
 15. Where do Custom Workspaces show? Answer 3 of 2026-11-17 puts personal ones behind one Personal tab with a chooser. Lean: that still holds for personal ones, and each moderator-made one is its own pinned tab in the bar, with the same portraits of who is on it.
+
+Open after answers 8 to 11 (2026-12-03). These are what those answers leave unsaid. Each lean is a suggestion only; nothing is decided.
+
+16. Does a template's starting arrangement for the Workspace (`workspace.opensWith`, `show`, `opensFirst` today, and its shape) stay as the first version of the shared default? Lean: yes, so a moderator edits something that already has a purpose.
+17. The default "is the one that opens first", but decision 20 opens the layout a person last used. Which wins for a person who has been here before? Lean: decision 20 stands for returning people; the shared default opens first only when nothing is remembered.
+18. In spaces that exist now, does each person keep their own arrangement of the Workspace, or do all reset to the shared one? Lean: reset, since the product is not released and `CLAUDE.md` rules out data migrations.
 
 This section changes nothing in the Decisions or the steps. Nothing in it is built. Issues are not to be filed until Thomas says.
 
