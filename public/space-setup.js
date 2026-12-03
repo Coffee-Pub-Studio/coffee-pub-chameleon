@@ -371,7 +371,7 @@ const PROBLEM_FIELDS = [
   [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
   [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/icon/i, 'linkIcon'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
-  [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace/i, 'tabs'], [/layout|first visit/i, 'defaultLayout'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
+  [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace|in the list|old workspace/i, 'tabs'], [/layout|first visit/i, 'defaultLayout'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'],
 ];
 export function problemField(patch = {}, problem = '') {
   const keys = Object.keys(patch);
@@ -396,7 +396,7 @@ export function setupSaidWords({ saved = [], failed = null, problem = '' } = {},
     const what = wordOf(failed);
     const why = problem ? ` ${problem[0].toUpperCase()}${problem.slice(1).replace(/\.?$/, '.')}` : '';
     const many = ['members', 'phases', 'call'].includes(failed) || String(failed).startsWith('module:'); // "the players", "the Maps settings"
-    return `${what[0].toUpperCase()}${what.slice(1)} ${many ? 'were' : 'was'} not saved.${why}${names.length ? ` ${list[0].toUpperCase()}${list.slice(1)} ${names.length > 1 ? 'were' : 'was'} saved.` : ''} Change it and press Save again, or Cancel.`;
+    return `${what[0].toUpperCase()}${what.slice(1)} ${many ? 'were' : 'was'} not saved.${why}${names.length ? ` ${list[0].toUpperCase()}${list.slice(1)} ${names.length > 1 ? 'were' : 'was'} saved.` : ''}${/open Set up again/i.test(problem) ? '' : ' Change it and press Save again, or Cancel.'}`; // a refusal that says what to do ends there: Save again would be refused the same
   }
   if (!names.length) return `Nothing changed. Press ${setUp} to change something.`;
   return `Saved ${list}. Everyone sees it now; press ${setUp} to change more.`;
