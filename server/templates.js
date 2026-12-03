@@ -25,7 +25,7 @@ const words = require('./words');
 const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, LOBBY, displayNameProblem } = require('./store');
 const { deepFreeze } = require('./deep-freeze');
 const { DESTINATIONS } = require('./destinations');
-const { SYSTEM_IDS } = require('./layouts');
+const { PAGE_BASE_ID } = require('./layouts');
 const { BUILTIN_MODULES } = require('./builtin-modules');
 const { declaredWorkspaces } = require('./module-workspaces');
 const { bundledModules, bundledBuild } = require('./module-build');
@@ -354,8 +354,9 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
       if (w.tabs !== undefined) {
         // The tab list: rows { id, show } over the layouts, each at most once, the first shown row what a new space opens first.
         // The Workspace is always in the bar, so a row for it cannot say show false.
-        // The ids a row may name: the Workspace and each workspace a module of the catalog declares (and the Conference's).
-        const tabIds = [...SYSTEM_IDS, ...declaredWorkspaces({ builtins: BUILTIN_MODULES, enabled: [...catalog.values()].map((manifest) => ({ manifest })) }).map((d) => d.id)];
+        // The ids a row may name: the Workspace and each workspace a module of the catalog declares (and the Conference's). The
+        // Workspace row stays in a template until step 6 of plan-shared-workspaces.md gives it shared workspaces; a new space does not store it (store.workspaceSeed).
+        const tabIds = [PAGE_BASE_ID, ...declaredWorkspaces({ builtins: BUILTIN_MODULES, enabled: [...catalog.values()].map((manifest) => ({ manifest })) }).map((d) => d.id)];
         const rows = w.tabs;
         const ids = Array.isArray(rows) ? rows.map((r) => (isObject(r) ? r.id : null)) : [];
         const good = Array.isArray(rows) && rows.length > 0 && rows.length <= tabIds.length

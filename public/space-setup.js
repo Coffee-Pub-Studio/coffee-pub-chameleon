@@ -238,12 +238,17 @@ const sameBudget = (a, b) => JSON.stringify(budgetSent(a)) === JSON.stringify(bu
 export { LAYOUT_IDS };
 // Whole tabs from what is stored or sent: unknown ids and repeats are dropped, any id left out is added at the end in the
 // default order, and the Workspace is never in hide.
+// TRANSITIONAL (plan-shared-workspaces.md, step 2; step 3 rewrites this list): the server no longer lists the Workspace as a tab
+// (decision 13) and refuses its id in `tabs`, but this page still draws it as its own base tab, first and locked on. So it is put
+// first here, and left out of what is sent (withoutBase, at the one PATCH).
 export function tabsWhole(raw) {
   const have = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const list = (v) => (Array.isArray(v) ? v.filter((id, i) => typeof id === 'string' && (LAYOUT_IDS.includes(id) || WORKSPACE_ID.test(id)) && v.indexOf(id) === i) : []);
-  const order = list(have.order);
-  return { order: [...order, ...LAYOUT_IDS.filter((id) => !order.includes(id))], hide: list(have.hide).filter((id) => id !== 'workspace') };
+  const order = list(have.order).filter((id) => !LAYOUT_IDS.includes(id));
+  return { order: [...LAYOUT_IDS, ...order], hide: list(have.hide).filter((id) => id !== 'workspace') };
 }
+// The PATCH body as the server takes it: the page's base tab is no tab there (TRANSITIONAL, as tabsWhole says).
+export const withoutBase = (patch) => (patch && patch.tabs ? { ...patch, tabs: { ...patch.tabs, order: patch.tabs.order.filter((id) => !LAYOUT_IDS.includes(id)) } } : patch);
 const sameTabs = (a, b) => {
   const x = tabsWhole(a);
   const y = tabsWhole(b);
@@ -2096,7 +2101,9 @@ export function createSpaceSetup(deps) {
       state.before.tabs = tabsWhole(layouts.tabs);
       state.draft.tabs = tabsWhole(layouts.tabs);
     }
-    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true };
+    // The server lists only the modules' workspaces; the page's own base tab leads the rows (TRANSITIONAL: tabsWhole says why).
+    const base = { id: 'workspace', name: 'Workspace', defaultName: 'Workspace', icon: 'columns', defaultIcon: 'columns' };
+    state.layouts = { system: [base, ...(Array.isArray(layouts.system) ? layouts.system.filter((l) => l.id !== 'workspace') : [])], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true };
   }
 
   function open(opts) {
@@ -2237,7 +2244,7 @@ export function createSpaceSetup(deps) {
     try {
       if (Object.keys(patch).length) {
         try {
-          answered = (await api('PATCH', `/api/spaces/${encodeURIComponent(space.id)}`, patch)).space;
+          answered = (await api('PATCH', `/api/spaces/${encodeURIComponent(space.id)}`, withoutBase(patch))).space;
           saved.push(...Object.keys(patch));
           // What went through is now what was: a later refusal leaves only the rest to save.
           if (answered) {

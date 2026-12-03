@@ -2632,14 +2632,14 @@ test('Set up Layouts (plan-workspaces.md, step 3): the owner\'s order and hide a
   // tabs whole
   assert.deepEqual(tabsWhole(undefined), { order: ['workspace'], hide: [] }, 'unset reads as the Workspace alone');
   assert.deepEqual(WHOLE, { order: ALL, hide: [] }, 'what the server answered reads as it is');
-  assert.deepEqual(tabsWhole({ order: ['conference', 'No Id', 'conference', 'maps'], hide: ['workspace', 'documents', 'No Id'] }), { order: ['conference', 'maps', 'workspace'], hide: ['documents'] }, 'unknown and repeated ids dropped, the rest added at the end, no Workspace in hide');
+  assert.deepEqual(tabsWhole({ order: ['conference', 'No Id', 'conference', 'maps'], hide: ['workspace', 'documents', 'No Id'] }), { order: ['workspace', 'conference', 'maps'], hide: ['documents'] }, 'unknown and repeated ids dropped, the page\'s base tab first (the server lists none: step 2 of plan-shared-workspaces.md), no Workspace in hide');
   // rows: the layouts this space can show, in the owner\'s order
   const system = [{ id: 'workspace', name: 'My place', defaultName: 'Workspace', defaultIcon: 'columns' }, { id: 'maps', name: 'Map', defaultName: 'Map', defaultIcon: 'map-location-dot' }, { id: 'conference', name: 'Conference', defaultName: 'Conference', defaultIcon: 'video' }, { id: 'documents', name: 'Documents', defaultName: 'Documents', defaultIcon: 'file-lines' }];
   const rows = layoutRows({ order: ['conference', 'calendar', 'workspace'], hide: ['documents'] }, system);
-  assert.deepEqual(rows.map((r) => r.id), ['conference', 'workspace', 'maps', 'documents'], 'only what is available (no Calendar here), in the owner\'s order');
+  assert.deepEqual(rows.map((r) => r.id), ['workspace', 'conference', 'maps', 'documents'], 'only what is available (no Calendar here), in the owner\'s order, the page\'s base tab first');
   assert.deepEqual(rows.map((r) => r.shown), [true, true, true, false]);
-  assert.deepEqual(rows.map((r) => r.locked), [false, true, false, false], 'only the Workspace is locked on');
-  assert.equal(rows[1].name, 'Workspace', 'a layout\'s own name, not one person\'s rename');
+  assert.deepEqual(rows.map((r) => r.locked), [true, false, false, false], 'only the Workspace is locked on');
+  assert.equal(rows[0].name, 'Workspace', 'a layout\'s own name, not one person\'s rename');
   // hide and show
   const base = { tabs: WHOLE, defaultLayout: null };
   assert.equal(withLayoutShown(base, 'workspace', false), base, 'the Workspace cannot be hidden');

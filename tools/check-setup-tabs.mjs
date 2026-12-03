@@ -173,11 +173,13 @@ try {
     assert.equal(line.inputs, 0, 'no switches: the template decides');
     assert.match(line.why, /^This comes from the .+'s template\.$/, 'and why');
     // A change to First visit marks Layout unsaved; putting it back clears it.
+    // What is checked is the first workspace in the bar when the space has no default (plan-shared-workspaces.md, step 2); put back is that one.
+    const started = await tab.eval(`document.querySelector('input[name="setup-first-visit"]:checked')?.value`);
     const other = await tab.eval(`(() => { const r = [...document.querySelectorAll('input[name="setup-first-visit"]')].find((x) => !x.checked && !x.disabled); if (!r) return null; r.click(); return r.value; })()`);
     if (other) {
       await sleep(300);
       assert.equal(await tab.eval(`!document.querySelector('#setup-tab-layout .setup-tab-dot').hidden`), true, 'Layout shows the unsaved dot');
-      await tab.eval(`document.getElementById('setup-first-workspace').click()`);
+      await tab.eval(`document.querySelector('input[name="setup-first-visit"][value="${started}"]').click()`);
       await sleep(300);
       assert.equal(await tab.eval(`!document.querySelector('#setup-tab-layout .setup-tab-dot').hidden`), false, 'put back: nothing to save');
     }
@@ -228,7 +230,9 @@ try {
     layoutsBefore = rows.map((r) => r.id);
     assert.equal(rows[0].id, 'workspace');
     assert.ok(rows.length >= 3, `Workspace and at least two more layouts: ${JSON.stringify(layoutsBefore)}`);
-    assert.deepEqual([rows[0].shown, rows[0].showDisabled, rows[0].first], [true, true, true], 'the Workspace is shown, cannot be turned off, and opens first');
+    // The page's own base tab (TRANSITIONAL: the server lists no Workspace since step 2 of plan-shared-workspaces.md); with no default, the first tab in the bar opens first.
+    assert.deepEqual([rows[0].shown, rows[0].showDisabled, rows[0].first], [true, true, false], 'the Workspace is shown and cannot be turned off; what opens first is the first workspace in the bar');
+    assert.equal(rows.filter((r) => r.first).length, 1, 'one opens first');
     assert.ok(rows.slice(1).every((r) => !r.showDisabled), 'the others can be turned off');
     const heads = await tab.eval(`[...document.querySelectorAll('#setup-content-layout .setup-heading')].map((h) => h.textContent)`);
     assert.equal(heads[0], 'Tabs in the bar');
@@ -270,7 +274,7 @@ try {
     // Hiding the one that opens first puts the Workspace back.
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] [data-layout-show]').click()`);
     await sleep(200);
-    assert.equal((await rowsOf(tab)).find((r) => r.first).id, 'workspace', 'hiding what opens first puts the Workspace back');
+    assert.equal((await rowsOf(tab)).find((r) => r.first).id, 'workspace', 'hiding what opens first puts the Workspace back (the radio: no default)');
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] [data-layout-show]').click()`); // shown again
     await sleep(200);
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] input[type=radio]').click()`);
@@ -281,7 +285,7 @@ try {
     const got = await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json();
     const space = got.space || got;
     assert.deepEqual(space.tabs.hide, [...hiddenBefore, last.id].sort((a, b) => layoutsBefore.indexOf(a) - layoutsBefore.indexOf(b)), 'the hidden one is saved (with the ones the template hides)');
-    assert.deepEqual(space.tabs.order.filter((id) => layoutsBefore.includes(id)).slice(0, 3), ['workspace', third.id, second.id], 'the order is saved');
+    assert.deepEqual(space.tabs.order.filter((id) => layoutsBefore.includes(id)).slice(0, 2), [third.id, second.id], 'the order is saved (without the Workspace: it is no tab on the server)');
     assert.equal(space.defaultLayout, third.id, 'what opens first is saved');
     assert.ok(!('opensWith' in space), 'and the space still has no Opens with of its own');
   });
@@ -294,7 +298,7 @@ try {
     const tab = await inSpace('sam', 1280);
     const bar = await tab.eval(`[...document.querySelectorAll('#layout-tabs > [data-layout-tab]')].map((b) => b.dataset.layoutTab)`);
     assert.ok(!bar.includes(hideId), `the hidden layout is not in the bar: ${JSON.stringify(bar)}`);
-    const want = member.system.filter((l) => l.tab !== false).map((l) => l.id);
+    const want = ['workspace', ...member.system.filter((l) => l.tab !== false).map((l) => l.id)]; // the page draws its own base tab first (step 3 replaces it)
     assert.deepEqual(bar.slice(0, want.length), want, 'the bar is in the owner\'s order');
     const r = await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts/${hideId}/favorite`, { method: 'PUT', headers: { cookie: cookieOf('sam') } });
     assert.equal(r.status, 404, 'there is no favorite to turn a hidden tab on with (plan-workspaces.md, decision 44)');

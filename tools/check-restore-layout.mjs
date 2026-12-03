@@ -183,9 +183,15 @@ try {
     assert.equal(made.status, 200, JSON.stringify(made.json));
     const plain = made.json.space.id;
     const state = (tab) => tab.eval(`({ areas: document.querySelectorAll('.module-area').length, choices: document.querySelectorAll('.module-area .host-menu-item').length, modules: [...document.querySelectorAll('.module-docked[data-module]')].map((s) => s.dataset.module).filter((id) => id !== 'chat' && id !== 'conference'), placed: await new Promise((r) => setTimeout(r, 900)).then(() => fetch(${JSON.stringify(`/api/spaces/${plain}/workspaces`)})).then((r) => r.json()).then((a) => (a.workspaces || []).find((w) => w.id === 'workspace')?.arrangement?.placed === true) })`);
+    // With no default a space opens on the first workspace in the bar (plan-shared-workspaces.md, step 2); the template's empty area is
+    // on the page's own Workspace tab until step 3 makes it a shared workspace, so this person starts there.
+    const toWorkspace = async (t) => {
+      await t.waitFor('#layout-tabs [data-layout-tab]');
+      await sleep(1500);
+      if (await shown(t) !== 'workspace') { await t.click('[data-layout-tab=workspace]'); await sleep(800); }
+    };
     const tab = await open(`/#join=${plain}`, 'admin');
-    await tab.waitFor('#layout-tabs [data-layout-tab]');
-    await sleep(1500);
+    await toWorkspace(tab);
     let s = await state(tab);
     assert.equal(s.areas, 1, 'a first visit: one empty area');
     assert.ok(s.choices > 0, 'with the chooser');
@@ -238,7 +244,7 @@ try {
     await tab.click('[data-layout-tab=workspace]');
     await sleep(500);
     assert.equal(await puts(tab), 0, 'nothing written for a guest, even on a press');
-    assert.equal((await api('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { defaultLayout: 'workspace' })).status, 200);
+    assert.equal((await api('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { defaultLayout: null })).status, 200);
   });
 } finally {
   for (const t of tabs) await t.close().catch(() => {});

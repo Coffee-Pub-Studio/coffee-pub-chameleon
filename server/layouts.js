@@ -9,8 +9,8 @@
 // (server/workspaces.js), which is a tab. A person's own name, icon and tab for a system layout are gone too (issue #1091:
 // nobody renames or re-icons the owner's tabs). A file's old `people`, `favorites` and `system` keys are dropped on read.
 //
-// The system layouts (the `workspace`, and each module's declared workspace) are never stored; server/index.js makes them per
-// space from what is on, with their own names and icons.
+// The module workspaces (each module's declared workspace) are never stored; server/index.js makes them per space from what
+// is on, with their own names and icons. A shared workspace is a layout for everyone, kept here (plan-shared-workspaces.md, step 2).
 // last (documentation/plans/plan-workspaces.md, decision 20, step 11): the layout each signed-in person last used in a
 // space, so entering the space can open it: "last": { "<user key>": { "layout": "<layout id>", "at": <ms> } }. One entry per
 // person per space, about 100 bytes, no history; the server writes `at`. `layout` is a system id or a saved layout the
@@ -34,19 +34,19 @@ const path = require('path');
 const crypto = require('crypto');
 const words = require('./words');
 const { cleanShape, COLUMN_IDS } = require('./layout-shapes');
-const { isDeclaredShape } = require('./module-workspaces');
+const { isDeclaredShape, HOST_WORKSPACE_IDS } = require('./module-workspaces');
 
 const LAYOUT_LIMITS = Object.freeze({
   shared: 10, // per space
   name: 40, // characters, after trimming
 });
-// The host's own layout: the Workspace, never stored (a user layout's id is `l` and six characters, so they never collide), with
-// its default icon; a user layout's default icon is the Layout button's. Every other tab is a module's workspace, declared by the
-// module (`surfaces.workspace`; server/module-workspaces.js), so no module is named here: the host lists only what the host owns.
-const SYSTEM_IDS = Object.freeze(['workspace']);
-const SYSTEM_ICONS = Object.freeze({ workspace: 'columns' });
-// What a refusal calls each host layout (the product's words; the page shows the environment's own).
-const SYSTEM_WORDS = Object.freeze({ workspace: 'Workspace' });
+// The host owns no workspace (plan-shared-workspaces.md, decision 13): a module's workspace is declared by the module
+// (`surfaces.workspace`; server/module-workspaces.js) and a shared workspace is a layout for everyone, so no id is listed here.
+// TRANSITIONAL, until step 3 (the pages half): the page still draws one base tab, `workspace`, which holds the person's own
+// arrangement of the canvas. It is not a workspace here: never in `tabs`, `defaultLayout`, `system`, `bar` or a bring. The server
+// only still accepts it as a person's own `last`, `where` and arrangement (server/workspaces.js), so the page keeps working;
+// step 3 deletes this constant and every use of it.
+const PAGE_BASE_ID = HOST_WORKSPACE_IDS[0];
 const USER_ICON = 'object-group';
 const ICON_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // A module id: the same rule as a template's module ids (server/layout-shapes.js).
@@ -157,28 +157,34 @@ function cleanLayoutParts(input, { partial, icons, shapeOptions }) {
   return { layout: out };
 }
 
-// The owner's tabs on a space record (plan-workspaces.md, "Data"): { order?: [ids], hide?: [ids] }, ids of the Workspace or of a
-// module's declared workspace (server/module-workspaces.js). `known`, when given, is the ids the modules declare here (the
-// callers that can ask the modules); without it any well-formed id passes, so a stored list survives a start before the
-// modules are known, and a declared workspace that is not on is dropped when the tabs are made (server/index.js).
-// `order` is the owner's order (every known id left out is added at the end in the default order, the Workspace first; stored
-// whole, and only when it differs from the default); `hide` is the ids not in the bar for anyone (never `workspace`; kept in
-// the order; left out while empty). Nothing set (or equal to the defaults) is null. Pure.
+// The owner's tabs on a space record (plan-shared-workspaces.md, "Shared workspaces: stored form"): { order?: [ids], hide?: [ids] },
+// ids of a module's declared workspace (server/module-workspaces.js, the Conference's included) or of a shared workspace (a
+// layout for everyone: `l` and six characters). `known`, when given, is every id that can be a tab in this space, in the default
+// order (the modules' declared ones, then the shared ones in the order they were made; server/index.js tabIdsFor); without it any
+// well-formed id passes, so a stored list survives a start before the modules are known, and an id that is not there is
+// dropped when the tabs are made. `order` is the owner's order (every known id left out is added at the end in the default
+// order, so a new shared workspace comes last; stored whole, and only when it differs from the default); `hide` is the ids not
+// in the bar for anyone ("not enabled"; kept in the order; left out while empty). Nothing set (or equal to the defaults) is
+// null. The old `workspace` id is no tab: it is dropped on read and refused in a request. Pure.
 //   strict (a PATCH): anything wrong is refused with { error } -- one sentence: not an object, a key other than order and
-//     hide, not a list, more ids than there are layouts, an unknown id, an id listed twice, `workspace` in hide.
-//   lenient (what is read from the file or an import): wrong keys, unknown ids, repeats and `workspace` in hide are dropped.
+//     hide, not a list, more ids than there are workspaces, an unknown id, an id listed twice; and, when `keep` is given, a
+//     hide that leaves none of `keep` shown ("Keep at least one workspace on.").
+//   lenient (what is read from the file or an import): wrong keys, unknown ids and repeats are dropped.
+// `keep` (strict only): the ids that count for the "at least one" rule (the workspaces that are on here: a module's while the
+// module is on, and the shared ones; a person's own never count). With none in it, nothing is refused.
 // Answers { tabs } (an object or null) or { error }.
 const TABS_KEYS = ['order', 'hide'];
-const TABS_MAX = 40; // the most ids a list may hold when the modules' own are not known
-function cleanTabs(input, { strict = false, known = null } = {}) {
+const TABS_MAX = 40; // the most ids a list may hold when the workspaces here are not known
+const KEEP_ONE = 'Keep at least one workspace on.';
+function cleanTabs(input, { strict = false, known = null, keep = null } = {}) {
   if (input === null || input === undefined) return { tabs: null };
   if (!isObject(input)) return strict ? { error: 'Send the tabs as { order, hide }, each a list of layout ids.' } : { tabs: null };
   if (strict) {
     const extra = Object.keys(input).find((k) => !TABS_KEYS.includes(k));
     if (extra) return { error: `The tabs do not take "${extra}".` };
   }
-  const base = Array.isArray(known) ? [...SYSTEM_IDS, ...known.filter((id) => !SYSTEM_IDS.includes(id))] : [...SYSTEM_IDS];
-  const valid = (id) => typeof id === 'string' && (Array.isArray(known) ? base.includes(id) : SYSTEM_IDS.includes(id) || isDeclaredShape(id));
+  const base = Array.isArray(known) ? [...new Set(known)] : [];
+  const valid = (id) => typeof id === 'string' && (Array.isArray(known) ? base.includes(id) : isDeclaredShape(id) || isSavedLayoutId(id));
   const lists = {};
   for (const key of TABS_KEYS) {
     const raw = input[key];
@@ -196,10 +202,6 @@ function cleanTabs(input, { strict = false, known = null } = {}) {
         if (strict) return { error: 'There is no such layout here.' };
         continue;
       }
-      if (key === 'hide' && id === 'workspace') {
-        if (strict) return { error: 'The Workspace is always shown.' };
-        continue;
-      }
       if (kept.includes(id)) {
         if (strict) return { error: `"${id}" is listed twice.` };
         continue;
@@ -211,17 +213,18 @@ function cleanTabs(input, { strict = false, known = null } = {}) {
   const order = [...new Set([...lists.order, ...base])];
   // `hide` follows `order`, then any id of it the order does not name (a lenient read of a module that is not known yet).
   const hide = [...order.filter((id) => lists.hide.includes(id)), ...lists.hide.filter((id) => !order.includes(id))];
+  if (strict && Array.isArray(keep) && keep.length && keep.every((id) => hide.includes(id))) return { error: KEEP_ONE };
   const out = {};
   if (order.length !== base.length || order.some((id, i) => id !== base[i])) out.order = order;
   if (hide.length) out.hide = hide;
   return { tabs: Object.keys(out).length ? out : null };
 }
 // A space's tabs whole, for the owner's controls and for ordering: { order: [every id], hide: [ids] }; unset reads as the
-// defaults. `known`, when given, is the ids the modules declare here, in their default order: an id the owner's order leaves out
-// follows it, and a stored id that no module declares here (its module is not installed) is left out.
+// defaults. `known`, when given, is every id that can be a tab here, in the default order: an id the owner's order leaves out
+// follows it, and a stored id that is not there (its module is not installed, its shared workspace was deleted) is left out.
 function tabsOf(stored, known = null) {
   const { tabs } = cleanTabs(stored, { known: null });
-  const base = Array.isArray(known) ? [...SYSTEM_IDS, ...known.filter((id) => !SYSTEM_IDS.includes(id))] : [...SYSTEM_IDS];
+  const base = Array.isArray(known) ? [...new Set(known)] : [];
   const mine = (list) => (Array.isArray(known) ? list.filter((id) => base.includes(id)) : list);
   const order = mine(tabs?.order ? [...tabs.order] : []);
   return { order: [...order, ...base.filter((id) => !order.includes(id))], hide: mine(tabs?.hide ? [...tabs.hide] : []) };
@@ -269,7 +272,7 @@ class Layouts {
         if (key === '__proto__' || !isObject(record)) continue;
         const { layout, at } = record;
         if (typeof layout !== 'string' || !layout || layout.length > LAST_ID_MAX || typeof at !== 'number' || !Number.isFinite(at)) continue;
-        if (SYSTEM_IDS.includes(layout) || isDeclaredShape(layout) || sharedIds.has(layout) || ADDED_WORKSPACE_ID.test(layout)) last[key] = { layout, at };
+        if (layout === PAGE_BASE_ID || isDeclaredShape(layout) || sharedIds.has(layout) || ADDED_WORKSPACE_ID.test(layout)) last[key] = { layout, at };
       }
       if (shared.length || Object.keys(last).length) {
         this.spaces[spaceId] = { shared, ...(Object.keys(last).length ? { last } : {}) };
@@ -322,12 +325,12 @@ class Layouts {
     return userKey ? this.spaces[spaceId]?.last?.[userKey]?.layout || null : null;
   }
 
-  // Whether `layoutId` can be a person's last layout: the Workspace, one of `declared` (the ids the modules declare as
+  // Whether `layoutId` can be a person's last layout: the page's base tab (PAGE_BASE_ID, transitional), one of `declared` (the ids the modules declare as
   // workspaces), a shared layout, or one of `ownIds` (the workspaces the person added, server/workspaces.js). The caller
   // decides whether a declared one is on here.
   knows(spaceId, layoutId, ownIds = [], declared = []) {
     return typeof layoutId === 'string' && layoutId.length > 0 && layoutId.length <= LAST_ID_MAX
-      && (SYSTEM_IDS.includes(layoutId) || declared.includes(layoutId) || Boolean(this.find(spaceId, layoutId)) || (ADDED_WORKSPACE_ID.test(layoutId) && ownIds.includes(layoutId)));
+      && (layoutId === PAGE_BASE_ID || declared.includes(layoutId) || Boolean(this.find(spaceId, layoutId)) || (ADDED_WORKSPACE_ID.test(layoutId) && ownIds.includes(layoutId)));
   }
 
   // Sets `userKey`'s last layout in a space; the server writes `at`. The same layout again changes nothing (no write).
@@ -442,4 +445,4 @@ class Layouts {
   }
 }
 
-module.exports = { Layouts, LayoutError, cleanLayout, cleanTabs, tabsOf, LAYOUT_LIMITS, SYSTEM_IDS, isSavedLayoutId, SYSTEM_ICONS, SYSTEM_WORDS, USER_ICON };
+module.exports = { Layouts, LayoutError, cleanLayout, cleanTabs, tabsOf, LAYOUT_LIMITS, PAGE_BASE_ID, KEEP_ONE, isSavedLayoutId, USER_ICON };

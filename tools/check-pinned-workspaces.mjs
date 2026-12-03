@@ -44,7 +44,7 @@ const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `check-pinned-${name
   const ALL = ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
   // A list that leaves Projects (`schedule`) out: they follow last, hidden.
   const DOCS_FIRST = ['documents', 'workspace', 'calendar', 'maps', 'conference', 'whiteboard'];
-  const DOCS_ORDER = [...DOCS_FIRST, 'schedule', 'todo'];
+  const DOCS_ORDER = ['documents', 'calendar', 'maps', 'conference', 'whiteboard', 'schedule', 'todo']; // a template's row for the Workspace is passed over: it is no tab (plan-shared-workspaces.md, decision 13)
   const DOCS_HIDE = ['maps', 'conference', 'whiteboard', 'schedule', 'todo'];
   const custom = {
     shows: templates.cleanTemplate({ id: 'shows', name: 'Shows', description: 'x', modules: { chat: {}, calendar: {} }, workspace: { layout: { shape: 'two-equal', areas: ['calendar', null] }, tabs: rows(DOCS_FIRST, ['maps', 'conference', 'whiteboard']) } }),
@@ -60,10 +60,10 @@ const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `check-pinned-${name
   same(store.workspaceSeed({}), { tabs: null, defaultLayout: null }, 'an empty workspace: nothing seeded');
   same(store.workspaceSeed(custom.shows.workspace), { tabs: { order: DOCS_ORDER, hide: DOCS_HIDE }, defaultLayout: 'documents' }, 'the list is the order, a row not shown is hidden, the first shown row opens first');
   same(store.workspaceSeed(custom.away.workspace), { tabs: { hide: ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'] }, defaultLayout: null }, 'a layout the list leaves out is hidden; the Workspace first opens the Workspace');
-  same(store.workspaceSeed(custom.first.workspace), { tabs: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'] }, defaultLayout: 'conference' }, 'the Conference first: it opens first, every tab shown');
+  same(store.workspaceSeed(custom.first.workspace), { tabs: { order: ['conference', 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'] }, defaultLayout: 'conference' }, 'the Conference first: it opens first, every tab shown');
   same(store.workspaceSeed(custom.none.workspace), { tabs: { hide: ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'] }, defaultLayout: null }, 'only the Workspace: every other one hidden, the Workspace is no default layout');
   same(store.workspaceSeed({ tabs: rows(ALL) }), { tabs: null, defaultLayout: null }, 'every layout shown in the default order is the default: nothing stored');
-  same(store.workspaceSeed({ tabs: [{ id: 'calendar', show: false }, { id: 'nope', show: true }, { id: 'maps', show: true }, { id: 'maps', show: false }] }), { tabs: { order: ['calendar', 'maps', 'workspace', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['calendar', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'] }, defaultLayout: 'maps' }, 'a hidden first row is passed over; unknown ids and repeats are ignored');
+  same(store.workspaceSeed({ tabs: [{ id: 'calendar', show: false }, { id: 'nope', show: true }, { id: 'maps', show: true }, { id: 'maps', show: false }] }), { tabs: { hide: ['calendar', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'] }, defaultLayout: 'maps' }, 'a hidden first row is passed over; unknown ids and repeats are ignored');
   same(store.workspaceSeed({ show: ['calendar'], opensFirst: 'maps' }), { tabs: null, defaultLayout: null }, 'show and opensFirst are no longer read');
   same(store.workspaceSeed('x'), { tabs: null, defaultLayout: null }, 'not an object');
 
@@ -95,7 +95,7 @@ const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `check-pinned-${name
   env.templateById = (id) => ({ shows: templates.cleanTemplate({ id: 'shows', name: 'Shows', description: 'x', modules: { chat: {} }, workspace: { tabs: rows(['calendar', 'workspace', 'maps', 'conference', 'whiteboard', 'documents'], ['maps', 'conference', 'whiteboard', 'documents']), layout: { shape: 'one', areas: [null] } } }) })[id] || templates.get(id) || null;
   templates.useLive(env, env.templateById('shows'));
   const e = env.addSpace({ name: 'E' });
-  same([e.tabs, e.defaultLayout, env.layoutOf(e.id)], [{ order: ['calendar', 'workspace', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'] }, 'calendar', { shape: 'one', areas: [null] }], 'the environment\'s template seeds a space with none of its own');
+  same([e.tabs, e.defaultLayout, env.layoutOf(e.id)], [{ hide: ['maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'] }, 'calendar', { shape: 'one', areas: [null] }], 'the environment\'s template seeds a space with none of its own');
 
   // A stray opensWith on a stored space is not read; the environment's settings take no layout or opensWith.
   ok(!('opensWith' in store.sanitizeSpace({ id: 'abcd', name: 'x', members: [], opensWith: ['chat'] })), 'a stray key on a stored space is not read');
@@ -167,11 +167,11 @@ try {
   const sysOf = async (id, token) => Object.fromEntries((await expect('read', 200, 'GET', L(id), { token })).json.system.map((l) => [l.id, l]));
 
   // -- 2. the seed, through the routes
-  same([A.tabs, A.defaultLayout], [{ order: ['documents', 'workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'schedule', 'todo'], hide: ['maps', 'conference', 'whiteboard', 'schedule', 'todo'] }, 'documents'], 'the record the route answers carries the seed');
-  same([B.tabs, 'defaultLayout' in B], [{ order: ['workspace', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['todo'] }, false], 'a space with no template and an environment on the Default template seeds only the hidden To-do tab, and no first layout');
+  same([A.tabs, A.defaultLayout], [{ order: ['documents', 'calendar', 'maps', 'conference', 'whiteboard', 'schedule', 'todo'], hide: ['maps', 'conference', 'whiteboard', 'schedule', 'todo'] }, 'documents'], 'the record the route answers carries the seed');
+  same([B.tabs, 'defaultLayout' in B], [{ order: ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['todo'] }, false], 'a space with no template and an environment on the Default template seeds only the hidden To-do tab, and no first layout');
   let seen = await sysOf(A.id, T.member);
-  same(Object.keys(seen), ['documents', 'workspace', 'calendar', 'conference', 'whiteboard'], 'the member lists what is on here, in the owner\'s order');
-  same(Object.values(seen).map((l) => [l.id, l.shown, l.pinned, l.tab]), [['documents', true, true, true], ['workspace', true, true, true], ['calendar', true, true, true], ['conference', false, false, false], ['whiteboard', false, false, false]], 'shown ones are pinned and in the bar; hidden ones are neither');
+  same(Object.keys(seen), ['documents', 'calendar', 'conference', 'whiteboard'], 'the member lists what is on here, in the owner\'s order');
+  same(Object.values(seen).map((l) => [l.id, l.shown, l.pinned, l.tab]), [['documents', true, true, true], ['calendar', true, true, true], ['conference', false, false, false], ['whiteboard', false, false, false]], 'shown ones are pinned and in the bar; hidden ones are neither');
   same((await expect('first visit', 200, 'GET', L(A.id), { token: T.member })).json.firstVisit, { layout: 'documents', shape: { shape: 'one', areas: ['calendar'] } }, 'opens first on the template\'s choice, with its layout');
   same((await expect('for-space', 200, 'GET', `/api/modules/for-space?space=${A.id}`, { token: T.member })).json.layout, { shape: 'one', areas: ['calendar'] }, 'for-space says what the template starts with');
   same((await expect('look', 200, 'GET', `/api/spaces/${A.id}/look`, { token: T.member })).json.look.workspace, { layout: { shape: 'one', areas: ['calendar'] }, tabs: [{ id: 'documents', show: true }, { id: 'workspace', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }, { id: 'whiteboard', show: false }] }, 'look carries the Default Workspace');
@@ -184,10 +184,10 @@ try {
 
   // -- 3. the pin rule: every route a person has to hide a tab
   seen = await sysOf(B.id, T.member);
-  same(Object.values(seen).map((l) => [l.id, l.pinned]), [['workspace', true], ['calendar', true], ['conference', true], ['whiteboard', true], ['documents', true]], 'with nothing hidden, every fixed one is pinned');
+  same(Object.values(seen).map((l) => [l.id, l.pinned]), [['calendar', true], ['conference', true], ['whiteboard', true], ['documents', true]], 'with nothing hidden, every module workspace is pinned');
   // No route hides, renames or re-icons a tab for oneself (issue #1091), whoever asks.
   for (const [who, token] of [['member', T.member], ['mod', T.mod], ['admin', admin], ['nobody', undefined]]) {
-    for (const id of ['workspace', 'calendar', 'documents']) {
+    for (const id of ['calendar', 'documents']) {
       for (const body of [{ tab: false }, { name: 'Sneaky' }, { icon: 'couch' }]) {
         await expect(`${who} PATCHes ${id} ${JSON.stringify(body)}`, 404, 'PATCH', SYS(B.id, id), { token, body });
       }
@@ -210,8 +210,8 @@ try {
   await expect('owner sets Documents first', 200, 'PATCH', `/api/spaces/${B.id}`, { token: admin, body: { defaultLayout: 'documents' } });
   same((await expect('first visit', 200, 'GET', L(B.id), { token: T.member })).json.firstVisit.layout, 'documents', 'shown: it opens first');
   await expect('owner hides Documents', 200, 'PATCH', `/api/spaces/${B.id}`, { token: admin, body: { tabs: { hide: ['documents'] } } });
-  same((await expect('first visit', 200, 'GET', L(B.id), { token: T.member })).json.firstVisit.layout, 'workspace', 'hidden: the Workspace');
-  same((await expect('for-space', 200, 'GET', `/api/modules/for-space?space=${B.id}`, { token: T.member })).json.firstVisit.layout, 'workspace', 'for-space says the same');
+  same((await expect('first visit', 200, 'GET', L(B.id), { token: T.member })).json.firstVisit.layout, 'calendar', 'hidden: the first in the bar');
+  same((await expect('for-space', 200, 'GET', `/api/modules/for-space?space=${B.id}`, { token: T.member })).json.firstVisit.layout, 'calendar', 'for-space says the same');
   await expect('owner clears them', 200, 'PATCH', `/api/spaces/${B.id}`, { token: admin, body: { tabs: null, defaultLayout: null } });
 
   // -- the pin survives a template switch and a deleted template
