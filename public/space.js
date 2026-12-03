@@ -3761,8 +3761,8 @@ function startRename(layoutId) {
       try {
         await layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { name });
         sheet.close();
-        savedForEveryone(layoutId, () => layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { name: layout.name }));
         await refreshLayouts();
+        savedForEveryone(layoutId, () => layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { name: layout.name }));
       } catch (err) {
         sheet.error(err.message);
       }
@@ -4189,8 +4189,8 @@ function startChangeIcon(layoutId) {
         await layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { icon });
         sheet.close();
         layoutNote(`${layout.name} has a new icon.`);
-        savedForEveryone(layoutId, () => layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { icon: current }));
         await refreshLayouts();
+        savedForEveryone(layoutId, () => layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { icon: current }));
       } catch (err) {
         sheet.error(err.message);
       }
