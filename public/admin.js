@@ -2818,7 +2818,7 @@ function drawTplLayout(box, t, editable) {
     readOnly: !editable,
     word,
     nameOf,
-    onCards: (cards) => { if (tabs) syncSharedRows(tabs, cards); },
+    onCards: (entries) => { if (tabs) syncSharedRows(tabs, entries); },
   });
 }
 // The modules a template can offer (the installed ones that are on, and the built-in ones), each { id, name, icon, settings, labels,

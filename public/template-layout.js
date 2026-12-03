@@ -299,7 +299,7 @@ export function mountTemplateLayout(holder, {
 //   const part = mountTemplateWorkspaces(holder, { shared, readOnly, word, nameOf, layout: () => ({ modules, others, parts, ticked,
 //                                                  cantOpen, byDefault, offIn }), onCards, onChange });
 //   part.value()       -> [{ name, icon?, shape, areas }]: each card with a name and a valid shape, in order
-//   part.cards()       -> [{ key, name, icon? }] in order (the tab list's shared rows)
+//   part.entries()       -> [{ key, name, icon? }] in order (the tab list's shared rows)
 //   part.update(next)  the template's modules changed: each picker is drawn again (mountTemplateLayout's update)
 //   part.missingIds()  the modules the cards use that are not ticked now; part.arrangements() each card's arrangement
 // `onCards(cards)` after a card is added, removed or renamed; `onChange()` after any change.
@@ -314,7 +314,7 @@ export function mountTemplateWorkspaces(holder, {
   onChange = null,
 } = {}) {
   const doc = holder.ownerDocument;
-  const cards = []; // { key, icon, el, input, part }
+  const entries = []; // { key, icon, el, input, part }
   let next = 0;
   const list = doc.createElement('div');
   list.className = 'tp-shared-list';
@@ -327,14 +327,14 @@ export function mountTemplateWorkspaces(holder, {
   live.className = 'visually-hidden';
   live.setAttribute('role', 'status');
   live.setAttribute('aria-live', 'polite');
-  const cardsNow = () => cards.map((c) => ({ key: c.key, name: (c.input ? c.input.value : c.name).trim(), ...(c.icon ? { icon: c.icon } : {}) }));
+  const cardsNow = () => entries.map((c) => ({ key: c.key, name: (c.input ? c.input.value : c.name).trim(), ...(c.icon ? { icon: c.icon } : {}) }));
   const changed = (withCards) => {
     if (withCards && typeof onCards === 'function') onCards(cardsNow());
     if (typeof onChange === 'function') onChange();
   };
   const paintAdd = () => {
     add.hidden = readOnly;
-    add.disabled = cards.length >= SHARED_MAX;
+    add.disabled = entries.length >= SHARED_MAX;
     add.title = add.disabled ? `A template has at most ${SHARED_MAX}.` : '';
   };
   function makeCard(spec, { focus = false } = {}) {
@@ -375,48 +375,48 @@ export function mountTemplateWorkspaces(holder, {
     remove.querySelector('span').textContent = `Remove ${name || 'this workspace'}`;
     remove.hidden = readOnly;
     remove.addEventListener('click', () => {
-      const at = cards.indexOf(card);
+      const at = entries.indexOf(card);
       if (at < 0) return;
       const said = (card.input ? card.input.value : card.name).trim() || 'The workspace';
       card.part.destroy();
       el.remove();
-      cards.splice(at, 1);
+      entries.splice(at, 1);
       paintAdd();
       live.textContent = `${said} removed.`;
-      (cards[at] || cards[at - 1])?.input?.focus() || add.focus();
+      (entries[at] || entries[at - 1])?.input?.focus() || add.focus();
       changed(true);
     });
     el.append(remove);
-    cards.push(card);
+    entries.push(card);
     list.append(el);
     if (focus && card.input) card.input.focus();
     return card;
   }
   holder.replaceChildren(list, add, live);
   for (const spec of Array.isArray(shared) ? shared : []) if (spec && typeof spec === 'object') makeCard(spec);
-  if (!cards.length && readOnly) {
+  if (!entries.length && readOnly) {
     const p = doc.createElement('p');
     p.className = 'tp-layout-words';
     p.textContent = `None. A new ${word('space')} has only the ${word('module', { many: true })}' own workspaces.`;
     list.append(p);
   }
   add.addEventListener('click', () => {
-    if (cards.length >= SHARED_MAX) return;
+    if (entries.length >= SHARED_MAX) return;
     makeCard({ name: '' }, { focus: true });
     paintAdd();
     changed(true);
   });
   paintAdd();
   return {
-    value: () => cards.map((c) => {
+    value: () => entries.map((c) => {
       const record = c.part.value();
       const name = (c.input ? c.input.value : c.name).trim();
       return record && name ? { name, ...(c.icon ? { icon: c.icon } : {}), shape: record.shape, areas: record.areas } : null;
     }).filter(Boolean),
-    cards: cardsNow,
-    update: (nextOpts) => { for (const c of cards) c.part.update(nextOpts); },
-    missingIds: () => [...new Set(cards.flatMap((c) => c.part.missingIds()))],
-    arrangements: () => cards.map((c) => c.part.arrangement()).filter(Boolean),
-    destroy: () => { for (const c of cards) c.part.destroy(); holder.replaceChildren(); },
+    entries: cardsNow,
+    update: (nextOpts) => { for (const c of entries) c.part.update(nextOpts); },
+    missingIds: () => [...new Set(entries.flatMap((c) => c.part.missingIds()))],
+    arrangements: () => entries.map((c) => c.part.arrangement()).filter(Boolean),
+    destroy: () => { for (const c of entries) c.part.destroy(); holder.replaceChildren(); },
   };
 }

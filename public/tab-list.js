@@ -97,8 +97,8 @@ export const settleTabList = (root) => { const list = root.querySelector('[data-
 export function syncSharedRows(root, shared = []) {
   const list = root.querySelector('[data-tab-list]');
   if (!list) return;
-  const cards = (Array.isArray(shared) ? shared : []).filter((s) => s && typeof s.key === 'string');
-  const known = KNOWN([], cards);
+  const entries = (Array.isArray(shared) ? shared : []).filter((s) => s && typeof s.key === 'string');
+  const known = KNOWN([], entries);
   for (const li of [...list.querySelectorAll('[data-tab-id]')]) {
     const id = li.dataset.tabId;
     if (!id.startsWith(SHARED)) continue;

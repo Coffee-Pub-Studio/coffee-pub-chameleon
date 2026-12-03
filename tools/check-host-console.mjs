@@ -598,8 +598,8 @@ try {
       // new card, its name field focused, with nothing to send until it has a name and a shape.
       await tab.go('#templates/tabs-copy/workspace');
       await tab.evaluate("document.querySelector('#te-layout [data-tw-remove]').click()");
-      assert.deepEqual(await tab.evaluate("({ cards: document.querySelectorAll('#te-layout .tp-shared').length, add: document.activeElement.matches('#te-layout [data-tw-add]'), row: Boolean(document.querySelector('#te-tabs [data-tab-id^=\"shared:\"]')) })"),
-        { cards: 0, add: true, row: false }, 'no shared workspace: its card and its row gone, the focus on Add');
+      assert.deepEqual(await tab.evaluate("({ entries: document.querySelectorAll('#te-layout .tp-shared').length, add: document.activeElement.matches('#te-layout [data-tw-add]'), row: Boolean(document.querySelector('#te-tabs [data-tab-id^=\"shared:\"]')) })"),
+        { entries: 0, add: true, row: false }, 'no shared workspace: its card and its row gone, the focus on Add');
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'saved with no shared workspace');
       { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.equal((got.json.template.workspace?.shared || []).length, 0, 'none sent, none kept'); }

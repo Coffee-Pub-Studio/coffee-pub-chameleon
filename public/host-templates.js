@@ -400,7 +400,7 @@ async function openEditor(t, cantOpen = {}) {
     readOnly: fixed,
     word,
     nameOf: shownName,
-    onCards: (cards) => syncSharedRows($('te-tabs'), cards),
+    onCards: (entries) => syncSharedRows($('te-tabs'), entries),
     onChange: () => markLayoutUses(),
   });
   markLayoutUses();
