@@ -1,6 +1,6 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
-import { loadBranding, api, noticeToast, showNote, actionToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, configurationLabel } from '/space-setup.js';
@@ -15,7 +15,7 @@ import { createLayoutPicker, cleanText } from '/layout-picker.js';
 import { conferenceAllowed, firstVisitLayout, shouldAutoJoin } from '/opens-with.js';
 import { switchListHtml, wireSwitchList } from '/switch-list.js';
 import { createWhoHere, createFaceStack, TAB_FACES } from '/space-people.js';
-import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount } from '/space-live.js';
+import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard } from '/dashboard.js';
 import { nav } from '/nav-bar.js';
@@ -1374,6 +1374,7 @@ function openLive(spaceId) {
     onChat: liveChatNotice,
     onAside: asideNudge,
     onBring: bringNudge,
+    onWorkspace: workspaceNudge,
     onState: (state) => {
       chatStream = state;
       paintChatConn();
@@ -3761,6 +3762,7 @@ function startRename(layoutId) {
         await layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { name });
         sheet.close();
         await refreshLayouts();
+        savedForEveryone(layoutId, () => layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { name: layout.name }));
       } catch (err) {
         sheet.error(err.message);
       }
@@ -3893,6 +3895,7 @@ function openShapeSheet(layout = null, { workspace = null, start = null, name: n
         ? { ...(name !== editing.name ? { name } : {}), ...(!same(record, startRecord) ? { shape: record.shape, areas: record.areas } : {}) }
         : { name, shared: true, shape: record.shape, areas: record.areas };
       if (editing && !Object.keys(body).length) { dlg.close(); return true; }
+      const was = editing ? { name: editing.name, shape: editing.shape, areas: editing.areas.slice() } : null; // for Undo
       let saved;
       try {
         ({ layout: saved } = await layoutRequest(editing ? 'PUT' : 'POST', layoutUrl(id, editing ? editing.id : ''), body));
@@ -3903,6 +3906,8 @@ function openShapeSheet(layout = null, { workspace = null, start = null, name: n
       savedNow = true;
       dlg.close();
       layoutNote(editing ? `Saved ${saved.name} for everyone.` : `Added ${saved.name} for everyone.`);
+      if (editing) savedForEveryone(editing.id, () => layoutRequest('PUT', layoutUrl(id, editing.id), { ...(body.name !== undefined ? { name: was.name } : {}), ...(body.shape !== undefined ? { shape: was.shape, areas: was.areas } : {}) }), { fresh: body.shape !== undefined });
+      else savedForEveryone(saved.id, () => layoutRequest('DELETE', layoutUrl(id, saved.id)), { said: 'Taken away for everyone.' });
       await refreshLayouts();
       if (layoutSpaceId() !== id) return true;
       if (!editing) pressLayoutTab(saved.id);
@@ -4185,6 +4190,7 @@ function startChangeIcon(layoutId) {
         sheet.close();
         layoutNote(`${layout.name} has a new icon.`);
         await refreshLayouts();
+        savedForEveryone(layoutId, () => layoutRequest('PUT', layoutUrl(layoutSpaceId(), layoutId), { icon: current }));
       } catch (err) {
         sheet.error(err.message);
       }
@@ -4833,6 +4839,48 @@ function bringNudge(data) {
   }, seconds * 1000);
 }
 // --- end Bring everyone here ---
+
+// --- The notice (plan-shared-workspaces.md, decision 6, "The notice") ------------------------------------------------------
+// A shared workspace saved, added or removed, or the tabs or the first visit changed, applies at once for everyone. The others
+// with the page open get `workspace-changed` on the live stream (never held; the server leaves out the editor, a guest and an
+// agent): the layouts are read again, the workspace that was saved is placed again for a person on it (their own resize of it
+// dropped; one they are not on is forgotten here, so it opens from the saved version), one that was removed while they were on
+// it gives way to the first visit, and one toast says what happened. The editor gets "Saved for everyone." with Undo for
+// UNDO_SECONDS, which puts the earlier version back through the same route (so the others are told again).
+const UNDO_SECONDS = 10;
+let workspaceToast = null; // the notice showing now: a newer one replaces it
+async function workspaceNudge(data) {
+  if (!entered || workspaceAction({ data, spaceId: layoutSpaceId(), aside: inAside(), guest: guestMode }) !== 'refresh') return;
+  const id = typeof data.layout === 'string' && data.layout ? data.layout : null;
+  const space = data.spaceId;
+  const wasName = id ? tabLabelOf(id) : '';
+  const wasOn = Boolean(id) && currentLayoutTab === id;
+  await refreshLayouts(); // a workspace that was removed while shown: renderLayouts moves the person to the first visit
+  if (layoutSpaceId() !== space) return;
+  if (id && data.change === 'saved') {
+    if (currentLayoutTab === id && layoutList.bar.includes(id)) pressLayoutTab(id, null, { remember: false, fresh: true });
+    else canvas.forgetWorkspace(id);
+  } else if (id && data.change === 'removed') canvas.forgetWorkspace(id);
+  const name = data.change === 'removed' ? wasName : tabLabelOf(id) || wasName;
+  const words = workspaceWords({ change: data.change, by: data.by, name, wasOn, now: wasOn && currentLayoutTab !== id ? tabLabelOf(currentLayoutTab) : '' });
+  workspaceToast?.close();
+  const mine = actionToast({ icon: 'table-columns', title: words.title, text: words.text, ms: 8000, onClose: () => { if (workspaceToast === mine) workspaceToast = null; } });
+  workspaceToast = mine;
+}
+// The editor's side: "Saved for everyone." with Undo for UNDO_SECONDS. `undo()` sends the earlier version back (its request
+// refused: the sentence shows in the toast, Undo ready again); the page then reads the layouts again, and `fresh` places the
+// workspace again when it is shown (a shape came back). Answers the sentence that gives way to the toast.
+function savedForEveryone(layoutId, undo, { fresh = false, said = 'Put back for everyone.' } = {}) {
+  const space = layoutSpaceId();
+  undoToast('Saved for everyone.', async () => {
+    await undo();
+    if (layoutSpaceId() !== space) return said;
+    await refreshLayouts();
+    if (fresh && currentLayoutTab === layoutId && layoutList.bar.includes(layoutId)) pressLayoutTab(layoutId, null, { remember: false, fresh: true });
+    return said;
+  }, { until: Date.now() + UNDO_SECONDS * 1000 });
+}
+// --- end The notice ---
 
 // A toast about a space module opens it on the canvas; an environment module opens over the call.
 document.addEventListener('app:notification', (event) => {

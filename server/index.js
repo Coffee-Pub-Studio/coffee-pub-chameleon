@@ -6180,7 +6180,15 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
     const onlyTheirs = Object.keys(body).every((k) => MODERATOR_SPACE_FIELDS.includes(k));
     if (!moderates(currentUser(req), space) || !onlyTheirs) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
   }
+  const before = store.spaceById(req.params.id);
+  const barBefore = JSON.stringify([before?.tabs ?? null, before?.defaultLayout ?? null]);
   const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key });
+  if (body.tabs !== undefined || body.defaultLayout !== undefined) {
+    // The bar or the first visit changed for everyone (the notice, plan-shared-workspaces.md decision 6): one event, the bar's first.
+    const [tabsBefore, defaultBefore] = JSON.parse(barBefore);
+    if (JSON.stringify(space.tabs ?? null) !== JSON.stringify(tabsBefore)) tellWorkspaceChanged(space.id, currentUser(req), null, 'tabs');
+    else if ((space.defaultLayout ?? null) !== defaultBefore) tellWorkspaceChanged(space.id, currentUser(req), null, 'default');
+  }
   if (body.welcomeNote !== undefined) {
     // The person who wrote the note has read this text: it is not forced on them at once (they have Preview in Set up). With
     // "every time" or "every few visits" they see it on later visits like anyone else.
@@ -8869,7 +8877,9 @@ app.post('/api/spaces/:id/layouts', (req, res) => {
   if (out.error) return res.status(400).json(layoutProblems(out));
   const { layout } = out;
   try {
-    res.status(201).json({ layout: store.layouts.add(found.space.id, found.who.user.key, layout) });
+    const added = store.layouts.add(found.space.id, found.who.user.key, layout);
+    tellWorkspaceChanged(found.space.id, found.who.user, added.id, 'added');
+    res.status(201).json({ layout: added });
   } catch (err) {
     sendLayoutError(err, res);
   }
@@ -8899,6 +8909,7 @@ app.put('/api/spaces/:id/layouts/:layoutId', (req, res) => {
     const layout = store.layouts.update(found.space.id, req.params.layoutId, patch);
     // Keeps the space's defaultLayout while the layout still exists (a replace never changes it).
     if (there.shared) store.syncDefaultLayout(found.space.id);
+    tellWorkspaceChanged(found.space.id, found.who.user, req.params.layoutId, 'saved');
     res.json({ layout });
   } catch (err) {
     sendLayoutError(err, res);
@@ -8920,6 +8931,7 @@ app.delete('/api/spaces/:id/layouts/:layoutId', (req, res) => {
     store.layouts.remove(found.space.id, req.params.layoutId);
     // Deleting the default layout clears the space's defaultLayout; its Opens with stays as it was.
     if (there.shared) store.syncDefaultLayout(found.space.id);
+    tellWorkspaceChanged(found.space.id, found.who.user, req.params.layoutId, 'removed');
     res.status(204).end();
   } catch (err) {
     sendLayoutError(err, res);
@@ -9303,6 +9315,9 @@ function tellLiveSpace(space, data) {
 //             people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
 //   layout-bring { spaceId, bring, layout, by, seconds }, layout-bring-cancel { spaceId, bring, by }: Bring everyone
 //             here (POST and DELETE /api/spaces/:id/bring-everyone), to the others with a stream open; never held.
+//   workspace-changed { spaceId, layout, change, by, at }: a shared workspace was saved, added or removed, or the tabs or the
+//             first visit changed (POST, PUT, DELETE /api/spaces/:id/layouts[/:id], PATCH /api/spaces/:id { tabs, defaultLayout });
+//             to the others with a stream open there, never to a guest or an agent, never held (tellWorkspaceChanged).
 //   removed   { reason: 'access', error }: the access no longer holds (asked every STREAM_RECHECK_MS and at once on
 //             liveAccessChanged); { reason: 'kicked' }: a kick (POST /api/users/:key/kick). Then the stream ends.
 // The person is in the space while the stream is open and for the register's grace after (server/live.js). Too many open
@@ -9505,11 +9520,12 @@ function bringUnderWay(spaceId) {
   return now || null;
 }
 // A live event to everyone in `space` with a live stream open there now, except `skip` (a person's key). Never held for
-// a stream that is reconnecting: a warning that arrived late would move someone long after it was meant.
-function tellLiveOpen(space, data, skip = null) {
+// a stream that is reconnecting: a warning that arrived late would move someone long after it was meant. `accept(person)`,
+// when given, narrows who is told (a person of live.people(): { key, guest, ... }).
+function tellLiveOpen(space, data, skip = null, accept = null) {
   let told = 0;
   for (const p of live.people(space)) {
-    if (p.key === skip || !live.openFor(p.key, space).length) continue;
+    if (p.key === skip || !live.openFor(p.key, space).length || (accept && !accept(p))) continue;
     told += 1;
     try {
       liveEvents.emit('nudge', p.key, space, data);
@@ -9519,6 +9535,17 @@ function tellLiveOpen(space, data, skip = null) {
     }
   }
   return told;
+}
+// A shared workspace or the bar changed for everyone (plan-shared-workspaces.md, decision 6, "The notice"): everyone with a live
+// stream open in the space now, except the editor (`me`, a user), a guest and an agent, is told; never held. `layout` is the
+// workspace's id, or null for a change to the bar alone; `change` is one of WORKSPACE_CHANGES. Live event:
+//   workspace-changed { type, spaceId, layout, change, by, at }
+// `by` is the editor's display name; `at` an ISO time. Answers how many were told.
+const WORKSPACE_CHANGES = ['saved', 'added', 'removed', 'tabs', 'default'];
+function tellWorkspaceChanged(spaceId, me, layout, change) {
+  if (!me || !WORKSPACE_CHANGES.includes(change)) return 0;
+  const data = { type: 'workspace-changed', spaceId, layout: layout || null, change, by: me.displayName, at: new Date().toISOString() };
+  return tellLiveOpen(spaceId, data, me.key, (p) => !p.guest && !store.userByKey(p.key)?.agent);
 }
 // Who may bring everyone here, and to what: { found, error }. Owners, the admin and this space's moderators (the people
 // who set the tabs, layoutSpaceFor's canShare); never a member, a guest or an agent.
