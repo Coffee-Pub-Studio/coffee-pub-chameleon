@@ -139,28 +139,69 @@ const deleteKindOf = (def) => (isDeleteAction(def) ? String(Object.values(def.in
 const deleteActionFor = (manifest, kind) => (manifest?.actions?.provides || []).find((a) => deleteKindOf(a) === kind && typeof kind === 'string') || null;
 
 // The module rows an agent column may tick for one manifest: those that guard something an agent can reach. Its data's
-// read and write guards (access.read, access.write; never personWrite, since an agent reads and asks only in a space), and
-// a permission named by the `takes` of an action an agent may ask for. Never a library's "See every file" (see_all).
+// read and write guards (access.read, access.write; never personWrite, since an agent reads and asks only in a space), a
+// permission named by the `takes` of an action an agent may ask for, and, when the module has such an action, the `need`
+// of a guard rule on one of its own objects (a `refs.produces` kind's key: Polls' "poll:{id}" needs `create`), since the
+// action writes that object as the agent and the guard refuses it without that row. Never a manager's row (a permission
+// the manifest names as a guard's `others.change`, `others.delete` or `clear`: Polls' manage_any), unless it is the
+// module's read or write guard itself, and never a library's "See every file" (see_all).
 const { MODULE_ID } = require('./issues');
 const WRITE_OUT = 'write_out';
-function agentModuleKeys(manifest) {
+// A key pattern with its parts' names left out ("poll:{}"), so "poll:{poll}" and "poll:{id}" name the same keys.
+const keyShape = (pattern) => String(pattern || '').replace(/\{[^}]*\}/g, '{}');
+// The permissions the manifest names for managing what others added, or clearing everything: never offered to an agent.
+function managerKeys(manifest) {
+  const out = new Set();
+  const guards = manifest.guards && typeof manifest.guards === 'object' ? manifest.guards : {};
+  if (typeof guards.clear === 'string') out.add(guards.clear);
+  for (const rule of Array.isArray(guards.keys) ? guards.keys : []) {
+    for (const k of ['change', 'delete']) if (typeof rule?.others?.[k] === 'string') out.add(rule.others[k]);
+  }
+  return out;
+}
+// The rows that only an action's own writes need (the guard `need` of an object the module makes), not its access guards
+// or an action's `takes`: these start off in the Agent column, whatever the member default, so nothing an agent does
+// changes until an owner ticks one (plan-agent-matrix.md, decision 5).
+function agentObjectNeeds(manifest) {
+  if (!(manifest.actions?.provides || []).some(agentMayAsk)) return new Set();
+  const shapes = new Set((manifest.refs?.produces || []).map((p) => (p && typeof p.key === 'string' ? keyShape(p.key) : null)).filter(Boolean));
+  const out = new Set();
+  for (const rule of Array.isArray(manifest.guards?.keys) ? manifest.guards.keys : []) {
+    if (rule && typeof rule.need === 'string' && rule.need && shapes.has(keyShape(rule.key))) out.add(rule.need);
+  }
+  return out;
+}
+// Each module row an agent column may tick, with whether it starts off for an agent (`off`) rather than at its member
+// default.
+function agentModuleRows(manifest) {
   if (!manifest || typeof manifest !== 'object') return [];
-  const own = new Set();
+  const guarded = new Set();
   for (const need of ['read', 'write']) {
     const guard = manifest.access?.[need];
-    if (typeof guard === 'string' && guard) own.add(guard);
+    if (typeof guard === 'string' && guard) guarded.add(guard);
   }
+  const managers = managerKeys(manifest);
+  const own = new Set(guarded);
   for (const def of manifest.actions?.provides || []) {
     if (!agentMayAsk(def)) continue;
-    for (const e of def.takes || []) if (e && typeof e.permission === 'string' && e.permission) own.add(e.permission);
+    for (const e of def.takes || []) if (e && typeof e.permission === 'string' && e.permission && !managers.has(e.permission)) own.add(e.permission);
+  }
+  const off = new Set();
+  for (const k of agentObjectNeeds(manifest)) {
+    if (own.has(k) || managers.has(k)) continue;
+    own.add(k);
+    off.add(k);
   }
   if (manifest.library) own.delete('see_all');
   // "Change it on GitHub": an agent's setColumn, setDone and updateEntry on pulled work go to the service as a person's do, so the
   // row is the agent's to be given too, off until an owner ticks it (plan-github-two-way.md, sections 10 and 11).
   if (manifest.id === MODULE_ID) own.add(WRITE_OUT);
   const declared = new Set((manifest.permissions || []).map((p) => p.key));
-  return [...own].filter((k) => declared.has(k)).map((k) => `module.${manifest.id}.${k}`);
+  return [...own].filter((k) => declared.has(k)).map((k) => ({ key: `module.${manifest.id}.${k}`, off: off.has(k) }));
 }
+const agentModuleKeys = (manifest) => agentModuleRows(manifest).map((r) => r.key);
+// The module rows that start off in the Agent column (agentModuleRows' `off`).
+const agentModuleOffKeys = (manifest) => agentModuleRows(manifest).filter((r) => r.off).map((r) => r.key);
 
 // The problems with a list, one sentence each (empty when it is sound). Used at start (assertAgentRoutes) and by
 // tools/check-agent-matrix.mjs.
@@ -196,4 +237,4 @@ function assertAgentRoutes(list = AGENT_ROUTES) {
 
 assertAgentRoutes();
 
-module.exports = { AGENT_ROUTES, AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS, SETUP_LIMITS, SETUP_CHANGES, SETUP_ASK_CHANGES, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentModuleKeys, agentRouteProblems, assertAgentRoutes };
+module.exports = { AGENT_ROUTES, AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS, SETUP_LIMITS, SETUP_CHANGES, SETUP_ASK_CHANGES, SETUP_ASKS, DELETE_ASK_LIMITS, DELETE_ASK_CHANGE, AGENT_ASK_DAYS, AGENT_UNDO_DAYS, agentMayAsk, isDeleteAction, deleteKindOf, deleteActionFor, agentModuleRows, agentModuleKeys, agentModuleOffKeys, agentRouteProblems, assertAgentRoutes };

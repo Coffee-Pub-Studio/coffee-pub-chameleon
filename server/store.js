@@ -3212,6 +3212,9 @@ class Store {
   // The module rows the Agent column may tick (server/agent-routes.js, agentModuleKeys, over the enabled modules); the
   // server sets this once modules are loaded.
   agentModuleKeys = () => [];
+  // Of those, the rows that start off for an agent whatever their member default (agentModuleOffKeys): the guard `need` of an
+  // object an agent's action writes, which agents never had before the row was offered (plan-agent-matrix.md, decision 5).
+  agentModuleOffKeys = () => [];
 
   // Every permission the Roles grid knows: the built-in ones, then the modules'.
   // The built-in labels and groups name levels by {space}-style placeholders, filled with this environment's words.
@@ -3272,11 +3275,12 @@ class Store {
 
   // The Agent column (documentation/plans/plan-agent-matrix.md): every row it can never have is off; the rows it may tick
   // start as agents worked before the column (decision 5: read Chat and see members on, Send chat messages off, each module
-  // row at its member default) and then whatever an owner ticked. Never the member column's ticks.
+  // row at its member default, an object's own row off: agentModuleOffKeys) and then whatever an owner ticked. Never the member column's ticks.
   agentSetRaw(extras = this.extraPermissions()) {
     const tickable = new Set(this.agentTickable());
     const set = Object.fromEntries([...ROLE_PERMISSIONS, ...AGENT_ONLY_PERMISSIONS].map((p) => [p.key, tickable.has(p.key) && AGENT_DEFAULTS[p.key] === true]));
-    for (const p of extras) set[p.key] = tickable.has(p.key) && Boolean(p.defaults?.member);
+    const startsOff = new Set(this.agentModuleOffKeys());
+    for (const p of extras) set[p.key] = tickable.has(p.key) && !startsOff.has(p.key) && Boolean(p.defaults?.member);
     for (const [k, v] of Object.entries(this.data.settings.roles?.agent || {})) if (tickable.has(k) && k in set) set[k] = Boolean(v);
     return set;
   }
