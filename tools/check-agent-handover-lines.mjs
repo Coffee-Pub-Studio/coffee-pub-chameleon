@@ -120,6 +120,10 @@ await test('the delete path: an object open now has no Undo for the moment', () 
   assert.equal(d.undoGroupProblem(group), 'open', 'fresh');
   assert.equal(d.undoWhy('open', group), 'Someone has this document open. Undo it when it is closed.', 'names the kind');
   assert.equal(d.undoWhy('gone', group), UNDO_WHY.gone);
+  // Not hard-coded: another kind's name reads in its place, lower case mid-sentence.
+  found = { manifest: cleanManifest(withKind({ openWhile: OPEN, name: 'Task List' }), files), entry };
+  assert.equal(d.undoWhy('open', group), 'Someone has this task list open. Undo it when it is closed.', 'a second kind name');
+  found = { manifest: cleaned, entry };
   rows = [row('open:d1:w:mark', 60000)];
   assert.notEqual(d.undoGroupProblem(group), 'open', 'stale');
   rows = [row('open:d2:w:mark', 1000)];
