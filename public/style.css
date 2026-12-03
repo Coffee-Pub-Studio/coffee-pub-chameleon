@@ -10392,7 +10392,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 .setup-layout-pinned { font-size: 0.75em; color: var(--text-muted); margin-left: 4px; }
 /* Who is on each tab (plan-workspaces.md, decision 47; space.js, paintTabSides): inside the tab's pill, after its name, the
    faces of the people on it (the shared .sdk-avatar-stack: 22px faces overlapping 8px, the ring in the bar's colour, three
-   and a muted "+N"), and for an owner, the admin or a moderator a caret on a fixed tab (its menu holds Bring everyone here).
+   and a muted "+N"); its press opens the tab's one menu, as the tab's chevron does (.layout-tab-menu, after it).
    The button is the tab's next sibling, drawn over the tab's right end: the tab keeps room for it (--side-w, set from the
    button's width by paintTabSides) and the button takes that room back with a negative margin, so the tab's height, the
    bar's size and the fit are as before. A saved layout's tab (a heart sits between) keeps it beside. It leaves with its
@@ -10426,8 +10426,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 .layout-tabs > .layout-tab-side > .tab-faces:empty { display: none; }
 .layout-tabs > .layout-tab-side > .tab-faces > .sdk-avatar { --av: 22px; --av-font: var(--text-11); }
 .layout-tabs > .layout-tab-side > .tab-faces > .sdk-badge-micro { color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 18%, var(--surface-bar-top)); box-shadow: 0 0 0 2px var(--surface-bar-top); }
-.layout-tabs > .layout-tab-side > .layout-tab-caret { font-size: var(--text-11); }
-/* An editable workspace's menu (plan-workspaces.md, decision 40; space.js, openTabMenu): a caret after the tab's faces,
+/* A tab's one menu (plan-workspaces.md, decision 40; space.js, openTabMenu): its one chevron after the tab's faces,
    drawn over the tab's right end as the faces are (the tab's --side-w counts both). Right after the faces it closes the
    gap between them; with no faces it takes the faces' place. It leaves with its tab into the "...". */
 .layout-tabs > .layout-tab-menu {

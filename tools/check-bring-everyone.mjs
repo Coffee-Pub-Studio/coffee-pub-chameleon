@@ -56,7 +56,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   ok(/pressLayoutTab\(bring\.layout, null, \{ remember: false \}\)/.test(space), 'being moved writes no last layout');
   ok(/actions: \[\{ id: 'stay', label: 'Stay here', primary: true \}\]/.test(space) && /actions: \[\{ id: 'back', label: 'Go back' \}\]/.test(space) && /actions: \[\{ id: 'cancel', label: 'Cancel' \}\]/.test(space), 'Stay here, Go back and Cancel');
   ok(/export function actionToast\(/.test(brand) && /pushToast\(\{/.test(brand.slice(brand.indexOf('export function actionToast('))), 'the warning is the shared toast stack\'s');
-  ok(/label: 'Bring everyone here'/.test(space) && /if \(mayBring\(\) && bringable\(id\)\)/.test(space), 'offered on a fixed tab\'s menu, to those who may');
+  ok(/label: 'Bring everyone here'/.test(space) && /!mayBring\(\) \|\| !bringable\(id\)/.test(space), 'offered on a fixed tab\'s menu, to those who may');
   ok(/function bringable\(id\) \{ return layoutList\.bar\.includes\(id\); \}/.test(space), 'a workspace shown for everyone, a module\'s or a shared one (plan-shared-workspaces.md, step 3)');
   ok(/if \(layoutSpaceId\(\) !== space \|\| inAside\(\) \|\| currentLayoutTab === bring\.layout/.test(space), 'nobody is moved after entering an aside or leaving the space');
 }
@@ -234,8 +234,50 @@ try {
   const faces = await admin.eval(`document.querySelector('#layout-tabs > .layout-tab-side[data-tab-side="${WS}"]')?.getAttribute('aria-label')`);
   ok(/^On Workspace: /.test(faces || '') && /Mia/.test(faces) && /Sam/.test(faces), `the Workspace tab's faces name who is on it (${faces})`);
   same(await admin.eval(`Boolean(document.querySelector('#who-here-toggle')?.getClientRects().length)`), false, 'Who is here is not in the desktop bar');
-  // The moderator's caret menu on Calendar.
-  await admin.click('#layout-tabs > .layout-tab-side[data-tab-side="calendar"]');
+  // One chevron per tab (Thomas, 2026-12-03): the faces carry no caret of their own; each tab's one menu holds Bring everyone
+  // here, who is here and, on the tab shown, Arrange; on a tab not shown it holds no Arrange.
+  const chevrons = JSON.parse(await admin.eval(`JSON.stringify((() => {
+    const groups = [];
+    for (const el of document.querySelectorAll('#layout-tabs > *')) {
+      if (el.matches('[data-layout-tab]')) groups.push({ tab: el.dataset.layoutTab, n: 0 });
+      else if (groups.length && !el.matches('.layout-tabs-more, .layout-favorites-note, .layout-modified')) groups[groups.length - 1].n += el.querySelectorAll('.fa-chevron-down, .fa-caret-down').length;
+    }
+    return groups;
+  })())`));
+  ok(chevrons.length > 1 && chevrons.every((g) => g.n <= 1), `no tab wears more than one chevron (${JSON.stringify(chevrons)})`);
+  ok(chevrons.find((g) => g.tab === WS)?.n === 1 && chevrons.find((g) => g.tab === 'calendar')?.n === 1, 'the tab shown and another tab each wear one');
+  const menuOf = (tab) => tab.eval(`(() => { const m = document.querySelector('.host-menu:not(.host-menu-inline)'); return JSON.stringify({ heads: [...m.querySelectorAll('.host-menu-heading')].map((h) => h.textContent.trim()), labels: [...m.querySelectorAll('.host-menu-item')].map((e) => e.querySelector('.host-menu-label')?.textContent.trim() || '') }); })()`).then(JSON.parse);
+  await admin.click(`#layout-tabs > [data-tab-menu="${WS}"]`);
+  await admin.waitFor('.host-menu:not(.host-menu-inline) .host-menu-item');
+  await sleep(300);
+  const shownMenu = await menuOf(admin);
+  ok(shownMenu.labels.includes('Bring everyone here'), `the tab shown: Bring everyone here (${shownMenu.labels})`);
+  ok(shownMenu.heads.some((h) => /^In this /.test(h)) && shownMenu.labels.some((l) => /\(you\)$/.test(l)), `the tab shown: who is here, with "(you)" (${shownMenu.heads})`);
+  ok(shownMenu.heads.includes('Arrange'), `the tab shown: Arrange (${shownMenu.heads})`);
+  ok(shownMenu.labels.indexOf('Bring everyone here') < shownMenu.labels.findIndex((l) => /\(you\)$/.test(l)), 'Bring everyone here comes before the people');
+  same(await admin.eval(`document.querySelector('#layout-tabs > [data-tab-menu="${WS}"]').getAttribute('aria-expanded')`), 'true', 'the chevron says it is open');
+  await admin.key('Escape');
+  await sleep(300);
+  same(await admin.eval(`document.activeElement === document.querySelector('#layout-tabs > [data-tab-menu="${WS}"]')`), true, 'Escape gives the keyboard back to the chevron');
+  // The faces open the same one menu, and the same press closes it again.
+  await admin.click(`#layout-tabs > [data-tab-side="${WS}"]`);
+  await admin.waitFor('.host-menu:not(.host-menu-inline) .host-menu-item');
+  await sleep(300);
+  ok((await menuOf(admin)).labels.includes('Bring everyone here'), 'the faces open the same menu');
+  await admin.click(`#layout-tabs > [data-tab-side="${WS}"]`);
+  await sleep(400);
+  same(await admin.eval(`Boolean(document.querySelector('.host-menu:not(.host-menu-inline)'))`), false, 'and the faces close it again');
+  await admin.click('#layout-tabs > [data-tab-menu="calendar"]');
+  await admin.waitFor('.host-menu:not(.host-menu-inline) .host-menu-item');
+  await sleep(300);
+  const otherMenu = await menuOf(admin);
+  ok(otherMenu.labels.includes('Bring everyone here') && otherMenu.heads.some((h) => /^In this /.test(h)), `a tab not shown: Bring everyone here and who is here (${otherMenu.labels})`);
+  ok(!otherMenu.heads.includes('Arrange') && !otherMenu.heads.includes('Open for you'), `a tab not shown: no Arrange (${otherMenu.heads})`);
+  same(await shown(admin), WS, 'opening it did not change the tab shown');
+  await admin.key('Escape');
+  await sleep(300);
+  // The moderator's menu on Calendar.
+  await admin.click('#layout-tabs > [data-tab-menu="calendar"]');
   await admin.click('.host-menu [role=menuitem]', 'Bring everyone here');
   const warned = await waitText(mia, /is bringing everyone to Calendar/);
   ok(/^admin is bringing everyone to Calendar Moving you in [1-5] seconds?\. Stay here/.test(warned), `the warning says who, where and when, with Stay here (${warned})`);
@@ -254,7 +296,7 @@ try {
   same(await shown(mia), WS, 'Go back returns to the tab they were on');
   // Cancel stops it for everyone. (On Calendar again: the Conference tab can sit in the "...", and its button with it.)
   await sleep(1000);
-  await admin.click('#layout-tabs > .layout-tab-side[data-tab-side="calendar"]');
+  await admin.click('#layout-tabs > [data-tab-menu="calendar"]');
   await admin.click('.host-menu [role=menuitem]', 'Bring everyone here');
   await waitText(mia, /is bringing everyone to Calendar/);
   await admin.click('.sdk-toast [data-toast-action="cancel"]');

@@ -3416,10 +3416,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && en
 // the modules' workspaces (`system`, the Conference's too), the shared workspaces (`shared`, each with `shown`), and the bar
 // (`bar`: every one shown for everyone that this person can open, in the owner's order). GET /api/spaces/:id/workspaces
 // answers this person's own (server/workspaces.js): the ones they added are tabs after the bar (`own`: { id, name, shape }).
-// A guest has no tabs (decision 14). A shared workspace's tab and one the person added wear a caret whose menu
-// (tabMenuItems, drawn by canvas.js around Open for you and Arrange) holds, on a shared one for those who may share (the
-// owner, the admin and the space's moderators), Edit layout, Rename, Change icon, Delete and Bring everyone here; on one the
-// person added, Edit layout, Rename and Delete. New workspace and, for those who may share, New workspace for everyone are
+// A guest has no tabs (decision 14). A tab with something to offer wears ONE chevron (Thomas, 2026-12-03) whose one menu holds
+// everything: Bring everyone here for those who may and who is here (tabMenuLead), then on the tab shown the canvas's
+// Open for you and Arrange (canvas.js), then a workspace's own entries (tabMenuItems): on a shared one for those who may
+// share (the owner, the admin and the space's moderators), Edit layout, Rename, Change icon and Delete; on one the person
+// added, Edit layout, Rename and Delete. On a tab that is not shown the menu has the page's entries only (no Arrange). New workspace and, for those who may share, New workspace for everyone are
 // in the tabs' "...". The server keeps the limits and says what it refuses; its sentence is shown as it is.
 const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, defaultLayout: null, last: null, canShare: false, canSetDefault: false });
 let layoutList = emptyLayoutList();
@@ -3530,12 +3531,42 @@ function renderLayouts() {
   canvas.refreshMenu(); // and the menu, while it is open
 }
 
-// The page's entries in a tab's menu (host-menu.js's item shape; canvas.js draws Open for you before them and Arrange after).
-// `id` is the tab's workspace. On a shared workspace, for those who may share (the owner, the admin and the space's
-// moderators; plan-shared-workspaces.md, "What a person sees"): Edit layout, Rename, Change icon, Delete (asked once, in the
-// menu's own confirm row) and Bring everyone here; on a module's, Bring everyone here for them; nothing of the page's for anyone
-// else (canvas.js draws a locked tab's menu without Open for you or Panels and Windows). On one this person added (decision
-// 40): Edit layout, Rename and Delete.
+// The page's entries in a tab's one menu (host-menu.js's item shape), `id` the tab's workspace. canvas.js draws them in
+// this order on the tab shown: Open for you, the lead (tabMenuLead: Bring everyone here, who is here), Arrange, then
+// tabMenuItems after Arrange; on a tab not shown (openTabMenu) the lead and tabMenuItems alone.
+// Bring everyone here: for those who may (the owner, the admin and the space's moderators), on a workspace shown for everyone
+// (a module's or a shared one).
+function bringItems(id) {
+  if (!layoutList.spaceId || !mayBring() || !bringable(id)) return [];
+  return [{ icon: 'people-arrows', label: 'Bring everyone here', hint: `Moves everyone to ${tabLabelOf(id)} in ${BRING_SECONDS} seconds`, onPick: () => bringEveryone(id) }];
+}
+// Who is where: everyone in the space under the tab they are on, this tab's people first.
+function peopleItems(id) {
+  const people = oneBar() ? livePeople() : [];
+  if (!people.length) return [];
+  const items = [];
+  const groups = new Map();
+  for (const p of people) {
+    const at = p.layout || '';
+    if (!groups.has(at)) groups.set(at, []);
+    groups.get(at).push(p);
+  }
+  const order = [id, ...[...groups.keys()].filter((k) => k !== id && k), ''].filter((k, i, all) => groups.has(k) && all.indexOf(k) === i);
+  items.push({ heading: `In this ${word('space')} (${people.length})` });
+  for (const at of order) {
+    items.push({ heading: at ? tabLabelOf(at) || 'Another tab' : 'Elsewhere' });
+    for (const p of groups.get(at)) items.push({ label: p.you ? `${p.name} (you)` : p.name, icon: p.onCall ? 'video' : 'user', ...(p.onCall ? { tag: 'On the call' } : {}), onPick: () => {} });
+  }
+  return items;
+}
+// Bring everyone here first, then who is here.
+function tabMenuLead(id) {
+  const bring = bringItems(id);
+  const people = peopleItems(id);
+  return [...bring, ...(bring.length && people.length ? [{ divider: true }] : []), ...people];
+}
+// A workspace's own entries. On a shared one, for those who may share: Edit layout, Rename, Change icon, Delete (asked once, in
+// the menu's own confirm row). On one this person added (decision 40): Edit layout, Rename and Delete. Nothing for anyone else.
 function tabMenuItems(id) {
   const items = [];
   if (!layoutList.spaceId) return items;
@@ -3548,12 +3579,6 @@ function tabMenuItems(id) {
       label: 'Delete', confirm: `Delete ${shared.name} for everyone?`, armed: true, fail: 'It could not be deleted.',
       onConfirm: () => deleteShared(id),
     }) });
-    if (mayBring()) items.push({ icon: 'people-arrows', label: 'Bring everyone here', hint: `Moves everyone to ${shared.name} in ${BRING_SECONDS} seconds`, onPick: () => bringEveryone(id) });
-    return items;
-  }
-  // A module's workspace: Bring everyone here for those who may (its faces offer it too).
-  if (!shared && findSystemLayout(id) && bringable(id) && mayBring()) {
-    items.push({ icon: 'people-arrows', label: 'Bring everyone here', hint: `Moves everyone to ${tabLabelOf(id)} in ${BRING_SECONDS} seconds`, onPick: () => bringEveryone(id) });
     return items;
   }
   const own = findOwn(id);
@@ -4217,8 +4242,8 @@ function startChangeIcon(layoutId) {
 // icon and its name, `aria-current="page"` on the one shown; each is a button of its own, reached by Tab in order, shown by
 // Enter or Space. A press shows its workspace as this person left it (canvas.showWorkspace: each remembers this person's
 // own arrangement of it), else as it starts (startOf: a shared one's shape, a module's composite or module docked). A
-// shared workspace's tab and one the person added wear a caret (.layout-tab-menu) that opens its menu (openTabMenu: Open for
-// you, the page's entries, Arrange last); right-click, the menu key or a long press on the tab opens it too. The tabs' "..."
+// tab with something to offer wears one chevron (.layout-tab-menu) that opens its one menu (openTabMenu: the lead, Open for
+// you, Arrange, the workspace's own entries); right-click, the menu key or a long press on the tab opens it too. The tabs' "..."
 // after the last tab shown lists the tabs that did not fit (tabOverflow()), each with its icon, then New workspace (and New
 // workspace for everyone, for those who may share); it shows while a tab is out or New workspace is offered. The tab that
 // opens first and the tab shown never leave. That happens first, before anything folds (nav-bar.js's fitLeft; only Who is
@@ -4356,7 +4381,7 @@ function renderLayoutTabs() {
       // A pinned tab draws no mark (its title and name say so): the owner keeps it in the bar, so it has no way to hide it.
       if (t.pinned) { b.title = `${t.label}. Kept in the bar by the ${word('owner')}.`; b.setAttribute('aria-label', `${t.label}, kept in the bar by the ${word('owner')}`); }
       b.innerHTML = `<i class="fa-solid fa-${escapeHtml(t.icon)} fa-fw" aria-hidden="true"></i><span class="core-label">${escapeHtml(t.label)}</span>`;
-      const side = tabSide(doc, t); // who is on it, and a moderator's caret
+      const side = tabSide(doc, t); // who is on it (its press opens the tab's menu too)
       if (!hasMenu(t.layout)) return [b, side];
       // A shared workspace's or one added's menu (plan-workspaces.md, decision 40): a caret of its own, after the faces.
       const caret = doc.createElement('button');
@@ -4506,7 +4531,7 @@ function placeModified() {
 }
 layoutTabsEl.addEventListener('click', (event) => {
   const side = event.target.closest('[data-tab-side]');
-  if (side) { openTabPeople(side); return; }
+  if (side) { openTabMenu(side.dataset.tabSide, side); return; }
   const caret = event.target.closest('[data-tab-menu]');
   if (caret) { openTabMenu(caret.dataset.tabMenu); return; }
   const button = event.target.closest('[data-layout-tab]');
@@ -4569,17 +4594,21 @@ function menuOpener() {
   const caret = tabMenuButton(currentLayoutTab);
   return shown(caret) ? caret : tabButton(currentLayoutTab) || layoutTabsMore;
 }
-// Opens a tab's menu under its caret (canvas.openMenu: Open for you, then tabMenuItems, then Arrange). The menu
-// acts on the workspace shown, so a tab that is not shown is shown first. A tab in the "..." comes back into the bar as it
-// is shown (the tab shown never leaves), so its caret is there to open from.
-function openTabMenu(id) {
-  if (!hasMenu(id)) return;
-  if (currentLayoutTab !== id) pressLayoutTab(id);
-  nav.draw('primary'); // fitted again, so the caret is drawn where it is now
-  const caret = tabMenuButton(id);
-  if (!caret || !caret.getClientRects().length) return;
-  tabMenuOpener = caret;
-  canvas.openMenu(caret, () => tabMenuItems(id));
+// Opens a tab's one menu under the control it was pressed from (`from`: the tab's faces), else under its chevron, so the same
+// control closes it again. On the tab shown
+// it is the canvas's menu (canvas.openMenu: the lead, Open for you, Arrange, then the workspace's own entries). On a tab that is
+// not shown the tab is left alone: the menu holds the page's entries only (the lead, then the workspace's own), no Arrange.
+function openTabMenu(id, from = null) {
+  const chevron = tabMenuButton(id);
+  const at = from && from.getClientRects().length ? from : chevron;
+  if (!at || !at.getClientRects().length) return;
+  tabMenuOpener = at;
+  if (id === currentLayoutTab && hasMenu(id)) { canvas.openMenu(at, () => tabMenuLead(id), () => tabMenuItems(id)); return; }
+  openHostMenu(at, () => {
+    const own = tabMenuItems(id);
+    const lead = tabMenuLead(id);
+    return [...lead, ...(lead.length && own.length ? [{ divider: true }] : []), ...own];
+  });
 }
 // A long press on a tab with a menu, by touch (no right-click there): its menu, and the press is not also a click.
 let tabPress = null;
@@ -4614,7 +4643,7 @@ tabFacesShown = () => oneBar() && layoutTabsWanted(); // Who is here leaves the 
 // and on every new stream (`ready`), a little after the last change (a run of presses says only the last). The presence
 // event then carries everyone's `layout`, and each tab wears the faces of who is on it (a button beside the tab, the
 // shared face stack from space-people.js: three and "+N"). Its press opens who is where, on the shared menu; for an owner,
-// the admin or a moderator, a fixed tab's button also wears a caret and its menu starts with Bring everyone here.
+// the admin or a moderator, the tab's one menu (its chevron, or the faces) starts with Bring everyone here.
 // A guest says nothing (no tabs); a phone says its tab too (the bring reaches it), and reads who is where in Online's list.
 let whereTimer = 0;
 let whereSaid = ''; // `${stream}|${layout}` the server has
@@ -4665,12 +4694,6 @@ function tabSide(doc, t) {
   const stack = createFaceStack({ doc, portraitUrl: spacePortraitUrl, profileUrl: (key) => imgUrl(key, 'profile') });
   tabStacks.set(t.layout, stack);
   b.append(stack.el);
-  if (mayBring() && bringable(t.layout)) {
-    const caret = doc.createElement('i');
-    caret.className = 'fa-solid fa-caret-down fa-fw layout-tab-caret';
-    caret.setAttribute('aria-hidden', 'true');
-    b.append(caret);
-  }
   b.hidden = true;
   return b;
 }
@@ -4684,10 +4707,9 @@ function paintTabSides({ draw = true } = {}) {
     const { all, shown, more } = facesOnTab(people, id, TAB_FACES);
     tabStacks.get(id)?.draw(shown, more);
     const label = tabLabelOf(id);
-    const caret = Boolean(side.querySelector('.layout-tab-caret'));
-    const hide = !all.length && !caret;
+    const hide = !all.length;
     if (side.hidden !== hide) { side.hidden = hide; changed = true; }
-    // The tab before it keeps room for it and for an editable tab's caret after it (style.css, .layout-tab-side and
+    // The tab before it keeps room for it and for the tab's chevron after it (style.css, .layout-tab-side and
     // .layout-tab-menu): the width the two take, once it can be measured.
     const owner = side.previousElementSibling;
     const menuButton = side.nextElementSibling?.matches('[data-tab-menu]') ? side.nextElementSibling : null;
@@ -4703,32 +4725,6 @@ function paintTabSides({ draw = true } = {}) {
     side.title = said;
   }
   if (changed && draw) nav.draw('primary');
-}
-// Who is where, on the shared menu, from a tab's faces: for a moderator on a fixed tab, Bring everyone here first; then
-// everyone in the space under the tab they are on, this tab's people first.
-function openTabPeople(side) {
-  const id = side.dataset.tabSide;
-  openHostMenu(side, () => {
-    const people = livePeople();
-    const items = [];
-    if (mayBring() && bringable(id)) {
-      items.push({ label: 'Bring everyone here', icon: 'people-arrows', hint: `Moves everyone to ${tabLabelOf(id)} in ${BRING_SECONDS} seconds`, onPick: () => bringEveryone(id) });
-      items.push({ divider: true });
-    }
-    const groups = new Map();
-    for (const p of people) {
-      const at = p.layout || '';
-      if (!groups.has(at)) groups.set(at, []);
-      groups.get(at).push(p);
-    }
-    const order = [id, ...[...groups.keys()].filter((k) => k !== id && k), ''].filter((k, i, all) => groups.has(k) && all.indexOf(k) === i);
-    items.push({ heading: `In this ${word('space')} (${people.length})` });
-    for (const at of order) {
-      items.push({ heading: at ? tabLabelOf(at) || 'Another tab' : 'Elsewhere' });
-      for (const p of groups.get(at)) items.push({ label: p.you ? `${p.name} (you)` : p.name, icon: p.onCall ? 'video' : 'user', ...(p.onCall ? { tag: 'On the call' } : {}), onPick: () => {} });
-    }
-    return items;
-  });
 }
 // --- end presence on tabs ---
 
