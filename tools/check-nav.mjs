@@ -3343,7 +3343,7 @@ test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same n
   assert.match(space, /pressLayoutTab\(button\.dataset\.layoutTab, button\);\n\s*\/\/[^\n]*\n\s*if \(spaceNav\.isDrawer\(\)\) closeNavMenu\(\{ focus: true \}\);\n\s*else if \(button\.isConnected\) button\.focus\(\);/);
   assert.match(space, /if \(remember\) rememberLayout\(id\);/);
   assert.match(space, /if \(id === currentLayoutTab && hasMenu\(id\) && !spaceNav\.isDrawer\(\)\) \{ canvas\.openMenu\(/, 'in the drawer the shown workspace\'s chevron opens the page\'s entries (the canvas draws no menu on a phone)');
-  assert.match(space, /if \(spaceNav\.isDrawer\(\)\) paintTabSides\(\{ draw: false \}\);/, 'its faces and chevrons measured as it opens');
+  assert.match(space, /new ResizeObserver\(\(\) => \{ if \(fitTabSides\(\)\) nav\.draw\('primary'\); \}\)\.observe\(layoutTabsEl\);/, 'its faces and chevrons measured again whenever the row\'s width changes: the drawer opened, the nav folded or opened (restore-layout checks it drawn)');
   // The menu: the switcher's own entries leave it while the drawer holds the switcher; the button names the space.
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   assert.equal((brand.match(/&& !pageTabsInBar && !menuNavName/g) || []).length, 2, 'the spaces and the asks');

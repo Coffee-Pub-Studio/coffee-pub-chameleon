@@ -452,6 +452,50 @@ try {
     await tab.eval(`localStorage.removeItem('app.spaceNav')`);
   });
 
+  await test('each workspace row\'s faces and caret sit over the row\'s right end, never under it: after the nav is expanded from folded, after folding and expanding again, and in the phone drawer', async () => {
+    // The row's room for them was a measured width (space.js, fitTabSides' --side-w), unset while the nav was folded (the caret not drawn),
+    // so an expanded nav put the caret on a line of its own. Every drawn faces button and caret must share its tab's line
+    // (centre within 2px) and lie inside its right half.
+    const sits = (tab, why, rowsAtLeast) => tab.eval(`(() => {
+      const out = []; let rows = 0;
+      for (const t of document.querySelectorAll('#space-nav #layout-tabs > [data-layout-tab]')) {
+        if (!t.getClientRects().length) continue;
+        rows += 1;
+        const a = t.getBoundingClientRect();
+        for (let e = t.nextElementSibling; e && e.matches('.layout-tab-side, .layout-tab-menu'); e = e.nextElementSibling) {
+          if (!e.getClientRects().length) continue;
+          const b = e.getBoundingClientRect();
+          const dy = Math.round(Math.abs((b.top + b.bottom) / 2 - (a.top + a.bottom) / 2));
+          if (dy > 2 || b.left < a.left + a.width / 2 - 1 || b.right > a.right + 1) out.push(t.dataset.layoutTab + ' ' + e.className.replace('layout-', '') + ' centre ' + dy + 'px off, x ' + Math.round(b.left) + '-' + Math.round(b.right) + ' in the tab ' + Math.round(a.left) + '-' + Math.round(a.right));
+        }
+      }
+      return { rows, out, carets: [...document.querySelectorAll('#space-nav .layout-tab-menu')].filter((e) => e.getClientRects().length).length };
+    })()`).then((got) => {
+      assert.ok(got.rows >= 3 && got.carets >= 3, `${why}: rows and carets are drawn (${JSON.stringify(got)})`);
+      assert.deepEqual(got.out, [], `${why}: every faces button and caret is over its row's right end`);
+    });
+    // 900px: the nav starts folded (no choice kept); the carets are not drawn until it is expanded.
+    const tab = await open(`/#join=${ctx.trip}`, 'admin', 900);
+    await tab.waitFor('#space-nav [data-layout-tab]');
+    await sleep(2500);
+    assert.equal(await tab.eval(`document.getElementById('space-nav').classList.contains('space-nav-folded')`), true, 'folded at 900px');
+    await tab.click('#space-nav-fold');
+    await sleep(800);
+    await sits(tab, 'expanded from folded at 900');
+    await tab.click('#space-nav-fold');
+    await sleep(500);
+    await tab.click('#space-nav-fold');
+    await sleep(800);
+    await sits(tab, 'folded and expanded again at 900');
+    await tab.eval(`localStorage.removeItem('app.spaceNav')`);
+    // The phone drawer, opened after the page was drawn at 900 and then narrowed to 390.
+    await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false }, tab.sid);
+    await sleep(600);
+    await tab.click('#nav-toggle');
+    await sleep(800);
+    await sits(tab, 'in the drawer at 390');
+  });
+
   await test('a guest has no tabs: a module\'s workspace as the owner\'s default gives the first shared workspace; nothing written', async () => {
     const link = await api('admin', 'POST', `/api/spaces/${ctx.trip}/guest-link`, {});
     assert.equal(link.status, 200);
