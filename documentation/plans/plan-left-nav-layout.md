@@ -5,13 +5,13 @@ step (`public/space.html`, `public/space.js`, `public/nav-bar.js`, `public/prima
 `public/space-nav.js`); server-development only for the checks in `tools/` (`tools/check-nav.mjs`, `tools/check-canvas.mjs`);
 quality-assurance and content-manager when Thomas names the build kind. No server route or stored key changes.
 
-**Status:** Draft, for Thomas. Drafted 2026-12-04 by product-planner from what Thomas decided on 2026-12-04 after a design
+**Status:** approved by Thomas 2026-12-04; nothing built. His words: "approve it, then build step 1". Drafted 2026-12-04 by product-planner from what Thomas decided on 2026-12-04 after a design
 pass of layout mockups (the board canvas is at https://claude.ai/artifact/H7pgm4Hh9aASVLVGi6pZ6k, private to Thomas; this plan
-names the boards by letter and title). Nothing is built and nothing here is approved. His words: Version A (board A,
+names the boards by letter and title). On the boards: Version A (board A,
 "Left nav") "is the closest" to what he described, and he chose board G, "Left nav, full-width top bar". Where this
 changes earlier plans, he said: "just call them out; it comes with testing and evolving." Updated the same day: Thomas chose the segmented
-track for the phase bar (decision 7) took the planner's leans on the phone and the shared-workspaces question
-(decisions 8 and 10), and answered the fold on narrow windows (decision 9). It stays a draft for Thomas; nothing is built.
+track for the phase bar (decision 7), took the planner's leans on the phone and the shared-workspaces question
+(decisions 8 and 10), and answered the fold on narrow windows (decision 9). Then he approved it.
 
 **What was read.** `CLAUDE.md`; [plan-one-bar](plan-one-bar.md), [plan-workspaces](plan-workspaces.md) (decisions 29 to 49),
 [plan-shared-workspaces](plan-shared-workspaces.md) (decisions, "The space switcher and the tabs", question 1),
