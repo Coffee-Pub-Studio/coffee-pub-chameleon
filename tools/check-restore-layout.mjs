@@ -11,6 +11,9 @@
  *     the chooser on every visit until the person puts a module in; then their own arrangement wins, even after they close it
  *     (a blank canvas, not the area again). A shared workspace (the Default template's Workspace) is locked
  *     (plan-shared-workspaces.md, step 4): no area and no chooser there
+ *   - the left nav (plan-left-nav-layout.md, step 4): its rows are layoutTabs() in order, a row press shows that workspace
+ *     and writes the last layout, the status strip and the work area start at its right edge; Home and a guest have none
+ *     (an aside has none either: check-nav reads that from the source, since an aside needs a call and no LiveKit runs here)
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -27,12 +30,15 @@ const test = async (name, fn) => {
   try { await fn(); n += 1; } catch (err) { failed += 1; console.error(`FAIL ${name}\n${err.stack || err}`); }
 };
 
+let layoutTabs = null;
 // --- the order, in-process ----------------------------------------------------------------------------------------
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-restore-layout-'));
   fs.copyFileSync(path.join(ROOT, 'public/opens-with.js'), path.join(dir, 'opens-with.mjs'));
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(dir, 'layout-ids.js')); // the Workspace's id and the saved layout's form, imported from beside opens-with
   const { firstVisitLayout, firstVisitShape } = await import(pathToFileURL(path.join(dir, 'opens-with.mjs')).href);
+  fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), path.join(dir, 'primary-nav.mjs'));
+  ({ layoutTabs } = await import(pathToFileURL(path.join(dir, 'primary-nav.mjs')).href)); // the left nav's rows, held against the page
   fs.rmSync(dir, { recursive: true, force: true });
   const fv = (layout) => ({ layout, shape: null });
   const cases = [
@@ -96,7 +102,7 @@ try {
     return tab;
   };
   const enter = async (as) => {
-    const tab = await open(`/#join=${ctx.trip}`, as, 1440); // wide enough that every tab is in the bar, none in its "..."
+    const tab = await open(`/#join=${ctx.trip}`, as, 1440); // the left nav's list holds every tab (it scrolls; nothing folds)
     await tab.waitFor('#layout-tabs [data-layout-tab]');
     await sleep(1500); // the restored tab is pressed once the layouts are read
     return tab;
@@ -190,7 +196,7 @@ try {
       await sleep(1500);
       if (await shown(t) !== id) { await t.click(`[data-layout-tab=${id}]`); await sleep(800); }
     };
-    const tab = await open(`/#join=${plain}`, 'admin', 1440); // wide enough that every tab is in the bar
+    const tab = await open(`/#join=${plain}`, 'admin', 1440);
     await toTab(tab, shared);
     let s = await state(tab);
     assert.deepEqual([s.areas, s.choices, s.modules], [0, 0, []], 'the shared workspace is locked: no empty area, no chooser');
@@ -222,6 +228,46 @@ try {
     assert.deepEqual([s.areas, s.modules], [0, []], 'closed again: their own arrangement, a blank canvas, not the area');
   });
 
+  await test('the left nav (plan-left-nav-layout.md, step 4): its rows are layoutTabs() in order, a row press shows that workspace and writes the last layout, the strip and the work area start at its right edge; Home has none', async () => {
+    const made = await api('mia', 'POST', `/api/spaces/${ctx.trip}/workspaces`, { name: 'Nav row' });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const own = made.json.workspace.id;
+    try {
+      const tab = await open(`/#join=${ctx.trip}`, 'mia', 1280);
+      await tab.waitFor('#space-nav:not([hidden]) #layout-tabs [data-layout-tab]');
+      await sleep(1500);
+      const got = await layoutsAs('mia');
+      const mine = (await api('mia', 'GET', `/api/spaces/${ctx.trip}/workspaces`)).json;
+      const want = layoutTabs({ bar: got.bar, system: got.system, shared: got.shared, own: (mine.workspaces || []).map((w) => ({ id: w.id, name: w.name })), space: ctx.trip }).map((t) => t.layout);
+      const rows = await tab.eval(`[...document.querySelectorAll('#space-nav #layout-tabs > [data-layout-tab]')].filter((b) => b.getClientRects().length).map((b) => b.dataset.layoutTab)`);
+      assert.deepEqual(rows, want, 'the nav lists what layoutTabs() gives, in its order');
+      assert.ok(rows.includes(own) && rows.length > 2, `her own workspace among them (${rows.join(', ')})`);
+      assert.match(await tab.eval(`document.getElementById('space-nav').getAttribute('aria-label')`), /^\S.* and workspaces$/, 'named "<space> and workspaces"');
+      // A press on a row not shown: that workspace is shown, marked, and written as the last layout, once.
+      const now = await shown(tab);
+      const target = rows.find((id) => id !== now);
+      const before = await puts(tab);
+      await tab.click(`#space-nav [data-layout-tab="${target}"]`);
+      await sleep(800);
+      assert.equal(await shown(tab), target, 'the row pressed is the workspace shown');
+      assert.equal(await tab.eval(`document.querySelectorAll('#space-nav [aria-current=page]').length`), 1, 'one row is current');
+      assert.equal((await puts(tab)) - before, 1, 'one write for the press');
+      assert.equal((await layoutsAs('mia')).last, target, 'written as the last layout');
+      // The top bar spans the window; the nav sits under it at the left; the strip and the work area start at its right edge.
+      const g = await tab.eval(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const n = r('#space-nav'), s = r('#subnav'), w = r('#work'), t = r('#topbar'); return { navLeft: Math.round(n.left), navTop: Math.round(n.top), navRight: Math.round(n.right), navW: Math.round(n.width), stripLeft: Math.round(s.left), stripRight: Math.round(s.right), stripH: Math.round(s.height), workLeft: Math.round(w.left), topLeft: Math.round(t.left), topBottom: Math.round(t.bottom), topW: Math.round(t.width), inner: innerWidth }; })()`);
+      assert.deepEqual([g.topLeft, g.topW, g.topBottom], [0, g.inner, 44], `the top bar is the window's width and 44px tall (${JSON.stringify(g)})`);
+      assert.deepEqual([g.navLeft, g.navTop, g.navW], [0, 44, 232], `the nav is 232px wide under the top bar (${JSON.stringify(g)})`);
+      assert.ok(g.stripH > 0, 'the status strip shows in this space');
+      assert.deepEqual([g.stripLeft, g.stripRight, g.workLeft], [g.navRight, g.inner, g.navRight], `the strip runs from the nav's right edge to the window's, the work area under it (${JSON.stringify(g)})`);
+      // Home over the space: no nav.
+      await tab.click('#brand-home-link');
+      await sleep(1500);
+      assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'no left nav on Home');
+    } finally {
+      await api('mia', 'DELETE', `/api/spaces/${ctx.trip}/workspaces/${own}`);
+    }
+  });
+
   await test('a guest has no tabs: a module\'s workspace as the owner\'s default gives the first shared workspace; nothing written', async () => {
     const link = await api('admin', 'POST', `/api/spaces/${ctx.trip}/guest-link`, {});
     assert.equal(link.status, 200);
@@ -234,6 +280,7 @@ try {
     const dbg = await tab.eval(`({ inSpace: document.body.classList.contains('in-space'), err: document.getElementById('guest-join-error')?.textContent, form: !document.getElementById('guest-join').hidden, status: document.getElementById('status')?.textContent })`);
     assert.equal(dbg.inSpace, true, JSON.stringify(dbg));
     assert.deepEqual(await tab.eval(`[...document.querySelectorAll('#layout-tabs [data-layout-tab]')].map((b) => b.dataset.layoutTab)`), [], 'a guest has no tabs');
+    assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'and no left nav (plan-left-nav-layout.md, step 4)');
     assert.equal(await tab.eval(`document.body.classList.contains('in-space')`), true, 'in the space');
     assert.equal(await tab.eval(`document.querySelector('body.view-conference') === null`), true, 'the default (Conference) is a module\'s workspace a guest cannot have: not the Conference layout');
     assert.equal(await tab.eval(`document.getElementById('canvas-empty-none')?.hidden !== false`), true, 'a shared workspace opens: not "Nothing is set up here yet."');

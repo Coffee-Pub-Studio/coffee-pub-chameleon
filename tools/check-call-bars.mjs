@@ -14,6 +14,10 @@
 // no call and on one, the controls answering in each, layouts switched without a hang-up, kept across a reload, and a phone's width.
 // And the chat on the right (plan-left-nav-layout.md, step 1, in runArea): the column after the canvas, at the window's right
 // edge, its edge on its left widening it when dragged left, and its fold to the rail at the right edge.
+// The page these read is the work area (#work): wider than a phone the left nav sits left of it (plan-left-nav-layout.md,
+// step 4), so the column, the Conference layout and Call position are measured against #work (`win` is its width, `left`
+// its left edge) in a window the nav's width wider than the work area each case was written for (WIDE, and 700 or 900
+// plus NAV_W), so every width the cases name is the work area's.
 // Usage: node tools/check-call-bars.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,6 +26,10 @@ import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driv
 import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-call-bars:', ...a);
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const NAV_W = Number((fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8').match(/--space-nav-w: (\d+)px;/) || [])[1]) || 0; // the left nav's width
+const WIDE = 1280 + NAV_W; // a window whose work area is 1280px
+const WORK = `(() => { const b = document.getElementById('work').getBoundingClientRect(); return { win: Math.round(b.width), left: Math.round(b.left) }; })()`;
 const failures = [];
 const IDLE_WAIT_MS = 4000; // longer than the call's idle delay (space.js, CHROME_IDLE_MS)
 
@@ -102,7 +110,7 @@ async function run(browser, S, people) {
 // The call's own area (the column) with no call, on a call, and collapsed. Pure reading of the page; no pop-out.
 async function runArea(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
-  await tab.open(1280, 'light', true);
+  await tab.open(WIDE, 'light', true);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const box = (id) => `(() => { const e = document.getElementById('${id}'); if (!e) return null; const r = e.getBoundingClientRect(); return { shown: !e.hidden && r.width > 0 && r.height > 0, w: Math.round(r.width), h: Math.round(r.height), label: e.getAttribute('aria-label'), parent: e.parentElement && e.parentElement.id } })()`;
   const items = `[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemradio]')].map((e) => e.textContent.trim())`;
@@ -130,10 +138,10 @@ async function runArea(browser, S) {
     // sits at the window's right edge with the canvas filling the rest, its edge on its left; a drag to the left widens
     // it; folded it is the rail at the right edge, the handle pointing back left. The width is put back after.
     const EDGE = `(() => { const r = (id) => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return { x: Math.round(b.x), r: Math.round(b.right), w: Math.round(b.width), y: Math.round(b.y), h: Math.round(b.height) }; };
-      return { order: [...document.getElementById('work').children].map((e) => e.id).filter(Boolean).join(','), win: innerWidth, canvas: r('canvas'), column: r('side-column'), edge: r('side-column-splitter'), icon: document.querySelector('#side-column-toggle i').className, collapsed: document.getElementById('side-column').classList.contains('collapsed') }; })()`;
+      return { order: [...document.getElementById('work').children].map((e) => e.id).filter(Boolean).join(','), ...${WORK}, canvas: r('canvas'), column: r('side-column'), edge: r('side-column-splitter'), icon: document.querySelector('#side-column-toggle i').className, collapsed: document.getElementById('side-column').classList.contains('collapsed') }; })()`;
     const at = await tab.eval(EDGE);
     if (at.order !== 'canvas,side-column') failures.push(`the column comes after the canvas in #work (${at.order})`);
-    if (at.column.r !== at.win || Math.abs(at.canvas.r - at.column.x) > 1 || at.canvas.x !== 0) failures.push(`the column sits at the window's right edge and the canvas fills the rest, no gap or overlap (canvas ${JSON.stringify(at.canvas)}, column ${JSON.stringify(at.column)})`);
+    if (at.column.r !== at.left + at.win || Math.abs(at.canvas.r - at.column.x) > 1 || at.canvas.x !== at.left) failures.push(`the column sits at the window's right edge and the canvas fills the rest, no gap or overlap (canvas ${JSON.stringify(at.canvas)}, column ${JSON.stringify(at.column)})`);
     if (Math.abs(at.edge.x + at.edge.w / 2 - at.column.x) > 2) failures.push(`the column's edge is on its left (edge ${JSON.stringify(at.edge)}, column ${JSON.stringify(at.column)})`);
     if (!/fa-angles-right/.test(at.icon)) failures.push(`the open column's handle points right (${at.icon})`);
     {
@@ -145,14 +153,14 @@ async function runArea(browser, S) {
       await input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 80, y, button: 'left', buttons: 0, clickCount: 1 });
       await sleep(400);
       const wide = await tab.eval(EDGE);
-      if (wide.column.w !== at.column.w + 80 || wide.column.r !== wide.win || Math.abs(wide.canvas.r - wide.column.x) > 1) failures.push(`a drag of 80px to the left widens the column by 80px, still at the right edge (${at.column.w} -> ${wide.column.w}; ${JSON.stringify(wide.column)})`);
+      if (wide.column.w !== at.column.w + 80 || wide.column.r !== wide.left + wide.win || Math.abs(wide.canvas.r - wide.column.x) > 1) failures.push(`a drag of 80px to the left widens the column by 80px, still at the right edge (${at.column.w} -> ${wide.column.w}; ${JSON.stringify(wide.column)})`);
       say(`chat on the right: ${at.order}; canvas ${at.canvas.x}-${at.canvas.r}, column ${at.column.x}-${at.column.r}, edge at ${at.edge.x}; dragged left 80px: ${at.column.w} -> ${wide.column.w}px`);
       await tab.eval(`(() => { const e = document.getElementById('side-column-splitter'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); })()`); await sleep(300); // back to the default width
     }
     await tab.click('#side-column-toggle'); await sleep(400);
     {
       const folded = await tab.eval(EDGE);
-      if (!folded.collapsed || folded.column.w !== 44 || folded.column.r !== folded.win || !/fa-angles-left/.test(folded.icon)) failures.push(`folded, the column is the 44px rail at the right edge and its handle points left (${JSON.stringify(folded.column)}, ${folded.icon})`);
+      if (!folded.collapsed || folded.column.w !== 44 || folded.column.r !== folded.left + folded.win || !/fa-angles-left/.test(folded.icon)) failures.push(`folded, the column is the 44px rail at the right edge and its handle points left (${JSON.stringify(folded.column)}, ${folded.icon})`);
       await tab.click('#side-column-toggle'); await sleep(400);
     }
     // Collapsed, no call: the call's icon beside the chat's, no dot; pressing it opens the column and starts nothing.
@@ -185,11 +193,11 @@ async function runArea(browser, S) {
 // own button. Switching to the Workspace and back never hangs up. The call is the stub's: a real one is not tried here.
 async function runConference(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
-  await tab.open(1280, 'light', true);
+  await tab.open(WIDE, 'light', true);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const M = `(() => { const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), shown: !e.hidden && b.width > 0 && b.height > 0 }; };
     const col = document.getElementById('side-column');
-    return { view: document.body.classList.contains('view-conference'), page: col.classList.contains('call-page'), inCall: col.classList.contains('in-call'), win: innerWidth, column: r('side-column'), chat: r('side-column-chat'), head: r('call-head'),
+    return { view: document.body.classList.contains('view-conference'), page: col.classList.contains('call-page'), inCall: col.classList.contains('in-call'), ...${WORK}, column: r('side-column'), chat: r('side-column-chat'), head: r('call-head'),
       empty: r('call-empty'), start: r('call-start'), startLabel: (document.getElementById('call-start-label') || {}).textContent, note: (document.getElementById('call-empty-note') || {}).textContent, strip: r('side-column-strip'), grid: r('grid'), canvas: r('canvas'), toggle: r('side-column-toggle'),
       tiles: document.querySelectorAll('#grid .tile').length, join: r('join-call'), joinParent: (document.getElementById('join-call')?.parentElement || {}).id, tab: (document.querySelector('[data-layout-tab][aria-current=page]') || { dataset: {} }).dataset.layoutTab,
       wider: document.documentElement.scrollWidth - innerWidth }; })()`;
@@ -309,7 +317,7 @@ async function runConference(browser, S) {
     await size(390); await sleep(1500);
     const phone = await tab.eval(M);
     if (!phone.inCall || phone.tiles !== on.tiles || phone.view || !phone.grid?.shown || phone.grid.w < 300 || !phone.canvas?.shown) failures.push(`a phone's width from Conference: the call is not the tab shown (${JSON.stringify({ inCall: phone.inCall, tiles: phone.tiles, view: phone.view, grid: phone.grid, canvas: phone.canvas })})`);
-    await size(1280); await sleep(1500);
+    await size(WIDE); await sleep(1500);
     inConference(await tab.eval(M), 'a phone\'s width and back');
     ways.push(`a phone's width and back (tiles' area ${phone.grid?.w}x${phone.grid?.h}px at 390)`);
     say(`ways out of Conference, on the call: ${ways.join('; ')}`);
@@ -422,12 +430,12 @@ async function runPopout(browser, S, conference) {
 // canvas is back. The call is the stub's: a real one is not tried here.
 async function runPositions(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
-  await tab.open(1280, 'light', true);
+  await tab.open(WIDE, 'light', true);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const bad = (text) => failures.push(`Call position, ${text}`);
   const P = `(() => { const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), shown: !e.hidden && b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden' }; };
     const col = document.getElementById('side-column'); const head = document.getElementById('call-head'); const dock = document.querySelector('#canvas > .module-docked > .mod-content');
-    return { cls: col.className, work: document.getElementById('work').className, view: document.body.classList.contains('view-conference'), inCall: col.classList.contains('in-call'), win: innerWidth,
+    return { cls: col.className, work: document.getElementById('work').className, view: document.body.classList.contains('view-conference'), inCall: col.classList.contains('in-call'), ...${WORK},
       column: r('side-column'), chat: r('side-column-chat'), head: r('call-head'), empty: r('call-empty'), start: r('call-start'), note: (document.getElementById('call-empty-note') || {}).textContent, strip: r('side-column-strip'), grid: r('grid'), canvas: r('canvas'),
       rail: r('side-column-rail'), railChat: r('side-column-rail-chat'), out: r('call-out'), join: r('join-call'), more: r('call-more'), toggle: r('side-column-toggle'),
       headIn: head.parentElement.id, moreIn: head.contains(document.getElementById('call-more')), stripIn: document.getElementById('side-column-strip').parentElement.id, tiles: document.querySelectorAll('#grid .tile').length,
@@ -577,11 +585,11 @@ async function runPositions(browser, S) {
     if (cm.map((i) => i.label).join(' / ') !== CONF.join(' / ')) bad(`on the Conference layout the menu reads "${cm.map((i) => i.label).join(' / ')}", wanted "${CONF.join(' / ')}"`);
     if (!cm.find((i) => i.label === 'Beside the chat')?.checked) bad('on the Conference layout Beside the chat is not the one marked at first');
     const geometry = {
-      'Beside the chat': (v) => !has(v, 'conf-left') && !has(v, 'conf-above') && !has(v, 'conf-below') && v.chat.shown && near(v.chat.x, 0) && near(v.strip.x, v.chat.w) && near(v.strip.w, v.win - v.chat.w),
-      'Left of the chat': (v) => has(v, 'conf-left') && v.chat.shown && near(v.strip.x, 0) && near(v.chat.x, v.strip.w) && near(v.chat.x + v.chat.w, v.win) && near(v.chat.w, before.column.w),
+      'Beside the chat': (v) => !has(v, 'conf-left') && !has(v, 'conf-above') && !has(v, 'conf-below') && v.chat.shown && near(v.chat.x, v.left) && near(v.strip.x, v.left + v.chat.w) && near(v.strip.w, v.win - v.chat.w),
+      'Left of the chat': (v) => has(v, 'conf-left') && v.chat.shown && near(v.strip.x, v.left) && near(v.chat.x, v.left + v.strip.w) && near(v.chat.x + v.chat.w, v.left + v.win) && near(v.chat.w, before.column.w),
       'Above the chat': (v) => has(v, 'conf-above') && v.chat.shown && near(v.strip.w, v.win) && near(v.chat.w, v.win) && v.strip.y < v.chat.y && near(v.chat.y + v.chat.h, v.column.y + v.column.h),
       'Below the chat': (v) => has(v, 'conf-below') && v.chat.shown && near(v.strip.w, v.win) && near(v.chat.w, v.win) && v.chat.y < v.head.y && near(v.strip.y + v.strip.h, v.column.y + v.column.h),
-      'Call only': (v) => has(v, 'collapsed') && !v.chat.shown && v.rail?.shown && v.railChat?.shown && near(v.strip.x, v.rail.w, 4) && near(v.strip.x + v.strip.w, v.win),
+      'Call only': (v) => has(v, 'collapsed') && !v.chat.shown && v.rail?.shown && v.railChat?.shown && near(v.strip.x, v.left + v.rail.w, 4) && near(v.strip.x + v.strip.w, v.left + v.win),
     };
     const confSeen = [];
     for (const label of ['Left of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Beside the chat']) {
@@ -636,20 +644,20 @@ async function runPositions(browser, S) {
     const size = (w) => tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false }, tab.sid);
     // A window too narrow for the chat, the call and the canvas at their least (under 780px): the call shows at the top
     // of the column, the choice kept and still marked, saying why; at 900px it is in the workspace, the canvas keeping 320px.
-    await size(700); await sleep(1500);
+    await size(700 + NAV_W); await sleep(1500); // a 700px work area
     const n1 = await tab.eval(P);
     const nm = await menu(); await esc();
     const inW = nm.find((i) => i.label === 'In the workspace');
     if (has(n1, 'call-work') || /call-in-work/.test(n1.work) || !n1.head?.shown || n1.head.w > n1.column.w + 1 || n1.start?.shown || !n1.canvas?.shown) bad(`at 700px In the workspace should show the call at the top of the column (${n1.cls}; title bar ${JSON.stringify(n1.head)}, column ${JSON.stringify(n1.column)})`);
     if (!inW?.checked || !inW?.disabled || !/Needs a wider window/.test(inW.text)) bad(`at 700px In the workspace should stay marked and say it needs a wider window (${JSON.stringify(inW)})`);
-    await size(900); await sleep(1500);
+    await size(900 + NAV_W); await sleep(1500); // a 900px work area
     const n2 = await tab.eval(P);
     if (!has(n2, 'call-work') || !n2.start?.shown || n2.head.w < 240 || n2.canvas.w < 320 || n2.wider > 0) bad(`at 900px In the workspace: the call (${n2.head?.w}px) and the canvas (${n2.canvas?.w}px) should both keep their least (${n2.cls})`);
     say(`In the workspace by width: at 700px the call is at the top of the column ("${inW?.text}"); at 900px chat ${n2.chat?.w}px, call ${n2.head?.w}px, canvas ${n2.canvas?.w}px`);
     await size(390); await sleep(1500);
     const p1 = await tab.eval(P);
     if (p1.column?.shown || p1.more?.shown || p1.start?.shown || p1.canvasVis !== 'visible' || !p1.canvas?.shown || p1.wider > 0) bad(`at 390px: the column, the call's menu or the large Start call is drawn, or the canvas is not back (${JSON.stringify({ column: p1.column, more: p1.more, start: p1.start, canvasVis: p1.canvasVis, canvas: p1.canvas, wider: p1.wider })})`);
-    await size(1280); await sleep(1500);
+    await size(WIDE); await sleep(1500);
     const p2 = await tab.eval(P);
     if (!has(p2, 'call-work') || !p2.start?.shown) bad(`back at 1280px: In the workspace is not shown again (${p2.cls})`);
     say(`kept across a reload: In the workspace beside the work, Above the chat on the Conference layout (${a1.stored.join(' ; ')}); at 390px no column, no call menu, the canvas ${p1.canvas?.w}px wide`);

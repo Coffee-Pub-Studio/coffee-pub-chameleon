@@ -217,7 +217,7 @@ try {
         const top = await tab.eval(`(() => { const t = document.querySelector('.sdk-toast[data-undo]').getBoundingClientRect(); const m = document.querySelector('.host-menu').getBoundingClientRect(); const x = (Math.max(t.left, m.left) + Math.min(t.right, m.right)) / 2; const y = (Math.max(t.top, m.top) + Math.min(t.bottom, m.bottom)) / 2; const el = document.elementFromPoint(x, y); return Boolean(el && el.closest('.host-menu')); })()`);
         assert.equal(top, true, 'where the open menu and the note meet, the menu is on top');
       }
-      // Whatever is opened from the tab menu is on top: Arrange's flyout, and the New workspace sheet (from the tabs' "...").
+      // Whatever is opened from the tab menu is on top: Arrange's flyout, and the New workspace sheet (from New workspace's menu in the left nav).
       const onTop = (sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); const at = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2); return Boolean(at && e.contains(at)); })()`);
       await tab.eval(`[...document.querySelectorAll('body > .host-menu:not(.host-menu-inline) .host-menu-item')].reverse().find((b) => /^(Panels|Windows)$/.test(b.querySelector('.host-menu-label')?.textContent.trim() || ''))?.click()`);
       await sleep(400);
@@ -226,7 +226,7 @@ try {
       await tab.key('Escape').catch(() => {});
       await tab.key('Escape').catch(() => {});
       await sleep(300);
-      await tab.click('#layout-tabs-more').catch(() => {});
+      await tab.click('#space-nav-new-menu').catch(() => {}); // New workspace's menu in the left nav (plan-left-nav-layout.md, step 4)
       await sleep(500);
       await tab.eval(`[...document.querySelectorAll('body > .host-menu:not(.host-menu-inline) .host-menu-item')].find((b) => /New workspace/.test(b.textContent))?.click()`);
       await sleep(600);
