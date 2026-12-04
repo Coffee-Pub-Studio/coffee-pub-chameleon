@@ -11,6 +11,18 @@
 .poll.closed { opacity: 0.85; }
 .poll h3 { cursor: grab; }
 
+/* Where one poll ends and the next begins. Space groups things: the options of a poll sit close (4px), the polls sit far
+   apart (16px), and a poll has a firmer edge than the plain card, so each reads as a box of its own. The list's own class
+   (.polls-flow, beside the host's .sdk-list) and the options' (.opts, beside .sdk-card-list) are the hooks for it. */
+.poll { border-color: var(--edge-field); box-shadow: var(--shadow-1); }
+.opts { gap: var(--space-1); }
+.opt .sdk-progress-behind { opacity: 0.6; }
+
+/* A wide window: the polls are laid in columns as wide as a poll reads well (a poll is never stretched across a screen), so a
+   short poll sits under a short one and no column is left with a hole. */
+.polls-flow { display: block; columns: 340px; column-gap: var(--space-4); }
+.polls-flow > .poll { break-inside: avoid; margin-bottom: var(--space-4); }
+
 /* Whether to vote, when it closes and who started it stays plain text; only ending or deleting the poll
    itself (the two ways to lose it) sit behind this "..." in the corner, apart from everything else. */
 .meta { color: var(--text-muted); font-size: var(--text-12); }
@@ -23,8 +35,14 @@
 .opt.win .num { color: var(--accent); font-weight: var(--weight-strong); }
 .addopt { display: flex; gap: 6px; }
 .addopt input { flex: 1; min-width: 0; }
+.addopt > .btn-quiet:only-child { margin-left: -4px; }
 .opt .num { flex: none; color: var(--text-muted); font-size: var(--text-12); }
 .opt.mine .name::before { content: '\2713 '; color: var(--accent); font-weight: var(--weight-strong); }
+
+/* Your vote is a quiet mark on the row (an accent bar at its edge, the check and a bolder name), not a fill: a filled row
+   outweighed the question above it. The row keeps the plain row fill; the bar behind it is the vote count alone. */
+.poll .opt.on, .poll .opt.on:hover { background: var(--s); box-shadow: inset 3px 0 0 var(--accent); }
+.poll .opt.on .name { font-weight: var(--weight-strong); }
 .who { margin: -4px 0 0 2px; color: var(--text-muted); font-size: var(--text-11); overflow-wrap: anywhere; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
