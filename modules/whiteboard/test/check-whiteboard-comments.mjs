@@ -198,6 +198,17 @@ try {
   check(await until(async () => (await quoteShown()) !== ''), 'dropping a pin opens the new comment with its quote');
   const wordQuote = await quoteShown();
   check(wordQuote === 'Lighthouse', `a pin dropped on a word quotes that word (quote: ${JSON.stringify(wordQuote)})`);
+  // A pin dropped on the empty inside of a frame is on that frame (a frame is pressed by its edge only), so its quote is the frame's.
+  await closeColumn();
+  const fr = await tab.eval(`(() => { const e = ${Q('.wb-block[data-id="f1"]')}; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  await tab.click('.mf-toolbar button, button', 'Comment on a spot');
+  await until(pinning);
+  await tab.mouse('mouseMoved', fr.x + fr.w / 2, fr.y + fr.h / 2, { button: 'none', clickCount: 0 });
+  await tab.mouse('mousePressed', fr.x + fr.w / 2, fr.y + fr.h / 2);
+  await tab.mouse('mouseReleased', fr.x + fr.w / 2, fr.y + fr.h / 2);
+  check(await until(async () => (await quoteShown()) !== ''), 'dropping a pin inside a frame opens the new comment with its quote');
+  const frameQuote = await quoteShown();
+  check(/frame/i.test(frameQuote), `a pin dropped on a frame's empty inside is on the frame (quote: ${JSON.stringify(frameQuote)})`);
 
   // Present: the badges are off.
   await tab.click('.mf-toolbar button, button', 'Present the frames');

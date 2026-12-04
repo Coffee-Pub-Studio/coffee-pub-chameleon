@@ -112,19 +112,30 @@
   // The pin's own tip is what moves, not the point the pointer pressed on the badge: `grab` is how far the press was from the tip.
   const wbCommentGrab = (press, tip) => ({ dx: press.x - tip.x, dy: press.y - tip.y });
   const wbCommentTip = (point, grab) => ({ x: point.x - grab.dx, y: point.y - grab.dy });
-  // The block under a board point, { id, type }, or null: the topmost (highest z) of `blocks` ([{ id, type, z }]) whose box holds the point,
-  // never a pen or highlighter stroke and never a block with no box (`box(id)` -> { x0, y0, x1, y1 } or null).
+  // The block under a board point, { id, type }, or null, the deepest one: a block that is not a frame comes first (the topmost, by z,
+  // of those whose box holds the point), else the smallest frame whose box holds it (a frame inside a frame is the deeper), else none.
+  // Never a pen or highlighter stroke and never a block with no box. `blocks`: [{ id, type, z }]; `box(id)` -> { x0, y0, x1, y1 } or null.
   function wbCommentBlockUnder(point, blocks, box) {
     let hit = null;
+    let frame = null;
     for (const b of blocks || []) {
       if (!b || WB_COMMENT_NOT_ON.has(b.type)) continue;
       const r = box(b.id);
       if (!r || !(r.x1 > r.x0) || !(r.y1 > r.y0)) continue;
       if (point.x < r.x0 || point.x > r.x1 || point.y < r.y0 || point.y > r.y1) continue;
-      if (!hit || (Number(b.z) || 0) >= hit.z) hit = { id: b.id, type: b.type, z: Number(b.z) || 0 };
+      if (b.type === 'frame') {
+        const area = (r.x1 - r.x0) * (r.y1 - r.y0);
+        if (!frame || area < frame.area) frame = { id: b.id, type: b.type, area };
+      } else if (!hit || (Number(b.z) || 0) >= hit.z) {
+        hit = { id: b.id, type: b.type, z: Number(b.z) || 0 };
+      }
     }
-    return hit && { id: hit.id, type: hit.type };
+    const found = hit || frame;
+    return found && { id: found.id, type: found.type };
   }
+  // The frame under a board point, { id, type }, or null: the smallest whose box holds it. A frame is pressed by its edge only, so a
+  // press on its empty inside lands on no block; this is the block such a press is on.
+  const wbCommentFrameUnder = (point, blocks, box) => wbCommentBlockUnder(point, (blocks || []).filter((b) => b && b.type === 'frame'), box);
   // A moved pin stays where it was dropped while the host saves it (the module suggests the new anchor, `refind`; the host keeps it once
   // things are quiet): `moves` is a Map from the thread's id to { anchor, until } (a time in ms). An entry is dropped when its time has
   // passed (the save did not happen: the pin goes back to where the host has it), when its thread is gone, or when the thread holds the

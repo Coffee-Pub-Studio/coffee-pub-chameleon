@@ -122,6 +122,7 @@ An agent (such as Claude, shown as "Claude (agent)") can read documents, make on
 
 **Insert**, then **Picture**, chooses a picture file (JPEG, PNG, WebP or GIF; a GIF becomes its first frame) and puts it at the caret. You can also paste a picture or drop one on the page. For one picture a small box asks for its words, which screen readers say and which show if the picture cannot load; leave it empty if you like, and it shows as "Picture". Several pictures added together go in as one change, so one **Undo** takes them all out.
 
+- **Size and place.** In the rich editor, pick a picture and drag the round handle on its lower right corner to make it narrower or wider (down to 5 percent of the line, up to the whole line). Press a picture for a menu: **Left**, **Centre** or **Right** put it on a line of its own, **In the line of words** puts it back among the words, **Full width** and **Original size** set the width. In the Markdown box these are the picture's title, `![words](upload:... "45% right")`.
 - The picture is sent first; it goes into the text only once it is kept, so a refused picture leaves the document as it was and says why.
 - A picture is as wide as its text at most. On a Paper page it is scaled to fit one page and is never cut across two.
 - In the Markdown box a picture is one line, `![words](upload:...)`. Leave the line as it is; the address is the picture's place in Documents.
@@ -131,4 +132,4 @@ An agent (such as Claude, shown as "Claude (agent)") can read documents, make on
 
 ## What it does not do yet
 
-Links to other documents are planned, and so are a picture's size and alignment, captions, choosing a picture from the Vault, and tidying up pictures no document uses.
+Links to other documents are planned, and so are captions, choosing a picture from the Vault, and tidying up pictures no document uses.

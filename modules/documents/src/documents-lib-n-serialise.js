@@ -198,7 +198,7 @@
       },
       picture(state, node) {
         // The alt is escaped as a chip's label is (a pipe needs none, and must have none in a grid cell).
-        state.text(`![${dlEscapeLabel(node.attrs.alt).replace(/\\\|/g, '|')}](upload:${node.attrs.id})`, false);
+        state.text(`![${dlEscapeLabel(node.attrs.alt).replace(/\\\|/g, '|')}](upload:${node.attrs.id}${dlPictureTitleOf(node.attrs)})`, false);
       },
       source(state, node) { state.text(node.attrs.src, false); },
       hard_break(state, node, parent, index) {
