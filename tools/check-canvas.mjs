@@ -1672,7 +1672,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // The pop-out: every remote video attached there (now or later) is kept live, and the watch goes on popping back in.
   if ((attach.match(/prepend\(video\);\n\s*keepPoppedVideoLive\(track, video\);/g) || []).length !== 2) fail('public/space.js', 'attachTrack() must keep each video it adds (camera and screen) live in the pop-out (keepPoppedVideoLive(track, video) after the prepend)');
   const setUp = fn('function setUpPopoutWindow(');
-  if (!/appendChild\(workEl\);[\s\S]*keepPoppedVideosLive\(\);/.test(setUp)) fail('public/space.js', 'popping out must move the work area (the canvas and the side column, workEl) and keep the moved videos live (keepPoppedVideosLive())');
+  if (!/appendChild\(spaceBodyEl\);[\s\S]*keepPoppedVideosLive\(\);/.test(setUp)) fail('public/space.js', 'popping out must move the space body (the left nav, the status strip\'s row and the work area: the canvas and the side column, spaceBodyEl; plan-left-nav-layout.md, step 4) and keep the moved videos live (keepPoppedVideosLive())');
   if (!/pipWindow = null;\n\s*dropPoppedWatches\(\);/.test(setUp)) fail('public/space.js', 'popping back in must drop the pop-out watches (dropPoppedWatches())');
   try {
     const src = `${fn('function keepPoppedVideoLive(')}${fn('function dropPoppedWatches(')}`;
@@ -1782,7 +1782,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
 }
 
 // The column's splitters (plan-one-bar.md step 6, Thomas's feedback): the column's inner edge resizes it between
-// 220px and the whole window (Thomas, 2026-10-14: the chat may take all of it), reusing the chat's width preference; on
+// 220px and the whole work area (Thomas, 2026-10-14: the chat may take all of it; the work area is the window less the
+// left nav beside it, plan-left-nav-layout.md step 4), reusing the chat's width preference; on
 // the call a second splitter sets the strip's
 // height. Both are separators with a vertical or horizontal orientation and a value; the keyboard moves by 16px, Shift
 // by 64px, Home and End to the ends, Shift+Enter back to the default, and any other key is left alone (never trapped).
@@ -2023,13 +2024,13 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/wireSplitter\(columnEl\.querySelector\('#side-column-splitter'\), \{ which: 'width'/.test(spaceJs)) fail(F, 'the column\'s edge is wired as a splitter setting the width');
   if (!/wireSplitter\(columnEl\.querySelector\('#side-column-work-splitter'\), \{ which: 'work', axis: 'x', def: DEFAULT_PREFS\.callWorkWidth, min: CALL_SIDE_MIN, max: callWorkMax,/.test(spaceJs) || !/else if \(which === 'work'\) prefs\.callWorkWidth = callWorkWidth\(/.test(spaceJs)) fail(F, 'In the workspace the call\'s edge is a splitter setting its width there (prefs.callWorkWidth)');
   if (!/wireSplitter\(columnEl\.querySelector\('#side-column-chat-splitter'\), \{ which: 'chatH', axis: 'y', def: DEFAULT_PREFS\.conferenceChatHeight, min: CHAT_STACK_MIN, max: conferenceChatMaxHeight,/.test(spaceJs) || !/else if \(which === 'chatH'\) prefs\.conferenceChatHeight = conferenceChatHeight\(value, columnHeight\(\)\);/.test(spaceJs)) fail(F, 'on the Conference layout, above and below, the line between the call and the chat is a splitter setting the chat\'s height (prefs.conferenceChatHeight)');
-  if (!/if \(which === 'width'\) prefs\.chatWidth = chatWidthFor\(value\);/.test(spaceJs) || !/function chatWidthFor\(want\) \{\n  const place = callPlaceNow\(\);\n  if \(place === 'conference'\) return conferenceChatWidth\(want, conferencePageWidth\(\)\);\n  if \(place === 'workspace'\) return workChatWidth\(want, conferencePageWidth\(\)\);\n  return clampColumnWidth\(want, columnWin\(\)\.innerWidth\);\n\}/.test(spaceJs)) fail(F, 'the column\'s width is the chat\'s width preference (prefs.chatWidth), so a width set before the column holds');
-  // The cap is the whole window (COLUMN_MAX_SHARE 1), the splitter's aria-valuemax says so, and the canvas gives way to
-  // nothing rather than pushing the page wider; the column's edge stays inside the window at its widest.
+  if (!/if \(which === 'width'\) prefs\.chatWidth = chatWidthFor\(value\);/.test(spaceJs) || !/function chatWidthFor\(want\) \{\n  const place = callPlaceNow\(\);\n  if \(place === 'conference'\) return conferenceChatWidth\(want, conferencePageWidth\(\)\);\n  if \(place === 'workspace'\) return workChatWidth\(want, conferencePageWidth\(\)\);\n  return clampColumnWidth\(want, columnBound\(\)\);\n\}/.test(spaceJs) || !/const columnBound = \(\) => conferencePageWidth\(\);/.test(spaceJs)) fail(F, 'the column\'s width is the chat\'s width preference (prefs.chatWidth), so a width set before the column holds, held to the work area (beside the left nav, plan-left-nav-layout.md step 4)');
+  // The cap is the whole work area (COLUMN_MAX_SHARE 1), the splitter's aria-valuemax says so, and the canvas gives way to
+  // nothing rather than pushing the page wider; the column's edge stays inside the work area at its widest.
   if (!/const COLUMN_MAX_SHARE = 1;/.test(spaceJs)) fail(F, 'the column may take the whole window (COLUMN_MAX_SHARE = 1)');
   if (!/v\.setAttribute\('aria-valuemax', String\(Math\.max\(COLUMN_MIN, columnMaxWidth\(\)\)\)\);/.test(spaceJs)) fail(F, 'the column\'s edge says its most (aria-valuemax, the window\'s width)');
   if (!/\.work > \.canvas \{\s*min-width: 0;/.test(css)) fail('public/style.css', 'the canvas gives way to nothing beside a column as wide as the window (.work > .canvas { min-width: 0 })');
-  if (!/columnEl\.classList\.toggle\('full', !callFillsNow\(\) && w >= columnWin\(\)\.innerWidth - 8\)/.test(spaceJs) || !/\.side-column\.full \.side-column-splitter-v \{\s*left: 0;/.test(css)) fail(F, 'at the whole window the column\'s edge stays inside it, to drag back (.side-column.full)');
+  if (!/columnEl\.classList\.toggle\('full', !callFillsNow\(\) && w >= columnBound\(\) - 8\)/.test(spaceJs) || !/\.side-column\.full \.side-column-splitter-v \{\s*left: 0;/.test(css)) fail(F, 'at the whole window the column\'s edge stays inside it, to drag back (.side-column.full)');
   // Left: the line between the call and the chat is a splitter of its own, remembered per person (prefs.callSideWidth).
   if (!/wireSplitter\(columnEl\.querySelector\('#side-column-call-splitter'\), \{ which: 'side', axis: 'x', def: DEFAULT_PREFS\.callSideWidth, min: CALL_SIDE_MIN, max: callSideMax,/.test(spaceJs)) fail(F, 'the call\'s line beside the chat is wired as a splitter (which: \'side\')');
   if (!/else if \(which === 'side'\) prefs\.callSideWidth = clampCallSide\(value, columnWidthNow\(\)\);/.test(spaceJs)) fail(F, 'the call\'s width beside the chat is remembered (prefs.callSideWidth), held to the column');

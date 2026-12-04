@@ -39,6 +39,10 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
 const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, navModules, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+// The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
+const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
+fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
+const { spaceNavLabel, navModuleRows } = await import(pathToFileURL(spaceNavCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -530,7 +534,8 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.match(space, /canvas\.openMenu\(at, \(\) => tabMenuLead\(id\), \(\) => tabMenuItems\(id\)\);/, 'it opens the canvas\'s menu under the chevron, with the page\'s lead before Arrange and the tab\'s own entries after it');
   assert.match(space, /layoutTabsEl\.addEventListener\('contextmenu', \(event\) => \{/, 'right-click and the menu key open it too');
   assert.ok(!/canShowTab|mountMenu|show: /.test(space.slice(space.indexOf('function enterSetup('), space.indexOf('function leaveSetup('))), 'Set up draws no menu of modules: no Modules tab of personal controls');
-  assert.match(space, /icon: 'sliders', label: setupLabel\(\), toggleable: true, active: false, visible: setupShown, onClick: \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)/, 'Set up opens on its first tab');
+  assert.match(space, /setupTool\.addEventListener\('click', \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)\);/, 'Set up opens on its first tab');
+  assert.match(space, /icon: 'sliders', label: setupLabel\(\), element: setupTool, visible: setupShown \};/, 'its registry entry (a phone\'s) is named by setupLabel too');
   assert.match(space, /function setupLabel\(\) \{\n\s*return configurationLabel\(word, inAside\(\)\);/, 'Set up\'s tooltip and name come from configurationLabel, the panel\'s title helper');
   assert.match(space, /function registerWordTools\(\) \{\n\s*nameModuleChooser\(\);\n\s*paintSetupLabel\(\);/, 'and follow the environment\'s words once they are in');
   assert.ok(!/label: 'Set up'/.test(space), 'no fixed "Set up" label on the tool');
@@ -627,8 +632,10 @@ test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): t
   // Read again as a menu opens, drawn again while it is open.
   assert.match(space, /onMenu: \(open\) => \{ if \(open\) refreshLayouts\(\); \},/);
   assert.match(space, /mayOwn\(\) \? layoutRequest\('GET', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`\)\.catch\(\(\) => null\) : null,/, 'the person\'s own workspaces, beside the layouts');
-  // New workspace: in the tabs' "...", a name in the small sheet, POST, then its tab is shown; the limit says so.
-  assert.match(space, /\{ icon: 'plus', label: 'New workspace', onPick: \(\) => \{ tabMenuOpener = layoutTabsMore; openNewWorkspace\(\); \} \}/);
+  // New workspace: the left nav's row under the workspaces and its chevron's menu (plan-left-nav-layout.md, step 4), a name
+  // in the small sheet, POST, then its tab is shown; the limit says so.
+  assert.match(space, /\{ icon: 'plus', label: 'New workspace', onPick: \(\) => \{ tabMenuOpener = from; openNewWorkspace\(\); \} \}/);
+  assert.match(space, /function newWorkspaceRow\(from\) \{/, 'the row itself names the workspace at once');
   const add = space.slice(space.indexOf('function openNewWorkspace() {'), space.indexOf('function renameWorkspace('));
   assert.match(add, /layoutRequest\('POST', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`, \{ name \}\)/);
   assert.match(add, /pressLayoutTab\(workspace\.id\);/);
@@ -688,9 +695,10 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
   const hostMenu = fs.readFileSync(path.join(ROOT, 'public/host-menu.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
-  // New workspace for everyone (plan-shared-workspaces.md, step 3): in the tabs' "...", only for those who may share; a name
-  // first (openNewSharedWorkspace), then the picker's two steps. The maker's notice is the picker's (cantOpen), no row line.
-  assert.match(space, /\{ icon: 'user-group', label: 'New workspace for everyone', onPick: \(\) => \{ tabMenuOpener = layoutTabsMore; openNewSharedWorkspace\(\); \} \}/);
+  // New workspace for everyone (plan-shared-workspaces.md, step 3): in New workspace's menu in the left nav, only for those
+  // who may share; a name first (openNewSharedWorkspace), then the picker's two steps. The maker's notice is the picker's
+  // (cantOpen), no row line.
+  assert.match(space, /\{ icon: 'user-group', label: 'New workspace for everyone', onPick: \(\) => \{ tabMenuOpener = from; openNewSharedWorkspace\(\); \} \}/);
   const newShared = space.slice(space.indexOf('function openNewSharedWorkspace() {'), space.indexOf('function renameWorkspace('));
   assert.match(newShared, /if \(!id \|\| !layoutList\.canShare \|\| guestMode\) return;/, 'only for those who may share');
   assert.match(newShared, /if \(layoutSpaceId\(\) === id\) openShapeSheet\(null, \{ name \}\);/, 'then the picker, with the name');
@@ -731,7 +739,7 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.ok(!/api\('GET', '\/api\/modules'\)/.test(space.slice(space.indexOf('// --- the layouts and workspaces of the space'), space.indexOf('// Change icon (plan-layout-views.md'))), 'the Layouts section asks for no catalog: nothing beyond GET .../layouts');
   assert.ok(sheet.indexOf('const startRecord = picker.value();') > sheet.indexOf('const picker = createLayoutPicker({'), 'the start record is the picker\'s read, so an unchanged Edit sheet is not dirty');
   assert.match(sheet, /if \(!savedNow && backTo\) backToLayouts\(backTo\);/, 'Cancel and Escape put the keyboard back on Edit layout in the tab menu');
-  assert.match(sheet, /else if \(!savedNow && layoutTabsMore\.isConnected && !layoutTabsMore\.hidden\) layoutTabsMore\.focus\(\);/, 'a new one asked for in the "..." goes back there');
+  assert.match(sheet, /else if \(!savedNow && \[spaceNav\.newButton, spaceNav\.newMenu\]\.includes\(tabMenuOpener\) && tabMenuOpener\.getClientRects\(\)\.length\) tabMenuOpener\.focus\(\);/, 'a new one asked for from New workspace goes back there');
   assert.match(sheet, /setTimeout\(\(\) => \{ const caret = tabMenuButton\(currentLayoutTab\);/, 'Save puts the keyboard on the tab\'s caret once the list is drawn again');
   const back = space.slice(space.indexOf('function backToLayouts('), space.indexOf('// Change icon (plan-layout-views.md'));
   assert.match(back, /if \(!canvas\.menuOpen\(\)\) openTabMenu\(currentLayoutTab\);/, 'the tab menu opens again under the shown tab\'s caret');
@@ -750,35 +758,30 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.ok(!/save one from the/.test(setup), 'the old way is gone');
 });
 
-test('the layout tabs (plan-layout-views.md, steps 2 and 3): after the switcher in the left zone, from layoutTabs(), a press loads the layout (Calendar and Map too), each editable workspace remembers its own, the "..." takes the tabs that do not fit first (never the Workspace or the tab shown), and the favorites left the right zone', () => {
+test('the layout tabs (plan-layout-views.md, steps 2 and 3; plan-left-nav-layout.md, step 4): the left nav\'s list, from layoutTabs(), a press loads the layout (Calendar and Map too), each editable workspace remembers its own, the list scrolls (no "..."), and the favorites left the right zone', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const src = fs.readFileSync(path.join(ROOT, 'public/nav-bar.js'), 'utf8');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
-  // One element tool in the views' group, right after the switcher (group `where`); the favorites give way before
-  // anything folds, after Who is here (the one `yieldFirst` there, Thomas 2026-10-14). The phase chip is not in the top
-  // bar (plan-space-status-strip.md, step 1).
-  assert.match(space, /nav\.register\(\{ id: 'layout-tabs', bar: 'primary', zone: 'left', group: 'views', groupOrder: 12, order: 10, icon: 'columns', label: 'Layouts', element: layoutTabsEl, visible: layoutTabsWanted, fit: fitLayoutTabs \}\);/);
-  assert.ok(!/id: 'layout-tabs'[^\n]*yieldFirst/.test(space), 'the tabs give way after Who is here, not before it');
+  // The left nav holds the tabs (plan-left-nav-layout.md, step 4): no registry tool for them, nothing that fits them to a
+  // bar, no "..." of their own (the list scrolls inside the nav). The phase chip is not in the top bar
+  // (plan-space-status-strip.md, step 1).
+  assert.ok(!/id: 'layout-tabs'/.test(space), 'the tabs are not a registry tool');
+  assert.ok(!/fitLayoutTabs|layoutTabsWanted|layoutTabsMore|layout-tabs-more|layout-tab-out/.test(space), 'no fit and no "..." for the tabs');
+  assert.ok(!/yieldFirst/.test(space + src), 'nothing gives way before the tabs any more (Who is here is in the right zone)');
   assert.ok(!/id: 'phase-chip', bar: 'primary'/.test(space), 'the chip is not in the top bar');
   assert.ok(!/nav\.register\(\{ [^\n]*bar: 'primary'[^\n]*element: (phaseChip|statusStrip)/.test(space), 'nor is the strip');
-  assert.equal((space.match(/fit: fitLayoutTabs/g) || []).length, 1, 'the layout tabs are the top bar\'s one left-zone tool that gives way');
-  const left = [
-    { id: 'layout-tabs', group: 'views', groupOrder: 12, order: 10, seq: 5 },
-    { id: 'space-switcher', group: 'where', order: 9.5, seq: 2 },
-  ];
-  assert.deepEqual(arrange(left).flat().map((t) => t.id), ['space-switcher', 'layout-tabs'], 'the switcher, the tabs');
   assert.ok(!/id: 'view-workspace'|`dest-\$\{|spaceViews/.test(space), 'no view tools beside the tabs (plan-layout-views.md, step 3)');
-  assert.match(space, /const layoutTabsWanted = \(\) => oneBar\(\) && !inAside\(\) && !phoneWidth\(\) && \(layoutTabList\(\)\.length > 0 \|\| mayAddWorkspace\(\)\);/, 'never in an aside, home over the space, or on a phone; a guest has no tabs');
-  assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.topbar > \.nav-left > \.layout-tabs \{\n\s*display: none;/);
-  // The group and its tabs: ids `layout-tab-<id>`, the link look, the current one marked, a "..." after them.
+  assert.match(space, /function spaceNavShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && !phoneWidth\(\);/, 'never in an aside, home over the space, or on a phone; a guest has no tabs');
+  assert.match(space, /spaceNav\.hold\(\{ switcher: spaceSwitcher, workspaces: layoutTabsEl, setup: setupTool \}\);/, 'the nav holds the tabs');
+  assert.ok(!/\.topbar > \.nav-left > \.layout-tabs/.test(css), 'no top-bar rules for the tabs');
+  assert.match(css, /\n\.space-nav-list \{[^}]*overflow-y: auto;/, 'the list scrolls inside the nav');
+  // The group and its tabs: ids `layout-tab-<id>`, the link look, the current one marked.
   assert.match(space, /layoutTabsEl\.id = 'layout-tabs';/);
-  assert.match(space, /layoutTabsEl\.setAttribute\('role', 'group'\);\nlayoutTabsEl\.setAttribute\('aria-label', 'Layouts'\);/);
-  assert.match(space, /layoutTabsMore\.id = 'layout-tabs-more';/);
-  assert.match(space, /layoutTabsMore\.setAttribute\('aria-haspopup', 'menu'\);/);
-  const render = space.slice(space.indexOf('function renderLayoutTabs('), space.indexOf('function fitLayoutTabs('));
+  assert.match(space, /layoutTabsEl\.setAttribute\('role', 'group'\);\nlayoutTabsEl\.setAttribute\('aria-label', 'Workspaces'\);/);
+  const render = space.slice(space.indexOf('function renderLayoutTabs('), space.indexOf('function markLayoutTabs('));
   assert.match(render, /b\.id = t\.id;\n\s*b\.className = 'core-link layout-tab';\n\s*b\.dataset\.layoutTab = t\.layout;\n\s*b\.title = t\.label;\n\s*b\.setAttribute\('aria-label', t\.label\);/);
-  assert.match(render, /if \(on\) b\.setAttribute\('aria-current', 'page'\); else b\.removeAttribute\('aria-current'\);/);
+  assert.match(space, /if \(b\.dataset\.layoutTab === shown\) b\.setAttribute\('aria-current', 'page'\); else b\.removeAttribute\('aria-current'\);/);
   assert.match(space, /function renderLayouts\(\) \{\n\s*renderLayoutTabs\(\);/, 'drawn whenever the menu\'s list is');
   assert.match(space, /const shownLayoutTab = \(\) => currentLayoutTab;/, 'the tab shown is the canvas\'s, no view over it');
   // A press (plan-shared-workspaces.md, step 3): every tab is a workspace, shown through canvas.showWorkspace with its own
@@ -797,25 +800,13 @@ test('the layout tabs (plan-layout-views.md, steps 2 and 3): after the switcher 
   assert.match(canvasJs, /if \(!spaceId \|\| holdStore\) return; \/\/ an aside remembers nothing/);
   assert.match(canvasJs, /if \(workspaceId && workspaceId !== id && !guest\) arrangements\.set\(workspaceId, structuredClone\(saved\)\);/);
   assert.match(canvasJs, /const url = `\/api\/spaces\/\$\{encodeURIComponent\(job\.space\)\}\/workspaces\/\$\{encodeURIComponent\(job\.workspace\)\}\/arrangement`;/, 'each written to its own arrangement');
-  // The fit: tabOverflow, the keyboard on a tab that leaves to the "..."; the "..." menu on the shared menu.
-  const fit = space.slice(space.indexOf('function fitLayoutTabs('), space.indexOf('function pressLayoutTab('));
-  assert.match(fit, /const current = tabs\.findIndex\(\(b\) => b\.dataset\.layoutTab === shownLayoutTab\(\)\);/, 'the tab shown is told to the fit');
-  // A tab's width is its own and its faces' (plan-workspaces.md, decision 47): the two leave into the "..." together.
-  assert.match(fit, /const widths = tabs\.map\(\(b, i\) => w\(b\) \+ after\(sides\[i\]\) \+ after\(carets\[i\]\)\);/, 'a tab, its faces and its caret leave together');
-  assert.match(fit, /tabOverflow\(\{ avail: room, gap, widths, more, keepMore: always, current, first: [^\n]*\}\)/, 'the "..." is always there while New workspace is offered; the tab that opens first stays');
-  // Issue #1091, item 3: the "..." and its gap are counted once (tabOverflow's keepMore), never also taken off the room.
-  assert.match(fit, /const room = avail - 1;\n/, 'the room is the width given, a pixel spare, and nothing taken off for the "..."');
-  assert.match(fit, /sides\[i\]\?\.classList\.toggle\('layout-tab-out', out\.includes\(i\)\)/);
-  assert.match(fit, /b\.classList\.toggle\('layout-tab-out', out\.includes\(i\)\)/);
-  assert.match(fit, /focused\.closest\('\.layout-tab-out'\)\) layoutTabsMore\.focus\(\);/);
-  assert.match(space, /openHostMenu\(layoutTabsMore, items\);/);
-  assert.match(css, /\.layout-tabs > \.layout-tab-out,/);
-  // nav-bar.js: a `yieldFirst` tool is fitted with the others at their fullest, before them.
-  const fitL = src.slice(src.indexOf('function fitLeft('), src.indexOf('function fitBar('));
-  assert.match(fitL, /if \(fitting\.some\(\(t\) => t\.yieldFirst\)\) for \(const t of fitting\) \{ if \(!t\.yieldFirst\) \{ try \{ t\.fit\(Infinity\); \}/);
+  assert.ok(!/\.layout-tab-out/.test(css), 'no rules for tabs that left into a "..."');
   // The favorites left the right zone: no group, no right-zone fit, no shortened names; the note hangs under the tabs.
   assert.ok(!/id: 'layout-favorites'|fitFavorites|labelsThatFit|FAVORITE_NAME_/.test(space), 'no favorites group in the right zone');
-  assert.ok(!/function fitRight\(|labelsThatFit/.test(src), 'no right-zone fit in nav-bar.js');
+  assert.ok(!/labelsThatFit/.test(src), 'no shortened names in nav-bar.js');
+  // The right zone's one fit (fitRight) is Who is here's in the top bar (plan-left-nav-layout.md, step 4), told what the
+  // rest of the bar leaves it, never names shortened to fit.
+  assert.match(src, /function fitRight\(bar, \{ width, gap \}\) \{/);
   assert.ok(!/\.layout-favorites \{|\.layout-favorite \{|\.layout-favorite-name/.test(css), 'no favorites rules in the stylesheet');
   assert.match(space, /favoritesNote\.id = 'layout-favorites-note';/);
   assert.match(space, /favoritesNote\.setAttribute\('aria-hidden', 'true'\);/);
@@ -1105,29 +1096,29 @@ test('the space bar in two zones: Layout (the module chooser), then Online, on t
   assert.match(css, /body\.in-space \.subnav \.nav-divider,[^{]*\{\s*display: none;/);
 });
 
-test('Who is here in the top bar (Thomas, 2026-10-14): the space\'s, after the layout tabs, giving way first; the tab bar\'s count on a phone; out of the column', () => {
+test('Who is here in the top bar (Thomas, 2026-10-14; plan-left-nav-layout.md, step 4): the space\'s, in the right zone, giving way before anything there folds; the tab bar\'s count on a phone; out of the column', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const people = fs.readFileSync(path.join(ROOT, 'public/space-people.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
-  // Wider than a phone: an element tool at the end of the top bar's left zone, with its fit, giving way first.
-  assert.match(space, /const whoHereTop = \{ id: 'who-here', bar: 'primary', zone: 'left', group: 'people', groupOrder: 13, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere\.el, fit: whoHere\.fit, yieldFirst: true, visible: whoHereTopWanted \};/);
-  // In a space, call or no call; not while Home shows, not in an aside, not on a phone (the tab bar has it there), and not
-  // where the layout tabs show their faces (plan-workspaces.md, decision 47: a guest, who has no tabs, keeps it).
-  assert.match(space, /const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && !inAside\(\) && entered && !phoneWidth\(\) && !tabFacesShown\(\);/);
-  assert.match(space, /\ntabFacesShown = \(\) => oneBar\(\) && layoutTabsWanted\(\);/, 'the tabs say when their faces show (a guest\'s Workspace tab has none)');
+  // Wider than a phone: an element tool in the top bar's right zone, before the bell (90), with its fit (fitRight).
+  assert.match(space, /const whoHereTop = \{ id: 'who-here', bar: 'primary', zone: 'right', group: 'people', groupOrder: 89, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere\.el, fit: whoHere\.fit, visible: whoHereTopWanted \};/);
+  // In a space, call or no call; not while Home shows, not in an aside, not on a phone (the tab bar has it there). The
+  // tabs' faces in the left nav no longer hide it (plan-left-nav-layout.md, decision 1, over plan-workspaces.md decision 47).
+  assert.match(space, /const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && !inAside\(\) && entered && !phoneWidth\(\);/);
+  assert.ok(!/tabFacesShown/.test(space), 'nothing hides it for the faces');
   assert.ok(!/inCall/.test(space.match(/const whoHereTopWanted = [^\n]*/)[0]), 'it does not wait for the call');
   // The top bar wider than a phone, the tab bar on a phone: the same element, registered where it goes.
   assert.match(space, /const people = wide \? whoHereTop : whoHereBar;\n  if \(nav\.get\('who-here'\)\?\.bar !== people\.bar\) nav\.register\(people\);/);
-  // The groups in drawing order: the switcher, the layout tabs, then Who is here.
-  const left = arrange([{ id: 'who-here', group: 'people', groupOrder: 13, order: 1, seq: 9 }, { id: 'layout-tabs', group: 'views', groupOrder: 12, order: 10, seq: 5 }, { id: 'space-switcher', group: 'where', order: 9.5, seq: 2 }]);
-  assert.deepEqual(left.flat().map((t) => t.id), ['space-switcher', 'layout-tabs', 'who-here']);
+  // The right zone's groups in drawing order: Set up (a phone's), Who is here, then the bell and you.
+  const right = arrange([{ id: 'notifications-bell', group: 'notices', groupOrder: 90, order: 90, seq: 3 }, { id: 'who-here', group: 'people', groupOrder: 89, order: 1, seq: 9 }, { id: 'setup', group: 'space', groupOrder: 85, order: 1, seq: 5 }]);
+  assert.deepEqual(right.flat().map((t) => t.id), ['setup', 'who-here', 'notifications-bell']);
   // Not in the call's column any more.
   assert.ok(!/side-column-online/.test(html + space + css), 'no Online row in the column');
   assert.ok(!/\.side-column-online'\)\.appendChild\(whoHere\.el\)/.test(space));
-  // Its name is "Who is here"; how many is its description; its list escapes the top bar's clipped left zone.
+  // Its name is "Who is here"; how many is its description; its list escapes the top bar's clipped zone.
   assert.match(people, /aria-label="Who is here" aria-describedby="who-here-said"/);
-  assert.match(css, /\.topbar > \.nav-left > \.who-here \.who-here-list \{\s*position: fixed;/);
+  assert.match(css, /\.topbar > \.nav-right > \.who-here \.who-here-list \{\s*position: fixed;/);
   assert.match(people, /listEl\.style\.left = `\$\{Math\.round\(x - box\.left\)\}px`;/, 'placed from where the list starts, absolute or fixed');
 });
 
@@ -1543,7 +1534,10 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   assert.ok(css.indexOf('@media (min-width: 641px)') < css.indexOf('body.in-space .subnav:not(:has(> .nav-left'), 'wider than a phone only');
   assert.match(css, /\.subnav \.nav-folded,\n\.topbar > \.nav-right > \.nav-folded \{\n\s*display: none !important;/);
   assert.match(css, /\.topbar > \.nav-right > \.sdk-icon-btn,\n\.subnav \.sdk-icon-btn \{\n\s*--b-fg:/);
-  assert.match(css, /\.topbar:has\(> \.nav-left > \.layout-tabs > \.layout-favorites-note:not\(\[hidden\]\)\) \{\n\s*z-index: var\(--z-menu\);/);
+  // The tabs are the left nav's (plan-left-nav-layout.md, step 4): their load note is fixed at the menus' level, out of
+  // the nav's scrolling list, so the top bar needs no lift for it.
+  assert.ok(!/\.topbar:has\(> \.nav-left > \.layout-tabs/.test(css), 'no top-bar rule for the tabs\' note');
+  assert.match(css, /\.layout-favorites-note \{\n\s*position: fixed;\n\s*z-index: var\(--z-menu\);/);
 });
 
 // One presence answer, as GET /api/presence gives it to `viewer` (decision 6, step 3). Bo, Cy and Di are in the
@@ -2471,13 +2465,16 @@ fs.rmSync(tmp, { recursive: true, force: true });
 
 test('Set up: a right-zone tool after your picture, before the window controls, for owners, the admin and moderators; Save and Cancel are the panel\'s action bar, not the top bar\'s', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  assert.match(space, /nav\.register\(\{ id: 'setup', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 1, place: 'end', [^\n]*toggleable: true, active: false, visible: setupShown, onClick: \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\) \}\)/, 'wider than a phone in the last run, first of the window controls\' group (Thomas, 2026-10-13: "Settings should go right before the window controls"); on a phone still before the bell (90) and the you group (999)');
+  // The left nav (plan-left-nav-layout.md, step 4): wider than a phone Set up is the nav's foot (syncSpaceNav takes it out
+  // of the registry); on a phone it is still this registry tool, one element (#setup) in either place.
+  assert.match(space, /const SETUP_TOOL = \{ id: 'setup', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 1, place: 'end', [^\n]*element: setupTool, visible: setupShown \};\nnav\.register\(SETUP_TOOL\);/, 'wider than a phone in the last run, first of the window controls\' group (Thomas, 2026-10-13: "Settings should go right before the window controls"); on a phone still before the bell (90) and the you group (999)');
   assert.ok(!/id: 'setup-done'|id: 'setup-cancel'/.test(space), 'Done and Cancel left the top bar: the panel\'s action bar has Save and Cancel (Thomas, 2026-10-13)');
   assert.match(space, /const canSetUp = \(\) => Boolean\(currentSpace\) && !inAside\(\) && !viewingHome && !guestToken && Boolean\(me\) && me\.role !== 'guest' && \(hasOwnerRights\(me\) \|\| isModeratorHere\(\)\)/, 'owners, the admin and this space\'s moderators; never a guest, an aside or home over the space');
   assert.match(space, /const setupShown = \(\) => canSetUp\(\);/, 'the tool stays while the panel is open; a member has no Set up (the Layout button is theirs)');
   assert.ok(!/canOpenSetup|canShowTab/.test(space), 'no Set up for a person who may not set up');
-  assert.match(space, /nav\.setActive\('setup', true\);/, 'and shows pressed');
-  assert.match(space, /settingUp = false;\n\s*document\.body\.classList\.remove\('setting-up'\);\n\s*nav\.setActive\('setup', false\);/, 'not pressed once it closes');
+  assert.match(space, /settingUp = true;\n\s*document\.body\.classList\.add\('setting-up'\);[\s\S]{0,200}?paintSetupTool\(\); \/\/ pressed/, 'and shows pressed');
+  assert.match(space, /settingUp = false;\n\s*document\.body\.classList\.remove\('setting-up'\);\n\s*paintSetupTool\(\); \/\/ no longer pressed/, 'not pressed once it closes');
+  assert.match(space, /setupTool\.classList\.toggle\('on', settingUp\);\n\s*setupTool\.setAttribute\('aria-pressed', String\(settingUp\)\);/, 'pressed is drawn on the one element, in the bar or the nav');
   assert.match(space, /function enterSetup\(\{ tab = location\.hash \} = \{\}\) \{/, 'the address fragment picks the tab, unless an address opening Set up asked for one');
   assert.match(space, /    tab,\n\s*nameInput: setupNameInput,/);
   assert.match(space, /onTab: setupTabInAddress,/, 'and follows it while open');
@@ -2948,11 +2945,15 @@ test('Set up: the line after Save says what was saved and what to do next', () =
 // their composite on the canvas), then the chip; the right zone Set up, the bell and your picture. The environment's
 // Calendar and Map are in the profile menu. A guest's bar is the name alone; an aside's the switcher, Rejoin call and
 // your picture.
-test('the one bar: the switcher in the Spaces slot\'s place, the layout tabs after it; no view frame, the composite\'s frame keeps the links a view\'s page had', () => {
+test('the one bar: the switcher at the left nav\'s top wider than a phone, in the Spaces slot\'s place on a phone; no view frame, the composite\'s frame keeps the links a view\'s page had', () => {
   const primary = fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8');
   assert.ok(!/export function spaceViews\(/.test(primary), 'spaceViews() is gone (plan-layout-views.md, step 3)');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  assert.match(space, /nav\.register\(\{ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9\.5, [^\n]*element: spaceSwitcher, visible: \(\) => oneBar\(\) \}\)/, 'the switcher after the Spaces slot (9), before the breadcrumb (10), at every width (step 8: the phone\'s row too)');
+  assert.match(space, /const SWITCHER_TOOL = \{ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9\.5, [^\n]*element: spaceSwitcher, visible: \(\) => oneBar\(\) \};\nnav\.register\(SWITCHER_TOOL\);/, 'on a phone the switcher after the Spaces slot (9), before the breadcrumb (10) (step 8: the phone\'s row)');
+  // Wider than a phone it is the left nav's head (plan-left-nav-layout.md, step 4): out of the registry, back on a phone.
+  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncNavModules = () =>'));
+  assert.match(sync, /if \(nav\.get\('space-switcher'\)\) nav\.unregister\('space-switcher'\);/, 'wider than a phone the switcher leaves the top bar');
+  assert.match(sync, /if \(!nav\.get\('space-switcher'\)\) nav\.register\(SWITCHER_TOOL\);/, 'and comes back on a phone');
   assert.match(space, /const oneBar = \(\) => Boolean\(currentSpace\) && !viewingHome && !guestToken && me\?\.role !== 'guest';/, 'in a space, not home over it, never a guest');
   assert.match(space, /spaceSwitcherButton\.setAttribute\('aria-haspopup', 'menu'\)/);
   assert.match(space, /spaceSwitcherButton\.addEventListener\('click', \(\) => openSpaceSwitcher\(spaceSwitcherButton\)\)/, 'one control: the name and the caret open the switcher');
@@ -2974,7 +2975,7 @@ test('the one bar: the switcher in the Spaces slot\'s place, the layout tabs aft
   assert.match(space, /window\.closeProfileOverlay = \(\) => \{\n\s*if \(!\$\('page-overlay-frame'\)\.hidden\) closeOverlay\(\);\n\s*else backInComposite\(document\.activeElement\);/, 'a Back inside a composite\'s frame goes back to its page');
   assert.match(space, /function backInComposite\(frame\) \{\n\s*if \(!frame \|\| !frame\.matches\?\.\('iframe\[data-composite\]'\)\) return;[^\n]*\n\s*const own = frame\.getAttribute\('src'\);\n\s*if \(own\) frame\.src = own;/);
   assert.match(space, /nav\.register\(\{ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside', groupOrder: 80, order: 1, [^\n]*labelled: true, visible: \(\) => oneBar\(\) && inAside\(\) && Boolean\(currentSpace\.origin\) && !phoneWidth\(\), onClick: \(\) => returnFromAside\(\) \}\)/, 'an aside\'s bar: Rejoin call before Set up (85), the bell (90) and you');
-  assert.match(space, /if \(nav\.isVisible\(nav\.get\('space-switcher'\)\)\) \{\n\s*spaceSwitcher\.replaceChildren\(setupNameInput\);/, 'Set up\'s name input takes the switcher\'s place');
+  assert.match(space, /if \(oneBar\(\)\) \{[^\n]*\n\s*spaceSwitcher\.replaceChildren\(setupNameInput\);/, 'Set up\'s name input takes the switcher\'s place, in the nav or the top bar');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   assert.ok(!/view-frame/.test(html), 'no view frame between the column and the canvas');
   assert.match(html, /<\/aside>\n[\s\S]*?<main class="canvas" id="canvas" hidden>/, 'the column, then the canvas');
@@ -3148,4 +3149,37 @@ test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements;
 });
 
 fs.rmSync(layoutsDir, { recursive: true, force: true });
+test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces, the modules of the one shown, New workspace and Set up; never on Home, in an aside, for a guest or on a phone', () => {
+  // Pure: its name, and the rows under the workspace shown (only the open modules: a press brings one into view).
+  assert.equal(spaceNavLabel('Lisbon in autumn'), 'Lisbon in autumn and workspaces');
+  assert.equal(spaceNavLabel('  '), 'Workspaces');
+  assert.deepEqual(navModuleRows([{ id: 'a', open: true }, { id: 'b', open: false }, null, { id: 'c', open: true }]).map((r) => r.id), ['a', 'c']);
+  assert.deepEqual(navModuleRows(null), []);
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
+  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot"><\/div>/, 'head, list, foot');
+  assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own: the theme\'s, in style.css');
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  // Where it shows: the one bar (a space, not Home over it, never a guest), never an aside, never a phone.
+  assert.match(space, /function spaceNavShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && !phoneWidth\(\);/);
+  assert.match(space, /const oneBar = \(\) => Boolean\(currentSpace\) && !viewingHome && !guestToken && me\?\.role !== 'guest';/);
+  // It sits in #space-body, before #space-area (the strip's row over the work area); a pop-out takes the whole body along.
+  assert.match(space, /spaceBodyEl\.prepend\(spaceNav\.el\);/);
+  assert.match(space, /win\.document\.body\.appendChild\(spaceBodyEl\);/, 'pop out moves the nav with the canvas');
+  assert.match(space, /document\.body\.appendChild\(spaceBodyEl\);/, 'and back');
+  const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
+  assert.match(html, /<div class="space-body" id="space-body">[\s\S]*?<div class="space-area" id="space-area">[\s\S]*?<div class="work" id="work">/);
+  // A module row brings that module into view and focus; it opens, closes and moves nothing.
+  assert.match(space, /function bringModule\(id\) \{\n\s*canvas\.bring\(id\);\n\}/);
+  const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
+  const bring = canvasJs.slice(canvasJs.indexOf('    bring(id) {'), canvasJs.indexOf('    handleNotification(n) {'));
+  assert.match(bring, /if \(mod\.mode === 'float' && mod\.el\?\.style\) front\(mod\.el\);/, 'a floating one comes to the front');
+  assert.ok(!/close|openModule|dock\(|setView/.test(bring), 'bring() only shows and focuses');
+  // The stylesheet: its width token, never at 640px and below, the top bar's breadcrumb not drawn beside it.
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  assert.match(css, /--space-nav-w: 232px;/);
+  assert.match(css, /\.space-nav \{[^}]*width: var\(--space-nav-w\);[^}]*background: var\(--nav-primary-bg\);/);
+  assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
+});
+
 console.log(`check-nav: OK (${n} tests)`);

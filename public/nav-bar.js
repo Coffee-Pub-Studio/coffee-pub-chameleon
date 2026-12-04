@@ -18,12 +18,12 @@
 // Layout, Full screen, Pop out, Pull participants back and every module tool. It lives in whichever bar the
 // page names with setWorkspace(): the top bar wider than a phone, where it sits nearest the middle (last in the left zone,
 // first in the right) and folds into the top bar's own "..."; the space bar where that is the phone's tab bar. 'only'
-// shows while the page's setWorkspace({ shown }) says so (the space page: not in an aside), 'every' always). A left-zone tool of either bar may also give `fit(avail)`:
-// the fit (fitBar, below) calls it with the width it may take before anything folds (fitWidth), and the tool shrinks to fit
-// (Who is here: its names become the count, then portraits drop, then it shows only the short count; the top
-// bar's layout tabs: into their "..."); one that says `fitFirst` is fitted first, with the others at
-// their least, so they give way before it does; one that says `yieldFirst` (Who is here in the top bar, Thomas 2026-10-14:
-// before the layout tabs) is fitted first with the others at their fullest, so it gives way before they do. (The phase chip had a
+// shows while the page's setWorkspace({ shown }) says so (the space page: not in an aside), 'every' always). A tool of either
+// bar may also give `fit(avail)`: the fit (fitBar, below) calls it with the width it may take before anything folds
+// (fitWidth), and the tool shrinks to fit (Who is here: its names become the count, then portraits drop, then it shows only
+// the short count). In the left zone (fitLeft: the space bar's Online) one that says `fitFirst` is fitted first, with the
+// others at their least, so they give way before it does. In the right zone (fitRight: Who is here in the top bar,
+// plan-left-nav-layout.md) it gives way before any tool there folds. (The phase chip had a
 // fit in the top bar; it is the space bar's status strip now, plan-space-status-strip.md, and has none.) `register()` returns the element drawn, which lives
 // until `unregister()`, so the page may mark it (a data attribute the overlay opener looks for).
 //
@@ -785,9 +785,7 @@ function fitPhone(b, el, width) {
 }
 
 // A bar's left-zone tools that can give way (`fit`): each is told what it may take, and gives it before anything
-// folds: what the rest of the left zone and the right zone at its full width leave (fitWidth). A tool that says
-// `yieldFirst` (Who is here) is fitted first, with the others (the layout tabs) at their fullest (fit(Infinity)), so it
-// gives way before they do: its names become the count and its portraits go first, and they take what is left. A tool
+// folds: what the rest of the left zone and the right zone at its full width leave (fitWidth). A tool
 // that says `fitFirst` is fitted first, with the others at their least (fit(0)), so they give way before it does; they
 // then take what it leaves, and it is fitted once more to what they took (a least is not always the width a tool
 // settles at), so the left zone never runs past its column because of it. `right` is the right zone's
@@ -797,9 +795,7 @@ function fitLeft(bar, { width, gap, right }) {
   const b = bars[bar];
   if (!b || !b.zones.left) return;
   const fitting = [...tools.values()].filter((t) => t.bar === bar && t.zone === 'left' && typeof t.fit === 'function' && els.has(t.id) && !els.get(t.id).hidden);
-  fitting.sort((a, c) => Number(Boolean(c.yieldFirst)) - Number(Boolean(a.yieldFirst)) || Number(Boolean(c.fitFirst)) - Number(Boolean(a.fitFirst)));
-  // The tools that give way first are measured against the rest at their fullest.
-  if (fitting.some((t) => t.yieldFirst)) for (const t of fitting) { if (!t.yieldFirst) { try { t.fit(Infinity); } catch { /* keeps its size */ } } }
+  fitting.sort((a, c) => Number(Boolean(c.fitFirst)) - Number(Boolean(a.fitFirst)));
   const fitOne = (t) => {
     const rest = naturalWidth(b.zones.left, els.get(t.id), { margins: false });
     const avail = fitWidth({ width, gap, left: rest.w + (rest.n ? rest.gap : 0), right });
@@ -809,6 +805,23 @@ function fitLeft(bar, { width, gap, right }) {
   if (first.length) for (const t of fitting) { if (!t.fitFirst) { try { t.fit(0); } catch { /* keeps its size */ } } }
   for (const t of fitting) fitOne(t);
   for (const t of first) fitOne(t);
+}
+
+// A bar's right-zone tools that can give way (`fit`: Who is here in the top bar, plan-left-nav-layout.md decision 1): each
+// is told what the left zone and the rest of the right zone, at its full width with nothing folded, leave (fitWidth), and
+// gives way to that before any of the right zone's tools fold. Measured while the bar is `nav-measuring`; a tool hidden by
+// its `visible` is left alone.
+function fitRight(bar, { width, gap }) {
+  const b = bars[bar];
+  const fold = folds[bar];
+  if (!b || !b.zones.right) return;
+  const fitting = [...tools.values()].filter((t) => t.bar === bar && t.zone === 'right' && typeof t.fit === 'function' && els.has(t.id) && !els.get(t.id).hidden);
+  for (const t of fitting) {
+    const rest = naturalWidth(b.zones.right, [els.get(t.id), fold && fold.more].filter(Boolean));
+    const left = b.zones.left ? Math.ceil(naturalWidth(b.zones.left, null, { margins: false }).w) : 0;
+    const avail = fitWidth({ width, gap, left, right: rest.w + (rest.n ? rest.gap : 0) });
+    try { t.fit(avail); } catch { /* a tool that cannot measure keeps its size */ }
+  }
 }
 
 // On a phone every tool shown in the space bar is a tab (system.css, tabbar block): the tool's button (an element tool's
@@ -825,8 +838,8 @@ function markTabs(b, phoneNow) {
 }
 
 // Fit a bar to its width (plan-one-bar.md, step 7: one fit for both bars). Its left-zone tools that can give way
-// (the top bar's layout tabs: the favorites into their "..." first, before anything folds; the space bar's Online) shrink
-// to what the rest of the bar leaves (fitLeft), then its right zone folds into its "..." (foldCount: in the top bar only
+// (the space bar's Online) shrink to what the rest of the bar leaves (fitLeft), and its right-zone ones (Who is here in
+// the top bar) to what the rest of the bar leaves them (fitRight), then its right zone folds into its "..." (foldCount: in the top bar only
 // the Workspace's tools, see foldSteps). On a phone the space bar is the tab bar (fitPhone), and the top bar's one row
 // is its own (step 8: each fitting tool is whole again; nothing folds).
 function fitBar(bar) {
@@ -867,6 +880,9 @@ function fitBar(bar) {
     el.classList.add('nav-measuring');
     if (width > 0 && shownEl(el)) {
       const gap = px(cs.columnGap);
+      // A right-zone tool that can give way (`fit`: Who is here in the top bar) does so first, before anything folds
+      // (fitRight), so the widths below are the ones it settled at.
+      fitRight(bar, { width, gap });
       // What may fold: the right zone's tools of this bar, in drawing order; in the top bar only the Workspace's.
       const list = [...tools.values()].filter((t) => t.bar === bar && t.zone === 'right' && els.has(t.id) && (bar === 'secondary' || t.workspace));
       const inOrder = [...right.children].map((c) => c.dataset && c.dataset.navTool).filter(Boolean).map((id) => tools.get(id)).filter((t) => t && list.includes(t));

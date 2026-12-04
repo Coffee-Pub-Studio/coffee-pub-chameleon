@@ -1826,7 +1826,7 @@
    "wait": "[data-layout-tab][aria-label^=\"Workspace,\"]",
    "steps": [
     {
-     "click": "#layout-tabs-more"
+     "click": "#space-nav-new-menu"
     },
     {
      "click": "button.host-menu-item",
@@ -2060,12 +2060,6 @@
    "steps": [
     {
      "sleep": 1500
-    },
-    {
-     "click": "#layout-tabs-more"
-    },
-    {
-     "sleep": 300
     },
     {
      "eval": "[...document.querySelectorAll('button,a,li,div,span')].filter(e=>e.textContent.trim()==='Documents'&&e.getClientRects().length).pop().click()"

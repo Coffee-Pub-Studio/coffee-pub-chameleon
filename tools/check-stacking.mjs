@@ -35,6 +35,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
 
+// The work area is the window less the left nav (plan-left-nav-layout.md, step 4): the cases are written for a 1280px work
+// area (the docked limit of 3 there), so the window is the nav's width wider.
+const NAV_W = Number((fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public/style.css'), 'utf8').match(/--space-nav-w: (\d+)px;/) || [])[1]) || 0;
+const WIDE = 1280 + NAV_W;
+
 const say = (...a) => console.log('check-stacking:', ...a);
 const failures = [];
 const expect = (ok, what) => { if (!ok) failures.push(what); return ok; };
@@ -90,7 +95,7 @@ async function main() {
     // Each look by another person of the trip, so nothing one tab left (its presence on the trip) meets the next.
     for (const [mode, who] of (only ? [only] : ['light', 'dark']).map((m) => [m, m === 'dark' ? 'sam' : 'mia'])) {
       const tab = new Tab(browser.cdp, S.ctx);
-      await tab.open(1280, mode, true);
+      await tab.open(WIDE, mode, true);
       const desk = await fetch(`${S.base}${WS}`, { method: 'POST', headers: { cookie: S.cookies[who].map((c) => `${c.name}=${c.value}`).join('; '), 'content-type': 'application/json', origin: S.base }, body: JSON.stringify({ name: 'Desk' }) });
       if (desk.status !== 201) throw new Error(`${who}'s own workspace was refused: ${desk.status} ${await desk.text()}`);
       WSID = (await desk.json()).workspace.id;
@@ -380,11 +385,11 @@ async function main() {
         // 10. A short canvas collapses the lowest by itself, and opens it again.
         await openFromLayoutMenu('Research');
         await menuOf('research'); await pick('Stack with...'); await pick('Below Polls');
-        await size(1280, 520);
+        await size(WIDE, 520);
         s = await state();
         const low = s.docked.find((d) => d.id === 'research');
         expect(low.folded && low.h === 36 && s.canvasH < 3 * 156, `${L} at ${s.canvasH} px the lowest section did not collapse by itself: ${JSON.stringify(s.docked)}`);
-        await size(1280, 900);
+        await size(WIDE, 900);
         s = await state();
         expect(!s.docked.find((d) => d.id === 'research').folded && s.docked.filter((d) => d.stacked).every((d) => d.h >= 156), `${L} the height back, the section did not open again: ${JSON.stringify(s.docked)}`);
 
@@ -399,7 +404,7 @@ async function main() {
         await sleep(300);
         expect(!(await menuItems()).some((x) => /^(Stack with|Move up|Move down|Move out|Collapse|Expand|Equal heights)/.test(x.text)), `${L} a phone's menu has stack entries`);
         await closeMenus();
-        await size(1280, 900);
+        await size(WIDE, 900);
         s = await state();
         expect(s.groups.includes('Stacked: Maps, Polls, Research'), `${L} back at 1280 the stack is not drawn again: ${JSON.stringify(s.groups)}`);
 
@@ -439,7 +444,7 @@ async function main() {
         // Window Mode keeps the stacks it puts away in that memory: so this part starts from a Workspace of its own, the stack of
         // three stored (as a person's stack is), entered and shown by the Workspace tab, not the layout loaded above.
         await enter(['travel', 'maps', 'polls', 'research'], { maps: { stack: 's1', at: 0, h: 0.4, dockW: 520 }, polls: { stack: 's1', at: 1, h: 0.3, dockW: 520 }, research: { stack: 's1', at: 2, h: 0.3, dockW: 520 } });
-        await tab.eval(`document.querySelector('[data-layout-tab="${WSID}"]').click()`); // it may sit in the "..." at 1280
+        await tab.eval(`document.querySelector('[data-layout-tab="${WSID}"]').click()`); // a row of the left nav
         await sleep(1500);
         // Uneven heights and the lowest collapsed, in a stack of three beside the Itinerary.
         await tab.eval(`document.querySelectorAll('#canvas > .stack-divider')[0].focus()`);
@@ -509,7 +514,7 @@ async function main() {
         await tab.waitFor('#canvas .module-docked');
         await sleep(1500);
         expect(await widths() === '460,460', `${L} a reload at 390 px rewrote the stack's stored width: ${await widths()}`);
-        await size(1280, 900);
+        await size(WIDE, 900);
         await tab.cdp.send('Page.reload', {}, tab.sid);
         await tab.waitFor('#canvas .module-docked.in-stack');
         await sleep(1500);
@@ -519,7 +524,7 @@ async function main() {
         // column; a reload opens it again with the same stack; the Workspace tab brings the Workspace's own stack back.
         const workspaceStack = whole(await state());
         const forAllStack = (st) => ({ stack: st.docked.filter((d) => d.stacked).sort((a, b) => a.top - b.top).map((d) => d.id).join(), travel: st.docked.find((d) => d.id === 'travel'), groups: st.groups, hs: st.docked.filter((d) => d.stacked).map((d) => d.h) });
-        // A shared workspace is a tab in the bar (plan-shared-workspaces.md, step 3); at 1280 it may sit in the "...", so pressed as a button.
+        // A shared workspace is a tab in the bar (plan-shared-workspaces.md, step 3); pressed as a button.
         expect(await tab.eval(`(() => { const b = document.querySelector('[data-layout-tab="${forAll}"]'); if (b) b.click(); return Boolean(b); })()`), `${L} the bar has no "Stacked for all" tab`);
         await tab.waitFor(`[data-layout-tab="${forAll}"][aria-current="page"]`);
         await sleep(1500);
@@ -531,7 +536,7 @@ async function main() {
         await sleep(1500);
         fa = forAllStack(await state());
         expect(fa.stack === 'polls,research' && fa.groups.length === 1 && Math.abs(fa.hs[0] - fa.hs[1]) <= 2, `${L} after a reload the layout for everyone came back as ${JSON.stringify(fa)}`);
-        await tab.eval(`document.querySelector('[data-layout-tab="${WSID}"]').click()`); // it may sit in the "..." at 1280
+        await tab.eval(`document.querySelector('[data-layout-tab="${WSID}"]').click()`); // a row of the left nav
         await tab.waitFor(`[data-layout-tab="${WSID}"][aria-current="page"]`);
         await tab.waitFor('#canvas .module-docked.in-stack');
         await sleep(1500);

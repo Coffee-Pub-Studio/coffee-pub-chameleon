@@ -108,9 +108,14 @@
        stacking a second bar of ours on top of it. -->
   <iframe class="page-overlay" id="page-overlay-frame" title="Page" hidden></iframe>
 
+  <!-- A space under the top bar (plan-left-nav-layout.md, decision 1 and step 4): the left nav (space.js puts the one drawn
+       by public/space-nav.js first in here: the switcher, the workspaces, Set up), and right of it the area holding the
+       status strip (#subnav, which space.js moves here wider than a phone) above the work area. Pop out takes the whole of
+       it with the top bar. At 640px and below the nav is not drawn and the area is the work area alone, as before. -->
+  <div class="space-body" id="space-body">
+  <div class="space-area" id="space-area">
   <!-- The work area: the canvas, then the always-on column (the call and the chat, plan-one-bar.md step 6) on its right
-       (plan-left-nav-layout.md, decision 3). The whole of it pops out as one. At 640px and below the column is not drawn:
-       the phone keeps its tabs. -->
+       (plan-left-nav-layout.md, decision 3). At 640px and below the column is not drawn: the phone keeps its tabs. -->
   <div class="work" id="work">
   <!-- Everything in the call lives inside the canvas so it can pop out as one. -->
   <main class="canvas" id="canvas" hidden>
@@ -443,6 +448,8 @@
          (prefs.conferenceChatHeight). -->
     <div class="side-column-splitter side-column-splitter-chat" id="side-column-chat-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the chat" tabindex="0" title="Drag to resize" hidden></div>
   </aside>
+  </div>
+  </div>
   </div>
 
   <!-- @livekit/track-processors (background blur) imports these two by bare
