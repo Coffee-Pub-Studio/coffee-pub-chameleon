@@ -1,7 +1,7 @@
 {
   "id": "documents",
   "name": "Documents",
-  "version": "0.12.8",
+  "version": "0.12.9",
   "icon": "file-lines",
   "color": "orange",
   "description": "Shared notes for the {space}: session notes, handouts and plans. One person edits at a time and everyone reads along.",
@@ -81,8 +81,7 @@
       "src/documents-lib-u-coedit-sync.js",
       "src/documents-lib-v-coedit-save.js",
       "src/documents-lib-w-coedit-snapshot.js",
-      "src/documents-lib-y-clip-html.js",
-      "src/documents-lib-z-comments.js"
+      "src/documents-lib-y-clip-html.js"
     ],
     "provides": [
       {
@@ -170,6 +169,15 @@
           "pageSize": "\"letter\" or \"a4\".",
           "paper": "A paper's name, such as \"light-white\", or a colour like #fdf6e3."
         }
+      },
+      {
+        "name": "comment",
+        "label": "Comment on this document",
+        "description": "Start a comment thread on some words of a document.",
+        "effect": "write",
+        "aiChat": false,
+        "input": { "document": "ref:documents:document", "text": "text", "quote": "string" },
+        "inputHints": { "text": "The comment, up to 2,000 characters.", "quote": "The words it is about, exactly as they stand in the document, once." }
       },
       {
         "name": "deleteDocument",

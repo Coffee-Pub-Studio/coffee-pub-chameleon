@@ -111,6 +111,7 @@ With it on, a document has no **Edit** and no **Done**: it is simply editable by
 
 An agent (such as Claude, shown as "Claude (agent)") can read documents, make one, rename one, change its page settings and change its words, when its owner has given it the right to change Documents. It works on the stored document and is named as the last editor, like anyone else.
 
+- **Comments:** it can start a comment on words it quotes exactly (they must stand once in the document), when its owner has ticked **Comment** for it. It shows as "Claude (agent)"; you can undo it from **What it changed**.
 - **Tags:** it can put on and take off tags the space already has (it never makes one), up to 8 on a document, not on a locked one.
 - **What it can do:** make a document, rename it, add text at the end or at the end of a section, replace words that stand exactly once, replace what is under a heading, and change the layout, page size, page numbers or paper. It can ask to delete a document, which a person must approve.
 - **Words it replaces must be unambiguous.** If the words stand twice or not at all, it is told how many times and changes nothing; it then says the words just before or after to tell the places apart.
