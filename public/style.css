@@ -9600,6 +9600,107 @@ h4.setup-subheading {
     display: none;
   }
 }
+
+/* The phone drawer (step 6, "Phones"; boards A phone nav and G phone). At 640px and below the same nav is the top bar's
+   menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: the switcher at its top, the workspaces with
+   the shown one's modules, New workspace, and Leave at its foot; the menu's own entries follow. Its rows are the menu's rows
+   (.topbar.menu-open .links .core-link: 44px, the menu's type). While the menu holds it, the panel is a drawer from the
+   left edge under the top bar down to the tab bar, and scrolls inside. The menu button carries the space's name, right
+   after the logo, where the switcher was. */
+@media (max-width: 640px) {
+  .topbar .links > .space-nav.space-nav-drawer:not([hidden]) {
+    display: flex;
+    width: auto;
+    border-right: 0;
+    background: none;
+    color: inherit;
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-head,
+  .space-nav.space-nav-drawer > .space-nav-foot {
+    padding: 0;
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-list {
+    overflow: visible;
+    padding: var(--space-1) 0;
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-head > .space-switcher > button.space-switcher-button {
+    border: 1px solid var(--border);
+  }
+
+  .space-nav.space-nav-drawer .space-nav-modules > .space-nav-module {
+    padding-left: calc(var(--space-3) + 22px + var(--space-3)); /* under the name, past the menu row's 22px icon */
+    color: var(--text-muted);
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-fold {
+    display: none;
+  }
+
+  /* A thumb's target: each workspace's faces and chevron, and New workspace's chevron, as tall as the row and at least as wide. */
+  .space-nav.space-nav-drawer > .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu),
+  .space-nav.space-nav-drawer > .space-nav-list > .space-nav-new > .space-nav-new-menu {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot {
+    padding-top: var(--space-1);
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-leave {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    color: var(--danger-text);
+  }
+
+  .topbar.menu-open nav.links:has(> .space-nav-drawer:not([hidden])) {
+    top: 100%;
+    right: auto;
+    left: 0;
+    width: min(320px, calc(100vw - 56px));
+    max-width: none;
+    max-height: calc(100dvh - 100% - var(--bar-h) - env(safe-area-inset-bottom, 0px)); /* down to the tab bar, which stays on top */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-left: 0;
+    border-radius: 0 var(--radius-large) var(--radius-large) 0;
+  }
+
+  /* It scrolls rather than squeezing its rows (a divider would shrink to nothing). */
+  .topbar.menu-open nav.links:has(> .space-nav-drawer:not([hidden])) > * {
+    flex-shrink: 0;
+  }
+
+  .topbar > .nav-toggle.nav-toggle-named {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    height: 44px;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    padding: 0 var(--space-1);
+  }
+
+  .topbar:has(> .nav-toggle-named) > .nav-left {
+    flex: none;
+  }
+
+  /* The menu button names the space: the breadcrumb is not drawn beside it, as it is not beside the switcher. */
+  .topbar:has(> .nav-toggle-named) > .nav-left > .crumb {
+    display: none;
+  }
+
+  .topbar > .nav-toggle-named > .nav-toggle-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--header-text);
+  }
+}
 /* space-nav:end */
 
 /* --- the always-on column (plan-one-bar.md, decision 2 and step 6) ----------------------------------------------

@@ -17,6 +17,10 @@
  *   - the left nav folds (plan-left-nav-layout.md, step 5): with no choice kept it starts folded at 1000px and open at 1280px
  *     and follows the window across 1200px, writing nothing; a press (pointer or keyboard) writes app.spaceNav once, keeps
  *     the keyboard on the button, gives the canvas the width, and wins at both widths, after a reload and in another space
+ *   - the phone drawer (plan-left-nav-layout.md, step 6): at 390px the menu button names the space and opens the same nav,
+ *     the switcher first and focused, Leave in it (not the tab bar), never folded and never writing the fold key; a workspace
+ *     picked there is shown, written once as the last layout (a reload keeps it), the tab bar is moduleRows() for it, and the
+ *     drawer closes with the keyboard on the menu button; a module row shows its module; Escape closes it
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -34,6 +38,7 @@ const test = async (name, fn) => {
 };
 
 let layoutTabs = null;
+let moduleRows = null;
 // --- the order, in-process ----------------------------------------------------------------------------------------
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-restore-layout-'));
@@ -41,7 +46,7 @@ let layoutTabs = null;
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(dir, 'layout-ids.js')); // the Workspace's id and the saved layout's form, imported from beside opens-with
   const { firstVisitLayout, firstVisitShape } = await import(pathToFileURL(path.join(dir, 'opens-with.mjs')).href);
   fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), path.join(dir, 'primary-nav.mjs'));
-  ({ layoutTabs } = await import(pathToFileURL(path.join(dir, 'primary-nav.mjs')).href)); // the left nav's rows, held against the page
+  ({ layoutTabs, moduleRows } = await import(pathToFileURL(path.join(dir, 'primary-nav.mjs')).href)); // the left nav's rows and the tab bar's, held against the page
   fs.rmSync(dir, { recursive: true, force: true });
   const fv = (layout) => ({ layout, shape: null });
   const cases = [
@@ -343,6 +348,57 @@ try {
     await sleep(800);
     assert.equal(await shown(tab), other, 'a press on a folded workspace icon shows it');
     // Put back for the next run in this browser: nothing kept.
+    await tab.eval(`localStorage.removeItem('app.spaceNav')`);
+  });
+
+  await test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the menu button opens the left nav with the switcher first; a workspace picked there sets the tab bar to its modules and writes the last layout; a fold kept wider never folds it', async () => {
+    const KEYHOOK = `(() => { window.__navWrites = []; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'app.spaceNav') window.__navWrites.push(v); return o.apply(this, arguments); }; try { localStorage.setItem('app.spaceNav', '{"folded":true}'); } catch (e) {} window.__navWrites = []; })()`;
+    assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/last-layout`, { layout: 'conference' })).status, 200, 'she starts on the Conference');
+    const tab = await open(`/#join=${ctx.trip}`, 'mia', 390);
+    await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYHOOK }, tab.sid);
+    await reload(tab);
+    const isOpen = () => tab.eval(`document.getElementById('topbar').classList.contains('menu-open')`);
+    const tabBar = () => tab.eval(`[...document.querySelectorAll('#modules-menu .sdk-tabbar-tab')].map((b) => b.dataset.builtin || b.dataset.module)`);
+    // Closed: the menu button names the space; no Leave in the tab bar (it is the drawer's), the nav not drawn.
+    assert.match(await tab.eval(`document.getElementById('nav-toggle').getAttribute('aria-label')`), /^\S.*\. Menu$/, 'the menu button carries the space\'s name');
+    assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'closed: no nav drawn');
+    assert.equal(await tab.eval(`Boolean(document.getElementById('leave-space')?.getClientRects().length)`), false, 'no Leave in the tab bar');
+    await tab.click('#nav-toggle');
+    await sleep(500);
+    assert.equal(await isOpen(), true);
+    const d = await tab.eval(`(() => { const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, focus: document.activeElement?.classList.contains('space-switcher-button') && n.contains(document.activeElement), first: n.querySelector('.space-nav-head > .space-switcher') !== null, leave: Boolean(document.getElementById('space-nav-leave')?.getClientRects().length), fold: Boolean(document.getElementById('space-nav-fold')?.getClientRects().length), spaces: [...document.querySelectorAll('#topbar .nav-right [id^="menu-space-"]')].filter((e) => e.getClientRects().length).length }; })()`);
+    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', focus: true, first: true, leave: true, fold: false, spaces: 0 }, `the nav in the menu, never folded, the switcher first and focused, Leave in it, no fold button, the spaces only in the switcher (${JSON.stringify(d)})`);
+    // Pick a locked workspace (the Calendar's): the tab bar is its modules, written once as the last layout, the drawer closes.
+    const rows = await tab.eval(`[...document.querySelectorAll('#space-nav [data-layout-tab]')].map((b) => b.dataset.layoutTab)`);
+    assert.ok(rows.includes('calendar'), `the Calendar is a row (${rows.join(', ')})`);
+    const before = await puts(tab);
+    await tab.click('#space-nav [data-layout-tab="calendar"]');
+    await sleep(1200);
+    assert.equal(await isOpen(), false, 'a pick closes the drawer');
+    assert.equal(await tab.eval(`document.activeElement?.id`), 'nav-toggle', 'the keyboard is back on the menu button');
+    assert.equal((await puts(tab)) - before, 1, 'one write for the pick');
+    assert.equal((await layoutsAs('mia')).last, 'calendar', 'written as the last layout');
+    const list = await tab.eval(`(() => { const l = window.hostModules.navList(); return l; })()`);
+    assert.equal(list.locked, true, 'the Calendar\'s workspace is locked');
+    assert.deepEqual(await tabBar(), moduleRows(list).map((r) => r.id), 'the tab bar is moduleRows() for it');
+    assert.ok((await tabBar()).includes('dest:calendar') && !(await tabBar()).includes('travel'), `its modules, not the Workspace's (${(await tabBar()).join(', ')})`);
+    // A module row: shows it, as its tab does, and closes the drawer.
+    await tab.click('#nav-toggle');
+    await sleep(500);
+    await tab.click('#space-nav [data-nav-module="chat"]');
+    await sleep(600);
+    assert.equal(await tab.eval(`window.hostModules.shownView()`), 'chat', 'a module row shows that module');
+    assert.equal(await isOpen(), false, 'and closes the drawer');
+    // Escape closes it, the keyboard back on the menu button.
+    await tab.click('#nav-toggle');
+    await sleep(400);
+    await tab.key('Escape');
+    await sleep(300);
+    assert.deepEqual([await isOpen(), await tab.eval(`document.activeElement?.id`)], [false, 'nav-toggle'], 'Escape closes it, focus to the menu button');
+    // A reload keeps the pick; the fold key was never written here.
+    await reload(tab);
+    assert.equal(await shown(tab), 'calendar', 'a reload opens the workspace picked');
+    assert.equal(await tab.eval(`window.__navWrites.length`), 0, 'the drawer never writes the fold key');
     await tab.eval(`localStorage.removeItem('app.spaceNav')`);
   });
 
