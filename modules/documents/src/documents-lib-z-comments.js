@@ -61,7 +61,7 @@
   }
   // At most DL_CMT.bytes of JSON (the host takes 1 KB): the shown quote gives way first, then the context.
   function dlCmtFit(a, y) {
-    const size = () => new TextEncoder().encode(JSON.stringify(a)).length;
+    const size = () => { let n = 0; for (const ch of JSON.stringify(a)) { const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; } return n; }; // UTF-8 bytes, without TextEncoder (the runner's sandbox has none)
     while (size() > DL_CMT.bytes && a.q.length > 20) a.q = `${a.q.slice(0, Math.max(19, Math.floor(a.q.length * 0.8)) - 1)}…`;
     while (size() > DL_CMT.bytes && (a.p || a.s)) { a.p = a.p.slice(Math.ceil(a.p.length / 2)); a.s = a.s.slice(0, Math.floor(a.s.length / 2)); }
     if (size() > DL_CMT.bytes) return null;

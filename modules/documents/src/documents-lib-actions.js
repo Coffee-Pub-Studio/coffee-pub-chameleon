@@ -12,7 +12,7 @@
   // nobody has open is written at once. A document someone has open is not: its live state is the page's, so the handler writes one key,
   // `handover:<doc>:<request>`, and the page that is the writer applies the same function to the text it holds (documents.js, plan decision 1).
 
-  const DLA = Object.freeze({ textMax: 8000, findMax: 200, openMs: 15000, lockMs: 35000, waitMs: 30000, waiting: 5, sweep: 3 });
+  const DLA = Object.freeze({ commentMax: 2000, quoteMin: 3, textMax: 8000, findMax: 200, openMs: 15000, lockMs: 35000, waitMs: 30000, waiting: 5, sweep: 3 });
   // The excerpt a list shows: the first words as plain text, with the marks of Markdown taken off. The page's own saves read the text with its Markdown reader
   // (marked, which the runner does not load); this is the plain cut of the same words, and the next save by a person makes the reader's.
   function dlaExcerpt(md) {
@@ -234,6 +234,10 @@
     const writes = [...plan.writes.map((c) => ({ key: dlTextKey(id, c.id), value: { id: c.id, doc: id, text: c.text } })), { key: dlDocKey(id), value: record }];
     return { writes, record };
   }
+  // The words of a Markdown text as a person reads them, one string for each line, for finding where a comment points (dlCmtIndex reads letters and digits
+  // only, so the marks that are not letters drop out by themselves; a link keeps its label, not its address). The reading view's own blocks differ in
+  // how they cut the text, never in its letters.
+  const dlaPlainLines = (md) => String(md).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').split('\n');
   const dlaAnswer = (ctx, id, record, note) => ({ ref: dlaRef(ctx, id), data: { ...dlaNote(note), document: record.title, size: record.size } });
 
   const ACTION_HANDLERS = {
@@ -286,6 +290,24 @@
       const page = { ...dlCleanPage(rec), ...(dlaGiven(input.layout) ? { layout: input.layout } : {}), ...(dlaGiven(input.pageSize) ? { pageSize: input.pageSize } : {}), ...(typeof input.pageNumbers === 'boolean' ? { pageNumbers: input.pageNumbers } : {}) };
       const { writes, record } = dlaSave(ctx, id, rec, undefined, { page: dlCleanPage(page), ...(dlaGiven(input.paper) ? { paper: input.paper } : {}) });
       return { writes, ...dlaAnswer(ctx, id, record, 'Changed the page settings.') };
+    },
+    // A comment thread started by the agent on words of a document, for the host to keep (core's `comment` effect; plan contract 7). The module checks the
+    // place: the words stand once in the text. The thread is not a write of the document, so it never waits for someone typing and a locked document takes it too.
+    comment(input, ctx) {
+      const { id, rec } = dlaDoc(input.document, ctx);
+      const text = typeof input.text === 'string' ? dlCleanText(input.text).trim() : '';
+      if (!text) throw new Error('Say what the comment says.');
+      if (text.length > DLA.commentMax) throw new Error(`A comment is at most ${DLA.commentMax.toLocaleString('en-US')} characters.`);
+      const words = typeof input.quote === 'string' ? dlCmtLine(input.quote) : '';
+      const wanted = dlCmtIndex([words]).norm;
+      if (wanted.length < DLA.quoteMin) throw new Error('Quote the words the comment is about, at least three letters.');
+      const index = dlCmtIndex(dlaPlainLines(dlJoin(dlaChunks(ctx, rec).map((c) => c.text))));
+      const first = index.norm.indexOf(wanted);
+      if (first < 0) throw new Error('Those words are not in the document. Quote them exactly as they stand.');
+      if (index.norm.indexOf(wanted, first + 1) >= 0) throw new Error('Those words stand more than once. Quote more of them, so they stand once.');
+      const anchor = dlCmtMake(index, { k0: first, k1: first + wanted.length }, words, null);
+      if (!anchor) throw new Error('Those words are too long to point at. Quote fewer of them.');
+      return { comment: { object: dlDocKey(id), text, anchor, quote: anchor.q, where: dlCut(rec.title, 80) }, ref: dlaRef(ctx, id), data: { ...dlaNote(`Started a comment on "${dlCut(anchor.q, 60)}".`), document: rec.title } };
     },
     // Tags of the space's shared list put on or taken off a document. They are kept in their own record (`tags:<id>`), so this never touches the text and
     // never waits for someone who is typing. An agent never makes a tag: a name that is not in the list is refused.
