@@ -26,12 +26,20 @@
 /* Whether to vote, when it closes and who started it stays plain text; only ending or deleting the poll
    itself (the two ways to lose it) sit behind this "..." in the corner, apart from everything else. */
 .meta { color: var(--text-muted); font-size: var(--text-12); }
+
+/* A choice is two parts in one box: the row (its name, the bar, the count) and, only when it has a detail, the detail beneath it. */
+.choice { overflow: hidden; border-radius: var(--radius-small); background: var(--surface-field); }
+.choice.has-detail > .opt { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.optdetail { padding: var(--space-1) var(--pad-row-x) var(--space-2); color: var(--text-muted); font-size: var(--text-12); line-height: 16px; overflow-wrap: anywhere; }
+
+/* What is least important sits last: how many to pick, who started it, when it closes. */
+.pollinfo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--edge-hairline); color: var(--text-muted); font-size: var(--text-12); }
+.pi-by::before { content: '\00b7'; margin-right: var(--space-2); }
 .meta .sdk-chip-tag { margin-left: var(--space-2); }
 .opt { justify-content: space-between; width: 100%; overflow: hidden; cursor: pointer; }
-.opt:disabled { cursor: default; }
+.opt:disabled { cursor: default; pointer-events: none; } /* a row that cannot be voted in lets the pointer through to its choice, which carries the tooltip */
 .opt .name, .opt .num { position: relative; }
-.opt .name { overflow-wrap: anywhere; }
-.opt .name small { display: block; margin-top: 1px; color: var(--text-muted); font-size: var(--text-12); }
+.opt .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opt.win .num { color: var(--accent); font-weight: var(--weight-strong); }
 .addopt { display: flex; gap: 6px; }
 .addopt input { flex: 1; min-width: 0; }
@@ -43,7 +51,6 @@
    outweighed the question above it. The row keeps the plain row fill; the bar behind it is the vote count alone. */
 .poll .opt.on, .poll .opt.on:hover { background: var(--s); box-shadow: inset 3px 0 0 var(--accent); }
 .poll .opt.on .name { font-weight: var(--weight-strong); }
-.who { margin: -4px 0 0 2px; color: var(--text-muted); font-size: var(--text-11); overflow-wrap: anywhere; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* other spaces' polls on the environment page */

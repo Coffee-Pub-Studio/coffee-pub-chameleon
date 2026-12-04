@@ -327,6 +327,25 @@
   const addOptionHtml = (x) => (adding.has(x.key)
     ? `<div class="addopt"><input type="text" maxlength="100" value="${esc(adding.get(x.key))}" placeholder="Another option" data-addtext="${esc(x.key)}" aria-label="Another option"><button class="btn btn-small" type="button" data-addopt="${esc(x.key)}">Add</button><button class="btn btn-quiet btn-small" type="button" data-addclose="${esc(x.key)}">Done</button></div>`
     : `<div class="addopt"><button class="btn btn-quiet btn-small" type="button" data-addopen="${esc(x.key)}">Add option</button></div>`);
+  // The tooltip of a choice (the shared one, data-tip): who voted for it, and the whole name when the name is cut with an
+  // ellipsis. Run after each drawing and when the window's width changes, since the width decides what is cut.
+  function syncTips() {
+    for (const el of root.querySelectorAll('.choice')) {
+      const name = el.querySelector('.name');
+      const parts = [];
+      if (name && name.scrollWidth > name.clientWidth) parts.push(el.dataset.full);
+      if (el.dataset.voters) parts.push(`Voted by ${el.dataset.voters}`);
+      if (parts.length) el.dataset.tip = parts.join('. ');
+      else delete el.dataset.tip;
+    }
+  }
+  if (window.ResizeObserver) {
+    let lastWidth = 0;
+    new ResizeObserver(() => {
+      const w = $('body').clientWidth;
+      if (w !== lastWidth) { lastWidth = w; syncTips(); }
+    }).observe($('body'));
+  }
   function focusAdd(key, at) {
     const el = root.querySelector(`[data-addtext="${CSS.escape(key)}"]`);
     if (!el) return;
@@ -345,21 +364,26 @@
       const names = counts.get(o.id);
       const width = voters ? Math.round((names.length / Math.max(voters, max, 1)) * 100) : 0;
       const win = leaders.some((l) => l.id === o.id);
-      return `<button type="button" class="sdk-row opt ${mine.includes(o.id) ? 'on mine' : ''} ${win ? 'win' : ''}" data-vote="${esc(x.key)}|${esc(o.id)}" ${votable ? '' : 'disabled'}>
-        <span class="sdk-progress-behind" role="progressbar" aria-label="Votes for ${esc(o.text)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${width}" aria-valuetext="${names.length} of ${voters || 0} voted for it" style="--pct:${width}%"></span><span class="name">${esc(o.text)}${o.date ? `<small>${esc(new Date(o.date + 'T00:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</small>` : ''}${o.desc ? `<small>${esc(o.desc)}</small>` : ''}</span><span class="num">${win ? (leaders.length > 1 ? 'Tied &middot; ' : 'Winner &middot; ') : ''}${names.length}</span></button>
-        ${names.length ? `<div class="who">${esc(names.join(', '))}</div>` : ''}${optionLinkHtml(x, o)}`;
+      // Two parts: the choice (its name, the bar and the count) and, only when it has one, its detail (a day, a few words).
+      const when = o.date ? new Date(o.date + 'T00:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+      const detail = [when, o.desc].filter(Boolean).join(' \u00b7 ');
+      // Who voted for it is the tooltip of the whole choice (its full name too, when the name is cut: syncTips).
+      return `<div class="choice ${detail ? 'has-detail' : ''}" data-voters="${esc(names.join(', '))}" data-full="${esc(o.text)}">
+        <button type="button" class="sdk-row opt ${mine.includes(o.id) ? 'on mine' : ''} ${win ? 'win' : ''}" data-vote="${esc(x.key)}|${esc(o.id)}" ${votable ? '' : 'disabled'}>
+        <span class="sdk-progress-behind" role="progressbar" aria-label="Votes for ${esc(o.text)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${width}" aria-valuetext="${names.length} of ${voters || 0} voted for it" style="--pct:${width}%"></span><span class="name">${esc(o.text)}</span><span class="num">${win ? (leaders.length > 1 ? 'Tied &middot; ' : 'Winner &middot; ') : ''}${names.length}</span></button>
+        ${detail ? `<div class="optdetail">${esc(detail)}</div>` : ''}</div>${optionLinkHtml(x, o)}`;
     }).join('');
     const canManage = mayManage(x);
     const status = closesText(p);
     return `<article class="sdk-card-banded poll ${closed ? 'closed' : ''}" data-poll="${esc(x.key)}">
       <header class="sdk-card-head"><div class="sdk-card-main"><span class="sdk-card-icon" style="--tint: var(--tint-purple)" aria-hidden="true"><span class="ic">${iconSvg(iconNameOf(p))}</span></span><h3 class="sdk-card-title" data-drag="${esc(x.key)}" title="${esc(p.question)}. Drag onto a to-do to link it">${esc(p.question)}</h3><span class="sdk-card-sub">${voters} ${voters === 1 ? 'vote' : 'votes'}</span></div>${canManage ? `<button class="sdk-icon-btn btn-quiet btn-small" type="button" data-menu="${esc(x.key)}" aria-haspopup="menu" aria-label="Poll actions" title="Poll actions">${moreSvg}</button>` : ''}</header>
       <div class="sdk-card-body">
-      <div class="meta">${p.multi ? 'Pick any' : 'Pick one'}${status ? `<span class="sdk-chip-tag">${esc(status)}</span>` : ''}<br>Started by ${esc(p.by || 'someone')}</div>
       <div class="sdk-card-list opts">${opts}</div>
       ${p.addable && votable && p.options.length < MAX_OPTIONS ? addOptionHtml(x) : ''}
       ${x.scope === 'spaces' && !closed ? `<div class="meta">Vote in that ${esc(word('space'))}.</div>` : ''}
       ${backlinksHtml(x)}
       ${closed && x.scope === 'own' && offeredFor(x).length ? `<div class="actions">${offeredFor(x).map((a) => `<button class="btn btn-small" type="button" data-action="${esc(x.key)}|${esc(a.action)}" title="${esc(a.moduleName)}">${esc(a.label)}</button>`).join('')}</div>` : ''}
+      <div class="pollinfo"><span class="pi-pick">${p.multi ? 'Pick any' : 'Pick one'}</span><span class="pi-by">Started by ${esc(p.by || 'someone')}</span>${status ? `<span class="sdk-chip-tag">${esc(status)}</span>` : ''}</div>
       </div>
     </article>`;
   }
@@ -406,6 +430,7 @@
     const typing = root.activeElement && root.activeElement.dataset && root.activeElement.dataset.addtext ? { key: root.activeElement.dataset.addtext, at: root.activeElement.selectionStart } : null;
     $('body').innerHTML = html || `<p class="sdk-empty">${show === 'closed' ? 'No closed polls.' : 'No open polls.'}${canCreate && show !== 'closed' ? ' Start one to get a vote going.' : ''}</p>`;
     if (typing) focusAdd(typing.key, typing.at);
+    syncTips();
     syncStatus();
     syncAttention();
   }
@@ -915,7 +940,9 @@
   // An object dragged from another module onto an option links the option to it.
   const optionAt = (pt) => {
     const el = host.objects.elementAt(pt);
-    const opt = el && el.closest('[data-vote]');
+    // The whole choice (its row and its detail) takes the drop; the row is what lights up.
+    const choice = el && el.closest('.choice');
+    const opt = choice && choice.querySelector('[data-vote]');
     if (!opt) return null;
     const [key, id] = opt.dataset.vote.split('|');
     const x = polls.get(key);
