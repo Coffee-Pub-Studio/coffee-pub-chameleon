@@ -106,8 +106,8 @@ bad({ shape: 'one', areas: 'documents' }, 'This shape has 1 area.', 'areas not a
 bad({ shape: 'one', areas: [null], widths: [100] }, null, 'a width');
 bad({ shape: 'two-equal', areas: ['todo', 'todo'] }, null, 'a module twice');
 ok(cleanShape({ shape: 'two-equal', areas: ['todo', 'todo'] }).error.includes('two areas'), 'twice: says so');
-bad({ shape: 'two-equal', areas: ['chat', null] }, "The chat and the call are in the column on the left; they can't go in an area.", 'chat');
-bad({ shape: 'two-equal', areas: [null, 'conference'] }, "The chat and the call are in the column on the left; they can't go in an area.", 'conference');
+bad({ shape: 'two-equal', areas: ['chat', null] }, "The chat and the call are in the column on the right; they can't go in an area.", 'chat');
+bad({ shape: 'two-equal', areas: [null, 'conference'] }, "The chat and the call are in the column on the right; they can't go in an area.", 'conference');
 bad({ shape: 'one', areas: [3] }, null, 'a number');
 bad({ shape: 'one', areas: ['Bad Id'] }, null, 'a bad id');
 bad({ shape: 'one', areas: ['dest:calendar'] }, null, 'a composite id outside a stack still is not a module id');
@@ -122,7 +122,7 @@ for (const shape of ['tall-split', 'wide-split']) {
     }
   }
 }
-bad({ shape: 'tall-split', areas: [null, 'chat', null] }, "The chat and the call are in the column on the left; they can't go in an area.", 'chat in a stack says the chat sentence');
+bad({ shape: 'tall-split', areas: [null, 'chat', null] }, "The chat and the call are in the column on the right; they can't go in an area.", 'chat in a stack says the chat sentence');
 good({ shape: 'tall-split', areas: ['documents', 'goals', 'schedule'] }, 'ordinary modules stack');
 
 bad({ shape: 'tall-split', areas: [null, 'dest:calendar', null] }, '"dest:calendar" is not a module you can use here.', 'a composite id is not a module id');
