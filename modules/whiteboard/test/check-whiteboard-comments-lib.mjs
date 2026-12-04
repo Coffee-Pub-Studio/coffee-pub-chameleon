@@ -17,7 +17,7 @@ let passed = 0;
 const fails = [];
 const check = (ok, what) => { if (ok) passed += 1; else fails.push(what); };
 
-const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote, wbCommentWordAt, wbCommentGrab, wbCommentTip, wbCommentBlockUnder, wbCommentKey, wbCommentMovesPrune, wbCommentMoved, wbCommentRefind };`)();
+const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote, wbCommentWordAt, wbCommentGrab, wbCommentTip, wbCommentBlockUnder, wbCommentFrameUnder, wbCommentKey, wbCommentMovesPrune, wbCommentMoved, wbCommentRefind };`)();
 const blocks = { n: { type: 'note' }, r: { type: 'rect' }, s: { type: 'stroke' }, h: { type: 'highlight' }, c: { type: 'connector' }, f: { type: 'frame' } };
 const get = (id) => blocks[id] || null;
 
@@ -98,6 +98,12 @@ const boxOf = (id) => boxes[id] || null;
 check(JSON.stringify(lib.wbCommentBlockUnder({ x: 150, y: 150 }, stack, boxOf)) === '{"id":"pic","type":"image"}', 'under a point: the topmost block whose box holds it (the picture in the frame)');
 check(JSON.stringify(lib.wbCommentBlockUnder({ x: 400, y: 300 }, stack, boxOf)) === '{"id":"frame","type":"frame"}', 'under a point only the frame holds: the frame; a stroke over everything is never the block');
 check(lib.wbCommentBlockUnder({ x: 600, y: 300 }, stack, boxOf) === null && lib.wbCommentBlockUnder({ x: 10, y: 20 }, [stack[3]], boxOf) === null, 'no block under it, or only a block with no area: none');
+const nested = [{ id: 'outer', type: 'frame', z: 9 }, { id: 'inner', type: 'frame', z: 1 }, { id: 'note', type: 'note', z: 2 }];
+const nestedBoxes = { outer: { x0: 0, y0: 0, x1: 500, y1: 400 }, inner: { x0: 50, y0: 50, x1: 250, y1: 250 }, note: { x0: 60, y0: 60, x1: 100, y1: 100 } };
+const nb = (id) => nestedBoxes[id] || null;
+check(lib.wbCommentBlockUnder({ x: 70, y: 70 }, nested, nb).id === 'note', 'a block in a frame is the deeper one even when a frame has the higher z');
+check(lib.wbCommentBlockUnder({ x: 200, y: 200 }, nested, nb).id === 'inner' && lib.wbCommentBlockUnder({ x: 400, y: 300 }, nested, nb).id === 'outer', 'with no block, the smallest frame that holds the point');
+check(lib.wbCommentFrameUnder({ x: 70, y: 70 }, nested, nb).id === 'inner' && lib.wbCommentFrameUnder({ x: 700, y: 70 }, nested, nb) === null, 'a press on a frame\'s empty inside is on the smallest frame there; outside every frame, none');
 const oldAnchor = { at: { x: 5, y: 6 } };
 const newAnchor = { at: { x: 50, y: 60 } };
 const moves = new Map([['t', { anchor: newAnchor, until: 1000 }]]);
