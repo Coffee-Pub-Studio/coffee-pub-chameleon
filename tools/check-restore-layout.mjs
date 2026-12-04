@@ -22,7 +22,7 @@
  *     picked there is shown, written once as the last layout (a reload keeps it), the tab bar is moduleRows() for it, and the
  *     drawer closes with the keyboard on the menu button; Escape closes it
  *   - no module rows in the left nav (Thomas, 2026-12-04), wide, folded and in the drawer, with the Workspace shown and with a
- *     one-module workspace (the Calendar) shown: the nav lists the switcher, the workspaces, New workspace and Set up or Leave only
+ *     one-module workspace (the Calendar) shown: the nav lists the switcher, the workspaces and the foot (fold, plus, Set up or Leave) only
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -123,12 +123,12 @@ try {
     await sleep(1500);
   };
   // The left nav holds no module rows (Thomas, 2026-12-04): no module row or group, and what is in the workspaces' list is only the
-  // workspaces (their rows, faces, chevrons, the Modified mark and the note), then New workspace; shown or folded, the Workspace or the Calendar.
+  // workspaces (their rows, faces, chevrons, the Modified mark and the note), and nothing after them; shown or folded, the Workspace or the Calendar.
   const noModuleRows = async (tab, why) => {
     const got = await tab.eval(`(() => { const nav = document.getElementById('space-nav'); const own = [...document.querySelectorAll('#space-nav #layout-tabs > *')].filter((e) => !e.matches('[data-layout-tab], .layout-tab-side, .layout-tab-menu, .layout-modified, #layout-favorites-note')).map((e) => e.className || e.tagName);
       return { rows: nav.querySelectorAll('[data-nav-module], .space-nav-module, .space-nav-modules').length, own, list: [...nav.querySelector('.space-nav-list').children].map((e) => e.id || e.className) }; })()`);
     assert.deepEqual([got.rows, got.own], [0, []], `${why}: no module row in the nav (${JSON.stringify(got)})`);
-    assert.ok(got.list.every((c) => /^(layout-tabs|space-nav-new)\b/.test(c)), `${why}: the list is the workspaces, then New workspace (${got.list.join(', ')})`);
+    assert.deepEqual(got.list, ['layout-tabs'], `${why}: the list is the workspaces alone, no New workspace row (${got.list.join(', ')})`);
   };
   const shown = (tab) => tab.eval(`document.querySelector('#layout-tabs [aria-current=page]')?.dataset.layoutTab || null`);
   const puts = (tab) => tab.eval(`window.__puts.length`);
@@ -301,6 +301,19 @@ try {
       assert.ok(folded.tip, 'folded, the icon still names the space on hover');
       await tab.click('#space-nav-fold'); // open again
       await sleep(400);
+      // New workspace is a plus in the foot (Thomas, 2026-12-04: the row made one by accident): no row in the list, the foot reads
+      // fold, plus, then Configuration (when shown), and a press opens the menu and makes nothing.
+      const plus = await tab.eval(`(() => { const f = [...document.querySelectorAll('#space-nav > .space-nav-foot > *')].filter((e) => e.getClientRects().length).map((e) => e.id); const a = document.getElementById('space-nav-add'); return { rows: document.querySelectorAll('.space-nav-new, #space-nav-new').length, foot: f, popup: a.getAttribute('aria-haspopup'), tabs: document.querySelectorAll('#layout-tabs [data-layout-tab]').length }; })()`);
+      assert.equal(plus.rows, 0, 'no New workspace row is drawn');
+      assert.deepEqual(plus.foot.slice(0, 2), ['space-nav-fold', 'space-nav-add'], `the foot reads fold, then plus (${plus.foot.join(', ')})`);
+      assert.equal(plus.popup, 'menu', 'the plus is a menu button');
+      await tab.click('#space-nav-add');
+      await sleep(400);
+      const opened = await tab.eval(`(() => ({ menu: Boolean(document.querySelector('body > .host-menu:not(.host-menu-inline)')), expanded: document.getElementById('space-nav-add').getAttribute('aria-expanded'), sheet: Boolean(document.querySelector('dialog[open]')), tabs: document.querySelectorAll('#layout-tabs [data-layout-tab]').length }))()`);
+      assert.deepEqual([opened.menu, opened.expanded, opened.sheet, opened.tabs], [true, 'true', false, plus.tabs], `a press on the plus opens the menu and makes no workspace (${JSON.stringify(opened)})`);
+      await tab.key('Escape');
+      await sleep(300);
+      assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-add', 'Escape closes the menu and the keyboard is back on the plus');
       // Home over the space: no nav.
       await tab.click('#brand-home-link');
       await sleep(1500);

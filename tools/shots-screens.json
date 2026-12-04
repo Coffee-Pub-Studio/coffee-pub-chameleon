@@ -1826,7 +1826,7 @@
    "wait": "[data-layout-tab][aria-label^=\"Workspace,\"]",
    "steps": [
     {
-     "click": "#space-nav-new-menu"
+     "click": "#space-nav-add"
     },
     {
      "click": "button.host-menu-item",

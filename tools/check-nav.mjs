@@ -539,7 +539,7 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.ok(!/id: 'layout-menu'|openLayoutMenu|layoutButtonShown/.test(space), 'no Layout button');
   assert.match(space, /caret\.className = 'layout-tab-menu';\n\s*caret\.dataset\.tabMenu = t\.layout;/, 'an editable tab wears a caret');
   // One caret for every control that opens a menu in the left nav (Thomas, 2026-12-04): the space switcher, each workspace's
-  // menu and New workspace's menu all draw space-nav.js's menuCaretHtml (the switcher's small filled triangle); a chevron means
+  // menu draw space-nav.js's menuCaretHtml (the switcher's small filled triangle); a chevron means
   // expand or collapse and is never drawn for these, so the rows cannot drift from the switcher.
   {
     const navSrc = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
@@ -547,12 +547,12 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
     assert.match(space, /import \{ createSpaceNav, menuCaretHtml \} from '\/space-nav\.js';/, 'space.js takes the caret from the left nav\'s piece');
     assert.match(space, /spaceSwitcherButton\.innerHTML = [^\n]*menuCaretHtml\('space-switcher-caret'\);/, 'the switcher draws the shared caret');
     assert.match(space, /caret\.innerHTML = menuCaretHtml\(\);/, 'each workspace row\'s menu draws the shared caret');
-    assert.match(navSrc, /id="space-nav-new-menu"[^\n]*>\$\{menuCaretHtml\(\)\}<\/button>/, 'New workspace\'s menu draws the shared caret');
+    assert.ok(!/space-nav-new/.test(navSrc), 'no New workspace row, caret or menu button is drawn in the list');
     const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
     assert.match(cssSrc, /\.space-nav \.space-switcher-caret,\n\.topbar\.menu-open \.links \.space-nav \.space-switcher-caret \{\n\s*width: 1\.25em;\n\s*font-size: var\(--text-11\);\n\s*color: var\(--text-muted\);/, 'the switcher\'s caret is the rows\' size and colour, in the phone drawer too');
     assert.match(cssSrc, /\.layout-tabs > \.layout-tab-menu \{[^}]*color: var\(--text-muted\);[^}]*font-size: var\(--text-11\);/, 'a row\'s menu is the same 11px muted caret');
     const rowCaret = space.slice(space.indexOf("caret.className = 'layout-tab-menu';"), space.indexOf('return [b, side, caret];'));
-    assert.ok(rowCaret.length > 50 && !/chevron/.test(rowCaret.replace(/\/\/[^\n]*/g, '')) && !/chevron-down/.test(navSrc), 'no chevron on a workspace row\'s or New workspace\'s menu');
+    assert.ok(rowCaret.length > 50 && !/chevron/.test(rowCaret.replace(/\/\/[^\n]*/g, '')) && !/chevron-down/.test(navSrc), 'no chevron on a workspace row\'s menu');
   }
   assert.match(space, /canvas\.openMenu\(at, \(\) => tabMenuLead\(id\), \(\) => tabMenuItems\(id\)\);/, 'it opens the canvas\'s menu under the chevron, with the page\'s lead before Arrange and the tab\'s own entries after it');
   assert.match(space, /layoutTabsEl\.addEventListener\('contextmenu', \(event\) => \{/, 'right-click and the menu key open it too');
@@ -634,7 +634,7 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.match(space, /noteEl: menuNote,/);
 });
 
-test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): the layouts for everyone that load as their tab does, New layout for everyone for those who may share, Rename and Delete only on a workspace the person added; New workspace in the tabs\' "..."; no saved layouts or favorites of one\'s own', () => {
+test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): the layouts for everyone that load as their tab does, New layout for everyone for those who may share, Rename and Delete only on a workspace the person added; New workspace from the + in the left nav\'s foot; no saved layouts or favorites of one\'s own', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const items = space.slice(space.indexOf('function tabMenuItems(id) {'), space.indexOf('async function deleteShared('));
   // Bring everyone here is the menu's lead (one menu per tab, Thomas, 2026-12-03), not an entry of the workspace's own.
@@ -655,10 +655,11 @@ test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): t
   // Read again as a menu opens, drawn again while it is open.
   assert.match(space, /onMenu: \(open\) => \{ if \(open\) refreshLayouts\(\); \},/);
   assert.match(space, /mayOwn\(\) \? layoutRequest\('GET', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`\)\.catch\(\(\) => null\) : null,/, 'the person\'s own workspaces, beside the layouts');
-  // New workspace: the left nav's row under the workspaces and its chevron's menu (plan-left-nav-layout.md, step 4), a name
+  // New workspace: the plus in the left nav's foot opens its menu (plan-left-nav-layout.md, step 4), a name
   // in the small sheet, POST, then its tab is shown; the limit says so.
   assert.match(space, /\{ icon: 'plus', label: 'New workspace', onPick: \(\) => \{ tabMenuOpener = from; openNewWorkspace\(\); \} \}/);
-  assert.match(space, /function newWorkspaceRow\(from\) \{/, 'the row itself names the workspace at once');
+  assert.ok(!/newWorkspaceRow/.test(space), 'a press on the plus makes nothing: no function names a workspace on a bare press');
+  assert.match(space, /onAdd: \(from\) => openNewWorkspaceMenu\(from\),/, 'the plus opens New workspace\'s menu and nothing else');
   const add = space.slice(space.indexOf('function openNewWorkspace() {'), space.indexOf('function renameWorkspace('));
   assert.match(add, /layoutRequest\('POST', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`, \{ name \}\)/);
   assert.match(add, /pressLayoutTab\(workspace\.id\);/);
@@ -762,7 +763,7 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.ok(!/api\('GET', '\/api\/modules'\)/.test(space.slice(space.indexOf('// --- the layouts and workspaces of the space'), space.indexOf('// Change icon (plan-layout-views.md'))), 'the Layouts section asks for no catalog: nothing beyond GET .../layouts');
   assert.ok(sheet.indexOf('const startRecord = picker.value();') > sheet.indexOf('const picker = createLayoutPicker({'), 'the start record is the picker\'s read, so an unchanged Edit sheet is not dirty');
   assert.match(sheet, /if \(!savedNow && backTo\) backToLayouts\(backTo\);/, 'Cancel and Escape put the keyboard back on Edit layout in the tab menu');
-  assert.match(sheet, /else if \(!savedNow && \[spaceNav\.newButton, spaceNav\.newMenu\]\.includes\(tabMenuOpener\) && tabMenuOpener\.getClientRects\(\)\.length\) tabMenuOpener\.focus\(\);/, 'a new one asked for from New workspace goes back there');
+  assert.match(sheet, /else if \(!savedNow && tabMenuOpener === spaceNav\.addButton && tabMenuOpener\.getClientRects\(\)\.length\) tabMenuOpener\.focus\(\);/, 'a new one asked for from the plus\'s menu goes back to the plus');
   assert.match(sheet, /setTimeout\(\(\) => \{ const caret = tabMenuButton\(currentLayoutTab\);/, 'Save puts the keyboard on the tab\'s caret once the list is drawn again');
   const back = space.slice(space.indexOf('function backToLayouts('), space.indexOf('// Change icon (plan-layout-views.md'));
   assert.match(back, /if \(!canvas\.menuOpen\(\)\) openTabMenu\(currentLayoutTab\);/, 'the tab menu opens again under the shown tab\'s caret');
@@ -777,7 +778,7 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /:is\([^)]*\.layout-shape-sheet[^)]*\) \{ --dlg-w: var\(--dlg-w-browse\); \}/);
   assert.ok(!/--dlg-w:/.test(css), 'no --dlg-w in style.css');
   // Set up's First visit points to the picker, not to a free-form save.
-  assert.match(setup, /Make one with New workspace for everyone, in the menu at the end of the tabs\./, "Set up's Layout tab points to the tabs' menu, where a workspace for everyone is made");
+  assert.match(setup, /Make one with New workspace for everyone, from the \+ at the foot of the left nav\./, "Set up's Layout tab points to the + in the left nav's foot, where a workspace for everyone is made");
   assert.ok(!/save one from the/.test(setup), 'the old way is gone');
 });
 
@@ -3171,13 +3172,17 @@ test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements;
 });
 
 fs.rmSync(layoutsDir, { recursive: true, force: true });
-test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces, New workspace and Set up, no module rows; never on Home, in an aside, for a guest or on a phone', () => {
+test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces and, in the foot, the fold, the plus (New workspace\'s menu) and Set up, no module rows; never on Home, in an aside, for a guest or on a phone', () => {
   // Pure: its name.
   assert.equal(spaceNavLabel('Lisbon in autumn'), 'Lisbon in autumn and workspaces');
   assert.equal(spaceNavLabel('  '), 'Workspaces');
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
-  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot">\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"[^>]*>[\s\S]*?<\/button>\n\s*<button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden>/, 'head, list, foot (the fold button first, then the phone drawer\'s Leave)');
+  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list"><\/div>\n\s*<div class="space-nav-foot">\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"[^>]*>[\s\S]*?<\/button>\n\s*<button type="button" class="space-nav-add" id="space-nav-add"[^>]*aria-haspopup="menu" aria-expanded="false" hidden>[\s\S]*?<\/button>\n\s*<button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden>/, 'head, list, foot (the fold button first, then the plus, then the phone drawer\'s Leave)');
+  assert.ok(!/space-nav-new|onNewMenu|showNew\b/.test(piece), 'no New workspace row, caret or old handler is left in the piece');
+  assert.match(piece, /addButton\.addEventListener\('click', \(\) => onAdd\?\.\(addButton\)\);/, 'the plus opens the menu on a press');
+  assert.match(piece, /addButton\.addEventListener\('contextmenu'/, 'right-click and Shift+F10 on the plus open the same menu');
+  assert.ok(!/onNew\b/.test(piece) && !/list\.addEventListener\('contextmenu'/.test(piece), 'the plus only opens the menu, and the empty list opens nothing');
   assert.match(piece, /if \(setup && setup\.parentNode !== foot\) foot\.append\(setup\);/, 'Set up (Configuration) goes last in the foot: the fold button precedes it, on screen and in the keyboard\'s order');
   assert.ok(!/foot\.prepend\(setup\)/.test(piece), 'never before the fold button');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own: the theme\'s, in style.css');
@@ -3192,7 +3197,7 @@ test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding th
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   assert.match(html, /<div class="space-body" id="space-body">[\s\S]*?<div class="space-area" id="space-area">[\s\S]*?<div class="work" id="work">/);
   // No module rows (Thomas, 2026-12-04: what a workspace holds is not actionable in the nav): the nav is the switcher, the
-  // workspaces, New workspace and Set up or Leave, wide, folded and as the phone drawer.
+  // workspaces and the foot (fold, plus, Set up or Leave), wide, folded and as the phone drawer.
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   const styles = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.ok(!/drawModules|data-nav-module|onModule|space-nav-module|navModuleRows/.test(piece), 'the piece draws no module rows');
@@ -3258,8 +3263,6 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   // Folded, every control names itself with the shared tooltip; the browser's own title is held back.
   assert.match(piece, /b\.dataset\.tip = words;/);
   assert.match(piece, /b\.removeAttribute\('title'\);/);
-  // New workspace's menu opens from its row too (the folded nav draws no chevron).
-  assert.match(piece, /newButton\.addEventListener\('contextmenu'/);
   // The page: the canvas takes the width through its own resize path; the nav follows the window it is in (popped out).
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /function spaceNavFolded\(\) \{\n\s*paintSetupTool\(\);\n\s*canvas\.resized\(\);\n\s*applyLayout\(\);\n\}/);
@@ -3273,7 +3276,7 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   assert.match(css, /--space-nav-w-folded: 56px;/);
   assert.match(css, /\.space-nav\.space-nav-folded \{\n\s*width: var\(--space-nav-w-folded\);/);
   const hides = css.slice(css.indexOf('.space-nav.space-nav-folded .core-label,'), css.indexOf('display: none;', css.indexOf('.space-nav.space-nav-folded .core-label,')));
-  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.space-nav-new-menu', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
+  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
   assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side > \.tab-faces \{\n\s*display: none;/, 'no faces folded');
   assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side::after \{\n\s*content: attr\(data-count\);/, 'a count instead');
   const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
@@ -3281,12 +3284,15 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   assert.ok(!/@media[^{]*max-width: 640px[^{]*\{[^}]*space-nav-folded/.test(css), 'no fold rule at a phone\'s width');
 });
 
-test('the nav\'s foot and the Configuration panel (Thomas, 2026-12-04): the fold button at the foot\'s start, Configuration after it; the panel opens beside the left nav, not at the window\'s right edge', () => {
+test('the nav\'s foot and the Configuration panel (Thomas, 2026-12-04): the fold button at the foot\'s start, the plus, then Configuration; the panel opens beside the left nav, not at the window\'s right edge', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const rule = (sel) => { const at = css.indexOf(`\n${sel} {\n`); assert.ok(at >= 0, `${sel} has a rule`); return css.slice(at, css.indexOf('}', at)); };
   // (a) The fold first: nothing pushes it to the end any more, and Configuration fills the rest of the row.
-  const fold = rule('.space-nav-foot > .space-nav-fold');
+  const fold = rule('.space-nav-foot > .space-nav-add'); // the fold button and the plus share one rule
+  assert.match(css, /\n\.space-nav-foot > \.space-nav-fold,\n\.space-nav-foot > \.space-nav-add \{/, 'the fold button and the plus are the same size');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.ok(piece.indexOf('id="space-nav-fold"') < piece.indexOf('id="space-nav-add"') && piece.indexOf('id="space-nav-add"') < piece.indexOf('id="space-nav-leave"'), 'in the page the fold comes first, then the plus, then Leave (Configuration is appended after them)');
   assert.ok(!/margin-left: auto/.test(fold), 'the fold button is not pushed to the foot\'s end');
   assert.match(rule('.space-nav-foot > .space-nav-setup'), /flex: 1 1 auto;/, 'Configuration fills the row after it');
   assert.ok(!/\sorder:/.test(fold) && !/row-reverse|column-reverse/.test(rule('.space-nav-foot')), 'the order on screen is the order in the page, so the keyboard follows it');
