@@ -454,7 +454,7 @@ async function main() {
         const started = Date.now();
         await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}' }, S.base, S.cookies, S.ctx);
         // Map and Calendar are layout tabs now (plan-layout-picker.md): each fills the canvas, as a composite frame, while its tab is shown.
-        await tab.click('[data-layout-tab="map"]');
+        await tab.click('[data-layout-tab="maps"]');
         const map = await until(tab, ROWS('/map', '.place-row'), (v) => Array.isArray(v) && v.length > 0, LOAD_MS);
         const mapMs = Date.now() - started;
         if (!map.ok) failures.push(`the Map window's place list was not drawn within ${LOAD_MS / 1000} s (${map.value === null ? 'no Map window' : `${map.value.length} rows`})`);
@@ -524,7 +524,7 @@ async function main() {
       await tab.open(1280, 'light', true);
       try {
         await driveScreen(tab, { id: 'workspace', as: 'mia', url: '/#join={trip}' }, S.base, S.cookies, S.ctx);
-        await tab.click('[data-layout-tab="map"]');
+        await tab.click('[data-layout-tab="maps"]');
         await until(tab, ROWS('/map', '.place-row'), (v) => Array.isArray(v) && v.length > 0, LOAD_MS);
         let clicked = false;
         try { await tab.click('#popout'); clicked = true; } catch { /* not on this screen */ }
