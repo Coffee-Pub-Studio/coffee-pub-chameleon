@@ -1751,10 +1751,10 @@
    - Group row (.sdk-table-group): a neutral fill with the group's name in the text colour, 12px, weight 600. Not accent text.
    - Numbers (.num): right-aligned, tabular figures. A tick column (.sdk-table-check) is 40px, 44px on a phone.
    - Sort: a button (.sdk-sort) in the header with an icon, and aria-sort on the th.
-   - Phone: the table sits in .sdk-table-wrap, which scrolls sideways, and its first column stays.
+   - Sideways: the table sits in .sdk-table-wrap, which scrolls sideways, and its first column stays (a group row's name, .sdk-group-name, too).
    - Member tile (.sdk-member): a picture and a name; online is a 7px dot with a ring in the tile's colour, never a coloured border. A tile
      that turns a person on or off (.sdk-member-toggle) is on with the selected fill, off at 45% strength.
-   Classes: .sdk-table-wrap .sdk-table .sdk-table-group .sdk-table-check .sdk-table-sub .sdk-table-dim .sdk-table-count .sdk-table-empty
+   Classes: .sdk-table-wrap .sdk-table .sdk-table-group .sdk-group-name .sdk-table-check .sdk-table-sub .sdk-table-dim .sdk-table-count .sdk-table-empty
    .sdk-sort; .sdk-members .sdk-member .sdk-member-pic .sdk-member-name .sdk-member-dot .sdk-member-toggle.
    The loading row (the States family's skeleton bars) comes with that family. the Design System page holds the drawing. */
 /* tables:start */
@@ -1873,11 +1873,20 @@ th[aria-sort="ascending"] .sdk-sort > i, th[aria-sort="descending"] .sdk-sort > 
 .sdk-table-empty > td { padding: var(--space-6) var(--space-4); color: var(--text-muted); text-align: center; background: var(--tbl-surface); }
 .sdk-table tbody tr.sdk-table-empty:hover > td { background: var(--tbl-surface); }
 
-/* A phone: the first column stays while the rest scrolls; the tick column keeps a 44px target. */
+/* The first column stays while the rest scrolls, at any width the table scrolls sideways (when it does not, nothing moves). Its cells are
+   opaque (the table's surface, or the hover and selected fills over it), so what scrolls under it is hidden. A group row's name
+   (.sdk-group-name) is its own sticky piece, since the group cell spans every column and would otherwise scroll off. */
+.sdk-table-wrap :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
+.sdk-table-wrap thead th:first-child { z-index: 3; }
+.sdk-group-name { position: sticky; left: var(--tbl-cell-x); display: inline-block; }
+
+/* A phone: the table is as wide as its cells need, the first column holds a share of the width (its words wrap) and has a hairline on its
+   right so the cells that pass under it read as another column; the tick column keeps a 44px target. */
 @media (max-width: 640px) {
-  .sdk-table-wrap :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
-  .sdk-table-wrap thead th:first-child { z-index: 3; }
   .sdk-table-wrap .sdk-table { width: max-content; min-width: 100%; }
+  .sdk-table-wrap tbody tr:not(.sdk-table-group) > th[scope="row"]:first-child { min-width: 8rem; max-width: min(12rem, 48vw); white-space: normal; }
+  .sdk-table-wrap :is(th, td):first-child { box-shadow: 1px 0 0 var(--edge-hairline); }
+  .sdk-table-wrap .sdk-table-group > :is(th, td):first-child { box-shadow: none; }
   .sdk-table-wrap :is(td, th).sdk-table-check { width: 44px; }
 }
 
