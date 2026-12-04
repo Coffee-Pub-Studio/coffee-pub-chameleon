@@ -4,7 +4,7 @@ import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, rende
 import { anchorSegments, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
-import { createSpaceSetup, setupAddress, configurationLabel } from '/space-setup.js';
+import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL } from '/space-setup.js';
 import { openSpaceAdd } from '/space-add.js';
 import { renderModuleSettings, holdLinkReturn } from '/module-settings.js';
 import { actionBar } from '/action-bar.js';
@@ -1309,7 +1309,6 @@ nav.register({ ...SPACE_TOOL, id: 'popout', order: 12, icon: 'up-right-from-squa
 // The tools whose words are the environment's: registered again (the same elements) once loadBranding() has them.
 function registerWordTools() {
   nameModuleChooser();
-  paintSetupLabel();
   if (nav.get('module-chooser')) nav.register({ ...nav.get('module-chooser'), label: word('module', { many: true, cap: true }) });
   nav.register({ ...SPACE_TOOL, id: 'recall-button', order: 51, icon: 'people-arrows', label: 'Pull participants back', title: `Give everyone in a Private Conversation from this ${word('space')} a 10 second warning, then pull them back`, labelled: true, workspace: 'every', visible: () => recallWanted(), onClick: recallParticipants });
   // Leave is in the space bar only where the bar is the phone's tab bar (plan-one-bar.md, step 5 and decision 3) and the
@@ -3227,12 +3226,17 @@ function placeSetupName() {
   }
 }
 // The panel hangs under the header and, wider than a phone, under the status strip right of the left nav: its top follows
-// the lower of the two (the top bar's one row, the strip's row while it shows; a phone's top row and its slim line).
+// the lower of the two (the top bar's one row, the strip's row while it shows; a phone's top row and its slim line). Its
+// left edge is the left nav's right edge (open or folded), so it opens beside Configuration and the nav stays in view;
+// 0 where the nav is not drawn in this window (a phone's drawer, popped out). A phone's sheet ignores it (style.css).
 let setupHeaderWatch = null;
 function placeSetupSide() {
   const strip = subnav.parentNode === spaceAreaEl && subnav.getClientRects().length ? subnav.getBoundingClientRect().bottom : 0;
   const top = Math.max(topbarEl.getBoundingClientRect().bottom, strip);
   spaceSetup.el.style.setProperty('--setup-top', `${Math.max(0, Math.round(top))}px`);
+  const navEl = spaceNav.el;
+  const left = navEl.ownerDocument === document && navEl.parentNode === spaceBodyEl && navEl.getClientRects().length ? navEl.getBoundingClientRect().right : 0;
+  spaceSetup.el.style.setProperty('--setup-left', `${Math.max(0, Math.round(left))}px`);
 }
 // `tab`: the tab asked for (an address's fragment, or /?setup=<id>#<tab>'s); the address's own fragment when not given.
 function enterSetup({ tab = location.hash } = {}) {
@@ -3270,6 +3274,7 @@ function enterSetup({ tab = location.hash } = {}) {
     setupHeaderWatch = new ResizeObserver(() => { if (settingUp) placeSetupSide(); });
     setupHeaderWatch.observe(topbarEl);
     setupHeaderWatch.observe(subnav);
+    setupHeaderWatch.observe(spaceNav.el); // a fold or an open moves the panel's left edge with the nav's
   }
 }
 function leaveSetup() {
@@ -3373,32 +3378,23 @@ const setupTool = document.createElement('button');
 setupTool.type = 'button';
 setupTool.id = 'setup';
 setupTool.addEventListener('click', () => (settingUp ? spaceSetup.cancel() : enterSetup({ tab: '' })));
-const SETUP_TOOL = { id: 'setup', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 1, place: 'end', icon: 'sliders', label: setupLabel(), element: setupTool, visible: setupShown };
+const SETUP_TOOL = { id: 'setup', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 1, place: 'end', icon: 'sliders', label: CONFIGURATION_LABEL, element: setupTool, visible: setupShown };
 nav.register(SETUP_TOOL);
-// Set up's tooltip and name for a screen reader, and its words in the nav: "<space word> Configuration" (Room Configuration,
-// Trip Configuration), in the template's word. Drawn again once the environment's words are in, and when the page enters a
-// space or an aside.
-function setupLabel() {
-  return configurationLabel(word, inAside());
-}
+// Set up's tooltip, its name for a screen reader and its words in the nav: "Configuration", the panel's title too.
 paintSetupTool = () => {
   const inNav = setupTool.parentNode === spaceNav.foot;
-  const label = setupLabel();
+  const label = CONFIGURATION_LABEL;
   setupTool.classList.toggle('icon-link', !inNav);
   for (const c of ['core-link', 'space-nav-row', 'space-nav-setup']) setupTool.classList.toggle(c, inNav);
   setupTool.classList.toggle('on', settingUp);
   setupTool.setAttribute('aria-pressed', String(settingUp));
   setupTool.setAttribute('aria-label', label);
   if (inNav && !spaceNav.isFolded()) delete setupTool.dataset.tip; else setupTool.dataset.tip = label; // its name is on the row in the open nav
-  SETUP_TOOL.label = label; // the registry's name for it on a phone, in the template's word
-  const tool = nav.get('setup');
-  if (tool && tool.label !== label) nav.register({ ...tool, label });
-  const key = `${inNav}|${label}`;
+  const key = String(inNav);
   if (setupTool.dataset.drawn === key) return;
   setupTool.dataset.drawn = key;
   setupTool.innerHTML = `<i class="fa-solid fa-sliders fa-fw" aria-hidden="true"></i>${inNav ? `<span class="core-label">${escapeHtml(label)}</span>` : ''}`;
 };
-function paintSetupLabel() { paintSetupTool(); }
 paintSetupTool();
 // --- end Set up ---
 
@@ -7174,7 +7170,6 @@ async function join(spaceId = 'lobby', { joinCall = false, pull = false } = {}) 
     useEnvironmentLook(); // the last space's words and phases never show in this one while its own are read
     const known = presenceSpaces.find((r) => r.id === spaceId);
     currentSpace = known || { id: spaceId, name: spaceName, members: [], pending: true };
-    paintSetupLabel();
     if (!currentSpace.pending) spaceName = spaceDisplayName(currentSpace);
     placed = true;
     const lookTarget = known ? lookSpaceOf(known, spaceId) : undefined;
@@ -7245,7 +7240,6 @@ async function joinAsGuest(joinedId, joinedName) {
     heldLook = null;
     useEnvironmentLook();
     currentSpace = known || { id: joinedId, name: joinedName, members: [], pending: true };
-    paintSetupLabel();
     placed = true;
     await liveOpened(openLive(joinedId));
     if (entry !== entries) return;

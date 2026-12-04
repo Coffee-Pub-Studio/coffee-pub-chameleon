@@ -8505,9 +8505,10 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 /* phase-sheet:end */
 
 /* space-setup:start -- Set up (plan-one-bar.md, decision 5, step 4; plan-setup-panel.md; public/space-setup.js,
-   space.js): the space's name as an input in the switcher's place, the side panel under the header on the right (a
-   full-screen sheet at 640 px and below) with a row of tabs in its head (one row that scrolls sideways on a phone, a
-   dot on a tab with unsaved changes), its Save and Cancel in the action bar locked to its bottom (action-bar:start
+   space.js): the space's name as an input in the switcher's place, the side panel under the header beside the left nav,
+   its left edge on the nav's right edge (--setup-left, space.js placeSetupSide; the folded strip's edge when folded), over
+   the canvas and the chat column, sliding in from the nav (a full-screen sheet at 640 px and below), with a row of tabs
+   in its head (one row that scrolls sideways on a phone, a dot on a tab with unsaved changes), its Save and Cancel in the action bar locked to its bottom (action-bar:start
    above; the tab's sections scroll above it), and the one line said after Save. Colours from the tokens only. */
 /* The input shrinks with the switcher (which gives way before the chip), never past 5em. */
 :is(.topbar, .space-nav) .setup-bar-name {
@@ -8535,18 +8536,30 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-setup {
   position: fixed;
   top: var(--setup-top, 44px);
-  right: 0;
+  left: var(--setup-left, 0px);
   bottom: 0;
   max-height: calc(100dvh - var(--setup-top, 44px)); /* never taller than what shows: the bar is always in view */
   z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: min(460px, 100vw); /* wide enough for all five tabs with a long word (Campaign, Party Members); narrower windows use the "..." */
-  border-left: 1px solid var(--edge-hairline);
+  width: min(460px, calc(100vw - var(--setup-left, 0px))); /* wide enough for all five tabs with a long word (Campaign, Party Members); narrower windows use the "..." */
+  border-right: 1px solid var(--edge-hairline);
   background: var(--surface-panel);
   color: var(--text-primary);
   box-shadow: var(--shadow-4);
+}
+
+/* It slides in from the nav's edge, unless the person asked for less motion. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 641px) {
+  .space-setup:not([hidden]) {
+    animation: space-setup-in 160ms ease-out;
+  }
+
+  @keyframes space-setup-in {
+    from { transform: translateX(-24px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
 }
 
 .space-setup[hidden] {
@@ -9197,7 +9210,7 @@ h4.setup-subheading {
     height: 100dvh;
     max-height: none;
     z-index: 41; /* over the header and its menu */
-    border-left: 0;
+    border-right: 0;
     box-shadow: none;
     padding-top: env(safe-area-inset-top, 0px);
   }
@@ -9455,7 +9468,8 @@ h4.setup-subheading {
   outline-offset: -2px;
 }
 
-/* The foot: Set up (shown pressed while its panel is open) and the fold button at its end, under a rule. */
+/* The foot, under a rule: the fold button at its start, then Set up (shown pressed while its panel is open), filling the rest,
+   so the Configuration panel opens beside the button that opened it. */
 .space-nav-foot {
   flex: none;
   display: flex;
@@ -9489,7 +9503,6 @@ h4.setup-subheading {
   justify-content: center;
   width: var(--tab-h-default);
   height: var(--tab-h-default);
-  margin-left: auto;
   padding: 0;
   border: 0;
   border-radius: var(--radius-small);
@@ -9511,7 +9524,7 @@ h4.setup-subheading {
 
 /* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
    square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), then New
-   workspace's plus, and at the foot Set up and the open button. No names, no carets and no Modified
+   workspace's plus, and at the foot the open button above Set up. No names, no carets and no Modified
    mark; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
    shared tooltip (space-nav.js, nameRows). */
 .space-nav.space-nav-folded {

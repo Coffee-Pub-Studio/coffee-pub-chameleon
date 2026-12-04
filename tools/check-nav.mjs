@@ -558,9 +558,9 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.match(space, /layoutTabsEl\.addEventListener\('contextmenu', \(event\) => \{/, 'right-click and the menu key open it too');
   assert.ok(!/canShowTab|mountMenu|show: /.test(space.slice(space.indexOf('function enterSetup('), space.indexOf('function leaveSetup('))), 'Set up draws no menu of modules: no Modules tab of personal controls');
   assert.match(space, /setupTool\.addEventListener\('click', \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)\);/, 'Set up opens on its first tab');
-  assert.match(space, /icon: 'sliders', label: setupLabel\(\), element: setupTool, visible: setupShown \};/, 'its registry entry (a phone\'s) is named by setupLabel too');
-  assert.match(space, /function setupLabel\(\) \{\n\s*return configurationLabel\(word, inAside\(\)\);/, 'Set up\'s tooltip and name come from configurationLabel, the panel\'s title helper');
-  assert.match(space, /function registerWordTools\(\) \{\n\s*nameModuleChooser\(\);\n\s*paintSetupLabel\(\);/, 'and follow the environment\'s words once they are in');
+  assert.match(space, /icon: 'sliders', label: CONFIGURATION_LABEL, element: setupTool, visible: setupShown \};/, 'its registry entry (a phone\'s) is named Configuration too');
+  assert.match(space, /const label = CONFIGURATION_LABEL;/, 'Set up\'s tooltip and name are CONFIGURATION_LABEL, the panel\'s title');
+  assert.ok(!/configurationLabel|setupLabel\(|paintSetupLabel/.test(space), 'no space-word label left: one word for every space');
   assert.ok(!/label: 'Set up'/.test(space), 'no fixed "Set up" label on the tool');
   // The menu is the shared one (host-menu.js), drawn from the canvas's items: Open for you, then the page's (Layouts,
   // Rename, Delete), then Arrange, then the note.
@@ -2482,7 +2482,7 @@ fs.copyFileSync(path.join(ROOT, 'public/space-setup.js'), setupCopy);
   copyImports('space-setup.js');
   assert.ok(['action-bar.js', 'phase-sheet.js', 'ai-sees.js'].every((f) => copied.has(f)), 'the panel\'s imports are copied with it');
 }
-const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, configurationLabel, MODERATOR_FIELDS, tabOfField, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, withOpensFirst, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
+const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, CONFIGURATION_LABEL, MODERATOR_FIELDS, tabOfField, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, withOpensFirst, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 test('Set up: a right-zone tool after your picture, before the window controls, for owners, the admin and moderators; Save and Cancel are the panel\'s action bar, not the top bar\'s', () => {
@@ -2586,10 +2586,10 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(setup, /<span class="setup-tab-dot" aria-hidden="true" hidden><\/span><span class="visually-hidden setup-tab-unsaved"><\/span>/);
   assert.match(setup, /textContent = on \? ', unsaved changes' : '';/, 'the dot is said to a screen reader');
   assert.match(setup, /ArrowRight: at \+ 1, ArrowLeft: at - 1, Home: 0, End: all\.length - 1/, 'the arrows move between tabs');
-  assert.equal(configurationLabel((k, o) => (k === 'aside' ? 'whisper' : 'campaign').replace(/^./, (c) => (o && o.cap ? c.toUpperCase() : c))), 'Campaign Configuration', 'the space word');
-  assert.equal(configurationLabel((k, o) => (k === 'aside' ? 'whisper' : 'campaign').replace(/^./, (c) => (o && o.cap ? c.toUpperCase() : c)), true), 'Whisper Configuration', 'the aside\'s word in an aside');
-  assert.match(setup, /<h2 id="space-setup-title">\$\{esc\(one \? tabLabel\(tabs\[0\]\) : configLabel\(\)\)\}<\/h2>/, 'the panel\'s title is the button\'s name');
-  assert.match(setup, /aria-label="\$\{esc\(configLabel\(\)\)\}"/, 'the tab row is named the same');
+  assert.equal(CONFIGURATION_LABEL, 'Configuration', 'one word for every space word (Trip, Campaign, Project) and an aside: no space word in it');
+  assert.ok(!/configurationLabel|configLabel\(/.test(setup), 'no space-word label helper left');
+  assert.match(setup, /<h2 id="space-setup-title">\$\{esc\(one \? tabLabel\(tabs\[0\]\) : CONFIGURATION_LABEL\)\}<\/h2>/, 'the panel\'s title is the button\'s name');
+  assert.match(setup, /aria-label="\$\{esc\(CONFIGURATION_LABEL\)\}"/, 'the tab row is named the same');
   assert.match(setup, /const tabLabel = \(id\) => tabLabelOf\(id, word\);/, 'tab labels: tabLabelOf, Members and Modules in the environment\'s words');
   assert.ok(!/setup-full|Full settings/.test(setup), 'the panel\'s Full settings link is gone (step 6)');
   assert.match(setup, /discardWords: 'Discard your changes\?',/, 'Escape and Cancel ask host.ui.editor\'s question');
@@ -3177,7 +3177,9 @@ test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding th
   assert.equal(spaceNavLabel('  '), 'Workspaces');
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
-  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot">\n\s*<button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden>[\s\S]*?<\/button>\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"/, 'head, list, foot (the phone drawer\'s Leave and the fold button in it)');
+  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot">\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"[^>]*>[\s\S]*?<\/button>\n\s*<button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden>/, 'head, list, foot (the fold button first, then the phone drawer\'s Leave)');
+  assert.match(piece, /if \(setup && setup\.parentNode !== foot\) foot\.append\(setup\);/, 'Set up (Configuration) goes last in the foot: the fold button precedes it, on screen and in the keyboard\'s order');
+  assert.ok(!/foot\.prepend\(setup\)/.test(piece), 'never before the fold button');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own: the theme\'s, in style.css');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   // Where it shows: the one bar (a space, not Home over it, never a guest), never an aside, never a phone.
@@ -3277,6 +3279,27 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
   assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(block), 'the left nav\'s colours are the theme\'s tokens');
   assert.ok(!/@media[^{]*max-width: 640px[^{]*\{[^}]*space-nav-folded/.test(css), 'no fold rule at a phone\'s width');
+});
+
+test('the nav\'s foot and the Configuration panel (Thomas, 2026-12-04): the fold button at the foot\'s start, Configuration after it; the panel opens beside the left nav, not at the window\'s right edge', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  const rule = (sel) => { const at = css.indexOf(`\n${sel} {\n`); assert.ok(at >= 0, `${sel} has a rule`); return css.slice(at, css.indexOf('}', at)); };
+  // (a) The fold first: nothing pushes it to the end any more, and Configuration fills the rest of the row.
+  const fold = rule('.space-nav-foot > .space-nav-fold');
+  assert.ok(!/margin-left: auto/.test(fold), 'the fold button is not pushed to the foot\'s end');
+  assert.match(rule('.space-nav-foot > .space-nav-setup'), /flex: 1 1 auto;/, 'Configuration fills the row after it');
+  assert.ok(!/\sorder:/.test(fold) && !/row-reverse|column-reverse/.test(rule('.space-nav-foot')), 'the order on screen is the order in the page, so the keyboard follows it');
+  // (b) The panel's left edge is the nav's right edge (open or folded), not the window's right edge.
+  const panel = rule('.space-setup');
+  assert.match(panel, /left: var\(--setup-left, 0px\);/, 'anchored to --setup-left');
+  assert.ok(!/\n\s*right: 0;/.test(panel), 'not anchored to the window\'s right edge');
+  assert.match(panel, /width: min\(460px, calc\(100vw - var\(--setup-left, 0px\)\)\);/, '460px, never past the window');
+  assert.match(space, /const left = navEl\.ownerDocument === document && navEl\.parentNode === spaceBodyEl && navEl\.getClientRects\(\)\.length \? navEl\.getBoundingClientRect\(\)\.right : 0;\n\s*spaceSetup\.el\.style\.setProperty\('--setup-left', /, 'placeSetupSide sets it from the nav\'s right edge');
+  assert.match(space, /setupHeaderWatch\.observe\(spaceNav\.el\);/, 'and follows a fold');
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) and \(min-width: 641px\) \{\n\s*\.space-setup:not\(\[hidden\]\) \{\n\s*animation: space-setup-in/, 'it slides in from the nav only when motion is welcome, never on a phone');
+  const phone = css.slice(css.indexOf('@media (max-width: 640px) {\n  .space-setup {'));
+  assert.match(phone.slice(0, phone.indexOf('}')), /left: 0;\n\s*width: 100vw;/, 'on a phone it is still the full-screen sheet');
 });
 
 test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same nav in the menu, the switcher at its top, Leave in its foot, never folded; a workspace picked there sets the tab bar, which reads the one module order', () => {
