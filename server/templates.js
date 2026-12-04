@@ -40,8 +40,6 @@ const MODULES_DIR = path.join(ROOT, 'modules');
 const { FA_FREE_SOLID } = require('./fa-solid');
 // The modules built into every environment: named like a bundled one, never installed.
 const BUILTIN_MODULE_IDS = ['conference', 'chat'];
-// The fixed template every environment falls back to (decision 3): nobody edits, hides or deletes it.
-const DEFAULT_ID = 'default';
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'lobby', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings'];
 // What a module entry may hold (decision 15): nothing else, ever.
@@ -160,15 +158,12 @@ const plainText = (v, max, { empty = false, glyph = false } = {}) => typeof v ==
 // What a sentence shows of a key someone typed: at most 40 characters, quoted by the caller.
 const shown = (key) => String(key).slice(0, 40);
 
-// The module ids a template offers: '*' for every module in the catalog (the Default template, decision 33), else its
-// entries' ids in display order. With `catalog` (the ids the catalog has), '*' reads as those.
-function moduleIdsOf(template, catalog = null) {
-  if (!template) return [];
-  if (template.modules === '*') return catalog ? [...catalog] : '*';
-  return isObject(template.modules) ? Object.keys(template.modules) : [];
+// The module ids a template lists (and sets up), in display order.
+function moduleIdsOf(template) {
+  return template && isObject(template.modules) ? Object.keys(template.modules) : [];
 }
-// Whether a template offers module `id`.
-const offers = (template, id) => template.modules === '*' || (isObject(template.modules) && Object.hasOwn(template.modules, id));
+// Whether a template lists module `id`.
+const offers = (template, id) => isObject(template.modules) && Object.hasOwn(template.modules, id);
 // A template's module display names (or icons) by module id, for the store's live part.
 const moduleField = (template, field) => (isObject(template?.modules) ? Object.fromEntries(Object.entries(template.modules).filter(([, m]) => typeof m[field] === 'string' && m[field]).map(([id, m]) => [id, m[field]])) : {});
 
@@ -301,12 +296,10 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
     }
   }
 
-  // modules: '*' (the whole catalog), or one entry per module id, in display order.
+  // modules: one entry per module id, in display order. "*" (every module) is not allowed: a template lists what it sets up.
   const listed = new Set();
-  if (raw.modules === '*') {
-    // every module the catalog has
-  } else if (!isObject(raw.modules)) {
-    say('"modules" must be "*" for every module, or an object with one entry per module id.');
+  if (!isObject(raw.modules)) {
+    say('List the modules this template sets up.');
   } else {
     const ids = Object.keys(raw.modules);
     if (ids.length > MAX_MODULES) say(`"modules" can list at most ${MAX_MODULES} modules.`);
@@ -329,29 +322,29 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
       if (raw.call.layout !== undefined && !CALL_LAYOUTS.includes(raw.call.layout)) say(`call.layout must be one of ${CALL_LAYOUTS.join(', ')}.`);
     }
   }
-  if (raw.workspace !== undefined) {
+  // The name a person reads in this template: its own for the module when it is a good display name, else the manifest's. A
+  // null-prototype object, so an id such as __proto__ is only ever an id.
+  const names = Object.assign(Object.create(null), Object.fromEntries([...catalog.values()].map((m) => [m.id, m.name])));
+  if (isObject(raw.modules)) {
+    for (const [id, entry] of Object.entries(raw.modules)) {
+      const own = isObject(entry) && typeof entry.name === 'string' ? entry.name.trim() : '';
+      if (own && !displayNameProblem(own)) names[id] = own;
+    }
+  }
+  // Only a well-formed id is ever put in a sentence by name; anything else is quoted, plain and short.
+  const plain = (id) => String(id).replace(/[^\x20-\x7e]/g, '').slice(0, 40);
+  const nameOf = (id) => names[id] || plain(id);
+  // (Read once the modules are a list: without one, every module the workspace names would be flagged as not included.)
+  if (raw.workspace !== undefined && isObject(raw.modules)) {
     if (!isObject(raw.workspace) || Object.keys(raw.workspace).some((k) => !WORKSPACE_KEYS.includes(k))) say('workspace takes only shared and tabs.');
     else {
       const w = raw.workspace;
       const sharedNames = [];
       if (w.shared !== undefined) {
-        // The modules an area may name: this template's own; the Default template's "*" is the whole catalog, and then
-        // the Calendar counts as on (the conservative reading, so To-do in a stacked area is refused).
-        // Only modules with a place on the canvas can fill an area (the Assistant and the Stream have none).
+        // The modules an area may name: this template's own. Only modules with a place on the canvas can fill an area (the
+        // Assistant and the Stream have none).
         const onCanvas = (id) => Boolean(catalog.get(id)?.surfaces?.canvas);
-        const named = (raw.modules === '*' ? [...catalog.keys()] : [...listed]).filter(onCanvas);
-        // The name a person reads in this template: its own for the module when it is a good display name, else the
-        // manifest's. A null-prototype object, so an id such as __proto__ is only ever an id.
-        const names = Object.assign(Object.create(null), Object.fromEntries([...catalog.values()].map((m) => [m.id, m.name])));
-        if (isObject(raw.modules)) {
-          for (const [id, entry] of Object.entries(raw.modules)) {
-            const own = isObject(entry) && typeof entry.name === 'string' ? entry.name.trim() : '';
-            if (own && !displayNameProblem(own)) names[id] = own;
-          }
-        }
-        // Only a well-formed id is ever put in a sentence by name; anything else is quoted, plain and short.
-        const plain = (id) => String(id).replace(/[^\x20-\x7e]/g, '').slice(0, 40);
-        const nameOf = (id) => names[id] || plain(id);
+        const named = [...listed].filter(onCanvas);
         if (!Array.isArray(w.shared) || w.shared.length > LAYOUT_LIMITS.shared) say(`workspace.shared must be a list of at most ${LAYOUT_LIMITS.shared} shared workspaces.`, 'workspace');
         else {
           w.shared.forEach((spec, i) => {
@@ -367,7 +360,7 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
             const unusable = [...new Set(strings.filter((id) => !named.includes(id) && !BUILTIN_MODULE_IDS.includes(id)))];
             for (const id of unusable) {
               if (!ID_RE.test(id)) say(`"${plain(id)}" is not a module you can use here.`, 'workspace');
-              else say(catalog.has(id) && (listed.has(id) || raw.modules === '*') ? `${label} uses ${nameOf(id)}, which can't go in an area.` : `${label} uses ${nameOf(id)}, which this template doesn't include.`, 'workspace');
+              else say(catalog.has(id) && listed.has(id) ? `${label} uses ${nameOf(id)}, which can't go in an area.` : `${label} uses ${nameOf(id)}, which this template doesn't include.`, 'workspace');
             }
             const twice = [...new Set(strings.filter((id, j) => named.includes(id) && strings.indexOf(id) !== j))];
             for (const id of twice) say(`${nameOf(id)} is in two areas; a module can be in one area only.`, 'workspace');
@@ -393,6 +386,13 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
         const good = Array.isArray(rows) && rows.length > 0 && rows.length <= tabIds.length + sharedNames.length
           && rows.every(rowOk) && new Set(keys).size === keys.length && rows.some((r) => r.show);
         if (!good) say(`workspace.tabs must be a list of rows { id, show } (each of ${tabIds.join(', ')}) or { shared, show } (the name of one of workspace.shared), each at most once, with at least one shown.`, 'workspace');
+        // A row may name only a module this template lists, and the Conference (a list that leaves it out gets it, cleanTemplate).
+        else {
+          const called = plainText(raw.name, 40) ? raw.name.trim() : 'This template';
+          for (const id of new Set(rows.filter((r) => typeof r.id === 'string' && !listed.has(r.id) && r.id !== 'conference').map((r) => r.id))) {
+            say(`${called}'s tab list names ${nameOf(id)}, which this template doesn't include.`, 'workspace');
+          }
+        }
       }
     }
   }
@@ -536,7 +536,7 @@ function cleanTemplate(raw, { manifests = null } = {}) {
     home: raw.home !== undefined ? words.cleanWord('home', raw.home).word : null,
     icons: { ...(raw.icons?.home ? { home: raw.icons.home } : {}) },
     lobby: { ...(raw.lobby?.name !== undefined ? { name: raw.lobby.name.trim() } : {}), ...(raw.lobby?.description !== undefined ? { description: raw.lobby.description.trim() } : {}) },
-    modules: raw.modules === '*' ? '*' : Object.fromEntries(Object.entries(raw.modules).map(([id, entry]) => [id, cleanModuleEntry(entry, catalog.get(id))])),
+    modules: Object.fromEntries(Object.entries(raw.modules).map(([id, entry]) => [id, cleanModuleEntry(entry, catalog.get(id))])),
     call,
     workspace,
     phases: cleanPhases(raw.phases),
@@ -563,8 +563,7 @@ function storedFields(t) {
 }
 
 // Every template in `dir`, checked against the modules in `modulesDir`. Throws one Error naming each problem (file:
-// sentence) when any is invalid, or when the Default template is missing, so a server never starts with a template it
-// can't apply.
+// sentence) when any is invalid, so a server never starts with a template it can't apply.
 function loadTemplates({ dir = TEMPLATES_DIR, modulesDir = MODULES_DIR, faDir = FA_FREE_SOLID } = {}) {
   const manifests = new Map(bundledModules(modulesDir).map((m) => [m.id, m]));
   const found = new Map();
@@ -579,10 +578,9 @@ function loadTemplates({ dir = TEMPLATES_DIR, modulesDir = MODULES_DIR, faDir = 
     // Frozen: every environment reads the same bundled template live (useLive), so none may change it.
     found.set(raw.id, deepFreeze(cleanTemplate(raw, { manifests })));
   }
-  if (!problems.length && !found.has(DEFAULT_ID)) problems.push(`templates/${DEFAULT_ID}.json: the Default template is missing, and the server needs it.`);
   if (problems.length) throw new Error(`A template is not valid, so the server will not start:\n  ${problems.join('\n  ')}`);
-  // The Default template first, then the rest by id.
-  return new Map([[DEFAULT_ID, found.get(DEFAULT_ID)], ...[...found].filter(([id]) => id !== DEFAULT_ID)]);
+  // By id (the files are read in order of their names).
+  return found;
 }
 
 // The bundled templates, loaded once.
@@ -590,8 +588,6 @@ let loaded = null;
 const all = () => (loaded ||= loadTemplates());
 const get = (id) => all().get(id) || null;
 const list = () => [...all().values()].map((t) => ({ id: t.id, name: t.name, description: t.description }));
-// The Default template (decision 3): what an environment with none recorded reads.
-const defaultTemplate = () => get(DEFAULT_ID);
 
 // The live part of a template (the template itself, its words, the Home word, phases, home icon and module names and icons) onto an
 // environment's store. Answers the template; null clears it (the store then reads the defaults).
@@ -620,8 +616,8 @@ function withRequirements(ids, manifests) {
   return out;
 }
 
-// The modules a template turns on once, by id: its own entries (none for '*', which reads as the whole catalog as it is).
-const modulesToTurnOn = (template) => (template.modules === '*' ? [] : moduleIdsOf(template));
+// The modules a template turns on once, by id: its own entries.
+const modulesToTurnOn = (template) => moduleIdsOf(template);
 
 // Installs (when needed), puts in every space and turns on the bundled modules `ids`, each after what it requires,
 // with those added. Answers what was skipped: [{ id, why }]. An enabled module is on in every space it may be in; a
@@ -725,7 +721,7 @@ function offerFor(env, template, { allowed = () => true, modulesDir = MODULES_DI
 // The spaces a template's workspaces reach: every space but the Lobby (never seeded; asides are not spaces) that reads the template,
 // through its own (while the environment lets a space have one) or the environment's: Store#lensTemplateOf, the one resolver.
 const DIFFERS_LISTED = 20;
-const spacesReading = (store, template) => store.spaces.filter((sp) => !sp.isLobby && (store.lensTemplateOf(sp.id).template?.id ?? DEFAULT_ID) === template.id);
+const spacesReading = (store, template) => store.spaces.filter((sp) => !sp.isLobby && store.lensTemplateOf(sp.id).template?.id === template.id);
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const hasWorkspace = (store, spaceId, spec) => store.layouts.sharedOf(spaceId).find((l) => sameName(l.name, spec.name)) || null;
 // Whether a space's workspace is not what the template gives: another shape or areas, or another icon when the template gives
@@ -815,7 +811,7 @@ async function applyOffer(env, template, { modules: ids = [], lobby = false, spa
 
 module.exports = {
   PARTS, partFingerprints, appliedPartsChanged, appliedOnceFingerprint, wholeFingerprint, loadTemplates, problemsOf, cleanTemplate, storedFields,
-  get, list, all, defaultTemplate, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, applyWorkspaces, moduleIdsOf, offers,
-  bundledManifests, FIELDS, MODULE_KEYS, BUILTIN_MODULE_IDS, SETTINGS, TEMPLATES_DIR, DEFAULT_ID, CALL_POSITIONS, CALL_LAYOUTS, PHASE_MEASURES,
+  get, list, all, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, applyWorkspaces, moduleIdsOf, offers,
+  bundledManifests, FIELDS, MODULE_KEYS, BUILTIN_MODULE_IDS, SETTINGS, TEMPLATES_DIR, CALL_POSITIONS, CALL_LAYOUTS, PHASE_MEASURES,
   MAX_VERSION, MAX_TEMPLATE_BYTES, MAX_STARTER_BYTES, MAX_STARTER_KEYS, MAX_REACTIONS, MAX_ICON_SET, MAX_STARTER_SPACES, STARTER_SPACE_NAME_MAX, MAX_MODULES,
 };

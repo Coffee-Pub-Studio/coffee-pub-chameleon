@@ -642,7 +642,7 @@
           <p class="hint" id="template-about" hidden></p>
           <p class="hint" id="template-hint" data-fill hidden>It sets this {environment}'s words, its home icon and some {module} names. Change them on the Experience Labels and {Environment} Basics pages.</p>
           <div class="template-switch row" id="template-switch-row">
-            <label class="template-switch-pick">Default template<select id="template-select"></select></label>
+            <label class="template-switch-pick">Template<select id="template-select"></select></label>
             <button class="btn" id="template-switch" type="button" disabled>Switch</button>
             <span class="status" id="template-status" role="status"></span>
           </div>
@@ -653,14 +653,6 @@
           </div>
           <div id="template-offer" hidden></div>
           <div class="template-skipped" id="template-skipped" hidden></div>
-        </div>
-
-        <!-- Whether a space may read a template of its own (plan-space-templates.md). Saved as it is switched. -->
-        <div class="panel" id="space-templates-section">
-          <h2 data-fill>{Space} templates</h2>
-          <label class="sdk-choice-row" data-fill><span class="sdk-choice-text"><span class="sdk-choice-label">Let {a space} use its own template</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-space-templates"></label>
-          <p class="hint" data-fill>Off, every {space} reads this {environment}'s template. What each {space} chose is kept, and comes back when you turn this on.</p>
-          <span class="status" id="space-templates-status" role="status"></span>
         </div>
       </div>
 
@@ -696,7 +688,7 @@
       <div class="tab-stack" id="tpl-part-list" data-tpl-part="list" hidden>
         <div class="panel" id="tpl-list-card">
           <h2>Templates</h2>
-          <p class="hint">The Default template and the shipped ones stay as they are: copy one to change it. A template of your own can be edited and deleted.</p>
+          <p class="hint">The shipped templates stay as they are: copy one to change it. A template of your own can be edited and deleted.</p>
           <ul class="list-rows tpl-list" id="tpl-list"></ul>
           <form class="tpl-copy" id="tpl-copy-form" hidden novalidate>
             <h3 id="tpl-copy-title">Copy a template</h3>

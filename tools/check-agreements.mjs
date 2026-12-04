@@ -42,6 +42,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -257,6 +258,7 @@ await test('the store: an agreement is added to one account only, kept across a 
 
 // --- the servers ----------------------------------------------------------------------------------------------------
 async function startServer(dataDir, env) {
+  if (!env.BASE_DOMAIN && !env.TEMPLATE) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: os.tmpdir(), PORT: '0', DATA_DIR: dataDir, ...env },
@@ -374,7 +376,7 @@ await test('a text that is set and cannot be read stops the start with one sente
     const dataDir = path.join(tmp, `never-${crypto.randomBytes(4).toString('hex')}`);
     let stopped = null;
     try {
-      const started = await startServer(dataDir, { ADMIN_PASSWORD, [variable]: file });
+      const started = await startServer(dataDir, { ADMIN_PASSWORD, TEMPLATE: 'project', [variable]: file });
       await started.stop();
     } catch (err) { stopped = err; }
     assert.ok(stopped, `${variable}=${file}: the server must not start`);
@@ -392,7 +394,7 @@ await test('a text variable that is set but blank stops the start with one sente
     }
     const dataDir = path.join(tmp, `never-${crypto.randomBytes(4).toString('hex')}`);
     let stopped = null;
-    try { await (await startServer(dataDir, { ADMIN_PASSWORD, [variable]: '   ' })).stop(); } catch (err) { stopped = err; }
+    try { await (await startServer(dataDir, { ADMIN_PASSWORD, TEMPLATE: 'project', [variable]: '   ' })).stop(); } catch (err) { stopped = err; }
     assert.ok(stopped && stopped.code === 1, `${variable}: the server must not start`);
     assert.ok(stopped.output.includes(`${variable} is set but blank.`) && !/listening on/.test(stopped.output), stopped.output);
     assert.ok(!fs.existsSync(dataDir), 'nothing was written');
@@ -943,7 +945,7 @@ try {
     assert.equal(login.status, 200, login.text);
     hostCookie = login.setCookies.map((c) => c.split(';')[0]).join('; ');
     for (const slug of ['aaa', 'bbb']) {
-      const made = await call('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: `Env ${slug}`, plan: { modules: 'all' }, owner: { login: 'olive', displayName: 'Olive', password: OWNER_PASSWORD } } });
+      const made = await call('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: `Env ${slug}`, template: 'project', plan: { modules: 'all' }, owner: { login: 'olive', displayName: 'Olive', password: OWNER_PASSWORD } } });
       assert.equal(made.status, 201, made.text);
     }
     assert.equal((await call('admin', 'GET', '/api/host/environments', { cookie: hostCookie })).status, 200, 'the console is the host\'s: never asked');
@@ -1012,7 +1014,7 @@ try {
   });
 
   await test('a restore: an owner\'s copy loses what it says people agreed to; the host\'s backup keeps it as written', async () => {
-    const made = await call('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'eee', name: 'Env eee', plan: { modules: 'all' }, owner: { login: 'erin', displayName: 'Erin', password: OWNER_PASSWORD } } });
+    const made = await call('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'eee', name: 'Env eee', template: 'project', plan: { modules: 'all' }, owner: { login: 'erin', displayName: 'Erin', password: OWNER_PASSWORD } } });
     assert.equal(made.status, 201, made.text);
     await signIn('eee', 'erin', OWNER_PASSWORD); // the environment is open, so app.json is written
     const backup = await call('admin', 'POST', '/api/host/environments/eee/backup', { cookie: hostCookie });
@@ -1052,7 +1054,7 @@ try {
 
   await test('the demo space: the loader\'s own requests are let through while it runs; nothing a client sends stands for them', async () => {
     // A fresh environment with a real owner who has not agreed, to ask as while the demo space is being added.
-    const made = await call('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'ddd', name: 'Env ddd', plan: { modules: 'all' }, owner: { login: 'dora', displayName: 'Dora', password: OWNER_PASSWORD } } });
+    const made = await call('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'ddd', name: 'Env ddd', template: 'project', plan: { modules: 'all' }, owner: { login: 'dora', displayName: 'Dora', password: OWNER_PASSWORD } } });
     assert.equal(made.status, 201, made.text);
     const dora = await signIn('ddd', 'dora', OWNER_PASSWORD);
     const forged = ['1', 'true', 'yes', 'host-demo', crypto.randomBytes(32).toString('base64url'), '', 'x'.repeat(43)];
@@ -1108,7 +1110,7 @@ try {
   });
 
   await test('every way in ends at the gate: the first password; its page is never redirected', async () => {
-    const signup = await call('', 'POST', '/api/product/signup', { body: { slug: 'ccc', name: 'Env ccc', owner: { login: 'carol', displayName: 'Carol' } }, from: nextIp() });
+    const signup = await call('', 'POST', '/api/product/signup', { body: { slug: 'ccc', name: 'Env ccc', template: 'project', owner: { login: 'carol', displayName: 'Carol' } }, from: nextIp() });
     assert.equal(signup.status, 201, signup.text);
     const token = signup.json.url.split('#')[1];
     const exchange = await call('ccc', 'POST', '/api/login/first-password', { body: { token }, from: nextIp() });

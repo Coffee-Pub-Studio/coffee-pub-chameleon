@@ -16,6 +16,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -161,6 +162,7 @@ fs.writeFileSync(path.join(root, 'modules', 'pm-plans', 'src', 'pm-plans.js'), '
 
 let child = null;
 function startServer() {
+  plainData(path.join(root, 'data')); // an environment with no template yet (a fresh install must name one), as these checks always started
   child = spawn(process.execPath, [path.join(root, 'server', 'index.js')], {
     cwd: root,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: path.join(root, 'data'), TZ: 'UTC', ADMIN_PASSWORD: 'admin-password-1' },
@@ -222,14 +224,16 @@ try {
   const other = (await asAdmin('POST', '/api/spaces', { name: 'Other', members: [mia.key] })).json.space;
   { const r = await asAdmin('POST', '/api/modules/bundled/pm-plans/install'); assert.equal(r.status, 201, r.text); }
   assert.equal((await asAdmin('PATCH', '/api/modules/pm-plans', { enabled: true, spaces: [space.id, other.id] })).status, 200);
-  // The template: a copy of the Default (it lists the modules on here, the stand-in among them), with three phases.
-  assert.equal((await asAdmin('POST', '/api/environment/templates', { from: 'default', id: 'plain', name: 'Plain' })).status, 201);
+  // The template: a copy of Games (no phases of its own), with three phases.
+  assert.equal((await asAdmin('POST', '/api/environment/templates', { from: 'games', id: 'plain', name: 'Plain' })).status, 201);
   const setTemplate = async (patch) => {
     const r = await asAdmin('PATCH', '/api/environment/templates/plain', patch);
     assert.equal(r.status, 200, r.text);
   };
   await setTemplate({ phases: PHASES, phaseMeasure: 'progress' });
   assert.equal((await asAdmin('PATCH', '/api/settings', { template: 'plain' })).status, 200);
+  // The two spaces were made before the environment had a template: they recorded none, so they are set to read this one.
+  for (const id of [space.id, other.id]) assert.equal((await asAdmin('PATCH', `/api/spaces/${id}`, { template: 'plain' })).status, 200);
   const phasesUrl = `/api/spaces/${space.id}/phases`;
   const stored = () => JSON.parse(fs.readFileSync(path.join(root, 'data', 'app.json'), 'utf8')).spaces.find((s) => s.id === space.id);
   const states = async (who = asAdmin) => (await who('GET', phasesUrl)).json;

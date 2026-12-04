@@ -1,20 +1,18 @@
 // A space's own template (documentation/plans/plan-space-templates.md, step 3): the choice in Set up's Details tab and in
 // Add <space> (public/space-add.js). The templates are the ones this environment offers (GET /api/environment/template's `choices`; the hidden
-// ones are not in it), and the first choice, "Same as the <environment>", clears the space's own (template: null).
-// The choice is hidden everywhere while the owner has the switch off (branding.spaceTemplates).
+// ones are not in it). Every space records a template of its own, so there is no "same as the <environment>" choice (plan-template-modules.md,
+// decision 4): a space with none to read (the server no longer has it) is shown "Pick a template" until one is chosen.
 //
-// The pure parts (sameLabel, optionList, changeQuestion) touch no document, so tools/check-nav.mjs can run them in node.
-// A select's value is '' for "Same as the <environment>", else the template's id.
+// The pure parts (optionList, changeQuestion) touch no document, so tools/check-nav.mjs can run them in node.
+// A select's value is the template's id, '' for none.
 
 export const SAME = '';
 
-// "Same as the campaign (Fantasy)": the environment's word, then the template it reads, when it has one.
-export const sameLabel = (word, environment = null) => `Same as the ${word('environment')}${environment ? ` (${environment.name || environment.id})` : ''}`;
-
-// The select's options: "Same as ..." first, then each template offered, then the template the space already has when this
-// server no longer offers it (hidden or gone), so the choice always says what is in use. [{ value, label, description }].
-export function optionList({ choices = [], environment = null } = {}, current = SAME, word = (w) => w) {
-  const list = [{ value: SAME, label: sameLabel(word, environment), description: environment ? environment.description || '' : '' }];
+// The select's options: each template offered, then the template the space already has when this server no longer offers it
+// (hidden or gone), so the choice always says what is in use; with none in use, "Pick a template" first. [{ value, label, description }].
+export function optionList({ choices = [] } = {}, current = SAME) {
+  const list = [];
+  if (!current) list.push({ value: SAME, label: 'Pick a template', description: '' });
   for (const c of choices) list.push({ value: c.id, label: c.name || c.id, description: c.description || '' });
   if (current && !list.some((o) => o.value === current)) list.push({ value: current, label: current, description: '' });
   return list;
@@ -74,19 +72,9 @@ export async function loadTemplateChoices(api) {
   }
 }
 
-// Whether a space may read a template of its own here (the owner's switch; absent means on).
-export async function spaceTemplatesOn(api) {
-  try {
-    const branding = await api('GET', '/api/branding');
-    return branding.spaceTemplates !== false;
-  } catch (err) {
-    return false;
-  }
-}
-
 // Fill a select with the options; `current` is the chosen value.
-export function fillSelect(select, loaded, current, word) {
-  const options = optionList(loaded, current, word);
+export function fillSelect(select, loaded, current) {
+  const options = optionList(loaded, current);
   select.replaceChildren(...options.map((o) => {
     const e = select.ownerDocument.createElement('option');
     e.value = o.value;

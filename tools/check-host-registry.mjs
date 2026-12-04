@@ -17,6 +17,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { waitForOutput } from './lib/wait.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 // A made-up product name for the servers this check starts (and the server code it loads), so a sentence that
@@ -443,7 +444,7 @@ const liveTest = async (name, fn) => {
 async function startServer(dataDir, env = {}) {
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, PRODUCT_NAME: PRODUCT, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, ...(env.BASE_DOMAIN ? {} : { TEMPLATE: 'project' }), PORT: '0', DATA_DIR: dataDir, PRODUCT_NAME: PRODUCT, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -551,15 +552,16 @@ try {
       assert.equal(envIcon.status, 200, `environment ${p}`);
       assert.deepEqual(envIcon.raw, icon.raw, `environment ${p}: the default is the same mark`);
     }
-    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'beta', name: 'Beta', owner: { login: 'owner', password: 'owner-password-1' } } });
+    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'beta', name: 'Beta', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
     assert.equal(made.status, 201, made.text);
+    await waitForOutput(server, '[beta] Applied the "project" template'); // its modules are installed in the background; wait, so nothing is half done
     assert.equal(made.json.environment.slug, 'beta');
     assert.ok(fs.existsSync(path.join(data, 'environments', 'beta', 'app.json')));
     const betaApp = readJson(path.join(data, 'environments', 'beta', 'app.json'));
     assert.deepEqual(betaApp.migrations.map((m) => [m.id, m.moved]), names.ENVIRONMENT_PARTS.map((p) => [p.id, []]), 'a new environment records its parts as run, moving nothing');
     assert.deepEqual(betaApp.users.map((u) => [u.login, u.role]), [['owner', 'owner']], 'the owner the console makes is an owner');
     assert.ok(!fs.existsSync(path.join(data, 'environments', 'beta', 'pre-names')), 'and keeps no copy');
-    const again = await call(server, 'admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'beta', name: 'Beta' } });
+    const again = await call(server, 'admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'beta', name: 'Beta', template: 'project' } });
     assert.deepEqual([again.status, again.json], [409, { error: '"beta" is already in use' }]);
     const edited = await call(server, 'admin', 'PATCH', '/api/host/environments/beta', { cookie, body: { name: 'Beta Two', plan: { members: 10 } } });
     assert.equal(edited.status, 200);
@@ -619,7 +621,7 @@ try {
     assert.equal((await call(server, 'acme', 'GET', '/api/branding')).json.ownWords, undefined, 'the public branding carries only the resolved words');
     assert.equal((await call(server, 'acme', 'GET', '/api/me', { cookie: member.cookie })).json.ownWords, undefined, 'a member does not get the owner\'s set');
     assert.deepEqual(await call(server, 'acme', 'GET', '/api/spaces/nope', { cookie: owner.cookie }).then((r) => [r.status, r.json]), [404, { error: 'no such trip' }], 'the server\'s sentences follow the words');
-    assert.equal((await call(server, 'beta', 'GET', '/api/branding')).json.words.space.one, 'space', 'another environment keeps its own words');
+    assert.equal((await call(server, 'beta', 'GET', '/api/branding')).json.words.space.one, 'project', "another environment keeps its own words (Project's)");
     assert.deepEqual(await call(server, 'acme', 'PATCH', '/api/settings', { cookie: owner.cookie, body: { words: { host: { one: 'boss', many: 'bosses' } } } }).then((r) => [r.status, r.json]), [400, { error: "The host word is the host's own and can't be changed." }]);
     assert.deepEqual(await call(server, 'acme', 'PATCH', '/api/settings', { cookie: member.cookie, body: { words: { space: null } } }).then((r) => [r.status, r.json]), [403, { error: 'owners only' }]);
     assert.deepEqual((await call(server, 'acme', 'PATCH', '/api/settings', { cookie: owner.cookie, body: { words: { space: null } } })).json.settings.ownWords, {}, 'null clears it');
@@ -914,8 +916,9 @@ try {
 
     // The export restored by the host admin: it opens, nobody signs in with an old password or link, and the
     // host admin gives the owner a new personal link and a member a new password through the existing actions.
-    const gamma = await call(server, 'admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'gamma', name: 'Gamma' } });
+    const gamma = await call(server, 'admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'gamma', name: 'Gamma', template: 'project' } });
     assert.equal(gamma.status, 201, gamma.text);
+    await waitForOutput(server, '[gamma] Applied the "project" template'); // its modules are installed in the background; wait, so nothing is half done
     const restored = await call(server, 'admin', 'POST', '/api/host/environments/gamma/restore', { cookie, body: exported.raw, type: 'application/zip' });
     assert.deepEqual([restored.status, restored.json], [200, { ok: true }]);
     const gammaApp = readJson(path.join(data, 'environments', 'gamma', 'app.json'));
@@ -1070,12 +1073,13 @@ try {
   });
 
   await liveTest('live: a module scope other than environment, space, spaces or person is refused, never read as the environment', async () => {
-    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'scopes', name: 'Scopes', owner: { login: 'owner', password: 'owner-password-1' } } });
+    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'scopes', name: 'Scopes', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
     assert.equal(made.status, 201, made.text);
+    await waitForOutput(server, '[scopes] Applied the "project" template'); // its modules are installed in the background; wait, so nothing is half done
     const owner = cookieOf(await call(server, 'scopes', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
     const as = (method, url, body) => call(server, 'scopes', method, url, { cookie: owner, body });
     const keep = (await as('POST', '/api/spaces', { name: 'The Keep' })).json.space.id;
-    assert.ok((await as('POST', '/api/modules/bundled/todo/install')).status < 300);
+    await as('POST', '/api/modules/bundled/todo/install'); // Project installed it already when this environment was made
     assert.equal((await as('PATCH', '/api/modules/todo', { enabled: true, spaces: [keep] })).status, 200);
     const BAD = { error: 'scope must be environment, space, spaces or person' };
     const envFile = path.join(data, 'environments', 'scopes', 'modules', 'todo', 'data', 'environment.json');
@@ -1179,8 +1183,9 @@ try {
     server = await startServer(dir, hostedEnv);
     let hc = await signInHost(server);
     for (const slug of ['acme', 'studio']) {
-      const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: hc, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } });
+      const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: hc, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
       assert.equal(made.status, 201, made.text);
+      await waitForOutput(server, `[${slug}] Applied the "project" template`);
     }
     await server.stop();
     server = await startServer(dir, { ...hostedEnv, PRODUCT_DOMAIN: 'product.localhost', RESERVED_SLUGS: 'studio, shop', PREVIOUS_BASE_DOMAINS: 'product.localhost', LIVEKIT_HOST: 'rtc.localhost' });
@@ -1190,7 +1195,7 @@ try {
     assert.equal((await call(server, 'studio', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } })).status, 200, 'and signs in');
     hc = await signInHost(server);
     for (const slug of ['shop', 'studio', 'livekit', 'product', 'rtc', 'turn']) {
-      const refused = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: hc, body: { slug, name: slug } });
+      const refused = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: hc, body: { slug, name: slug, template: 'project' } });
       assert.equal(refused.status, 400, `${slug}: ${refused.text}`);
       assert.equal(refused.json.error, `"${slug}" is reserved. Pick another.`);
     }
@@ -1289,8 +1294,9 @@ try {
       server = await startServer(data, { ...hostedEnv, LIVEKIT_API_URL: `http://127.0.0.1:${standIn.address().port}` });
       const hostCookie = await signInHost(server);
       for (const slug of ['acme', 'acme-aside', 'acme-table']) {
-        const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } });
+        const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
         assert.equal(made.status, 201, made.text);
+        await waitForOutput(server, `[${slug}] Applied the "project" template`);
       }
       assert.equal((await call(server, 'admin', 'PATCH', '/api/host/environments/acme', { cookie: hostCookie, body: { plan: { calls: 1 } } })).status, 200);
       const signIn = await call(server, 'acme', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } });
@@ -1360,7 +1366,7 @@ try {
       const refused = await join('lobby');
       assert.deepEqual([refused.status, refused.json], [403, OVER('The Keep')], 'starting a second call is refused');
       const refusedGuest = await guestCallJoin(guestLink);
-      assert.deepEqual([refusedGuest.status, refusedGuest.json], [403, OVER('another space')], 'a guest starting one too, never told where a space they don\'t belong to has its call');
+      assert.deepEqual([refusedGuest.status, refusedGuest.json], [403, OVER('another project')], 'a guest starting one too, never told where a space they don\'t belong to has its call');
       const joined = await join(keep);
       const own = claims(joined.json.token);
       assert.deepEqual([joined.status, joined.json.ok, joined.json.call, own.sub, own.attributes, own.video.hidden, own.video.canPublish, own.video.canUpdateOwnMetadata], [200, true, `acme.${keep}`, ownerKey, undefined, false, true, false], 'joining the running call is never refused, and its answer is the call\'s token: no attribute (being there is being on the call)');
@@ -1375,9 +1381,9 @@ try {
 
       // The join route's own refusals.
       assert.deepEqual(await call(server, 'acme', 'POST', '/api/call/join', { body: { space: 'lobby' } }).then((r) => [r.status, r.json]), [401, { error: 'sign in first' }]);
-      assert.deepEqual(await join('nowhere').then((r) => [r.status, r.json]), [404, { error: 'no such space' }]);
+      assert.deepEqual(await join('nowhere').then((r) => [r.status, r.json]), [404, { error: 'no such project' }]);
       assert.deepEqual(await guestCallJoin('wrong').then((r) => [r.status, r.json]), [404, { error: 'that guest link is off or wrong' }]);
-      assert.deepEqual(await guestCallJoin(guestLink, { space: keep }).then((r) => [r.status, r.json]), [403, { error: 'that guest link is for another space' }]);
+      assert.deepEqual(await guestCallJoin(guestLink, { space: keep }).then((r) => [r.status, r.json]), [403, { error: 'that guest link is for another project' }]);
 
       // Moving from one call to another never counts the mover's own: the only one on the Keep's call starts the Lobby's.
       setCalls({ [`acme.${keep}`]: [ownerKey] });
@@ -1386,7 +1392,7 @@ try {
       // Keep's a moment later, with nobody on any call yet, is refused.
       setCalls({});
       assert.equal(await callsNow(), 0);
-      assert.deepEqual(await guestCallJoin(keepLink).then((r) => [r.status, r.json]), [403, OVER('another space')], 'the race is closed (the Lobby is not named to a guest of the Keep)');
+      assert.deepEqual(await guestCallJoin(keepLink).then((r) => [r.status, r.json]), [403, OVER('another project')], 'the race is closed (the Lobby is not named to a guest of the Keep)');
       assert.equal((await guestCallJoin(guestLink)).status, 200, 'joining the call just started is joining');
 
       // acme's own call under its old name (someone on it across the upgrade): counted and placed, and joining it is joining.
@@ -1735,7 +1741,8 @@ try {
     const hosted = path.join(liveDir, 'hosted-outdated');
     server = await startServer(hosted, hostedEnv);
     const host = await signInHost(server);
-    assert.equal((await call(server, 'admin', 'POST', '/api/host/environments', { cookie: host, body: { slug: 'deps', name: 'Deps', owner: { login: 'owner', password: 'owner-password-1' } } })).status, 201);
+    assert.equal((await call(server, 'admin', 'POST', '/api/host/environments', { cookie: host, body: { slug: 'deps', name: 'Deps', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } })).status, 201);
+    await waitForOutput(server, '[deps] Applied the "project" template'); // its modules are installed in the background; wait, so nothing is half done
     await server.stop();
     const envDir = path.join(hosted, 'environments', 'deps');
     putModules(envDir);
@@ -1815,6 +1822,7 @@ try {
   // waits and keeps running; and a module's storage.renamed moves its stored keys in every scope, once, before anyone opens it.
   await liveTest('live: bundled modules are updated to the shipped version when that needs no approval; storage.renamed moves stored keys once', async () => {
     const single = path.join(liveDir, 'single-in-step');
+    plainData(single); // an environment with no template, so no template installs a module beside the ones this test sets up
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
     await waitForOutput(server, 'Auto-installed and enabled "stream"');
     // An ordinary space for the Planner's data: the Lobby keeps only the modules made for it (the Lobby addendum).
@@ -1970,6 +1978,7 @@ try {
   // environment's words.
   await liveTest('live: a module\'s display name and icon show wherever its name does; a refused change changes nothing; manifest text follows the words', async () => {
     const single = path.join(liveDir, 'single-display');
+    plainData(single); // an environment with no template: the words are the core ones
     server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
     const admin = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const as = (method, url, body) => call(server, '', method, url, { cookie: admin, body });
@@ -2061,7 +2070,8 @@ try {
     server = await start();
     const boss = cookieOf(await call(server, 'admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-3' } }));
     assert.deepEqual((await call(server, 'admin', 'GET', '/api/host/templates', { cookie: boss })).json.templates.map((t) => t.id).sort(), fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort(), 'the host console lists every shipped template');
-    assert.deepEqual(await call(server, 'admin', 'POST', '/api/host/environments', { cookie: boss, body: { slug: 'nope', name: 'Nope', template: 'camping' } }).then((r) => [r.status, r.json]), [400, { error: 'There is no template called camping.' }]);
+    assert.deepEqual(await call(server, 'admin', 'POST', '/api/host/environments', { cookie: boss, body: { slug: 'nope', name: 'Nope', template: 'camping' } }).then((r) => [r.status, r.json]), [400, { error: 'Pick a template.' }]);
+    assert.deepEqual(await call(server, 'admin', 'POST', '/api/host/environments', { cookie: boss, body: { slug: 'nope', name: 'Nope' } }).then((r) => [r.status, r.json]), [400, { error: 'Pick a template.' }], 'none named');
     for (const template of [['travel'], { id: 'travel' }, 7]) assert.deepEqual(await call(server, 'admin', 'POST', '/api/host/environments', { cookie: boss, body: { slug: 'nope', name: 'Nope', template } }).then((r) => [r.status, r.json]), [400, { error: 'A template is named by its id, such as games.' }], JSON.stringify(template));
     const plan = { modules: fs.readdirSync(path.join(ROOT, 'modules')).filter((m) => m !== 'budget') };
     assert.equal((await call(server, 'admin', 'POST', '/api/host/environments', { cookie: boss, body: { slug: 'trips', name: 'Trips', plan, template: 'travel', owner: { login: 'olga', password: 'olga-password-1' } } })).status, 201);
@@ -2086,11 +2096,12 @@ try {
     const again = (await call(server, 'admin', 'GET', '/api/host/environments', { cookie: (cookieOf(await call(server, 'admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-3' } }))) })).json.environments.find((e) => e.slug === 'trips').template;
     assert.deepEqual(again, template, 'after a restart the console reads the same record');
     assert.ok(!server.output().includes('Applied the'), `nothing applied again:\n${server.output()}`);
-    // A Travel backup restored into an environment made with no template: the console follows the restored record.
+    // A Travel backup restored into an environment made from Project: the console follows the restored record.
     const boss2 = cookieOf(await call(server, 'admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-3' } }));
-    assert.equal((await call(server, 'admin', 'POST', '/api/host/environments', { cookie: boss2, body: { slug: 'plain', name: 'Plain' } })).status, 201);
+    assert.equal((await call(server, 'admin', 'POST', '/api/host/environments', { cookie: boss2, body: { slug: 'plain', name: 'Plain', template: 'project' } })).status, 201);
+    await waitForOutput(server, '[plain] Applied the "project" template'); // its modules are installed in the background; wait, so nothing is half done
     const plainTemplate = async () => (await call(server, 'admin', 'GET', '/api/host/environments', { cookie: boss2 })).json.environments.find((e) => e.slug === 'plain').template;
-    assert.equal((await plainTemplate()).id, 'default', 'made with no template: it reads the Default template');
+    assert.equal((await plainTemplate()).id, 'project', 'made from Project: it reads Project');
     const backup = await call(server, 'admin', 'POST', '/api/host/environments/trips/backup', { cookie: boss2 });
     assert.equal(backup.status, 200);
     assert.equal((await call(server, 'admin', 'POST', '/api/host/environments/plain/restore', { cookie: boss2, body: backup.raw, type: 'application/zip' })).status, 200);
@@ -2098,7 +2109,7 @@ try {
     assert.deepEqual([restored.id, restored.name, restored.appliedAt, restored.skipped[0].id], ['travel', 'Travel', template.appliedAt, 'budget']);
     assert.equal(readJson(path.join(hosted, 'host.json')).environments.find((e) => e.slug === 'plain').template, 'travel', 'the registry follows the record');
     assert.equal((await call(server, 'plain', 'GET', '/api/branding')).json.words.space.one, 'journey', 'the owner\'s own word travels with the backup too');
-    assert.ok(!/\[plain\] Applied the/.test(server.output()), 'a restored record is not applied again');
+    assert.equal((server.output().match(/\[plain\] Applied the/g) || []).length, 1, 'only the Project template made it: a restored record is not applied again');
     await server.stop();
     server = null;
   });

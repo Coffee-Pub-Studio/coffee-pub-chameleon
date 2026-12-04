@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -87,6 +88,7 @@ await test('hooks: one schedule that cannot be delivered does not stop the other
 
 // --- a real server ------------------------------------------------------------------------------------------------
 async function startServer(dataDir, extraEnv) {
+  if (!extraEnv.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', ...extraEnv },
@@ -144,7 +146,8 @@ function openStream(server, host, urlPath, cookie) {
 
 // Signs in, turns the Calendar on, opens both streams and schedules a reminder a second away. Answers what to look at.
 async function arm(server, host, cookie, title) {
-  assert.equal((await call(server, host, 'POST', '/api/modules/bundled/calendar/install', { cookie, body: {} })).status, 201);
+  const installed = await call(server, host, 'POST', '/api/modules/bundled/calendar/install', { cookie, body: {} });
+  assert.ok(installed.status === 201 || /already installed/.test(installed.json?.error || ''), installed.text); // a hosted environment made from Project has it already
   assert.equal((await call(server, host, 'PATCH', '/api/modules/calendar', { cookie, body: { enabled: true, allSpaces: true } })).status, 200);
   const notes = openStream(server, host, '/api/notifications/stream', cookie);
   const mods = openStream(server, host, '/api/modules/stream', cookie);
@@ -163,7 +166,7 @@ try {
 
   const singleCookie = cookieOf(await call(single, '', 'POST', '/api/login', { body: { login: 'admin', password: 'testpass1234' } }));
   const hostCookie = cookieOf(await call(hosted, 'admin', 'POST', '/api/host/login', { body: { login: 'host', password: 'host-password-1' } }));
-  const made = await call(hosted, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'acme', name: 'Acme', owner: { login: 'owner', password: 'owner-password-1' } } });
+  const made = await call(hosted, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'acme', name: 'Acme', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
   assert.equal(made.status, 201, made.text);
   const ownerCookie = cookieOf(await call(hosted, 'acme', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
 
@@ -186,7 +189,7 @@ try {
       assert.ok(!/no environment resolved/.test(c.server.output()), c.server.output().slice(-2000));
     });
   }
-  const beta = await call(hosted, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'beta', name: 'Beta', owner: { login: 'owner', password: 'owner-password-1' } } });
+  const beta = await call(hosted, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug: 'beta', name: 'Beta', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
   assert.equal(beta.status, 201, beta.text);
   const betaCookie = cookieOf(await call(hosted, 'beta', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
   const betaNotes = openStream(hosted, 'beta', '/api/notifications/stream', betaCookie);

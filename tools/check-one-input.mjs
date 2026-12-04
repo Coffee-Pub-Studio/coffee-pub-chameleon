@@ -11,6 +11,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { cleanManifest, ModuleError } = createRequire(import.meta.url)('../server/modules.js');
@@ -76,6 +77,7 @@ fs.mkdirSync(path.join(dataDir, 'modules', 'assistant'), { recursive: true }); f
 let child = null;
 let port = 0;
 async function startServer() {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: {
@@ -266,6 +268,7 @@ try {
 const unsetDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-one-input-off-'));
 let child2 = null;
 let port2 = 0;
+plainData(unsetDir); // an environment with no template yet (a fresh install must name one), as these checks always started
 child2 = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
   env: {

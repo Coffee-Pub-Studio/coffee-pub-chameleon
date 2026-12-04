@@ -312,6 +312,7 @@ const START_SAY = Object.freeze({
   badTemplates: 'A bundled template is not valid, so the server did not start.',
   templateIgnoredHosted: 'TEMPLATE is ignored when BASE_DOMAIN is set.',
   templateUnknown: 'TEMPLATE is not a template this server has, so the server did not start.',
+  templateNeeded: 'TEMPLATE is not set, and a new install needs a template, so the server did not start.',
   templateKept: 'TEMPLATE is ignored: this data was made already, and a template applies only to new data.',
   agentTokensBad: 'AGENT_TOKENS is not true or false: agents stay off.',
   agentSetupBad: 'AGENT_SETUP is not true or false: set-up agents stay off.',
@@ -395,6 +396,13 @@ if (templateId && !BASE_DOMAIN && !templates.get(templateId)) {
   const known = templates.list().map((t) => t.id);
   console.error(`TEMPLATE=${templateId} is not a template this server has${known.length ? `; the templates are ${known.join(', ')}` : '; it has none'}. Set one of those, or remove TEMPLATE.`);
   stopStart(START_SAY.templateUnknown);
+}
+// A single install made on fresh data needs a template (plan-template-modules.md, decision 5): with none set it does not start, and says
+// which there are. Data made before keeps the template it recorded, whatever TEMPLATE says.
+if (!templateId && !BASE_DOMAIN && !fs.existsSync(path.join(DATA_DIR, 'app.json')) && !fs.existsSync(path.join(DATA_DIR, LEGACY_ENVIRONMENT_RECORD))) {
+  const known = templates.list().map((t) => t.id);
+  console.error(`TEMPLATE is not set, and a new install needs a template${known.length ? `; the templates are ${known.join(', ')}` : '; this server has none'}. Set one of those.`);
+  stopStart(START_SAY.templateNeeded);
 }
 const mfaOffered = ENABLE_MFA !== 'false';
 const agentTokensOn = String(AGENT_TOKENS).trim() === 'true';
@@ -1063,13 +1071,12 @@ function useTemplate(env, slug, fresh) {
     else if (record.id !== templateId) console.warn(`TEMPLATE=${templateId} is ignored: this environment was made from the "${record.id}" template, which it keeps.`);
     if (!record || record.id !== templateId) startLine('warn', START_SAY.templateKept);
   }
-  // An environment always has a template (plan-templates-redesign.md, "The Default template"): one with none recorded,
-  // or one whose template this server no longer has, reads the Default template, which applies nothing.
-  if (!record) { templates.useLive(env.store, templates.defaultTemplate()); return null; }
+  // An environment is made from a template (plan-template-modules.md, decision 1). One with none recorded, or whose template this
+  // server no longer has, reads no template: the core words, the modules' own names, no phases (said once, here, when it is built).
+  if (!record) { templates.useLive(env.store, null); return null; }
   const template = templates.useLive(env.store, templateFor(env, record.id));
   if (!template) {
-    console.warn(`${where}This environment was made from the "${record.id}" template, which this server does not have, so it reads the Default template.`);
-    templates.useLive(env.store, templates.defaultTemplate());
+    console.warn(`${where}This environment was made from the "${record.id}" template, which this server does not have, so it reads no template.`);
     return null;
   }
   // A template switched to (switchedAt) is an offer, applied only as confirmed, never here.
@@ -1101,8 +1108,8 @@ async function applyRecordedTemplate(env, slug, template, fresh) {
 // environment's first owner (else its admin). At most templates.MAX_STARTER_SPACES; a space that can't be made is
 // logged and the rest still are. Each uses this template ("starterSpaces", plan-templates-redesign.md): it is recorded
 // as the space's own, as POST /api/spaces records a chosen one, so a later switch of the environment's template leaves
-// them on it. Only where a space may have its own (store.chosenTemplate: the switch on and the template one a space may
-// choose); otherwise they read the environment's, which is this template now, and that is said in the log.
+// them on it. Where the template is not one a space may choose (store.chosenTemplate: hidden, say), each records the environment's,
+// which is this template now, and that is said in the log.
 // `only`: the places in starter.starterSpacesOf(template) to make (a switch's confirmed offer), else every one.
 // `creator`: who makes them (the owner who confirmed), else the environment's first owner. Answers the spaces made.
 function makeStarterSpaces(env, template, where = '', { only = null, creator: by = null } = {}) {
@@ -1113,7 +1120,7 @@ function makeStarterSpaces(env, template, where = '', { only = null, creator: by
   try {
     own = env.store.chosenTemplate(template.id, null).id;
   } catch (err) {
-    console.warn(`${where}The starter ${word('space', { many: true })} read the ${word('environment')}'s template: ${err.message}`);
+    console.warn(`${where}The starter ${word('space', { many: true })} record the ${word('environment')}'s template: ${err.message}`);
   }
   const made = [];
   for (const sp of list) {
@@ -1146,9 +1153,9 @@ function templateOptions(env, slug) {
 // --- where templates come from (addendum 2; plan-templates-redesign.md, "Owners' own templates") ---------------------
 // Bundled (templates/<id>.json), the host's own (host.json, on a hosted server) and the owner's own (app.json, on hosted
 // and single installs alike). Ids are unique across them: a host template with a bundled template's id keeps it, and
-// that bundled one is not offered here (logged once), except the Default template, which nothing replaces. An owner's
+// that bundled one is not offered here (logged once). An owner's
 // template whose id another source has is left out (logged once). A bundled id the host has edited is the edit, whole,
-// over the file (addendum 3); the file is used only while that edit is unset. The Default template is never edited.
+// over the file (addendum 3); the file is used only while that edit is unset.
 const clashLogged = new Set();
 const bundledEditLogged = new Set();
 // The shipped file an edit was made against: its version, what it applies once, and the whole template, so a change
@@ -1225,7 +1232,6 @@ function templateCatalog(env) {
   const bundledManifestMap = templates.bundledManifests();
   const hostOwn = hostRegistry ? hostRegistry.templates : [];
   for (const t of hostOwn) {
-    if (t.id === templates.DEFAULT_ID) continue; // never replaces the Default template
     try {
       out.set(t.id, { ...readStoredTemplate(t, bundledManifestMap), source: 'host', hidden: Boolean(t.hidden), createdAt: t.createdAt || null, updatedAt: t.updatedAt || null });
     } catch (err) {
@@ -1237,7 +1243,7 @@ function templateCatalog(env) {
       if (!clashLogged.has(b.id)) { clashLogged.add(b.id); console.warn(`The bundled template "${b.id}" is not offered here: a host template already has that id.`); }
       continue;
     }
-    const record = hostRegistry && b.id !== templates.DEFAULT_ID ? hostRegistry.bundledEdit(b.id) : null;
+    const record = hostRegistry ? hostRegistry.bundledEdit(b.id) : null;
     if (!record) {
       out.set(b.id, { ...b, source: 'bundled', hidden: false, edited: false, update: null });
       continue;
@@ -1276,9 +1282,7 @@ function templateCatalog(env) {
       }
     }
   }
-  // The Default template first in every list.
-  const first = out.get(templates.DEFAULT_ID);
-  return first ? new Map([[first.id, first], ...[...out].filter(([id]) => id !== first.id)]) : out;
+  return out;
 }
 const templateFor = (env, id) => (id ? templateCatalog(env).get(id) || null : null);
 // What a list shows of a template: { id, name, description, source, version, hidden }.
@@ -1303,10 +1307,9 @@ function offerIsOpen(record, template, env = null) {
 }
 
 // Why a `template` a switch names can't be used (one sentence), or null: a template this environment can see and that
-// isn't hidden (the one it has already is fine). Every environment has a template, so there is no "none": the Default
-// template is the plain one (plan-templates-redesign.md, "The Default template").
+// isn't hidden (the one it has already is fine). Every environment has a template, so there is no "none".
 function templateSwitchProblem(env, value) {
-  if (value === null || value === 'none') return `Every ${env.store.word('environment')} has a template; pick Default for the plain one.`;
+  if (value === null || value === 'none') return `Every ${env.store.word('environment')} has a template; pick one.`;
   if (typeof value !== 'string' || !value) return 'A template is named by its id.';
   const t = templateFor(env, value);
   if (!t || (t.hidden && env.store.templateRecord?.id !== value)) return `There is no template called ${value.slice(0, 40)}.`;
@@ -1325,18 +1328,15 @@ function switchTemplate(env, slug, value, by) {
 async function switchTemplateNow(env, slug, value, by) {
   await env.templateReady; // a template picked at creation finishes applying before it can be switched away
   const to = value;
-  const from = env.store.templateRecord?.id || templates.DEFAULT_ID; // none recorded reads the Default template
+  const from = env.store.templateRecord?.id || null; // none recorded: it read no template
   if (from === to) return false;
   const template = templateFor(env, to);
   const now = new Date().toISOString();
-  // The Default template applies nothing, so it has no offer to wait: it is recorded as applied at once.
-  const record = to === templates.DEFAULT_ID
-    ? { id: to, appliedAt: now, appliedVersion: template.version, applied: templates.partFingerprints(template), switchedAt: now, skipped: [] }
-    : { id: to, appliedAt: null, switchedAt: now, skipped: [] };
+  const record = { id: to, appliedAt: null, switchedAt: now, skipped: [] };
   env.store.switchTemplateRecord(record, { from, to, by });
   templates.useLive(env.store, template);
   if (slug && hostRegistry) hostRegistry.setEnvironmentTemplate(slug, to);
-  console.log(`${slug ? `[${slug}] ` : ''}Switched from the "${from}" template to the "${to}" template (by ${by === 'host' ? 'the host' : by}).`);
+  console.log(`${slug ? `[${slug}] ` : ''}Switched from ${from ? `the "${from}" template` : 'no template'} to the "${to}" template (by ${by === 'host' ? 'the host' : by}).`);
   return true;
 }
 
@@ -1446,17 +1446,17 @@ function templateTurn(env, fn) {
   return run;
 }
 
-// The Default template as an environment with no template recorded reads it.
-function defaultTemplateView() {
-  const d = templates.defaultTemplate();
-  return { id: d.id, name: d.name, source: 'bundled', version: d.version, appliedAt: null, appliedVersion: null, offerOpen: false, skipped: [] };
+// An environment with no template recorded: it reads none (`gone`, with no id).
+function noTemplateView() {
+  return { id: null, name: null, source: null, version: null, appliedAt: null, appliedVersion: null, offerOpen: false, skipped: [], gone: true };
 }
 // The environment's template, for Manage and the console: { id, name, source, version, appliedAt, appliedVersion,
-// offerOpen, skipped: [{ id, name, why }] }. `name` is the template's, or its id when this server does not have it. One
-// with none recorded reads the Default template, applied (it applies nothing).
+// offerOpen, skipped: [{ id, name, why }], gone }. `name` is the template's, or its id when this server does not have it.
+// `gone` is true when the environment reads no template: it records none (id and name are null), or the one it records is one
+// this server no longer has (source and version are null). The page then says to pick one.
 function templateView(store, env = { store }) {
   const record = store.templateRecord;
-  if (!record) return defaultTemplateView();
+  if (!record) return noTemplateView();
   const names = new Map(bundledModules(BUNDLED_DIR).map((m) => [m.id, m.name]));
   const template = templateFor(env, record.id);
   return {
@@ -1464,6 +1464,7 @@ function templateView(store, env = { store }) {
     name: template?.name || record.id,
     source: template ? template.source : null, // 'bundled', 'host' or 'own'; null when this server doesn't have it
     version: template ? template.version : null,
+    gone: !template,
     appliedAt: record.appliedAt,
     appliedVersion: Number.isInteger(record.appliedVersion) ? record.appliedVersion : (record.appliedAt ? 1 : null),
     // An offer waiting: a switch not yet confirmed, or a newer version of the template than the one applied.
@@ -2226,7 +2227,7 @@ function branding() {
   const look = store.lookOf(null);
   // The template's ordered phases, for the phase chip (plan-one-bar.md, step 3); [] with no template or none in it.
   const phases = phaseView(store.templatePhases);
-  return { environmentName: s.environmentName, productName: PRODUCT_NAME, productShortName: PRODUCT_SHORT_NAME, studio: studioView(STUDIO), hosted: Boolean(BASE_DOMAIN), words: store.resolvedWords(), verbs: store.resolvedVerbs(), phases, spaceTemplates: store.spaceTemplatesOn(), homeIcon: store.homeIcon, templateHomeIcon: store.templateHomeIcon || null, loginText: s.loginText, language: s.language || 'en', clock: s.clock === '24' ? '24' : '12', currency: s.currency || 'USD', allowRegistration: Boolean(s.allowRegistration), guestDoor: guestDoorOn(), mfaOffered, mfaRequired: Boolean(s.mfaRequired), maxQuality: s.maxQuality || 720, allowScreenShare: s.allowScreenShare !== false, allowAsides: s.allowAsides !== false, allowPrivate: s.allowPrivate !== false, allowReactions: s.allowReactions !== false, conferenceEnabled: s.conferenceEnabled !== false, callService: HAS_CALL_SERVICE, activeThemeId: s.activeThemeId || null, themeMode: environmentThemeMode(), themeVersion: environmentThemeVersion(), hasIcon: !!store.iconPath(), hasBackground: !!store.siteImagePath('background'), version: VERSION, border: s.border, borderColor: s.borderColor, borderWidth: s.borderWidth || 6, mutedBorder: s.mutedBorder !== false, mutedColor: s.mutedColor || '#b8503f', plate: Boolean(s.plate), plateLayout: s.plateLayout || 'lower-left', plateColor: s.plateColor || '#000000', plateTextColor: s.plateTextColor || '#f1e6d8', plateFontSize: s.plateFontSize || 16, plateOpacity: s.plateOpacity ?? 60, plateTextCase: s.plateTextCase || 'default', charBorder: Boolean(s.charBorder), charBorderColor: s.charBorderColor || '#6fae6b', charMutedBorder: Boolean(s.charMutedBorder), charMutedColor: s.charMutedColor || '#b8503f', charBorderWidth: s.charBorderWidth || 6, pictureBackground: Boolean(s.pictureBackground), pictureColor: s.pictureColor || '#1a1410', pictureScale: s.pictureScale || 100, offlineDim: s.offlineDim ?? 0, offlineTint: s.offlineTint || '#000000', offlineTintOpacity: s.offlineTintOpacity ?? 0, asideDim: s.asideDim ?? 0, asideTint: s.asideTint || '#000000', asideTintOpacity: s.asideTintOpacity ?? 0, privateDim: s.privateDim ?? 0, privateTint: s.privateTint || '#000000', privateTintOpacity: s.privateTintOpacity ?? 0, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, guestImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.guestImagePath(slot)])), defaultImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.defaultImagePath(slot)])) };
+  return { environmentName: s.environmentName, productName: PRODUCT_NAME, productShortName: PRODUCT_SHORT_NAME, studio: studioView(STUDIO), hosted: Boolean(BASE_DOMAIN), words: store.resolvedWords(), verbs: store.resolvedVerbs(), phases, homeIcon: store.homeIcon, templateHomeIcon: store.templateHomeIcon || null, loginText: s.loginText, language: s.language || 'en', clock: s.clock === '24' ? '24' : '12', currency: s.currency || 'USD', allowRegistration: Boolean(s.allowRegistration), guestDoor: guestDoorOn(), mfaOffered, mfaRequired: Boolean(s.mfaRequired), maxQuality: s.maxQuality || 720, allowScreenShare: s.allowScreenShare !== false, allowAsides: s.allowAsides !== false, allowPrivate: s.allowPrivate !== false, allowReactions: s.allowReactions !== false, conferenceEnabled: s.conferenceEnabled !== false, callService: HAS_CALL_SERVICE, activeThemeId: s.activeThemeId || null, themeMode: environmentThemeMode(), themeVersion: environmentThemeVersion(), hasIcon: !!store.iconPath(), hasBackground: !!store.siteImagePath('background'), version: VERSION, border: s.border, borderColor: s.borderColor, borderWidth: s.borderWidth || 6, mutedBorder: s.mutedBorder !== false, mutedColor: s.mutedColor || '#b8503f', plate: Boolean(s.plate), plateLayout: s.plateLayout || 'lower-left', plateColor: s.plateColor || '#000000', plateTextColor: s.plateTextColor || '#f1e6d8', plateFontSize: s.plateFontSize || 16, plateOpacity: s.plateOpacity ?? 60, plateTextCase: s.plateTextCase || 'default', charBorder: Boolean(s.charBorder), charBorderColor: s.charBorderColor || '#6fae6b', charMutedBorder: Boolean(s.charMutedBorder), charMutedColor: s.charMutedColor || '#b8503f', charBorderWidth: s.charBorderWidth || 6, pictureBackground: Boolean(s.pictureBackground), pictureColor: s.pictureColor || '#1a1410', pictureScale: s.pictureScale || 100, offlineDim: s.offlineDim ?? 0, offlineTint: s.offlineTint || '#000000', offlineTintOpacity: s.offlineTintOpacity ?? 0, asideDim: s.asideDim ?? 0, asideTint: s.asideTint || '#000000', asideTintOpacity: s.asideTintOpacity ?? 0, privateDim: s.privateDim ?? 0, privateTint: s.privateTint || '#000000', privateTintOpacity: s.privateTintOpacity ?? 0, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, guestImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.guestImagePath(slot)])), defaultImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.defaultImagePath(slot)])) };
 }
 
 // What a space reads, as the pages and a guest's link paint it (lookOf): { words, verbs, phases, phaseMeasure, reactions,
@@ -2883,12 +2884,10 @@ hostRouter.post('/api/host/templates', requireHostAdmin, templateJson, (req, res
 // Edits a host template, or a bundled one (addendum 3: the edit is kept over the shipped file). Its version goes up,
 // and every environment made from it reads its words, home icon and module names and icons from the new version at
 // once. `{ hidden }` hides or shows it (no new version). A field sent as null is removed. The first edit of a bundled
-// template is the shipped version plus one; every later edit adds one, and the version never goes down. The Default
-// template is never changed, hidden included.
+// template is the shipped version plus one; every later edit adds one, and the version never goes down.
 hostRouter.patch('/api/host/templates/:id', requireHostAdmin, templateJson, (req, res) => {
   const t = templateFor(null, req.params.id);
   if (!t) return noSuchTemplate(res, req.params.id);
-  if (t.id === templates.DEFAULT_ID) return res.status(403).json({ error: DEFAULT_FIXED });
   const read = templateBody(req.body, { id: t.id, hidden: true });
   if (read.error) return res.status(400).json({ error: read.error });
   const body = req.body;
@@ -2939,15 +2938,14 @@ hostRouter.post('/api/host/templates/:id/update', requireHostAdmin, templateJson
   refreshTemplateLive(t.id);
   res.json({ template: fullTemplate(templateFor(null, t.id)) });
 });
-// A new host template from any template (bundled, the Default included, or the host's), at version 1. The id and name
-// come from the body; a copy of the Default template lists the image's modules by id.
+// A new host template from any template (bundled or the host's), at version 1. The id and name come from the body.
 hostRouter.post('/api/host/templates/:id/duplicate', requireHostAdmin, templateJson, (req, res) => {
   const t = templateFor(null, req.params.id);
   if (!t) return noSuchTemplate(res, req.params.id);
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   const unknown = Object.keys(body).find((k) => k !== 'id' && k !== 'name');
   if (unknown) return res.status(400).json({ error: `A copy takes only an id and a name; "${String(unknown).slice(0, 40)}" is not one of them.` });
-  const raw = { ...copyFields(t, null), id: body.id, name: body.name };
+  const raw = { ...templateFields(t), id: body.id, name: body.name };
   const problems = templates.problemsOf(raw, { manifests: templates.bundledManifests() });
   if (problems.length) return res.status(400).json({ error: problems[0], problems, ...(problems.parts ? { parts: problems.parts } : {}) });
   const taken = templateIdTaken(raw.id);
@@ -2956,12 +2954,10 @@ hostRouter.post('/api/host/templates/:id/duplicate', requireHostAdmin, templateJ
   hostRegistry.putTemplate({ ...storedTemplate(templates.cleanTemplate(raw)), version: 1, hidden: false, createdAt: now, updatedAt: now });
   res.status(201).json({ template: fullTemplate(templateFor(null, raw.id)) });
 });
-// Deletes a host template no environment uses; one in use is hidden instead. A bundled template is hidden, not deleted;
-// the Default template is neither.
+// Deletes a host template no environment uses; one in use is hidden instead. A bundled template is hidden, not deleted.
 hostRouter.delete('/api/host/templates/:id', requireHostAdmin, (req, res) => {
   const t = templateFor(null, req.params.id);
   if (!t) return noSuchTemplate(res, req.params.id);
-  if (t.id === templates.DEFAULT_ID) return res.status(403).json({ error: defaultNotDeleted() });
   if (t.source === 'bundled') return res.status(403).json({ error: "Bundled templates can't be deleted. Hide it instead." });
   const users = hostRegistry.listEnvironments().filter((e) => e.template === t.id || spacesUsing(e.slug, t.id) > 0);
   if (users.length) return res.status(409).json({ error: `${word('environment', { many: true, cap: true })} or ${word('space', { many: true })} use this template: ${users.map((e) => e.name || e.slug).join(', ')}. Hide it instead.` });
@@ -2980,11 +2976,8 @@ hostRouter.post('/api/host/templates/import', requireHostAdmin, sameOriginOnly, 
   res.status(201).json({ template: fullTemplate(templateFor(null, read.raw.id)) });
 });
 
-// The Default template's two refusals (plan-templates-redesign.md, "The Default template").
 // An edit raises a template's version, which stops at templates.MAX_VERSION.
 const VERSION_SPENT = 'This template has reached its highest version; copy it to go on changing it.';
-const DEFAULT_FIXED = "The Default template can't be changed; copy it to make your own.";
-const defaultNotDeleted = () => `The Default template can't be deleted; every ${word('environment')} falls back to it.`;
 // A template's own fields from a request body, checked for what a body may hold: { fields } or { error }, one sentence.
 // `id`: 'required' (a new template: the body names it), or the template's own id (an edit: the body may repeat it, never
 // change it). `hidden`: whether `hidden` may be in the body too (the host's edit). Never version or the dates, which are
@@ -3015,17 +3008,6 @@ function templateFields(t) {
   const out = templates.storedFields(t || {});
   delete out.version;
   return out;
-}
-// The fields of a copy of template `t`, for environment `env` (null: the host's): every field but its version, the
-// Default template's "*" written out as the modules the catalog has now, by id (the environment's enabled ones; the
-// host's, every module the image ships), Chat and the Conference included.
-function copyFields(t, env) {
-  const fields = templateFields(t);
-  if (fields.modules === '*') {
-    const ids = env ? env.modules.list().filter((m) => m.enabled).map((m) => m.id) : [...templates.bundledManifests().keys()];
-    fields.modules = Object.fromEntries([...ids, ...templates.BUILTIN_MODULE_IDS].map((id) => [id, {}]));
-  }
-  return fields;
 }
 // Whether a template id is taken anywhere a template could clash with it: the host's catalog, and every environment's own
 // templates (each read from its open store, else its app.json, never building the environment for it). Answers the
@@ -3085,7 +3067,7 @@ const fullTemplate = (t) => (t ? { ...t } : null);
 function cantOpenFor(env, t) {
   if (!t) return {};
   const manifests = catalogManifests(env);
-  const ids = (t.modules === '*' ? [...manifests.keys()] : Object.keys(t.modules)).filter((id) => !templates.BUILTIN_MODULE_IDS.includes(id) && manifests.get(id)?.surfaces?.canvas);
+  const ids = Object.keys(t.modules).filter((id) => !templates.BUILTIN_MODULE_IDS.includes(id) && manifests.get(id)?.surfaces?.canvas);
   // `on`: what the template lists that is on, so a To-do beside the Calendar is judged as the Calendar (layout-shapes.js, canOpenArea).
   if (env) { const off = ids.filter((id) => !env.modules.enabled(id)); return whoCantOpen(ids, { manifests: Object.fromEntries(manifests), rolePermissions: env.store.roles(), off, on: ids.filter((id) => !off.includes(id)) }); }
   const rolePermissions = { moderator: {}, member: {}, guest: {} };
@@ -3129,12 +3111,13 @@ function readTemplateUpload(req, env, manifests) {
   }
 }
 
-// A template id from a create or sign-up request, checked: null for none, else a known id; an unknown one is refused.
+// A template id from a create or sign-up request, checked: an environment is made from a template, so one left out, or one this
+// server does not have (or has hidden), is refused 400 "Pick a template."; one that is not a string at all says how a template is named.
 function chosenTemplate(value) {
-  if (value === undefined || value === null || value === '') return null;
-  if (typeof value !== 'string') throw new HostError(`A template is named by its id, such as ${templates.list().find((t) => t.id !== templates.DEFAULT_ID)?.id || templates.DEFAULT_ID}.`);
+  if (value !== undefined && value !== null && typeof value !== 'string') throw new HostError(`A template is named by its id, such as ${templates.list()[0]?.id || 'travel'}.`);
+  if (!value) throw new HostError('Pick a template.');
   const t = templateFor(null, value);
-  if (!t || t.hidden) throw new HostError(`There is no template called ${value.slice(0, 40)}.`);
+  if (!t || t.hidden) throw new HostError('Pick a template.');
   return value;
 }
 // One registry entry's template as the console shows it, from the environment's own record: its store when it is
@@ -3143,16 +3126,16 @@ function environmentTemplate(entry) {
   const env = environments.get(entry.slug);
   if (env) return templateView(env.store, env);
   const file = path.join(DATA_DIR, 'environments', entry.slug, 'app.json');
-  if (!entry.template && !fs.existsSync(file)) return defaultTemplateView();
+  if (!entry.template && !fs.existsSync(file)) return noTemplateView();
   const names = new Map(bundledModules(BUNDLED_DIR).map((m) => [m.id, m.name]));
   let record = null;
   let read = false;
   try { record = JSON.parse(fs.readFileSync(file, 'utf8')).template || null; read = true; } catch { record = null; }
-  if (read && (!record || typeof record !== 'object' || typeof record.id !== 'string')) return defaultTemplateView(); // its own data says none
+  if (read && (!record || typeof record !== 'object' || typeof record.id !== 'string')) return noTemplateView(); // its own data says none
   const id = record?.id || entry.template;
-  if (!id) return defaultTemplateView();
+  if (!id) return noTemplateView();
   const template = templateFor(null, id);
-  const view = { id, name: template?.name || id, source: template ? template.source : null, version: template ? template.version : null, appliedAt: null, appliedVersion: null, offerOpen: false, skipped: [] };
+  const view = { id, name: template?.name || id, source: template ? template.source : null, version: template ? template.version : null, gone: !template, appliedAt: null, appliedVersion: null, offerOpen: false, skipped: [] };
   if (!record || typeof record !== 'object') return view;
   const appliedAt = typeof record.appliedAt === 'string' ? record.appliedAt : null;
   const switchedAt = typeof record.switchedAt === 'string' ? record.switchedAt : null;
@@ -7418,13 +7401,9 @@ function setupBody(req, res, keys) {
   if (body.name !== undefined && !cleanText(body.name, 60)) return void res.status(400).json({ error: `A ${word('space')} needs a name.` });
   return body;
 }
-// The templates a set-up agent may make a space from: those the environment offers (every one not hidden) while spaces may
-// have a template of their own, else the environment's own (the space then reads the environment's).
+// The templates a set-up agent may make a space from: those the environment offers (every one not hidden).
 function setupTemplates() {
-  const env = currentEnvironment();
-  if (store.spaceTemplatesOn()) return templateChoices(env).map(({ id, name }) => ({ id, name }));
-  const own = store.environmentTemplate() || templateFor(env, templates.DEFAULT_ID);
-  return own ? [{ id: own.id, name: own.name }] : [];
+  return templateChoices(currentEnvironment()).map(({ id, name }) => ({ id, name }));
 }
 const setupOver = (res, retrySeconds, error) => res.status(429).set('Retry-After', String(retrySeconds)).json({ error });
 // GET /api/agent/templates: { templates: [{ id, name }] }.
@@ -7453,7 +7432,7 @@ app.post('/api/agent/spaces', (req, res) => {
     name: body.name,
     description: body.description,
     ...(body.icon !== undefined ? { linkIcon: body.icon } : {}),
-    ...(store.spaceTemplatesOn() ? { template: body.template } : {}),
+    template: body.template,
     creator: agent.key,
     madeBy: agent.key,
   });
@@ -18579,36 +18558,35 @@ app.get('/api/environment/template', requireOwner, (req, res) => {
   });
 });
 // GET /api/environment/space-templates: what the Add <space> form (public/space-add.js) offers anyone who may make a space
-// (every account; POST /api/spaces): { on, environment: { id, name, description } | null, choices: [{ id, name, description }] }.
-// `on` is the owner's switch (Space templates); with it off, no choices. Only the templates a new space may take (none hidden),
-// and only their names and descriptions: nothing of versions, sources or offers.
+// (every account; POST /api/spaces): { environment: { id, name, description } | null, choices: [{ id, name, description }] }.
+// `environment` is the template the picker starts on (the environment's own; null when it reads none, which the server no longer
+// has or it records none). Only the templates a new space may take (none hidden), and only their names and descriptions: nothing
+// of versions, sources or offers.
 app.get('/api/environment/space-templates', requireUser, (req, res) => {
   const env = currentEnvironment();
-  const on = store.spaceTemplatesOn();
   const view = templateView(env.store, env);
-  const own = view ? templateFor(env, view.id) : null;
+  const own = view.id ? templateFor(env, view.id) : null;
   const brief = (t) => ({ id: t.id, name: t.name || t.id, description: t.description || '' });
   res.set('Cache-Control', 'no-store').json({
-    on,
-    environment: view ? { id: view.id, name: view.name || view.id, description: own?.description || '' } : null,
-    choices: on ? templateChoices(env).map(brief) : [],
+    environment: own ? { id: own.id, name: own.name || own.id, description: own.description || '' } : null,
+    choices: templateChoices(env).map(brief),
   });
 });
 
 // The owner's own templates (plan-templates-redesign.md, decision 4, "Owners' own templates"), on hosted and single
-// installs alike: copied from any template this environment may use, edited, deleted while in use (what used it falls
-// back), imported from a file and exported. Shipped and host templates stay as they are; the Default template too.
+// installs alike: copied from any template this environment may use, edited, deleted when nothing uses it (one in use is
+// refused), imported from a file and exported. Shipped and host templates stay as they are.
 const SHIPPED_FIXED = 'Shipped templates stay as they are; copy one to change it.';
 // How many templates of its own an environment may keep.
 const MAX_OWN_TEMPLATES = 20;
 const tooManyOwnTemplates = () => `This ${word('environment')} has ${MAX_OWN_TEMPLATES} templates of its own, the most it can keep; delete one first.`;
 // What the list shows of a template, for the owner: its summary, whether the owner may edit and delete it, and how
 // many spaces use it.
-const ownerTemplateSummary = (env, t) => ({ ...templateSummary(t), editable: t.source === 'own', copiedFrom: t.copiedFrom || null, spaces: env.store.spaces.filter((r) => r.template === t.id).length, environment: (env.store.templateRecord?.id || templates.DEFAULT_ID) === t.id });
-// Every template this environment may use (and the one it has, hidden or not), Default first.
+const ownerTemplateSummary = (env, t) => ({ ...templateSummary(t), editable: t.source === 'own', copiedFrom: t.copiedFrom || null, spaces: env.store.spaces.filter((r) => r.template === t.id).length, environment: env.store.templateRecord?.id === t.id });
+// Every template this environment may use (and the one it has, hidden or not).
 app.get('/api/environment/templates', requireOwner, (req, res) => {
   const env = currentEnvironment();
-  const keep = env.store.templateRecord?.id || templates.DEFAULT_ID;
+  const keep = env.store.templateRecord?.id || null;
   res.json({ templates: [...templateCatalog(env).values()].filter((t) => !t.hidden || t.id === keep).map((t) => ownerTemplateSummary(env, t)) });
 });
 // One template in full: its fields, source, version, and editable.
@@ -18618,8 +18596,7 @@ app.get('/api/environment/templates/:id', requireOwner, (req, res) => {
   if (!t || (t.hidden && env.store.templateRecord?.id !== t.id)) return noSuchTemplate(res, req.params.id);
   res.json({ template: { ...fullTemplate(t), editable: t.source === 'own' }, cantOpen: cantOpenFor(env, t) });
 });
-// A copy: { from, id, name }. Any template this environment may use, at version 1; the Default template's "*" is written
-// out as the modules on here now. 201 { template }; 400 with the problems; 409 for a taken id or too many.
+// A copy: { from, id, name }. Any template this environment may use, at version 1. 201 { template }; 400 with the problems; 409 for a taken id or too many.
 app.post('/api/environment/templates', requireOwner, templateJson, (req, res) => {
   const env = currentEnvironment();
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
@@ -18629,7 +18606,7 @@ app.post('/api/environment/templates', requireOwner, templateJson, (req, res) =>
   const from = typeof body.from === 'string' ? templateFor(env, body.from) : null;
   if (!from || (from.hidden && env.store.templateRecord?.id !== from.id)) return res.status(400).json({ error: `There is no template called ${String(body.from ?? '').slice(0, 40)} to copy.` });
   const manifests = catalogManifests(env);
-  const raw = { ...copyFields(from, env), id: body.id, name: body.name };
+  const raw = { ...templateFields(from), id: body.id, name: body.name };
   const problems = templates.problemsOf(raw, { manifests });
   if (problems.length) return res.status(400).json({ error: problems[0], problems, ...(problems.parts ? { parts: problems.parts } : {}) });
   if (templateFor(env, raw.id) || (hostRegistry && templateFor(null, raw.id))) return res.status(409).json({ error: `There is already a template called ${raw.id}.` });
@@ -18639,13 +18616,11 @@ app.post('/api/environment/templates', requireOwner, templateJson, (req, res) =>
   res.status(201).json({ template: { ...fullTemplate(templateFor(env, raw.id)), editable: true } });
 });
 // An edit of the owner's own template: its fields (a field sent as null is removed), checked as every template is; its
-// version goes up, and every space reading it follows on the next read. 403 for a shipped or host template, and for the
-// Default template.
+// version goes up, and every space reading it follows on the next read. 403 for a shipped or host template.
 app.patch('/api/environment/templates/:id', requireOwner, templateJson, (req, res) => {
   const env = currentEnvironment();
   const t = templateFor(env, req.params.id);
   if (!t || (t.hidden && env.store.templateRecord?.id !== t.id)) return noSuchTemplate(res, req.params.id);
-  if (t.id === templates.DEFAULT_ID) return res.status(403).json({ error: DEFAULT_FIXED });
   if (t.source !== 'own') return res.status(403).json({ error: SHIPPED_FIXED });
   const read = templateBody(req.body, { id: t.id });
   if (read.error) return res.status(400).json({ error: read.error });
@@ -18660,15 +18635,14 @@ app.patch('/api/environment/templates/:id', requireOwner, templateJson, (req, re
   if (env.store.templateRecord?.id === t.id) templates.useLive(env.store, templateFor(env, t.id));
   res.json({ template: { ...fullTemplate(templateFor(env, t.id)), editable: true } });
 });
-// Deletes the owner's own template, in use or not (decision 3): every space that used it reads the environment's
-// template, and an environment that used it reads the Default template. Answers what moved: { spaces: [names],
-// environment: true | false }.
+// Deletes the owner's own template when nothing uses it: 409, naming where it is used, when this environment or a space does (the
+// same refusal as a host template's; plan-template-modules.md). Answers { ok: true }.
+const USED_LISTED = 5;
 app.delete('/api/environment/templates/:id', requireOwner, async (req, res) => {
   const env = currentEnvironment();
   const t = templateFor(env, req.params.id);
   // A template the host hid reads as no template at all here, as it does on every other route (unless it is the one in use).
   if (!t || (t.hidden && env.store.templateRecord?.id !== t.id)) return noSuchTemplate(res, req.params.id);
-  if (t.id === templates.DEFAULT_ID) return res.status(403).json({ error: defaultNotDeleted() });
   if (t.source !== 'own') return res.status(403).json({ error: "Shipped templates can't be deleted." });
   // In its turn with the switches and confirms (templateTurn), so a confirm of its offer never finishes on a deleted
   // template, and a delete never lands while a confirm turns modules on. Read again in the turn: another delete may
@@ -18676,22 +18650,15 @@ app.delete('/api/environment/templates/:id', requireOwner, async (req, res) => {
   const done = await templateTurn(env, async () => {
     await env.templateReady;
     if (templateFor(env, t.id)?.source !== 'own') return null;
-    const environment = env.store.templateRecord?.id === t.id;
-    if (environment) {
-      const d = templates.defaultTemplate();
-      // The Default template applies nothing, so it is recorded as applied: there is no offer to confirm.
-      env.store.switchTemplateRecord({ id: d.id, appliedAt: new Date().toISOString(), appliedVersion: d.version, applied: templates.partFingerprints(d), skipped: [] }, { from: t.id, to: d.id, by: currentUser(req).key });
-      if (env.slug && hostRegistry) hostRegistry.setEnvironmentTemplate(env.slug, d.id);
-    }
-    const spaces = env.store.dropSpaceTemplate(t.id);
+    const used = [...(env.store.templateRecord?.id === t.id ? [`this ${env.store.word('environment')}`] : []), ...env.store.spaces.filter((r) => r.template === t.id).map((r) => r.name)];
+    if (used.length) return { used };
     env.store.removeOwnTemplate(t.id);
-    if (environment) templates.useLive(env.store, templates.defaultTemplate());
-    console.log(`${env.slug ? `[${env.slug}] ` : ''}Deleted the template "${t.id}"${environment ? '; the environment reads the Default template' : ''}${spaces.length ? `; ${spaces.length} read the environment's` : ''}.`);
-    return { spaces, environment };
+    console.log(`${env.slug ? `[${env.slug}] ` : ''}Deleted the template "${t.id}".`);
+    return { ok: true };
   });
   if (!done) return noSuchTemplate(res, req.params.id);
-  const { spaces, environment } = done;
-  res.json({ spaces, environment });
+  if (done.used) return res.status(409).json({ error: `This template is in use by ${done.used.slice(0, USED_LISTED).join(', ')}${done.used.length > USED_LISTED ? ` and ${done.used.length - USED_LISTED} more` : ''}. Pick another template there first.` });
+  res.json({ ok: true });
 });
 // A template file imported as one of the owner's own, keeping the file's version (at least 1). `?id=` gives it another
 // id, for a file whose id is taken.

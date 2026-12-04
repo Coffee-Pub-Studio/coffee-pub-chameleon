@@ -27,6 +27,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { startFakeModel, toolResults, toolsOffered } from './fake-model.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GOLDEN = path.join(ROOT, 'tools', 'golden', 'tools');
@@ -654,6 +655,7 @@ try {
   const dataDir = tmp('server');
   fs.mkdirSync(path.join(dataDir, 'modules', 'assistant'), { recursive: true }); fs.writeFileSync(path.join(dataDir, 'modules', 'assistant', 'ai.json'), JSON.stringify({ source: 'custom', provider: 'compatible', address: `${fake.url}/v1`, model: 'fake-1', key: '', enabled: true }));
   const out = { text: '' };
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: 'testpass1234', TZ: 'UTC' }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', (d) => { out.text += d; });
   child.stderr.on('data', (d) => { out.text += d; });
@@ -909,7 +911,7 @@ try {
       req.end();
     });
     const hostLogin = await hcall('admin', 'POST', '/api/host/login', { body: { login: 'host', password: 'host-password-1' } });
-    const made = await hcall('admin', 'POST', '/api/host/environments', { cookie: hostLogin.cookie, body: { slug: 'acme', name: 'Acme', owner: { login: 'owner', password: 'owner-password-1' } } });
+    const made = await hcall('admin', 'POST', '/api/host/environments', { cookie: hostLogin.cookie, body: { slug: 'acme', name: 'Acme', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
     assert.equal(made.status, 201, made.text);
     const ownerCookie = (await hcall('acme', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } })).cookie;
     const saved = await hcall('acme', 'PUT', '/api/ai', { cookie: ownerCookie, body: { source: 'custom', provider: 'compatible', address: `${fake.url}/v1`, model: 'fake-1', key: '', enabled: true } });

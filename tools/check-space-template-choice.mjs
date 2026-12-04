@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /*
  * check-space-template-choice.mjs -- a space's own template, the choices (documentation/plans/plan-space-templates.md, step 3), in a
- * real browser against a throwaway seeded server with two spaces in one Travel environment: Lisbon and Kyoto, neither with a template
- * of its own. No LiveKit. Covers, at 1280 and 390 px:
- *   - the owner in Set up's Details tab: a Template choice, "Same as the <environment> (Travel)" first, then the templates offered
- *     (the same list as GET /api/environment/template, hidden ones left out); choosing Games and pressing Save asks first, then the
- *     words in that space change at once (trip -> campaign) and in the other space they do not; choosing "Same as" clears it
+ * real browser against a throwaway seeded server with two spaces in one Travel environment: Lisbon and Kyoto, each recording the
+ * environment's template (Travel), since every space records one (plan-template-modules.md, decision 4). No LiveKit. Covers, at 1280 and 390 px:
+ *   - the owner in Set up's Details tab: a Template choice listing the templates offered (the same list as GET /api/environment/template,
+ *     hidden ones left out; no "Same as" entry), on the space's own; choosing Games and pressing Save asks first, then the words in that
+ *     space change at once (trip -> campaign) and in the other space they do not; choosing Travel again asks again, and Cancel keeps it
  *   - a moderator of the space: the template named on the Modules tab, with no control and no Template choice
  *   - a plain member: no Set up, and the space's own words in the space
- *   - Add <space>: the Add form (public/space-add.js) with the same choice; Add makes the space with that template; "Same as" sends none
- *   - Manage's switch (Space templates): turning it off hides the choice in Set up and in Add (public/space-add.js), and the words go back to the
- *     environment's at once; turning it on brings the choice (and the spaces' own templates) back
- *   - a refusal: the server's own sentence is read in Set up (and in the Add dialog) when the switch was turned off meanwhile
+ *   - Add <space>: the Add form (public/space-add.js) with the same choice, starting on the environment's template; Add makes the space
+ *     with the one picked, or the environment's when it was left alone
+ *   - Manage's Template tab has no "Space templates" switch any more
+ *   - a refusal: the server's own sentence is read in Set up (and in the Add dialog) when the template was deleted meanwhile
  *   - no horizontal overflow; the choice is reachable by keyboard (a native select)
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass. STC_SHOTS=<dir> writes the pictures it takes there.
  */
@@ -50,9 +50,9 @@ try {
     return { status: r.status, json };
   };
   const lookWord = async (id, as = 'admin') => (await api('GET', `/api/spaces/${id}/look`, undefined, as)).json.look.words.space.one;
-  const setSwitch = async (on) => assert.equal((await api('PATCH', '/api/settings', { spaceTemplates: on })).status, 200);
   assert.equal(await lookWord(ctx.trip), 'trip');
   assert.equal(await lookWord(ctx.second), 'trip');
+  assert.equal((await api('GET', `/api/spaces/${ctx.trip}`)).json.space.template, 'travel', 'a space records the environment\'s template');
   const offered = (await api('GET', '/api/environment/template')).json;
   assert.ok(offered.choices.some((c) => c.id === 'games'), 'Games is offered');
 
@@ -84,7 +84,7 @@ try {
   const choose = (tab, value) => tab.eval(`(() => { const s = document.getElementById('setup-template'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()`);
 
   for (const width of [1280, 390]) {
-    await test(`owner at ${width}: the Template choice lists "Same as ..." then what is offered; choosing Gaming changes that space's words only`, async () => {
+    await test(`owner at ${width}: the Template choice lists what is offered, on the space's own; choosing Gaming changes that space's words only`, async () => {
       const tab = await setupOpen('admin', width);
       const choice = await tab.eval(`(() => {
         const s = document.getElementById('setup-template');
@@ -92,9 +92,8 @@ try {
         return { shown: Boolean(section && !section.hidden && s.getClientRects().length), options: s ? [...s.options].map((o) => [o.value, o.textContent]) : [], value: s && s.value };
       })()`);
       assert.equal(choice.shown, true, 'the choice shows');
-      assert.deepEqual(choice.options[0], ['', 'Same as the environment (Travel)']);
-      assert.deepEqual(choice.options.slice(1).map((o) => o[0]), offered.choices.map((c) => c.id), 'exactly what this environment offers');
-      assert.equal(choice.value, '', 'a space with none follows the environment');
+      assert.deepEqual(choice.options.map((o) => o[0]), offered.choices.map((c) => c.id), 'exactly what this environment offers, with no "Same as" entry');
+      assert.equal(choice.value, 'travel', 'a space shows the template it records');
       assert.equal(await noOverflow(tab), true);
       await shot(tab, `owner-setup-${width}`);
       // Dirty only once chosen; Save asks first.
@@ -126,20 +125,20 @@ try {
       await kyoto.close();
     });
 
-    await test(`owner at ${width}: Cancel on the question keeps the change unsaved; "Same as ..." clears the space's own`, async () => {
+    await test(`owner at ${width}: Cancel on the question keeps the change unsaved; choosing Travel again changes it back`, async () => {
       const tab = await setupOpen('admin', width);
       assert.equal(await tab.eval(`document.getElementById('setup-template').value`), 'games', 'the saved choice is shown');
-      await choose(tab, '');
+      await choose(tab, 'travel');
       await tab.eval(`document.querySelector('.action-bar-save').click()`);
       await tab.waitFor('dialog.sdk-dialog-confirm[open] [data-ok]');
-      assert.match(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm').textContent`), /Change this campaign to the environment's template\?/);
+      assert.match(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm').textContent`), /Change this campaign to Travel\?/);
       await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm .sdk-dialog-foot [data-close]').click()`);
       await sleep(600);
       assert.equal(await lookWord(ctx.trip), 'campaign', 'Cancel changed nothing');
       assert.equal(await tab.eval(`document.getElementById('space-setup') && !document.getElementById('space-setup').hidden`), true, 'Set up stays open');
       await save(tab);
       assert.equal(await lookWord(ctx.trip), 'trip');
-      assert.equal((await api('GET', `/api/spaces/${ctx.trip}`)).json.space.template, null);
+      assert.equal((await api('GET', `/api/spaces/${ctx.trip}`)).json.space.template, 'travel');
       await tab.close();
     });
   }
@@ -172,12 +171,12 @@ try {
       assert.equal(await member.eval(`!document.getElementById('setup-template') && !document.body.classList.contains('setting-up')`), true, 'no Set up and no Template choice for a member');
       assert.equal(await noOverflow(member), true);
       await member.close();
-      assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { template: null })).status, 200);
+      assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { template: 'travel' })).status, 200);
     });
   }
 
   for (const width of [1280, 390]) {
-    await test(`Add at ${width}: a dialog with the same choice; the space is made with the template, or none for "Same as ..."`, async () => {
+    await test(`Add at ${width}: a dialog with the same choice, starting on the environment's; the space is made with the one picked, or the environment's when left alone`, async () => {
       const before = (await api('GET', '/api/spaces')).json.spaces.length;
       const tab = await open('/', 'admin', width);
       await tab.waitFor('#home-add-space:not([hidden])');
@@ -185,8 +184,8 @@ try {
       await tab.eval(`document.getElementById('home-add-space').click()`);
       await tab.waitFor('dialog.space-add[open] #space-add-template');
       const d = await tab.eval(`(() => { const s = document.getElementById('space-add-template'); return { options: [...s.options].map((o) => [o.value, o.textContent]), title: document.getElementById('space-add-title').textContent, focus: document.activeElement === s }; })()`);
-      assert.deepEqual(d.options[0], ['', 'Same as the environment (Travel)']);
-      assert.deepEqual(d.options.slice(1).map((o) => o[0]), offered.choices.map((c) => c.id));
+      assert.deepEqual(d.options.map((o) => o[0]), offered.choices.map((c) => c.id), 'no "Same as" entry');
+      assert.equal(await tab.eval(`document.getElementById('space-add-template').value`), 'travel', "it starts on the environment's template");
       assert.equal(d.title, 'Add Trip');
       assert.equal(d.focus, false, 'the keyboard starts on the name, not the choice');
       assert.equal(await tab.eval(`(() => { const r = document.querySelector('dialog.space-add').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; })()`), true, 'the dialog fits the screen');
@@ -200,7 +199,7 @@ try {
       assert.equal((await api('GET', `/api/spaces/${fresh.id}`)).json.space.template, 'games');
       assert.equal(await lookWord(fresh.id), 'campaign');
       await tab.close();
-      // Cancel makes nothing; "Same as ..." sends no template.
+      // Cancel makes nothing; leaving the choice alone records the environment's template.
       const again = await open('/', 'admin', width);
       await again.waitFor('#home-add-space:not([hidden])');
       await sleep(600);
@@ -217,101 +216,60 @@ try {
       await sleep(2000);
       const last = (await api('GET', '/api/spaces')).json.spaces;
       assert.equal(last.length, before + 2);
-      assert.equal((await api('GET', `/api/spaces/${last[last.length - 1].id}`)).json.space.template, null);
+      assert.equal((await api('GET', `/api/spaces/${last[last.length - 1].id}`)).json.space.template, 'travel');
       await again.close();
     });
   }
 
-  await test('Manage: the switch is there with its note; turning it off hides the choice (Set up and Add) and the words go back; on brings it back', async () => {
-    const tab = await open('/admin#template', 'admin', 1280);
-    await tab.waitFor('#set-space-templates');
-    await sleep(900);
-    const r = await tab.eval(`(() => ({
-      on: document.getElementById('set-space-templates').checked,
-      label: document.getElementById('set-space-templates').closest('label').textContent.trim(),
-      note: document.getElementById('template-hint') !== null,
-    }))()`);
-    assert.equal(r.on, true);
-    assert.equal(r.label, 'Let a trip use its own template');
-    assert.equal(r.note, true, 'the Template note');
-    await shot(tab, 'manage-1280');
-    assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { template: 'games' })).status, 200);
-    await tab.eval(`document.getElementById('set-space-templates').click()`);
-    await sleep(1200);
-    assert.equal((await api('GET', '/api/branding')).json.spaceTemplates, false, 'saved');
-    assert.equal(await lookWord(ctx.trip), 'trip', 'every space reads the environment\'s at once');
-    await tab.close();
+  await test('Manage: the Template tab has no "Space templates" switch any more, and does not overflow', async () => {
     for (const width of [1280, 390]) {
-      const setup = await setupOpen('admin', width);
-      assert.equal(await setup.eval(`(() => { const s = document.querySelector('#space-setup [data-section="template"]'); return !s || s.hidden; })()`), true, 'hidden in Set up');
-      await setup.close();
-      const home = await open('/', 'admin', width);
-      await home.waitFor('#home-add-space:not([hidden])');
-      await sleep(600);
-      await home.eval(`document.getElementById('home-add-space').click()`);
-      await home.waitFor('dialog.space-add[open] #space-add-name');
-      assert.equal(await home.eval(`Boolean(document.getElementById('space-add-template'))`), false, 'no Template choice in Add');
-      await home.eval(`document.querySelector('dialog.space-add .action-bar [data-close]').click()`);
-      await home.close();
+      const tab = await open('/admin#template', 'admin', width);
+      await tab.waitFor('#template-hint');
+      await sleep(900);
+      const r = await tab.eval(`({ box: Boolean(document.getElementById('set-space-templates')), section: Boolean(document.getElementById('space-templates-section')) })`);
+      assert.deepEqual(r, { box: false, section: false });
+      assert.equal(await noOverflow(tab), true);
+      await shot(tab, `manage-${width}`);
+      await tab.close();
     }
-    const mod = await setupOpen('mia', 390, ctx.trip, '#modules');
-    assert.equal(await mod.eval(`(() => { const s = document.querySelector('#space-setup [data-section="template-seen"]'); return !s || s.hidden; })()`), true, 'a moderator is told nothing while it is off');
-    await mod.close();
-    await setSwitch(true);
-    assert.equal(await lookWord(ctx.trip), 'campaign', 'the keys were kept: on again, the space reads Gaming');
-    const back = await setupOpen('admin', 1280);
-    assert.equal(await back.eval(`document.getElementById('setup-template').value`), 'games');
-    await back.close();
-    assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { template: null })).status, 200);
-  });
-
-  await test('Manage: the switch turns off and on from the page', async () => {
-    const tab = await open('/admin#template', 'admin', 390);
-    await tab.waitFor('#set-space-templates');
-    await sleep(800);
-    await tab.eval(`document.getElementById('set-space-templates').click()`);
-    await sleep(1000);
-    assert.equal((await api('GET', '/api/branding')).json.spaceTemplates, false);
-    await tab.eval(`document.getElementById('set-space-templates').click()`);
-    await sleep(1000);
-    assert.equal((await api('GET', '/api/branding')).json.spaceTemplates, true);
-    assert.equal(await noOverflow(tab), true);
-    await tab.close();
   });
 
   await test('a refusal: the server\'s sentence is read in Set up and in the Add dialog, and nothing changes', async () => {
+    const file = (await api('GET', '/api/templates/games/export')).json;
+    const imp = await fetch(`${server.base}/api/templates/import?id=mine`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: jar('admin') }, body: JSON.stringify(file) });
+    assert.equal(imp.status, 201, 'a template of the owner\'s own to pick');
     const setup = await setupOpen('admin', 1280);
-    await choose(setup, 'games');
-    await setSwitch(false); // turned off in Manage while this panel was open
+    await choose(setup, 'mine');
+    assert.equal((await api('DELETE', '/api/environment/templates/mine')).status, 200, 'deleted in Manage while this panel was open');
     await setup.eval(`document.querySelector('.action-bar-save').click()`);
     await setup.waitFor('dialog.sdk-dialog-confirm[open] [data-ok]');
     await setup.eval(`document.querySelector('dialog.sdk-dialog-confirm [data-ok]').click()`);
     await sleep(1500);
     const text = await setup.eval(`document.getElementById('space-setup').textContent.replace(/\\s+/g, ' ')`);
-    assert.match(text, /can't use its own template while that is turned off in this environment/);
+    assert.match(text, /There is no template called mine\./);
     assert.match(text, /Change it and press Save again, or Cancel\./);
     assert.equal(await setup.eval(`!document.getElementById('space-setup').hidden`), true, 'the panel stays open');
-    assert.equal((await api('GET', `/api/spaces/${ctx.trip}`)).json.space.template, null, 'nothing was saved');
+    assert.equal((await api('GET', `/api/spaces/${ctx.trip}`)).json.space.template, 'travel', 'nothing was saved');
     await shot(setup, 'refusal-setup-1280');
     await setup.close();
-    await setSwitch(true);
+    const imp2 = await fetch(`${server.base}/api/templates/import?id=mine`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: jar('admin') }, body: JSON.stringify(file) });
+    assert.equal(imp2.status, 201);
     const home = await open('/', 'admin', 390);
     await home.waitFor('#home-add-space:not([hidden])');
     await sleep(600);
     await home.eval(`document.getElementById('home-add-space').click()`);
     await home.waitFor('dialog.space-add[open] #space-add-template');
-    await home.eval(`(() => { const s = document.getElementById('space-add-template'); s.value = 'games'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    await setSwitch(false);
+    await home.eval(`(() => { const s = document.getElementById('space-add-template'); s.value = 'mine'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    assert.equal((await api('DELETE', '/api/environment/templates/mine')).status, 200);
     const count = (await api('GET', '/api/spaces')).json.spaces.length;
     await home.eval(`document.querySelector('dialog.space-add [data-ok]').click()`);
     await sleep(1500);
     const problem = await home.eval(`document.querySelector('dialog.space-add [data-error]').textContent`);
-    assert.match(problem, /can't use its own template while that is turned off in this environment/);
+    assert.match(problem, /There is no template called mine\./);
     assert.equal((await api('GET', '/api/spaces')).json.spaces.length, count, 'nothing was made');
     assert.equal(await home.eval(`document.querySelector('dialog.space-add [data-ok]').disabled`), false, 'Add can be pressed again');
     await shot(home, 'refusal-add-390');
     await home.close();
-    await setSwitch(true);
   });
 } finally {
   for (const t of tabs) await t.close().catch(() => {});

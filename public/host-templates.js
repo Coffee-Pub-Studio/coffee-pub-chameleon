@@ -592,7 +592,7 @@ function fields() {
     return { ...r, id };
   });
   const iconSet = iconSetNames();
-  const tabs = readTabList($('te-tabs'));
+  const tabs = readTabList($('te-tabs'), { listed: modules });
   const shared = layoutPart && !$('te-layout').querySelector('[data-tw-add][hidden]') ? layoutPart.value() : null;
   const workspace = { ...(shared ? { shared } : {}), ...(tabs ? { tabs } : {}) };
   const call = { joinOnEntry: $('te-join').checked, position: $('te-call-position').value, layout: $('te-call-layout').value };

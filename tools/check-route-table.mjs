@@ -50,7 +50,7 @@ async function walkServer() {
   const out = path.join(work, 'walk.json');
   // Only what the server needs to start, set here so the walk is the same on a laptop and in CI.
   const env = {
-    PATH: process.env.PATH, HOME: work, PORT: '0', DATA_DIR: path.join(work, 'data'), ROUTE_WALK_OUT: out,
+    PATH: process.env.PATH, HOME: work, TEMPLATE: 'project', PORT: '0', DATA_DIR: path.join(work, 'data'), ROUTE_WALK_OUT: out,
     ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret',
   };
   const child = spawn(process.execPath, ['-r', path.join(ROOT, 'tools', 'route-walk-preload.cjs'), path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
