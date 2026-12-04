@@ -8186,6 +8186,13 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: none;
 }
 
+/* Beside the nav the strip is narrower, so a wide window's sheet lists the facts too; it keeps the sheet's even gaps. */
+@media (min-width: 641px) {
+  .phase-sheet-facts {
+    margin-bottom: 0;
+  }
+}
+
 .phase-sheet-fact {
   position: relative;
   display: flex;
