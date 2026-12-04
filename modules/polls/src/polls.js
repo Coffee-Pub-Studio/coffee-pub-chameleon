@@ -301,6 +301,71 @@
     render();
   }
 
+  // A poll wears an icon in its title: the one its starter chose (from this short list, all in the host's icon set), else the
+  // module's own. Only a name on the list is ever drawn, whatever a stored poll says.
+  const POLL_ICONS = [
+    ['square-poll-vertical', 'Poll'], ['utensils', 'Food'], ['plane', 'Travel'], ['bed', 'Stay'], ['umbrella-beach', 'Beach'],
+    ['calendar-days', 'Dates'], ['location-dot', 'Place'], ['car', 'Drive'], ['house', 'Home'], ['music', 'Music'],
+    ['film', 'Movie'], ['gamepad', 'Game'], ['dice-d20', 'Dice'], ['champagne-glasses', 'Party'], ['star', 'Star'],
+    ['heart', 'Heart'], ['lightbulb', 'Idea'],
+  ];
+  const DEFAULT_ICON = POLL_ICONS[0][0];
+  const iconNameOf = (p) => (POLL_ICONS.some(([n]) => n === p.icon) ? p.icon : DEFAULT_ICON);
+  const iconSvgs = new Map(); // name -> inline SVG, fetched once
+  const iconAsked = new Set();
+  function iconSvg(name) {
+    if (!iconSvgs.has(name) && !iconAsked.has(name)) {
+      iconAsked.add(name);
+      host.ui.icon(name).then((svg) => { iconSvgs.set(name, svg); render(); showFormIcon(); }).catch(() => {});
+    }
+    return iconSvgs.get(name) || '';
+  }
+
+  // "Add option" is a quiet button; the field opens only when someone chooses it. What was typed is kept in `adding` (poll key ->
+  // text) so a redraw (someone else's vote, the 30-second tick) neither closes the field nor loses the words.
+  const adding = new Map();
+  const addOptionHtml = (x) => (adding.has(x.key)
+    ? `<div class="addopt"><input type="text" maxlength="100" value="${esc(adding.get(x.key))}" placeholder="Another option" data-addtext="${esc(x.key)}" aria-label="Another option"><button class="btn btn-small" type="button" data-addopt="${esc(x.key)}">Add</button><button class="btn btn-quiet btn-small" type="button" data-addclose="${esc(x.key)}">Done</button></div>`
+    : `<div class="addopt"><button class="btn btn-quiet btn-small" type="button" data-addopen="${esc(x.key)}">Add option</button></div>`);
+  // The tooltip of a choice (the shared one, data-tip): who voted for it, and the whole name when the name is cut with an
+  // ellipsis. Run after each drawing and when the window's width changes, since the width decides what is cut.
+  function syncTips() {
+    for (const el of root.querySelectorAll('.choice')) {
+      const name = el.querySelector('.name');
+      const parts = [];
+      if (name && name.scrollWidth > name.clientWidth) parts.push(el.dataset.full);
+      if (el.dataset.voters) parts.push(`Voted by ${el.dataset.voters}`);
+      if (parts.length) el.dataset.tip = parts.join('. ');
+      else delete el.dataset.tip;
+      // A row nobody can vote in (closed, or a viewer who may not vote) is a disabled button: neither the keyboard nor a long press
+      // reaches it. Its choice takes the tab stop and carries the same words as its name, so who voted is not lost.
+      const row = el.querySelector('.opt');
+      const reach = Boolean(row && row.disabled && el.dataset.tip);
+      if (reach) {
+        el.tabIndex = 0;
+        el.setAttribute('role', 'group');
+        el.setAttribute('aria-label', `${el.dataset.full}, ${row.querySelector('.num').textContent.replace(/\s*\u00b7\s*/g, ', ').replace(/\s+/g, ' ').trim()}. ${el.dataset.voters ? `Voted by ${el.dataset.voters}` : ''}`.trim());
+      } else {
+        el.removeAttribute('tabindex');
+        el.removeAttribute('role');
+        el.removeAttribute('aria-label');
+      }
+    }
+  }
+  if (window.ResizeObserver) {
+    let lastWidth = 0;
+    new ResizeObserver(() => {
+      const w = $('body').clientWidth;
+      if (w !== lastWidth) { lastWidth = w; syncTips(); }
+    }).observe($('body'));
+  }
+  function focusAdd(key, at) {
+    const el = root.querySelector(`[data-addtext="${CSS.escape(key)}"]`);
+    if (!el) return;
+    el.focus();
+    if (at != null) el.setSelectionRange(at, at);
+  }
+
   function pollHtml(x) {
     const p = x.p;
     const closed = isClosed(p);
@@ -312,21 +377,26 @@
       const names = counts.get(o.id);
       const width = voters ? Math.round((names.length / Math.max(voters, max, 1)) * 100) : 0;
       const win = leaders.some((l) => l.id === o.id);
-      return `<button type="button" class="sdk-row opt ${mine.includes(o.id) ? 'on mine' : ''} ${win ? 'win' : ''}" data-vote="${esc(x.key)}|${esc(o.id)}" ${votable ? '' : 'disabled'}>
-        <span class="sdk-progress-behind" role="progressbar" aria-label="Votes for ${esc(o.text)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${width}" aria-valuetext="${names.length} of ${voters || 0} voted for it" style="--pct:${width}%"></span><span class="name">${esc(o.text)}${o.date ? `<small>${esc(new Date(o.date + 'T00:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</small>` : ''}${o.desc ? `<small>${esc(o.desc)}</small>` : ''}</span><span class="num">${win ? (leaders.length > 1 ? 'Tied &middot; ' : 'Winner &middot; ') : ''}${names.length}</span></button>
-        ${names.length ? `<div class="who">${esc(names.join(', '))}</div>` : ''}${optionLinkHtml(x, o)}`;
+      // Two parts: the choice (its name, the bar and the count) and, only when it has one, its detail (a day, a few words).
+      const when = o.date ? new Date(o.date + 'T00:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+      const detail = [when, o.desc].filter(Boolean).join(' \u00b7 ');
+      // Who voted for it is the tooltip of the whole choice (its full name too, when the name is cut: syncTips).
+      return `<div class="choice ${detail ? 'has-detail' : ''}" data-voters="${esc(names.join(', '))}" data-full="${esc(o.text)}">
+        <button type="button" class="sdk-row opt ${mine.includes(o.id) ? 'on mine' : ''} ${win ? 'win' : ''}" data-vote="${esc(x.key)}|${esc(o.id)}" ${votable ? '' : 'disabled'}>
+        <span class="sdk-progress-behind" role="progressbar" aria-label="Votes for ${esc(o.text)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${width}" aria-valuetext="${names.length} of ${voters || 0} voted for it" style="--pct:${width}%"></span><span class="name">${esc(o.text)}</span><span class="num">${win ? (leaders.length > 1 ? 'Tied &middot; ' : 'Winner &middot; ') : ''}${names.length}</span></button>
+        ${detail ? `<div class="optdetail">${esc(detail)}</div>` : ''}</div>${optionLinkHtml(x, o)}`;
     }).join('');
     const canManage = mayManage(x);
     const status = closesText(p);
     return `<article class="sdk-card-banded poll ${closed ? 'closed' : ''}" data-poll="${esc(x.key)}">
-      <header class="sdk-card-head"><div class="sdk-card-main"><h3 class="sdk-card-title" data-drag="${esc(x.key)}" title="${esc(p.question)}. Drag onto a to-do to link it">${esc(p.question)}</h3><span class="sdk-card-sub">${voters} ${voters === 1 ? 'vote' : 'votes'}</span></div>${canManage ? `<button class="sdk-icon-btn btn-quiet btn-small" type="button" data-menu="${esc(x.key)}" aria-haspopup="menu" aria-label="Poll actions" title="Poll actions">${moreSvg}</button>` : ''}</header>
+      <header class="sdk-card-head"><div class="sdk-card-main"><span class="sdk-card-icon" style="--tint: var(--tint-purple)" aria-hidden="true"><span class="ic">${iconSvg(iconNameOf(p))}</span></span><h3 class="sdk-card-title" data-drag="${esc(x.key)}" title="${esc(p.question)}. Drag onto a to-do to link it">${esc(p.question)}</h3><span class="sdk-card-sub">${voters} ${voters === 1 ? 'vote' : 'votes'}</span></div>${canManage ? `<button class="sdk-icon-btn btn-quiet btn-small" type="button" data-menu="${esc(x.key)}" aria-haspopup="menu" aria-label="Poll actions" title="Poll actions">${moreSvg}</button>` : ''}</header>
       <div class="sdk-card-body">
-      <div class="meta">${p.multi ? 'Pick any' : 'Pick one'}${status ? `<span class="sdk-chip-tag">${esc(status)}</span>` : ''}<br>Started by ${esc(p.by || 'someone')}</div>
-      <div class="sdk-card-list">${opts}</div>
-      ${p.addable && votable && p.options.length < MAX_OPTIONS ? `<div class="addopt"><input type="text" maxlength="100" placeholder="Suggest another option" data-addtext="${esc(x.key)}" aria-label="Suggest another option"><button class="btn btn-small" type="button" data-addopt="${esc(x.key)}">Add</button></div>` : ''}
+      <div class="sdk-card-list opts">${opts}</div>
+      ${p.addable && votable && p.options.length < MAX_OPTIONS ? addOptionHtml(x) : ''}
       ${x.scope === 'spaces' && !closed ? `<div class="meta">Vote in that ${esc(word('space'))}.</div>` : ''}
       ${backlinksHtml(x)}
       ${closed && x.scope === 'own' && offeredFor(x).length ? `<div class="actions">${offeredFor(x).map((a) => `<button class="btn btn-small" type="button" data-action="${esc(x.key)}|${esc(a.action)}" title="${esc(a.moduleName)}">${esc(a.label)}</button>`).join('')}</div>` : ''}
+      <div class="pollinfo"><span class="pi-pick">${p.multi ? 'Pick any' : 'Pick one'}</span><span class="pi-by">Started by ${esc(p.by || 'someone')}</span>${status ? `<span class="sdk-chip-tag">${esc(status)}</span>` : ''}</div>
       </div>
     </article>`;
   }
@@ -335,7 +405,7 @@
     const shown = list.filter((x) => (show === 'all' ? true : show === 'closed' ? isClosed(x.p) : !isClosed(x.p)));
     if (!shown.length) return '';
     shown.sort((a, b) => (b.p.createdAt || 0) - (a.p.createdAt || 0));
-    return `<section class="sdk-list-group">${label ? `<h4 class="sdk-group-head">${label}</h4>` : ''}<div class="sdk-list">${shown.map(pollHtml).join('')}</div></section>`;
+    return `<section class="sdk-list-group">${label ? `<h4 class="sdk-group-head">${label}</h4>` : ''}<div class="sdk-list polls-flow">${shown.map(pollHtml).join('')}</div></section>`;
   }
 
   // Open / Closed / All is the toolbar's view switch: host.ui.viewSwitch draws it, tracks the current
@@ -369,7 +439,11 @@
       html += groupHtml(`${spaceIcon(r.id)} ${esc(r.name)}`, [...polls.values()].filter((x) => x.scope === 'spaces' && x.spaceId === r.id));
     }
     askBacklinks();
+    // The field someone is typing an option in keeps its focus and caret through the redraw.
+    const typing = root.activeElement && root.activeElement.dataset && root.activeElement.dataset.addtext ? { key: root.activeElement.dataset.addtext, at: root.activeElement.selectionStart } : null;
     $('body').innerHTML = html || `<p class="sdk-empty">${show === 'closed' ? 'No closed polls.' : 'No open polls.'}${canCreate && show !== 'closed' ? ' Start one to get a vote going.' : ''}</p>`;
+    if (typing) focusAdd(typing.key, typing.at);
+    syncTips();
     syncStatus();
     syncAttention();
   }
@@ -556,25 +630,28 @@
 
   // Anyone who can vote may add an option to a poll that allows it. The poll is one stored value,
   // so if someone changed it meanwhile, reload and try once more.
+  // Answers true when the option was added.
   async function addOption(key, text) {
     text = text.trim();
-    if (!text) return;
+    if (!text) return false;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const x = polls.get(key);
-      if (!x || !x.p.addable || isClosed(x.p) || !canVote) return;
-      if (x.p.options.length >= MAX_OPTIONS) return showNote('That poll has all the options it can hold.');
-      if (x.p.options.some((o) => o.text.toLowerCase() === text.toLowerCase())) return showNote('That option is already there.');
+      if (!x || !x.p.addable || isClosed(x.p) || !canVote) return false;
+      if (x.p.options.length >= MAX_OPTIONS) { showNote('That poll has all the options it can hold.'); return false; }
+      if (x.p.options.some((o) => o.text.toLowerCase() === text.toLowerCase())) { showNote('That option is already there.'); return false; }
       const p = { ...x.p, options: [...x.p.options, { id: 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), text, by: info.user.name }] };
       try {
         const saved = await host.storage.set('poll:' + x.id, p, { version: x.version });
         rememberPoll('own', { key: 'poll:' + x.id, value: p, version: saved.version });
         break;
       } catch (err) {
-        if (err.status !== 409 || attempt === 1) return showNote(err.message);
+        if (err.status !== 409 || attempt === 1) { showNote(err.message); return false; }
         await load();
       }
     }
+    if (adding.has(key)) adding.set(key, ''); // the field stays open for the next one, empty
     render();
+    return true;
   }
 
   // The menu item arms itself in place (its own label becomes "Really delete?") rather than closing and
@@ -648,7 +725,21 @@
   // The form opens as the editor window (host.ui.editor): over everything, sized to the form, a sheet on a phone. What
   // the form held when it opened, as text, so Escape and Close can ask "Discard your changes?" only after something changed.
   let opened = null;
+  // The icon the new poll will wear: chosen from a menu of the list above (host.menu), the module's own until then.
+  let chosenIcon = DEFAULT_ICON;
+  function showFormIcon() {
+    const ic = $('f-icon-ic');
+    if (!ic) return;
+    ic.innerHTML = iconSvg(chosenIcon);
+    $('f-icon-name').textContent = (POLL_ICONS.find(([n]) => n === chosenIcon) || POLL_ICONS[0])[1];
+  }
+  $('f-icon').addEventListener('click', () => host.menu.show({
+    id: 'poll-icon',
+    anchor: $('f-icon'),
+    items: POLL_ICONS.map(([name, label]) => ({ id: name, label, icon: name, onClick: () => { chosenIcon = name; showFormIcon(); } })),
+  }));
   const formSnapshot = () => JSON.stringify({
+    icon: chosenIcon,
     question: $('f-question').value,
     options: [...$('f-options').children].map((r) => [r.querySelector('.o-text').value, r.querySelector('.o-desc').value, r.querySelector('.o-date').value]),
     multi: $('f-multi').checked,
@@ -683,6 +774,8 @@
     }
     closesPicker.refresh();
     $('f-notify').checked = false;
+    chosenIcon = prefill && POLL_ICONS.some(([n]) => n === prefill.icon) ? prefill.icon : DEFAULT_ICON;
+    showFormIcon();
     opened = formSnapshot();
     // Focus goes back to whatever had it (the host's "+", the action bar, Chat).
     editor.open({ focus: $('f-question') });
@@ -713,6 +806,7 @@
     const p = {
       id: newId(),
       question,
+      ...(chosenIcon !== DEFAULT_ICON ? { icon: chosenIcon } : {}),
       options: rows.map((o, i) => ({ id: 'o' + (i + 1), text: o.text, ...(o.desc ? { desc: o.desc } : {}), ...(o.date ? { date: o.date } : {}) })),
       multi: $('f-multi').checked,
       addable: $('f-addable').checked,
@@ -818,23 +912,50 @@
       const [key, option] = v.dataset.vote.split('|');
       return void vote(key, option);
     }
-    const a = e.target.closest('[data-addopt]');
-    if (a) {
-      const input = a.parentElement.querySelector('[data-addtext]');
-      addOption(a.dataset.addopt, input.value).then(() => { input.value = ''; });
+    const open = e.target.closest('[data-addopen]');
+    if (open) {
+      adding.set(open.dataset.addopen, '');
+      render();
+      return void focusAdd(open.dataset.addopen);
     }
+    const done = e.target.closest('[data-addclose]');
+    if (done) {
+      adding.delete(done.dataset.addclose);
+      return void render();
+    }
+    const a = e.target.closest('[data-addopt]');
+    if (a) return void submitAdd(a.dataset.addopt);
+  });
+  // Add: the typed words become an option; on success the field stays open and empty for the next one.
+  async function submitAdd(key) {
+    const input = root.querySelector(`[data-addtext="${CSS.escape(key)}"]`);
+    if (!input) return;
+    adding.set(key, input.value);
+    if (await addOption(key, input.value)) focusAdd(key);
+  }
+  $('body').addEventListener('input', (e) => {
+    const input = e.target.closest('[data-addtext]');
+    if (input) adding.set(input.dataset.addtext, input.value);
   });
   $('body').addEventListener('keydown', (e) => {
     const input = e.target.closest('[data-addtext]');
-    if (!input || e.key !== 'Enter') return;
+    if (!input) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      adding.delete(input.dataset.addtext);
+      return void render();
+    }
+    if (e.key !== 'Enter') return;
     e.preventDefault();
-    const key = input.dataset.addtext;
-    addOption(key, input.value);
+    submitAdd(input.dataset.addtext);
   });
   // An object dragged from another module onto an option links the option to it.
   const optionAt = (pt) => {
     const el = host.objects.elementAt(pt);
-    const opt = el && el.closest('[data-vote]');
+    // The whole choice (its row and its detail) takes the drop; the row is what lights up.
+    const choice = el && el.closest('.choice');
+    const opt = choice && choice.querySelector('[data-vote]');
     if (!opt) return null;
     const [key, id] = opt.dataset.vote.split('|');
     const x = polls.get(key);
