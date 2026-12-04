@@ -455,6 +455,7 @@
     sheet.style.setProperty('--doc-page-w', `${g.w}px`);
     sheet.style.setProperty('--doc-page-h', `${g.h}px`);
     for (const [k, v] of [['mt', g.mt], ['mr', g.mr], ['mb', g.mb], ['ml', g.ml]]) sheet.style.setProperty(`--doc-${k}`, `${v}px`);
+    sheet.style.setProperty('--doc-pic-max', `${Math.floor(g.textH * 0.9)}px`); // a picture is scaled to fit whole on a page
     fitPaper();
     if (typeof paintRuler === 'function' && sheet.classList.contains('sheet-edit')) paintRuler(); // the handles follow the margins
   }
@@ -813,7 +814,7 @@
     measure.setAttribute('aria-hidden', 'true');
     measure.style.width = `${g.textW}px`;
     const look = getComputedStyle(sheet); // the sheet's colours (borders and fills use them, so they change a block's size)
-    for (const v of ['--doc-ink', '--doc-paper', '--doc-edge', '--doc-quiet', '--doc-field']) measure.style.setProperty(v, look.getPropertyValue(v));
+    for (const v of ['--doc-ink', '--doc-paper', '--doc-edge', '--doc-quiet', '--doc-field', '--doc-pic-max']) measure.style.setProperty(v, look.getPropertyValue(v));
     const wraps = all.map((e) => { if (e.kind === 'pagebreak') return null; const w = el('div', 'dl-blk'); w.append(e.node); measure.append(w); return w; });
     $('app').append(measure);
     const blocks = all.map((e, i) => {
@@ -881,7 +882,7 @@
     $('read-meta').textContent = `Edited by ${got.rec.editedByName}, ${when(got.rec.editedAt)}`;
     paintTags();
     restoreHead();
-    const built = dlBuild(dlDescribe(got.text, lex), doc);
+    const built = dlBuild(dlDescribe(got.text, lex), doc, { picture: drawPicture });
     flow = { root: built, entries: flowEntries(built) };
     paginateRead();
     $('read').scrollTop = top;
@@ -1237,6 +1238,91 @@
     throw new Error('This document could not be loaded. Try again.');
   }
 
+  // ---- pictures (plan-documents-pictures.md) -----------------------------------------------------------------------------------
+  // A picture is a file in this module's own uploads, named in the text by ![words](upload:<id>). The page asks the host for the
+  // address of a file once and keeps it; a picture that cannot be loaded shows its words (the <img>'s alt).
+  const pictureUrls = new Map(); // id -> the promise of its address ('' when the host gave none)
+  function pictureSrc(id) {
+    if (!pictureUrls.has(id)) pictureUrls.set(id, Promise.resolve().then(() => host.uploads.url(id, { scope: 'space' })).then((u) => String(u || ''), () => { pictureUrls.delete(id); return ''; }));
+    return pictureUrls.get(id);
+  }
+  // The reading view and the printout: the <img> gets its address; when it has loaded the sheets are measured again (it changes its block's height).
+  function drawPicture(img) {
+    img.addEventListener('load', schedulePaginate);
+    pictureSrc(img.getAttribute('data-id')).then((src) => { if (src) img.setAttribute('src', src); });
+  }
+  // Resolves when every picture in `root` has loaded or failed, or after a few seconds: a printout waits for its pictures, not for ever.
+  function picturesLoaded(root) {
+    const waits = [...root.querySelectorAll('img.dl-picture')].map((img) => new Promise((done) => {
+      const finish = () => done();
+      if (img.complete && img.getAttribute('src')) { finish(); return; }
+      img.addEventListener('load', finish); img.addEventListener('error', finish);
+      pictureSrc(img.getAttribute('data-id')).then((src) => { if (!src) finish(); });
+    }));
+    return Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, 5000))]);
+  }
+  // The pictures a person chose, pasted or dropped: each is made, sent and given its small picture first (dlPicturesAdd); only then do they go into
+  // the text, at the caret (or where they were dropped), as one change. One picture asks for its words first (they may be empty).
+  let picturing = false;
+  async function addPictures(files, at) {
+    const mine = ed;
+    if (!canEdit || !mine || mine.lost || joining() || !mine.editor.insertPictures || (mine.co && coReadOnly())) return;
+    if (picturing) { note('A picture is still being added.'); return; }
+    const editor = mine.editor;
+    const live = () => ed === mine && !mine.lost && mine.editor === editor;
+    picturing = true;
+    try {
+      note(files.length > 1 ? 'Adding pictures...' : 'Adding the picture...');
+      const got = await dlPicturesAdd(host.uploads, files, { live, onBusy: (err, seconds) => note(`Waiting ${seconds} seconds...`) });
+      if (!got.added.length || !live()) { note(got.error); return; }
+      if (got.added.length === 1) {
+        let words = null;
+        try { words = await host.ui.prompt({ title: 'Describe the picture', label: 'Words for the picture (optional)', action: 'Add', placeholder: 'Picture', maxLength: DL.altMax }); } catch (err) { words = null; }
+        if (typeof words === 'string') got.added[0].alt = dlCleanLine(words, DL.altMax);
+        if (!live()) { note('The document closed before the picture went in.'); return; }
+      }
+      editor.insertPictures(got.added, at);
+      note(got.error);
+    } finally { picturing = false; }
+  }
+  // A press on a picture in the rich editor: where it stands and how wide. The handle on its corner sets any width; this menu sets the place.
+  function pictureMenu(hit) {
+    if (!ed || ed.lost || joining() || !ed.editor.setPicture || (ed.co && coReadOnly())) return;
+    const mine = ed;
+    const editor = ed.editor;
+    const live = () => ed === mine && !mine.lost && mine.editor === editor;
+    const set = (change) => { if (live()) editor.setPicture(hit.pos, change); };
+    const box = host.rootElement.getBoundingClientRect();
+    const here = hit.attrs.align;
+    host.menu.show({
+      id: 'picture', at: { x: hit.x - box.left, y: hit.y - box.top + 4 },
+      items: [
+        { id: 'left', label: 'Left', icon: 'align-left', ...(here === 'left' ? { current: true } : {}), onClick: () => set({ align: 'left' }) },
+        { id: 'center', label: 'Centre', icon: 'align-center', ...(here === 'center' ? { current: true } : {}), onClick: () => set({ align: 'center' }) },
+        { id: 'right', label: 'Right', icon: 'align-right', ...(here === 'right' ? { current: true } : {}), onClick: () => set({ align: 'right' }) },
+        { id: 'line', label: 'In the line of words', icon: 'text-width', ...(!here ? { current: true } : {}), onClick: () => set({ align: null }) },
+        { id: 'full', label: 'Full width', icon: 'left-right', onClick: () => set({ width: 100 }) },
+        { id: 'reset', label: 'Original size', icon: 'rotate-left', onClick: () => set({ width: null }) },
+      ],
+      onClose: () => { if (live()) editor.focus(); },
+    });
+  }
+  let pictureInput = null;
+  function pickPictures() {
+    if (!canEdit || !ed || ed.lost || joining()) return;
+    if (!pictureInput) {
+      pictureInput = doc.createElement('input');
+      pictureInput.type = 'file';
+      pictureInput.multiple = true;
+      pictureInput.accept = host.uploads.accept;
+      pictureInput.hidden = true;
+      pictureInput.setAttribute('aria-label', 'Picture');
+      pictureInput.addEventListener('change', () => { const list = Array.from(pictureInput.files || []); pictureInput.value = ''; if (list.length) addPictures(list); });
+      $('app').append(pictureInput);
+    }
+    pictureInput.click();
+  }
+
   // ---- the editor: the Markdown text box (what people get) or the rich editor (a person's own choice, kept in this browser) ----
   const RICH_KEY = 'documents-rich';
   let rich = false;
@@ -1250,7 +1336,7 @@
     const box = $('edit-rich');
     $('editor').scrollTop = 0; // a new document starts at its top, not where the last one was scrolled to
     ta.hidden = rich || Boolean(shared); box.hidden = !(rich || shared);
-    const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG) };
+    const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG), onFiles: addPictures, onPicture: pictureMenu, pictureSrc, onPictureLoad: () => { if (ed && ed.editor && ed.editor.measurePages) ed.editor.measurePages(); } };
     ed.editor = shared ? dlRichEditor(DlPM, doc, lex, box, { shared, ...big }) : rich ? dlRichEditor(DlPM, doc, lex, box, big) : dlTextareaEditor(ta, doc, { ...big, PM: DlPM });
     ed.editor.onChange(typed);
     ed.editor.onChange(() => { sizeEditSoon(); keepCaret(); });
@@ -2211,7 +2297,7 @@
     const entry = (id, label, icon) => ({ id, label, icon, ...(rich && !dlRichCan(id) ? { disabled: true } : {}), onClick: () => applyFormat(id) });
     host.menu.show({
       id: 'insert', at: { x: e && Number.isFinite(e.x) ? e.x : 100000, y: 4 },
-      items: dlRichInsertItems([entry('grid', 'Table', 'table-cells'), entry('formula', 'Formula', 'square-root-variable'), { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') }], gridItems()),
+      items: dlRichInsertItems([entry('grid', 'Table', 'table-cells'), entry('formula', 'Formula', 'square-root-variable'), { id: 'picture', label: 'Picture', icon: 'image', onClick: pickPictures }, { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') }], gridItems()),
       onClose: () => { if (ed && !ed.lost) ed.editor.focus(); }, // Escape or a press outside: the keyboard goes back to the editor
     });
   }
@@ -2820,9 +2906,10 @@
       sheet.id = 'dl-print';
       sheet.append(el('h1', 'doc-title', cur.title));
       const body = el('div', 'page dl-flow');
-      body.append(dlBuild(dlDescribe(cur.text, lex), doc));
+      body.append(dlBuild(dlDescribe(cur.text, lex), doc, { picture: drawPicture }));
       sheet.append(body);
       app.append(sheet);
+      await picturesLoaded(body); // the printout starts with its pictures drawn
       rules = doc.createElement('style');
       rules.textContent = dlPrintRules(cur.page);
       doc.head.append(rules);

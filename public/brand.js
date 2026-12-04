@@ -267,6 +267,10 @@ let inSpace = false; // the space page showing a space (plan-one-bar.md, step 7)
 // A page whose tabs are in the top bar (renderPageBar(), a control marked data-top-bar: Manage, #262): the bar is the
 // page's, so the Spaces slot and the switcher's entries in the phone menu leave it, and the anchor names the page.
 let pageTabsInBar = false;
+// The space page's left nav as the phone menu's drawer (plan-left-nav-layout.md, step 6; setMenuNav): the space's name, or ''
+// when the menu is the plain one. While set, the menu button carries the name, and the switcher's own entries (the spaces,
+// asks, New <space>) leave the menu: the drawer's switcher at its top holds them.
+let menuNavName = '';
 let bar = { adminHref: '/admin', withThemeSwitch: true, guest: false, hostConsole: false };
 
 // A page opened over a call (?from=space, Profile or Manage in the space page's frame): the same origin underneath.
@@ -301,6 +305,47 @@ window.appPresentSpace = () => presentSpace;
 export function setInSpace(on) {
   inSpace = Boolean(on);
   nav.draw('primary');
+}
+// The space page says when its left nav is the phone menu's drawer (plan-left-nav-layout.md, step 6, board G phone): `name`,
+// the space's name, which the menu button then carries beside its icon, right after the logo, where the switcher was (the
+// switcher is the drawer's, at its top); '' for the plain menu, the button back at the bar's end. The menu's own behaviour
+// (open, Escape, a press outside, the focus) is the same either way (wireNavMenu).
+export function setMenuNav(name) {
+  const next = String(name || '').trim();
+  if (next === menuNavName) return;
+  menuNavName = next;
+  paintMenuToggle();
+  nav.draw('primary');
+}
+function paintMenuToggle() {
+  const toggle = headerEl?.querySelector(':scope > #nav-toggle');
+  if (!toggle) return;
+  const named = Boolean(menuNavName);
+  toggle.classList.toggle('nav-toggle-named', named);
+  let label = toggle.querySelector(':scope > .nav-toggle-name');
+  if (named) {
+    if (!label) {
+      label = toggle.ownerDocument.createElement('span');
+      label.className = 'nav-toggle-name nav-text'; // the nav text, as every word in the bar
+      toggle.append(label);
+    }
+    label.textContent = menuNavName;
+    toggle.setAttribute('aria-label', `${menuNavName}. Menu`);
+  } else {
+    label?.remove();
+    toggle.setAttribute('aria-label', 'Menu');
+  }
+  // In the screen's order, so the keyboard goes as the row reads: after the logo while it carries the name, else last.
+  const left = headerEl.querySelector(':scope > .nav-left');
+  const right = headerEl.querySelector(':scope > .nav-right');
+  if (named && left && left.nextElementSibling !== toggle) left.after(toggle);
+  else if (!named && right && right.nextElementSibling !== toggle) right.after(toggle);
+}
+// Close the phone menu (a pick in the drawer that stays on the page: a workspace); `focus` gives the keyboard back to the
+// menu button, as Escape does. Nothing while it is closed or wider than a phone.
+let closeMenuNow = () => {};
+export function closeNavMenu({ focus = false } = {}) {
+  closeMenuNow({ focus });
 }
 function presentSpaceNow() {
   if (overCall()) {
@@ -434,7 +479,7 @@ function registerSystemTools(header) {
   envName.textContent = byId('brand-home-link')?.querySelector('[data-brand="environmentName"]')?.textContent || '';
   nav.register({ id: 'menu-environment', bar: 'primary', zone: 'right', group: 'menu-where', groupOrder: 1, order: 1, element: envName, visible: inMenuOnly });
   nav.register({ id: 'menu-home', bar: 'primary', zone: 'right', group: 'menu-where', order: 2, icon: 'house', label: word('home'), href: '/', target: '_top', visible: inMenuOnly });
-  nav.register({ id: 'menu-new-space', bar: 'primary', zone: 'right', group: 'menu-new', groupOrder: 2, order: 1, icon: 'plus', label: `New ${envWord('space')}`, visible: () => inMenuOnly() && mayMakeSpace(account?.role), onClick: newSpace });
+  nav.register({ id: 'menu-new-space', bar: 'primary', zone: 'right', group: 'menu-new', groupOrder: 2, order: 1, icon: 'plus', label: `New ${envWord('space')}`, visible: () => inMenuOnly() && mayMakeSpace(account?.role) && !menuNavName, onClick: newSpace });
   loadDestinations({ wide: () => wide() && signedIn(), inMenuOnly });
   // The bell: the unread module notices, and the module updates for owners and the admin (decisions 9 and 18).
   const bell = doc.createElement('button');
@@ -665,11 +710,11 @@ async function refreshMenuSpaces() {
   menuSpaceIds = keep;
   asks.forEach((r, i) => {
     const item = askItem(r);
-    nav.register({ id: `menu-space-ask-${r.id}`, bar: 'primary', zone: 'right', group: 'menu-where', order: 950 + Math.min(i, 40), icon: 'hand', label: `${r.name} (${item.hint})`, visible: () => onPhone() && account !== null && !pageTabsInBar, ...(item.disabled ? {} : { onClick: item.onPick }) });
+    nav.register({ id: `menu-space-ask-${r.id}`, bar: 'primary', zone: 'right', group: 'menu-where', order: 950 + Math.min(i, 40), icon: 'hand', label: `${r.name} (${item.hint})`, visible: () => onPhone() && account !== null && !pageTabsInBar && !menuNavName, ...(item.disabled ? {} : { onClick: item.onPick }) });
   });
   entries.filter((e) => !e.join).forEach((e, i) => {
     const hint = hereHint(e);
-    nav.register({ id: `menu-space-${e.id}`, bar: 'primary', zone: 'right', group: 'menu-where', order: 3 + Math.min(i, 900), icon: entryIcon(e.icon), label: hint ? `${e.name} (${hint})` : e.name, visible: () => onPhone() && account !== null && !pageTabsInBar, onClick: () => pickSpace(e.id) });
+    nav.register({ id: `menu-space-${e.id}`, bar: 'primary', zone: 'right', group: 'menu-where', order: 3 + Math.min(i, 900), icon: entryIcon(e.icon), label: hint ? `${e.name} (${hint})` : e.name, visible: () => onPhone() && account !== null && !pageTabsInBar && !menuNavName, onClick: () => pickSpace(e.id) });
   });
 }
 // A pick: the space page enters it or goes back to it (app:enter-space, the space page underneath when this page is
@@ -821,16 +866,22 @@ function wireNavMenu(header) {
     event.stopPropagation();
     setOpen(!isOpen());
   });
+  closeMenuNow = ({ focus = false } = {}) => { if (isOpen()) setOpen(false, { focus }); };
+  // A press anywhere closes it, a pick in it too, but not a press in it on a control that opens a menu of its own (the
+  // drawer's switcher, a workspace's chevron): that menu hangs off the control, which has to stay drawn.
   header.ownerDocument.addEventListener('click', (event) => {
-    if (!event.target.closest('#nav-toggle')) setOpen(false);
+    if (event.target.closest('#nav-toggle')) return;
+    if (menu.contains(event.target) && event.target.closest('[aria-haspopup]')) return;
+    setOpen(false);
   });
   header.ownerDocument.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && isOpen()) setOpen(false, { focus: menu.contains(event.target.ownerDocument.activeElement) });
   });
-  // Focus leaving the menu and its button (Shift+Tab back into the crumb, Tab on from the button into the page) closes it.
+  // Focus leaving the menu and its button (Shift+Tab back into the crumb, Tab on from the button into the page) closes it;
+  // into a menu opened from a control in it (the drawer's switcher: the shared menu, host-menu.js) it stays open.
   const leaving = (event) => {
     const to = event.relatedTarget;
-    if (isOpen() && to && !menu.contains(to) && to !== toggle) setOpen(false);
+    if (isOpen() && to && !menu.contains(to) && to !== toggle && !to.closest?.('.host-menu')) setOpen(false);
   };
   menu.addEventListener('focusout', leaving);
   toggle.addEventListener('focusout', leaving);

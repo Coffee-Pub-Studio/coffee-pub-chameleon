@@ -20,8 +20,9 @@
 //           resolveRefs, madeParam (a space the set-up agent made, plan-admin-agent decision 3).
 //   needs:  a permission key, `module` or `always`. An entry without one stops the server at start.
 //
-// Not on it: GET /api/spaces/:id (Set up's read, which answers a member "owners only"), and every other chat route (the
-// live stream, deleting, hiding or changing a message, pictures, Keep, link previews, private messages, commands and /ai).
+// Not on it: GET /api/spaces/:id (Set up's read, which answers a member "owners only"), every other chat route (the
+// live stream, deleting, hiding or changing a message, pictures, Keep, link previews, private messages, commands and /ai), and
+// every other comment route (starting a thread, deleting a comment or a thread).
 
 const AGENT_ROUTES = Object.freeze([
   { kind: 'agent', method: 'get', path: '/api/agent/me', counts: 'read', place: 'none', needs: 'always' },
@@ -50,6 +51,15 @@ const AGENT_ROUTES = Object.freeze([
   { kind: 'agent', method: 'get', path: '/api/agent/asks/:id', counts: 'read', place: 'none', needs: 'always' },
   { kind: 'agent', method: 'get', path: '/api/spaces/:id/chat', counts: 'read', place: 'spaceParam', needs: 'chatRead' },
   { kind: 'agent', method: 'post', path: '/api/spaces/:id/chat', counts: 'write', place: 'spaceParam', needs: 'chat' },
+  // Comments (plan-agent-documents-whiteboard.md, decision 3 and "The contract", 7): with the Agent column's `comment` row, an
+  // agent reads every thread of a module it may read, replies, resolves or reopens a thread it started and edits its own
+  // comment. The routes add their own checks for an agent (server/comments.js). Starting a thread is never a route: a module's
+  // action answers a `comment` effect (server/action-effects.js), so the module checks its anchor. Never a delete, a re-anchor,
+  // or a thread or comment of someone else's (MCP read_comments, reply_comment, resolve_comment, edit_comment).
+  { kind: 'agent', method: 'get', path: '/api/spaces/:id/comments', counts: 'read', place: 'spaceParam', needs: 'comment' },
+  { kind: 'agent', method: 'post', path: '/api/spaces/:id/comments/:thread', counts: 'write', place: 'spaceParam', needs: 'comment' },
+  { kind: 'agent', method: 'patch', path: '/api/spaces/:id/comments/:thread', counts: 'write', place: 'spaceParam', needs: 'comment' },
+  { kind: 'agent', method: 'patch', path: '/api/spaces/:id/comments/:thread/:comment', counts: 'write', place: 'spaceParam', needs: 'comment' },
   { kind: 'agent', method: 'post', path: '/mcp', counts: 'mcp', place: 'none', needs: 'always' },
   { kind: 'agent', method: 'get', path: '/mcp', counts: 'read', place: 'none', needs: 'always' },
   // The set-up agent (plan-admin-agent.md, steps 1 and 2): its own reads, making and changing the spaces it made, the
@@ -84,11 +94,12 @@ const AGENT_ONLY_PERMISSIONS = Object.freeze([
 // The built-in rows the Agent column may ever tick. Every other built-in row is never an agent's (the call, pictures,
 // reactions, screen share, asides, private calls, mute, kick, guest links, tags, AI, the images). Module rows are worked
 // out from the manifests (agentModuleKeys).
-const AGENT_BUILT_IN = Object.freeze(['chatRead', 'chat', 'agentMembers', 'agentDelete']);
+const AGENT_BUILT_IN = Object.freeze(['chatRead', 'chat', 'agentMembers', 'agentDelete', 'comment']);
 
-// The Agent column as agents work today (decision 5): read Chat and see members on, Send chat messages and Ask to delete off. Module rows
-// start at their member default (store.roleSetRaw).
-const AGENT_DEFAULTS = Object.freeze({ chatRead: true, chat: false, agentMembers: true, agentDelete: false });
+// The Agent column as agents work today (decision 5): read Chat and see members on, Send chat messages, Ask to delete and
+// Comment off (plan-agent-documents-whiteboard.md, contract 7: an owner or the admin ticks it). Module rows start at their
+// member default (store.roleSetRaw).
+const AGENT_DEFAULTS = Object.freeze({ chatRead: true, chat: false, agentMembers: true, agentDelete: false, comment: false });
 
 // The rows the set-up agent's column may ever tick: only its own. Every other row, built-in or a module's, is never the
 // set-up agent's (it reads nothing in a space). They start off (plan-agent-matrix.md, decision 5): nothing it can do

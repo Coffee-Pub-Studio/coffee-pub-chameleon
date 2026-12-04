@@ -38,7 +38,11 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+// The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
+const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
+fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
+const { spaceNavLabel, NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml } = await import(pathToFileURL(spaceNavCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -279,7 +283,10 @@ test('the phone menu closes when focus leaves it and its button, from either (Ta
   const wire = src.slice(src.indexOf('function wireNavMenu('), src.indexOf('function firstEntry('));
   assert.match(wire, /menu\.addEventListener\('focusout', leaving\)/);
   assert.match(wire, /toggle\.addEventListener\('focusout', leaving\)/);
-  assert.match(wire, /!menu\.contains\(to\) && to !== toggle\) setOpen\(false\)/);
+  assert.match(wire, /!menu\.contains\(to\) && to !== toggle && !to\.closest\?\.\('\.host-menu'\)\) setOpen\(false\)/, 'focus into a menu opened from a control in it (the drawer\'s switcher) keeps it open');
+  // A press in it on a control that opens a menu of its own (the phone drawer's switcher, a workspace's chevron) keeps it
+  // open, so that menu has its control to hang from; any other press closes it (plan-left-nav-layout.md, step 6).
+  assert.match(wire, /if \(menu\.contains\(event\.target\) && event\.target\.closest\('\[aria-haspopup\]'\)\) return;\s*setOpen\(false\);/);
 });
 
 test('the phone menu closes when the width crosses the phone line, and focus it held goes to something shown', () => {
@@ -430,7 +437,11 @@ test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab on
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   const update = canvasJs.slice(canvasJs.indexOf('  function update() {'), canvasJs.indexOf('  function bindDoc(doc) {'));
   assert.ok(update.lastIndexOf("nav.draw('secondary');") > update.lastIndexOf('menu.appendChild(b);'), 'update() asks for the fold again after drawing the tabs');
-  assert.match(update, /filter\(\(def\) => def\.id !== 'conference' && /, 'the conference is not a tab on a phone: the call is the pinned call item');
+  // The tabs are moduleRows()'s, the one order rule the left nav and the phone drawer read (plan-left-nav-layout.md, step 6),
+  // which leaves the conference out (the call is the pinned call item): no list of its own here.
+  assert.match(update, /for \(const r of moduleRows\(navList\(\)\)\) tab\(r\.kind === 'builtin' \? \{ builtin: r\.id \} : \{ module: r\.id \}, r\.icon, r\.label, r\.open && \(!isNarrow\(\) \|\| r\.current\), r\.unread\);/, 'the tab bar draws moduleRows(navList())');
+  assert.ok(!/for \(const m of available\)/.test(update) && !/builtinList/.test(update), 'no order rule of its own');
+  assert.match(canvasJs, /import \{ moduleRows \} from '\/primary-nav\.js';/);
   assert.match(update, /b\.className = 'sdk-tabbar-tab';/);
   assert.match(update, /<span class="sdk-tabbar-glyph"><i class="fa-solid fa-\$\{escapeHtml\(icon\)\} fa-fw" aria-hidden="true"><\/i>\$\{n \? `<span class="sdk-badge-micro" aria-hidden="true">/, 'the icon in its box, the Chips micro count at the box\'s corner');
   assert.match(update, /if \(current\) b\.setAttribute\('aria-current', 'page'\);/);
@@ -527,12 +538,29 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.ok(!/modules-toggle/.test(space), 'no #modules-toggle');
   assert.ok(!/id: 'layout-menu'|openLayoutMenu|layoutButtonShown/.test(space), 'no Layout button');
   assert.match(space, /caret\.className = 'layout-tab-menu';\n\s*caret\.dataset\.tabMenu = t\.layout;/, 'an editable tab wears a caret');
+  // One caret for every control that opens a menu in the left nav (Thomas, 2026-12-04): the space switcher, each workspace's
+  // menu and New workspace's menu all draw space-nav.js's menuCaretHtml (the switcher's small filled triangle); a chevron means
+  // expand or collapse and is never drawn for these, so the rows cannot drift from the switcher.
+  {
+    const navSrc = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+    assert.match(menuCaretHtml('space-switcher-caret'), /^<i class="fa-solid fa-caret-down fa-fw space-switcher-caret" aria-hidden="true"><\/i>$/, 'the shared caret is the switcher\'s fa-caret-down');
+    assert.match(space, /import \{ createSpaceNav, menuCaretHtml \} from '\/space-nav\.js';/, 'space.js takes the caret from the left nav\'s piece');
+    assert.match(space, /spaceSwitcherButton\.innerHTML = [^\n]*menuCaretHtml\('space-switcher-caret'\);/, 'the switcher draws the shared caret');
+    assert.match(space, /caret\.innerHTML = menuCaretHtml\(\);/, 'each workspace row\'s menu draws the shared caret');
+    assert.match(navSrc, /id="space-nav-new-menu"[^\n]*>\$\{menuCaretHtml\(\)\}<\/button>/, 'New workspace\'s menu draws the shared caret');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+    assert.match(cssSrc, /\.space-nav \.space-switcher-caret,\n\.topbar\.menu-open \.links \.space-nav \.space-switcher-caret \{\n\s*width: 1\.25em;\n\s*font-size: var\(--text-11\);\n\s*color: var\(--text-muted\);/, 'the switcher\'s caret is the rows\' size and colour, in the phone drawer too');
+    assert.match(cssSrc, /\.layout-tabs > \.layout-tab-menu \{[^}]*color: var\(--text-muted\);[^}]*font-size: var\(--text-11\);/, 'a row\'s menu is the same 11px muted caret');
+    const rowCaret = space.slice(space.indexOf("caret.className = 'layout-tab-menu';"), space.indexOf('return [b, side, caret];'));
+    assert.ok(rowCaret.length > 50 && !/chevron/.test(rowCaret.replace(/\/\/[^\n]*/g, '')) && !/chevron-down/.test(navSrc), 'no chevron on a workspace row\'s or New workspace\'s menu');
+  }
   assert.match(space, /canvas\.openMenu\(at, \(\) => tabMenuLead\(id\), \(\) => tabMenuItems\(id\)\);/, 'it opens the canvas\'s menu under the chevron, with the page\'s lead before Arrange and the tab\'s own entries after it');
   assert.match(space, /layoutTabsEl\.addEventListener\('contextmenu', \(event\) => \{/, 'right-click and the menu key open it too');
   assert.ok(!/canShowTab|mountMenu|show: /.test(space.slice(space.indexOf('function enterSetup('), space.indexOf('function leaveSetup('))), 'Set up draws no menu of modules: no Modules tab of personal controls');
-  assert.match(space, /icon: 'sliders', label: setupLabel\(\), toggleable: true, active: false, visible: setupShown, onClick: \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)/, 'Set up opens on its first tab');
-  assert.match(space, /function setupLabel\(\) \{\n\s*return configurationLabel\(word, inAside\(\)\);/, 'Set up\'s tooltip and name come from configurationLabel, the panel\'s title helper');
-  assert.match(space, /function registerWordTools\(\) \{\n\s*nameModuleChooser\(\);\n\s*paintSetupLabel\(\);/, 'and follow the environment\'s words once they are in');
+  assert.match(space, /setupTool\.addEventListener\('click', \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)\);/, 'Set up opens on its first tab');
+  assert.match(space, /icon: 'sliders', label: CONFIGURATION_LABEL, element: setupTool, visible: setupShown \};/, 'its registry entry (a phone\'s) is named Configuration too');
+  assert.match(space, /const label = CONFIGURATION_LABEL;/, 'Set up\'s tooltip and name are CONFIGURATION_LABEL, the panel\'s title');
+  assert.ok(!/configurationLabel|setupLabel\(|paintSetupLabel/.test(space), 'no space-word label left: one word for every space');
   assert.ok(!/label: 'Set up'/.test(space), 'no fixed "Set up" label on the tool');
   // The menu is the shared one (host-menu.js), drawn from the canvas's items: Open for you, then the page's (Layouts,
   // Rename, Delete), then Arrange, then the note.
@@ -627,8 +655,10 @@ test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): t
   // Read again as a menu opens, drawn again while it is open.
   assert.match(space, /onMenu: \(open\) => \{ if \(open\) refreshLayouts\(\); \},/);
   assert.match(space, /mayOwn\(\) \? layoutRequest\('GET', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`\)\.catch\(\(\) => null\) : null,/, 'the person\'s own workspaces, beside the layouts');
-  // New workspace: in the tabs' "...", a name in the small sheet, POST, then its tab is shown; the limit says so.
-  assert.match(space, /\{ icon: 'plus', label: 'New workspace', onPick: \(\) => \{ tabMenuOpener = layoutTabsMore; openNewWorkspace\(\); \} \}/);
+  // New workspace: the left nav's row under the workspaces and its chevron's menu (plan-left-nav-layout.md, step 4), a name
+  // in the small sheet, POST, then its tab is shown; the limit says so.
+  assert.match(space, /\{ icon: 'plus', label: 'New workspace', onPick: \(\) => \{ tabMenuOpener = from; openNewWorkspace\(\); \} \}/);
+  assert.match(space, /function newWorkspaceRow\(from\) \{/, 'the row itself names the workspace at once');
   const add = space.slice(space.indexOf('function openNewWorkspace() {'), space.indexOf('function renameWorkspace('));
   assert.match(add, /layoutRequest\('POST', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`, \{ name \}\)/);
   assert.match(add, /pressLayoutTab\(workspace\.id\);/);
@@ -688,9 +718,10 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
   const hostMenu = fs.readFileSync(path.join(ROOT, 'public/host-menu.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
-  // New workspace for everyone (plan-shared-workspaces.md, step 3): in the tabs' "...", only for those who may share; a name
-  // first (openNewSharedWorkspace), then the picker's two steps. The maker's notice is the picker's (cantOpen), no row line.
-  assert.match(space, /\{ icon: 'user-group', label: 'New workspace for everyone', onPick: \(\) => \{ tabMenuOpener = layoutTabsMore; openNewSharedWorkspace\(\); \} \}/);
+  // New workspace for everyone (plan-shared-workspaces.md, step 3): in New workspace's menu in the left nav, only for those
+  // who may share; a name first (openNewSharedWorkspace), then the picker's two steps. The maker's notice is the picker's
+  // (cantOpen), no row line.
+  assert.match(space, /\{ icon: 'user-group', label: 'New workspace for everyone', onPick: \(\) => \{ tabMenuOpener = from; openNewSharedWorkspace\(\); \} \}/);
   const newShared = space.slice(space.indexOf('function openNewSharedWorkspace() {'), space.indexOf('function renameWorkspace('));
   assert.match(newShared, /if \(!id \|\| !layoutList\.canShare \|\| guestMode\) return;/, 'only for those who may share');
   assert.match(newShared, /if \(layoutSpaceId\(\) === id\) openShapeSheet\(null, \{ name \}\);/, 'then the picker, with the name');
@@ -731,7 +762,7 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.ok(!/api\('GET', '\/api\/modules'\)/.test(space.slice(space.indexOf('// --- the layouts and workspaces of the space'), space.indexOf('// Change icon (plan-layout-views.md'))), 'the Layouts section asks for no catalog: nothing beyond GET .../layouts');
   assert.ok(sheet.indexOf('const startRecord = picker.value();') > sheet.indexOf('const picker = createLayoutPicker({'), 'the start record is the picker\'s read, so an unchanged Edit sheet is not dirty');
   assert.match(sheet, /if \(!savedNow && backTo\) backToLayouts\(backTo\);/, 'Cancel and Escape put the keyboard back on Edit layout in the tab menu');
-  assert.match(sheet, /else if \(!savedNow && layoutTabsMore\.isConnected && !layoutTabsMore\.hidden\) layoutTabsMore\.focus\(\);/, 'a new one asked for in the "..." goes back there');
+  assert.match(sheet, /else if \(!savedNow && \[spaceNav\.newButton, spaceNav\.newMenu\]\.includes\(tabMenuOpener\) && tabMenuOpener\.getClientRects\(\)\.length\) tabMenuOpener\.focus\(\);/, 'a new one asked for from New workspace goes back there');
   assert.match(sheet, /setTimeout\(\(\) => \{ const caret = tabMenuButton\(currentLayoutTab\);/, 'Save puts the keyboard on the tab\'s caret once the list is drawn again');
   const back = space.slice(space.indexOf('function backToLayouts('), space.indexOf('// Change icon (plan-layout-views.md'));
   assert.match(back, /if \(!canvas\.menuOpen\(\)\) openTabMenu\(currentLayoutTab\);/, 'the tab menu opens again under the shown tab\'s caret');
@@ -750,35 +781,31 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.ok(!/save one from the/.test(setup), 'the old way is gone');
 });
 
-test('the layout tabs (plan-layout-views.md, steps 2 and 3): after the switcher in the left zone, from layoutTabs(), a press loads the layout (Calendar and Map too), each editable workspace remembers its own, the "..." takes the tabs that do not fit first (never the Workspace or the tab shown), and the favorites left the right zone', () => {
+test('the layout tabs (plan-layout-views.md, steps 2 and 3; plan-left-nav-layout.md, step 4): the left nav\'s list, from layoutTabs(), a press loads the layout (Calendar and Map too), each editable workspace remembers its own, the list scrolls (no "..."), and the favorites left the right zone', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const src = fs.readFileSync(path.join(ROOT, 'public/nav-bar.js'), 'utf8');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
-  // One element tool in the views' group, right after the switcher (group `where`); the favorites give way before
-  // anything folds, after Who is here (the one `yieldFirst` there, Thomas 2026-10-14). The phase chip is not in the top
-  // bar (plan-space-status-strip.md, step 1).
-  assert.match(space, /nav\.register\(\{ id: 'layout-tabs', bar: 'primary', zone: 'left', group: 'views', groupOrder: 12, order: 10, icon: 'columns', label: 'Layouts', element: layoutTabsEl, visible: layoutTabsWanted, fit: fitLayoutTabs \}\);/);
-  assert.ok(!/id: 'layout-tabs'[^\n]*yieldFirst/.test(space), 'the tabs give way after Who is here, not before it');
+  // The left nav holds the tabs (plan-left-nav-layout.md, step 4): no registry tool for them, nothing that fits them to a
+  // bar, no "..." of their own (the list scrolls inside the nav). The phase chip is not in the top bar
+  // (plan-space-status-strip.md, step 1).
+  assert.ok(!/id: 'layout-tabs'/.test(space), 'the tabs are not a registry tool');
+  assert.ok(!/fitLayoutTabs|layoutTabsWanted|layoutTabsMore|layout-tabs-more|layout-tab-out/.test(space), 'no fit and no "..." for the tabs');
+  assert.ok(!/yieldFirst/.test(space + src), 'nothing gives way before the tabs any more (Who is here is in the right zone)');
   assert.ok(!/id: 'phase-chip', bar: 'primary'/.test(space), 'the chip is not in the top bar');
   assert.ok(!/nav\.register\(\{ [^\n]*bar: 'primary'[^\n]*element: (phaseChip|statusStrip)/.test(space), 'nor is the strip');
-  assert.equal((space.match(/fit: fitLayoutTabs/g) || []).length, 1, 'the layout tabs are the top bar\'s one left-zone tool that gives way');
-  const left = [
-    { id: 'layout-tabs', group: 'views', groupOrder: 12, order: 10, seq: 5 },
-    { id: 'space-switcher', group: 'where', order: 9.5, seq: 2 },
-  ];
-  assert.deepEqual(arrange(left).flat().map((t) => t.id), ['space-switcher', 'layout-tabs'], 'the switcher, the tabs');
   assert.ok(!/id: 'view-workspace'|`dest-\$\{|spaceViews/.test(space), 'no view tools beside the tabs (plan-layout-views.md, step 3)');
-  assert.match(space, /const layoutTabsWanted = \(\) => oneBar\(\) && !inAside\(\) && !phoneWidth\(\) && \(layoutTabList\(\)\.length > 0 \|\| mayAddWorkspace\(\)\);/, 'never in an aside, home over the space, or on a phone; a guest has no tabs');
-  assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.topbar > \.nav-left > \.layout-tabs \{\n\s*display: none;/);
-  // The group and its tabs: ids `layout-tab-<id>`, the link look, the current one marked, a "..." after them.
+  assert.match(space, /function spaceNavShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && !phoneWidth\(\);/, 'never in an aside, home over the space, or on a phone; a guest has no tabs');
+  assert.match(space, /spaceNav\.hold\(\{ switcher: spaceSwitcher, workspaces: layoutTabsEl \}\);/, 'the nav holds the tabs (and the switcher, wide and in the phone drawer)');
+  assert.match(space, /spaceNav\.hold\(\{ setup: setupTool \}\);/, 'and Set up wider than a phone');
+  assert.ok(!/\.topbar > \.nav-left > \.layout-tabs/.test(css), 'no top-bar rules for the tabs');
+  assert.match(css, /\n\.space-nav-list \{[^}]*overflow-y: auto;/, 'the list scrolls inside the nav');
+  // The group and its tabs: ids `layout-tab-<id>`, the link look, the current one marked.
   assert.match(space, /layoutTabsEl\.id = 'layout-tabs';/);
-  assert.match(space, /layoutTabsEl\.setAttribute\('role', 'group'\);\nlayoutTabsEl\.setAttribute\('aria-label', 'Layouts'\);/);
-  assert.match(space, /layoutTabsMore\.id = 'layout-tabs-more';/);
-  assert.match(space, /layoutTabsMore\.setAttribute\('aria-haspopup', 'menu'\);/);
-  const render = space.slice(space.indexOf('function renderLayoutTabs('), space.indexOf('function fitLayoutTabs('));
+  assert.match(space, /layoutTabsEl\.setAttribute\('role', 'group'\);\nlayoutTabsEl\.setAttribute\('aria-label', 'Workspaces'\);/);
+  const render = space.slice(space.indexOf('function renderLayoutTabs('), space.indexOf('function markLayoutTabs('));
   assert.match(render, /b\.id = t\.id;\n\s*b\.className = 'core-link layout-tab';\n\s*b\.dataset\.layoutTab = t\.layout;\n\s*b\.title = t\.label;\n\s*b\.setAttribute\('aria-label', t\.label\);/);
-  assert.match(render, /if \(on\) b\.setAttribute\('aria-current', 'page'\); else b\.removeAttribute\('aria-current'\);/);
+  assert.match(space, /if \(b\.dataset\.layoutTab === shown\) b\.setAttribute\('aria-current', 'page'\); else b\.removeAttribute\('aria-current'\);/);
   assert.match(space, /function renderLayouts\(\) \{\n\s*renderLayoutTabs\(\);/, 'drawn whenever the menu\'s list is');
   assert.match(space, /const shownLayoutTab = \(\) => currentLayoutTab;/, 'the tab shown is the canvas\'s, no view over it');
   // A press (plan-shared-workspaces.md, step 3): every tab is a workspace, shown through canvas.showWorkspace with its own
@@ -797,25 +824,13 @@ test('the layout tabs (plan-layout-views.md, steps 2 and 3): after the switcher 
   assert.match(canvasJs, /if \(!spaceId \|\| holdStore\) return; \/\/ an aside remembers nothing/);
   assert.match(canvasJs, /if \(workspaceId && workspaceId !== id && !guest\) arrangements\.set\(workspaceId, structuredClone\(saved\)\);/);
   assert.match(canvasJs, /const url = `\/api\/spaces\/\$\{encodeURIComponent\(job\.space\)\}\/workspaces\/\$\{encodeURIComponent\(job\.workspace\)\}\/arrangement`;/, 'each written to its own arrangement');
-  // The fit: tabOverflow, the keyboard on a tab that leaves to the "..."; the "..." menu on the shared menu.
-  const fit = space.slice(space.indexOf('function fitLayoutTabs('), space.indexOf('function pressLayoutTab('));
-  assert.match(fit, /const current = tabs\.findIndex\(\(b\) => b\.dataset\.layoutTab === shownLayoutTab\(\)\);/, 'the tab shown is told to the fit');
-  // A tab's width is its own and its faces' (plan-workspaces.md, decision 47): the two leave into the "..." together.
-  assert.match(fit, /const widths = tabs\.map\(\(b, i\) => w\(b\) \+ after\(sides\[i\]\) \+ after\(carets\[i\]\)\);/, 'a tab, its faces and its caret leave together');
-  assert.match(fit, /tabOverflow\(\{ avail: room, gap, widths, more, keepMore: always, current, first: [^\n]*\}\)/, 'the "..." is always there while New workspace is offered; the tab that opens first stays');
-  // Issue #1091, item 3: the "..." and its gap are counted once (tabOverflow's keepMore), never also taken off the room.
-  assert.match(fit, /const room = avail - 1;\n/, 'the room is the width given, a pixel spare, and nothing taken off for the "..."');
-  assert.match(fit, /sides\[i\]\?\.classList\.toggle\('layout-tab-out', out\.includes\(i\)\)/);
-  assert.match(fit, /b\.classList\.toggle\('layout-tab-out', out\.includes\(i\)\)/);
-  assert.match(fit, /focused\.closest\('\.layout-tab-out'\)\) layoutTabsMore\.focus\(\);/);
-  assert.match(space, /openHostMenu\(layoutTabsMore, items\);/);
-  assert.match(css, /\.layout-tabs > \.layout-tab-out,/);
-  // nav-bar.js: a `yieldFirst` tool is fitted with the others at their fullest, before them.
-  const fitL = src.slice(src.indexOf('function fitLeft('), src.indexOf('function fitBar('));
-  assert.match(fitL, /if \(fitting\.some\(\(t\) => t\.yieldFirst\)\) for \(const t of fitting\) \{ if \(!t\.yieldFirst\) \{ try \{ t\.fit\(Infinity\); \}/);
+  assert.ok(!/\.layout-tab-out/.test(css), 'no rules for tabs that left into a "..."');
   // The favorites left the right zone: no group, no right-zone fit, no shortened names; the note hangs under the tabs.
   assert.ok(!/id: 'layout-favorites'|fitFavorites|labelsThatFit|FAVORITE_NAME_/.test(space), 'no favorites group in the right zone');
-  assert.ok(!/function fitRight\(|labelsThatFit/.test(src), 'no right-zone fit in nav-bar.js');
+  assert.ok(!/labelsThatFit/.test(src), 'no shortened names in nav-bar.js');
+  // The right zone's one fit (fitRight) is Who is here's in the top bar (plan-left-nav-layout.md, step 4), told what the
+  // rest of the bar leaves it, never names shortened to fit.
+  assert.match(src, /function fitRight\(bar, \{ width, gap \}\) \{/);
   assert.ok(!/\.layout-favorites \{|\.layout-favorite \{|\.layout-favorite-name/.test(css), 'no favorites rules in the stylesheet');
   assert.match(space, /favoritesNote\.id = 'layout-favorites-note';/);
   assert.match(space, /favoritesNote\.setAttribute\('aria-hidden', 'true'\);/);
@@ -926,6 +941,65 @@ test('layoutTabs() (plan-shared-workspaces.md, step 3): the bar in its order, a 
   assert.deepEqual(layoutTabs({ bar, system, shared, own, space: 'keep', guest: true }), [], 'a guest: no tabs');
   assert.deepEqual(layoutTabs({ bar, system, shared, own, space: 'keep', aside: true }), [], 'an aside: none');
   assert.deepEqual(layoutTabs({ bar, system, shared }), [], 'no space: none');
+});
+
+test('moduleRows() (plan-left-nav-layout.md, step 3): the workspace\'s modules in the phone tab bar\'s order, as the canvas holds them', () => {
+  const builtin = [
+    { id: 'assistant', name: 'Assistant', icon: 'wand-magic-sparkles', order: 20 },
+    { id: 'conference', name: 'Conference', icon: 'video', order: 5 },
+    { id: 'chat', name: 'Chat', icon: 'comments', order: 10 },
+  ];
+  const modules = [
+    { id: 'planner', name: 'Planner', icon: 'list-check' },
+    { id: 'calendar', name: 'Calendar', icon: 'calendar-days' },
+    { id: 'maps', name: 'Maps', icon: 'map-location-dot' },
+  ];
+  const nav = (more = {}) => moduleRows({ builtin, modules, ...more });
+  // The order: built-ins by their order (never the conference), then the modules as the server listed them.
+  const all = nav();
+  assert.deepEqual(all.map((r) => r.id), ['chat', 'assistant', 'planner', 'calendar', 'maps'], 'built-ins by order, the conference left out, then the modules in their own order');
+  assert.deepEqual(all.map((r) => r.kind), ['builtin', 'builtin', 'module', 'module', 'module']);
+  assert.deepEqual(all.map((r) => r.icon), ['comments', 'wand-magic-sparkles', 'list-check', 'calendar-days', 'map-location-dot']);
+  assert.deepEqual(all.map((r) => r.label), ['Chat', 'Assistant', 'Planner', 'Calendar', 'Maps']);
+  assert.ok(all.every((r) => r.open === false && r.current === false && r.unread === 0), 'nothing open, current or unread by default');
+  assert.deepEqual(Object.keys(all[0]), ['id', 'kind', 'icon', 'label', 'open', 'current', 'unread'], 'the answer\'s shape');
+  assert.deepEqual(nav({ builtin: [{ id: 'aa', order: 2 }, { id: 'bb', order: 1 }, { id: 'cc' }, { id: 'dd' }] }).slice(0, 4).map((r) => r.id), ['bb', 'aa', 'cc', 'dd'], 'a built-in with no order follows those with one, in the order given');
+  // A workspace of one module, and none.
+  assert.deepEqual(nav({ builtin: [], modules: [modules[1]] }).map((r) => r.id), ['calendar'], 'a workspace of one module');
+  assert.deepEqual(nav({ builtin: [], modules: [] }), [], 'no modules: an empty list, not an error');
+  assert.deepEqual(moduleRows(), [], 'nothing read yet: none');
+  assert.deepEqual(moduleRows({ builtin: null, modules: null, open: null, unread: null }), [], 'a list that is not a list: none');
+  // A module the person may not see: not in the server's list, so never drawn, open or not; a built-in switched off for them likewise.
+  assert.deepEqual(nav({ modules: [modules[0], modules[2]], open: ['calendar', 'planner'] }).map((r) => r.id), ['chat', 'assistant', 'planner', 'maps'], 'a module the server did not list is not shown, though the workspace names it');
+  assert.deepEqual(nav({ builtin: [{ ...builtin[2], allowed: false }, builtin[0]] }).map((r) => r.id), ['assistant', 'planner', 'calendar', 'maps'], 'a built-in the person may not use is left out');
+  // Themed names: the name and icon the server gives are what is read; a bad one falls back, a long one is cut.
+  const themed = nav({ modules: [{ id: 'planner', name: 'Itinerary', icon: 'route' }, { id: 'calendar', name: '  ', icon: 'bad icon!' }, { id: 'maps', name: 'M'.repeat(60) }] });
+  assert.deepEqual(themed.slice(2).map((r) => r.label), ['Itinerary', 'calendar', 'M'.repeat(40)], 'a themed name as given; none, the id; a long one cut at 40');
+  assert.deepEqual(themed.slice(2).map((r) => r.icon), ['route', 'puzzle-piece', 'puzzle-piece'], 'a malformed or missing icon: the default');
+  // Open and current: current is the one shown among the open; one that is not open is never current.
+  const shown = nav({ open: ['chat', 'planner', 'maps'], current: 'planner' });
+  assert.deepEqual(shown.map((r) => r.open), [true, false, true, false, true]);
+  assert.deepEqual(shown.filter((r) => r.current).map((r) => r.id), ['planner'], 'one current');
+  assert.deepEqual(nav({ open: new Set(['chat']), current: 'chat' }).filter((r) => r.open).map((r) => r.id), ['chat'], 'open may be a Set');
+  assert.ok(!nav({ open: ['chat'], current: 'calendar' }).some((r) => r.current), 'the one shown is not open here: none is current');
+  assert.ok(!nav({ open: ['chat', 'planner'] }).some((r) => r.current), 'wider than a phone nothing is "the one shown"');
+  // An unknown id: in `open` or `current` but nowhere in the lists, it adds no row and breaks nothing.
+  const unknown = nav({ open: ['ghost', 'chat'], current: 'ghost' });
+  assert.deepEqual(unknown.map((r) => r.id), all.map((r) => r.id), 'an unknown id adds no row');
+  assert.ok(!unknown.some((r) => r.current) && unknown.find((r) => r.id === 'chat').open, 'an unknown current is nothing; the rest still reads');
+  assert.deepEqual(nav({ modules: [{ id: 'Bad Id!', name: 'X' }, { name: 'No id' }, null, 7, modules[0]] }).map((r) => r.id), ['chat', 'assistant', 'planner'], 'a malformed entry is left out');
+  assert.deepEqual(nav({ modules: [modules[0], { ...modules[0], name: 'Again' }, { id: 'chat', name: 'Not the chat' }] }).map((r) => r.label), ['Chat', 'Assistant', 'Planner'], 'an id listed twice, or one a built-in has: once');
+  // A locked shared workspace lists only what is open in it (its tabs do), a built-in as ever.
+  assert.deepEqual(nav({ locked: true, open: ['calendar'] }).map((r) => r.id), ['chat', 'assistant', 'calendar'], 'locked: the open modules only');
+  assert.deepEqual(nav({ locked: true }).map((r) => r.id), ['chat', 'assistant'], 'locked with none open: the built-ins');
+  // Unread counts as the canvas counts them: a whole number above zero.
+  assert.deepEqual(nav({ unread: { chat: 3, planner: 12, maps: 0, calendar: -2, assistant: 'x' } }).map((r) => r.unread), [3, 0, 12, 0, 0]);
+  // No gate: a guest's and an aside's tab bar read it too, so who may have a list is not decided here.
+  assert.deepEqual(nav({ guest: true, aside: true, space: '' }).map((r) => r.id), all.map((r) => r.id), 'no gate in the rule');
+  // Not a second source of truth: it reads only what is passed, so the same inputs give the same list (and none is changed).
+  const before = JSON.stringify([builtin, modules]);
+  assert.deepEqual(nav({ open: ['chat'], current: 'chat' }), nav({ open: ['chat'], current: 'chat' }));
+  assert.equal(JSON.stringify([builtin, modules]), before, 'the inputs are not changed');
 });
 
 test('tabOverflow() (plan-layout-views.md, decisions 14 and 17; plan-shared-workspaces.md, step 3): all while they fit; else the tabs leave from the right into the "...", never the tab that opens first (`first`) or the tab shown', () => {
@@ -1044,29 +1118,29 @@ test('the space bar in two zones: Layout (the module chooser), then Online, on t
   assert.match(css, /body\.in-space \.subnav \.nav-divider,[^{]*\{\s*display: none;/);
 });
 
-test('Who is here in the top bar (Thomas, 2026-10-14): the space\'s, after the layout tabs, giving way first; the tab bar\'s count on a phone; out of the column', () => {
+test('Who is here in the top bar (Thomas, 2026-10-14; plan-left-nav-layout.md, step 4): the space\'s, in the right zone, giving way before anything there folds; the tab bar\'s count on a phone; out of the column', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const people = fs.readFileSync(path.join(ROOT, 'public/space-people.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
-  // Wider than a phone: an element tool at the end of the top bar's left zone, with its fit, giving way first.
-  assert.match(space, /const whoHereTop = \{ id: 'who-here', bar: 'primary', zone: 'left', group: 'people', groupOrder: 13, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere\.el, fit: whoHere\.fit, yieldFirst: true, visible: whoHereTopWanted \};/);
-  // In a space, call or no call; not while Home shows, not in an aside, not on a phone (the tab bar has it there), and not
-  // where the layout tabs show their faces (plan-workspaces.md, decision 47: a guest, who has no tabs, keeps it).
-  assert.match(space, /const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && !inAside\(\) && entered && !phoneWidth\(\) && !tabFacesShown\(\);/);
-  assert.match(space, /\ntabFacesShown = \(\) => oneBar\(\) && layoutTabsWanted\(\);/, 'the tabs say when their faces show (a guest\'s Workspace tab has none)');
+  // Wider than a phone: an element tool in the top bar's right zone, before the bell (90), with its fit (fitRight).
+  assert.match(space, /const whoHereTop = \{ id: 'who-here', bar: 'primary', zone: 'right', group: 'people', groupOrder: 89, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere\.el, fit: whoHere\.fit, visible: whoHereTopWanted \};/);
+  // In a space, call or no call; not while Home shows, not in an aside, not on a phone (the tab bar has it there). The
+  // tabs' faces in the left nav no longer hide it (plan-left-nav-layout.md, decision 1, over plan-workspaces.md decision 47).
+  assert.match(space, /const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && !inAside\(\) && entered && !phoneWidth\(\);/);
+  assert.ok(!/tabFacesShown/.test(space), 'nothing hides it for the faces');
   assert.ok(!/inCall/.test(space.match(/const whoHereTopWanted = [^\n]*/)[0]), 'it does not wait for the call');
   // The top bar wider than a phone, the tab bar on a phone: the same element, registered where it goes.
   assert.match(space, /const people = wide \? whoHereTop : whoHereBar;\n  if \(nav\.get\('who-here'\)\?\.bar !== people\.bar\) nav\.register\(people\);/);
-  // The groups in drawing order: the switcher, the layout tabs, then Who is here.
-  const left = arrange([{ id: 'who-here', group: 'people', groupOrder: 13, order: 1, seq: 9 }, { id: 'layout-tabs', group: 'views', groupOrder: 12, order: 10, seq: 5 }, { id: 'space-switcher', group: 'where', order: 9.5, seq: 2 }]);
-  assert.deepEqual(left.flat().map((t) => t.id), ['space-switcher', 'layout-tabs', 'who-here']);
+  // The right zone's groups in drawing order: Set up (a phone's), Who is here, then the bell and you.
+  const right = arrange([{ id: 'notifications-bell', group: 'notices', groupOrder: 90, order: 90, seq: 3 }, { id: 'who-here', group: 'people', groupOrder: 89, order: 1, seq: 9 }, { id: 'setup', group: 'space', groupOrder: 85, order: 1, seq: 5 }]);
+  assert.deepEqual(right.flat().map((t) => t.id), ['setup', 'who-here', 'notifications-bell']);
   // Not in the call's column any more.
   assert.ok(!/side-column-online/.test(html + space + css), 'no Online row in the column');
   assert.ok(!/\.side-column-online'\)\.appendChild\(whoHere\.el\)/.test(space));
-  // Its name is "Who is here"; how many is its description; its list escapes the top bar's clipped left zone.
+  // Its name is "Who is here"; how many is its description; its list escapes the top bar's clipped zone.
   assert.match(people, /aria-label="Who is here" aria-describedby="who-here-said"/);
-  assert.match(css, /\.topbar > \.nav-left > \.who-here \.who-here-list \{\s*position: fixed;/);
+  assert.match(css, /\.topbar > \.nav-right > \.who-here \.who-here-list \{\s*position: fixed;/);
   assert.match(people, /listEl\.style\.left = `\$\{Math\.round\(x - box\.left\)\}px`;/, 'placed from where the list starts, absolute or fixed');
 });
 
@@ -1387,7 +1461,7 @@ test('Leave in the switcher (plan-one-bar.md, step 5): the top bar draws it last
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const handler = space.slice(space.indexOf("document.addEventListener('app:enter-space'"), space.indexOf('window.appApplyCallPrefs'));
   assert.match(handler, /if \(action === 'leave'\) \{\n\s*if \(connected\) leaveSpace\(\);\n\s*return;\n\s*\}/, 'the space page leaves on it, as its Leave button did');
-  assert.match(space, /id: 'leave-space', order: 999, phone: 'bar',[^\n]*visible: \(\) => phoneWidth\(\),/, 'the bar\'s Leave shows only where the bar is the phone\'s tab bar');
+  assert.match(space, /id: 'leave-space', order: 999, phone: 'bar',[^\n]*visible: \(\) => phoneWidth\(\) && !spaceDrawerShown\(\),/, 'the bar\'s Leave shows only where the bar is the phone\'s tab bar and the phone drawer is not drawn (a guest, an aside): there it is the drawer\'s (plan-left-nav-layout.md, step 6)');
   // The views became layout tabs (plan-layout-views.md, step 3): no body.view-<id>; the page starts on the Workspace tab,
   // and wider than a phone the second row hides itself when empty (the Workspace's tools are the top bar's).
   assert.ok(!/showSpaceView|classList\.add\(`view-/.test(space), 'no body.view-<id> any more');
@@ -1482,7 +1556,10 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   assert.ok(css.indexOf('@media (min-width: 641px)') < css.indexOf('body.in-space .subnav:not(:has(> .nav-left'), 'wider than a phone only');
   assert.match(css, /\.subnav \.nav-folded,\n\.topbar > \.nav-right > \.nav-folded \{\n\s*display: none !important;/);
   assert.match(css, /\.topbar > \.nav-right > \.sdk-icon-btn,\n\.subnav \.sdk-icon-btn \{\n\s*--b-fg:/);
-  assert.match(css, /\.topbar:has\(> \.nav-left > \.layout-tabs > \.layout-favorites-note:not\(\[hidden\]\)\) \{\n\s*z-index: var\(--z-menu\);/);
+  // The tabs are the left nav's (plan-left-nav-layout.md, step 4): their load note is fixed at the menus' level, out of
+  // the nav's scrolling list, so the top bar needs no lift for it.
+  assert.ok(!/\.topbar:has\(> \.nav-left > \.layout-tabs/.test(css), 'no top-bar rule for the tabs\' note');
+  assert.match(css, /\.layout-favorites-note \{\n\s*position: fixed;\n\s*z-index: var\(--z-menu\);/);
 });
 
 // One presence answer, as GET /api/presence gives it to `viewer` (decision 6, step 3). Bo, Cy and Di are in the
@@ -2174,7 +2251,7 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(space, /phaseChip\.id = 'phase-chip';/);
   assert.match(space, /phaseChip\.className = 'sdk-strip-chip sdk-strip-phase';/, 'the phase chip is a header chip');
   assert.match(space, /phaseChip\.setAttribute\('aria-haspopup', 'dialog'\)/);
-  assert.match(space, /phaseChip\.innerHTML = '<span class="sdk-strip-dot" aria-hidden="true"><\/span><span class="sdk-strip-sentence"><\/span>';/, 'the chip ends with its words: no caret, and one label at every width');
+  assert.match(space, /phaseChip\.innerHTML = '<span class="sdk-strip-of"><\/span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"><\/span><span class="sdk-strip-sentence"><\/span><\/span>';/, 'the label block: "Phase 2 of 3" over the dot and the name, no caret, one label at every width');
   assert.ok(!/phase-chip-caret|phase-chip-short/.test(space + css), 'no caret class on the chip, and no phone-only short words');
   assert.ok(!/▾/.test(space.slice(space.indexOf('// --- the status strip'), space.indexOf('// --- end the status strip ---')) + stripCssOf(css) + look), 'no caret, not even in the comments (plan-space-story-strip.md, decision 1)');
   assert.ok(!/\b(status-track|status-band|status-togo|status-today|phase-chip-label|phase-dot|attention-count)\b/.test(css + sys + space.replace(/'attention-count'/g, '')), 'the old class names are gone from the page and its stylesheets');
@@ -2182,16 +2259,18 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   // band says its name and dates.
   assert.match(space, /phaseChip\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/);
   assert.match(space, /statusTrack\.addEventListener\('click', \(\) => \{\n\s*if \(journeyPhone\(\)\) return;[^\n]*\n\s*openPhaseSheetFrom\(phaseChip\);/, 'the bar opens the sheet wider than a phone; the phone\'s line is for seeing');
-  assert.match(space, /band\.dataset\.tip = tip;\n\s*band\.setAttribute\('aria-label', tip\);/, 'a band\'s name and dates are the shared tooltip (data-tip, public/tooltip.js) and its name');
+  assert.match(space, /band\.dataset\.tip = seg\.tip;\n\s*band\.setAttribute\('aria-label', seg\.tip\);/, 'a segment\'s name and dates are the shared tooltip (data-tip, public/tooltip.js) and its name');
   assert.ok(!/sdk-journey-tip|showJourneyTip/.test(space + sys), 'no tooltip of its own: the Tooltips family\'s');
   assert.match(space, /statusToGo\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/);
+  assert.match(space, /statusClose\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/, 'the closing block opens the sheet too: any part of the bar does');
+  assert.match(space, /statusClose\.className = 'sdk-strip-chip sdk-strip-close';/, 'the closing block is a header chip, a button');
   assert.match(space, /statusToGo\.className = 'sdk-strip-chip sdk-strip-count';/, 'the days to go is a header chip, a button');
   // A region named Status; the chip's words in one polite status, written only when they change; the bar a group named
   // Journey, each band named by its name and dates, the pin by today's date.
   assert.match(space, /statusStrip\.setAttribute\('role', 'region'\);\nstatusStrip\.setAttribute\('aria-label', 'Status'\);/);
   assert.match(space, /statusSaid\.setAttribute\('role', 'status'\);/);
   assert.match(space, /statusSaid\.appendChild\(phaseChip\);\n/);
-  assert.match(space, /statusStrip\.append\(statusSaid, statusTrack, statusToGo, statusFacts, statusAttention\);/, 'the sentence, the bar, the days to go, the facts, then the count last');
+  assert.match(space, /statusStrip\.append\(statusSaid, statusTrack, statusClose, statusToGo, statusFacts, statusAttention\);/, 'the label, the track, the closing block, the days to go, the facts, then the count last');
   assert.match(space, /statusTrack\.setAttribute\('role', 'group'\);\nstatusTrack\.setAttribute\('aria-label', 'Journey'\);/);
   // The facts (host.facts, plan-space-story-strip.md step 5): a group of chips, not a live region, drawn again only when
   // the facts change, at most three, each a header chip opening the shared menu; they give way one by one from the end
@@ -2206,13 +2285,13 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(space, /const JOURNEY_LEAST = 480;/, 'the day grid keeps 480px before a fact gives way');
   assert.match(space, /for \(let i = chips\.length - 1; i >= 0 && crowded\(\); i -= 1\) chips\[i\]\.hidden = true;/, 'the last chip gives way first, one by one');
   assert.match(space, /facts: factsHiddenInStrip\(\) \? factsInOrder\(\)/, 'where the chips are hidden (a phone too) the facts head the phase sheet');
-  // The words are the story sentence (Phases.storyParts), written only when it changes, each clause after the first its
-  // own span so the end gives way whole and the label's text stays the whole sentence.
+  // The words are Phases.phaseTrack's (public/phases.js), under the phase states of a measure when there are some; the label is written
+  // only when they change (the status is polite, and the presence poll runs this every few seconds).
   const chipUpdate = space.slice(space.indexOf('function updatePhaseChip('), space.indexOf('async function savePhases('));
-  assert.match(chipUpdate, /const parts = measured \? measured\.parts : R\.storyParts\(bands, today\);\n\s*const words = parts\.join\(' · '\);/, 'the chip says the story sentence (or, under goals and progress, the phase and how far)');
-  assert.ok(!/chipWords/.test(chipUpdate), 'not the old words');
-  assert.match(space, /if \(phaseChip\.querySelector\('\.sdk-strip-sentence'\)\.textContent !== words\) \{\n\s*writeStory\(parts\);/, 'the status changes only when the sentence changes');
-  assert.match(space, /span\.className = i \? 'story-part' : 'story-part story-lead';\n\s*span\.textContent = i \? ` · \$\{part\}` : part;/, 'the clauses, their separators in their text');
+  assert.match(chipUpdate, /const track = R\.phaseTrack\(bands, today, phaseStates, phaseIcons\);/, 'the label, the track and the closing block are the rule\'s words, under the measure\'s states');
+  assert.ok(!/storyParts|storyWords|chipWords|measuredStory/.test(space), 'the story sentence is gone');
+  assert.match(chipUpdate, /if \(phaseChip\.dataset\.said !== track\.said\) \{\n\s*phaseChip\.dataset\.said = track\.said;\n\s*writeLabel\(track\.label\);/, 'the status changes only when the words change');
+  assert.match(chipUpdate, /phaseChip\.querySelector\('\.sdk-strip-dot'\)\.style\.setProperty\('--tint', track\.label\.color\);/, 'the dot takes the tint of the phase the label names');
   // Shown only with phases, never for a guest, in an aside, or with home over the space; redrawn from the presence poll.
   assert.match(space, /const phaseChipWanted = \(\) => Boolean\(currentSpace\) && !inAside\(\) && !viewingHome && !guestToken && me\?\.role !== 'guest' && \(phasesWanted\(\) \|\| attentionSeen\);/, 'no strip with no phases (unless a count has arrived), for a guest, in an aside, or with home over the space');
   assert.match(space, /const phasesWanted = \(\) => templatePhases\.length > 0 && Boolean\(phaseRule\(\)\);/, 'phases wanted: the template has some and the rule is loaded');
@@ -2221,15 +2300,17 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   // The bar: the day grid of journeyLayout (public/journey-layout.js, loaded before the page's script), laid out again
   // when its width changes; dated phases by their days, an open-ended one two weeks past today, the undated ones as stubs.
   assert.ok(html.indexOf('<script src="/journey-layout.js"></script>') > html.indexOf('<script src="/phases.js"></script>') && html.indexOf('<script src="/journey-layout.js"></script>') < html.indexOf('<script type="module" src="/space.js"></script>'), 'space.html loads the layout before the page');
-  const track = space.slice(space.indexOf('function layoutJourney('), space.indexOf('// A band\'s name and dates: on hover and focus'));
-  assert.match(track, /const lay = L\.journeyLayout\(dated\.map\(\(b\) => \(\{ n: b\.label, i: phaseIcons\[b\.id\] \|\| '', t: b\.color, s: b\.start, e: endOf\(b\) \}\)\), today, width, \{ zone: phone \? 14 : 28, offs: offs\.length \}\);/, 'the bar is journeyLayout\'s, a 14px zone on a phone');
-  assert.match(track, /const endOf = \(b\) => b\.end \|\| R\.addDays\(today > b\.start \? today : b\.start, OPEN_DAYS_PAST_TODAY\);/, 'an open-ended phase runs two weeks past today');
-  assert.match(track, /band\.dataset\.state = b\.state;\n\s*band\.style\.setProperty\('--tint', b\.t\);/, 'each band carries its state and its phase\'s colour (Phases.colorOf) as --tint');
-  assert.match(track, /band\.setAttribute\('aria-label', tip\);\n\s*band\.tabIndex = 0;/, 'each band is named and reached by the keyboard');
-  assert.match(track, /icon\.className = `fa-solid fa-\$\{b\.i\} sdk-band-icon`;/, 'a band\'s icon, when the template gives one');
-  assert.match(track, /pin\.setAttribute\('role', 'img'\);/, 'the pin is named by today\'s date');
+  const track = space.slice(space.indexOf('function layoutJourney('), space.indexOf('if (typeof ResizeObserver === \'function\') new ResizeObserver(() => layoutJourney())'));
+  assert.match(track, /const lay = L\.journeyLayout\(track\.segments, width, phone \? \{ min: 6, gapMin: 3 \} : \{\}\);/, 'the track is journeyLayout\'s, a least of 6px on a phone\'s line');
+  assert.match(track, /band\.dataset\.state = seg\.state;/, 'each segment carries its state');
+  assert.match(track, /band\.style\.setProperty\('--tint', seg\.color\);/, 'and its phase\'s colour (Phases.colorOf) as --tint');
+  assert.match(track, /band\.setAttribute\('aria-label', seg\.tip\);\n\s*band\.tabIndex = 0;/, 'each segment is named and reached by the keyboard');
+  assert.match(track, /name\.className = 'sdk-band-name';/, 'a segment\'s name');
+  assert.match(track, /dates\.className = 'sdk-band-dates';/, 'and, when they fit, its dates under it');
+  assert.match(track, /icon\.className = `fa-solid fa-\$\{seg\.icon\} sdk-band-icon`;/, 'a phase\'s icon, when the template gives one, before its name');
+  assert.ok(!/sdk-today|sdk-tick|sdk-band-now|sdk-band-box/.test(space + sys), 'no pin, ticks or "Now" word: the track\'s words are the segment\'s own');
   assert.match(space, /if \(typeof ResizeObserver === 'function'\) new ResizeObserver\(\(\) => layoutJourney\(\)\)\.observe\(statusTrack\);/, 'laid out again as its width changes');
-  assert.match(space, /const togo = R\.countdown\(bands, today\);\n\s*const doc = statusToGo\.ownerDocument;\n\s*statusToGo\.hidden = !togo;/, 'the days to go, gone when there are none');
+  assert.match(space, /const togo = R\.countdown\(bands, today\);\n\s*const sayTogo = togo && !\(track\.next && track\.next\.main && togo\.days > 0\);\n\s*const doc = statusToGo\.ownerDocument;\n\s*statusToGo\.hidden = !sayTogo;/, 'the days to go, gone when there are none or when the closing block already says the main phase is next');
   // placeSubnav() places it: the registry's tool wider than a phone, out of the registry and into the header on a phone.
   const placeSub = space.slice(space.indexOf('function placeSubnav()'), space.indexOf('\nplaceSubnav();'));
   assert.match(placeSub, /placeStatusStrip\(tabs\);/);
@@ -2243,20 +2324,24 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(look, /\.sdk-strip \{\n\s*position: relative;\n\s*display: flex;\n\s*flex-wrap: nowrap;[^}]*height: calc\(var\(--status-strip-h\) - 1px\);[^}]*overflow: hidden;/, 'one line, the row\'s rule and the 56px grid');
   assert.match(css, /body\.in-space \.subnav:has\(> \.nav-left > \.sdk-strip:not\(\[hidden\]\)\) \{\n\s*box-sizing: border-box;\n\s*height: var\(--status-strip-h\);/, 'the row is the strip\'s height');
   assert.match(look, /\.sdk-journey \{[^}]*flex: 1 1 360px;[^}]*min-width: 48px;[^}]*height: calc\(var\(--status-strip-h\) - 1px\);/, 'the bar asks for 360px, shrinks to 48px, and is the grid\'s height');
-  assert.match(look, /--jr-band-h: 24px;/, 'a band is 24px');
-  assert.match(look, /--jr-bar-top: 15px;/, 'the bar sits under the pin\'s row');
+  assert.match(look, /--jr-seg-h: 40px;/, 'a segment is 40px');
+  assert.match(look, /--jr-seg-top: 8px;/, 'centred in the 56px grid');
   assert.match(look, /@media \(max-width: 640px\) \{\n\s*\.sdk-strip \{ height: var\(--status-strip-slim-h\);/, 'on a phone the slim line');
   assert.match(look, /\.sdk-strip \.sdk-journey \{ position: absolute;[^}]*left: 0; right: 0; bottom: var\(--jr-line-foot\);[^}]*height: var\(--jr-line\);/, 'on a phone a 2px line along the foot');
   assert.match(look, /--jr-line: 2px;/);
-  assert.match(look, /\.sdk-strip \.sdk-journey > :is\(\.sdk-gap, \.sdk-tick, \.sdk-tick-label\) \{ display: none; \}/, 'on a phone no ticks or dates');
+  assert.match(look, /\.sdk-strip \.sdk-journey > \.sdk-gap \{ display: none; \}/, 'on a phone no gap slice');
+  assert.match(look, /\.sdk-strip \.sdk-band > :not\(\.sdk-band-progress\) \{ display: none; \}/, 'on a phone no names or dates, only the dot at today');
   assert.match(look, /\.sdk-strip :is\(\.sdk-strip-count, \.sdk-strip-facts\) \{ display: none; \}/, 'on a phone no days to go and no facts');
   // The facts give way first, at 760px (FACT_CHIPS_HIDDEN_AT); the sentence's later clauses whole, the first cut last.
   assert.match(look, /\.sdk-strip-facts \{ display: flex; flex: none;/, 'the facts give way whole rather than squeeze');
   assert.match(look, /\.sdk-strip-chip \{[^}]*height: var\(--jr-chip-h\);[^}]*border: 1px solid transparent;[^}]*background: color-mix\(in srgb, var\(--text-bar\) var\(--jr-fact\), transparent\);/, 'a chip is a neutral fill, no edge');
   assert.match(look, /--jr-chip-h: 30px;/, 'every header chip is 30px');
   assert.match(look, /\.sdk-strip-fact > \.sdk-strip-fact-fill \{[^}]*width: var\(--p, 0%\);[^}]*background: color-mix\(in srgb, var\(--accent-fill\) 22%, transparent\);/, 'progress is a fill of the accent');
-  assert.match(look, /\.sdk-strip-sentence \{ display: flex; flex-wrap: wrap;[^}]*overflow: hidden; \}/, 'the sentence\'s later clauses drop whole');
-  assert.match(look, /\.sdk-strip-sentence > \.story-lead \{ flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'the first clause is cut last, with an ellipsis');
+  assert.match(look, /\.sdk-strip-sentence \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'the phase\'s name is cut with an ellipsis');
+  assert.match(look, /\.sdk-strip-phase, \.sdk-strip-close \{ flex-direction: column;[^}]*height: var\(--jr-seg-h\);[^}]*background: none; \}/, 'the label and closing blocks are two lines in one button, no fill at rest');
+  assert.match(look, /\.sdk-band-dates \{[^}]*color: var\(--jr-muted\);[^}]*font-size: var\(--text-12\);/, 'the dates are muted, on the type scale');
+  assert.match(look, /\.sdk-band\[data-state="current"\] > \.sdk-band-progress \{ background: color-mix\(in srgb, var\(--tint, var\(--accent-fill\)\) 38%, transparent\); \}/, 'the one we are in is filled with its tint as far as today');
+  assert.match(look, /\.sdk-band-progress::after \{[^}]*width: var\(--jr-line\);/, 'and the thin line at today is the fill\'s edge: 2px, no number');
   // The phases' colours are fills (Thomas, 2026-10-14: "no colored borders"): past 12%, ahead 22%, the current band the
   // selected fill with its name in the accent mix; the dot a fill of the tint; nothing coloured on an edge.
   assert.match(look, /\.sdk-band \{[^}]*border: 1px solid var\(--edge-hairline\);[^}]*border-radius: var\(--radius-medium\);[^}]*background: color-mix\(in srgb, var\(--tint, var\(--accent-fill\)\) var\(--jr-ahead\), transparent\);/, 'a band ahead of today: a soft wash of its tint, in the neutral hairline');
@@ -2264,7 +2349,6 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(look, /\.sdk-band\[data-state="current"\] \{ background: var\(--fill-selected\); color: var\(--jr-now\); font-weight: var\(--weight-strong\); \}/, 'today\'s band the selected fill');
   assert.match(look, /--jr-past: 12%;\n\s*--jr-ahead: 22%;/);
   assert.match(look, /\.sdk-strip-dot \{[^}]*background: var\(--tint, var\(--accent-fill\)\);/, 'the chip\'s dot in the tint');
-  assert.match(space, /const here = bands\.find\(\(b\) => b\.current\) \|\| [^\n]*\n\s*const dot = phaseChip\.querySelector\('\.sdk-strip-dot'\);\n\s*if \(measured\) dot\.style\.setProperty\('--tint', measured\.color\);\n\s*else if \(here\) dot\.style\.setProperty\('--tint', here\.color\);/, 'the chip\'s dot takes the tint of the phase today is in (or, measured, of the phase now)');
   for (const m of (look + stripCssOf(css)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const borders = m[2].split(';').map((d) => d.trim()).filter((d) => /^border(-top|-right|-bottom|-left)?(-color)?\s*:/.test(d));
     for (const d of borders) assert.ok(!/--tint|--accent|currentColor/.test(d), `${m[1].trim()}: a coloured border (${d})`);
@@ -2274,24 +2358,43 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(css, /body\.in-space\.in-aside \.subnav \{\n\s*display: none;/, 'no strip row in an aside');
 });
 
-test('the journey bar\'s day grid: one journeyLayout, word for word the Proposed page\'s, a band as wide as its days, the pin at today', () => {
+test('the track\'s layout: one journeyLayout, word for word the Proposed page\'s, a segment as wide as its days but never under its least, what fits said', () => {
   const region = (text) => { const a = text.indexOf('// journey-layout:start'); const b = text.indexOf('// journey-layout:end'); assert.ok(a >= 0 && b > a, 'the markers'); return text.slice(text.indexOf('\n', a) + 1, b).trimEnd(); };
   const product = fs.readFileSync(path.join(ROOT, 'public/journey-layout.js'), 'utf8');
   const proposed = fs.readFileSync(path.join(ROOT, 'public/design-system/legacy/system-v1/proposed-journey.js'), 'utf8');
   assert.equal(region(product), region(proposed), 'public/journey-layout.js and proposed-journey.js hold the same journeyLayout');
   const { journeyLayout: L } = createRequire(import.meta.url)('../public/journey-layout.js');
-  const ph = (n, s, e) => ({ n, s, e, i: 'x' });
-  let r = L([ph('A', '2026-11-06', '2026-11-06'), ph('B', '2026-11-07', '2026-11-07'), ph('C', '2026-11-08', '2026-11-08')], '2026-11-07', 300);
-  assert.ok(Math.abs(r.dayW - 100) < 0.001 && r.bands.every((b, k) => Math.abs(b.w - 98) < 0.001 && Math.abs(b.x - (1 + k * 100)) < 0.001), 'three days in 300px: each band 98px at its day');
-  assert.ok(Math.abs(r.pin.x - 150) < 0.001 && r.pin.where === 'in', 'the pin at the middle of today\'s slice');
-  assert.deepEqual(r.bands.map((b) => b.state), ['past', 'current', 'ahead']);
-  r = L([ph('A', '2026-10-01', '2026-10-10'), ph('B', '2026-10-15', '2026-10-25')], '2026-10-12', 250);
-  assert.ok(r.gaps.length === 1 && r.gaps[0].days === 4, 'the days no phase covers are a gap');
-  r = L([ph('A', '2026-11-01', '2026-11-10')], '2026-10-20', 328);
-  assert.ok(r.pin.where === 'lead' && Math.abs(r.pin.x - 14) < 0.001, 'today before the trip: the pin in the 28px lead zone');
-  r = L([ph('A', '2026-11-01', '2026-11-10')], '2026-11-02', 176, { offs: 1 });
-  assert.ok(r.offs.length === 1 && Math.abs(r.dayW - 16) < 0.001, 'a phase with no dates keeps 16px at the end');
-  assert.equal(L([ph('A', '2026-09-01', '2026-11-29')], '2026-10-01', 800).tickMode, 'week', 'ticks each Monday up to 120 days');
+  const seg = (days, names, dates, extra) => ({ kind: 'phase', days, names, dates, progress: null, state: 'ahead', ...extra });
+  // Three phases of 10, 20 and 10 days in 800px: shares of the width by days (the least is met), 2px between.
+  let r = L([seg(10, ['A'], ['Oct 1 to 10']), seg(20, ['B'], ['Oct 11 to 30']), seg(10, ['C'], ['Oct 31 to Nov 9'])], 800);
+  assert.deepEqual(r.segments.map((g) => Math.round(g.x + g.w + 1)), [200, 600, 800], 'each slot is its days\' share of the width');
+  assert.ok(r.segments.every((g, k) => g.label.mode === 'full' && g.label.dates), 'wide segments say their name and dates');
+  // A one-day phase between long ones keeps its least width, and the long ones give it up.
+  r = L([seg(60, ['Planning'], ['Sep 1 to Oct 29']), seg(1, ['Go'], ['Oct 30']), seg(60, ['Trip'], ['Oct 31 to Dec 29'])], 600);
+  assert.ok(r.segments[1].w + 2 >= 52, 'the one-day phase keeps at least 52px');
+  assert.ok(Math.abs(r.segments.reduce((a, g) => a + g.w + 2, 0) - 600) < 0.01, 'the slots fill the track');
+  assert.ok(Math.abs(r.segments[0].w - r.segments[2].w) < 0.01, 'the equal long phases stay equal');
+  // Twelve phases in 700px: each keeps its least where the least widths fit, and says its name; none is wider than its days warrant plus the rest.
+  const twelve = Array.from({ length: 12 }, (_, i) => seg(5, [`Phase ${i + 1}`], ['Oct 1 to 5']));
+  r = L(twelve, 700);
+  assert.ok(r.segments.every((g) => g.w + 2 >= 52 && g.label.mode !== 'full'), 'twelve phases: the least width each, the name without its dates');
+  r = L(twelve, 300);
+  assert.ok(Math.abs(r.segments.reduce((a, g) => a + g.w + 2, 0) - 300) < 0.01 || r.segments.every((g) => g.w === 2), 'when even the least widths do not fit, each takes its share of the whole');
+  // No dates keeps its least; a gap is a thin slice; text modes by room (the longest that fits, then the name, then nothing).
+  r = L([seg(30, ['Plan'], ['Sep 1 to 30']), { kind: 'off', days: 0, names: ['Buffer'], dates: ['No dates'], progress: null, state: 'ahead' }, { kind: 'gap', days: 2, names: [], dates: [], progress: null, state: 'ahead' }, seg(30, ['Trip'], ['Oct 1 to 30'])], 500);
+  assert.ok(r.segments[1].w + 2 >= 52 && r.segments[2].w + 2 >= 8 && r.segments[2].w + 2 < 40, 'an undated phase keeps its least; a gap of two days is thin');
+  assert.equal(r.segments[2].label.mode, 'none', 'a gap says nothing');
+  r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 100);
+  assert.deepEqual([r.segments[0].label.mode, r.segments[0].label.name], ['name', 'Growing'], 'narrower: the shorter name, no dates');
+  r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 200);
+  assert.deepEqual([r.segments[0].label.mode, r.segments[0].label.dates], ['full', 'Nov 4 to Jan 28'], 'width for the name and the shorter dates');
+  r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 20);
+  assert.equal(r.segments[0].label.mode, 'none', 'no width: the fill alone');
+  // Today: how far into its segment, by its progress; the current one is filled to it.
+  r = L([seg(10, ['A'], ['x'], { state: 'past' }), seg(10, ['B'], ['y'], { state: 'current', progress: 0.25 })], 400);
+  assert.equal(r.segments[0].fill, null, 'no fill where today is not');
+  assert.ok(Math.abs(r.segments[1].fill - 0.25 * r.segments[1].w) < 0.001, 'a quarter into the segment');
+  assert.deepEqual(L([], 300).segments, []);
 });
 
 test('the sheet\'s bar: each band\'s share is its days, an open-ended one runs past today, an undated one has none, the today line in its band', () => {
@@ -2379,18 +2482,21 @@ fs.copyFileSync(path.join(ROOT, 'public/space-setup.js'), setupCopy);
   copyImports('space-setup.js');
   assert.ok(['action-bar.js', 'phase-sheet.js', 'ai-sees.js'].every((f) => copied.has(f)), 'the panel\'s imports are copied with it');
 }
-const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, configurationLabel, MODERATOR_FIELDS, tabOfField, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, withOpensFirst, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
+const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, CONFIGURATION_LABEL, MODERATOR_FIELDS, tabOfField, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, withOpensFirst, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 test('Set up: a right-zone tool after your picture, before the window controls, for owners, the admin and moderators; Save and Cancel are the panel\'s action bar, not the top bar\'s', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  assert.match(space, /nav\.register\(\{ id: 'setup', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 1, place: 'end', [^\n]*toggleable: true, active: false, visible: setupShown, onClick: \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\) \}\)/, 'wider than a phone in the last run, first of the window controls\' group (Thomas, 2026-10-13: "Settings should go right before the window controls"); on a phone still before the bell (90) and the you group (999)');
+  // The left nav (plan-left-nav-layout.md, step 4): wider than a phone Set up is the nav's foot (syncSpaceNav takes it out
+  // of the registry); on a phone it is still this registry tool, one element (#setup) in either place.
+  assert.match(space, /const SETUP_TOOL = \{ id: 'setup', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 1, place: 'end', [^\n]*element: setupTool, visible: setupShown \};\nnav\.register\(SETUP_TOOL\);/, 'wider than a phone in the last run, first of the window controls\' group (Thomas, 2026-10-13: "Settings should go right before the window controls"); on a phone still before the bell (90) and the you group (999)');
   assert.ok(!/id: 'setup-done'|id: 'setup-cancel'/.test(space), 'Done and Cancel left the top bar: the panel\'s action bar has Save and Cancel (Thomas, 2026-10-13)');
   assert.match(space, /const canSetUp = \(\) => Boolean\(currentSpace\) && !inAside\(\) && !viewingHome && !guestToken && Boolean\(me\) && me\.role !== 'guest' && \(hasOwnerRights\(me\) \|\| isModeratorHere\(\)\)/, 'owners, the admin and this space\'s moderators; never a guest, an aside or home over the space');
   assert.match(space, /const setupShown = \(\) => canSetUp\(\);/, 'the tool stays while the panel is open; a member has no Set up (the Layout button is theirs)');
   assert.ok(!/canOpenSetup|canShowTab/.test(space), 'no Set up for a person who may not set up');
-  assert.match(space, /nav\.setActive\('setup', true\);/, 'and shows pressed');
-  assert.match(space, /settingUp = false;\n\s*document\.body\.classList\.remove\('setting-up'\);\n\s*nav\.setActive\('setup', false\);/, 'not pressed once it closes');
+  assert.match(space, /settingUp = true;\n\s*document\.body\.classList\.add\('setting-up'\);[\s\S]{0,200}?paintSetupTool\(\); \/\/ pressed/, 'and shows pressed');
+  assert.match(space, /settingUp = false;\n\s*document\.body\.classList\.remove\('setting-up'\);\n\s*paintSetupTool\(\); \/\/ no longer pressed/, 'not pressed once it closes');
+  assert.match(space, /setupTool\.classList\.toggle\('on', settingUp\);\n\s*setupTool\.setAttribute\('aria-pressed', String\(settingUp\)\);/, 'pressed is drawn on the one element, in the bar or the nav');
   assert.match(space, /function enterSetup\(\{ tab = location\.hash \} = \{\}\) \{/, 'the address fragment picks the tab, unless an address opening Set up asked for one');
   assert.match(space, /    tab,\n\s*nameInput: setupNameInput,/);
   assert.match(space, /onTab: setupTabInAddress,/, 'and follows it while open');
@@ -2480,10 +2586,10 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(setup, /<span class="setup-tab-dot" aria-hidden="true" hidden><\/span><span class="visually-hidden setup-tab-unsaved"><\/span>/);
   assert.match(setup, /textContent = on \? ', unsaved changes' : '';/, 'the dot is said to a screen reader');
   assert.match(setup, /ArrowRight: at \+ 1, ArrowLeft: at - 1, Home: 0, End: all\.length - 1/, 'the arrows move between tabs');
-  assert.equal(configurationLabel((k, o) => (k === 'aside' ? 'whisper' : 'campaign').replace(/^./, (c) => (o && o.cap ? c.toUpperCase() : c))), 'Campaign Configuration', 'the space word');
-  assert.equal(configurationLabel((k, o) => (k === 'aside' ? 'whisper' : 'campaign').replace(/^./, (c) => (o && o.cap ? c.toUpperCase() : c)), true), 'Whisper Configuration', 'the aside\'s word in an aside');
-  assert.match(setup, /<h2 id="space-setup-title">\$\{esc\(one \? tabLabel\(tabs\[0\]\) : configLabel\(\)\)\}<\/h2>/, 'the panel\'s title is the button\'s name');
-  assert.match(setup, /aria-label="\$\{esc\(configLabel\(\)\)\}"/, 'the tab row is named the same');
+  assert.equal(CONFIGURATION_LABEL, 'Configuration', 'one word for every space word (Trip, Campaign, Project) and an aside: no space word in it');
+  assert.ok(!/configurationLabel|configLabel\(/.test(setup), 'no space-word label helper left');
+  assert.match(setup, /<h2 id="space-setup-title">\$\{esc\(one \? tabLabel\(tabs\[0\]\) : CONFIGURATION_LABEL\)\}<\/h2>/, 'the panel\'s title is the button\'s name');
+  assert.match(setup, /aria-label="\$\{esc\(CONFIGURATION_LABEL\)\}"/, 'the tab row is named the same');
   assert.match(setup, /const tabLabel = \(id\) => tabLabelOf\(id, word\);/, 'tab labels: tabLabelOf, Members and Modules in the environment\'s words');
   assert.ok(!/setup-full|Full settings/.test(setup), 'the panel\'s Full settings link is gone (step 6)');
   assert.match(setup, /discardWords: 'Discard your changes\?',/, 'Escape and Cancel ask host.ui.editor\'s question');
@@ -2861,11 +2967,15 @@ test('Set up: the line after Save says what was saved and what to do next', () =
 // their composite on the canvas), then the chip; the right zone Set up, the bell and your picture. The environment's
 // Calendar and Map are in the profile menu. A guest's bar is the name alone; an aside's the switcher, Rejoin call and
 // your picture.
-test('the one bar: the switcher in the Spaces slot\'s place, the layout tabs after it; no view frame, the composite\'s frame keeps the links a view\'s page had', () => {
+test('the one bar: the switcher at the left nav\'s top wider than a phone, in the Spaces slot\'s place on a phone; no view frame, the composite\'s frame keeps the links a view\'s page had', () => {
   const primary = fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8');
   assert.ok(!/export function spaceViews\(/.test(primary), 'spaceViews() is gone (plan-layout-views.md, step 3)');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  assert.match(space, /nav\.register\(\{ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9\.5, [^\n]*element: spaceSwitcher, visible: \(\) => oneBar\(\) \}\)/, 'the switcher after the Spaces slot (9), before the breadcrumb (10), at every width (step 8: the phone\'s row too)');
+  assert.match(space, /const SWITCHER_TOOL = \{ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9\.5, [^\n]*element: spaceSwitcher, visible: \(\) => oneBar\(\) \};\nnav\.register\(SWITCHER_TOOL\);/, 'on a phone the switcher after the Spaces slot (9), before the breadcrumb (10) (step 8: the phone\'s row)');
+  // Wider than a phone it is the left nav's head (plan-left-nav-layout.md, step 4): out of the registry, back on a phone.
+  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
+  assert.match(sync, /if \(nav\.get\('space-switcher'\)\) nav\.unregister\('space-switcher'\);/, 'wider than a phone the switcher leaves the top bar');
+  assert.match(sync, /if \(!nav\.get\('space-switcher'\)\) nav\.register\(SWITCHER_TOOL\);/, 'and comes back on a phone');
   assert.match(space, /const oneBar = \(\) => Boolean\(currentSpace\) && !viewingHome && !guestToken && me\?\.role !== 'guest';/, 'in a space, not home over it, never a guest');
   assert.match(space, /spaceSwitcherButton\.setAttribute\('aria-haspopup', 'menu'\)/);
   assert.match(space, /spaceSwitcherButton\.addEventListener\('click', \(\) => openSpaceSwitcher\(spaceSwitcherButton\)\)/, 'one control: the name and the caret open the switcher');
@@ -2887,7 +2997,7 @@ test('the one bar: the switcher in the Spaces slot\'s place, the layout tabs aft
   assert.match(space, /window\.closeProfileOverlay = \(\) => \{\n\s*if \(!\$\('page-overlay-frame'\)\.hidden\) closeOverlay\(\);\n\s*else backInComposite\(document\.activeElement\);/, 'a Back inside a composite\'s frame goes back to its page');
   assert.match(space, /function backInComposite\(frame\) \{\n\s*if \(!frame \|\| !frame\.matches\?\.\('iframe\[data-composite\]'\)\) return;[^\n]*\n\s*const own = frame\.getAttribute\('src'\);\n\s*if \(own\) frame\.src = own;/);
   assert.match(space, /nav\.register\(\{ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside', groupOrder: 80, order: 1, [^\n]*labelled: true, visible: \(\) => oneBar\(\) && inAside\(\) && Boolean\(currentSpace\.origin\) && !phoneWidth\(\), onClick: \(\) => returnFromAside\(\) \}\)/, 'an aside\'s bar: Rejoin call before Set up (85), the bell (90) and you');
-  assert.match(space, /if \(nav\.isVisible\(nav\.get\('space-switcher'\)\)\) \{\n\s*spaceSwitcher\.replaceChildren\(setupNameInput\);/, 'Set up\'s name input takes the switcher\'s place');
+  assert.match(space, /if \(oneBar\(\)\) \{[^\n]*\n\s*spaceSwitcher\.replaceChildren\(setupNameInput\);/, 'Set up\'s name input takes the switcher\'s place, in the nav or the top bar');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   assert.ok(!/view-frame/.test(html), 'no view frame between the column and the canvas');
   assert.match(html, /<\/aside>\n[\s\S]*?<main class="canvas" id="canvas" hidden>/, 'the column, then the canvas');
@@ -2925,7 +3035,7 @@ test('Add <space> on Home, in the top bar and in Manage: one form, for every acc
   assert.match(admin, /const space = await openSpaceAdd\(\{ api, word, owner: true, self: me\?\.key \|\| '' \}\);\n\s*if \(space\) openSetup\(space\.id\);/, 'Manage\'s Add opens the same form');
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   assert.match(brand, /const space = await openSpaceAdd\(\{ api, word: envWord, owner: hasOwnerRights\(account\), self: account\?\.key \|\| '' \}\);/, 'and the top bar\'s "+ New <space>"');
-  assert.match(brand, /id: 'menu-new-space'[^\n]*visible: \(\) => inMenuOnly\(\) && mayMakeSpace\(account\?\.role\), onClick: newSpace/, 'the phone menu\'s entry, for every account');
+  assert.match(brand, /id: 'menu-new-space'[^\n]*visible: \(\) => inMenuOnly\(\) && mayMakeSpace\(account\?\.role\) && !menuNavName, onClick: newSpace/, 'the phone menu\'s entry, for every account (in the phone drawer it is the switcher\'s, at the drawer\'s top)');
   assert.match(brand, /if \(mayMakeSpace\(account\?\.role\)\) items\.push\([^\n]*label: `New \$\{envWord\('space'\)\}`, onPick: newSpace \}\);/, 'the switcher\'s entry, for every account');
   const form = fs.readFileSync(path.join(ROOT, 'public/space-add.js'), 'utf8');
   assert.match(form, /api\('POST', '\/api\/spaces', addBody\(/, 'the form asks POST /api/spaces, no other route');
@@ -3053,7 +3163,7 @@ test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements;
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   assert.ok(!/function updateLayout\(|layout-update/.test(space), 'no Update: there are no layouts of one\'s own to write the canvas over');
   assert.match(space, /if \(!layoutBase \|\| layoutCheckFrame\) return;\n\s*layoutCheckFrame = requestAnimationFrame\(/, 'once a frame, never per mouse move');
-  assert.match(space, /if \(!findLayout\(id\) \|\| guestToken \|\| me\?\.role === 'guest'\) return;/, 'a guest, the Workspace, Calendar and Map have no baseline, so no mark');
+  assert.match(space, /if \(!findLayout\(id\) \|\| isLockedTab\(id\) \|\| guestToken \|\| me\?\.role === 'guest'\) return;/, 'a locked workspace (plan-shared-workspaces.md, step 4), a guest, the Workspace, Calendar and Map have no baseline, so no mark');
   assert.match(space, /onArrange: \(\) => arrangementChanged\(\),/);
   assert.match(canvasJs, /if \(spaceId && !suspended && !restoring\) onArrange\?\.\(\);/);
   assert.ok(!/layout-tab-pin/.test(space), 'no heart to pin a temporary tab');
@@ -3061,4 +3171,186 @@ test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements;
 });
 
 fs.rmSync(layoutsDir, { recursive: true, force: true });
+test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces, New workspace and Set up, no module rows; never on Home, in an aside, for a guest or on a phone', () => {
+  // Pure: its name.
+  assert.equal(spaceNavLabel('Lisbon in autumn'), 'Lisbon in autumn and workspaces');
+  assert.equal(spaceNavLabel('  '), 'Workspaces');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
+  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot">\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"[^>]*>[\s\S]*?<\/button>\n\s*<button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden>/, 'head, list, foot (the fold button first, then the phone drawer\'s Leave)');
+  assert.match(piece, /if \(setup && setup\.parentNode !== foot\) foot\.append\(setup\);/, 'Set up (Configuration) goes last in the foot: the fold button precedes it, on screen and in the keyboard\'s order');
+  assert.ok(!/foot\.prepend\(setup\)/.test(piece), 'never before the fold button');
+  assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own: the theme\'s, in style.css');
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  // Where it shows: the one bar (a space, not Home over it, never a guest), never an aside, never a phone.
+  assert.match(space, /function spaceNavShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && !phoneWidth\(\);/);
+  assert.match(space, /const oneBar = \(\) => Boolean\(currentSpace\) && !viewingHome && !guestToken && me\?\.role !== 'guest';/);
+  // It sits in #space-body, before #space-area (the strip's row over the work area); a pop-out takes the whole body along.
+  assert.match(space, /spaceBodyEl\.prepend\(spaceNav\.el\);/);
+  assert.match(space, /win\.document\.body\.appendChild\(spaceBodyEl\);/, 'pop out moves the nav with the canvas');
+  assert.match(space, /document\.body\.appendChild\(spaceBodyEl\);/, 'and back');
+  const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
+  assert.match(html, /<div class="space-body" id="space-body">[\s\S]*?<div class="space-area" id="space-area">[\s\S]*?<div class="work" id="work">/);
+  // No module rows (Thomas, 2026-12-04: what a workspace holds is not actionable in the nav): the nav is the switcher, the
+  // workspaces, New workspace and Set up or Leave, wide, folded and as the phone drawer.
+  const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  assert.ok(!/drawModules|data-nav-module|onModule|space-nav-module|navModuleRows/.test(piece), 'the piece draws no module rows');
+  assert.ok(!/drawNavModules|syncNavModules|bringModule|navModules|canvas\.bring\(|canvas\.navList\(/.test(space), 'the page draws no module rows under a workspace');
+  assert.ok(!/bring\(id\) \{|onUpdate/.test(canvasJs), 'the canvas has no bring() for a row and tells the page of no update');
+  assert.ok(!/space-nav-module/.test(styles), 'the stylesheet has no rule for a module row');
+  assert.ok(!/export function navModules/.test(fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8')), 'navModules() is gone: only the tab bar reads moduleRows()');
+  // The stylesheet: its width token, never at 640px and below, the top bar's breadcrumb not drawn beside it.
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  assert.match(css, /--space-nav-w: 232px;/);
+  assert.match(css, /\.space-nav \{[^}]*width: var\(--space-nav-w\);[^}]*background: var\(--nav-primary-bg\);/);
+  assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
+});
+
+test('the left nav\'s head is a header band, not a row (Thomas, 2026-12-04): the strip row\'s height, a surface and rule of its own, the name larger and heavier than the rows\', one line', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
+  const head = rule('.space-nav-head');
+  assert.match(head, /box-sizing: border-box;\n\s*height: var\(--status-strip-h\);/, 'the band is the status strip\'s row height, by the same token (the strip row is border-box with its rule at the foot)');
+  assert.match(head, /border-bottom: 1px solid var\(--border\);/, 'a rule below it, the strip row\'s');
+  assert.match(head, /background: color-mix\(in srgb, var\(--header-text\) \d+%, var\(--nav-primary-bg\)\);/, 'a surface of its own from the theme\'s tokens: not the nav\'s, not the row fill');
+  assert.match(head, /--nav-font-size: var\(--text-16\);/, 'the name is larger than the rows\' 13px (--text-13)');
+  assert.match(head, /--nav-font-weight: 700;/, 'and heavier than the rows\' 600');
+  assert.match(rule('.space-nav-head > .space-switcher'), /font-family: var\(--font-display\);/, 'in the display face, as a space\'s name is on Home');
+  assert.doesNotMatch(css.slice(css.indexOf('.space-nav-head {'), css.indexOf('.space-nav-list {')), /border: 1px solid var\(--border\);\n\s*text-align/, 'no bordered field look on the switcher');
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  assert.match(space, /spaceSwitcherButton\.className = 'core-link space-switcher-button';/, 'the one switcher button, drawn once, kept');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.match(piece, /<div class="space-nav-head"><\/div>/, 'the head carries no row class (space-nav-row, core-link)');
+  assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-head > \.space-switcher > button\.space-switcher-button \{[^}]*width: var\(--tab-h-default\);[^}]*height: var\(--tab-h-default\);/, 'folded: the icon alone, centred in the same band');
+  assert.match(css, /\.space-nav\.space-nav-drawer > \.space-nav-head \{\n\s*height: auto;\n\s*min-height: calc\(var\(--tab-h-tap\) \+ var\(--space-2\)\);/, 'the drawer\'s band holds a 44px target');
+  assert.match(css, /\.topbar\.menu-open \.links \.space-nav-drawer > \.space-nav-head > \.space-switcher > button\.space-switcher-button \{\n\s*min-height: var\(--tab-h-tap\);/, 'its button is 44px tall');
+});
+
+test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): the nav strip of icons, the start by the width until the person chooses, one key for every space written only by a press', () => {
+  // Pure: the stored choice, the start rule and the button's words.
+  assert.equal(NAV_KEY, 'app.spaceNav');
+  assert.equal(NAV_FOLD_QUERY, '(min-width: 641px) and (max-width: 1200px)', 'a narrow desktop window: wider than a phone, up to 1200px');
+  assert.equal(readNavFold(null), null, 'nothing stored: no choice');
+  assert.equal(readNavFold('{"folded":true}'), true);
+  assert.equal(readNavFold('{"folded":false}'), false);
+  assert.equal(readNavFold({ folded: true }), true);
+  for (const bad of ['', 'nope', '{', '{"folded":"yes"}', '{}', '[]', 'true', '1', 'null', { folded: 1 }]) assert.equal(readNavFold(bad), null, `not a choice: ${JSON.stringify(bad)}`);
+  assert.equal(navFolded({ choice: null, narrow: true }), true, 'no choice, 641 to 1200px: folded');
+  assert.equal(navFolded({ choice: null, narrow: false }), false, 'no choice, wider: open');
+  assert.equal(navFolded({ choice: false, narrow: true }), false, 'the choice beats the width (open on a narrow window)');
+  assert.equal(navFolded({ choice: true, narrow: false }), true, 'and folded on a wide one');
+  assert.equal(navFolded(), false);
+  assert.equal(foldWords(false), 'Collapse the left nav');
+  assert.equal(foldWords(true), 'Expand the left nav');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  // The key is written in one place, the press; the start and the width only read it.
+  assert.equal((piece.match(/setItem\(/g) || []).length, 1, 'one write of the key');
+  const press = piece.slice(piece.indexOf("foldButton.addEventListener('click'"), piece.indexOf('paintFold();\n  watch('));
+  assert.match(press, /store\(\)\?\.setItem\(NAV_KEY, JSON\.stringify\(\{ folded: next \}\)\); \} catch/, 'the press writes { folded }, in a try');
+  assert.match(press, /foldButton\.focus\(\);/, 'the keyboard stays on the button');
+  assert.match(piece, /try \{ return readNavFold\(store\(\)\?\.getItem\(NAV_KEY\) \?\? null\); \} catch \{ return null; \}/, 'reading is wrapped too');
+  assert.match(piece, /function followWidth\(\) \{\n\s*if \(choice\(\) === null\) setFolded\(narrow\(\)\);/, 'the width decides only with no choice kept');
+  assert.match(piece, /query\.addEventListener\?\.\('change', followWidth\);/, 'and follows the window as it changes');
+  assert.match(piece, /foldButton\.setAttribute\('aria-expanded', String\(!folded\)\);/);
+  assert.match(piece, /el\.classList\.toggle\('space-nav-folded', foldedNow\(\)\);/);
+  assert.match(piece, /const foldedNow = \(\) => folded && !drawer;/, 'never folded as the phone drawer');
+  // Folded, every control names itself with the shared tooltip; the browser's own title is held back.
+  assert.match(piece, /b\.dataset\.tip = words;/);
+  assert.match(piece, /b\.removeAttribute\('title'\);/);
+  // New workspace's menu opens from its row too (the folded nav draws no chevron).
+  assert.match(piece, /newButton\.addEventListener\('contextmenu'/);
+  // The page: the canvas takes the width through its own resize path; the nav follows the window it is in (popped out).
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  assert.match(space, /function spaceNavFolded\(\) \{\n\s*paintSetupTool\(\);\n\s*canvas\.resized\(\);\n\s*applyLayout\(\);\n\}/);
+  assert.match(space, /onFold: \(\) => spaceNavFolded\(\),/);
+  assert.match(space, /spaceNav\.watch\(spaceNav\.el\.ownerDocument\.defaultView\);/);
+  assert.match(space, /if \(inNav && !spaceNav\.isFolded\(\)\) delete setupTool\.dataset\.tip; else setupTool\.dataset\.tip = label;/, 'Set up names itself with the tooltip in the folded nav');
+  assert.match(space, /side\.dataset\.count = /, 'the faces\' button carries the count the folded nav shows');
+  assert.ok(!/app\.spaceNav/.test(space), 'the page never touches the key itself');
+  // The stylesheet: the width token, the strip, nothing at a phone's width.
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  assert.match(css, /--space-nav-w-folded: 56px;/);
+  assert.match(css, /\.space-nav\.space-nav-folded \{\n\s*width: var\(--space-nav-w-folded\);/);
+  const hides = css.slice(css.indexOf('.space-nav.space-nav-folded .core-label,'), css.indexOf('display: none;', css.indexOf('.space-nav.space-nav-folded .core-label,')));
+  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.space-nav-new-menu', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
+  assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side > \.tab-faces \{\n\s*display: none;/, 'no faces folded');
+  assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side::after \{\n\s*content: attr\(data-count\);/, 'a count instead');
+  const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
+  assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(block), 'the left nav\'s colours are the theme\'s tokens');
+  assert.ok(!/@media[^{]*max-width: 640px[^{]*\{[^}]*space-nav-folded/.test(css), 'no fold rule at a phone\'s width');
+});
+
+test('the nav\'s foot and the Configuration panel (Thomas, 2026-12-04): the fold button at the foot\'s start, Configuration after it; the panel opens beside the left nav, not at the window\'s right edge', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  const rule = (sel) => { const at = css.indexOf(`\n${sel} {\n`); assert.ok(at >= 0, `${sel} has a rule`); return css.slice(at, css.indexOf('}', at)); };
+  // (a) The fold first: nothing pushes it to the end any more, and Configuration fills the rest of the row.
+  const fold = rule('.space-nav-foot > .space-nav-fold');
+  assert.ok(!/margin-left: auto/.test(fold), 'the fold button is not pushed to the foot\'s end');
+  assert.match(rule('.space-nav-foot > .space-nav-setup'), /flex: 1 1 auto;/, 'Configuration fills the row after it');
+  assert.ok(!/\sorder:/.test(fold) && !/row-reverse|column-reverse/.test(rule('.space-nav-foot')), 'the order on screen is the order in the page, so the keyboard follows it');
+  // (b) The panel's left edge is the nav's right edge (open or folded), not the window's right edge.
+  const panel = rule('.space-setup');
+  assert.match(panel, /left: var\(--setup-left, 0px\);/, 'anchored to --setup-left');
+  assert.ok(!/\n\s*right: 0;/.test(panel), 'not anchored to the window\'s right edge');
+  assert.match(panel, /width: min\(460px, calc\(100vw - var\(--setup-left, 0px\)\)\);/, '460px, never past the window');
+  assert.match(space, /const left = navEl\.ownerDocument === document && navEl\.parentNode === spaceBodyEl && navEl\.getClientRects\(\)\.length \? navEl\.getBoundingClientRect\(\)\.right : 0;\n\s*spaceSetup\.el\.style\.setProperty\('--setup-left', /, 'placeSetupSide sets it from the nav\'s right edge');
+  assert.match(space, /setupHeaderWatch\.observe\(spaceNav\.el\);/, 'and follows a fold');
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) and \(min-width: 641px\) \{\n\s*\.space-setup:not\(\[hidden\]\) \{\n\s*animation: space-setup-in/, 'it slides in from the nav only when motion is welcome, never on a phone');
+  const phone = css.slice(css.indexOf('@media (max-width: 640px) {\n  .space-setup {'));
+  assert.match(phone.slice(0, phone.indexOf('}')), /left: 0;\n\s*width: 100vw;/, 'on a phone it is still the full-screen sheet');
+});
+
+test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same nav in the menu, the switcher at its top, Leave in its foot, never folded; a workspace picked there sets the tab bar, which reads the one module order', () => {
+  // The one order rule: the phone's tab bar reads moduleRows() (a guest and an aside have a tab bar too); the drawer lists no
+  // modules, a workspace picked in it sets what the tab bar shows.
+  const builtin = [{ id: 'chat', name: 'Chat', icon: 'comments', order: 10 }, { id: 'conference', name: 'Conference', icon: 'video', order: 5 }];
+  const modules = [{ id: 'travel', name: 'Itinerary', icon: 'suitcase' }, { id: 'dest:calendar', name: 'Calendar', icon: 'calendar-days' }, { id: 'todo', name: 'To-do', icon: 'list-check' }];
+  const inputs = { builtin, modules, open: ['chat', 'dest:calendar'], current: 'dest:calendar', unread: { todo: 2 } };
+  assert.deepEqual(moduleRows(inputs).map((r) => r.id), ['chat', 'travel', 'dest:calendar', 'todo'], 'a composite (the Calendar, the Map) is a row in its main\'s place');
+  assert.deepEqual(moduleRows({ ...inputs, guest: true, aside: true }).map((r) => r.id), ['chat', 'travel', 'dest:calendar', 'todo'], 'no gate: a guest\'s and an aside\'s tab bar');
+  assert.deepEqual(moduleRows({ ...inputs, locked: true }).map((r) => r.id), ['chat', 'dest:calendar'], 'a locked workspace: the modules open in it, so picking one makes the tabs its modules');
+  assert.deepEqual(moduleRows({ ...inputs, modules: [{ id: 'dest:Bad', name: 'x' }, { id: 'nope:calendar', name: 'y' }] }).map((r) => r.id), ['chat'], 'only dest:<id> besides a module\'s id');
+  // The piece: a drawer mode that never folds and never writes the key; Leave in its foot.
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.match(piece, /function setDrawer\(on\) \{/);
+  assert.match(piece, /el\.classList\.toggle\('space-nav-drawer', drawer\);/);
+  const setDrawer = piece.slice(piece.indexOf('function setDrawer('), piece.indexOf('function followWidth('));
+  assert.ok(!/setItem|onFold/.test(setDrawer), 'the drawer writes no key and tells of no fold');
+  assert.match(piece, /leaveButton\.hidden = !\(shown && drawer\);/, 'Leave only in the drawer');
+  assert.match(piece, /leaveButton\.addEventListener\('click', \(\) => onLeave\?\.\(leaveButton\)\);/);
+  // The page: one element, moved into the menu (the registry's right zone) on a phone and back into #space-body wider.
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  assert.match(space, /function spaceDrawerShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && phoneWidth\(\) && !\(settingUp && hasOwnerRights\(me\)\);/, 'on a phone where the nav would be drawn wider: never a guest, an aside or Home; and not while Set up\'s name input is the top bar\'s');
+  assert.match(space, /const DRAWER_TOOL = \{ id: 'space-nav', bar: 'primary', zone: 'right', group: 'menu-where', order: 1\.5, element: spaceNav\.el, visible: \(\) => spaceDrawerShown\(\) \};/, 'first in the menu after the environment\'s name');
+  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
+  assert.match(sync, /if \(!nav\.get\('space-nav'\)\) nav\.register\(DRAWER_TOOL\);/);
+  assert.match(sync, /nav\.unregister\('space-nav'\);/);
+  assert.match(sync, /if \(!drawer && spaceNav\.el\.parentNode !== spaceBodyEl\) spaceBodyEl\.prepend\(spaceNav\.el\);/, 'back in #space-body, first, wider');
+  assert.match(sync, /spaceNav\.setDrawer\(drawer\);/);
+  assert.match(sync, /setMenuNav\(drawer \? spaceName : ''\);/, 'the menu button carries the space\'s name');
+  assert.match(sync, /spaceNav\.showLeave\(\{ shown: drawer, label: `Leave \$\{word\('space'\)\}` \}\);/, 'Leave <space word>, the tab bar\'s words');
+  assert.match(space, /onLeave: \(\) => leaveSpace\(\),/, 'its Leave is the tab bar\'s, with its question on a call');
+  // A workspace picked in the drawer: shown (the press wider than a phone: pressLayoutTab, which writes the last layout), and
+  // the drawer closes with the keyboard back on the menu button.
+  assert.match(space, /pressLayoutTab\(button\.dataset\.layoutTab, button\);\n\s*\/\/[^\n]*\n\s*if \(spaceNav\.isDrawer\(\)\) closeNavMenu\(\{ focus: true \}\);\n\s*else if \(button\.isConnected\) button\.focus\(\);/);
+  assert.match(space, /if \(remember\) rememberLayout\(id\);/);
+  assert.match(space, /if \(id === currentLayoutTab && hasMenu\(id\) && !spaceNav\.isDrawer\(\)\) \{ canvas\.openMenu\(/, 'in the drawer the shown workspace\'s chevron opens the page\'s entries (the canvas draws no menu on a phone)');
+  assert.match(space, /if \(spaceNav\.isDrawer\(\)\) paintTabSides\(\{ draw: false \}\);/, 'its faces and chevrons measured as it opens');
+  // The menu: the switcher's own entries leave it while the drawer holds the switcher; the button names the space.
+  const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
+  assert.equal((brand.match(/&& !pageTabsInBar && !menuNavName/g) || []).length, 2, 'the spaces and the asks');
+  assert.match(brand, /export function setMenuNav\(name\) \{/);
+  assert.match(brand, /toggle\.setAttribute\('aria-label', `\$\{menuNavName\}\. Menu`\);/);
+  assert.match(brand, /if \(named && left && left\.nextElementSibling !== toggle\) left\.after\(toggle\);/, 'after the logo, so the keyboard goes as the row reads');
+  assert.match(brand, /export function closeNavMenu\(\{ focus = false \} = \{\}\) \{/);
+  // The stylesheet: shown on a phone as the drawer, from the left edge down to the tab bar, scrolling inside; no fold there.
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
+  assert.match(block, /\.topbar \.links > \.space-nav\.space-nav-drawer:not\(\[hidden\]\) \{\n\s*display: flex;/);
+  assert.match(block, /\.space-nav\.space-nav-drawer > \.space-nav-foot > \.space-nav-fold \{\n\s*display: none;/, 'no fold button in the drawer');
+  assert.match(block, /\.topbar\.menu-open nav\.links:has\(> \.space-nav-drawer:not\(\[hidden\]\)\) \{[^}]*left: 0;[^}]*max-height: calc\(100dvh - 100% - var\(--bar-h\)[^}]*overflow-y: auto;/);
+});
+
 console.log(`check-nav: OK (${n} tests)`);

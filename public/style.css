@@ -53,6 +53,10 @@
      (--status-strip-slim-h), so it never changes the header's height as its words arrive. Not the module status bar above. */
   --status-strip-h: 57px;
   --status-strip-slim-h: 28px;
+  /* The left nav's width in a space wider than a phone (plan-left-nav-layout.md, "The left nav": 232px, as board G). */
+  --space-nav-w: 232px;
+  /* Folded (step 5, decision 2): the nav strip of icons, 56px as board H. */
+  --space-nav-w-folded: 56px;
   /* The height of every control in the shared bottom row (the call toolbar's buttons, the chat's input and
      Send), so they line up whatever cell they are in. */
   --bar-control-h: 38px;
@@ -584,7 +588,7 @@ a:hover {
   align-items: center;
 }
 
-.topbar .space-switcher-button {
+:is(.topbar, .space-nav) .space-switcher-button {
   max-width: 100%;
   min-width: 0;
   border: 0;
@@ -593,29 +597,29 @@ a:hover {
   cursor: pointer;
 }
 
-.topbar .space-switcher-button .crumb-label {
+:is(.topbar, .space-nav) .space-switcher-button .crumb-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.topbar .space-switcher-button[aria-expanded="true"] {
+:is(.topbar, .space-nav) .space-switcher-button[aria-expanded="true"] {
   color: var(--icon-hover);
   background: color-mix(in srgb, var(--icon-hover) 14%, transparent);
 }
 
 /* The open switcher's tint stays, the space's name in it is the chosen ink (the accent until a theme sets it; Chameleon: ink). */
-.topbar .space-switcher-button[aria-expanded="true"] .crumb-label {
+:is(.topbar, .space-nav) .space-switcher-button[aria-expanded="true"] .crumb-label {
   color: var(--ink-chosen);
 }
 
-.topbar .space-switcher-button:focus-visible {
+:is(.topbar, .space-nav) .space-switcher-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-.topbar .space-switcher-caret {
+:is(.topbar, .space-nav) .space-switcher-caret {
   font-size: var(--text-11);
 }
 
@@ -1912,12 +1916,6 @@ body.in-space .subnav {
   }
 }
 
-/* The layout tabs' note hangs below the tab pressed: while it shows, the header rises to the menus' level so a module
-   cannot draw over it. */
-.topbar:has(> .nav-left > .layout-tabs > .layout-favorites-note:not([hidden])) {
-  z-index: var(--z-menu);
-}
-
 .subnav .nav-left > *,
 .subnav .nav-right > * {
   flex: none;
@@ -2088,20 +2086,6 @@ body.in-space .subnav {
   padding: 0;
 }
 
-/* The layout tabs (plan-layout-views.md, step 2): in the top bar's left zone right after the space switcher, each a
-   layout's icon and name in the look the Workspace view had (.core-link, the current one marked), never shortened.
-   When the bar is tight fitLayoutTabs() (space.js) takes tabs out from the right (.layout-tab-out) and shows the "..."
-   after the last one left; the "..." wears the current mark while the tab shown is in it. Not on a phone. */
-.topbar > .nav-left > .layout-tabs {
-  flex: none;
-}
-
-.topbar > .nav-left > .layout-tabs[hidden],
-.layout-tabs > .layout-tab-out,
-.layout-tabs > .layout-tabs-more[hidden] {
-  display: none;
-}
-
 /* A load from a tab that left something out says so here, under the tab, for 6 seconds (a screen reader hears it from
    #layout-announce). The shared menu's surface, fixed under the tab (the left zone clips what hangs out of it). */
 .layout-favorites-note {
@@ -2125,13 +2109,6 @@ body.in-space .subnav {
 
 .layout-favorites-note[hidden] {
   display: none;
-}
-
-/* No layout tabs on a phone or a narrow pop-out (space.js hides the group there too). */
-@media (max-width: 640px) {
-  .topbar > .nav-left > .layout-tabs {
-    display: none;
-  }
 }
 
 /* A page's tabs in the top bar (page-tabs.js, #262: Manage's #subtabs) are the layout tabs' component (.layout-tabs and .core-link
@@ -7276,13 +7253,13 @@ body.chat-window {
   display: none;
 }
 
-/* In the top bar (wider than a phone) the left zone clips what hangs out of it: the list is placed against the window
-   instead, under the button (space-people.js place() measures where it starts). */
-.topbar > .nav-left > .who-here .who-here-list {
+/* In the top bar (wider than a phone, its right zone: plan-left-nav-layout.md, decision 1) the list is placed against the
+   window, under the button and inside the window's edges (space-people.js place() measures where it starts). */
+.topbar > .nav-right > .who-here .who-here-list {
   position: fixed;
 }
 
-.topbar > .nav-left > .who-here {
+.topbar > .nav-right > .who-here {
   flex: none;
 }
 
@@ -7465,6 +7442,18 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
 /* The space bar holding the strip is the strip's height, every layout tab alike (the empty row still hides itself). */
 @media (min-width: 641px) {
+  /* Out of the header (plan-left-nav-layout.md, step 4): the first row of the area right of the left nav, from the nav's
+     right edge to the window's, over the canvas and the chat column. Not full bleed as the header's rows are; its rule is
+     at its foot (the top bar's own is above it), so the row and the rule are --status-strip-h as before. */
+  body.in-space .space-area > .subnav {
+    flex: none;
+    width: auto;
+    margin: 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--header-text);
+  }
+
   body.in-space .subnav:has(> .nav-left > .sdk-strip:not([hidden])) {
     box-sizing: border-box;
     height: var(--status-strip-h);
@@ -8199,6 +8188,13 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: none;
 }
 
+/* Beside the nav the strip is narrower, so a wide window's sheet lists the facts too; it keeps the sheet's even gaps. */
+@media (min-width: 641px) {
+  .phase-sheet-facts {
+    margin-bottom: 0;
+  }
+}
+
 .phase-sheet-fact {
   position: relative;
   display: flex;
@@ -8509,12 +8505,13 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 /* phase-sheet:end */
 
 /* space-setup:start -- Set up (plan-one-bar.md, decision 5, step 4; plan-setup-panel.md; public/space-setup.js,
-   space.js): the space's name as an input in the switcher's place, the side panel under the header on the right (a
-   full-screen sheet at 640 px and below) with a row of tabs in its head (one row that scrolls sideways on a phone, a
-   dot on a tab with unsaved changes), its Save and Cancel in the action bar locked to its bottom (action-bar:start
+   space.js): the space's name as an input in the switcher's place, the side panel under the header beside the left nav,
+   its left edge on the nav's right edge (--setup-left, space.js placeSetupSide; the folded strip's edge when folded), over
+   the canvas and the chat column, sliding in from the nav (a full-screen sheet at 640 px and below), with a row of tabs
+   in its head (one row that scrolls sideways on a phone, a dot on a tab with unsaved changes), its Save and Cancel in the action bar locked to its bottom (action-bar:start
    above; the tab's sections scroll above it), and the one line said after Save. Colours from the tokens only. */
 /* The input shrinks with the switcher (which gives way before the chip), never past 5em. */
-.topbar .setup-bar-name {
+:is(.topbar, .space-nav) .setup-bar-name {
   box-sizing: border-box;
   flex: 1 1 14em;
   width: 14em;
@@ -8531,7 +8528,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   font-weight: var(--weight-strong);
 }
 
-.topbar .setup-bar-name:focus-visible {
+:is(.topbar, .space-nav) .setup-bar-name:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
 }
@@ -8539,18 +8536,30 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-setup {
   position: fixed;
   top: var(--setup-top, 44px);
-  right: 0;
+  left: var(--setup-left, 0px);
   bottom: 0;
   max-height: calc(100dvh - var(--setup-top, 44px)); /* never taller than what shows: the bar is always in view */
   z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: min(460px, 100vw); /* wide enough for all five tabs with a long word (Campaign, Party Members); narrower windows use the "..." */
-  border-left: 1px solid var(--edge-hairline);
+  width: min(460px, calc(100vw - var(--setup-left, 0px))); /* wide enough for all five tabs with a long word (Campaign, Party Members); narrower windows use the "..." */
+  border-right: 1px solid var(--edge-hairline);
   background: var(--surface-panel);
   color: var(--text-primary);
   box-shadow: var(--shadow-4);
+}
+
+/* It slides in from the nav's edge, unless the person asked for less motion. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 641px) {
+  .space-setup:not([hidden]) {
+    animation: space-setup-in 160ms ease-out;
+  }
+
+  @keyframes space-setup-in {
+    from { transform: translateX(-24px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
 }
 
 .space-setup[hidden] {
@@ -9201,7 +9210,7 @@ h4.setup-subheading {
     height: 100dvh;
     max-height: none;
     z-index: 41; /* over the header and its menu */
-    border-left: 0;
+    border-right: 0;
     box-shadow: none;
     padding-top: env(safe-area-inset-top, 0px);
   }
@@ -9237,8 +9246,500 @@ h4.setup-subheading {
 }
 /* space-setup:end */
 
+/* space-nav:start -- a space under the top bar (plan-left-nav-layout.md, decision 1 and step 4; public/space-nav.js, space.js
+   syncSpaceNav). #space-body is a row: the left nav, then #space-area, a column holding the status strip's row (#subnav,
+   wider than a phone) above the work area (#work). The top bar spans the whole width above both. At 640px and below the
+   nav is not drawn and the area is the work area alone, as before. Home hides the whole of it, as it hid the work area. */
+.space-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.space-body:has(> .space-area > .work > .canvas[hidden]) {
+  display: none;
+}
+
+.space-area {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The left nav: the top bar's colours, a rule on its right edge, --space-nav-w wide (232px). The switcher at its top and
+   the foot stay put; the list between scrolls. Every row is the nav text (.core-link), an icon and a name, so the folded
+   strip (step 5) hides the names and keeps the icons. */
+.space-nav {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--space-nav-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--nav-primary-bg);
+  color: var(--header-text);
+}
+
+.space-nav[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .space-nav {
+    display: none;
+  }
+}
+
+/* The head is a header band, not a row (Thomas, 2026-12-04: "it just reads like one of the other spaces"): the space itself, as
+   tall as the status strip's row beside it (--status-strip-h, box-sizing border-box with its rule at the foot, as the strip's
+   row is, so the two rules line up across the top), on a surface of its own (the header's text mixed a little into the nav's
+   colour), the space's name in the display face, larger than the rows' labels, and the caret at the right end. The nav text
+   is the rows' type (--nav-font-size, --nav-font-weight, read by .core-link); the band scopes the two tokens, so the name
+   is set larger and the switcher's own rule (a .core-link, the type rule in check-nav) is kept. */
+.space-nav-head {
+  --nav-font-size: var(--text-16);
+  --nav-font-weight: 700; /* heavier than the rows' --weight-strong (600); the type scale's top weight */
+  flex: none;
+  box-sizing: border-box;
+  height: var(--status-strip-h);
+  display: flex;
+  align-items: stretch;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--header-text) 6%, var(--nav-primary-bg));
+}
+
+/* The switcher: the space's icon, its name and a caret, as one button the band's width, no frame. One line, an ellipsis (the
+   name in full in its tooltip and label); the band never grows with it. */
+.space-nav-head > .space-switcher {
+  flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+  font-family: var(--font-display);
+}
+
+.space-nav-head > .space-switcher > button.space-switcher-button {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  height: auto;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  text-align: left;
+}
+
+/* The name and its icon in the bar's full text colour (the rows' are the link colour); the open switcher keeps its tint's own. */
+.space-nav-head > .space-switcher > button.space-switcher-button:not([aria-expanded="true"]) {
+  color: var(--header-text);
+}
+
+.space-nav-head .space-switcher-button .crumb-label {
+  flex: 1 1 auto;
+}
+
+.space-nav-head .space-switcher-caret {
+  flex: none;
+}
+
+/* The one menu caret in the nav (space-nav.js, menuCaretHtml): the switcher's and each row's (.layout-tab-menu, New
+   workspace's) are the same small muted triangle, 11px. The phone drawer sits in the top bar's menu, whose 18px leading-icon rule
+   would otherwise make the switcher's larger, so it is named again there. */
+.space-nav .space-switcher-caret,
+.topbar.menu-open .links .space-nav .space-switcher-caret {
+  width: 1.25em;
+  font-size: var(--text-11);
+  color: var(--text-muted);
+}
+
+/* While setting up, the space's name as an input in the switcher's place. */
+.space-nav-head > .space-switcher > .setup-bar-name {
+  width: 100%;
+  height: var(--tab-h-default);
+  align-self: center;
+}
+
+.space-nav-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The nav's own buttons wear the link look, not the browser's button. */
+.space-nav button.core-link {
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.space-nav button.core-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.space-nav .core-link > .core-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The workspaces (space.js, #layout-tabs): one row each, the tab the row's whole width with its faces and caret drawn
+   over its right end (the tabs' own rules, .layout-tab-side and .layout-tab-menu below), each row a line of its own; the
+   Modified mark on a line of its own under the one shown. Named three classes deep, past the
+   Tabs block's bar look (public/sdk/system.css), which keeps the tabs on one line. */
+.space-nav > .space-nav-list > .layout-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: var(--space-1);
+  width: 100%;
+  overflow: visible;
+  --av-surface: var(--nav-primary-bg);
+}
+
+.space-nav > .space-nav-list > .layout-tabs > .layout-tab {
+  flex: 1 0 100%;
+  height: var(--tab-h-default); /* a row of the nav, as tall as its switcher and Set up (the Tabs block's are small) */
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.space-nav > .space-nav-list > .layout-tabs > .layout-modified {
+  flex: 1 0 100%;
+  padding-left: calc(var(--tab-pad-x) + var(--tab-icon) + var(--tab-gap));
+}
+
+/* New workspace: a plus and the words, the caret for its menu at the end. */
+.space-nav-new {
+  display: flex;
+  align-items: center;
+}
+
+.space-nav-new[hidden] {
+  display: none;
+}
+
+.space-nav-new > .core-link {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  height: var(--tab-h-default);
+  color: var(--text-muted);
+}
+
+.space-nav-new > .core-link[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.space-nav-new > .space-nav-new-menu {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--tab-h-small);
+  min-width: var(--space-5);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-11);
+  cursor: pointer;
+}
+
+.space-nav-new > .space-nav-new-menu:hover,
+.space-nav-new > .space-nav-new-menu[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-bar) 10%, transparent);
+}
+
+.space-nav-new > .space-nav-new-menu:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* The foot, under a rule: the fold button at its start, then Set up (shown pressed while its panel is open), filling the rest,
+   so the Configuration panel opens beside the button that opened it. */
+.space-nav-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.space-nav-foot:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.space-nav-foot > .space-nav-setup {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  height: var(--tab-h-default);
+}
+
+.space-nav-foot > .space-nav-setup.on {
+  color: var(--text-selected);
+  background: var(--fill-selected);
+}
+
+/* The fold button (space-nav.js): an icon the height of a row, "Collapse the left nav" open, "Expand the left nav" folded. */
+.space-nav-foot > .space-nav-fold {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tab-h-default);
+  height: var(--tab-h-default);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.space-nav-foot > .space-nav-fold:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-bar) 10%, transparent);
+}
+
+.space-nav-foot > .space-nav-fold:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
+   square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), then New
+   workspace's plus, and at the foot the open button above Set up. No names, no carets and no Modified
+   mark; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
+   shared tooltip (space-nav.js, nameRows). */
+.space-nav.space-nav-folded {
+  width: var(--space-nav-w-folded);
+}
+
+.space-nav.space-nav-folded .core-label,
+.space-nav.space-nav-folded .crumb-label,
+.space-nav.space-nav-folded .space-switcher-caret,
+.space-nav.space-nav-folded .space-nav-new-menu,
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-menu,
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-modified {
+  display: none;
+}
+
+.space-nav.space-nav-folded > .space-nav-head,
+.space-nav.space-nav-folded > .space-nav-list,
+.space-nav.space-nav-folded > .space-nav-foot {
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+
+/* The band keeps its height folded, the space's icon centred in it. */
+.space-nav.space-nav-folded > .space-nav-head {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+
+.space-nav.space-nav-folded > .space-nav-head > .space-switcher {
+  justify-content: center;
+}
+
+/* While setting up, the name's input does not fit the strip: Set up's own Name field edits the same name (space-setup.js). */
+.space-nav.space-nav-folded > .space-nav-head > .space-switcher > .setup-bar-name {
+  display: none;
+}
+
+.space-nav.space-nav-folded > .space-nav-head > .space-switcher > button.space-switcher-button {
+  flex: none;
+  justify-content: center;
+  align-self: center;
+  width: var(--tab-h-default);
+  height: var(--tab-h-default);
+  padding: 0;
+}
+
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab,
+.space-nav.space-nav-folded > .space-nav-list > .space-nav-new > .core-link,
+.space-nav.space-nav-folded > .space-nav-foot > .space-nav-setup {
+  flex: none;
+  justify-content: center;
+  width: var(--tab-h-default);
+  padding: 0;
+  margin: 0 auto;
+}
+
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab {
+  flex: 0 0 100%;
+  padding: 0;
+}
+
+/* Who is on a workspace: a small count over its icon's top right corner, the faces' button kept (its press opens the
+   workspace's menu, its tooltip names who). Its width is taken back by its margin, so it shares the icon's line. */
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab + .layout-tab-side {
+  align-self: flex-start;
+  justify-content: center;
+  width: var(--space-4); /* a circle: one digit, or 9+ */
+  height: var(--space-4);
+  margin-left: calc((var(--space-4) + var(--tabs-gap)) * -1); /* its width and the row's gap: it shares the icon's line */
+  padding: 0;
+  border-radius: var(--radius-round);
+  background: var(--micro-fill);
+  color: var(--text-on-accent);
+  font-size: var(--text-9);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-side > .tab-faces {
+  display: none;
+}
+
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-side::after {
+  content: attr(data-count);
+}
+
+.space-nav.space-nav-folded > .space-nav-foot {
+  flex-direction: column;
+}
+
+.space-nav.space-nav-folded > .space-nav-foot > .space-nav-fold {
+  margin: 0 auto;
+}
+
+/* Beside the left nav the top bar names no place: the breadcrumb is not drawn (the nav's switcher says where you are). */
+@media (min-width: 641px) {
+  body.space-nav-on .topbar > .nav-left > .crumb {
+    display: none;
+  }
+}
+
+/* The phone drawer (step 6, "Phones"; boards A phone nav and G phone). At 640px and below the same nav is the top bar's
+   menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: the switcher at its top, the workspaces,
+   New workspace, and Leave at its foot; the menu's own entries follow. Its rows are the menu's rows
+   (.topbar.menu-open .links .core-link: 44px, the menu's type). While the menu holds it, the panel is a drawer from the
+   left edge under the top bar down to the tab bar, and scrolls inside. The menu button carries the space's name, right
+   after the logo, where the switcher was. */
+@media (max-width: 640px) {
+  .topbar .links > .space-nav.space-nav-drawer:not([hidden]) {
+    display: flex;
+    width: auto;
+    border-right: 0;
+    background: none;
+    color: inherit;
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot {
+    padding: 0;
+  }
+
+  /* The band at the top of the drawer: inset like the rows under it, a thumb's height (a 44px button and its padding),
+     the same quiet tint, on the panel's colour, the rule below it. The strip is a slim line elsewhere on a phone, so there is no height to match. */
+  .space-nav.space-nav-drawer > .space-nav-head {
+    height: auto;
+    min-height: calc(var(--tab-h-tap) + var(--space-2));
+    padding: var(--space-1);
+    border-radius: var(--radius-small);
+    background: color-mix(in srgb, var(--text) 6%, var(--bg-section)); /* the drawer is the menu's panel, not the nav's colour */
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-list {
+    overflow: visible;
+    padding: var(--space-2) 0 var(--space-1);
+  }
+
+  /* The drawer's rows are the menu's type (16px, medium); the band's name stays the band's, larger and heavier than they are (18px, display, 700). */
+  .topbar.menu-open .links .space-nav-drawer > .space-nav-head > .space-switcher > button.space-switcher-button {
+    min-height: var(--tab-h-tap);
+    font-size: var(--text-18);
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-fold {
+    display: none;
+  }
+
+  /* A thumb's target: each workspace's faces and caret, and New workspace's caret, as tall as the row and at least as wide. */
+  .space-nav.space-nav-drawer > .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu),
+  .space-nav.space-nav-drawer > .space-nav-list > .space-nav-new > .space-nav-new-menu {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot {
+    padding-top: var(--space-1);
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-leave {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    color: var(--danger-text);
+  }
+
+  .topbar.menu-open nav.links:has(> .space-nav-drawer:not([hidden])) {
+    top: 100%;
+    right: auto;
+    left: 0;
+    width: min(320px, calc(100vw - 56px));
+    max-width: none;
+    max-height: calc(100dvh - 100% - var(--bar-h) - env(safe-area-inset-bottom, 0px)); /* down to the tab bar, which stays on top */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-left: 0;
+    border-radius: 0 var(--radius-large) var(--radius-large) 0;
+  }
+
+  /* It scrolls rather than squeezing its rows (a divider would shrink to nothing). */
+  .topbar.menu-open nav.links:has(> .space-nav-drawer:not([hidden])) > * {
+    flex-shrink: 0;
+  }
+
+  .topbar > .nav-toggle.nav-toggle-named {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    height: 44px;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    padding: 0 var(--space-1);
+  }
+
+  .topbar:has(> .nav-toggle-named) > .nav-left {
+    flex: none;
+  }
+
+  /* The menu button names the space: the breadcrumb is not drawn beside it, as it is not beside the switcher. */
+  .topbar:has(> .nav-toggle-named) > .nav-left > .crumb {
+    display: none;
+  }
+
+  .topbar > .nav-toggle-named > .nav-toggle-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--header-text);
+  }
+}
+/* space-nav:end */
+
 /* --- the always-on column (plan-one-bar.md, decision 2 and step 6) ----------------------------------------------
-   Wider than a phone, #side-column sits beside the canvas in the work area (#work) and holds the call and the chat in
+   Wider than a phone, #side-column sits right of the canvas in the work area (#work; plan-left-nav-layout.md, decision 3:
+   its border, its edge to drag and its handle on its left) and holds the call and the chat in
    every view: the conference as a strip of tiles while on the call, under it Join the call (out of the call) and Online,
    then the chat. Its handle collapses it to a 44px rail (the faces on the call and the chat's unread count); it never
    closes. At 640px and below it is not drawn: the phone keeps its tabs (decision 3). In an aside it is the whole screen
@@ -9274,7 +9775,7 @@ h4.setup-subheading {
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);
 }
 
 .side-column.collapsed {
@@ -9284,7 +9785,7 @@ h4.setup-subheading {
 .side-column-toggle {
   position: absolute;
   top: 4px;
-  right: 4px;
+  left: 4px;
   z-index: 8; /* over the strip's tiles */
   width: 28px;
   height: 28px;
@@ -9302,14 +9803,14 @@ h4.setup-subheading {
 }
 
 /* The call's title bar, the module frame's band (.mf-titlebar), as the chat's: its name and a "...". Above the call wherever it
-   sits in the column; at the top it keeps clear of the handle (.side-column-toggle). */
+   sits in the column; at the top it keeps clear of the handle (.side-column-toggle, at the column's top left). */
 .side-column-call-head {
-  padding-right: 40px;
+  padding-left: 40px;
 }
 
-/* The same, past system.css's own .mf-titlebar padding (it loads after this file): the "..." must not sit under the handle. */
+/* The same, past system.css's own .mf-titlebar padding (it loads after this file): the icon must not sit under the handle. */
 .side-column > .side-column-call-head {
-  padding-right: 40px;
+  padding-left: 40px;
 }
 
 /* The call's own area out of the call: one large Start call (Join call while a call runs), space.js. */
@@ -9371,7 +9872,9 @@ body.in-aside .side-column-call-empty {
 }
 
 /* The splitters: the column's inner edge (dragged, or Left and Right) and, on the call, the line between the strip and
-   the chat (dragged, or Up and Down). A hit area of 8px, wider for a finger; the accent shows on hover and focus. */
+   the chat (dragged, or Up and Down). A hit area of 8px, wider for a finger; the accent shows on hover and focus. The
+   edge sits on the right of a column on the left (Home's chat) and on the left of the space's column, right of the
+   canvas. */
 .side-column-splitter {
   touch-action: none;
   user-select: none;
@@ -9413,10 +9916,20 @@ body.in-aside .side-column-call-empty {
   display: block;
 }
 
+.side-column > .side-column-splitter-v {
+  right: auto;
+  left: -4px;
+}
+
 @media (pointer: coarse) {
   .side-column-splitter-v {
     right: -7px;
     width: 14px;
+  }
+
+  .side-column > .side-column-splitter-v {
+    right: auto;
+    left: -7px;
   }
 
   .side-column-splitter-h {
@@ -9629,7 +10142,7 @@ body:not(.in-aside) .side-column-chat {
 body.in-aside .side-column {
   flex: 1;
   width: auto;
-  border-right: 0;
+  border-left: 0;
 }
 
 body.in-aside .side-column-toggle,
@@ -9687,15 +10200,15 @@ body.in-aside .side-column-strip .no-call {
 }
 
 .side-column.call-bottom .side-column-call-head {
-  padding-right: 8px;
+  padding-left: var(--mf-inset);
   border-top: 1px solid var(--border);
 }
 
-/* The column's handle sits at the top right: clear of the chat's "..." when the chat is on top (at the bottom, and out of
+/* The column's handle sits at the top left: clear of the chat's icon when the chat is on top (at the bottom, and out of
    the call, when the chat has no call area above it). */
 .side-column.call-bottom #chat-content > header,
 .side-column:not(.call-area) #chat-content > header {
-  padding-right: 40px;
+  padding-left: 40px;
 }
 
 /* The call out of the column: the strip and its line give way to #call-out. The tiles always show otherwise (Thomas,
@@ -9712,7 +10225,7 @@ body.in-aside .side-column-strip .no-call {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 8px;
-  padding: 8px 40px 8px 8px;
+  padding: 8px 8px 8px 40px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-section);
 }
@@ -9722,7 +10235,7 @@ body.in-aside .side-column-strip .no-call {
 }
 
 .side-column.call-bottom .side-column-call-out {
-  padding-right: 8px;
+  padding-left: 8px;
   border-top: 1px solid var(--border);
   border-bottom: 0;
 }
@@ -9752,7 +10265,7 @@ body.in-aside .side-column-strip .no-call {
    column's full height: its titlebar at the top, the tiles in all the height there is, the toolbar pinned to the bottom
    (as when the call floats or is popped out), the Join row out of the call; the chat
    on the right with all of its parts. The line between them (#side-column-call-splitter) sets the call's width
-   (--side-column-call-w). The handle sits over the chat's titlebar, so that keeps clear of it. */
+   (--side-column-call-w). The handle sits over the call's titlebar (the column's top left), so that keeps clear of it. */
 .side-column.call-left {
   display: grid;
   grid-template-columns: var(--side-column-call-w, 320px) minmax(0, 1fr);
@@ -9767,7 +10280,6 @@ body.in-aside .side-column-strip .no-call {
 
 .side-column.call-left > .side-column-call-head {
   grid-area: head;
-  padding-right: 8px;
 }
 
 .side-column.call-left > .side-column-strip {
@@ -9777,7 +10289,7 @@ body.in-aside .side-column-strip .no-call {
 
 .side-column.call-left > .side-column-call-out {
   grid-area: out;
-  padding-right: 8px;
+  padding-left: 8px;
 }
 
 /* Out of the call the large Start call has the call's column under its title bar (the empty strip takes no room there). */
@@ -9804,10 +10316,6 @@ body:not(.in-aside) .side-column.call-left > .side-column-chat {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
-.side-column.call-left #chat-content > header {
-  padding-right: 40px;
-}
-
 .side-column-splitter-side {
   position: absolute;
   top: 0;
@@ -9826,12 +10334,12 @@ body:not(.in-aside) .side-column.call-left > .side-column-chat {
 
 /* The column as wide as the window: its edge inside it, still there to drag back. */
 .side-column.full .side-column-splitter-v {
-  right: 0;
+  left: 0;
 }
 
 /* Call position Right (plan-workspaces.md, decision 17 and step 9; space.js, callPlaceFor): as Left, turned round. In a
    column at least 560px wide the chat is on the left with all of its parts and the call beside it on the right, the
-   column's full height: its titlebar at the top (clear of the handle, which sits over it there), the tiles in all the
+   column's full height: its titlebar at the top (the handle sits over the chat's there), the tiles in all the
    height there is, the toolbar pinned to the bottom. The same line between them sets the call's width. */
 .side-column.call-right {
   display: grid;
@@ -9846,6 +10354,7 @@ body:not(.in-aside) .side-column.call-left > .side-column-chat {
 
 .side-column.call-right > .side-column-call-head {
   grid-area: head;
+  padding-left: var(--mf-inset);
 }
 
 .side-column.call-right > .side-column-strip {
@@ -9855,7 +10364,7 @@ body:not(.in-aside) .side-column.call-left > .side-column-chat {
 
 .side-column.call-right > .side-column-call-out {
   grid-area: out;
-  padding-right: 8px;
+  padding-left: 8px;
 }
 
 body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
@@ -9877,6 +10386,10 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
+.side-column.call-right #chat-content > header {
+  padding-left: 40px;
+}
+
 .side-column.call-right > .side-column-splitter-side {
   left: auto;
   right: calc(var(--side-column-call-w, 320px) - 4px);
@@ -9890,7 +10403,8 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
 /* Call position In the workspace (plan-workspaces.md, decisions 17 and 30, step 9; space.js, callPlaceIn): the same call
    area, with the title bar, menu and controls it has above the chat, in the canvas's area instead of the column. The
-   column grows by the call's width (--call-work-w) beside the chat, which keeps its own, and the canvas has the rest.
+   column grows leftwards by the call's width (--call-work-w) beside the chat, which keeps its own at the right, and the
+   canvas has the rest.
    While nothing is docked on the canvas the call has all of its area: the column is drawn over the canvas, which keeps
    its width underneath (so a module docked next fits as it would have) and shows nothing. Out of the call the area
    holds the large Start call and a line (decision 32). The handle folds the chat alone; the call stays. Wider than a
@@ -9900,9 +10414,9 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
     --call-work-chat: var(--side-column-w, 320px);
     width: calc(var(--call-work-chat) + var(--call-work-w, 400px));
     display: grid;
-    grid-template-columns: var(--call-work-chat) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) var(--call-work-chat);
     grid-template-rows: auto auto auto minmax(0, 1fr);
-    grid-template-areas: "chat head" "chat strip" "chat out" "chat empty";
+    grid-template-areas: "head chat" "strip chat" "out chat" "empty chat";
   }
 
   .side-column.call-work.collapsed {
@@ -9916,8 +10430,8 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .work.call-in-work:not(:has(> .canvas > .module-docked)) > .side-column.call-work {
     width: 100%;
-    margin-right: calc(var(--call-work-chat) + var(--call-work-w, 400px) - 100%);
-    border-right: 0;
+    margin-left: calc(var(--call-work-chat) + var(--call-work-w, 400px) - 100%);
+    border-left: 0;
   }
 
   .work.call-in-work:not(:has(> .canvas > .module-docked)) > .canvas {
@@ -9926,7 +10440,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .side-column.call-work > .side-column-call-head {
     grid-area: head;
-    padding-right: 8px;
+    padding-left: var(--mf-inset);
   }
 
   .side-column.call-work > .side-column-strip {
@@ -9954,7 +10468,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
     min-width: 0;
     min-height: 0;
     border-top: 0;
-    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--border);
   }
 
   .side-column.call-work .side-column-splitter-h {
@@ -9963,25 +10477,25 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   /* The handle and the chat's edge stay at the chat's own corner and edge, not the call's. */
   .side-column.call-work > .side-column-toggle {
-    right: auto;
-    left: calc(var(--call-work-chat) - 32px);
+    left: auto;
+    right: calc(var(--call-work-chat) - 32px);
   }
 
   .side-column.call-work #chat-content > header {
-    padding-right: 40px;
+    padding-left: 40px;
   }
 
   .side-column.call-work > .side-column-splitter-v {
-    right: auto;
-    left: calc(var(--call-work-chat) - 4px);
+    left: auto;
+    right: calc(var(--call-work-chat) - 4px);
   }
 
-  /* The call's own edge, beside the docked modules: there only while something is docked. */
+  /* The call's own edge, beside the docked modules (its left): there only while something is docked. */
   .side-column-splitter-work {
     position: absolute;
     top: 0;
     bottom: 0;
-    right: -4px;
+    left: -4px;
     width: 8px;
     cursor: col-resize;
   }
@@ -9995,7 +10509,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   .side-column.call-work.collapsed > .side-column-rail {
     grid-area: chat;
     padding-top: 40px;
-    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--border);
   }
 
   .side-column.call-work.collapsed > .side-column-call-head:not([hidden]),
@@ -10011,7 +10525,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   .side-column.call-work.collapsed > .side-column-toggle {
     position: absolute;
     top: 4px;
-    left: 8px;
+    right: 8px;
     margin: 0;
   }
 
@@ -10023,17 +10537,18 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
 @media (min-width: 641px) and (pointer: coarse) {
   .side-column.call-work > .side-column-splitter-v {
-    left: calc(var(--call-work-chat) - 7px);
+    right: calc(var(--call-work-chat) - 7px);
   }
 
   .side-column-splitter-work {
-    right: -7px;
+    left: -7px;
     width: 14px;
   }
 }
 
 /* The Conference layout (plan-workspaces.md, step 4; space.js, syncConferenceView): the canvas is hidden and the column
-   is the page. The chat keeps the width it has in the column (--side-column-w) and the call has all the rest: its title
+   is the page. The chat stays on the right, as everywhere (plan-left-nav-layout.md, decision 3), at the width it has in
+   the column (--side-column-w), and the call has all the rest on its left: its title
    bar, the tiles in all the height there is and the toolbar pinned under them, as when the call is beside the chat.
    There is no 55% rule here and no fold handle (there is nothing to fold to). The line between the two still sets the
    chat's width. Out of the call the call's area holds the large Start call and a line. Wider than a phone only: a
@@ -10046,11 +10561,11 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   .side-column.call-page {
     flex: 1;
     width: auto;
-    border-right: 0;
+    border-left: 0;
     display: grid;
-    grid-template-columns: var(--side-column-w, 320px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) var(--side-column-w, 320px);
     grid-template-rows: auto auto auto minmax(0, 1fr);
-    grid-template-areas: "chat head" "chat strip" "chat out" "chat empty";
+    grid-template-areas: "head chat" "strip chat" "out chat" "empty chat";
   }
 
   /* On the call: the tiles take the height. */
@@ -10066,7 +10581,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .side-column.call-page > .side-column-call-head {
     grid-area: head;
-    padding-right: 8px;
+    padding-left: var(--mf-inset);
   }
 
   /* The large Start call is in the call's own area (#call-start presses this button), so the title bar's own is hidden
@@ -10089,7 +10604,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .side-column.call-page > .side-column-call-out {
     grid-area: out;
-    padding-right: 8px;
+    padding-left: 8px;
   }
 
   .side-column.call-page > .side-column-call-empty {
@@ -10105,44 +10620,44 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
     min-width: 0;
     min-height: 0;
     border-top: 0;
-    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--border);
   }
 
   .side-column.call-page #chat-content > header {
-    padding-right: 8px;
+    padding-left: var(--mf-inset);
   }
 
   .side-column.call-page > .side-column-splitter-v {
-    right: auto;
-    left: calc(var(--side-column-w, 320px) - 4px);
+    left: auto;
+    right: calc(var(--side-column-w, 320px) - 4px);
   }
 }
 
 @media (min-width: 641px) and (pointer: coarse) {
   .side-column.call-page > .side-column-splitter-v {
-    left: calc(var(--side-column-w, 320px) - 7px);
+    right: calc(var(--side-column-w, 320px) - 7px);
   }
 }
 
 /* Call position on the Conference layout (plan-workspaces.md, step 5; space.js, conferencePlaceFor), this space's own
-   choice there. Beside the chat is the page as the rules above draw it. Left of the chat turns the two round. Above
+   choice there. Beside the chat is the page as the rules above draw it. Right of the chat turns the two round. Above
    the chat and Below the chat stack them in one column: the chat keeps a height of its own (--conf-chat-h, set by the
    line between them) and the call has the rest. Call only is the column's fold on this layout: the chat gives way to
    the rail, whose chat button (with the unread count) brings it back, and the call has the page. */
 @media (min-width: 641px) {
-  .side-column.call-page.conf-left {
-    grid-template-columns: minmax(0, 1fr) var(--side-column-w, 320px);
-    grid-template-areas: "head chat" "strip chat" "out chat" "empty chat";
+  .side-column.call-page.conf-right {
+    grid-template-columns: var(--side-column-w, 320px) minmax(0, 1fr);
+    grid-template-areas: "chat head" "chat strip" "chat out" "chat empty";
   }
 
-  body:not(.in-aside) .side-column.call-page.conf-left > .side-column-chat {
-    border-right: 0;
-    border-left: 1px solid var(--border);
+  body:not(.in-aside) .side-column.call-page.conf-right > .side-column-chat {
+    border-left: 0;
+    border-right: 1px solid var(--border);
   }
 
-  .side-column.call-page.conf-left > .side-column-splitter-v {
-    left: auto;
-    right: calc(var(--side-column-w, 320px) - 4px);
+  .side-column.call-page.conf-right > .side-column-splitter-v {
+    right: auto;
+    left: calc(var(--side-column-w, 320px) - 4px);
   }
 
   .side-column.call-page.conf-above {
@@ -10176,7 +10691,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   body:not(.in-aside) .side-column.call-page.conf-above > .side-column-chat,
   body:not(.in-aside) .side-column.call-page.conf-below > .side-column-chat {
-    border-right: 0;
+    border-left: 0;
   }
 
   body:not(.in-aside) .side-column.call-page.conf-above > .side-column-chat {
@@ -10211,13 +10726,13 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   /* Call only: the rail in the chat's place, the call's parts drawn as they are with the chat open (the column's own
      fold hides them, beside the work). The call's icon and the faces stay out of the rail: the call is on show. */
   .side-column.call-page.collapsed {
-    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 44px;
   }
 
   .side-column.call-page.collapsed > .side-column-rail {
     display: flex;
     grid-area: chat;
-    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--border);
   }
 
   .side-column.call-page.collapsed > .side-column-call-head:not([hidden]),
@@ -10244,6 +10759,10 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .side-column.conf-below > .side-column-splitter-chat {
     top: calc(var(--conf-chat-h, 360px) - 7px);
+  }
+
+  .side-column.call-page.conf-right > .side-column-splitter-v {
+    left: calc(var(--side-column-w, 320px) - 7px);
   }
 }
 
@@ -10392,11 +10911,11 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 .setup-layout-pinned { font-size: 0.75em; color: var(--text-muted); margin-left: 4px; }
 /* Who is on each tab (plan-workspaces.md, decision 47; space.js, paintTabSides): inside the tab's pill, after its name, the
    faces of the people on it (the shared .sdk-avatar-stack: 22px faces overlapping 8px, the ring in the bar's colour, three
-   and a muted "+N"); its press opens the tab's one menu, as the tab's chevron does (.layout-tab-menu, after it).
+   and a muted "+N"); its press opens the tab's one menu, as the tab's caret does (.layout-tab-menu, after it).
    The button is the tab's next sibling, drawn over the tab's right end: the tab keeps room for it (--side-w, set from the
    button's width by paintTabSides) and the button takes that room back with a negative margin, so the tab's height, the
-   bar's size and the fit are as before. A saved layout's tab (a heart sits between) keeps it beside. It leaves with its
-   tab into the "..." (.layout-tab-out). */
+   row's size are as before. A saved layout's tab (a heart sits between) keeps it beside. In the left nav each row is the
+   tab with these two over its right end, the row's whole width (the left nav's block). */
 .layout-tabs > .layout-tab-side {
   position: relative; /* over the tab it sits on */
   z-index: 1;
@@ -10418,17 +10937,16 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 .layout-tabs > .layout-tab:has(+ .layout-tab-side:not([hidden])),
 .layout-tabs > .layout-tab:has(+ .layout-tab-side + .layout-tab-menu) { padding-right: calc(var(--side-w, 0px) + var(--space-2) * 2); }
 .layout-tabs > .layout-tab + .layout-tab-side { margin-left: calc((var(--side-w, 0px) + var(--space-2)) * -1); }
-.layout-tabs > .layout-tab-side[hidden],
-.layout-tabs > .layout-tab-side.layout-tab-out { display: none; } /* a tab in the "..." takes its button with it */
+.layout-tabs > .layout-tab-side[hidden] { display: none; }
 .layout-tabs > .layout-tab-side:hover { color: var(--text-primary); background: color-mix(in srgb, var(--tab-ink) 10%, transparent); }
 .layout-tabs > .layout-tab-side:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: -2px; }
 .layout-tabs > .layout-tab-side[aria-expanded="true"] { color: var(--text-primary); }
 .layout-tabs > .layout-tab-side > .tab-faces:empty { display: none; }
 .layout-tabs > .layout-tab-side > .tab-faces > .sdk-avatar { --av: 22px; --av-font: var(--text-11); }
 .layout-tabs > .layout-tab-side > .tab-faces > .sdk-badge-micro { color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 18%, var(--surface-bar-top)); box-shadow: 0 0 0 2px var(--surface-bar-top); }
-/* A tab's one menu (plan-workspaces.md, decision 40; space.js, openTabMenu): its one chevron after the tab's faces,
+/* A tab's one menu (plan-workspaces.md, decision 40; space.js, openTabMenu): its one caret after the tab's faces,
    drawn over the tab's right end as the faces are (the tab's --side-w counts both). Right after the faces it closes the
-   gap between them; with no faces it takes the faces' place. It leaves with its tab into the "...". */
+   gap between them; with no faces it takes the faces' place. */
 .layout-tabs > .layout-tab-menu {
   position: relative;
   z-index: 1;
@@ -10449,7 +10967,6 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 }
 .layout-tabs > .layout-tab-side:not([hidden]) + .layout-tab-menu { margin-left: calc(var(--tabs-gap) * -1); }
 .layout-tabs > .layout-tab-side[hidden] + .layout-tab-menu { margin-left: calc((var(--side-w, 0px) + var(--space-2)) * -1); }
-.layout-tabs > .layout-tab-menu.layout-tab-out { display: none; }
 .layout-tabs > .layout-tab-menu:hover { color: var(--text-primary); background: color-mix(in srgb, var(--tab-ink) 10%, transparent); }
 .layout-tabs > .layout-tab-menu:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: -2px; }
 .layout-tabs > .layout-tab-menu[aria-expanded="true"] { color: var(--text-primary); }

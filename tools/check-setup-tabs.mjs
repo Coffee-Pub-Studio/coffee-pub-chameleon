@@ -11,7 +11,7 @@
  *   - the Layout button for a member and a moderator: a popover with Open for you, Arrange and Layouts, each acting at once
  *   - addresses /?setup=<id>#<tab> open that tab; a refused field opens the tab that holds it, the keyboard on it
  *   - Manage is a gear button in the top bar for the admin, not in the profile menu, and not there for a member
- *   - Set up's tooltip and name: "<space word> Configuration"
+ *   - Set up's tooltip and name: "Configuration", for every space word
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
  */
 import fs from 'node:fs';
@@ -106,7 +106,7 @@ try {
 
   await test('at 390 (a phone): Set up is a full-screen sheet; the six tabs fit without sideways scroll, the rest in the "...", each one reachable', async () => {
     const tab = await inSpace('admin', 390);
-    await tab.eval(`document.querySelector('[data-nav-tool="setup"]').click()`);
+    await tab.eval(`document.querySelector('#setup').click()`);
     await tab.waitFor('#space-setup .setup-tab');
     await sleep(900);
     const s = await strip(tab);
@@ -301,7 +301,7 @@ try {
     assert.deepEqual(bar, member.bar, 'the bar is the server\'s, in the owner\'s order');
     const r = await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts/${hideId}/favorite`, { method: 'PUT', headers: { cookie: cookieOf('sam') } });
     assert.equal(r.status, 404, 'there is no favorite to turn a hidden tab on with (plan-workspaces.md, decision 44)');
-    assert.equal(await tab.eval(`Boolean(document.querySelector('[data-nav-tool="setup"]')?.getClientRects().length)`), false, 'a member has no Set up (decision 38)');
+    assert.equal(await tab.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'a member has no Set up (decision 38)');
     const ws = member.shared.find((l) => l.name === 'Workspace').id;
     assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu="${ws}"]')?.getClientRects().length)`), true, 'and has the shared Workspace tab\'s menu');
   });
@@ -413,28 +413,35 @@ try {
     if (token) {
       const guest = await open(`/guest/${token}`, 'none', 1280);
       await sleep(2500);
-      const g = await guest.eval(`({ setup: Boolean(document.querySelector('[data-nav-tool="setup"]')?.getClientRects().length), url: location.pathname })`);
+      const g = await guest.eval(`({ setup: Boolean(document.querySelector('#setup')?.getClientRects().length), url: location.pathname })`);
       assert.equal(g.setup, false, `a guest has no Set up (${g.url})`);
     }
   });
 
-  await test('Manage: a gear button in the top bar for the admin, gone from the profile menu, absent for a member; Set up says "Trip Configuration"', async () => {
+  await test('Manage: a gear button in the top bar for the admin, gone from the profile menu, absent for a member; Set up says "Configuration" in a trip', async () => {
     const tab = await inSpace('admin', 1280);
-    const b = await tab.eval(`(() => { const m = document.querySelector('[data-nav-tool="manage-tool"]'); const s = document.querySelector('[data-nav-tool="setup"]'); return { shown: Boolean(m && m.getClientRects().length), icon: m?.querySelector('i')?.className || '', label: m?.getAttribute('aria-label'), tip: m?.getAttribute('data-tip'), setupIcon: s?.querySelector('i')?.className || '', setupLabel: s?.getAttribute('aria-label'), setupTip: s?.getAttribute('data-tip'), next: m && s ? Boolean(m.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) : false }; })()`);
+    const b = await tab.eval(`(() => { const m = document.querySelector('[data-nav-tool="manage-tool"]'); const s = document.querySelector('#setup'); return { shown: Boolean(m && m.getClientRects().length), icon: m?.querySelector('i')?.className || '', label: m?.getAttribute('aria-label'), tip: m?.getAttribute('data-tip'), setupIcon: s?.querySelector('i')?.className || '', setupLabel: s?.getAttribute('aria-label'), setupText: s?.textContent.trim(), setupInNav: Boolean(s?.closest('#space-nav > .space-nav-foot')) }; })()`);
     assert.equal(b.shown, true);
     assert.match(b.icon, /fa-gear/);
     assert.equal(b.label, 'Manage');
     assert.equal(b.tip, 'Manage');
     assert.match(b.setupIcon, /fa-sliders/, 'Set up keeps its own icon');
-    assert.equal(b.setupLabel, 'Trip Configuration');
-    assert.equal(b.setupTip, 'Trip Configuration');
-    assert.equal(b.next, true, 'Manage sits just before Set up');
-    await tab.click('[data-nav-tool="setup"]');
+    assert.equal(b.setupLabel, 'Configuration', 'the word alone, never the space word (Trip Configuration)');
+    // Wider than a phone Set up is the left nav's foot, its name on the row (plan-left-nav-layout.md, step 4); Manage
+    // stays in the top bar.
+    assert.equal(b.setupInNav, true, 'Set up is at the left nav\'s foot');
+    assert.equal(b.setupText, 'Configuration', 'its name on the row');
+    await tab.click('#setup');
     await tab.waitFor('#space-setup .setup-tab');
     const title = await tab.eval(`({ h: document.getElementById('space-setup-title').textContent, row: document.getElementById('setup-tabs').getAttribute('aria-label'), labelled: document.getElementById('space-setup').getAttribute('aria-labelledby') })`);
     assert.equal(title.h, b.setupLabel, 'the panel title and the button say the same words');
     assert.equal(title.row, b.setupLabel, 'and so does the tab row\'s name');
     assert.equal(title.labelled, 'space-setup-title');
+    // It opens beside the left nav (Thomas, 2026-12-04): its left edge on the nav's right edge, not at the window's right.
+    const at = await tab.eval(`(() => { const p = document.getElementById('space-setup').getBoundingClientRect(); const n = document.getElementById('space-nav').getBoundingClientRect(); const f = [...document.querySelectorAll('#space-nav > .space-nav-foot > button')].filter((e) => e.getClientRects().length).map((e) => e.id); return { left: Math.round(p.left), navRight: Math.round(n.right), right: Math.round(p.right), vw: innerWidth, foot: f }; })()`);
+    assert.equal(at.left, at.navRight, `the panel starts at the nav's right edge: ${JSON.stringify(at)}`);
+    assert.ok(at.right < at.vw, `and does not reach the window's right edge: ${JSON.stringify(at)}`);
+    assert.deepEqual(at.foot, ['space-nav-fold', 'setup'], 'the fold button, then Configuration');
     await tab.click('#whoami-link');
     await sleep(500);
     const items = await tab.eval(`[...document.querySelectorAll('.host-menu .host-menu-item')].map((e) => e.textContent.trim())`);
@@ -442,12 +449,12 @@ try {
     assert.ok(!items.some((t) => /^Manage/.test(t)), `no Manage in the profile menu: ${JSON.stringify(items)}`);
     const member = await inSpace('sam', 1280);
     assert.equal(await member.eval(`Boolean(document.querySelector('[data-nav-tool="manage-tool"]')?.getClientRects().length)`), false, 'a member has no Manage button');
-    assert.equal(await member.eval(`Boolean(document.querySelector('[data-nav-tool="setup"]')?.getClientRects().length)`), false, 'a member has no Set up');
+    assert.equal(await member.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'a member has no Set up');
     const home = await open('/', 'admin', 1280);
     await home.waitFor('#whoami-link');
     await sleep(800);
     assert.equal(await home.eval(`Boolean(document.querySelector('[data-nav-tool="manage-tool"]')?.getClientRects().length)`), true, 'and it is on Home too');
-    assert.equal(await home.eval(`Boolean(document.querySelector('[data-nav-tool="setup"]')?.getClientRects().length)`), false, 'Home has no Set up button');
+    assert.equal(await home.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'Home has no Set up button');
   });
 
   // Delete is the last thing on Details (Thomas, 2026-11): after Budget and every other section, just before the footer.
@@ -485,7 +492,7 @@ try {
     const lobby = await open('/#join=lobby', 'admin', 1280);
     await lobby.waitFor('#whoami-link');
     await sleep(1200);
-    assert.equal(await lobby.eval(`Boolean(document.querySelector('[data-nav-tool="setup"]')?.getClientRects().length) || Boolean(document.getElementById('setup-delete'))`), false, 'the Lobby has no Set up and no Delete');
+    assert.equal(await lobby.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length) || Boolean(document.getElementById('setup-delete'))`), false, 'the Lobby has no Set up and no Delete');
     assert.match(fs.readFileSync(new URL('../public/space-setup.js', import.meta.url), 'utf8'), /id === 'details' && !space\.isLobby \? dangerSectionHtml\(\)/, 'the panel draws no Delete for the Lobby');
     const mod = await inSpace('mia', 1280);
     await openSetup(mod);
@@ -504,7 +511,7 @@ try {
       await tab.eval('location.reload()');
       await tab.waitFor('#layout-tabs [aria-current="page"]'); // the space has loaded and a tab is shown
       await sleep(600);
-      if (width < 600) { await tab.eval(`document.querySelector('[data-nav-tool="setup"]').click()`); await tab.waitFor('#space-setup .setup-tab'); await sleep(900); } else await openSetup(tab);
+      if (width < 600) { await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .setup-tab'); await sleep(900); } else await openSetup(tab);
       await showTab(tab, 'modules');
       await sleep(600);
       assert.equal(await tab.eval(`document.getElementById('setup-ai-sees-follow').click() || document.getElementById('setup-ai-sees-follow').checked`), false, 'its own choice, not the environment\'s');

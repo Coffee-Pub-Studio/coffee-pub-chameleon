@@ -12,6 +12,8 @@
  *   - weather off, no terms accepted, no place, a refused or failed ask (429, 502): nothing drawn and no word about it;
  *   - one ask when the space loads and none on later focus or reads (it is not polled), and only the space's own route;
  *   - 1280 and 390, light and dark; no horizontal overflow.
+ * Wider than a phone the strip starts at the left nav's right edge (plan-left-nav-layout.md, step 4), so a width named here
+ * is the strip's: the window is the nav's width (--space-nav-w) wider. 390 and the 760px line are the window's, as before.
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass. Set SHOTS_DIR to keep the screenshots.
  */
 import fs from 'node:fs';
@@ -21,6 +23,12 @@ import http from 'node:http';
 import assert from 'node:assert/strict';
 
 const { bootSeeded, stopServer, freePort, findBrowser, launch, Tab, sleep } = await import('./shots.mjs');
+const NAV_W = Number((fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public/style.css'), 'utf8').match(/--space-nav-w: (\d+)px;/) || [])[1]) || 0;
+// The left nav held open (plan-left-nav-layout.md, step 5: with no choice kept it folds from 641 to 1200px), so the window is
+// NAV_W wider than the work area at every width these cases name. The fold has its own cases (check-restore-layout).
+const NAV_OPEN = `try { localStorage.setItem('app.spaceNav', '{"folded":false}'); } catch (e) {}`;
+const holdNavOpen = (tab) => tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: NAV_OPEN }, tab.sid);
+const windowFor = (width) => (width > 640 ? width + NAV_W : width); // the strip's width, plus the nav beside it
 
 const bin = findBrowser();
 if (!bin) {
@@ -106,7 +114,8 @@ try {
       return f.apply(this, arguments).then(async (r) => { const j = await r.clone().json().catch(() => null); if (!j || !j.configured) return r; j.credit = window.__wx.credit; return new Response(JSON.stringify(j), { status: r.status, headers: { 'content-type': 'application/json' } }); }); }; })()`;
   const open = async (width, mode = 'light', { before = '' } = {}) => {
     const tab = new Tab(browser.cdp, ctx);
-    await tab.open(width, mode);
+    await tab.open(windowFor(width), mode);
+    await holdNavOpen(tab);
     tabs.push(tab);
     for (const c of cookies.admin) await tab.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: server.base, httpOnly: true }, tab.sid);
     await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `${WRAP};${before}` }, tab.sid);
@@ -203,7 +212,7 @@ try {
     // Narrowing the line: whatever is hidden is hidden from the end, so the weather goes first, before any module's fact.
     let sawWeatherGone = false;
     for (let w = 1280; w >= 780; w -= 10) {
-      await resize(again, w);
+      await resize(again, windowFor(w));
       const now = await chips(again);
       const hidden = now.map((c) => !c.shown);
       for (let i = 1; i < hidden.length; i += 1) assert.ok(!(hidden[i - 1] && !hidden[i]), `at ${w}: a chip gave way before the one after it: ${JSON.stringify(now)}`);

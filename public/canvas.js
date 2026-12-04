@@ -18,6 +18,7 @@ import { createModuleFrame } from '/module-frame.js';
 import { mountHostMenu, openHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import { fileWindowCount, closeAllFiles, openFile } from '/file-viewer.js';
 import { nav } from '/nav-bar.js';
+import { moduleRows } from '/primary-nav.js';
 import { whatOpens, readAliased, firstVisitShape } from '/opens-with.js';
 import { layoutOf, placeLayout, placeShape, areaMayHold, leftOutNote, partOfNote, groupColumns, splitHeights, dragShares, evenShares, cleanShares, stackRefusal, STACK, STACK_ID } from '/layouts.js';
 import { shapeById } from '/layout-shapes.js';
@@ -3233,6 +3234,19 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (menuOpen()) refreshHostMenu();
   }
 
+  // What the phone's tab bar lists: moduleRows()'s inputs from here (public/primary-nav.js). The built-in
+  // modules only where they are the canvas's (not the always-on column's); `current` is the view shown on a narrow canvas.
+  function navList() {
+    return {
+      builtin: columnMode() ? [] : [...builtins.values()].map((def) => ({ id: def.id, name: def.name, icon: def.icon, order: def.order, allowed: !def.allowed || def.allowed() })),
+      modules: available.map((m) => ({ id: m.id, name: m.name, icon: m.icon })),
+      open: [...opened.keys()],
+      current: isNarrow() ? view : null,
+      locked,
+      unread: Object.fromEntries([...builtins.keys()].map((id) => [id, builtinUnread[id] || 0]).concat(available.map((m) => [m.id, unreadOf(m.id)]))),
+    };
+  }
+
   // The phone's tabs, and the open menu drawn again.
   function update() {
     snapshot();
@@ -3241,9 +3255,11 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (canvasEmpty) canvasEmpty.hidden = onCanvas();
     for (const a of areas.values()) a.menu?.redraw(); // an empty area's chooser lists only what is not open
     if (!inline()) { refreshMenu(); return; }
-    // The phone's tab bar (the Tab bar family, system.css): a tab per module, the chat first; the conference is not a
-    // tab (the call is the bar's pinned call item, space.js). The current tab is the view being shown.
-    const builtinList = columnMode() ? [] : [...builtins.values()].sort((a, b) => a.order - b.order).filter((def) => def.id !== 'conference' && (!def.allowed || def.allowed()));
+    // The phone's tab bar (the Tab bar family, system.css): a tab per module, in moduleRows()'s order
+    // (primary-nav.js, from navList): the chat first; the conference is not a tab (the call is
+    // the bar's pinned call item, space.js); a locked workspace's tabs are the modules open in it (a tab never adds one,
+    // plan-shared-workspaces.md, "Phones"). So the tabs are the workspace shown's: picking another (the phone drawer,
+    // plan-left-nav-layout.md decision 8) shows it, and they follow. The current tab is the view being shown.
     const tab = (data, icon, name, current, n) => {
       const b = menu.ownerDocument.createElement('button');
       b.type = 'button';
@@ -3257,38 +3273,38 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       menu.appendChild(b);
     };
     menu.innerHTML = '';
-    for (const def of builtinList) tab({ builtin: def.id }, def.icon, def.name, opened.has(def.id) && (!isNarrow() || view === def.id), builtinUnread[def.id] || 0);
-    // A locked workspace's tabs are the modules open in it: a tab never adds one (plan-shared-workspaces.md, "Phones").
-    for (const m of available) if (!locked || opened.has(m.id)) tab({ module: m.id }, m.icon, m.name, opened.has(m.id) && (!isNarrow() || view === m.id), unreadOf(m.id));
+    for (const r of moduleRows(navList())) tab(r.kind === 'builtin' ? { builtin: r.id } : { module: r.id }, r.icon, r.label, r.open && (!isNarrow() || r.current), r.unread);
     // The tabs are new: the bar folds again (nav-bar.js, plan-phone-space-bar.md), so the tabs that do not fit and
     // their unread counts go into its "...", and the view being shown keeps its tab. On the next frame, before a paint.
     nav.draw('secondary');
     onTabs?.();
   }
 
-  // A resize keeps floating modules on screen, in whichever window the call is in.
+  // A resize keeps floating modules on screen, in whichever window the call is in. The same path runs when the canvas
+  // changes width without the window doing so (the left nav folds or opens: space.js, plan-left-nav-layout.md, step 5).
   const bound = new WeakSet();
   let lastNarrow = null;
+  function fitResized(doc) {
+    // Crossing the phone line moves the floating modules first (placeForWidth), before a box is fitted to the new
+    // width: a box squeezed to a phone's width is never what is put back, nor what a snapped module remembers.
+    const narrow = isNarrow();
+    if (narrow !== lastNarrow) { hush += 1; try { placeForWidth(narrow); } finally { hush -= 1; } }
+    for (const p of opened.values()) {
+      const floater = floaterOf(p);
+      if (!floater || floater.ownerDocument !== doc) continue;
+      // A snapped module keeps its cells in the grid the new size makes; a free one just stays on screen.
+      if (snapping(p.id)) settleSnap(p.id, floater, saved[p.id]?.cell); else place(floater, currentBox(floater));
+    }
+    hush += 1; // the columns fit again, quietly: the change is in front of the person
+    try { syncDock(); } finally { hush -= 1; }
+    // Crossing the narrow line changes which module shows, so the tabs and switches say so; and the conference and
+    // the chat move between the side column and the canvas.
+    if (narrow !== lastNarrow) { lastNarrow = narrow; placeBuiltins(); update(); }
+  }
   function bindDoc(doc) {
     if (bound.has(doc)) return;
     bound.add(doc);
-    (doc.defaultView || window).addEventListener('resize', () => {
-      // Crossing the phone line moves the floating modules first (placeForWidth), before a box is fitted to the new
-      // width: a box squeezed to a phone's width is never what is put back, nor what a snapped module remembers.
-      const narrow = isNarrow();
-      if (narrow !== lastNarrow) { hush += 1; try { placeForWidth(narrow); } finally { hush -= 1; } }
-      for (const p of opened.values()) {
-        const floater = floaterOf(p);
-        if (!floater || floater.ownerDocument !== doc) continue;
-        // A snapped module keeps its cells in the grid the new size makes; a free one just stays on screen.
-        if (snapping(p.id)) settleSnap(p.id, floater, saved[p.id]?.cell); else place(floater, currentBox(floater));
-      }
-      hush += 1; // the columns fit again, quietly: the change is in front of the person
-      try { syncDock(); } finally { hush -= 1; }
-      // Crossing the narrow line changes which module shows, so the tabs and switches say so; and the conference and
-      // the chat move between the side column and the canvas.
-      if (narrow !== lastNarrow) { lastNarrow = narrow; placeBuiltins(); update(); }
-    });
+    (doc.defaultView || window).addEventListener('resize', () => fitResized(doc));
   }
   bindDoc(document);
   // A stack's heights follow the canvas's own height (the window, the top bar, the call's column), not only a resize.
@@ -3469,6 +3485,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     popped: canvasPopped, // the call moved to (or back from) a window of its own
     showFloating,
     layoutChanged: () => { hush += 1; try { syncDock(); } finally { hush -= 1; } },
+    // The canvas's width changed while the window's did not (the left nav folded or opened): what a resize does.
+    resized: () => fitResized(canvas.ownerDocument),
     updateMenu: update,
     openRef,
     // For tests: send a host event to an open module's frame.
@@ -3561,6 +3579,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     builtinMode: (id) => opened.get(id)?.mode || null,
     // The view being shown on a narrow canvas (a phone: the chat, a module or the conference), or null wider.
     shownView: () => (isNarrow() ? view : null),
+    // What the phone's tab bar lists: navList() above (the page's checks read it to hold the tab bar against moduleRows()).
+    navList,
     // A notification's toast asks the call to open the module on the canvas.
     handleNotification(n) {
       if (n.scope !== 'space' || n.spaceId !== spaceId) return false;

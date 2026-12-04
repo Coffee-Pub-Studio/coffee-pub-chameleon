@@ -1,0 +1,132 @@
+{
+  "id": "fixture-comments",
+  "name": "Fixture comments",
+  "version": "1.0.0",
+  "icon": "note-sticky",
+  "description": "A test module for tools/check-agent-comments.mjs: notes and boards an agent comments on through its module's action.",
+  "author": "Coffee Pub",
+  "scope": [
+    "space"
+  ],
+  "comments": true,
+  "surfaces": {
+    "canvas": {
+      "entry": "canvas.html",
+      "width": 320,
+      "height": 400,
+      "mode": [
+        "dock",
+        "float"
+      ]
+    }
+  },
+  "permissions": [
+    {
+      "key": "view",
+      "label": "See the notes",
+      "default": {
+        "member": true,
+        "guest": true,
+        "moderator": true
+      }
+    },
+    {
+      "key": "edit",
+      "label": "Add and change notes",
+      "default": {
+        "member": true,
+        "guest": false,
+        "moderator": true
+      }
+    }
+  ],
+  "access": {
+    "read": "view",
+    "write": "edit"
+  },
+  "hooks": {
+    "notify": true
+  },
+  "refs": {
+    "produces": [
+      {
+        "kind": "note",
+        "name": "Note",
+        "key": "note:{id}",
+        "summary": {
+          "title": "title"
+        }
+      },
+      {
+        "kind": "board",
+        "name": "Board",
+        "key": "board:{id}",
+        "summary": {
+          "title": "name"
+        },
+        "parts": [
+          "block"
+        ]
+      }
+    ]
+  },
+  "actions": {
+    "server": "src/fixture-comments-lib-actions.js",
+    "provides": [
+      {
+        "name": "addNote",
+        "label": "Add a note",
+        "description": "Add a note.",
+        "effect": "write",
+        "input": {
+          "id": "string",
+          "title": "string"
+        }
+      },
+      {
+        "name": "addBlock",
+        "label": "Add a block",
+        "description": "Add a block to a board.",
+        "effect": "write",
+        "input": {
+          "board": "string",
+          "id": "string"
+        }
+      },
+      {
+        "name": "comment",
+        "label": "Comment",
+        "description": "Start a comment thread on a note or a block.",
+        "effect": "write",
+        "input": {
+          "note": "string?",
+          "key": "string?",
+          "text": "string",
+          "mentions": "string?",
+          "loose": "boolean?"
+        }
+      },
+      {
+        "name": "noteAndComment",
+        "label": "Note and comment",
+        "description": "Add a note and start a thread on it in one go.",
+        "effect": "write",
+        "input": {
+          "id": "string",
+          "text": "string",
+          "to": "string?"
+        }
+      },
+      {
+        "name": "oddComment",
+        "label": "Comment oddly",
+        "description": "Answer a comment of a shape the server must refuse.",
+        "effect": "write",
+        "input": {
+          "note": "string",
+          "what": "string"
+        }
+      }
+    ]
+  }
+}

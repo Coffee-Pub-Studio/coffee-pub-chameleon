@@ -134,7 +134,7 @@ try {
       // seeds no workspace, plan-shared-workspaces.md), so the canvas shows To-do read in the template's words, Quests.
       assert.match(modules, /todo: Quests/, modules);
       assert.doesNotMatch(modules, /Itinerary|This trip/, modules);
-      if (width > 700) assert.match(s.setupLabel || '', /Campaign/, `Set up reads ${s.setupLabel}`);
+      if (width > 700) assert.equal(s.setupLabel, 'Configuration', 'Set up reads Configuration, never the space word (Campaign Configuration)');
       await tab.close();
     });
   }

@@ -30,84 +30,66 @@ window.DS_PROPOSED = window.DS_PROPOSED || { families: [] };
   const CAP = (s) => `<span class="pm-jr-cap">${s}</span>`;
   const TINTS = ['gold', 'blue', 'green', 'teal', 'purple', 'red', 'orange', 'pink'];
 
-  // ---- the day grid: the one piece of maths (pure; the product build reuses it) ----
-  // journeyLayout(phases, today, width, opts) -> where everything goes on the journey bar, in px from the bar's left edge.
-  //   phases: [{ n: name, i: icon or '', s: 'YYYY-MM-DD' start, e: 'YYYY-MM-DD' end (inclusive) }] (dated phases only); today: 'YYYY-MM-DD'; width: the bar's width in px.
-  //   opts: zone (px of the lead / trail zone, 28; 14 on a phone), offs (phases with no dates, each a 16px stub at the right end).
-  // Each DAY is an equal slice (dayW). A band is days x dayW wide minus a 2px gap (1px each side); a gap between phases is an empty slice; today's pin stands at the centre of
-  // its slice (or in the lead / trail zone when today is outside the trip). Label modes by band width: >= 96 icon + name (the "Now" word from 140), >= 28 icon only, else the fill alone;
-  // a label stays inside its own band and never under the pin's stem. Ticks: every day up to 31 days, every Monday up to 120 days, every month start beyond.
-  // journey-layout:start (public/journey-layout.js holds the same text, for the product; tools/check-nav.mjs holds the two equal)
-  const DAY_MS = 86400000;
-  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const dayNo = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso); return Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS); };
-  const dateOf = (n) => new Date(n * DAY_MS);
-  const dayText = (n) => `${MONTHS[dateOf(n).getUTCMonth()]} ${dateOf(n).getUTCDate()}`;
-  const spanText = (a, b) => (a === b ? dayText(a) : dateOf(a).getUTCMonth() === dateOf(b).getUTCMonth() ? `${dayText(a)} to ${dateOf(b).getUTCDate()}` : `${dayText(a)} to ${dayText(b)}`);
-  const textW = (str) => Math.round(str.length * 6.4 + 2); // 11px labels, an estimate; the check measures the real boxes
-  function journeyLayout(phases, today, width, opts) {
-    const o = Object.assign({ zone: 28, offs: 0, offW: 16 }, opts || {});
-    const ps = (phases || []).filter((p) => p.s).map((p) => Object.assign({}, p, { a: dayNo(p.s), b: dayNo(p.e || p.s) })).sort((x, y) => x.a - y.a);
-    const t = dayNo(today);
-    if (!ps.length) return { total: 0, dayW: 0, zl: 0, zt: 0, bands: [], gaps: [], ticks: [], tickMode: 'day', labels: [], pin: { x: 0, where: 'none' }, offs: [], where: 'none' };
-    const first = ps[0].a; const last = Math.max(...ps.map((p) => p.b)); const total = last - first + 1;
-    const where = t < first ? 'lead' : t > last ? 'trail' : 'in';
-    const zl = where === 'lead' ? o.zone : 0; const zt = where === 'trail' ? o.zone : 0;
-    const dayW = Math.max(0, width - zl - zt - o.offs * o.offW) / total;
-    const xOf = (n) => zl + (n - first) * dayW;
-    const pinX = where === 'lead' ? o.zone / 2 : where === 'trail' ? zl + total * dayW + o.zone / 2 : xOf(t) + dayW / 2;
-    const pin = { x: pinX, where, day: dateOf(t).getUTCDate(), offset: where === 'in' ? t - first : null };
-    const bands = ps.map((p) => {
-      const days = p.b - p.a + 1; const x = xOf(p.a) + 1; const w = Math.max(2, days * dayW - 2);
-      const state = t > p.b ? 'past' : t >= p.a ? 'current' : 'ahead';
-      const cur = state === 'current';
-      const hit = (l, r) => where === 'in' && pinX >= x && pinX <= x + w && r + 2 > pinX - 1 && l - 2 < pinX + 1; // the label would touch the stem
-      const nm = p.n || ''; const ic = Boolean(p.i);
-      const fullW = (ic ? 17 : 0) + Math.round(nm.length * 6.6); const nowW = 32;
-      let mode = 'none'; let align = 'start'; let now = false;
-      const pinFirstHalf = where === 'in' && pinX < x + w / 2;
-      const tries = [];
-      if (w >= 96) for (const wantNow of (cur && w >= 140 ? [true, false] : [false])) if (fullW + (wantNow ? nowW : 0) + 18 <= w) tries.push({ m: 'full', now: wantNow, lw: fullW + (wantNow ? nowW : 0), pad: 9, order: cur && pinFirstHalf ? ['end', 'start'] : ['start', 'end'] });
-      if (w >= 28 && ic) tries.push({ m: 'icon', now: false, lw: 11, pad: 6, order: w < 56 ? ['center', 'start', 'end'] : ['start', 'end', 'center'] });
-      search: for (const c of tries) for (const al of c.order) {
-        const l = al === 'start' ? x + c.pad : al === 'end' ? x + w - c.pad - c.lw : x + w / 2 - c.lw / 2;
-        if (!hit(l, l + c.lw)) { mode = c.m; align = al; now = c.now; break search; }
-      }
-      return { n: nm, i: p.i || '', t: p.t || '', s: p.s, e: p.e || p.s, x, w, days, offset: p.a - first, state, label: { mode, align, now }, progress: cur ? Math.max(0, Math.min(w, pinX - x)) : null, span: spanText(p.a, p.b) };
-    });
-    const gaps = []; let cursor = first;
-    for (const p of ps) { if (p.a > cursor) gaps.push({ x: xOf(cursor) + 1, w: Math.max(0, (p.a - cursor) * dayW - 2), days: p.a - cursor, offset: cursor - first }); cursor = Math.max(cursor, p.b + 1); }
-    const tickMode = total <= 31 ? 'day' : total <= 120 ? 'week' : 'month';
-    const at = [0]; // day offsets of the ticks
-    if (tickMode === 'day') for (let k = 1; k <= total; k += 1) at.push(k);
-    else { for (let k = 1; k < total; k += 1) { const d = dateOf(first + k); if (tickMode === 'week' ? d.getUTCDay() === 1 : d.getUTCDate() === 1) at.push(k); } at.push(total); }
-    const ticks = at.map((k) => ({ x: zl + k * dayW, k }));
-    // labels: the ends first, then every few ticks so none touches another
-    const labels = []; const placed = [];
-    const put = (x, text, align) => { const lw = textW(text); const l = align === 'c' ? x - lw / 2 : align === 's' ? x : x - lw; if (placed.some((q) => l < q[1] + 8 && l + lw > q[0] - 8)) return false; placed.push([l, l + lw]); labels.push({ x, text, align, w: lw }); return true; };
-    if (tickMode === 'day') {
-      const dayLab = (i, end) => { const n = first + i; const d = dateOf(n); return dayW >= 90 && end ? `${WEEKDAYS[d.getUTCDay()]} ${dayText(n)}` : dayW >= 44 && !end ? `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()}` : end ? dayText(n) : String(d.getUTCDate()); };
-      const ends = [[0, 's'], [total - 1, 'e']].map(([i, al]) => { const text = dayLab(i, true); return [i, text, textW(text) <= dayW ? 'c' : al]; });
-      if (total === 1) ends.pop();
-      for (const [i, text, al] of ends) put(al === 'c' ? zl + (i + 0.5) * dayW : al === 's' ? zl : zl + total * dayW, text, al);
-      const k = Math.max(1, Math.ceil((textW(dayW >= 44 ? 'Wed 30' : '30') + 8) / dayW));
-      for (let i = 0; i < total; i += 1) if (i % k === 0) put(zl + (i + 0.5) * dayW, dayLab(i, false), 'c');
+  // ---- the track: the one piece of maths (pure; the product build reuses it) ----
+  // journeyLayout(segments, width, opts) -> where each segment of the segmented track goes and what it has room to say, in px from the track's left edge.
+  //   segments: [{ kind: 'phase' | 'gap' | 'off', days, icon, names: [longest first], dates: [longest first], progress: 0 to 1 | null, state }]; width: the track's width in px.
+  // A segment is as wide as its phase is long, never under a least width (room for what it says while every segment can have it, else 52px); the days no phase covers are a thin empty slice;
+  // a phase with no dates keeps its least. Each segment says as much as fits: its name and its dates, the name alone, or nothing. The thin line at today stands at the edge of the fill, where `progress` puts it.
+  // journey-layout:start (the Proposed page's public/design-system/legacy/system-v1/proposed-journey.js holds the same text)
+  const textW = (str, size) => Math.round(String(str).length * (size >= 13 ? 7.2 : 6.6) + 1); // 13px names and 12px dates, an estimate; the check measures the real boxes
+  function journeyLayout(segments, width, opts) {
+    const o = Object.assign({ min: 52, gapMin: 8, pad: 8, gap: 2, iconW: 19 }, opts || {});
+    const list = Array.isArray(segments) ? segments : [];
+    const total = Math.max(0, width);
+    // A segment's least: room for what it says (its name and its dates, the longest of them within 160px) when every segment can
+    // have it, else the least width. This keeps each phase readable while the room allows, and the long phase takes the rest.
+    const read = list.map((s) => (s.kind === 'gap' ? o.gapMin : Math.max(o.min, o.gap + 2 * o.pad + Math.max(textW((s.names || [''])[0], 13) + (s.icon ? o.iconW : 0), textW((s.dates || []).find((d) => textW(d, 12) <= 160) || (s.dates || [''])[(s.dates || ['']).length - 1], 12)))));
+    const least = read.reduce((a, b) => a + b, 0) < width ? read : list.map((s) => (s.kind === 'gap' ? o.gapMin : o.min));
+    const weight = list.map((s) => (s.kind === 'off' ? 0 : Math.max(1, s.days || 1)));
+    const slot = list.map(() => null);
+    if (least.reduce((a, b) => a + b, 0) >= total) {
+      const all = least.reduce((a, b) => a + b, 0) || 1;
+      list.forEach((s, i) => { slot[i] = (total * least[i]) / all; });
     } else {
-      put(zl, dayText(first), 's'); if (total > 1) put(zl + total * dayW, dayText(last), 'e');
-      const inner = at.filter((k) => k > 0 && k < total);
-      const m = Math.max(1, Math.ceil((textW('Oct 14') + 8) / Math.max(1, (inner.length > 1 ? (inner[1] - inner[0]) : 7) * dayW)));
-      inner.forEach((k, j) => { if (j % m === 0) { const d = dateOf(first + k); put(zl + k * dayW, tickMode === 'week' ? dayText(first + k) : (d.getUTCMonth() === 0 ? `Jan ${d.getUTCFullYear()}` : MONTHS[d.getUTCMonth()]), 'c'); } });
+      list.forEach((s, i) => { if (!weight[i]) slot[i] = least[i]; }); // no dates: the least
+      for (;;) {
+        const free = list.map((s, i) => i).filter((i) => slot[i] === null);
+        if (!free.length) break;
+        const spare = total - slot.reduce((a, b) => a + (b === null ? 0 : b), 0);
+        const days = free.reduce((a, i) => a + weight[i], 0);
+        const tight = free.filter((i) => (spare * weight[i]) / days < least[i]);
+        if (!tight.length) { free.forEach((i) => { slot[i] = (spare * weight[i]) / days; }); break; }
+        tight.forEach((i) => { slot[i] = least[i]; });
+      }
     }
-    const offs = []; for (let k = 0; k < o.offs; k += 1) offs.push({ x: width - (o.offs - k) * o.offW + 1, w: o.offW - 2 });
-    return { first, last, total, dayW, zl, zt, bands, gaps, ticks, tickMode, labels, pin, offs, where };
+    let at = 0;
+    const out = list.map((s, i) => {
+      const x = at + o.gap / 2; const w = Math.max(2, slot[i] - o.gap); at += slot[i];
+      const inner = w - 2 * o.pad;
+      const name = (s.names || []).find((n) => textW(n, 13) + (s.icon ? o.iconW : 0) <= inner);
+      const dates = name === undefined ? undefined : (s.dates || []).find((d) => textW(d, 12) <= inner);
+      let label = { mode: 'none', name: '', dates: '' };
+      if (s.kind !== 'gap' && (s.names || []).length) {
+        if (name !== undefined) label = dates !== undefined ? { mode: 'full', name, dates } : { mode: 'name', name, dates: '' };
+        else if (w >= 36) label = { mode: 'name', name: s.names[s.names.length - 1], dates: '' };
+      }
+      return { x, w, label, fill: typeof s.progress === 'number' ? s.progress * w : null };
+    });
+    return { total, segments: out };
   }
   // journey-layout:end
   window.DS_PROPOSED.journeyLayout = journeyLayout;
 
-  // The six Travel phases (the template's own order, tints and icons), with dates (2026): today is Oct 14.
-  const P = (n, i, t, s, e, main) => { const a = dayNo(s); const b = dayNo(e); const td = dayNo('2026-10-14'); return { n, i, t, s, e, main, d: b - a + 1, st: td > b ? 'past' : td >= a ? 'current' : 'ahead' }; };
+  // The days of an example, and the words a segment says (the product's are Phases.phaseTrack's, public/phases.js; this page holds no copy of the rule, only the table it draws).
+  const DAY_MS = 86400000;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dayNo = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso); return Math.round(Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS); };
+  const dayText = (n) => { const d = new Date(n * DAY_MS); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`; };
+  const spanText = (a, b) => (a === b ? dayText(a) : new Date(a * DAY_MS).getUTCMonth() === new Date(b * DAY_MS).getUTCMonth() ? `${dayText(a)} to ${new Date(b * DAY_MS).getUTCDate()}` : `${dayText(a)} to ${dayText(b)}`);
+
+  const isoDay = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10);
+  // The six Travel phases (the template's own order and tints), with dates (2026): today is Oct 14.
+  const P = (n, i, t, s, e, main) => ({ n, i, t, s, e, main });
   const PHASES = [
     P('Planning', 'clipboard-list', 'blue', '2026-09-01', '2026-09-30'),
     P('Booking', 'ticket', 'purple', '2026-10-01', '2026-10-21'),
@@ -116,12 +98,26 @@ window.DS_PROPOSED = window.DS_PROPOSED || { families: [] };
     P('Post-trip', 'images', 'orange', '2026-11-14', '2026-11-20'),
   ];
   const TODAY = '2026-10-14';
-  // A journey bar. o: phases, today, offs (phases with no dates), lit (index of a lit band), plain (the bands alone: no pin, no grid), label.
+  // The segments of a list of phases on a day, as the product words them: past "<dates>, done", the phase now "<name>, now" and "<dates> · day k of n", ahead "<dates>"; no dates "No dates".
+  const segmentsOf = (phases, today) => {
+    const t = dayNo(today); const out = [];
+    phases.forEach((p, i) => {
+      if (!p.s) { out.push({ kind: 'off', days: 0, icon: p.i, names: [p.n], dates: ['No dates'], state: 'ahead', progress: null, tint: p.t, tip: `${p.n}, no dates` }); return; }
+      const a = dayNo(p.s); const b = dayNo(p.e || p.s); const days = b - a + 1; const span = spanText(a, b);
+      const state = t > b ? 'past' : t >= a ? 'current' : 'ahead';
+      const dates = state === 'past' ? [`${span}, done`, span] : state === 'current' ? [`${span} · day ${t - a + 1} of ${days}`, span] : [span];
+      out.push({ kind: 'phase', days, icon: p.i, names: state === 'current' ? [`${p.n}, now`, p.n] : [p.n], dates, state, progress: state === 'current' ? (t - a + 0.5) / days : null, tint: p.t, tip: `${p.n}, ${dates[0]}${state === 'current' ? ', now' : ''}` });
+      const next = phases.slice(i + 1).find((q) => q.s);
+      if (next && dayNo(next.s) > b + 1) out.push({ kind: 'gap', days: dayNo(next.s) - b - 1, names: [], dates: [], state: 'ahead', progress: t > b && t < dayNo(next.s) ? (t - b - 0.5) / (dayNo(next.s) - b - 1) : null });
+    });
+    return out;
+  };
+  // A track. o: phases, today, lit (index of a lit segment), plain (the segments alone: no today line), label.
   const journey = (o = {}) => {
-    const spec = { phases: o.phases || PHASES, today: o.today || TODAY, offs: o.offs || 0, lit: o.lit == null ? -1 : o.lit, plain: Boolean(o.plain) };
+    const spec = { phases: o.phases || PHASES, today: o.today || TODAY, lit: o.lit == null ? -1 : o.lit, plain: Boolean(o.plain) };
     return `<div class="sdk-journey" role="group" aria-label="${h(o.label || 'Journey: ' + spec.phases.map((p) => p.n).join(', '))}" data-grid="${h(JSON.stringify(spec))}"${spec.plain ? ' data-plain="1"' : ''}></div>`;
   };
-  // Mount the journey bars of a page: lay each out at its width, and again whenever the width changes. Hover, focus or a tap on a band shows the Tooltips look with its name and dates.
+  // Mount the tracks of a page: lay each out at its width, and again whenever the width changes. Hover, focus or a tap on a segment shows the Tooltips look with its name and dates.
   const mountJourneys = (doc) => {
     const win = doc.defaultView; let tip = null; let tipFor = null; let tipTimer = 0;
     const hideTip = () => { if (tip) tip.removeAttribute('data-show'); if (tipFor) tipFor.removeAttribute('aria-describedby'); tipFor = null; };
@@ -133,28 +129,21 @@ window.DS_PROPOSED = window.DS_PROPOSED || { families: [] };
       tip.style.left = `${left}px`; tip.style.top = `${above ? r.top - th - 6 : r.bottom + 6}px`; tip.style.setProperty('--arrow-x', `${Math.max(10, Math.min(tw - 10, cx - left))}px`); tip.setAttribute('data-placement', above ? 'top' : 'bottom'); tip.setAttribute('data-show', '');
       win.clearTimeout(tipTimer); if (band.closest('[data-tapped]')) tipTimer = win.setTimeout(hideTip, 3000);
     };
-    for (const el of doc.querySelectorAll('.sdk-journey[data-grid], .status-track[data-grid]')) {
-      const spec = JSON.parse(el.dataset.grid); const alias = el.classList.contains('status-track');
-      const C = alias ? { band: 'status-band', box: 'status-band-box', name: 'status-band-name', icon: 'status-band-icon', today: 'status-today' } : { band: 'sdk-band', box: 'sdk-band-box', name: 'sdk-band-name', icon: 'sdk-band-icon', today: 'sdk-today' };
+    for (const el of doc.querySelectorAll('.sdk-journey[data-grid]')) {
+      const spec = JSON.parse(el.dataset.grid);
       const draw = () => {
         const width = el.getBoundingClientRect().width; if (!width) return;
-        const phone = win.innerWidth <= 640 && Boolean(el.closest('.sdk-strip, .status-strip')); // the slim line is the strip's; a bar on its own keeps the grid
-        const L = journeyLayout(spec.phases.filter((p) => p.s), spec.today, width, { zone: phone ? 14 : 28, offs: spec.offs });
-        el.dataset.mode = L.tickMode; el.dataset.where = L.where; el.style.setProperty('--day-w', `${L.dayW}px`); el.style.setProperty('--zone', `${L.zl}px`);
+        const phone = win.innerWidth <= 640 && Boolean(el.closest('.sdk-strip')); // the slim line is the strip's; a track on its own keeps its words
+        const segs = segmentsOf(spec.phases, spec.today);
+        const L = journeyLayout(segs, width, phone ? { min: 6, gapMin: 3 } : {});
         const px = (v) => `${Math.round(v * 100) / 100}px`; const out = [];
-        L.bands.forEach((b, k) => {
-          const lb = b.label; const tip = `${b.n}, ${b.span}${b.state === 'current' ? ', now' : ''}`;
-          const inner = lb.mode === 'none' ? '' : `<span class="${C.box}" data-align="${lb.align}">${b.i ? `<i class="${C.icon} fa-solid fa-${b.i}" aria-hidden="true"></i>` : ''}${lb.mode === 'full' ? `<span class="${C.name}">${h(b.n)}</span>` : ''}${lb.now ? '<span class="sdk-band-now">Now</span>' : ''}</span>`;
-          out.push(`<span class="${C.band}${spec.lit === k ? ' lit' : ''}" data-state="${b.state}" data-tint="${b.t}" data-label="${lb.mode}" data-tip="${h(tip)}" aria-label="${h(tip)}" tabindex="0" style="--days:${b.days};--x:${px(b.x)};--w:${px(b.w)}">${inner}${b.progress != null && !spec.plain ? `<span class="sdk-band-progress" style="--p:${px(b.progress)}"></span>` : ''}</span>`);
+        L.segments.forEach((g, k) => {
+          const s = segs[k];
+          const line = g.fill != null && !spec.plain ? `<span class="sdk-band-progress" aria-hidden="true" style="--p:${px(g.fill)}"></span>` : '';
+          if (s.kind === 'gap') { out.push(`<span class="sdk-gap" aria-hidden="true" style="--x:${px(g.x)};--w:${px(g.w)}">${line}</span>`); return; }
+          const inner = g.label.mode === 'none' ? '' : `<span class="sdk-band-name">${s.icon ? fa(s.icon, 'sdk-band-icon') : ''}<span class="sdk-band-text">${h(g.label.name)}</span></span>${g.label.mode === 'full' ? `<span class="sdk-band-dates">${h(g.label.dates)}</span>` : ''}`;
+          out.push(`<span class="sdk-band${spec.lit === k ? ' lit' : ''}" data-state="${s.state}" data-kind="${s.kind}" data-tint="${s.tint}" data-label="${g.label.mode}" data-tip="${h(s.tip)}" aria-label="${h(s.tip)}" tabindex="0" style="--x:${px(g.x)};--w:${px(g.w)}">${line}${inner}</span>`);
         });
-        if (!spec.plain) for (const g of L.gaps) if (g.w >= 2) out.push(`<span class="sdk-gap" aria-hidden="true" style="--days:${g.days};--x:${px(g.x)};--w:${px(g.w)}"></span>`);
-        for (const f of L.offs) out.push(`<span class="${C.band}" data-state="off" data-tint="pink" aria-label="No dates" style="--x:${px(f.x)};--w:${px(f.w)}"></span>`);
-        if (!spec.plain) {
-          for (const tk of L.ticks) out.push(`<i class="sdk-tick" aria-hidden="true" style="--x:${px(tk.x)}"></i>`);
-          for (const lab of L.labels) out.push(`<span class="sdk-tick-label" data-align="${lab.align}" aria-hidden="true" style="--x:${px(lab.x)}">${h(lab.text)}</span>`);
-          const d = dateOf(dayNo(spec.today));
-          out.push(`<span class="${C.today}" role="img" aria-label="Today, ${d.getUTCDate()} ${MONTHS_LONG[d.getUTCMonth()]}" data-where="${L.pin.where}" style="--pin-x:${px(L.pin.x)};--day-offset:${L.pin.offset == null ? 0 : L.pin.offset}">${L.pin.day}<span class="sdk-today-stem" aria-hidden="true"></span></span>`);
-        }
         el.innerHTML = out.join('');
       };
       draw(); if (win.ResizeObserver) new win.ResizeObserver(draw).observe(el);
@@ -169,37 +158,39 @@ window.DS_PROPOSED = window.DS_PROPOSED || { families: [] };
   };
   const BUFFER = { n: 'Buffer', i: '', t: 'pink', s: '', e: '' }; // a phase with no dates
 
-  const phaseChip = (o = {}) => `<button type="button" class="sdk-strip-chip sdk-strip-phase${o.state ? ' ds-force-' + o.state : ''}" data-tint="${o.t || 'purple'}" aria-expanded="${o.open ? 'true' : 'false'}"${o.dis ? ' disabled' : ''}><span class="sdk-strip-dot" aria-hidden="true"></span><span class="sdk-strip-sentence">${o.text || 'Booking · day 14 of 21 · Trip in 22 days'}</span></button>`;
+  // The label block: "Phase 2 of 3" over the phase's dot and name. The closing block: what the measure counts over what is next.
+  const phaseChip = (o = {}) => `<button type="button" class="sdk-strip-chip sdk-strip-phase${o.state ? ' ds-force-' + o.state : ''}" data-tint="${o.t || 'purple'}" aria-expanded="${o.open ? 'true' : 'false'}"${o.dis ? ' disabled' : ''}><span class="sdk-strip-of">${o.of || 'Phase 2 of 5'}</span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"></span><span class="sdk-strip-sentence">${o.name || 'Booking'}</span></span></button>`;
+  const close = (tally, next, o = {}) => `<button type="button" class="sdk-strip-chip sdk-strip-close${o.state ? ' ds-force-' + o.state : ''}">${tally ? `<span class="sdk-strip-tally">${tally}</span>` : ''}${next ? `<span class="sdk-strip-next">${next}</span>` : ''}</button>`;
   const count = (n, words, o = {}) => `<button type="button" class="sdk-strip-chip sdk-strip-count${o.state ? ' ds-force-' + o.state : ''}"><span class="sdk-strip-count-n">${n}</span><span class="sdk-strip-count-words">${words}</span></button>`;
   const fact = (icon, text, p, o = {}) => `<button type="button" class="sdk-strip-chip sdk-strip-fact${o.state ? ' ds-force-' + o.state : ''}"${p != null ? ` style="--p:${p}%"` : ''}>${p != null ? '<span class="sdk-strip-fact-fill" aria-hidden="true"></span>' : ''}${fa(icon)}<span class="sdk-strip-fact-text">${text}</span></button>`;
   const attn = (n, words, o = {}) => `<button type="button" class="sdk-strip-chip sdk-strip-attn${o.state ? ' ds-force-' + o.state : ''}" data-tone="warn" aria-expanded="${o.open ? 'true' : 'false'}"><span class="sdk-badge">${n}</span><span>${words || 'need action'}</span></button>`;
-  const FACTS = `<div class="sdk-strip-facts">${fact('wallet', '62% of budget', 62)}${fact('plane', '2 flights booked')}${fact('bed', 'Hotel: 3 nights')}</div>`;
-  const strip = (o = {}) => `<div class="sdk-strip" role="region" aria-label="Where we are in the journey">${o.chip === false ? '' : `<div class="sdk-strip-said">${phaseChip({ text: o.text, t: o.tint })}</div>`}${journey(o)}${o.nocount ? '' : count(o.n == null ? 22 : o.n, o.words || 'days to Trip')}${o.facts === false ? '' : FACTS}${o.noattn ? '' : attn(3)}</div>`;
+  const FACTS = `<div class="sdk-strip-facts">${fact('wallet', '62% of budget', 62)}${fact('plane', '2 flights booked')}${fact('bed', 'Hotel: 3 nights', null)}</div>`;
+  const strip = (o = {}) => `<div class="sdk-strip" role="region" aria-label="Where we are in the journey">${o.chip === false ? '' : `<div class="sdk-strip-said">${phaseChip({ of: o.of, name: o.name, t: o.tint })}</div>`}${journey(o)}${close(o.tally, o.next === undefined ? 'Trip in 22 days' : o.next)}${o.nocount ? '' : count(o.n == null ? 22 : o.n, o.words || 'days to Trip')}${o.facts === false ? '' : FACTS}${o.noattn ? '' : attn(3)}</div>`;
 
   // ---- frame bodies ----
-  const stripAt = (w) => wrap(`<div style="display:flex;flex-direction:column;gap:12px">${strip({})}<p class="pm-jr-note" style="margin:0">${w >= 760 ? 'The bar is 81 days, each day a slice of the width; the names, up to three facts (they give way one by one from the end as the line fills), the countdown, the attention pill.' : w > 640 ? 'Below 760 the facts are gone; the bar keeps its proportions and each band shows what fits (the name, the icon, or the fill alone), the pin, the countdown and the pill stay.' : 'A slim 28px line: the phase sentence and the pill, with the journey as a 2px line along the foot (the same proportions) and a 7px dot at today. Tap a band for its name and dates. No names, no grid, no countdown, no facts.'}</p></div>`);
+  const stripAt = (w) => wrap(`<div style="display:flex;flex-direction:column;gap:12px">${strip({ of: 'Phase 2 of 5', name: 'Booking', next: 'Pre-trip in 8 days', n: 22, words: 'days to Trip' })}<p class="pm-jr-note" style="margin:0">${w >= 760 ? 'The track is five segments, each as wide as its phase is long (never under what it needs to be read), with its name and dates; the one we are in is filled as far as today, with a thin line. Left of it where we are, right of it what is next, then up to three facts (they give way one by one from the end as the line fills), the countdown, the attention pill.' : w > 640 ? 'Below 760 the facts are gone; the track keeps its proportions and each segment says what fits (name and dates, the name, or the fill alone); the label, the closing block, the countdown and the pill stay.' : 'A slim 28px line: the phase and its place, the pill, and the track as a 2px line along the foot (the same proportions) with a 7px dot at today. Tap a segment for its name and dates. No names on the line, no closing block, no countdown, no facts.'}</p></div>`);
 
   // Examples that stress the scale (each with its own dates); the same list at 1280, 700 and 390.
   const EXAMPLES = [
-    { id: 'weekend', cap: 'A 3-day weekend: three slices, each wide, with day names', today: '2026-11-07', text: 'Stay · day 2 of 3 · Back tomorrow', n: 1, words: 'day to Back', phases: [P('Go', 'plane', 'blue', '2026-11-06', '2026-11-06'), P('Stay', 'bed', 'green', '2026-11-07', '2026-11-07'), P('Back', 'house', 'orange', '2026-11-08', '2026-11-08')] },
-    { id: 'week', cap: 'A 7-day trip: a tick for each day', today: '2026-11-05', text: 'Trip · day 2 of 4 · Home in 3 days', n: 3, words: 'days to Home', phases: [P('Prep', 'suitcase-rolling', 'teal', '2026-11-02', '2026-11-03'), P('Trip', 'plane', 'green', '2026-11-04', '2026-11-07'), P('Home', 'house', 'orange', '2026-11-08', '2026-11-08')] },
-    { id: 'three', cap: 'A 21-day trip with phases of 1, 3, 10 and 7 days: the 1-day phase is a narrow band with its icon only', today: '2026-10-08', text: 'Trip · day 4 of 10 · Post-trip in 7 days', n: 7, words: 'days to Post-trip', phases: [P('Book', 'ticket', 'purple', '2026-10-01', '2026-10-01'), P('Pack', 'suitcase-rolling', 'teal', '2026-10-02', '2026-10-04'), P('Trip', 'plane', 'green', '2026-10-05', '2026-10-14'), P('Post-trip', 'images', 'orange', '2026-10-15', '2026-10-21')] },
-    { id: 'ninety', cap: 'A 90-day trip: a tick for each Monday, the narrow bands show their icon only', today: '2026-10-14', text: 'Booking · day 14 of 20 · Pre-trip in 7 days', n: 7, words: 'days to Pre-trip', phases: [P('Planning', 'clipboard-list', 'blue', '2026-09-01', '2026-09-30'), P('Booking', 'ticket', 'purple', '2026-10-01', '2026-10-20'), P('Pre-trip', 'suitcase-rolling', 'teal', '2026-10-21', '2026-10-30'), P('Trip', 'plane', 'green', '2026-10-31', '2026-11-20'), P('Post-trip', 'images', 'orange', '2026-11-21', '2026-11-29')] },
-    { id: 'months', cap: 'A 212-day trip: a tick for each month', today: '2026-11-20', text: 'Booking · day 20 of 61 · Trip in 42 days', n: 42, words: 'days to Trip', phases: [P('Planning', 'clipboard-list', 'blue', '2026-08-01', '2026-10-31'), P('Booking', 'ticket', 'purple', '2026-11-01', '2026-12-31'), P('Trip', 'plane', 'green', '2027-01-01', '2027-02-28')] },
-    { id: 'gap', cap: 'A gap between two phases: the days no phase covers are an empty dashed slice (today is in it)', today: '2026-10-12', text: 'Between phases · Trip in 3 days', n: 3, words: 'days to Trip', phases: [P('Booking', 'ticket', 'purple', '2026-10-01', '2026-10-10'), P('Trip', 'plane', 'green', '2026-10-15', '2026-10-25')] },
-    { id: 'lead', cap: 'Today before the first phase (lead): the pin in a zone at the left end', today: '2026-10-28', text: 'Pre-trip starts in 4 days', n: 4, words: 'days to Pre-trip', phases: [P('Pre-trip', 'suitcase-rolling', 'teal', '2026-11-01', '2026-11-04'), P('Trip', 'plane', 'green', '2026-11-05', '2026-11-11'), P('Post-trip', 'images', 'orange', '2026-11-12', '2026-11-18')] },
-    { id: 'trail', cap: 'Today after the last phase (trail): the pin in a zone at the right end', today: '2026-11-22', text: 'All phases done', nocount: true, phases: [P('Pre-trip', 'suitcase-rolling', 'teal', '2026-11-01', '2026-11-04'), P('Trip', 'plane', 'green', '2026-11-05', '2026-11-11'), P('Post-trip', 'images', 'orange', '2026-11-12', '2026-11-18')] },
-    { id: 'oneday', cap: 'Today inside a 1-day phase: the pin on its slice, the band keeps what fits', today: '2026-11-07', text: 'Travel day · Trip tomorrow', n: 1, words: 'day to Trip', phases: [P('Prep', 'suitcase-rolling', 'teal', '2026-11-01', '2026-11-06'), P('Travel', 'plane', 'blue', '2026-11-07', '2026-11-07'), P('Trip', 'location-dot', 'green', '2026-11-08', '2026-11-14')] },
+    { id: 'weekend', cap: 'A 3-day weekend: three segments, each wide', today: '2026-11-07', of: 'Phase 2 of 3', name: 'Stay', next: 'Back tomorrow', n: 1, words: 'day to Back', phases: [P('Go', 'plane', 'blue', '2026-11-06', '2026-11-06'), P('Stay', 'bed', 'green', '2026-11-07', '2026-11-07'), P('Back', 'house', 'orange', '2026-11-08', '2026-11-08')] },
+    { id: 'three', cap: 'A 21-day trip with phases of 1, 3, 10 and 7 days: the 1-day phase keeps its least width', today: '2026-10-08', of: 'Phase 3 of 4', name: 'Trip', next: 'Post-trip in 7 days', n: 7, words: 'days to Post-trip', phases: [P('Book', 'ticket', 'purple', '2026-10-01', '2026-10-01'), P('Pack', 'suitcase-rolling', 'teal', '2026-10-02', '2026-10-04'), P('Trip', 'plane', 'green', '2026-10-05', '2026-10-14'), P('Post-trip', 'images', 'orange', '2026-10-15', '2026-10-21')] },
+    { id: 'ninety', cap: 'A 90-day trip: the long phase takes the room, the short ones keep what they need', today: '2026-10-14', of: 'Phase 2 of 5', name: 'Booking', next: 'Pre-trip in 7 days', n: 7, words: 'days to Pre-trip', phases: [P('Planning', 'clipboard-list', 'blue', '2026-09-01', '2026-09-30'), P('Booking', 'ticket', 'purple', '2026-10-01', '2026-10-20'), P('Pre-trip', 'suitcase-rolling', 'teal', '2026-10-21', '2026-10-30'), P('Trip', 'plane', 'green', '2026-10-31', '2026-11-20'), P('Post-trip', 'images', 'orange', '2026-11-21', '2026-11-29')] },
+    { id: 'months', cap: 'A 212-day space', today: '2026-11-20', of: 'Phase 2 of 3', name: 'Booking', next: 'Trip in 42 days', n: 42, words: 'days to Trip', phases: [P('Planning', 'clipboard-list', 'blue', '2026-08-01', '2026-10-31'), P('Booking', 'ticket', 'purple', '2026-11-01', '2026-12-31'), P('Trip', 'plane', 'green', '2027-01-01', '2027-02-28')] },
+    { id: 'twelve', cap: 'Twelve phases: each keeps its least width, the names are cut and the tip has the rest', today: '2026-10-14', of: 'Phase 6 of 12', name: 'Pre-trip', next: 'Trip in 8 days', n: 8, words: 'days to Trip', phases: ['One', 'Two', 'Three', 'Four', 'Five', 'Pre-trip', 'Trip', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'].map((n, i) => P(n, 'flag', TINTS[i % 8], isoDay(dayNo('2026-09-01') + i * 5), isoDay(dayNo('2026-09-01') + i * 5 + 4))) },
+    { id: 'gap', cap: 'A gap between two phases: the days no phase covers are a thin empty slice (today is in it)', today: '2026-10-12', of: 'Up next, phase 2 of 2', name: 'Trip', next: 'Trip in 3 days', n: 3, words: 'days to Trip', phases: [P('Booking', 'ticket', 'purple', '2026-10-01', '2026-10-10'), P('Trip', 'plane', 'green', '2026-10-15', '2026-10-25')] },
+    { id: 'lead', cap: 'Today before the first phase: no line on the track, the label says what is next', today: '2026-10-28', of: 'Up next, phase 1 of 3', name: 'Pre-trip', next: 'Pre-trip in 4 days', n: 4, words: 'days to Pre-trip', phases: [P('Pre-trip', 'suitcase-rolling', 'teal', '2026-11-01', '2026-11-04'), P('Trip', 'plane', 'green', '2026-11-05', '2026-11-11'), P('Post-trip', 'images', 'orange', '2026-11-12', '2026-11-18')] },
+    { id: 'trail', cap: 'Today after the last phase: every segment is done', today: '2026-11-22', of: 'Phase 3 of 3, done', name: 'Post-trip', next: '', nocount: true, phases: [P('Pre-trip', 'suitcase-rolling', 'teal', '2026-11-01', '2026-11-04'), P('Trip', 'plane', 'green', '2026-11-05', '2026-11-11'), P('Post-trip', 'images', 'orange', '2026-11-12', '2026-11-18')] },
+    { id: 'oneday', cap: 'Today inside a 1-day phase: the line on its segment', today: '2026-11-07', of: 'Phase 2 of 3', name: 'Travel', next: 'Trip tomorrow', n: 1, words: 'day to Trip', phases: [P('Prep', 'suitcase-rolling', 'teal', '2026-11-01', '2026-11-06'), P('Travel', 'plane', 'blue', '2026-11-07', '2026-11-07'), P('Trip', 'location-dot', 'green', '2026-11-08', '2026-11-14')] },
   ];
-  const scaleBody = (w) => wrap(`<div class="pm-jr-list">${EXAMPLES.map((x) => `${CAP(x.cap)}<div>${strip({ phases: x.phases, today: x.today, text: x.text, n: x.n, words: x.words, nocount: x.nocount, facts: false })}</div>`).join('')}
-    <p class="pm-jr-note">${w > 640 ? 'Every day is an equal slice of the bar; a band is its days wide (less the 2px gap). Ticks are 4px hairlines under the bar. The pin and its 2px stem stand above the bar at the middle of today\'s slice.' : 'The slim line keeps the same proportions: no ticks or dates, a 7px dot at today. Tap a band: its name and dates show in a tooltip.'}</p></div>`);
-  const tipBody = () => wrap(`<div class="pm-jr-list" style="padding-top:44px">${CAP('A tap on a band (here the Trip) shows its name and dates')}${strip({ phases: EXAMPLES[2].phases, today: EXAMPLES[2].today, text: EXAMPLES[2].text, n: 7, words: 'days to Post-trip', facts: false })}</div>`);
+  const scaleBody = (w) => wrap(`<div class="pm-jr-list">${EXAMPLES.map((x) => `${CAP(x.cap)}<div>${strip({ phases: x.phases, today: x.today, of: x.of, name: x.name, next: x.next, n: x.n, words: x.words, nocount: x.nocount, facts: false })}</div>`).join('')}
+    <p class="pm-jr-note">${w > 640 ? 'A segment is as wide as its phase is long, but never under what it needs to be read (room for its name and dates while every segment can have it, else 52px). The thin line stands inside the segment we are in, as far as today.' : 'The slim line keeps the same proportions: no names or dates, a 7px dot at today. Tap a segment: its name and dates show in a tooltip.'}</p></div>`);
+  const tipBody = () => wrap(`<div class="pm-jr-list" style="padding-top:44px">${CAP('A tap on a segment (here the Trip) shows its name and dates')}${strip({ phases: EXAMPLES[1].phases, today: EXAMPLES[1].today, of: EXAMPLES[1].of, name: EXAMPLES[1].name, next: EXAMPLES[1].next, n: 7, words: 'days to Post-trip', facts: false })}</div>`);
 
   const statesBody = () => wrap(`<div class="pm-jr-list">
-    ${CAP('Past 12%, current = the neutral selected fill with "Now" and a 2px progress line, ahead 22%, off (a phase with no dates) = a dashed neutral hairline at the end')}<div class="pm-jr-head">${journey({ offs: 1, phases: PHASES.concat([BUFFER]) })}</div>
-    ${CAP('Today before the first phase (lead): the pin stands in a 28px zone at the left end')}<div class="pm-jr-head">${journey({ today: '2026-08-25', phases: PHASES })}</div>
-    ${CAP('Today after the last phase (trail): the pin stands in a 28px zone at the right end')}<div class="pm-jr-head">${journey({ today: '2026-11-27', phases: PHASES })}</div>
-    ${CAP('A band under the pointer or lit by its row in Set up: a stronger fill')}<div class="pm-jr-head">${journey({ lit: 2 })}</div>
+    ${CAP('Past 12% and "done", the one we are in the neutral selected fill with ", now", the day count and a fill as far as today, ahead 22%, no dates a dashed neutral hairline')}<div class="pm-jr-head">${journey({ phases: PHASES.concat([BUFFER]) })}</div>
+    ${CAP('Today before the first phase: no line')}<div class="pm-jr-head">${journey({ today: '2026-08-25', phases: PHASES })}</div>
+    ${CAP('Today after the last phase: every segment done')}<div class="pm-jr-head">${journey({ today: '2026-11-27', phases: PHASES })}</div>
+    ${CAP('A segment under the pointer or lit by its row in Set up: a stronger fill')}<div class="pm-jr-head">${journey({ lit: 2 })}</div>
     ${CAP('The eight tints, past (12%), current, ahead (22%) and ahead')}<div class="pm-jr-head" style="display:flex;flex-direction:column;gap:6px">${TINTS.map((t) => journey({ plain: true, today: '2026-10-14', label: t, phases: [P(t[0].toUpperCase() + t.slice(1), 'location-dot', t, '2026-10-01', '2026-10-10'), P('Current', 'location-dot', t, '2026-10-11', '2026-10-20'), P('Next', 'location-dot', t, '2026-10-21', '2026-10-30'), P('Later', 'location-dot', t, '2026-10-31', '2026-11-09')] })).join('')}</div>
   </div>`);
 
@@ -307,37 +298,36 @@ window.DS_PROPOSED = window.DS_PROPOSED || { families: [] };
     const dim = (rows) => `<table class="ds-table"><tbody>${rows.map((r) => `<tr>${r.map((c, i) => (i === 0 ? `<td><b>${c}</b></td>` : `<td>${c}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
     const code = (s) => `<pre class="ds-pre">${h(s)}</pre>`;
     block.innerHTML = `<header><h3 id="journey-h"><a href="#journey">Journey bar: status strip, phases and countdown</a></h3><span class="ds-status-chip ds-st-approved">Approved</span><span class="ds-count">the strip, its chips, the journey bar, the Set up band, the Planner's caps and rail</span></header>
-<p class="ds-desc"><b>Decided 2026-10-21: approved as drawn.</b> (1) The strip is 57px with the day grid (the 1px rule and 56px: the pin, the 24px bar, the ticks and their dates; a slim 28px line on a phone) with the journey as a 2px line along the foot on a phone. (2) Every chip in the header is 28px high and a Chips look: the phase chip, the countdown (a 22% accent fill, the number 16px weight 600, not 800), the facts and the attention pill (the count is a count badge). (3) The journey bar's bands are 24px high and as wide as their days with a hairline and the medium corner, a tint fill by state: past 12%, ahead 22%, current the neutral selected fill with its name in the accent mix and the text "Now"; off is a dashed neutral hairline. (4) The today pin is a 14px high round pin in the micro count's fill with the day number, above the bar, and a 2px stem down through the bar; its label is its name. (5) The phase tag is the Chips tag and "Now" the Chips status label. (6) The Set up band keeps its content with fills only. (7) The Planner's caps and rail are drawn as a proposal. <b>Revised 2026-10-21 (feedback): the journey bar is a proportional day grid.</b> Every day is an equal slice of the bar, so a band is as wide as its phase is long, the gaps between phases show, and the today pin stands above the bar at the middle of today's day. See "The day grid".</p>
-<nav class="ds-toc" aria-label="In this family"><a href="#journey-strips">The strip at 1280, 700 and 390</a><a href="#journey-grid">The day grid</a><a href="#journey-scale">Scale examples</a><a href="#journey-states">Band states</a><a href="#journey-chips">Header chips</a><a href="#journey-setup">Set up band</a><a href="#journey-plan">Caps and rail</a><a href="#journey-tags">Phase tags</a><a href="#journey-contrast">Contrast</a><a href="#journey-map">Today to proposed</a><a href="#journey-alias">Aliases</a><a href="#journey-tokens">Tokens</a><a href="#journey-contract">Markup</a><a href="#journey-decided">Decided 2026-10-21</a></nav>
+<p class="ds-desc"><b>Decided 2026-10-21: approved as drawn.</b> (1) The strip is 57px with the day grid (the 1px rule and 56px: the pin, the 24px bar, the ticks and their dates; a slim 28px line on a phone) with the journey as a 2px line along the foot on a phone. (2) Every chip in the header is 28px high and a Chips look: the phase chip, the countdown (a 22% accent fill, the number 16px weight 600, not 800), the facts and the attention pill (the count is a count badge). (3) The journey bar's bands are 24px high and as wide as their days with a hairline and the medium corner, a tint fill by state: past 12%, ahead 22%, current the neutral selected fill with its name in the accent mix and the text "Now"; off is a dashed neutral hairline. (4) The today pin is a 14px high round pin in the micro count's fill with the day number, above the bar, and a 2px stem down through the bar; its label is its name. (5) The phase tag is the Chips tag and "Now" the Chips status label. (6) The Set up band keeps its content with fills only. (7) The Planner's caps and rail are drawn as a proposal. <b>Revised 2026-10-21 (feedback): the journey bar is a proportional day grid.</b> Every day is an equal slice of the bar, so a band is as wide as its phase is long, the gaps between phases show, and the today pin stands above the bar at the middle of today's day. See "The track". <b>Revised 2026-12-04 (the left nav plan, decision 7): the journey bar is a segmented track.</b> One segment per phase with its name and its dates under it, the phase we are in marked ", now" and filled as far as today with a thin line, "Phase N of M" before it and "N of M goals done" and what is next after it. See "The track".</p>
+<nav class="ds-toc" aria-label="In this family"><a href="#journey-strips">The strip at 1280, 700 and 390</a><a href="#journey-grid">The track</a><a href="#journey-scale">Scale examples</a><a href="#journey-states">Band states</a><a href="#journey-chips">Header chips</a><a href="#journey-setup">Set up band</a><a href="#journey-plan">Caps and rail</a><a href="#journey-tags">Phase tags</a><a href="#journey-contrast">Contrast</a><a href="#journey-map">Today to proposed</a><a href="#journey-alias">Aliases</a><a href="#journey-tokens">Tokens</a><a href="#journey-contract">Markup</a><a href="#journey-decided">Decided 2026-10-21</a></nav>
 
 <h4 class="ds-h4" id="journey-strips">The strip at 1280, 700 and 390</h4>
-<p class="ds-desc">Things give way in the existing order as the line narrows: the facts (one by one, all gone at 760px), the names in the bands (below 760px), the days to go, then the end of the sentence. On a phone it is the slim line.</p>
+<p class="ds-desc">Things give way in the existing order as the line narrows: the facts (one by one, all gone at 760px), then each segment says less (its name and dates, the name, the fill alone). On a phone it is the slim line.</p>
 <div data-slot="strips"></div>
 ${dim([
     ['1 Strip', '57px with the day grid (<code>--jr-strip-grid-h</code>; the product\'s <code>--status-strip-h</code> is 44px without it) on the header surface (<code>--header-bg</code>, words <code>--header-text</code>), 12px of padding, 12px between its parts, a 1px hairline on top. A phone: 28px (<code>--status-strip-slim-h</code>), unchanged.'],
     ['2 Header chip', '30px, 13px words weight 500, <code>--radius-small</code>, a transparent 1px edge, 10px of padding, 6px between icon and words. Neutral fill: the header text at 8%; hover 14%; pressed 20%.'],
-    ['3 Phase chip', 'A 10px dot in the phase\'s tint (8px on a phone), then the sentence. It opens the phase sheet. The words stay its name; the dot never stands alone for meaning.'],
+    ['3 Label block', 'Two lines in one button: "Phase 2 of 3" (12px, muted), then a 10px dot in the phase\'s tint and its name (13px). It opens the phase sheet. Before the first phase or in a gap: "Up next, phase 2 of 3" and the next phase\'s name; after the last: "Phase 3 of 3, done". On a phone one line: the name, then "Phase 2 of 3".'],
     ['4 Countdown', '<code>--accent</code> at 22%; the number 16px weight 600, the words 13px, on one baseline. Gone on a phone.'],
     ['5 Facts', 'Up to three; an icon and words; the budget fills from the left (accent at 22%) as wide as its share. Gone below 760px.'],
     ['6 Attention pill', 'A warn-tone fill (the gold tint at 18% over the header) with readable words, and the count as a Chips count badge. At the right end; it has its own polite status.'],
-    ['7 Journey bar', 'A grid of days: the bar\'s width is the whole trip (first phase start to last phase end), each day an equal slice (<code>--day-w</code>). A band is 24px high, <code>days x day width - 2px</code> wide (1px of gap each side), with a 1px <code>--border</code> hairline and <code>--radius-medium</code>. Past 12%, ahead 22%, current <code>--selected-bg</code> with the accent mix, "Now" and a 2px progress line along its foot (how far through the phase today is, ending at the pin). Days no phase covers: an empty slice, a dashed neutral hairline. A phase with no dates (off): a 14px dashed stub at the right end.'],
-    ['8 Today pin', 'Above the bar, never on a band: a 14px high round pin (20px wide at least) in the micro count\'s fill with the <code>--on-accent</code> day of the month (11px, weight 600), and a 2px stem of the same fill down through the bar. The stem stands at the middle of today\'s slice. Its name is "Today, 14 October". Today before the first phase or after the last: the pin stands in a 28px zone at that end. On a phone: a 7px dot on the line.'],
-    ['9 Band label', 'Inside its own band, never under the stem: icon and name from 96px wide (and "Now" from 140px), the icon alone from 28px, nothing but the fill below that. A label that would touch the stem moves to the other end of its band, then drops a step. Hover, focus or a tap on any band shows its name and dates in a tooltip.'],
-    ['10 Grid ticks', '1px neutral hairlines (<code>--header-text</code> at 28%) 4px high under the bar, never coloured. Up to 31 days: one at each day boundary, dates under the slices (day names when a slice is 44px or more); up to 120 days: one at each Monday; beyond: one at each month start. The first and last dates label the ends; 11px muted dates sit every week or month, as many as fit with 8px between. Gone on a phone.'],
+    ['7 Track', 'One segment per phase, 40px high, in a row; each as wide as its phase is long (<code>--x</code>, <code>--w</code>, 2px between), never under the width that lets it be read. A segment: the phase\'s name (13px), then its dates (12px, muted). Past 12% of the tint and "done"; the phase we are in the neutral selected fill with ", now" and "day 31 of 86", and a stronger fill from the left as far as today; ahead 22%. A phase with no dates: a dashed neutral hairline, "No dates". Days no phase covers: a thin dashed slice.'],
+    ['8 Today line', 'A thin 2px line at the edge of the fill, inside the segment we are in, where today falls (the middle of today\'s slice), under the segment\'s words. No number: the day is said in words in the segment ("day 31 of 86"). In a gap it stands in the gap. Today before the first phase or after the last: no line. On a phone: a 7px dot on the 2px line.'],
+    ['9 Segment words', 'What fits, longest first: name and dates ("Oct 21 to Nov 3, done"), the name alone, nothing. A name that is cut ends in an ellipsis. Hover, focus or a tap on any segment shows its name and dates in a tooltip.'],
+    ['10 Closing block', 'A button with two lines: what the measure counts ("1 of 3 goals done", "1 of 3 phases done"; none when the measure is the dates) and what is next ("Review in 56 days", "Review tomorrow"). The countdown stays beside it only when the main phase is further off than the next one.'],
   ])}
 
-<h4 class="ds-h4" id="journey-grid">The day grid</h4>
+<h4 class="ds-h4" id="journey-grid">The track</h4>
 ${dim([
-    ['Width', 'Bar width = the trip window (first phase start to last phase end, inclusive) + a 28px lead zone if today is before it + a 28px trail zone if after + 16px for each phase with no dates. Day width = the rest / the number of days.'],
-    ['Band', 'x = zone + (start day) x day width + 1px; width = days x day width - 2px (never under 2px). Band widths are in proportion to their days within 1px.'],
-    ['Pin', 'x = zone + (today\'s day) x day width + half a day: the centre of today\'s slice. In the lead or trail zone: the middle of the zone.'],
-    ['Label by band width', '96px or more: icon + name (+ "Now" from 140px); 28px to 96px: icon only; under 28px: none. Never wider than its band, never touching the stem; if it would, it moves to the band\'s other end, then drops a step.'],
-    ['Ticks by trip length', '31 days or fewer: every day. 32 to 120: every Monday. More: every month start. Labels at the ends, then as many as fit with 8px between; a phone shows no ticks or labels.'],
-    ['The maths', '<code>journeyLayout(phases, today, width, opts)</code> in <code>proposed-journey.js</code> is pure: it takes dated phases (start, end), today and the bar\'s width in px and returns each band\'s x, width, state and label mode, the gaps, the ticks and labels, and the pin\'s x. The product build reuses it; the check tests it on its own.'],
+    ['Width', 'The track\'s width is shared by the phases\' days (a phase with an open end runs two weeks past today). A segment that would be narrower than its least gets its least, and the others share what is left by their days; when even the least widths do not fit, each takes its share of the whole. The least is room for the segment\'s name and dates (up to 160px of dates) while every segment can have it, else 52px. A phase with no dates keeps its least; a gap between phases is a thin slice (8px at least).'],
+    ['Segment', 'x = the widths before it + 1px; width = its slot - 2px. Inside: 8px of room each side.'],
+    ['Today line', 'x = the segment\'s left + its progress x its width, progress being (the day we are in - 0.5) / the phase\'s days. Only inside a segment or a gap.'],
+    ['Words by width', 'The longest of the segment\'s names that fits, then the longest of its dates that fits: both, the name alone, or nothing (under 36px).'],
+    ['The maths', '<code>journeyLayout(segments, width, opts)</code> in <code>proposed-journey.js</code> is pure: it takes the segments (the kind, the days, the names and dates it may say, how far today is through it) and the track\'s width in px, and returns each segment\'s x, width and words, how far to fill the one we are in, and where today\'s line goes. The product reuses it; the words come from <code>Phases.phaseTrack</code> (public/phases.js).'],
   ])}
 
 <h4 class="ds-h4" id="journey-scale">Scale examples</h4>
-<p class="ds-desc">Nine journeys that stress it, at 1280, 700 and 390: a 3-day weekend, a 7-day trip, a 21-day trip with phases of 1, 3, 10 and 7 days, a 90-day trip, a 212-day trip, a gap between two phases, today before the first phase, today after the last, and today inside a 1-day phase. Then the slim line\'s tooltip.</p>
+<p class="ds-desc">Nine journeys that stress it, at 1280, 700 and 390: a 3-day weekend, a 21-day trip with phases of 1, 3, 10 and 7 days, a 90-day trip, a 212-day space, twelve phases, a gap between two phases, today before the first phase, today after the last, and today inside a 1-day phase. Then the slim line\'s tooltip.</p>
 <div data-slot="scale"></div>
 
 <h4 class="ds-h4" id="journey-states">Band states</h4>
@@ -369,9 +359,8 @@ ${tbl(['Today', 'Proposed'], [
     ['<code>.status-togo</code>: 28px (today), an accent 22% fill, the number at 1.25 times the nav size in weight 800', '30px, the same fill; the number 16px weight 600 (the type scale and weights).'],
     ['<code>.status-fact</code>: 28px (today), an 8% fill, a neutral edge', '30px, the same fill; the edge is transparent (a Chips look).'],
     ['<code>.attention-count</code>: 24px, round, solid accent, weight 700', 'A 30px tone chip with a count badge in it (99+ at most). Not solid, not round.'],
-    ['<code>.status-track</code>: equal-width bands in a flex row (<code>flexGrow</code> by <code>bandShares</code>), a 4px gap, no scale for how long a phase is', 'A day grid: each band <code>days x day width - 2px</code> wide, placed by <code>--x</code> and <code>--w</code> from <code>journeyLayout</code>; gaps between phases show as dashed slices; ticks and dates under the bar.'],
-    ['<code>.status-today</code>: an inline 28px circle inside the band (or beside the bands at a lead or trail end), covering the band\'s name and pushing bands about', 'A 14px pin above the bar with a 2px stem through it, at the middle of today\'s slice (<code>--pin-x</code>, <code>--day-offset</code>). It never covers a label and never moves a band.'],
-    ['<code>.status-band-box</code>: the name dropped by CSS below a width, the side set by <code>.end</code>', 'The label mode (full, icon, none) and side are decided by <code>journeyLayout</code> from the band\'s width and the stem, written as <code>data-label</code> and <code>data-align</code>.'],
+    ['<code>.status-track</code>: a day grid, a pin with the day of the month above it, ticks and dates under the bar', 'A segmented track: each segment <code>--x</code> and <code>--w</code> from <code>journeyLayout</code>, with its name and dates in it; a thin line at today with no number; the ticks and the dates under the bar are gone.'],
+    ['<code>.status-band-box</code>, the icon, "Now" and the label modes of the day grid', 'The segment\'s name (", now" on the one we are in) and its dates, by the room the segment has (<code>data-label</code> full, name, none).'],
     ['<code>.phase-today</code>: a 2px dashed <code>border-left</code>', 'A 2px dashed neutral line drawn as a block (not an edge).'],
     ['The phone\'s slim line with a 2px bar along its foot', 'Kept: 28px with the 2px journey line and a dot at today.'],
   ])}
@@ -380,7 +369,7 @@ ${tbl(['Today', 'Proposed'], [
 ${tbl(['Component', 'New name', 'Older names that take the same rules'], [
     ['Strip', '<code>.sdk-strip</code> (<code>-said</code>, <code>-facts</code>)', '<code>.status-strip</code> <code>.status-said</code> <code>.status-facts</code>'],
     ['Header chip', '<code>.sdk-strip-chip</code> with <code>-phase</code> (<code>-dot</code>, <code>-sentence</code>), <code>-count</code> (<code>-n</code>, <code>-words</code>), <code>-fact</code>, <code>-attn</code>', '<code>.phase-chip</code> (<code>.phase-dot</code>, <code>.phase-chip-label</code>), <code>.status-togo</code> (<code>-days</code>, <code>-words</code>), <code>.status-fact</code>, <code>.attention-count</code>'],
-    ['Journey bar', '<code>.sdk-journey</code>, <code>.sdk-band</code> (<code>data-state</code> past, current, ahead, off; <code>-box</code>, <code>-name</code>, <code>-icon</code>, <code>-now</code>), <code>.sdk-today</code>', '<code>.status-track</code>, <code>.status-band</code> with <code>.past</code>, <code>.current</code>, <code>.off</code>, <code>.status-band-box</code>, <code>-name</code>, <code>-icon</code>, <code>.status-today</code>'],
+    ['Journey bar', '<code>.sdk-journey</code>, <code>.sdk-band</code> (<code>data-state</code> past, current, ahead; <code>data-kind</code> off; <code>-name</code>, <code>-dates</code>, <code>-progress</code>)', '<code>.status-track</code>, <code>.status-band</code> with <code>.past</code>, <code>.current</code>, <code>.off</code>, <code>.status-band-box</code>, <code>-name</code>, <code>-icon</code>, <code>.status-today</code>'],
     ['Set up band', '<code>.sdk-phase-strip</code>, <code>.sdk-phase-bands</code>, <code>.sdk-phase-band</code> (<code>-label</code>, <code>-span</code>, <code>-now</code>), <code>.sdk-phase-today</code>', '<code>.phase-strip</code>, <code>.phase-bands</code>, <code>.phase-band</code>, <code>.phase-band-label</code>, <code>-span</code>, <code>-now</code>, <code>.phase-today</code>'],
     ['Phase tag', '<code>.sdk-chip-tag</code> (Chips)', '<code>.phase-tag</code> <code>.phase-tag-now</code> <code>.phase-tag-main</code>'],
   ])}
@@ -390,7 +379,7 @@ ${tbl(['Component', 'New name', 'Older names that take the same rules'], [
 ${tbl(['Token', 'Value', 'Used for'], [
     ['<code>--status-strip-h</code> <code>--status-strip-slim-h</code>', '44px, 28px', 'The strip. Same as today.'],
     ['<code>--jr-chip-h</code>', '30px', 'Every chip in the header (22px on the phone\'s slim line). Proposed token.'],
-    ['<code>--jr-band-h</code> <code>--jr-pin</code> <code>--jr-line</code> <code>--jr-phase-h</code> <code>--jr-rail</code>', '24px, 28px, 2px, 58px, 6px', 'The journey bar band, the pin, the phone line, the Set up band and the rail. Proposed tokens.'],
+    ['<code>--jr-seg-h</code> <code>--jr-seg-top</code> <code>--jr-line</code> <code>--jr-phase-h</code> <code>--jr-rail</code>', '40px, 8px, 2px, 58px, 6px', 'The track\'s segment, its place in the strip, the today line and the phone line, the Set up band and the rail. Proposed tokens.'],
     ['<code>--jr-past</code> <code>--jr-ahead</code> <code>--jr-count</code> <code>--jr-fact</code>', '12%, 22%, 22%, 8%', 'The band fills, the countdown fill, the fact fill. Proposed tokens (the values are today\'s).'],
     ['<code>--header-bg</code> <code>--header-text</code> <code>--selected-bg</code> <code>--micro-fill</code> <code>--warn</code> <code>--tint-*</code> <code>--border</code>', 'the theme\'s, and the Chips family\'s', 'The strip, the current band, the pin, the attention tone, the tints, the hairlines.'],
   ])}
@@ -399,19 +388,17 @@ ${tbl(['Token', 'Value', 'Used for'], [
 ${code(`<div class="sdk-strip" role="region" aria-label="Where we are in the journey">
   <div class="sdk-strip-said">
     <button class="sdk-strip-chip sdk-strip-phase" data-tint="purple" aria-expanded="false">
-      <span class="sdk-strip-dot" aria-hidden="true"></span><span class="sdk-strip-sentence">Booking · day 8 of 21</span></button>
+      <span class="sdk-strip-of">Phase 2 of 5</span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"></span><span class="sdk-strip-sentence">Booking</span></span></button>
   </div>
-  <div class="sdk-journey" role="group" aria-label="Journey: ..." style="--day-w: 10.86px; --zone: 0px">   <!-- alias .status-track; written by journeyLayout -->
-    <span class="sdk-band" data-state="past" data-tint="blue" data-label="full" aria-label="Planning, Sep 1 to 30" tabindex="0" style="--days: 30; --x: 1px; --w: 324.8px">
-      <span class="sdk-band-box" data-align="start"><i class="sdk-band-icon fa-solid fa-clipboard-list"></i><span class="sdk-band-name">Planning</span></span></span>
-    <span class="sdk-band" data-state="current" data-tint="purple" data-label="full" style="--days: 21; --x: 326.8px; --w: 226px">
-      <span class="sdk-band-box" data-align="end"><span class="sdk-band-name">Booking</span><span class="sdk-band-now">Now</span></span>
-      <span class="sdk-band-progress" style="--p: 150px"></span></span>
-    <span class="sdk-gap" style="--days: 3; --x: 554px; --w: 30px"></span>   <!-- days no phase covers -->
-    <span class="sdk-band" data-state="off"></span>
-    <i class="sdk-tick" style="--x: 0px"></i> ...   <span class="sdk-tick-label" data-align="s" style="--x: 0px">Sep 1</span> ...
-    <span class="sdk-today" role="img" aria-label="Today, 14 October" style="--pin-x: 403px; --day-offset: 43">14<span class="sdk-today-stem"></span></span>
+  <div class="sdk-journey" role="group" aria-label="Journey: ...">   <!-- alias .status-track; written by journeyLayout -->
+    <span class="sdk-band" data-state="past" data-tint="blue" data-label="full" aria-label="Planning, Sep 1 to 30, done" tabindex="0" style="--x: 1px; --w: 156px">
+      <span class="sdk-band-name">Planning</span><span class="sdk-band-dates">Sep 1 to 30, done</span></span>
+    <span class="sdk-band" data-state="current" data-tint="purple" data-label="full" tabindex="0" style="--x: 159px; --w: 226px">
+      <span class="sdk-band-progress" aria-hidden="true" style="--p: 150px"></span><span class="sdk-band-name">Booking, now</span><span class="sdk-band-dates">Oct 1 to 21 · day 14 of 21</span></span>
+    <span class="sdk-gap" style="--x: 386px; --w: 30px"></span>   <!-- days no phase covers -->
+    <span class="sdk-band" data-state="ahead" data-kind="off" data-tint="pink" aria-label="Buffer, no dates" tabindex="0" style="--x: 417px; --w: 52px"></span>
   </div>
+  <button class="sdk-strip-chip sdk-strip-close"><span class="sdk-strip-tally">1 of 3 goals done</span><span class="sdk-strip-next">Pre-trip in 8 days</span></button>
   <button class="sdk-strip-chip sdk-strip-count"><span class="sdk-strip-count-n">12</span><span class="sdk-strip-count-words">days to Trip</span></button>
   <div class="sdk-strip-facts"><button class="sdk-strip-chip sdk-strip-fact" style="--p: 62%">...</button></div>
   <button class="sdk-strip-chip sdk-strip-attn" data-tone="warn"><span class="sdk-badge">3</span><span>need action</span></button>
@@ -423,9 +410,9 @@ ${code(`<div class="sdk-strip" role="region" aria-label="Where we are in the jou
   <h4 class="sdk-cap sdk-cap-end">...<span>Booking ends</span></h4>
 </section>`)}
 ${dim([
-    ['State', '<code>data-state="past"</code>, <code>"current"</code>, <code>"ahead"</code> (the default) or <code>"off"</code> on a band; <code>.lit</code> while the band\'s row is under the pointer. The tint is <code>data-tint</code>.'],
+    ['State', '<code>data-state="past"</code>, <code>"current"</code> or <code>"ahead"</code> (the default) on a segment, <code>data-kind="off"</code> for a phase with no dates; <code>.lit</code> while the band\'s row is under the pointer. The tint is <code>data-tint</code>.'],
     ['Narrow', '640px and below: the slim 28px line (the CSS does it; the markup is the same, the dates and ticks are not drawn). Below 760px the facts are hidden by the CSS; the script still drops facts one by one from the end as the line fills. The names in the bands follow the band\'s width, not the window\'s.'],
-    ['Custom properties', '<code>--days</code> a band\'s length in days; <code>--x</code> and <code>--w</code> its place and width in px from the bar\'s left edge; <code>--pin-x</code> the pin\'s centre; <code>--day-offset</code> the days from the first day to today; <code>--day-w</code> and <code>--zone</code> on the bar. <code>journeyLayout</code> computes them from the phases\' dates; the bar is laid out again when its width changes.'],
+    ['Custom properties', '<code>--x</code> and <code>--w</code> a segment\'s place and width in px from the track\'s left edge; <code>--p</code> how far today is into the segment: the fill of the one we are in and the thin line at its edge. <code>journeyLayout</code> computes them; the track is laid out again when its width changes.'],
   ])}
 
 <h4 class="ds-h4" id="journey-decided">Decided 2026-10-21</h4>
@@ -435,8 +422,8 @@ ${tbl(["Decided as drawn","Why"], [
     ["The attention pill is a warn (gold) tone, not accent or neutral","It means something needs action. The countdown is already the accent."],
     ["On a phone the journey is a 2px line made of the bands; on a desktop it is the 24px bands, with no separate line","A 24px band does not fit a 28px line. It is how the slim line works today."],
     ["The journey line's bands keep their tints at 28% and 55%","A 2px line needs a stronger fill than a 24px band to be seen."],
-    ["The strip is 57px with the day grid; the phone\'s line stays 28px","The pin above the bar, the date labels under it and the 24px band need 56px; a 44px strip cannot hold them. Chips stay 30px on the same centre line."],
-    ["The journey bar is a proportional day grid (feedback 2026-10-21)","A bar that says how long things are and where today is. Equal-width bands said neither."],
+    ["The strip is 57px with the track; the phone\'s line stays 28px","Two lines of words in a 40px segment need the room; a 44px strip cannot hold them. Chips stay 30px on the same centre line. (Revised 2026-12-04: the day grid, pin and ticks are replaced by the segmented track.)"],
+    ["The journey bar is a segmented track, as wide as each phase is long (feedback 2026-10-21; the track 2026-12-04)","A bar that says how long things are, where today is and what each part is called and when. Equal-width bands said none of it."],
     ["The current band name is weight 600 with \"Now\"","The selected fill alone is quiet; the word makes it certain."],
     ["The Set up band names are weight 500, the main phase 600","The 700 weight folds into 600 (Typography); the main phase stays heavier."],
     ["The caps are 32px high at least and wrap; the end cap is paler","The plan says a cap wraps and is never clipped; the end is the lesser of the pair."],

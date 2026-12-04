@@ -39,7 +39,7 @@ The title bar shows the open document's title as a dropdown. Its menu lists the 
 ## Write a document
 
 1. Open the document and choose **Edit**. If someone else is already editing, **Edit** is off and the page says who. Try again when they are done.
-2. Type. The formatting bar has **Bold**, **Italic**, **Code**, **Heading**, **Bulleted list**, **Numbered list**, **Checklist**, **Quote**, **Link** and **Insert**. **Insert** (the plus) holds **Table**, **Formula** and **Page break**. **Link** asks for the address in a small box, and an existing link can be edited or removed.
+2. Type. The formatting bar has **Bold**, **Italic**, **Code**, **Heading**, **Bulleted list**, **Numbered list**, **Checklist**, **Quote**, **Link** and **Insert**. **Insert** (the plus) holds **Table**, **Formula**, **Picture** and **Page break**. **Link** asks for the address in a small box, and an existing link can be edited or removed.
 3. It saves itself about three seconds after you stop typing. Choose **Done** to finish and let the next person edit.
 
 The edit bar has more at its right end: **Editor**, **Layout** and **Page**, described next.
@@ -111,12 +111,25 @@ With it on, a document has no **Edit** and no **Done**: it is simply editable by
 
 An agent (such as Claude, shown as "Claude (agent)") can read documents, make one, rename one, change its page settings and change its words, when its owner has given it the right to change Documents. It works on the stored document and is named as the last editor, like anyone else.
 
+- **Comments:** it can start a comment on words it quotes exactly (they must stand once in the document), when its owner has ticked **Comment** for it. It shows as "Claude (agent)"; you can undo it from **What it changed**.
 - **Tags:** it can put on and take off tags the space already has (it never makes one), up to 8 on a document, not on a locked one.
 - **What it can do:** make a document, rename it, add text at the end or at the end of a section, replace words that stand exactly once, replace what is under a heading, and change the layout, page size, page numbers or paper. It can ask to delete a document, which a person must approve.
 - **Words it replaces must be unambiguous.** If the words stand twice or not at all, it is told how many times and changes nothing; it then says the words just before or after to tell the places apart.
 - **A document someone has open gets the change from that page.** The agent's change to the words is handed to the open document and the page that saves it applies it, in a few seconds, as one change; everyone in the document sees it arrive, and what people are typing in other places stays. The agent is told it is waiting, and can read whether it was applied, refused (with the sentence, such as "Those words aren't in the document.") or ran out. If no page answers within 30 seconds the change is not made, and asking again writes it to the stored text if nobody has the document open any more. At most five changes wait on one document. A change to the title or the page settings is made at once. A document that is locked says "That document is locked."
 - **The 150,000-character limit holds** for what an agent writes, as it does for you.
 
+### Pictures
+
+**Insert**, then **Picture**, chooses a picture file (JPEG, PNG, WebP or GIF; a GIF becomes its first frame) and puts it at the caret. You can also paste a picture or drop one on the page. For one picture a small box asks for its words, which screen readers say and which show if the picture cannot load; leave it empty if you like, and it shows as "Picture". Several pictures added together go in as one change, so one **Undo** takes them all out.
+
+- **Size and place.** In the rich editor, pick a picture and drag the round handle on its lower right corner to make it narrower or wider (down to 5 percent of the line, up to the whole line). Press a picture for a menu: **Left**, **Centre** or **Right** put it on a line of its own, **In the line of words** puts it back among the words, **Full width** and **Original size** set the width. In the Markdown box these are the picture's title, `![words](upload:... "45% right")`.
+- The picture is sent first; it goes into the text only once it is kept, so a refused picture leaves the document as it was and says why.
+- A picture is as wide as its text at most. On a Paper page it is scaled to fit one page and is never cut across two.
+- In the Markdown box a picture is one line, `![words](upload:...)`. Leave the line as it is; the address is the picture's place in Documents.
+- **Save as Markdown file** keeps each picture's words and leaves its address empty, `![words]()`, because the file holds no picture.
+- A picture's file stays in the space when you take the picture out of the document, so **Undo** and the trash keep working. Each space keeps up to 500 pictures of up to 10 MB.
+- In a window with no way to load files from Documents (a module run in a sandboxed frame) the picture's words show instead.
+
 ## What it does not do yet
 
-Pictures in a document and links to other documents are planned.
+Links to other documents are planned, and so are captions, choosing a picture from the Vault, and tidying up pictures no document uses.

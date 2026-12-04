@@ -230,17 +230,18 @@ try {
   await sleep(2500);
   const miaLast = await lastOf('mia');
   const WS = (await (await fetch(`${srv.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ') } })).json()).shared.find((l) => l.name === 'Workspace').id;
-  // The faces: the Workspace tab wears everyone's; Who is here is not in the desktop bar.
+  // The faces: the Workspace tab wears everyone's, in the left nav; Who is here is in the top bar's right zone beside them
+  // (plan-left-nav-layout.md, decision 1, step 4).
   const faces = await admin.eval(`document.querySelector('#layout-tabs > .layout-tab-side[data-tab-side="${WS}"]')?.getAttribute('aria-label')`);
   ok(/^On Workspace: /.test(faces || '') && /Mia/.test(faces) && /Sam/.test(faces), `the Workspace tab's faces name who is on it (${faces})`);
-  same(await admin.eval(`Boolean(document.querySelector('#who-here-toggle')?.getClientRects().length)`), false, 'Who is here is not in the desktop bar');
+  same(await admin.eval(`Boolean(document.querySelector('#topbar > .nav-right #who-here-toggle')?.getClientRects().length)`), true, 'Who is here is in the top bar\'s right zone');
   // One chevron per tab (Thomas, 2026-12-03): the faces carry no caret of their own; each tab's one menu holds Bring everyone
   // here, who is here and, on the tab shown, Arrange; on a tab not shown it holds no Arrange.
   const chevrons = JSON.parse(await admin.eval(`JSON.stringify((() => {
     const groups = [];
     for (const el of document.querySelectorAll('#layout-tabs > *')) {
       if (el.matches('[data-layout-tab]')) groups.push({ tab: el.dataset.layoutTab, n: 0 });
-      else if (groups.length && !el.matches('.layout-tabs-more, .layout-favorites-note, .layout-modified')) groups[groups.length - 1].n += el.querySelectorAll('.fa-chevron-down, .fa-caret-down').length;
+      else if (groups.length && !el.matches('.layout-favorites-note, .layout-modified')) groups[groups.length - 1].n += el.querySelectorAll('.fa-chevron-down, .fa-caret-down').length;
     }
     return groups;
   })())`));

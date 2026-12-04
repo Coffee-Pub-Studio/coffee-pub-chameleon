@@ -1,6 +1,6 @@
 // Set up (documentation/plans/plan-setup-panel.md; plan-workspaces.md, decision 38): every setting of a space in one side
-// panel on the space's own screen, titled "<Space> Configuration", with tabs and Save and Cancel in an action bar locked to
-// its bottom (public/action-bar.js). The bar's Set up tool puts `body.setting-up` on (and shows pressed), the space's name
+// panel on the space's own screen beside the left nav, titled "Configuration" beside the space's name, with tabs and Save
+// and Cancel in an action bar locked to its bottom (public/action-bar.js). The bar's Set up tool puts `body.setting-up` on (and shows pressed), the space's name
 // becomes an input in the bar, and this panel opens (a full-screen sheet on a phone). `/?setup=<id>#<tab>` opens it from an
 // address (space.js; setupAddress below reads it).
 //
@@ -41,12 +41,12 @@ import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 import { confirmDialog } from './confirm.js';
 import { previewSpaceWelcome } from './welcome-note.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
-import { loadTemplateChoices, spaceTemplatesOn, fillSelect, optionList, changeQuestion, moduleShift, SAME } from './template-choice.js';
+import { loadTemplateChoices, spaceTemplatesOn, fillSelect, optionList, changeQuestion, SAME } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
 
-// The name of the Set up button and of the panel's title: "<space word> Configuration" (Trip Configuration), in the
-// template's word; in an aside, the aside's word. `word` is the page's word helper. One helper, so the two say the same.
-export const configurationLabel = (word, aside = false) => `${word(aside ? 'aside' : 'space', { cap: true })} Configuration`;
+// The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
+// One constant, so the two say the same.
+export const CONFIGURATION_LABEL = 'Configuration';
 
 // The tabs, in the order shown, by rights.
 const WELCOME_MAX = 4000; // the most characters a welcome note may have (server/welcome-note.js, MAX_NOTE)
@@ -476,7 +476,6 @@ export function createSpaceSetup(deps) {
   const membersWord = (cap = false) => word('member', { many: true, cap });
   const modulesWord = (cap = false) => word('module', { many: true, cap });
   const switchRow = (id, label) => `<label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">${label}</span></span><input type="checkbox" class="sdk-switch" role="switch" id="${id}"></label>`;
-  const configLabel = () => configurationLabel(word, Boolean(state && state.space && state.space.isAside)); // the button's name too (space.js setupLabel)
   const tabLabel = (id) => tabLabelOf(id, word);
   const sectionHtml = (id, title, inner, { hidden = false, cls = '' } = {}) => `<section class="setup-section${cls ? ` ${cls}` : ''}" data-section="${id}"${hidden ? ' hidden' : ''}><h3 class="setup-heading">${title}</h3>${inner}</section>`;
 
@@ -885,9 +884,9 @@ export function createSpaceSetup(deps) {
     const contents = tabs.map((id) => `<div role="tabpanel" class="setup-tab-content" id="setup-content-${id}" data-tab="${id}" aria-labelledby="setup-tab-${id}" tabindex="-1" hidden><p class="hint setup-cue" data-cue="${id}">${esc(saveCue(id))}</p>${TAB_HTML[id]()}${id === budgetTabOf(tabs) && !space.isLobby ? budgetSectionHtml() : ''}${id === 'details' && !space.isLobby ? dangerSectionHtml() : ''}</div>`).join('');
     el.innerHTML = `
       <div class="setup-head">
-        <h2 id="space-setup-title">${esc(one ? tabLabel(tabs[0]) : configLabel())}</h2>
+        <h2 id="space-setup-title">${esc(one ? tabLabel(tabs[0]) : CONFIGURATION_LABEL)}</h2>
         <p class="setup-which" id="space-setup-which"></p>
-        <div class="setup-tabs setup-tabs-fit" id="setup-tabs" role="tablist" aria-label="${esc(configLabel())}"${one ? ' hidden' : ''}>${tabButtons}<button type="button" class="core-link layout-tabs-more" id="setup-tabs-more" data-tip="More tabs" aria-label="More tabs" aria-haspopup="menu" aria-expanded="false" hidden><i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i></button></div>
+        <div class="setup-tabs setup-tabs-fit" id="setup-tabs" role="tablist" aria-label="${esc(CONFIGURATION_LABEL)}"${one ? ' hidden' : ''}>${tabButtons}<button type="button" class="core-link layout-tabs-more" id="setup-tabs-more" data-tip="More tabs" aria-label="More tabs" aria-haspopup="menu" aria-expanded="false" hidden><i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i></button></div>
       </div>
       <div class="setup-body">${contents}</div>
       <p class="setup-status status" id="space-setup-status" role="status" aria-live="polite"></p>`;
@@ -2111,7 +2110,7 @@ export function createSpaceSetup(deps) {
     return words;
   }
   function refused(saved, failed, problem) {
-    say(setupSaidWords({ saved, failed, problem }, { setUp: configLabel(), words: fieldWords() }));
+    say(setupSaidWords({ saved, failed, problem }, { setUp: CONFIGURATION_LABEL, words: fieldWords() }));
     const tab = tabOfField(failed, state.tabs);
     if (tab && state.tabs.includes(tab)) select(tab);
     const moduleId = String(failed).startsWith('module:') ? failed.slice(7) : null;
@@ -2140,15 +2139,8 @@ export function createSpaceSetup(deps) {
     // A change of template asks first: what changes now and what stays (the plan's wording).
     if ('template' in patch) {
       const chosen = optionList(state.templates || {}, patch.template || SAME, word).find((o) => o.value === (patch.template || SAME));
-      // Which modules turn off and on here: the template the space reads now against the one it will read, in full.
-      let shift = null;
-      try {
-        const env = (state.templates && state.templates.environment && state.templates.environment.id) || 'default';
-        const read = async (id) => (await api('GET', `/api/environment/templates/${encodeURIComponent(id)}`)).template;
-        const catalog = [{ id: 'chat', name: 'Chat' }, { id: 'conference', name: 'Conference' }, ...(state.installed || []).filter((m) => m.enabled).map((m) => ({ id: m.id, name: m.name }))];
-        shift = moduleShift(await read(state.before.template || env), await read(patch.template || env), catalog);
-      } catch (err) { shift = null; }
-      if (!await confirmDialog(changeQuestion(patch.template ? chosen.label : '', word, shift))) return false;
+      // A template change turns no module on or off (plan-template-modules.md, decision 3): the question says only what changes.
+      if (!await confirmDialog(changeQuestion(patch.template ? chosen.label : '', word))) return false;
       if (!state) return false;
     }
     const moduleChanged = moduleChanges();
@@ -2236,7 +2228,7 @@ export function createSpaceSetup(deps) {
     } finally {
       if (state) { state.saving = false; el.classList.remove('saving'); }
     }
-    const said = setupSaidWords({ saved }, { setUp: configLabel(), words: fieldWords() });
+    const said = setupSaidWords({ saved }, { setUp: CONFIGURATION_LABEL, words: fieldWords() });
     const onDone = opts.onDone;
     close();
     if (typeof onDone === 'function') onDone(answered, said, saved);

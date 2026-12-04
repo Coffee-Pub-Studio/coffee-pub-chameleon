@@ -108,72 +108,15 @@
        stacking a second bar of ours on top of it. -->
   <iframe class="page-overlay" id="page-overlay-frame" title="Page" hidden></iframe>
 
-  <!-- The work area: the always-on column (the call and the chat, plan-one-bar.md step 6) beside the canvas. The whole
-       of it pops out as one. At 640px and below the column is not drawn: the phone keeps its tabs. -->
+  <!-- A space under the top bar (plan-left-nav-layout.md, decision 1 and step 4): the left nav (space.js puts the one drawn
+       by public/space-nav.js first in here: the switcher, the workspaces, Set up), and right of it the area holding the
+       status strip (#subnav, which space.js moves here wider than a phone) above the work area. Pop out takes the whole of
+       it with the top bar. At 640px and below the nav is not drawn and the area is the work area alone, as before. -->
+  <div class="space-body" id="space-body">
+  <div class="space-area" id="space-area">
+  <!-- The work area: the canvas, then the always-on column (the call and the chat, plan-one-bar.md step 6) on its right
+       (plan-left-nav-layout.md, decision 3). At 640px and below the column is not drawn: the phone keeps its tabs. -->
   <div class="work" id="work">
-  <aside class="side-column" id="side-column" aria-label="Call and chat">
-    <!-- The handle: collapses the column to a rail and back. space.js remembers it per space. -->
-    <button class="side-column-toggle" id="side-column-toggle" type="button" aria-expanded="true" data-tip="Collapse" aria-label="Collapse the call and chat"><i class="fa-solid fa-angles-left fa-fw" aria-hidden="true"></i></button>
-    <!-- The call's titlebar, as the chat's, drawn all the time (plan-workspaces.md, decision 15): its name (the environment's
-         name for the conference, else Call), Start call (or Join call) while out of the call (space.js puts the button
-         first in the tools), Pop out while on it, and a "..." with Pop out, Call position, Settings and Leave the call
-         (space.js, the call's place). -->
-    <header class="mf-titlebar side-column-call-head" id="call-head">
-      <span class="mf-titlebar-icon" aria-hidden="true"><i class="fa-solid fa-video fa-fw" id="call-head-icon"></i></span>
-      <span class="mf-titlebar-title side-column-call-title"><span id="call-head-name">Call</span> <span class="call-time nav-text" data-call-time hidden><span aria-hidden="true">&middot;</span> <time aria-live="off" datetime="PT0S">00:00</time></span></span>
-      <span class="mf-titlebar-tools" id="call-head-tools">
-        <button class="mf-icon-btn mf-titlebar-btn" id="call-head-popout" type="button" data-tip="Pop out the call" aria-label="Pop out the call"><i class="fa-solid fa-up-right-from-square fa-fw" aria-hidden="true"></i></button>
-        <button class="mf-icon-btn mf-titlebar-btn" id="call-more" type="button" data-tip="More" aria-label="More for the call" aria-haspopup="menu"><i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i></button>
-      </span>
-    </header>
-    <!-- The call's own area out of the call, where the call fills an area of its own (the Conference layout;
-         plan-workspaces.md, decision 32): one large Start call (Join call while a call is running) and a line saying
-         which. space.js shows it, and joins as the title bar's button does. -->
-    <div class="side-column-call-empty" id="call-empty" hidden>
-      <button class="btn btn-primary" id="call-start" type="button" aria-label="Start call"><i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i> <span id="call-start-label">Start call</span></button>
-      <p class="sdk-empty-line side-column-call-empty-note" id="call-empty-note">You are not in a call.</p>
-    </div>
-    <!-- The conference, as a strip of tiles while on the call (canvas.js puts it here). -->
-    <div class="side-column-strip" id="side-column-strip"></div>
-    <!-- The split between the call's strip and the chat: dragged, or Up and Down with the keyboard. Shown on the call. -->
-    <div class="side-column-splitter side-column-splitter-h" id="side-column-strip-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the call" tabindex="0" title="Drag to resize"></div>
-    <!-- The call out of the column (its own window, or floating): a slim strip with its controls and Bring the call back.
-         Each control clicks the call's own, so it does just what it does there. -->
-    <div class="side-column-call-out" id="call-out" hidden>
-      <span class="call-out-note" id="call-out-note">The call is in its own window</span>
-      <span class="call-out-tools">
-        <button class="fbtn" id="call-out-mic" type="button" data-for="mic" data-tip="Microphone" data-tip-keys="M" aria-label="Microphone"><span class="glyph"><i class="fa-solid fa-microphone fa-fw icon-on" aria-hidden="true"></i><i class="fa-solid fa-microphone-slash fa-fw icon-off" aria-hidden="true"></i></span></button>
-        <button class="fbtn" id="call-out-deafen" type="button" data-for="deafen" data-tip="Mute what you hear" data-tip-keys="D" aria-label="Mute what you hear"><span class="glyph"><i class="fa-solid fa-volume-high fa-fw icon-on" aria-hidden="true"></i><i class="fa-solid fa-volume-xmark fa-fw icon-off" aria-hidden="true"></i></span></button>
-        <button class="fbtn" id="call-out-cam" type="button" data-for="cam" data-tip="Camera" data-tip-keys="V" aria-label="Camera"><span class="glyph"><i class="fa-solid fa-video fa-fw icon-on" aria-hidden="true"></i><i class="fa-solid fa-video-slash fa-fw icon-off" aria-hidden="true"></i><i class="fa-solid fa-spinner fa-spin fa-fw icon-loading" aria-hidden="true"></i></span></button>
-        <button class="fbtn" id="call-out-hangup" type="button" data-for="hangup" data-tip="Leave the call" aria-label="Leave the call"><span class="glyph"><i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i></span></button>
-        <button class="btn btn-small call-out-back" id="call-back" type="button"><i class="fa-solid fa-arrow-left fa-fw" aria-hidden="true"></i> Bring the call back</button>
-      </span>
-    </div>
-    <!-- The chat (canvas.js puts #chat here). -->
-    <div class="side-column-chat" id="side-column-chat"></div>
-    <!-- Collapsed: the chat's unread count, the call's icon (a dot while on the call; a press shows the call, it never
-         starts one) and the faces on the call. -->
-    <div class="side-column-rail" id="side-column-rail">
-      <button class="side-column-rail-chat" id="side-column-rail-chat" type="button" data-tip="Chat" aria-label="Chat"><i class="fa-solid fa-message fa-fw" aria-hidden="true"></i><span class="sdk-badge-micro" id="side-column-rail-unread" hidden></span></button>
-      <button class="side-column-rail-call" id="side-column-rail-call" type="button" data-tip="Show the call" aria-label="Show the call" hidden><i class="fa-solid fa-video fa-fw" id="side-column-rail-call-icon" aria-hidden="true"></i><span class="sdk-dot" id="side-column-rail-call-dot" aria-hidden="true" hidden></span></button>
-      <div class="side-column-rail-faces" id="side-column-rail-faces"></div>
-    </div>
-    <!-- The column's inner edge: dragged to make the column wider or narrower, or Left and Right with the keyboard
-         (Shift for more, Home and End for the least and the most, double-click or Shift+Enter for the default).
-         space.js remembers the width per person (the chat's width preference). -->
-    <div class="side-column-splitter side-column-splitter-v" id="side-column-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the chat column" tabindex="0" title="Drag to resize"></div>
-    <!-- Call position Left and Right: the line between the call (on the left, or the right) and the chat, the same keys
-         as the edge. Shown only then; space.js remembers the call's width per person (prefs.callSideWidth). -->
-    <div class="side-column-splitter side-column-splitter-side" id="side-column-call-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the call beside the chat" tabindex="0" title="Drag to resize" hidden></div>
-    <!-- Call position In the workspace: the call's edge beside the modules docked on the canvas, setting the call's
-         width there (the same keys as the others). Shown only then; space.js remembers the width per person
-         (prefs.callWorkWidth). -->
-    <div class="side-column-splitter side-column-splitter-work" id="side-column-work-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the call in the workspace" tabindex="0" title="Drag to resize" hidden></div>
-    <!-- The Conference layout with the call above or below the chat: the line between the two, setting the chat's
-         height (Up and Down, the same keys as the others). Shown only then; space.js remembers the height per person
-         (prefs.conferenceChatHeight). -->
-    <div class="side-column-splitter side-column-splitter-chat" id="side-column-chat-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the chat" tabindex="0" title="Drag to resize" hidden></div>
-  </aside>
   <!-- Everything in the call lives inside the canvas so it can pop out as one. -->
   <main class="canvas" id="canvas" hidden>
     <!-- Each module owns a column of the space's grid: a content area over
@@ -441,6 +384,72 @@
     </div>
 
   </main>
+  <aside class="side-column" id="side-column" aria-label="Call and chat">
+    <!-- The handle: collapses the column to a rail and back. space.js remembers it per space. -->
+    <button class="side-column-toggle" id="side-column-toggle" type="button" aria-expanded="true" data-tip="Collapse" aria-label="Collapse the call and chat"><i class="fa-solid fa-angles-right fa-fw" aria-hidden="true"></i></button>
+    <!-- The call's titlebar, as the chat's, drawn all the time (plan-workspaces.md, decision 15): its name (the environment's
+         name for the conference, else Call), Start call (or Join call) while out of the call (space.js puts the button
+         first in the tools), Pop out while on it, and a "..." with Pop out, Call position, Settings and Leave the call
+         (space.js, the call's place). -->
+    <header class="mf-titlebar side-column-call-head" id="call-head">
+      <span class="mf-titlebar-icon" aria-hidden="true"><i class="fa-solid fa-video fa-fw" id="call-head-icon"></i></span>
+      <span class="mf-titlebar-title side-column-call-title"><span id="call-head-name">Call</span> <span class="call-time nav-text" data-call-time hidden><span aria-hidden="true">&middot;</span> <time aria-live="off" datetime="PT0S">00:00</time></span></span>
+      <span class="mf-titlebar-tools" id="call-head-tools">
+        <button class="mf-icon-btn mf-titlebar-btn" id="call-head-popout" type="button" data-tip="Pop out the call" aria-label="Pop out the call"><i class="fa-solid fa-up-right-from-square fa-fw" aria-hidden="true"></i></button>
+        <button class="mf-icon-btn mf-titlebar-btn" id="call-more" type="button" data-tip="More" aria-label="More for the call" aria-haspopup="menu"><i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i></button>
+      </span>
+    </header>
+    <!-- The call's own area out of the call, where the call fills an area of its own (the Conference layout;
+         plan-workspaces.md, decision 32): one large Start call (Join call while a call is running) and a line saying
+         which. space.js shows it, and joins as the title bar's button does. -->
+    <div class="side-column-call-empty" id="call-empty" hidden>
+      <button class="btn btn-primary" id="call-start" type="button" aria-label="Start call"><i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i> <span id="call-start-label">Start call</span></button>
+      <p class="sdk-empty-line side-column-call-empty-note" id="call-empty-note">You are not in a call.</p>
+    </div>
+    <!-- The conference, as a strip of tiles while on the call (canvas.js puts it here). -->
+    <div class="side-column-strip" id="side-column-strip"></div>
+    <!-- The split between the call's strip and the chat: dragged, or Up and Down with the keyboard. Shown on the call. -->
+    <div class="side-column-splitter side-column-splitter-h" id="side-column-strip-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the call" tabindex="0" title="Drag to resize"></div>
+    <!-- The call out of the column (its own window, or floating): a slim strip with its controls and Bring the call back.
+         Each control clicks the call's own, so it does just what it does there. -->
+    <div class="side-column-call-out" id="call-out" hidden>
+      <span class="call-out-note" id="call-out-note">The call is in its own window</span>
+      <span class="call-out-tools">
+        <button class="fbtn" id="call-out-mic" type="button" data-for="mic" data-tip="Microphone" data-tip-keys="M" aria-label="Microphone"><span class="glyph"><i class="fa-solid fa-microphone fa-fw icon-on" aria-hidden="true"></i><i class="fa-solid fa-microphone-slash fa-fw icon-off" aria-hidden="true"></i></span></button>
+        <button class="fbtn" id="call-out-deafen" type="button" data-for="deafen" data-tip="Mute what you hear" data-tip-keys="D" aria-label="Mute what you hear"><span class="glyph"><i class="fa-solid fa-volume-high fa-fw icon-on" aria-hidden="true"></i><i class="fa-solid fa-volume-xmark fa-fw icon-off" aria-hidden="true"></i></span></button>
+        <button class="fbtn" id="call-out-cam" type="button" data-for="cam" data-tip="Camera" data-tip-keys="V" aria-label="Camera"><span class="glyph"><i class="fa-solid fa-video fa-fw icon-on" aria-hidden="true"></i><i class="fa-solid fa-video-slash fa-fw icon-off" aria-hidden="true"></i><i class="fa-solid fa-spinner fa-spin fa-fw icon-loading" aria-hidden="true"></i></span></button>
+        <button class="fbtn" id="call-out-hangup" type="button" data-for="hangup" data-tip="Leave the call" aria-label="Leave the call"><span class="glyph"><i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i></span></button>
+        <button class="btn btn-small call-out-back" id="call-back" type="button"><i class="fa-solid fa-arrow-left fa-fw" aria-hidden="true"></i> Bring the call back</button>
+      </span>
+    </div>
+    <!-- The chat (canvas.js puts #chat here). -->
+    <div class="side-column-chat" id="side-column-chat"></div>
+    <!-- Collapsed: the chat's unread count, the call's icon (a dot while on the call; a press shows the call, it never
+         starts one) and the faces on the call. -->
+    <div class="side-column-rail" id="side-column-rail">
+      <button class="side-column-rail-chat" id="side-column-rail-chat" type="button" data-tip="Chat" aria-label="Chat"><i class="fa-solid fa-message fa-fw" aria-hidden="true"></i><span class="sdk-badge-micro" id="side-column-rail-unread" hidden></span></button>
+      <button class="side-column-rail-call" id="side-column-rail-call" type="button" data-tip="Show the call" aria-label="Show the call" hidden><i class="fa-solid fa-video fa-fw" id="side-column-rail-call-icon" aria-hidden="true"></i><span class="sdk-dot" id="side-column-rail-call-dot" aria-hidden="true" hidden></span></button>
+      <div class="side-column-rail-faces" id="side-column-rail-faces"></div>
+    </div>
+    <!-- The column's inner edge, its left one: dragged left to make the column wider, right to make it narrower, or Left
+         (wider) and Right with the keyboard (Shift for more, Home and End for the least and the most, double-click or
+         Shift+Enter for the default).
+         space.js remembers the width per person (the chat's width preference). -->
+    <div class="side-column-splitter side-column-splitter-v" id="side-column-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the chat column" tabindex="0" title="Drag to resize"></div>
+    <!-- Call position Left and Right: the line between the call (on the left, or the right) and the chat, the same keys
+         as the edge. Shown only then; space.js remembers the call's width per person (prefs.callSideWidth). -->
+    <div class="side-column-splitter side-column-splitter-side" id="side-column-call-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the call beside the chat" tabindex="0" title="Drag to resize" hidden></div>
+    <!-- Call position In the workspace: the call's edge beside the modules docked on the canvas, setting the call's
+         width there (the same keys as the others). Shown only then; space.js remembers the width per person
+         (prefs.callWorkWidth). -->
+    <div class="side-column-splitter side-column-splitter-work" id="side-column-work-splitter" role="separator" aria-orientation="vertical" aria-label="Resize the call in the workspace" tabindex="0" title="Drag to resize" hidden></div>
+    <!-- The Conference layout with the call above or below the chat: the line between the two, setting the chat's
+         height (Up and Down, the same keys as the others). Shown only then; space.js remembers the height per person
+         (prefs.conferenceChatHeight). -->
+    <div class="side-column-splitter side-column-splitter-chat" id="side-column-chat-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the chat" tabindex="0" title="Drag to resize" hidden></div>
+  </aside>
+  </div>
+  </div>
   </div>
 
   <!-- @livekit/track-processors (background blur) imports these two by bare

@@ -45,6 +45,11 @@ const BAR = [['#notifications-bell', 'h', 'w'], ['#nav-toggle', 'h', 'w']];
 const SCREENS = [
   { id: 'Home', as: 'mia', url: '/', wait: '.space-choice', specs: [...BAR, ['.mini-head button', 'h', 'w']] },
   { id: 'a space page', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', space: true, specs: [...BAR, ['#phase-chip', 'h']] },
+  // The phone drawer (plan-left-nav-layout.md, step 6): the menu button carries the space's name; in the drawer the switcher, each
+  // workspace with its chevron, New workspace and its chevron, and Leave.
+  { id: 'the phone drawer', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', space: true,
+    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-leave' }, { sleep: 600 }],
+    specs: [...BAR, ['#space-nav .space-switcher-button', 'h'], ['#space-nav [data-layout-tab]', 'h'], ['#space-nav .layout-tab-menu', 'h', 'w'], ['#space-nav .layout-tab-side', 'h', 'w'], ['#space-nav-new', 'h'], ['#space-nav-new-menu', 'h', 'w'], ['#space-nav-leave', 'h']] },
   { id: 'Set up', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { click: '#setup' }, { wait: '.setup-tab' }, { sleep: 800 }],
     specs: [...BAR, ['.setup-tab', 'h'], ['#setup-save', 'h'], ['#setup-cancel-button', 'h'], ['#setup-bar-name', 'h']] },

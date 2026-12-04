@@ -121,7 +121,7 @@
 /* comments (plan-comments): a commented place is tinted; a resolved one is quiet, the one open is stronger. In the Markdown box the words are a copy behind it, so they are clear there. */
 .dl-cmt { background: color-mix(in srgb, var(--accent) 20%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); cursor: pointer; }
 .dl-cmt.is-resolved { background: color-mix(in srgb, var(--text-muted) 14%, transparent); border-bottom-color: color-mix(in srgb, var(--text-muted) 40%, transparent); }
-.dl-cmt.is-current { background: color-mix(in srgb, var(--accent) 38%, transparent); border-bottom-color: var(--accent); }
+.dl-cmt.is-current { background: color-mix(in srgb, var(--accent) 38%, transparent); }
 .dl-cmt-under .dl-cmt { color: transparent; cursor: text; }
 .sheet-edit .edit-text { position: relative; z-index: 1; }
 /* the ruler (#688): a tool, outside the page and never scaled. A strip above the page (left and right margins) sticks to the top of the view; a narrow one in the left gutter runs
@@ -259,6 +259,23 @@
 .rich .dl-source-inline { padding: 0 var(--space-1); }
 .rich .dl-source code { background: none; }
 .rich .dl-object { text-decoration: underline; text-underline-offset: 2px; }
+/* a picture: as wide as its text at most, and on a Paper page no taller than the page's text area (it is scaled, never cut, and never split across a page) */
+.dl-picture { max-width: 100%; max-height: var(--doc-pic-max, 70vh); height: auto; vertical-align: middle; border-radius: var(--radius-small); break-inside: avoid; }
+.dl-picture-left, .dl-picture-center, .dl-picture-right { display: block; }
+.dl-picture-center { margin-left: auto; margin-right: auto; }
+.dl-picture-right { margin-left: auto; }
+.dl-picture[style] { object-fit: contain; }
+/* the rich editor's box around a picture: as wide as the picture's width, with a handle on its lower right corner while it is picked */
+.rich .dl-pic { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; line-height: 0; }
+.rich .dl-pic .dl-picture { width: 100%; }
+.rich .dl-pic-left, .rich .dl-pic-center, .rich .dl-pic-right { display: block; }
+.rich .dl-pic-center { margin-left: auto; margin-right: auto; }
+.rich .dl-pic-right { margin-left: auto; }
+.rich .dl-pic-grip { display: none; position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: var(--radius-small); background: var(--accent); border: 2px solid var(--doc-paper); cursor: ew-resize; touch-action: none; }
+.rich .dl-pic:hover .dl-pic-grip, .rich .ProseMirror-selectednode .dl-pic-grip, .rich .dl-pic.ProseMirror-selectednode .dl-pic-grip { display: block; }
+.dl-picture-words { color: var(--doc-quiet); font-style: italic; }
+.rich .dl-picture { cursor: default; }
+@media print { .dl-print .dl-picture { max-height: 90vh; } }
 .lost { border: 1px solid var(--edge-hairline); border-left: 3px solid var(--accent); border-radius: var(--radius-small); padding: var(--space-2) var(--space-3); background: var(--surface-card); }
 .lost p { margin: 0 0 var(--space-2); }
 .thumb .page ul, .thumb .page ol { padding-left: 1.6em; }

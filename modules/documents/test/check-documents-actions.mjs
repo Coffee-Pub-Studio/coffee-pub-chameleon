@@ -21,7 +21,7 @@ const test = async (name, fn) => { try { await fn(); n += 1; } catch (e) { proce
 // The page adapter reads its own clock, so the runner is given the clock of the moment too (a test about times sets it afresh).
 let NOW = Date.now();
 // The library's own functions, to build a stored document the way a save does and to read one back.
-const L = new Function(`${library('documents').js}\nreturn { DL, dlSplit, dlPlanChunks, dlCleanDoc, dlCleanChunk, dlExcerpt, dlPreview, dlNewId, dlJoin };`)();
+const L = new Function(`${library('documents').js}\nreturn { DL, dlSplit, dlPlanChunks, dlCleanDoc, dlCleanChunk, dlExcerpt, dlPreview, dlNewId, dlJoin, dlCmtIndex, dlCmtLocate, dlCmtOk };`)();
 const SPACE = { id: 's1', name: 'Lisbon 2027' };
 const iso = (ms) => new Date(ms).toISOString();
 
@@ -89,7 +89,7 @@ await test('the manifest: the server carries it, what an agent may ask, the part
   for (const f of manifest.actions.pageOnly) assert.ok(fs.existsSync(path.join(dir, f)), `${f} exists`);
   assert.ok(!manifest.actions.pageOnly.includes(manifest.actions.server));
   assert.ok(manifest.actions.provides.length <= 10);
-  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['createDocument', 'renameDocument', 'setTags', 'appendText', 'replaceText', 'replaceSection', 'setPage', 'deleteDocument']);
+  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['createDocument', 'renameDocument', 'setTags', 'appendText', 'replaceText', 'replaceSection', 'setPage', 'comment', 'deleteDocument']);
   for (const a of manifest.actions.provides) {
     assert.match(a.description, /^[^.!?]+\.$/, `${a.name}: one sentence`);
     assert.equal(a.aiChat, a.effect === 'write' ? false : undefined, `${a.name}: not offered to the chat`);
@@ -173,6 +173,32 @@ await test('setTags: the space\'s own tags on and off, in the tags record only; 
   const page = await onPage('documents', 'setTags', { document: ref('doc00001'), add: 'food' }, world(rows), { kinds: ['document'], now: NOW, carrier: 'server' });
   assert.equal(page.refused, 'Tags are not available here.', 'the page path gives no tag list');
   assert.match(manifest.actions.provides.find((a) => a.name === 'setTags').description, /^[^.!?]+\.$/);
+});
+await test('comment: a thread on words that stand once, as the page\'s own anchor; every refusal in plain words; no write of the document', async () => {
+  const rows = DOC();
+  const run = (input, w = world(rows), o = {}) => onRunner('documents', 'comment', input, w, { kinds: ['document'], now: NOW, carrier: 'server', comments: true, ...o });
+  const ok = await run({ document: ref('doc00001'), text: ' Is the castle open on Monday? ', quote: 'Walk to the  CASTLE.' });
+  assert.ok(!ok.refused && !ok.fault, ok.refused || ok.fault);
+  const c = ok.effects ? ok.effects.comment : ok.comment;
+  assert.ok(c, 'the effect is handed on');
+  assert.deepEqual(Object.keys(c).sort(), ['anchor', 'object', 'quote', 'text', 'where']);
+  assert.equal(c.object, 'doc:doc00001'); assert.equal(c.text, 'Is the castle open on Monday?'); assert.equal(c.where, 'Trip plan');
+  assert.ok(L.dlCmtOk(c.anchor), 'the anchor is the page\'s own shape');
+  assert.ok(Buffer.byteLength(JSON.stringify(c.anchor)) <= 900, 'it fits the host\'s 1 KB');
+  const idx = L.dlCmtIndex(TEXT.split('\n'));
+  const at = L.dlCmtLocate(idx, c.anchor, null);
+  assert.ok(at && idx.norm.slice(at.k0, at.k1) === 'walktothecastle', 'the page finds the same words');
+  assert.equal(ok.writes && ok.writes.length ? ok.writes.length : 0, 0, 'the document is not written');
+  const bad = async (input, words, w) => assert.equal((await run({ document: ref('doc00001'), ...input }, w)).refused, words);
+  await bad({ text: '', quote: 'castle' }, 'Say what the comment says.');
+  await bad({ text: 'x'.repeat(2001), quote: 'castle' }, 'A comment is at most 2,000 characters.');
+  await bad({ text: 'x', quote: 'no' }, 'Quote the words the comment is about, at least three letters.');
+  await bad({ text: 'x', quote: 'the moon' }, 'Those words are not in the document. Quote them exactly as they stand.');
+  await bad({ text: 'x', quote: 'Eat lunch' }, 'Those words stand more than once. Quote more of them, so they stand once.');
+  assert.equal((await run({ document: ref('nodoc0001'), text: 'x', quote: 'castle' })).refused, 'That document is not here.');
+  const locked = world(stored('doc00001', 'Trip plan', TEXT, { lock: { by: 'ann', name: 'Ann', at: NOW - 1000 } }));
+  assert.ok(!(await run({ document: ref('doc00001'), text: 'x', quote: 'castle' }, locked)).refused, 'a locked document takes a comment');
+  assert.ok(!(await run({ document: ref('doc00001'), text: 'x', quote: 'castle' }, world({ ...rows, 'ydoc:doc00001:w:ann': { t: 'a', at: iso(NOW - 1000) } }))).refused, 'and one someone has open');
 });
 await test('renameDocument: the record only, a bumped revision, the agent as the editor', async () => {
   const rows = DOC();

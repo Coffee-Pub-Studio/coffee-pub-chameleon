@@ -11,6 +11,18 @@
  *     the chooser on every visit until the person puts a module in; then their own arrangement wins, even after they close it
  *     (a blank canvas, not the area again). A shared workspace (the Default template's Workspace) is locked
  *     (plan-shared-workspaces.md, step 4): no area and no chooser there
+ *   - the left nav (plan-left-nav-layout.md, step 4): its rows are layoutTabs() in order, a row press shows that workspace
+ *     and writes the last layout, the status strip and the work area start at its right edge; Home and a guest have none
+ *     (an aside has none either: check-nav reads that from the source, since an aside needs a call and no LiveKit runs here)
+ *   - the left nav folds (plan-left-nav-layout.md, step 5): with no choice kept it starts folded at 1000px and open at 1280px
+ *     and follows the window across 1200px, writing nothing; a press (pointer or keyboard) writes app.spaceNav once, keeps
+ *     the keyboard on the button, gives the canvas the width, and wins at both widths, after a reload and in another space
+ *   - the phone drawer (plan-left-nav-layout.md, step 6): at 390px the menu button names the space and opens the same nav,
+ *     the switcher first and focused, Leave in it (not the tab bar), never folded and never writing the fold key; a workspace
+ *     picked there is shown, written once as the last layout (a reload keeps it), the tab bar is moduleRows() for it, and the
+ *     drawer closes with the keyboard on the menu button; Escape closes it
+ *   - no module rows in the left nav (Thomas, 2026-12-04), wide, folded and in the drawer, with the Workspace shown and with a
+ *     one-module workspace (the Calendar) shown: the nav lists the switcher, the workspaces, New workspace and Set up or Leave only
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -27,12 +39,16 @@ const test = async (name, fn) => {
   try { await fn(); n += 1; } catch (err) { failed += 1; console.error(`FAIL ${name}\n${err.stack || err}`); }
 };
 
+let layoutTabs = null;
+let moduleRows = null;
 // --- the order, in-process ----------------------------------------------------------------------------------------
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-restore-layout-'));
   fs.copyFileSync(path.join(ROOT, 'public/opens-with.js'), path.join(dir, 'opens-with.mjs'));
   fs.copyFileSync(path.join(ROOT, 'public/layout-ids.js'), path.join(dir, 'layout-ids.js')); // the Workspace's id and the saved layout's form, imported from beside opens-with
   const { firstVisitLayout, firstVisitShape } = await import(pathToFileURL(path.join(dir, 'opens-with.mjs')).href);
+  fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), path.join(dir, 'primary-nav.mjs'));
+  ({ layoutTabs, moduleRows } = await import(pathToFileURL(path.join(dir, 'primary-nav.mjs')).href)); // the left nav's rows and the tab bar's, held against the page
   fs.rmSync(dir, { recursive: true, force: true });
   const fv = (layout) => ({ layout, shape: null });
   const cases = [
@@ -96,7 +112,7 @@ try {
     return tab;
   };
   const enter = async (as) => {
-    const tab = await open(`/#join=${ctx.trip}`, as, 1440); // wide enough that every tab is in the bar, none in its "..."
+    const tab = await open(`/#join=${ctx.trip}`, as, 1440); // the left nav's list holds every tab (it scrolls; nothing folds)
     await tab.waitFor('#layout-tabs [data-layout-tab]');
     await sleep(1500); // the restored tab is pressed once the layouts are read
     return tab;
@@ -105,6 +121,14 @@ try {
     await tab.cdp.send('Page.reload', {}, tab.sid);
     await tab.waitFor('#layout-tabs [data-layout-tab]');
     await sleep(1500);
+  };
+  // The left nav holds no module rows (Thomas, 2026-12-04): no module row or group, and what is in the workspaces' list is only the
+  // workspaces (their rows, faces, chevrons, the Modified mark and the note), then New workspace; shown or folded, the Workspace or the Calendar.
+  const noModuleRows = async (tab, why) => {
+    const got = await tab.eval(`(() => { const nav = document.getElementById('space-nav'); const own = [...document.querySelectorAll('#space-nav #layout-tabs > *')].filter((e) => !e.matches('[data-layout-tab], .layout-tab-side, .layout-tab-menu, .layout-modified, #layout-favorites-note')).map((e) => e.className || e.tagName);
+      return { rows: nav.querySelectorAll('[data-nav-module], .space-nav-module, .space-nav-modules').length, own, list: [...nav.querySelector('.space-nav-list').children].map((e) => e.id || e.className) }; })()`);
+    assert.deepEqual([got.rows, got.own], [0, []], `${why}: no module row in the nav (${JSON.stringify(got)})`);
+    assert.ok(got.list.every((c) => /^(layout-tabs|space-nav-new)\b/.test(c)), `${why}: the list is the workspaces, then New workspace (${got.list.join(', ')})`);
   };
   const shown = (tab) => tab.eval(`document.querySelector('#layout-tabs [aria-current=page]')?.dataset.layoutTab || null`);
   const puts = (tab) => tab.eval(`window.__puts.length`);
@@ -190,7 +214,7 @@ try {
       await sleep(1500);
       if (await shown(t) !== id) { await t.click(`[data-layout-tab=${id}]`); await sleep(800); }
     };
-    const tab = await open(`/#join=${plain}`, 'admin', 1440); // wide enough that every tab is in the bar
+    const tab = await open(`/#join=${plain}`, 'admin', 1440);
     await toTab(tab, shared);
     let s = await state(tab);
     assert.deepEqual([s.areas, s.choices, s.modules], [0, 0, []], 'the shared workspace is locked: no empty area, no chooser');
@@ -222,6 +246,199 @@ try {
     assert.deepEqual([s.areas, s.modules], [0, []], 'closed again: their own arrangement, a blank canvas, not the area');
   });
 
+  await test('the left nav (plan-left-nav-layout.md, step 4): its rows are layoutTabs() in order, a row press shows that workspace and writes the last layout, the strip and the work area start at its right edge; Home has none', async () => {
+    const made = await api('mia', 'POST', `/api/spaces/${ctx.trip}/workspaces`, { name: 'Nav row' });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const own = made.json.workspace.id;
+    try {
+      const tab = await open(`/#join=${ctx.trip}`, 'mia', 1280);
+      await tab.waitFor('#space-nav:not([hidden]) #layout-tabs [data-layout-tab]');
+      await sleep(1500);
+      const got = await layoutsAs('mia');
+      const mine = (await api('mia', 'GET', `/api/spaces/${ctx.trip}/workspaces`)).json;
+      const want = layoutTabs({ bar: got.bar, system: got.system, shared: got.shared, own: (mine.workspaces || []).map((w) => ({ id: w.id, name: w.name })), space: ctx.trip }).map((t) => t.layout);
+      const rows = await tab.eval(`[...document.querySelectorAll('#space-nav #layout-tabs > [data-layout-tab]')].filter((b) => b.getClientRects().length).map((b) => b.dataset.layoutTab)`);
+      assert.deepEqual(rows, want, 'the nav lists what layoutTabs() gives, in its order');
+      assert.ok(rows.includes(own) && rows.length > 2, `her own workspace among them (${rows.join(', ')})`);
+      assert.match(await tab.eval(`document.getElementById('space-nav').getAttribute('aria-label')`), /^\S.* and workspaces$/, 'named "<space> and workspaces"');
+      await noModuleRows(tab, `at 1280, ${await shown(tab)} shown`);
+      await tab.click('#space-nav [data-layout-tab="calendar"]');
+      await sleep(800);
+      assert.equal(await shown(tab), 'calendar', 'the Calendar is shown');
+      await noModuleRows(tab, 'at 1280, the Calendar (one module) shown');
+      // A press on a row not shown: that workspace is shown, marked, and written as the last layout, once.
+      const now = await shown(tab);
+      const target = rows.find((id) => id !== now);
+      const before = await puts(tab);
+      await tab.click(`#space-nav [data-layout-tab="${target}"]`);
+      await sleep(800);
+      assert.equal(await shown(tab), target, 'the row pressed is the workspace shown');
+      assert.equal(await tab.eval(`document.querySelectorAll('#space-nav [aria-current=page]').length`), 1, 'one row is current');
+      assert.equal((await puts(tab)) - before, 1, 'one write for the press');
+      assert.equal((await layoutsAs('mia')).last, target, 'written as the last layout');
+      // The top bar spans the window; the nav sits under it at the left; the strip and the work area start at its right edge.
+      const g = await tab.eval(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const n = r('#space-nav'), s = r('#subnav'), w = r('#work'), t = r('#topbar'); return { navLeft: Math.round(n.left), navTop: Math.round(n.top), navRight: Math.round(n.right), navW: Math.round(n.width), stripLeft: Math.round(s.left), stripRight: Math.round(s.right), stripH: Math.round(s.height), workLeft: Math.round(w.left), topLeft: Math.round(t.left), topBottom: Math.round(t.bottom), topW: Math.round(t.width), inner: innerWidth }; })()`);
+      assert.deepEqual([g.topLeft, g.topW, g.topBottom], [0, g.inner, 44], `the top bar is the window's width and 44px tall (${JSON.stringify(g)})`);
+      assert.deepEqual([g.navLeft, g.navTop, g.navW], [0, 44, 232], `the nav is 232px wide under the top bar (${JSON.stringify(g)})`);
+      assert.ok(g.stripH > 0, 'the status strip shows in this space');
+      assert.deepEqual([g.stripLeft, g.stripRight, g.workLeft], [g.navRight, g.inner, g.navRight], `the strip runs from the nav's right edge to the window's, the work area under it (${JSON.stringify(g)})`);
+      // The head is a header band (Thomas, 2026-12-04), not a row: as tall as the strip's row beside it so the two rules line up,
+      // not drawn as a row, its name larger and heavier than the rows' labels, on a surface of its own.
+      const band = await tab.eval(`(() => { const h = document.querySelector('#space-nav > .space-nav-head'), s = document.getElementById('subnav'); const hb = h.getBoundingClientRect(), sb = s.getBoundingClientRect(); const cs = (e) => getComputedStyle(e); const name = h.querySelector('.crumb-label'), row = document.querySelector('#space-nav [data-layout-tab] .layout-tab-label, #space-nav [data-layout-tab]'); return { hTop: hb.top, hBottom: hb.bottom, hH: hb.height, sTop: sb.top, sBottom: sb.bottom, sH: sb.height, rowClass: [h, h.querySelector('.space-switcher-button')].some((e) => e.classList.contains('space-nav-row')) || h.classList.contains('core-link'), nameSize: parseFloat(cs(name).fontSize), nameWeight: Number(cs(name).fontWeight), rowSize: parseFloat(cs(row).fontSize), rowWeight: Number(cs(row).fontWeight), nameH: name.getBoundingClientRect().height, bg: cs(h).backgroundColor, navBg: cs(document.getElementById('space-nav')).backgroundColor, rule: cs(h).borderBottomWidth, label: name.textContent }; })()`);
+      assert.deepEqual([band.hTop, band.hBottom, band.hH], [band.sTop, band.sBottom, band.sH], `the nav's head is exactly the strip's row: same top, same bottom rule, same height (${JSON.stringify(band)})`);
+      assert.equal(band.rowClass, false, 'the head is not drawn as a row (no space-nav-row or core-link on it)');
+      assert.ok(band.nameSize > band.rowSize && band.nameWeight > band.rowWeight, `the space's name is larger and heavier than the rows' labels (${band.nameSize}px ${band.nameWeight} against ${band.rowSize}px ${band.rowWeight})`);
+      assert.notEqual(band.bg, band.navBg, 'the band has a surface of its own, not the nav\'s');
+      assert.equal(band.rule, '1px', 'a rule below the band');
+      assert.ok(band.nameH < band.hH, 'a long name is one line: the band does not grow with it');
+      // Folded: the same height, the space's icon alone in it.
+      await tab.click('#space-nav-fold');
+      await sleep(600);
+      const folded = await tab.eval(`(() => { const h = document.querySelector('#space-nav > .space-nav-head'); const b = h.getBoundingClientRect(), s = document.getElementById('subnav').getBoundingClientRect(); const i = h.querySelector('.space-switcher-button > i:first-child').getBoundingClientRect(); return { h: b.height, sH: s.height, cx: Math.round(i.left + i.width / 2), mid: Math.round((b.left + b.right) / 2), label: getComputedStyle(h.querySelector('.crumb-label')).display, caret: getComputedStyle(h.querySelector('.space-switcher-caret')).display, tip: h.querySelector('.space-switcher-button').dataset.tip }; })()`);
+      assert.equal(folded.h, folded.sH, `folded, the band is still the strip's row height (${JSON.stringify(folded)})`);
+      assert.ok(Math.abs(folded.cx - folded.mid) <= 1, `folded, the space's icon is centred in it (${JSON.stringify(folded)})`);
+      assert.deepEqual([folded.label, folded.caret], ['none', 'none'], 'folded, no name and no caret');
+      assert.ok(folded.tip, 'folded, the icon still names the space on hover');
+      await tab.click('#space-nav-fold'); // open again
+      await sleep(400);
+      // Home over the space: no nav.
+      await tab.click('#brand-home-link');
+      await sleep(1500);
+      assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'no left nav on Home');
+    } finally {
+      await api('mia', 'DELETE', `/api/spaces/${ctx.trip}/workspaces/${own}`);
+    }
+  });
+
+  await test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): the width decides until a press; a press is kept for every space and wins at every width', async () => {
+    // Every write of the key, from the first script on.
+    const KEYHOOK = `(() => { window.__navWrites = []; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'app.spaceNav') window.__navWrites.push(v); return o.apply(this, arguments); }; })()`;
+    const tab = new Tab(browser.cdp, ctx);
+    await tab.open(1000, 'light');
+    tabs.push(tab);
+    for (const c of cookies.mia) await tab.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: server.base, httpOnly: true }, tab.sid);
+    await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYHOOK }, tab.sid);
+    const width = async (w) => { await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: 800, deviceScaleFactor: 1, mobile: false }, tab.sid); await sleep(400); };
+    // A fresh load every time (a change of the hash alone would not load the page again).
+    const go = async (space) => { await tab.cdp.send('Page.navigate', { url: 'about:blank' }, tab.sid); await sleep(200); await tab.cdp.send('Page.navigate', { url: `${server.base}/#join=${space}` }, tab.sid); await tab.waitFor('#space-nav:not([hidden]) #layout-tabs [data-layout-tab]'); await sleep(1500); };
+    const st = () => tab.eval(`(() => { const n = document.getElementById('space-nav'); const w = (s) => Math.round(document.querySelector(s).getBoundingClientRect().width); const b = document.getElementById('space-nav-fold'); return { folded: n.classList.contains('space-nav-folded'), nav: w('#space-nav'), work: w('#work'), canvas: w('#canvas'), stripLeft: Math.round(document.getElementById('subnav').getBoundingClientRect().left), navRight: Math.round(n.getBoundingClientRect().right), expanded: b.getAttribute('aria-expanded'), label: b.getAttribute('aria-label'), key: localStorage.getItem('app.spaceNav'), writes: window.__navWrites.length }; })()`);
+    await go(ctx.trip);
+    let s = await st();
+    assert.deepEqual([s.folded, s.nav, s.expanded, s.label, s.key, s.writes], [true, 56, 'false', 'Expand the left nav', null, 0], `no choice at 1000px: the 56px strip, nothing written (${JSON.stringify(s)})`);
+    await noModuleRows(tab, 'folded at 1000');
+    assert.equal(s.stripLeft, s.navRight, 'the status strip starts at the strip\'s right edge');
+    // Folded, each control names itself with the shared tooltip, and the browser's own title is not drawn too.
+    const tips = await tab.eval(`[...document.querySelectorAll('#space-nav button')].filter((b) => b.getClientRects().length).map((b) => ({ tip: b.dataset.tip || '', title: b.getAttribute('title') || '', name: b.getAttribute('aria-label') || '' }))`);
+    assert.ok(tips.length >= 4 && tips.every((t) => t.tip && t.name && !t.title), `every icon has a tooltip and a name, no title (${JSON.stringify(tips)})`);
+    await width(1280);
+    s = await st();
+    assert.deepEqual([s.folded, s.nav, s.expanded, s.label, s.writes], [false, 232, 'true', 'Collapse the left nav', 0], `no choice: it follows the window over 1200px (${JSON.stringify(s)})`);
+    await noModuleRows(tab, 'open at 1280');
+    await width(1000);
+    assert.equal((await st()).folded, true, 'and back under it');
+    await width(1280);
+    // A press by pointer at 1280: written once, the canvas and the work area take the width, the keyboard on the button.
+    const open = await st();
+    await tab.click('#space-nav-fold');
+    await sleep(400);
+    s = await st();
+    assert.deepEqual([s.folded, s.nav, s.key, s.writes], [true, 56, '{"folded":true}', 1], `a press folds and writes the key once (${JSON.stringify(s)})`);
+    assert.equal(s.work - open.work, 176, 'the work area is 176px wider');
+    assert.ok(s.canvas > open.canvas, `the canvas is wider (${open.canvas} to ${s.canvas})`);
+    assert.equal(s.stripLeft, 56, 'the strip starts at 56px');
+    assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-fold', 'the keyboard stays on the button');
+    // The key beats the width: still folded at 1280 after a reload, and in another space.
+    await go(ctx.trip);
+    s = await st();
+    assert.deepEqual([s.folded, s.writes], [true, 0], 'a reload keeps it, and writes nothing');
+    await go(ctx.second);
+    assert.equal((await st()).folded, true, 'another space keeps it');
+    await go(ctx.trip);
+    // By keyboard at 1000: Enter opens it, against the width, and Escape does not undo the choice.
+    await width(1000);
+    assert.equal((await st()).folded, true);
+    await tab.eval(`document.getElementById('space-nav-fold').focus()`);
+    // Enter as a keyboard types it (the key and its character), so the button is pressed as a person presses it.
+    await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, tab.sid);
+    await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, tab.sid);
+    await sleep(400);
+    s = await st();
+    assert.deepEqual([s.folded, s.nav, s.expanded, s.key, s.writes], [false, 232, 'true', '{"folded":false}', 1], `Enter opens it at 1000px and writes the choice (${JSON.stringify(s)})`);
+    assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-fold');
+    await tab.key('Escape');
+    await sleep(200);
+    assert.equal((await st()).folded, false, 'Escape changes nothing');
+    await go(ctx.trip);
+    s = await st();
+    assert.deepEqual([s.folded, s.writes], [false, 0], 'open at 1000px after a reload: the choice wins at a narrow width too');
+    await width(1280);
+    assert.equal((await st()).folded, false);
+    // Folded, a workspace's icon still shows it.
+    await tab.click('#space-nav-fold');
+    await sleep(400);
+    const now = await shown(tab);
+    const other = await tab.eval(`[...document.querySelectorAll('#space-nav [data-layout-tab]')].map((b) => b.dataset.layoutTab).find((id) => id !== ${JSON.stringify(now)})`);
+    await tab.click(`#space-nav [data-layout-tab="${other}"]`);
+    await sleep(800);
+    assert.equal(await shown(tab), other, 'a press on a folded workspace icon shows it');
+    // Put back for the next run in this browser: nothing kept.
+    await tab.eval(`localStorage.removeItem('app.spaceNav')`);
+  });
+
+  await test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the menu button opens the left nav with the switcher first; a workspace picked there sets the tab bar to its modules and writes the last layout; a fold kept wider never folds it', async () => {
+    const KEYHOOK = `(() => { window.__navWrites = []; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'app.spaceNav') window.__navWrites.push(v); return o.apply(this, arguments); }; try { localStorage.setItem('app.spaceNav', '{"folded":true}'); } catch (e) {} window.__navWrites = []; })()`;
+    assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/last-layout`, { layout: 'conference' })).status, 200, 'she starts on the Conference');
+    const tab = await open(`/#join=${ctx.trip}`, 'mia', 390);
+    await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYHOOK }, tab.sid);
+    await reload(tab);
+    const isOpen = () => tab.eval(`document.getElementById('topbar').classList.contains('menu-open')`);
+    const tabBar = () => tab.eval(`[...document.querySelectorAll('#modules-menu .sdk-tabbar-tab')].map((b) => b.dataset.builtin || b.dataset.module)`);
+    // Closed: the menu button names the space; no Leave in the tab bar (it is the drawer's), the nav not drawn.
+    assert.match(await tab.eval(`document.getElementById('nav-toggle').getAttribute('aria-label')`), /^\S.*\. Menu$/, 'the menu button carries the space\'s name');
+    assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'closed: no nav drawn');
+    assert.equal(await tab.eval(`Boolean(document.getElementById('leave-space')?.getClientRects().length)`), false, 'no Leave in the tab bar');
+    await tab.click('#nav-toggle');
+    await sleep(500);
+    assert.equal(await isOpen(), true);
+    const d = await tab.eval(`(() => { const n = document.getElementById('space-nav'); return { inMenu: Boolean(n.closest('#topbar .nav-right')), cls: n.className, focus: document.activeElement?.classList.contains('space-switcher-button') && n.contains(document.activeElement), first: n.querySelector('.space-nav-head > .space-switcher') !== null, leave: Boolean(document.getElementById('space-nav-leave')?.getClientRects().length), fold: Boolean(document.getElementById('space-nav-fold')?.getClientRects().length), spaces: [...document.querySelectorAll('#topbar .nav-right [id^="menu-space-"]')].filter((e) => e.getClientRects().length).length }; })()`);
+    assert.deepEqual(d, { inMenu: true, cls: 'space-nav space-nav-drawer', focus: true, first: true, leave: true, fold: false, spaces: 0 }, `the nav in the menu, never folded, the switcher first and focused, Leave in it, no fold button, the spaces only in the switcher (${JSON.stringify(d)})`);
+    // Pick a locked workspace (the Calendar's): the tab bar is its modules, written once as the last layout, the drawer closes.
+    const rows = await tab.eval(`[...document.querySelectorAll('#space-nav [data-layout-tab]')].map((b) => b.dataset.layoutTab)`);
+    assert.ok(rows.includes('calendar'), `the Calendar is a row (${rows.join(', ')})`);
+    const before = await puts(tab);
+    await tab.click('#space-nav [data-layout-tab="calendar"]');
+    await sleep(1200);
+    assert.equal(await isOpen(), false, 'a pick closes the drawer');
+    assert.equal(await tab.eval(`document.activeElement?.id`), 'nav-toggle', 'the keyboard is back on the menu button');
+    assert.equal((await puts(tab)) - before, 1, 'one write for the pick');
+    assert.equal((await layoutsAs('mia')).last, 'calendar', 'written as the last layout');
+    const list = await tab.eval(`(() => { const l = window.hostModules.navList(); return l; })()`);
+    assert.equal(list.locked, true, 'the Calendar\'s workspace is locked');
+    assert.deepEqual(await tabBar(), moduleRows(list).map((r) => r.id), 'the tab bar is moduleRows() for it');
+    assert.ok((await tabBar()).includes('dest:calendar') && !(await tabBar()).includes('travel'), `its modules, not the Workspace's (${(await tabBar()).join(', ')})`);
+    // No module rows in the drawer, the Calendar (one module) shown, nor with the Workspace shown.
+    await tab.click('#nav-toggle');
+    await sleep(500);
+    await noModuleRows(tab, 'in the drawer at 390, the Calendar shown');
+    const other = rows.find((id) => id !== 'calendar');
+    await tab.click(`#space-nav [data-layout-tab="${other}"]`);
+    await sleep(1000);
+    await tab.click('#nav-toggle');
+    await sleep(500);
+    await noModuleRows(tab, 'in the drawer at 390, another workspace shown');
+    // Escape closes it, the keyboard back on the menu button.
+    await tab.click('#nav-toggle');
+    await sleep(400);
+    await tab.key('Escape');
+    await sleep(300);
+    assert.deepEqual([await isOpen(), await tab.eval(`document.activeElement?.id`)], [false, 'nav-toggle'], 'Escape closes it, focus to the menu button');
+    // A reload keeps the pick; the fold key was never written here.
+    await reload(tab);
+    assert.equal(await shown(tab), other, 'a reload opens the workspace picked last');
+    assert.equal(await tab.eval(`window.__navWrites.length`), 0, 'the drawer never writes the fold key');
+    await tab.eval(`localStorage.removeItem('app.spaceNav')`);
+  });
+
   await test('a guest has no tabs: a module\'s workspace as the owner\'s default gives the first shared workspace; nothing written', async () => {
     const link = await api('admin', 'POST', `/api/spaces/${ctx.trip}/guest-link`, {});
     assert.equal(link.status, 200);
@@ -234,6 +451,7 @@ try {
     const dbg = await tab.eval(`({ inSpace: document.body.classList.contains('in-space'), err: document.getElementById('guest-join-error')?.textContent, form: !document.getElementById('guest-join').hidden, status: document.getElementById('status')?.textContent })`);
     assert.equal(dbg.inSpace, true, JSON.stringify(dbg));
     assert.deepEqual(await tab.eval(`[...document.querySelectorAll('#layout-tabs [data-layout-tab]')].map((b) => b.dataset.layoutTab)`), [], 'a guest has no tabs');
+    assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'and no left nav (plan-left-nav-layout.md, step 4)');
     assert.equal(await tab.eval(`document.body.classList.contains('in-space')`), true, 'in the space');
     assert.equal(await tab.eval(`document.querySelector('body.view-conference') === null`), true, 'the default (Conference) is a module\'s workspace a guest cannot have: not the Conference layout');
     assert.equal(await tab.eval(`document.getElementById('canvas-empty-none')?.hidden !== false`), true, 'a shared workspace opens: not "Nothing is set up here yet."');

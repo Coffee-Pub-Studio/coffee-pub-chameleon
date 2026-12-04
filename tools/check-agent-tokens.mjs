@@ -197,6 +197,9 @@ const GATE_LIST = new Set([
   'POST /api/spaces/:id/delete-asks', 'GET /api/agent/asks/:id',
   // Chat (step 5): reading and posting; tools/check-agent-chat.mjs checks them.
   'GET /api/spaces/:id/chat', 'POST /api/spaces/:id/chat',
+  // Comments (plan-agent-documents-whiteboard.md, contract 7): reading, replying, resolving its own thread and editing its own
+  // comment; tools/check-agent-comments.mjs checks them. Starting a thread by the route and every delete are never on the list.
+  'GET /api/spaces/:id/comments', 'POST /api/spaces/:id/comments/:thread', 'PATCH /api/spaces/:id/comments/:thread', 'PATCH /api/spaces/:id/comments/:thread/:comment',
   // The MCP door (server/mcp.js): tools/check-mcp.mjs checks it.
   'GET /mcp', 'POST /mcp',
 ]);

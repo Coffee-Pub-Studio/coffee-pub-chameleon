@@ -740,7 +740,7 @@ await test('a template\'s additions: after the environment\'s list, a repeat of 
   assert.deepEqual([store.settings.reactions, store.settings.icons], [DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST], 'a new store\'s lists are the built-in set');
   const project = templates.cleanTemplate({ id: 'project', name: 'Project', description: 'x', modules: { chat: {} }, reactions: [{ id: 'ship', glyph: '\u{1F680}', label: 'Ship it' }, { id: 'yes2', glyph: '✅', label: 'Twice' }, { id: 'up', glyph: '\u{1F44D}\u{1F3FD}', label: 'Up again' }], iconSet: ['diagram-project', 'cat', 'dragon'] });
   store.templateById = (id) => (id === 'project' ? project : templates.get(id) || null);
-  store.catalogModuleIds = () => ['chat'];
+  store.enabledModuleIds = () => ['chat'];
   const envReactions = [{ id: 'yes', glyph: '✅', label: 'Yes' }, ...DEFAULT_REACTION_LIST];
   const envIcons = [{ id: 'cat', classes: 'fa-solid fa-cat', label: 'cat' }, ...DEFAULT_ICON_LIST.filter((i) => i.id !== 'dragon')];
   store.updateSettings({ reactions: envReactions, icons: envIcons });

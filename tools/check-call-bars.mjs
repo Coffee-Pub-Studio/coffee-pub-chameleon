@@ -12,6 +12,12 @@
 // And the call's controls through a pop-out (runPopout): before, in the popup, after the window is closed, after Bring the call back.
 // And Call position (runPositions; steps 5, 9 and 7): Right of the chat, In the workspace and the Conference layout's own five, with
 // no call and on one, the controls answering in each, layouts switched without a hang-up, kept across a reload, and a phone's width.
+// And the chat on the right (plan-left-nav-layout.md, step 1, in runArea): the column after the canvas, at the window's right
+// edge, its edge on its left widening it when dragged left, and its fold to the rail at the right edge.
+// The page these read is the work area (#work): wider than a phone the left nav sits left of it (plan-left-nav-layout.md,
+// step 4), so the column, the Conference layout and Call position are measured against #work (`win` is its width, `left`
+// its left edge) in a window the nav's width wider than the work area each case was written for (WIDE, and 700 or 900
+// plus NAV_W), so every width the cases name is the work area's.
 // Usage: node tools/check-call-bars.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,6 +26,14 @@ import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driv
 import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-call-bars:', ...a);
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const NAV_W = Number((fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8').match(/--space-nav-w: (\d+)px;/) || [])[1]) || 0; // the left nav's width
+// The left nav held open (plan-left-nav-layout.md, step 5: with no choice kept it folds from 641 to 1200px), so the window is
+// NAV_W wider than the work area at every width these cases name. The fold has its own cases (check-restore-layout).
+const NAV_OPEN = `try { localStorage.setItem('app.spaceNav', '{"folded":false}'); } catch (e) {}`;
+const holdNavOpen = (tab) => tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: NAV_OPEN }, tab.sid);
+const WIDE = 1280 + NAV_W; // a window whose work area is 1280px
+const WORK = `(() => { const b = document.getElementById('work').getBoundingClientRect(); return { win: Math.round(b.width), left: Math.round(b.left) }; })()`;
 const failures = [];
 const IDLE_WAIT_MS = 4000; // longer than the call's idle delay (space.js, CHROME_IDLE_MS)
 
@@ -42,6 +56,7 @@ const REPEAT = ev(`const r = w.__lastReal; if (!r) throw new Error('no real mous
 async function run(browser, S, people) {
   const tab = new Tab(browser.cdp, S.ctx);
   await tab.open(1280, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const states = [];
   try {
@@ -100,7 +115,8 @@ async function run(browser, S, people) {
 // The call's own area (the column) with no call, on a call, and collapsed. Pure reading of the page; no pop-out.
 async function runArea(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
-  await tab.open(1280, 'light', true);
+  await tab.open(WIDE, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const box = (id) => `(() => { const e = document.getElementById('${id}'); if (!e) return null; const r = e.getBoundingClientRect(); return { shown: !e.hidden && r.width > 0 && r.height > 0, w: Math.round(r.width), h: Math.round(r.height), label: e.getAttribute('aria-label'), parent: e.parentElement && e.parentElement.id } })()`;
   const items = `[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemradio]')].map((e) => e.textContent.trim())`;
@@ -124,6 +140,35 @@ async function runArea(browser, S) {
     if (chatMenu.some((l) => /call/i.test(l)) || !chatMenu.includes('Save the chat')) failures.push(`Chat's menu has something of the call, or lacks Save the chat (${chatMenu.join(' / ')})`);
     await tab.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
     say(`no call: title bar, Start call (${join?.w}px, in the bar), no large one (${big?.shown ? 'SHOWN' : 'hidden'}), strip ${strip?.h}px; call menu: ${callMenu.join(' / ')}; chat menu: ${chatMenu.join(' / ')}`);
+    // The chat on the right (plan-left-nav-layout.md, decision 3 and step 1): the column comes after the canvas in #work,
+    // sits at the window's right edge with the canvas filling the rest, its edge on its left; a drag to the left widens
+    // it; folded it is the rail at the right edge, the handle pointing back left. The width is put back after.
+    const EDGE = `(() => { const r = (id) => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return { x: Math.round(b.x), r: Math.round(b.right), w: Math.round(b.width), y: Math.round(b.y), h: Math.round(b.height) }; };
+      return { order: [...document.getElementById('work').children].map((e) => e.id).filter(Boolean).join(','), ...${WORK}, canvas: r('canvas'), column: r('side-column'), edge: r('side-column-splitter'), icon: document.querySelector('#side-column-toggle i').className, collapsed: document.getElementById('side-column').classList.contains('collapsed') }; })()`;
+    const at = await tab.eval(EDGE);
+    if (at.order !== 'canvas,side-column') failures.push(`the column comes after the canvas in #work (${at.order})`);
+    if (at.column.r !== at.left + at.win || Math.abs(at.canvas.r - at.column.x) > 1 || at.canvas.x !== at.left) failures.push(`the column sits at the window's right edge and the canvas fills the rest, no gap or overlap (canvas ${JSON.stringify(at.canvas)}, column ${JSON.stringify(at.column)})`);
+    if (Math.abs(at.edge.x + at.edge.w / 2 - at.column.x) > 2) failures.push(`the column's edge is on its left (edge ${JSON.stringify(at.edge)}, column ${JSON.stringify(at.column)})`);
+    if (!/fa-angles-right/.test(at.icon)) failures.push(`the open column's handle points right (${at.icon})`);
+    {
+      const input = (m, p) => tab.cdp.send(m, p, tab.sid);
+      const x = at.edge.x + at.edge.w / 2; const y = at.edge.y + 300;
+      await input('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
+      await input('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+      for (const dx of [20, 40, 60, 80]) await input('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - dx, y, button: 'left', buttons: 1, clickCount: 0 });
+      await input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 80, y, button: 'left', buttons: 0, clickCount: 1 });
+      await sleep(400);
+      const wide = await tab.eval(EDGE);
+      if (wide.column.w !== at.column.w + 80 || wide.column.r !== wide.left + wide.win || Math.abs(wide.canvas.r - wide.column.x) > 1) failures.push(`a drag of 80px to the left widens the column by 80px, still at the right edge (${at.column.w} -> ${wide.column.w}; ${JSON.stringify(wide.column)})`);
+      say(`chat on the right: ${at.order}; canvas ${at.canvas.x}-${at.canvas.r}, column ${at.column.x}-${at.column.r}, edge at ${at.edge.x}; dragged left 80px: ${at.column.w} -> ${wide.column.w}px`);
+      await tab.eval(`(() => { const e = document.getElementById('side-column-splitter'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); })()`); await sleep(300); // back to the default width
+    }
+    await tab.click('#side-column-toggle'); await sleep(400);
+    {
+      const folded = await tab.eval(EDGE);
+      if (!folded.collapsed || folded.column.w !== 44 || folded.column.r !== folded.left + folded.win || !/fa-angles-left/.test(folded.icon)) failures.push(`folded, the column is the 44px rail at the right edge and its handle points left (${JSON.stringify(folded.column)}, ${folded.icon})`);
+      await tab.click('#side-column-toggle'); await sleep(400);
+    }
     // Collapsed, no call: the call's icon beside the chat's, no dot; pressing it opens the column and starts nothing.
     await tab.click('#side-column-toggle'); await sleep(400);
     const rail = await tab.eval(box('side-column-rail-call')); const dot0 = await tab.eval(box('side-column-rail-call-dot'));
@@ -154,14 +199,15 @@ async function runArea(browser, S) {
 // own button. Switching to the Workspace and back never hangs up. The call is the stub's: a real one is not tried here.
 async function runConference(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
-  await tab.open(1280, 'light', true);
+  await tab.open(WIDE, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const M = `(() => { const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), shown: !e.hidden && b.width > 0 && b.height > 0 }; };
     const col = document.getElementById('side-column');
-    return { view: document.body.classList.contains('view-conference'), page: col.classList.contains('call-page'), inCall: col.classList.contains('in-call'), win: innerWidth, column: r('side-column'), chat: r('side-column-chat'), head: r('call-head'),
+    return { view: document.body.classList.contains('view-conference'), page: col.classList.contains('call-page'), inCall: col.classList.contains('in-call'), ...${WORK}, column: r('side-column'), chat: r('side-column-chat'), head: r('call-head'),
       empty: r('call-empty'), start: r('call-start'), startLabel: (document.getElementById('call-start-label') || {}).textContent, note: (document.getElementById('call-empty-note') || {}).textContent, strip: r('side-column-strip'), grid: r('grid'), canvas: r('canvas'), toggle: r('side-column-toggle'),
       tiles: document.querySelectorAll('#grid .tile').length, join: r('join-call'), joinParent: (document.getElementById('join-call')?.parentElement || {}).id, tab: (document.querySelector('[data-layout-tab][aria-current=page]') || { dataset: {} }).dataset.layoutTab,
-      wider: document.documentElement.scrollWidth - innerWidth }; })()`;
+      wider: document.documentElement.scrollWidth - innerWidth, innerW: innerWidth, edge: r('side-column-splitter') }; })()`;
   const items = `[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemradio]')].map((e) => e.textContent.trim())`;
   // A press on a layout tab, then the page as the press leaves it: the tab marked as shown and the Conference layout on or
   // off with it (both are set in the press itself), waited for rather than timed, then a moment for the modules to draw.
@@ -211,6 +257,26 @@ async function runConference(browser, S) {
     if (idle.toggle?.shown) failures.push('Conference: the fold handle is still drawn (there is nothing to fold to)');
     if (idle.join?.shown || idle.joinParent !== 'call-head-tools') failures.push(`Conference, no call: the title bar's Start call must be hidden (the large one is shown) but stay in the title bar (${JSON.stringify([idle.join, idle.joinParent])})`);
     if (idle.wider > 0) failures.push(`Conference, no call: the page is ${idle.wider}px wider than the window`);
+    // The chat stays on the right (plan-left-nav-layout.md, decision 3; plan-workspaces.md: Beside the chat is the call
+    // left, the chat right): its right edge is the window's, the call's title bar from the work area's left edge to the chat,
+    // the chat's edge on its left, and a drag of that edge to the left widens the chat.
+    if (!idle.chat || idle.chat.x + idle.chat.w !== idle.innerW || idle.chat.x + idle.chat.w !== idle.left + idle.win) failures.push(`Conference, no call: the chat's right edge is not the window's (chat ${JSON.stringify(idle.chat)}, window ${idle.innerW}px)`);
+    if (!idle.head?.shown || !near(idle.head.x, idle.left) || !near(idle.head.x + idle.head.w, idle.chat.x)) failures.push(`Conference, no call: the call is not on the chat's left (call ${JSON.stringify(idle.head)}, chat ${JSON.stringify(idle.chat)}, work area from ${idle.left}px)`);
+    if (!idle.edge?.shown || Math.abs(idle.edge.x + idle.edge.w / 2 - idle.chat.x) > 2) failures.push(`Conference, no call: the chat's edge is not on its left (edge ${JSON.stringify(idle.edge)}, chat ${JSON.stringify(idle.chat)})`);
+    else {
+      const input = (m, p) => tab.cdp.send(m, p, tab.sid);
+      const x = idle.edge.x + idle.edge.w / 2; const y = idle.edge.y + 300;
+      await input('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
+      await input('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+      for (const dx of [20, 40, 60, 80]) await input('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - dx, y, button: 'left', buttons: 1, clickCount: 0 });
+      await input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 80, y, button: 'left', buttons: 0, clickCount: 1 });
+      await sleep(400);
+      const wide = await tab.eval(M);
+      if (!near(wide.chat.w, idle.chat.w + 80) || wide.chat.x + wide.chat.w !== wide.innerW) failures.push(`Conference: a drag of 80px to the left widens the chat by 80px, still at the right edge (${idle.chat.w} -> ${wide.chat.w}; ${JSON.stringify(wide.chat)})`);
+      say(`Conference, the chat on the right: call ${idle.head.x}-${idle.head.x + idle.head.w}, chat ${idle.chat.x}-${idle.chat.x + idle.chat.w} of a ${idle.innerW}px window; dragged left 80px: ${idle.chat.w} -> ${wide.chat.w}px`);
+      await tab.eval(`(() => { const e = document.getElementById('side-column-splitter'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); })()`); await sleep(300); // back to the default width
+      if (!near((await tab.eval(M)).chat.w, idle.chat.w)) failures.push('Conference: Shift+Enter on the chat\'s edge does not put its width back');
+    }
     await tab.click('#call-more'); await sleep(300);
     const menu = await tab.eval(items);
     await tab.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
@@ -222,7 +288,7 @@ async function runConference(browser, S) {
     if (!on.inCall || on.tiles < 1) failures.push(`Conference: the large Start call did not start the call (${JSON.stringify({ inCall: on.inCall, tiles: on.tiles })})`);
     if (on.empty?.shown || on.join?.shown) failures.push('Conference, on the call: Start call is still shown');
     if (!near(on.chat?.w, before.column.w)) failures.push(`Conference, on the call: the chat is ${on.chat?.w}px wide, it was ${before.column.w}px`);
-    if (!on.strip?.shown || !near(on.strip.w, on.win - on.chat.w) || !near(on.strip.x, on.chat.x + on.chat.w, 3)) failures.push(`Conference, on the call: the call does not fill the page beside the chat (${JSON.stringify(on.strip)}, chat ${JSON.stringify(on.chat)})`);
+    if (!on.strip?.shown || !near(on.strip.w, on.win - on.chat.w) || !near(on.strip.x, on.left) || !near(on.strip.x + on.strip.w, on.chat.x, 3) || on.chat.x + on.chat.w !== on.innerW) failures.push(`Conference, on the call: the call does not fill the page on the left of the chat, the chat at the window's right edge (${JSON.stringify(on.strip)}, chat ${JSON.stringify(on.chat)})`);
     if (on.strip && on.column && on.strip.h + (on.head?.h || 0) < on.column.h - 2) failures.push(`Conference, on the call: the call is ${on.strip.h + (on.head?.h || 0)}px tall in a ${on.column.h}px page (the 55% rule is lifted here)`);
     if (on.canvas?.shown || on.wider > 0) failures.push(`Conference, on the call: the canvas is drawn or the page is wider than the window (${JSON.stringify([on.canvas, on.wider])})`);
     say(`Conference, on the call: ${on.tiles} tiles, the call ${on.strip?.w}x${on.strip?.h}px beside a ${on.chat?.w}px chat, tiles' grid ${on.grid?.w}x${on.grid?.h}px`);
@@ -278,7 +344,7 @@ async function runConference(browser, S) {
     await size(390); await sleep(1500);
     const phone = await tab.eval(M);
     if (!phone.inCall || phone.tiles !== on.tiles || phone.view || !phone.grid?.shown || phone.grid.w < 300 || !phone.canvas?.shown) failures.push(`a phone's width from Conference: the call is not the tab shown (${JSON.stringify({ inCall: phone.inCall, tiles: phone.tiles, view: phone.view, grid: phone.grid, canvas: phone.canvas })})`);
-    await size(1280); await sleep(1500);
+    await size(WIDE); await sleep(1500);
     inConference(await tab.eval(M), 'a phone\'s width and back');
     ways.push(`a phone's width and back (tiles' area ${phone.grid?.w}x${phone.grid?.h}px at 390)`);
     say(`ways out of Conference, on the call: ${ways.join('; ')}`);
@@ -318,6 +384,7 @@ async function runConference(browser, S) {
 async function runPopout(browser, S, conference) {
   const tab = new Tab(browser.cdp, S.ctx);
   await tab.open(1280, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const where = conference ? 'Conference' : 'Workspace';
   const STATE = (D) => `(() => { const g = (id) => ${D}.getElementById(id); return { deafenOff: g('deafen')?.classList.contains('off'), away: g('away-overlay') ? !g('away-overlay').hidden : null, tray: g('react-tray') ? !g('react-tray').hidden : null, layout: g('layout-glyph')?.className }; })()`;
@@ -383,7 +450,7 @@ async function runPopout(browser, S, conference) {
 // Call position (plan-workspaces.md, steps 5, 9 and 7; decisions 17, 29, 30 and 32), in the running product with the
 // stub call. Beside the work: Right of the chat (the Left rule: a column of 560px, else the top, the choice kept) and In
 // the workspace (the same call area, title bar, menu and controls, in the canvas's area; all of it while nothing is
-// docked there, beside the docked modules otherwise). On the Conference layout: Beside, Left, Above, Below and Call only.
+// docked there, beside the docked modules otherwise). On the Conference layout: Beside, Right, Above, Below and Call only.
 // In every position: with no call the large Start call shows only where the call fills an area of its own (In the
 // workspace, the Conference layout); on a call the call's controls respond to real presses, also after its window was
 // closed and after Bring the call back; switching layouts never hangs up. The choices are kept for the space, apart for
@@ -391,16 +458,17 @@ async function runPopout(browser, S, conference) {
 // canvas is back. The call is the stub's: a real one is not tried here.
 async function runPositions(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
-  await tab.open(1280, 'light', true);
+  await tab.open(WIDE, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const bad = (text) => failures.push(`Call position, ${text}`);
   const P = `(() => { const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), shown: !e.hidden && b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden' }; };
     const col = document.getElementById('side-column'); const head = document.getElementById('call-head'); const dock = document.querySelector('#canvas > .module-docked > .mod-content');
-    return { cls: col.className, work: document.getElementById('work').className, view: document.body.classList.contains('view-conference'), inCall: col.classList.contains('in-call'), win: innerWidth,
+    return { cls: col.className, work: document.getElementById('work').className, view: document.body.classList.contains('view-conference'), inCall: col.classList.contains('in-call'), ...${WORK},
       column: r('side-column'), chat: r('side-column-chat'), head: r('call-head'), empty: r('call-empty'), start: r('call-start'), note: (document.getElementById('call-empty-note') || {}).textContent, strip: r('side-column-strip'), grid: r('grid'), canvas: r('canvas'),
       rail: r('side-column-rail'), railChat: r('side-column-rail-chat'), out: r('call-out'), join: r('join-call'), more: r('call-more'), toggle: r('side-column-toggle'),
       headIn: head.parentElement.id, moreIn: head.contains(document.getElementById('call-more')), stripIn: document.getElementById('side-column-strip').parentElement.id, tiles: document.querySelectorAll('#grid .tile').length,
-      docked: document.querySelectorAll('#canvas > .module-docked').length, dockX: dock ? Math.round(dock.getBoundingClientRect().x) : null, canvasVis: getComputedStyle(document.getElementById('canvas')).visibility,
+      docked: document.querySelectorAll('#canvas > .module-docked').length, dockX: dock ? Math.round(dock.getBoundingClientRect().x) : null, dockR: dock ? Math.round(Math.max(...[...document.querySelectorAll('#canvas > .module-docked > .mod-content')].map((d) => d.getBoundingClientRect().right))) : null, canvasVis: getComputedStyle(document.getElementById('canvas')).visibility,
       tab: (document.querySelector('[data-layout-tab][aria-current=page]') || { dataset: {} }).dataset.layoutTab, wider: document.documentElement.scrollWidth - innerWidth,
       stored: Object.keys(localStorage).filter((k) => k.startsWith('app.column.')).map((k) => k + '=' + localStorage.getItem(k)), said: (document.getElementById('layout-announce') || {}).textContent || '' }; })()`;
   const ITEMS = `[...document.querySelectorAll('[role=menuitemradio]')].map((e) => ({ label: (e.querySelector('.host-menu-label') || e).textContent.trim(), text: e.textContent.trim(), checked: e.getAttribute('aria-checked') === 'true', disabled: e.getAttribute('aria-disabled') === 'true' || e.disabled === true }))`;
@@ -450,21 +518,21 @@ async function runPositions(browser, S) {
     const w1 = await pick('In the workspace');
     if (!has(w1, 'call-work') || !/call-in-work/.test(w1.work)) bad(`In the workspace did not mark the column and the work area (${w1.cls} | ${w1.work})`);
     if (w1.headIn !== 'side-column' || !w1.moreIn || w1.stripIn !== 'side-column' || !w1.head?.shown || !w1.more?.shown) bad(`In the workspace: the call's title bar and menu are not the same ones, shown (${JSON.stringify({ headIn: w1.headIn, moreIn: w1.moreIn, stripIn: w1.stripIn, head: w1.head, more: w1.more })})`);
-    if (!near(w1.chat?.w, before.column.w) || !near(w1.head?.x, w1.chat.x + w1.chat.w)) bad(`In the workspace: the chat is ${w1.chat?.w}px (the column was ${before.column.w}px) and the call starts at ${w1.head?.x}px`);
+    if (!near(w1.chat?.w, before.column.w) || !near(w1.head?.x + w1.head?.w, w1.chat.x)) bad(`In the workspace: the chat is ${w1.chat?.w}px (the column was ${before.column.w}px) and the call ends at ${w1.head?.x + w1.head?.w}px, not at the chat's left edge (the chat on the right, plan-left-nav-layout.md, step 1)`);
     if (!w1.empty?.shown || !w1.start?.shown || w1.start.h < 44 || !/not in a call/i.test(w1.note || '')) bad(`In the workspace, no call: the large Start call is not shown (${JSON.stringify([w1.empty, w1.start, w1.note])})`);
     if (!w1.join?.shown) bad('In the workspace, no call: the title bar\'s Start call is gone (decision 32: it is on the title bar in every position)');
     if (w1.wider > 0) bad(`In the workspace: the page is ${w1.wider}px wider than the window`);
-    if (w1.docked > 0) { if (!w1.canvas?.shown || !near(w1.dockX, w1.head.x + w1.head.w, 4)) bad(`In the workspace beside ${w1.docked} docked: the modules do not start where the call ends (call ${JSON.stringify(w1.head)}, module at ${w1.dockX}px, canvas ${JSON.stringify(w1.canvas)})`); }
-    else if (!near(w1.head.x + w1.head.w, w1.win)) bad(`In the workspace with nothing docked: the call does not have the canvas's area (${JSON.stringify(w1.head)})`);
+    if (w1.docked > 0) { if (!w1.canvas?.shown || !near(w1.dockR, w1.head.x, 4)) bad(`In the workspace beside ${w1.docked} docked: the modules do not end where the call starts (call ${JSON.stringify(w1.head)}, module to ${w1.dockR}px, canvas ${JSON.stringify(w1.canvas)})`); }
+    else if (!near(w1.head.x, w1.column.x)) bad(`In the workspace with nothing docked: the call does not have the canvas's area (${JSON.stringify(w1.head)})`);
     if (!/In the workspace/.test(w1.said)) bad(`the change was not said through #layout-announce ("${w1.said}")`);
-    say(`In the workspace, no call, ${w1.docked} docked: chat ${w1.chat?.w}px, call area ${w1.head?.w}px wide from ${w1.head?.x}px, large "Start call" ${w1.start?.w}x${w1.start?.h}px, modules from ${w1.dockX}px; said "${w1.said}"`);
+    say(`In the workspace, no call, ${w1.docked} docked: chat ${w1.chat?.w}px, call area ${w1.head?.w}px wide from ${w1.head?.x}px, large "Start call" ${w1.start?.w}x${w1.start?.h}px, modules to ${w1.dockR}px; said "${w1.said}"`);
     // Nothing docked: the call has all of the canvas's area; the canvas keeps its width underneath and shows nothing.
     const openIds = await tab.eval(`(window.hostModules.captureLayout().modules || []).map((x) => x.id)`);
     for (const id of openIds) await tab.eval(`window.hostModules.close(${JSON.stringify(id)})`);
     await sleep(900);
     const w2 = await tab.eval(P);
     if (w2.docked !== 0) bad(`the modules did not close (${w2.docked} docked)`);
-    if (!near(w2.empty?.w, w2.win - w2.chat.w) || !near(w2.head.x + w2.head.w, w2.win)) bad(`In the workspace with nothing docked: the call's area is ${w2.empty?.w}px of the ${w2.win - w2.chat.w}px beside the chat`);
+    if (!near(w2.empty?.w, w2.win - w2.chat.w) || !near(w2.head.x, w2.column.x) || !near(w2.head.x + w2.head.w, w2.chat.x)) bad(`In the workspace with nothing docked: the call's area is ${w2.empty?.w}px of the ${w2.win - w2.chat.w}px beside the chat`);
     if (w2.canvasVis !== 'hidden' || !(w2.canvas?.w > 100)) bad(`under the call the empty canvas should show nothing and keep its width (visibility ${w2.canvasVis}, ${w2.canvas?.w}px)`);
     if (w2.wider > 0) bad(`In the workspace with nothing docked: the page is ${w2.wider}px wider than the window`);
     // The large button starts the call (a real press: nothing lies over it), and the call fills the area.
@@ -473,20 +541,20 @@ async function runPositions(browser, S) {
     if (!c1.inCall || c1.tiles < 1) { bad(`In the workspace: the large Start call did not start the call (${JSON.stringify({ inCall: c1.inCall, tiles: c1.tiles })})`); return; }
     const tiles = c1.tiles;
     if (c1.empty?.shown || c1.start?.shown) bad('In the workspace, on the call: Start call is still shown');
-    if (!c1.strip?.shown || !near(c1.strip.x, c1.chat.x + c1.chat.w) || !near(c1.strip.w, c1.win - c1.chat.w) || c1.strip.h + c1.head.h < c1.column.h - 2) bad(`In the workspace, on the call, nothing docked: the call does not fill the canvas's area (${JSON.stringify(c1.strip)}, column ${JSON.stringify(c1.column)})`);
+    if (!c1.strip?.shown || !near(c1.strip.x + c1.strip.w, c1.chat.x) || !near(c1.strip.w, c1.win - c1.chat.w) || c1.strip.h + c1.head.h < c1.column.h - 2) bad(`In the workspace, on the call, nothing docked: the call does not fill the canvas's area (${JSON.stringify(c1.strip)}, column ${JSON.stringify(c1.column)})`);
     const r1 = await controls('In the workspace, nothing docked');
     // A module docked: the call keeps its own width beside it.
     await tab.eval(`window.hostModules.open('budget', 'dock')`); await sleep(1600);
     const c2 = await tab.eval(P);
     theSame(c2, 'In the workspace, a module docked', tiles);
-    if (c2.docked < 1 || c2.canvasVis !== 'visible' || !near(c2.dockX, c2.strip.x + c2.strip.w, 4) || c2.strip.w > c2.win - c2.chat.w - 200 || c2.strip.w < 240) bad(`In the workspace, a module docked: the call (${JSON.stringify(c2.strip)}) and the module (from ${c2.dockX}px, ${c2.docked} docked, canvas ${c2.canvasVis}) do not sit side by side`);
+    if (c2.docked < 1 || c2.canvasVis !== 'visible' || !near(c2.dockR, c2.strip.x, 4) || c2.strip.w > c2.win - c2.chat.w - 200 || c2.strip.w < 240) bad(`In the workspace, a module docked: the call (${JSON.stringify(c2.strip)}) and the module (to ${c2.dockR}px, ${c2.docked} docked, canvas ${c2.canvasVis}) do not sit side by side`);
     const r2 = await controls('In the workspace, a module docked');
-    say(`In the workspace, on the call: nothing docked the call is ${c1.strip?.w}x${c1.strip?.h}px (controls ${r1}); beside Budget ${c2.strip?.w}x${c2.strip?.h}px, the module from ${c2.dockX}px (controls ${r2})`);
+    say(`In the workspace, on the call: nothing docked the call is ${c1.strip?.w}x${c1.strip?.h}px (controls ${r1}); beside Budget ${c2.strip?.w}x${c2.strip?.h}px, the module to ${c2.dockR}px (controls ${r2})`);
     // The chat folded: the call stays; unfolded again.
     await tab.click('#side-column-toggle'); await sleep(600);
     const f1 = await tab.eval(P);
     theSame(f1, 'In the workspace, the chat folded', tiles);
-    if (f1.chat?.shown || !f1.rail?.shown || !f1.strip?.shown || !near(f1.strip.x, f1.rail.x + f1.rail.w, 4) || !has(f1, 'call-work')) bad(`In the workspace, the chat folded: the rail and the call are not side by side (${JSON.stringify({ chat: f1.chat, rail: f1.rail, strip: f1.strip })})`);
+    if (f1.chat?.shown || !f1.rail?.shown || !f1.strip?.shown || !near(f1.strip.x + f1.strip.w, f1.rail.x, 4) || !has(f1, 'call-work')) bad(`In the workspace, the chat folded: the rail and the call are not side by side (${JSON.stringify({ chat: f1.chat, rail: f1.rail, strip: f1.strip })})`);
     await tab.click('#side-column-toggle'); await sleep(600);
     // Switching layouts never hangs up, and the call is in the workspace again on the way back.
     const seen = [];
@@ -512,8 +580,9 @@ async function runPositions(browser, S) {
     if (!has(o3, 'call-work')) bad(`In the workspace, brought back: the call is not back in the workspace (${o3.cls})`);
     const r4 = await controls('In the workspace, after Bring the call back');
     say(`In the workspace: layouts ${seen.join(', ')} kept the call on; controls after its window was closed ${r3}, after Bring the call back ${r4}`);
-    // Right of the chat: a column of 560px or more. The call beside the chat on its right, the column's full height.
-    await keyOn('side-column-splitter', 'ArrowRight', true, 5);
+    // Right of the chat: a column of 560px or more. The call beside the chat on its right, the column's full height. The
+    // column is right of the canvas, so Left widens it (plan-left-nav-layout.md, step 1).
+    await keyOn('side-column-splitter', 'ArrowLeft', true, 5);
     const mw = await menu(); await esc();
     for (const l of ['Left of the chat', 'Right of the chat']) if (mw.find((i) => i.label === l)?.disabled) bad(`in a wide column "${l}" is still disabled`);
     const g1 = await pick('Right of the chat');
@@ -532,7 +601,7 @@ async function runPositions(browser, S) {
     const r7 = await controls('Right of the chat, after Bring the call back');
     say(`Right of the chat, on the call: chat ${g1.chat?.w}px, call ${g1.strip?.w}x${g1.strip?.h}px in a ${g1.column?.w}px column; controls ${r5}; after its window was closed ${r6}; after Bring the call back ${r7}`);
     // A narrow column again: the call shows at the top, the choice kept and still marked.
-    await keyOn('side-column-splitter', 'ArrowLeft', true, 5);
+    await keyOn('side-column-splitter', 'ArrowRight', true, 5);
     const g3 = await tab.eval(P);
     const mn = await menu(); await esc();
     if (has(g3, 'call-right') || !(g3.strip.y < g3.chat.y)) bad(`Right chosen in a ${g3.column?.w}px column: the call should show at the top (${g3.cls})`);
@@ -541,18 +610,18 @@ async function runPositions(browser, S) {
     await pick('In the workspace');
     let m = await press('conference');
     const cm = await menu(); await esc();
-    const CONF = ['Beside the chat', 'Left of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Its own window'];
+    const CONF = ['Beside the chat', 'Right of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Its own window'];
     if (cm.map((i) => i.label).join(' / ') !== CONF.join(' / ')) bad(`on the Conference layout the menu reads "${cm.map((i) => i.label).join(' / ')}", wanted "${CONF.join(' / ')}"`);
     if (!cm.find((i) => i.label === 'Beside the chat')?.checked) bad('on the Conference layout Beside the chat is not the one marked at first');
     const geometry = {
-      'Beside the chat': (v) => !has(v, 'conf-left') && !has(v, 'conf-above') && !has(v, 'conf-below') && v.chat.shown && near(v.chat.x, 0) && near(v.strip.x, v.chat.w) && near(v.strip.w, v.win - v.chat.w),
-      'Left of the chat': (v) => has(v, 'conf-left') && v.chat.shown && near(v.strip.x, 0) && near(v.chat.x, v.strip.w) && near(v.chat.x + v.chat.w, v.win) && near(v.chat.w, before.column.w),
+      'Beside the chat': (v) => !has(v, 'conf-right') && !has(v, 'conf-above') && !has(v, 'conf-below') && v.chat.shown && near(v.strip.x, v.left) && near(v.chat.x, v.left + v.strip.w) && near(v.chat.x + v.chat.w, v.left + v.win) && near(v.strip.w, v.win - v.chat.w) && near(v.chat.w, before.column.w),
+      'Right of the chat': (v) => has(v, 'conf-right') && v.chat.shown && near(v.chat.x, v.left) && near(v.strip.x, v.left + v.chat.w) && near(v.strip.x + v.strip.w, v.left + v.win) && near(v.chat.w, before.column.w),
       'Above the chat': (v) => has(v, 'conf-above') && v.chat.shown && near(v.strip.w, v.win) && near(v.chat.w, v.win) && v.strip.y < v.chat.y && near(v.chat.y + v.chat.h, v.column.y + v.column.h),
       'Below the chat': (v) => has(v, 'conf-below') && v.chat.shown && near(v.strip.w, v.win) && near(v.chat.w, v.win) && v.chat.y < v.head.y && near(v.strip.y + v.strip.h, v.column.y + v.column.h),
-      'Call only': (v) => has(v, 'collapsed') && !v.chat.shown && v.rail?.shown && v.railChat?.shown && near(v.strip.x, v.rail.w, 4) && near(v.strip.x + v.strip.w, v.win),
+      'Call only': (v) => has(v, 'collapsed') && !v.chat.shown && v.rail?.shown && v.railChat?.shown && near(v.strip.x, v.left) && near(v.rail.x, v.strip.x + v.strip.w, 4) && near(v.rail.x + v.rail.w, v.left + v.win),
     };
     const confSeen = [];
-    for (const label of ['Left of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Beside the chat']) {
+    for (const label of ['Right of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Beside the chat']) {
       const v = await pick(label);
       theSame(v, `Conference, ${label}`, tiles);
       if (!v.view || !has(v, 'call-page') || !v.strip?.shown || !geometry[label](v)) bad(`Conference, ${label}, on the call: the call and the chat are not placed so (${v.cls}; chat ${JSON.stringify(v.chat)}, call ${JSON.stringify(v.strip)}, rail ${JSON.stringify(v.rail)})`);
@@ -574,7 +643,7 @@ async function runPositions(browser, S) {
     await press('conference');
     await tab.eval(`document.getElementById('hangup').click()`); await waitCall(false);
     const idleSeen = [];
-    for (const label of ['Beside the chat', 'Left of the chat', 'Above the chat', 'Below the chat', 'Call only']) {
+    for (const label of ['Beside the chat', 'Right of the chat', 'Above the chat', 'Below the chat', 'Call only']) {
       const v = await pick(label);
       if (v.inCall || !v.start?.shown || v.start.h < 44 || !v.empty?.shown || !v.head?.shown) bad(`Conference, ${label}, no call: the large Start call is not shown (${JSON.stringify([v.start, v.empty, v.head])})`);
       if (label !== 'Call only' && !v.chat?.shown) bad(`Conference, ${label}, no call: the chat is not shown`);
@@ -585,11 +654,11 @@ async function runPositions(browser, S) {
     // Beside the work with no call: the large Start call In the workspace, never Right of the chat.
     m = await press('workspace');
     if (!has(m, 'call-work') || !m.start?.shown) bad(`the Workspace, no call: In the workspace with its large Start call is not shown (${m.cls}, ${JSON.stringify(m.start)})`);
-    await keyOn('side-column-splitter', 'ArrowRight', true, 5);
+    await keyOn('side-column-splitter', 'ArrowLeft', true, 5);
     const g4 = await pick('Right of the chat');
     if (!has(g4, 'call-right') || g4.start?.shown || g4.empty?.shown || !g4.join?.shown) bad(`Right of the chat, no call: the title bar's Start call alone should show (${g4.cls}, large ${JSON.stringify(g4.start)}, title bar ${JSON.stringify(g4.join)})`);
     if (!(g4.chat.x < g4.head.x) || !near(g4.head.x + g4.head.w, g4.column.x + g4.column.w, 4)) bad(`Right of the chat, no call: the call's title bar is not on the right of the chat (${JSON.stringify([g4.chat, g4.head])})`);
-    await keyOn('side-column-splitter', 'ArrowLeft', true, 5);
+    await keyOn('side-column-splitter', 'ArrowRight', true, 5);
     await pick('In the workspace');
     // Kept for the space across a reload, the Conference's choice apart from the one beside the work.
     await tab.eval(`location.reload()`); await sleep(1500);
@@ -604,20 +673,20 @@ async function runPositions(browser, S) {
     const size = (w) => tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false }, tab.sid);
     // A window too narrow for the chat, the call and the canvas at their least (under 780px): the call shows at the top
     // of the column, the choice kept and still marked, saying why; at 900px it is in the workspace, the canvas keeping 320px.
-    await size(700); await sleep(1500);
+    await size(700 + NAV_W); await sleep(1500); // a 700px work area
     const n1 = await tab.eval(P);
     const nm = await menu(); await esc();
     const inW = nm.find((i) => i.label === 'In the workspace');
     if (has(n1, 'call-work') || /call-in-work/.test(n1.work) || !n1.head?.shown || n1.head.w > n1.column.w + 1 || n1.start?.shown || !n1.canvas?.shown) bad(`at 700px In the workspace should show the call at the top of the column (${n1.cls}; title bar ${JSON.stringify(n1.head)}, column ${JSON.stringify(n1.column)})`);
     if (!inW?.checked || !inW?.disabled || !/Needs a wider window/.test(inW.text)) bad(`at 700px In the workspace should stay marked and say it needs a wider window (${JSON.stringify(inW)})`);
-    await size(900); await sleep(1500);
+    await size(900 + NAV_W); await sleep(1500); // a 900px work area
     const n2 = await tab.eval(P);
     if (!has(n2, 'call-work') || !n2.start?.shown || n2.head.w < 240 || n2.canvas.w < 320 || n2.wider > 0) bad(`at 900px In the workspace: the call (${n2.head?.w}px) and the canvas (${n2.canvas?.w}px) should both keep their least (${n2.cls})`);
     say(`In the workspace by width: at 700px the call is at the top of the column ("${inW?.text}"); at 900px chat ${n2.chat?.w}px, call ${n2.head?.w}px, canvas ${n2.canvas?.w}px`);
     await size(390); await sleep(1500);
     const p1 = await tab.eval(P);
     if (p1.column?.shown || p1.more?.shown || p1.start?.shown || p1.canvasVis !== 'visible' || !p1.canvas?.shown || p1.wider > 0) bad(`at 390px: the column, the call's menu or the large Start call is drawn, or the canvas is not back (${JSON.stringify({ column: p1.column, more: p1.more, start: p1.start, canvasVis: p1.canvasVis, canvas: p1.canvas, wider: p1.wider })})`);
-    await size(1280); await sleep(1500);
+    await size(WIDE); await sleep(1500);
     const p2 = await tab.eval(P);
     if (!has(p2, 'call-work') || !p2.start?.shown) bad(`back at 1280px: In the workspace is not shown again (${p2.cls})`);
     say(`kept across a reload: In the workspace beside the work, Above the chat on the Conference layout (${a1.stored.join(' ; ')}); at 390px no column, no call menu, the canvas ${p1.canvas?.w}px wide`);

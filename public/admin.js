@@ -515,7 +515,7 @@ function renderRoles({ permissions, roles, columns = ['owner', 'moderator', 'mem
     if (p.agentOnly && !columns.includes(rowColumn(p))) continue;
     if (p.group !== group) {
       group = p.group;
-      rows.push(`<tr class="sdk-table-group"><th scope="colgroup" colspan="${columns.length + 1}">${escapeHtml(group)}</th></tr>`);
+      rows.push(`<tr class="sdk-table-group"><th scope="colgroup" colspan="${columns.length + 1}"><span class="sdk-group-name">${escapeHtml(group)}</span></th></tr>`);
     }
     // A library's "See every file" (plan-vault-privacy.md): the one row that says what it does, and a guest can never have it.
     const seesAll = /^module\.[a-z0-9-]+\.see_all$/.test(p.key);

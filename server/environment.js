@@ -143,11 +143,9 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   modules.wordsOf = () => store.resolvedWords();
   modules.displayOf = (id) => store.moduleDisplay(id);
   store.moduleIconIds = () => Object.entries(modules.registry.modules).map(([id, e]) => modules.storedManifestOf(id, e.version)?.icon).filter(Boolean);
-  // A space's modules are its template's (plan-templates-redesign.md, decision 10): the one check, onInSpace, asks this
-  // environment's own store which modules the template a space reads offers. Never another environment's.
-  modules.offeredIn = (id, spaceId) => store.moduleOffered(typeof spaceId === 'string' ? spaceId : null, id);
-  // The catalog a template's "*" reads as: every installed module, then the built-in ones.
-  store.catalogModuleIds = () => [...Object.keys(modules.registry.modules), ...BUILTIN_MODULE_IDS];
+  // The one list that decides a place's modules (plan-template-modules.md, decision 3): the installed modules enabled for this
+  // environment (with what they require), in the catalog's order, then the built-in ones. store.lookOf answers it.
+  store.enabledModuleIds = () => [...modules.enabledAll().map(({ manifest }) => manifest.id), ...BUILTIN_MODULE_IDS];
   // What a space's template resolves from outside the store: here, the installed modules (index.js adds the host's templates).
   store.lensStamp = () => `m${modules.revision}`;
 
