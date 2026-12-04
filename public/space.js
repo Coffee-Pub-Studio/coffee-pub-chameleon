@@ -156,8 +156,7 @@ let placeStatusStrip = () => {};
 // The left nav (public/space-nav.js; plan-left-nav-layout.md, step 4), first in #space-body. What it holds and when it is
 // drawn is set further down (syncSpaceNav, with the switcher, Set up and the workspaces); nothing to draw before that.
 const spaceNav = createSpaceNav({
-  onNew: (from) => newWorkspaceRow(from),
-  onNewMenu: (from) => openNewWorkspaceMenu(from),
+  onAdd: (from) => openNewWorkspaceMenu(from), // the plus in the foot: its menu, never a workspace made on the press
   onFold: () => spaceNavFolded(),
   onLeave: () => leaveSpace(), // the phone drawer's Leave (step 6): the tab bar's Leave was, with its question on a call
 });
@@ -3975,7 +3974,7 @@ function openShapeSheet(layout = null, { workspace = null, start = null, name: n
     picker.destroy();
     dlg.remove();
     if (!savedNow && backTo) backToLayouts(backTo); // a save puts it back once the list is drawn again (above)
-    else if (!savedNow && [spaceNav.newButton, spaceNav.newMenu].includes(tabMenuOpener) && tabMenuOpener.getClientRects().length) tabMenuOpener.focus(); // a new one was asked for from New workspace
+    else if (!savedNow && tabMenuOpener === spaceNav.addButton && tabMenuOpener.getClientRects().length) tabMenuOpener.focus(); // a new one was asked for from the plus's menu
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -4257,8 +4256,7 @@ function startChangeIcon(layoutId) {
 // this person's own arrangement of it), else as it starts (startOf: a shared one's shape, a module's composite or module
 // docked). A row with something to offer wears one caret (.layout-tab-menu) that opens its one menu (openTabMenu: the
 // lead, Open for you, Arrange, the workspace's own entries); right-click, the menu key or a long press on the row opens it
-// too. After the rows, New workspace (newWorkspaceRow,
-// openNewWorkspaceMenu). The list scrolls inside the nav; nothing folds into a "...". No workspaces for a guest (decision
+// too. New workspace is the plus in the nav's foot (openNewWorkspaceMenu), not a row. The list scrolls inside the nav; nothing folds into a "...". No workspaces for a guest (decision
 // 14), in an aside, while home is shown, or on a phone (640px and below: the tab bar holds the modules of the workspace
 // shown as module tabs). A load that leaves something out says so under the row for 6 seconds (#layout-favorites-note,
 // seen) and to #layout-announce (heard, layoutNote).
@@ -4516,10 +4514,10 @@ layoutTabsEl.addEventListener('contextmenu', (event) => {
   event.preventDefault();
   openTabMenu(id);
 });
-// New workspace (plan-left-nav-layout.md, "The left nav", 4): a row after the workspaces for everyone signed in who may keep
+// New workspace (plan-left-nav-layout.md, "The left nav", 4): a plus in the nav's foot for everyone signed in who may keep
 // one (plan-workspaces.md, decisions 39 and 43; never a guest or an agent: mayOwn), while the space's list is in. Its press
-// opens the name sheet and then the two-step picker (openNewWorkspace), or, at the limit, its menu, where the greyed entry
-// says why. Its caret's menu (the planner's lean: Manage tabs moves into it) holds New workspace, New workspace for
+// only opens its menu (Thomas, 2026-12-04: one press must not make a workspace by accident); the entries make one: New
+// workspace (the name sheet, then the two-step picker, openNewWorkspace; greyed at the limit, saying why), New workspace for
 // everyone for those who may share (plan-shared-workspaces.md, decision 11), while the space has fewer than 10, and
 // Manage tabs (decision 43, manageTabs).
 const mayAddWorkspace = () => mayOwn() && Boolean(layoutList.spaceId) && layoutList.spaceId === layoutSpaceId() && !inAside();
@@ -4542,12 +4540,6 @@ function newWorkspaceItems(from) {
 function openNewWorkspaceMenu(from) {
   tabMenuOpener = from;
   openHostMenu(from, () => newWorkspaceItems(from));
-}
-function newWorkspaceRow(from) {
-  if (!mayAddWorkspace()) return;
-  if (ownFull()) { openNewWorkspaceMenu(spaceNav.newMenu); return; }
-  tabMenuOpener = from;
-  openNewWorkspace();
 }
 // The left nav is drawn in a space wider than a phone, never for a guest, in an aside or while Home is shown
 // (plan-left-nav-layout.md, "Asides, guests, agents and Home"). Where it is drawn it holds the switcher, the workspaces and
@@ -4593,7 +4585,7 @@ syncSpaceNav = () => {
   paintSetupTool();
   spaceNav.setName(on || drawer ? spaceName : '');
   setMenuNav(drawer ? spaceName : ''); // the menu button carries the space's name while it opens the drawer
-  spaceNav.showNew({ shown: (on || drawer) && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
+  spaceNav.showAdd({ shown: (on || drawer) && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
   spaceNav.showLeave({ shown: drawer, label: `Leave ${word('space')}` });
   spaceNav.watch(spaceNav.el.ownerDocument.defaultView); // the fold follows the width of the window the nav is in (popped out)
   spaceNav.nameRows(); // folded, the rows just drawn name themselves with the tooltip
@@ -4611,7 +4603,7 @@ function menuOpener() {
   const shown = (b) => Boolean(b) && b.isConnected && b.getClientRects().length > 0;
   if (shown(tabMenuOpener)) return tabMenuOpener;
   const caret = tabMenuButton(currentLayoutTab);
-  return shown(caret) ? caret : tabButton(currentLayoutTab) || spaceNav.newButton;
+  return shown(caret) ? caret : tabButton(currentLayoutTab) || spaceNav.addButton;
 }
 // Opens a tab's one menu under the control it was pressed from (`from`: the tab's faces), else under its caret, so the same
 // control closes it again. On the tab shown

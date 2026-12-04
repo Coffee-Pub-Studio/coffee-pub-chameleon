@@ -9344,8 +9344,7 @@ h4.setup-subheading {
   flex: none;
 }
 
-/* The one menu caret in the nav (space-nav.js, menuCaretHtml): the switcher's and each row's (.layout-tab-menu, New
-   workspace's) are the same small muted triangle, 11px. The phone drawer sits in the top bar's menu, whose 18px leading-icon rule
+/* The one menu caret in the nav (space-nav.js, menuCaretHtml): the switcher's and each row's (.layout-tab-menu) are the same small muted triangle, 11px. The phone drawer sits in the top bar's menu, whose 18px leading-icon rule
    would otherwise make the switcher's larger, so it is named again there. */
 .space-nav .space-switcher-caret,
 .topbar.menu-open .links .space-nav .space-switcher-caret {
@@ -9418,58 +9417,8 @@ h4.setup-subheading {
   padding-left: calc(var(--tab-pad-x) + var(--tab-icon) + var(--tab-gap));
 }
 
-/* New workspace: a plus and the words, the caret for its menu at the end. */
-.space-nav-new {
-  display: flex;
-  align-items: center;
-}
-
-.space-nav-new[hidden] {
-  display: none;
-}
-
-.space-nav-new > .core-link {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  min-width: 0;
-  height: var(--tab-h-default);
-  color: var(--text-muted);
-}
-
-.space-nav-new > .core-link[aria-disabled="true"] {
-  opacity: 0.6;
-}
-
-.space-nav-new > .space-nav-new-menu {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--tab-h-small);
-  min-width: var(--space-5);
-  padding: 0 var(--space-1);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--text-11);
-  cursor: pointer;
-}
-
-.space-nav-new > .space-nav-new-menu:hover,
-.space-nav-new > .space-nav-new-menu[aria-expanded="true"] {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--text-bar) 10%, transparent);
-}
-
-.space-nav-new > .space-nav-new-menu:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-/* The foot, under a rule: the fold button at its start, then Set up (shown pressed while its panel is open), filling the rest,
-   so the Configuration panel opens beside the button that opened it. */
+/* The foot, under a rule: the fold button at its start, then the plus (New workspace's menu), then Set up (shown pressed while
+   its panel is open), filling the rest, so the Configuration panel opens beside the button that opened it. */
 .space-nav-foot {
   flex: none;
   display: flex;
@@ -9488,6 +9437,7 @@ h4.setup-subheading {
   justify-content: flex-start;
   min-width: 0;
   height: var(--tab-h-default);
+  padding-inline: var(--space-2); /* the fold and the plus take their share of the row: "Configuration" still fits in full */
 }
 
 .space-nav-foot > .space-nav-setup.on {
@@ -9495,8 +9445,10 @@ h4.setup-subheading {
   background: var(--fill-selected);
 }
 
-/* The fold button (space-nav.js): an icon the height of a row, "Collapse the left nav" open, "Expand the left nav" folded. */
-.space-nav-foot > .space-nav-fold {
+/* The fold button and the plus (space-nav.js): each an icon the height of a row. The fold says "Collapse the left nav" open and
+   "Expand the left nav" folded; the plus opens New workspace's menu (and is shown tinted while it is open). */
+.space-nav-foot > .space-nav-fold,
+.space-nav-foot > .space-nav-add {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -9512,19 +9464,26 @@ h4.setup-subheading {
   cursor: pointer;
 }
 
-.space-nav-foot > .space-nav-fold:hover {
+.space-nav-foot > .space-nav-add[hidden] {
+  display: none;
+}
+
+.space-nav-foot > .space-nav-fold:hover,
+.space-nav-foot > .space-nav-add:hover,
+.space-nav-foot > .space-nav-add[aria-expanded="true"] {
   color: var(--text-primary);
   background: color-mix(in srgb, var(--text-bar) 10%, transparent);
 }
 
-.space-nav-foot > .space-nav-fold:focus-visible {
+.space-nav-foot > .space-nav-fold:focus-visible,
+.space-nav-foot > .space-nav-add:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
 /* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
-   square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), then New
-   workspace's plus, and at the foot the open button above Set up. No names, no carets and no Modified
+   square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), and at the
+   foot the open button, the plus and Set up, one under another. No names, no carets and no Modified
    mark; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
    shared tooltip (space-nav.js, nameRows). */
 .space-nav.space-nav-folded {
@@ -9534,7 +9493,6 @@ h4.setup-subheading {
 .space-nav.space-nav-folded .core-label,
 .space-nav.space-nav-folded .crumb-label,
 .space-nav.space-nav-folded .space-switcher-caret,
-.space-nav.space-nav-folded .space-nav-new-menu,
 .space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-menu,
 .space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-modified {
   display: none;
@@ -9572,7 +9530,6 @@ h4.setup-subheading {
 }
 
 .space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab,
-.space-nav.space-nav-folded > .space-nav-list > .space-nav-new > .core-link,
 .space-nav.space-nav-folded > .space-nav-foot > .space-nav-setup {
   flex: none;
   justify-content: center;
@@ -9616,7 +9573,7 @@ h4.setup-subheading {
   flex-direction: column;
 }
 
-.space-nav.space-nav-folded > .space-nav-foot > .space-nav-fold {
+.space-nav.space-nav-folded > .space-nav-foot > :is(.space-nav-fold, .space-nav-add) {
   margin: 0 auto;
 }
 
@@ -9629,7 +9586,7 @@ h4.setup-subheading {
 
 /* The phone drawer (step 6, "Phones"; boards A phone nav and G phone). At 640px and below the same nav is the top bar's
    menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: the switcher at its top, the workspaces,
-   New workspace, and Leave at its foot; the menu's own entries follow. Its rows are the menu's rows
+   and at its foot the plus (New workspace's menu) and Leave; the menu's own entries follow. Its rows are the menu's rows
    (.topbar.menu-open .links .core-link: 44px, the menu's type). While the menu holds it, the panel is a drawer from the
    left edge under the top bar down to the tab bar, and scrolls inside. The menu button carries the space's name, right
    after the logo, where the switcher was. */
@@ -9673,11 +9630,15 @@ h4.setup-subheading {
     display: none;
   }
 
-  /* A thumb's target: each workspace's faces and caret, and New workspace's caret, as tall as the row and at least as wide. */
-  .space-nav.space-nav-drawer > .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu),
-  .space-nav.space-nav-drawer > .space-nav-list > .space-nav-new > .space-nav-new-menu {
+  /* A thumb's target: each workspace's faces and caret as tall as the row and at least as wide, and the plus a 44px square. */
+  .space-nav.space-nav-drawer > .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu) {
     min-width: 44px;
     height: 44px;
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-add {
+    width: var(--tab-h-tap);
+    height: var(--tab-h-tap);
   }
 
   .space-nav.space-nav-drawer > .space-nav-foot {

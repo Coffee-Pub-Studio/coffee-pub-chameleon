@@ -441,7 +441,7 @@ try {
     const at = await tab.eval(`(() => { const p = document.getElementById('space-setup').getBoundingClientRect(); const n = document.getElementById('space-nav').getBoundingClientRect(); const f = [...document.querySelectorAll('#space-nav > .space-nav-foot > button')].filter((e) => e.getClientRects().length).map((e) => e.id); return { left: Math.round(p.left), navRight: Math.round(n.right), right: Math.round(p.right), vw: innerWidth, foot: f }; })()`);
     assert.equal(at.left, at.navRight, `the panel starts at the nav's right edge: ${JSON.stringify(at)}`);
     assert.ok(at.right < at.vw, `and does not reach the window's right edge: ${JSON.stringify(at)}`);
-    assert.deepEqual(at.foot, ['space-nav-fold', 'setup'], 'the fold button, then Configuration');
+    assert.deepEqual(at.foot, ['space-nav-fold', 'space-nav-add', 'setup'], 'the fold button, the plus, then Configuration');
     await tab.click('#whoami-link');
     await sleep(500);
     const items = await tab.eval(`[...document.querySelectorAll('.host-menu .host-menu-item')].map((e) => e.textContent.trim())`);
