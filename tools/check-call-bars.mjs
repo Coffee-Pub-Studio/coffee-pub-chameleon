@@ -12,6 +12,8 @@
 // And the call's controls through a pop-out (runPopout): before, in the popup, after the window is closed, after Bring the call back.
 // And Call position (runPositions; steps 5, 9 and 7): Right of the chat, In the workspace and the Conference layout's own five, with
 // no call and on one, the controls answering in each, layouts switched without a hang-up, kept across a reload, and a phone's width.
+// And the chat on the right (plan-left-nav-layout.md, step 1, in runArea): the column after the canvas, at the window's right
+// edge, its edge on its left widening it when dragged left, and its fold to the rail at the right edge.
 // Usage: node tools/check-call-bars.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -124,6 +126,35 @@ async function runArea(browser, S) {
     if (chatMenu.some((l) => /call/i.test(l)) || !chatMenu.includes('Save the chat')) failures.push(`Chat's menu has something of the call, or lacks Save the chat (${chatMenu.join(' / ')})`);
     await tab.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
     say(`no call: title bar, Start call (${join?.w}px, in the bar), no large one (${big?.shown ? 'SHOWN' : 'hidden'}), strip ${strip?.h}px; call menu: ${callMenu.join(' / ')}; chat menu: ${chatMenu.join(' / ')}`);
+    // The chat on the right (plan-left-nav-layout.md, decision 3 and step 1): the column comes after the canvas in #work,
+    // sits at the window's right edge with the canvas filling the rest, its edge on its left; a drag to the left widens
+    // it; folded it is the rail at the right edge, the handle pointing back left. The width is put back after.
+    const EDGE = `(() => { const r = (id) => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return { x: Math.round(b.x), r: Math.round(b.right), w: Math.round(b.width), y: Math.round(b.y), h: Math.round(b.height) }; };
+      return { order: [...document.getElementById('work').children].map((e) => e.id).filter(Boolean).join(','), win: innerWidth, canvas: r('canvas'), column: r('side-column'), edge: r('side-column-splitter'), icon: document.querySelector('#side-column-toggle i').className, collapsed: document.getElementById('side-column').classList.contains('collapsed') }; })()`;
+    const at = await tab.eval(EDGE);
+    if (at.order !== 'canvas,side-column') failures.push(`the column comes after the canvas in #work (${at.order})`);
+    if (at.column.r !== at.win || Math.abs(at.canvas.r - at.column.x) > 1 || at.canvas.x !== 0) failures.push(`the column sits at the window's right edge and the canvas fills the rest, no gap or overlap (canvas ${JSON.stringify(at.canvas)}, column ${JSON.stringify(at.column)})`);
+    if (Math.abs(at.edge.x + at.edge.w / 2 - at.column.x) > 2) failures.push(`the column's edge is on its left (edge ${JSON.stringify(at.edge)}, column ${JSON.stringify(at.column)})`);
+    if (!/fa-angles-right/.test(at.icon)) failures.push(`the open column's handle points right (${at.icon})`);
+    {
+      const input = (m, p) => tab.cdp.send(m, p, tab.sid);
+      const x = at.edge.x + at.edge.w / 2; const y = at.edge.y + 300;
+      await input('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
+      await input('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+      for (const dx of [20, 40, 60, 80]) await input('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - dx, y, button: 'left', buttons: 1, clickCount: 0 });
+      await input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 80, y, button: 'left', buttons: 0, clickCount: 1 });
+      await sleep(400);
+      const wide = await tab.eval(EDGE);
+      if (wide.column.w !== at.column.w + 80 || wide.column.r !== wide.win || Math.abs(wide.canvas.r - wide.column.x) > 1) failures.push(`a drag of 80px to the left widens the column by 80px, still at the right edge (${at.column.w} -> ${wide.column.w}; ${JSON.stringify(wide.column)})`);
+      say(`chat on the right: ${at.order}; canvas ${at.canvas.x}-${at.canvas.r}, column ${at.column.x}-${at.column.r}, edge at ${at.edge.x}; dragged left 80px: ${at.column.w} -> ${wide.column.w}px`);
+      await tab.eval(`(() => { const e = document.getElementById('side-column-splitter'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); })()`); await sleep(300); // back to the default width
+    }
+    await tab.click('#side-column-toggle'); await sleep(400);
+    {
+      const folded = await tab.eval(EDGE);
+      if (!folded.collapsed || folded.column.w !== 44 || folded.column.r !== folded.win || !/fa-angles-left/.test(folded.icon)) failures.push(`folded, the column is the 44px rail at the right edge and its handle points left (${JSON.stringify(folded.column)}, ${folded.icon})`);
+      await tab.click('#side-column-toggle'); await sleep(400);
+    }
     // Collapsed, no call: the call's icon beside the chat's, no dot; pressing it opens the column and starts nothing.
     await tab.click('#side-column-toggle'); await sleep(400);
     const rail = await tab.eval(box('side-column-rail-call')); const dot0 = await tab.eval(box('side-column-rail-call-dot'));
@@ -400,7 +431,7 @@ async function runPositions(browser, S) {
       column: r('side-column'), chat: r('side-column-chat'), head: r('call-head'), empty: r('call-empty'), start: r('call-start'), note: (document.getElementById('call-empty-note') || {}).textContent, strip: r('side-column-strip'), grid: r('grid'), canvas: r('canvas'),
       rail: r('side-column-rail'), railChat: r('side-column-rail-chat'), out: r('call-out'), join: r('join-call'), more: r('call-more'), toggle: r('side-column-toggle'),
       headIn: head.parentElement.id, moreIn: head.contains(document.getElementById('call-more')), stripIn: document.getElementById('side-column-strip').parentElement.id, tiles: document.querySelectorAll('#grid .tile').length,
-      docked: document.querySelectorAll('#canvas > .module-docked').length, dockX: dock ? Math.round(dock.getBoundingClientRect().x) : null, canvasVis: getComputedStyle(document.getElementById('canvas')).visibility,
+      docked: document.querySelectorAll('#canvas > .module-docked').length, dockX: dock ? Math.round(dock.getBoundingClientRect().x) : null, dockR: dock ? Math.round(Math.max(...[...document.querySelectorAll('#canvas > .module-docked > .mod-content')].map((d) => d.getBoundingClientRect().right))) : null, canvasVis: getComputedStyle(document.getElementById('canvas')).visibility,
       tab: (document.querySelector('[data-layout-tab][aria-current=page]') || { dataset: {} }).dataset.layoutTab, wider: document.documentElement.scrollWidth - innerWidth,
       stored: Object.keys(localStorage).filter((k) => k.startsWith('app.column.')).map((k) => k + '=' + localStorage.getItem(k)), said: (document.getElementById('layout-announce') || {}).textContent || '' }; })()`;
   const ITEMS = `[...document.querySelectorAll('[role=menuitemradio]')].map((e) => ({ label: (e.querySelector('.host-menu-label') || e).textContent.trim(), text: e.textContent.trim(), checked: e.getAttribute('aria-checked') === 'true', disabled: e.getAttribute('aria-disabled') === 'true' || e.disabled === true }))`;
@@ -450,21 +481,21 @@ async function runPositions(browser, S) {
     const w1 = await pick('In the workspace');
     if (!has(w1, 'call-work') || !/call-in-work/.test(w1.work)) bad(`In the workspace did not mark the column and the work area (${w1.cls} | ${w1.work})`);
     if (w1.headIn !== 'side-column' || !w1.moreIn || w1.stripIn !== 'side-column' || !w1.head?.shown || !w1.more?.shown) bad(`In the workspace: the call's title bar and menu are not the same ones, shown (${JSON.stringify({ headIn: w1.headIn, moreIn: w1.moreIn, stripIn: w1.stripIn, head: w1.head, more: w1.more })})`);
-    if (!near(w1.chat?.w, before.column.w) || !near(w1.head?.x, w1.chat.x + w1.chat.w)) bad(`In the workspace: the chat is ${w1.chat?.w}px (the column was ${before.column.w}px) and the call starts at ${w1.head?.x}px`);
+    if (!near(w1.chat?.w, before.column.w) || !near(w1.head?.x + w1.head?.w, w1.chat.x)) bad(`In the workspace: the chat is ${w1.chat?.w}px (the column was ${before.column.w}px) and the call ends at ${w1.head?.x + w1.head?.w}px, not at the chat's left edge (the chat on the right, plan-left-nav-layout.md, step 1)`);
     if (!w1.empty?.shown || !w1.start?.shown || w1.start.h < 44 || !/not in a call/i.test(w1.note || '')) bad(`In the workspace, no call: the large Start call is not shown (${JSON.stringify([w1.empty, w1.start, w1.note])})`);
     if (!w1.join?.shown) bad('In the workspace, no call: the title bar\'s Start call is gone (decision 32: it is on the title bar in every position)');
     if (w1.wider > 0) bad(`In the workspace: the page is ${w1.wider}px wider than the window`);
-    if (w1.docked > 0) { if (!w1.canvas?.shown || !near(w1.dockX, w1.head.x + w1.head.w, 4)) bad(`In the workspace beside ${w1.docked} docked: the modules do not start where the call ends (call ${JSON.stringify(w1.head)}, module at ${w1.dockX}px, canvas ${JSON.stringify(w1.canvas)})`); }
-    else if (!near(w1.head.x + w1.head.w, w1.win)) bad(`In the workspace with nothing docked: the call does not have the canvas's area (${JSON.stringify(w1.head)})`);
+    if (w1.docked > 0) { if (!w1.canvas?.shown || !near(w1.dockR, w1.head.x, 4)) bad(`In the workspace beside ${w1.docked} docked: the modules do not end where the call starts (call ${JSON.stringify(w1.head)}, module to ${w1.dockR}px, canvas ${JSON.stringify(w1.canvas)})`); }
+    else if (!near(w1.head.x, w1.column.x)) bad(`In the workspace with nothing docked: the call does not have the canvas's area (${JSON.stringify(w1.head)})`);
     if (!/In the workspace/.test(w1.said)) bad(`the change was not said through #layout-announce ("${w1.said}")`);
-    say(`In the workspace, no call, ${w1.docked} docked: chat ${w1.chat?.w}px, call area ${w1.head?.w}px wide from ${w1.head?.x}px, large "Start call" ${w1.start?.w}x${w1.start?.h}px, modules from ${w1.dockX}px; said "${w1.said}"`);
+    say(`In the workspace, no call, ${w1.docked} docked: chat ${w1.chat?.w}px, call area ${w1.head?.w}px wide from ${w1.head?.x}px, large "Start call" ${w1.start?.w}x${w1.start?.h}px, modules to ${w1.dockR}px; said "${w1.said}"`);
     // Nothing docked: the call has all of the canvas's area; the canvas keeps its width underneath and shows nothing.
     const openIds = await tab.eval(`(window.hostModules.captureLayout().modules || []).map((x) => x.id)`);
     for (const id of openIds) await tab.eval(`window.hostModules.close(${JSON.stringify(id)})`);
     await sleep(900);
     const w2 = await tab.eval(P);
     if (w2.docked !== 0) bad(`the modules did not close (${w2.docked} docked)`);
-    if (!near(w2.empty?.w, w2.win - w2.chat.w) || !near(w2.head.x + w2.head.w, w2.win)) bad(`In the workspace with nothing docked: the call's area is ${w2.empty?.w}px of the ${w2.win - w2.chat.w}px beside the chat`);
+    if (!near(w2.empty?.w, w2.win - w2.chat.w) || !near(w2.head.x, w2.column.x) || !near(w2.head.x + w2.head.w, w2.chat.x)) bad(`In the workspace with nothing docked: the call's area is ${w2.empty?.w}px of the ${w2.win - w2.chat.w}px beside the chat`);
     if (w2.canvasVis !== 'hidden' || !(w2.canvas?.w > 100)) bad(`under the call the empty canvas should show nothing and keep its width (visibility ${w2.canvasVis}, ${w2.canvas?.w}px)`);
     if (w2.wider > 0) bad(`In the workspace with nothing docked: the page is ${w2.wider}px wider than the window`);
     // The large button starts the call (a real press: nothing lies over it), and the call fills the area.
@@ -473,20 +504,20 @@ async function runPositions(browser, S) {
     if (!c1.inCall || c1.tiles < 1) { bad(`In the workspace: the large Start call did not start the call (${JSON.stringify({ inCall: c1.inCall, tiles: c1.tiles })})`); return; }
     const tiles = c1.tiles;
     if (c1.empty?.shown || c1.start?.shown) bad('In the workspace, on the call: Start call is still shown');
-    if (!c1.strip?.shown || !near(c1.strip.x, c1.chat.x + c1.chat.w) || !near(c1.strip.w, c1.win - c1.chat.w) || c1.strip.h + c1.head.h < c1.column.h - 2) bad(`In the workspace, on the call, nothing docked: the call does not fill the canvas's area (${JSON.stringify(c1.strip)}, column ${JSON.stringify(c1.column)})`);
+    if (!c1.strip?.shown || !near(c1.strip.x + c1.strip.w, c1.chat.x) || !near(c1.strip.w, c1.win - c1.chat.w) || c1.strip.h + c1.head.h < c1.column.h - 2) bad(`In the workspace, on the call, nothing docked: the call does not fill the canvas's area (${JSON.stringify(c1.strip)}, column ${JSON.stringify(c1.column)})`);
     const r1 = await controls('In the workspace, nothing docked');
     // A module docked: the call keeps its own width beside it.
     await tab.eval(`window.hostModules.open('budget', 'dock')`); await sleep(1600);
     const c2 = await tab.eval(P);
     theSame(c2, 'In the workspace, a module docked', tiles);
-    if (c2.docked < 1 || c2.canvasVis !== 'visible' || !near(c2.dockX, c2.strip.x + c2.strip.w, 4) || c2.strip.w > c2.win - c2.chat.w - 200 || c2.strip.w < 240) bad(`In the workspace, a module docked: the call (${JSON.stringify(c2.strip)}) and the module (from ${c2.dockX}px, ${c2.docked} docked, canvas ${c2.canvasVis}) do not sit side by side`);
+    if (c2.docked < 1 || c2.canvasVis !== 'visible' || !near(c2.dockR, c2.strip.x, 4) || c2.strip.w > c2.win - c2.chat.w - 200 || c2.strip.w < 240) bad(`In the workspace, a module docked: the call (${JSON.stringify(c2.strip)}) and the module (to ${c2.dockR}px, ${c2.docked} docked, canvas ${c2.canvasVis}) do not sit side by side`);
     const r2 = await controls('In the workspace, a module docked');
-    say(`In the workspace, on the call: nothing docked the call is ${c1.strip?.w}x${c1.strip?.h}px (controls ${r1}); beside Budget ${c2.strip?.w}x${c2.strip?.h}px, the module from ${c2.dockX}px (controls ${r2})`);
+    say(`In the workspace, on the call: nothing docked the call is ${c1.strip?.w}x${c1.strip?.h}px (controls ${r1}); beside Budget ${c2.strip?.w}x${c2.strip?.h}px, the module to ${c2.dockR}px (controls ${r2})`);
     // The chat folded: the call stays; unfolded again.
     await tab.click('#side-column-toggle'); await sleep(600);
     const f1 = await tab.eval(P);
     theSame(f1, 'In the workspace, the chat folded', tiles);
-    if (f1.chat?.shown || !f1.rail?.shown || !f1.strip?.shown || !near(f1.strip.x, f1.rail.x + f1.rail.w, 4) || !has(f1, 'call-work')) bad(`In the workspace, the chat folded: the rail and the call are not side by side (${JSON.stringify({ chat: f1.chat, rail: f1.rail, strip: f1.strip })})`);
+    if (f1.chat?.shown || !f1.rail?.shown || !f1.strip?.shown || !near(f1.strip.x + f1.strip.w, f1.rail.x, 4) || !has(f1, 'call-work')) bad(`In the workspace, the chat folded: the rail and the call are not side by side (${JSON.stringify({ chat: f1.chat, rail: f1.rail, strip: f1.strip })})`);
     await tab.click('#side-column-toggle'); await sleep(600);
     // Switching layouts never hangs up, and the call is in the workspace again on the way back.
     const seen = [];
@@ -512,8 +543,9 @@ async function runPositions(browser, S) {
     if (!has(o3, 'call-work')) bad(`In the workspace, brought back: the call is not back in the workspace (${o3.cls})`);
     const r4 = await controls('In the workspace, after Bring the call back');
     say(`In the workspace: layouts ${seen.join(', ')} kept the call on; controls after its window was closed ${r3}, after Bring the call back ${r4}`);
-    // Right of the chat: a column of 560px or more. The call beside the chat on its right, the column's full height.
-    await keyOn('side-column-splitter', 'ArrowRight', true, 5);
+    // Right of the chat: a column of 560px or more. The call beside the chat on its right, the column's full height. The
+    // column is right of the canvas, so Left widens it (plan-left-nav-layout.md, step 1).
+    await keyOn('side-column-splitter', 'ArrowLeft', true, 5);
     const mw = await menu(); await esc();
     for (const l of ['Left of the chat', 'Right of the chat']) if (mw.find((i) => i.label === l)?.disabled) bad(`in a wide column "${l}" is still disabled`);
     const g1 = await pick('Right of the chat');
@@ -532,7 +564,7 @@ async function runPositions(browser, S) {
     const r7 = await controls('Right of the chat, after Bring the call back');
     say(`Right of the chat, on the call: chat ${g1.chat?.w}px, call ${g1.strip?.w}x${g1.strip?.h}px in a ${g1.column?.w}px column; controls ${r5}; after its window was closed ${r6}; after Bring the call back ${r7}`);
     // A narrow column again: the call shows at the top, the choice kept and still marked.
-    await keyOn('side-column-splitter', 'ArrowLeft', true, 5);
+    await keyOn('side-column-splitter', 'ArrowRight', true, 5);
     const g3 = await tab.eval(P);
     const mn = await menu(); await esc();
     if (has(g3, 'call-right') || !(g3.strip.y < g3.chat.y)) bad(`Right chosen in a ${g3.column?.w}px column: the call should show at the top (${g3.cls})`);
@@ -585,11 +617,11 @@ async function runPositions(browser, S) {
     // Beside the work with no call: the large Start call In the workspace, never Right of the chat.
     m = await press('workspace');
     if (!has(m, 'call-work') || !m.start?.shown) bad(`the Workspace, no call: In the workspace with its large Start call is not shown (${m.cls}, ${JSON.stringify(m.start)})`);
-    await keyOn('side-column-splitter', 'ArrowRight', true, 5);
+    await keyOn('side-column-splitter', 'ArrowLeft', true, 5);
     const g4 = await pick('Right of the chat');
     if (!has(g4, 'call-right') || g4.start?.shown || g4.empty?.shown || !g4.join?.shown) bad(`Right of the chat, no call: the title bar's Start call alone should show (${g4.cls}, large ${JSON.stringify(g4.start)}, title bar ${JSON.stringify(g4.join)})`);
     if (!(g4.chat.x < g4.head.x) || !near(g4.head.x + g4.head.w, g4.column.x + g4.column.w, 4)) bad(`Right of the chat, no call: the call's title bar is not on the right of the chat (${JSON.stringify([g4.chat, g4.head])})`);
-    await keyOn('side-column-splitter', 'ArrowLeft', true, 5);
+    await keyOn('side-column-splitter', 'ArrowRight', true, 5);
     await pick('In the workspace');
     // Kept for the space across a reload, the Conference's choice apart from the one beside the work.
     await tab.eval(`location.reload()`); await sleep(1500);
