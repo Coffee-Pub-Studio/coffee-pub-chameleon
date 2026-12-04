@@ -5,7 +5,10 @@ step (`public/space.html`, `public/space.js`, `public/nav-bar.js`, `public/prima
 `public/space-nav.js`); server-development only for the checks in `tools/` (`tools/check-nav.mjs`, `tools/check-canvas.mjs`);
 quality-assurance and content-manager when Thomas names the build kind. No server route or stored key changes.
 
-**Status:** approved by Thomas 2026-12-04; nothing built. His words: "approve it, then build step 1". Drafted 2026-12-04 by product-planner from what Thomas decided on 2026-12-04 after a design
+**Status:** steps 1 to 6 are built and merged as a try build (2026-12-04), not yet documented or QA'd. Pull requests: step 1
+#1511 (wording #1512), step 2 #1513, step 3 #1507, step 4 #1514, step 5 #1515, step 6 #1516, and the Conference fix
+#1517. Decisions 11 to 13 were taken after the build began (see Decisions, and "Built, and what the builder decided"
+under "Left to build, in order"). Approved by Thomas 2026-12-04; his words: "approve it, then build step 1". Drafted 2026-12-04 by product-planner from what Thomas decided on 2026-12-04 after a design
 pass of layout mockups (the board canvas is at https://claude.ai/artifact/H7pgm4Hh9aASVLVGi6pZ6k, private to Thomas; this plan
 names the boards by letter and title). On the boards: Version A (board A,
 "Left nav") "is the closest" to what he described, and he chose board G, "Left nav, full-width top bar". Where this
@@ -127,6 +130,20 @@ Thomas, 2026-12-04. Only these are his; everything marked "Lean (suggestion)" is
     that the workspace chooser drove the tabs). That plan's step 8, "The space switcher and the tabs", which was blocked
     on it, is unblocked: it is built as this plan's step 4.
 
+Taken after step 1 was built and testing began (Thomas, 2026-12-04):
+
+11. **The chat stays on the right on the Conference layout too.** Thomas reported "the chat jumps back to the left in
+    conference mode" after step 1. Now "Beside the chat" (the default) draws the call on the left and the chat on the
+    right; the mirrored choice is "Right of the chat" (its id is `right`, it was `left`); Call only's rail is on the right.
+    Fixed in #1517. This answers the open question on the Conference layout's default.
+12. **On a phone, the bottom tabs of a workspace a person made themselves show every module they may open,** because a tab
+    is how a phone opens a module. A locked or shared workspace shows only its own modules. Thomas chose this over
+    open-modules-first (the tabs would jump whenever a module is opened) and over open-only (a module not open could not
+    be opened from a tab). It refines decision 8.
+13. **The folded nav's tooltip stays above or below the icon,** not to the right as board H draws it. The shared tooltip
+    (`public/tooltip.js`, `public/sdk/system.css`) has no right placement, and adding one is not worth touching every
+    tooltip.
+
 ## Earlier decisions this changes
 
 Each is checked against the plan's own text. "Changes" means this plan reverses or replaces it; "touches" means this plan
@@ -223,7 +240,8 @@ folds into a **...**. Rows wear today's nav text (`.nav-text` or `.core-link`, d
 
 Moves to the right of the canvas. Its border, splitter and fold button move to its left edge; the fold arrow points right.
 Everything else stays: the call's title bar, Start call, Discussion | Assistant, the 44 px folded rail, the remembered width
-and Call position. Call position's "left" and "right" keep their meaning (beside the chat, on that side). Pop out carries
+and Call position. Call position's choices keep their meaning, mirrored with the column (decision 11): "Beside the chat" puts the call on the
+left and the chat on the right, "Right of the chat" (`right`, was `left`) mirrors it. Pop out carries
 the left nav and the column with the canvas, as it carries the header and the column today.
 
 ### The status strip (decision 5)
@@ -337,6 +355,15 @@ module or part lane. Size: S a short sitting, M about half a day, L a day or mor
 | 5 | **Folding.** The 56 px strip, tooltips, `app.spaceNav`, folded by default from 641 to 1200 px until the person chooses (decision 9), the canvas resize. | experience-design | M | Step 4 |
 | 6 | **The phone drawer.** The menu panel draws `space-nav.js`; the switcher at its top; Leave in it; a workspace picked there sets the bottom tabs to its modules (decision 8, and the item under "Phones"). | experience-design | M | Step 4 |
 
+### Built, and what the builder decided
+
+Steps 1 to 6 are built and merged as a try build (2026-12-04): #1511 and #1512 (step 1 and its wording), #1513 (step 2),
+#1507 (step 3), #1514 (step 4), #1515 (step 5), #1516 (step 6), #1517 (the Conference fix, decision 11). Not documented or
+QA'd yet. Two things on the phone the plan left to the builder, which Thomas did not object to:
+
+- **"More"** (board G phone's tab) is the existing **...** (`#subnav-more`). It shows only when something folds into it.
+- **Leave** moved from the phone's tab bar into the drawer, as "Leave <space word>" (as board A phone nav draws it).
+
 **Why the phase bar comes before the nav** (the planner's lean). The strip is the one element step 4 moves out of the
 header. Either order keeps `main` green if the two are built one after the other, never at once, because both change the
 strip's code in `space.js` and `style.css`. Before is the safer order: step 2 changes only what the strip draws, in today's
@@ -390,8 +417,9 @@ changes to check at once. Step 2 must fit both widths anyway (1280 today, 1048 b
 
 ## Open questions
 
-None blocks a step. Every step, 1 to 6, can be built from what Thomas has decided and the leans below. The phase bar's
-details listed under "The phase bar", "Left to the build" are the builder's call, not questions for Thomas.
+None blocks a step; all six are built. The phase bar's details listed under "The phase bar", "Left to the build" are the
+builder's call, not questions for Thomas. The question on the Conference layout's default (which side the chat takes there)
+is answered: decision 11.
 
 **Small choices taken** (the planner's leans, built unless Thomas says otherwise): the top bar stays 44 px; a member sees no
 Set up; the fold is one setting for every space; "narrow desktop" is 641 to 1200 px; no nav in an aside or for a guest; a module row only brings its module into
