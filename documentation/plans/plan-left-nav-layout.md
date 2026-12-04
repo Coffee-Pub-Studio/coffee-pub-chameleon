@@ -31,20 +31,20 @@ contrast numbers under "Found on the way". No LiveKit: nothing about a running c
 Thomas, 2026-12-04, choosing between the boards: board G is the direction, and "Version A ... is the closest" to what he
 had described.
 
-**The testers' feedback.** The testers' five points were not passed to the planner word for word and are not written in
-the repository. What is recorded, in Thomas's words of 2026-12-03 ([plan-shared-workspaces](plan-shared-workspaces.md),
-"Why" and decision 10), and the design pass's notes on board D:
+**The testers' feedback.** The prevailing feedback from testers, in Thomas's words as he sent them on 2026-12-03 and
+2026-12-04 (typos fixed only):
 
-1. "they had a hard time knowing that the workspace chooser was driving the tabs".
-2. "they are overwhelmed".
-3. "it is not clear what they are supposed to do when it first opens".
-4. "they immediately started turning things on and off, which means the version the moderator set up has a short life".
-5. Board D's note: a first-time person reads the tally "1 of 3" as "step 1 of 3"; it means one of the three goals is done,
-   and the pin's "4" is today's date.
+1. "They think the navigation should be left-hand nav, not across the top. This would make it easier to correlate the
+   current areas with the workspace." Answered by decision 1.
+2. "They think the chat should be on the right, not left." Answered by decision 3.
+3. "They feel there is very little visual hierarchy." Parked with the font decision (decision 4).
+4. "They feel the fonts are all the 'same', e.g. size, and it is not clear what to look at." Parked with the font decision
+   (decision 4).
+5. "They love the phase bar but it seems compact and they are unclear of what it is saying." The open phase bar question
+   (open question 1).
 
-Thomas to replace this list with the five points as the testers gave them. This plan answers point 1 and helps point 2;
-point 3 belongs to the onboarding work that plan-shared-workspaces decision 9 parked; point 4 is answered by the locked
-shared workspaces already built; point 5 is open question 1.
+Thomas's earlier finding, "they had a hard time knowing that the workspace chooser was driving the tabs" (2026-12-03,
+[plan-shared-workspaces](plan-shared-workspaces.md) decision 10), is the same problem as point 1.
 
 ## What it is today
 
