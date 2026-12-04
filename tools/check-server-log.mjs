@@ -85,6 +85,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { linkFake, linkThrough, followFrom, doneOf } from './lib/github-link-fake.mjs';
 import { waitFor } from './lib/wait.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -517,6 +518,7 @@ await new Promise((r) => lk.listen(0, '127.0.0.1', r));
 const children = [];
 let serverOut = '';
 async function startServer(dataDir, extra) {
+  if (!(extra || {}).BASE_DOMAIN && !(extra || {}).PRODUCT_SITE_URL) plainData(dataDir); // (not when the start must stop on its settings with nothing written) // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: {
@@ -1229,7 +1231,7 @@ await live('a host: each owner reads only their environment\'s lines; the host a
   H.host = (await hcall('admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-1' } })).cookie;
   assert.ok(H.host, 'the host admin signs in');
   for (const slug of ['acme', 'beta']) {
-    const made = await hcall('admin', 'POST', '/api/host/environments', { cookie: H.host, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } });
+    const made = await hcall('admin', 'POST', '/api/host/environments', { cookie: H.host, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
     assert.equal(made.status, 201, made.text);
     H[slug] = (await hcall(slug, 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } })).cookie;
     const r = await hcall(slug, 'POST', '/api/me/github', { cookie: H[slug], body: {} });
@@ -1457,7 +1459,7 @@ await live('step 6: a data file that can\'t be read is a storage line naming onl
   port = await startServer(host6, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-6' });
   let hostCookie = (await hcall('admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-6' } })).cookie;
   for (const slug of ['acme', 'beta']) {
-    const made = await hcall('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-6' } } });
+    const made = await hcall('admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-6' } } });
     assert.equal(made.status, 201, made.text);
   }
   await stopAll();
@@ -1571,7 +1573,7 @@ await live('step 6: a port in use stops the start with a startup error line, wri
 await live('step 6: a start that stops on its configuration writes nothing into a data folder with no log yet', async () => {
   const never = path.join(tmp('never'), 'data');
   let stopped = null;
-  try { await startServer(never, { PRODUCT_SITE_URL: 'not an address', ADMIN_PASSWORD: 'testpass1234' }); } catch (err) { stopped = err; }
+  try { await startServer(never, { PRODUCT_SITE_URL: 'not an address', TEMPLATE: 'project', ADMIN_PASSWORD: 'testpass1234' }); } catch (err) { stopped = err; }
   assert.ok(stopped && /startup error [23456789A-HJ-NP-Z]{6}: PRODUCT_SITE_URL is not a web address, so the server did not start\./.test(stopped.message), stopped && stopped.message);
   assert.ok(!fs.existsSync(never), 'nothing written: not even the data folder');
 });

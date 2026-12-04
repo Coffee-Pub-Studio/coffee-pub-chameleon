@@ -6,7 +6,7 @@
  *   - a single install: the start-up sync (To-do switched off in the Lobby only, its data kept, logged), "every space"
  *     leaving the Lobby out, the Calendar allowed there, the refusals with the module's display name and the Lobby's
  *     own name; an owner switching to travel (the words at once, the owner's own word and home icon kept, the offer),
- *     confirming part of the offer, 409s, switching to none, the history, and a switched template never applied on a
+ *     confirming part of the offer, 409s, switching to none (refused), the history, and a switched template never applied on a
  *     restart (a space's "AI off" kept across it);
  *   - a hosted server: the host switching an environment made with no template, the plan's refusal in the offer and
  *     recorded as skipped when confirmed, the console's list showing it;
@@ -25,6 +25,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitForOutput } from './lib/wait.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // A made-up product name for the servers this check starts, so a sentence that hard-codes the default fails here
@@ -136,6 +137,7 @@ try {
   // --- a single install ------------------------------------------------------------------------------------------
   const single = path.join(base, 'single');
   const env = { ADMIN_PASSWORD: 'admin-password-1' };
+  plainData(single); // an environment with no template yet: nothing installed, no starter space
   server = await startServer(single, env);
   let cookie = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
   let as = (method, url, body) => call(server, '', method, url, { cookie, body });
@@ -194,7 +196,7 @@ try {
     const answer = await forSpace(side);
     assert.equal('layout' in answer, false, 'no layout is sent');
     assert.deepEqual(Object.keys(answer.firstVisit), ['layout'], 'a first visit is the workspace that opens, and nothing else');
-    assert.match(answer.firstVisit.layout, /^l[a-z0-9]{6}$/, 'the Default template\'s Workspace, seeded when the space was made, opens first');
+    assert.equal(answer.firstVisit.layout, 'calendar', 'a space made with no template has no Workspace of its own: its first tab opens');
     assert.equal('opensWith' in answer || 'opensWith' in answer.firstVisit, false);
     assert.equal((await as('PATCH', `/api/spaces/${side}`, { name: 'Renamed', layout: { shape: 'two-equal', areas: [null, null] } })).status, 200);
     assert.equal('layout' in stored(), false, 'a layout sent to the space is not kept');
@@ -211,7 +213,7 @@ try {
     assert.equal((await as('PATCH', `/api/users/${key}/spaces/${side}`, { permissions: { moderator: true } })).status, 200);
     assert.equal((await asMember('PATCH', `/api/spaces/${side}`, { layout: { shape: 'one', areas: [null] } })).status, 403, 'a member who moderates the space may not send it either');
     assert.equal('layout' in stored(), false, 'still nothing stored');
-    const editor = await asMember('GET', '/api/environment/templates/default');
+    const editor = await asMember('GET', '/api/environment/templates/travel');
     assert.equal(editor.status, 403, 'a member who moderates may not read the template editor');
     assert.equal('cantOpen' in (editor.json || {}), false, 'and gets no cantOpen');
     assert.equal((await asMember('PATCH', `/api/spaces/${side}`, { opensWith: ['chat'] })).status, 403, 'a moderator sending opensWith');
@@ -271,14 +273,19 @@ try {
     const again = await as('PATCH', '/api/settings', { template: 'travel' });
     assert.deepEqual([again.status, again.json.template.offerOpen], [200, true], 'the same template: nothing changes');
     const view = (await as('GET', '/api/environment/template')).json;
-    assert.deepEqual([view.template.id, view.template.source, view.offer.modules.length, view.choices.map((c) => c.id)], ['travel', 'bundled', 8, ['default', 'games', 'learning', 'mentoring', 'project', 'travel']]);
+    assert.deepEqual([view.template.id, view.template.source, view.offer.modules.length, view.choices.map((c) => c.id)], ['travel', 'bundled', 8, ['games', 'learning', 'mentoring', 'project', 'travel']]);
   });
 
-  await test('switching to a template puts its phases on the module context at once', async () => {
+  await test('switching to a template puts its phases on the module context at once, for the environment and for a space made after; one made before reads none', async () => {
     const inSpace = await as('GET', `/api/modules/calendar/context?scope=space&space=${side}`);
     assert.equal(inSpace.status, 200, inSpace.text);
     assert.equal(inSpace.json.space.name, 'Side');
-    assert.deepEqual(inSpace.json.phases.map((p) => [p.id, Boolean(p.main)]), [['planning', false], ['booking', false], ['buffer', false], ['pre-trip', false], ['trip', true], ['post-trip', false]]);
+    assert.deepEqual(inSpace.json.phases, [], 'Side was made when the environment had no template: it recorded none, and reads none');
+    const later = (await as('POST', '/api/spaces', { name: 'Later' })).json.space;
+    assert.equal(later.template, 'travel', "a space made now records the environment's template");
+    const laterContext = await as('GET', `/api/modules/calendar/context?scope=space&space=${later.id}`);
+    assert.deepEqual(laterContext.json.phases.map((p) => [p.id, Boolean(p.main)]), [['planning', false], ['booking', false], ['buffer', false], ['pre-trip', false], ['trip', true], ['post-trip', false]]);
+    assert.equal((await as('DELETE', `/api/spaces/${later.id}`)).status < 300, true);
     const envScope = await as('GET', '/api/modules/calendar/context?scope=environment');
     assert.equal(envScope.json.space, null);
     assert.equal(envScope.json.phases.find((p) => p.main).id, 'trip');
@@ -306,23 +313,23 @@ try {
     assert.deepEqual(await as('POST', '/api/environment/template/apply', travelOffer).then((r2) => [r2.status, r2.json]), [409, { error: 'This template has already been applied.' }]);
   });
 
-  await test('switching to the Default template: the words go back, the modules stay on, the owner\'s own kept; no offer; the history', async () => {
-    assert.deepEqual(await as('PATCH', '/api/settings', { template: 'none' }).then((r) => [r.status, r.json]), [400, { error: 'Every environment has a template; pick Default for the plain one.' }]);
-    const r = await as('PATCH', '/api/settings', { template: 'default' });
-    assert.deepEqual([r.status, r.json.template.id, r.json.template.offerOpen, r.json.offer], [200, 'default', false, null]);
+  await test('switching to another template: the words change, the modules stay on, the owner\'s own kept; an offer; the history', async () => {
+    assert.deepEqual(await as('PATCH', '/api/settings', { template: 'none' }).then((r) => [r.status, r.json]), [400, { error: 'Every environment has a template; pick one.' }]);
+    const r = await as('PATCH', '/api/settings', { template: 'learning' });
+    assert.deepEqual([r.status, r.json.template.id, r.json.template.offerOpen], [200, 'learning', true]);
     const b = await words();
-    assert.deepEqual([b.words.space.one, b.words.member.one], ['space', 'player']);
+    assert.deepEqual([b.words.space.one, b.words.member.one], ['course', 'player']);
     assert.equal((await as('GET', '/api/modules')).json.modules.find((m) => m.id === 'travel').enabled, true, 'still on');
-    assert.deepEqual(await as('POST', '/api/environment/template/apply', travelOffer).then((r2) => [r2.status, r2.json]), [409, { error: 'This template has already been applied.' }]);
+    assert.deepEqual(await as('POST', '/api/environment/template/apply', travelOffer).then((r2) => [r2.status, r2.json]), [409, { error: 'This template changed since it was offered; look at the offer again.' }], "the travel offer is not this template's");
     const app = readJson(path.join(single, 'app.json'));
-    assert.deepEqual(app.templateHistory.map((h) => [h.from, h.to]), [['default', 'travel'], ['travel', 'default']]);
+    assert.deepEqual(app.templateHistory.map((h) => [h.from, h.to]), [[null, 'travel'], ['travel', 'learning']], 'the first switch is from no template');
     assert.ok(app.templateHistory.every((h) => typeof h.by === 'string' && h.by !== 'host' && h.at));
   });
 
   await test('a switched template is never applied on its own at a restart; switching back offers only what is missing', async () => {
     assert.equal((await as('PATCH', '/api/settings', { template: 'travel' })).status, 200);
     // A space's "AI off" is refused before the restart and must still be after it (it was dropped on load once).
-    const aiOffSentence = { error: 'AI is turned off in this trip.' }; // travel's word for a space
+    const aiOffSentence = { error: 'AI is turned off in this space.' }; // Side was made with no template: the core word for a space
     assert.equal((await as('PATCH', `/api/spaces/${side}`, { aiOff: true })).status, 200);
     assert.deepEqual(await as('POST', `/api/spaces/${side}/ai`, { question: 'hello there' }).then((x) => [x.status, x.json]), [403, aiOffSentence]);
     await server.stop();
@@ -347,7 +354,7 @@ try {
     assert.equal((await as('PATCH', `/api/spaces/${side}`, { aiOff: false })).status, 200);
     assert.notDeepEqual(await as('POST', `/api/spaces/${side}/ai`, { question: 'hello there' }).then((x) => [x.status, x.json]), [403, aiOffSentence], 'turned back on');
   });
-  await test('a single install imports, exports and deletes its own templates; one in use is deleted and the environment reads the Default', async () => {
+  await test('a single install imports, exports and deletes its own templates; one in use is refused, naming where, and goes once it is not', async () => {
     const travel = await as('GET', '/api/templates/travel/export');
     assert.deepEqual([travel.status, travel.headers['content-disposition']], [200, 'attachment; filename="travel.template.json"'], 'a bundled one exports');
     assert.deepEqual([travel.json.format, travel.json.formatVersion], ['template', 1]);
@@ -355,10 +362,13 @@ try {
     assert.deepEqual(await as('POST', '/api/templates/import', travel.json).then((r) => [r.status, r.json]), [409, { error: 'There is already a template called travel.' }]);
     const mine = await as('POST', '/api/templates/import?id=my-trips', { ...travel.json, name: 'My trips' });
     assert.deepEqual([mine.status, mine.json.template.source, mine.json.template.name], [201, 'own', 'My trips'], mine.text);
-    assert.deepEqual((await as('GET', '/api/environment/template')).json.choices.map((c) => [c.id, c.source]), [['default', 'bundled'], ['games', 'bundled'], ['learning', 'bundled'], ['mentoring', 'bundled'], ['project', 'bundled'], ['travel', 'bundled'], ['my-trips', 'own']]);
+    assert.deepEqual((await as('GET', '/api/environment/template')).json.choices.map((c) => [c.id, c.source]), [['games', 'bundled'], ['learning', 'bundled'], ['mentoring', 'bundled'], ['project', 'bundled'], ['travel', 'bundled'], ['my-trips', 'own']]);
     assert.equal((await as('PATCH', '/api/settings', { template: 'my-trips' })).status, 200);
-    assert.deepEqual(await as('DELETE', '/api/environment/templates/my-trips').then((r) => [r.status, r.json]), [200, { spaces: [], environment: true }]);
-    assert.equal((await as('GET', '/api/environment/template')).json.template.id, 'default');
+    assert.deepEqual(await as('DELETE', '/api/environment/templates/my-trips').then((r) => [r.status, r.json]), [409, { error: 'This template is in use by this environment. Pick another template there first.' }]);
+    assert.equal((await as('GET', '/api/environment/template')).json.template.id, 'my-trips', 'nothing moved');
+    assert.equal((await as('PATCH', '/api/settings', { template: 'travel' })).status, 200);
+    assert.deepEqual(await as('DELETE', '/api/environment/templates/my-trips').then((r) => [r.status, r.json]), [200, { ok: true }]);
+    assert.equal((await as('GET', '/api/environment/template')).json.template.id, 'travel');
     assert.deepEqual(await as('DELETE', '/api/environment/templates/travel').then((r) => [r.status, r.json]), [403, { error: "Shipped templates can't be deleted." }]);
     assert.deepEqual(await as('POST', '/api/templates/import', '{ not json').then((r) => [r.status, r.json]), [400, { error: `That isn't a ${PRODUCT} template file.` }]);
   });
@@ -368,6 +378,7 @@ try {
   // --- the template's workspaces for the spaces that exist (plan-template-workspaces.md), on a single install -------------------
   // One server, the Default template to Travel and back and forth: an away-and-back switch is an offer every time.
   const tws1 = path.join(base, 'tws1');
+  plainData(tws1);
   server = await startServer(tws1, env);
   cookie = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
   as = (method, url, body) => call(server, '', method, url, { cookie, body });
@@ -384,8 +395,11 @@ try {
   const barsOf = (dir, ids) => JSON.stringify(ids.map((id) => { const r = storedSpace(dir, id); return [r.tabs ?? null, r.defaultLayout ?? null]; }));
   assert.equal((await as('POST', '/api/modules/bundled/calendar/install')).status, 201);
   assert.equal((await as('PATCH', '/api/modules/calendar', { enabled: true, allSpaces: true })).status, 200);
-  const s1 = await makeSpace('One');
-  const s2 = await makeSpace('Two');
+  // One and Two are made on Gaming, whose Workspace is one empty area, then set to read Travel: they read Travel and still hold the empty
+  // Workspace, so Travel's differs from theirs. A space records its template when it is made, and a switch of the environment's reaches none of them.
+  const s1 = await makeSpace('One', { template: 'games' });
+  const s2 = await makeSpace('Two', { template: 'games' });
+  for (const id of [s1, s2]) assert.equal((await as('PATCH', `/api/spaces/${id}`, { template: 'travel' })).status, 200);
   const own = await makeSpace('Own', { template: 'project' }); // its own template: Project's, whatever the environment reads
   // A person is in one space at a time (server/live.js), so each space has a member of its own to be told.
   const memberIn = async (space, login) => {
@@ -400,9 +414,9 @@ try {
   const confirmWith = async (body, offer = null) => { const o = offer || await openOffer(); return as('POST', '/api/environment/template/apply', { offerId: o.offerId, version: o.version, ...body }); };
   const appliedPrint = () => readJson(path.join(tws1, 'app.json')).template.applied;
 
-  await test('workspaces: a switch from Default to Travel with two spaces offers one row, Already here in both, differing in both; the Lobby and a space on its own template are left out', async () => {
+  await test('workspaces: a switch to Travel with two spaces reading it offers one row, Already here in both, differing in both; the Lobby and a space on another template are left out', async () => {
     const r = await switchTo('travel');
-    assert.deepEqual(r.offer.workspace, { spaces: 2, rows: [{ index: 0, name: 'Workspace', add: 0, here: 2, differs: [{ id: s1, name: 'One' }, { id: s2, name: 'Two' }], differsMore: 0 }], full: [] }, 'Default\'s Workspace is empty, so both differ');
+    assert.deepEqual(r.offer.workspace, { spaces: 2, rows: [{ index: 0, name: 'Workspace', add: 0, here: 2, differs: [{ id: s1, name: 'One' }, { id: s2, name: 'Two' }], differsMore: 0 }], full: [] }, 'Gaming\'s Workspace is empty, so both differ');
   });
 
   await test('workspaces: confirming with nothing ticked records the part; the same version offers it no more', async () => {
@@ -459,37 +473,45 @@ try {
     const id1 = (await sharedOf(s1))[0].id;
     assert.equal((await as('PUT', `/api/spaces/${s1}/layouts/${id1}`, { shape: 'one', areas: ['calendar'] })).status, 200, 'a moderator changes it');
     const project = await switchTo('project');
-    assert.deepEqual(project.offer.workspace.rows[0].differs, [{ id: s1, name: 'One' }, { id: s2, name: 'Two' }], 'Project\'s differs in both; the space on its own Project template has it already');
-    assert.deepEqual([project.offer.workspace.spaces, project.offer.workspace.rows[0].here], [3, 3], 'a space whose own template is the offered one is counted');
+    assert.deepEqual(project.offer.workspace.rows[0].differs, [], 'only the space on its own Project template reads it, and it has it already');
+    assert.deepEqual([project.offer.workspace.spaces, project.offer.workspace.rows[0].here], [1, 1], 'a space whose own template is the offered one is counted; those reading Travel are not');
     const travel = await switchTo('travel');
     assert.deepEqual([travel.offer.workspace.spaces, travel.offer.workspace.rows[0].differs, travel.offer.workspace.rows[0].differsMore], [2, [{ id: s1, name: 'One' }], 0], 'only the one a moderator changed');
     const more = [];
-    for (let i = 1; i <= 21; i += 1) more.push(await makeSpace(`X${i}`));
-    const wide = await switchTo('project');
+    for (let i = 1; i <= 21; i += 1) {
+      const id = await makeSpace(`X${i}`, { template: 'games' });
+      assert.equal((await as('PATCH', `/api/spaces/${id}`, { template: 'travel' })).status, 200);
+      more.push(id);
+    }
+    await switchTo('project');
+    const wide = await switchTo('travel');
     const row = wide.offer.workspace.rows[0];
-    assert.deepEqual([row.differs.length, row.differsMore, row.here, wide.offer.workspace.spaces], [20, 3, 24, 24], '23 differ: 20 named, 3 more');
+    assert.deepEqual([row.differs.length, row.differsMore, row.here, wide.offer.workspace.spaces], [20, 2, 23, 23], '22 differ (One and the 21 on Gaming\'s empty Workspace): 20 named, 2 more');
     for (const id of more) assert.equal((await as('DELETE', `/api/spaces/${id}`)).status < 300, true);
+    await switchTo('project');
     await switchTo('travel');
   });
 
-  await test('workspaces: Default and Gaming (an empty Workspace) offer no workspace part', async () => {
+  await test('workspaces: Gaming (an empty Workspace) offers no workspace part, and confirming it records every part, the workspace one too', async () => {
     const games = await switchTo('games');
     assert.ok(games.offer && games.offer.modules.length, 'Games has an offer');
     assert.equal(games.offer.workspace, null);
-    const plain = await switchTo('default');
-    assert.deepEqual([plain.offer], [null]);
-    assert.match(appliedPrint().workspace, /^[0-9a-f]{16}$/, 'the Default template records every part, the workspace one too');
+    const done = await confirmWith({});
+    assert.equal(done.status, 200, done.text);
+    assert.match(appliedPrint().workspace, /^[0-9a-f]{16}$/, 'Gaming records every part, the workspace one too');
   });
   await server.stop();
   server = null;
 
   // --- the owner's own template with three workspaces (one empty), spaces that read it and spaces that don't --------------------
   const tws2 = path.join(base, 'tws2');
+  plainData(tws2);
   server = await startServer(tws2, env);
   const loginAdmin = async () => { cookie = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } })); as = (method, url, body) => call(server, '', method, url, { cookie, body }); };
   await loginAdmin();
   assert.equal((await as('POST', '/api/modules/bundled/calendar/install')).status, 201);
   assert.equal((await as('PATCH', '/api/modules/calendar', { enabled: true, allSpaces: true })).status, 200);
+  const travelVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8')).version; // the imported copy keeps the file's version
   const sharedList = [
     { name: 'Plan', icon: 'star', shape: 'one', areas: ['calendar'] },
     { name: 'Empty', shape: 'one', areas: [null] },
@@ -498,13 +520,15 @@ try {
   const travelFile = (await as('GET', '/api/templates/travel/export')).json;
   const imported = await as('POST', '/api/templates/import?id=my-ws', { ...travelFile, name: 'My workspaces', workspace: { shared: sharedList } });
   assert.equal(imported.status, 201, imported.text);
-  const t1 = await makeSpace('One');
-  const t2 = await makeSpace('Two');
+  // One, Two, Nine and Dark are made on Travel (one Workspace) and set to read my-ws: they read the offered template and lack its three.
+  const readsMyWs = async (name) => { const id = await makeSpace(name, { template: 'travel' }); assert.equal((await as('PATCH', `/api/spaces/${id}`, { template: 'my-ws' })).status, 200); return id; };
+  const t1 = await readsMyWs('One');
+  const t2 = await readsMyWs('Two');
   const mine = await makeSpace('Mine', { template: 'my-ws' }); // reads the offered template through its own, and has all three already
   const other = await makeSpace('Other', { template: 'project' });
-  const nine = await makeSpace('Nine');
+  const nine = await readsMyWs('Nine');
   for (let i = 1; i <= 8; i += 1) assert.equal((await as('POST', `/api/spaces/${nine}/layouts`, { name: `W${i}`, shared: true, shape: 'one', areas: [null] })).status, 201);
-  const dark = await makeSpace('Dark');
+  const dark = await readsMyWs('Dark');
   const members2 = {};
   for (const [name, id] of [['t1', t1], ['t2', t2], ['nine', nine], ['dark', dark]]) {
     const key = (await as('POST', '/api/users', { login: `m-${name}`, displayName: name, role: 'member', password: 'mem-password-1' })).json.user.key;
@@ -546,16 +570,11 @@ try {
 
   const whole = async () => statsOf(everySpace);
 
-  await test('workspaces: an empty workspace is never a row; a space on the offered template is counted and has it already; the cap\'s `full`; a space on another template is left out unless spaces may not have their own', async () => {
+  await test('workspaces: an empty workspace is never a row; a space on the offered template is counted and has it already; the cap\'s `full`; a space on another template is left out', async () => {
     const r = await switchTo('my-ws');
     const plan = { index: 0, name: 'Plan', icon: 'star', add: 4, here: 1, differs: [], differsMore: 0 };
     const board = { index: 2, name: 'Board', add: 4, here: 1, differs: [], differsMore: 0 };
     assert.deepEqual(r.offer.workspace, { spaces: 5, rows: [plan, board], full: [{ id: nine, name: 'Nine', free: 1 }] }, 'no row for index 1; Mine has all three; Other reads Project; the Lobby is no space here');
-    assert.equal((await as('PATCH', '/api/settings', { spaceTemplates: false })).status, 200);
-    const off = (await openOffer()).workspace;
-    assert.deepEqual([off.spaces, off.rows.map((x) => [x.name, x.add, x.here])], [6, [['Plan', 5, 1], ['Board', 5, 1]]], 'with the switch off, Other reads the environment\'s template too');
-    assert.equal((await as('PATCH', '/api/settings', { spaceTemplates: true })).status, 200);
-    assert.equal((await openOffer()).workspace.spaces, 5);
   });
 
   await test('workspaces: every refusal has its one sentence on the owner\'s route and changes nothing; a stale offer is refused whole', async () => {
@@ -649,7 +668,7 @@ try {
     assert.equal((await as('GET', '/api/environment/template')).json.offer, null, 'confirmed above');
     assert.equal((await as('PATCH', '/api/environment/templates/my-ws', { description: 'Words only.' })).status, 200);
     const words = (await as('GET', '/api/environment/template')).json;
-    assert.deepEqual([words.template.version, words.template.appliedVersion, words.template.offerOpen, words.offer], [21, 20, false, null], 'the workspaces\' fingerprint is the same');
+    assert.deepEqual([words.template.version, words.template.appliedVersion, words.template.offerOpen, words.offer], [travelVersion + 1, travelVersion, false, null], 'the workspaces\' fingerprint is the same');
     const notes = { name: 'Notes', shape: 'one', areas: ['calendar'] };
     assert.equal((await as('PATCH', '/api/environment/templates/my-ws', { workspace: { shared: [...sharedList, notes] } })).status, 200);
     const again = (await as('GET', '/api/environment/template')).json;
@@ -671,9 +690,10 @@ try {
   const host = cookieOf(await call(server, 'admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-1' } }));
   const console_ = (method, url, body) => call(server, 'admin', method, url, { cookie: host, body });
 
-  await test('hosted: the host switches an environment made with no template; the plan\'s refusal is in the offer and recorded', async () => {
-    const made = await console_('POST', '/api/host/environments', { slug: 'beta', name: 'Beta', plan: { modules: ['travel', 'research', 'vault', 'calendar', 'budget', 'polls', 'todo', 'stream'] }, owner: { login: 'owner', password: 'owner-password-1' } });
+  await test('hosted: the host switches an environment to another template; the plan\'s refusal is in the offer and recorded', async () => {
+    const made = await console_('POST', '/api/host/environments', { slug: 'beta', name: 'Beta', template: 'games', plan: { modules: ['travel', 'research', 'vault', 'calendar', 'budget', 'polls', 'todo', 'stream'] }, owner: { login: 'owner', password: 'owner-password-1' } });
     assert.equal(made.status, 201, made.text);
+    await waitForOutput(server, '[beta] Applied the "games" template'); // what the plan allows of it is turned on in the background
     assert.deepEqual(await console_('PATCH', '/api/host/environments/beta', { template: 'nope' }).then((r) => [r.status, r.json]), [400, { error: 'There is no template called nope.' }]);
     assert.deepEqual(await console_('PATCH', '/api/host/environments/nope', { template: 'travel' }).then((r) => [r.status, r.json]), [404, { error: 'no such environment' }]);
     const r = await console_('PATCH', '/api/host/environments/beta', { template: 'travel' });
@@ -682,7 +702,7 @@ try {
     assert.deepEqual(r.json.environment.offer.modules.find((m) => m.id === 'maps'), { id: 'maps', name: 'Maps', allowed: false, why: 'not in the plan' });
     const review = await console_('GET', '/api/host/environments/beta/template');
     assert.equal(review.status, 200, review.text);
-    assert.deepEqual([review.json.template.id, review.json.template.offerOpen, review.json.offer.modules.length, review.json.choices.map((c) => c.id)], ['travel', true, r.json.environment.offer.modules.length, ['default', 'games', 'learning', 'mentoring', 'project', 'travel']], 'the console reads the offer without switching again');
+    assert.deepEqual([review.json.template.id, review.json.template.offerOpen, review.json.offer.modules.length, review.json.choices.map((c) => c.id)], ['travel', true, r.json.environment.offer.modules.length, ['games', 'learning', 'mentoring', 'project', 'travel']], 'the console reads the offer without switching again');
     assert.deepEqual(await console_('GET', '/api/host/environments/nope/template').then((x) => [x.status, x.json]), [404, { error: 'no such environment' }]);
     assert.equal(readJson(path.join(hosted, 'environments', 'beta', 'app.json')).templateHistory.length, 1, 'reading it switched nothing');
     const shownIcon = (await call(server, 'beta', 'GET', '/api/branding')).json.homeIcon;
@@ -705,8 +725,8 @@ try {
     assert.equal('layout' in (await call(server, 'beta', 'GET', '/api/modules/for-space?space=lobby', { cookie: owner })).json, false, 'and nothing changed');
     assert.equal((await call(server, 'beta', 'GET', '/api/environment', { cookie: owner })).json.template.id, 'travel');
     const history = readJson(path.join(hosted, 'environments', 'beta', 'app.json')).templateHistory;
-    assert.deepEqual(history.map((h) => [h.from, h.to, h.by]), [['default', 'travel', 'host']]);
-    assert.equal((await console_('PATCH', '/api/host/environments/beta', { template: 'default' })).json.environment.template.id, 'default');
+    assert.deepEqual(history.map((h) => [h.from, h.to, h.by]), [['games', 'travel', 'host']]);
+    assert.equal((await console_('PATCH', '/api/host/environments/beta', { template: 'games' })).json.environment.template.id, 'games');
   });
 
   // plan-template-games.md: an environment made from the games template reads in its words and opens with the chat and Sessions.
@@ -790,7 +810,7 @@ try {
     assert.equal((await console_('DELETE', '/api/host/templates/travel/edits')).status, 200, 'the edit is reset, so the rest of this test still sees the shipped template');
     // Hidden: gone from new choices; the environment keeps it.
     assert.equal((await console_('PATCH', '/api/host/templates/harbour', { hidden: true })).json.template.version, 2, 'hiding is not a new version');
-    assert.deepEqual(await console_('POST', '/api/host/environments', { slug: 'sail2', name: 'Sail 2', template: 'harbour' }).then((r) => [r.status, r.json]), [400, { error: 'There is no template called harbour.' }]);
+    assert.deepEqual(await console_('POST', '/api/host/environments', { slug: 'sail2', name: 'Sail 2', template: 'harbour' }).then((r) => [r.status, r.json]), [400, { error: 'Pick a template.' }]);
     assert.equal((await asOwner('GET', '/api/environment/template')).json.choices.some((c) => c.id === 'harbour'), true, 'the one it has is still listed for it');
     assert.deepEqual(await console_('DELETE', '/api/host/templates/harbour').then((r) => [r.status, r.json]), [409, { error: 'Environments or spaces use this template: Sail. Hide it instead.' }]);
     // Export, then import under a new id; an import with a taken id is refused.

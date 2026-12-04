@@ -17,6 +17,7 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 // Days are counted in UTC here and on the server it starts, so the created day is the same on both sides.
 process.env.TZ = 'UTC';
@@ -539,6 +540,7 @@ await test('countdown: days to the main phase, "starts today", nothing once it i
 const PRODUCT = 'Testname';
 let child = null;
 function startServer(dataDir, env = {}) {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', PRODUCT_NAME: PRODUCT, ADMIN_PASSWORD: 'admin-password-1', ...env },
@@ -624,12 +626,13 @@ try {
     assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, expected, 'the travel template\'s phases, in order, main marked, with no restart');
     assert.deepEqual((await asAdmin('GET', '/api/config')).json.phases, expected);
     assert.deepEqual(P.cleanPhases(expected), TRAVEL.map((p, i) => ({ id: p.id, label: p.label, main: p.main === true, color: P.COLORS[i], icon: ICONS[p.id] })), 'the shape the chip cleans');
-    assert.equal((await asAdmin('PATCH', '/api/settings', { template: 'default' })).status, 200);
-    assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, [], 'back to none with the Default template');
+    assert.equal((await asAdmin('PATCH', '/api/settings', { template: 'games' })).status, 200);
+    assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, [], 'back to none with Games, which has no phases');
   });
 
   // The travel template, for its phases; To-do on in the trip, for a member with write there.
   assert.equal((await asAdmin('PATCH', '/api/settings', { template: 'travel' })).status, 200);
+  assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: 'travel' })).status, 200); // the trip was made before the environment had a template, so it reads none until set
   assert.equal((await asAdmin('POST', '/api/modules/bundled/todo/install')).status, 201);
   assert.equal((await asAdmin('PATCH', '/api/modules/todo', { enabled: true, spaces: [trip.id] })).status, 200);
 

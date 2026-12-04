@@ -2,7 +2,7 @@
   "id": "mentoring",
   "name": "Mentoring",
   "description": "Grow with a mentor: goals, next steps, check-ins and a meeting log.",
-  "version": 11,
+  "version": 12,
   "words": {
     "space": {
       "one": "mentorship",
@@ -142,11 +142,8 @@
     "tabs": [
       { "shared": "Workspace", "show": true },
       { "id": "calendar", "show": true },
-      { "id": "maps", "show": false },
       { "id": "conference", "show": true },
-      { "id": "whiteboard", "show": false },
       { "id": "documents", "show": true },
-      { "id": "schedule", "show": false },
       { "id": "todo", "show": false }
     ]
   },

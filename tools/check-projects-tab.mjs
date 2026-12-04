@@ -51,7 +51,6 @@ try {
   const installed = await call('admin', 'POST', '/api/modules/bundled/schedule/install', {});
   assert.ok(installed.status < 300 || /already installed/.test(JSON.stringify(installed.json)), `the Planner installs (${installed.status})`);
   assert.equal((await call('admin', 'PATCH', '/api/modules/schedule', { enabled: true })).status, 200, 'and is on');
-  assert.equal((await call('admin', 'PATCH', '/api/settings', { spaceTemplates: true })).status, 200, 'spaces may have their own template');
   const made = await call('admin', 'POST', '/api/spaces', { name: 'Launch plan', template: 'project', starter: false, members: [ctx.mia, ctx.sam] });
   assert.equal(made.status, 200, `a Projects space (${JSON.stringify(made.json)})`);
   const P = made.json.space.id;

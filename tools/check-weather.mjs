@@ -36,6 +36,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 const W = require('../server/weather.js');
@@ -740,6 +741,7 @@ for (const sv of [wx, geo, lk]) await new Promise((r) => sv.listen(0, '127.0.0.1
 const WX = `http://127.0.0.1:${wx.address().port}/v1/forecast`;
 const GEO = `http://127.0.0.1:${geo.address().port}/api`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'weather-route-'));
+plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
   env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: 'testpass1234', AGENT_TOKENS: 'true', WEATHER_TEST_STANDIN: WX, LIVEKIT_API_URL: `http://127.0.0.1:${lk.address().port}` },

@@ -27,6 +27,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = path.join(ROOT, 'tools', 'fixtures', 'vault');
@@ -45,6 +46,7 @@ const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-vault-share-'));
 async function startServer(name, env) {
   const dataDir = path.join(base, `${name}-data`);
   const vaultDir = path.join(base, `${name}-vault`);
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     // One proxy hop is trusted, so each part of the check can come from its own address (X-Forwarded-For).
@@ -677,7 +679,7 @@ try {
     const hostCookie = hostLogin.setCookies.map((c) => c.split(';')[0]).join('; ');
     const envs = {};
     for (const slug of ['aaa', 'bbb']) {
-      same((await hjson('POST', 'admin', '/api/host/environments', { slug, name: `Env ${slug}`, owner: { login: `own${slug}`, password: 'ownerpass1234' } }, { cookies: hostCookie })).status, 201, `environment ${slug}`);
+      same((await hjson('POST', 'admin', '/api/host/environments', { slug, name: `Env ${slug}`, template: 'project', owner: { login: `own${slug}`, password: 'ownerpass1234' } }, { cookies: hostCookie })).status, 201, `environment ${slug}`);
       const owner = (await hjson('POST', slug, '/api/login', { login: `own${slug}`, password: 'ownerpass1234' })).json.token;
       const asHost = (await hjson('POST', slug, '/api/login', { login: 'host', password: 'hostpass1234' })).json.token;
       same((await hjson('POST', slug, '/api/modules/bundled/vault/install', {}, { cookie: asHost })).status < 300, true, `the Vault installs in ${slug}`);

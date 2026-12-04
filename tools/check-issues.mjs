@@ -74,6 +74,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { linkFake, linkThrough, followFrom, doneOf } from './lib/github-link-fake.mjs';
 import { waitFor } from './lib/wait.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1281,6 +1282,7 @@ const FULL_MS = 9000;
 const lk = http.createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"participants":[]}'); }); });
 await new Promise((r) => lk.listen(0, '127.0.0.1', r));
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'issues-route-'));
+plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
   env: {
@@ -3092,7 +3094,7 @@ await live('the done window: never shorter than the phase that holds today; a lo
   assert.deepEqual(gh.seen.slice(from).filter((x) => x.url.startsWith(`/repos/${WREPO}/issues?`)).map(qOf), [['open', null], ['closed', `${dayAgo(60)}T00:00:00Z`]], 'every open issue, then the closed since the phase\'s start');
   let p = await plan(S.window);
   assert.deepEqual(pulled(p), ['plan:gh-101', 'plan:gh-103', 'plan:gh-104', 'plan:gh-105', 'plan:gh-106', 'plan:gh-107'], 'inside the phase: back at the full pull; closed 90 and more days ago: not');
-  ok(await call('PATCH', '/api/settings', { token: S.admin, body: { template: 'default' } }), 'back to no phases');
+  ok(await call('PATCH', '/api/settings', { token: S.admin, body: { template: 'games' } }), 'back to no phases (Games has none)');
   assert.deepEqual((await status(S.window)).keep.from, dayAgo(7));
   const s = ok(await pullNow(S.window), 'a pull').json;
   p = await plan(S.window);

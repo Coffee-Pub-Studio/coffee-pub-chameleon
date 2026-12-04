@@ -85,7 +85,7 @@ export async function seed({ count, port, dataDir, env = {} }) {
     const slug = slugOf(name);
     const planId = i % 3 === 0 ? 'pro' : 'free';
     const caps = { ...PLANS[planId].caps, ...(STATES[i] === 'atcap' ? { members: 1 } : {}) };
-    const template = i < 6 && templates.length ? templates[i % templates.length] : undefined;
+    const template = i < 6 && templates.length ? templates[i % templates.length] : (templates.includes('project') ? 'project' : templates[0]); // an environment needs a template
     r = await as('POST', '/api/host/environments', { slug, name, plan: { name: planId, ...caps }, ...(template ? { template } : {}), owner: { login: `own-${slug}`.slice(0, 40), displayName: `Owner of ${name}`, password: 'owner-password-1' } });
     if (r.status !== 201) throw new Error(`create ${slug}: ${r.status} ${r.text}`);
     if (STATES[i] === 'suspended' || STATES[i] === 'pastDue') {

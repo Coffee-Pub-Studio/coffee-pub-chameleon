@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let n = 0;
@@ -22,6 +23,7 @@ for (const f of ['space-settings.html', 'space-settings.js', 'module-settings.ht
 if (!fs.existsSync(path.join(ROOT, 'public/module-settings.js'))) fail('public/module-settings.js must stay (the panel, Manage and Profile draw module settings with it)');
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-setup-links-'));
+plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
   env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: 'testpass1234' },

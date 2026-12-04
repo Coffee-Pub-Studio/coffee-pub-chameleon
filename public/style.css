@@ -851,12 +851,6 @@ body.host-console .topbar .brand-home .product-lockup {
   color: var(--text-dim);
 }
 
-/* Manage > Space templates: the hint ends the panel (no margin under it) and the saved line, empty until a save, takes its own gap. */
-#space-templates-section > .hint { margin-bottom: 0; }
-#space-templates-status { display: block; }
-#space-templates-status:empty { display: none; }
-#space-templates-status:not(:empty) { margin-top: var(--space-2); }
-
 /* Manage > About > Open-source software: the status line, empty until the list fails to load, takes no room, so the panel's padding is its own. */
 #credits-status:empty { display: none; }
 

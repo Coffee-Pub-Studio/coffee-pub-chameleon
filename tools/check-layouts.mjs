@@ -26,6 +26,7 @@ const require = createRequire(import.meta.url);
 const layoutsLib = require('../server/layouts.js');
 const { Layouts, LayoutError, cleanLayout, LAYOUT_LIMITS } = layoutsLib;
 import { pathToFileURL } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 const { Store } = require('../server/store.js');
 const SHB = { shape: 'one', areas: [null] }; // a shared layout's body: a shape and its areas
 
@@ -541,6 +542,7 @@ let child = null;
 let port = 0;
 let serverOut = '';
 async function startServer() {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: {
@@ -595,11 +597,10 @@ try {
   const patUser = await mk('pat');
   const samUser = await mk('sam');
   const outUser = await mk('out');
-  // The Default template gives a new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6; tools/check-template-seed.mjs checks the
-  // seed). The cases here start from a space with none, so this one is made on a copy of the Default template that has the same tab list and no shared workspace.
-  await expect('spaces may have their own template', 200, 'PATCH', '/api/settings', { cookie: owner, body: { spaceTemplates: true } });
-  await expect('a copy of the Default', 201, 'POST', '/api/environment/templates', { cookie: owner, body: { from: 'default', id: 'bare', name: 'Bare' } });
-  await expect('without the shared Workspace', 200, 'PATCH', '/api/environment/templates/bare', { cookie: owner, body: { modules: '*', workspace: { tabs: ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => ({ id, show: id !== 'todo' })) } } });
+  // A template gives a new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6; tools/check-template-seed.mjs checks the
+  // seed). The cases here start from a space with none, so this one is made on a copy of Project that has that tab list and no shared workspace.
+  await expect('a copy of Project', 201, 'POST', '/api/environment/templates', { cookie: owner, body: { from: 'project', id: 'bare', name: 'Bare' } });
+  await expect('without the shared Workspace', 200, 'PATCH', '/api/environment/templates/bare', { cookie: owner, body: { workspace: { tabs: ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => ({ id, show: id !== 'todo' })) } } });
   const space = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Trip', members: [patUser.key, samUser.key], template: 'bare' } })).json.space;
   const S = space.id;
   const L = `/api/spaces/${S}/layouts`;
@@ -636,7 +637,7 @@ try {
   assert.equal(own.json.error, 'A layout of your own is a workspace now: add one with the + at the foot of the left nav.');
   await expect('so is a moderator\'s own', 400, 'POST', L, { cookie: sam, body: { name: 'Blank one', modules: [] } });
   const refusal = await expect('member saves shared', 403, 'POST', L, { cookie: pat, body: { ...SHB, name: 'Game night', shared: true } });
-  assert.equal(refusal.json.error, "Only owners, the admin and this space's moderators can change shared layouts.");
+  assert.equal(refusal.json.error, "Only owners, the admin and this project's moderators can change shared layouts.");
   await expect('guest saves', 403, 'POST', `${L}${asGuest}`, { body: good() });
   await expect('guest saves shared', 403, 'POST', `${L}${asGuest}`, { body: { ...SHB, name: 'Game night', shared: true } });
   await expect('outsider saves', 404, 'POST', L, { cookie: out, body: good() });
@@ -692,7 +693,7 @@ try {
   // The limit through the routes; the favorite routes are gone.
   for (let i = 1; i < 10; i += 1) await expect(`shared #${i + 1}`, 201, 'POST', L, { cookie: owner, body: { ...SHB, name: `Shared ${i}`, shared: true } });
   const fullShared = await expect('the eleventh shared', 409, 'POST', L, { cookie: sam, body: { ...SHB, name: 'Eleventh', shared: true } });
-  assert.equal(fullShared.json.error, 'This space has 10 shared layouts. Delete one first.');
+  assert.equal(fullShared.json.error, 'This project has 10 shared layouts. Delete one first.');
   const sharedIds = (await call('GET', L, { cookie: pat })).json.shared.map((l) => l.id);
   for (const method of ['PUT', 'DELETE']) assert.equal((await call(method, `${L}/${sharedIds[0]}/favorite`, { cookie: pat })).status, 404, `no ${method} .../favorite`);
   let r;
@@ -804,7 +805,7 @@ try {
 
   // The first visit cannot be Calendar or Map while it is not on in the space (step 5): one plain sentence, 404.
   r = await expect('Calendar as the default, off', 400, 'PATCH', `/api/spaces/${S}`, { cookie: owner2, body: { defaultLayout: 'calendar' } });
-  assert.equal(r.json.error, "Calendar is not on in this space, so it can't be the first visit.");
+  assert.equal(r.json.error, "Calendar is not on in this project, so it can't be the first visit.");
   assert.ok(!('defaultLayout' in (await call('GET', `/api/spaces/${S}`, { cookie: owner2 })).json.space), 'nothing was stored');
 
   // Turn the Calendar on (installed, enabled, in every space): the system layout appears for everyone in the space.
@@ -913,7 +914,7 @@ try {
   await refusedShape('a width', { shape: 'one', areas: [null], widths: [100] }, /does not take "widths"/);
   await refusedShape('the chat in an area', { shape: 'two-equal', areas: ['chat', null] }, "The chat and the call are in the column on the right; they can't go in an area.");
   await refusedShape('the conference in an area', { shape: 'two-equal', areas: [null, 'conference'] }, "The chat and the call are in the column on the right; they can't go in an area.");
-  await refusedShape('a module that is not installed here', { shape: 'one', areas: ['vault'] }, /^Vault is not available in this space\.$/);
+  await refusedShape('a module that is not installed here', { shape: 'one', areas: ['vault'] }, /^Vault is not available in this project\.$/);
   await refusedShape('an area that is not text', { shape: 'one', areas: [5] }, /^Area 1 takes a module or nothing\.$/);
   const twice = await refusedShape('a module twice', { shape: 'two-equal', areas: ['polls', 'polls'] }, 'Polls is in two areas; a module can be in one area only.');
   assert.deepEqual(twice.parts, ['areas']);
@@ -932,7 +933,7 @@ try {
   assert.equal(personalShape.json.error, 'A layout of your own is a workspace now: add one with the + at the foot of the left nav.');
   await expect('a personal layout with modules too', 400, 'POST', LC, { cookie: pat3, body: { name: 'Mine free', modules: [{ id: 'polls', mode: 'float', box: { x: 0.1, y: 0.1, w: 0.4, h: 0.4 } }] } });
   // Who may: a member and a guest are refused (403) before anything is read, so they learn nothing about the space.
-  assert.equal((await expect('member saves a shape', 403, 'POST', LC, { cookie: pat3, body: { name: 'Nope', shared: true, shape: 'nine', areas: 7 } })).json.error, "Only owners, the admin and this space's moderators can change shared layouts.");
+  assert.equal((await expect('member saves a shape', 403, 'POST', LC, { cookie: pat3, body: { name: 'Nope', shared: true, shape: 'nine', areas: 7 } })).json.error, "Only owners, the admin and this project's moderators can change shared layouts.");
   await expect('guest saves a shape', 403, 'POST', `${LC}${campGuest.replace('?', '?')}`, { body: { name: 'Nope', shared: true, ...SHB } });
   // A replace and a rename.
   const duoPath = `${LC}/${duo.id}`;
@@ -993,7 +994,7 @@ try {
   assert.deepEqual(seen2.shared.find((l) => l.id === duo.id).areas, ['calendar', null, 'polls'], 'the layout is answered as it was saved');
   assert.deepEqual((await sharedOf(pat3)).shared.find((l) => l.id === duo.id).areas, ['calendar', null, 'polls'], 'a member still gets the layout whole; the page closes the area');
   assert.deepEqual((await call('GET', `${LC}${campGuest}`)).json.shared.find((l) => l.id === duo.id).areas, ['calendar', null, null], 'a guest is shown only what is on in the space');
-  await refusedShape('a module that is off cannot be saved into a new layout', { shape: 'one', areas: ['polls'] }, /^Polls is not available in this space\.$/);
+  await refusedShape('a module that is off cannot be saved into a new layout', { shape: 'one', areas: ['polls'] }, /^Polls is not available in this project\.$/);
   // for-space tells a guest what GET .../layouts does: an area whose module is off reads empty.
   await expect('Duo is the default while Polls is off', 200, 'PATCH', C, { cookie: owner2, body: { defaultLayout: duo.id } });
   const guestFor = (await expect('for-space as a guest', 200, 'GET', `/api/modules/for-space?space=${camp.id}&guest=${campGuest.slice(7)}`)).json;
@@ -1011,8 +1012,8 @@ try {
   const nameClash = await expect('a taken name', 409, 'POST', LC, { cookie: sam2, body: { name: 'Three', ...SHB, shared: true } });
   assert.deepEqual([nameClash.json.problems, nameClash.json.parts, typeof nameClash.json.id], [[nameClash.json.error], [null], 'string'], 'a 409 for a taken name: { error, problems, parts, id }');
   const fullBody = (await expect('the eleventh shape, whole answer', 409, 'POST', LC, { cookie: sam2, body: { name: 'Eleventh body', ...SHB, shared: true } })).json;
-  assert.deepEqual(fullBody, { error: 'This space has 10 shared layouts. Delete one first.', problems: ['This space has 10 shared layouts. Delete one first.'], parts: [null] }, 'a 409 for a full list: { error, problems, parts }');
-  assert.equal((await expect('the eleventh shape', 409, 'POST', LC, { cookie: sam2, body: { name: 'Eleventh shape', ...SHB, shared: true } })).json.error, 'This space has 10 shared layouts. Delete one first.');
+  assert.deepEqual(fullBody, { error: 'This project has 10 shared layouts. Delete one first.', problems: ['This project has 10 shared layouts. Delete one first.'], parts: [null] }, 'a 409 for a full list: { error, problems, parts }');
+  assert.equal((await expect('the eleventh shape', 409, 'POST', LC, { cookie: sam2, body: { name: 'Eleventh shape', ...SHB, shared: true } })).json.error, 'This project has 10 shared layouts. Delete one first.');
   await expect('moderator sets a shape as the default', 200, 'PATCH', C, { cookie: sam2, body: { defaultLayout: duo.id } });
   assert.equal((await sharedOf(pat3)).defaultLayout, duo.id, 'a shape can be the default');
   assert.equal((await call('PATCH', C, { cookie: pat3, body: { defaultLayout: duo.id } })).status, 403, 'member sets the default');
@@ -1117,7 +1118,6 @@ try {
   // in GET .../layouts; a member gets the id.
   await expect('install the Plan', 201, 'POST', '/api/modules/bundled/schedule/install', { cookie: owner2 });
   await expect('enable the Plan', 200, 'PATCH', '/api/modules/schedule', { cookie: owner2, body: { enabled: true, allSpaces: true } });
-  await expect('spaces may have their own template', 200, 'PATCH', '/api/settings', { cookie: owner2, body: { spaceTemplates: true } });
   const proj = (await expect('a space on the Project template', 200, 'POST', '/api/spaces', { cookie: owner2, body: { name: 'Proj', template: 'project', members: [patUser.key] } })).json.space;
   await expect('guests allowed on Proj', 200, 'PATCH', `/api/spaces/${proj.id}`, { cookie: owner2, body: { allowGuests: true } });
   const projGuest = (await expect('Proj guest link', 200, 'POST', `/api/spaces/${proj.id}/guest-link`, { cookie: owner2, body: {} })).json.space.guestToken;

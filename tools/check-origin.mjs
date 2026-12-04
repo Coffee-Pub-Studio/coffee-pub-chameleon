@@ -29,6 +29,7 @@ import http from 'node:http';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SENTENCE = 'This request came from another site, so it was refused.';
@@ -110,13 +111,18 @@ try {
   assert.equal(hostLogin.status, 200, hostLogin.text);
   const hostCookie = hostLogin.cookies.join('; ');
   for (const slug of ['aaa', 'bbb']) {
-    const made = await call('POST', 'admin', '/api/host/environments', { headers: { cookie: hostCookie }, body: { slug, name: `Env ${slug}`, owner: { login: `own${slug}`, password: 'ownerpass1234' } } });
+    const made = await call('POST', 'admin', '/api/host/environments', { headers: { cookie: hostCookie }, body: { slug, name: `Env ${slug}`, template: 'project', owner: { login: `own${slug}`, password: 'ownerpass1234' } } });
     assert.equal(made.status, 201, made.text);
   }
   const login = await call('POST', 'aaa', '/api/login', { body: { login: 'ownaaa', password: 'ownerpass1234' } });
   assert.equal(login.status, 200, login.text);
   const token = login.json.token;
   const ownerCookie = `app_session=${token}`;
+  // No template lists the stream module, so this environment installs it for the module checks below.
+  const streamIn = await call('POST', 'aaa', '/api/modules/bundled/stream/install', { headers: { cookie: ownerCookie } });
+  assert.ok(streamIn.status < 300 || /already installed/.test(streamIn.text), `the stream module installs: ${streamIn.text.slice(0, 160)}`);
+  if (streamIn.json?.module?.needsApproval) await call('POST', 'aaa', '/api/modules/stream/approve', { headers: { cookie: ownerCookie }, body: {} });
+  assert.equal((await call('PATCH', 'aaa', '/api/modules/stream', { headers: { cookie: ownerCookie }, body: { enabled: true } })).status, 200, 'and is on');
   const state = async () => ({
     streamKey: (await call('GET', 'aaa', '/api/settings', { headers: { cookie: ownerCookie } })).json.streamKey,
     spaces: (await call('GET', 'aaa', '/api/spaces', { headers: { cookie: ownerCookie } })).json.spaces.map((s) => s.name).sort(),
@@ -146,7 +152,7 @@ try {
     ['host console: plans', 'PUT', 'admin', '/api/host/plans', {}, undefined, 'host'],
     ['host console: sign out', 'POST', 'admin', '/api/host/logout', undefined, undefined, 'host'],
     ['host console: template file import (text/plain)', 'POST', 'admin', '/api/host/templates/import', JSON.stringify({ format: 'template', formatVersion: 1, id: 'cross', name: 'Cross', description: 'Cross.', modules: { chat: {} } }), 'text/plain', 'host'],
-    ['an owner\'s own template: a copy', 'POST', 'aaa', '/api/environment/templates', { from: 'default', id: 'cross', name: 'Cross' }],
+    ['an owner\'s own template: a copy', 'POST', 'aaa', '/api/environment/templates', { from: 'travel', id: 'cross', name: 'Cross' }],
   ];
   const cookieFor = (kind) => (kind === 'host' ? hostCookie : ownerCookie);
 
@@ -290,7 +296,7 @@ try {
     // The expected list comes from the bundled files, in the loader's order (server/templates.js: file names sorted), so a template
     // added later needs no edit here, and a server that drops or invents one no longer matches.
     const bundled = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', f), 'utf8')).id);
-    assert.ok(bundled.includes('default') && bundled.includes('travel') && bundled.length > 2, 'the bundled templates were read');
+    assert.ok(bundled.includes('games') && bundled.includes('travel') && bundled.length > 2, 'the bundled templates were read');
     const offered = async () => (await call('GET', '', '/api/product')).json.templates.map((t) => t.id);
     assert.deepEqual(await offered(), bundled, 'before hiding: every bundled template is offered');
     const hide = await call('PATCH', 'admin', '/api/host/templates/travel', { headers: same('admin'), body: { hidden: true } });
@@ -410,7 +416,7 @@ try {
       assert.equal((await at('GET', `admin.${PRODUCT}`, '/')).status, 404, 'no console under the product host');
     });
     await test('PRODUCT_DOMAIN: sign-up from the product host passes the origin rule and answers the new environment\'s first-password link', async () => {
-      const body = { slug: 'newone', name: 'New one', owner: { login: 'Maker' } };
+      const body = { slug: 'newone', name: 'New one', template: 'project', owner: { login: 'Maker' } };
       // A stray cookie from the product host's own origin: the rule lets it through.
       const r = await at('POST', PRODUCT, '/api/product/signup', { headers: { cookie: 'x=1', origin: productOrigin, 'sec-fetch-site': 'same-origin' }, body });
       assert.equal(r.status, 201, r.text);
@@ -453,6 +459,7 @@ try {
 // No BASE_DOMAIN: there are no product pages. /travel is not a page, and /api/product lists none (single-environment installs behave as before).
 {
   const one = fs.mkdtempSync(path.join(os.tmpdir(), 'check-origin-single-'));
+  plainData(one); // an environment with no template yet (a fresh install must name one), as these checks always started
   const solo = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: one, ADMIN_PASSWORD: 'testpass1234', PRODUCT_DOMAIN: 'product.test', RESERVED_SLUGS: 'studio', PRODUCT_SITE_URL: 'https://example.com/products/thing' },

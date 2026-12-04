@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { buildModule } = createRequire(import.meta.url)('../server/module-build.js');
@@ -87,6 +88,7 @@ fs.writeFileSync(path.join(dataDir, 'modules', 'assistant', 'ai.json'), JSON.str
 let child = null;
 let port = 0;
 async function startServer() {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   child = spawn(process.execPath, ['--require', path.join(ROOT, 'tools', 'fixtures', 'calendars-net.cjs'), path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: 'testpass1234', CHECK_STUB_PORT: String(calendarServer.address().port) },

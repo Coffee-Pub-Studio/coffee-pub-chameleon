@@ -218,7 +218,7 @@ try {
   assert.equal(theme.status, 200, 'the product host\'s /theme.css');
   themeCss = theme.text;
   for (const [slug, name] of [['acme', 'Acme Club'], ['beta', 'Beta Lodge']]) {
-    const made = await call(port, 'POST', 'admin', '/api/host/environments', { slug, name, owner: { login: 'owner', password: 'owner-password-1' } }, { cookie });
+    const made = await call(port, 'POST', 'admin', '/api/host/environments', { slug, name, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } }, { cookie });
     assert.equal(made.status, 201, made.text);
   }
   const owner = await call(port, 'POST', 'acme', '/api/login', { login: 'owner', password: 'owner-password-1' });

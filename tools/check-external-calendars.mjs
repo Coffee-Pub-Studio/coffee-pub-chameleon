@@ -37,6 +37,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -305,6 +306,7 @@ const slowRead = fetchCalendar('https://cal.example.com/slow.ics').then(() => nu
 
 // --- a real server -----------------------------------------------------------------------------------------------------
 async function startServer(dataDir, extraEnv = {}) {
+  if (!extraEnv.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, ['--require', path.join(ROOT, 'tools', 'fixtures', 'calendars-net.cjs'), path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: NY, ADMIN_PASSWORD: 'testpass1234', CHECK_STUB_PORT: String(STUB_PORT), ...extraEnv },

@@ -300,10 +300,9 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   const me = await call('caller', 'GET', '/api/me');
   if (me.status !== 200 || !me.json || !me.json.user) throw new DemoError('The session is not signed in.');
   const callerKey = me.json.user.key;
-  const branding = await ok('caller', 'GET', '/api/branding');
   // The demo's space reads the demo's own template (a space's own template, plan-space-templates.md) when the environment's
   // default is another one, so a games demo in a travel environment still reads as a campaign. That is the space's own
-  // record, never an environment-wide setting. Off (settings.spaceTemplates), it reads the environment's, and the report says so.
+  // record, never an environment-wide setting. Every space records one (the environment's when none is asked for).
   const envTemplate = (((await ok('caller', 'GET', '/api/settings')).settings || {}).template || {}).id || null;
   const ownTemplate = file.template !== envTemplate ? file.template : null;
 
@@ -446,12 +445,10 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   const members = [...new Set([...logins.map((l) => keys[l]), callerKey].filter(Boolean))];
   const description = `${MARKER} ${file.description}`.trim();
   let space = null;
-  if (ownTemplate && branding.spaceTemplates !== false) {
+  if (ownTemplate) {
     const r = await call('caller', 'POST', '/api/spaces', { name: file.name, description, members, starter: false, template: ownTemplate });
     if (r.status < 300 && r.json && r.json.space) space = r.json.space;
     else skipped.push({ module: 'template', why: `The demo ${word('space')} could not use the ${file.template} template (${(r.json && r.json.error) || `answered ${r.status}`}), so it reads this ${word('environment')}'s own.` });
-  } else if (ownTemplate) {
-    skipped.push({ module: 'template', why: `This ${word('environment')} does not let a ${word('space')} use its own template, so the demo ${word('space')} reads the ${word('environment')}'s own and not the ${file.template} template.` });
   }
   // starter: false: a demo load writes its own data, never the template's starter content.
   if (!space) space = (await ok('caller', 'POST', '/api/spaces', { name: file.name, description, members, starter: false })).space;
