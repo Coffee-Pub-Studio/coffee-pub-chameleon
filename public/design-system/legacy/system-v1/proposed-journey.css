@@ -5,11 +5,11 @@
      Header chips are ONE height, 30px (--jr-chip-h; the Chips choice-chip size, decided 2026-10-21; the phone's slim line keeps 22px): the phase chip, the countdown, the fact chips and the attention pill. They are Chips family looks: a neutral
      fill or a tone fill, the small corner, no edge; the count in the attention pill is a count badge. The countdown is a 22% accent fill; its number is 16px weight 600
      (not 800). A chip you can press has the quiet hover fill and the Fields-and-Tabs focus (a 2px outline inside the box).
-   The journey bar (.sdk-journey, its bands .sdk-band, alias .status-band) is 24px high; each band is a fill of its phase's tint, by state:
-     past 12%, ahead 22%, current = the neutral selected fill (--selected-bg) with its name in the accent mix and the text marker "Now", off = a dashed neutral hairline.
-     The 4px coloured top edge and the coloured ring on the current band are gone; every band has the same 1px --border hairline and --radius-medium.
-   The today pin (.sdk-today, alias .status-today) is 28px, round, in the micro count's fill (the accent mix, --on-accent number), with its label ("Today") as its name.
-   On a phone the strip is 28px, the names, days and facts are gone, and the journey is a 2px line along its foot (.sdk-strip-line) with a small dot at today.
+   The track (.sdk-journey, its segments .sdk-band, alias .status-band; the left nav plan, decision 7, 2026-12-04) is 40px high; each segment is a fill of its phase's tint, by state, with its name over its dates:
+     past 12%, ahead 22%, the one we are in = the neutral selected fill (--selected-bg) with its name in the accent mix, ", now" and a stronger fill as far as today, no dates = a dashed neutral hairline.
+     The 4px coloured top edge and the coloured ring on the current band are gone; every segment has the same 1px --border hairline and --radius-medium.
+   Today is a thin 2px line at the edge of the fill (.sdk-band-progress), with no number.
+   On a phone the strip is 28px, the names, dates and facts are gone, and the track is a 2px line along its foot with a small dot at today.
    The Set up phase band (.sdk-phase-band, alias .phase-band) is 58px: the same fills, a text "Now", no edge strip, no ring; its today mark is a dashed neutral line.
    The Planner's caps and rail (.sdk-phase, .sdk-cap, .sdk-rail; plan-itinerary-phases-markers.md) are drawn here as a proposal: a 6px rail and labelled caps, in tint fills.
    Phase tags are the Chips tag; "Now" is the Chips status label.
@@ -19,8 +19,6 @@
   --status-strip-h: 44px;
   --status-strip-slim-h: 28px;
   --jr-chip-h: 30px;
-  --jr-band-h: 24px;
-  --jr-pin: 28px;
   --jr-line: 2px;
   --jr-phase-h: 58px;
   --jr-past: 12%;
@@ -145,183 +143,96 @@
 .ds-proposed :is(.sdk-strip-attn, .attention-count):is(.sdk-strip-attn, .attention-count)[aria-expanded="true"] { background: color-mix(in srgb, var(--chip-tone) 34%, var(--header-bg)); }
 .ds-proposed .status-attention { position: static; inset: auto; margin-left: auto; display: flex; align-items: center; }
 
-/* ---- the journey bar ---- */
-.ds-proposed :is(.sdk-journey, .status-track) {
-  position: relative;
-  display: flex;
-  flex: 1 1 48px;
-  gap: 4px;
-  box-sizing: border-box;
-  min-width: 48px;
-  max-width: 880px;
-  height: var(--jr-band-h);
-  margin: 0;
-  padding: 0;
-  cursor: pointer;
-}
-/* Today before the first phase or after the last: the pin at that end, the bands kept clear of it. */
-.ds-proposed :is(.sdk-journey, .status-track):is(.lead, .trail) { position: relative; }
-.ds-proposed :is(.sdk-journey, .status-track).lead { padding-left: 32px; }
-.ds-proposed :is(.sdk-journey, .status-track).trail { padding-right: 32px; }
-.ds-proposed :is(.sdk-journey, .status-track).lead > :is(.sdk-today, .status-today) { left: 14px; }
-.ds-proposed :is(.sdk-journey, .status-track).trail > :is(.sdk-today, .status-today) { left: calc(100% - 14px); }
+/* ---- the label block and the closing block: two lines in one button ---- */
+.ds-proposed :is(.sdk-strip-phase, .sdk-strip-close):is(.sdk-strip-chip) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: var(--jr-seg-h); padding: 0 8px; background: none; }
+.ds-proposed .sdk-strip-phase { flex: 0 1 auto; max-width: 200px; }
+.ds-proposed .sdk-strip-close { flex: 0 1 auto; max-width: 220px; }
+.ds-proposed :is(.sdk-strip-of, .sdk-strip-next) { max-width: 100%; overflow: hidden; color: var(--jr-muted); font-size: 12px; font-weight: 500; line-height: 14px; text-overflow: ellipsis; }
+.ds-proposed .sdk-strip-name { display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; font-size: 13px; font-weight: 600; line-height: 16px; }
+.ds-proposed .sdk-strip-tally { max-width: 100%; overflow: hidden; font-size: 13px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; }
+.ds-proposed .sdk-strip-next:only-child { color: var(--header-text); font-size: 13px; font-weight: 600; line-height: 16px; }
 
+/* ---- the track: one segment per phase (journeyLayout in proposed-journey.js writes --x and --w on each segment and --p on the fill that ends in today's line) ---- */
+.ds-proposed {
+  --jr-seg-h: 40px;
+  --jr-seg-top: 8px;
+  --jr-strip-grid-h: 57px;
+}
+.ds-proposed :is(.sdk-strip, .status-strip):has(> :is(.sdk-journey, .status-track)[data-grid]) { height: var(--jr-strip-grid-h); }
+/* The track is the part of the strip that matters most: it asks for 360px and the label's words (ellipsis) give way first. */
+.ds-proposed .sdk-strip:has(> :is(.sdk-journey, .status-track)[data-grid]) > :is(.sdk-strip-said, .status-said) { flex: 0 3 auto; min-width: 120px; }
+.ds-proposed :is(.sdk-journey, .status-track) { position: relative; display: block; flex: 1 1 360px; min-width: 48px; max-width: 880px; align-self: stretch; box-sizing: border-box; height: calc(var(--jr-strip-grid-h) - 1px); margin: 0; padding: 0; cursor: default; }
+.ds-proposed :is(.sdk-journey, .status-track)[data-plain] { height: var(--jr-seg-h); --jr-seg-top: 0px; }
 .ds-proposed :is(.sdk-band, .status-band) {
-  position: relative;
+  position: absolute;
+  top: var(--jr-seg-top);
+  left: var(--x);
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   box-sizing: border-box;
-  flex: 1 1 0;
-  min-width: 4px;
-  height: var(--jr-band-h);
+  width: var(--w);
+  min-width: 0;
+  height: var(--jr-seg-h);
   padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-medium);
   background: color-mix(in srgb, var(--tint, var(--accent)) var(--jr-ahead), transparent);
   color: var(--header-text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  line-height: 1;
+  line-height: 16px;
   white-space: nowrap;
   overflow: hidden;
 }
+.ds-proposed :is(.sdk-band, .status-band)[data-label="none"] { padding: 0; }
 .ds-proposed :is(.sdk-band, .status-band)[data-state="past"], .ds-proposed .status-band.past { background: color-mix(in srgb, var(--tint, var(--accent)) var(--jr-past), transparent); }
-.ds-proposed :is(.sdk-band, .status-band)[data-state="ahead"] { background: color-mix(in srgb, var(--tint, var(--accent)) var(--jr-ahead), transparent); }
-/* The current band: the neutral selected fill, its name in the accent mix, and the text "Now". No edge, no ring. */
+/* The one we are in: the neutral selected fill, its name in the accent mix, ", now"; a stronger fill from the left as far as today. */
 .ds-proposed :is(.sdk-band, .status-band):is([data-state="current"], .current) { background: var(--selected-bg); color: var(--jr-now); font-weight: 600; }
-/* Off (a phase with no dates): a dashed neutral hairline, not coloured. */
-.ds-proposed :is(.sdk-band, .status-band):is([data-state="off"], .off) { flex: none; width: 14px; min-width: 14px; padding: 0; border: 1px dashed var(--border); background: none; }
-.ds-proposed :is(.sdk-band, .status-band):is([data-state="off"], .off) > * { display: none; }
-.ds-proposed :is(.sdk-band, .status-band):is(.lit, :hover):not([data-state="off"], .off) { background: color-mix(in srgb, var(--tint, var(--accent)) 32%, transparent); }
-.ds-proposed :is(.sdk-band, .status-band):is([data-state="current"], .current):is(.lit, :hover) { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+/* No dates: a dashed neutral hairline, not coloured. */
+.ds-proposed .sdk-band[data-kind="off"] { border-style: dashed; background: none; }
+.ds-proposed :is(.sdk-band, .status-band):is(.lit, :hover):not([data-kind="off"]) { background: color-mix(in srgb, var(--tint, var(--accent)) 32%, transparent); }
+.ds-proposed :is(.sdk-band, .status-band)[data-state="current"]:is(.lit, :hover) { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+.ds-proposed :is(.sdk-band, .status-band):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ds-proposed .sdk-band-name { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: inherit; }
+.ds-proposed .sdk-band-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ds-proposed .sdk-band-icon { flex: none; font-size: 12px; color: inherit; }
+.ds-proposed .sdk-band-dates { position: relative; min-width: 0; overflow: hidden; color: var(--jr-muted); font-size: 12px; font-weight: 500; line-height: 14px; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.ds-proposed .sdk-band[data-state="current"] .sdk-band-dates { color: color-mix(in srgb, var(--jr-now) 85%, var(--header-bg)); }
+.ds-proposed .sdk-band-progress { position: absolute; top: 0; bottom: 0; left: 0; width: max(0px, var(--p)); pointer-events: none; }
+.ds-proposed .sdk-band[data-state="current"] > .sdk-band-progress { background: color-mix(in srgb, var(--tint, var(--accent)) 38%, transparent); }
+/* Days no phase covers: a thin empty slice, a dashed neutral hairline. */
+.ds-proposed .sdk-gap { overflow: hidden; position: absolute; top: var(--jr-seg-top); left: var(--x); width: var(--w); height: var(--jr-seg-h); box-sizing: border-box; border: 1px dashed var(--border); border-radius: var(--radius-medium); pointer-events: none; }
+/* Today: a thin 2px line at the fill's edge, with no number; the words sit over it. */
+.ds-proposed .sdk-band-progress::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: var(--micro-fill, color-mix(in srgb, var(--accent) 88%, var(--text))); }
 
-.ds-proposed :is(.sdk-band-box, .status-band-box) { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; overflow: hidden; }
-.ds-proposed :is(.sdk-band-box, .status-band-box).end { justify-content: flex-end; }
-.ds-proposed :is(.sdk-band-name, .status-band-name) { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; }
-.ds-proposed :is(.sdk-band-icon, .status-band-icon) { flex: none; font-size: 11px; color: inherit; }
-/* The marker on the current band. A band under 140px has no room for the name and the marker beside the pin: the marker goes (the pin and the fill still say it). */
-.ds-proposed .sdk-band-now { flex: none; font-size: 11px; font-weight: 600; line-height: 1; color: var(--jr-now); }
-.ds-proposed :is(.sdk-band, .status-band) { container-type: inline-size; }
-@container (max-width: 139px) {
-  .ds-proposed .sdk-band-now { display: none; }
-}
-
-/* The today pin: the micro count's fill, 28px round, the day of the month, with a ring of the header's colour to part it from the band. */
-.ds-proposed :is(.sdk-today, .status-today) {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: var(--jr-pin);
-  height: var(--jr-pin);
-  margin: -14px 0 0 -14px;
-  border: 0;
-  border-radius: var(--radius-round);
-  background: var(--micro-fill, color-mix(in srgb, var(--accent) 88%, var(--text)));
-  box-shadow: 0 0 0 2px var(--header-bg);
-  color: var(--on-accent);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-.ds-proposed .status-today-day { color: inherit; font-size: inherit; }
-
-/* ---- narrow: the names go first, then the facts (at 760px); a phone gets the slim line ---- */
+/* ---- narrow: the facts go at 760px; a phone gets the slim line ---- */
 @media (max-width: 760px) {
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track):not([data-grid]) :is(.sdk-band-name, .status-band-name, .sdk-band-icon, .status-band-icon, .sdk-band-now) { display: none; }
   .ds-proposed :is(.sdk-strip-facts, .status-facts) { display: none; }
 }
 
-
 @media (max-width: 640px) {
   .ds-proposed :is(.sdk-strip, .status-strip) { height: var(--status-strip-slim-h); padding: 0 12px var(--jr-line); column-gap: 8px; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-count, .status-togo, .sdk-strip-facts, .status-facts) { display: none; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-chip, .phase-chip, .attention-count) { height: 22px; font-size: 12px; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-phase, .phase-chip) { flex: 1 1 auto; padding: 0 4px; background: none; }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-count, .status-togo, .sdk-strip-facts, .status-facts, .sdk-strip-close) { display: none; }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-chip, .phase-chip, .attention-count) { z-index: 1; height: 22px; font-size: 12px; }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-phase, .phase-chip) { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 6px; max-width: none; padding: 0 4px; background: none; }
+  .ds-proposed .sdk-strip .sdk-strip-name { order: 1; flex: 0 1 auto; font-size: 12px; }
+  .ds-proposed .sdk-strip .sdk-strip-of { order: 2; flex: none; font-size: 11px; }
   .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-dot, .phase-dot) { width: 8px; height: 8px; }
   .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-attn, .attention-count) { padding: 0 6px 0 4px; font-size: 11px; }
-  /* The journey bar is a 2px line along the strip's foot: its bands at the line's height, the pin a small dot. */
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track) { position: absolute; left: 0; right: 0; bottom: 0; flex: none; gap: 1px; min-width: 0; max-width: none; height: var(--jr-line); padding: 0; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track):is(.lead, .trail) { padding: 0; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band) { height: var(--jr-line); padding: 0; border: 0; border-radius: var(--radius-min); }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band) > * { display: none; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band) { background: color-mix(in srgb, var(--tint, var(--accent)) 55%, transparent); }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band)[data-state="past"], .ds-proposed .status-strip .status-band.past { background: color-mix(in srgb, var(--tint, var(--accent)) 28%, transparent); }
+  /* The track on a phone: a 2px line along the strip's foot, the same proportions, no words, a 7px dot at today; a segment is reached by a taller invisible area (its tooltip shows name and dates). */
+  .ds-proposed :is(.sdk-strip, .status-strip):has(> :is(.sdk-journey, .status-track)[data-grid]) { height: var(--status-strip-slim-h); }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track) { position: absolute; z-index: 2; left: 0; right: 0; bottom: 3px; flex: none; min-width: 0; max-width: none; height: var(--jr-line); padding: 0; }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band) { top: 0; height: var(--jr-line); padding: 0; border: 0; border-radius: var(--radius-min); overflow: visible; background: color-mix(in srgb, var(--tint, var(--accent)) 55%, transparent); }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band) > :not(.sdk-band-progress) { display: none; }
+  .ds-proposed :is(.sdk-strip, .status-strip) .sdk-band > .sdk-band-progress { top: 0; bottom: auto; height: 2px; background: none; }
+  .ds-proposed :is(.sdk-strip, .status-strip) .sdk-band > .sdk-band-progress::after { top: -3px; bottom: auto; width: 7px; height: 7px; margin-right: -3.5px; border-radius: var(--radius-round); }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band)[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent)) 28%, transparent); }
   .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band):is([data-state="current"], .current) { background: var(--jr-now); }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band):is([data-state="off"], .off) { width: 6px; min-width: 6px; border: 0; background: color-mix(in srgb, var(--header-text) 22%, transparent); }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-today, .status-today) { --jr-pin: 8px; width: 8px; height: 8px; margin: -4px 0 0 -4px; overflow: hidden; color: transparent; text-indent: 12px; white-space: nowrap; box-shadow: none; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track).lead > :is(.sdk-today, .status-today) { left: 1px; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track).trail > :is(.sdk-today, .status-today) { left: calc(100% - 1px); }
-  /* The day grid on a phone: the same proportions as the 2px line, no ticks or dates, a 7px dot at today; a band is reached by a taller invisible area (its tooltip shows name and dates). */
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-strip-chip, .phase-chip, .attention-count) { z-index: 1; }
-  .ds-proposed :is(.sdk-strip, .status-strip):is(.sdk-strip, .status-strip):has(> :is(.sdk-journey, .status-track)[data-grid]) { height: var(--status-strip-slim-h); }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track)[data-grid] { --jr-bar-top: 0px; bottom: 3px; height: var(--jr-line); }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-band, .status-band) { top: 0; left: var(--x); width: var(--w); overflow: visible; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-band, .status-band)::after { content: ""; position: absolute; left: 0; right: 0; top: -9px; bottom: -3px; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-band, .status-band)[data-state="off"] { width: var(--w); min-width: 0; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-gap, .sdk-tick, .sdk-tick-label, .sdk-today-stem) { display: none; }
-  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-today, .status-today) { top: -3px; left: var(--pin-x); width: 7px; min-width: 0; height: 7px; margin: 0; padding: 0; transform: translateX(-50%); }
+  .ds-proposed :is(.sdk-strip, .status-strip) .sdk-band[data-kind="off"] { background: color-mix(in srgb, var(--header-text) 22%, transparent); }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-band, .status-band)::after { content: ""; position: absolute; left: 0; right: 0; top: -9px; bottom: -3px; }
+  .ds-proposed :is(.sdk-strip, .status-strip) :is(.sdk-journey, .status-track) > .sdk-gap { display: none; }
 }
-
-/* ---- the day grid (feedback 2026-10-21): the journey bar is a proportional timeline ----
-   journeyLayout (proposed-journey.js) writes --day-w and --zone on the bar, --days, --x and --w on each band and slice, --pin-x on the pin. Every day is an equal slice.
-   Rows (56px under the strip's rule): the pin 1px to 15px, the bar 15px to 39px, the ticks 39px to 43px, the dates 43px to 55px. */
-.ds-proposed {
-  --jr-strip-grid-h: 57px;
-  --jr-pin-h: 14px;
-  --jr-bar-top: 15px;
-  --jr-tick: 4px;
-}
-.ds-proposed :is(.sdk-strip, .status-strip):has(> :is(.sdk-journey, .status-track)[data-grid]) { height: var(--jr-strip-grid-h); }
-.ds-proposed :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-band, .status-band)[data-label="none"] { padding: 0; }
-/* The bar is the part of the strip that matters most: it asks for 360px and the phase chip's words (ellipsis) give way first. */
-.ds-proposed .sdk-strip:has(> :is(.sdk-journey, .status-track)[data-grid]) > :is(.sdk-strip-said, .status-said) { flex: 0 3 auto; min-width: 120px; }
-.ds-proposed :is(.sdk-journey, .status-track)[data-grid] { display: block; flex: 1 1 360px; min-width: 48px; align-self: stretch; height: calc(var(--jr-strip-grid-h) - 1px); cursor: default; }
-.ds-proposed :is(.sdk-journey, .status-track)[data-grid][data-plain] { --jr-bar-top: 0px; height: var(--jr-band-h); }
-.ds-proposed :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-band, .status-band) {
-  position: absolute;
-  top: var(--jr-bar-top);
-  left: var(--x);
-  flex: none;
-  width: var(--w);
-  min-width: 0;
-  padding: 0 8px;
-  container-type: normal;
-}
-.ds-proposed :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-band, .status-band)[data-label="icon"] { padding: 0 5px; }
-.ds-proposed :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-band, .status-band)[data-state="off"] { padding: 0; }
-.ds-proposed :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-band, .status-band):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ds-proposed :is(.sdk-band-box, .status-band-box)[data-align="end"] { justify-content: flex-end; }
-.ds-proposed :is(.sdk-band-box, .status-band-box)[data-align="center"] { justify-content: center; }
-/* How far through the phase today is: a 2px line along the foot of the current band, ending at the pin. */
-.ds-proposed .sdk-band-progress { position: absolute; left: 0; bottom: 0; width: max(0px, calc(var(--p) - 1px)); height: var(--jr-line); background: var(--jr-now); pointer-events: none; }
-/* Days no phase covers: an empty slice, a dashed neutral hairline. */
-.ds-proposed .sdk-gap { position: absolute; top: var(--jr-bar-top); left: var(--x); width: var(--w); height: var(--jr-band-h); box-sizing: border-box; border: 1px dashed var(--border); border-radius: var(--radius-medium); pointer-events: none; }
-/* The grid: 1px neutral hairlines 4px high under the bar, and 11px muted dates under them. Never coloured. */
-.ds-proposed .sdk-tick { position: absolute; top: calc(var(--jr-bar-top) + var(--jr-band-h)); left: calc(var(--x) - 0.5px); width: 1px; height: var(--jr-tick); background: color-mix(in srgb, var(--header-text) 28%, transparent); pointer-events: none; }
-.ds-proposed .sdk-tick-label { position: absolute; top: calc(var(--jr-bar-top) + var(--jr-band-h) + var(--jr-tick)); left: var(--x); color: var(--jr-muted); font-size: 11px; font-weight: 500; line-height: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
-.ds-proposed .sdk-tick-label[data-align="c"] { transform: translateX(-50%); }
-.ds-proposed .sdk-tick-label[data-align="e"] { transform: translateX(-100%); }
-/* The pin: above the bar, never on a band; the stem is 2px down through the bar at the middle of today's slice. */
-.ds-proposed :is(.sdk-journey, .status-track)[data-grid] > :is(.sdk-today, .status-today) {
-  top: 1px;
-  left: var(--pin-x);
-  width: auto;
-  min-width: 20px;
-  height: var(--jr-pin-h);
-  margin: 0;
-  padding: 0 5px;
-  transform: translateX(-50%);
-  box-shadow: none;
-  font-size: 11px;
-  line-height: var(--jr-pin-h);
-}
-.ds-proposed .sdk-today-stem { position: absolute; top: 100%; left: calc(50% - 1px); width: 2px; height: calc(var(--jr-bar-top) - var(--jr-pin-h) - 1px + var(--jr-band-h)); background: var(--micro-fill, color-mix(in srgb, var(--accent) 88%, var(--text))); }
 
 /* ---- the Set up phase band: 58px, the same fills ---- */
 .ds-proposed :is(.sdk-phase-strip, .phase-strip) { margin: 0; padding: 20px 0 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }

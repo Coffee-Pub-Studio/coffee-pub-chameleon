@@ -3,7 +3,7 @@
  * check-phases.mjs -- the phase timeline (documentation/plans/plan-one-bar.md, step 1): the pure rule in
  * public/phases.js run in node (contiguity refusals, a skipped undated phase, coverMain shifting later boundaries by
  * the same days and never moving an earlier one, chipWords before, during and after the main phase, no phases at
- * all, the status strip's storyWords for each row of plan-space-story-strip.md's words table, and countdown), then the routes on a throwaway server (PORT=0, DATA_DIR under the system tmpdir, stopped by its pid): a space
+ * all, the status strip's phaseTrack words (plan-left-nav-layout.md, decision 7) under the dates, goals and progress, and countdown), then the routes on a throwaway server (PORT=0, DATA_DIR under the system tmpdir, stopped by its pid): a space
  * carries `phases`, PATCH /api/spaces/:id { phases } for the admin and a moderator (and, for Set up, step 4, a
  * moderator's `defaultLayout` and nothing else), refused for a member, each refusal
  * with its sentence, POST /api/spaces/:id/phases/cover for a member who can write in a module on in the space, and
@@ -419,55 +419,105 @@ await test('chipWords: day N of M in a band with an end, days to go before the n
   assert.equal(P.chipWords(P.timelineOf(TRAVEL, dates, { created: CREATED }), null), 'Trip', 'no today: the last dated band');
 });
 
-await test('storyWords: where we are, what is next and how far to the main phase, in the template\'s labels only', () => {
+await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and what is next, under the dates, goals and progress (plan-left-nav-layout.md, decision 7)', () => {
   // Planning from the created day (09-01), Booking 09-10, Buffer 09-25, Pre-trip 09-28, Trip 10-05 to 10-14, Post-trip 10-15.
   const dates = { booking: { start: '2026-09-10' }, buffer: { start: '2026-09-25' }, 'pre-trip': { start: '2026-09-28' }, trip: { start: '2026-10-05', end: '2026-10-14' }, 'post-trip': { start: '2026-10-15' } };
-  const story = (today, d = dates, phases = TRAVEL, created = CREATED) => P.storyWords(P.timelineOf(phases, d, { today, created }), today);
-  const parts = (today, d = dates) => P.storyParts(P.timelineOf(TRAVEL, d, { today, created: CREATED }), today);
-  // Inside a phase, the next more than a day away: the phase, the next, the main phase.
-  assert.equal(story('2026-09-04'), 'Planning · Booking in 6 days');
-  assert.deepEqual(parts('2026-09-04'), ['Planning', 'Booking in 6 days'], 'the clauses, in reading order; the main phase ahead is the countdown\'s');
-  // The day before a boundary.
-  assert.equal(story('2026-09-09'), 'Booking starts tomorrow', 'Thomas\'s "day 20 of 20"');
-  assert.equal(story('2026-10-04'), 'Trip starts tomorrow', 'the next is the main phase: said once');
-  assert.equal(story('2026-09-30'), 'Pre-trip', 'the main phase ahead is not in the sentence');
-  // Inside the main phase, and its last day.
-  assert.equal(story('2026-10-07'), 'Trip · day 3 of 10');
-  assert.equal(story('2026-10-14'), 'Trip · last day', 'the last day wins over the boundary tomorrow');
-  assert.equal(story('2026-10-07', { trip: { start: '2026-10-05' } }), 'Trip · day 3', 'a main phase with no end');
-  // After the main phase.
-  assert.equal(story('2026-10-16'), 'Post-trip · back 2 days');
-  assert.equal(story('2026-10-15'), 'Post-trip · back 1 day');
-  assert.equal(story('2026-10-20', { trip: { start: '2026-10-05', end: '2026-10-14' } }), 'Trip · back 6 days', 'after the last dated phase: nothing current');
-  // The last phase given an end: inside it, the day it ends, and once it is over everything is finished.
+  const track = (today, d = dates, phases = TRAVEL, measured = null, created = CREATED) => P.phaseTrack(P.timelineOf(phases, d, { today, created }), today, measured);
+  const seg = (t, i) => t.segments[i];
+  assert.equal(P.phaseTrack([], '2026-09-04', null), null, 'no phases');
+  assert.equal(P.spanWords('2026-10-21', '2026-11-03'), 'Oct 21 to Nov 3');
+  assert.equal(P.spanWords('2026-10-01', '2026-10-21'), 'Oct 1 to 21', 'one month: the end is the day');
+  assert.equal(P.spanWords('2026-11-04', '2027-11-20'), 'Nov 4 to Nov 20', 'a year apart is not one month');
+  assert.equal(P.spanWords('2026-11-04', '2026-11-04'), 'Nov 4', 'one day');
+  // Under the dates: in a phase.
+  let t = track('2026-09-12');
+  assert.deepEqual([t.label.of, t.label.name, t.total], ['Phase 2 of 6', 'Booking', 6]);
+  assert.deepEqual(t.segments.map((g) => [g.kind, g.state]), [['phase', 'past'], ['phase', 'current'], ['phase', 'ahead'], ['phase', 'ahead'], ['phase', 'ahead'], ['phase', 'ahead']]);
+  assert.deepEqual(seg(t, 0).dates, ['Sep 1 to 9, done', 'Sep 1 to 9'], 'a past phase: its dates, done');
+  assert.deepEqual(seg(t, 1).names, ['Booking, now', 'Booking'], 'the one we are in: now');
+  assert.deepEqual(seg(t, 1).dates, ['Sep 10 to 24 · day 3 of 15', 'Sep 10 to 24'], 'and the day of its length');
+  assert.deepEqual(seg(t, 2).dates, ['Sep 25 to 27'], 'ahead: the dates alone');
+  assert.equal(seg(t, 1).tip, 'Booking, Sep 10 to 24 · day 3 of 15, now');
+  assert.equal(seg(t, 0).tip, 'Planning, Sep 1 to 9, done');
+  assert.ok(Math.abs(seg(t, 1).progress - 2.5 / 15) < 1e-9, 'how far into it: the middle of today\'s day');
+  assert.equal(seg(t, 0).progress, null);
+  assert.equal(seg(t, 1).days, 15);
+  assert.deepEqual(t.close, { tally: '', next: 'Buffer in 13 days' }, 'no tally under the dates; the next phase and when');
+  assert.deepEqual(t.next, { label: 'Buffer', days: 13, main: false });
+  assert.equal(t.said, 'Phase 2 of 6, Booking. Buffer in 13 days');
+  assert.equal(track('2026-09-24').close.next, 'Buffer tomorrow', 'the day before');
+  assert.equal(track('2026-09-20').segments[0].color, P.colorOf({}, 0), 'a segment wears its phase\'s colour');
+  // The main phase is next: said by the closing block.
+  t = track('2026-09-30');
+  assert.deepEqual([t.label.of, t.close.next, t.next.main], ['Phase 4 of 6', 'Trip in 5 days', true]);
+  // Inside the main phase, the last phase open-ended (two weeks past today in the segment).
+  t = track('2026-10-07');
+  assert.deepEqual([t.label.of, t.label.name, t.close.next], ['Phase 5 of 6', 'Trip', 'Post-trip in 8 days']);
+  assert.deepEqual(seg(t, 4).dates, ['Oct 5 to 14 · day 3 of 10', 'Oct 5 to 14']);
+  t = track('2026-10-20');
+  assert.deepEqual([t.label.of, t.close.next], ['Phase 6 of 6', ''], 'the last phase, nothing next');
+  assert.deepEqual(seg(t, 5).dates, ['from Oct 15 · day 6', 'from Oct 15'], 'no end: "from", and the day without a length');
+  assert.equal(seg(t, 5).days, 6 + 14, 'it runs two weeks past today');
+  assert.equal(seg(t, 4).state, 'past');
+  // A phase with no dates is a segment of its own, counted in "N of M".
+  t = track('2026-09-12', { booking: { start: '2026-09-10' }, trip: { start: '2026-10-05', end: '2026-10-14' } });
+  assert.deepEqual(t.segments.map((g) => g.kind), ['phase', 'phase', 'off', 'off', 'phase', 'off']);
+  assert.deepEqual(seg(t, 2).dates, ['No dates']);
+  assert.equal(seg(t, 2).tip, 'Buffer, no dates');
+  assert.equal(seg(t, 2).days, 0);
+  assert.equal(t.label.of, 'Phase 2 of 6');
+  // Before the first phase, and in a gap after the main phase.
+  t = track('2026-08-20', { planning: { start: '2026-09-01' }, ...dates });
+  assert.deepEqual([t.label.of, t.label.name, t.close.next], ['Up next, phase 1 of 6', 'Planning', 'Planning in 12 days']);
+  assert.ok(t.segments.every((g) => g.state === 'ahead' && g.progress === null), 'nothing started: no line');
+  t = track('2026-10-17', { trip: { start: '2026-10-05', end: '2026-10-14' }, 'post-trip': { start: '2026-10-20' } });
+  assert.deepEqual([t.label.of, t.label.name, t.close.next], ['Up next, phase 6 of 6', 'Post-trip', 'Post-trip in 3 days']);
+  const gap = t.segments.find((g) => g.kind === 'gap');
+  assert.deepEqual([gap.days, gap.names, gap.dates, gap.tip], [5, [], [], ''], 'the days no phase covers: a slice with no words');
+  assert.ok(Math.abs(gap.progress - 2.5 / 5) < 1e-9, 'and today\'s line in it');
+  assert.equal(t.segments.filter((g) => g.progress !== null).length, 1, 'one line');
+  // After the last phase, when it has an end: everything done.
   const ended = { ...dates, 'post-trip': { start: '2026-10-15', end: '2026-10-25' } };
-  assert.equal(story('2026-10-20', ended), 'Post-trip · back 6 days', 'inside an ended last phase: as when it is open-ended');
-  assert.equal(story('2026-10-25', ended), 'Post-trip · back 11 days', 'its last day');
-  assert.equal(story('2026-10-26', ended), 'Trip finished', 'past the last phase\'s end: the main phase\'s name');
-  assert.equal(story('2026-11-30', { 'post-trip': { start: '2026-10-15', end: '2026-10-25' } }, TRAVEL.filter((p) => !p.main)), 'Post-trip finished', 'no main phase: the last phase\'s');
-  assert.equal(P.chipWords(P.timelineOf(TRAVEL, ended, { today: '2026-10-26', created: CREATED }), '2026-10-26'), 'Trip finished', 'the chip says the same');
-  // Before the first phase, and in a gap.
-  assert.equal(story('2026-08-20', { planning: { start: '2026-09-01' }, ...dates }), 'Planning starts in 12 days', 'before the first phase');
-  assert.equal(story('2026-08-31', { planning: { start: '2026-09-01' }, ...dates }), 'Planning starts tomorrow');
-  assert.equal(story('2026-10-17', { trip: { start: '2026-10-05', end: '2026-10-14' }, 'post-trip': { start: '2026-10-20' } }), 'Post-trip starts in 3 days', 'in a gap after the main phase');
-  const mainFirst = [{ id: 'go', label: 'Go', main: true }, { id: 'after', label: 'After' }];
-  assert.equal(story('2026-08-25', { go: { start: '2026-09-01', end: '2026-09-03' } }, mainFirst), 'Go starts in 7 days', 'before a main phase that is first: said once');
-  // No main phase: the phase, its day, the next only.
-  const BUILD = [{ id: 'build', label: 'Build' }, { id: 'launch', label: 'Launch' }];
-  assert.equal(story('2026-09-04', { launch: { start: '2026-09-13' } }, BUILD), 'Build · day 4 of 12 · Launch in 9 days');
-  assert.equal(story('2026-09-12', { launch: { start: '2026-09-13' } }, BUILD), 'Launch starts tomorrow');
-  assert.equal(story('2026-09-20', { launch: { start: '2026-09-13' } }, BUILD), 'Launch', 'the last, open-ended phase');
-  // A one-day phase.
-  assert.equal(story('2026-09-27', { ...dates, buffer: { start: '2026-09-27' } }), 'Pre-trip starts tomorrow', 'a one-day phase on its day: the next starts tomorrow');
-  // No dates, no day, no phases.
-  assert.equal(story('2026-09-04', {}), 'Planning', 'nothing dated but the first phase, open-ended');
-  assert.equal(story('2026-09-04', {}, TRAVEL, null), 'Planning', 'nothing dated at all: the first phase');
-  assert.equal(P.storyWords(P.timelineOf(TRAVEL, dates, { created: CREATED }), null), 'Post-trip', 'no day: the last dated band, as the chip\'s words');
-  assert.equal(story('2026-09-04', {}, []), '', 'no phases');
-  assert.deepEqual(P.storyParts([], '2026-09-04'), []);
+  t = track('2026-10-26', ended);
+  assert.deepEqual([t.label.of, t.label.name, t.close.next], ['Phase 6 of 6, done', 'Post-trip', 'Trip finished']);
+  assert.ok(t.segments.every((g) => g.state === 'past' && g.progress === null));
+  assert.equal(track('2026-11-30', { 'post-trip': { start: '2026-10-15', end: '2026-10-25' } }, TRAVEL.filter((p) => !p.main)).close.next, 'Post-trip finished', 'no main phase: the last phase\'s name');
+  // One phase; no day.
+  t = track('2026-09-04', {}, [{ id: 'all', label: 'Everything' }]);
+  assert.deepEqual([t.label.of, t.label.name, t.close.next, t.segments.length], ['Phase 1 of 1', 'Everything', '', 1]);
+  assert.deepEqual(seg(t, 0).dates, ['from Sep 1 · day 4', 'from Sep 1']);
+  t = P.phaseTrack(P.timelineOf(TRAVEL, dates, { created: CREATED }), null, null);
+  assert.equal(t.total, 6, 'no day: the track still draws');
+  // Under progress: a phase is done as the measure says, whatever the dates; the tally counts phases done.
+  const states = (phases) => ({ measure: 'progress', phases });
+  t = track('2026-09-12', dates, TRAVEL, states([{ id: 'planning', done: true }, { id: 'booking', current: true }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }]));
+  assert.deepEqual([t.label.of, t.label.name, t.close.tally, t.close.next], ['Phase 2 of 6', 'Booking', '1 of 6 phases done', 'Buffer in 13 days']);
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 6 phases done. Buffer in 13 days');
+  // A phase the dates have passed but the measure has not finished is still not done, and the one it names is now.
+  t = track('2026-10-07', dates, TRAVEL, states([{ id: 'planning', done: true }, { id: 'booking', done: true }, { id: 'buffer', current: true }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }]));
+  assert.deepEqual([t.label.of, t.label.name], ['Phase 3 of 6', 'Buffer'], 'the measure decides which is now');
+  assert.deepEqual(t.segments.map((g) => g.state), ['past', 'past', 'current', 'ahead', 'ahead', 'ahead']);
+  assert.deepEqual(seg(t, 2).dates, ['Sep 25 to 27'], 'no day count where today is not');
+  assert.equal(seg(t, 2).progress, null);
+  assert.ok(Math.abs(seg(t, 4).progress - 2.5 / 10) < 1e-9, 'the line is time: it stays where today falls');
+  // Under goals: the goals done in the phase now.
+  const goals = { measure: 'goals', phases: [{ id: 'planning', done: true, goals: { done: 2, total: 2 } }, { id: 'booking', current: true, goals: { done: 1, total: 3 } }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] };
+  t = track('2026-09-12', dates, TRAVEL, goals);
+  assert.equal(t.close.tally, '1 of 3 goals done', 'goals, in words');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 goals done. Buffer in 13 days');
+  // Under goals, the phase now names no goals: the phases done.
+  t = track('2026-09-12', dates, TRAVEL, { measure: 'goals', phases: [{ id: 'planning', done: true }, { id: 'booking', current: true }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] });
+  assert.equal(t.close.tally, '1 of 6 phases done');
+  // Every phase done under a measure: the last, done.
+  t = track('2026-09-12', dates, TRAVEL, states(TRAVEL.map((p) => ({ id: p.id, done: true }))));
+  assert.deepEqual([t.label.of, t.label.name, t.close.tally, t.segments.every((g) => g.state === 'past')], ['Phase 6 of 6, done', 'Post-trip', '6 of 6 phases done', true]);
+  // No state for the phases (a measure of dates, or none read yet): the dates decide.
+  assert.equal(track('2026-09-12', dates, TRAVEL, { measure: 'progress', phases: [] }).label.of, 'Phase 2 of 6');
   // Only the template's labels: a template whose main phase is "Session" reads the same way.
   const GAME = [{ id: 'prep', label: 'Prep' }, { id: 'session', label: 'Session', main: true }];
-  assert.equal(story('2026-09-04', { session: { start: '2026-09-11', end: '2026-09-11' } }, GAME), 'Prep');
+  t = track('2026-09-04', { session: { start: '2026-09-11', end: '2026-09-11' } }, GAME);
+  assert.deepEqual([t.label.of, t.label.name, t.close.next], ['Phase 1 of 2', 'Prep', 'Session in 7 days']);
+  assert.deepEqual(t.segments[1].dates, ['Sep 11']);
 });
 
 await test('countdown: days to the main phase, "starts today", nothing once it is under way or over', () => {

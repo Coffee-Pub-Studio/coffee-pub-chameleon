@@ -3300,21 +3300,22 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 }
 /* objectpick:end */
 
-/* ================= Journey bar: the status strip and its journey bar (design system step 30) =================
-   The space's status strip (space.js, "the status strip"): the phase chip, the journey bar, the countdown, up to three facts and
+/* ================= Journey bar: the status strip and its segmented track (design system step 30; the track, left nav plan step 2) =================
+   The space's status strip (space.js, "the status strip"): the label block, the track, the closing block, the countdown, up to three facts and
    the attention chip. Source: public/design-system/proposed-journey.css, without the .ds-proposed prefix, the new names only, with the
-   colour roles. The journey bar is a proportional day grid laid out by journeyLayout (public/journey-layout.js, the Proposed page's
-   own function word for word): every day an equal slice, a band days x day width - 2px wide (--x, --w), the days no phase covers an
-   empty dashed slice (.sdk-gap), a phase with no dates a dashed stub at the right end, the today pin above the bar with a 2px stem
-   down through today's slice (--pin-x), ticks under the bar per day, Monday or month, and their dates.
-   The strip is 57px wider than a phone (--status-strip-h, style.css: the row's 1px rule and the 56px grid: the pin, the 24px bar,
-   the ticks, the dates) and a slim 28px line on a phone (--status-strip-slim-h), where the journey is a 2px line along its foot with
-   a 7px dot at today and a long press on a band shows its name and dates. Every chip in the header is 30px (22px on the slim line) and a
-   Chips look: a neutral fill, the countdown's accent fill, the attention chip's warn tone. Band fills by state: past 12%, ahead 22%, current
-   the selected fill with its name in the accent mix and "Now", off a dashed neutral hairline. No coloured edge, ring or bar: the
-   journey line, the progress line and the pin's stem are blocks.
+   colour roles. The label block is "Phase 2 of 3" over the phase's dot and name; the track is one segment per phase, laid out by journeyLayout
+   (public/journey-layout.js, the Proposed page's own function word for word): a segment as wide as its phase is long but never under what
+   lets it be read (--x, --w), its name over its dates, the phase we are in filled with its tint as far as today, with a thin line at the fill's edge (--p), the days
+   no phase covers a thin empty slice (.sdk-gap), a phase with no dates a dashed segment; the closing block is what the measure counts over
+   what is next. The words are Phases.phaseTrack's (public/phases.js).
+   The strip is 57px wider than a phone (--status-strip-h, style.css: the row's 1px rule and the 56px grid: a 40px segment centred) and a slim
+   28px line on a phone (--status-strip-slim-h), where the label is one line and the track is a 2px line along its foot with a 7px dot at today
+   and a long press on a segment shows its name and dates. Every chip in the header is 30px (22px on the slim line) and a Chips look: a
+   neutral fill, the countdown's accent fill, the attention chip's warn tone; the label and closing blocks are two-line buttons with no fill at
+   rest. Segment fills by state: past 12%, ahead 22%, the one we are in the selected fill with its name in the accent mix, no dates a dashed
+   neutral hairline. No coloured edge, ring or bar: the fill, the today line and the phone's line are blocks.
    Where it sits (the space bar's row, the header's line on a phone), the row's rule and fill, and the width at which the facts give
-   way are the page's layout: public/style.css, status-strip block. A band's name and dates are the shared tooltip's (data-tip,
+   way are the page's layout: public/style.css, status-strip block. A segment's name and dates are the shared tooltip's (data-tip,
    public/tooltip.js and the Tooltips block). */
 /* journey:start */
 :root {
@@ -3322,19 +3323,16 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   --jr-chip-h-slim: 22px;
   --jr-chip-gap: 6px; /* between a chip's icon and words */
   --jr-chip-pad: 10px;
-  --jr-band-h: 24px;
+  --jr-seg-h: 40px; /* a segment of the track, and the label and closing blocks */
+  --jr-seg-top: 8px; /* the segment's place in the 56px grid: centred */
+  --jr-seg-line: 16px; /* its name's line, and its dates' under it */
+  --jr-seg-line-2: 14px;
   --jr-band-pad: var(--space-2);
   --jr-band-pad-icon: 5px;
-  --jr-pin-h: 14px;
-  --jr-pin-min: 20px;
-  --jr-pin-pad: 5px;
   --jr-dot: 7px; /* today on the phone's line */
   --jr-dot-top: -3px;
   --jr-line: 2px;
   --jr-line-foot: 3px; /* the phone's line above the strip's foot */
-  --jr-bar-top: 15px; /* the pin's row above the bar: the pin 1px to 15px, the bar 15px to 39px, the ticks to 43px, the dates to 55px */
-  --jr-tick: 4px;
-  --jr-tick-label-h: 12px;
   --jr-past: 12%;
   --jr-ahead: 22%;
   --jr-count: 22%;
@@ -3409,14 +3407,21 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-strip-chip[hidden] { display: none; }
 .sdk-strip-chip > i { flex: none; width: var(--icon-14); font-size: var(--icon-14); line-height: var(--leading-ui); text-align: center; }
 
-/* The phase chip: the phase's dot, then the sentence. Each clause after the first is all or nothing (it wraps to a line the chip
-   does not show); the first is cut last, with an ellipsis. The words stay its name: the dot never stands alone for meaning. */
-.sdk-strip-phase { flex: 0 1 auto; padding-left: var(--space-2); }
+/* The label block and the closing block: two lines in one button, no fill at rest (the hover is the chip's). The label is "Phase 2 of 3" in
+   the muted text over the phase's dot and its name; the closing block is what the measure counts over what is next. Their words give way
+   with an ellipsis, the track keeps its room. The dot never stands alone for meaning: the name is beside it. */
+.sdk-strip-phase, .sdk-strip-close { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; height: var(--jr-seg-h); padding: 0 var(--space-2); background: none; }
+.sdk-strip-phase { flex: 0 1 auto; max-width: 200px; }
+.sdk-strip-close { flex: 0 1 auto; max-width: 220px; }
+.sdk-strip-phase:hover, .sdk-strip-close:hover { background: color-mix(in srgb, var(--text-bar) 14%, transparent); }
+.sdk-strip-phase:active, .sdk-strip-close:active { background: color-mix(in srgb, var(--text-bar) 20%, transparent); }
+.sdk-strip-of, .sdk-strip-next { max-width: 100%; overflow: hidden; color: var(--jr-muted); font-size: var(--text-12); font-weight: var(--weight-medium); line-height: var(--jr-seg-line-2); text-overflow: ellipsis; }
+.sdk-strip-name { display: flex; align-items: center; gap: var(--jr-chip-gap); max-width: 100%; min-width: 0; font-size: var(--text-13); font-weight: var(--weight-strong); line-height: var(--jr-seg-line); }
 .sdk-strip-dot { flex: none; width: 10px; height: 10px; border-radius: var(--radius-round); background: var(--tint, var(--accent-fill)); }
-.sdk-strip-sentence { display: flex; flex-wrap: wrap; align-content: flex-start; min-width: 0; height: 1.4em; line-height: var(--leading-body); overflow: hidden; }
-.sdk-strip-sentence > .story-part { flex: none; white-space: pre; }
-.sdk-strip-sentence > .story-lead { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sdk-strip-sentence > .story-part:not(.story-lead) { color: color-mix(in srgb, currentColor 80%, transparent); }
+.sdk-strip-sentence { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sdk-strip-tally { max-width: 100%; overflow: hidden; font-size: var(--text-13); font-weight: var(--weight-strong); line-height: var(--jr-seg-line); text-overflow: ellipsis; }
+.sdk-strip-tally + .sdk-strip-next { margin-top: 0; }
+.sdk-strip-next:only-child { color: var(--text-bar); font-size: var(--text-13); font-weight: var(--weight-strong); line-height: var(--jr-seg-line); }
 
 /* The countdown: a 22% accent fill; the number 16px weight 600, the words 13px, on one baseline. */
 .sdk-strip-count { align-items: baseline; background: color-mix(in srgb, var(--fill-chosen) var(--jr-count), transparent); }
@@ -3447,7 +3452,7 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 /* Its count is the Chips count (.sdk-badge), in the bar's text. */
 .sdk-strip-attn > .sdk-badge { background: color-mix(in srgb, var(--text-bar) 14%, transparent); color: var(--text-bar); }
 
-/* ---- the journey bar: a day grid (journeyLayout) ---- */
+/* ---- the track: one segment per phase (journeyLayout) ---- */
 .sdk-journey {
   position: relative;
   display: block;
@@ -3464,82 +3469,49 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 
 .sdk-band {
   position: absolute;
-  top: var(--jr-bar-top);
+  top: var(--jr-seg-top);
   left: var(--x);
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   box-sizing: border-box;
   width: var(--w);
   min-width: 0;
-  height: var(--jr-band-h);
+  height: var(--jr-seg-h);
   padding: 0 var(--jr-band-pad);
   border: 1px solid var(--edge-hairline);
   border-radius: var(--radius-medium);
   background: color-mix(in srgb, var(--tint, var(--accent-fill)) var(--jr-ahead), transparent);
   color: var(--text-bar);
-  font-size: var(--text-12);
+  font-size: var(--text-13);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-ui);
+  line-height: var(--jr-seg-line);
   white-space: nowrap;
   overflow: hidden;
 }
-.sdk-band[data-label="icon"] { padding: 0 var(--jr-band-pad-icon); }
 .sdk-band[data-label="none"] { padding: 0; }
 .sdk-band[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) var(--jr-past), transparent); }
-/* The current band: the neutral selected fill, its name in the accent mix, and the text "Now". No edge, no ring. */
+/* The one we are in: the neutral selected fill, its name in the accent mix and ", now"; a stronger fill from the left as far as today (.sdk-band-progress). */
 .sdk-band[data-state="current"] { background: var(--fill-selected); color: var(--jr-now); font-weight: var(--weight-strong); }
-/* Off (a phase with no dates): a dashed neutral hairline, not coloured. */
-.sdk-band[data-state="off"] { padding: 0; border-style: dashed; background: none; }
-.sdk-band[data-state="off"] > * { display: none; }
-.sdk-band:is(.lit, :hover):not([data-state="off"]) { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 32%, transparent); }
+/* A phase with no dates: a dashed neutral hairline, not coloured. */
+.sdk-band[data-kind="off"] { border-style: dashed; background: none; }
+.sdk-band:is(.lit, :hover):not([data-kind="off"]) { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 32%, transparent); }
 .sdk-band[data-state="current"]:is(.lit, :hover) { background: color-mix(in srgb, var(--fill-chosen) 38%, transparent); }
 .sdk-band:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
-.sdk-band-box { display: flex; align-items: center; gap: var(--jr-chip-gap); min-width: 0; width: 100%; overflow: hidden; }
-.sdk-band-box[data-align="end"] { justify-content: flex-end; }
-.sdk-band-box[data-align="center"] { justify-content: center; }
-.sdk-band-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: inherit; }
+.sdk-band-name { position: relative; display: flex; align-items: center; gap: var(--jr-chip-gap); min-width: 0; overflow: hidden; color: inherit; }
+.sdk-band-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sdk-band-icon { flex: none; font-size: var(--icon-12); color: inherit; }
-.sdk-band-now { flex: none; font-size: var(--text-11); font-weight: var(--weight-strong); line-height: var(--leading-ui); color: var(--jr-now); }
-/* How far through the phase today is: a 2px line along the foot of the current band, ending at the pin. */
-.sdk-band-progress { position: absolute; left: 0; bottom: 0; width: max(0px, calc(var(--p) - 1px)); height: var(--jr-line); background: var(--jr-now); pointer-events: none; }
+.sdk-band-dates { position: relative; min-width: 0; overflow: hidden; color: var(--jr-muted); font-size: var(--text-12); font-weight: var(--weight-medium); line-height: var(--jr-seg-line-2); text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sdk-band[data-state="current"] .sdk-band-dates { color: color-mix(in srgb, var(--jr-now) 85%, var(--surface-bar-top)); }
+/* How far through the phase today is, as wide as the days gone (--p): on the one we are in a fill of its tint from the left, and on whichever segment
+   holds today a thin line at the fill's edge, 2px, with no number (the day is said in words in the segment). The words sit over it. */
+.sdk-band-progress { position: absolute; top: 0; bottom: 0; left: 0; width: max(0px, var(--p)); pointer-events: none; }
+.sdk-band[data-state="current"] > .sdk-band-progress { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 38%, transparent); }
+.sdk-band-progress::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--jr-line); background: var(--jr-pin-fill); }
 
-/* Days no phase covers: an empty slice, a dashed neutral hairline. */
-.sdk-gap { position: absolute; top: var(--jr-bar-top); left: var(--x); box-sizing: border-box; width: var(--w); height: var(--jr-band-h); border: 1px dashed var(--edge-hairline); border-radius: var(--radius-medium); pointer-events: none; }
-
-/* The grid: 1px neutral hairlines 4px high under the bar, and 11px muted dates under them. Never coloured. */
-.sdk-tick { position: absolute; top: calc(var(--jr-bar-top) + var(--jr-band-h)); left: calc(var(--x) - 0.5px); width: 1px; height: var(--jr-tick); background: color-mix(in srgb, var(--text-bar) 28%, transparent); pointer-events: none; }
-.sdk-tick-label { position: absolute; top: calc(var(--jr-bar-top) + var(--jr-band-h) + var(--jr-tick)); left: var(--x); color: var(--jr-muted); font-size: var(--text-11); font-weight: var(--weight-medium); line-height: var(--jr-tick-label-h); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
-.sdk-tick-label[data-align="c"] { transform: translateX(-50%); }
-.sdk-tick-label[data-align="e"] { transform: translateX(-100%); }
-
-/* The today pin: above the bar, never on a band, in the micro count's fill with the day of the month; its stem is 2px down through
-   the bar at the middle of today's slice. Its name is "Today, 14 October". */
-.sdk-today {
-  position: absolute;
-  z-index: 1;
-  top: 1px;
-  left: var(--pin-x);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: var(--jr-pin-min);
-  height: var(--jr-pin-h);
-  margin: 0;
-  padding: 0 var(--jr-pin-pad);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: var(--jr-pin-fill);
-  color: var(--text-on-accent);
-  font-size: var(--text-11);
-  font-weight: var(--weight-strong);
-  line-height: var(--jr-pin-h);
-  font-variant-numeric: tabular-nums;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-.sdk-today-stem { position: absolute; top: 100%; left: calc(50% - 1px); width: 2px; height: calc(var(--jr-bar-top) - var(--jr-pin-h) - 1px + var(--jr-band-h)); background: var(--jr-pin-fill); }
+/* Days no phase covers: a thin empty slice, a dashed neutral hairline (today's line stands in it when today falls there). */
+.sdk-gap { position: absolute; top: var(--jr-seg-top); left: var(--x); box-sizing: border-box; width: var(--w); height: var(--jr-seg-h); border: 1px dashed var(--edge-hairline); border-radius: var(--radius-medium); overflow: hidden; pointer-events: none; }
 
 /* ---- the phases sheet's band (the Set up phase band, phase-sheet.js): 58px, the same fills as the journey bar ----
    Each band a fill of its phase's tint by state (past 12%, ahead 22%, current the selected fill with its name in the accent mix
@@ -3592,20 +3564,25 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   .sdk-strip :is(.sdk-strip-count, .sdk-strip-facts) { display: none; }
   .sdk-strip .sdk-strip-chip { z-index: 1; height: var(--jr-chip-h-slim); font-size: var(--text-12); }
   .sdk-strip .sdk-strip-said { flex: 1 1 auto; min-width: 0; }
-  .sdk-strip .sdk-strip-phase { flex: 1 1 auto; padding: 0 var(--space-1); background: none; }
+  .sdk-strip .sdk-strip-close { display: none; }
+  /* The label is one line: the name, then "Phase 2 of 3" in the muted text. */
+  .sdk-strip .sdk-strip-phase { flex: 1 1 auto; flex-direction: row; align-items: center; gap: var(--jr-chip-gap); max-width: none; height: var(--jr-chip-h-slim); padding: 0 var(--space-1); background: none; }
+  .sdk-strip .sdk-strip-name { order: 1; flex: 0 1 auto; font-size: var(--text-12); }
+  .sdk-strip .sdk-strip-of { order: 2; flex: none; width: auto; font-size: var(--text-11); line-height: var(--jr-seg-line-2); }
   .sdk-strip .sdk-strip-dot { width: 8px; height: 8px; }
   .sdk-strip .sdk-strip-attn { padding: 0 var(--jr-chip-gap) 0 var(--space-1); font-size: var(--text-11); }
-  .sdk-strip .sdk-journey { position: absolute; z-index: 2; left: 0; right: 0; bottom: var(--jr-line-foot); flex: none; min-width: 0; max-width: none; height: var(--jr-line); cursor: default; } /* over the chip: its bands' tap areas take the line's foot */
+  .sdk-strip .sdk-journey { position: absolute; z-index: 2; left: 0; right: 0; bottom: var(--jr-line-foot); flex: none; min-width: 0; max-width: none; height: var(--jr-line); cursor: default; } /* over the chip: its segments' tap areas take the line's foot */
   .sdk-strip .sdk-band { top: 0; height: var(--jr-line); padding: 0; border: 0; border-radius: var(--radius-min); background: color-mix(in srgb, var(--tint, var(--accent-fill)) 55%, transparent); overflow: visible; }
-  .sdk-strip .sdk-band > * { display: none; }
+  .sdk-strip .sdk-band > :not(.sdk-band-progress) { display: none; }
+  /* Today on the line: a 7px dot at the fill's edge, no fill. */
+  .sdk-strip .sdk-band > .sdk-band-progress { top: 0; bottom: auto; height: var(--jr-line); background: none; }
+  .sdk-strip .sdk-band > .sdk-band-progress::after { top: var(--jr-dot-top); bottom: auto; width: var(--jr-dot); height: var(--jr-dot); margin-right: calc(var(--jr-dot) / -2); border-radius: var(--radius-round); }
   .sdk-strip .sdk-band[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 28%, transparent); }
   .sdk-strip .sdk-band[data-state="current"] { background: var(--jr-now); }
-  .sdk-strip .sdk-band[data-state="off"] { background: color-mix(in srgb, var(--text-bar) 22%, transparent); }
-  /* A band is reached by a taller invisible area; a long press shows its name and dates (the shared tooltip). */
+  .sdk-strip .sdk-band[data-kind="off"] { background: color-mix(in srgb, var(--text-bar) 22%, transparent); }
+  /* A segment is reached by a taller invisible area; a long press shows its name and dates (the shared tooltip). */
   .sdk-strip .sdk-band::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -3px; } /* under the chip's middle: a tap there is the chip's */
-  .sdk-strip .sdk-journey > :is(.sdk-gap, .sdk-tick, .sdk-tick-label) { display: none; }
-  .sdk-strip .sdk-today { top: var(--jr-dot-top); width: var(--jr-dot); min-width: 0; height: var(--jr-dot); padding: 0; overflow: hidden; color: transparent; font-size: 0; }
-  .sdk-strip .sdk-today-stem { display: none; }
+  .sdk-strip .sdk-journey > .sdk-gap { display: none; }
   /* The phases sheet's band: 52px, the names only (the dates are in the rows). */
   .sdk-phase-bands { height: var(--jr-phase-h-phone); }
   .sdk-phase-band { padding: var(--space-1) var(--jr-band-pad-icon); }

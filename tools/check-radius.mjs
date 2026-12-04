@@ -117,6 +117,7 @@ const ROUND_OK = [
   { file: 'public/sdk/system.css', sel: 'input[type="checkbox"].sdk-switch', why: 'the toggle switch' },
   { file: 'public/sdk/system.css', sel: 'input[type="checkbox"].sdk-switch::before', why: 'the toggle switch\'s knob' },
   { file: 'public/sdk/system.css', sel: '.sdk-strip-dot', why: 'the phase\'s 10px dot in the phase chip' },
+  { file: 'public/sdk/system.css', sel: '.sdk-strip .sdk-band > .sdk-band-progress::after', why: 'the 7px dot at today on the phone\'s 2px line' },
   { file: 'public/sdk/system.css', sel: '.host-menu-switch', why: 'the toggle switch in a menu row' },
   { file: 'public/sdk/system.css', sel: '.host-menu-switch::before', why: 'its knob' },
   { file: 'public/sdk/system.css', sel: '.message-portrait', why: 'a chat message\'s portrait' },
