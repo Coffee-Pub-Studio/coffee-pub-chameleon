@@ -13562,17 +13562,15 @@ app.get('/api/backgrounds', (req, res) => {
 // widget or not: the top bar's module menu, and public/module.js's way to find a module's page at all. A manifest's
 // surfaces.page.nav is no longer read (plan-primary-nav.md, decision 12): every page is listed, so `nav` is always
 // true, kept only for the pages that still filter on it until the bar is redrawn.
-// Home reads the environment's default template (plan-templates-redesign.md, "Behaviour by role and surface"): a module that
-// can be in a space is listed on Home (the nav, the widgets) only while that template offers it. A module with no space
-// scope (Stream) belongs to the environment alone, outside any template's set (decision 27: Stream is fixed).
-const offeredAtHome = (manifest) => !manifest.scope.includes('space') || store.moduleOffered(null, manifest.id);
+// Home lists every enabled module, whatever its template names (plan-template-modules.md, decision 3: the enabled list is the
+// one gate).
 app.get('/api/modules/nav', (req, res) => {
   const who = moduleViewer(req);
   if (!who?.user) return res.json({ modules: [] });
   const perms = modulePerms(who, null);
   res.json({
     modules: modules.enabledAll()
-      .filter(({ manifest }) => manifest.scope.includes('environment') && manifest.surfaces.page && offeredAtHome(manifest) && moduleCan(manifest, perms, 'read'))
+      .filter(({ manifest }) => manifest.scope.includes('environment') && manifest.surfaces.page && moduleCan(manifest, perms, 'read'))
       .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest), version: manifest.version, scope: manifest.scope, runMode: modules.runModeOf(entry), page: manifest.surfaces.page.entry, widget: Boolean(manifest.surfaces.widget), nav: true })),
   });
 });
@@ -13587,7 +13585,7 @@ app.get('/api/modules/widgets', (req, res) => {
   const perms = modulePerms(who, null);
   const ctx = destinationContext(who);
   const widgets = modules.enabledAll()
-    .filter(({ manifest }) => manifest.scope.includes('environment') && manifest.surfaces.widget && offeredAtHome(manifest) && moduleCan(manifest, perms, 'read'))
+    .filter(({ manifest }) => manifest.scope.includes('environment') && manifest.surfaces.widget && moduleCan(manifest, perms, 'read'))
     .map(({ manifest, entry }) => ({
       id: manifest.id, ...shownModule(manifest), version: manifest.version, scope: manifest.scope, runMode: modules.runModeOf(entry),
       // The widget's own title stays its own (plan decision 9: a display name replaces the module's name, not a widget's

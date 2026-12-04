@@ -66,7 +66,7 @@ const catalog = [
 const modulesCatalog = catalog.filter((m) => !m.workspace);
 const tpl = { id: 't', name: 'T', modules: { chat: {}, marks: { name: 'Timesheet', settings: { unit: 'hours' }, labels: { event: { one: 'meeting', many: 'meetings' } }, starter: { 'k:a': { x: 1 } } } }, workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ id: 'calendar', show: true }, { shared: 'Workspace', show: true }, { id: 'maps', show: false }, { id: 'conference', show: true }] }, phases: [{ id: 'a', label: 'Start', main: true }, { id: 'b', label: 'End' }], phaseMeasure: 'goals', reactions: [{ id: 'ship', glyph: '🚀', label: 'Ship' }], iconSet: ['rocket'] };
 
-await test('A template change names the modules that turn off and on, and says their data is kept (switch and a space\'s change)', async () => {
+await test('An environment\'s switch names the modules; a space\'s change of template says no module turns on or off (plan-template-modules.md, decision 3)', async () => {
   const C = await import(pathToFileURL(path.join(ROOT, 'public/template-choice.js')).href);
   const cat = [{ id: 'chat', name: 'Chat' }, { id: 'travel', name: 'Planner - Travel' }, { id: 'goals', name: 'Goals' }, { id: 'schedule', name: 'Schedule' }];
   const project = { id: 'p', modules: { chat: {}, schedule: { name: 'Project plan' }, goals: {} } };
@@ -74,17 +74,18 @@ await test('A template change names the modules that turn off and on, and says t
   assert.deepEqual(shift, { off: ['Planner - Travel'], on: [] });
   assert.deepEqual(C.moduleShift(project, { modules: { chat: {}, travel: {}, schedule: {} } }, cat), { off: ['Goals'], on: ['Planner - Travel'] });
   assert.equal(C.moduleShift({ modules: '*' }, project), null, 'a * with no catalog cannot be told');
-  const asked = C.changeQuestion('Project', word, C.moduleShift(project, { modules: { chat: {} } }, cat));
-  assert.match(asked.message, /In this space, Project plan and Goals turn off\. Their data is kept\./);
-  assert.match(asked.message, /Nothing is deleted\./);
-  assert.doesNotMatch(asked.message, /Nothing is removed/);
-  assert.match(C.changeQuestion('X', word, { off: [], on: ['Goals'] }).message, /In this space, Goals turns on\./);
-  assert.match(C.changeQuestion('X', word, { off: [], on: [] }).message, /the same modules stay on/);
-  assert.match(C.changeQuestion('X', word, null).message, /keeps its data/);
   const offer = read('public/template-offer.js');
   assert.ok(!/Nothing is turned off or removed/.test(offer) && /shiftSentences\(shift, where, word\)/.test(offer), 'the switch question names the modules');
   for (const f of ['public/admin.js', 'public/host.js']) assert.match(read(f), /switchConfirm\([^)]*, shift\)/, `${f} passes the shift`);
-  assert.match(read('public/space-setup.js'), /changeQuestion\([^)]*, word, shift\)/);
+  // A space's change: the same modules stay on, whatever the two templates list; nothing is deleted.
+  const asked = C.changeQuestion('Project', word);
+  assert.equal(asked.title, 'Change this space to Project?');
+  assert.match(asked.message, /^Its words, phases and module names change now\. The same modules stay on\. Nothing is deleted\.$/);
+  assert.doesNotMatch(asked.message, /turns? (off|on)/);
+  assert.match(C.changeQuestion('', word).title, /the environment's template\?$/);
+  const setup = read('public/space-setup.js');
+  assert.match(setup, /changeQuestion\([^)]*, word\)\)/, 'Set up asks the plain question');
+  assert.doesNotMatch(setup, /moduleShift/, 'Set up no longer works out which modules turn off');
 });
 
 await test('Modules: editable rows with marks, words, the starter and the Plans group; no own setting', () => {
@@ -321,7 +322,11 @@ async function live() {
         if (m.sessionId !== tab.sid) return;
         if (m.method === 'Runtime.exceptionThrown') problems.push('uncaught: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
         if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push('console.error: ' + m.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300));
-        if (m.method === 'Network.responseReceived' && m.params.response.status >= 400 && new URL(m.params.response.url).pathname.startsWith('/api/')) problems.push(`HTTP ${m.params.response.status} from ${new URL(m.params.response.url).pathname}`);
+        // The canvas's ask for the Map destination in a space with no map file is refused 404 by design (canvas.js askDestinations,
+        // server destinationInSpace): the composite stays off. Maps is on in every space since one gate (plan-template-modules.md),
+        // so the space asks; any other failed request, or another status for it, is still a problem.
+        const probe = m.method === 'Network.responseReceived' && m.params.response.status === 404 && new URL(m.params.response.url).pathname === '/api/destinations/map' && new URL(m.params.response.url).searchParams.has('space');
+        if (!probe && m.method === 'Network.responseReceived' && m.params.response.status >= 400 && new URL(m.params.response.url).pathname.startsWith('/api/')) problems.push(`HTTP ${m.params.response.status} from ${new URL(m.params.response.url).pathname}`);
       };
       tab.cdp.listeners.push(listener);
       return problems;

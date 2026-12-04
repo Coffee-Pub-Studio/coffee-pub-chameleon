@@ -365,7 +365,9 @@ try {
       const nameOf = (m) => mods.find((x) => x.id === m)?.displayName || mods.find((x) => x.id === m)?.name;
       assert.equal(nameOf(o.planner[0]), o.planner[1], `the planner shows as ${o.planner[1]}`);
       for (const [m, n] of Object.entries(o.names)) assert.equal(nameOf(m), n, `${m} shows as ${n}`);
-      assert.ok(!mods.some((m) => m.id === 'travel'), 'the Itinerary is not on in it');
+      // The modules enabled for the environment are the one gate (plan-template-modules.md, decision 3): the Itinerary, on
+      // here, is on in a demo space whose template does not list it.
+      assert.ok(mods.some((m) => m.id === 'travel'), 'the Itinerary is on in it too');
       const ph = (await J.api('GET', `/api/spaces/${id}/phases`)).json;
       assert.equal(ph.measure, o.measure, `phases measured by ${o.measure}`);
       assert.deepEqual(ph.phases.map((x) => x.id), o.phases.map((x) => x[0]), 'the template\'s phases');
