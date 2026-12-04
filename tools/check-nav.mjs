@@ -3207,6 +3207,26 @@ test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding th
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
 });
 
+test('the left nav\'s head is a header band, not a row (Thomas, 2026-12-04): the strip row\'s height, a surface and rule of its own, the name larger and heavier than the rows\', one line', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
+  const head = rule('.space-nav-head');
+  assert.match(head, /box-sizing: border-box;\n\s*height: var\(--status-strip-h\);/, 'the band is the status strip\'s row height, by the same token (the strip row is border-box with its rule at the foot)');
+  assert.match(head, /border-bottom: 1px solid var\(--border\);/, 'a rule below it, the strip row\'s');
+  assert.match(head, /background: color-mix\(in srgb, var\(--header-text\) \d+%, var\(--nav-primary-bg\)\);/, 'a surface of its own from the theme\'s tokens: not the nav\'s, not the row fill');
+  assert.match(head, /--nav-font-size: var\(--text-16\);/, 'the name is larger than the rows\' 13px (--text-13)');
+  assert.match(head, /--nav-font-weight: 700;/, 'and heavier than the rows\' 600');
+  assert.match(rule('.space-nav-head > .space-switcher'), /font-family: var\(--font-display\);/, 'in the display face, as a space\'s name is on Home');
+  assert.doesNotMatch(css.slice(css.indexOf('.space-nav-head {'), css.indexOf('.space-nav-list {')), /border: 1px solid var\(--border\);\n\s*text-align/, 'no bordered field look on the switcher');
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  assert.match(space, /spaceSwitcherButton\.className = 'core-link space-switcher-button';/, 'the one switcher button, drawn once, kept');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.match(piece, /<div class="space-nav-head"><\/div>/, 'the head carries no row class (space-nav-row, core-link)');
+  assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-head > \.space-switcher > button\.space-switcher-button \{[^}]*width: var\(--tab-h-default\);[^}]*height: var\(--tab-h-default\);/, 'folded: the icon alone, centred in the same band');
+  assert.match(css, /\.space-nav\.space-nav-drawer > \.space-nav-head \{\n\s*height: auto;\n\s*min-height: calc\(var\(--tab-h-tap\) \+ var\(--space-2\)\);/, 'the drawer\'s band holds a 44px target');
+  assert.match(css, /\.topbar\.menu-open \.links \.space-nav-drawer > \.space-nav-head > \.space-switcher > button\.space-switcher-button \{\n\s*min-height: var\(--tab-h-tap\);/, 'its button is 44px tall');
+});
+
 test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): the nav strip of icons, the start by the width until the person chooses, one key for every space written only by a press', () => {
   // Pure: the stored choice, the start rule and the button's words.
   assert.equal(NAV_KEY, 'app.spaceNav');

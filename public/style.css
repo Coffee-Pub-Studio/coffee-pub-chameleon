@@ -9295,24 +9295,45 @@ h4.setup-subheading {
   }
 }
 
+/* The head is a header band, not a row (Thomas, 2026-12-04: "it just reads like one of the other spaces"): the space itself, as
+   tall as the status strip's row beside it (--status-strip-h, box-sizing border-box with its rule at the foot, as the strip's
+   row is, so the two rules line up across the top), on a surface of its own (the header's text mixed a little into the nav's
+   colour), the space's name in the display face, larger than the rows' labels, and the caret at the right end. The nav text
+   is the rows' type (--nav-font-size, --nav-font-weight, read by .core-link); the band scopes the two tokens, so the name
+   is set larger and the switcher's own rule (a .core-link, the type rule in check-nav) is kept. */
 .space-nav-head {
+  --nav-font-size: var(--text-16);
+  --nav-font-weight: 700; /* heavier than the rows' --weight-strong (600); the type scale's top weight */
   flex: none;
-  padding: var(--space-3) var(--space-3) var(--space-2);
+  box-sizing: border-box;
+  height: var(--status-strip-h);
+  display: flex;
+  align-items: stretch;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--header-text) 6%, var(--nav-primary-bg));
 }
 
-/* The switcher: the space's icon, its name and a caret, as one button the nav's width, framed. */
+/* The switcher: the space's icon, its name and a caret, as one button the band's width, no frame. One line, an ellipsis (the
+   name in full in its tooltip and label); the band never grows with it. */
 .space-nav-head > .space-switcher {
+  flex: 1 1 auto;
   display: flex;
   min-width: 0;
+  font-family: var(--font-display);
 }
 
 .space-nav-head > .space-switcher > button.space-switcher-button {
   flex: 1 1 auto;
   justify-content: flex-start;
-  height: var(--tab-h-default);
+  height: auto;
   padding: 0 var(--space-2) 0 var(--space-3);
-  border: 1px solid var(--border);
   text-align: left;
+}
+
+/* The name and its icon in the bar's full text colour (the rows' are the link colour); the open switcher keeps its tint's own. */
+.space-nav-head > .space-switcher > button.space-switcher-button:not([aria-expanded="true"]) {
+  color: var(--header-text);
 }
 
 .space-nav-head .space-switcher-button .crumb-label {
@@ -9337,6 +9358,7 @@ h4.setup-subheading {
 .space-nav-head > .space-switcher > .setup-bar-name {
   width: 100%;
   height: var(--tab-h-default);
+  align-self: center;
 }
 
 .space-nav-list {
@@ -9345,7 +9367,7 @@ h4.setup-subheading {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-3) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -9525,6 +9547,12 @@ h4.setup-subheading {
   padding-right: var(--space-2);
 }
 
+/* The band keeps its height folded, the space's icon centred in it. */
+.space-nav.space-nav-folded > .space-nav-head {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+
 .space-nav.space-nav-folded > .space-nav-head > .space-switcher {
   justify-content: center;
 }
@@ -9537,7 +9565,9 @@ h4.setup-subheading {
 .space-nav.space-nav-folded > .space-nav-head > .space-switcher > button.space-switcher-button {
   flex: none;
   justify-content: center;
+  align-self: center;
   width: var(--tab-h-default);
+  height: var(--tab-h-default);
   padding: 0;
 }
 
@@ -9612,18 +9642,31 @@ h4.setup-subheading {
     color: inherit;
   }
 
-  .space-nav.space-nav-drawer > .space-nav-head,
   .space-nav.space-nav-drawer > .space-nav-foot {
     padding: 0;
   }
 
-  .space-nav.space-nav-drawer > .space-nav-list {
-    overflow: visible;
-    padding: var(--space-1) 0;
+  /* The band at the top of the drawer: inset like the rows under it, a thumb's height (a 44px button and its padding),
+     the same quiet tint, on the panel's colour, the rule below it. The strip is a slim line elsewhere on a phone, so there is no height to match. */
+  .space-nav.space-nav-drawer > .space-nav-head {
+    height: auto;
+    min-height: calc(var(--tab-h-tap) + var(--space-2));
+    padding: var(--space-1);
+    border-radius: var(--radius-small);
+    background: color-mix(in srgb, var(--text) 6%, var(--bg-section)); /* the drawer is the menu's panel, not the nav's colour */
   }
 
-  .space-nav.space-nav-drawer > .space-nav-head > .space-switcher > button.space-switcher-button {
-    border: 1px solid var(--border);
+  .space-nav.space-nav-drawer > .space-nav-list {
+    overflow: visible;
+    padding: var(--space-2) 0 var(--space-1);
+  }
+
+  /* The drawer's rows are the menu's type (16px, medium); the band's name stays the band's, larger and heavier than they are (18px, display, 700). */
+  .topbar.menu-open .links .space-nav-drawer > .space-nav-head > .space-switcher > button.space-switcher-button {
+    min-height: var(--tab-h-tap);
+    font-size: var(--text-18);
+    font-weight: 700;
+    color: var(--text);
   }
 
   .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-fold {
