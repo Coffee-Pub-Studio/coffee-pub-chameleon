@@ -302,6 +302,41 @@ export function layoutTabs({ bar = [], system = [], shared = [], own = [], curre
   return out.map((t) => ({ id: `layout-tab-${t.layout}`, ...t, current: t.layout === current }));
 }
 
+// The current workspace's modules, as the left nav lists them under it and the phone drawer will (plan-left-nav-layout.md,
+// "The left nav", step 3): the same list and order the phone's tab bar draws today (canvas.js, update()), so there is one list.
+// The inputs are what the canvas already knows, taken as it holds them:
+//   - `builtin`: the built-in modules this person may use here, [{ id, name, icon, order, allowed? }] as the canvas registers them
+//     (the chat, the assistant), names and icons as this environment shows them. The caller passes none while a column holds
+//     them (canvas columnMode()). `allowed: false` leaves one out. The conference is never listed: the call is the column's, not
+//     a module's row (the tab bar skips it too).
+//   - `modules`: the space's modules this person may read, [{ id, name, icon }] as GET /api/modules/for-space answers them
+//     (composeList()); the server already gives the template's themed name and icon, so a name here is what a person reads.
+//     One the person may not read is not in it, and so is not listed.
+//   - `open`: the ids open in this workspace (an array or a Set; the canvas's `opened`). `locked`: a locked shared workspace
+//     lists only the modules open in it, as its tabs do, since nothing is added there.
+//   - `current`: the id being shown (the canvas's `view`; null wider than a phone, where every open module shows).
+//   - `unread`: { <id>: count }, as the canvas counts them (a composite's parts summed by the caller).
+// Like layoutTabs(), no list for a guest, an aside or no space. Returns [{ id, kind ('builtin' or 'module'), icon, label, open,
+// current, unread }] in the tab bar's order: built-ins by `order`, then the modules in their own order. `id` is the module's
+// id, the one canvas.js's data-builtin and data-module carry. An id listed twice, or not a module's id, is left out once. Pure.
+export function navModules({ builtin = [], modules = [], open = [], current = null, locked = false, unread = {}, guest = false, aside = false, space = '' } = {}) {
+  if (aside || !space || guest) return [];
+  const isOpen = new Set(open && typeof open[Symbol.iterator] === 'function' ? open : []);
+  const name = (s, id) => String((s && s.name) || '').trim().slice(0, 40) || id;
+  const icon = (s) => (s && TAB_ICON.test(s.icon || '') ? s.icon : 'puzzle-piece');
+  const count = (id) => { const c = Math.floor(Number(unread && unread[id])); return c > 0 ? c : 0; };
+  const out = [];
+  const add = (s, kind) => {
+    if (!s || typeof s.id !== 'string' || !WORKSPACE_ID.test(s.id) || out.some((r) => r.id === s.id)) return;
+    out.push({ id: s.id, kind, icon: icon(s), label: name(s, s.id), open: isOpen.has(s.id), current: s.id === current && isOpen.has(s.id), unread: count(s.id) });
+  };
+  const rank = (s) => (Number.isFinite(s.order) ? s.order : Infinity);
+  const builtins = (Array.isArray(builtin) ? builtin : []).filter((s) => s && s.id !== 'conference' && s.allowed !== false);
+  for (const s of builtins.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((p) => p[0])) add(s, 'builtin');
+  for (const s of Array.isArray(modules) ? modules : []) if (s && (!locked || isOpen.has(s.id))) add(s, 'module');
+  return out;
+}
+
 // Which layout tabs stay in the bar when it is tight (plan-layout-views.md, decisions 11, 14 and 17): all of them while
 // they fit side by side in `avail`; else the tabs leave from the right, one at a time, into a "..." after the last one
 // shown, as many staying as fit with the "..." (`more`, its width) beside them. The tab that opens first (`first`, its
