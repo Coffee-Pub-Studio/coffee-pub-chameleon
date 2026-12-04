@@ -68,7 +68,7 @@ Thomas, 2026-12-04, answering the planner's questions with clickable choices:
 1. **The picture's file lives in Documents' own uploads**, declared in the manifest as the Whiteboard declares its own
    (option A, the planner's lean). *Reason:* nothing new to store; paste and drop work straight into the text; core
    already serves, sniffs and cleans it.
-2. **A picture is written in the text as `![alt](upload:<id>)`** (option A, the planner's lean). *Reason:* a short
+2. **A picture is written in the text as `![alt](upload:<picture id>)`** (option A, the planner's lean). *Reason:* a short
    address only Documents knows. The page asks the host for the real address, so the text holds no route and no
    space id, and a copy of a document into another space still reads.
 3. **The first build is "Add and show".** A bar button, paste and drop add a picture; it shows in the reading view, the
