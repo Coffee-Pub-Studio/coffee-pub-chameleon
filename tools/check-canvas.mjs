@@ -3016,11 +3016,14 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     ['p.frame.setTitlebar({ close })', 'and its title bar has no Close'],
     ['chooser: !guest && !locked', 'no empty area\'s chooser'],
     ['if (locked) return lockedMenuEntries();', 'a locked tab\'s menu'],
-    ['if (!locked || opened.has(m.id)) tab(', 'a phone\'s tabs never add one'],
+    ['for (const r of moduleRows(navList())) tab(', 'a phone\'s tabs are the one module list (moduleRows, primary-nav.js), which never adds one'],
+    ['      locked,\n      unread:', 'and the list is told the workspace is locked'],
     ['body.arrangement.open = keepHeld(body.arrangement.open, lockedHolds, COMPOSITE_MAINS);', 'what is written is what the server takes'],
     ["if (!mod?.waiting || locked) return;", 'a waiting module keeps waiting'],
   ];
   for (const [text, what] of need) if (!src.includes(text)) fail(C, `the locked canvas: ${what}`);
+  // The rule itself, in the one list (plan-left-nav-layout.md, step 6): a locked workspace lists only what is open in it.
+  if (!fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8').includes("if (s && (!locked || isOpen.has(s.id))) add(s, 'module');")) fail('public/primary-nav.js', 'the locked canvas: a phone\'s tabs never add one');
   const lockedMenu = src.slice(src.indexOf('  function lockedMenuEntries() {'), src.indexOf('  let menuTrigger = null;'));
   if (/Open for you|radio: true|setArrangeMode|arrangeItems/.test(lockedMenu)) fail(C, 'a locked tab\'s menu has no Open for you and no choice of the arrange mode');
   const lockedArrange = src.slice(src.indexOf('  function lockedArrangeItems() {'), src.indexOf('  function menuEntries() {'));

@@ -2,7 +2,8 @@
 // headless Chromium, the screenshot seed, the call's client library replaced by tools/shots-livekit-stub.mjs.
 // On a call, Leave shows "Leave and end your call?" with Leave and Stay; Stay keeps the space and the call; Leave leaves.
 // Off a call, Leave leaves at once, with no question. At 1280 Leave is the space switcher's last entry (it reaches the page
-// as app:enter-space { action: 'leave' }); at 390 it is the tab bar's own button. SHOT_DIR=<dir> also saves the question's picture.
+// as app:enter-space { action: 'leave' }); at 390 it is the phone drawer's last row (#space-nav-leave, behind the menu button:
+// plan-left-nav-layout.md, step 6), the tab bar's Leave before. SHOT_DIR=<dir> also saves the question's picture.
 // Usage: node tools/check-leave-confirm.mjs. With no Chromium it says SKIPPED and exits 0 (a skip, never a pass).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,7 +24,12 @@ async function run(browser, S, size, mode, onCall) {
   await tab.open(size, mode, true);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const leave = async () => {
-    if (size <= 640) await tab.click('#leave-space');
+    if (size <= 640) {
+      await tab.click('#nav-toggle');
+      if (!await until(tab, `Boolean(document.getElementById('space-nav-leave')?.getClientRects().length)`)) { failures.push(`${size} ${mode}: no Leave in the phone drawer`); return; }
+      if (await tab.eval(`Boolean(document.getElementById('leave-space')?.getClientRects().length)`)) failures.push(`${size} ${mode}: Leave is still in the tab bar beside the drawer's`);
+      await tab.click('#space-nav-leave');
+    }
     else await tab.eval(`document.dispatchEvent(new CustomEvent('app:enter-space', { detail: { id: 'x', action: 'leave' }, cancelable: true })) && 0`);
   };
   try {

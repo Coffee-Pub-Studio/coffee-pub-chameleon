@@ -1,6 +1,6 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, navModules, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav } from '/space-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
@@ -160,6 +160,7 @@ const spaceNav = createSpaceNav({
   onNew: (from) => newWorkspaceRow(from),
   onNewMenu: (from) => openNewWorkspaceMenu(from),
   onFold: () => spaceNavFolded(),
+  onLeave: () => leaveSpace(), // the phone drawer's Leave (step 6): the tab bar's Leave was, with its question on a call
 });
 spaceBodyEl.prepend(spaceNav.el);
 let syncSpaceNav = () => {};
@@ -1314,9 +1315,10 @@ function registerWordTools() {
   paintSetupLabel();
   if (nav.get('module-chooser')) nav.register({ ...nav.get('module-chooser'), label: word('module', { many: true, cap: true }) });
   nav.register({ ...SPACE_TOOL, id: 'recall-button', order: 51, icon: 'people-arrows', label: 'Pull participants back', title: `Give everyone in a Private Conversation from this ${word('space')} a 10 second warning, then pull them back`, labelled: true, workspace: 'every', visible: () => recallWanted(), onClick: recallParticipants });
-  // Leave is in the space bar only where the bar is the phone's tab bar (plan-one-bar.md, step 5 and decision 3); wider,
-  // it is the last entry of the top bar's space switcher (brand.js, through app:enter-space { action: 'leave' } below).
-  nav.register({ bar: 'secondary', zone: 'right', group: 'leave', groupOrder: 999, id: 'leave-space', order: 999, phone: 'bar', short: 'Leave', icon: 'right-from-bracket', label: `Leave ${word('space')}`, visible: () => phoneWidth(), onClick: () => leaveSpace() });
+  // Leave is in the space bar only where the bar is the phone's tab bar (plan-one-bar.md, step 5 and decision 3) and the
+  // phone drawer is not drawn (a guest, an aside); where it is, Leave is the drawer's last row (plan-left-nav-layout.md,
+  // step 6). Wider, it is the last entry of the space switcher (brand.js, through app:enter-space { action: 'leave' } below).
+  nav.register({ bar: 'secondary', zone: 'right', group: 'leave', groupOrder: 999, id: 'leave-space', order: 999, phone: 'bar', short: 'Leave', icon: 'right-from-bracket', label: `Leave ${word('space')}`, visible: () => phoneWidth() && !spaceDrawerShown(), onClick: () => leaveSpace() });
   tabRole('leave-space', 'leave'); // the readable red in the tab bar
 }
 registerWordTools();
@@ -1334,7 +1336,12 @@ nav.register({
     setTimeout(() => { if ($('settings').hidden || $('settings').dataset.group !== 'more') openSettings('more'); }, 50);
   },
 }).classList.add('call-settings-link');
-topbarEl.querySelector('#nav-toggle')?.addEventListener('click', () => nav.draw('primary'));
+topbarEl.querySelector('#nav-toggle')?.addEventListener('click', () => {
+  nav.draw('primary');
+  // The phone drawer (plan-left-nav-layout.md, step 6) is drawn only now: each workspace's faces and chevron are measured
+  // again, so its row keeps room for them (paintTabSides' --side-w; measured as nothing while the menu was closed).
+  if (spaceNav.isDrawer()) paintTabSides({ draw: false });
+});
 
 // --- the live stream (space-live.js; plan-realtime-optional-livekit.md, steps 2 and 3) ------------------------------
 // One per page. In a space (or an aside) from entering it until leaving it (step 5): entering is opening it (join() and
@@ -4416,7 +4423,7 @@ function markLayoutTabs() {
 // canvas holds now (canvas.navList), drawn again as the canvas changes (its onUpdate) and as the workspace shown changes.
 function drawNavModules() {
   const id = currentLayoutTab;
-  const tab = id && spaceNavShown() ? tabButton(id) : null;
+  const tab = id && (spaceNavShown() || spaceDrawerShown()) ? tabButton(id) : null;
   let after = tab;
   while (after && after.nextElementSibling?.matches('.layout-tab-side, .layout-tab-menu, .layout-modified')) after = after.nextElementSibling;
   const rows = tab ? navModules({ ...canvas.navList(), guest: Boolean(guestToken) || me?.role === 'guest', aside: inAside(), space: layoutSpaceId() || '' }) : [];
@@ -4520,7 +4527,9 @@ layoutTabsEl.addEventListener('click', (event) => {
   if (!button) return;
   goBackToast?.close(); // pressing a tab is the person's own choice: the Go back after a bring has done its job
   pressLayoutTab(button.dataset.layoutTab, button);
-  if (button.isConnected) button.focus();
+  // In the phone drawer (step 6) a pick closes it, the keyboard back on the menu button; its tab bar is the pick's now.
+  if (spaceNav.isDrawer()) closeNavMenu({ focus: true });
+  else if (button.isConnected) button.focus();
 });
 // Right-click, the menu key (Shift+F10) or a long press on a tab with a menu: its menu, as the caret opens it.
 layoutTabsEl.addEventListener('contextmenu', (event) => {
@@ -4572,23 +4581,43 @@ function newWorkspaceRow(from) {
 function spaceNavShown() {
   return oneBar() && !inAside() && !phoneWidth();
 }
+// The phone drawer (step 6, "Phones"): the same nav, in the top bar's menu (the registry's right zone: brand.js's panel, opened
+// by the menu button, which then carries the space's name), on a phone where the nav would be drawn wider: never for a guest,
+// in an aside or while Home is shown, which keep today's phone menu and tab bar. The switcher is the drawer's, at its top;
+// Set up stays the menu's own entry; Leave leaves the tab bar for the drawer's foot. While Set up is open for someone who may
+// rename the space, the phone is as before the drawer: the switcher in the top bar holds the name's input (placeSetupName),
+// so the name is edited where it is read, and the drawer is back once Set up closes (both run updateCrumb).
+function spaceDrawerShown() {
+  return oneBar() && !inAside() && phoneWidth() && !(settingUp && hasOwnerRights(me));
+}
+const DRAWER_TOOL = { id: 'space-nav', bar: 'primary', zone: 'right', group: 'menu-where', order: 1.5, element: spaceNav.el, visible: () => spaceDrawerShown() };
 syncSpaceNav = () => {
   const on = spaceNavShown();
-  spaceNav.el.hidden = !on;
+  const drawer = !on && spaceDrawerShown();
   for (const body of new Set([document.body, topbarEl.ownerDocument.body])) body.classList.toggle('space-nav-on', on);
-  if (on) {
-    if (nav.get('space-switcher')) nav.unregister('space-switcher');
-    if (nav.get('setup')) nav.unregister('setup');
-    spaceNav.hold({ switcher: spaceSwitcher, workspaces: layoutTabsEl, setup: setupTool });
-    spaceSwitcher.hidden = false;
-    setupTool.hidden = !setupShown();
-  } else {
-    if (!nav.get('space-switcher')) nav.register(SWITCHER_TOOL);
-    if (!nav.get('setup')) nav.register(SETUP_TOOL);
+  if (drawer) {
+    if (!nav.get('space-nav')) nav.register(DRAWER_TOOL); // into the menu
+  } else if (nav.get('space-nav')) {
+    nav.unregister('space-nav'); // out of the menu: back first in #space-body
   }
+  if (!drawer && spaceNav.el.parentNode !== spaceBodyEl) spaceBodyEl.prepend(spaceNav.el);
+  spaceNav.setDrawer(drawer);
+  if (!drawer) spaceNav.el.hidden = !on;
+  if (on || drawer) {
+    if (nav.get('space-switcher')) nav.unregister('space-switcher');
+    spaceNav.hold({ switcher: spaceSwitcher, workspaces: layoutTabsEl });
+    spaceSwitcher.hidden = false;
+  } else if (!nav.get('space-switcher')) nav.register(SWITCHER_TOOL);
+  if (on) {
+    if (nav.get('setup')) nav.unregister('setup');
+    spaceNav.hold({ setup: setupTool });
+    setupTool.hidden = !setupShown();
+  } else if (!nav.get('setup')) nav.register(SETUP_TOOL);
   paintSetupTool();
-  spaceNav.setName(on ? spaceName : '');
-  spaceNav.showNew({ shown: on && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
+  spaceNav.setName(on || drawer ? spaceName : '');
+  setMenuNav(drawer ? spaceName : ''); // the menu button carries the space's name while it opens the drawer
+  spaceNav.showNew({ shown: (on || drawer) && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
+  spaceNav.showLeave({ shown: drawer, label: `Leave ${word('space')}` });
   drawNavModules();
   spaceNav.watch(spaceNav.el.ownerDocument.defaultView); // the fold follows the width of the window the nav is in (popped out)
   spaceNav.nameRows(); // folded, the rows just drawn name themselves with the tooltip
@@ -4618,7 +4647,9 @@ function openTabMenu(id, from = null) {
   const at = from && from.getClientRects().length ? from : chevron;
   if (!at || !at.getClientRects().length) return;
   tabMenuOpener = at;
-  if (id === currentLayoutTab && hasMenu(id)) { canvas.openMenu(at, () => tabMenuLead(id), () => tabMenuItems(id)); return; }
+  // The canvas draws no menu on a phone (its tab bar is the list): in the phone drawer the tab shown gets the page's entries
+  // alone, as a tab not shown does.
+  if (id === currentLayoutTab && hasMenu(id) && !spaceNav.isDrawer()) { canvas.openMenu(at, () => tabMenuLead(id), () => tabMenuItems(id)); return; }
   openHostMenu(at, () => {
     const own = tabMenuItems(id);
     const lead = tabMenuLead(id);

@@ -21,9 +21,14 @@
 // the fold or open button is a choice, kept in this browser for every space under one key (NAV_KEY, { folded }), and wins
 // at every width from then on. Nothing else writes the key. The fold never reaches a phone: the nav is not drawn there.
 //
-// The page owns what each control does (space.js: pressLayoutTab, openTabMenu, enterSetup, openNewWorkspace); this piece
-// owns the structure, its name and the rows it draws itself (the modules, New workspace). The same piece is what the
-// phone's menu drawer will draw (step 6), and its folded 56px strip (step 5) is a class on `el` (`space-nav-folded`):
+// The phone drawer (step 6, "Phones"): on a phone this same element is what the menu button opens (space.js puts it in the top
+// bar's menu, the registry's right zone, brand.js's panel): setDrawer(true) draws it there, the switcher at its top, the
+// workspaces with the shown one's modules, New workspace, and in the foot Leave (showLeave: Leave was the tab bar's) in
+// place of Set up and the fold button (Set up stays the menu's own entry there). A fold is never drawn in the drawer and the
+// drawer never writes the key: the fold button is not there, and `space-nav-folded` is off while it is a drawer.
+//
+// The page owns what each control does (space.js: pressLayoutTab, openTabMenu, enterSetup, openNewWorkspace, leaveSpace); this
+// piece owns the structure, its name and the rows it draws itself (the modules, New workspace, Leave). Its folded 56px strip (step 5) is a class on `el` (`space-nav-folded`):
 // every row is an icon and a name, so a fold hides the names and keeps the icons. The page is told of a fold (onFold) so
 // the canvas fits the width it gained or lost (space.js: canvas.resized and applyLayout, the resize's own path). Colours are the theme's tokens
 // (style.css, "the left nav"). Its code name is `space-nav`, its word "left nav", never "rail" (the chat column's fold
@@ -69,7 +74,7 @@ export function foldWords(folded) {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function createSpaceNav({ doc = document, onModule = null, onNew = null, onNewMenu = null, onFold = null } = {}) {
+export function createSpaceNav({ doc = document, onModule = null, onNew = null, onNewMenu = null, onFold = null, onLeave = null } = {}) {
   const el = doc.createElement('nav');
   el.className = 'space-nav';
   el.id = 'space-nav';
@@ -84,6 +89,7 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
       </div>
     </div>
     <div class="space-nav-foot">
+      <button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span class="core-label"></span></button>
       <button type="button" class="space-nav-fold" id="space-nav-fold" aria-controls="space-nav"><i class="fa-solid fa-fw" aria-hidden="true"></i></button>
     </div>`;
   const head = el.querySelector('.space-nav-head');
@@ -93,6 +99,8 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
   const newButton = newRow.querySelector('#space-nav-new');
   const newMenu = newRow.querySelector('#space-nav-new-menu');
   const foldButton = el.querySelector('#space-nav-fold');
+  const leaveButton = el.querySelector('#space-nav-leave');
+  leaveButton.addEventListener('click', () => onLeave?.(leaveButton));
   newButton.addEventListener('click', () => onNew?.(newButton));
   newMenu.addEventListener('click', () => onNewMenu?.(newMenu));
   // Right-click, the menu key (Shift+F10) or a long press: New workspace's menu, as its chevron opens it (the folded nav
@@ -156,8 +164,16 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
     newButton.dataset.tip = full && hint ? hint : 'New workspace';
   }
 
+  // Leave, in the drawer only (the wide nav's Leave is the switcher's last entry): "Leave <space word>".
+  function showLeave({ shown = false, label = 'Leave' } = {}) {
+    leaveButton.hidden = !(shown && drawer);
+    leaveButton.querySelector('.core-label').textContent = label;
+  }
+
   // --- folding ---
   let folded = false;
+  let drawer = false; // drawn in the phone's menu drawer: never folded there
+  const foldedNow = () => folded && !drawer;
   const store = () => { try { return doc.defaultView?.localStorage || null; } catch { return null; } };
   function choice() {
     try { return readNavFold(store()?.getItem(NAV_KEY) ?? null); } catch { return null; }
@@ -173,7 +189,7 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
   function nameRows() {
     for (const b of el.querySelectorAll('button')) {
       const ours = 'navTip' in b.dataset;
-      if (folded) {
+      if (foldedNow()) {
         if (b.hasAttribute('data-tip') && !ours) continue;
         if (b.hasAttribute('title')) { b.dataset.navTitle = b.getAttribute('title'); b.removeAttribute('title'); }
         const words = b.querySelector('.core-label, .crumb-label')?.textContent.trim() || b.dataset.navTitle || b.getAttribute('aria-label');
@@ -188,7 +204,7 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
     }
   }
   const retitled = typeof doc.defaultView?.MutationObserver === 'function'
-    ? new doc.defaultView.MutationObserver(() => { if (folded) nameRows(); })
+    ? new doc.defaultView.MutationObserver(() => { if (foldedNow()) nameRows(); })
     : null;
 
   function paintFold() {
@@ -204,14 +220,28 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
     const next = Boolean(on);
     const changed = next !== folded;
     folded = next;
-    el.classList.toggle('space-nav-folded', folded);
+    paintNow();
+    if (changed && tell) onFold?.(folded);
+  }
+  // The look for the state now: folded only wider than a phone (a drawer is never folded).
+  function paintNow() {
+    el.classList.toggle('space-nav-folded', foldedNow());
+    el.classList.toggle('space-nav-drawer', drawer);
     paintFold();
     nameRows();
     if (retitled) {
       retitled.disconnect();
-      if (folded) retitled.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['title', 'aria-label'], characterData: true });
+      if (foldedNow()) retitled.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['title', 'aria-label'], characterData: true });
     }
-    if (changed && tell) onFold?.(folded);
+  }
+  // The phone drawer (step 6): on, the nav is drawn open whatever the fold, with Leave in its foot; off, the fold is back as
+  // it was. Writes nothing and tells the page of no fold (the canvas's width does not change by it).
+  function setDrawer(on) {
+    const next = Boolean(on);
+    if (next === drawer) return;
+    drawer = next;
+    if (!drawer) leaveButton.hidden = true;
+    paintNow();
   }
 
   // With no choice kept the width decides, now and as the window crosses 1200px or a phone's width.
@@ -242,5 +272,5 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
   paintFold();
   watch(doc.defaultView);
 
-  return { el, head, list, foot, modules, newButton, newMenu, foldButton, hold, setName, drawModules, showNew, setFolded, isFolded: () => folded, nameRows, watch };
+  return { el, head, list, foot, modules, newButton, newMenu, foldButton, leaveButton, hold, setName, drawModules, showNew, showLeave, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
 }

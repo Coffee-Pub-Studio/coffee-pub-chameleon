@@ -319,15 +319,26 @@ export function layoutTabs({ bar = [], system = [], shared = [], own = [], curre
 // Like layoutTabs(), no list for a guest, an aside or no space. Returns [{ id, kind ('builtin' or 'module'), icon, label, open,
 // current, unread }] in the tab bar's order: built-ins by `order`, then the modules in their own order. `id` is the module's
 // id, the one canvas.js's data-builtin and data-module carry. An id listed twice, or not a module's id, is left out once. Pure.
-export function navModules({ builtin = [], modules = [], open = [], current = null, locked = false, unread = {}, guest = false, aside = false, space = '' } = {}) {
+export function navModules({ guest = false, aside = false, space = '', ...rest } = {}) {
   if (aside || !space || guest) return [];
+  return moduleRows(rest);
+}
+
+// The one order rule under navModules(), with no gate: the phone's tab bar (canvas.js, update()) draws its module tabs from
+// it for everyone who has a tab bar, a guest and an aside too, and the left nav and the phone drawer list navModules()'s
+// rows of it (plan-left-nav-layout.md, step 6: picking a workspace in the drawer shows it, and its tabs are this list for it).
+// Takes navModules()'s inputs but `guest`, `aside` and `space`. Pure.
+// A row's id: a module's (WORKSPACE_ID's form) or a composite's in its main's place (composites.js, `dest:<id>`: the Calendar
+// and the Map on a phone are tabs of their own).
+const MODULE_ROW_ID = /^(?:dest:)?[a-z][a-z0-9-]{1,31}$/;
+export function moduleRows({ builtin = [], modules = [], open = [], current = null, locked = false, unread = {} } = {}) {
   const isOpen = new Set(open && typeof open[Symbol.iterator] === 'function' ? open : []);
   const name = (s, id) => String((s && s.name) || '').trim().slice(0, 40) || id;
   const icon = (s) => (s && TAB_ICON.test(s.icon || '') ? s.icon : 'puzzle-piece');
   const count = (id) => { const c = Math.floor(Number(unread && unread[id])); return c > 0 ? c : 0; };
   const out = [];
   const add = (s, kind) => {
-    if (!s || typeof s.id !== 'string' || !WORKSPACE_ID.test(s.id) || out.some((r) => r.id === s.id)) return;
+    if (!s || typeof s.id !== 'string' || !MODULE_ROW_ID.test(s.id) || out.some((r) => r.id === s.id)) return;
     out.push({ id: s.id, kind, icon: icon(s), label: name(s, s.id), open: isOpen.has(s.id), current: s.id === current && isOpen.has(s.id), unread: count(s.id) });
   };
   const rank = (s) => (Number.isFinite(s.order) ? s.order : Infinity);
