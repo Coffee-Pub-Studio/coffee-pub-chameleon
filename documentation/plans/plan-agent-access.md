@@ -135,6 +135,9 @@ Thomas answered all 16 questions on 2026-11-16. Fifteen took the plan's lean; qu
 2. **Where it is made: Manage > Users, by owners and the admin.** An agent is an account of the environment and may
    work in several spaces; a moderator never mints credentials. It joins a space through that space's Set up members
    list, as any member.
+   Note (2026-12-04): Changed for ordinary agents by [plan-agent-owners](plan-agent-owners.md) (decided, not built): an agent
+   belongs to the person who connected it, and members may connect their own when an owner allows it. The set-up agent stays as
+   decided here.
 3. **Scope: the spaces the agent is a member of, space data only.** No environment-scoped data, no person-scoped data,
    no Lobby unless added.
    Note (2026-11-21): an agent now also reads, resolves, links and asks changes on environment-scope objects that are
