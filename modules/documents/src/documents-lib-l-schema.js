@@ -6,7 +6,7 @@
   //   blocks   paragraph, heading (level 1 to 6; 5 and 6 are drawn as 4), blockquote, code_block (lang, info), horizontal_rule, page_break (top level only),
   //            bullet_list and ordered_list (order) of list_item (checked: null, or true/false for a checklist row),
   //            grid > grid_row > grid_head | grid_cell (align), formula_block (tex), source_block (its text is raw Markdown)
-  //   inline   text, hard_break, object (the chip: module, kind, id, label, title), picture (id, alt), formula (tex), source (src: raw Markdown)
+  //   inline   text, hard_break, object (the chip: module, kind, id, label, title), picture (id, alt, width, align), formula (tex), source (src: raw Markdown)
   //   marks    link (href, title), strong, em, strike, code
   // A source node holds Markdown the reader shows as text (raw HTML and comments, pictures, footnote marks, link-definition lines,
   // a link with a refused address, anything past the bounds, anything unknown) and writes it back word for word.
@@ -112,8 +112,10 @@ const DL_RICH_PICTURE_ID = /^[0-9a-f]{24}$/; // a picture's file: the id the ser
         attrs: {
           id: { validate: (v) => must(typeof v === 'string' && DL_RICH_PICTURE_ID.test(v), 'picture') },
           alt: { default: '', validate: line(DL_RICH.altMax, 'picture words') },
+          width: { default: null, validate: (v) => must(v === null || (Number.isInteger(v) && v >= 5 && v <= 100), 'picture width') }, // whole percent of the text width
+          align: { default: null, validate: (v) => must(v === null || DL_RICH_ALIGN.includes(v), 'picture place') },
         },
-        toDOM: (node) => ['img', { class: 'dl-picture', 'data-id': node.attrs.id, alt: node.attrs.alt || 'Picture' }],
+        toDOM: (node) => ['img', { class: node.attrs.align ? `dl-picture dl-picture-${node.attrs.align}` : 'dl-picture', 'data-id': node.attrs.id, alt: node.attrs.alt || 'Picture', ...(node.attrs.width ? { style: `width:${node.attrs.width}%` } : {}) }],
       },
       source: {
         group: 'inline', inline: true, atom: true, selectable: true,

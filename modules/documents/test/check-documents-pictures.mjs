@@ -248,9 +248,44 @@ test('the Markdown box sets pictures apart by blank lines', () => {
   assert.equal(L.dlPictureText(p.slice(0, 1), 'words\n\n', '\n\nmore'), `![a](upload:${ID})`);
 });
 
+// ---- size and place -----------------------------------------------------------------------------------------------------------
+test('width and place are read from the title, in any order, and kept in the node', () => {
+  const ed = open(`![a](upload:${ID} "right 45%")\n`);
+  let n = null;
+  ed.state().doc.descendants((x) => { if (x.type === N.picture) n = x; });
+  assert.equal(n.attrs.width, 45);
+  assert.equal(n.attrs.align, 'right');
+  ed.insertPictures([{ id: ID2, alt: '' }]); // a change, so the text is written by the serialiser
+  assert.ok(ed.getText().includes(`![a](upload:${ID} "45% right")`));
+});
+test('the schema refuses a width or a place the reader would not make', () => {
+  for (const bad of [{ width: 4 }, { width: 101 }, { width: 45.5 }, { width: '45' }, { align: 'middle' }, { align: 'justify' }]) assert.throws(() => N.picture.create({ id: ID, alt: '', ...bad }).check(), RangeError);
+  N.picture.create({ id: ID, alt: '', width: 5, align: 'center' }).check();
+});
+test('with the hook a sized picture is an <img> with its width and place; with none it is its words', () => {
+  const nodes = built(`![a](upload:${ID} "45% right")`, { picture: () => {} });
+  const img = nodes.find((n) => n.tag === 'img');
+  assert.equal(img.attrs.style, 'width:45%');
+  assert.equal(img.className, 'dl-picture dl-picture-right');
+  assert.ok(!built(`![a](upload:${ID} "45% right")`).some((n) => n.tag === 'img'));
+});
+test('setPicture: the editor changes the picture at a position, one change, text exact; a read-only editor and a bad value change nothing', () => {
+  const ed = open(`A ![a](upload:${ID}) b\n`);
+  let pos = -1;
+  ed.state().doc.descendants((x, p) => { if (x.type === N.picture) pos = p; });
+  assert.equal(ed.setPicture(pos, { width: 30, align: 'center' }), true);
+  assert.equal(ed.getText(), `A ![a](upload:${ID} "30% center") b\n`);
+  assert.equal(ed.setPicture(pos, { width: 3 }), false);
+  assert.equal(ed.setPicture(0, { width: 50 }), false);
+  assert.equal(ed.setPicture(pos, { width: null, align: null }), true);
+  assert.equal(ed.getText(), `A ![a](upload:${ID}) b\n`);
+  ed.setReadOnly(true);
+  assert.equal(ed.setPicture(pos, { width: 50 }), false);
+});
+
 // ---- 6. the download ----------------------------------------------------------------------------------------------------------
 test('the download keeps each picture\'s words and drops its address; fenced code is left alone', () => {
-  const md = `A ![a map](upload:${ID}) b ![](upload:${ID2})\n\n\`\`\`\n![code](upload:${ID})\n\`\`\`\n`;
+  const md = `A ![a map](upload:${ID} "50% left") b ![](upload:${ID2})\n\n\`\`\`\n![code](upload:${ID})\n\`\`\`\n`;
   assert.equal(L.dlExportMarkdown(md), `A ![a map]() b ![]()\n\n\`\`\`\n![code](upload:${ID})\n\`\`\`\n`);
 });
 

@@ -55,7 +55,7 @@
             out.push(made(N.object.create({ module: n.module, kind: n.objectKind, id: n.id, label, title: dlCleanLine(String(n.title || ''), DL_RICH.titleMax) }, null, marks)));
           } else if (label) out.push(made(schema.text(label, marks)));
         } else if (n.t === 'picture') {
-          if (DL_RICH_PICTURE_ID.test(String(n.id))) out.push(made(N.picture.create({ id: n.id, alt: dlCleanLine(String(n.alt || ''), DL_RICH.altMax) }, null, marks)));
+          if (DL_RICH_PICTURE_ID.test(String(n.id))) out.push(made(N.picture.create({ id: n.id, alt: dlCleanLine(String(n.alt || ''), DL_RICH.altMax), width: Number.isInteger(n.width) && n.width >= 5 && n.width <= 100 ? n.width : null, align: n.align === 'left' || n.align === 'center' || n.align === 'right' ? n.align : null }, null, marks)));
         } else if (n.t === 'math') {
           const tex = String(n.tex || '').replace(/\s*\n\s*/g, ' ').trim();
           if (dlRichTexOk(tex, false)) out.push(made(N.formula.create({ tex }, null, marks)));
