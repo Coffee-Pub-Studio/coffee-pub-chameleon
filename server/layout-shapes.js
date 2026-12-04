@@ -41,7 +41,7 @@ const shapeById = (id) => SHAPES.find((s) => s.id === id) || null;
 
 // A module id: the same rule as a template's modules and a layout's entries (server/layouts.js).
 const MODULE_ID = /^[a-z][a-z0-9-]{0,31}$/;
-// The chat and the call are the column on the left; they can't be in an area (decision 1).
+// The chat and the call are the column on the right; they can't be in an area (decision 1).
 const COLUMN_IDS = Object.freeze(['chat', 'conference']);
 // What can't share a column in a stacked area: the composites (public/composites.js) and what stands in for them.
 // The conference and Chat never stack either: they are the column (COLUMN_IDS), refused in any area. A shape names modules,
@@ -97,7 +97,7 @@ function cleanShape(input, options) {
     const id = input.areas[i];
     if (id === null) { areas.push(null); continue; }
     if (typeof id !== 'string') return { error: `Area ${i + 1} takes ${words.word('module', { a: true })} or nothing.` };
-    if (COLUMN_IDS.includes(id)) return { error: "The chat and the call are in the column on the left; they can't go in an area." };
+    if (COLUMN_IDS.includes(id)) return { error: "The chat and the call are in the column on the right; they can't go in an area." };
     if (!MODULE_ID.test(id) || (modules && !modules.includes(id))) return { error: `${quote(id)} is not ${words.word('module', { a: true })} you can use here.` };
     if (def.stacked.includes(i + 1) && readsAsComposite(id, on)) return { error: stackedRefusal(nameOf(id), def) };
     if (seen.has(id)) return { error: `${quote(id)} is in two areas; ${words.word('module', { a: true })} can be in one area only.` };

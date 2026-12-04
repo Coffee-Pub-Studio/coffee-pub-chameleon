@@ -948,7 +948,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (calTodo.slots.map((x) => x.id).join() !== 'dest:calendar,todo' || calTodo.folded.length) fail(F, `the Calendar and the To-do are two windows side by side: ${JSON.stringify(calTodo)}`);
   const stackedCal = place('tall-split', ['documents', 'calendar', null], 1200, { aliases: al });
   if (stackedCal.slots.some((x) => x.id === 'dest:calendar') || !stackedCal.closed.includes(2)) fail(F, 'a composite never goes into a stack');
-  if (place('one', ['chat'], 1200).slots.length || place('one', ['chat'], 1200).left.length) fail(F, 'the chat or the call in an area is never placed and never "left out" (they are the column on the left)');
+  if (place('one', ['chat'], 1200).slots.length || place('one', ['chat'], 1200).left.length) fail(F, 'the chat or the call in an area is never placed and never "left out" (they are the column on the right)');
   // Nothing wrong is placed: no shape, an unknown one, a wrong length, a shape entry that is not the record's.
   for (const [rec, opts] of [[null, {}], [{ shape: 'one', areas: ['a', 'b'] }, { shape: shapeById('one') }], [{ shape: 'one', areas: ['a'] }, {}], [{ shape: 'one', areas: ['a'] }, { shape: shapeById('two-equal') }]]) {
     if (placeShape(rec, 1200, () => true, opts).shape !== null) fail(F, `placeShape() places nothing for ${JSON.stringify(rec)}`);
