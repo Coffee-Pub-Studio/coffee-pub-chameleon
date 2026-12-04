@@ -28,6 +28,10 @@ import { waitForPage } from './lib/page-wait.mjs';
 const say = (...a) => console.log('check-call-bars:', ...a);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const NAV_W = Number((fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8').match(/--space-nav-w: (\d+)px;/) || [])[1]) || 0; // the left nav's width
+// The left nav held open (plan-left-nav-layout.md, step 5: with no choice kept it folds from 641 to 1200px), so the window is
+// NAV_W wider than the work area at every width these cases name. The fold has its own cases (check-restore-layout).
+const NAV_OPEN = `try { localStorage.setItem('app.spaceNav', '{"folded":false}'); } catch (e) {}`;
+const holdNavOpen = (tab) => tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: NAV_OPEN }, tab.sid);
 const WIDE = 1280 + NAV_W; // a window whose work area is 1280px
 const WORK = `(() => { const b = document.getElementById('work').getBoundingClientRect(); return { win: Math.round(b.width), left: Math.round(b.left) }; })()`;
 const failures = [];
@@ -52,6 +56,7 @@ const REPEAT = ev(`const r = w.__lastReal; if (!r) throw new Error('no real mous
 async function run(browser, S, people) {
   const tab = new Tab(browser.cdp, S.ctx);
   await tab.open(1280, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const states = [];
   try {
@@ -111,6 +116,7 @@ async function run(browser, S, people) {
 async function runArea(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
   await tab.open(WIDE, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const box = (id) => `(() => { const e = document.getElementById('${id}'); if (!e) return null; const r = e.getBoundingClientRect(); return { shown: !e.hidden && r.width > 0 && r.height > 0, w: Math.round(r.width), h: Math.round(r.height), label: e.getAttribute('aria-label'), parent: e.parentElement && e.parentElement.id } })()`;
   const items = `[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemradio]')].map((e) => e.textContent.trim())`;
@@ -194,6 +200,7 @@ async function runArea(browser, S) {
 async function runConference(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
   await tab.open(WIDE, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const M = `(() => { const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), shown: !e.hidden && b.width > 0 && b.height > 0 }; };
     const col = document.getElementById('side-column');
@@ -357,6 +364,7 @@ async function runConference(browser, S) {
 async function runPopout(browser, S, conference) {
   const tab = new Tab(browser.cdp, S.ctx);
   await tab.open(1280, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const where = conference ? 'Conference' : 'Workspace';
   const STATE = (D) => `(() => { const g = (id) => ${D}.getElementById(id); return { deafenOff: g('deafen')?.classList.contains('off'), away: g('away-overlay') ? !g('away-overlay').hidden : null, tray: g('react-tray') ? !g('react-tray').hidden : null, layout: g('layout-glyph')?.className }; })()`;
@@ -431,6 +439,7 @@ async function runPopout(browser, S, conference) {
 async function runPositions(browser, S) {
   const tab = new Tab(browser.cdp, S.ctx);
   await tab.open(WIDE, 'light', true);
+  await holdNavOpen(tab);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
   const bad = (text) => failures.push(`Call position, ${text}`);
   const P = `(() => { const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), shown: !e.hidden && b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden' }; };

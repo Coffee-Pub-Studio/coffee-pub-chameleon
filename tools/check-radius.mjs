@@ -154,6 +154,7 @@ const ROUND_OK = [
   { file: 'public/style.css', sel: '.slot-paste', why: 'a 22px round paste button' },
   { file: 'public/style.css', sel: '.setup-member-face', why: 'a member\'s picture' },
   { file: 'public/style.css', sel: '.side-column-rail-face', why: 'a face on the collapsed column\'s rail' },
+  { file: 'public/style.css', sel: '.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab + .layout-tab-side', why: 'the folded left nav\'s corner count of who is on a workspace: a 16px circle on its icon (plan-left-nav-layout.md, step 5)' },
   // public/sdk/host.css
   { file: 'public/sdk/host.css', sel: '.sdk-kind-chip', why: 'the kind\'s 26px icon disc' },
   // public/design-system/ds.css (the catalog's own pages)

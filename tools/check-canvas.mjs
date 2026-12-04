@@ -2644,7 +2644,11 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!(tabbar < zMenu)) fail(S, `on a phone the tab bar (z-index ${tabbar}) must stay under an editor's lift and the menus (--z-menu, ${zMenu})`);
   if (num(zOf(wideRules, '.module-layer:has(.module-editor-lifted)')) !== zTok('dialog')) fail(S, 'the floating layer rises to the dialog layer (var(--z-dialog)) while it holds a lifted editor');
   // Dock at a phone's width: the resize moves the floating modules (placeForWidth) before a box is fitted to the new width.
-  const bind = canvasJs.slice(canvasJs.indexOf('  function bindDoc(doc) {'), canvasJs.indexOf('  bindDoc(document);'));
+  // fitResized(doc) is the resize's body: the window's resize runs it (bindDoc), and so does a change of the canvas's width
+  // alone (canvas.resized(): the left nav folding, plan-left-nav-layout.md, step 5).
+  const bind = canvasJs.slice(canvasJs.indexOf('  function fitResized(doc) {'), canvasJs.indexOf('  bindDoc(document);'));
+  if (!/addEventListener\('resize', \(\) => fitResized\(doc\)\);/.test(bind)) fail(C, 'the window\'s resize runs fitResized(doc)');
+  if (!/resized: \(\) => fitResized\(canvas\.ownerDocument\),/.test(canvasJs)) fail(C, 'canvas.resized() runs the resize\'s own path for the canvas\'s window');
   const crossing = bind.indexOf('placeForWidth(narrow)');
   if (crossing === -1 || crossing > bind.indexOf('for (const p of opened.values())')) fail(C, 'the resize must call placeForWidth(narrow) as it crosses the phone line, before the floating boxes are fitted to the new width');
   if (!/if \(narrow !== lastNarrow\) \{ lastNarrow = narrow; placeBuiltins\(\); update\(\); \}/.test(bind)) fail(C, 'the resize still moves the conference and the chat (placeBuiltins) as it crosses the phone line');

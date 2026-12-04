@@ -42,7 +42,7 @@ const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMak
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
-const { spaceNavLabel, navModuleRows } = await import(pathToFileURL(spaceNavCopy).href);
+const { spaceNavLabel, navModuleRows, NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords } = await import(pathToFileURL(spaceNavCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -3157,7 +3157,7 @@ test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding th
   assert.deepEqual(navModuleRows(null), []);
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
-  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot"><\/div>/, 'head, list, foot');
+  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot">\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"/, 'head, list, foot (the fold button in it)');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own: the theme\'s, in style.css');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   // Where it shows: the one bar (a space, not Home over it, never a guest), never an aside, never a phone.
@@ -3180,6 +3180,59 @@ test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding th
   assert.match(css, /--space-nav-w: 232px;/);
   assert.match(css, /\.space-nav \{[^}]*width: var\(--space-nav-w\);[^}]*background: var\(--nav-primary-bg\);/);
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
+});
+
+test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): the nav strip of icons, the start by the width until the person chooses, one key for every space written only by a press', () => {
+  // Pure: the stored choice, the start rule and the button's words.
+  assert.equal(NAV_KEY, 'app.spaceNav');
+  assert.equal(NAV_FOLD_QUERY, '(min-width: 641px) and (max-width: 1200px)', 'a narrow desktop window: wider than a phone, up to 1200px');
+  assert.equal(readNavFold(null), null, 'nothing stored: no choice');
+  assert.equal(readNavFold('{"folded":true}'), true);
+  assert.equal(readNavFold('{"folded":false}'), false);
+  assert.equal(readNavFold({ folded: true }), true);
+  for (const bad of ['', 'nope', '{', '{"folded":"yes"}', '{}', '[]', 'true', '1', 'null', { folded: 1 }]) assert.equal(readNavFold(bad), null, `not a choice: ${JSON.stringify(bad)}`);
+  assert.equal(navFolded({ choice: null, narrow: true }), true, 'no choice, 641 to 1200px: folded');
+  assert.equal(navFolded({ choice: null, narrow: false }), false, 'no choice, wider: open');
+  assert.equal(navFolded({ choice: false, narrow: true }), false, 'the choice beats the width (open on a narrow window)');
+  assert.equal(navFolded({ choice: true, narrow: false }), true, 'and folded on a wide one');
+  assert.equal(navFolded(), false);
+  assert.equal(foldWords(false), 'Collapse the left nav');
+  assert.equal(foldWords(true), 'Expand the left nav');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  // The key is written in one place, the press; the start and the width only read it.
+  assert.equal((piece.match(/setItem\(/g) || []).length, 1, 'one write of the key');
+  const press = piece.slice(piece.indexOf("foldButton.addEventListener('click'"), piece.indexOf('paintFold();\n  watch('));
+  assert.match(press, /store\(\)\?\.setItem\(NAV_KEY, JSON\.stringify\(\{ folded: next \}\)\); \} catch/, 'the press writes { folded }, in a try');
+  assert.match(press, /foldButton\.focus\(\);/, 'the keyboard stays on the button');
+  assert.match(piece, /try \{ return readNavFold\(store\(\)\?\.getItem\(NAV_KEY\) \?\? null\); \} catch \{ return null; \}/, 'reading is wrapped too');
+  assert.match(piece, /function followWidth\(\) \{\n\s*if \(choice\(\) === null\) setFolded\(narrow\(\)\);/, 'the width decides only with no choice kept');
+  assert.match(piece, /query\.addEventListener\?\.\('change', followWidth\);/, 'and follows the window as it changes');
+  assert.match(piece, /foldButton\.setAttribute\('aria-expanded', String\(!folded\)\);/);
+  assert.match(piece, /el\.classList\.toggle\('space-nav-folded', folded\);/);
+  // Folded, every control names itself with the shared tooltip; the browser's own title is held back.
+  assert.match(piece, /b\.dataset\.tip = words;/);
+  assert.match(piece, /b\.removeAttribute\('title'\);/);
+  // New workspace's menu opens from its row too (the folded nav draws no chevron).
+  assert.match(piece, /newButton\.addEventListener\('contextmenu'/);
+  // The page: the canvas takes the width through its own resize path; the nav follows the window it is in (popped out).
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  assert.match(space, /function spaceNavFolded\(\) \{\n\s*paintSetupTool\(\);\n\s*canvas\.resized\(\);\n\s*applyLayout\(\);\n\}/);
+  assert.match(space, /onFold: \(\) => spaceNavFolded\(\),/);
+  assert.match(space, /spaceNav\.watch\(spaceNav\.el\.ownerDocument\.defaultView\);/);
+  assert.match(space, /if \(inNav && !spaceNav\.isFolded\(\)\) delete setupTool\.dataset\.tip; else setupTool\.dataset\.tip = label;/, 'Set up names itself with the tooltip in the folded nav');
+  assert.match(space, /side\.dataset\.count = /, 'the faces\' button carries the count the folded nav shows');
+  assert.ok(!/app\.spaceNav/.test(space), 'the page never touches the key itself');
+  // The stylesheet: the width token, the strip, nothing at a phone's width.
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  assert.match(css, /--space-nav-w-folded: 56px;/);
+  assert.match(css, /\.space-nav\.space-nav-folded \{\n\s*width: var\(--space-nav-w-folded\);/);
+  const hides = css.slice(css.indexOf('.space-nav.space-nav-folded .core-label,'), css.indexOf('display: none;', css.indexOf('.space-nav.space-nav-folded .core-label,')));
+  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.space-nav-modules', '.space-nav-new-menu', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
+  assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side > \.tab-faces \{\n\s*display: none;/, 'no faces folded');
+  assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side::after \{\n\s*content: attr\(data-count\);/, 'a count instead');
+  const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
+  assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(block), 'the left nav\'s colours are the theme\'s tokens');
+  assert.ok(!/@media[^{]*max-width: 640px[^{]*\{[^}]*space-nav-folded/.test(css), 'no fold rule at a phone\'s width');
 });
 
 console.log(`check-nav: OK (${n} tests)`);

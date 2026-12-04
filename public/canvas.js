@@ -3267,29 +3267,31 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     onTabs?.();
   }
 
-  // A resize keeps floating modules on screen, in whichever window the call is in.
+  // A resize keeps floating modules on screen, in whichever window the call is in. The same path runs when the canvas
+  // changes width without the window doing so (the left nav folds or opens: space.js, plan-left-nav-layout.md, step 5).
   const bound = new WeakSet();
   let lastNarrow = null;
+  function fitResized(doc) {
+    // Crossing the phone line moves the floating modules first (placeForWidth), before a box is fitted to the new
+    // width: a box squeezed to a phone's width is never what is put back, nor what a snapped module remembers.
+    const narrow = isNarrow();
+    if (narrow !== lastNarrow) { hush += 1; try { placeForWidth(narrow); } finally { hush -= 1; } }
+    for (const p of opened.values()) {
+      const floater = floaterOf(p);
+      if (!floater || floater.ownerDocument !== doc) continue;
+      // A snapped module keeps its cells in the grid the new size makes; a free one just stays on screen.
+      if (snapping(p.id)) settleSnap(p.id, floater, saved[p.id]?.cell); else place(floater, currentBox(floater));
+    }
+    hush += 1; // the columns fit again, quietly: the change is in front of the person
+    try { syncDock(); } finally { hush -= 1; }
+    // Crossing the narrow line changes which module shows, so the tabs and switches say so; and the conference and
+    // the chat move between the side column and the canvas.
+    if (narrow !== lastNarrow) { lastNarrow = narrow; placeBuiltins(); update(); }
+  }
   function bindDoc(doc) {
     if (bound.has(doc)) return;
     bound.add(doc);
-    (doc.defaultView || window).addEventListener('resize', () => {
-      // Crossing the phone line moves the floating modules first (placeForWidth), before a box is fitted to the new
-      // width: a box squeezed to a phone's width is never what is put back, nor what a snapped module remembers.
-      const narrow = isNarrow();
-      if (narrow !== lastNarrow) { hush += 1; try { placeForWidth(narrow); } finally { hush -= 1; } }
-      for (const p of opened.values()) {
-        const floater = floaterOf(p);
-        if (!floater || floater.ownerDocument !== doc) continue;
-        // A snapped module keeps its cells in the grid the new size makes; a free one just stays on screen.
-        if (snapping(p.id)) settleSnap(p.id, floater, saved[p.id]?.cell); else place(floater, currentBox(floater));
-      }
-      hush += 1; // the columns fit again, quietly: the change is in front of the person
-      try { syncDock(); } finally { hush -= 1; }
-      // Crossing the narrow line changes which module shows, so the tabs and switches say so; and the conference and
-      // the chat move between the side column and the canvas.
-      if (narrow !== lastNarrow) { lastNarrow = narrow; placeBuiltins(); update(); }
-    });
+    (doc.defaultView || window).addEventListener('resize', () => fitResized(doc));
   }
   bindDoc(document);
   // A stack's heights follow the canvas's own height (the window, the top bar, the call's column), not only a resize.
@@ -3470,6 +3472,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     popped: canvasPopped, // the call moved to (or back from) a window of its own
     showFloating,
     layoutChanged: () => { hush += 1; try { syncDock(); } finally { hush -= 1; } },
+    // The canvas's width changed while the window's did not (the left nav folded or opened): what a resize does.
+    resized: () => fitResized(canvas.ownerDocument),
     updateMenu: update,
     openRef,
     // For tests: send a host event to an open module's frame.
