@@ -207,7 +207,7 @@ async function runConference(browser, S) {
     return { view: document.body.classList.contains('view-conference'), page: col.classList.contains('call-page'), inCall: col.classList.contains('in-call'), ...${WORK}, column: r('side-column'), chat: r('side-column-chat'), head: r('call-head'),
       empty: r('call-empty'), start: r('call-start'), startLabel: (document.getElementById('call-start-label') || {}).textContent, note: (document.getElementById('call-empty-note') || {}).textContent, strip: r('side-column-strip'), grid: r('grid'), canvas: r('canvas'), toggle: r('side-column-toggle'),
       tiles: document.querySelectorAll('#grid .tile').length, join: r('join-call'), joinParent: (document.getElementById('join-call')?.parentElement || {}).id, tab: (document.querySelector('[data-layout-tab][aria-current=page]') || { dataset: {} }).dataset.layoutTab,
-      wider: document.documentElement.scrollWidth - innerWidth }; })()`;
+      wider: document.documentElement.scrollWidth - innerWidth, innerW: innerWidth, edge: r('side-column-splitter') }; })()`;
   const items = `[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemradio]')].map((e) => e.textContent.trim())`;
   // A press on a layout tab, then the page as the press leaves it: the tab marked as shown and the Conference layout on or
   // off with it (both are set in the press itself), waited for rather than timed, then a moment for the modules to draw.
@@ -257,6 +257,26 @@ async function runConference(browser, S) {
     if (idle.toggle?.shown) failures.push('Conference: the fold handle is still drawn (there is nothing to fold to)');
     if (idle.join?.shown || idle.joinParent !== 'call-head-tools') failures.push(`Conference, no call: the title bar's Start call must be hidden (the large one is shown) but stay in the title bar (${JSON.stringify([idle.join, idle.joinParent])})`);
     if (idle.wider > 0) failures.push(`Conference, no call: the page is ${idle.wider}px wider than the window`);
+    // The chat stays on the right (plan-left-nav-layout.md, decision 3; plan-workspaces.md: Beside the chat is the call
+    // left, the chat right): its right edge is the window's, the call's title bar from the work area's left edge to the chat,
+    // the chat's edge on its left, and a drag of that edge to the left widens the chat.
+    if (!idle.chat || idle.chat.x + idle.chat.w !== idle.innerW || idle.chat.x + idle.chat.w !== idle.left + idle.win) failures.push(`Conference, no call: the chat's right edge is not the window's (chat ${JSON.stringify(idle.chat)}, window ${idle.innerW}px)`);
+    if (!idle.head?.shown || !near(idle.head.x, idle.left) || !near(idle.head.x + idle.head.w, idle.chat.x)) failures.push(`Conference, no call: the call is not on the chat's left (call ${JSON.stringify(idle.head)}, chat ${JSON.stringify(idle.chat)}, work area from ${idle.left}px)`);
+    if (!idle.edge?.shown || Math.abs(idle.edge.x + idle.edge.w / 2 - idle.chat.x) > 2) failures.push(`Conference, no call: the chat's edge is not on its left (edge ${JSON.stringify(idle.edge)}, chat ${JSON.stringify(idle.chat)})`);
+    else {
+      const input = (m, p) => tab.cdp.send(m, p, tab.sid);
+      const x = idle.edge.x + idle.edge.w / 2; const y = idle.edge.y + 300;
+      await input('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 });
+      await input('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+      for (const dx of [20, 40, 60, 80]) await input('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - dx, y, button: 'left', buttons: 1, clickCount: 0 });
+      await input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 80, y, button: 'left', buttons: 0, clickCount: 1 });
+      await sleep(400);
+      const wide = await tab.eval(M);
+      if (!near(wide.chat.w, idle.chat.w + 80) || wide.chat.x + wide.chat.w !== wide.innerW) failures.push(`Conference: a drag of 80px to the left widens the chat by 80px, still at the right edge (${idle.chat.w} -> ${wide.chat.w}; ${JSON.stringify(wide.chat)})`);
+      say(`Conference, the chat on the right: call ${idle.head.x}-${idle.head.x + idle.head.w}, chat ${idle.chat.x}-${idle.chat.x + idle.chat.w} of a ${idle.innerW}px window; dragged left 80px: ${idle.chat.w} -> ${wide.chat.w}px`);
+      await tab.eval(`(() => { const e = document.getElementById('side-column-splitter'); e.focus(); e.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true })); })()`); await sleep(300); // back to the default width
+      if (!near((await tab.eval(M)).chat.w, idle.chat.w)) failures.push('Conference: Shift+Enter on the chat\'s edge does not put its width back');
+    }
     await tab.click('#call-more'); await sleep(300);
     const menu = await tab.eval(items);
     await tab.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
@@ -268,7 +288,7 @@ async function runConference(browser, S) {
     if (!on.inCall || on.tiles < 1) failures.push(`Conference: the large Start call did not start the call (${JSON.stringify({ inCall: on.inCall, tiles: on.tiles })})`);
     if (on.empty?.shown || on.join?.shown) failures.push('Conference, on the call: Start call is still shown');
     if (!near(on.chat?.w, before.column.w)) failures.push(`Conference, on the call: the chat is ${on.chat?.w}px wide, it was ${before.column.w}px`);
-    if (!on.strip?.shown || !near(on.strip.w, on.win - on.chat.w) || !near(on.strip.x, on.chat.x + on.chat.w, 3)) failures.push(`Conference, on the call: the call does not fill the page beside the chat (${JSON.stringify(on.strip)}, chat ${JSON.stringify(on.chat)})`);
+    if (!on.strip?.shown || !near(on.strip.w, on.win - on.chat.w) || !near(on.strip.x, on.left) || !near(on.strip.x + on.strip.w, on.chat.x, 3) || on.chat.x + on.chat.w !== on.innerW) failures.push(`Conference, on the call: the call does not fill the page on the left of the chat, the chat at the window's right edge (${JSON.stringify(on.strip)}, chat ${JSON.stringify(on.chat)})`);
     if (on.strip && on.column && on.strip.h + (on.head?.h || 0) < on.column.h - 2) failures.push(`Conference, on the call: the call is ${on.strip.h + (on.head?.h || 0)}px tall in a ${on.column.h}px page (the 55% rule is lifted here)`);
     if (on.canvas?.shown || on.wider > 0) failures.push(`Conference, on the call: the canvas is drawn or the page is wider than the window (${JSON.stringify([on.canvas, on.wider])})`);
     say(`Conference, on the call: ${on.tiles} tiles, the call ${on.strip?.w}x${on.strip?.h}px beside a ${on.chat?.w}px chat, tiles' grid ${on.grid?.w}x${on.grid?.h}px`);
@@ -430,7 +450,7 @@ async function runPopout(browser, S, conference) {
 // Call position (plan-workspaces.md, steps 5, 9 and 7; decisions 17, 29, 30 and 32), in the running product with the
 // stub call. Beside the work: Right of the chat (the Left rule: a column of 560px, else the top, the choice kept) and In
 // the workspace (the same call area, title bar, menu and controls, in the canvas's area; all of it while nothing is
-// docked there, beside the docked modules otherwise). On the Conference layout: Beside, Left, Above, Below and Call only.
+// docked there, beside the docked modules otherwise). On the Conference layout: Beside, Right, Above, Below and Call only.
 // In every position: with no call the large Start call shows only where the call fills an area of its own (In the
 // workspace, the Conference layout); on a call the call's controls respond to real presses, also after its window was
 // closed and after Bring the call back; switching layouts never hangs up. The choices are kept for the space, apart for
@@ -590,18 +610,18 @@ async function runPositions(browser, S) {
     await pick('In the workspace');
     let m = await press('conference');
     const cm = await menu(); await esc();
-    const CONF = ['Beside the chat', 'Left of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Its own window'];
+    const CONF = ['Beside the chat', 'Right of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Its own window'];
     if (cm.map((i) => i.label).join(' / ') !== CONF.join(' / ')) bad(`on the Conference layout the menu reads "${cm.map((i) => i.label).join(' / ')}", wanted "${CONF.join(' / ')}"`);
     if (!cm.find((i) => i.label === 'Beside the chat')?.checked) bad('on the Conference layout Beside the chat is not the one marked at first');
     const geometry = {
-      'Beside the chat': (v) => !has(v, 'conf-left') && !has(v, 'conf-above') && !has(v, 'conf-below') && v.chat.shown && near(v.chat.x, v.left) && near(v.strip.x, v.left + v.chat.w) && near(v.strip.w, v.win - v.chat.w),
-      'Left of the chat': (v) => has(v, 'conf-left') && v.chat.shown && near(v.strip.x, v.left) && near(v.chat.x, v.left + v.strip.w) && near(v.chat.x + v.chat.w, v.left + v.win) && near(v.chat.w, before.column.w),
+      'Beside the chat': (v) => !has(v, 'conf-right') && !has(v, 'conf-above') && !has(v, 'conf-below') && v.chat.shown && near(v.strip.x, v.left) && near(v.chat.x, v.left + v.strip.w) && near(v.chat.x + v.chat.w, v.left + v.win) && near(v.strip.w, v.win - v.chat.w) && near(v.chat.w, before.column.w),
+      'Right of the chat': (v) => has(v, 'conf-right') && v.chat.shown && near(v.chat.x, v.left) && near(v.strip.x, v.left + v.chat.w) && near(v.strip.x + v.strip.w, v.left + v.win) && near(v.chat.w, before.column.w),
       'Above the chat': (v) => has(v, 'conf-above') && v.chat.shown && near(v.strip.w, v.win) && near(v.chat.w, v.win) && v.strip.y < v.chat.y && near(v.chat.y + v.chat.h, v.column.y + v.column.h),
       'Below the chat': (v) => has(v, 'conf-below') && v.chat.shown && near(v.strip.w, v.win) && near(v.chat.w, v.win) && v.chat.y < v.head.y && near(v.strip.y + v.strip.h, v.column.y + v.column.h),
-      'Call only': (v) => has(v, 'collapsed') && !v.chat.shown && v.rail?.shown && v.railChat?.shown && near(v.strip.x, v.left + v.rail.w, 4) && near(v.strip.x + v.strip.w, v.left + v.win),
+      'Call only': (v) => has(v, 'collapsed') && !v.chat.shown && v.rail?.shown && v.railChat?.shown && near(v.strip.x, v.left) && near(v.rail.x, v.strip.x + v.strip.w, 4) && near(v.rail.x + v.rail.w, v.left + v.win),
     };
     const confSeen = [];
-    for (const label of ['Left of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Beside the chat']) {
+    for (const label of ['Right of the chat', 'Above the chat', 'Below the chat', 'Call only', 'Beside the chat']) {
       const v = await pick(label);
       theSame(v, `Conference, ${label}`, tiles);
       if (!v.view || !has(v, 'call-page') || !v.strip?.shown || !geometry[label](v)) bad(`Conference, ${label}, on the call: the call and the chat are not placed so (${v.cls}; chat ${JSON.stringify(v.chat)}, call ${JSON.stringify(v.strip)}, rail ${JSON.stringify(v.rail)})`);
@@ -623,7 +643,7 @@ async function runPositions(browser, S) {
     await press('conference');
     await tab.eval(`document.getElementById('hangup').click()`); await waitCall(false);
     const idleSeen = [];
-    for (const label of ['Beside the chat', 'Left of the chat', 'Above the chat', 'Below the chat', 'Call only']) {
+    for (const label of ['Beside the chat', 'Right of the chat', 'Above the chat', 'Below the chat', 'Call only']) {
       const v = await pick(label);
       if (v.inCall || !v.start?.shown || v.start.h < 44 || !v.empty?.shown || !v.head?.shown) bad(`Conference, ${label}, no call: the large Start call is not shown (${JSON.stringify([v.start, v.empty, v.head])})`);
       if (label !== 'Call only' && !v.chat?.shown) bad(`Conference, ${label}, no call: the chat is not shown`);
