@@ -3596,6 +3596,160 @@
     };
   }
 
+  // ---- Pictures a module adds: host.uploads.prepare and host.uploads.retry ---------------------------------------------
+  //
+  // One preparation for every module that adds pictures (the Whiteboard, Research, Documents), so none carries its own copy
+  // (issue #1505, plan-documents-pictures.md, decision 4). It runs in the page, in the module's frame or the page that hosts
+  // it, because the server only keeps JPEG, PNG and WebP and a page can draw them. It sends nothing: the module sends the
+  // two pictures with host.uploads.put (the main one) and then host.uploads.thumb, as it does today, so the module still
+  // decides the name, the scope and when the object is saved. Nothing is kept or sent from here.
+  //
+  //   await host.uploads.prepare(file, { long, thumb, maxBytes, as })
+  //       -> { main, thumb, width, height, type }
+  //     file     a File or Blob the person chose, dropped or pasted. Its name and its own `type` are never trusted: the kind of
+  //              picture is read from its first bytes.
+  //     main     a Blob of at most `maxBytes`, the long edge at most `long` px, the right way up (the camera's turn applied), the
+  //              type kept: JPEG stays JPEG, PNG stays PNG, WebP stays WebP, a GIF becomes a PNG of its first frame, a HEIC (a
+  //              phone's picture, where this browser can read it) becomes a JPEG. A picture over `maxBytes` is sent as WebP at a
+  //              lower quality and then smaller, until it fits. `main.type` is what it really is: send it with host.uploads.put.
+  //     thumb    a Blob of about `thumb` px on the long edge and at most 400 KB (the server's limit), or null when none could be
+  //              made (then the picture is shown whole; skip host.uploads.thumb). Send it with host.uploads.thumb(id, thumb).
+  //     width, height   the pixels of `main`, for laying it out before it is sent.
+  //     type     main.type.
+  //   Options (all optional; the defaults are what the Whiteboard and Research used):
+  //     long      2000   px on the long edge of main. A picture already smaller is not made larger.
+  //     thumb     400    px on the long edge of the thumbnail.
+  //     maxBytes  10 MB  the most main may be: the manifest's `uploads.maxBytes` (the server's default). Give a smaller number
+  //                      for a module that declares one.
+  //     as        'same' | 'image/jpeg'. 'same' keeps the type as above. 'image/jpeg' makes main and thumb JPEGs on a white
+  //                      background (a transparent picture becomes white, not black), for a module that keeps photos only.
+  //   It refuses, rejecting with an Error whose message is a plain sentence to show as it is, and whose `code` is one of:
+  //     'none'   "Choose a picture."                                  no file, or an empty one
+  //     'type'   "Use a JPEG, PNG, WebP or GIF picture."              the first bytes say it is anything else, whatever its
+  //                                                                   name or type says (a .png that is a PDF, a text file ...)
+  //     'big'    "That picture is too big. The most is 50 MB."        a file over 50 MB, refused before it is read
+  //     'read'   "That picture could not be read."                    damaged, cut short, or this browser cannot draw it
+  //              (a HEIC this browser cannot read: "This browser cannot read that picture. Save it as a JPEG and add that.")
+  //     'small'  "That picture could not be made small enough."       it did not fit `maxBytes` even at 600 px
+  //
+  //   await host.uploads.retry(() => host.uploads.put(blob, { name, scope }), { onBusy, tries, wait })
+  //     Runs the call, and when the server refuses for now (a 429, "too many pictures in a minute") waits the seconds it names
+  //     in Retry-After (err.retryAfter; 5 when it names none) and runs the call again, up to `tries` more times (8). onBusy(err,
+  //     seconds) hears each wait, to show "Waiting...". Any other refusal, or a wait over 90 seconds (the server then says
+  //     how long in its own sentence), is thrown at once as it is. Use it for put and for thumb; a module needs no retry code.
+  //     `wait(ms)` replaces the timer, for a check.
+  //   host.uploads.accept     the value for an <input type="file"> accept attribute: the four picture types and their endings.
+  const PICTURE = {
+    long: 2000, // px, the long edge of what is sent
+    thumb: 400, // px, the long edge of the thumbnail
+    maxBytes: 10 * 1024 * 1024, // the server's default for a file (uploads.maxBytes)
+    maxInput: 50 * 1024 * 1024, // a file over this is refused before it is read
+    maxThumb: 400 * 1024, // the server's limit for a thumbnail
+    least: 600, // px: no smaller than this to fit maxBytes
+    tries: 8, // waits on a 429 before giving up
+    longestWait: 90, // seconds: a longer Retry-After is the person's to read, not ours to sit through
+  };
+  const PICTURE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif';
+  // What each kind of picture is sent as. A GIF becomes a PNG of its first frame and a HEIC a JPEG (the server keeps JPEG, PNG
+  // and WebP only).
+  const PICTURE_SENT_AS = { 'image/jpeg': 'image/jpeg', 'image/png': 'image/png', 'image/webp': 'image/webp', 'image/gif': 'image/png', 'image/heic': 'image/jpeg' };
+  const PICTURE_SAYS = {
+    none: 'Choose a picture.',
+    type: 'Use a JPEG, PNG, WebP or GIF picture.',
+    big: `That picture is too big. The most is ${PICTURE.maxInput / 1024 / 1024} MB.`,
+    read: 'That picture could not be read.',
+    readHeic: 'This browser cannot read that picture. Save it as a JPEG and add that.',
+    small: 'That picture could not be made small enough.',
+  };
+  const pictureError = (code, say) => Object.assign(new Error(PICTURE_SAYS[say || code]), { code });
+  // The kind of picture the first bytes say (whatever the name or the browser says), or null for anything else. HEIC is told
+  // from its `ftyp` box and its brand.
+  function pictureSniff(bytes) {
+    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
+    const at = (i, list) => list.every((v, k) => b[i + k] === v);
+    if (at(0, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+    if (at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+    if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return 'image/webp'; // RIFF....WEBP
+    if (at(0, [0x47, 0x49, 0x46, 0x38]) && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61) return 'image/gif'; // GIF87a, GIF89a
+    if (at(4, [0x66, 0x74, 0x79, 0x70])) { // ....ftyp
+      const brand = String.fromCharCode(b[8], b[9], b[10], b[11]);
+      if (/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(brand)) return 'image/heic';
+    }
+    return null;
+  }
+  // w by h made smaller, never larger, so its long edge is at most `long`: whole pixels, at least 1.
+  function pictureFit(w, h, long) {
+    const f = Math.min(1, long / Math.max(w, h, 1));
+    return { w: Math.max(1, Math.round(w * f)), h: Math.max(1, Math.round(h * f)) };
+  }
+  async function picturePrepare(file, o) {
+    const opt = o || {};
+    const long = Math.max(16, Number(opt.long) || PICTURE.long);
+    const thumbLong = Math.max(16, Number(opt.thumb) || PICTURE.thumb);
+    const maxBytes = Math.max(1024, Number(opt.maxBytes) || PICTURE.maxBytes);
+    const jpegOnly = opt.as === 'image/jpeg';
+    if (!file || typeof file.slice !== 'function' || !file.size) throw pictureError('none');
+    if (file.size > PICTURE.maxInput) throw pictureError('big');
+    let kind = null;
+    try { kind = pictureSniff(new Uint8Array(await file.slice(0, 32).arrayBuffer())); } catch (err) { kind = null; }
+    if (!kind) throw pictureError('type');
+    let bitmap;
+    // Handed over as the type its bytes say, not the one its name or the browser gave it.
+    try { bitmap = await global.createImageBitmap(file.slice(0, file.size, kind), { imageOrientation: 'from-image' }); } catch (err) { throw pictureError('read', kind === 'image/heic' ? 'readHeic' : 'read'); }
+    const draw = (edge, as, quality) => {
+      const { w, h } = pictureFit(bitmap.width, bitmap.height, edge);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (as === 'image/jpeg') { ctx.fillStyle = 'white'; ctx.fillRect(0, 0, w, h); } // a transparent picture becomes white, not black
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      return new Promise((resolve) => { canvas.toBlob((blob) => resolve(blob ? { blob, w, h } : null), as, quality); });
+    };
+    // A picture the server would take: a type it keeps, and not the GIF a browser may answer with.
+    const keeps = (blob) => Boolean(blob) && /^image\/(jpeg|png|webp)$/.test(blob.type);
+    try {
+      const wanted = jpegOnly ? 'image/jpeg' : PICTURE_SENT_AS[kind];
+      let edge = long;
+      let main = await draw(edge, wanted, 0.9);
+      // Too big: WebP, then smaller, until it fits (a browser that cannot make WebP answers with a PNG, still a picture).
+      while (main && main.blob.size > maxBytes && edge > PICTURE.least) {
+        main = await draw(edge, 'image/webp', 0.85);
+        if (main && main.blob.size <= maxBytes) break;
+        edge = Math.round(edge * 0.75);
+      }
+      if (!main || main.blob.size > maxBytes || !keeps(main.blob)) throw pictureError('small');
+      let thumb = null;
+      if (Math.max(main.w, main.h) <= thumbLong && main.blob.size <= PICTURE.maxThumb) thumb = main.blob; // small already: the thumbnail is the picture
+      else {
+        for (const as of jpegOnly ? ['image/jpeg'] : ['image/webp', 'image/jpeg']) { // JPEG where the browser cannot make WebP
+          const t = await draw(thumbLong, as, 0.8);
+          if (t && t.blob.size <= PICTURE.maxThumb && keeps(t.blob)) { thumb = t.blob; break; }
+        }
+      }
+      return { main: main.blob, thumb, width: main.w, height: main.h, type: main.blob.type };
+    } finally {
+      if (bitmap.close) bitmap.close();
+    }
+  }
+  // fn(), again after the wait a 429 names (see the block above).
+  async function pictureRetry(fn, o) {
+    const opt = o || {};
+    const tries = Number.isFinite(opt.tries) ? opt.tries : PICTURE.tries;
+    const wait = typeof opt.wait === 'function' ? opt.wait : (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+    for (let n = 0; ; n += 1) {
+      try {
+        return await fn();
+      } catch (err) {
+        if (!err || err.status !== 429 || n >= tries) throw err;
+        const seconds = Math.max(1, Number(err.retryAfter) || 5);
+        if (seconds > PICTURE.longestWait) throw err;
+        if (typeof opt.onBusy === 'function') opt.onBusy(err, seconds);
+        await wait(seconds * 1000);
+      }
+    }
+  }
+
   // env: { call(method, params) -> Promise, root, rootElement, elementAt({x, y}), localPoint(clientX, clientY),
   // applyTheme(theme) }.
   // Returns { host, emit }: `emit` is how the host pushes an event to the module.
@@ -6131,7 +6285,7 @@
 
     // Pictures people add (a module declares `uploads` in module.json). The server checks each from its own bytes and takes out
     // what rides along (text, thumbnails, maker notes); a photo's position is dropped unless `keepPosition` is true. Make the
-    // picture the size you want first (about 2000 px on the long edge) and a thumbnail (about 400 px) in the page.
+    // picture the size you want first (about 2000 px on the long edge) and a thumbnail (about 400 px) in the page: prepare does it.
     //   put(blob, { name, keepPosition, scope })  -> { id, name, type, size, by, at, taken, camera, hasPosition, position, hasThumb }
     //   thumb(id, blob, { scope })                the thumbnail for a file you put
     //   list({ scope }), remove(id, { scope }), url(id, { thumb, scope })  (the address to use as an <img> source)
@@ -6144,6 +6298,13 @@
       list: (o) => call('uploads.list', { scope: o && o.scope }),
       remove: (id, o) => call('uploads.remove', { id, scope: o && o.scope }),
       url: (id, o) => call('uploads.url', { id, thumb: !!(o && o.thumb), scope: o && o.scope }),
+      // Ready a picture the person chose for put and thumb, and wait out a refusal for now (the long block above createHost says all).
+      //   prepare(file, { long, thumb, maxBytes, as }) -> { main, thumb, width, height, type }; refuses with a plain sentence and a `code`
+      //   retry(fn, { onBusy, tries })  -> fn's answer, after waiting a 429's Retry-After and trying again (put and thumb need no retry code of the module's)
+      //   accept                         the accept attribute for a file input
+      prepare: picturePrepare,
+      retry: pictureRetry,
+      accept: PICTURE_ACCEPT,
     },
 
     // A library's files (a module that declares `library: true`, the Vault; plan-attachments-vault.md): the space's files, kept by the
