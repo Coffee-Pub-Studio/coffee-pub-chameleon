@@ -196,6 +196,10 @@
         // The label is escaped so it reads back as the same label; a pipe needs no escape (and must have none in a grid cell).
         state.text(`[${dlEscapeLabel(a.label).replace(/\\\|/g, '|')}](${DL_SCHEME}:${a.module}:${a.kind}:${a.id}${dlRichTitle(a.title)})`, false);
       },
+      picture(state, node) {
+        // The alt is escaped as a chip's label is (a pipe needs none, and must have none in a grid cell).
+        state.text(`![${dlEscapeLabel(node.attrs.alt).replace(/\\\|/g, '|')}](upload:${node.attrs.id})`, false);
+      },
       source(state, node) { state.text(node.attrs.src, false); },
       hard_break(state, node, parent, index) {
         for (let i = index + 1; i < parent.childCount; i += 1) {

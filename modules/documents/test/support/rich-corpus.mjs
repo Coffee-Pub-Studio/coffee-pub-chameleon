@@ -145,6 +145,17 @@ export const CASES = [
 // ---- the manual page break ---------------------------------------------------------------------------------------------------------
 // `_ _ _` as a top-level rule line of its own is a page break (the node page_break). Same shape as CASES; kept apart so the 119 of the
 // mapping corpus stay as they were. A rule written any other way, and a `_ _ _` inside a list or a quote, is an ordinary rule.
+// The picture cases (plan-documents-pictures.md), kept apart from CASES: the source-form fuzz draws from CASES by position, and a new case there moves every draw.
+export const PICTURE_CASES = [
+  ["picture", "A line ![a map](upload:0123456789abcdef01234567) and more.\n"],
+  ["picture with no words", "![](upload:0123456789abcdef01234567)\n"],
+  ["picture alone and in bold", "![a](upload:0123456789abcdef01234567) **![b](upload:fedcba9876543210fedcba98)**\n"],
+  ["picture with escapes in its words", "![a \\[b\\] \\* c \\| d](upload:0123456789abcdef01234567)\n", "![a \\[b\\] \\* c | d](upload:0123456789abcdef01234567)\n"],
+  ["picture in a list row", "- one ![a](upload:0123456789abcdef01234567)\n- two\n"],
+  ["picture in a grid cell", "| a |\n| --- |\n| ![x \\| y](upload:0123456789abcdef01234567) |\n"],
+  ["pictures that stay source", "![a](upload:0123456789abcdef0123456) ![b](upload:0123456789ABCDEF01234567) ![c](https://example.com/a.png) ![d](upload:0123456789abcdef01234567 \"t\") ![e](/upload:0123456789abcdef01234567)\n"],
+];
+
 export const BREAK_CASES = [
   ["page break between blocks", "above\n\n_ _ _\n\nbelow\n"],
   ["page break at the start", "_ _ _\n\nfirst\n"],

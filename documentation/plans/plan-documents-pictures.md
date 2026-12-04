@@ -153,7 +153,7 @@ Whiteboard-style cropping or blurring.
 1. **A shared picture preparation** (server-development with experience-design, core, 1; decision 4). One SDK piece for sniffing, shrinking, making the thumbnail and retrying, used by Documents; the
    Whiteboard and Research move onto it. A `Core:` issue is filed for it first (CLAUDE.md, Reuse before building).
    *Check:* a core test for the piece; each module's own checks still pass.
-2. **Add and show** (Documents agent, module lane, 2). The manifest's `uploads`, the reader token, the reading view's
+2. **Add and show** (Documents agent, module lane, 2; built in Documents 0.12.11, 2026-12-04, as a try build, merge on Thomas's word). The manifest's `uploads`, the reader token, the reading view's
    `img`, the rich editor's `picture` node, the bar button, paste and drop, `alt`, print, the Paper layout rule, and the
    shared-document checks. Needs step 1.
 3. **Later, each on Thomas's word:** size and alignment; captions; a Vault pick; the tidy-up of unused uploads; the

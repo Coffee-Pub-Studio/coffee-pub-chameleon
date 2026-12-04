@@ -259,6 +259,11 @@
 .rich .dl-source-inline { padding: 0 var(--space-1); }
 .rich .dl-source code { background: none; }
 .rich .dl-object { text-decoration: underline; text-underline-offset: 2px; }
+/* a picture: as wide as its text at most, and on a Paper page no taller than the page's text area (it is scaled, never cut, and never split across a page) */
+.dl-picture { max-width: 100%; max-height: var(--doc-pic-max, 70vh); height: auto; vertical-align: middle; border-radius: var(--radius-small); break-inside: avoid; }
+.dl-picture-words { color: var(--doc-quiet); font-style: italic; }
+.rich .dl-picture { cursor: default; }
+@media print { .dl-print .dl-picture { max-height: 90vh; } }
 .lost { border: 1px solid var(--edge-hairline); border-left: 3px solid var(--accent); border-radius: var(--radius-small); padding: var(--space-2) var(--space-3); background: var(--surface-card); }
 .lost p { margin: 0 0 var(--space-2); }
 .thumb .page ul, .thumb .page ol { padding-left: 1.6em; }

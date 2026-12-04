@@ -6,7 +6,7 @@
   //   blocks   paragraph, heading (level 1 to 6; 5 and 6 are drawn as 4), blockquote, code_block (lang, info), horizontal_rule, page_break (top level only),
   //            bullet_list and ordered_list (order) of list_item (checked: null, or true/false for a checklist row),
   //            grid > grid_row > grid_head | grid_cell (align), formula_block (tex), source_block (its text is raw Markdown)
-  //   inline   text, hard_break, object (the chip: module, kind, id, label, title), formula (tex), source (src: raw Markdown)
+  //   inline   text, hard_break, object (the chip: module, kind, id, label, title), picture (id, alt), formula (tex), source (src: raw Markdown)
   //   marks    link (href, title), strong, em, strike, code
   // A source node holds Markdown the reader shows as text (raw HTML and comments, pictures, footnote marks, link-definition lines,
   // a link with a refused address, anything past the bounds, anything unknown) and writes it back word for word.
@@ -15,10 +15,11 @@
   // read back as the node it was drawn from, and anything the browser adds by itself can only bring words, never a mark, a
   // node or an attribute (documents-lib-p-rich-editor.js). Not here yet: what the grid editing library needs on the grid nodes
   // (its role key and the span attributes).
-  const DL_RICH = Object.freeze({ nodesMax: 60000, labelMax: 200, titleMax: 200, langMax: 40, infoMax: 240 });
+  const DL_RICH = Object.freeze({ nodesMax: 60000, labelMax: 200, altMax: 200, titleMax: 200, langMax: 40, infoMax: 240 });
   const DL_RICH_ALIGN = ['left', 'center', 'right'];
   const DL_RICH_PART = /^[a-z][a-z0-9_-]{0,39}$/;
   const DL_RICH_ID = /^[A-Za-z0-9._-]{1,64}$/;
+const DL_RICH_PICTURE_ID = /^[0-9a-f]{24}$/; // a picture's file: the id the server made for it in this module's uploads
 
   // An address in the one form dlSafeAddress hands back, or null. Reading the result again gives the same result (an address
   // whose entities hide entities is taken down until it stops changing), so a stored address never changes on the next reading.
@@ -105,6 +106,14 @@
           title: { default: '', validate: line(DL_RICH.titleMax, 'title') },
         },
         toDOM: (node) => ['span', { class: 'dl-object', 'data-module': node.attrs.module, 'data-kind': node.attrs.kind, 'data-id': node.attrs.id }, node.attrs.label || 'Link'],
+      },
+      picture: {
+        group: 'inline', inline: true, atom: true, selectable: true, draggable: true,
+        attrs: {
+          id: { validate: (v) => must(typeof v === 'string' && DL_RICH_PICTURE_ID.test(v), 'picture') },
+          alt: { default: '', validate: line(DL_RICH.altMax, 'picture words') },
+        },
+        toDOM: (node) => ['img', { class: 'dl-picture', 'data-id': node.attrs.id, alt: node.attrs.alt || 'Picture' }],
       },
       source: {
         group: 'inline', inline: true, atom: true, selectable: true,
