@@ -53,7 +53,7 @@ export function workspaceHtml(t, { editable, catalog, word }) {
 }
 // The Default Workspace's fields: the shared workspaces the cards hold (each with a name and a whole shape; template-layout.js
 // draws them) and the tab list.
-export function readWorkspace(root, { editing = true } = {}) {
+export function readWorkspace(root, { editing = true, listed = null } = {}) {
   const shared = [...root.querySelectorAll('[data-tw-key]')].map((card) => {
     let record = null;
     try { const held = card.querySelector('[data-tw-layout]')?.dataset.twLayout; record = held ? JSON.parse(held) : null; } catch { record = null; }
@@ -61,7 +61,7 @@ export function readWorkspace(root, { editing = true } = {}) {
     const icon = card.dataset.twIcon || '';
     return record && typeof record.shape === 'string' && Array.isArray(record.areas) && name ? { name, ...(icon ? { icon } : {}), shape: record.shape, areas: record.areas } : null;
   }).filter(Boolean);
-  const tabs = readTabList(root);
+  const tabs = readTabList(root, { listed });
   const workspace = { ...(shared.length || root.querySelector('[data-tw-key], [data-tw-add]') ? { shared } : {}), ...(tabs ? { tabs } : {}) };
   return { workspace: Object.keys(workspace).length ? workspace : (editing ? null : {}) };
 }

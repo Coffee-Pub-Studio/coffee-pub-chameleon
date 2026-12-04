@@ -72,6 +72,7 @@ import { waitForPage } from './lib/page-wait.mjs';
 import { fileURLToPath } from 'node:url';
 import { SEEDS, seedChatFor, PASSWORD, TODAY } from './shots-seed.mjs';
 import { runSeed } from './seed-demo.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -276,6 +277,7 @@ async function launch(bin) {
 function freePort() { return new Promise((res, rej) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); }); }
 // `env`: more of the server's environment variables, for a check that needs one (CLEAR_UNDO_SECONDS).
 async function startServer(dataDir, port, seed, env = {}) {
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these screens were always seeded
   const child = spawn(process.execPath, ['--require', path.join(root, 'tools', 'shots-clock.cjs'), 'server/index.js'], {
     cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), DATA_DIR: dataDir, TZ: 'UTC', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: PASSWORD, SHOTS_NOW: `${TODAY}T09:00:00.000Z`, SHOTS_SEED: seed, ...env },

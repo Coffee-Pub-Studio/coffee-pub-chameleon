@@ -20,7 +20,7 @@ export async function startServer(base, name, env = {}, { dataDir = path.join(ba
   const fixtures = ['calendars-net.cjs', ...(clock ? ['clock-shift.cjs'] : [])].flatMap((f) => ['--require', path.join(ROOT, 'tools', 'fixtures', f)]);
   const child = spawn(process.execPath, [...fixtures, path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, VAULT_DIR: path.join(base, `${name}-vault`), ADMIN_PASSWORD: 'testpass1234', TRUST_PROXY_HOPS: '1', TZ: 'UTC', ...(clock ? { CHECK_CLOCK_SHIFT_MS: String(clock) } : {}), ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, TEMPLATE: 'project', PORT: '0', DATA_DIR: dataDir, VAULT_DIR: path.join(base, `${name}-vault`), ADMIN_PASSWORD: 'testpass1234', TRUST_PROXY_HOPS: '1', TZ: 'UTC', ...(clock ? { CHECK_CLOCK_SHIFT_MS: String(clock) } : {}), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';

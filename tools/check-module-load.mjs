@@ -143,11 +143,16 @@ async function main() {
     const nav = (await api('GET', '/api/modules/nav')).json?.modules || [];
     const forSpace = (await api('GET', `/api/modules/for-space?space=${S.ctx.trip}`)).json?.modules || [];
     // The seeded trip is on the Travel template: every module that template lists must be on there, as before. Only a module the
-    // Travel template does not list (templates/travel.json) is opened in a space on the Default template, which lists every module
+    // Travel template does not list (templates/travel.json) is opened in a space on a template that lists it (every module, below)
     // (plan-templates-redesign.md decision 33), so it too opens in a space whose template lists it.
     const travelListed = new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8')).modules || {}));
-    const made = await api('POST', '/api/spaces', { name: 'Every module', template: 'default' });
-    expect(made.status < 300 && made.json?.space?.id, `making a space on the Default template answered ${made.status}: ${JSON.stringify(made.json)}`);
+    // The template that lists every module this server has, as bare lines (a copy of Games, whose own entries would change what the pages show).
+    const everyId = (await api('GET', '/api/modules')).json?.modules?.map((m) => m.id) || [];
+    expect((await api('POST', '/api/environment/templates', { from: 'games', id: 'every', name: 'Every module' })).status === 201, 'a template to list every module');
+    const bare = await api('PATCH', '/api/environment/templates/every', { modules: Object.fromEntries(['chat', 'conference', ...everyId].map((id) => [id, {}])) });
+    expect(bare.status === 200, `listing every module answered ${bare.status}: ${JSON.stringify(bare.json)}`);
+    const made = await api('POST', '/api/spaces', { name: 'Every module', template: 'every' });
+    expect(made.status < 300 && made.json?.space?.id, `making a space on the every-module template answered ${made.status}: ${JSON.stringify(made.json)}`);
     const everySpace = made.json?.space?.id || S.ctx.trip;
     const forEvery = (await api('GET', `/api/modules/for-space?space=${everySpace}`)).json?.modules || [];
     const spaceOf = {};

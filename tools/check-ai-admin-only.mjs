@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let n = 0;
@@ -46,6 +47,7 @@ n += files.length;
 const SET = Object.fromEntries(VARIABLES.map((v) => [v, v === P + 'PROVIDER' ? 'openai' : v === P + 'ADDRESS' ? 'http://127.0.0.1:9' : 'sk-from-the-environment-0000']));
 async function start(env) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-ai-admin-only-'));
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: 'testpass1234', ...env },
@@ -127,7 +129,7 @@ try {
   same([row.keySet, row.offered], [true, true], 'OpenAI is offered, with a model chosen for it');
   ok(row.model, 'a model is chosen');
   ok(!put.text.includes('sk-saved-on-the-host-1234'), 'the key is never shown');
-  const made = await host.call('admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'beta', name: 'Beta', owner: { login: 'owner', password: 'owner-password-1' } } });
+  const made = await host.call('admin', 'POST', '/api/host/environments', { cookie, body: { slug: 'beta', name: 'Beta', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
   same(made.status, 201, `an environment is made: ${made.text}`);
   const owner = await host.call('beta', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } });
   same(owner.status, 200, 'the owner signs in');

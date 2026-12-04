@@ -165,7 +165,7 @@ try {
   child = await startServer(dataDir, port);
   const cookie = await hostCookie(port);
   for (const [slug, name] of [['acme', 'Acme Club'], ['beta', 'Beta Lodge']]) {
-    const made = await call(port, 'POST', 'admin', '/api/host/environments', { slug, name, owner: { login: 'owner', password: 'owner-password-1' } }, { cookie });
+    const made = await call(port, 'POST', 'admin', '/api/host/environments', { slug, name, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } }, { cookie });
     assert.equal(made.status, 201, made.text);
   }
   const signIn = async (host, login, password) => {

@@ -28,6 +28,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { buildModule } = createRequire(import.meta.url)(path.join(ROOT, 'server', 'module-build.js'));
@@ -43,6 +44,7 @@ const test = async (name, fn) => {
 
 const servers = [];
 async function startServer(dataDir, env = {}) {
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', ...env },
@@ -133,7 +135,8 @@ async function setUp(server, { host, cookie, tag, uploader = cookie }) {
   const space = (await as(cookie, 'POST', '/api/spaces', { name: 'Camp', members: [agent.key, mia.key] })).json.space.id;
   const other = (await as(cookie, 'POST', '/api/spaces', { name: 'Elsewhere', members: [ben.key] })).json.space.id;
   ok(await call(server, 'POST', '/api/modules', { host, cookie: uploader, zip: plannerUpload() }), `${tag}: the Planner uploads`, 201);
-  ok(await as(cookie, 'POST', '/api/modules/bundled/calendar/install', {}), `${tag}: calendar installs`, 201);
+  const cal = await as(cookie, 'POST', '/api/modules/bundled/calendar/install', {}); // a hosted environment's template has installed it already
+  assert.ok(cal.status === 201 || /already installed/.test(JSON.stringify(cal.json)), `${tag}: calendar installs: ${cal.status}`);
   for (const id of ['schedule', 'calendar']) ok(await as(cookie, 'PATCH', `/api/modules/${id}`, { enabled: true, allSpaces: true }), `${tag}: ${id} on`);
   const token = (await as(cookie, 'POST', `/api/users/${agent.key}/token`)).json.token;
   const miaCookie = await signIn(server, 'mia', 'mia-password-1', host);
@@ -459,7 +462,7 @@ try {
   server = await startServer(hosted, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true' });
   const host = await signIn(server, 'boss', 'host-password-1', 'admin');
   for (const slug of ['acme', 'beta']) {
-    ok(await call(server, 'POST', '/api/host/environments', { host: 'admin', cookie: host, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } }), `${slug} made`, 201);
+    ok(await call(server, 'POST', '/api/host/environments', { host: 'admin', cookie: host, body: { slug, name: slug, template: 'mentoring', owner: { login: 'owner', password: 'owner-password-1' } } }), `${slug} made`, 201);
   }
   const acmeOwner = await signIn(server, 'owner', 'owner-password-1', 'acme');
   const betaOwner = await signIn(server, 'owner', 'owner-password-1', 'beta');
@@ -490,7 +493,8 @@ try {
   });
   await server.stop();
 } finally {
-  for (const s of servers) if (s.child.exitCode === null) s.child.kill('SIGTERM');
+  // Stopped before the folder goes: a hosted environment's template is still installing modules into it.
+  await Promise.all(servers.map((s) => (s.child.exitCode === null ? new Promise((r) => { s.child.once('exit', r); s.child.kill('SIGTERM'); }) : null)));
   fs.rmSync(base, { recursive: true, force: true });
 }
 if (failed) {

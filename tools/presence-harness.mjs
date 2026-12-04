@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const quiet = (ms = 300) => new Promise((r) => setTimeout(r, ms));
@@ -14,6 +15,7 @@ export const quiet = (ms = 300) => new Promise((r) => setTimeout(r, ms));
 // Starts the server with its own data folder; `env` adds to what every run has. Answers { port, dir, stop }.
 export async function startServer(name, env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
+  plainData(dir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dir, ADMIN_PASSWORD: 'testpass1234', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', AGENT_TOKENS: 'true', ...env },

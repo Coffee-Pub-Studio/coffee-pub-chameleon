@@ -21,7 +21,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const say = (...a) => console.log('check-template-ai:', ...a);
 const ids = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
-assert.ok(ids.length >= 6, `the shipped templates: ${ids}`);
+assert.ok(ids.length >= 5, `the shipped templates: ${ids}`);
 
 const stub = http.createServer((req, res) => {
   req.resume();
@@ -37,13 +37,13 @@ const stubAddress = `http://127.0.0.1:${stub.address().port}`;
 function startServer(dataDir, env) {
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: 'admin-password-1', ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, TEMPLATE: 'project', PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: 'admin-password-1', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { child.kill(); reject(new Error(`the server did not start in time:\n${out}`)); }, 20000);
-    const onData = (d) => { out += d; const m = /listening on :(\d+)/.exec(out); if (m) { clearTimeout(timer); resolve({ port: Number(m[1]), stop: () => new Promise((r) => { if (child.exitCode !== null) return r(); child.once('exit', r); child.kill('SIGTERM'); }) }); } };
+    const onData = (d) => { out += d; const m = /listening on :(\d+)/.exec(out); if (m) { clearTimeout(timer); resolve({ port: Number(m[1]), output: () => out, stop: () => new Promise((r) => { if (child.exitCode !== null) return r(); child.once('exit', r); child.kill('SIGTERM'); }) }); } };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
     child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`the server stopped (${code}):\n${out}`)); });
@@ -61,20 +61,22 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-template-ai-'));
 let failed = false;
 try {
   for (const id of ids) {
-    const server = await startServer(path.join(tmp, id), id === 'default' ? {} : { TEMPLATE: id });
+    const server = await startServer(path.join(tmp, id), { TEMPLATE: id });
+    // The environment's template installs and turns on its modules in the background at the start: wait for it.
+    for (let i = 0; i < 300 && !server.output().includes(`Applied the "${id}" template`); i += 1) await new Promise((r) => setTimeout(r, 100));
     try {
       const login = await call(server, 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } });
       assert.equal(login.status, 200, login.text);
       const cookie = (login.res.headers.getSetCookie() || []).map((c) => c.split(';')[0]).join('; ');
       const as = (method, url, body) => call(server, method, url, { cookie, body });
       const inst = await as('POST', '/api/modules/bundled/assistant/install');
-      assert.ok([200, 201].includes(inst.status), `install assistant: ${inst.text}`);
+      assert.ok([200, 201].includes(inst.status) || /already installed/.test(inst.json?.error || ''), `install assistant: ${inst.text}`);
       if (inst.json?.module?.needsApproval) await as('POST', '/api/modules/assistant/approve', {});
       assert.equal((await as('PATCH', '/api/modules/assistant', { enabled: true })).status, 200);
       const set = await as('PUT', '/api/ai', { enabled: true, provider: 'compatible', address: stubAddress, model: 'stub-model', key: 'sk-stub' });
       assert.equal(set.status, 200, set.text);
       const own = await as('POST', '/api/spaces', { name: `On ${id}`, template: id });
-      const plain = await as('POST', '/api/spaces', { name: `Plain on ${id}` });
+      const plain = await as('POST', '/api/spaces', { name: `Plain on ${id}` }); // records the environment's template
       // An owner's own copy of this template with the AI Assistant left out of its list.
       const copy = `${id.slice(0, 20)}-no-ai`;
       assert.equal((await as('POST', '/api/environment/templates', { from: id, id: copy, name: `${id} without AI` })).status, 201);

@@ -199,10 +199,10 @@ try {
   });
 
   await test('nothing chosen is nothing remembered: a workspace of one\'s own with an empty area shows it until a module is put in; after that, the person\'s own. A shared one is locked: no area, no chooser', async () => {
-    const made = await api('admin', 'POST', '/api/spaces', { name: 'Plain', template: 'default' });
+    const made = await api('admin', 'POST', '/api/spaces', { name: 'Plain', template: 'games' });
     assert.equal(made.status, 200, JSON.stringify(made.json));
     const plain = made.json.space.id;
-    // The Default template's empty area is its shared workspace, "Workspace" (plan-shared-workspaces.md, step 6). It is locked
+    // The Games template's empty area is its shared workspace, "Workspace" (plan-shared-workspaces.md, step 6). It is locked
     // (step 4): nothing is added there, so its empty area is not drawn and offers no chooser, for the admin too.
     const shared = (await api('admin', 'GET', `/api/spaces/${plain}/layouts`)).json.shared.find((l) => l.name === 'Workspace').id;
     const mine = await api('admin', 'POST', `/api/spaces/${plain}/workspaces`, { name: 'Mine', shape: { shape: 'one', areas: [null] } });

@@ -41,7 +41,7 @@ import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 import { confirmDialog } from './confirm.js';
 import { previewSpaceWelcome } from './welcome-note.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
-import { loadTemplateChoices, spaceTemplatesOn, fillSelect, optionList, changeQuestion, SAME } from './template-choice.js';
+import { loadTemplateChoices, fillSelect, optionList, changeQuestion, SAME } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
 
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
@@ -331,7 +331,7 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null } = {}) {
     const every = String(after.welcomeEvery).trim();
     patch.welcomeEvery = /^\d{1,6}$/.test(every) ? Number(every) : every;
   }
-  if (typeof after.template === 'string' && after.template !== (before.template || SAME)) patch.template = after.template || null; // '' is the environment's: null clears
+  if (after.template && after.template !== before.template) patch.template = after.template; // a space always has one: there is no clearing
   if (after.profile !== undefined && after.profile !== (before.profile || 'participants')) patch.profile = after.profile;
   if (typeof after.link === 'string' && text(after.link) !== text(before.link)) patch.link = text(after.link);
   if (typeof after.linkIcon === 'string' && after.linkIcon && after.linkIcon !== before.linkIcon) patch.linkIcon = after.linkIcon;
@@ -411,7 +411,7 @@ function beforeOf(space = {}) {
     welcomeNote: space.welcomeNote && typeof space.welcomeNote.text === 'string' ? space.welcomeNote.text : '', // the note's text; '' is none
     welcomeShow: ['off', 'always', 'every'].includes(space.welcomeShow) ? space.welcomeShow : 'once', // how often the note shows
     welcomeEvery: Number.isInteger(space.welcomeEvery) ? space.welcomeEvery : 5, // for 'every': every how many visits
-    template: typeof space.template === 'string' ? space.template : SAME, // the space's own template; '' follows the environment's
+    template: typeof space.template === 'string' ? space.template : SAME, // the space's own template; '' when it reads none
     // 'roleplaying' is the older name of the participants' pictures (server/store.js), so it reads as that here.
     profile: space.profile === 'characters' ? 'characters' : 'participants',
     link: typeof space.link === 'string' ? space.link : '',
@@ -1042,15 +1042,14 @@ export function createSpaceSetup(deps) {
     paintDots();
   }
 
-  // The Template choice (owners and the admin): "Same as the <environment>", then each template offered. Hidden until the
-  // choices are in, on the Lobby, and while the switch in Manage is off.
+  // The Template choice (owners and the admin): each template offered. Hidden until the choices are in, and on the Lobby.
   function paintTemplate() {
     const section = q('[data-section="template"]');
     if (!section || !state) return;
-    const show = state.owner && Boolean(state.templates) && state.spaceTemplates === true;
+    const show = state.owner && Boolean(state.templates);
     section.hidden = !show;
     if (!show) return;
-    const options = fillSelect(q('#setup-template'), state.templates, state.draft.template, word);
+    const options = fillSelect(q('#setup-template'), state.templates, state.draft.template);
     const about = q('#setup-template-about');
     about.textContent = (options.find((o) => o.value === q('#setup-template').value) || {}).description || '';
     about.hidden = !about.textContent;
@@ -1062,7 +1061,7 @@ export function createSpaceSetup(deps) {
     const id = record && typeof record.template === 'string' ? record.template : '';
     const name = (record && record.templateName) || id;
     section.hidden = !on;
-    q('#setup-template-seen').textContent = id ? `This ${spaceWord()} reads the ${name} template.` : `This ${spaceWord()} reads the ${word('environment')}'s template.`;
+    q('#setup-template-seen').textContent = id ? `This ${spaceWord()} reads the ${name} template.` : `This ${spaceWord()} reads no template.`;
   }
 
   // The welcome note's count, and Preview only while there is something to show. Over the length the server refuses it.
@@ -1836,7 +1835,7 @@ export function createSpaceSetup(deps) {
     if (!state || state.space.id !== space.id) return;
     if (!record) return;
     takeCall(record, lookCall); // the stored target is not known: the Budget section stays hidden rather than risk replacing it
-    paintTemplateSeen(record, !space.isLobby && await spaceTemplatesOn(api));
+    paintTemplateSeen(record, !space.isLobby);
     if (!state || state.space.id !== space.id) return;
     const fresh = budgetText(record.budget);
     if (sameValue(state.draft.budget, state.before.budget)) { state.draft.budget = { ...fresh }; state.before.budget = fresh; }
@@ -1939,7 +1938,6 @@ export function createSpaceSetup(deps) {
     if (!state || state.space.id !== space.id) return;
     state.door = Boolean(branding.guestDoor);
     state.templates = templates;
-    state.spaceTemplates = branding.spaceTemplates !== false; // off in Manage: the choice is hidden
     state.environmentName = typeof branding.environmentName === 'string' ? branding.environmentName.trim() : '';
     paintEntry();
     if (q('#setup-budget-currency')) state.currencies = await api('GET', '/api/currencies').then((r) => r.currencies || null).catch(() => null);
@@ -2138,9 +2136,9 @@ export function createSpaceSetup(deps) {
     const patch = patchNow();
     // A change of template asks first: what changes now and what stays (the plan's wording).
     if ('template' in patch) {
-      const chosen = optionList(state.templates || {}, patch.template || SAME, word).find((o) => o.value === (patch.template || SAME));
+      const chosen = optionList(state.templates || {}, patch.template).find((o) => o.value === patch.template);
       // A template change turns no module on or off (plan-template-modules.md, decision 3): the question says only what changes.
-      if (!await confirmDialog(changeQuestion(patch.template ? chosen.label : '', word))) return false;
+      if (!await confirmDialog(changeQuestion(chosen ? chosen.label : '', word))) return false;
       if (!state) return false;
     }
     const moduleChanged = moduleChanges();

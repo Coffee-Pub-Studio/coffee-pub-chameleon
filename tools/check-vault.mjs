@@ -35,6 +35,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -750,6 +751,7 @@ function shelfZip(extraSettings = []) {
 async function startServer(name, env) {
   const dataDir = path.join(base, `${name}-data`);
   const vaultDir = path.join(base, `${name}-vault`);
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, VAULT_DIR: vaultDir, ADMIN_PASSWORD: 'testpass1234', TRUST_PROXY_HOPS: '0', ...env },
@@ -1537,7 +1539,7 @@ try {
     const hostCookie = hostLogin.cookies.join('; ');
     const envs = {};
     for (const slug of ['aaa', 'bbb']) {
-      same((await hjson('POST', 'admin', '/api/host/environments', { slug, name: `Env ${slug}`, owner: { login: `own${slug}`, password: 'ownerpass1234' } }, { headers: { cookie: hostCookie } })).status, 201, `environment ${slug}`);
+      same((await hjson('POST', 'admin', '/api/host/environments', { slug, name: `Env ${slug}`, template: 'project', owner: { login: `own${slug}`, password: 'ownerpass1234' } }, { headers: { cookie: hostCookie } })).status, 201, `environment ${slug}`);
       const asHost = (await hjson('POST', slug, '/api/login', { login: 'host', password: 'hostpass1234' })).json.token;
       same((await hsend('POST', slug, '/api/modules', { cookie: asHost, headers: { 'content-type': 'application/zip' }, body: shelfZip() })).status, 201, `the module installs in ${slug}`);
       same((await hjson('PATCH', slug, '/api/modules/shelf', { enabled: true, allSpaces: true }, { cookie: asHost })).status, 200, 'and turns on');

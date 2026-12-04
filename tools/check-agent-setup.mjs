@@ -40,6 +40,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './lib/wait.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -69,6 +70,7 @@ const test = async (name, fn) => {
 
 const servers = [];
 async function startServer(dataDir, env = {}) {
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...env },
@@ -213,7 +215,7 @@ try {
     assert.deepEqual(me.json.spaces, []);
     assert.deepEqual([me.json.limits.made.perDay, me.json.limits.changes.perDay], [5, 30]);
     assert.equal((await call(server, 'GET', '/api/agent/me', O.T)).json.kind, 'agent', 'the ordinary agent\'s kind');
-    refused(await call(server, 'POST', '/api/agent/spaces', { ...S.T, body: { name: 'X', template: 'default' } }), 403, CANT, 'making, unticked');
+    refused(await call(server, 'POST', '/api/agent/spaces', { ...S.T, body: { name: 'X', template: 'games' } }), 403, CANT, 'making, unticked');
     ok(await column({ agentMakeSpaces: true, agentChangeSpaces: true }), 'both ticked');
     assert.deepEqual((await call(server, 'GET', '/api/agent/me', S.T)).json.permissions, ['agentMakeSpaces', 'agentChangeSpaces']);
   });
@@ -712,7 +714,7 @@ try {
   server = await startServer(hosted, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true', AGENT_SETUP: 'true' });
   const host = await signIn(server, 'boss', 'host-password-1', 'admin');
   for (const slug of ['acme', 'beta']) {
-    ok(await call(server, 'POST', '/api/host/environments', { host: 'admin', cookie: host, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } }), `${slug} made`, 201);
+    ok(await call(server, 'POST', '/api/host/environments', { host: 'admin', cookie: host, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } }), `${slug} made`, 201);
   }
   await test('hosted: a set-up agent works in its own environment and is 401 at another', async () => {
     const acme = await signIn(server, 'owner', 'owner-password-1', 'acme');

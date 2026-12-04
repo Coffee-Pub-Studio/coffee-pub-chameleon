@@ -65,6 +65,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -378,6 +379,7 @@ async function startServer(env) {
   const base = { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: 'testpass1234', TRUST_PROXY_HOPS: '0' };
   const merged = { ...base, ...env };
   for (const k of Object.keys(merged)) if (merged[k] === undefined) delete merged[k];
+  if (!merged.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, env: merged, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.on('data', (d) => { out += d; });
   child.stderr.on('data', (d) => { out += d; });
@@ -1298,7 +1300,7 @@ try {
     });
     const envs = {};
     for (const slug of ['aaa', 'bbb']) {
-      const made = await hostCall('POST', '/api/host/environments', { slug, name: `Env ${slug}`, owner: { login: `own${slug}`, password: 'ownerpass1234' } });
+      const made = await hostCall('POST', '/api/host/environments', { slug, name: `Env ${slug}`, template: 'project', owner: { login: `own${slug}`, password: 'ownerpass1234' } });
       same(made.status, 201, `environment ${slug} is made: ${made.text}`);
       hostHeader = `${slug}.${BASE}:${port}`;
       const host = await login('host', 'hostpass1234'); // the host's own sign-in may add a zip
@@ -1318,7 +1320,7 @@ try {
     await ready(await openStream(MS(aaa.sp.id), { cookie: aaa.ownC })); // aaa's owner sends below, from a window of their own
     same((await send('live-a', aaa.sp.id, { topic: 'pointer', data: { env: 'aaa' } }, aaa.ownC)).status, 200, 'the owner of aaa sends');
     await aaa.s.until((e) => e.event === 'live' && e.data.data.env === 'aaa');
-    await refusal(await send('live-a', bbb.sp.id, { topic: 'x' }, aaa.ownC), 404, 'no such space', 'aaa\'s owner names bbb\'s space: 404');
+    await refusal(await send('live-a', bbb.sp.id, { topic: 'x' }, aaa.ownC), 404, 'no such project', 'aaa\'s owner names bbb\'s space: 404');
     same((await call('POST', `/api/modules/live-a/live/join?space=${aaa.sp.id}`, { cookie: aaa.ownC, body: { stream: bbb.sid } })).status, 409, 'bbb\'s stream id at aaa: 409');
     hostHeader = bbb.host;
     same((await send('live-a', bbb.sp.id, { topic: 'x' }, aaa.ownC)).status, 401, 'aaa\'s session at bbb: 401');

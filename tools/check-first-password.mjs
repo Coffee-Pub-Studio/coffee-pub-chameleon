@@ -47,6 +47,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -122,6 +123,7 @@ await test('a claim is random: a step from an older claim made in the same milli
 
 // --- the server ----------------------------------------------------------------------------------------------------
 async function startServer(dataDir, env) {
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ...env },
@@ -173,7 +175,7 @@ function call(host, method, urlPath, { body, type = 'application/json', cookie, 
 }
 const tokens = []; // every token handed out, for the leak checks at the end
 async function signup(slug, login = `own${slug}`, extra = {}) {
-  const res = await call('', 'POST', '/api/product/signup', { body: { slug, name: `Env ${slug}`, owner: { login, displayName: `Owner ${slug}` }, ...extra }, from: nextIp() });
+  const res = await call('', 'POST', '/api/product/signup', { body: { slug, name: `Env ${slug}`, template: 'project', owner: { login, displayName: `Owner ${slug}` }, ...extra }, from: nextIp() });
   const token = typeof res.json?.url === 'string' ? res.json.url.split('#')[1] || null : null;
   if (token) tokens.push(token);
   return { res, token };
@@ -290,13 +292,13 @@ try {
     const snapshot = (dir) => filesUnder(dir).map((f) => [path.relative(dir, f), fs.readFileSync(f, 'utf8')]).sort();
     const listing = (dir) => fs.readdirSync(dir).sort();
     const before = snapshot(left);
-    const taken = await call('', 'POST', '/api/product/signup', { body: { slug: 'alpha', name: 'Again', owner: { login: 'someone' } }, from: nextIp() });
+    const taken = await call('', 'POST', '/api/product/signup', { body: { slug: 'alpha', name: 'Again', template: 'project', owner: { login: 'someone' } }, from: nextIp() });
     assert.deepEqual([taken.status, taken.json], [409, { error: '"alpha" is already in use' }], 'the taken answer');
     // The same login as the old data's owner (addUser would refuse it), a new login (it would take the old data over),
     // and an empty leftover folder.
     const answers = [];
     for (const [slug, login] of [['leftover', 'ownalpha'], ['leftover', 'newperson'], ['emptyleft', 'newperson']]) {
-      answers.push([slug, login, await call('', 'POST', '/api/product/signup', { body: { slug, name: 'Take over', owner: { login } }, from: nextIp() })]);
+      answers.push([slug, login, await call('', 'POST', '/api/product/signup', { body: { slug, name: 'Take over', template: 'project', owner: { login } }, from: nextIp() })]);
     }
     await new Promise((resolve) => setTimeout(resolve, 1500)); // anything begun in the background has had its time
     assert.ok(fs.existsSync(left), 'the old folder is still there');

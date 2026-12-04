@@ -149,12 +149,14 @@ export function tabListChange(ev) {
 
 // The rows as the template's `workspace.tabs`, in the order on the page (a shared row as { shared: <its name>, show }); null
 // while they are the default (every workspace shown, in the default order), which a template says by leaving the list out.
-// Null too with no list on the page (read only).
-export function readTabList(root) {
+// Null too with no list on the page (read only). `listed`: the template's modules (an object); a row for a module it does not list
+// is left out, since a tab list names only the modules its template includes (the server refuses one that names another).
+export function readTabList(root, { listed = null } = {}) {
   const items = [...root.querySelectorAll('[data-tab-id]')];
   if (!items.length) return null;
   const rows = items.map((li) => ({ id: li.dataset.tabId, show: li.querySelector('[data-tab-show]').checked, name: li.querySelector('[data-tab-name]')?.textContent || '' }));
   const standard = String(root.querySelector('[data-tab-list]')?.dataset.tabDefault || '').split(' ');
   if (rows.length === standard.length && rows.every((r, i) => r.show && r.id === standard[i])) return null;
-  return rows.map((r) => (r.id.startsWith(SHARED) ? { shared: r.name.trim(), show: r.show } : { id: r.id, show: r.show }));
+  const own = listed && typeof listed === 'object' ? (r) => r.id.startsWith(SHARED) || Object.hasOwn(listed, r.id) : () => true;
+  return rows.filter(own).map((r) => (r.id.startsWith(SHARED) ? { shared: r.name.trim(), show: r.show } : { id: r.id, show: r.show }));
 }

@@ -1388,7 +1388,7 @@ class ModuleManager {
     // owner's, else the template's; null for the manifest's own), set by the environment's build (environment.js).
     this.wordsOf = () => null;
     this.displayOf = () => ({ name: null, icon: null, ownName: null, ownIcon: null, templateName: null, templateIcon: null });
-    // Goes up on every save of the registry, so what is read from it (a template's "*", the manifests a template is
+    // Goes up on every save of the registry, so what is read from it (the manifests a template is
     // checked against) is read again after an install, an update or a switch (store.templateNamed).
     this.revision = 0;
     this.filled = new Map(); // "id@version|words" -> the manifest with its placeholders filled
