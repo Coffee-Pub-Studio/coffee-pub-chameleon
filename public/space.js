@@ -1,7 +1,8 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
-import { anchorSegments, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
+import { anchorSegments, layoutTabs, navModules, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
+import { createSpaceNav } from '/space-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, configurationLabel } from '/space-setup.js';
 import { openSpaceAdd } from '/space-add.js';
@@ -41,17 +42,22 @@ const chatEl = document.getElementById('chat');
 // call, Online, the chat) beside the canvas. It pops out as one with the canvas, so it is searched too.
 const workEl = document.getElementById('work');
 const columnEl = document.getElementById('side-column');
-const $ = (id) => (id === 'canvas' ? canvasEl : document.getElementById(id) || canvasEl.querySelector(`#${id}`) || confEl.querySelector(`#${id}`) || topbarEl.querySelector(`#${id}`) || chatEl.querySelector(`#${id}`) || workEl.querySelector(`#${id}`));
+// A space under the top bar (plan-left-nav-layout.md, step 4): the left nav and, right of it, the area holding the status
+// strip (wider than a phone) above the work area. The whole of it pops out with the top bar, so it is searched too.
+const spaceBodyEl = document.getElementById('space-body');
+const spaceAreaEl = document.getElementById('space-area');
+const $ = (id) => (id === 'canvas' ? canvasEl : document.getElementById(id) || canvasEl.querySelector(`#${id}`) || confEl.querySelector(`#${id}`) || topbarEl.querySelector(`#${id}`) || chatEl.querySelector(`#${id}`) || spaceBodyEl.querySelector(`#${id}`));
 // Before anything else touches a header element -- the header itself is
 // built here, not left static in space.html, so every #topbar-crumb,
 // #recall-button etc. lookup below needs this to have already run.
 renderTopbar();
 if (new URLSearchParams(location.search).has('layout')) import('/layout-debug.js'); // a live geometry readout, see there
-// The space's own bar, a second row of the header (so it moves with the header when the app is popped out). Wider
-// than a phone it is the status strip (plan-space-status-strip.md, step 1: the phase chip and its track, in every view
-// while the space has phases; the Workspace's controls are in the top bar) and hides itself with nothing in it
-// (style.css); on a phone it is the tab bar at the foot of the page (the strip is then a line under the top row): the modules to open (canvas.js fills #modules-menu), Join,
-// Online, Rejoin call, the "..." and Leave.
+// The space's own bar. Wider than a phone it is the status strip (plan-space-status-strip.md, step 1: the phase chip and its
+// track, in every view while the space has phases; the Workspace's controls are in the top bar), the row above the work
+// area right of the left nav (#space-area; plan-left-nav-layout.md, step 4: it starts at the nav's right edge and runs over
+// the canvas and the chat column to the window's right edge), and hides itself with nothing in it (style.css); on a phone
+// it is the tab bar at the foot of the page (the strip is then a line under the top row): the modules to open (canvas.js
+// fills #modules-menu), Join, Online, Rejoin call, the "..." and Leave. It moves with the header when the app is popped out.
 const subnav = document.createElement('div');
 subnav.className = 'subnav';
 subnav.id = 'subnav';
@@ -64,7 +70,7 @@ subnav.id = 'subnav';
 subnav.innerHTML = `
   <div class="nav-left subnav-left"></div>
   <span class="nav-right subnav-tools"></span>`;
-topbarEl.appendChild(subnav);
+spaceAreaEl.insertBefore(subnav, workEl);
 nav.attach('secondary', subnav); // its tools are registered further down, once the state their `visible` reads exists
 // The workspace tab the canvas holds (plan-layout-views.md, steps 2 and 3; plan-shared-workspaces.md, step 3): a module's
 // workspace (calendar, maps, conference, whiteboard, documents ...), a shared workspace's id, or a workspace this person added;
@@ -115,7 +121,7 @@ function phoneWidth() {
 }
 function placeSubnav() {
   const popped = topbarEl.ownerDocument !== document;
-  if (popped && subnav.parentNode !== topbarEl) topbarEl.appendChild(subnav); // popped out, the bar is the header's second row
+  if (popped && subnav.ownerDocument !== topbarEl.ownerDocument) topbarEl.appendChild(subnav); // popped out: into that window first, so its width decides
   const list = moduleChooser.querySelector('#modules-menu');
   const tabs = phoneWidth();
   subnav.classList.toggle('sdk-tabbar', tabs);
@@ -133,15 +139,31 @@ function placeSubnav() {
   // bar wider than a phone, in the tab bar's "..." on a phone (nav-bar.js, `workspace`).
   nav.setWorkspace({ bar: tabs ? 'secondary' : 'primary' });
   nav.draw('secondary'); // the space bar folds again in the window it is in now (plan-phone-space-bar.md)
-  if (popped) { nav.draw('primary'); return; } // the header's phone menu follows that window too
-  if (tabs) document.body.appendChild(subnav);
-  else topbarEl.appendChild(subnav);
+  // Wider than a phone the strip's row is the first thing in the area right of the left nav, above the work area; on a
+  // phone the tab bar is the last thing in the page, after the work area; in a narrow popped-out window the header's
+  // second row.
+  if (!tabs) { if (subnav.parentNode !== spaceAreaEl || subnav.nextElementSibling !== workEl) spaceAreaEl.insertBefore(subnav, workEl); }
+  else if (popped) { if (subnav.parentNode !== topbarEl) topbarEl.appendChild(subnav); }
+  else document.body.appendChild(subnav);
+  if (popped) nav.draw('primary'); // the header's phone menu follows that window too
+  syncSpaceNav(); // the left nav: drawn wider than a phone only
 }
 // Set further down, once Join the call and Online exist (the column section); nothing to place before that.
 let placeColumnTools = () => {};
 let homeChatChanged = () => {}; // Home's chat came or went: Start call and the commands follow (assigned with the column below)
 // Set further down with the status strip (the phase chip's section); nothing to place before that.
 let placeStatusStrip = () => {};
+// The left nav (public/space-nav.js; plan-left-nav-layout.md, step 4), first in #space-body. What it holds and when it is
+// drawn is set further down (syncSpaceNav, with the switcher, Set up and the workspaces); nothing to draw before that.
+const spaceNav = createSpaceNav({
+  onModule: (id, from) => bringModule(id, from),
+  onNew: (from) => newWorkspaceRow(from),
+  onNewMenu: (from) => openNewWorkspaceMenu(from),
+});
+spaceBodyEl.prepend(spaceNav.el);
+let syncSpaceNav = () => {};
+let syncNavModules = () => {}; // the modules under the workspace shown (drawNavModules, with the workspaces)
+let paintSetupTool = () => {}; // Set up's look for the place it is in (its section, further down)
 placeSubnav();
 // The phone's tab bar: the Workspace's, first in the tab bar's left zone, only where the window is a phone's width.
 nav.register({ bar: 'secondary', zone: 'left', group: 'modules', id: 'module-chooser', order: 1, fold: false, icon: 'object-group', label: word('module', { many: true, cap: true }), element: moduleChooser, visible: () => phoneWidth(), workspace: 'only' });
@@ -1231,6 +1253,7 @@ const canvas = createCanvas({
   // The layouts are read again each time a tab's menu opens (tabMenuItems draws its Layouts section).
   onMenu: (open) => { if (open) refreshLayouts(); },
   onArrange: () => arrangementChanged(),
+  onUpdate: () => syncNavModules(), // what is open changed: the left nav's module rows follow
   // A person opens a module while the Conference layout hides the canvas (a link in the chat, a switch in the Layout
   // menu, a fact in the status strip): the first other workspace comes back first, so it opens where it can be seen. The call
   // stays on and goes back to the column. Never for a module asking for another by itself (canvas.js, personOpens).
@@ -1545,12 +1568,12 @@ function askForTap() {
 // Everyone in this space (or aside) now, you among them, with a mark on those on the call, and the list of them, their
 // names and who is on the call, on a press. Live from the live stream's presence (openLive). It belongs to the space, not to
 // the call (Thomas, 2026-10-14: "the 'in the room' widget has the context of the space, not the conf window"), so wider
-// than a phone it is the top bar's (`whoHereTop`): an element tool at the end of its left zone, after the space switcher
-// and the layout tabs, before the Workspace's tools, Layout, the bell and your picture, in a space call or no call, never
-// in an aside (the aside's tools leave the top bar too) nor while Home is shown (Home's own Who's around says it there).
-// Short of room it gives way first (`yieldFirst`, nav-bar.js's fitLeft), before the layout tabs: the names become the
-// count, portraits drop, then it shows only the icon and the short count. On a phone it is the count in the tab bar,
-// before Leave (plan-phone-space-bar.md), in an aside too; its list opens above it there.
+// than a phone it is the top bar's (`whoHereTop`; plan-left-nav-layout.md, decision 1: back in the top bar, at its right):
+// an element tool of its right zone, after the Workspace's tools and before the bell and your picture, in a space call or
+// no call, never in an aside (the aside's tools leave the top bar too) nor while Home is shown (Home's own Who's around
+// says it there). Short of room it gives way first (its `fit`, nav-bar.js's fitRight), before any of the Workspace's tools
+// fold: the names become the count, portraits drop, then it shows only the icon and the short count. On a phone it is the
+// count in the tab bar, before Leave (plan-phone-space-bar.md), in an aside too; its list opens above it there.
 const whoHere = createWhoHere({
   people: livePeople,
   where: () => (inAside() ? word('aside') : word('space')),
@@ -1586,11 +1609,10 @@ whoHere.el.addEventListener('click', (event) => {
   canvas.showBuiltin('conference');
   paintCallTab();
 }, true);
-// Where the layout tabs show, their faces say who is where, so Who is here leaves the top bar (plan-workspaces.md, decision
-// 47); a guest (no tabs) keeps it, and a phone keeps its Online item. tabFacesShown is the layout tabs' (set below).
-let tabFacesShown = () => false;
-const whoHereTopWanted = () => Boolean(currentSpace) && !viewingHome && !inAside() && entered && !phoneWidth() && !tabFacesShown();
-const whoHereTop = { id: 'who-here', bar: 'primary', zone: 'left', group: 'people', groupOrder: 13, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere.el, fit: whoHere.fit, yieldFirst: true, visible: whoHereTopWanted };
+// With the workspaces in the left nav (their faces say who is where) Who is here is back in the top bar all the same
+// (plan-left-nav-layout.md, decision 1, which changes plan-workspaces.md decision 47); a phone keeps its Online tab.
+const whoHereTopWanted = () => Boolean(currentSpace) && !viewingHome && !inAside() && entered && !phoneWidth();
+const whoHereTop = { id: 'who-here', bar: 'primary', zone: 'right', group: 'people', groupOrder: 89, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere.el, fit: whoHere.fit, visible: whoHereTopWanted };
 // --- end who is here ---
 
 // --- the always-on column (plan-one-bar.md, decision 2 and step 6) ---------------------------------------------
@@ -1766,6 +1788,9 @@ const columnWin = () => columnEl.ownerDocument.defaultView || window;
 // no column: the call is its tab there) and never in an aside. The canvas is hidden and the column is the page.
 const conferenceShown = () => currentLayoutTab === 'conference' && Boolean(columnEl) && !inAside() && !phoneWidth() && canvas.columnMode();
 const conferencePageWidth = () => columnEl.parentElement?.clientWidth || columnWin().innerWidth;
+// The room the column may take: the work area's width (the window's, less the left nav's beside it; plan-left-nav-layout.md,
+// step 4), so its drag stops where the work area ends, never under the nav.
+const columnBound = () => conferencePageWidth();
 // Where the call shows now: 'top', 'bottom', 'left' or 'right' in the column (only open, never in an aside: the column
 // is the call there), 'workspace' in the canvas's area, or 'conference' on the Conference layout, where it fills the
 // page beside the chat (callPlaceIn).
@@ -1778,11 +1803,11 @@ function chatWidthFor(want) {
   const place = callPlaceNow();
   if (place === 'conference') return conferenceChatWidth(want, conferencePageWidth());
   if (place === 'workspace') return workChatWidth(want, conferencePageWidth());
-  return clampColumnWidth(want, columnWin().innerWidth);
+  return clampColumnWidth(want, columnBound());
 }
 const columnMaxWidth = () => chatWidthFor(Infinity);
 const columnHeight = () => columnEl.clientHeight || columnWin().innerHeight;
-const columnWidthNow = () => clampColumnWidth(prefs.chatWidth, columnWin().innerWidth);
+const columnWidthNow = () => clampColumnWidth(prefs.chatWidth, columnBound());
 // The chat's width as drawn: the column's, and where the call fills an area of its own (the Conference layout, In the
 // workspace) the same width, held so the call (and In the workspace the canvas) keeps its least.
 const chatWidthShown = () => chatWidthFor(prefs.chatWidth);
@@ -1809,7 +1834,7 @@ function applyColumnSizes() {
   if (!columnEl) return;
   const w = chatWidthShown();
   columnEl.style.setProperty('--side-column-w', `${w}px`);
-  columnEl.classList.toggle('full', !callFillsNow() && w >= columnWin().innerWidth - 8); // its edge kept inside the window
+  columnEl.classList.toggle('full', !callFillsNow() && w >= columnBound() - 8); // its edge kept inside the work area
   const v = columnEl.querySelector('#side-column-splitter');
   v.setAttribute('aria-valuemin', String(COLUMN_MIN));
   v.setAttribute('aria-valuemax', String(Math.max(COLUMN_MIN, columnMaxWidth())));
@@ -3100,15 +3125,19 @@ placeStatusStrip = (tabs) => {
 placeStatusStrip(phoneWidth());
 // --- end the status strip ---
 
-// --- the one bar: the switcher (plan-one-bar.md, decisions 1, 6, 9 and 10, step 7) -----------------------------------
-// In a space the top bar's left zone is the space's name with the switcher's caret as one control (`space-switcher`,
-// in the breadcrumb's place: the breadcrumb is not drawn beside it wider than a phone, and the Spaces slot leaves the
-// bar, setInSpace), then the layout tabs (the owner's, then the workspaces this person added: plan-layout-views.md,
-// plan-workspaces.md, further down); the phase chip is the status strip's, under the bar (plan-space-status-strip.md). Calendar and Map are layouts: their composite on the canvas, beside the always-on
-// column, with no Away. A guest's bar is the name alone (the breadcrumb); an aside's is the switcher, Rejoin call (the
-// right zone) and your picture. On a phone (step 8) the one row is the switcher (the breadcrumb is not drawn beside it
-// at any width), the bell and the menu (the chip is the status strip's line under it); there are no layout tabs there: the tab
-// bar holds a tab per module open, Calendar and Map as their composites' tabs (canvas.js), and the column is not drawn.
+// --- the switcher and the left nav (plan-one-bar.md, decisions 6, 9 and 10; plan-left-nav-layout.md, decision 1, step 4) --
+// In a space wider than a phone the left nav (public/space-nav.js) holds the space's name with the switcher's caret as one
+// control (`space-switcher`), then the workspaces (the owner's, then the workspaces this person added: plan-layout-views.md,
+// plan-workspaces.md, further down) with the modules of the one shown under it, New workspace, and Set up at its foot; the
+// top bar is the logo and the environment's name at its left and the tools at its right, its middle empty (the breadcrumb
+// is not drawn beside the nav, and the Spaces slot leaves the bar, setInSpace); the phase chip is the status strip's, right
+// of the nav (plan-space-status-strip.md). Calendar and Map are layouts: their composite on the canvas, beside the
+// always-on column, with no Away. No left nav for a guest (the bar is the name alone, the breadcrumb), in an aside (its bar
+// is the switcher, Rejoin call at the right and your picture) or while Home is shown. On a phone (step 8) the one row is
+// the switcher (the breadcrumb is not drawn beside it at any width), the bell and the menu (the chip is the status strip's
+// line under it); there are no workspaces there: the tab bar holds a tab per module open, Calendar and Map as their
+// composites' tabs (canvas.js), and the column is not drawn. The switcher and Set up are the registry's where the nav is not
+// drawn, and the nav's where it is (syncSpaceNav, below).
 const oneBar = () => Boolean(currentSpace) && !viewingHome && !guestToken && me?.role !== 'guest';
 // The Workspace's tools (Full screen, Pop out, a module's: nav-bar.js, `workspace: 'only'`) show on every layout tab
 // alike (plan-layout-views.md, decision 5, step 3). Only an aside hides them (an aside has no layouts); on a phone the tab
@@ -3127,7 +3156,8 @@ spaceSwitcherButton.setAttribute('aria-expanded', 'false');
 spaceSwitcherButton.innerHTML = '<i class="fa-solid fa-message fa-fw" aria-hidden="true"></i><span class="crumb-label"></span><i class="fa-solid fa-caret-down fa-fw space-switcher-caret" aria-hidden="true"></i>';
 spaceSwitcherButton.addEventListener('click', () => openSpaceSwitcher(spaceSwitcherButton));
 spaceSwitcher.appendChild(spaceSwitcherButton);
-nav.register({ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9.5, icon: 'caret-down', label: 'Switch', element: spaceSwitcher, visible: () => oneBar() });
+const SWITCHER_TOOL = { id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9.5, icon: 'caret-down', label: 'Switch', element: spaceSwitcher, visible: () => oneBar() };
+nav.register(SWITCHER_TOOL);
 // The switcher reads as the segment the breadcrumb shows last: the space's name and icon, or an aside's own words.
 function paintSpaceSwitcher(seg, icon) {
   if (!spaceSwitcherButton.isConnected) spaceSwitcher.replaceChildren(spaceSwitcherButton); // the name's input went with Set up
@@ -3179,14 +3209,16 @@ function setupTabInAddress(tab) {
 // draws the switcher afresh, so this runs after each draw; the input is one element, so what was typed survives).
 function placeSetupName() {
   if (!settingUp || !hasOwnerRights(me)) return; // a moderator may not rename: the name stays words
-  if (nav.isVisible(nav.get('space-switcher'))) {
+  if (oneBar()) { // the switcher is shown: in the left nav, or the top bar's on a phone
     spaceSwitcher.replaceChildren(setupNameInput);
   }
 }
-// The panel hangs under the header: its top follows the header's height (one row or two, a phone's one).
+// The panel hangs under the header and, wider than a phone, under the status strip right of the left nav: its top follows
+// the lower of the two (the top bar's one row, the strip's row while it shows; a phone's top row and its slim line).
 let setupHeaderWatch = null;
 function placeSetupSide() {
-  const top = topbarEl.getBoundingClientRect().bottom;
+  const strip = subnav.parentNode === spaceAreaEl && subnav.getClientRects().length ? subnav.getBoundingClientRect().bottom : 0;
+  const top = Math.max(topbarEl.getBoundingClientRect().bottom, strip);
   spaceSetup.el.style.setProperty('--setup-top', `${Math.max(0, Math.round(top))}px`);
 }
 // `tab`: the tab asked for (an address's fragment, or /?setup=<id>#<tab>'s); the address's own fragment when not given.
@@ -3197,7 +3229,7 @@ function enterSetup({ tab = location.hash } = {}) {
   document.body.classList.add('setting-up');
   setupNameInput.value = space.name || spaceName;
   updateCrumb(); // the name as the input
-  nav.setActive('setup', true);
+  paintSetupTool(); // pressed
   const opened = spaceSetup.open({
     space,
     owner: hasOwnerRights(me),
@@ -3224,19 +3256,19 @@ function enterSetup({ tab = location.hash } = {}) {
   if (!setupHeaderWatch && typeof ResizeObserver === 'function') {
     setupHeaderWatch = new ResizeObserver(() => { if (settingUp) placeSetupSide(); });
     setupHeaderWatch.observe(topbarEl);
+    setupHeaderWatch.observe(subnav);
   }
 }
 function leaveSetup() {
   if (!settingUp) return;
   settingUp = false;
   document.body.classList.remove('setting-up');
-  nav.setActive('setup', false);
+  paintSetupTool(); // no longer pressed
   setupTabInAddress(null);
   if (spaceSetup.isOpen()) spaceSetup.close();
   document.dispatchEvent(new CustomEvent('app:setup-closed')); // the modules hear it ('setup' event): a setting that acts at once may have changed
   updateCrumb(); // the name back as words, Set up back in the bar
-  const tool = nav.elementOf('setup');
-  if (tool && tool.getClientRects().length) tool.focus();
+  if (setupTool.isConnected && setupTool.getClientRects().length) setupTool.focus();
 }
 // Opening Set up by address (plan-setup-panel.md, step 6): /?setup=<id>#<tab>, the Home card's Set up link, Manage's
 // Edit link and its jump after making a space (app:enter-space { action: 'setup' }). Enters the space (not the call:
@@ -3319,20 +3351,42 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
   spaceSetup.cancel();
 });
-// Set up, wider than a phone, sits after your picture and before the window controls (`place: 'end'`, in their group
-// 'space', so no divider between them; Thomas, 2026-10-13: "Settings should go right before the window controls"). On a
-// phone `place` is not read and it keeps its place in the menu (groupOrder 85, before the bell's 90 and you 999).
-nav.register({ id: 'setup', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 1, place: 'end', icon: 'sliders', label: setupLabel(), toggleable: true, active: false, visible: setupShown, onClick: () => (settingUp ? spaceSetup.cancel() : enterSetup({ tab: '' })) });
-// Set up's tooltip and name for a screen reader: "<space word> Configuration" (Room Configuration, Trip Configuration), in
-// the template's word. Home and an aside have no Set up button.
-// Registered again once the environment's words are in, and when the page enters a space or an aside.
+// Set up is one element (#setup), a toggle shown pressed while the panel is open. Wider than a phone it is the left nav's,
+// at its foot (plan-left-nav-layout.md, "The left nav", 5: an icon and its name, the nav's row look); on a phone it is the
+// registry's, an icon tool in the top bar's menu (groupOrder 85, before the bell's 90 and you 999), drawn as the registry
+// draws one (syncSpaceNav moves it, paintSetupTool draws it for the place it is in). Home, an aside, a guest and a member
+// have none (setupShown).
+const setupTool = document.createElement('button');
+setupTool.type = 'button';
+setupTool.id = 'setup';
+setupTool.addEventListener('click', () => (settingUp ? spaceSetup.cancel() : enterSetup({ tab: '' })));
+const SETUP_TOOL = { id: 'setup', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 1, place: 'end', icon: 'sliders', label: setupLabel(), element: setupTool, visible: setupShown };
+nav.register(SETUP_TOOL);
+// Set up's tooltip and name for a screen reader, and its words in the nav: "<space word> Configuration" (Room Configuration,
+// Trip Configuration), in the template's word. Drawn again once the environment's words are in, and when the page enters a
+// space or an aside.
 function setupLabel() {
   return configurationLabel(word, inAside());
 }
-function paintSetupLabel() {
+paintSetupTool = () => {
+  const inNav = setupTool.parentNode === spaceNav.foot;
+  const label = setupLabel();
+  setupTool.classList.toggle('icon-link', !inNav);
+  for (const c of ['core-link', 'space-nav-row', 'space-nav-setup']) setupTool.classList.toggle(c, inNav);
+  setupTool.classList.toggle('on', settingUp);
+  setupTool.setAttribute('aria-pressed', String(settingUp));
+  setupTool.setAttribute('aria-label', label);
+  if (inNav) delete setupTool.dataset.tip; else setupTool.dataset.tip = label; // its name is on the row in the nav
+  SETUP_TOOL.label = label; // the registry's name for it on a phone, in the template's word
   const tool = nav.get('setup');
-  if (tool && tool.label !== setupLabel()) nav.register({ ...tool, label: setupLabel() });
-}
+  if (tool && tool.label !== label) nav.register({ ...tool, label });
+  const key = `${inNav}|${label}`;
+  if (setupTool.dataset.drawn === key) return;
+  setupTool.dataset.drawn = key;
+  setupTool.innerHTML = `<i class="fa-solid fa-sliders fa-fw" aria-hidden="true"></i>${inNav ? `<span class="core-label">${escapeHtml(label)}</span>` : ''}`;
+};
+function paintSetupLabel() { paintSetupTool(); }
+paintSetupTool();
 // --- end Set up ---
 
 // --- the space's Agents view (plan-agent-edit-delete.md, step 7) --------------------------------------------------------------
@@ -3912,7 +3966,7 @@ function openShapeSheet(layout = null, { workspace = null, start = null, name: n
     picker.destroy();
     dlg.remove();
     if (!savedNow && backTo) backToLayouts(backTo); // a save puts it back once the list is drawn again (above)
-    else if (!savedNow && layoutTabsMore.isConnected && !layoutTabsMore.hidden) layoutTabsMore.focus(); // a new one was asked for in the "..."
+    else if (!savedNow && [spaceNav.newButton, spaceNav.newMenu].includes(tabMenuOpener) && tabMenuOpener.getClientRects().length) tabMenuOpener.focus(); // a new one was asked for from New workspace
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -4185,43 +4239,32 @@ function startChangeIcon(layoutId) {
   });
 }
 
-// --- the workspace tabs (plan-layout-views.md, steps 2 and 3; plan-shared-workspaces.md, step 3) --------------------------
-// Every view is a workspace: in the top bar's left zone, right after the space switcher, one tab per workspace (layoutTabs()
-// in primary-nav.js): the bar (the shared and module workspaces shown for everyone, in the owner's order), then the
-// workspaces this person added (plan-workspaces.md, decision 39), in their order. Each wears the top bar's link look, its
-// icon and its name, `aria-current="page"` on the one shown; each is a button of its own, reached by Tab in order, shown by
-// Enter or Space. A press shows its workspace as this person left it (canvas.showWorkspace: each remembers this person's
-// own arrangement of it), else as it starts (startOf: a shared one's shape, a module's composite or module docked). A
-// tab with something to offer wears one chevron (.layout-tab-menu) that opens its one menu (openTabMenu: the lead, Open for
-// you, Arrange, the workspace's own entries); right-click, the menu key or a long press on the tab opens it too. The tabs' "..."
-// after the last tab shown lists the tabs that did not fit (tabOverflow()), each with its icon, then New workspace (and New
-// workspace for everyone, for those who may share); it shows while a tab is out or New workspace is offered. The tab that
-// opens first and the tab shown never leave. That happens first, before anything folds (nav-bar.js's fitLeft; only Who is
-// here, after them, gives way before they do, Thomas 2026-10-14). No tabs for a guest (decision 14), in an aside, while home
-// is shown, or on a phone (640px and below: the tab bar holds the modules of the workspace shown as module tabs). A load that
-// leaves something out says so under the tab for 6 seconds (#layout-favorites-note, seen) and to #layout-announce (heard,
-// layoutNote).
-const layoutTabsEl = document.createElement('span');
+// --- the workspaces (plan-layout-views.md, steps 2 and 3; plan-shared-workspaces.md, step 3; plan-left-nav-layout.md, step 4) --
+// Every view is a workspace: in the left nav, right under the space switcher, one row per workspace (layoutTabs() in
+// primary-nav.js): the bar (the shared and module workspaces shown for everyone, in the owner's order), then the
+// workspaces this person added (plan-workspaces.md, decision 39), in their order. Each wears the nav's link look, its icon
+// and its name, `aria-current="page"` and the chosen fill on the one shown; each is a button of its own, reached by Tab in
+// order, shown by Enter or Space. A press shows its workspace as this person left it (canvas.showWorkspace: each remembers
+// this person's own arrangement of it), else as it starts (startOf: a shared one's shape, a module's composite or module
+// docked). A row with something to offer wears one chevron (.layout-tab-menu) that opens its one menu (openTabMenu: the
+// lead, Open for you, Arrange, the workspace's own entries); right-click, the menu key or a long press on the row opens it
+// too. Under the row shown, its modules (navModules(), drawNavModules); after the rows, New workspace (newWorkspaceRow,
+// openNewWorkspaceMenu). The list scrolls inside the nav; nothing folds into a "...". No workspaces for a guest (decision
+// 14), in an aside, while home is shown, or on a phone (640px and below: the tab bar holds the modules of the workspace
+// shown as module tabs). A load that leaves something out says so under the row for 6 seconds (#layout-favorites-note,
+// seen) and to #layout-announce (heard, layoutNote).
+const layoutTabsEl = document.createElement('div');
 layoutTabsEl.id = 'layout-tabs';
 layoutTabsEl.className = 'layout-tabs';
 layoutTabsEl.setAttribute('role', 'group');
-layoutTabsEl.setAttribute('aria-label', 'Layouts');
-const layoutTabsMore = document.createElement('button');
-layoutTabsMore.type = 'button';
-layoutTabsMore.id = 'layout-tabs-more';
-layoutTabsMore.className = 'core-link layout-tabs-more';
-layoutTabsMore.dataset.tip = 'More tabs';
-layoutTabsMore.setAttribute('aria-label', 'More tabs');
-layoutTabsMore.setAttribute('aria-haspopup', 'menu');
-layoutTabsMore.setAttribute('aria-expanded', 'false');
-layoutTabsMore.hidden = true;
-layoutTabsMore.innerHTML = '<i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i>';
+layoutTabsEl.setAttribute('aria-label', 'Workspaces');
 const favoritesNote = document.createElement('p');
 favoritesNote.id = 'layout-favorites-note';
 favoritesNote.className = 'layout-favorites-note';
 favoritesNote.setAttribute('aria-hidden', 'true'); // heard through #layout-announce, once
 favoritesNote.hidden = true;
-layoutTabsEl.append(layoutTabsMore, favoritesNote);
+layoutTabsEl.append(favoritesNote);
+spaceNav.hold({ workspaces: layoutTabsEl }); // the nav's list at every width (the nav itself is not drawn on a phone or Home)
 let favoritesNoteTimer = 0;
 let favoritesNoteAt = null; // the tab the note hangs under
 function showFavoritesNote(text) {
@@ -4229,7 +4272,7 @@ function showFavoritesNote(text) {
   favoritesNote.textContent = text;
   favoritesNote.hidden = !text;
   if (!text) return;
-  // Fixed under the tab pressed (the left zone clips what hangs out of it), inside the window.
+  // Fixed under the row pressed (the nav's list clips what hangs out of it), inside the window.
   const at = (favoritesNoteAt && favoritesNoteAt.isConnected && favoritesNoteAt.getClientRects().length ? favoritesNoteAt : layoutTabsEl).getBoundingClientRect();
   const view = favoritesNote.ownerDocument.defaultView || window;
   favoritesNote.style.top = `${Math.round(at.bottom + 6)}px`;
@@ -4308,9 +4351,8 @@ function layoutTabList() {
     space: layoutSpaceId() || '',
   });
 }
-// A guest has no tabs (plan-shared-workspaces.md, decision 14). The group shows while there is a tab, or New workspace to
-// offer in its "..." (a space with nothing in the bar yet).
-const layoutTabsWanted = () => oneBar() && !inAside() && !phoneWidth() && (layoutTabList().length > 0 || mayAddWorkspace());
+// A guest has no workspaces (plan-shared-workspaces.md, decision 14), nor an aside, nor a phone: the left nav is not drawn
+// there (spaceNavShown, below).
 let layoutTabsDrawn = ''; // what the tabs show now, so an unchanged list keeps its buttons (and the keyboard on one)
 function renderLayoutTabs() {
   const list = layoutTabList();
@@ -4345,58 +4387,39 @@ function renderLayoutTabs() {
       caret.innerHTML = '<i class="fa-solid fa-chevron-down fa-fw" aria-hidden="true"></i>';
       return [b, side, caret];
     }).flat();
-    layoutTabsEl.replaceChildren(...buttons, layoutTabsMore, favoritesNote);
+    layoutTabsEl.replaceChildren(...buttons, favoritesNote);
     if (hadId) (layoutTabsEl.querySelector(`[data-layout-tab="${CSS.escape(hadId)}"]`) || layoutTabsEl.querySelector('[data-layout-tab]'))?.focus();
   }
+  layoutTabsEl.hidden = !list.length;
   paintTabSides({ draw: false });
   markLayoutTabs();
-  nav.draw('primary'); // the tabs changed: the bar fits again (fitBar)
+  syncSpaceNav(); // the rows changed: New workspace, the nav's name
 }
 function markLayoutTabs() {
   const shown = shownLayoutTab();
-  let outCurrent = false;
   for (const b of layoutTabsEl.querySelectorAll(':scope > [data-layout-tab]')) {
-    const on = b.dataset.layoutTab === shown;
-    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-    if (on && b.classList.contains('layout-tab-out')) outCurrent = true;
+    if (b.dataset.layoutTab === shown) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   placeModified();
-  layoutTabsMore.classList.toggle('layout-tabs-more-current', outCurrent); // the one shown is in the "..."
+  drawNavModules();
 }
-// The width the bar gives the group (nav-bar.js's fitLeft, while it measures with nothing shrunk): every tab while they
-// all fit; else the tabs leave from the right into the "..." after them, never the tab that opens first nor the tab shown
-// (tabOverflow()). The keyboard on a tab that leaves goes to the "...", where it is now.
-function fitLayoutTabs(avail) {
-  const doc = layoutTabsEl.ownerDocument;
-  const tabs = [...layoutTabsEl.querySelectorAll(':scope > [data-layout-tab]')];
-  const focused = doc.activeElement && layoutTabsEl.contains(doc.activeElement) ? doc.activeElement : null;
-  const sides = tabs.map((b) => sideOfTab(b.dataset.layoutTab));
-  const carets = tabs.map((b) => tabMenuButton(b.dataset.layoutTab));
-  for (const b of [...tabs, ...sides, ...carets]) b?.classList.remove('layout-tab-out');
-  const always = mayAddWorkspace(); // New workspace is in the "...": it always shows
-  layoutTabsMore.hidden = !always;
-  if (!tabs.length || !layoutTabsEl.getClientRects().length) { markLayoutTabs(); return; }
-  const w = (el) => el.getBoundingClientRect().width;
-  const gap = parseFloat(doc.defaultView.getComputedStyle(layoutTabsEl).columnGap) || 0;
-  layoutTabsMore.hidden = false;
-  const more = w(layoutTabsMore);
-  layoutTabsMore.hidden = !always;
-  // A pixel spare: the bar counts the left zone in whole pixels (rounded up) when it decides what folds, so a row that
-  // fits here never folds the right zone; that pixel is the whole margin (no rounding down as well).
-  const current = tabs.findIndex((b) => b.dataset.layoutTab === shownLayoutTab());
-  // A tab, its faces and its caret leave together: its width is all three (the two buttons sit over the tab's end).
-  const after = (el) => (el && !el.hidden ? w(el) + gap + parseFloat(doc.defaultView.getComputedStyle(el).marginLeft || '0') : 0);
-  const widths = tabs.map((b, i) => w(b) + after(sides[i]) + after(carets[i]));
-  // The "..." and its gap are counted once, by tabOverflow (keepMore: it is there whatever fits).
-  const room = avail - 1;
-  const { out, more: showMore } = tabOverflow({ avail: room, gap, widths, more, keepMore: always, current, first: tabs.findIndex((b) => b.dataset.layoutTab === layoutList.firstVisit?.layout) });
-  tabs.forEach((b, i) => { b.classList.toggle('layout-tab-out', out.includes(i)); sides[i]?.classList.toggle('layout-tab-out', out.includes(i)); carets[i]?.classList.toggle('layout-tab-out', out.includes(i)); });
-  layoutTabsMore.hidden = !(showMore || always);
-  markLayoutTabs();
-  if (focused && focused.closest('.layout-tab-out')) layoutTabsMore.focus();
+// The modules of the workspace shown, under its row in the left nav (space-nav.js drawModules): navModules() from what the
+// canvas holds now (canvas.navList), drawn again as the canvas changes (its onUpdate) and as the workspace shown changes.
+function drawNavModules() {
+  const id = currentLayoutTab;
+  const tab = id && spaceNavShown() ? tabButton(id) : null;
+  let after = tab;
+  while (after && after.nextElementSibling?.matches('.layout-tab-side, .layout-tab-menu, .layout-modified')) after = after.nextElementSibling;
+  const rows = tab ? navModules({ ...canvas.navList(), guest: Boolean(guestToken) || me?.role === 'guest', aside: inAside(), space: layoutSpaceId() || '' }) : [];
+  spaceNav.drawModules(rows, { after, label: tab ? tabLabelOf(id) : '' });
+}
+// A module row's press (plan-left-nav-layout.md, "The left nav", 3; the plan's lean): that module's window into view and the
+// keyboard on it (canvas.bring). It opens, closes and moves nothing, so it does the same on a locked workspace.
+function bringModule(id) {
+  canvas.bring(id);
 }
 // A press shows the tab's workspace, one click, no confirm; the keyboard stays on the tab. The bars are drawn again (the
-// focused module's own tools change with the workspace) and the tabs fitted again (the one shown never goes into the "...").
+// focused module's own tools change with the workspace) and its modules drawn under its row in the left nav.
 // Each workspace comes back as this person left it, else as it starts (startOf): a module's composite or module docked,
 // filling the canvas; a shared one's shape, placed by loadShape (an area this person can't open closed up). The Conference
 // names no module: the canvas empties as for any workspace, then gives way to the call and the chat (syncConferenceView).
@@ -4488,7 +4511,7 @@ layoutTabsEl.addEventListener('click', (event) => {
   if (!button) return;
   goBackToast?.close(); // pressing a tab is the person's own choice: the Go back after a bring has done its job
   pressLayoutTab(button.dataset.layoutTab, button);
-  if (button.isConnected && !button.classList.contains('layout-tab-out')) button.focus();
+  if (button.isConnected) button.focus();
 });
 // Right-click, the menu key (Shift+F10) or a long press on a tab with a menu: its menu, as the caret opens it.
 layoutTabsEl.addEventListener('contextmenu', (event) => {
@@ -4498,38 +4521,69 @@ layoutTabsEl.addEventListener('contextmenu', (event) => {
   event.preventDefault();
   openTabMenu(id);
 });
-// The "..." (the tab bar's menu): the tabs that did not fit, in their order, each with its icon; then New workspace for
-// everyone signed in who may keep one (plan-workspaces.md, decisions 39 and 43), while they have fewer than the limit; New
-// workspace for everyone for those who may share (plan-shared-workspaces.md, decision 11), while the space has fewer than
-// 10; and Manage tabs (decision 43, manageTabs).
+// New workspace (plan-left-nav-layout.md, "The left nav", 4): a row after the workspaces for everyone signed in who may keep
+// one (plan-workspaces.md, decisions 39 and 43; never a guest or an agent: mayOwn), while the space's list is in. Its press
+// opens the name sheet and then the two-step picker (openNewWorkspace), or, at the limit, its menu, where the greyed entry
+// says why. Its chevron's menu (the planner's lean: Manage tabs moves into it) holds New workspace, New workspace for
+// everyone for those who may share (plan-shared-workspaces.md, decision 11), while the space has fewer than 10, and
+// Manage tabs (decision 43, manageTabs).
 const mayAddWorkspace = () => mayOwn() && Boolean(layoutList.spaceId) && layoutList.spaceId === layoutSpaceId() && !inAside();
-layoutTabsMore.addEventListener('click', () => {
-  const out = new Set([...layoutTabsEl.querySelectorAll(':scope > [data-layout-tab].layout-tab-out')].map((b) => b.dataset.layoutTab));
-  const shown = shownLayoutTab();
-  const items = layoutTabList().filter((t) => out.has(t.layout)).map((t) => ({
-    icon: t.icon,
-    label: t.label,
-    radio: true,
-    checked: t.layout === shown,
-    onPick: () => pressLayoutTab(t.layout, layoutTabsMore),
-  }));
-  if (mayAddWorkspace()) {
-    const full = layoutList.ownLimit > 0 && layoutList.own.length >= layoutList.ownLimit;
-    if (items.length) items.push({ divider: true });
-    items.push(full
-      ? { icon: 'plus', label: 'New workspace', disabled: true, hint: `You have ${layoutList.ownLimit} here. Delete one first.` }
-      : { icon: 'plus', label: 'New workspace', onPick: () => { tabMenuOpener = layoutTabsMore; openNewWorkspace(); } });
-    if (layoutList.canShare && !guestMode) {
-      const many = layoutList.shared.length >= SHARED_LIMIT;
-      items.push(many
-        ? { icon: 'user-group', label: 'New workspace for everyone', disabled: true, hint: `This ${word('space')} has ${SHARED_LIMIT}. Delete one first.` }
-        : { icon: 'user-group', label: 'New workspace for everyone', onPick: () => { tabMenuOpener = layoutTabsMore; openNewSharedWorkspace(); } });
-    }
-    items.push({ icon: 'sliders', label: 'Manage tabs', onPick: () => { tabMenuOpener = layoutTabsMore; manageTabs(); } });
+const ownFull = () => layoutList.ownLimit > 0 && layoutList.own.length >= layoutList.ownLimit;
+const ownFullHint = () => `You have ${layoutList.ownLimit} here. Delete one first.`;
+function newWorkspaceItems(from) {
+  if (!mayAddWorkspace()) return [];
+  const items = [ownFull()
+    ? { icon: 'plus', label: 'New workspace', disabled: true, hint: ownFullHint() }
+    : { icon: 'plus', label: 'New workspace', onPick: () => { tabMenuOpener = from; openNewWorkspace(); } }];
+  if (layoutList.canShare && !guestMode) {
+    const many = layoutList.shared.length >= SHARED_LIMIT;
+    items.push(many
+      ? { icon: 'user-group', label: 'New workspace for everyone', disabled: true, hint: `This ${word('space')} has ${SHARED_LIMIT}. Delete one first.` }
+      : { icon: 'user-group', label: 'New workspace for everyone', onPick: () => { tabMenuOpener = from; openNewSharedWorkspace(); } });
   }
-  tabMenuOpener = layoutTabsMore;
-  openHostMenu(layoutTabsMore, items);
-});
+  items.push({ divider: true }, { icon: 'sliders', label: 'Manage tabs', onPick: () => { tabMenuOpener = from; manageTabs(); } });
+  return items;
+}
+function openNewWorkspaceMenu(from) {
+  tabMenuOpener = from;
+  openHostMenu(from, () => newWorkspaceItems(from));
+}
+function newWorkspaceRow(from) {
+  if (!mayAddWorkspace()) return;
+  if (ownFull()) { openNewWorkspaceMenu(spaceNav.newMenu); return; }
+  tabMenuOpener = from;
+  openNewWorkspace();
+}
+// The left nav is drawn in a space wider than a phone, never for a guest, in an aside or while Home is shown
+// (plan-left-nav-layout.md, "Asides, guests, agents and Home"). Where it is drawn it holds the switcher, the workspaces and
+// Set up, and the top bar does not (they leave its registry: its middle is empty, and the breadcrumb is not drawn,
+// body.space-nav-on in style.css); where it is not, the switcher and Set up are the registry's again (the top bar's, the
+// phone's menu). Run as the window crosses a phone's width (placeSubnav), as the space, Home or an aside comes and goes
+// (updateCrumb), and as the workspaces change (renderLayoutTabs).
+function spaceNavShown() {
+  return oneBar() && !inAside() && !phoneWidth();
+}
+syncSpaceNav = () => {
+  const on = spaceNavShown();
+  spaceNav.el.hidden = !on;
+  for (const body of new Set([document.body, topbarEl.ownerDocument.body])) body.classList.toggle('space-nav-on', on);
+  if (on) {
+    if (nav.get('space-switcher')) nav.unregister('space-switcher');
+    if (nav.get('setup')) nav.unregister('setup');
+    spaceNav.hold({ switcher: spaceSwitcher, workspaces: layoutTabsEl, setup: setupTool });
+    spaceSwitcher.hidden = false;
+    setupTool.hidden = !setupShown();
+  } else {
+    if (!nav.get('space-switcher')) nav.register(SWITCHER_TOOL);
+    if (!nav.get('setup')) nav.register(SETUP_TOOL);
+  }
+  paintSetupTool();
+  spaceNav.setName(on ? spaceName : '');
+  spaceNav.showNew({ shown: on && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
+  drawNavModules();
+};
+syncNavModules = () => drawNavModules();
+syncSpaceNav();
 // The shared workspaces a space may have (server/layouts.js LAYOUT_LIMITS.shared): the server keeps the limit; this only greys the entry.
 const SHARED_LIMIT = 10;
 // A tab's own buttons, by workspace id.
@@ -4542,7 +4596,7 @@ function menuOpener() {
   const shown = (b) => Boolean(b) && b.isConnected && b.getClientRects().length > 0;
   if (shown(tabMenuOpener)) return tabMenuOpener;
   const caret = tabMenuButton(currentLayoutTab);
-  return shown(caret) ? caret : tabButton(currentLayoutTab) || layoutTabsMore;
+  return shown(caret) ? caret : tabButton(currentLayoutTab) || spaceNav.newButton;
 }
 // Opens a tab's one menu under the control it was pressed from (`from`: the tab's faces), else under its chevron, so the same
 // control closes it again. On the tab shown
@@ -4582,10 +4636,6 @@ layoutTabsEl.addEventListener('click', (event) => {
   tabPress = null;
   event.stopImmediatePropagation(); // the long press opened the menu: the lift is not a press of the tab
 }, true);
-// Right after the space switcher, in the views' place (group `views`, after their phone-only entries). Who is here, after
-// them, gives way first (its `yieldFirst`); then the tabs go into their "...", before anything on the right folds.
-nav.register({ id: 'layout-tabs', bar: 'primary', zone: 'left', group: 'views', groupOrder: 12, order: 10, icon: 'columns', label: 'Layouts', element: layoutTabsEl, visible: layoutTabsWanted, fit: fitLayoutTabs });
-tabFacesShown = () => oneBar() && layoutTabsWanted(); // Who is here leaves the top bar where the tabs show their faces
 // --- end the layout tabs ---
 
 // --- presence on tabs (plan-workspaces.md, decision 47) -----------------------------------------------------------------
@@ -7065,6 +7115,7 @@ function updateCrumb() {
   const last = segs[segs.length - 1] || null;
   paintSpaceSwitcher(last, last ? iconOf(last) : spaceCrumbIcon(null));
   setInSpace(oneBar());
+  syncSpaceNav(); // the left nav: in a space wider than a phone, its name the space's
   if (settingUp && !canSetUp()) spaceSetup.cancel(); // home over the space, an aside, a space left: Set up ends
   placeSetupName(); // while setting up, the current segment is the name's input
   nav.draw('secondary');
@@ -8491,7 +8542,7 @@ function setUpPopoutWindow(win) {
   // The whole app moves: the header too, so everything works from where you are. Moving a
   // node adopts it into the new document, video and audio and all.
   win.document.body.appendChild(topbarEl);
-  win.document.body.appendChild(workEl); // the canvas and the always-on column beside it, as one
+  win.document.body.appendChild(spaceBodyEl); // the left nav, the status strip, the canvas and the always-on column beside it, as one
   placeSubnav(); // phone or wide by this window's width now: the tab bar, or the chooser's button and list
   canvas.popped(); // the modules open again in this window
   $('away').hidden = false;
@@ -8528,7 +8579,7 @@ function setUpPopoutWindow(win) {
   setTimeout(applyLayout, 50);
   win.addEventListener('pagehide', () => {
     document.body.prepend(topbarEl);
-    document.body.appendChild(workEl);
+    document.body.appendChild(spaceBodyEl);
     placeSubnav(); // and by this window's again
     canvas.popped(); // and back in this one
     $('away').hidden = true;

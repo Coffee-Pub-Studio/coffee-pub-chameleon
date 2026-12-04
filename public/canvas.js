@@ -112,7 +112,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // handoff a page over the call gets: from=space and the names for its header), so a link inside it that leads on to
 // another page keeps its way back. `onCompositeLoad(frame)`: each page that loads in a composite's frame, so the page
 // can take the header links inside it (home, which must not navigate the top window away from the call).
-export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onArrange = null, onOpening = null } = {}) {
+export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onArrange = null, onOpening = null, onUpdate = null } = {}) {
   // The phone's tab bar (#modules-menu, `sdk-tabbar-tabs` while the window is a phone's width: space.js's placeSubnav):
   // a tab per module, Chat first; the conference is not a tab there (the call is the bar's pinned call item, space.js).
   // Wider than a phone the tab menu (openMenu, below) is the one place to show and hide modules: the page's shared menu
@@ -3240,6 +3240,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     paintLock();
     if (canvasEmpty) canvasEmpty.hidden = onCanvas();
     for (const a of areas.values()) a.menu?.redraw(); // an empty area's chooser lists only what is not open
+    onUpdate?.(); // the page's list of what is open (the left nav's module rows, navList) follows
     if (!inline()) { refreshMenu(); return; }
     // The phone's tab bar (the Tab bar family, system.css): a tab per module, the chat first; the conference is not a
     // tab (the call is the bar's pinned call item, space.js). The current tab is the view being shown.
@@ -3561,6 +3562,31 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     builtinMode: (id) => opened.get(id)?.mode || null,
     // The view being shown on a narrow canvas (a phone: the chat, a module or the conference), or null wider.
     shownView: () => (isNarrow() ? view : null),
+    // What the left nav lists under the workspace shown (plan-left-nav-layout.md, step 4): navModules()'s inputs from here
+    // (public/primary-nav.js; the page adds who is looking and the space). The built-in modules only where they are the
+    // canvas's (not the always-on column's), as the phone's tabs list them; `current` is the view shown on a narrow canvas.
+    navList: () => ({
+      builtin: columnMode() ? [] : [...builtins.values()].map((def) => ({ id: def.id, name: def.name, icon: def.icon, order: def.order, allowed: !def.allowed || def.allowed() })),
+      modules: available.map((m) => ({ id: m.id, name: m.name, icon: m.icon })),
+      open: [...opened.keys()],
+      current: isNarrow() ? view : null,
+      locked,
+      unread: Object.fromEntries([...builtins.keys()].map((id) => [id, builtinUnread[id] || 0]).concat(available.map((m) => [m.id, unreadOf(m.id)]))),
+    }),
+    // A left nav module row's press (the plan's lean): an open module's window into view and the keyboard on its title. It
+    // opens, closes and moves nothing (a floating one comes to the front, a window of its own is focused, a docked one is
+    // scrolled into view), so it does the same on a locked workspace. Says whether there was one to bring.
+    bring(id) {
+      const mod = opened.get(readId(id));
+      if (!mod) return false;
+      if (mod.mode === 'window') { mod.win?.focus?.(); return true; }
+      if (mod.mode === 'float' && mod.el?.style) front(mod.el);
+      const head = mod.frame?.titlebar || null;
+      (head || mod.el)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      const title = head?.querySelector('.mf-titlebar-title') || null;
+      if (title) title.focus(); else mod.el?.focus?.();
+      return true;
+    },
     // A notification's toast asks the call to open the module on the canvas.
     handleNotification(n) {
       if (n.scope !== 'space' || n.spaceId !== spaceId) return false;
