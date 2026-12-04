@@ -6,6 +6,8 @@
   // list depth 4, a formula 2000 characters; beyond them the source is shown as text.
 
   const DL_SCHEMES = ['http', 'https', 'mailto', 'object'];
+  // The one address a picture has: the id of a file in this module's uploads (24 hex, as the server makes it). Nothing else is a picture.
+  const DL_PICTURE_ADDRESS = /^upload:([0-9a-f]{24})$/;
   // Whitespace, control, invisible and direction characters inside an address are not an escape: take them all out first.
   const DL_ADDRESS_NOISE = /[\u0000- \u007f-\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u2064\u2066-\u206f\u3000\ufeff]/g;
 
@@ -152,7 +154,15 @@
           else out.push({ t: 'link', href: a.href, ...dlTitle(k.title), c: sub() });
           break;
         }
-        default: out.push({ ...dlText(k.raw != null ? k.raw : k.text), raw: true }); // html, images, footnotes, anything else: its source, as text (raw: a later editor shows it as a source node)
+        case 'image': {
+          // A picture is exactly ![alt](upload:<24 hex>): no title, an alt of at most DL.altMax characters. Any other picture stays its source.
+          const id = DL_PICTURE_ADDRESS.exec(String(k.href || ''));
+          const alt = id && !k.title ? dlCleanLine(Array.isArray(k.tokens) && k.tokens.length ? dlPlain(k.tokens) : dlDecodeText(String(k.text == null ? '' : k.text)), DL.altMax + 1) : '';
+          if (id && !k.title && alt.length <= DL.altMax) out.push({ t: 'picture', id: id[1], alt });
+          else out.push({ ...dlText(k.raw), raw: true });
+          break;
+        }
+        default: out.push({ ...dlText(k.raw != null ? k.raw : k.text), raw: true }); // html, footnotes, footnotes, anything else: its source, as text (raw: a later editor shows it as a source node)
       }
     }
     return out;
@@ -241,6 +251,7 @@
       if (!n || typeof n !== 'object') continue;
       if (n.t === 'text' || n.t === 'code') out += n.v;
       else if (n.t === 'object') out += n.label;
+      else if (n.t === 'picture') out += n.alt || 'Picture';
       else if (n.t === 'br') out += ' ';
       else if (n.t === 'math') out += `${n.tex} `;
       else if (n.t === 'source' || n.t === 'codeblock') out += `${n.v} `;
@@ -253,7 +264,8 @@
 
   // ---- description -> elements --------------------------------------------------------------------------------------------
   // hooks (all optional): math(el, tex, display) -> true when it drew the formula (the one place that may set HTML, and it is
-  // the page's, not ours); object(el, ref) fills the chip of an object link, else the label shows.
+  // the page's, not ours); object(el, ref) fills the chip of an object link, else the label shows; picture(img, { id, alt }) gives the
+  // <img> its address (the page's; without it a picture is only its words).
   function dlBuild(desc, doc, hooks = {}) {
     const el = (tag, cls) => { const e = doc.createElement(tag); if (cls) e.className = cls; return e; };
     const txt = (v) => doc.createTextNode(v);
@@ -278,6 +290,15 @@
           e.textContent = n.label || 'Link';
           if (hooks.object) hooks.object(e, { module: n.module, kind: n.objectKind, id: n.id, label: n.label });
           parent.appendChild(e);
+        } else if (n.t === 'picture') {
+          // With no picture hook (a thumbnail, an excerpt) the picture is its words, never an <img>: nothing is fetched for it.
+          if (hooks.picture) {
+            const e = el('img', 'dl-picture');
+            e.setAttribute('alt', n.alt || 'Picture');
+            e.setAttribute('data-id', n.id);
+            hooks.picture(e, { id: n.id, alt: n.alt });
+            parent.appendChild(e);
+          } else { const e = el('span', 'dl-picture-words'); e.textContent = n.alt || 'Picture'; parent.appendChild(e); }
         } else if (n.t === 'math') parent.appendChild(formula(n));
       }
     };

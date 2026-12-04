@@ -29,7 +29,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { CASES, BREAK_CASES, breaksText, HOSTILE, fuzzDocs } from './support/rich-corpus.mjs';
+import { CASES, PICTURE_CASES, BREAK_CASES, breaksText, HOSTILE, fuzzDocs } from './support/rich-corpus.mjs';
 
 const t0 = Date.now();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -102,7 +102,7 @@ test('the mapping files have no page, host or HTML words', () => {
 // ---- 2. the schema ---------------------------------------------------------------------------------------------------------------
 test('schema: the nodes and marks the plan names, and no others', () => {
   assert.deepEqual(Object.keys(N).sort(), ['blockquote', 'bullet_list', 'code_block', 'doc', 'formula', 'formula_block', 'grid', 'grid_cell', 'grid_head', 'grid_row', 'hard_break',
-    'heading', 'horizontal_rule', 'list_item', 'object', 'ordered_list', 'page_break', 'paragraph', 'source', 'source_block', 'text']);
+    'heading', 'horizontal_rule', 'list_item', 'object', 'ordered_list', 'page_break', 'paragraph', 'picture', 'source', 'source_block', 'text']);
   assert.deepEqual(Object.keys(M).sort(), ['code', 'em', 'link', 'strike', 'strong']);
   assert.equal(L.dlRichSchema(PM), schema, 'the schema is made once');
 });
@@ -177,7 +177,7 @@ function shown(md) {
 function lostWords(md, doc) {
   const words = (s) => (s.toLowerCase().match(/[a-z]{2,}/g) || []);
   const held = [];
-  doc.descendants((n) => { held.push(n.isText ? n.text : n.type.name); for (const v of Object.values(n.attrs)) held.push(String(v)); for (const m of n.marks) for (const v of Object.values(m.attrs)) held.push(String(v)); return true; });
+  doc.descendants((n) => { held.push(n.isText ? n.text : n.type.name === 'picture' ? 'picture upload' : n.type.name); for (const v of Object.values(n.attrs)) held.push(String(v)); for (const m of n.marks) for (const v of Object.values(m.attrs)) held.push(String(v)); return true; });
   const have = new Map();
   for (const w of words(held.join(' '))) have.set(w, (have.get(w) || 0) + 1);
   const lost = [];
@@ -204,7 +204,7 @@ const runCase = ([name, md1, want, flag]) => {
   } catch (err) { row = { name, status: 'ERROR', err: String(err && err.stack ? err.stack.split('\n').slice(0, 3).join(' | ') : err), md1, want }; }
   return row;
 };
-for (const c of CASES) results.push(runCase(c));
+for (const c of [...CASES, ...PICTURE_CASES]) results.push(runCase(c));
 const breakResults = BREAK_CASES.map(runCase);
 const by = (st) => results.filter((r) => r.status === st);
 test('corpus: no case changes in meaning, and none fails', () => {
@@ -226,7 +226,7 @@ test('corpus: the whole corpus as one document is a fixed point and reads the sa
   assert.equal(shown(m2), shown(whole));
 });
 test('corpus: a source node writes its Markdown back word for word', () => {
-  for (const [name, md1] of CASES) {
+  for (const [name, md1] of [...CASES, ...PICTURE_CASES]) {
     if (md1.length > 20000) continue;
     const doc = P(md1);
     const out = S(doc);
@@ -255,7 +255,7 @@ test('page break: top level only (a list, a quote or a row cannot hold one); the
   assert.deepEqual(P('> a\n>\n> _ _ _\n').toJSON().content[0].content.map((x) => x.type), ['paragraph', 'horizontal_rule']);
 });
 test('page break: the editor never writes `_ _ _` for an ordinary rule, and an ordinary rule written `_ _ _` is a break', () => {
-  for (const [name, md1] of CASES) assert.ok(!/(^|\n)_ _ _(\n|$)/.test(S(P(md1))), `${name}: a rule was written as _ _ _`);
+  for (const [name, md1] of [...CASES, ...PICTURE_CASES]) assert.ok(!/(^|\n)_ _ _(\n|$)/.test(S(P(md1))), `${name}: a rule was written as _ _ _`);
   assert.equal(S(P('a\n\n* * *\n\n___\n\n- - -\n')), 'a\n\n---\n\n---\n\n---\n');
   assert.deepEqual(kindsOf(P('a\n\n_ _ _\n')), ['paragraph', 'page_break']);
 });
@@ -507,6 +507,6 @@ for (const st of ['EXACT', 'CANONICALISED', 'LOST', 'CHANGED', 'ERROR']) {
   }
 }
 const secs = ((Date.now() - t0) / 1000).toFixed(1);
-const summary = `corpus ${CASES.length}: ${by('EXACT').length} exact, ${by('CANONICALISED').length} canonicalised, ${by('CHANGED').length + by('ERROR').length} changed, ${by('LOST').length} lost; page-break cases ${breakResults.length}: ${breakResults.filter((r) => r.status === 'EXACT').length} exact, ${breakResults.filter((r) => r.status === 'CANONICALISED').length} canonicalised, ${breakResults.filter((r) => r.status !== 'EXACT' && r.status !== 'CANONICALISED').length} changed or lost; ${fuzzSummary}; hostile ${hostileCount}`;
+const summary = `corpus ${CASES.length + PICTURE_CASES.length}: ${by('EXACT').length} exact, ${by('CANONICALISED').length} canonicalised, ${by('CHANGED').length + by('ERROR').length} changed, ${by('LOST').length} lost; page-break cases ${breakResults.length}: ${breakResults.filter((r) => r.status === 'EXACT').length} exact, ${breakResults.filter((r) => r.status === 'CANONICALISED').length} canonicalised, ${breakResults.filter((r) => r.status !== 'EXACT' && r.status !== 'CANONICALISED').length} changed or lost; ${fuzzSummary}; hostile ${hostileCount}`;
 if (fails.length) { console.error(`documents rich mapping: ${fails.length} failed, ${passed} passed (${summary})`); for (const f of fails) console.error(`  - ${f}`); process.exit(1); }
 console.log(`documents rich mapping: ${passed} tests passed in ${secs} s (${summary})`);

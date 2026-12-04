@@ -18,6 +18,7 @@
     gridCols: 20,
     listDepth: 4,
     formulaMax: 2000,
+    altMax: 200, // a picture's words (alt)
   });
 
   // Direction-control and zero-width characters (bidi marks and overrides, isolates, zero-width space/joiners, word joiner,
