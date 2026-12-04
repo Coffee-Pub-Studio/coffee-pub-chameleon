@@ -1,11 +1,13 @@
 # Template Modules Plan
 
-**Audience:** Thomas, who decided decisions 1 to 3 below and decides the open questions; server-development, which builds the
+**Audience:** Thomas, who decided decisions 1 to 5 below and decides the open questions; server-development, which builds the
 server half (`server/templates.js`, `server/store.js`, `server/modules.js`, `server/index.js`, the checks in `tools/`);
 experience-design, which builds the pages (the host console, Manage, Add space, Set up, the layout picker); content-manager
 for the guides once Thomas names the build kind.
 
-**Status:** draft for Thomas, 2026-12-04. Not approved; nothing built. From his decisions of 2026-12-04, taken with
+**Status:** draft for Thomas, 2026-12-04. Decisions 1 to 5 taken, with clickable choices (4 and 5 answer open questions 1
+and 2, both as the plan's lean); steps 1 and 2 no longer wait on Thomas. Not yet approved as a whole; nothing built. From his
+decisions of 2026-12-04, taken with
 clickable choices while designing the shipped templates, recorded on GitHub #1524 ("Core: Remove the Default template and
 assign a template everywhere") and #1525 ("Core: Templates, the modules a space may use, and asking for modules"). His
 words on #1524: "We are going to delete the default template. Like creating an environment, the admin needs to assign a
@@ -80,8 +82,8 @@ enabled for the environment." And the Default template, which offers everything 
 | [plan-templates-redesign](plan-templates-redesign.md) 31 | On a template change the old planner turns off in that space | **Changes**: a template change turns nothing off. Data is untouched either way. |
 | [plan-environment-templates](plan-environment-templates.md) 4 | "Unset, everything is as today" | **Changes**: an environment always gets a template when it is made. |
 | [plan-environment-templates](plan-environment-templates.md) 3 and 7 | "Defaults, never locks"; a template's modules are on in every space | **Returns to these**, which decision 10 above had overridden. |
-| [plan-space-templates](plan-space-templates.md) 2, `template-choice.js` | "Same as the environment" as a space's choice | **Touches**: see question 1. |
-| `CLAUDE.md`, Rules | "A single-environment install (no `BASE_DOMAIN`) must keep behaving exactly as before" | **Conflicts**: a fresh single install with no `TEMPLATE` can no longer start on Default. See question 2. |
+| [plan-space-templates](plan-space-templates.md) 2, `template-choice.js` | "Same as the environment" as a space's choice | **Changes** (decision 4): every space records its own template; "Same as the environment" goes. |
+| `CLAUDE.md`, Rules | "A single-environment install (no `BASE_DOMAIN`) must keep behaving exactly as before" | **Conflicts**: a fresh single install with no `TEMPLATE` can no longer start on Default. Thomas accepted this one exception (decision 5); `CLAUDE.md` is not changed. |
 
 ## Reuse check
 
@@ -113,6 +115,15 @@ Thomas, 2026-12-04, with clickable choices, on #1524 and #1525. Only these are h
    the only gate. The left nav and shared layouts both draw only from that list, but each is its own choice: a module can
    be in a layout with no nav entry. A template sets the starting choices (nav, layouts, names, labels, settings) and
    nothing more. Turned down: the template stays the gate, with rules against drift.
+4. **Every space records its own template.** The template picker starts on the environment's template. "Same as the
+   environment" and the owner's `spaceTemplates` switch go. Nothing falls back to anything, which fits "Default is
+   meaningless". An environment's template change then reaches Home, the Lobby and new spaces, not existing spaces.
+   (Answers open question 1; unblocks step 2.)
+5. **A single install with no `TEMPLATE` on a fresh data folder refuses to start and lists the templates**, as an unknown
+   `TEMPLATE` already does; the example compose file gets `TEMPLATE`. Thomas accepted that this is the one case where a
+   single install behaves differently from before (`CLAUDE.md`: "A single-environment install must keep behaving exactly
+   as before"). The exception is recorded here; `CLAUDE.md` is not changed, since only Thomas edits it. (Answers open
+   question 2; unblocks step 2.)
 
 Left open by Thomas the same day, and asked below: the request flow for a module that is not enabled; what "enabled for the
 environment" means in the host console and in Manage; whether a space can narrow the list.
@@ -159,13 +170,13 @@ environment" means in the host console and in Manage; whether a space can narrow
   check, the "Default first" order (bundled templates list by id), the Default 403s on `PATCH` and `DELETE`, and the
   `default` entry in `tools/template-versions.json`.
 - **Making an environment needs a template.** The host console's create (and the sign-up form, where it exists): a request
-  with no `template`, or one the server does not have, is refused 400 "Pick a template." On a single install, see question 2
-  (lean: fresh data with no `TEMPLATE` does not start, and says which templates there are, as an unknown `TEMPLATE` already
-  does).
+  with no `template`, or one the server does not have, is refused 400 "Pick a template." On a single install (decision 5),
+  fresh data with no `TEMPLATE` does not start, and says which templates there are, as an unknown `TEMPLATE` already
+  does; the example compose file gets `TEMPLATE`.
 - **Making a space records a template.** `addSpace` always writes `space.template`. `POST /api/spaces` takes `template`;
   when it is left out, the server records the environment's template id on the space (a written choice, not a read-time
-  fallback), so a set-up agent and the starter spaces keep working. Whether "Same as the environment" stays as a live link
-  is question 1.
+  fallback), so a set-up agent and the starter spaces keep working. "Same as the environment" is gone as a live link, and
+  so is `settings.spaceTemplates` (decision 4).
 - **A recorded template the server no longer has** (the host deleted one of its own, a release dropped a bundled one): the
   place reads no template (the core words, the manifests' own names, no phases), logs one line, and Manage's Template tab
   says "This <environment>'s template is gone. Pick one." No module is affected, since the template no longer gates. This is
@@ -183,8 +194,9 @@ environment" means in the host console and in Manage; whether a space can narrow
   template" and the create button waits for one. The switch on an environment's panel lists no Default.
 - **Manage, Template tab:** no Default in the choices; the "gone" sentence above; the shipped template pages no longer
   carry the Default-only read-only paths (`host-templates.js` `DEFAULT_ID`, `template-pages.js`).
-- **Add space and Set up's Template choice** (`template-choice.js`, `space-add.js`, `space-setup.js`): per question 1. The
-  question about modules turning off on a change goes.
+- **Add space and Set up's Template choice** (`template-choice.js`, `space-add.js`, `space-setup.js`): per decision 4, the
+  picker starts on the environment's template and has no "Same as the environment" choice; the owner's `spaceTemplates`
+  switch goes from Manage. The question about modules turning off on a change goes.
 - **Manage, Modules:** the switch says what it does now: "On in every <space>". Nothing else changes until question 3.
 - **The layout picker:** in a space (Set up, New workspace) it offers the modules enabled for the environment (it reads
   `shapeOptions(space)` already). In a template editor it offers the modules the template lists, as now.
@@ -210,7 +222,7 @@ where, what the asker sees while waiting and after, how the plan cap is said, an
 2. **Delete Default, server half** (server-development, core, M). The file, the constant, the start check, `"*"`, the 403s,
    the version entry; environments and spaces always record a template; the gone state; delete-in-use refused; the tab-row
    check and the shipped-template name and icon check (the shipped files get placeholder names and icons until step 5, so
-   `main` stays green, or the check lands with step 5: the builder says which). Needs step 1, and questions 1 and 2. *Check:*
+   `main` stays green, or the check lands with step 5: the builder says which). Needs step 1; decisions 4 and 5 settle what it builds. *Check:*
    `check-templates`, `check-space-templates`, `check-space-template-choice`, `check-template-seed`, `check-host-registry`,
    `check-admin-load` and every check the grep for `'default'` finds (about 30 files in `tools/` name it; the build lists the
    ones it changed).
@@ -249,7 +261,8 @@ where, what the asker sees while waiting and after, how the plan cap is said, an
    tab list is the space's own and is not reseeded; the old planner shows only where someone puts it.
 3. **About 30 checks name Default.** A green `main` after step 2 depends on finding them all. Mitigation: the grep in step 2
    and the core-stability rule (no core work on top of a red check).
-4. **A single install's first start changes** (question 2), which `CLAUDE.md` says must keep behaving as before.
+4. **A single install's first start changes** (decision 5), which `CLAUDE.md` says must keep behaving as before. Thomas
+   decided it: this is the one accepted exception.
 
 ## What is not decided
 
@@ -260,13 +273,8 @@ where, what the asker sees while waiting and after, how the plan cap is said, an
 
 ## Open questions for Thomas
 
-1. **Does a space record its own template, or may it still read the environment's live ("Same as the environment")?**
-   Lean: every space records one; the choice starts on the environment's template; "Same as" and the owner's
-   `spaceTemplates` switch go. An environment's template change then reaches Home, the Lobby and new spaces, not existing
-   spaces. Blocks step 2.
-2. **A single install with no `TEMPLATE` on fresh data: refuse to start, or start and ask the owner to pick before any space
-   is made?** Lean: refuse to start, listing the templates, as an unknown `TEMPLATE` already does; the example compose file
-   gets `TEMPLATE`. This breaks the `CLAUDE.md` single-install rule for that one case, so it needs your word. Blocks step 2.
+1. Answered, see decision 4. (The numbers below stay as they are, so the references to them hold.)
+2. Answered, see decision 5.
 3. **Asking for a module: who asks, who answers, what the asker sees, and what an approval widens?** Lean: a member or
    moderator asks from the layout picker (a "More" list of modules the plan allows that are not on) and from an area whose
    module is off; owners and the admin answer in Manage > Modules and by the bell (`tellOwners`); the asker sees "Asked"
