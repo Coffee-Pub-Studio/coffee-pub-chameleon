@@ -2,12 +2,13 @@
 
 **Audience:** Thomas decides what a document's picture is, how it is written and what ships. experience-design (the
 Documents module agent) builds the module's side; server-development builds the one shared core piece named in step 1
-if Thomas agrees; quality-assurance reads the add and the stored text as the plan marks; content-manager documents once
+(decision 4); quality-assurance reads the add and the stored text as the plan marks; content-manager documents once
 a step lands.
 
 **Status:** draft, 2026-12-04. GitHub issue #1483 ("Documents: Pictures in a document"); Thomas, 2026-12-04, asked the
 Documents module agent to plan it. He answered three questions with his clickable choices the same day (decisions 1 to
-3). Nothing is built. The plan is a draft until Thomas has answered the open questions that block step 2.
+3) and four more later that day (decisions 4 to 7). Nothing is built. One question is still open (guests); it does not
+block the build.
 
 **What was read.** `CLAUDE.md`; [plan-documents](plan-documents.md) (decisions 5 and 9);
 [plan-documents-rich-editor](plan-documents-rich-editor.md) (source nodes, the read-back rule);
@@ -55,11 +56,11 @@ What core already has, and what each piece of the feature does about it (CLAUDE.
 |---|---|---|---|
 | The file's store, the sniff and clean of the bytes, the route, the limits | The `uploads` manifest declaration and `/api/modules/:id/uploads` | **Use it** | Decision 1. Documents declares `uploads` as the Whiteboard does; nothing new in core for storing. |
 | Drawing the picture from an address | `host.uploads.url(id, { scope: 'space' })` | **Use it** | Returns the address the frame loads. |
-| Preparing a picture in the page (sniff, shrink, thumbnail, retry on a 429) | Nothing shared. The Whiteboard has 206 lines of it; Research has its own | **Extend core once, and move the copies onto it** (recommended; Thomas has not decided, see open question 1) | Two modules have built it already. CLAUDE.md says logic that two modules have each built is filed as a `Core:` issue and planned, never copied a third time. A shared SDK piece (for example `host.uploads.prepare(file)` answering the ready main and thumbnail) is used by Documents, the Whiteboard and Research. |
+| Preparing a picture in the page (sniff, shrink, thumbnail, retry on a 429) | Nothing shared. The Whiteboard has 206 lines of it; Research has its own | **Extend core once, and move the copies onto it** (decision 4) | Two modules have built it already. CLAUDE.md says logic that two modules have each built is filed as a `Core:` issue and planned, never copied a third time. A shared SDK piece (for example `host.uploads.prepare(file)` answering the ready main and thumbnail) is used by Documents, the Whiteboard and Research. |
 | The picture's place in the text | The Markdown; the reader's and the editor's source node | **Build in the module** | Only Documents writes a picture into Markdown. |
 | Picking a file from the Vault | `host.files.pick`, `host.files.link` | **Not used** in this plan | Decision 1 chose the module's own uploads. A Vault pick stays a later possibility (see What is not decided). |
 | An agent adds a picture | The agent picture route and the `add_picture` tool (agent plan step 8) | **Use it later** | Documents adds an `addPicture` action only after step 8 is built. Not in this plan's first build (decision 3). |
-| Print and Save as PDF, and a Markdown download | The module's own output library (`documents-lib-u-output.js`, `-e-export.js`) | **Build in the module** | See open question 4. |
+| Print and Save as PDF, and a Markdown download | The module's own output library (`documents-lib-u-output.js`, `-e-export.js`) | **Build in the module** | |
 
 ## Decisions
 
@@ -75,6 +76,12 @@ Thomas, 2026-12-04, answering the planner's questions with clickable choices:
    rich editor and print; it stays whole across a Paper page break; it works in a shared document and the text stays
    exact. Size and alignment, captions, an agent's `addPicture`, and a Markdown download that carries the pictures are
    later steps.
+4. **Core gets one shared picture preparation first** (the planner's lean). *Reason:* the Whiteboard and Research each
+   built their own, and the reuse rule says a third copy is not built. Documents, the Whiteboard and Research all use it.
+5. **The alt text is an optional field after the add** (the planner's lean). Empty is allowed and shows as "Picture".
+6. **The limits stay at the defaults** (the planner's lean): 10 MB a file, 500 files a space.
+7. **A Markdown download leaves a placeholder for each picture** in the first build (the planner's lean), written
+   as `![alt]()`. A download that carries the pictures is a later step.
 
 ## The contract
 
@@ -83,7 +90,7 @@ Specific enough to build from. Where a fact needs the build to confirm it, it sa
 ### Manifest
 
 - `uploads: { types: ["image/jpeg", "image/png", "image/webp"], maxBytes, maxFiles }`. The defaults (10 MB, 500 files
-  for a space) hold unless Thomas says otherwise (open question 3). A document's text still holds only the id.
+  for a space) hold (decision 6). A document's text still holds only the id.
 - A version bump, and the module's `THIRD-PARTY.md` unchanged (no library is added).
 
 ### The text
@@ -118,7 +125,7 @@ Specific enough to build from. Where a fact needs the build to confirm it, it sa
 
 - A **Picture** button in the rich editor's bar, and paste and drop of an image into the rich editor. The Markdown box
   keeps what it has: typing the Markdown by hand works if the person knows the id.
-- The page prepares the picture (open question 1), sends it with `host.uploads.put`, then its thumbnail with
+- The page prepares the picture with the shared piece of step 1, sends it with `host.uploads.put`, then its thumbnail with
   `host.uploads.thumb`, and only then puts the node in the text, so a failed add leaves nothing in the document. Several
   pictures added together are one step of undo. A refusal for now (a 429) waits the time the server names.
 - The person gives the picture's `alt` after adding it (a short field; empty is allowed and shows as "Picture").
@@ -139,14 +146,12 @@ Whiteboard-style cropping or blurring.
 
 ## Left to build, in order
 
-1. **A shared picture preparation** (server-development with experience-design, core, 1; **only if Thomas agrees**, open
-   question 1). One SDK piece for sniffing, shrinking, making the thumbnail and retrying, used by Documents; the
+1. **A shared picture preparation** (server-development with experience-design, core, 1; decision 4). One SDK piece for sniffing, shrinking, making the thumbnail and retrying, used by Documents; the
    Whiteboard and Research move onto it. A `Core:` issue is filed for it first (CLAUDE.md, Reuse before building).
-   *Check:* a core test for the piece; each module's own checks still pass. If Thomas says no, Documents uses the
-   Whiteboard's approach in its own copy and the issue stays filed.
+   *Check:* a core test for the piece; each module's own checks still pass.
 2. **Add and show** (Documents agent, module lane, 2). The manifest's `uploads`, the reader token, the reading view's
    `img`, the rich editor's `picture` node, the bar button, paste and drop, `alt`, print, the Paper layout rule, and the
-   shared-document checks. Needs step 1, or its own copy of the preparation.
+   shared-document checks. Needs step 1.
 3. **Later, each on Thomas's word:** size and alignment; captions; a Vault pick; the tidy-up of unused uploads; the
    Markdown download with pictures; an agent's `addPicture` (after agent plan step 8).
 
@@ -162,25 +167,14 @@ here does).
 
 ## What is not decided
 
+- A Markdown download that carries the pictures (a zip, or inline data); the first build leaves a placeholder.
 - A Vault pick for a picture already in the Vault (decision 1 chose uploads only; the planner suggested it as a second
   step).
 - Size and alignment, captions.
-- Whether a Markdown download carries the pictures (a zip, or inline data), and what the text means outside Chameleon.
 - A tidy-up of unused uploads.
 - Cropping, blur or other edits (the Whiteboard has them; the plan does not).
 
 ## Open questions
 
-1. **Shared preparation, or a third copy?** The rule in CLAUDE.md says a third copy is not built; the planner's
-   recommendation is step 1 (extend core once, move the Whiteboard and Research onto it). It costs a core step before the
-   module's. *Blocks step 2's shape,* not whether it can start.
-2. **The `alt` text.** Ask for it every time, or leave it empty with an optional field? (The plan assumes an optional
-   field after the add.)
-3. **The limits.** The defaults are 10 MB a file and 500 files a space. Each module has its own upload store, so the
-   Whiteboard's pictures do not count against Documents'. A document-heavy space could meet the 500 over time, since a
-   deleted picture's file stays. Raise them for Documents or keep the defaults?
-4. **Print and the Markdown download.** Print shows the pictures (in the first build). Does a Markdown download in the
-   first build keep a placeholder for a picture (`![alt]()`), or is the download left as it is until step 3's download
-   work?
-5. **A guest.** May a guest see a document's pictures? The plan assumes they follow the module's `read` permission, the
-   same as the text.
+1. **A guest.** May a guest see a document's pictures? The plan assumes they follow the module's `read` permission, the
+   same as the text (the planner's lean). It does not block the build; the build confirms it.
