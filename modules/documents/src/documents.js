@@ -1465,7 +1465,7 @@
     c.names = {}; // person key -> name, from the host's list of people (the roster has keys only)
     ed.co = c;
     c.dead = ''; // '' while alive; 'gone' (the document was deleted), 'lineage' (the document was re-seeded under this page)
-    c.lease = dlLeaseBeat(c.store, { doc: id, me, tab: dlNewId(Math.random, 12), now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) }); // "this person is editing now" for the list and for agents
+    c.lease = dlLeaseBeat(c.store, { doc: id, me, tab: dlNewId(Math.random, 12), alive: () => !root.host || root.host.isConnected, now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) }); // "this person is editing now" for the list and for agents
     c.saver = coSaver(c);
     c.snap = coSnapSaver(c);
     const curBeat = setInterval(() => { if (!$('app')) return void clearInterval(curBeat); coCursorPaint(c); coCursorSend(c, true); }, 8000); // the beat: my cursor again while it stays, theirs not heard for 20 s taken away

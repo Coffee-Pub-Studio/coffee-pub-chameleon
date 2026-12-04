@@ -383,6 +383,19 @@ await test('a viewer: the store refuses every write with 403, it is never the wr
 // ---- 8. one person, two windows ----------------------------------------------------------------------------------------------------------
 // A window is a peer of its own (`from.window`): two windows of one person co-edit like two people. The presence key only says "this person is editing now".
 const beatOf = (W, me, tab) => L.dlLeaseBeat(W.store.as(me), { doc: ID, me, tab, now: () => W.clock.now(), set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i) });
+await test('a beat whose screen is gone stops, deletes its note and writes nothing more', async () => {
+  const W = world(src); W.make();
+  let alive = true;
+  const b = L.dlLeaseBeat(W.store.as('aaaa1111'), { doc: ID, me: 'aaaa1111', tab: 'tabgone0', alive: () => alive, now: () => W.clock.now(), set: (f, ms) => W.clock.set(f, ms), clear: (i) => W.clock.clear(i) });
+  await W.run(6000);
+  const key = L.dlLeaseKey(ID, 'aaaa1111');
+  assert.ok(await W.store.as('aaaa1111').get(key), 'the note is there while the screen is');
+  alive = false; await W.run(6000);
+  assert.ok(!(await W.store.as('aaaa1111').get(key)), 'the note is gone once the screen is');
+  const writes = W.store.log.filter((x) => x.op === 'set').length; await W.run(20000);
+  assert.equal(W.store.log.filter((x) => x.op === 'set').length, writes, 'no more writes');
+  void b;
+});
 await test('two windows of one person are two peers: they hear each other, converge, have one writer between them, and another person counts two editors', async () => {
   const W = world(src); W.make();
   const w1 = await W.page('aaaa1111'); await W.run(500);
