@@ -1285,6 +1285,28 @@
       note(got.error);
     } finally { picturing = false; }
   }
+  // A press on a picture in the rich editor: where it stands and how wide. The handle on its corner sets any width; this menu sets the place.
+  function pictureMenu(hit) {
+    if (!ed || ed.lost || joining() || !ed.editor.setPicture || (ed.co && coReadOnly())) return;
+    const mine = ed;
+    const editor = ed.editor;
+    const live = () => ed === mine && !mine.lost && mine.editor === editor;
+    const set = (change) => { if (live()) editor.setPicture(hit.pos, change); };
+    const box = host.rootElement.getBoundingClientRect();
+    const here = hit.attrs.align;
+    host.menu.show({
+      id: 'picture', at: { x: hit.x - box.left, y: hit.y - box.top + 4 },
+      items: [
+        { id: 'left', label: 'Left', icon: 'align-left', ...(here === 'left' ? { current: true } : {}), onClick: () => set({ align: 'left' }) },
+        { id: 'center', label: 'Centre', icon: 'align-center', ...(here === 'center' ? { current: true } : {}), onClick: () => set({ align: 'center' }) },
+        { id: 'right', label: 'Right', icon: 'align-right', ...(here === 'right' ? { current: true } : {}), onClick: () => set({ align: 'right' }) },
+        { id: 'line', label: 'In the line of words', icon: 'text-width', ...(!here ? { current: true } : {}), onClick: () => set({ align: null }) },
+        { id: 'full', label: 'Full width', icon: 'left-right', onClick: () => set({ width: 100 }) },
+        { id: 'reset', label: 'Original size', icon: 'rotate-left', onClick: () => set({ width: null }) },
+      ],
+      onClose: () => { if (live()) editor.focus(); },
+    });
+  }
   let pictureInput = null;
   function pickPictures() {
     if (!canEdit || !ed || ed.lost || joining()) return;
@@ -1314,7 +1336,7 @@
     const box = $('edit-rich');
     $('editor').scrollTop = 0; // a new document starts at its top, not where the last one was scrolled to
     ta.hidden = rich || Boolean(shared); box.hidden = !(rich || shared);
-    const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG), onFiles: addPictures, pictureSrc, onPictureLoad: () => { if (ed && ed.editor && ed.editor.measurePages) ed.editor.measurePages(); } };
+    const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG), onFiles: addPictures, onPicture: pictureMenu, pictureSrc, onPictureLoad: () => { if (ed && ed.editor && ed.editor.measurePages) ed.editor.measurePages(); } };
     ed.editor = shared ? dlRichEditor(DlPM, doc, lex, box, { shared, ...big }) : rich ? dlRichEditor(DlPM, doc, lex, box, big) : dlTextareaEditor(ta, doc, { ...big, PM: DlPM });
     ed.editor.onChange(typed);
     ed.editor.onChange(() => { sizeEditSoon(); keepCaret(); });
