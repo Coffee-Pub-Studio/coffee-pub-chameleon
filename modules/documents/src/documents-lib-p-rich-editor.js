@@ -695,17 +695,64 @@
         // A picture is drawn as an <img> whose address the page gives (env.pictureSrc(id) -> a promise of the address, or none: the words show).
         // The page measures its sheets again when a picture has loaded, because the picture changes how tall its block is.
         nodeViews: {
-          picture: (node) => {
+          picture: (node, v, getPos) => {
+            // A box around the <img> so a handle can sit on its corner. The box is as wide as the picture's width (a percent of the line) and
+            // the <img> fills it; a picture with a place is a block on a line of its own (dl-picture-left, -center, -right).
+            const wrap = doc.createElement('span');
             const img = doc.createElement('img');
+            const grip = doc.createElement('span');
+            let now = node;
+            wrap.className = 'dl-pic';
             img.className = 'dl-picture';
-            img.setAttribute('data-id', node.attrs.id);
-            img.setAttribute('alt', node.attrs.alt || 'Picture');
             img.draggable = true;
+            grip.className = 'dl-pic-grip';
+            grip.setAttribute('role', 'separator');
+            grip.setAttribute('aria-label', 'Resize the picture');
+            grip.contentEditable = 'false';
+            wrap.append(img, grip);
+            const paint = (n) => {
+              wrap.className = n.attrs.align ? `dl-pic dl-pic-${n.attrs.align}` : 'dl-pic';
+              wrap.style.width = n.attrs.width ? `${n.attrs.width}%` : '';
+              wrap.setAttribute('data-id', n.attrs.id);
+              img.setAttribute('alt', n.attrs.alt || 'Picture');
+            };
+            paint(node);
             if (env && env.pictureSrc) {
               img.addEventListener('load', () => { if (env.onPictureLoad) env.onPictureLoad(); });
               Promise.resolve(env.pictureSrc(node.attrs.id)).then((src) => { if (src) img.setAttribute('src', src); }).catch(() => {});
             }
-            return { dom: img };
+            // Drag the handle: the width follows the pointer, in whole percents of the line the picture stands in; the change is made
+            // once, when the pointer is let go (one undo step).
+            grip.addEventListener('pointerdown', (e) => {
+              if (readOnly || e.button !== 0) return;
+              e.preventDefault(); e.stopPropagation();
+              const line = wrap.parentElement ? wrap.parentElement.clientWidth : 0;
+              if (!line) return;
+              const start = wrap.getBoundingClientRect().width;
+              const x0 = e.clientX;
+              let pct = now.attrs.width || Math.min(100, Math.round((start / line) * 100));
+              const move = (m) => { pct = Math.max(5, Math.min(100, Math.round(((start + (m.clientX - x0)) / line) * 100))); wrap.style.width = `${pct}%`; };
+              const up = () => {
+                doc.removeEventListener('pointermove', move); doc.removeEventListener('pointerup', up); doc.removeEventListener('pointercancel', up);
+                const at = getPos();
+                if (typeof at === 'number' && pct !== now.attrs.width) v.dispatch(v.state.tr.setNodeMarkup(at, null, { ...now.attrs, width: pct }));
+                else paint(now);
+                if (env && env.onPictureLoad) env.onPictureLoad();
+              };
+              doc.addEventListener('pointermove', move); doc.addEventListener('pointerup', up); doc.addEventListener('pointercancel', up);
+            });
+            // A press on the picture asks the page for its menu (place, full width, reset size).
+            img.addEventListener('click', (e) => {
+              const at = getPos();
+              if (readOnly || !env || !env.onPicture || typeof at !== 'number') return;
+              env.onPicture({ pos: at, attrs: now.attrs, x: e.clientX, y: e.clientY });
+            });
+            return {
+              dom: wrap,
+              update(n) { if (n.type !== node.type || n.attrs.id !== now.attrs.id) return false; now = n; paint(n); return true; },
+              stopEvent: (e) => e.target === grip,
+              ignoreMutation: () => true,
+            };
           },
         },
         // If the library's own reader is ever reached all the same: its HTML is nothing, its text goes through the same gate.
@@ -736,6 +783,17 @@
       setReadOnly: (on) => { readOnly = Boolean(on); if (view) view.setProps({ editable: () => !readOnly }); },
       focus: () => { if (view) view.focus(); },
       insertPictures,
+      // A picture's size and place: setPicture(pos, { width, align }) changes the picture at pos (null for none) -> true when it did.
+      setPicture(pos, change) {
+        if (readOnly) return false;
+        const st = now();
+        const n = st.doc.nodeAt(pos);
+        if (!n || n.type !== N.picture) return false;
+        const attrs = { ...n.attrs, ...change };
+        try { N.picture.create(attrs).check(); } catch (err) { return false; }
+        dispatch(st.tr.setNodeMarkup(pos, null, attrs));
+        return true;
+      },
       onChange: (fn) => { fns.push(fn); },
       // For the bar: fn is called after every change of the selection or the text (cheap to call: it reads nothing), and
       // active() says which formats the selection is in (dlRichActive). The page asks at most once a frame.

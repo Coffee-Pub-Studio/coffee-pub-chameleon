@@ -4055,7 +4055,10 @@
   // The press that drops a pin: the anchor is the spot, and the block under it when there is one; the column opens with its box.
   async function placePin(e) {
     const p = renderer.toBoard(e.clientX, e.clientY);
-    const id = renderer.blockAt(e.target);
+    // The block pressed, else (a frame is pressed by its edge only) the smallest frame whose inside holds the spot, else the board.
+    const hit = renderer.blockAt(e.target);
+    const under = hit ? null : wbCommentFrameUnder(p, [...board.all()], (x) => renderer.rectOf(x));
+    const id = hit || (under && under.id);
     const b = id ? board.get(id) : null;
     pendingPin = wbCommentPinAt(p, b ? { id, type: b.type } : null, (x) => renderer.rectOf(x));
     pendingWord = pinWordAt(e.clientX, e.clientY);
