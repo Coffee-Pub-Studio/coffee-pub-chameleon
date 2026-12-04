@@ -38,11 +38,11 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, navModules, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
-const { spaceNavLabel, navModuleRows, NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords } = await import(pathToFileURL(spaceNavCopy).href);
+const { spaceNavLabel, NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords } = await import(pathToFileURL(spaceNavCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -927,7 +927,7 @@ test('layoutTabs() (plan-shared-workspaces.md, step 3): the bar in its order, a 
   assert.deepEqual(layoutTabs({ bar, system, shared }), [], 'no space: none');
 });
 
-test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s modules in the phone tab bar\'s order, as the canvas holds them; none for an aside, a guest or no space', () => {
+test('moduleRows() (plan-left-nav-layout.md, step 3): the workspace\'s modules in the phone tab bar\'s order, as the canvas holds them', () => {
   const builtin = [
     { id: 'assistant', name: 'Assistant', icon: 'wand-magic-sparkles', order: 20 },
     { id: 'conference', name: 'Conference', icon: 'video', order: 5 },
@@ -938,7 +938,7 @@ test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s m
     { id: 'calendar', name: 'Calendar', icon: 'calendar-days' },
     { id: 'maps', name: 'Maps', icon: 'map-location-dot' },
   ];
-  const nav = (more = {}) => navModules({ builtin, modules, space: 'keep', ...more });
+  const nav = (more = {}) => moduleRows({ builtin, modules, ...more });
   // The order: built-ins by their order (never the conference), then the modules as the server listed them.
   const all = nav();
   assert.deepEqual(all.map((r) => r.id), ['chat', 'assistant', 'planner', 'calendar', 'maps'], 'built-ins by order, the conference left out, then the modules in their own order');
@@ -951,8 +951,8 @@ test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s m
   // A workspace of one module, and none.
   assert.deepEqual(nav({ builtin: [], modules: [modules[1]] }).map((r) => r.id), ['calendar'], 'a workspace of one module');
   assert.deepEqual(nav({ builtin: [], modules: [] }), [], 'no modules: an empty list, not an error');
-  assert.deepEqual(navModules({ space: 'keep' }), [], 'nothing read yet: none');
-  assert.deepEqual(navModules({ builtin: null, modules: null, open: null, unread: null, space: 'keep' }), [], 'a list that is not a list: none');
+  assert.deepEqual(moduleRows(), [], 'nothing read yet: none');
+  assert.deepEqual(moduleRows({ builtin: null, modules: null, open: null, unread: null }), [], 'a list that is not a list: none');
   // A module the person may not see: not in the server's list, so never drawn, open or not; a built-in switched off for them likewise.
   assert.deepEqual(nav({ modules: [modules[0], modules[2]], open: ['calendar', 'planner'] }).map((r) => r.id), ['chat', 'assistant', 'planner', 'maps'], 'a module the server did not list is not shown, though the workspace names it');
   assert.deepEqual(nav({ builtin: [{ ...builtin[2], allowed: false }, builtin[0]] }).map((r) => r.id), ['assistant', 'planner', 'calendar', 'maps'], 'a built-in the person may not use is left out');
@@ -978,10 +978,8 @@ test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s m
   assert.deepEqual(nav({ locked: true }).map((r) => r.id), ['chat', 'assistant'], 'locked with none open: the built-ins');
   // Unread counts as the canvas counts them: a whole number above zero.
   assert.deepEqual(nav({ unread: { chat: 3, planner: 12, maps: 0, calendar: -2, assistant: 'x' } }).map((r) => r.unread), [3, 0, 12, 0, 0]);
-  // Who gets a list, as layoutTabs() does.
-  assert.deepEqual(nav({ guest: true }), [], 'a guest: none');
-  assert.deepEqual(nav({ aside: true }), [], 'an aside: none');
-  assert.deepEqual(navModules({ builtin, modules }), [], 'no space: none');
+  // No gate: a guest's and an aside's tab bar read it too, so who may have a list is not decided here.
+  assert.deepEqual(nav({ guest: true, aside: true, space: '' }).map((r) => r.id), all.map((r) => r.id), 'no gate in the rule');
   // Not a second source of truth: it reads only what is passed, so the same inputs give the same list (and none is changed).
   const before = JSON.stringify([builtin, modules]);
   assert.deepEqual(nav({ open: ['chat'], current: 'chat' }), nav({ open: ['chat'], current: 'chat' }));
@@ -2959,7 +2957,7 @@ test('the one bar: the switcher at the left nav\'s top wider than a phone, in th
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /const SWITCHER_TOOL = \{ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9\.5, [^\n]*element: spaceSwitcher, visible: \(\) => oneBar\(\) \};\nnav\.register\(SWITCHER_TOOL\);/, 'on a phone the switcher after the Spaces slot (9), before the breadcrumb (10) (step 8: the phone\'s row)');
   // Wider than a phone it is the left nav's head (plan-left-nav-layout.md, step 4): out of the registry, back on a phone.
-  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncNavModules = () =>'));
+  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
   assert.match(sync, /if \(nav\.get\('space-switcher'\)\) nav\.unregister\('space-switcher'\);/, 'wider than a phone the switcher leaves the top bar');
   assert.match(sync, /if \(!nav\.get\('space-switcher'\)\) nav\.register\(SWITCHER_TOOL\);/, 'and comes back on a phone');
   assert.match(space, /const oneBar = \(\) => Boolean\(currentSpace\) && !viewingHome && !guestToken && me\?\.role !== 'guest';/, 'in a space, not home over it, never a guest');
@@ -3157,12 +3155,10 @@ test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements;
 });
 
 fs.rmSync(layoutsDir, { recursive: true, force: true });
-test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces, the modules of the one shown, New workspace and Set up; never on Home, in an aside, for a guest or on a phone', () => {
-  // Pure: its name, and the rows under the workspace shown (only the open modules: a press brings one into view).
+test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces, New workspace and Set up, no module rows; never on Home, in an aside, for a guest or on a phone', () => {
+  // Pure: its name.
   assert.equal(spaceNavLabel('Lisbon in autumn'), 'Lisbon in autumn and workspaces');
   assert.equal(spaceNavLabel('  '), 'Workspaces');
-  assert.deepEqual(navModuleRows([{ id: 'a', open: true }, { id: 'b', open: false }, null, { id: 'c', open: true }]).map((r) => r.id), ['a', 'c']);
-  assert.deepEqual(navModuleRows(null), []);
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
   assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot">\n\s*<button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden>[\s\S]*?<\/button>\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"/, 'head, list, foot (the phone drawer\'s Leave and the fold button in it)');
@@ -3177,14 +3173,15 @@ test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding th
   assert.match(space, /document\.body\.appendChild\(spaceBodyEl\);/, 'and back');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   assert.match(html, /<div class="space-body" id="space-body">[\s\S]*?<div class="space-area" id="space-area">[\s\S]*?<div class="work" id="work">/);
-  // A module row brings that module into view and focus; it opens, closes and moves nothing.
-  assert.match(space, /function bringModule\(id\) \{\n\s*canvas\.bring\(id\);\n\}/);
+  // No module rows (Thomas, 2026-12-04: what a workspace holds is not actionable in the nav): the nav is the switcher, the
+  // workspaces, New workspace and Set up or Leave, wide, folded and as the phone drawer.
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
-  const bring = canvasJs.slice(canvasJs.indexOf('    bring(id) {'), canvasJs.indexOf('    handleNotification(n) {'));
-  assert.match(bring, /if \(mod\.mode === 'float' && mod\.el\?\.style\) front\(mod\.el\);/, 'a floating one comes to the front');
-  assert.ok(!/close|openModule|dock\(/.test(bring), 'bring() only shows and focuses');
-  assert.equal((bring.match(/setView/g) || []).length, 1, 'one view change');
-  assert.match(bring, /if \(isNarrow\(\) && hiddenByView\(mod\.id\)\) setView\(mod\.id\);/, 'on a narrow canvas (the phone drawer, step 6) bringing one is showing it, as its tab does');
+  const styles = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  assert.ok(!/drawModules|data-nav-module|onModule|space-nav-module|navModuleRows/.test(piece), 'the piece draws no module rows');
+  assert.ok(!/drawNavModules|syncNavModules|bringModule|navModules|canvas\.bring\(|canvas\.navList\(/.test(space), 'the page draws no module rows under a workspace');
+  assert.ok(!/bring\(id\) \{|onUpdate/.test(canvasJs), 'the canvas has no bring() for a row and tells the page of no update');
+  assert.ok(!/space-nav-module/.test(styles), 'the stylesheet has no rule for a module row');
+  assert.ok(!/export function navModules/.test(fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8')), 'navModules() is gone: only the tab bar reads moduleRows()');
   // The stylesheet: its width token, never at 640px and below, the top bar's breadcrumb not drawn beside it.
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.match(css, /--space-nav-w: 232px;/);
@@ -3238,7 +3235,7 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   assert.match(css, /--space-nav-w-folded: 56px;/);
   assert.match(css, /\.space-nav\.space-nav-folded \{\n\s*width: var\(--space-nav-w-folded\);/);
   const hides = css.slice(css.indexOf('.space-nav.space-nav-folded .core-label,'), css.indexOf('display: none;', css.indexOf('.space-nav.space-nav-folded .core-label,')));
-  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.space-nav-modules', '.space-nav-new-menu', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
+  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.space-nav-new-menu', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
   assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side > \.tab-faces \{\n\s*display: none;/, 'no faces folded');
   assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side::after \{\n\s*content: attr\(data-count\);/, 'a count instead');
   const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
@@ -3247,15 +3244,13 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
 });
 
 test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same nav in the menu, the switcher at its top, Leave in its foot, never folded; a workspace picked there sets the tab bar, which reads the one module order', () => {
-  // The one order rule: navModules() is moduleRows() behind the gate (no list for a guest, an aside or no space); the tab bar
-  // reads moduleRows() itself, since a guest and an aside have a tab bar too.
+  // The one order rule: the phone's tab bar reads moduleRows() (a guest and an aside have a tab bar too); the drawer lists no
+  // modules, a workspace picked in it sets what the tab bar shows.
   const builtin = [{ id: 'chat', name: 'Chat', icon: 'comments', order: 10 }, { id: 'conference', name: 'Conference', icon: 'video', order: 5 }];
   const modules = [{ id: 'travel', name: 'Itinerary', icon: 'suitcase' }, { id: 'dest:calendar', name: 'Calendar', icon: 'calendar-days' }, { id: 'todo', name: 'To-do', icon: 'list-check' }];
   const inputs = { builtin, modules, open: ['chat', 'dest:calendar'], current: 'dest:calendar', unread: { todo: 2 } };
-  assert.deepEqual(moduleRows(inputs), navModules({ ...inputs, space: 'keep' }), 'the same rows, one rule');
   assert.deepEqual(moduleRows(inputs).map((r) => r.id), ['chat', 'travel', 'dest:calendar', 'todo'], 'a composite (the Calendar, the Map) is a row in its main\'s place');
   assert.deepEqual(moduleRows({ ...inputs, guest: true, aside: true }).map((r) => r.id), ['chat', 'travel', 'dest:calendar', 'todo'], 'no gate: a guest\'s and an aside\'s tab bar');
-  assert.deepEqual(navModules({ ...inputs, space: 'keep', guest: true }), [], 'the nav and the drawer: none for a guest');
   assert.deepEqual(moduleRows({ ...inputs, locked: true }).map((r) => r.id), ['chat', 'dest:calendar'], 'a locked workspace: the modules open in it, so picking one makes the tabs its modules');
   assert.deepEqual(moduleRows({ ...inputs, modules: [{ id: 'dest:Bad', name: 'x' }, { id: 'nope:calendar', name: 'y' }] }).map((r) => r.id), ['chat'], 'only dest:<id> besides a module\'s id');
   // The piece: a drawer mode that never folds and never writes the key; Leave in its foot.
@@ -3270,7 +3265,7 @@ test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same n
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /function spaceDrawerShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && phoneWidth\(\) && !\(settingUp && hasOwnerRights\(me\)\);/, 'on a phone where the nav would be drawn wider: never a guest, an aside or Home; and not while Set up\'s name input is the top bar\'s');
   assert.match(space, /const DRAWER_TOOL = \{ id: 'space-nav', bar: 'primary', zone: 'right', group: 'menu-where', order: 1\.5, element: spaceNav\.el, visible: \(\) => spaceDrawerShown\(\) \};/, 'first in the menu after the environment\'s name');
-  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncNavModules = () =>'));
+  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
   assert.match(sync, /if \(!nav\.get\('space-nav'\)\) nav\.register\(DRAWER_TOOL\);/);
   assert.match(sync, /nav\.unregister\('space-nav'\);/);
   assert.match(sync, /if \(!drawer && spaceNav\.el\.parentNode !== spaceBodyEl\) spaceBodyEl\.prepend\(spaceNav\.el\);/, 'back in #space-body, first, wider');

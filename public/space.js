@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
-import { anchorSegments, layoutTabs, navModules, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
+import { anchorSegments, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav } from '/space-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, configurationLabel } from '/space-setup.js';
@@ -156,7 +156,6 @@ let placeStatusStrip = () => {};
 // The left nav (public/space-nav.js; plan-left-nav-layout.md, step 4), first in #space-body. What it holds and when it is
 // drawn is set further down (syncSpaceNav, with the switcher, Set up and the workspaces); nothing to draw before that.
 const spaceNav = createSpaceNav({
-  onModule: (id, from) => bringModule(id, from),
   onNew: (from) => newWorkspaceRow(from),
   onNewMenu: (from) => openNewWorkspaceMenu(from),
   onFold: () => spaceNavFolded(),
@@ -172,7 +171,6 @@ function spaceNavFolded() {
   canvas.resized();
   applyLayout();
 }
-let syncNavModules = () => {}; // the modules under the workspace shown (drawNavModules, with the workspaces)
 let paintSetupTool = () => {}; // Set up's look for the place it is in (its section, further down)
 placeSubnav();
 // The phone's tab bar: the Workspace's, first in the tab bar's left zone, only where the window is a phone's width.
@@ -1263,7 +1261,6 @@ const canvas = createCanvas({
   // The layouts are read again each time a tab's menu opens (tabMenuItems draws its Layouts section).
   onMenu: (open) => { if (open) refreshLayouts(); },
   onArrange: () => arrangementChanged(),
-  onUpdate: () => syncNavModules(), // what is open changed: the left nav's module rows follow
   // A person opens a module while the Conference layout hides the canvas (a link in the chat, a switch in the Layout
   // menu, a fact in the status strip): the first other workspace comes back first, so it opens where it can be seen. The call
   // stays on and goes back to the column. Never for a module asking for another by itself (canvas.js, personOpens).
@@ -4264,7 +4261,7 @@ function startChangeIcon(layoutId) {
 // this person's own arrangement of it), else as it starts (startOf: a shared one's shape, a module's composite or module
 // docked). A row with something to offer wears one chevron (.layout-tab-menu) that opens its one menu (openTabMenu: the
 // lead, Open for you, Arrange, the workspace's own entries); right-click, the menu key or a long press on the row opens it
-// too. Under the row shown, its modules (navModules(), drawNavModules); after the rows, New workspace (newWorkspaceRow,
+// too. After the rows, New workspace (newWorkspaceRow,
 // openNewWorkspaceMenu). The list scrolls inside the nav; nothing folds into a "...". No workspaces for a guest (decision
 // 14), in an aside, while home is shown, or on a phone (640px and below: the tab bar holds the modules of the workspace
 // shown as module tabs). A load that leaves something out says so under the row for 6 seconds (#layout-favorites-note,
@@ -4417,25 +4414,9 @@ function markLayoutTabs() {
     if (b.dataset.layoutTab === shown) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
   placeModified();
-  drawNavModules();
-}
-// The modules of the workspace shown, under its row in the left nav (space-nav.js drawModules): navModules() from what the
-// canvas holds now (canvas.navList), drawn again as the canvas changes (its onUpdate) and as the workspace shown changes.
-function drawNavModules() {
-  const id = currentLayoutTab;
-  const tab = id && (spaceNavShown() || spaceDrawerShown()) ? tabButton(id) : null;
-  let after = tab;
-  while (after && after.nextElementSibling?.matches('.layout-tab-side, .layout-tab-menu, .layout-modified')) after = after.nextElementSibling;
-  const rows = tab ? navModules({ ...canvas.navList(), guest: Boolean(guestToken) || me?.role === 'guest', aside: inAside(), space: layoutSpaceId() || '' }) : [];
-  spaceNav.drawModules(rows, { after, label: tab ? tabLabelOf(id) : '' });
-}
-// A module row's press (plan-left-nav-layout.md, "The left nav", 3; the plan's lean): that module's window into view and the
-// keyboard on it (canvas.bring). It opens, closes and moves nothing, so it does the same on a locked workspace.
-function bringModule(id) {
-  canvas.bring(id);
 }
 // A press shows the tab's workspace, one click, no confirm; the keyboard stays on the tab. The bars are drawn again (the
-// focused module's own tools change with the workspace) and its modules drawn under its row in the left nav.
+// focused module's own tools change with the workspace).
 // Each workspace comes back as this person left it, else as it starts (startOf): a module's composite or module docked,
 // filling the canvas; a shared one's shape, placed by loadShape (an area this person can't open closed up). The Conference
 // names no module: the canvas empties as for any workspace, then gives way to the call and the chat (syncConferenceView).
@@ -4618,11 +4599,9 @@ syncSpaceNav = () => {
   setMenuNav(drawer ? spaceName : ''); // the menu button carries the space's name while it opens the drawer
   spaceNav.showNew({ shown: (on || drawer) && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
   spaceNav.showLeave({ shown: drawer, label: `Leave ${word('space')}` });
-  drawNavModules();
   spaceNav.watch(spaceNav.el.ownerDocument.defaultView); // the fold follows the width of the window the nav is in (popped out)
   spaceNav.nameRows(); // folded, the rows just drawn name themselves with the tooltip
 };
-syncNavModules = () => drawNavModules();
 syncSpaceNav();
 // The shared workspaces a space may have (server/layouts.js LAYOUT_LIMITS.shared): the server keeps the limit; this only greys the entry.
 const SHARED_LIMIT = 10;

@@ -302,9 +302,8 @@ export function layoutTabs({ bar = [], system = [], shared = [], own = [], curre
   return out.map((t) => ({ id: `layout-tab-${t.layout}`, ...t, current: t.layout === current }));
 }
 
-// The current workspace's modules, as the left nav lists them under it and the phone drawer will (plan-left-nav-layout.md,
-// "The left nav", step 3): the same list and order the phone's tab bar draws today (canvas.js, update()), so there is one list.
-// The inputs are what the canvas already knows, taken as it holds them:
+// The workspace's modules in the phone's tab bar's order (canvas.js, update(): the bar draws its module tabs from this, for
+// everyone who has a tab bar, a guest and an aside too). The inputs are what the canvas already knows, taken as it holds them:
 //   - `builtin`: the built-in modules this person may use here, [{ id, name, icon, order, allowed? }] as the canvas registers them
 //     (the chat, the assistant), names and icons as this environment shows them. The caller passes none while a column holds
 //     them (canvas columnMode()). `allowed: false` leaves one out. The conference is never listed: the call is the column's, not
@@ -316,18 +315,9 @@ export function layoutTabs({ bar = [], system = [], shared = [], own = [], curre
 //     lists only the modules open in it, as its tabs do, since nothing is added there.
 //   - `current`: the id being shown (the canvas's `view`; null wider than a phone, where every open module shows).
 //   - `unread`: { <id>: count }, as the canvas counts them (a composite's parts summed by the caller).
-// Like layoutTabs(), no list for a guest, an aside or no space. Returns [{ id, kind ('builtin' or 'module'), icon, label, open,
-// current, unread }] in the tab bar's order: built-ins by `order`, then the modules in their own order. `id` is the module's
-// id, the one canvas.js's data-builtin and data-module carry. An id listed twice, or not a module's id, is left out once. Pure.
-export function navModules({ guest = false, aside = false, space = '', ...rest } = {}) {
-  if (aside || !space || guest) return [];
-  return moduleRows(rest);
-}
-
-// The one order rule under navModules(), with no gate: the phone's tab bar (canvas.js, update()) draws its module tabs from
-// it for everyone who has a tab bar, a guest and an aside too, and the left nav and the phone drawer list navModules()'s
-// rows of it (plan-left-nav-layout.md, step 6: picking a workspace in the drawer shows it, and its tabs are this list for it).
-// Takes navModules()'s inputs but `guest`, `aside` and `space`. Pure.
+// Returns [{ id, kind ('builtin' or 'module'), icon, label, open, current, unread }]: built-ins by `order`, then the modules in
+// their own order. `id` is the module's id, the one canvas.js's data-builtin and data-module carry. An id listed twice, or not a
+// module's id, is left out once. Pure.
 // A row's id: a module's (WORKSPACE_ID's form) or a composite's in its main's place (composites.js, `dest:<id>`: the Calendar
 // and the Map on a phone are tabs of their own).
 const MODULE_ROW_ID = /^(?:dest:)?[a-z][a-z0-9-]{1,31}$/;

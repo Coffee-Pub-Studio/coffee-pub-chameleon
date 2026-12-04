@@ -9349,7 +9349,7 @@ h4.setup-subheading {
 
 /* The workspaces (space.js, #layout-tabs): one row each, the tab the row's whole width with its faces and chevron drawn
    over its right end (the tabs' own rules, .layout-tab-side and .layout-tab-menu below), each row a line of its own; the
-   Modified mark and the modules of the one shown on lines of their own under it. Named three classes deep, past the
+   Modified mark on a line of its own under the one shown. Named three classes deep, past the
    Tabs block's bar look (public/sdk/system.css), which keeps the tabs on one line. */
 .space-nav > .space-nav-list > .layout-tabs {
   display: flex;
@@ -9371,32 +9371,6 @@ h4.setup-subheading {
 .space-nav > .space-nav-list > .layout-tabs > .layout-modified {
   flex: 1 0 100%;
   padding-left: calc(var(--tab-pad-x) + var(--tab-icon) + var(--tab-gap));
-}
-
-/* The modules of the workspace shown: indented under its name, the name and an unread count each. */
-.space-nav-modules {
-  flex: 1 0 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.space-nav-modules[hidden] {
-  display: none;
-}
-
-.space-nav-modules > .space-nav-module {
-  justify-content: flex-start;
-  width: 100%;
-  padding-left: calc(var(--space-3) + var(--icon-14) + var(--space-3));
-  color: var(--text-muted);
-}
-
-.space-nav-modules > .space-nav-module:hover {
-  color: var(--text-bar);
-}
-
-.space-nav-modules > .space-nav-module > .sdk-badge {
-  margin-left: auto;
 }
 
 /* New workspace: a plus and the words, the chevron for its menu at the end. */
@@ -9505,7 +9479,7 @@ h4.setup-subheading {
 
 /* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
    square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), then New
-   workspace's plus, and at the foot Set up and the open button. No names, no chevrons, no module rows and no Modified
+   workspace's plus, and at the foot Set up and the open button. No names, no chevrons and no Modified
    mark; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
    shared tooltip (space-nav.js, nameRows). */
 .space-nav.space-nav-folded {
@@ -9515,7 +9489,6 @@ h4.setup-subheading {
 .space-nav.space-nav-folded .core-label,
 .space-nav.space-nav-folded .crumb-label,
 .space-nav.space-nav-folded .space-switcher-caret,
-.space-nav.space-nav-folded .space-nav-modules,
 .space-nav.space-nav-folded .space-nav-new-menu,
 .space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-menu,
 .space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-modified {
@@ -9602,8 +9575,8 @@ h4.setup-subheading {
 }
 
 /* The phone drawer (step 6, "Phones"; boards A phone nav and G phone). At 640px and below the same nav is the top bar's
-   menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: the switcher at its top, the workspaces with
-   the shown one's modules, New workspace, and Leave at its foot; the menu's own entries follow. Its rows are the menu's rows
+   menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: the switcher at its top, the workspaces,
+   New workspace, and Leave at its foot; the menu's own entries follow. Its rows are the menu's rows
    (.topbar.menu-open .links .core-link: 44px, the menu's type). While the menu holds it, the panel is a drawer from the
    left edge under the top bar down to the tab bar, and scrolls inside. The menu button carries the space's name, right
    after the logo, where the switcher was. */
@@ -9628,11 +9601,6 @@ h4.setup-subheading {
 
   .space-nav.space-nav-drawer > .space-nav-head > .space-switcher > button.space-switcher-button {
     border: 1px solid var(--border);
-  }
-
-  .space-nav.space-nav-drawer .space-nav-modules > .space-nav-module {
-    padding-left: calc(var(--space-3) + 22px + var(--space-3)); /* under the name, past the menu row's 22px icon */
-    color: var(--text-muted);
   }
 
   .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-fold {

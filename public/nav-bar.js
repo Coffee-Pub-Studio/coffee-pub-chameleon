@@ -21,9 +21,8 @@
 // shows while the page's setWorkspace({ shown }) says so (the space page: not in an aside), 'every' always). A tool of either
 // bar may also give `fit(avail)`: the fit (fitBar, below) calls it with the width it may take before anything folds
 // (fitWidth), and the tool shrinks to fit (Who is here: its names become the count, then portraits drop, then it shows only
-// the short count). In the left zone (fitLeft: the space bar's Online) one that says `fitFirst` is fitted first, with the
-// others at their least, so they give way before it does. In the right zone (fitRight: Who is here in the top bar,
-// plan-left-nav-layout.md) it gives way before any tool there folds. (The phase chip had a
+// the short count). In the left zone (fitLeft) each is fitted to what the rest of the zone leaves. In the right zone
+// (fitRight: Who is here in the top bar, plan-left-nav-layout.md) it gives way before any tool there folds. (The phase chip had a
 // fit in the top bar; it is the space bar's status strip now, plan-space-status-strip.md, and has none.) `register()` returns the element drawn, which lives
 // until `unregister()`, so the page may mark it (a data attribute the overlay opener looks for).
 //
@@ -785,26 +784,19 @@ function fitPhone(b, el, width) {
 }
 
 // A bar's left-zone tools that can give way (`fit`): each is told what it may take, and gives it before anything
-// folds: what the rest of the left zone and the right zone at its full width leave (fitWidth). A tool
-// that says `fitFirst` is fitted first, with the others at their least (fit(0)), so they give way before it does; they
-// then take what it leaves, and it is fitted once more to what they took (a least is not always the width a tool
-// settles at), so the left zone never runs past its column because of it. `right` is the right zone's
+// folds: what the rest of the left zone and the right zone at its full width leave (fitWidth), so the left zone never
+// runs past its column. `right` is the right zone's
 // natural width (nothing folded), `gap` the gap between the two zones. A tool is fitted unless its `visible` hid it
 // (`hidden`): what its own fit did to its display never keeps it from being fitted again as the bar widens.
 function fitLeft(bar, { width, gap, right }) {
   const b = bars[bar];
   if (!b || !b.zones.left) return;
   const fitting = [...tools.values()].filter((t) => t.bar === bar && t.zone === 'left' && typeof t.fit === 'function' && els.has(t.id) && !els.get(t.id).hidden);
-  fitting.sort((a, c) => Number(Boolean(c.fitFirst)) - Number(Boolean(a.fitFirst)));
-  const fitOne = (t) => {
+  for (const t of fitting) {
     const rest = naturalWidth(b.zones.left, els.get(t.id), { margins: false });
     const avail = fitWidth({ width, gap, left: rest.w + (rest.n ? rest.gap : 0), right });
     try { t.fit(avail); } catch { /* a tool that cannot measure keeps its size */ }
-  };
-  const first = fitting.length > 1 ? fitting.filter((t) => t.fitFirst) : [];
-  if (first.length) for (const t of fitting) { if (!t.fitFirst) { try { t.fit(0); } catch { /* keeps its size */ } } }
-  for (const t of fitting) fitOne(t);
-  for (const t of first) fitOne(t);
+  }
 }
 
 // A bar's right-zone tools that can give way (`fit`: Who is here in the top bar, plan-left-nav-layout.md decision 1): each

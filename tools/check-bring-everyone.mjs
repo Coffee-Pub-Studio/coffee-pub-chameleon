@@ -241,7 +241,7 @@ try {
     const groups = [];
     for (const el of document.querySelectorAll('#layout-tabs > *')) {
       if (el.matches('[data-layout-tab]')) groups.push({ tab: el.dataset.layoutTab, n: 0 });
-      else if (groups.length && !el.matches('.space-nav-modules, .layout-favorites-note, .layout-modified')) groups[groups.length - 1].n += el.querySelectorAll('.fa-chevron-down, .fa-caret-down').length;
+      else if (groups.length && !el.matches('.layout-favorites-note, .layout-modified')) groups[groups.length - 1].n += el.querySelectorAll('.fa-chevron-down, .fa-caret-down').length;
     }
     return groups;
   })())`));

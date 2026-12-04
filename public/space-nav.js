@@ -5,16 +5,15 @@
 //   1. the head: the space switcher (`space-switcher`, space.js: the space's icon, its name and a caret; its menu is the
 //      shared switcher's: the spaces, New <space word>, Leave last);
 //   2. the list, which scrolls inside the nav: the workspaces (`layout-tabs`, space.js: one row each in layoutTabs()
-//      order, the faces and the chevron menu beside each; the one shown has aria-current="page" and the chosen fill),
-//      under the workspace shown its modules (drawModules: navModules() rows, indented, the name and unread count; a press
-//      brings that module's window into view and gives it focus, nothing else), then New workspace (a plus, and a
-//      chevron for its menu: New workspace for everyone, Manage tabs);
+//      order, the faces and the chevron menu beside each; the one shown has aria-current="page" and the chosen fill), then
+//      New workspace (a plus, and a chevron for its menu: New workspace for everyone, Manage tabs). There are no module
+//      rows: what a workspace holds is not something to press in the nav (Thomas, 2026-12-04);
 //   3. a gap, then the foot, which stays put: Set up (owners, the admin and moderators; space.js places its element) and
 //      the fold button (step 5).
 //
 // Folding (step 5, decisions 2 and 9): the fold button narrows the nav to the nav strip, 56px of icons
 // (--space-nav-w-folded): the switcher as the space's icon, each workspace's icon (who is on it as a small count, not
-// faces), New workspace's plus, Set up and the open button. The module rows, the chevrons and the names are not drawn;
+// faces), New workspace's plus, Set up and the open button. The chevrons and the names are not drawn;
 // every control left names itself with the shared tooltip (data-tip, public/tooltip.js) as well as its aria-label, and a
 // workspace's menu or New workspace's still opens on a right-click or Shift+F10. Where it starts: with no choice kept, the
 // window's width decides (folded from 641 to 1200px, NAV_FOLD_QUERY) and keeps deciding as the window changes; a press on
@@ -23,12 +22,12 @@
 //
 // The phone drawer (step 6, "Phones"): on a phone this same element is what the menu button opens (space.js puts it in the top
 // bar's menu, the registry's right zone, brand.js's panel): setDrawer(true) draws it there, the switcher at its top, the
-// workspaces with the shown one's modules, New workspace, and in the foot Leave (showLeave: Leave was the tab bar's) in
+// workspaces, New workspace, and in the foot Leave (showLeave: Leave was the tab bar's) in
 // place of Set up and the fold button (Set up stays the menu's own entry there). A fold is never drawn in the drawer and the
 // drawer never writes the key: the fold button is not there, and `space-nav-folded` is off while it is a drawer.
 //
 // The page owns what each control does (space.js: pressLayoutTab, openTabMenu, enterSetup, openNewWorkspace, leaveSpace); this
-// piece owns the structure, its name and the rows it draws itself (the modules, New workspace, Leave). Its folded 56px strip (step 5) is a class on `el` (`space-nav-folded`):
+// piece owns the structure, its name and the rows it draws itself (New workspace, Leave). Its folded 56px strip (step 5) is a class on `el` (`space-nav-folded`):
 // every row is an icon and a name, so a fold hides the names and keeps the icons. The page is told of a fold (onFold) so
 // the canvas fits the width it gained or lost (space.js: canvas.resized and applyLayout, the resize's own path). Colours are the theme's tokens
 // (style.css, "the left nav"). Its code name is `space-nav`, its word "left nav", never "rail" (the chat column's fold
@@ -38,13 +37,6 @@
 export function spaceNavLabel(name) {
   const n = String(name || '').trim();
   return n ? `${n} and workspaces` : 'Workspaces';
-}
-
-// The module rows under the workspace shown: navModules()'s rows (public/primary-nav.js) that are open in it. A row only
-// brings its module into view (it opens, closes and moves nothing: the plan's lean), so a module that is not open has
-// no row. Pure, for check-nav.
-export function navModuleRows(rows) {
-  return (Array.isArray(rows) ? rows : []).filter((r) => r && r.open);
 }
 
 // The fold, remembered in this browser for every space (plan-left-nav-layout.md, "Folding"): { folded: true|false }, written
@@ -72,9 +64,7 @@ export function foldWords(folded) {
   return folded ? 'Expand the left nav' : 'Collapse the left nav';
 }
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-
-export function createSpaceNav({ doc = document, onModule = null, onNew = null, onNewMenu = null, onFold = null, onLeave = null } = {}) {
+export function createSpaceNav({ doc = document, onNew = null, onNewMenu = null, onFold = null, onLeave = null } = {}) {
   const el = doc.createElement('nav');
   el.className = 'space-nav';
   el.id = 'space-nav';
@@ -111,18 +101,6 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
     onNewMenu(newButton);
   });
 
-  // The modules of the workspace shown: one group, placed right after that workspace's row (its faces, chevron and
-  // Modified mark), so the list reads in order for the keyboard and a screen reader.
-  const modules = doc.createElement('div');
-  modules.className = 'space-nav-modules';
-  modules.setAttribute('role', 'group');
-  modules.hidden = true;
-  modules.addEventListener('click', (event) => {
-    const b = event.target.closest('[data-nav-module]');
-    if (b) onModule?.(b.dataset.navModule, b);
-  });
-  let modulesDrawn = '';
-
   // The elements the page owns, each in its slot: the switcher in the head, the workspaces list first in the list, Set up
   // in the foot. Moved only when out of place, so focus and listeners stay.
   function hold({ switcher = null, workspaces = null, setup = null } = {}) {
@@ -133,27 +111,6 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
 
   function setName(name) {
     el.setAttribute('aria-label', spaceNavLabel(name));
-  }
-
-  // `rows`: navModules() for the workspace shown; `after`: the last element of that workspace's row in the workspaces
-  // list (null: none shown, the group goes). `label`: the workspace's name, for the group's name.
-  function drawModules(rows, { after = null, label = '' } = {}) {
-    const shown = after ? navModuleRows(rows) : [];
-    const key = JSON.stringify([label, shown.map((r) => [r.id, r.label, r.unread, r.current])]);
-    if (key !== modulesDrawn) {
-      modulesDrawn = key;
-      const had = doc.activeElement && modules.contains(doc.activeElement) ? doc.activeElement.dataset.navModule : null;
-      modules.innerHTML = shown.map((r) => {
-        const said = r.unread ? `${r.label}, ${r.unread} new` : r.label;
-        const badge = r.unread ? `<span class="sdk-badge" aria-hidden="true">${r.unread > 9 ? '9+' : r.unread}</span>` : '';
-        return `<button type="button" class="core-link space-nav-row space-nav-module" data-nav-module="${esc(r.id)}" aria-label="${esc(said)}"><span class="core-label">${esc(r.label)}</span>${badge}</button>`;
-      }).join('');
-      modules.setAttribute('aria-label', label ? `${label}: open` : 'Open');
-      if (had) modules.querySelector(`[data-nav-module="${CSS.escape(had)}"]`)?.focus();
-    }
-    modules.hidden = !shown.length;
-    if (!shown.length) { if (modules.isConnected) modules.remove(); return; }
-    if (after && after.nextSibling !== modules) after.after(modules);
   }
 
   // New workspace: shown for anyone who may make one (never a guest or an agent); `full` greys it (the limit is reached)
@@ -272,5 +229,5 @@ export function createSpaceNav({ doc = document, onModule = null, onNew = null, 
   paintFold();
   watch(doc.defaultView);
 
-  return { el, head, list, foot, modules, newButton, newMenu, foldButton, leaveButton, hold, setName, drawModules, showNew, showLeave, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
+  return { el, head, list, foot, newButton, newMenu, foldButton, leaveButton, hold, setName, showNew, showLeave, setFolded, setDrawer, isDrawer: () => drawer, isFolded: foldedNow, nameRows, watch };
 }
