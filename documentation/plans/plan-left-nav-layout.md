@@ -1,0 +1,330 @@
+# Left Nav Layout Plan
+
+**Audience:** Thomas, who decided the direction below and decides the open questions; experience-design, which builds every
+step (`public/space.html`, `public/space.js`, `public/nav-bar.js`, `public/primary-nav.js`, `public/style.css`, a new
+`public/space-nav.js`); server-development only for the checks in `tools/` (`tools/check-nav.mjs`, `tools/check-canvas.mjs`);
+quality-assurance and content-manager when Thomas names the build kind. No server route or stored key changes.
+
+**Status:** Draft, for Thomas. Drafted 2026-12-04 by product-planner from what Thomas decided on 2026-12-04 after a design
+pass of layout mockups (the board canvas is at https://claude.ai/artifact/H7pgm4Hh9aASVLVGi6pZ6k, private to Thomas; this plan
+names the boards by letter and title). Nothing is built and nothing here is approved. His words: Version A (board A,
+"Left nav") "is the closest" to what he described, and he chose board G, "Left nav, full-width top bar". Where this
+changes earlier plans, he said: "just call them out; it comes with testing and evolving."
+
+**What was read.** `CLAUDE.md`; [plan-one-bar](plan-one-bar.md), [plan-workspaces](plan-workspaces.md) (decisions 29 to 49),
+[plan-shared-workspaces](plan-shared-workspaces.md) (decisions, "The space switcher and the tabs", question 1),
+[plan-space-status-strip](plan-space-status-strip.md), [plan-home-lobby](plan-home-lobby.md),
+[plan-phone-experience](plan-phone-experience.md) (decision 16, question 26), [plan-agent-limits](plan-agent-limits.md) for the
+house format; [architecture-navigation](../architecture/architecture-navigation.md) and
+[design-theme](../designsystem/design-theme.md). In code, read: `public/space.html` (the header, `#join`, `#work`,
+`#side-column`, `#canvas`), `public/style.css` (the always-on column at line 9240, the status strip at 7449, the tokens at
+51), `public/space.js` (the column record `readColumnPref` and `app.column.<space>` at 1698, `placeColumnTools` at 1607, the
+Set up tool at 3376, `measuredStory` at 3054), `public/theme-head.js`, `server/store.js` (the default theme, 492 to 527). The
+mock boards A, C, D, E, F, G, H, G phone and A phone nav, read as their HTML.
+
+**Checked live** on a throwaway server (port 3030, its own `DATA_DIR`, headless Chromium through Playwright, a Mentoring
+space, stopped after): the geometry under "What it is today" at 1280 x 800 and 390 x 844, dark, and the light theme's
+contrast numbers under "Found on the way". No LiveKit: nothing about a running call was seen.
+
+## Why
+
+Thomas, 2026-12-04, choosing between the boards: board G is the direction, and "Version A ... is the closest" to what he
+had described.
+
+**The testers' feedback.** The testers' five points were not passed to the planner word for word and are not written in
+the repository. What is recorded, in Thomas's words of 2026-12-03 ([plan-shared-workspaces](plan-shared-workspaces.md),
+"Why" and decision 10), and the design pass's notes on board D:
+
+1. "they had a hard time knowing that the workspace chooser was driving the tabs".
+2. "they are overwhelmed".
+3. "it is not clear what they are supposed to do when it first opens".
+4. "they immediately started turning things on and off, which means the version the moderator set up has a short life".
+5. Board D's note: a first-time person reads the tally "1 of 3" as "step 1 of 3"; it means one of the three goals is done,
+   and the pin's "4" is today's date.
+
+Thomas to replace this list with the five points as the testers gave them. This plan answers point 1 and helps point 2;
+point 3 belongs to the onboarding work that plan-shared-workspaces decision 9 parked; point 4 is answered by the locked
+shared workspaces already built; point 5 is open question 1.
+
+## What it is today
+
+Checked live at 1280 x 800, dark, in a Mentoring space with phases:
+
+- **The header is two rows.** The top bar (`.topbar`, `renderTopbar()` in `public/brand.js`) is 44 px tall: the logo and
+  the environment's name; the space switcher (`space-switcher`, the space's name and a caret); the workspace tabs
+  (`layout-tabs`, `layoutTabs()` in `public/primary-nav.js`, each with its face stack and its chevron menu); on the right the
+  Workspace's tools and a module's tools, the bell, your picture, Manage (`manage-tool`), Set up (`setup`, owners, the admin
+  and moderators only: `setupShown = () => canSetUp()`, `public/space.js:3220`), Full screen and Pop out. Who is here is not
+  drawn in the desktop bar while tabs show faces ([plan-workspaces](plan-workspaces.md) decision 47).
+- **The second row is the status strip** (`#subnav`, inside `.topbar`), 57 px: the phase chip ("Getting started · 0 of 3"),
+  the journey bar with today's pin, the countdown, the fact chips and the needs-action count. It spans the whole window.
+- **The call and chat column is on the LEFT.** `#work` sits under the whole header (top 101 px) and holds `#side-column`
+  first (x 0, 320 px wide), then `#canvas` (x 320, 960 px wide). The column's border is on its right
+  (`border-right: 1px solid var(--border)`), its fold button points left (`fa-angles-left`), and it folds to a 44 px rail
+  remembered per space in this browser (`localStorage` `app.column.<space id>`, which also holds Call position).
+- **So the chat already starts under the header and the strip.** The strip already spans the chat column today. An
+  earlier note from the design pass said the full-width bar makes the chat "lose about 50 px of height" and that the call
+  "is no longer at the top"; that was wrong, and Thomas's reading is right. What changes is the side, not the height
+  (see "What changes in space").
+- **The mocks drew the chat column on the right and noted "today on the left".** That matches the code. Boards A, C, F,
+  G and H all move it right.
+- **Phones** (checked live at 390 px): the top row is the logo, the switcher, the bell and the menu button (73 px with the
+  slim strip line under it); there is no column and no tabs; the tab bar at the foot holds Chat, Start, Online and Leave.
+  [plan-phone-experience](plan-phone-experience.md) decision 16 (four module buttons and a switcher, the call in the top
+  bar) is not built.
+- **Home** (`#join`, `.home`) is its own three columns under the top bar: Home's chat on the left, the spaces in the
+  middle, the Modules column of tiles on the right ([plan-home-lobby](plan-home-lobby.md) decision 2).
+- **The workspace kinds** of [plan-shared-workspaces](plan-shared-workspaces.md) steps 1 to 6 are built (#1473 to #1476,
+  #1489): module, shared and personal workspaces as tabs, each with one chevron and one menu.
+
+### What changes in space
+
+At 1280 x 800, with the top bar kept at 44 px (board G draws it 52 px; that is the mock's, not a decision):
+
+| | Today | Board G, rail open | Board H, rail folded |
+|---|---|---|---|
+| Chat column top | 101 px | 101 px | 101 px |
+| Chat column height | 699 px | 699 px | 699 px |
+| Left nav top | none | 44 px (beside the strip) | 44 px |
+| Status strip width | 1280 px | 1048 px (1280 less 232) | 1224 px (1280 less 56) |
+| Canvas width | 960 px | 728 px | 904 px |
+
+The chat column gains nothing and loses nothing in height. The left nav starts right under the top bar, beside the strip,
+so it is 57 px taller than a column under the strip would be. The real cost is the canvas's width: with the nav open the
+canvas loses 232 px at 1280, about a quarter. That is why the fold (decision 2) matters.
+
+## Decisions
+
+Thomas, 2026-12-04. Only these are his; everything marked "Lean (suggestion)" is the planner's.
+
+1. **Board G is the direction.** A full-width top bar across the very top, above the left nav and the chat column. Below
+   it: a left nav (the space switcher at its top, then the workspaces, with the current workspace's modules listed under
+   it, **New workspace**, and Set up at the foot) and, to its right, the phases strip across the top of the work area,
+   then the canvas, and the chat column on the right. "Version A ... is the closest." The word "Workspace" is not needed as
+   a title in the top bar at all; the nav shows where you are. The brand and Home sit at the left end of the top bar; who
+   is here, the bell, the profile, Full screen and Pop out at the right.
+2. **The left nav folds to a narrow icon strip** (board H). The space's icon is the switcher; names show on hover; the
+   canvas takes the freed width. The folded state is remembered per person, in this browser, as the chat column's own fold
+   is today.
+3. **Chat goes on the right.** Its width stays draggable: the splitter stays.
+4. **Hold off on font changes** until the layout is settled. Today's type stays. Board E ("Type and hierarchy") and the
+   "one type in the bars" rule (Thomas, 2026-10-14) are parked, not decided.
+5. **The phases strip spans over the chat column, as today.** His words: "it spans the chat today and hasn't confused
+   anyone". It does not stop at the canvas.
+6. **Home has no left nav,** only the full-width top bar. His words: "fine for now".
+
+Not a decision: the phase bar (board D). Thomas said he was not convinced about the phases, then that he "really is liking
+the phase bar ideas". It is open question 1.
+
+## Earlier decisions this changes
+
+Each is checked against the plan's own text. "Changes" means this plan reverses or replaces it; "touches" means this plan
+moves or reshapes something it covers without reversing it; "answers" means this plan is a candidate answer to an open
+point. They are listed, not argued (Thomas: "just call them out").
+
+| Plan and number | What it says | This plan |
+|---|---|---|
+| [plan-one-bar](plan-one-bar.md) decision 1 | "the space's name with a switcher at left; Workspace, Calendar, Map and the other views in the middle" of one title bar | **Changes.** The switcher and the workspaces leave the top bar for the left nav. |
+| [plan-one-bar](plan-one-bar.md) decision 2 | Chat, Assistant and Conference "always on, in every view, in a permanent left column" | **Changes** the side: the column moves right. Always on, the fold to a 44 px rail and never closing stay. |
+| [plan-one-bar](plan-one-bar.md) decision 5 | Set up: "a member sees no button" | **Touches.** Set up moves to the nav's foot. Lean (suggestion): a member still sees none, as the code does today. |
+| [plan-one-bar](plan-one-bar.md) decision 8 | the chip reads "● Booking · day 2 of 3 ▾" and opens the timeline sheet | **Touches,** only through open question 1. Already changed in part by [plan-space-status-strip](plan-space-status-strip.md) (no caret, goals tally). |
+| [plan-workspaces](plan-workspaces.md) decision 46 | "No new bar anywhere": "we will NOT be adding yet another bar to the tool" | **Changes.** The left nav is a new place. It takes the switcher, the tabs, their overflow menu and Set up out of the top bar, so the count of places to look stays about the same, but it is a new surface. |
+| [plan-workspaces](plan-workspaces.md) decision 47 | with faces on the tabs, "the 'Just you' control leaves the desktop bar" | **Changes.** Decision 1 puts who is here back at the top bar's right. (Found while checking; not in the list Thomas was given.) |
+| [plan-shared-workspaces](plan-shared-workspaces.md) decision 10 and question 1 | testers "had a hard time knowing that the workspace chooser was driving the tabs"; the fix needs design work and blocks that plan's step 8 | **Answers** (a candidate). The space's switcher sits at the top of the nav and its workspaces are listed straight under it, so the list reads as the space's. If Thomas agrees, this plan is that plan's step 8. |
+| [plan-phone-experience](plan-phone-experience.md) decision 16 | "The bottom bar is four module buttons and a switcher; the call is in the top bar" (not built) | **Touches.** The bottom bar is not changed here. The drawer behind the menu button lists the workspaces and the current one's modules, which overlaps the switcher's full-screen list of modules. |
+| [plan-phone-experience](plan-phone-experience.md) question 26 | where the bottom bar's switcher sits, end or middle | **Touches.** If the drawer lists the modules, the bottom bar's switcher may not be needed at all. Not decided here. |
+| [plan-space-status-strip](plan-space-status-strip.md) decision 5 | "One line only; the layout does not jump" | **Touches,** only if open question 1 picks board D's stepper (treatment 3), which is several lines. The strip is otherwise unchanged. |
+| [plan-home-lobby](plan-home-lobby.md) decision 2 | Home is "[Chat] [Spaces] [Modules]" and uses the page's width; its Modules column is the 300 px column of tiles (`#dashboard`, "What it is today") | **Touches.** Home keeps its own columns (decision 6), so Home's chat stays on the left while a space's moves right. |
+| The one-type rule: [design-theme](../designsystem/design-theme.md), "The nav text", and [architecture-navigation](../architecture/architecture-navigation.md), "Rules" | "One type for every word in the top bar and the status strip" (Thomas, 2026-10-14) | **Parked** (decision 4). It stays in force as written; the left nav's rows wear today's nav text too, so nothing new breaks it. |
+
+## Reuse check
+
+| Piece | What core has | Choice |
+|---|---|---|
+| The list of workspaces, in order, with the one shown | `layoutTabs()` in `public/primary-nav.js` (pure, held by `check-nav`) | **Use it.** The nav draws the same list the tabs draw. |
+| The current workspace's modules | the canvas's open modules (`public/canvas.js`), the module names and icons the tabs and Set up already show | **Extend core once:** a pure `navModules()` beside `layoutTabs()` in `primary-nav.js`, so the nav and the phone drawer read one list. |
+| The switcher and its menu | `space-switcher`, `switcherEntries()`, `switchPick()`, the shared menu (`openHostMenu()`) | **Use them.** The control moves; its menu, entries and Leave stay. |
+| Each workspace's menu and faces | `openTabMenu` (one chevron and one menu, #1489), `createFaceStack` and `makePortrait` (`public/space-people.js`) | **Use them.** A nav row carries the same chevron, menu and faces as a tab. |
+| New workspace, Manage tabs, Bring everyone here | the tabs' **...** menu, `openManageTabs` (`public/manage-tabs.js`), `bringEveryone` | **Use them.** New workspace becomes a nav row; Manage tabs moves into it (lean, below). |
+| Set up | the `setup` tool, `enterSetup()`, its badge (`nav.setBadge('setup', ...)`) | **Use it,** placed at the nav's foot. The badge moves with it. |
+| Who is here | `createWhoHere()`, `whoHereTop` | **Use it,** registered in the top bar's right zone. |
+| Folding and remembering | the column's fold (`side-column-toggle`, `localStorage` `app.column.<space>`), the 44 px rail | **Use the pattern;** the nav keeps its own key. Nothing to share: one fold is a boolean. |
+| Tooltips on the folded nav | `data-tip` (the shared tooltip the bars use) | **Use it.** |
+| The phone drawer | the menu panel (`#nav-toggle`, `phoneZones()`, `phoneFold()`, `menu-space-<id>`) | **Extend core once:** the drawer draws the same `public/space-nav.js` piece as the wide nav, so there is one nav, not two. |
+| Colours | theme tokens: `--nav-primary-bg`, `--header-text`, `--fill-chosen`, `--text-on-chosen`, `--border` | **Use them.** No new token unless a builder finds a gap, and then in `design-theme.md` first. |
+
+Nothing here is a module's: every step is core and goes to experience-design.
+
+## The contract
+
+### The top bar (full width, every page in a space)
+
+- **Left:** the logo and the environment's name, one link Home (`#brand-home-link`), as today. Nothing else.
+- **Right, in this order:** a module's tools and the Workspace's tools (Pull participants back, and the **...** that folds
+  them), who is here (`who-here`, back in the top bar), the bell, your picture, Manage (owners and the admin), Full screen,
+  Pop out. In an aside, **Rejoin call**. A page opened over a call keeps **Back to <space>**.
+- **Gone from the top bar wider than a phone:** the space switcher, the workspace tabs and their **...**, Set up.
+- **Height:** 44 px, as today. Lean (suggestion); board G's 52 px is not a decision.
+- **The middle is empty.** The bar's grid stays two zones (`minmax(0, 1fr) auto`); on a wide screen the gap is just space.
+
+### The left nav (a space, wider than a phone)
+
+A `<nav>` named "<space's name> and workspaces", under the top bar on the left, from the top bar's foot to the window's
+foot, beside the status strip and the work area. From top to bottom:
+
+1. **The switcher:** the space's icon, its name and a caret, as one button (`space-switcher`, `aria-haspopup="menu"`), the
+   whole nav's width. Its menu is today's: the spaces, **New <space word>**, and **Leave** last.
+2. **The workspaces,** one row each, in `layoutTabs()` order: icon, name, faces, a chevron for its menu. The one shown has
+   `aria-current="page"` and the chosen fill. A press shows it, exactly as a tab press does today.
+3. **Under the workspace shown, its modules,** indented, one row each (name, unread badge). Lean (suggestion): a press
+   brings that module's window into view and gives it focus; it opens, closes and moves nothing, so it is allowed on a
+   locked shared workspace too.
+4. **New workspace,** a row with a plus, for anyone who may make one (not guests or agents). It opens today's name sheet
+   and then the two-step picker.
+5. A gap, then **the foot:** Set up (for owners, the admin and moderators, with its badge) and the fold button
+   ("Collapse the left nav", `aria-expanded`).
+
+The list scrolls inside the nav when it is longer than the window; the switcher and the foot stay put. Nothing in the nav
+folds into a **...**. Rows wear today's nav text (`.nav-text` or `.core-link`, decision 4). Width: 232 px, as board G.
+
+### Folding (decision 2)
+
+- The fold button narrows the nav to a 56 px icon strip (board H): the switcher is the space's icon (its menu unchanged),
+  then each workspace's icon, New workspace's plus, and at the foot Set up and the open button ("Expand the left nav").
+  Module rows are not drawn when folded.
+- Each icon carries its name as a tooltip (`data-tip`) and as its accessible name. The workspace shown keeps its chosen
+  fill. Faces show as a small count dot, not portraits.
+- The canvas takes the freed width at once, through the canvas's own resize path.
+- **Remembered in this browser, for this person, across all spaces:** one key, `app.spaceNav`, `{ folded: true|false }`.
+  Lean (suggestion): one setting for every space, because decision 2 says "per person"; the chat column's fold stays per
+  space as it is.
+- The fold does not carry to a phone.
+
+### The chat column (decision 3)
+
+Moves to the right of the canvas. Its border, splitter and fold button move to its left edge; the fold arrow points right.
+Everything else stays: the call's title bar, Start call, Discussion | Assistant, the 44 px folded rail, the remembered width
+and Call position. Call position's "left" and "right" keep their meaning (beside the chat, on that side). Pop out carries
+the left nav and the column with the canvas, as it carries the header and the column today.
+
+### The status strip (decision 5)
+
+Unchanged in content and height. It now starts at the left nav's right edge and runs to the window's right edge, over the
+canvas and the chat column. Its right end (the countdown, the fact chips, the needs-action count) now sits above the chat
+column. With less width, its facts give way sooner (`fitFacts`, all gone below 760 px), by today's rules.
+
+### Phones (640 px and below)
+
+- No left nav on screen. The top row is the logo, the space's name as the menu button (board G phone: it carries the name
+  and opens the drawer), the bell and your picture.
+- **The drawer** is the left nav, drawn by the same piece: the switcher at its top (board A phone nav shows it open), then
+  the workspaces with the current one's modules, New workspace, Leave. The menu's other entries (profile, Manage, Sign out)
+  follow, as today.
+- A folded state on a wider screen never folds the drawer.
+- The bottom bar and the status line stay as today. What picking a workspace does on a phone is open question 2.
+
+### Asides, guests, agents and Home
+
+- **An aside:** no left nav. Its bar stays as today: the switcher at the top bar's left, Rejoin, your picture; the column
+  is the whole screen ([plan-one-bar](plan-one-bar.md) decision 10). Lean (suggestion).
+- **A guest:** no left nav and no switcher, as today (no tabs: [plan-shared-workspaces](plan-shared-workspaces.md) decision
+  14). Lean (suggestion).
+- **An agent** does not use the page; nothing changes.
+- **Home** (decision 6): the full-width top bar only, no nav, Home's own columns. Home shown over a space hides the nav.
+
+## Left to build, in order
+
+Each step is one build of the kind Thomas names, leaves `main` green, and is core (`public/` and `tools/`), so not a
+module or part lane. Size: S a short sitting, M about half a day, L a day or more.
+
+| Step | Job | Agent | Size | Waits on |
+|---|---|---|---|---|
+| 1 | **Chat on the right.** `#side-column` after `#canvas` in `#work`; its border, splitter and fold button on its left edge; the fold arrow flipped; the drag direction of the width splitter flipped; Call position checked for left and right. Home untouched. Can land alone. | experience-design | M | Nothing |
+| 2 | **The nav's list, pure.** `navModules()` in `public/primary-nav.js`; `check-nav` cases for it beside `layoutTabs()`. No visible change. | experience-design | S | Nothing |
+| 3 | **The left nav, open.** `public/space-nav.js` (one drawn piece); `space.html` puts the strip and `#work` in a right-hand area beside the nav, so `#subnav` leaves `.topbar` wider than a phone; the switcher, `layout-tabs` and `setup` leave the top bar's registry wide; who is here registers in the right zone; the tabs' overflow code for the top bar goes; `check-nav` rules on the second row updated. | experience-design | L, high risk (layout) | Steps 1 and 2 |
+| 4 | **Folding.** The 56 px strip, tooltips, `app.spaceNav`, the canvas resize. | experience-design | M | Step 3 |
+| 5 | **The phone drawer.** The menu panel draws `space-nav.js`; the switcher at its top; Leave in it. | experience-design | M | Step 3; open question 2 |
+
+The phase bar (open question 1) is not a step until Thomas decides it.
+
+## Verify
+
+- **Steps 1 to 5, by the builder, live** in headless Chromium at 1280 x 800 and 390 x 844, dark and light, as an owner, a
+  moderator, a member and a guest, in a space with phases and one without, and in an aside. Stated as "verified live".
+- **The design check** at 390 and 1280, dark and light: the nav, the folded nav, the chat on the right, the strip's right
+  end over the chat, the drawer.
+- **Playwright cases** (experience-design adds them to the page checks): the nav lists the same workspaces as
+  `layoutTabs()`; pressing a row shows that workspace and writes the last layout; the fold survives a reload and a change of
+  space; the canvas is wider after a fold; the chat column sits right of the canvas and its splitter still drags; the strip
+  starts at the nav's right edge; no nav on Home, in an aside or for a guest; at 390 the drawer opens from the menu button
+  with the switcher first.
+- **Checked by a tool:** `npm run check:docs` for this plan; `check-nav` (steps 2, 3 and 5), `check-canvas` (steps 1 and 4),
+  `node tools/check-names.mjs` for every step (no old names in new words or code, `CLAUDE.md`, Names).
+- **Only Thomas, on a real server with LiveKit:** the call tiles in the right-hand column during a real call, a screen
+  share lifting into the workspace, Pop out with the nav and the column, a real phone, Firefox and Safari.
+
+## Risks and what stays hard
+
+- **The strip leaves the header** (step 3). Today `#subnav` is inside `.topbar`; to start at the nav's edge it must move
+  into the right-hand area, or the header must be indented by the nav's width. Pop-out moves the header with the canvas,
+  `placeSubnav()` moves the strip on a phone, and `check-nav` holds "nothing clips the second row". All three assume the
+  strip is in the header. Lean (suggestion): move it, and update those three in the same step.
+- **The canvas loses 232 px at 1280** with the nav open. Shapes with three columns get narrow, and the docked limit
+  ([plan-docked-limit](plan-docked-limit.md)) floats modules sooner. The fold is the answer; open question 3 asks if it
+  should start folded on narrow windows.
+- **The call tiles and the chat in the right column.** The width drag, the call's own splitter (`side-column-call-splitter`)
+  and Call position were built for the left side. Each drag direction must be flipped and checked.
+- **The strip's right end over the chat.** The countdown, the fact chips and the needs-action count move from above the
+  canvas to above the chat. Nothing in the code ties them to the canvas, but it reads differently.
+- **Modules listed under the workspace, and the canvas's own controls.** The canvas already has each module's title bar,
+  the workspace's menu (Open for you, Edit layout, Arrange) and Set up's Modules tab. The nav's module rows must not become
+  a fourth way to open or close modules; in the lean they only bring a module into view.
+- **A long list of spaces** stays in the switcher's menu, which scrolls, as today. **A long list of workspaces** scrolls in
+  the nav (up to 8 from the owner and 10 personal).
+- **The empty middle of the top bar** on a wide screen. It is only space; nothing should be added to fill it.
+- **Two things called a rail.** The chat column's folded state is already `side-column-rail` in code and "rail" in plan-workspaces
+  decision 31. Lean (suggestion): the new piece is `space-nav` in code and "left nav" in words, never "rail".
+
+## Open questions
+
+1. **The phase bar.** Not decided (Thomas, 2026-12-04: not convinced about the phases, then "really is liking the phase bar
+   ideas"). Blocks no step; the strip stays as it is until he decides. The testers' confusions, from board D: the tally
+   "1 of 3" reads as step 1 of 3 but means goals done (`measuredStory()`, `public/space.js:3054`); the pin's number is the
+   day of the month; the band widths follow time but the tally counts goals; every word in the bar is the same 13 px, 600
+   weight; nothing says whose progress it is. The options:
+   - A. Board D, treatment 1: today's bar, unchanged.
+   - B. Board D, treatment 2, a segmented track: the phases as named segments with their dates, "day 31 of 86", and the
+     goals and the next phase as separate words ("1 of 3 goals done", "Review in 56 days").
+   - C. Board D, treatment 3, a stepper with a sentence: one line per phase (done, now, next) and a sentence ("Growing is
+     the main phase: day 31 of 86, 1 of 3 goals done. Next: Review, from Jan 29."). Several lines, so it touches
+     plan-space-status-strip decision 5.
+   - D. The designer's: a vertical stepper in the left nav, under the switcher.
+   - E. The designer's: one sentence beside the space's name, with the time bar only inside the Phases sheet.
+   - Lean (suggestion): B. It keeps the strip one line (decision 5 of plan-space-status-strip), says "goals" in words, and
+     drops the pin's number, which answers the two confusions testers had. D crowds the nav, which is meant to calm the page.
+2. **What picking a workspace does on a phone.** A phone has no workspace tabs today; it shows modules as bottom tabs. Blocks
+   step 5. Options: A. the bottom bar's tabs become that workspace's modules, and the last layout is written; B. the drawer
+   lists modules only, no workspaces, as today's phone. Lean (suggestion): A; it is what board A phone nav draws ("New on a
+   phone: the workspaces are listed here").
+3. **Should the nav start folded on narrow windows?** Blocks nothing (the lean is built if not answered). Lean (suggestion):
+   no; the person folds it, and it stays as they left it.
+4. **Does the left nav close plan-shared-workspaces question 1?** Blocks nothing here. If yes, that plan's step 8 is this
+   plan, and the planner records it there.
+
+**Small choices taken** (the planner's leans, built unless Thomas says otherwise): the top bar stays 44 px; a member sees no
+Set up; the fold is one setting for every space; no nav in an aside or for a guest; a module row only brings its module into
+view; Manage tabs moves into New workspace's row menu; Home's chat stays on the left; the code name is `space-nav`.
+
+## Found on the way (not part of this plan)
+
+- **Light theme contrast.** Measured from a running page with the default light theme (`data-theme-mode="light"`, the
+  tokens as `getComputedStyle` gives them), as text over a fill, WCAG ratio, needing 4.5:1: the accent `#0b7a84` on the
+  brand area `#f7f0e0` is 4.48:1; the accent on the chosen fill `#f3e9d4` is 4.22:1; tone-gold `#8c6d2c` on the cream page
+  `#fbf6ec` is 4.49:1; tone-green `#2f7f77` on the page is 4.41:1. The accent on the page is 4.72:1 and passes. These are
+  token pairs; whether each pair is used for text on a real page was not checked. They match the design pass's numbers.
+- **The strip's height is written two ways.** `public/style.css` sets `--status-strip-h: 57px` (line 54, "the row's 1px rule
+  and the 56px grid") and the live row measured 57 px; [design-theme](../designsystem/design-theme.md) and
+  [architecture-navigation](../architecture/architecture-navigation.md) say 44px.
+- **Set up for members.** [architecture-navigation](../architecture/architecture-navigation.md), "Set up", says the tool is
+  drawn for everyone in a space through `canOpenSetup()`; that function is not in `public/`, and the code shows Set up only
+  to those who may set the space up (`setupShown`, `public/space.js:3220`, "a member has none").
