@@ -2174,7 +2174,7 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(space, /phaseChip\.id = 'phase-chip';/);
   assert.match(space, /phaseChip\.className = 'sdk-strip-chip sdk-strip-phase';/, 'the phase chip is a header chip');
   assert.match(space, /phaseChip\.setAttribute\('aria-haspopup', 'dialog'\)/);
-  assert.match(space, /phaseChip\.innerHTML = '<span class="sdk-strip-dot" aria-hidden="true"><\/span><span class="sdk-strip-sentence"><\/span>';/, 'the chip ends with its words: no caret, and one label at every width');
+  assert.match(space, /phaseChip\.innerHTML = '<span class="sdk-strip-of"><\/span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"><\/span><span class="sdk-strip-sentence"><\/span><\/span>';/, 'the label block: "Phase 2 of 3" over the dot and the name, no caret, one label at every width');
   assert.ok(!/phase-chip-caret|phase-chip-short/.test(space + css), 'no caret class on the chip, and no phone-only short words');
   assert.ok(!/▾/.test(space.slice(space.indexOf('// --- the status strip'), space.indexOf('// --- end the status strip ---')) + stripCssOf(css) + look), 'no caret, not even in the comments (plan-space-story-strip.md, decision 1)');
   assert.ok(!/\b(status-track|status-band|status-togo|status-today|phase-chip-label|phase-dot|attention-count)\b/.test(css + sys + space.replace(/'attention-count'/g, '')), 'the old class names are gone from the page and its stylesheets');
@@ -2182,16 +2182,18 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   // band says its name and dates.
   assert.match(space, /phaseChip\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/);
   assert.match(space, /statusTrack\.addEventListener\('click', \(\) => \{\n\s*if \(journeyPhone\(\)\) return;[^\n]*\n\s*openPhaseSheetFrom\(phaseChip\);/, 'the bar opens the sheet wider than a phone; the phone\'s line is for seeing');
-  assert.match(space, /band\.dataset\.tip = tip;\n\s*band\.setAttribute\('aria-label', tip\);/, 'a band\'s name and dates are the shared tooltip (data-tip, public/tooltip.js) and its name');
+  assert.match(space, /band\.dataset\.tip = seg\.tip;\n\s*band\.setAttribute\('aria-label', seg\.tip\);/, 'a segment\'s name and dates are the shared tooltip (data-tip, public/tooltip.js) and its name');
   assert.ok(!/sdk-journey-tip|showJourneyTip/.test(space + sys), 'no tooltip of its own: the Tooltips family\'s');
   assert.match(space, /statusToGo\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/);
+  assert.match(space, /statusClose\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/, 'the closing block opens the sheet too: any part of the bar does');
+  assert.match(space, /statusClose\.className = 'sdk-strip-chip sdk-strip-close';/, 'the closing block is a header chip, a button');
   assert.match(space, /statusToGo\.className = 'sdk-strip-chip sdk-strip-count';/, 'the days to go is a header chip, a button');
   // A region named Status; the chip's words in one polite status, written only when they change; the bar a group named
   // Journey, each band named by its name and dates, the pin by today's date.
   assert.match(space, /statusStrip\.setAttribute\('role', 'region'\);\nstatusStrip\.setAttribute\('aria-label', 'Status'\);/);
   assert.match(space, /statusSaid\.setAttribute\('role', 'status'\);/);
   assert.match(space, /statusSaid\.appendChild\(phaseChip\);\n/);
-  assert.match(space, /statusStrip\.append\(statusSaid, statusTrack, statusToGo, statusFacts, statusAttention\);/, 'the sentence, the bar, the days to go, the facts, then the count last');
+  assert.match(space, /statusStrip\.append\(statusSaid, statusTrack, statusClose, statusToGo, statusFacts, statusAttention\);/, 'the label, the track, the closing block, the days to go, the facts, then the count last');
   assert.match(space, /statusTrack\.setAttribute\('role', 'group'\);\nstatusTrack\.setAttribute\('aria-label', 'Journey'\);/);
   // The facts (host.facts, plan-space-story-strip.md step 5): a group of chips, not a live region, drawn again only when
   // the facts change, at most three, each a header chip opening the shared menu; they give way one by one from the end
@@ -2206,13 +2208,13 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(space, /const JOURNEY_LEAST = 480;/, 'the day grid keeps 480px before a fact gives way');
   assert.match(space, /for \(let i = chips\.length - 1; i >= 0 && crowded\(\); i -= 1\) chips\[i\]\.hidden = true;/, 'the last chip gives way first, one by one');
   assert.match(space, /facts: factsHiddenInStrip\(\) \? factsInOrder\(\)/, 'where the chips are hidden (a phone too) the facts head the phase sheet');
-  // The words are the story sentence (Phases.storyParts), written only when it changes, each clause after the first its
-  // own span so the end gives way whole and the label's text stays the whole sentence.
+  // The words are Phases.phaseTrack's (public/phases.js), under the phase states of a measure when there are some; the label is written
+  // only when they change (the status is polite, and the presence poll runs this every few seconds).
   const chipUpdate = space.slice(space.indexOf('function updatePhaseChip('), space.indexOf('async function savePhases('));
-  assert.match(chipUpdate, /const parts = measured \? measured\.parts : R\.storyParts\(bands, today\);\n\s*const words = parts\.join\(' · '\);/, 'the chip says the story sentence (or, under goals and progress, the phase and how far)');
-  assert.ok(!/chipWords/.test(chipUpdate), 'not the old words');
-  assert.match(space, /if \(phaseChip\.querySelector\('\.sdk-strip-sentence'\)\.textContent !== words\) \{\n\s*writeStory\(parts\);/, 'the status changes only when the sentence changes');
-  assert.match(space, /span\.className = i \? 'story-part' : 'story-part story-lead';\n\s*span\.textContent = i \? ` · \$\{part\}` : part;/, 'the clauses, their separators in their text');
+  assert.match(chipUpdate, /const track = R\.phaseTrack\(bands, today, phaseStates, phaseIcons\);/, 'the label, the track and the closing block are the rule\'s words, under the measure\'s states');
+  assert.ok(!/storyParts|storyWords|chipWords|measuredStory/.test(space), 'the story sentence is gone');
+  assert.match(chipUpdate, /if \(phaseChip\.dataset\.said !== track\.said\) \{\n\s*phaseChip\.dataset\.said = track\.said;\n\s*writeLabel\(track\.label\);/, 'the status changes only when the words change');
+  assert.match(chipUpdate, /phaseChip\.querySelector\('\.sdk-strip-dot'\)\.style\.setProperty\('--tint', track\.label\.color\);/, 'the dot takes the tint of the phase the label names');
   // Shown only with phases, never for a guest, in an aside, or with home over the space; redrawn from the presence poll.
   assert.match(space, /const phaseChipWanted = \(\) => Boolean\(currentSpace\) && !inAside\(\) && !viewingHome && !guestToken && me\?\.role !== 'guest' && \(phasesWanted\(\) \|\| attentionSeen\);/, 'no strip with no phases (unless a count has arrived), for a guest, in an aside, or with home over the space');
   assert.match(space, /const phasesWanted = \(\) => templatePhases\.length > 0 && Boolean\(phaseRule\(\)\);/, 'phases wanted: the template has some and the rule is loaded');
@@ -2221,15 +2223,17 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   // The bar: the day grid of journeyLayout (public/journey-layout.js, loaded before the page's script), laid out again
   // when its width changes; dated phases by their days, an open-ended one two weeks past today, the undated ones as stubs.
   assert.ok(html.indexOf('<script src="/journey-layout.js"></script>') > html.indexOf('<script src="/phases.js"></script>') && html.indexOf('<script src="/journey-layout.js"></script>') < html.indexOf('<script type="module" src="/space.js"></script>'), 'space.html loads the layout before the page');
-  const track = space.slice(space.indexOf('function layoutJourney('), space.indexOf('// A band\'s name and dates: on hover and focus'));
-  assert.match(track, /const lay = L\.journeyLayout\(dated\.map\(\(b\) => \(\{ n: b\.label, i: phaseIcons\[b\.id\] \|\| '', t: b\.color, s: b\.start, e: endOf\(b\) \}\)\), today, width, \{ zone: phone \? 14 : 28, offs: offs\.length \}\);/, 'the bar is journeyLayout\'s, a 14px zone on a phone');
-  assert.match(track, /const endOf = \(b\) => b\.end \|\| R\.addDays\(today > b\.start \? today : b\.start, OPEN_DAYS_PAST_TODAY\);/, 'an open-ended phase runs two weeks past today');
-  assert.match(track, /band\.dataset\.state = b\.state;\n\s*band\.style\.setProperty\('--tint', b\.t\);/, 'each band carries its state and its phase\'s colour (Phases.colorOf) as --tint');
-  assert.match(track, /band\.setAttribute\('aria-label', tip\);\n\s*band\.tabIndex = 0;/, 'each band is named and reached by the keyboard');
-  assert.match(track, /icon\.className = `fa-solid fa-\$\{b\.i\} sdk-band-icon`;/, 'a band\'s icon, when the template gives one');
-  assert.match(track, /pin\.setAttribute\('role', 'img'\);/, 'the pin is named by today\'s date');
+  const track = space.slice(space.indexOf('function layoutJourney('), space.indexOf('if (typeof ResizeObserver === \'function\') new ResizeObserver(() => layoutJourney())'));
+  assert.match(track, /const lay = L\.journeyLayout\(track\.segments, width, phone \? \{ min: 6, gapMin: 3 \} : \{\}\);/, 'the track is journeyLayout\'s, a least of 6px on a phone\'s line');
+  assert.match(track, /band\.dataset\.state = seg\.state;/, 'each segment carries its state');
+  assert.match(track, /band\.style\.setProperty\('--tint', seg\.color\);/, 'and its phase\'s colour (Phases.colorOf) as --tint');
+  assert.match(track, /band\.setAttribute\('aria-label', seg\.tip\);\n\s*band\.tabIndex = 0;/, 'each segment is named and reached by the keyboard');
+  assert.match(track, /name\.className = 'sdk-band-name';/, 'a segment\'s name');
+  assert.match(track, /dates\.className = 'sdk-band-dates';/, 'and, when there is room, its dates under it');
+  assert.match(track, /icon\.className = `fa-solid fa-\$\{seg\.icon\} sdk-band-icon`;/, 'a phase\'s icon, when the template gives one, before its name');
+  assert.ok(!/sdk-today|sdk-tick|sdk-band-now|sdk-band-box/.test(space + sys), 'no pin, ticks or "Now" word: the track\'s words are the segment\'s own');
   assert.match(space, /if \(typeof ResizeObserver === 'function'\) new ResizeObserver\(\(\) => layoutJourney\(\)\)\.observe\(statusTrack\);/, 'laid out again as its width changes');
-  assert.match(space, /const togo = R\.countdown\(bands, today\);\n\s*const doc = statusToGo\.ownerDocument;\n\s*statusToGo\.hidden = !togo;/, 'the days to go, gone when there are none');
+  assert.match(space, /const togo = R\.countdown\(bands, today\);\n\s*const sayTogo = togo && !\(track\.next && track\.next\.main && togo\.days > 0\);\n\s*const doc = statusToGo\.ownerDocument;\n\s*statusToGo\.hidden = !sayTogo;/, 'the days to go, gone when there are none or when the closing block already says the main phase is next');
   // placeSubnav() places it: the registry's tool wider than a phone, out of the registry and into the header on a phone.
   const placeSub = space.slice(space.indexOf('function placeSubnav()'), space.indexOf('\nplaceSubnav();'));
   assert.match(placeSub, /placeStatusStrip\(tabs\);/);
@@ -2243,20 +2247,24 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(look, /\.sdk-strip \{\n\s*position: relative;\n\s*display: flex;\n\s*flex-wrap: nowrap;[^}]*height: calc\(var\(--status-strip-h\) - 1px\);[^}]*overflow: hidden;/, 'one line, the row\'s rule and the 56px grid');
   assert.match(css, /body\.in-space \.subnav:has\(> \.nav-left > \.sdk-strip:not\(\[hidden\]\)\) \{\n\s*box-sizing: border-box;\n\s*height: var\(--status-strip-h\);/, 'the row is the strip\'s height');
   assert.match(look, /\.sdk-journey \{[^}]*flex: 1 1 360px;[^}]*min-width: 48px;[^}]*height: calc\(var\(--status-strip-h\) - 1px\);/, 'the bar asks for 360px, shrinks to 48px, and is the grid\'s height');
-  assert.match(look, /--jr-band-h: 24px;/, 'a band is 24px');
-  assert.match(look, /--jr-bar-top: 15px;/, 'the bar sits under the pin\'s row');
+  assert.match(look, /--jr-seg-h: 40px;/, 'a segment is 40px');
+  assert.match(look, /--jr-seg-top: 8px;/, 'centred in the 56px grid');
   assert.match(look, /@media \(max-width: 640px\) \{\n\s*\.sdk-strip \{ height: var\(--status-strip-slim-h\);/, 'on a phone the slim line');
   assert.match(look, /\.sdk-strip \.sdk-journey \{ position: absolute;[^}]*left: 0; right: 0; bottom: var\(--jr-line-foot\);[^}]*height: var\(--jr-line\);/, 'on a phone a 2px line along the foot');
   assert.match(look, /--jr-line: 2px;/);
-  assert.match(look, /\.sdk-strip \.sdk-journey > :is\(\.sdk-gap, \.sdk-tick, \.sdk-tick-label\) \{ display: none; \}/, 'on a phone no ticks or dates');
+  assert.match(look, /\.sdk-strip \.sdk-journey > \.sdk-gap \{ display: none; \}/, 'on a phone no gap slice');
+  assert.match(look, /\.sdk-strip \.sdk-band > :not\(\.sdk-band-progress\) \{ display: none; \}/, 'on a phone no names or dates, only the dot at today');
   assert.match(look, /\.sdk-strip :is\(\.sdk-strip-count, \.sdk-strip-facts\) \{ display: none; \}/, 'on a phone no days to go and no facts');
   // The facts give way first, at 760px (FACT_CHIPS_HIDDEN_AT); the sentence's later clauses whole, the first cut last.
   assert.match(look, /\.sdk-strip-facts \{ display: flex; flex: none;/, 'the facts give way whole rather than squeeze');
   assert.match(look, /\.sdk-strip-chip \{[^}]*height: var\(--jr-chip-h\);[^}]*border: 1px solid transparent;[^}]*background: color-mix\(in srgb, var\(--text-bar\) var\(--jr-fact\), transparent\);/, 'a chip is a neutral fill, no edge');
   assert.match(look, /--jr-chip-h: 30px;/, 'every header chip is 30px');
   assert.match(look, /\.sdk-strip-fact > \.sdk-strip-fact-fill \{[^}]*width: var\(--p, 0%\);[^}]*background: color-mix\(in srgb, var\(--accent-fill\) 22%, transparent\);/, 'progress is a fill of the accent');
-  assert.match(look, /\.sdk-strip-sentence \{ display: flex; flex-wrap: wrap;[^}]*overflow: hidden; \}/, 'the sentence\'s later clauses drop whole');
-  assert.match(look, /\.sdk-strip-sentence > \.story-lead \{ flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'the first clause is cut last, with an ellipsis');
+  assert.match(look, /\.sdk-strip-sentence \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'the phase\'s name is cut with an ellipsis');
+  assert.match(look, /\.sdk-strip-phase, \.sdk-strip-close \{ flex-direction: column;[^}]*height: var\(--jr-seg-h\);[^}]*background: none; \}/, 'the label and closing blocks are two lines in one button, no fill at rest');
+  assert.match(look, /\.sdk-band-dates \{[^}]*color: var\(--jr-muted\);[^}]*font-size: var\(--text-12\);/, 'the dates are muted, on the type scale');
+  assert.match(look, /\.sdk-band\[data-state="current"\] > \.sdk-band-progress \{ background: color-mix\(in srgb, var\(--tint, var\(--accent-fill\)\) 38%, transparent\); \}/, 'the one we are in is filled with its tint as far as today');
+  assert.match(look, /\.sdk-band-progress::after \{[^}]*width: var\(--jr-line\);/, 'and the thin line at today is the fill\'s edge: 2px, no number');
   // The phases' colours are fills (Thomas, 2026-10-14: "no colored borders"): past 12%, ahead 22%, the current band the
   // selected fill with its name in the accent mix; the dot a fill of the tint; nothing coloured on an edge.
   assert.match(look, /\.sdk-band \{[^}]*border: 1px solid var\(--edge-hairline\);[^}]*border-radius: var\(--radius-medium\);[^}]*background: color-mix\(in srgb, var\(--tint, var\(--accent-fill\)\) var\(--jr-ahead\), transparent\);/, 'a band ahead of today: a soft wash of its tint, in the neutral hairline');
@@ -2264,7 +2272,6 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(look, /\.sdk-band\[data-state="current"\] \{ background: var\(--fill-selected\); color: var\(--jr-now\); font-weight: var\(--weight-strong\); \}/, 'today\'s band the selected fill');
   assert.match(look, /--jr-past: 12%;\n\s*--jr-ahead: 22%;/);
   assert.match(look, /\.sdk-strip-dot \{[^}]*background: var\(--tint, var\(--accent-fill\)\);/, 'the chip\'s dot in the tint');
-  assert.match(space, /const here = bands\.find\(\(b\) => b\.current\) \|\| [^\n]*\n\s*const dot = phaseChip\.querySelector\('\.sdk-strip-dot'\);\n\s*if \(measured\) dot\.style\.setProperty\('--tint', measured\.color\);\n\s*else if \(here\) dot\.style\.setProperty\('--tint', here\.color\);/, 'the chip\'s dot takes the tint of the phase today is in (or, measured, of the phase now)');
   for (const m of (look + stripCssOf(css)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const borders = m[2].split(';').map((d) => d.trim()).filter((d) => /^border(-top|-right|-bottom|-left)?(-color)?\s*:/.test(d));
     for (const d of borders) assert.ok(!/--tint|--accent|currentColor/.test(d), `${m[1].trim()}: a coloured border (${d})`);
@@ -2274,24 +2281,43 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(css, /body\.in-space\.in-aside \.subnav \{\n\s*display: none;/, 'no strip row in an aside');
 });
 
-test('the journey bar\'s day grid: one journeyLayout, word for word the Proposed page\'s, a band as wide as its days, the pin at today', () => {
+test('the track\'s layout: one journeyLayout, word for word the Proposed page\'s, a segment as wide as its days but never under its least, what fits said', () => {
   const region = (text) => { const a = text.indexOf('// journey-layout:start'); const b = text.indexOf('// journey-layout:end'); assert.ok(a >= 0 && b > a, 'the markers'); return text.slice(text.indexOf('\n', a) + 1, b).trimEnd(); };
   const product = fs.readFileSync(path.join(ROOT, 'public/journey-layout.js'), 'utf8');
   const proposed = fs.readFileSync(path.join(ROOT, 'public/design-system/legacy/system-v1/proposed-journey.js'), 'utf8');
   assert.equal(region(product), region(proposed), 'public/journey-layout.js and proposed-journey.js hold the same journeyLayout');
   const { journeyLayout: L } = createRequire(import.meta.url)('../public/journey-layout.js');
-  const ph = (n, s, e) => ({ n, s, e, i: 'x' });
-  let r = L([ph('A', '2026-11-06', '2026-11-06'), ph('B', '2026-11-07', '2026-11-07'), ph('C', '2026-11-08', '2026-11-08')], '2026-11-07', 300);
-  assert.ok(Math.abs(r.dayW - 100) < 0.001 && r.bands.every((b, k) => Math.abs(b.w - 98) < 0.001 && Math.abs(b.x - (1 + k * 100)) < 0.001), 'three days in 300px: each band 98px at its day');
-  assert.ok(Math.abs(r.pin.x - 150) < 0.001 && r.pin.where === 'in', 'the pin at the middle of today\'s slice');
-  assert.deepEqual(r.bands.map((b) => b.state), ['past', 'current', 'ahead']);
-  r = L([ph('A', '2026-10-01', '2026-10-10'), ph('B', '2026-10-15', '2026-10-25')], '2026-10-12', 250);
-  assert.ok(r.gaps.length === 1 && r.gaps[0].days === 4, 'the days no phase covers are a gap');
-  r = L([ph('A', '2026-11-01', '2026-11-10')], '2026-10-20', 328);
-  assert.ok(r.pin.where === 'lead' && Math.abs(r.pin.x - 14) < 0.001, 'today before the trip: the pin in the 28px lead zone');
-  r = L([ph('A', '2026-11-01', '2026-11-10')], '2026-11-02', 176, { offs: 1 });
-  assert.ok(r.offs.length === 1 && Math.abs(r.dayW - 16) < 0.001, 'a phase with no dates keeps 16px at the end');
-  assert.equal(L([ph('A', '2026-09-01', '2026-11-29')], '2026-10-01', 800).tickMode, 'week', 'ticks each Monday up to 120 days');
+  const seg = (days, names, dates, extra) => ({ kind: 'phase', days, names, dates, progress: null, state: 'ahead', ...extra });
+  // Three phases of 10, 20 and 10 days in 800px: shares of the width by days (the least is met), 2px between.
+  let r = L([seg(10, ['A'], ['Oct 1 to 10']), seg(20, ['B'], ['Oct 11 to 30']), seg(10, ['C'], ['Oct 31 to Nov 9'])], 800);
+  assert.deepEqual(r.segments.map((g) => Math.round(g.x + g.w + 1)), [200, 600, 800], 'each slot is its days\' share of the width');
+  assert.ok(r.segments.every((g, k) => g.label.mode === 'full' && g.label.dates), 'wide segments say their name and dates');
+  // A one-day phase between long ones keeps its least width, and the long ones give it up.
+  r = L([seg(60, ['Planning'], ['Sep 1 to Oct 29']), seg(1, ['Go'], ['Oct 30']), seg(60, ['Trip'], ['Oct 31 to Dec 29'])], 600);
+  assert.ok(r.segments[1].w + 2 >= 52, 'the one-day phase keeps at least 52px');
+  assert.ok(Math.abs(r.segments.reduce((a, g) => a + g.w + 2, 0) - 600) < 0.01, 'the slots fill the track');
+  assert.ok(Math.abs(r.segments[0].w - r.segments[2].w) < 0.01, 'the equal long phases stay equal');
+  // Twelve phases in 700px: each keeps its least where the least widths fit, and says its name; none is wider than its days warrant plus the rest.
+  const twelve = Array.from({ length: 12 }, (_, i) => seg(5, [`Phase ${i + 1}`], ['Oct 1 to 5']));
+  r = L(twelve, 700);
+  assert.ok(r.segments.every((g) => g.w + 2 >= 52 && g.label.mode !== 'full'), 'twelve phases: the least width each, the name without its dates');
+  r = L(twelve, 300);
+  assert.ok(Math.abs(r.segments.reduce((a, g) => a + g.w + 2, 0) - 300) < 0.01 || r.segments.every((g) => g.w === 2), 'when even the least widths do not fit, each takes its share of the whole');
+  // No dates keeps its least; a gap is a thin slice; text modes by room (the longest that fits, then the name, then nothing).
+  r = L([seg(30, ['Plan'], ['Sep 1 to 30']), { kind: 'off', days: 0, names: ['Buffer'], dates: ['No dates'], progress: null, state: 'ahead' }, { kind: 'gap', days: 2, names: [], dates: [], progress: null, state: 'ahead' }, seg(30, ['Trip'], ['Oct 1 to 30'])], 500);
+  assert.ok(r.segments[1].w + 2 >= 52 && r.segments[2].w + 2 >= 8 && r.segments[2].w + 2 < 40, 'an undated phase keeps its least; a gap of two days is thin');
+  assert.equal(r.segments[2].label.mode, 'none', 'a gap says nothing');
+  r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 100);
+  assert.deepEqual([r.segments[0].label.mode, r.segments[0].label.name], ['name', 'Growing'], 'less room: the shorter name, no dates');
+  r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 200);
+  assert.deepEqual([r.segments[0].label.mode, r.segments[0].label.dates], ['full', 'Nov 4 to Jan 28'], 'room for the name and the shorter dates');
+  r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 20);
+  assert.equal(r.segments[0].label.mode, 'none', 'no room: the fill alone');
+  // Today: how far into its segment, by its progress; the current one is filled to it.
+  r = L([seg(10, ['A'], ['x'], { state: 'past' }), seg(10, ['B'], ['y'], { state: 'current', progress: 0.25 })], 400);
+  assert.equal(r.segments[0].fill, null, 'no fill where today is not');
+  assert.ok(Math.abs(r.segments[1].fill - 0.25 * r.segments[1].w) < 0.001, 'a quarter into the segment');
+  assert.deepEqual(L([], 300).segments, []);
 });
 
 test('the sheet\'s bar: each band\'s share is its days, an open-ended one runs past today, an undated one has none, the today line in its band', () => {

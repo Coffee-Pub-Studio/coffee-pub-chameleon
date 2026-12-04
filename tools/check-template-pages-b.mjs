@@ -234,7 +234,7 @@ await test('the pages, the strip, the 44 px rules and the marks are in the files
   assert.match(form, /if \(def\.locked\) continue/, 'a driven setting is never sent');
   assert.match(form, /data-use-template/);
   assert.match(read('public/space-setup.js'), /\/phases\/\$\{encodeURIComponent\(box\.dataset\.phaseDone\)\}\/done/);
-  assert.match(read('public/space.js'), /function measuredStory/);
+  assert.match(read('public/space.js'), /function drawStatusTrack/);
   assert.match(read('public/profile.js'), /'\/api\/me\/themes'/);
 });
 
@@ -615,9 +615,9 @@ async function live() {
       try {
         await driveScreen(tab, { as: 'admin', url: `/#join=${spaceId}`, wait: '#setup' }, S.base, S.cookies, S.ctx);
         await sleep(1800);
-        await test(at('the chip under progress reads the phase and how far'), async () => {
-          const chip = await tab.eval(`document.querySelector('#phase-chip .sdk-strip-sentence')?.textContent || ''`);
-          assert.match(chip, /^Start · 0 of 3$/, `the chip says "${chip}"`);
+        await test(at('the label under progress reads the phase and the closing block how far'), async () => {
+          const chip = await tab.eval(`(document.querySelector('#phase-chip .sdk-strip-of')?.textContent || '') + ' | ' + (document.querySelector('#phase-chip .sdk-strip-sentence')?.textContent || '') + ' | ' + (document.querySelector('#status-strip .sdk-strip-tally')?.textContent || '')`);
+          assert.match(chip, /^Phase 1 of 3 \| Start \| 0 of 3 phases done$/, `the chip says "${chip}"`);
           await shot(tab, `${size}-space-chip`);
         });
         await test(at('Set up: Done switches move the phase, the chip follows; a driven setting is read only'), async () => {
@@ -627,7 +627,7 @@ async function live() {
           await shot(tab, `${size}-setup-phases`);
           await tab.eval(`document.querySelector('#setup-phase-list [data-phase-done="start"]').click()`); await sleep(1200);
           assert.equal((await api('GET', `/api/spaces/${spaceId}/phases`)).json.phases.find((p) => p.id === 'start').done, true);
-          assert.match(await tab.eval(`document.querySelector('#phase-chip .sdk-strip-sentence').textContent`), /^Build · 1 of 3$/);
+          assert.match(await tab.eval(`document.querySelector('#phase-chip .sdk-strip-of').textContent + ' | ' + document.querySelector('#phase-chip .sdk-strip-sentence').textContent + ' | ' + document.querySelector('#status-strip .sdk-strip-tally').textContent`), /^Phase 2 of 3 \| Build \| 1 of 3 phases done$/);
           await tab.eval(`document.getElementById('setup-tab-modules')?.click()`); await sleep(1500);
           const f = await tab.eval(`(() => { const card = document.querySelector('#setup-module-settings .module-settings-card[data-module="marks"]'); if (!card) return null; const row = (k) => card.querySelector('[data-key="' + k + '"]').closest('.module-setting'); return { unit: { disabled: row('unit').querySelector('select').disabled, mark: row('unit').querySelector('.setting-mark')?.textContent.replace(/\\s+/g, ' ').trim() }, split: { disabled: row('split').querySelector('input').disabled, checked: row('split').querySelector('input').checked, mark: row('split').querySelector('.setting-mark')?.textContent.replace(/\\s+/g, ' ').trim() } }; })()`);
           assert.ok(f, 'the module has a card in Set up');

@@ -2390,28 +2390,29 @@ if (columnEl) {
 placeColumnTools(); // now that the two exist
 // --- end the always-on column ---
 
-// --- the status strip: the phase chip and its journey bar (the Journey bar family) ----------------------------------
-// The space's status, one line (plan-space-status-strip.md, step 1; plan-space-story-strip.md, steps 1 and 2; design
-// system step 30): the chip, "● Booking starts tomorrow" (the story sentence, Phases.storyParts; no caret, it opens the
-// sheet, not a menu) and, beside it, the journey bar: a day grid (journeyLayout, public/journey-layout.js), each band as
-// wide as its phase is long, named (and its icon, when the template gives one) where it fits, past, current ("Now") and
-// ahead by fill, the days no phase covers as an empty slice, a pin above the bar at today with the day of the month, and
-// the dates under it; then the days to go. Then the facts modules report (host.facts, up to three chips) and the count
-// (host.attention) at the right. The template's phases (branding.phases) and this space's dates (its presence record's
-// `phases` and `createdAt`, refreshed by the presence poll, and by my own save) go through the one rule, public/phases.js
-// (window.Phases). Nothing but the sheet opens from it (phases only inform): the chip, the days to go, and a press on the
-// bar. Shown on every layout tab whenever the space has phases; never with no phases, for a guest, in an aside or while
-// home is shown over the space. Its look is system.css's (journey block).
-// Wider than a phone it is an element tool of the space bar's left zone (`phase-chip`, the `secondary` bar: that row is
-// the strip, style.css, --status-strip-h), with no `fit`. On a narrow window things give way in order: the facts (one by
-// one, fitFacts; all at 760px), the end of the sentence (each clause after the first is its own span and drops whole),
-// then the bar to its least width; a band shows what fits of its name and icon. On a phone the space bar is the tab bar
-// at the foot of the page, so placeSubnav() takes the same element out of the registry and puts it in the header as a
-// slim line under the top row (--status-strip-slim-h): the sentence and the bar as a 2px line along its foot, a dot at
-// today, and a long press on a band says its name and dates. The header moves to a popped-out window with the strip in it. For
-// a screen reader the strip is a region, "Status"; the chip's words sit in one polite status, written only when the
-// sentence changes, so the presence poll never makes it speak again; the bar is a group, "Journey", each band named by
-// its name and dates, the pin by today's date.
+// --- the status strip: the label, the segmented track and the closing block (the Journey bar family) ---------------------
+// The space's status, one line (plan-space-status-strip.md, step 1; plan-space-story-strip.md, steps 1 and 2; design system step 30;
+// plan-left-nav-layout.md, decision 7, step 2: the segmented track). Left to right: the label block ("Phase 2 of 3" over the phase's
+// dot and name; the chip, `phase-chip`), the track (journeyLayout, public/journey-layout.js: one segment per phase, as wide as its
+// phase is long and never under what lets it be read, each saying its name and then its dates, "done" on a past phase, ", now" and
+// "day 31 of 86" on the one we are in, filled as far as today with a thin line, no number on it; a phase with no dates a dashed
+// segment, the days no phase covers a thin empty slice), the closing block (what the measure counts, "1 of 3 goals done", over what
+// is next, "Review in 56 days"), the countdown to the main phase when it is further off than the next phase, then the facts modules
+// report (host.facts, up to three chips) and the count (host.attention) at the right. The words are Phases.phaseTrack's (public/
+// phases.js), from the template's phases (branding.phases) and this space's dates (its presence record's `phases` and `createdAt`,
+// refreshed by the presence poll, and by my own save) through the one rule (window.Phases), and, under a goals or progress measure,
+// the phase states (phaseStates). Nothing but the sheet opens from it (phases only inform): the label, the track, the closing block
+// and the days to go all open the same Phases sheet. Shown on every layout tab whenever the space has phases; never with no phases,
+// for a guest, in an aside or while home is shown over the space. Its look is system.css's (journey block).
+// Wider than a phone it is an element tool of the space bar's left zone (`phase-chip`, the `secondary` bar: that row is the strip,
+// style.css, --status-strip-h), with no `fit`. On a narrow window things give way in order: the facts (one by one, fitFacts; all at
+// 760px), then each segment says less (name and dates, the name, nothing: the layout's). On a phone the space bar is the tab bar at
+// the foot of the page, so placeSubnav() takes the same element out of the registry and puts it in the header as a slim line under
+// the top row (--status-strip-slim-h): the label on one line and the track as a 2px line along its foot, a dot at today, and a long
+// press on a segment says its name and dates. The header moves to a popped-out window with the strip in it. For a screen reader the
+// strip is a region, "Status"; the label's words sit in one polite status, written only when they change, so the presence poll never
+// makes it speak again; the track is a group, "Journey", each segment named by its name and dates (the line at today is not read: the
+// segment says ", now").
 const statusStrip = document.createElement('div');
 statusStrip.id = 'status-strip';
 statusStrip.className = 'sdk-strip';
@@ -2426,9 +2427,9 @@ phaseChip.type = 'button';
 phaseChip.id = 'phase-chip'; // keeps its own id (the registry only names the elements it draws)
 phaseChip.className = 'sdk-strip-chip sdk-strip-phase'; // a header chip (system.css, journey block)
 phaseChip.setAttribute('aria-haspopup', 'dialog');
-phaseChip.innerHTML = '<span class="sdk-strip-dot" aria-hidden="true"></span><span class="sdk-strip-sentence"></span>';
-// The journey bar: a day grid (journeyLayout, public/journey-layout.js). Each band is reached by the keyboard and shows its
-// name and dates in a tooltip on hover, focus or a tap; the pin's name is today's date.
+phaseChip.innerHTML = '<span class="sdk-strip-of"></span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"></span><span class="sdk-strip-sentence"></span></span>';
+// The track (journeyLayout, public/journey-layout.js). Each segment is reached by the keyboard and shows its name and dates in a
+// tooltip on hover, focus or a tap.
 const statusTrack = document.createElement('div');
 statusTrack.className = 'sdk-journey';
 statusTrack.setAttribute('role', 'group');
@@ -2436,6 +2437,12 @@ statusTrack.setAttribute('aria-label', 'Journey');
 const statusToGo = document.createElement('button');
 statusToGo.type = 'button';
 statusToGo.className = 'sdk-strip-chip sdk-strip-count'; // the countdown to the main phase; it opens the phases too
+// The closing block: what the measure counts (goals done, phases done; nothing under the dates) over what is next.
+const statusClose = document.createElement('button');
+statusClose.type = 'button';
+statusClose.className = 'sdk-strip-chip sdk-strip-close';
+statusClose.setAttribute('aria-haspopup', 'dialog');
+statusClose.hidden = true;
 statusToGo.setAttribute('aria-haspopup', 'dialog');
 statusToGo.hidden = true;
 // The facts modules report (host.facts, plan-space-story-strip.md step 5): up to three chips after the days to go, each a
@@ -2459,7 +2466,7 @@ attentionButton.id = 'attention-count';
 attentionButton.className = 'sdk-strip-chip sdk-strip-attn'; // the warn tone chip with the count in a Chips count
 attentionButton.setAttribute('aria-haspopup', 'menu');
 statusAttention.appendChild(attentionButton);
-statusStrip.append(statusSaid, statusTrack, statusToGo, statusFacts, statusAttention);
+statusStrip.append(statusSaid, statusTrack, statusClose, statusToGo, statusFacts, statusAttention);
 let attention = { spaceId: null, modules: [], total: 0 }; // what needs my action here, from GET /api/spaces/:id/attention
 let attentionSeen = false; // a count above zero has arrived in this space: the strip stays for the visit
 let templatePhases = []; // the phases the page reads now: the space's own once its look is in (spaceLook), else the environment's
@@ -2558,26 +2565,35 @@ function phaseTimeline() {
   if (!R || !space) return [];
   return R.timelineOf(templatePhases, space.phases || {}, { today: phaseToday(), created: space.createdAt });
 }
-// The bar: a day grid (journeyLayout, public/journey-layout.js; the Journey bar family). Every day is an equal slice of the
-// bar's width, so a band is as wide as its phase is long and the days no phase covers show as an empty slice; an open-ended
-// phase (no end) runs two weeks past today or its start; a phase with no dates is a stub at the right end. The pin stands
-// above the bar at the middle of today's slice (or in a zone at the end the trip has not reached, or has passed), the ticks
-// and dates under it. Each band says what fits of its icon and name, and its name and dates on hover, focus or a tap. Laid
-// out again when the bar's width changes or a date or the day does (journeySpec). The days to go after it
-// (Phases.countdown).
-const OPEN_DAYS_PAST_TODAY = 14; // as the sheet's bar (phase-sheet.js bandShares)
-const JOURNEY_LEAST = 480; // the bar keeps at least this much before a fact gives way (the day grid needs the room)
-let journeySpec = null; // { bands, today }: what the bar shows, laid out at its width by layoutJourney
+// The track: Phases.phaseTrack's segments (the words and the days), laid out by journeyLayout (public/journey-layout.js; the
+// Journey bar family): each segment as wide as its phase is long (an open-ended phase runs two weeks past today) and never under
+// what lets it be read, with what fits of its name and dates, a stronger fill from its left as far as today when it is the one we
+// are in, and a thin line at today. Laid out again when the track's width changes or the words do (journeySpec). The closing block
+// and the days to go after it (Phases.countdown).
+const JOURNEY_LEAST = 480; // the track keeps at least this much before a fact gives way (each segment needs its room)
+let journeySpec = null; // { track }: what the track shows, laid out at its width by layoutJourney
 let journeyDrawn = '';
 const journeyPhone = () => (statusTrack.ownerDocument.defaultView || window).matchMedia('(max-width: 640px)').matches;
-function drawStatusTrack(bands, today) {
+function drawStatusTrack(track, bands, today) {
   const R = phaseRule();
-  journeySpec = { bands, today };
+  journeySpec = { track };
   layoutJourney();
+  // The closing block: the tally over what is next; gone when it has neither.
+  const words = [track.close.tally, track.close.next].filter(Boolean);
+  statusClose.hidden = !words.length;
+  const closeKey = JSON.stringify(track.close);
+  if (statusClose.dataset.key !== closeKey) {
+    statusClose.dataset.key = closeKey;
+    const doc = statusClose.ownerDocument;
+    statusClose.replaceChildren(...[['sdk-strip-tally', track.close.tally], ['sdk-strip-next', track.close.next]].filter((w) => w[1]).map(([cls, text]) => { const span = doc.createElement('span'); span.className = cls; span.textContent = text; return span; }));
+    statusClose.setAttribute('aria-label', `${words.join(', ')}. Phases`);
+  }
+  // The days to go to the main phase, when the closing block does not already say it (the next phase is not the main one).
   const togo = R.countdown(bands, today);
+  const sayTogo = togo && !(track.next && track.next.main && togo.days > 0);
   const doc = statusToGo.ownerDocument;
-  statusToGo.hidden = !togo;
-  if (togo) {
+  statusToGo.hidden = !sayTogo;
+  if (sayTogo) {
     // "2 days to Trip": the number large, the rest beside it; "Trip starts today" has no number.
     const rest = doc.createElement('span');
     rest.className = 'sdk-strip-count-words';
@@ -2599,125 +2615,71 @@ function layoutJourney() {
   if (!journeySpec || !L || statusStrip.hidden) return;
   const width = statusTrack.getBoundingClientRect().width;
   if (!width) return;
-  const R = phaseRule();
-  const { bands, today } = journeySpec;
+  const { track } = journeySpec;
   const phone = journeyPhone();
-  const key = JSON.stringify([today, Math.round(width * 100), phone, bands.map((b) => [b.id, b.label, b.start, b.end, b.color, phaseIcons[b.id] || ''])]);
+  const key = JSON.stringify([Math.round(width * 100), phone, track.segments]);
   if (key === journeyDrawn) return;
   journeyDrawn = key;
-  const dated = bands.filter((b) => b.dated).sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : 0));
-  const offs = bands.filter((b) => !b.dated);
-  // An open-ended phase runs two weeks past today (or its start, when that is later), as the sheet's bar draws it.
-  const endOf = (b) => b.end || R.addDays(today > b.start ? today : b.start, OPEN_DAYS_PAST_TODAY);
-  const lay = L.journeyLayout(dated.map((b) => ({ n: b.label, i: phaseIcons[b.id] || '', t: b.color, s: b.start, e: endOf(b) })), today, width, { zone: phone ? 14 : 28, offs: offs.length });
+  // On a phone the track is a 2px line: its segments keep a small least, with no words.
+  const lay = L.journeyLayout(track.segments, width, phone ? { min: 6, gapMin: 3 } : {});
   const doc = statusTrack.ownerDocument;
   const px = (v) => `${Math.round(v * 100) / 100}px`;
   const out = [];
-  lay.bands.forEach((b, k) => {
-    const phase = dated[k];
-    const tip = phase.end ? `${b.n}, ${b.span}${b.state === 'current' ? ', now' : ''}` : `${b.n}, from ${L.dayText(L.dayNo(b.s))}${b.state === 'current' ? ', now' : ''}`;
+  lay.segments.forEach((g, k) => {
+    const seg = track.segments[k];
+    // How far today is into a segment: the fill's edge is the thin line at today (the one we are in is filled up to it).
+    const line = () => {
+      const fill = doc.createElement('span');
+      fill.className = 'sdk-band-progress';
+      fill.setAttribute('aria-hidden', 'true');
+      fill.style.setProperty('--p', px(g.fill));
+      return fill;
+    };
+    if (seg.kind === 'gap') {
+      const gap = doc.createElement('span');
+      gap.className = 'sdk-gap';
+      gap.setAttribute('aria-hidden', 'true');
+      gap.style.setProperty('--x', px(g.x));
+      gap.style.setProperty('--w', px(g.w));
+      if (g.fill != null) gap.appendChild(line());
+      out.push(gap);
+      return;
+    }
     const band = doc.createElement('span');
     band.className = 'sdk-band';
-    band.dataset.state = b.state;
-    band.style.setProperty('--tint', b.t); // the phase's own colour (Phases.colorOf), as in the sheet
-    band.dataset.label = b.label.mode;
-    band.dataset.tip = tip;
-    band.setAttribute('aria-label', tip);
+    band.dataset.state = seg.state;
+    if (seg.kind === 'off') band.dataset.kind = 'off';
+    band.style.setProperty('--tint', seg.color); // the phase's own colour (Phases.colorOf), as in the sheet
+    band.dataset.label = g.label.mode;
+    band.dataset.tip = seg.tip;
+    band.setAttribute('aria-label', seg.tip);
     band.tabIndex = 0;
-    band.style.setProperty('--days', String(b.days));
-    band.style.setProperty('--x', px(b.x));
-    band.style.setProperty('--w', px(b.w));
-    if (b.label.mode !== 'none') {
-      const box = doc.createElement('span');
-      box.className = 'sdk-band-box';
-      box.dataset.align = b.label.align;
-      if (b.i) {
+    band.style.setProperty('--x', px(g.x));
+    band.style.setProperty('--w', px(g.w));
+    if (g.fill != null) band.appendChild(line());
+    if (g.label.mode !== 'none') {
+      const name = doc.createElement('span');
+      name.className = 'sdk-band-name';
+      if (seg.icon) {
         const icon = doc.createElement('i');
-        icon.className = `fa-solid fa-${b.i} sdk-band-icon`;
+        icon.className = `fa-solid fa-${seg.icon} sdk-band-icon`;
         icon.setAttribute('aria-hidden', 'true');
-        box.appendChild(icon);
+        name.appendChild(icon);
       }
-      if (b.label.mode === 'full') {
-        const name = doc.createElement('span');
-        name.className = 'sdk-band-name';
-        name.textContent = b.n;
-        box.appendChild(name);
+      const text = doc.createElement('span');
+      text.className = 'sdk-band-text';
+      text.textContent = g.label.name;
+      name.appendChild(text);
+      band.appendChild(name);
+      if (g.label.mode === 'full') {
+        const dates = doc.createElement('span');
+        dates.className = 'sdk-band-dates';
+        dates.textContent = g.label.dates;
+        band.appendChild(dates);
       }
-      if (b.label.now) {
-        const now = doc.createElement('span');
-        now.className = 'sdk-band-now';
-        now.textContent = 'Now';
-        box.appendChild(now);
-      }
-      band.appendChild(box);
-    }
-    if (b.progress != null) {
-      const line = doc.createElement('span');
-      line.className = 'sdk-band-progress'; // how far through the phase today is
-      line.style.setProperty('--p', px(b.progress));
-      band.appendChild(line);
     }
     out.push(band);
   });
-  for (const g of lay.gaps) {
-    if (g.w < 2) continue;
-    const gap = doc.createElement('span');
-    gap.className = 'sdk-gap';
-    gap.setAttribute('aria-hidden', 'true');
-    gap.style.setProperty('--days', String(g.days));
-    gap.style.setProperty('--x', px(g.x));
-    gap.style.setProperty('--w', px(g.w));
-    out.push(gap);
-  }
-  lay.offs.forEach((f, k) => {
-    const tip = `${offs[k].label}, no dates`;
-    const band = doc.createElement('span');
-    band.className = 'sdk-band';
-    band.dataset.state = 'off';
-    band.style.setProperty('--tint', offs[k].color);
-    band.dataset.tip = tip;
-    band.setAttribute('aria-label', tip);
-    band.tabIndex = 0;
-    band.style.setProperty('--x', px(f.x));
-    band.style.setProperty('--w', px(f.w));
-    out.push(band);
-  });
-  for (const t of lay.ticks) {
-    const tick = doc.createElement('i');
-    tick.className = 'sdk-tick';
-    tick.setAttribute('aria-hidden', 'true');
-    tick.style.setProperty('--x', px(t.x));
-    out.push(tick);
-  }
-  for (const l of lay.labels) {
-    const label = doc.createElement('span');
-    label.className = 'sdk-tick-label';
-    label.dataset.align = l.align;
-    label.setAttribute('aria-hidden', 'true');
-    label.style.setProperty('--x', px(l.x));
-    label.textContent = l.text;
-    out.push(label);
-  }
-  if (lay.pin.where !== 'none') {
-    const pin = doc.createElement('span');
-    pin.className = 'sdk-today';
-    pin.setAttribute('role', 'img');
-    const d = new Date(`${today}T12:00:00`);
-    pin.setAttribute('aria-label', `Today, ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`);
-    pin.dataset.where = lay.pin.where;
-    pin.style.setProperty('--pin-x', px(lay.pin.x));
-    pin.style.setProperty('--day-offset', String(lay.pin.offset == null ? 0 : lay.pin.offset));
-    pin.textContent = String(lay.pin.day);
-    const stem = doc.createElement('span');
-    stem.className = 'sdk-today-stem';
-    stem.setAttribute('aria-hidden', 'true');
-    pin.appendChild(stem);
-    out.push(pin);
-  }
-  statusTrack.dataset.mode = lay.tickMode;
-  statusTrack.dataset.where = lay.where;
-  statusTrack.style.setProperty('--day-w', px(lay.dayW));
-  statusTrack.style.setProperty('--zone', px(lay.zl));
   statusTrack.replaceChildren(...out);
 }
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => layoutJourney()).observe(statusTrack);
@@ -2728,17 +2690,10 @@ const barBand = (event) => (event.target && event.target.closest ? event.target.
 statusTrack.addEventListener('keydown', (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && barBand(event) && !journeyPhone()) { event.preventDefault(); openPhaseSheetFrom(phaseChip); }
 });
-// The chip's words: the sentence's clauses, each after the first its own span with its " · ", so a narrow strip drops
-// them whole from the end (system.css) and the label's text is still the whole sentence.
-function writeStory(parts) {
-  const label = phaseChip.querySelector('.sdk-strip-sentence');
-  const doc = label.ownerDocument;
-  label.replaceChildren(...parts.map((part, i) => {
-    const span = doc.createElement('span');
-    span.className = i ? 'story-part' : 'story-part story-lead';
-    span.textContent = i ? ` · ${part}` : part;
-    return span;
-  }));
+// The label's words: "Phase 2 of 3" and the phase's name, with the phase's colour on its dot.
+function writeLabel(label) {
+  phaseChip.querySelector('.sdk-strip-of').textContent = label.of;
+  phaseChip.querySelector('.sdk-strip-sentence').textContent = label.name;
 }
 // --- what needs my action (host.attention): read when the space loads, when a module reports, on focus and slowly ---
 // The strip is for this space and this person; entering another space starts a new visit (the count, and whether the
@@ -3051,18 +3006,6 @@ async function loadPhaseStates() {
     updatePhaseChip();
   } catch { /* the chip keeps what it had */ }
 }
-// The chip's words under goals and progress: the phase now (the first not done) and how far, "Build · 2 of 4". Goals counts the
-// goals that name the phase; with none named, and under progress, the phases done of all. Null for dates.
-function measuredStory() {
-  if (!phaseStates || !Array.isArray(phaseStates.phases) || !phaseStates.phases.length) return null;
-  const list = phaseStates.phases;
-  const here = list.find((p) => p.current) || null;
-  const phasesDone = list.filter((p) => p.done).length;
-  if (!here) return { parts: ['All done', `${phasesDone} of ${list.length}`], color: phaseRule().colorOf(list[list.length - 1], list.length - 1), detail: `All ${list.length} phases are done` };
-  const counted = phaseStates.measure === 'goals' && here.goals && here.goals.total > 0;
-  const tally = counted ? `${here.goals.done} of ${here.goals.total}` : `${phasesDone} of ${list.length}`;
-  return { parts: [here.label, tally], color: phaseRule().colorOf(here, list.indexOf(here)), detail: counted ? `${here.goals.done} of ${here.goals.total} goals done in ${here.label}` : `${phasesDone} of ${list.length} phases done` };
-}
 function updatePhaseChip() {
   announcePhases();
   followAttentionSpace();
@@ -3076,24 +3019,19 @@ function updatePhaseChip() {
   if (!show || !R || !phasesWanted()) return;
   const today = phaseToday();
   const bands = phaseTimeline();
-  const measured = measuredStory();
-  const parts = measured ? measured.parts : R.storyParts(bands, today);
-  const words = parts.join(' · ');
-  // Written only when the sentence changes: the status is polite, and the presence poll runs this every few seconds.
-  if (phaseChip.querySelector('.sdk-strip-sentence').textContent !== words) {
-    writeStory(parts);
-    const said = measured ? `${words}, ${measured.detail}` : words;
-    phaseChip.title = `${said}. Phases`;
-    phaseChip.setAttribute('aria-label', `${said}. Phases`);
+  const track = R.phaseTrack(bands, today, phaseStates, phaseIcons);
+  if (!track) return;
+  // Written only when the words change: the status is polite, and the presence poll runs this every few seconds.
+  if (phaseChip.dataset.said !== track.said) {
+    phaseChip.dataset.said = track.said;
+    writeLabel(track.label);
+    phaseChip.title = `${track.said}. Phases`;
+    phaseChip.setAttribute('aria-label', `${track.said}. Phases`);
   }
-  // The dot takes the colour of the phase today is in (before the first, the first; past the last, the last).
-  const datedNow = bands.filter((b) => b.dated);
-  const here = bands.find((b) => b.current) || datedNow.filter((b) => b.start <= today).pop() || datedNow[0] || null;
-  const dot = phaseChip.querySelector('.sdk-strip-dot');
-  if (measured) dot.style.setProperty('--tint', measured.color);
-  else if (here) dot.style.setProperty('--tint', here.color); else dot.style.removeProperty('--tint');
-  drawStatusTrack(bands, today);
-  fitFacts(); // the sentence or the bar may have changed the room
+  // The dot takes the colour of the phase the label names.
+  phaseChip.querySelector('.sdk-strip-dot').style.setProperty('--tint', track.label.color);
+  drawStatusTrack(track, bands, today);
+  fitFacts(); // the label or the track may have changed the room
 }
 async function savePhases(dates) {
   // Only the phases this space shows: dates held for a phase its template no longer has are not sent (the server keeps them).
@@ -3133,6 +3071,7 @@ statusTrack.addEventListener('click', () => {
   openPhaseSheetFrom(phaseChip);
 });
 statusToGo.addEventListener('click', () => openPhaseSheetFrom(phaseChip));
+statusClose.addEventListener('click', () => openPhaseSheetFrom(phaseChip));
 // The strip as a tool of the space bar's left zone, wider than a phone; no fit (the track gives way, style.css).
 const STATUS_STRIP_TOOL = { id: 'phase-chip', bar: 'secondary', zone: 'left', group: 'status', order: 1, icon: 'circle', label: 'Status', element: statusStrip, visible: phaseChipWanted };
 // Phone or wide (placeSubnav, `tabs`): wider, the registry's tool in the space bar; on a phone, out of the registry
@@ -9353,10 +9292,10 @@ async function init() {
   applyFeatureFlags();
   // The template's phases (plan-one-bar.md, step 3) come with the branding; none, no status strip.
   envPhases = phasesOf(branding.phases);
-  templatePhases = envPhases;
-  // A phase's icon, when the template gives one (a Font Awesome Free solid name); none, no icon in its band.
   envPhaseIcons = iconsOf(branding.phases);
+  templatePhases = envPhases;
   phaseIcons = envPhaseIcons;
+  // A phase's icon, when the template gives one (a Font Awesome Free solid name); none, no icon in its segment.
   // The topbar dropped its own version readout -- too cramped alongside
   // everything else there. It's in the title bar instead, which reads as
   // the space's real native window title once installed as an app.

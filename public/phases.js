@@ -330,56 +330,92 @@
     return `${(main || last).label} finished`;
   }
 
-  // --- the status strip's story (plan-space-story-strip.md, step 1) -------------------------------------------------
-  // One sentence from the bands and `today`, in the template's phase labels only, as its clauses in reading order (the
-  // strip lets the last ones give way on a narrow screen; storyWords joins them with " · "):
-  //   inside a phase, the next a day or more away   "Planning · Booking in 6 days"
-  //   the day before a boundary                     "Booking starts tomorrow"
-  //   before the first phase, or in a gap           "Planning starts in 12 days"
-  // (the main phase ahead is the countdown chip's to say, not the sentence's)
-  //   inside the main phase                         "Trip · day 3 of 10", "Trip · last day" ("Trip · day 3" with no end)
-  //   after the main phase                          "Post-trip · back 2 days" ("Trip · back 9 days" once nothing is current)
-//   after the last phase, when it has an end      "Trip finished" (the main phase's name, else the last phase's)
-  //   no main phase                                 "Build · day 4 of 12 · Launch in 9 days" (the next phase only)
-  // With no day, or nothing dated, chipWords' words. [] with no phases.
-  const inDays = (n) => (n === 1 ? 'tomorrow' : `in ${n} days`);
-  function storyParts(bands, today) {
-    const list = Array.isArray(bands) ? bands.filter(Boolean) : [];
-    if (!list.length) return [];
-    const day = isDay(today) ? today : null;
-    if (!day || !list.some((b) => b.dated)) return [chipWords(list, today)];
-    const holds = (b) => b.dated && day >= b.start && (!b.end || day <= b.end);
-    const current = list.find((b) => b.current && b.dated) || list.find(holds) || null;
-    const main = list.find((b) => b.main && b.dated) || null;
-    const next = list.find((b) => b.dated && b.start > day) || null;
-    if (current && current.main) {
-      if (!current.end) return [current.label, `day ${daysBetween(current.start, day) + 1}`];
-      if (day === current.end) return [current.label, 'last day'];
-      return [current.label, `day ${daysBetween(current.start, day) + 1} of ${daysBetween(current.start, current.end) + 1}`];
-    }
-    const over = !current && !next ? finishedWord(list, day) : '';
-    if (over) return [over];
-    const parts = [];
-    const toNext = next ? daysBetween(day, next.start) : null;
-    if (next && (!current || toNext === 1)) {
-      parts.push(`${next.label} starts ${inDays(toNext)}`);
-    } else if (current) {
-      parts.push(current.label);
-      if (!main && current.end) parts.push(`day ${daysBetween(current.start, day) + 1} of ${daysBetween(current.start, current.end) + 1}`);
-      if (next && next !== main) parts.push(`${next.label} ${inDays(toNext)}`);
-    }
-    // The main phase ahead is not said here: the countdown chip on the strip says it (Thomas, 2026-10-14).
-    if (main && main.start > day) {
-      // nothing more
-    } else if (main && main.end && day > main.end && !next) {
-      const back = daysBetween(main.end, day);
-      if (!parts.length) parts.push(main.label);
-      parts.push(`back ${back} ${back === 1 ? 'day' : 'days'}`);
-    }
-    if (!parts.length) parts.push(chipWords(list, today));
-    return parts;
+  // --- the status strip's phase bar (plan-left-nav-layout.md, decision 7, step 2) -----------------------------------------
+  // The segmented track: one segment per phase of the template, in order, with the words each part says. Three blocks, left to
+  // right: where (the label: "Phase 2 of 3" and the phase's name), when and how far (the track: each segment's name, then its
+  // dates, "done" on a phase that is, ", now" on the one we are in, "day 31 of 86" in it, a thin line at today), and what is
+  // next (the closing block: "1 of 3 goals done" under a measure, and "Review in 56 days"). Time and goals are said apart: the
+  // segments and the line are time; the tally is the measure's, outside the track.
+  //   bands: timelineOf's; today: a day; icons: { <phase id>: a Font Awesome solid name } when the template gives some (a segment's `icon`); measured: the server's phase states (GET /api/spaces/:id/phases: { measure, phases:
+  //   [{ id, done?, current?, goals?: { done, total } }] }) while the measure is goals or progress, else null. Under a measure a
+  //   phase is done or now as the measure says; the dates only place the segments and the line.
+  //   A phase with no dates is a segment of its own ("no dates"), so "Phase N of M" is its place in the template's list.
+  // Answers null with no phases, else:
+  //   { total: M, label: { of, name, color }, segments: [{ id, kind: 'phase' | 'gap' | 'off', state: 'past' | 'current' | 'ahead',
+  //     color, icon, days, names: [longest first], dates: [longest first], progress: 0 to 1 | null, tip }], close: { tally, next },
+  //     next: { label, days, main } | null, said }
+  // The label by where today is: in a phase "Phase 2 of 3"; before the first or in a gap "Up next, phase 2 of 3" (the next
+  // phase's name); after the last "Phase 3 of 3, done". A phase with no end runs two weeks past today in the segments.
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const OPEN_DAYS_PAST_TODAY = 14; // as the sheet's bar (phase-sheet.js bandShares)
+  const monthDay = (day) => { const m = YMD.exec(day); return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}`; };
+  // A span of days in words: "Nov 4 to Jan 28", "Oct 1 to 21" (one month), "Nov 4" (one day).
+  function spanWords(a, b) {
+    if (!b || a === b) return monthDay(a);
+    return a.slice(0, 7) === b.slice(0, 7) ? `${monthDay(a)} to ${Number(b.slice(8))}` : `${monthDay(a)} to ${monthDay(b)}`;
   }
-  const storyWords = (bands, today) => storyParts(bands, today).join(' · ');
+  const inDays = (n) => (n === 1 ? 'tomorrow' : `in ${n} days`);
+  function phaseTrack(bands, today, measured, icons) {
+    const list = Array.isArray(bands) ? bands.filter(Boolean) : [];
+    if (!list.length) return null;
+    const day = isDay(today) ? today : null;
+    const M = list.length;
+    const byId = measured && Array.isArray(measured.phases) && measured.phases.length ? new Map(measured.phases.map((p) => [p.id, p])) : null;
+    const holds = (b) => Boolean(b.dated && (b.current || (day && day >= b.start && (!b.end || day <= b.end))));
+    const stateOf = (b) => {
+      const m = byId && byId.get(b.id);
+      if (m) return m.done ? 'past' : m.current ? 'current' : 'ahead';
+      if (holds(b)) return 'current';
+      return b.dated && day && b.end && day > b.end ? 'past' : 'ahead';
+    };
+    const states = list.map(stateOf);
+    const segments = [];
+    list.forEach((b, i) => {
+      const state = states[i];
+      const now = state === 'current';
+      const names = now ? [`${b.label}, now`, b.label] : [b.label];
+      if (!b.dated) {
+        segments.push({ id: b.id, kind: 'off', state, color: b.color, icon: (icons && icons[b.id]) || '', days: 0, names, dates: [state === 'past' ? 'No dates, done' : 'No dates'], progress: null, tip: `${b.label}, no dates${now ? ', now' : ''}` });
+        return;
+      }
+      const stop = b.end || addDays(day && day > b.start ? day : b.start, OPEN_DAYS_PAST_TODAY);
+      const days = daysBetween(b.start, stop) + 1;
+      const span = b.end ? spanWords(b.start, b.end) : `from ${monthDay(b.start)}`;
+      const inside = holds(b) && day;
+      const k = inside ? daysBetween(b.start, day) + 1 : 0;
+      const dates = state === 'past' ? [`${span}, done`, span] : now && inside ? [`${span} · day ${k}${b.end ? ` of ${daysBetween(b.start, b.end) + 1}` : ''}`, span] : [span];
+      segments.push({ id: b.id, kind: 'phase', state, color: b.color, icon: (icons && icons[b.id]) || '', days, names, dates, progress: inside ? (k - 0.5) / days : null, tip: `${b.label}, ${dates[0]}${now ? ', now' : ''}` });
+      // The days no phase covers (the main phase ends before the next dated phase starts): an empty slice.
+      const after = b.end ? list.find((c, j) => j > i && c.dated) : null;
+      if (after && after.start > addDays(b.end, 1)) {
+        const gap = daysBetween(b.end, after.start) - 1;
+        const here = day && day > b.end && day < after.start;
+        segments.push({ id: `${b.id}-gap`, kind: 'gap', state: 'ahead', color: '', icon: '', days: gap, names: [], dates: [], progress: here ? (daysBetween(b.end, day) - 0.5) / gap : null, tip: '' });
+      }
+    });
+    const at = states.indexOf('current');
+    const upNext = day ? list.findIndex((b) => b.dated && b.start > day) : -1;
+    const dated = list.map((b, i) => (b.dated ? i : -1)).filter((i) => i >= 0);
+    let label;
+    if (at >= 0) label = { of: `Phase ${at + 1} of ${M}`, at };
+    else if (!byId && upNext >= 0) label = { of: `Up next, phase ${upNext + 1} of ${M}`, at: upNext };
+    else if (byId || (day && dated.length)) { const last = dated.length && !byId ? dated[dated.length - 1] : M - 1; label = { of: `Phase ${last + 1} of ${M}, done`, at: last }; }
+    else label = { of: `Phase 1 of ${M}`, at: 0 };
+    label.name = list[label.at].label;
+    label.color = list[label.at].color;
+    // What the measure counts, outside the track: the goals done in the phase now, else the phases done.
+    let tally = '';
+    if (byId) {
+      const here = measured.phases.find((p) => p.current) || null;
+      const phasesDone = measured.phases.filter((p) => p.done).length;
+      tally = measured.measure === 'goals' && here && here.goals && here.goals.total > 0 ? `${here.goals.done} of ${here.goals.total} goals done` : `${phasesDone} of ${measured.phases.length} phases done`;
+    }
+    const nextBand = upNext >= 0 ? list[upNext] : null;
+    const next = nextBand ? { label: nextBand.label, days: daysBetween(day, nextBand.start), main: Boolean(nextBand.main) } : null;
+    const nextWords = next ? `${next.label} ${inDays(next.days)}` : finishedWord(list, day);
+    const said = [`${label.of}, ${label.name}`, tally, nextWords].filter(Boolean).join('. ');
+    return { total: M, label, segments, close: { tally, next: nextWords }, next, said };
+  }
 
   // The countdown chip at the end of the strip's track: { days, words } before the main phase ("35 days to Trip",
   // "1 day to Trip"), and "Trip starts today" on its first day (days 0). null once it is under way or over (the
@@ -428,5 +464,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, coverMain, chipWords, storyParts, storyWords, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, coverMain, chipWords, spanWords, phaseTrack, countdown, whenWords, factsToday };
 }));
