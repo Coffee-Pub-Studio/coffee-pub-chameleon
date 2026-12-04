@@ -3053,7 +3053,7 @@ test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements;
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   assert.ok(!/function updateLayout\(|layout-update/.test(space), 'no Update: there are no layouts of one\'s own to write the canvas over');
   assert.match(space, /if \(!layoutBase \|\| layoutCheckFrame\) return;\n\s*layoutCheckFrame = requestAnimationFrame\(/, 'once a frame, never per mouse move');
-  assert.match(space, /if \(!findLayout\(id\) \|\| guestToken \|\| me\?\.role === 'guest'\) return;/, 'a guest, the Workspace, Calendar and Map have no baseline, so no mark');
+  assert.match(space, /if \(!findLayout\(id\) \|\| isLockedTab\(id\) \|\| guestToken \|\| me\?\.role === 'guest'\) return;/, 'a locked workspace (plan-shared-workspaces.md, step 4), a guest, the Workspace, Calendar and Map have no baseline, so no mark');
   assert.match(space, /onArrange: \(\) => arrangementChanged\(\),/);
   assert.match(canvasJs, /if \(spaceId && !suspended && !restoring\) onArrange\?\.\(\);/);
   assert.ok(!/layout-tab-pin/.test(space), 'no heart to pin a temporary tab');
