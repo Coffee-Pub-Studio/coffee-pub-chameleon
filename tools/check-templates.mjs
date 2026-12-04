@@ -361,7 +361,7 @@ try {
     assert.deepEqual(problems(minimal({ modules: '*', workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'nope'] }] } })), ['The workspace "Main" uses nope, which this template doesn\'t include.']);
     assert.deepEqual(problems(minimal({ modules: '*', workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', null] }] } })), [], 'with "*", any module of the catalog');
     assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'polls'] }] } })), ['Polls is in two areas; a module can be in one area only.']);
-    assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['chat', null] }] } })), ["The chat and the call are in the column on the left; they can't go in an area."]);
+    assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['chat', null] }] } })), ["The chat and the call are in the column on the right; they can't go in an area."]);
     assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'ring', areas: [] }] } })), ['Pick a shape from the list.']);
     assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'three-equal', areas: [null] }] } })), ['This shape has 3 areas.']);
     assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'one', areas: [null], widths: [100] }] } })), ['The workspace "Main" takes only a name, an icon, a shape and its areas.']);

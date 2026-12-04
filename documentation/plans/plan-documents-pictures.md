@@ -5,10 +5,11 @@ Documents module agent) builds the module's side; server-development builds the 
 (decision 4); quality-assurance reads the add and the stored text as the plan marks; content-manager documents once
 a step lands.
 
-**Status:** draft, 2026-12-04. GitHub issue #1483 ("Documents: Pictures in a document"); Thomas, 2026-12-04, asked the
+**Status:** all questions answered (decisions 1 to 8) and the plan approved for the build by Thomas's decisions. The plan
+was merged on 2026-12-04 and Thomas answered the last question that day. GitHub issue #1483 ("Documents: Pictures in a document"); Thomas, 2026-12-04, asked the
 Documents module agent to plan it. He answered three questions with his clickable choices the same day (decisions 1 to
-3) and four more later that day (decisions 4 to 7). Nothing is built. One question is still open (guests); it does not
-block the build.
+3), four more later that day (decisions 4 to 7) and the last, on guests, after the plan was merged (decision 8).
+Nothing is built.
 
 **What was read.** `CLAUDE.md`; [plan-documents](plan-documents.md) (decisions 5 and 9);
 [plan-documents-rich-editor](plan-documents-rich-editor.md) (source nodes, the read-back rule);
@@ -82,6 +83,9 @@ Thomas, 2026-12-04, answering the planner's questions with clickable choices:
 6. **The limits stay at the defaults** (the planner's lean): 10 MB a file, 500 files a space.
 7. **A Markdown download leaves a placeholder for each picture** in the first build (the planner's lean), written
    as `![alt]()`. A download that carries the pictures is a later step.
+8. **A guest sees a document's pictures exactly when they can read the document** (option A, the planner's lean,
+   "Same as the text"; Thomas, 2026-12-04). It follows the module's `read` permission, the same as the text. *Reason:*
+   one rule for the text and the pictures, with nothing new to build or explain.
 
 ## The contract
 
@@ -137,7 +141,7 @@ Specific enough to build from. Where a fact needs the build to confirm it, it sa
   people's undo history may need it; only the adder or an owner may remove it). The file stays with the space until the
   space goes. This is the known gap above; a tidy-up that lists unused uploads is a later step.
 - Who can see it: whoever the space's `read` permission lets see the module's uploads. A guest's view of a document
-  follows the same rule (**to confirm in the build**).
+  follows the same `read` rule (decision 8); the build still confirms it with a guest check, but it is not a question.
 
 ### Not in this contract
 
@@ -176,5 +180,5 @@ here does).
 
 ## Open questions
 
-1. **A guest.** May a guest see a document's pictures? The plan assumes they follow the module's `read` permission, the
-   same as the text (the planner's lean). It does not block the build; the build confirms it.
+None open. The one question of the draft, and the decision that answers it: whether a guest may see a document's
+pictures is answered by decision 8 (a guest sees them exactly when they can read the document).

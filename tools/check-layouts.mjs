@@ -171,8 +171,8 @@ const refused = (input, pattern, label, options) => {
   sharedRefused({ name: 'x', shared: true, areas: [null] }, /^Pick a shape from the list\.$/, 'no shape');
   sharedRefused(sh('two-equal', [null]), /^This shape has 2 areas\.$/, 'the wrong area count');
   sharedRefused(sh('one', 'calendar'), /^This shape has 1 area\.$/, 'areas not a list');
-  sharedRefused(sh('two-equal', ['chat', null]), /column on the left/, 'the chat');
-  sharedRefused(sh('two-equal', [null, 'conference']), /column on the left/, 'the call');
+  sharedRefused(sh('two-equal', ['chat', null]), /column on the right/, 'the chat');
+  sharedRefused(sh('two-equal', [null, 'conference']), /column on the right/, 'the call');
   sharedRefused(sh('two-equal', ['polls', 'polls']), /^Votes is in two areas; a module can be in one area only\.$/, 'a module twice, named as the space shows it');
   sharedRefused(sh('two-equal', ['vault', null]), /^Vault is not available in this space\.$/, 'a module that is not on in the space');
   sharedRefused(sh('one', [7]), /^Area 1 takes a module or nothing\.$/, 'an area that is not text');
@@ -911,8 +911,8 @@ try {
   await refusedShape('too many areas', { shape: 'one', areas: [null, null] }, 'This shape has 1 area.');
   await refusedShape('areas not a list', { shape: 'one', areas: 'polls' }, 'This shape has 1 area.');
   await refusedShape('a width', { shape: 'one', areas: [null], widths: [100] }, /does not take "widths"/);
-  await refusedShape('the chat in an area', { shape: 'two-equal', areas: ['chat', null] }, "The chat and the call are in the column on the left; they can't go in an area.");
-  await refusedShape('the conference in an area', { shape: 'two-equal', areas: [null, 'conference'] }, "The chat and the call are in the column on the left; they can't go in an area.");
+  await refusedShape('the chat in an area', { shape: 'two-equal', areas: ['chat', null] }, "The chat and the call are in the column on the right; they can't go in an area.");
+  await refusedShape('the conference in an area', { shape: 'two-equal', areas: [null, 'conference'] }, "The chat and the call are in the column on the right; they can't go in an area.");
   await refusedShape('a module that is not installed here', { shape: 'one', areas: ['vault'] }, /^Vault is not available in this space\.$/);
   await refusedShape('an area that is not text', { shape: 'one', areas: [5] }, /^Area 1 takes a module or nothing\.$/);
   const twice = await refusedShape('a module twice', { shape: 'two-equal', areas: ['polls', 'polls'] }, 'Polls is in two areas; a module can be in one area only.');

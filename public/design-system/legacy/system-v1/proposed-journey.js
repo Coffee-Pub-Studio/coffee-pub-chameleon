@@ -55,10 +55,10 @@ window.DS_PROPOSED = window.DS_PROPOSED || { families: [] };
       for (;;) {
         const free = list.map((s, i) => i).filter((i) => slot[i] === null);
         if (!free.length) break;
-        const room = total - slot.reduce((a, b) => a + (b === null ? 0 : b), 0);
+        const spare = total - slot.reduce((a, b) => a + (b === null ? 0 : b), 0);
         const days = free.reduce((a, i) => a + weight[i], 0);
-        const tight = free.filter((i) => (room * weight[i]) / days < least[i]);
-        if (!tight.length) { free.forEach((i) => { slot[i] = (room * weight[i]) / days; }); break; }
+        const tight = free.filter((i) => (spare * weight[i]) / days < least[i]);
+        if (!tight.length) { free.forEach((i) => { slot[i] = (spare * weight[i]) / days; }); break; }
         tight.forEach((i) => { slot[i] = least[i]; });
       }
     }

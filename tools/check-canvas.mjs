@@ -340,7 +340,13 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/const builtinList = columnMode\(\) \? \[\] :/.test(canvasJs)) fail('public/canvas.js', 'the Show list leaves the conference and the chat out in column mode');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   for (const id of ['side-column', 'side-column-toggle', 'side-column-strip', 'side-column-chat', 'side-column-rail', 'work']) if (!html.includes(`id="${id}"`)) fail('public/space.html', `the always-on column needs #${id}`);
-  if (!/<div class="work" id="work">\s*<aside class="side-column" id="side-column"[\s\S]*<main class="canvas" id="canvas" hidden>/.test(html)) fail('public/space.html', '#side-column sits before #canvas inside #work');
+  // The chat on the right (plan-left-nav-layout.md, decision 3 and step 1): the canvas first in #work, then the column, so
+  // the column is drawn right of the canvas and comes after it in the reading and Tab order.
+  if (!/<div class="work" id="work">\s*(?:<!--[\s\S]*?-->\s*)?<main class="canvas" id="canvas" hidden>[\s\S]*?<\/main>\s*<aside class="side-column" id="side-column"[\s\S]*?<\/aside>\s*<\/div>/.test(html)) fail('public/space.html', '#side-column sits after #canvas inside #work, its last child (the chat on the right)');
+  {
+    const toggle = html.slice(html.indexOf('id="side-column-toggle"'), html.indexOf('</button>', html.indexOf('id="side-column-toggle"')));
+    if (!/fa-angles-right/.test(toggle) || /fa-angles-left/.test(toggle)) fail('public/space.html', 'the open column\'s handle points right, to the edge it folds to (fa-angles-right)');
+  }
   if (!/aria-expanded="true"/.test(html.slice(html.indexOf('id="side-column-toggle"') - 200, html.indexOf('id="side-column-toggle"') + 200))) fail('public/space.html', 'the column\'s handle is a button that says whether the column is open (aria-expanded)');
 }
 
@@ -948,7 +954,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (calTodo.slots.map((x) => x.id).join() !== 'dest:calendar,todo' || calTodo.folded.length) fail(F, `the Calendar and the To-do are two windows side by side: ${JSON.stringify(calTodo)}`);
   const stackedCal = place('tall-split', ['documents', 'calendar', null], 1200, { aliases: al });
   if (stackedCal.slots.some((x) => x.id === 'dest:calendar') || !stackedCal.closed.includes(2)) fail(F, 'a composite never goes into a stack');
-  if (place('one', ['chat'], 1200).slots.length || place('one', ['chat'], 1200).left.length) fail(F, 'the chat or the call in an area is never placed and never "left out" (they are the column on the left)');
+  if (place('one', ['chat'], 1200).slots.length || place('one', ['chat'], 1200).left.length) fail(F, 'the chat or the call in an area is never placed and never "left out" (they are the column on the right)');
   // Nothing wrong is placed: no shape, an unknown one, a wrong length, a shape entry that is not the record's.
   for (const [rec, opts] of [[null, {}], [{ shape: 'one', areas: ['a', 'b'] }, { shape: shapeById('one') }], [{ shape: 'one', areas: ['a'] }, {}], [{ shape: 'one', areas: ['a'] }, { shape: shapeById('two-equal') }]]) {
     if (placeShape(rec, 1200, () => true, opts).shape !== null) fail(F, `placeShape() places nothing for ${JSON.stringify(rec)}`);
@@ -1794,7 +1800,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const src = start < 0 ? '' : spaceJs.slice(start, spaceJs.indexOf('const columnWin = ', start));
   if (!/function clampColumnWidth\(/.test(src) || !/function clampStripHeight\(/.test(src) || !/function splitterKey\(/.test(src)) fail(F, 'the column\'s splitters need clampColumnWidth(), clampStripHeight() and splitterKey() after COLUMN_MIN');
   else {
-    const { clampColumnWidth, clampStripHeight, splitterKey, stripHeightFor, callPlaceFor, clampCallSide, conferenceChatWidth, callPlaceIn, placement } = new Function(`${src}\nconst fn = (f) => (typeof f === 'function' ? f : null);\nreturn { clampColumnWidth, clampStripHeight, splitterKey, stripHeightFor: typeof stripHeightFor === 'function' ? stripHeightFor : null, callPlaceFor: typeof callPlaceFor === 'function' ? callPlaceFor : null, clampCallSide: typeof clampCallSide === 'function' ? clampCallSide : null, conferenceChatWidth: typeof conferenceChatWidth === 'function' ? conferenceChatWidth : null, callPlaceIn: typeof callPlaceIn === 'function' ? callPlaceIn : null,
+    const { clampColumnWidth, clampStripHeight, splitterKey, stripHeightFor, callPlaceFor, clampCallSide, conferenceChatWidth, callPlaceIn, placement, columnEdgeFlipped } = new Function(`${src}\nconst fn = (f) => (typeof f === 'function' ? f : null);\nreturn { columnEdgeFlipped: typeof columnEdgeFlipped === 'function' ? columnEdgeFlipped : null, clampColumnWidth, clampStripHeight, splitterKey, stripHeightFor: typeof stripHeightFor === 'function' ? stripHeightFor : null, callPlaceFor: typeof callPlaceFor === 'function' ? callPlaceFor : null, clampCallSide: typeof clampCallSide === 'function' ? clampCallSide : null, conferenceChatWidth: typeof conferenceChatWidth === 'function' ? conferenceChatWidth : null, callPlaceIn: typeof callPlaceIn === 'function' ? callPlaceIn : null,
       placement: { conferencePlaceFor: typeof conferencePlaceFor === 'function' ? conferencePlaceFor : null, conferenceChatHeight: typeof conferenceChatHeight === 'function' ? conferenceChatHeight : null, readColumnPref: typeof readColumnPref === 'function' ? readColumnPref : null, callPositionsOffered: typeof callPositionsOffered === 'function' ? callPositionsOffered : null, callFillsArea: typeof callFillsArea === 'function' ? callFillsArea : null, callWorkWidth: typeof callWorkWidth === 'function' ? callWorkWidth : null, workChatWidth: typeof workChatWidth === 'function' ? workChatWidth : null, CALL_WORK_MIN: typeof CALL_WORK_MIN === 'number' ? CALL_WORK_MIN : null } };`)();
     if (!stripHeightFor) fail(F, 'the call area needs stripHeightFor() after COLUMN_MIN (the chat keeps its share)');
     // No "Hide the video" (Thomas, 2026-10-14): the tiles always show, scaled to the height they get; nothing decides
@@ -1998,6 +2004,20 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       ['Up is not the vertical splitter\'s', splitterKey({ key: 'ArrowUp', shift: false }, 320, lim), null],
       ['Down grows the strip', splitterKey({ key: 'ArrowDown', shift: false }, 168, { min: 100, max: 480, def: 168, grow: 'ArrowDown', shrink: 'ArrowUp' }), 184],
     );
+    // The chat on the right (plan-left-nav-layout.md, decision 3 and step 1): the column's edge is its left one, so a drag
+    // to the left (and the Left key) widens it; on the Conference layout the chat is on the page's left beside the call
+    // (its edge on its right, unturned) unless the call is left of it.
+    if (!columnEdgeFlipped) fail(F, 'the column\'s edge needs columnEdgeFlipped() after COLUMN_MIN (which way its drag grows the chat)');
+    else {
+      const cls = (...names) => ({ contains: (n) => names.includes(n) });
+      cases.push(
+        ['beside the canvas the column\'s edge grows leftwards', columnEdgeFlipped(cls()), true],
+        ['folded or with the call at the bottom, still leftwards', columnEdgeFlipped(cls('collapsed', 'call-bottom')), true],
+        ['In the workspace the chat\'s edge grows leftwards', columnEdgeFlipped(cls('call-work')), true],
+        ['on the Conference layout, beside the chat, it grows rightwards', columnEdgeFlipped(cls('call-page')), false],
+        ['on the Conference layout, left of the chat, it grows leftwards', columnEdgeFlipped(cls('call-page', 'conf-left')), true],
+      );
+    }
     for (const [label, got, want] of cases) if (got !== want) fail(F, `${label}: got ${got}, wanted ${want}`);
   }
   if (!/wireSplitter\(columnEl\.querySelector\('#side-column-splitter'\), \{ which: 'width'/.test(spaceJs)) fail(F, 'the column\'s edge is wired as a splitter setting the width');
@@ -2009,7 +2029,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/const COLUMN_MAX_SHARE = 1;/.test(spaceJs)) fail(F, 'the column may take the whole window (COLUMN_MAX_SHARE = 1)');
   if (!/v\.setAttribute\('aria-valuemax', String\(Math\.max\(COLUMN_MIN, columnMaxWidth\(\)\)\)\);/.test(spaceJs)) fail(F, 'the column\'s edge says its most (aria-valuemax, the window\'s width)');
   if (!/\.work > \.canvas \{\s*min-width: 0;/.test(css)) fail('public/style.css', 'the canvas gives way to nothing beside a column as wide as the window (.work > .canvas { min-width: 0 })');
-  if (!/columnEl\.classList\.toggle\('full', !callFillsNow\(\) && w >= columnWin\(\)\.innerWidth - 8\)/.test(spaceJs) || !/\.side-column\.full \.side-column-splitter-v \{\s*right: 0;/.test(css)) fail(F, 'at the whole window the column\'s edge stays inside it, to drag back (.side-column.full)');
+  if (!/columnEl\.classList\.toggle\('full', !callFillsNow\(\) && w >= columnWin\(\)\.innerWidth - 8\)/.test(spaceJs) || !/\.side-column\.full \.side-column-splitter-v \{\s*left: 0;/.test(css)) fail(F, 'at the whole window the column\'s edge stays inside it, to drag back (.side-column.full)');
   // Left: the line between the call and the chat is a splitter of its own, remembered per person (prefs.callSideWidth).
   if (!/wireSplitter\(columnEl\.querySelector\('#side-column-call-splitter'\), \{ which: 'side', axis: 'x', def: DEFAULT_PREFS\.callSideWidth, min: CALL_SIDE_MIN, max: callSideMax,/.test(spaceJs)) fail(F, 'the call\'s line beside the chat is wired as a splitter (which: \'side\')');
   if (!/else if \(which === 'side'\) prefs\.callSideWidth = clampCallSide\(value, columnWidthNow\(\)\);/.test(spaceJs)) fail(F, 'the call\'s width beside the chat is remembered (prefs.callSideWidth), held to the column');
@@ -2023,6 +2043,13 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/else prefs\.stripHeight = clampStripHeight\(value, columnHeight\(\), callChrome\(\)\)/.test(spaceJs)) fail(F, 'a dragged call height is held to the call area\'s share, its toolbar and row counted (clampStripHeight with callChrome())');
   if (!/\.side-column-splitter:hover,\s*\.side-column-splitter:focus-visible,\s*\.side-column-splitter\.dragging \{\s*background: color-mix\(in srgb, var\(--accent\)/.test(css)) fail('public/style.css', 'a splitter shows the accent on hover, focus and while dragged');
   if (!/\.side-column-splitter-v \{[^}]*width: 8px;/.test(css) || !/@media \(pointer: coarse\) \{\s*\.side-column-splitter-v \{[^}]*width: 14px;/.test(css)) fail('public/style.css', 'the splitter\'s hit area is 8px, 14px for a finger');
+  // The chat on the right (plan-left-nav-layout.md, step 1): the column's border, its edge and its handle on its left;
+  // Home's chat (on the left) keeps its edge on its right (the shared .side-column-splitter-v).
+  if (!/\n\.side-column \{\s*--side-column-w: 320px;[^}]*border-left: 1px solid var\(--border\);/.test(css) || /\n\.side-column \{\s*--side-column-w: 320px;[^}]*border-right/.test(css)) fail('public/style.css', 'the column\'s border is on its left, beside the canvas');
+  if (!/\n\.side-column > \.side-column-splitter-v \{\s*right: auto;\s*left: -4px;/.test(css) || !/\n  \.side-column > \.side-column-splitter-v \{\s*right: auto;\s*left: -7px;/.test(css)) fail('public/style.css', 'the column\'s edge is on its left (8px, 14px for a finger)');
+  if (!/\n\.side-column-splitter-v \{[^}]*right: -4px;/.test(css)) fail('public/style.css', 'Home\'s chat, on the left, keeps its edge on its right (.side-column-splitter-v)');
+  if (!/\n\.side-column-toggle \{\s*position: absolute;\s*top: 4px;\s*left: 4px;/.test(css)) fail('public/style.css', 'the column\'s handle sits at its top left');
+  if (!/fa-angles-\$\{on \? 'left' : 'right'\}/.test(spaceJs)) fail(F, 'the handle points to the right edge while open and to the left while folded (fa-angles-right, fa-angles-left)');
 }
 
 // Home's three columns (plan-home-lobby.md, step 3): [Chat] [Spaces] [Modules] across the page's width. The chat column
@@ -2172,13 +2199,15 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     [/\.side-column\.call-right\.in-call:not\(\.call-away\) \{\s*grid-template-rows: auto minmax\(0, 1fr\) auto auto 0;/, 'right of the chat the strip takes the column\'s height on the call'],
     [/\.side-column\.call-right \.side-column-strip > \.canvas \{\s*flex: 1 1 auto;\s*min-height: 0;\s*height: auto;\s*grid-template-rows: minmax\(0, 1fr\) auto;/, 'right of the chat the tiles fill the height and the toolbar is pinned under them'],
     [/\.side-column\.call-right > \.side-column-splitter-side \{\s*left: auto;\s*right: calc\(var\(--side-column-call-w, 320px\) - 4px\);/, 'right of the chat the line sits between the chat and the call'],
-    [/\.side-column\.call-work \{\s*--call-work-chat: var\(--side-column-w, 320px\);\s*width: calc\(var\(--call-work-chat\) \+ var\(--call-work-w, 400px\)\);\s*display: grid;\s*grid-template-columns: var\(--call-work-chat\) minmax\(0, 1fr\);/, 'In the workspace the chat keeps its width and the call has its own beside it (--call-work-w)'],
+    [/\.side-column\.call-work \{\s*--call-work-chat: var\(--side-column-w, 320px\);\s*width: calc\(var\(--call-work-chat\) \+ var\(--call-work-w, 400px\)\);\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) var\(--call-work-chat\);\s*grid-template-rows: auto auto auto minmax\(0, 1fr\);\s*grid-template-areas: "head chat" "strip chat" "out chat" "empty chat";/, 'In the workspace the chat keeps its width at the right and the call has its own beside it, toward the canvas (--call-work-w)'],
     [/\.side-column\.call-work\.in-call \{\s*grid-template-rows: auto minmax\(0, 1fr\) auto 0;/, 'In the workspace the tiles take all the height on the call (no 55% rule: the call is not in the column)'],
-    [/\.work\.call-in-work:not\(:has\(> \.canvas > \.module-docked\)\) > \.side-column\.call-work \{\s*width: 100%;\s*margin-right: calc\(var\(--call-work-chat\) \+ var\(--call-work-w, 400px\) - 100%\);/, 'In the workspace with nothing docked the call has all of the canvas\'s area, drawn over the canvas, which keeps its width'],
+    [/\.work\.call-in-work:not\(:has\(> \.canvas > \.module-docked\)\) > \.side-column\.call-work \{\s*width: 100%;\s*margin-left: calc\(var\(--call-work-chat\) \+ var\(--call-work-w, 400px\) - 100%\);/, 'In the workspace with nothing docked the call has all of the canvas\'s area, drawn over the canvas, which keeps its width'],
     [/\.work\.call-in-work:not\(:has\(> \.canvas > \.module-docked\)\) > \.canvas \{\s*visibility: hidden;/, 'under the call the empty canvas shows nothing (and is never display: none: its width is what a docked module is fitted to)'],
     [/\.side-column\.call-work > \.side-column-call-empty \{\s*grid-area: empty;/, 'In the workspace the large Start call has the call\'s area'],
     [/\.side-column\.call-work\.collapsed \{\s*--call-work-chat: 44px;/, 'In the workspace the fold folds the chat alone, to the rail'],
-    [/\.side-column\.call-work > \.side-column-toggle \{\s*right: auto;\s*left: calc\(var\(--call-work-chat\) - 32px\);/, 'In the workspace the handle stays at the chat\'s corner'],
+    [/\.side-column\.call-work > \.side-column-toggle \{\s*left: auto;\s*right: calc\(var\(--call-work-chat\) - 32px\);/, 'In the workspace the handle stays at the chat\'s corner'],
+    [/\.side-column\.call-work > \.side-column-splitter-v \{\s*left: auto;\s*right: calc\(var\(--call-work-chat\) - 4px\);/, 'In the workspace the chat\'s edge is its left one, between the call and the chat'],
+    [/\.side-column-splitter-work \{\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: -4px;/, 'In the workspace the call\'s own edge is its left one, beside the docked modules'],
   ]) if (!re.test(css)) fail('public/style.css', what);
   {
     const from = css.indexOf('/* Call position In the workspace');
@@ -2348,7 +2377,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     }
     if (!/function stripMaxHeight\(columnHeight, chrome = 0\) \{ return Math\.round\(columnHeight \* CALL_MAX_SHARE\) - Math\.round\(chrome\); \}/.test(spaceJs) || !/body:not\(\.in-aside\) \.side-column-chat \{\s*min-height: 45%;/.test(css)) fail(F, 'the 55% rule holds in the column (stripMaxHeight, the chat\'s 45%): it is lifted on the Conference layout only');
   }
-  if (!/\n\.side-column > \.side-column-call-head \{\s*padding-right: 40px;/.test(css)) fail('public/style.css', 'the call title bar clears the column\'s handle past system.css\'s own title bar padding (else the "..." sits under the handle)');
+  if (!/\n\.side-column > \.side-column-call-head \{\s*padding-left: 40px;/.test(css)) fail('public/style.css', 'the call title bar clears the column\'s handle (at its top left) past system.css\'s own title bar padding (else the icon sits under the handle)');
   if (!/\.side-column-call-head \.join-call \{[^}]*color: var\(--text-on-accent\);/.test(css) || !/@container \(max-width: \d+px\) \{\s*\.side-column-call-head \.join-call-label \{\s*display: none;/.test(css) || !/\.side-column-call-head \{\s*container-type: inline-size;/.test(css)) fail('public/style.css', 'Start call in the title bar: the accent ink, and in a narrow column its phone alone (its name stays in aria-label)');
   if (/#chat-views \.join-call/.test(css)) fail('public/style.css', 'no rule for Start call in the chat\'s view row any more');
   // The collapsed rail (decision 18, step 10): the call's icon beside the chat's, a real button in the tab order with a name
@@ -2388,7 +2417,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   if (!/\.side-column\.call-bottom \.side-column-chat \{\s*order: 1;/.test(css)) fail('public/style.css', 'at the bottom of the column the chat comes first');
   if (!/const flipped = \(\) => \(which === 'strip' && columnEl\.classList\.contains\('call-bottom'\)\)/.test(spaceJs)) fail(F, 'with the call at the bottom the strip\'s splitter turns round');
   if (!/\|\| \(which === 'side' && columnEl\.classList\.contains\('call-right'\)\)/.test(spaceJs)) fail(F, 'right of the chat the call\'s line turns round (the call is on the right)');
-  if (!/\|\| \(which === 'width' && columnEl\.classList\.contains\('conf-left'\)\)\n[^\n]*\n    \|\| \(which === 'chatH' && columnEl\.classList\.contains\('conf-above'\)\);/.test(spaceJs)) fail(F, 'on the Conference layout the chat\'s edge turns round with the call on its left, and its height line with the call above it');
+  if (!/\|\| \(which === 'width' && columnEdgeFlipped\(columnEl\.classList\)\)\n    \|\| \(which === 'work'\)\n[^\n]*\n    \|\| \(which === 'chatH' && columnEl\.classList\.contains\('conf-above'\)\);/.test(spaceJs)) fail(F, 'the chat\'s edge turns round wherever the chat is right of what is beside it (columnEdgeFlipped), the call\'s edge In the workspace turns round (it is the call\'s left), and the chat\'s height line on the Conference layout with the call above it');
 }
 
 // Each module's title bar told apart (GitHub #229, public/module-tint.js): the manifest's colour when it names a tint,

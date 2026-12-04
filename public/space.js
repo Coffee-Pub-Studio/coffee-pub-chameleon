@@ -1754,6 +1754,13 @@ function splitterKey({ key, shift }, now, { min, max, def, grow, shrink }) {
   if (key === 'Enter' && shift) return clampSplit(def, min, max);
   return null;
 }
+// The chat's edge grows leftwards wherever the chat is on the right of what is beside it: beside the canvas (the column
+// is right of it, plan-left-nav-layout.md, decision 3) and on the Conference layout with the call on the chat's left
+// (conf-left). On the Conference layout with the chat beside the call (the chat on the left) it grows rightwards.
+function columnEdgeFlipped(classes) {
+  if (classes.contains('call-page')) return classes.contains('conf-left');
+  return true;
+}
 const columnWin = () => columnEl.ownerDocument.defaultView || window;
 // The Conference layout is shown (plan-workspaces.md, step 4): its tab is the one pressed, wider than a phone (a phone has
 // no column: the call is its tab there) and never in an aside. The canvas is hidden and the column is the page.
@@ -1871,6 +1878,8 @@ function wireSplitter(el, { which, axis, def, min, max, grow, shrink }) {
   // The strip's: from the height shown (the default one may be held lower), and with the call at the bottom of the
   // column the line is above it, so up grows it (the drag's travel and the arrows turn round).
   // The column's edge and the call's line beside the chat (Left) from the widths shown, held to this window.
+  // The column sits right of the canvas (plan-left-nav-layout.md, decision 3), so its edge is its left one: dragged left
+  // (and Left) it grows (columnEdgeFlipped), as does the call's own edge In the workspace, on the call's left.
   // On the Conference layout the chat's edge turns round with the call on its left (the chat is on the right), and the
   // chat's height line with the call above it (the chat is at the bottom). Right of the chat the call's line turns round.
   const start = () => {
@@ -1881,7 +1890,8 @@ function wireSplitter(el, { which, axis, def, min, max, grow, shrink }) {
     return parseFloat(columnEl.style.getPropertyValue('--side-column-strip-h')) || prefs.stripHeight;
   };
   const flipped = () => (which === 'strip' && columnEl.classList.contains('call-bottom'))
-    || (which === 'width' && columnEl.classList.contains('conf-left'))
+    || (which === 'width' && columnEdgeFlipped(columnEl.classList))
+    || (which === 'work')
     || (which === 'side' && columnEl.classList.contains('call-right'))
     || (which === 'chatH' && columnEl.classList.contains('conf-above'));
   el.addEventListener('pointerdown', (event) => {
@@ -1926,7 +1936,7 @@ function setColumnCollapsed(on, { remember = true } = {}) {
   b.setAttribute('aria-expanded', String(!on));
   b.dataset.tip = on ? 'Expand' : 'Collapse';
   b.setAttribute('aria-label', on ? 'Show the call and chat' : 'Collapse the call and chat');
-  b.querySelector('i').className = `fa-solid fa-angles-${on ? 'right' : 'left'} fa-fw`;
+  b.querySelector('i').className = `fa-solid fa-angles-${on ? 'left' : 'right'} fa-fw`; // the column is on the right: it folds to the right edge
   if (!on && unread) { unread = 0; canvas.setBuiltinUnread('chat', assistantNew); } // opened: the chat is read
   if (!on) chatViews?.seen(); // and the view showing
   if (remember) {

@@ -38,7 +38,7 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, navModules, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -926,6 +926,67 @@ test('layoutTabs() (plan-shared-workspaces.md, step 3): the bar in its order, a 
   assert.deepEqual(layoutTabs({ bar, system, shared, own, space: 'keep', guest: true }), [], 'a guest: no tabs');
   assert.deepEqual(layoutTabs({ bar, system, shared, own, space: 'keep', aside: true }), [], 'an aside: none');
   assert.deepEqual(layoutTabs({ bar, system, shared }), [], 'no space: none');
+});
+
+test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s modules in the phone tab bar\'s order, as the canvas holds them; none for an aside, a guest or no space', () => {
+  const builtin = [
+    { id: 'assistant', name: 'Assistant', icon: 'wand-magic-sparkles', order: 20 },
+    { id: 'conference', name: 'Conference', icon: 'video', order: 5 },
+    { id: 'chat', name: 'Chat', icon: 'comments', order: 10 },
+  ];
+  const modules = [
+    { id: 'planner', name: 'Planner', icon: 'list-check' },
+    { id: 'calendar', name: 'Calendar', icon: 'calendar-days' },
+    { id: 'maps', name: 'Maps', icon: 'map-location-dot' },
+  ];
+  const nav = (more = {}) => navModules({ builtin, modules, space: 'keep', ...more });
+  // The order: built-ins by their order (never the conference), then the modules as the server listed them.
+  const all = nav();
+  assert.deepEqual(all.map((r) => r.id), ['chat', 'assistant', 'planner', 'calendar', 'maps'], 'built-ins by order, the conference left out, then the modules in their own order');
+  assert.deepEqual(all.map((r) => r.kind), ['builtin', 'builtin', 'module', 'module', 'module']);
+  assert.deepEqual(all.map((r) => r.icon), ['comments', 'wand-magic-sparkles', 'list-check', 'calendar-days', 'map-location-dot']);
+  assert.deepEqual(all.map((r) => r.label), ['Chat', 'Assistant', 'Planner', 'Calendar', 'Maps']);
+  assert.ok(all.every((r) => r.open === false && r.current === false && r.unread === 0), 'nothing open, current or unread by default');
+  assert.deepEqual(Object.keys(all[0]), ['id', 'kind', 'icon', 'label', 'open', 'current', 'unread'], 'the answer\'s shape');
+  assert.deepEqual(nav({ builtin: [{ id: 'aa', order: 2 }, { id: 'bb', order: 1 }, { id: 'cc' }, { id: 'dd' }] }).slice(0, 4).map((r) => r.id), ['bb', 'aa', 'cc', 'dd'], 'a built-in with no order follows those with one, in the order given');
+  // A workspace of one module, and none.
+  assert.deepEqual(nav({ builtin: [], modules: [modules[1]] }).map((r) => r.id), ['calendar'], 'a workspace of one module');
+  assert.deepEqual(nav({ builtin: [], modules: [] }), [], 'no modules: an empty list, not an error');
+  assert.deepEqual(navModules({ space: 'keep' }), [], 'nothing read yet: none');
+  assert.deepEqual(navModules({ builtin: null, modules: null, open: null, unread: null, space: 'keep' }), [], 'a list that is not a list: none');
+  // A module the person may not see: not in the server's list, so never drawn, open or not; a built-in switched off for them likewise.
+  assert.deepEqual(nav({ modules: [modules[0], modules[2]], open: ['calendar', 'planner'] }).map((r) => r.id), ['chat', 'assistant', 'planner', 'maps'], 'a module the server did not list is not shown, though the workspace names it');
+  assert.deepEqual(nav({ builtin: [{ ...builtin[2], allowed: false }, builtin[0]] }).map((r) => r.id), ['assistant', 'planner', 'calendar', 'maps'], 'a built-in the person may not use is left out');
+  // Themed names: the name and icon the server gives are what is read; a bad one falls back, a long one is cut.
+  const themed = nav({ modules: [{ id: 'planner', name: 'Itinerary', icon: 'route' }, { id: 'calendar', name: '  ', icon: 'bad icon!' }, { id: 'maps', name: 'M'.repeat(60) }] });
+  assert.deepEqual(themed.slice(2).map((r) => r.label), ['Itinerary', 'calendar', 'M'.repeat(40)], 'a themed name as given; none, the id; a long one cut at 40');
+  assert.deepEqual(themed.slice(2).map((r) => r.icon), ['route', 'puzzle-piece', 'puzzle-piece'], 'a malformed or missing icon: the default');
+  // Open and current: current is the one shown among the open; one that is not open is never current.
+  const shown = nav({ open: ['chat', 'planner', 'maps'], current: 'planner' });
+  assert.deepEqual(shown.map((r) => r.open), [true, false, true, false, true]);
+  assert.deepEqual(shown.filter((r) => r.current).map((r) => r.id), ['planner'], 'one current');
+  assert.deepEqual(nav({ open: new Set(['chat']), current: 'chat' }).filter((r) => r.open).map((r) => r.id), ['chat'], 'open may be a Set');
+  assert.ok(!nav({ open: ['chat'], current: 'calendar' }).some((r) => r.current), 'the one shown is not open here: none is current');
+  assert.ok(!nav({ open: ['chat', 'planner'] }).some((r) => r.current), 'wider than a phone nothing is "the one shown"');
+  // An unknown id: in `open` or `current` but nowhere in the lists, it adds no row and breaks nothing.
+  const unknown = nav({ open: ['ghost', 'chat'], current: 'ghost' });
+  assert.deepEqual(unknown.map((r) => r.id), all.map((r) => r.id), 'an unknown id adds no row');
+  assert.ok(!unknown.some((r) => r.current) && unknown.find((r) => r.id === 'chat').open, 'an unknown current is nothing; the rest still reads');
+  assert.deepEqual(nav({ modules: [{ id: 'Bad Id!', name: 'X' }, { name: 'No id' }, null, 7, modules[0]] }).map((r) => r.id), ['chat', 'assistant', 'planner'], 'a malformed entry is left out');
+  assert.deepEqual(nav({ modules: [modules[0], { ...modules[0], name: 'Again' }, { id: 'chat', name: 'Not the chat' }] }).map((r) => r.label), ['Chat', 'Assistant', 'Planner'], 'an id listed twice, or one a built-in has: once');
+  // A locked shared workspace lists only what is open in it (its tabs do), a built-in as ever.
+  assert.deepEqual(nav({ locked: true, open: ['calendar'] }).map((r) => r.id), ['chat', 'assistant', 'calendar'], 'locked: the open modules only');
+  assert.deepEqual(nav({ locked: true }).map((r) => r.id), ['chat', 'assistant'], 'locked with none open: the built-ins');
+  // Unread counts as the canvas counts them: a whole number above zero.
+  assert.deepEqual(nav({ unread: { chat: 3, planner: 12, maps: 0, calendar: -2, assistant: 'x' } }).map((r) => r.unread), [3, 0, 12, 0, 0]);
+  // Who gets a list, as layoutTabs() does.
+  assert.deepEqual(nav({ guest: true }), [], 'a guest: none');
+  assert.deepEqual(nav({ aside: true }), [], 'an aside: none');
+  assert.deepEqual(navModules({ builtin, modules }), [], 'no space: none');
+  // Not a second source of truth: it reads only what is passed, so the same inputs give the same list (and none is changed).
+  const before = JSON.stringify([builtin, modules]);
+  assert.deepEqual(nav({ open: ['chat'], current: 'chat' }), nav({ open: ['chat'], current: 'chat' }));
+  assert.equal(JSON.stringify([builtin, modules]), before, 'the inputs are not changed');
 });
 
 test('tabOverflow() (plan-layout-views.md, decisions 14 and 17; plan-shared-workspaces.md, step 3): all while they fit; else the tabs leave from the right into the "...", never the tab that opens first (`first`) or the tab shown', () => {
@@ -2229,7 +2290,7 @@ test('the status strip: the chip and its journey bar, a tool of the space bar\'s
   assert.match(track, /band\.style\.setProperty\('--tint', seg\.color\);/, 'and its phase\'s colour (Phases.colorOf) as --tint');
   assert.match(track, /band\.setAttribute\('aria-label', seg\.tip\);\n\s*band\.tabIndex = 0;/, 'each segment is named and reached by the keyboard');
   assert.match(track, /name\.className = 'sdk-band-name';/, 'a segment\'s name');
-  assert.match(track, /dates\.className = 'sdk-band-dates';/, 'and, when there is room, its dates under it');
+  assert.match(track, /dates\.className = 'sdk-band-dates';/, 'and, when they fit, its dates under it');
   assert.match(track, /icon\.className = `fa-solid fa-\$\{seg\.icon\} sdk-band-icon`;/, 'a phase\'s icon, when the template gives one, before its name');
   assert.ok(!/sdk-today|sdk-tick|sdk-band-now|sdk-band-box/.test(space + sys), 'no pin, ticks or "Now" word: the track\'s words are the segment\'s own');
   assert.match(space, /if \(typeof ResizeObserver === 'function'\) new ResizeObserver\(\(\) => layoutJourney\(\)\)\.observe\(statusTrack\);/, 'laid out again as its width changes');
@@ -2308,11 +2369,11 @@ test('the track\'s layout: one journeyLayout, word for word the Proposed page\'s
   assert.ok(r.segments[1].w + 2 >= 52 && r.segments[2].w + 2 >= 8 && r.segments[2].w + 2 < 40, 'an undated phase keeps its least; a gap of two days is thin');
   assert.equal(r.segments[2].label.mode, 'none', 'a gap says nothing');
   r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 100);
-  assert.deepEqual([r.segments[0].label.mode, r.segments[0].label.name], ['name', 'Growing'], 'less room: the shorter name, no dates');
+  assert.deepEqual([r.segments[0].label.mode, r.segments[0].label.name], ['name', 'Growing'], 'narrower: the shorter name, no dates');
   r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 200);
-  assert.deepEqual([r.segments[0].label.mode, r.segments[0].label.dates], ['full', 'Nov 4 to Jan 28'], 'room for the name and the shorter dates');
+  assert.deepEqual([r.segments[0].label.mode, r.segments[0].label.dates], ['full', 'Nov 4 to Jan 28'], 'width for the name and the shorter dates');
   r = L([seg(3, ['Growing, now', 'Growing'], ['Nov 4 to Jan 28 · day 31 of 86', 'Nov 4 to Jan 28'])], 20);
-  assert.equal(r.segments[0].label.mode, 'none', 'no room: the fill alone');
+  assert.equal(r.segments[0].label.mode, 'none', 'no width: the fill alone');
   // Today: how far into its segment, by its progress; the current one is filled to it.
   r = L([seg(10, ['A'], ['x'], { state: 'past' }), seg(10, ['B'], ['y'], { state: 'current', progress: 0.25 })], 400);
   assert.equal(r.segments[0].fill, null, 'no fill where today is not');
@@ -3079,7 +3140,7 @@ test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements;
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   assert.ok(!/function updateLayout\(|layout-update/.test(space), 'no Update: there are no layouts of one\'s own to write the canvas over');
   assert.match(space, /if \(!layoutBase \|\| layoutCheckFrame\) return;\n\s*layoutCheckFrame = requestAnimationFrame\(/, 'once a frame, never per mouse move');
-  assert.match(space, /if \(!findLayout\(id\) \|\| guestToken \|\| me\?\.role === 'guest'\) return;/, 'a guest, the Workspace, Calendar and Map have no baseline, so no mark');
+  assert.match(space, /if \(!findLayout\(id\) \|\| isLockedTab\(id\) \|\| guestToken \|\| me\?\.role === 'guest'\) return;/, 'a locked workspace (plan-shared-workspaces.md, step 4), a guest, the Workspace, Calendar and Map have no baseline, so no mark');
   assert.match(space, /onArrange: \(\) => arrangementChanged\(\),/);
   assert.match(canvasJs, /if \(spaceId && !suspended && !restoring\) onArrange\?\.\(\);/);
   assert.ok(!/layout-tab-pin/.test(space), 'no heart to pin a temporary tab');

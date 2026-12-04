@@ -3079,7 +3079,7 @@ function patchBundledTemplate(t, edits, hiddenGiven, res) {
 const fullTemplate = (t) => (t ? { ...t } : null);
 // Who can't open each of a template's modules, for the layout picker's notice (plan-layout-picker.md, decisions 17 and
 // 19): { <module id>: { roles: [...] } | { off: true } }, a module everyone can open left out (layout-shapes.js,
-// whoCantOpen). Only the modules an area may hold; the chat and the call are the column on the left. In the host
+// whoCantOpen). Only the modules an area may hold; the chat and the call are the column on the right. In the host
 // console (`env` null) the roles are the modules' own defaults; in an environment they are that environment's Roles
 // grid, and a module off or not installed there is `off`.
 function cantOpenFor(env, t) {
