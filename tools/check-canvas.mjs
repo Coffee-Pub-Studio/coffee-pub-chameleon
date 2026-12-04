@@ -1896,7 +1896,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
         cases.push(
           ['Conference: with nothing chosen the call is beside the chat', conferencePlaceFor({}), 'beside'],
           ['Conference: no argument is beside the chat', conferencePlaceFor(), 'beside'],
-          ['Conference: Left of the chat', conferencePlaceFor({ position: 'left' }), 'left'],
+          ['Conference: Right of the chat', conferencePlaceFor({ position: 'right' }), 'right'],
+          ['Conference: the column\'s Left is not one of its own: beside the chat', conferencePlaceFor({ position: 'left' }), 'beside'],
           ['Conference: Above the chat', conferencePlaceFor({ position: 'above' }), 'above'],
           ['Conference: Below the chat', conferencePlaceFor({ position: 'below' }), 'below'],
           ['Conference: a column position (Top) is not one of its own: beside the chat', conferencePlaceFor({ position: 'top' }), 'beside'],
@@ -1920,9 +1921,10 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
           ['a Conference position is not a column position', readColumnPref({ callPosition: 'above' }).callPosition, 'top'],
           ['a column position is not a Conference position', readColumnPref({ conferencePosition: 'bottom' }).conferencePosition, 'beside'],
           ['Call only is not stored as a position', readColumnPref({ conferencePosition: 'only' }).conferencePosition, 'beside'],
+          ['Right of the chat is kept on the Conference layout', readColumnPref({ conferencePosition: 'right' }).conferencePosition, 'right'],
           ['something that is not a record reads as the defaults', same(readColumnPref('left'), none), true],
           ['unknown keys are dropped', Object.keys(readColumnPref({ callPosition: 'left', extra: 1 })).sort().join(','), 'callFloat,callPosition,collapsed,conferenceCallOnly,conferencePosition'],
-          ['the Conference layout offers its five and the call\'s own window; nothing floats there', callPositionsOffered({ conference: true, column: true }).join(','), 'beside,left,above,below,only,window'],
+          ['the Conference layout offers its five and the call\'s own window; nothing floats there', callPositionsOffered({ conference: true, column: true }).join(','), 'beside,right,above,below,only,window'],
           ['a phone (no column) is offered only the call\'s own window', callPositionsOffered({ conference: false, column: false }).join(','), 'window'],
           ['a phone is never offered a Conference position', callPositionsOffered({}).join(','), 'window'],
         );
@@ -2006,8 +2008,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       ['Down grows the strip', splitterKey({ key: 'ArrowDown', shift: false }, 168, { min: 100, max: 480, def: 168, grow: 'ArrowDown', shrink: 'ArrowUp' }), 184],
     );
     // The chat on the right (plan-left-nav-layout.md, decision 3 and step 1): the column's edge is its left one, so a drag
-    // to the left (and the Left key) widens it; on the Conference layout the chat is on the page's left beside the call
-    // (its edge on its right, unturned) unless the call is left of it.
+    // to the left (and the Left key) widens it; on the Conference layout too, beside the call (the call on its left),
+    // unless the call is right of it (the chat on the page's left, its edge on its right, unturned).
     if (!columnEdgeFlipped) fail(F, 'the column\'s edge needs columnEdgeFlipped() after COLUMN_MIN (which way its drag grows the chat)');
     else {
       const cls = (...names) => ({ contains: (n) => names.includes(n) });
@@ -2015,8 +2017,9 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
         ['beside the canvas the column\'s edge grows leftwards', columnEdgeFlipped(cls()), true],
         ['folded or with the call at the bottom, still leftwards', columnEdgeFlipped(cls('collapsed', 'call-bottom')), true],
         ['In the workspace the chat\'s edge grows leftwards', columnEdgeFlipped(cls('call-work')), true],
-        ['on the Conference layout, beside the chat, it grows rightwards', columnEdgeFlipped(cls('call-page')), false],
-        ['on the Conference layout, left of the chat, it grows leftwards', columnEdgeFlipped(cls('call-page', 'conf-left')), true],
+        ['on the Conference layout, beside the chat (the chat on the right), it grows leftwards', columnEdgeFlipped(cls('call-page')), true],
+        ['on the Conference layout, right of the chat (the chat on the left), it grows rightwards', columnEdgeFlipped(cls('call-page', 'conf-right')), false],
+        ['on the Conference layout, above or below the chat, its edge is the default one', columnEdgeFlipped(cls('call-page', 'conf-above')), true],
       );
     }
     for (const [label, got, want] of cases) if (got !== want) fail(F, `${label}: got ${got}, wanted ${want}`);
@@ -2282,10 +2285,11 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       if (!/setColumnCollapsed\(columnPref\.conferenceCallOnly, \{ remember: false \}\)/.test(body)) fail(F, 'Call only is the column\'s fold on the Conference layout, set without touching the column\'s own');
       if (/stopCall|hangUp|closeBuiltin|leftCall/.test(body)) fail(F, 'changing the Conference position never hangs up');
     }
-    for (const label of ['Beside the chat', 'Left of the chat', 'Above the chat', 'Below the chat', 'Call only']) if (!spaceJs.includes(`label: '${label}', onPick: () => setConferencePosition(`)) fail(F, `on the Conference layout Call position offers "${label}"`);
+    for (const label of ['Beside the chat', 'Right of the chat', 'Above the chat', 'Below the chat', 'Call only']) if (!spaceJs.includes(`label: '${label}', onPick: () => setConferencePosition(`)) fail(F, `on the Conference layout Call position offers "${label}"`);
+    if (spaceJs.includes("label: 'Left of the chat', onPick: () => setConferencePosition(")) fail(F, 'on the Conference layout the chat stays on the right by default: there is no "Left of the chat" (the call right of it is "Right of the chat")');
     if (!/const offered = callPositionsOffered\(\{ conference, column: canvas\.columnMode\(\) \}\);\n  return \[\{ heading: 'Call position' \}, \.\.\.offered\.map\(/.test(spaceJs)) fail(F, 'the Call position menu draws exactly what callPositionsOffered() names for this layout and width');
     if (!/const on = \(pos\) => inside && page === pos;/.test(spaceJs) || !/const page = conferencePlaceNow\(\);/.test(spaceJs)) fail(F, 'on the Conference layout the choice marked is this space\'s own, while the call is in the page');
-    if (!/for \(const p of \['left', 'above', 'below'\]\) columnEl\.classList\.toggle\(`conf-\$\{p\}`, conf === p\);/.test(spaceJs) || !/const conf = place === 'conference' \? conferencePlaceNow\(\) : null;/.test(spaceJs)) fail(F, 'the Conference position marks the column (.conf-left, .conf-above, .conf-below) only on the Conference layout');
+    if (!/for \(const p of \['right', 'above', 'below'\]\) columnEl\.classList\.toggle\(`conf-\$\{p\}`, conf === p\);/.test(spaceJs) || !/const conf = place === 'conference' \? conferencePlaceNow\(\) : null;/.test(spaceJs)) fail(F, 'the Conference position marks the column (.conf-right, .conf-above, .conf-below) only on the Conference layout');
     if (!/layoutAnnouncer\.textContent = `Call position: \$\{label\}\.`;/.test(spaceJs)) fail(F, 'a changed Call position is said through the page\'s status region (#layout-announce)');
     if (!/onShow: \(\) => \{ if \(columnCollapsed\(\) && !callFillsArea\(callPlaceNow\(\)\)\) setColumnCollapsed\(false\); \}/.test(spaceJs)) fail(F, 'showing the call opens a folded column only where the fold hides the call (never Call only on the Conference layout)');
   }
@@ -2355,7 +2359,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     if (!block) fail('public/style.css', 'the Conference layout\'s rules sit at the end of the side column\'s block');
     else {
       if (!/@media \(min-width: 641px\) \{\s*\.work\.view-conference > \.canvas \{\s*display: none;/.test(block)) fail('public/style.css', 'the Conference layout hides the canvas, wider than a phone only');
-      if (!/\.side-column\.call-page \{[^}]*flex: 1;[^}]*width: auto;[^}]*grid-template-columns: var\(--side-column-w, 320px\) minmax\(0, 1fr\);/.test(block)) fail('public/style.css', 'on the Conference layout the chat keeps the column\'s width (--side-column-w) and the call has the rest (minmax(0, 1fr)): no percentage');
+      if (!/\.side-column\.call-page \{[^}]*flex: 1;[^}]*width: auto;[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--side-column-w, 320px\);[^}]*grid-template-areas: "head chat" "strip chat" "out chat" "empty chat";/.test(block)) fail('public/style.css', 'on the Conference layout the chat stays on the right (plan-left-nav-layout.md, decision 3) at the column\'s width (--side-column-w) and the call has the rest on its left (minmax(0, 1fr)): no percentage');
       if (/%/.test(block.replace(/\/\*[\s\S]*?\*\//g, ''))) fail('public/style.css', 'no percentage in the Conference layout\'s rules');
       if (!/\.side-column\.call-page\.in-call:not\(\.call-away\) \{\s*grid-template-rows: auto minmax\(0, 1fr\) auto 0;/.test(block) || !/\.side-column\.call-page \.side-column-strip > \.canvas \{\s*flex: 1 1 auto;\s*min-height: 0;\s*height: auto;\s*grid-template-rows: minmax\(0, 1fr\) auto;/.test(block)) fail('public/style.css', 'on the Conference layout the tiles take all the height there is (the 55% rule is lifted there) and the toolbar is pinned under them');
       if (!/\.side-column\.call-page > \.side-column-toggle,\s*\.side-column\.call-page \.side-column-splitter-h,\s*\.side-column\.call-page > \.side-column-rail \{\s*display: none;/.test(block)) fail('public/style.css', 'on the Conference layout the fold handle, the call\'s height line and the rail are not drawn');
@@ -2364,12 +2368,14 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       // Its own Call position (step 5): Left turns the two round at the same widths; Above and Below stack them, the chat
       // at a height of its own (no percentage) and the call in the rest; Call only is the fold: the rail, and the call drawn.
       for (const [re, what] of [
-        [/\.side-column\.call-page\.conf-left \{\s*grid-template-columns: minmax\(0, 1fr\) var\(--side-column-w, 320px\);\s*grid-template-areas: "head chat" "strip chat" "out chat" "empty chat";/, 'Left of the chat: the call has the rest on the left, the chat its own width on the right'],
+        [/\.side-column\.call-page\.conf-right \{\s*grid-template-columns: var\(--side-column-w, 320px\) minmax\(0, 1fr\);\s*grid-template-areas: "chat head" "chat strip" "chat out" "chat empty";/, 'Right of the chat: the chat its own width on the left, the call the rest on the right'],
+        [/\.side-column\.call-page > \.side-column-splitter-v \{\s*left: auto;\s*right: calc\(var\(--side-column-w, 320px\) - 4px\);/, 'Beside the chat: the chat\'s edge is its left one, where the call ends'],
+        [/\.side-column\.call-page\.conf-right > \.side-column-splitter-v \{\s*right: auto;\s*left: calc\(var\(--side-column-w, 320px\) - 4px\);/, 'Right of the chat: the chat\'s edge is its right one, where the call starts'],
         [/\.side-column\.call-page\.conf-above \{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-template-rows: auto auto auto minmax\(0, 1fr\) var\(--conf-chat-h, 360px\);\s*grid-template-areas: "head" "strip" "out" "empty" "chat";/, 'Above the chat: one column, the call over the chat, which keeps its own height (--conf-chat-h)'],
         [/\.side-column\.call-page\.conf-above\.in-call:not\(\.call-away\) \{\s*grid-template-rows: auto minmax\(0, 1fr\) auto 0 var\(--conf-chat-h, 360px\);/, 'Above the chat, on the call: the tiles take the height the chat leaves'],
         [/\.side-column\.call-page\.conf-below \{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-template-rows: var\(--conf-chat-h, 360px\) auto auto auto minmax\(0, 1fr\);\s*grid-template-areas: "chat" "head" "strip" "out" "empty";/, 'Below the chat: one column, the chat over the call'],
         [/\.side-column\.call-page\.conf-below\.in-call:not\(\.call-away\) \{\s*grid-template-rows: var\(--conf-chat-h, 360px\) auto minmax\(0, 1fr\) auto 0;/, 'Below the chat, on the call: the tiles take the height the chat leaves'],
-        [/\.side-column\.call-page\.collapsed \{\s*grid-template-columns: 44px minmax\(0, 1fr\);/, 'Call only: the rail in the chat\'s place and the call in the rest'],
+        [/\.side-column\.call-page\.collapsed \{\s*grid-template-columns: minmax\(0, 1fr\) 44px;/, 'Call only: the rail in the chat\'s place on the right and the call in the rest'],
         [/\.side-column\.call-page\.collapsed > \.side-column-rail \{\s*display: flex;\s*grid-area: chat;/, 'Call only: the rail is drawn (its chat button brings the chat back)'],
         [/\.side-column\.call-page\.collapsed > \.side-column-call-head:not\(\[hidden\]\),\s*\.side-column\.call-page\.collapsed:not\(\.call-away\) > \.side-column-strip,\s*\.side-column\.call-page\.collapsed > \.side-column-call-empty:not\(\[hidden\]\),\s*\.side-column\.call-page\.collapsed > \.side-column-call-out:not\(\[hidden\]\) \{\s*display: flex;/, 'Call only: the call\'s parts stay drawn (the column\'s own fold hides them), and what is hidden stays hidden'],
       ]) if (!re.test(block)) fail('public/style.css', what);

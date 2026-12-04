@@ -1719,11 +1719,11 @@ function clampCallSide(w, columnWidth) { return clampSplit(w, CALL_SIDE_MIN, Mat
 // less than CALL_SIDE_MIN, and never goes below COLUMN_MIN; the saved width is kept.
 function conferenceChatWidth(chatWidth, pageWidth) { return clampSplit(chatWidth, COLUMN_MIN, Math.round(pageWidth) - CALL_SIDE_MIN); }
 // Call position on the Conference layout (plan-workspaces.md, step 5), its own choice beside the one for the other
-// layouts: 'beside' (the default: the chat where the column has it, at its width, the call in the rest of the page),
-// 'left' (the same two turned round: the call on the left of the chat), 'above' and 'below' (one column: the chat keeps
+// layouts: 'beside' (the default: the chat on the right as everywhere, at the column's width, the call in the rest of the
+// page on its left), 'right' (the same two turned round: the call on the right of the chat), 'above' and 'below' (one column: the chat keeps
 // a height of its own, conferenceChatHeight, and the call has the rest), and 'only' (Call only: the chat folded away to
 // the rail, whose chat button brings it back; kept apart from the position, so the chat comes back where it was).
-const CONFERENCE_POSITIONS = ['beside', 'left', 'above', 'below'];
+const CONFERENCE_POSITIONS = ['beside', 'right', 'above', 'below'];
 function conferencePlaceFor({ position, callOnly } = {}) {
   if (callOnly) return 'only';
   return CONFERENCE_POSITIONS.includes(position) ? position : 'beside';
@@ -1751,7 +1751,7 @@ function readColumnPref(raw) {
 // own window (nothing floats there); beside the work the column's places, floating, In the workspace and the window;
 // with no column (a phone) only the window: Right of the chat and In the workspace are never offered there (decision 29).
 function callPositionsOffered({ conference, column } = {}) {
-  if (conference) return ['beside', 'left', 'above', 'below', 'only', 'window'];
+  if (conference) return ['beside', 'right', 'above', 'below', 'only', 'window'];
   if (column) return ['top', 'bottom', 'left', 'right', 'float', 'workspace', 'window'];
   return ['window'];
 }
@@ -1793,10 +1793,10 @@ function splitterKey({ key, shift }, now, { min, max, def, grow, shrink }) {
   return null;
 }
 // The chat's edge grows leftwards wherever the chat is on the right of what is beside it: beside the canvas (the column
-// is right of it, plan-left-nav-layout.md, decision 3) and on the Conference layout with the call on the chat's left
-// (conf-left). On the Conference layout with the chat beside the call (the chat on the left) it grows rightwards.
+// is right of it, plan-left-nav-layout.md, decision 3) and on the Conference layout beside the call (the call on the
+// chat's left). On the Conference layout with the call right of the chat (conf-right, the chat on the left) it grows rightwards.
 function columnEdgeFlipped(classes) {
-  if (classes.contains('call-page')) return classes.contains('conf-left');
+  if (classes.contains('call-page')) return !classes.contains('conf-right');
   return true;
 }
 const columnWin = () => columnEl.ownerDocument.defaultView || window;
@@ -1921,8 +1921,8 @@ function wireSplitter(el, { which, axis, def, min, max, grow, shrink }) {
   // The column's edge and the call's line beside the chat (Left) from the widths shown, held to this window.
   // The column sits right of the canvas (plan-left-nav-layout.md, decision 3), so its edge is its left one: dragged left
   // (and Left) it grows (columnEdgeFlipped), as does the call's own edge In the workspace, on the call's left.
-  // On the Conference layout the chat's edge turns round with the call on its left (the chat is on the right), and the
-  // chat's height line with the call above it (the chat is at the bottom). Right of the chat the call's line turns round.
+  // On the Conference layout the chat's edge turns round with the call on its left (the chat is on the right; not Right of
+  // the chat), and the chat's height line with the call above it (the chat is at the bottom). Right of the chat the call's line turns round.
   const start = () => {
     if (which === 'width') return chatWidthShown();
     if (which === 'side') return callSideWidthNow();
@@ -2153,10 +2153,10 @@ function syncCallPlace() {
   const workLine = columnEl.querySelector('#side-column-work-splitter');
   if (workLine) workLine.hidden = !inWork;
   columnEl.classList.toggle('call-page', place === 'conference'); // the Conference layout: the column is the page (style.css)
-  // The Conference layout's own Call position (step 5): Beside the chat is the page as it is; Left, Above and Below are
+  // The Conference layout's own Call position (step 5): Beside the chat is the page as it is; Right, Above and Below are
   // marked, and Call only is the column's fold there (setColumnCollapsed). The chat's height line shows above and below.
   const conf = place === 'conference' ? conferencePlaceNow() : null;
-  for (const p of ['left', 'above', 'below']) columnEl.classList.toggle(`conf-${p}`, conf === p);
+  for (const p of ['right', 'above', 'below']) columnEl.classList.toggle(`conf-${p}`, conf === p);
   const chatLine = columnEl.querySelector('#side-column-chat-splitter');
   if (chatLine) chatLine.hidden = !(conf === 'above' || conf === 'below') || outside; // out in its own window the chat has the page
   const sideLine = columnEl.querySelector('#side-column-call-splitter');
@@ -2242,7 +2242,7 @@ function setCallPosition(pos) {
   sayCallPosition();
 }
 // The Conference layout's own Call position (step 5), kept for this space apart from the one beside the work: Beside
-// the chat, Left of the chat, Above the chat, Below the chat, or Call only (the chat folded to the rail; picking a
+// the chat, Right of the chat, Above the chat, Below the chat, or Call only (the chat folded to the rail; picking a
 // position, or the rail's chat button, brings it back). A call out in its own window comes back into the page.
 function setConferencePosition(pos) {
   columnPref.conferenceCallOnly = pos === 'only';
@@ -2284,7 +2284,7 @@ function callPlaceItems() {
   const on = (pos) => inside && page === pos;
   const conferenceItems = {
     beside: { ...pick, checked: on('beside'), icon: 'table-columns', label: 'Beside the chat', onPick: () => setConferencePosition('beside') },
-    left: { ...pick, checked: on('left'), icon: 'arrow-left', label: 'Left of the chat', onPick: () => setConferencePosition('left') },
+    right: { ...pick, checked: on('right'), icon: 'arrow-right', label: 'Right of the chat', onPick: () => setConferencePosition('right') },
     above: { ...pick, checked: on('above'), icon: 'arrow-up', label: 'Above the chat', onPick: () => setConferencePosition('above') },
     below: { ...pick, checked: on('below'), icon: 'arrow-down', label: 'Below the chat', onPick: () => setConferencePosition('below') },
     only: { ...pick, checked: on('only'), icon: 'video', label: 'Call only', onPick: () => setConferencePosition('only') },
