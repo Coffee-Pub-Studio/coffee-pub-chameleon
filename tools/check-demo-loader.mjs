@@ -45,6 +45,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -70,6 +71,7 @@ const servers = [];
 async function boot(extraEnv = {}) {
   const port = await free();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-loader-'));
+  plainData(dataDir); // an environment with no template, so the modules a test turns on are the only ones there
   const child = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: PASSWORD, ...extraEnv } });
   const s = { child, dataDir, log: '', base: `http://127.0.0.1:${port}` };
   child.stdout.on('data', (d) => { s.log += d; }); child.stderr.on('data', (d) => { s.log += d; });
@@ -162,7 +164,7 @@ try {
     }
     assert.ok([...seen.values()].some((c) => c > 1), 'the same people appear in more than one demo');
     assert.ok(Object.keys(cast).every((l) => seen.has(l)), 'every cast member is in a demo');
-    assert.equal(readDemoFile('default'), null, 'the Default template has no demo');
+    assert.equal(readDemoFile('nodemo'), null, 'a template with no demo file reads none');
     assert.equal(readDemoFile('../server/index'), null, 'an id cannot reach another folder');
   });
 
@@ -393,11 +395,13 @@ try {
     assert.equal(r.created.schedule, undefined);
     assert.ok(r.created.todo === 9 && r.created.chat === 17, 'the rest is made');
     assert.equal(await snapshot(K), before, 'and nothing was installed or turned on');
-    // A space's own template turned off: the space reads the environment's, and the report says so.
-    assert.equal((await K.api('PATCH', '/api/settings', { spaceTemplates: false })).status, 200);
-    const off = await K.run({ templateId: 'mentoring' });
-    assert.ok(off.skipped.some((x) => x.module === 'template' && /does not let a trip use its own template, so the demo trip reads the environment's own and not the mentoring template\./.test(x.why)), JSON.stringify(off.skipped));
-    assert.equal((await K.api('GET', `/api/spaces/${off.space.id}`)).json.space.template, null, 'no template of its own');
+    // A demo of another template than the environment's: the demo space records that template, and nothing is said about it.
+    const other = await K.run({ templateId: 'mentoring' });
+    assert.ok(!other.skipped.some((x) => x.module === 'template'), JSON.stringify(other.skipped));
+    assert.equal((await K.api('GET', `/api/spaces/${other.space.id}`)).json.space.template, 'mentoring', 'the demo space records the demo\'s template');
+    // A demo of the environment's own template: the space records it too (every space records one).
+    const same = await K.run({ templateId: 'travel' });
+    assert.equal((await K.api('GET', `/api/spaces/${same.space.id}`)).json.space.template, 'travel');
   });
 
   // ---- (k) a real account is never taken over; the address people use ----
@@ -615,8 +619,9 @@ try {
   // ---- (g) a template with no demo ----
   const G = await boot();
   await step('(g) a template with no demo creates nothing', async () => {
-    const tpl = ((await G.api('GET', '/api/settings')).json.settings.template || {}).id;
-    assert.equal(tpl, 'default', 'the Default environment is up');
+    // Every shipped template has a demo now, so this is a template of the owner's own (named, not made: the loader reads the demo by the id).
+    const tpl = 'nodemo';
+    assert.equal(((await G.api('GET', '/api/settings')).json.settings.template || {}).id ?? null, null, 'the environment is up, on no template');
     // The environment is still setting itself up from its template for a moment; wait until it stops changing.
     const state = async () => JSON.stringify([(await G.api('GET', '/api/spaces')).json.spaces.map((x) => x.id), (await G.api('GET', '/api/users')).json.users.map((u) => u.login), await snapshot(G)]);
     let before = await state();

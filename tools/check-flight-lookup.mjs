@@ -40,6 +40,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -513,6 +514,7 @@ await test("the admin's Flight schedule section: the same parts on the host cons
 
 const servers = [];
 async function startServer(dataDir, extraEnv) {
+  if (!extraEnv.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', ...extraEnv },
@@ -571,7 +573,8 @@ const schedulesUnder = (dir) => {
 // Install the Planner (and the To-do, which has no lookup) and turn both on everywhere.
 async function planner(server, host, cookie) {
   for (const id of ['travel', 'todo']) {
-    expect(await call(server, host, 'POST', `/api/modules/bundled/${id}/install`, { cookie, body: {} }), 201, `install ${id}`);
+    const put = await call(server, host, 'POST', `/api/modules/bundled/${id}/install`, { cookie, body: {} }); // a hosted environment's template may have installed it
+    if (!/already installed/.test(put.text)) expect(put, 201, `install ${id}`);
     expect(await call(server, host, 'PATCH', `/api/modules/${id}`, { cookie, body: { enabled: true, allSpaces: true } }), 200, `enable ${id}`);
   }
 }
@@ -760,7 +763,7 @@ try {
   const hostCookie = cookieOf(await call(hosted, 'admin', 'POST', '/api/host/login', { body: { login: 'host', password: 'host-password-1' } }));
   const owners = {};
   for (const slug of ['acme', 'beta']) {
-    const r = await call(hosted, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } });
+    const r = await call(hosted, 'admin', 'POST', '/api/host/environments', { cookie: hostCookie, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
     expect(r, 201, `make ${slug}`);
     owners[slug] = cookieOf(await call(hosted, slug, 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
     await planner(hosted, slug, owners[slug]);

@@ -22,6 +22,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.PRODUCT_NAME = 'Testname';
@@ -38,6 +39,7 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-colour-grid-'));
 let child = null;
 let port = 0;
 async function startServer() {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, PRODUCT_NAME: 'Testname', ADMIN_PASSWORD: 'testpass1234', AGENT_TOKENS: 'true' },

@@ -35,6 +35,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { linkFake, linkThrough, followFrom } from './lib/github-link-fake.mjs';
 import { waitFor } from './lib/wait.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -118,6 +119,7 @@ await new Promise((r) => lk.listen(0, '127.0.0.1', r));
 const children = [];
 let serverOut = '';
 async function startServer(dataDir, extra) {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: {

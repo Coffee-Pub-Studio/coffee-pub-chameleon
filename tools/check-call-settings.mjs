@@ -40,8 +40,8 @@ await test('the rules: the lists, the defaults, one sentence per refusal', () =>
   assert.deepEqual(rules.CALL_KEYS, ['joinOnEntry', 'position', 'layout']);
   assert.deepEqual(templates.CALL_POSITIONS, rules.CALL_POSITIONS, 'a template and a space use the same lists');
   assert.deepEqual(templates.CALL_LAYOUTS, rules.CALL_LAYOUTS);
-  assert.deepEqual(rules.CALL_DEFAULTS, { joinOnEntry: false, position: 'top', layout: 'grid' }, 'the Default template\'s own values');
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'default.json'), 'utf8')).call, rules.CALL_DEFAULTS);
+  assert.deepEqual(rules.CALL_DEFAULTS, { joinOnEntry: false, position: 'top', layout: 'grid' }, 'the values a place with no template reads');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'games.json'), 'utf8')).call, rules.CALL_DEFAULTS, 'a shipped template that says nothing new says the defaults');
   assert.deepEqual(rules.applyCallPatch({}, { position: 'left' }), { call: { position: 'left' } });
   assert.deepEqual(rules.applyCallPatch({ position: 'left', layout: 'strip' }, { layout: null }), { call: { position: 'left' } }, 'null on a key follows the template again');
   assert.deepEqual(rules.applyCallPatch({ position: 'left' }, null), { call: {} }, 'null follows the template for all three');
@@ -69,7 +69,7 @@ const PROJECT = templates.cleanTemplate({
   id: 'project', name: 'Project', description: 'A project.', modules: { chat: {} },
   call: { joinOnEntry: true, position: 'left', layout: 'strip' },
 }, { manifests: templates.bundledManifests() });
-const fresh = (name, env = 'default') => {
+const fresh = (name, env = null) => {
   const store = new Store(fs.mkdtempSync(path.join(tmp, `${name}-`)));
   const known = { project: PROJECT };
   store.templateById = (id) => known[id] || templates.get(id) || null;
@@ -111,13 +111,13 @@ await test('a refused patch changes nothing; the Lobby refuses call and reads on
 });
 
 await test('a template change keeps what a space holds and follows the new template for the rest; an edited template follows at once', () => {
-  const store = fresh('change', 'default');
+  const store = fresh('change');
   const a = store.addSpace({ name: 'A' });
   store.updateSpace(a.id, { call: { position: 'window' } });
   store.templateById = (id) => ({ project: PROJECT }[id] || templates.get(id));
   store.updateSpace(a.id, { template: 'project' });
   assert.deepEqual(store.lookOf(a.id).call, { joinOnEntry: true, position: 'window', layout: 'strip' });
-  store.updateSpace(a.id, { template: null });
+  store.updateSpace(a.id, { template: 'games' });
   assert.deepEqual(store.lookOf(a.id).call, { joinOnEntry: false, position: 'window', layout: 'grid' });
 });
 

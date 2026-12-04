@@ -35,6 +35,7 @@ import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 process.env.TZ = 'UTC';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -284,6 +285,7 @@ await test('the SDK: host.util.label and host.locale().labels', async () => {
 // --- part 2: the routes -------------------------------------------------------------------------------------------------
 
 function startServer(dataDir, env = {}) {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', PRODUCT_NAME: 'Testname', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ...env },
@@ -371,10 +373,10 @@ try {
   const owner = await makeUser('olive', 'owner');
   const mo = await makeUser('mo');
   const mia = await makeUser('mia');
-  assert.equal((await owner.as('POST', '/api/environment/templates', { from: 'default', id: 'hours', name: 'Hours' })).status, 201);
-  const edit = await owner.as('PATCH', '/api/environment/templates/hours', { modules: { marks: { name: 'Timesheet', settings: { unit: 'hours', split: false, tint: '#445566', view: 'grid', limit: 7 }, labels: { event: { one: 'meeting', many: 'meetings' } } }, chat: {}, conference: {} } });
+  assert.equal((await owner.as('POST', '/api/environment/templates', { from: 'games', id: 'hours', name: 'Hours' })).status, 201);
+  const edit = await owner.as('PATCH', '/api/environment/templates/hours', { workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ shared: 'Workspace', show: true }] }, modules: { marks: { name: 'Timesheet', settings: { unit: 'hours', split: false, tint: '#445566', view: 'grid', limit: 7 }, labels: { event: { one: 'meeting', many: 'meetings' } } }, chat: {}, conference: {} } });
   assert.equal(edit.status, 200, edit.text);
-  const hostileEdit = await owner.as('PATCH', '/api/environment/templates/hours', { modules: { marks: { settings: { own: true } }, chat: {} } });
+  const hostileEdit = await owner.as('PATCH', '/api/environment/templates/hours', { workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ shared: 'Workspace', show: true }] }, modules: { marks: { settings: { own: true } }, chat: {} } });
   assert.deepEqual([hostileEdit.status, hostileEdit.json?.error], [400, 'modules.marks.settings: "own" is not a setting the Marks module lets a template set.'], 'an own setting is no template\'s');
   const h = (await admin('POST', '/api/spaces', { name: 'Ledger', members: [mo.key, mia.key], template: 'hours' })).json.space;
   const plain = (await admin('POST', '/api/spaces', { name: 'Plain', members: [mo.key, mia.key] })).json.space;

@@ -22,6 +22,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runSeed, resolveTarget, dayPlus, SPACE_NAME } from './seed-demo.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PASSWORD = 'testpass1234';
@@ -35,6 +36,7 @@ assert.equal(resolveTarget({ SEED_URL: 'http://a:1', PORT: '3100' }), 'http://a:
 
 const port = await new Promise((res, rej) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); });
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'seed-demo-'));
+plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
 const child = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: PASSWORD } });
 let log = '';
 child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });
@@ -72,10 +74,10 @@ try {
 
   // Something else that must survive: a space with a task in it, and another account.
   await api('POST', '/api/login', { login: 'admin', password: PASSWORD });
-  // A Default environment that already has a space of its own is never switched to the demo's template.
+  // An environment with no template that already has a space of its own is never switched to the demo's template.
   const mine = (await api('POST', '/api/spaces', { name: 'Already here', description: 'Real.' })).json.space;
-  await assert.rejects(runSeed({ base, adminPassword: PASSWORD, today: TODAY, say: quiet, noAi: true }), /^Error: This environment is on the Default template and already has a space of its own, so the seeder will not switch it to the travel template\. Switch its template yourself first, or use a fresh data folder\.$/);
-  assert.equal(((await api('GET', '/api/settings')).json.settings.template || {}).id, 'default', 'the template was not switched');
+  await assert.rejects(runSeed({ base, adminPassword: PASSWORD, today: TODAY, say: quiet, noAi: true }), /^Error: This environment has no template and already has a space of its own, so the seeder will not switch it to the travel template\. Switch its template yourself first, or use a fresh data folder\.$/);
+  assert.equal(((await api('GET', '/api/settings')).json.settings.template || {}).id ?? null, null, 'the template was not switched');
   assert.ok((await api('GET', '/api/spaces')).json.spaces.some((x) => x.id === mine.id), 'the space is untouched');
   await api('DELETE', `/api/spaces/${mine.id}`);
   await api('PATCH', '/api/settings', { template: 'travel' });

@@ -14,7 +14,7 @@
  *   3. the first visit: `defaultLayout` on the space and what GET .../layouts says opens first: the Workspace, except Gaming,
  *      which opens on the Conference as before; a guest gets the first shared workspace shown;
  *   4. a later change of template (or of the shared workspace's template) touches none of it.
- * And a space with no template of its own is seeded from the environment's (the Default template).
+ * And a space made with no template named records the environment's template (Project here) and is seeded from it.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,7 +32,6 @@ const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
 
 // What each template's Workspace was before step 6: its `workspace.layout` (Gaming had none), and what opened first.
 const OLD = {
-  default: { shape: 'one', areas: [null], first: 'workspace' },
   games: { shape: 'one', areas: [null], first: 'conference' }, // no layout before: an empty Workspace, second behind the Conference
   learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'], first: 'workspace' },
   mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'workspace' },
@@ -43,7 +42,7 @@ const OLD = {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-template-seed-'));
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
-  env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dir, ADMIN_PASSWORD: 'testpass1234', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret' },
+  env: { PATH: process.env.PATH, HOME: process.env.HOME, TEMPLATE: 'project', PORT: '0', DATA_DIR: dir, ADMIN_PASSWORD: 'testpass1234', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let out = '';
@@ -72,22 +71,25 @@ try {
     n += 1;
     return r;
   };
+  // Project, the environment's template, installs its modules in the background when the server starts: wait for it to finish.
+  for (let i = 0; i < 200 && !out.includes('Applied the "project" template'); i += 1) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(out.includes('Applied the "project" template'), `the environment's template was applied:\n${out}`);
   const login = await expect('sign in', 200, 'POST', '/api/login', { body: { login: 'admin', password: 'testpass1234' } });
   const admin = login.json.token;
   // The six modules that declare a workspace, so the tabs are the real ones; the templates' own lists decide what is on in each space.
   for (const m of ['calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo']) {
-    await expect(`${m} installs`, 201, 'POST', `/api/modules/bundled/${m}/install`, { token: admin, body: {} });
+    // The environment's own template (Project) installed its modules when it was applied: install only what is not there yet.
+    if (!(await call('GET', '/api/modules', { token: admin })).json.modules.some((x) => x.id === m)) await expect(`${m} installs`, 201, 'POST', `/api/modules/bundled/${m}/install`, { token: admin, body: {} });
     await expect(`${m} turns on`, 200, 'PATCH', `/api/modules/${m}`, { token: admin, body: { enabled: true, allSpaces: true } });
   }
-  await expect('spaces may have their own template', 200, 'PATCH', '/api/settings', { token: admin, body: { spaceTemplates: true } });
   const L = (id) => `/api/spaces/${id}/layouts`;
   const readTemplate = (id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', `${id}.json`), 'utf8'));
 
-  // A new space from each shipped template; the Default is also what a space with no template of its own gets.
+  // A new space from each shipped template.
   for (const id of Object.keys(OLD)) {
     const file = readTemplate(id);
     const want = OLD[id];
-    const made = await expect(`a space on ${id}`, 200, 'POST', '/api/spaces', { token: admin, body: { name: `On ${id}`, starter: false, ...(id === 'default' ? {} : { template: id }) } });
+    const made = await expect(`a space on ${id}`, 200, 'POST', '/api/spaces', { token: admin, body: { name: `On ${id}`, starter: false, template: id } });
     const space = made.json.space;
     const got = (await expect(`${id} layouts`, 200, 'GET', L(space.id), { token: admin })).json;
 
@@ -102,7 +104,7 @@ try {
     // Then every known workspace the template leaves out, appended in id order and seeded hidden.
     const listed = file.workspace.tabs.map((r) => ({ id: typeof r.shared === 'string' ? shared.id : r.id, show: r.show }));
     const left = KNOWN.filter((w) => !listed.some((r) => r.id === w)).sort().map((w) => ({ id: w, show: false }));
-    ok(left.length > 0 && left.every((r) => ['budget', 'goals', 'polls', 'research', 'travel', 'vault'].includes(r.id)), `${id}: the workspaces the template leaves out are the new six`);
+    ok(left.length > 0 && left.every((r) => ['budget', 'goals', 'polls', 'research', 'travel', 'vault'].includes(r.id) || !Object.keys(file.modules).includes(r.id)), `${id}: the workspaces the template leaves out are the new six, and those of modules it does not list`);
     const rows = [...listed, ...left];
     same(got.tabs.order, rows.map((r) => r.id), `${id}: the order is the template's list, the Workspace where the list puts it`);
     same(got.tabs.hide, rows.filter((r) => !r.show).map((r) => r.id), `${id}: and the rows it does not show are hidden`);

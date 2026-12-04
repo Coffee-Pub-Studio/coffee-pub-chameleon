@@ -56,6 +56,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findBrowser, launch, sleep } from './shots.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -605,6 +606,7 @@ else {
   const start = async () => {
     out = '';
     // No LiveKit at all: no keys, no URL. Live messages must not need them.
+    plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
     const env = { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), DATA_DIR: dataDir, ADMIN_PASSWORD: 'testpass1234', TRUST_PROXY_HOPS: '0' };
     child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (d) => { out += d; });

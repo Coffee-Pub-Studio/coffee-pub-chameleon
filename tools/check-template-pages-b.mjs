@@ -287,20 +287,22 @@ async function live() {
     assert.equal((await api('PATCH', '/api/modules/marks', { enabled: true })).status, 200);
 
     // Two templates of the owner's own: "mine" (the environment's, with a driven environment setting) and "hours" (a space's).
-    assert.equal((await api('POST', '/api/environment/templates', { from: 'default', id: 'mine', name: 'Mine' })).status, 201);
-    assert.equal((await api('POST', '/api/environment/templates', { from: 'default', id: 'hours', name: 'Hours' })).status, 201);
-    const mods = (extra) => ({ chat: {}, conference: {}, marks: extra });
+    assert.equal((await api('POST', '/api/environment/templates', { from: 'games', id: 'mine', name: 'Mine' })).status, 201);
+    assert.equal((await api('POST', '/api/environment/templates', { from: 'games', id: 'hours', name: 'Hours' })).status, 201);
+    // The tab list names calendar and maps, so the template includes them (a tab row names a module its template lists); To-do is the one more workspace a module that is on declares.
+    const mods = (extra) => ({ chat: {}, conference: {}, calendar: {}, maps: {}, todo: {}, marks: extra });
     const phases3 = [{ id: 'start', label: 'Start' }, { id: 'build', label: 'Build', main: true }, { id: 'wrap', label: 'Wrap up' }];
     // The same start for each size: both templates as first written, and no phase done.
     const reset = async () => {
       const mine = await api('PATCH', '/api/environment/templates/mine', {
         modules: mods({ name: 'Timesheet', settings: { mode: true, title: 'Our plan', palette: [{ id: 'red', label: 'Red', icon: 'heart', color: '#d9534f' }, { id: 'blue', label: 'Blue', icon: 'water', color: '#4f8fdd' }] }, labels: { event: { one: 'meeting', many: 'meetings' } }, starter: { 'k:one': { a: 1 } } }),
-        workspace: { shared: [{ name: 'Workspace', shape: 'two-equal', areas: ['marks', null] }], tabs: [{ shared: 'Workspace', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }, { id: 'whiteboard', show: false }, { id: 'documents', show: false }] },
+        workspace: { shared: [{ name: 'Workspace', shape: 'two-equal', areas: ['marks', null] }], tabs: [{ shared: 'Workspace', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }] },
         phases: phases3, phaseMeasure: 'dates',
         reactions: [{ id: 'ship', glyph: '\u{1F680}', label: 'Ship it' }], iconSet: ['rocket'],
       });
       assert.equal(mine.status, 200, JSON.stringify(mine.json));
-      const hours = await api('PATCH', '/api/environment/templates/hours', { modules: mods({ settings: { unit: 'hours', split: false } }), phases: phases3, phaseMeasure: 'progress' });
+      const own = (await api('GET', '/api/environment/templates/hours')).json.template.modules; // what its copy lists, so its tab list still names only listed modules
+      const hours = await api('PATCH', '/api/environment/templates/hours', { modules: { ...own, ...mods({ settings: { unit: 'hours', split: false } }) }, phases: phases3, phaseMeasure: 'progress' });
       assert.equal(hours.status, 200, JSON.stringify(hours.json));
       assert.equal((await api('PUT', '/api/modules/marks/settings/environment', { values: { title: null, tags: null } })).status, 200);
       for (const p of phases3) await api('PUT', `/api/spaces/${spaceId}/phases/${p.id}/done`, { done: false });
@@ -365,9 +367,6 @@ async function live() {
           // Seven rows on the owner's template: the shared Workspace and the five it lists (a row for a module that is off keeps its place), then To-do, the one more workspace a module that is on declares here.
           await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tw-open]')} === 0 && ${count('#tpl-workspace-box [data-tw-key]')} === 1 && document.querySelector('#tpl-workspace-box [data-tw-name]')?.value === 'Workspace' && ${areas} === 'Area 1 of 2: Timesheet|Area 2 of 2: Empty' && ${count('#tpl-workspace-box .action-bar')} === 0 && ${count('#tpl-workspace-box [data-layout-remove]')} === 0 && ${count('#tpl-workspace-box [data-tw-remove]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tw-add]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tab-id]')} === 7 && document.querySelector('#tpl-workspace-box [data-tab-id]')?.dataset.tabId === 'shared:k0' && document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').checked && !document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').checked`, 'the Default Workspace page');
           if (phone) assert.ok(await tab.eval(`${count('#tpl-workspace-box .layout-picker-board .layout-picker-area')} > 0 && [...document.querySelectorAll('#tpl-workspace-box .layout-picker-board')].every((b) => !b.getClientRects().length) && [...document.querySelectorAll('#tpl-workspace-box .layout-picker-row-main')].every((r) => r.getBoundingClientRect().height >= 44) && [...document.querySelectorAll('#tpl-workspace-box .tp-layout-button')].filter((b) => b.getClientRects().length).every((b) => b.getBoundingClientRect().height >= 44)`), at('the layout at 390: a list, 44 px targets'));
-          // Read only (the Default template): the card's name and the picker with nothing to press, Copy to change it.
-          await open('template/default/workspace', `${count('#tpl-workspace-box [data-tab-read] li')} === 8 && ${count('#tpl-workspace-box input')} === 0 && document.querySelector('#tpl-workspace-box .tp-shared-name')?.textContent === 'Workspace' && ${areas} === 'Area 1 of 1: Empty' && ${count('#tpl-workspace-box .layout-picker-readonly')} === 1 && [...document.querySelectorAll('#tpl-workspace-box button')].filter((b) => b.getClientRects().length).length === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of the Default template');
-          await shot(tab, `${size}-workspace-default`);
           // A shipped template that opens the Conference first (Gaming): its shared Workspace read only, the Conference marked.
           await open('template/games/workspace', `document.querySelector('#tpl-workspace-box .tp-shared-name')?.textContent === 'Workspace' && /^Conference\\s*Opens first$/.test(document.querySelector('#tpl-workspace-box [data-tab-read] li')?.textContent.trim()) && ${count('#tpl-workspace-box [data-layout-add], #tpl-workspace-box [data-tw-add]:not([hidden])')} === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of Gaming');
         });
@@ -378,7 +377,7 @@ async function live() {
           await tab.eval(`(() => { document.querySelector('#tpl-workspace-box .layout-picker-step[data-step="1"]').click(); document.querySelector('#tpl-workspace-box .layout-picker-shape[data-shape="one"]').click(); document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').click(); document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-move="up"]').click(); document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').click(); document.querySelector('#tpl-workspace-card [data-tpl-save-button]').click(); return true; })()`);
           await sleep(1200);
           const t = (await api('GET', '/api/environment/templates/mine')).json.template;
-          assert.deepEqual(t.workspace.tabs, [{ shared: 'Workspace', show: true }, { id: 'maps', show: true }, { id: 'calendar', show: false }, { id: 'conference', show: false }, { id: 'whiteboard', show: false }, { id: 'documents', show: false }, { id: 'todo', show: false }], 'the list as the page held it: Maps moved up and shown, Calendar hidden, To-do offered and hidden');
+          assert.deepEqual(t.workspace.tabs, [{ shared: 'Workspace', show: true }, { id: 'maps', show: true }, { id: 'calendar', show: false }, { id: 'conference', show: false }, { id: 'todo', show: false }], 'the list as the page held it: Maps moved up and shown, Calendar hidden, To-do offered and hidden');
           assert.deepEqual(t.workspace.shared, [{ name: 'Workspace', shape: 'one', areas: ['marks'] }], 'the shared workspace as the card held it');
           await open('template/list', 'true', 'the list');
           await open('template/mine/workspace', `document.querySelector('#tpl-workspace-box [data-tab-id]:nth-child(2)')?.dataset.tabId === 'maps' && document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').checked && !document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').checked && document.querySelector('#tpl-workspace-box [data-tw-layout]')?.dataset.twLayout === '{"shape":"one","areas":["marks"]}' && [...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|') === 'Area 1 of 1: Timesheet'`, 'the shared workspace read back');
@@ -418,7 +417,7 @@ async function live() {
           assert.ok(t.phases.every((p) => /^#[0-9a-f]{6}$/.test(p.color || '')), 'a save stores each phase\'s colour, the default of its place while none was picked');
           assert.equal(t.phases[3].color, '#7b3fb5', 'the new fourth phase starts on the fourth default');
           assert.equal(t.phases.find((p) => p.main).id, 'build');
-          await open('template/default/phases', `${count('#tpl-phases-box input')} === 0 && /Dates/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of the Default template');
+          await open('template/project/phases', `${count('#tpl-phases-box input')} === 0 && /Dates/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of a shipped template');
         });
         await test(at('Additional Reactions and Icons: the environment\'s set and the template\'s additions'), async () => {
           await open('template/mine/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box .tp-reaction')} === 1 && ${count('#tpl-reactions-box [data-ti-name]')} === 1 && !document.getElementById('tpl-own-additions') && !document.querySelector('#tpl-part-reactions #reactions-list') && ${count('#env-part-reactions #reactions-list')} === 1 && ${count('#env-part-reactions #icons-list')} === 1`, 'the Additional Reactions and Icons page');
@@ -432,7 +431,7 @@ async function live() {
           assert.deepEqual(t.reactions.map((r) => r.label), ['Ship it', 'Party']);
           assert.deepEqual(t.iconSet, ['rocket']);
           await open('template/hours/reactions', `!document.getElementById('tpl-own-additions') && ${count('#tpl-reactions-box .tp-chip')} > 20`, 'another template\'s page has no own additions either');
-          await open('template/default/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box input')} === 0`, 'the Default template\'s page');
+          await open('template/project/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box input')} === 0`, 'a shipped template\'s page');
         });
         await test(at('Environment Reactions and Icons: a new row keeps the others\' ids; the buttons keep focus and are 44 by 44'), async () => {
           await open('reactions', `${count('#reactions-list .reaction-row')} > 100 && ${count('#icons-list .icon-row')} > 100`, 'the Environment tab\'s Reactions and Icons');
@@ -541,7 +540,7 @@ async function live() {
           assert.equal(t.modules.marks.settings.palette.length, 2, 'a list that was not touched stays');
           assert.equal(t.modules.marks.settings.mode, true, 'a setting not touched stays');
           assert.ok(t.modules.marks.starter && t.modules.marks.starter['k:one'], 'the starter content is kept');
-          await open('template/default/modules', `${count('#tpl-modules-box .tp-module')} >= 4 && ${count('#tpl-modules-box input')} === 0 && /offers every/.test(document.getElementById('tpl-modules-box').textContent)`, 'the Modules of the Default template');
+          await open('template/project/modules', `${count('#tpl-modules-box .tp-module')} >= 4 && ${count('#tpl-modules-box input')} === 0`, 'the Modules of a shipped template');
         });
         await test(at('Experience Labels: the module words are here, under each module\'s name; the locked words stay read only; an edit saves'), async () => {
           await open('template/mine/labels', `${count('#tpl-labels-box [data-tml="marks"] [data-tm-label="event"]')} === 1 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 8`, 'the Experience Labels page');
@@ -560,8 +559,8 @@ async function live() {
           assert.equal(t.modules.marks.settings.mode, true, 'its settings stay');
           assert.ok(t.modules.marks.starter && t.modules.marks.starter['k:one'], 'its starter content stays');
           assert.deepEqual(t.modules.marks.settings.palette.map((r) => r.label), ['Red', 'Blue']);
-          await open('template/default/labels', `${count('#tpl-labels-box [data-tml="marks"]')} === 1 && ${count('#tpl-labels-box input')} === 0 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 8`, 'the Experience Labels of the Default template');
-          await shot(tab, `${size}-labels-default`);
+          await open('template/project/labels', `${count('#tpl-labels-box [data-tml]')} >= 1 && ${count('#tpl-labels-box input')} === 0 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 8`, 'the Experience Labels of a shipped template');
+          await shot(tab, `${size}-labels-shipped`);
         });
         await test(at('every page opens from the strip and the strip scrolls to it'), async () => {
           for (const part of ['workspace', 'phases', 'reactions', 'modules']) {

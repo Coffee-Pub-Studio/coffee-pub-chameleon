@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -35,6 +36,7 @@ const test = async (name, fn) => {
 };
 
 async function startServer(dataDir, env = {}) {
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ...env },
@@ -120,7 +122,7 @@ try {
   server = await startServer(dataDir, hostEnv);
   const host = await signIn(server, 'admin', 'boss', 'host-password-1');
   for (const slug of ['acme', 'beta']) {
-    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: host, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } });
+    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: host, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
     assert.equal(made.status, 201, made.text);
   }
   let acme = await signIn(server, 'acme', 'owner', 'owner-password-1');
@@ -189,7 +191,7 @@ try {
   });
 
   await test('a third environment made after all that starts from the plain defaults', async () => {
-    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: await signIn(server, 'admin', 'boss', 'host-password-1'), body: { slug: 'gamma', name: 'gamma', owner: { login: 'owner', password: 'owner-password-1' } } });
+    const made = await call(server, 'admin', 'POST', '/api/host/environments', { cookie: await signIn(server, 'admin', 'boss', 'host-password-1'), body: { slug: 'gamma', name: 'gamma', template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
     assert.equal(made.status, 201, made.text);
     const gamma = await signIn(server, 'gamma', 'owner', 'owner-password-1');
     assert.deepEqual(await lookOf(server, 'gamma', gamma), betaBefore);

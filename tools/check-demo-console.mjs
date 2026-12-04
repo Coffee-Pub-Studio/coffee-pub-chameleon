@@ -168,7 +168,7 @@ try {
   assert.equal(own.json.created.schedule, 26, 'the Campaign is filled');
   assert.equal(own.json.created.chat, 17);
   for (const id of ['research', 'documents', 'todo', 'calendar', 'budget', 'polls']) assert.ok(own.json.created[id] > 0 || own.json.skipped.some((x) => x.module === id && / is off in this environment, so the \d+ demo /.test(x.why)), `${id} is made or skipped in a sentence`);
-  assert.equal(own.json.space.template, undefined, 'a games environment\'s demo needs no template of its own');
+  assert.equal(own.json.space.template, 'games', 'a games environment\'s demo space records the environment\'s template, as every space does');
 
   const plain = await call('POST', 'beta', '/api/spaces', { name: demoName, description: 'Mine.' }, await ownerOf('beta'));
   assert.ok(plain.status < 300, plain.text);

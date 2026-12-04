@@ -20,6 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NO = 'voice and video are not set up on this server';
@@ -32,6 +33,7 @@ const ok = (cond, msg) => { assert.ok(cond, msg); n += 1; };
 async function withServer(env, fn) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-startup-'));
   let out = '';
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: 'testpass1234', ...env },
@@ -145,7 +147,7 @@ await withServer({}, async ({ log }) => {
   const taken = Number(/listening on :(\d+)/.exec(log())[1]);
   const second = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(taken), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'check-startup-')), ADMIN_PASSWORD: 'testpass1234' },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, TEMPLATE: 'project', PORT: String(taken), DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'check-startup-')), ADMIN_PASSWORD: 'testpass1234' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let said = '';

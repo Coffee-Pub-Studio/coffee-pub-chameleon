@@ -72,7 +72,7 @@ try {
     await call('admin', 'POST', `/api/modules/bundled/${m}/install`, {});
     await call('admin', 'PATCH', `/api/modules/${m}`, { enabled: true });
   }
-  assert.equal((await call('admin', 'POST', '/api/environment/templates', { from: 'default', id: 'mine', name: 'Mine' })).status, 201, 'a template of its own');
+  assert.equal((await call('admin', 'POST', '/api/environment/templates', { from: 'project', id: 'mine', name: 'Mine' })).status, 201, 'a template of its own');
   assert.equal((await call('admin', 'PATCH', '/api/environment/templates/mine', { workspace: { shared: [{ name: 'Workspace', shape: 'two-equal', areas: ['calendar', null] }], tabs: [{ id: 'documents', show: true }, { shared: 'Workspace', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }, { id: 'whiteboard', show: false }] } })).status, 200, 'its Default Workspace');
   const tpl = await call('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { template: 'mine' });
   assert.equal(tpl.status, 200, `the trip takes it (${JSON.stringify(tpl.json)})`);
@@ -80,7 +80,7 @@ try {
   // owner sets the bar here.
   const WS = (await call('admin', 'GET', `/api/spaces/${ctx.trip}/layouts`)).json.shared.find((l) => l.name === 'Workspace')?.id;
   assert.ok(WS, 'the trip\'s shared Workspace');
-  const set = await call('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { tabs: { order: [WS, 'calendar', 'documents', 'maps', 'conference', 'whiteboard', 'todo'], hide: ['maps', 'conference', 'whiteboard', 'todo'] }, defaultLayout: 'documents' });
+  const set = await call('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { tabs: { order: [WS, 'calendar', 'documents', 'maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'], hide: ['maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'] }, defaultLayout: 'documents' });
   assert.equal(set.status, 200, `the owner sets the bar (${JSON.stringify(set.json)})`);
 
   browser = await launch(bin);
