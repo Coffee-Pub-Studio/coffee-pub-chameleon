@@ -9310,6 +9310,16 @@ h4.setup-subheading {
   flex: none;
 }
 
+/* The one menu caret in the nav (space-nav.js, menuCaretHtml): the switcher's and each row's (.layout-tab-menu, New
+   workspace's) are the same small muted triangle, 11px. The phone drawer sits in the top bar's menu, whose 18px leading-icon rule
+   would otherwise make the switcher's larger, so it is named again there. */
+.space-nav .space-switcher-caret,
+.topbar.menu-open .links .space-nav .space-switcher-caret {
+  width: 1.25em;
+  font-size: var(--text-11);
+  color: var(--text-muted);
+}
+
 /* While setting up, the space's name as an input in the switcher's place. */
 .space-nav-head > .space-switcher > .setup-bar-name {
   width: 100%;
@@ -9347,7 +9357,7 @@ h4.setup-subheading {
   text-overflow: ellipsis;
 }
 
-/* The workspaces (space.js, #layout-tabs): one row each, the tab the row's whole width with its faces and chevron drawn
+/* The workspaces (space.js, #layout-tabs): one row each, the tab the row's whole width with its faces and caret drawn
    over its right end (the tabs' own rules, .layout-tab-side and .layout-tab-menu below), each row a line of its own; the
    Modified mark on a line of its own under the one shown. Named three classes deep, past the
    Tabs block's bar look (public/sdk/system.css), which keeps the tabs on one line. */
@@ -9373,7 +9383,7 @@ h4.setup-subheading {
   padding-left: calc(var(--tab-pad-x) + var(--tab-icon) + var(--tab-gap));
 }
 
-/* New workspace: a plus and the words, the chevron for its menu at the end. */
+/* New workspace: a plus and the words, the caret for its menu at the end. */
 .space-nav-new {
   display: flex;
   align-items: center;
@@ -9479,7 +9489,7 @@ h4.setup-subheading {
 
 /* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
    square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), then New
-   workspace's plus, and at the foot Set up and the open button. No names, no chevrons and no Modified
+   workspace's plus, and at the foot Set up and the open button. No names, no carets and no Modified
    mark; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
    shared tooltip (space-nav.js, nameRows). */
 .space-nav.space-nav-folded {
@@ -9607,7 +9617,7 @@ h4.setup-subheading {
     display: none;
   }
 
-  /* A thumb's target: each workspace's faces and chevron, and New workspace's chevron, as tall as the row and at least as wide. */
+  /* A thumb's target: each workspace's faces and caret, and New workspace's caret, as tall as the row and at least as wide. */
   .space-nav.space-nav-drawer > .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu),
   .space-nav.space-nav-drawer > .space-nav-list > .space-nav-new > .space-nav-new-menu {
     min-width: 44px;
@@ -10845,7 +10855,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 .setup-layout-pinned { font-size: 0.75em; color: var(--text-muted); margin-left: 4px; }
 /* Who is on each tab (plan-workspaces.md, decision 47; space.js, paintTabSides): inside the tab's pill, after its name, the
    faces of the people on it (the shared .sdk-avatar-stack: 22px faces overlapping 8px, the ring in the bar's colour, three
-   and a muted "+N"); its press opens the tab's one menu, as the tab's chevron does (.layout-tab-menu, after it).
+   and a muted "+N"); its press opens the tab's one menu, as the tab's caret does (.layout-tab-menu, after it).
    The button is the tab's next sibling, drawn over the tab's right end: the tab keeps room for it (--side-w, set from the
    button's width by paintTabSides) and the button takes that room back with a negative margin, so the tab's height, the
    row's size are as before. A saved layout's tab (a heart sits between) keeps it beside. In the left nav each row is the
@@ -10878,7 +10888,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 .layout-tabs > .layout-tab-side > .tab-faces:empty { display: none; }
 .layout-tabs > .layout-tab-side > .tab-faces > .sdk-avatar { --av: 22px; --av-font: var(--text-11); }
 .layout-tabs > .layout-tab-side > .tab-faces > .sdk-badge-micro { color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 18%, var(--surface-bar-top)); box-shadow: 0 0 0 2px var(--surface-bar-top); }
-/* A tab's one menu (plan-workspaces.md, decision 40; space.js, openTabMenu): its one chevron after the tab's faces,
+/* A tab's one menu (plan-workspaces.md, decision 40; space.js, openTabMenu): its one caret after the tab's faces,
    drawn over the tab's right end as the faces are (the tab's --side-w counts both). Right after the faces it closes the
    gap between them; with no faces it takes the faces' place. */
 .layout-tabs > .layout-tab-menu {
