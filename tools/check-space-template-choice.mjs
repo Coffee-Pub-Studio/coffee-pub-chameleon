@@ -103,7 +103,9 @@ try {
       await tab.waitFor('dialog.sdk-dialog-confirm[open] [data-ok]');
       const asked = await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm').textContent.replace(/\\s+/g, ' ')`);
       assert.match(asked, /Change this trip to Gaming\?/);
-      assert.match(asked, /Its words, phases and module names change now\. In this trip, .*(turn|stay)/);
+      // A template change turns no module on or off (plan-template-modules.md, decision 3): the question names none.
+      assert.match(asked, /Its words, phases and module names change now\. The same modules stay on\. Nothing is deleted\./);
+      assert.doesNotMatch(asked, /turns? (off|on)/);
       assert.match(asked, /Nothing is deleted\./);
       assert.doesNotMatch(asked, /Nothing is removed/);
       await shot(tab, `owner-confirm-${width}`);

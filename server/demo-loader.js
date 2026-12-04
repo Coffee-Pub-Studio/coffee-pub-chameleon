@@ -13,8 +13,8 @@
 // console's own path, templates.turnOnModules), only after every refusal below has passed, and the report says which came on. It touches only the space whose description starts with MARKER and the people whose login AND display
 // name are the file's; a space or an account that merely has the same name is refused and left alone.
 // The demo's space reads the demo's own template (the space's `template`, its own record) when the environment's is another,
-// so any demo may be added to an environment of any template; a module that template offers but the environment does not
-// have on is skipped like any other. One demo per file, by its space's name: several demos may sit side by side.
+// so any demo may be added to an environment of any template; a module the environment does not have on is skipped like
+// any other. One demo per file, by its space's name: several demos may sit side by side.
 //
 // THE DATA FILE (read by readDemoFile). One JSON object; a key that starts with "_" (`_about`) is a note and is ignored.
 //   template, label (the plain name a list shows: "Travel demo"), name, description, anchor (days after today that the story's
@@ -463,7 +463,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   for (const p of file.people.filter((x) => x.moderator)) await ok('caller', 'PATCH', `/api/users/${keys[p.login]}/spaces/${space.id}`, { permissions: { moderator: true } });
   const ctx = { today, start, keys, space: space.id, base: shown, now };
 
-  // What this space reads: its phases (its template's) and the modules on in it (enabled here AND offered by its template).
+  // What this space reads: its phases (its template's) and the modules on in it (those enabled for the environment).
   const look = (await ok('caller', 'GET', `/api/spaces/${space.id}/look`)).look || {};
   const phaseIds = new Set((Array.isArray(look.phases) ? look.phases : []).map((p) => p.id));
   const here = await call('caller', 'GET', `/api/modules/for-space?space=${encodeURIComponent(space.id)}`);
@@ -472,7 +472,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
     for (const [id, b] of Object.entries(file.modules)) {
       if (id === 'chat' || off.has(id) || onHere.has(id)) continue;
       off.add(id);
-      skipped.push({ module: id, why: `${nameOf(id)} is not part of the template this demo ${word('space')} reads, so the ${countOf(id, b)} demo ${b.what || word('object', { many: true })} were not made.` });
+      skipped.push({ module: id, why: `${nameOf(id)} is not turned on in this ${word('environment')}, so the ${countOf(id, b)} demo ${b.what || word('object', { many: true })} were not made.` });
     }
   }
 
@@ -496,7 +496,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
     }
   }
   if (Array.isArray(file.files) && file.files.length) {
-    if (!onHere.has('vault')) skipped.push({ module: 'vault', why: `The Vault is not part of the template this demo ${word('space')} reads, so its ${file.files.length} demo files were not made.` });
+    if (!onHere.has('vault')) skipped.push({ module: 'vault', why: `The Vault is not turned on in this ${word('environment')}, so its ${file.files.length} demo files were not made.` });
     else {
       created.vault = 0;
       for (const f of file.files) {

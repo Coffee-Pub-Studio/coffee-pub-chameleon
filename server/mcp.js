@@ -299,7 +299,7 @@ const SETUP_TOOLS = [
   {
     name: 'list_templates',
     title: 'Templates',
-    description: 'The templates you may make a space from, each with its id and name. A template decides which modules a space has.',
+    description: 'The templates you may make a space from, each with its id and name. A template sets the words, phases, module names and first workspaces of a space made from it; the modules on are the same in every space.',
     inputSchema: object({}),
     annotations: READ_ONLY,
     plan: () => ({ method: 'GET', path: '/api/agent/templates' }),

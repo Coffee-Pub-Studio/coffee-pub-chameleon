@@ -1388,9 +1388,6 @@ class ModuleManager {
     // owner's, else the template's; null for the manifest's own), set by the environment's build (environment.js).
     this.wordsOf = () => null;
     this.displayOf = () => ({ name: null, icon: null, ownName: null, ownIcon: null, templateName: null, templateIcon: null });
-    // Whether the template a space reads offers a module (store.moduleOffered), set by the environment's build. Unset (a
-    // ModuleManager on its own), every module is offered, as under the Default template.
-    this.offeredIn = null;
     // Goes up on every save of the registry, so what is read from it (a template's "*", the manifests a template is
     // checked against) is read again after an install, an update or a switch (store.templateNamed).
     this.revision = 0;
@@ -1721,21 +1718,20 @@ class ModuleManager {
     };
   }
 
-  // --- where a module is on (plan-modules, "the Lobby is for being together"; plan-templates-redesign.md, decision 10) --
-  // The one check for "is this module on in this space": a module is on in a space when it is enabled in the catalog, the
-  // template that space reads offers it (offeredIn: the space's own template, else the environment's; "*" offers every
-  // module), and, in the Lobby, its manifest declares surfaces.canvas.lobby. A space cannot turn a module off on its own:
-  // for different modules, it picks another template. A module that is off in a space keeps its data there. The stored
-  // `allSpaces` and `spaces` stay on the entry, unread.
+  // --- where a module is on (plan-modules, "the Lobby is for being together"; plan-template-modules.md, decision 3) ----
+  // The one check for "is this module on in this space": a module is on in a space when it is enabled for the environment
+  // (with what it requires running, as enabled() reads it) and, in the Lobby, its manifest declares surfaces.canvas.lobby.
+  // That is the one gate: the template a space reads names and sets up modules, it never decides which are on. A space cannot
+  // turn a module off on its own. A module that is off keeps its data. The stored `allSpaces` and `spaces` stay on the
+  // entry, unread.
   static lobbyAllowed(manifest) {
     return manifest?.surfaces?.canvas?.lobby === true;
   }
 
   onInSpace(entry, manifest, spaceId) {
-    if (!entry || !manifest) return false;
+    if (!entry || !manifest || !entry.enabled || manifest.outdated) return false;
     if (spaceId === LOBBY && !ModuleManager.lobbyAllowed(manifest)) return false;
-    if (!entry.enabled) return false;
-    return typeof this.offeredIn !== 'function' || Boolean(this.offeredIn(entry.id || manifest.id, spaceId));
+    return (manifest.requires || []).every((r) => this.enabled(r) !== null);
   }
 
   // The same, by id, on its active version.

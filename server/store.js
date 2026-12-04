@@ -289,9 +289,6 @@ const LOBBY = 'lobby';
 const SPACE_NAME_MAX = 40;
 const MODULE_ID_SHAPE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-// Whether a template offers module `id`: "*" (the Default template's) for every module, else an entry by that id. No
-// template (null) reads as the Default template. Read with Object.hasOwn, so no id reaches an object's prototype.
-const templateOffers = (template, id) => !template || template.modules === '*' || (isPlainObject(template.modules) && Object.hasOwn(template.modules, id));
 // A template's id (server/templates.js ID_RE): the only shape a space's `template` may have.
 const TEMPLATE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -832,9 +829,10 @@ class Store {
     // The environment's default template, whole (cleanTemplate's shape), as templates.useLive last set it; null reads as
     // the Default template: every module, nothing added (plan-templates-redesign.md, "Resolution per space").
     this.envTemplate = null;
-    // The module ids this environment's catalog has (installed, and built in), for a template's "*"; set by the
-    // environment's build. null: not known (a Store on its own), so "*" lists none.
-    this.catalogModuleIds = () => null;
+    // The module ids enabled for this environment, in the catalog's order (the installed ones that are on, then the built-in
+    // ones): the one list that decides a place's modules (plan-template-modules.md, decision 3); set by the environment's
+    // build. A Store on its own knows of none.
+    this.enabledModuleIds = () => [];
     // What a space's template resolves from outside this file (the host's templates, the installed modules), as a short
     // text that changes whenever they do; set by the environment's build. With `revision` (every save here), it keys the
     // memo of templates by id, so an edit anywhere is read on the very next ask.
@@ -1379,15 +1377,6 @@ class Store {
     return (id && this.templateNamed(id)) || this.envTemplate || null;
   }
 
-  // Whether the template a place reads offers module `moduleId` (a template's `modules`: "*" for every module, else its
-  // entries by id). The one rule behind ModuleManager#onInSpace: the template decides a space's modules (decision 10).
-  // `spaceId` null: the environment's own (Home).
-  moduleOffered(spaceId, moduleId) {
-    if (typeof moduleId !== 'string' || !moduleId) return false;
-    const { template } = this.lensTemplateOf(typeof spaceId === 'string' ? spaceId : null);
-    return templateOffers(template, moduleId);
-  }
-
   // The words a place reads: the owner's own, then that place's template, then the defaults. Only the keys in
   // words.SPACE_KEYS follow a space's own template; every locked word and both verbs read the same everywhere
   // (decisions 5 and 32), and `home` is the environment's. With no space, no key, or the switch off: resolvedWords().
@@ -1405,12 +1394,13 @@ class Store {
   //   template: the space's own template id, or null while it reads the environment's (never told to a page: /look)
   //   words, verbs: as wordsOf(); verbs are locked
   //   phases, phaseMeasure: the template's, as stored; an aside has none of its own, so it reads the environment's
-  //   modules: the module ids the template offers that this environment's catalog has, in the template's order ("*": the
-  //            catalog's order). Whether one is on is ModuleManager#onInSpace (enabled, offered, and the Lobby's rule)
+  //   modules: the module ids enabled for this environment, in the catalog's order (enabledModuleIds), whatever the template
+  //            lists: the template names and sets up modules, it never decides which are on (plan-template-modules.md,
+  //            decision 3). Whether one is on in this place is ModuleManager#onInSpace (enabled, and the Lobby's rule)
   //   names: { <module id>: { name, icon } } for each of those: the owner's own, then the template's, else null (the
   //          manifest's own)
-  //   labels, settings: { <module id>: {...} }, only for modules the template gives some to (step 3 supplies what a
-  //          manifest lets a template set; templates.cleanTemplate keeps only those)
+  //   labels, settings: { <module id>: {...} }, only for those of them the template has an entry for and gives some to
+  //          (step 3 supplies what a manifest lets a template set; templates.cleanTemplate keeps only those)
   //   call, workspace: the template's, as stored ({} when it gives none)
   //   reactions, icons: the environment's whole lists (settings, in their order), then the template's additions, an addition
   //          that repeats an entry before it dropped; a space has none of its own (the environment's and its template's
@@ -1422,15 +1412,12 @@ class Store {
     const { template: t, own } = this.lensTemplateOf(place);
     const isSpace = Boolean(place) && this.data.spaces.some((r) => r.id === place);
     const entries = t && isPlainObject(t.modules) ? t.modules : null;
-    const catalog = this.catalogModuleIds();
-    const known = Array.isArray(catalog) ? new Set(catalog) : null;
     // Only ids of a module's shape: nothing else (a hand-edited registry's "__proto__", say) becomes a key of the answer.
-    const offered = (!t || t.modules === '*'
-      ? (known ? [...known] : [])
-      : (entries ? Object.keys(entries).filter((m) => !known || known.has(m)) : [])).filter((m) => MODULE_ID_SHAPE.test(m));
+    const enabledIds = this.enabledModuleIds();
+    const enabled = [...new Set(Array.isArray(enabledIds) ? enabledIds : [])].filter((m) => typeof m === 'string' && MODULE_ID_SHAPE.test(m));
     const byModule = (field) => {
       const out = {};
-      for (const m of offered) {
+      for (const m of enabled) {
         const v = entries && Object.hasOwn(entries, m) && isPlainObject(entries[m]) ? entries[m][field] : null;
         if (isPlainObject(v) && Object.keys(v).length) out[m] = structuredClone(v);
       }
@@ -1440,7 +1427,7 @@ class Store {
     const aside = !isSpace && place ? this.data.asides.find((a) => a.id === place) : null;
     const nameAt = isSpace ? place : (aside && aside.origin) || null;
     const names = {};
-    for (const m of offered) {
+    for (const m of enabled) {
       const d = this.moduleDisplay(m, nameAt);
       names[m] = { name: d.name, icon: d.icon };
     }
@@ -1468,7 +1455,7 @@ class Store {
       verbs: this.resolvedVerbs(),
       phases,
       phaseMeasure: (measureFrom && typeof measureFrom.phaseMeasure === 'string' && measureFrom.phaseMeasure) || 'dates',
-      modules: offered,
+      modules: enabled,
       names,
       labels: byModule('labels'),
       settings: byModule('settings'),

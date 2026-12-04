@@ -54,11 +54,11 @@ export function shiftSentences(shift, where, word) {
   return parts.join(' ');
 }
 
-// The question before a change: what changes now, which modules turn off and on (`shift`, from moduleShift) and that what turns
-// off keeps its data.
-export const changeQuestion = (name, word, shift = null) => ({
+// The question before a space's change of template: what changes now, and that no module turns on or off, since the modules on
+// are the environment's (plan-template-modules.md, decision 3).
+export const changeQuestion = (name, word) => ({
   title: name ? `Change this ${word('space')} to ${name}?` : `Change this ${word('space')} to the ${word('environment')}'s template?`,
-  message: `Its words, phases and ${word('module')} names change now. ${shiftSentences(shift, `In this ${word('space')},`, word)} Nothing is deleted.`,
+  message: `Its words, phases and ${word('module')} names change now. The same ${word('module', { many: true })} stay on. Nothing is deleted.`,
   action: 'Change',
 });
 

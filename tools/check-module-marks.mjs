@@ -150,7 +150,7 @@ function fresh(name, env = null) {
   const store = new Store(fs.mkdtempSync(path.join(tmp, `${name}-`)));
   const known = { hours: HOURS, bare: BARE };
   store.templateById = (id) => known[id] || templates.get(id) || null;
-  store.catalogModuleIds = () => [...catalogWith.keys(), ...templates.BUILTIN_MODULE_IDS];
+  store.enabledModuleIds = () => [...catalogWith.keys(), ...templates.BUILTIN_MODULE_IDS];
   if (env) templates.useLive(store, store.templateById(env));
   const settings = new ModuleSettings(fs.mkdtempSync(path.join(tmp, `${name}-m-`)));
   settings.lens = (moduleId, place) => store.moduleLens(place, moduleId);
