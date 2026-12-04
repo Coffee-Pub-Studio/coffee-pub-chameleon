@@ -4,7 +4,7 @@
   // outside the app). A picture's address means nothing outside it either, and the file holds no picture: each picture keeps its words
   // and an empty address, ![words]() (plan-documents-pictures.md, decision 7). Fenced code is left alone. The file is <title>.md.
   const DL_OBJECT_LINK = /\[((?:[^\[\]\\\n]|\\.)*)\]\(\s*<?\s*object:[^)\n]*\)/gi;
-  const DL_PICTURE_LINK = /(!\[(?:[^\[\]\\\n]|\\.)*\])\(upload:[0-9a-f]{24}\)/g;
+  const DL_PICTURE_LINK = /(!\[(?:[^\[\]\\\n]|\\.)*\])\(upload:[0-9a-f]{24}(?: "[^"\n]*")?\)/g;
   function dlExportMarkdown(text) {
     let fence = null;
     return String(text == null ? '' : text).split('\n').map((line) => {

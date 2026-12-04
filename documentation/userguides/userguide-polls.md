@@ -30,8 +30,9 @@ To type the question, use `/v` in Chat while Polls is open, and the New poll for
 
 Or choose the **+** in Polls' titlebar (**New poll**). Give the question and at least two options; each option can carry a short detail, such as a price, a place or a date. Then choose:
 
+- **Icon**, to put a picture in the poll's title: a plate for food, a plane for travel, a bed for where to stay. Choose one from the menu; without a choice a poll wears the Polls icon. It is chosen when the poll is started and cannot be changed afterwards.
 - **Allow more than one choice** for a poll where people pick every option they like.
-- **Let people add options**, so anyone who can vote can suggest another option while the poll is open. Good for "where should we go?".
+- **Let people add options**, so anyone who can vote can suggest another option while the poll is open. Good for "where should we go?". The poll then has an **Add option** button under its options; it opens a field, **Enter** or **Add** adds the option and keeps the field open for the next one, and **Done** (or **Escape**) closes it.
 - **Closes**, to have the poll close itself at a set time.
 - **Tell people about it**, to send everyone who can see the poll a notification.
 
@@ -39,7 +40,7 @@ The form opens in a window over the whole page (the whole screen in the narrow l
 
 ## Vote
 
-Choose an option to vote for it. In a one-choice poll, choosing another option moves your vote, and choosing the same one again takes it back. In a many-choice poll each option is a switch. Results update live for everyone, with a bar and a count for each option and the names of the people who voted for it, so votes are not secret.
+Choose an option to vote for it. In a one-choice poll, choosing another option moves your vote, and choosing the same one again takes it back. In a many-choice poll each option is a switch. Results update live for everyone, with a bar and a count for each option. Your own vote is marked with a check and a bar at the row's edge. Hold the pointer on an option (or tab to it, or press and hold on a phone) to see who voted for it, so votes are not secret; if the option's name is cut short with an ellipsis, the full name shows there too. Under the options, in small type, a poll says whether to pick one or any, who started it and when it closes. An option can carry a short detail, which shows under it.
 
 ## Link a poll to a task
 
@@ -73,4 +74,4 @@ A poll in an AI answer, or in research brought in from another AI, has **Keep** 
 
 ## Where it shows
 
-On Home, click the **Need your vote** card's heading for the environment's polls. Under the toolbar it also shows, read-only, the polls of every space you belong to that has Polls on, each headed by its space's icon, with a row of your spaces to show or hide each. To vote in a space's poll, open that space's Polls from a call: switch on **Polls** in the space bar under the header. It opens as a column beside the conference and the chat, as floating over the canvas, or in a window of its own.
+On Home, click the **Need your vote** card's heading for the environment's polls. Under the toolbar it also shows, read-only, the polls of every space you belong to that has Polls on, each headed by its space's icon, with a row of your spaces to show or hide each. To vote in a space's poll, open that space's Polls from a call: switch on **Polls** in the space bar under the header. It opens as a column beside the conference and the chat, as floating over the canvas, or in a window of its own. In a wide window the polls sit side by side in columns.

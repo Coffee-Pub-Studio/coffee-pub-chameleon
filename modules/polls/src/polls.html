@@ -18,6 +18,10 @@
     <form id="form" class="sdk-form">
       <h3 id="editor-title">New poll</h3>
       <label class="sdk-field"><span class="sdk-label">Question</span><input id="f-question" type="text" maxlength="200" required><span class="sdk-hint"></span></label>
+      <div class="sdk-field" role="group" aria-labelledby="f-icon-label">
+        <span class="sdk-label" id="f-icon-label">Icon <span class="sdk-optional">(optional)</span></span>
+        <div><button class="btn" type="button" id="f-icon" aria-haspopup="menu" aria-labelledby="f-icon-label f-icon-name"><span class="ic" id="f-icon-ic"></span><span id="f-icon-name">Poll</span></button></div>
+      </div>
       <div class="sdk-field" role="group" aria-labelledby="f-options-label">
         <span class="sdk-label" id="f-options-label">Options</span>
         <div id="f-options"></div>

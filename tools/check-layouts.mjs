@@ -634,7 +634,7 @@ try {
   // Saving: only a layout for everyone, by owners, the admin and the space's moderators; never a member's own (a
   // workspace now), never a guest.
   const own = await expect('a member\'s own is refused', 400, 'POST', L, { cookie: pat, body: good() });
-  assert.equal(own.json.error, 'A layout of your own is a workspace now: add one with New workspace, in the tabs\' menu.');
+  assert.equal(own.json.error, 'A layout of your own is a workspace now: add one with the + at the foot of the left nav.');
   await expect('so is a moderator\'s own', 400, 'POST', L, { cookie: sam, body: { name: 'Blank one', modules: [] } });
   const refusal = await expect('member saves shared', 403, 'POST', L, { cookie: pat, body: { ...SHB, name: 'Game night', shared: true } });
   assert.equal(refusal.json.error, "Only owners, the admin and this project's moderators can change shared layouts.");
@@ -930,7 +930,7 @@ try {
   await refusedShape('an object as an area', { shape: 'one', areas: [{}] }, /^Area 1 takes a module or nothing\.$/);
   // A layout of one's own is a workspace now (plan-workspaces.md, decision 44): refused with or without a shape.
   const personalShape = await expect('a personal layout with a shape', 400, 'POST', LC, { cookie: pat3, body: { name: 'Mine shaped', ...SHB } });
-  assert.equal(personalShape.json.error, 'A layout of your own is a workspace now: add one with New workspace, in the tabs\' menu.');
+  assert.equal(personalShape.json.error, 'A layout of your own is a workspace now: add one with the + at the foot of the left nav.');
   await expect('a personal layout with modules too', 400, 'POST', LC, { cookie: pat3, body: { name: 'Mine free', modules: [{ id: 'polls', mode: 'float', box: { x: 0.1, y: 0.1, w: 0.4, h: 0.4 } }] } });
   // Who may: a member and a guest are refused (403) before anything is read, so they learn nothing about the space.
   assert.equal((await expect('member saves a shape', 403, 'POST', LC, { cookie: pat3, body: { name: 'Nope', shared: true, shape: 'nine', areas: 7 } })).json.error, "Only owners, the admin and this project's moderators can change shared layouts.");

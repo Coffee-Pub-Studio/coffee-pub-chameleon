@@ -9073,7 +9073,7 @@ app.post('/api/spaces/:id/layouts', (req, res) => {
   if (!found.who.user) return res.status(403).json({ error: guestLayoutRefusal() });
   // Who may share is decided before the layout is read, so a member learns nothing of the space's modules from a refusal.
   // Only a layout for everyone is made here: a person's own is a workspace (plan-workspaces.md, decision 44).
-  if (!isPlainBody(req.body) || req.body.shared !== true) return res.status(400).json({ error: 'A layout of your own is a workspace now: add one with New workspace, in the tabs\' menu.' });
+  if (!isPlainBody(req.body) || req.body.shared !== true) return res.status(400).json({ error: 'A layout of your own is a workspace now: add one with the + at the foot of the left nav.' });
   if (!found.canShare) return res.status(403).json({ error: sharedLayoutRefusal() });
   const out = cleanLayout(req.body, { icons: layoutIconIds(found.space.id), shapeOptions: sharedShapeOptions(found.space) });
   if (out.error) return res.status(400).json(layoutProblems(out));

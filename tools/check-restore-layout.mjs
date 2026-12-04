@@ -22,7 +22,7 @@
  *     picked there is shown, written once as the last layout (a reload keeps it), the tab bar is moduleRows() for it, and the
  *     drawer closes with the keyboard on the menu button; Escape closes it
  *   - no module rows in the left nav (Thomas, 2026-12-04), wide, folded and in the drawer, with the Workspace shown and with a
- *     one-module workspace (the Calendar) shown: the nav lists the switcher, the workspaces, New workspace and Set up or Leave only
+ *     one-module workspace (the Calendar) shown: the nav lists the switcher, the workspaces and the foot (fold, plus, Set up or Leave) only
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -123,12 +123,12 @@ try {
     await sleep(1500);
   };
   // The left nav holds no module rows (Thomas, 2026-12-04): no module row or group, and what is in the workspaces' list is only the
-  // workspaces (their rows, faces, chevrons, the Modified mark and the note), then New workspace; shown or folded, the Workspace or the Calendar.
+  // workspaces (their rows, faces, chevrons, the Modified mark and the note), and nothing after them; shown or folded, the Workspace or the Calendar.
   const noModuleRows = async (tab, why) => {
     const got = await tab.eval(`(() => { const nav = document.getElementById('space-nav'); const own = [...document.querySelectorAll('#space-nav #layout-tabs > *')].filter((e) => !e.matches('[data-layout-tab], .layout-tab-side, .layout-tab-menu, .layout-modified, #layout-favorites-note')).map((e) => e.className || e.tagName);
       return { rows: nav.querySelectorAll('[data-nav-module], .space-nav-module, .space-nav-modules').length, own, list: [...nav.querySelector('.space-nav-list').children].map((e) => e.id || e.className) }; })()`);
     assert.deepEqual([got.rows, got.own], [0, []], `${why}: no module row in the nav (${JSON.stringify(got)})`);
-    assert.ok(got.list.every((c) => /^(layout-tabs|space-nav-new)\b/.test(c)), `${why}: the list is the workspaces, then New workspace (${got.list.join(', ')})`);
+    assert.deepEqual(got.list, ['layout-tabs'], `${why}: the list is the workspaces alone, no New workspace row (${got.list.join(', ')})`);
   };
   const shown = (tab) => tab.eval(`document.querySelector('#layout-tabs [aria-current=page]')?.dataset.layoutTab || null`);
   const puts = (tab) => tab.eval(`window.__puts.length`);
@@ -282,6 +282,38 @@ try {
       assert.deepEqual([g.navLeft, g.navTop, g.navW], [0, 44, 232], `the nav is 232px wide under the top bar (${JSON.stringify(g)})`);
       assert.ok(g.stripH > 0, 'the status strip shows in this space');
       assert.deepEqual([g.stripLeft, g.stripRight, g.workLeft], [g.navRight, g.inner, g.navRight], `the strip runs from the nav's right edge to the window's, the work area under it (${JSON.stringify(g)})`);
+      // The head is a header band (Thomas, 2026-12-04), not a row: as tall as the strip's row beside it so the two rules line up,
+      // not drawn as a row, its name larger and heavier than the rows' labels, on a surface of its own.
+      const band = await tab.eval(`(() => { const h = document.querySelector('#space-nav > .space-nav-head'), s = document.getElementById('subnav'); const hb = h.getBoundingClientRect(), sb = s.getBoundingClientRect(); const cs = (e) => getComputedStyle(e); const name = h.querySelector('.crumb-label'), row = document.querySelector('#space-nav [data-layout-tab] .layout-tab-label, #space-nav [data-layout-tab]'); return { hTop: hb.top, hBottom: hb.bottom, hH: hb.height, sTop: sb.top, sBottom: sb.bottom, sH: sb.height, rowClass: [h, h.querySelector('.space-switcher-button')].some((e) => e.classList.contains('space-nav-row')) || h.classList.contains('core-link'), nameSize: parseFloat(cs(name).fontSize), nameWeight: Number(cs(name).fontWeight), rowSize: parseFloat(cs(row).fontSize), rowWeight: Number(cs(row).fontWeight), nameH: name.getBoundingClientRect().height, bg: cs(h).backgroundColor, navBg: cs(document.getElementById('space-nav')).backgroundColor, rule: cs(h).borderBottomWidth, label: name.textContent }; })()`);
+      assert.deepEqual([band.hTop, band.hBottom, band.hH], [band.sTop, band.sBottom, band.sH], `the nav's head is exactly the strip's row: same top, same bottom rule, same height (${JSON.stringify(band)})`);
+      assert.equal(band.rowClass, false, 'the head is not drawn as a row (no space-nav-row or core-link on it)');
+      assert.ok(band.nameSize > band.rowSize && band.nameWeight > band.rowWeight, `the space's name is larger and heavier than the rows' labels (${band.nameSize}px ${band.nameWeight} against ${band.rowSize}px ${band.rowWeight})`);
+      assert.notEqual(band.bg, band.navBg, 'the band has a surface of its own, not the nav\'s');
+      assert.equal(band.rule, '1px', 'a rule below the band');
+      assert.ok(band.nameH < band.hH, 'a long name is one line: the band does not grow with it');
+      // Folded: the same height, the space's icon alone in it.
+      await tab.click('#space-nav-fold');
+      await sleep(600);
+      const folded = await tab.eval(`(() => { const h = document.querySelector('#space-nav > .space-nav-head'); const b = h.getBoundingClientRect(), s = document.getElementById('subnav').getBoundingClientRect(); const i = h.querySelector('.space-switcher-button > i:first-child').getBoundingClientRect(); return { h: b.height, sH: s.height, cx: Math.round(i.left + i.width / 2), mid: Math.round((b.left + b.right) / 2), label: getComputedStyle(h.querySelector('.crumb-label')).display, caret: getComputedStyle(h.querySelector('.space-switcher-caret')).display, tip: h.querySelector('.space-switcher-button').dataset.tip }; })()`);
+      assert.equal(folded.h, folded.sH, `folded, the band is still the strip's row height (${JSON.stringify(folded)})`);
+      assert.ok(Math.abs(folded.cx - folded.mid) <= 1, `folded, the space's icon is centred in it (${JSON.stringify(folded)})`);
+      assert.deepEqual([folded.label, folded.caret], ['none', 'none'], 'folded, no name and no caret');
+      assert.ok(folded.tip, 'folded, the icon still names the space on hover');
+      await tab.click('#space-nav-fold'); // open again
+      await sleep(400);
+      // New workspace is a plus in the foot (Thomas, 2026-12-04: the row made one by accident): no row in the list, the foot reads
+      // fold, plus, then Configuration (when shown), and a press opens the menu and makes nothing.
+      const plus = await tab.eval(`(() => { const f = [...document.querySelectorAll('#space-nav > .space-nav-foot > *')].filter((e) => e.getClientRects().length).map((e) => e.id); const a = document.getElementById('space-nav-add'); return { rows: document.querySelectorAll('.space-nav-new, #space-nav-new').length, foot: f, popup: a.getAttribute('aria-haspopup'), tabs: document.querySelectorAll('#layout-tabs [data-layout-tab]').length }; })()`);
+      assert.equal(plus.rows, 0, 'no New workspace row is drawn');
+      assert.deepEqual(plus.foot.slice(0, 2), ['space-nav-fold', 'space-nav-add'], `the foot reads fold, then plus (${plus.foot.join(', ')})`);
+      assert.equal(plus.popup, 'menu', 'the plus is a menu button');
+      await tab.click('#space-nav-add');
+      await sleep(400);
+      const opened = await tab.eval(`(() => ({ menu: Boolean(document.querySelector('body > .host-menu:not(.host-menu-inline)')), expanded: document.getElementById('space-nav-add').getAttribute('aria-expanded'), sheet: Boolean(document.querySelector('dialog[open]')), tabs: document.querySelectorAll('#layout-tabs [data-layout-tab]').length }))()`);
+      assert.deepEqual([opened.menu, opened.expanded, opened.sheet, opened.tabs], [true, 'true', false, plus.tabs], `a press on the plus opens the menu and makes no workspace (${JSON.stringify(opened)})`);
+      await tab.key('Escape');
+      await sleep(300);
+      assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-add', 'Escape closes the menu and the keyboard is back on the plus');
       // Home over the space: no nav.
       await tab.click('#brand-home-link');
       await sleep(1500);

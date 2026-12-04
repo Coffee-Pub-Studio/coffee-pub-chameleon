@@ -8,6 +8,20 @@
   const DL_SCHEMES = ['http', 'https', 'mailto', 'object'];
   // The one address a picture has: the id of a file in this module's uploads (24 hex, as the server makes it). Nothing else is a picture.
   const DL_PICTURE_ADDRESS = /^upload:([0-9a-f]{24})$/;
+  // The title a picture is written with: ` "45% right"` (a leading space), or nothing when it has neither width nor place.
+  const dlPictureTitleOf = (a) => { const w = [a.width ? `${a.width}%` : '', a.align || ''].filter(Boolean).join(' '); return w ? ` "${w}"` : ''; };
+  // A picture's title is its size and place: words in any order, a width `5%` to `100%` (a whole percent of the text width) and `left`,
+  // `center` or `right`, each at most once, e.g. "45% right". -> { width, align } (null for what is not given), or null for any other title.
+  function dlPictureTitle(title) {
+    const out = { width: null, align: null };
+    if (title == null || title === '') return out;
+    if (typeof title !== 'string') return null;
+    for (const w of title.split(' ')) {
+      const m = /^([1-9][0-9]{0,2})%$/.exec(w);
+      if (m) { const n = Number(m[1]); if (out.width !== null || n < 5 || n > 100) return null; out.width = n; } else if (/^(left|center|right)$/.test(w)) { if (out.align !== null) return null; out.align = w; } else return null;
+    }
+    return out;
+  }
   // Whitespace, control, invisible and direction characters inside an address are not an escape: take them all out first.
   const DL_ADDRESS_NOISE = /[\u0000- \u007f-\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u2064\u2066-\u206f\u3000\ufeff]/g;
 
@@ -155,10 +169,12 @@
           break;
         }
         case 'image': {
-          // A picture is exactly ![alt](upload:<24 hex>): no title, an alt of at most DL.altMax characters. Any other picture stays its source.
+          // A picture is ![alt](upload:<24 hex>) or with a title of its size and place (dlPictureTitle), an alt of at most DL.altMax characters.
+          // Any other picture stays its source.
           const id = DL_PICTURE_ADDRESS.exec(String(k.href || ''));
-          const alt = id && !k.title ? dlCleanLine(Array.isArray(k.tokens) && k.tokens.length ? dlPlain(k.tokens) : dlDecodeText(String(k.text == null ? '' : k.text)), DL.altMax + 1) : '';
-          if (id && !k.title && alt.length <= DL.altMax) out.push({ t: 'picture', id: id[1], alt });
+          const place = id ? dlPictureTitle(k.title) : null;
+          const alt = place ? dlCleanLine(Array.isArray(k.tokens) && k.tokens.length ? dlPlain(k.tokens) : dlDecodeText(String(k.text == null ? '' : k.text)), DL.altMax + 1) : '';
+          if (place && alt.length <= DL.altMax) out.push({ t: 'picture', id: id[1], alt, width: place.width, align: place.align });
           else out.push({ ...dlText(k.raw), raw: true });
           break;
         }
@@ -296,6 +312,8 @@
             const e = el('img', 'dl-picture');
             e.setAttribute('alt', n.alt || 'Picture');
             e.setAttribute('data-id', n.id);
+            if (n.width) e.setAttribute('style', `width:${n.width}%`);
+            if (n.align) e.className = `dl-picture dl-picture-${n.align}`;
             hooks.picture(e, { id: n.id, alt: n.alt });
             parent.appendChild(e);
           } else { const e = el('span', 'dl-picture-words'); e.textContent = n.alt || 'Picture'; parent.appendChild(e); }

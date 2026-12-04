@@ -8499,9 +8499,10 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 /* phase-sheet:end */
 
 /* space-setup:start -- Set up (plan-one-bar.md, decision 5, step 4; plan-setup-panel.md; public/space-setup.js,
-   space.js): the space's name as an input in the switcher's place, the side panel under the header on the right (a
-   full-screen sheet at 640 px and below) with a row of tabs in its head (one row that scrolls sideways on a phone, a
-   dot on a tab with unsaved changes), its Save and Cancel in the action bar locked to its bottom (action-bar:start
+   space.js): the space's name as an input in the switcher's place, the side panel under the header beside the left nav,
+   its left edge on the nav's right edge (--setup-left, space.js placeSetupSide; the folded strip's edge when folded), over
+   the canvas and the chat column, sliding in from the nav (a full-screen sheet at 640 px and below), with a row of tabs
+   in its head (one row that scrolls sideways on a phone, a dot on a tab with unsaved changes), its Save and Cancel in the action bar locked to its bottom (action-bar:start
    above; the tab's sections scroll above it), and the one line said after Save. Colours from the tokens only. */
 /* The input shrinks with the switcher (which gives way before the chip), never past 5em. */
 :is(.topbar, .space-nav) .setup-bar-name {
@@ -8529,18 +8530,30 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .space-setup {
   position: fixed;
   top: var(--setup-top, 44px);
-  right: 0;
+  left: var(--setup-left, 0px);
   bottom: 0;
   max-height: calc(100dvh - var(--setup-top, 44px)); /* never taller than what shows: the bar is always in view */
   z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: min(460px, 100vw); /* wide enough for all five tabs with a long word (Campaign, Party Members); narrower windows use the "..." */
-  border-left: 1px solid var(--edge-hairline);
+  width: min(460px, calc(100vw - var(--setup-left, 0px))); /* wide enough for all five tabs with a long word (Campaign, Party Members); narrower windows use the "..." */
+  border-right: 1px solid var(--edge-hairline);
   background: var(--surface-panel);
   color: var(--text-primary);
   box-shadow: var(--shadow-4);
+}
+
+/* It slides in from the nav's edge, unless the person asked for less motion. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 641px) {
+  .space-setup:not([hidden]) {
+    animation: space-setup-in 160ms ease-out;
+  }
+
+  @keyframes space-setup-in {
+    from { transform: translateX(-24px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
 }
 
 .space-setup[hidden] {
@@ -9191,7 +9204,7 @@ h4.setup-subheading {
     height: 100dvh;
     max-height: none;
     z-index: 41; /* over the header and its menu */
-    border-left: 0;
+    border-right: 0;
     box-shadow: none;
     padding-top: env(safe-area-inset-top, 0px);
   }
@@ -9276,24 +9289,45 @@ h4.setup-subheading {
   }
 }
 
+/* The head is a header band, not a row (Thomas, 2026-12-04: "it just reads like one of the other spaces"): the space itself, as
+   tall as the status strip's row beside it (--status-strip-h, box-sizing border-box with its rule at the foot, as the strip's
+   row is, so the two rules line up across the top), on a surface of its own (the header's text mixed a little into the nav's
+   colour), the space's name in the display face, larger than the rows' labels, and the caret at the right end. The nav text
+   is the rows' type (--nav-font-size, --nav-font-weight, read by .core-link); the band scopes the two tokens, so the name
+   is set larger and the switcher's own rule (a .core-link, the type rule in check-nav) is kept. */
 .space-nav-head {
+  --nav-font-size: var(--text-16);
+  --nav-font-weight: 700; /* heavier than the rows' --weight-strong (600); the type scale's top weight */
   flex: none;
-  padding: var(--space-3) var(--space-3) var(--space-2);
+  box-sizing: border-box;
+  height: var(--status-strip-h);
+  display: flex;
+  align-items: stretch;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--header-text) 6%, var(--nav-primary-bg));
 }
 
-/* The switcher: the space's icon, its name and a caret, as one button the nav's width, framed. */
+/* The switcher: the space's icon, its name and a caret, as one button the band's width, no frame. One line, an ellipsis (the
+   name in full in its tooltip and label); the band never grows with it. */
 .space-nav-head > .space-switcher {
+  flex: 1 1 auto;
   display: flex;
   min-width: 0;
+  font-family: var(--font-display);
 }
 
 .space-nav-head > .space-switcher > button.space-switcher-button {
   flex: 1 1 auto;
   justify-content: flex-start;
-  height: var(--tab-h-default);
+  height: auto;
   padding: 0 var(--space-2) 0 var(--space-3);
-  border: 1px solid var(--border);
   text-align: left;
+}
+
+/* The name and its icon in the bar's full text colour (the rows' are the link colour); the open switcher keeps its tint's own. */
+.space-nav-head > .space-switcher > button.space-switcher-button:not([aria-expanded="true"]) {
+  color: var(--header-text);
 }
 
 .space-nav-head .space-switcher-button .crumb-label {
@@ -9304,10 +9338,20 @@ h4.setup-subheading {
   flex: none;
 }
 
+/* The one menu caret in the nav (space-nav.js, menuCaretHtml): the switcher's and each row's (.layout-tab-menu) are the same small muted triangle, 11px. The phone drawer sits in the top bar's menu, whose 18px leading-icon rule
+   would otherwise make the switcher's larger, so it is named again there. */
+.space-nav .space-switcher-caret,
+.topbar.menu-open .links .space-nav .space-switcher-caret {
+  width: 1.25em;
+  font-size: var(--text-11);
+  color: var(--text-muted);
+}
+
 /* While setting up, the space's name as an input in the switcher's place. */
 .space-nav-head > .space-switcher > .setup-bar-name {
   width: 100%;
   height: var(--tab-h-default);
+  align-self: center;
 }
 
 .space-nav-list {
@@ -9316,7 +9360,7 @@ h4.setup-subheading {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-3) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -9341,7 +9385,7 @@ h4.setup-subheading {
   text-overflow: ellipsis;
 }
 
-/* The workspaces (space.js, #layout-tabs): one row each, the tab the row's whole width with its faces and chevron drawn
+/* The workspaces (space.js, #layout-tabs): one row each, the tab the row's whole width with its faces and caret drawn
    over its right end (the tabs' own rules, .layout-tab-side and .layout-tab-menu below), each row a line of its own; the
    Modified mark on a line of its own under the one shown. Named three classes deep, past the
    Tabs block's bar look (public/sdk/system.css), which keeps the tabs on one line. */
@@ -9367,57 +9411,8 @@ h4.setup-subheading {
   padding-left: calc(var(--tab-pad-x) + var(--tab-icon) + var(--tab-gap));
 }
 
-/* New workspace: a plus and the words, the chevron for its menu at the end. */
-.space-nav-new {
-  display: flex;
-  align-items: center;
-}
-
-.space-nav-new[hidden] {
-  display: none;
-}
-
-.space-nav-new > .core-link {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  min-width: 0;
-  height: var(--tab-h-default);
-  color: var(--text-muted);
-}
-
-.space-nav-new > .core-link[aria-disabled="true"] {
-  opacity: 0.6;
-}
-
-.space-nav-new > .space-nav-new-menu {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--tab-h-small);
-  min-width: var(--space-5);
-  padding: 0 var(--space-1);
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--text-11);
-  cursor: pointer;
-}
-
-.space-nav-new > .space-nav-new-menu:hover,
-.space-nav-new > .space-nav-new-menu[aria-expanded="true"] {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--text-bar) 10%, transparent);
-}
-
-.space-nav-new > .space-nav-new-menu:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-
-/* The foot: Set up (shown pressed while its panel is open) and the fold button at its end, under a rule. */
+/* The foot, under a rule: the fold button at its start, then the plus (New workspace's menu), then Set up (shown pressed while
+   its panel is open), filling the rest, so the Configuration panel opens beside the button that opened it. */
 .space-nav-foot {
   flex: none;
   display: flex;
@@ -9436,6 +9431,7 @@ h4.setup-subheading {
   justify-content: flex-start;
   min-width: 0;
   height: var(--tab-h-default);
+  padding-inline: var(--space-2); /* the fold and the plus take their share of the row: "Configuration" still fits in full */
 }
 
 .space-nav-foot > .space-nav-setup.on {
@@ -9443,15 +9439,16 @@ h4.setup-subheading {
   background: var(--fill-selected);
 }
 
-/* The fold button (space-nav.js): an icon the height of a row, "Collapse the left nav" open, "Expand the left nav" folded. */
-.space-nav-foot > .space-nav-fold {
+/* The fold button and the plus (space-nav.js): each an icon the height of a row. The fold says "Collapse the left nav" open and
+   "Expand the left nav" folded; the plus opens New workspace's menu (and is shown tinted while it is open). */
+.space-nav-foot > .space-nav-fold,
+.space-nav-foot > .space-nav-add {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: var(--tab-h-default);
   height: var(--tab-h-default);
-  margin-left: auto;
   padding: 0;
   border: 0;
   border-radius: var(--radius-small);
@@ -9461,19 +9458,26 @@ h4.setup-subheading {
   cursor: pointer;
 }
 
-.space-nav-foot > .space-nav-fold:hover {
+.space-nav-foot > .space-nav-add[hidden] {
+  display: none;
+}
+
+.space-nav-foot > .space-nav-fold:hover,
+.space-nav-foot > .space-nav-add:hover,
+.space-nav-foot > .space-nav-add[aria-expanded="true"] {
   color: var(--text-primary);
   background: color-mix(in srgb, var(--text-bar) 10%, transparent);
 }
 
-.space-nav-foot > .space-nav-fold:focus-visible {
+.space-nav-foot > .space-nav-fold:focus-visible,
+.space-nav-foot > .space-nav-add:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
 /* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
-   square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), then New
-   workspace's plus, and at the foot Set up and the open button. No names, no chevrons and no Modified
+   square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), and at the
+   foot the open button, the plus and Set up, one under another. No names, no carets and no Modified
    mark; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
    shared tooltip (space-nav.js, nameRows). */
 .space-nav.space-nav-folded {
@@ -9483,7 +9487,6 @@ h4.setup-subheading {
 .space-nav.space-nav-folded .core-label,
 .space-nav.space-nav-folded .crumb-label,
 .space-nav.space-nav-folded .space-switcher-caret,
-.space-nav.space-nav-folded .space-nav-new-menu,
 .space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-menu,
 .space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-modified {
   display: none;
@@ -9494,6 +9497,12 @@ h4.setup-subheading {
 .space-nav.space-nav-folded > .space-nav-foot {
   padding-left: var(--space-2);
   padding-right: var(--space-2);
+}
+
+/* The band keeps its height folded, the space's icon centred in it. */
+.space-nav.space-nav-folded > .space-nav-head {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
 }
 
 .space-nav.space-nav-folded > .space-nav-head > .space-switcher {
@@ -9508,12 +9517,13 @@ h4.setup-subheading {
 .space-nav.space-nav-folded > .space-nav-head > .space-switcher > button.space-switcher-button {
   flex: none;
   justify-content: center;
+  align-self: center;
   width: var(--tab-h-default);
+  height: var(--tab-h-default);
   padding: 0;
 }
 
 .space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab,
-.space-nav.space-nav-folded > .space-nav-list > .space-nav-new > .core-link,
 .space-nav.space-nav-folded > .space-nav-foot > .space-nav-setup {
   flex: none;
   justify-content: center;
@@ -9557,7 +9567,7 @@ h4.setup-subheading {
   flex-direction: column;
 }
 
-.space-nav.space-nav-folded > .space-nav-foot > .space-nav-fold {
+.space-nav.space-nav-folded > .space-nav-foot > :is(.space-nav-fold, .space-nav-add) {
   margin: 0 auto;
 }
 
@@ -9570,7 +9580,7 @@ h4.setup-subheading {
 
 /* The phone drawer (step 6, "Phones"; boards A phone nav and G phone). At 640px and below the same nav is the top bar's
    menu (space.js syncSpaceNav, brand.js setMenuNav), drawn open, never folded: the switcher at its top, the workspaces,
-   New workspace, and Leave at its foot; the menu's own entries follow. Its rows are the menu's rows
+   and at its foot the plus (New workspace's menu) and Leave; the menu's own entries follow. Its rows are the menu's rows
    (.topbar.menu-open .links .core-link: 44px, the menu's type). While the menu holds it, the panel is a drawer from the
    left edge under the top bar down to the tab bar, and scrolls inside. The menu button carries the space's name, right
    after the logo, where the switcher was. */
@@ -9583,29 +9593,46 @@ h4.setup-subheading {
     color: inherit;
   }
 
-  .space-nav.space-nav-drawer > .space-nav-head,
   .space-nav.space-nav-drawer > .space-nav-foot {
     padding: 0;
   }
 
-  .space-nav.space-nav-drawer > .space-nav-list {
-    overflow: visible;
-    padding: var(--space-1) 0;
+  /* The band at the top of the drawer: inset like the rows under it, a thumb's height (a 44px button and its padding),
+     the same quiet tint, on the panel's colour, the rule below it. The strip is a slim line elsewhere on a phone, so there is no height to match. */
+  .space-nav.space-nav-drawer > .space-nav-head {
+    height: auto;
+    min-height: calc(var(--tab-h-tap) + var(--space-2));
+    padding: var(--space-1);
+    border-radius: var(--radius-small);
+    background: color-mix(in srgb, var(--text) 6%, var(--bg-section)); /* the drawer is the menu's panel, not the nav's colour */
   }
 
-  .space-nav.space-nav-drawer > .space-nav-head > .space-switcher > button.space-switcher-button {
-    border: 1px solid var(--border);
+  .space-nav.space-nav-drawer > .space-nav-list {
+    overflow: visible;
+    padding: var(--space-2) 0 var(--space-1);
+  }
+
+  /* The drawer's rows are the menu's type (16px, medium); the band's name stays the band's, larger and heavier than they are (18px, display, 700). */
+  .topbar.menu-open .links .space-nav-drawer > .space-nav-head > .space-switcher > button.space-switcher-button {
+    min-height: var(--tab-h-tap);
+    font-size: var(--text-18);
+    font-weight: 700;
+    color: var(--text);
   }
 
   .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-fold {
     display: none;
   }
 
-  /* A thumb's target: each workspace's faces and chevron, and New workspace's chevron, as tall as the row and at least as wide. */
-  .space-nav.space-nav-drawer > .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu),
-  .space-nav.space-nav-drawer > .space-nav-list > .space-nav-new > .space-nav-new-menu {
+  /* A thumb's target: each workspace's faces and caret as tall as the row and at least as wide, and the plus a 44px square. */
+  .space-nav.space-nav-drawer > .space-nav-list > .layout-tabs > :is(.layout-tab-side, .layout-tab-menu) {
     min-width: 44px;
     height: 44px;
+  }
+
+  .space-nav.space-nav-drawer > .space-nav-foot > .space-nav-add {
+    width: var(--tab-h-tap);
+    height: var(--tab-h-tap);
   }
 
   .space-nav.space-nav-drawer > .space-nav-foot {
@@ -10839,7 +10866,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 .setup-layout-pinned { font-size: 0.75em; color: var(--text-muted); margin-left: 4px; }
 /* Who is on each tab (plan-workspaces.md, decision 47; space.js, paintTabSides): inside the tab's pill, after its name, the
    faces of the people on it (the shared .sdk-avatar-stack: 22px faces overlapping 8px, the ring in the bar's colour, three
-   and a muted "+N"); its press opens the tab's one menu, as the tab's chevron does (.layout-tab-menu, after it).
+   and a muted "+N"); its press opens the tab's one menu, as the tab's caret does (.layout-tab-menu, after it).
    The button is the tab's next sibling, drawn over the tab's right end: the tab keeps room for it (--side-w, set from the
    button's width by paintTabSides) and the button takes that room back with a negative margin, so the tab's height, the
    row's size are as before. A saved layout's tab (a heart sits between) keeps it beside. In the left nav each row is the
@@ -10872,7 +10899,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 .layout-tabs > .layout-tab-side > .tab-faces:empty { display: none; }
 .layout-tabs > .layout-tab-side > .tab-faces > .sdk-avatar { --av: 22px; --av-font: var(--text-11); }
 .layout-tabs > .layout-tab-side > .tab-faces > .sdk-badge-micro { color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 18%, var(--surface-bar-top)); box-shadow: 0 0 0 2px var(--surface-bar-top); }
-/* A tab's one menu (plan-workspaces.md, decision 40; space.js, openTabMenu): its one chevron after the tab's faces,
+/* A tab's one menu (plan-workspaces.md, decision 40; space.js, openTabMenu): its one caret after the tab's faces,
    drawn over the tab's right end as the faces are (the tab's --side-w counts both). Right after the faces it closes the
    gap between them; with no faces it takes the faces' place. */
 .layout-tabs > .layout-tab-menu {
