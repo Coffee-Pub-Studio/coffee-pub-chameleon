@@ -9238,7 +9238,8 @@ h4.setup-subheading {
 /* space-setup:end */
 
 /* --- the always-on column (plan-one-bar.md, decision 2 and step 6) ----------------------------------------------
-   Wider than a phone, #side-column sits beside the canvas in the work area (#work) and holds the call and the chat in
+   Wider than a phone, #side-column sits right of the canvas in the work area (#work; plan-left-nav-layout.md, decision 3:
+   its border, its edge to drag and its handle on its left) and holds the call and the chat in
    every view: the conference as a strip of tiles while on the call, under it Join the call (out of the call) and Online,
    then the chat. Its handle collapses it to a 44px rail (the faces on the call and the chat's unread count); it never
    closes. At 640px and below it is not drawn: the phone keeps its tabs (decision 3). In an aside it is the whole screen
@@ -9274,7 +9275,7 @@ h4.setup-subheading {
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);
 }
 
 .side-column.collapsed {
@@ -9284,7 +9285,7 @@ h4.setup-subheading {
 .side-column-toggle {
   position: absolute;
   top: 4px;
-  right: 4px;
+  left: 4px;
   z-index: 8; /* over the strip's tiles */
   width: 28px;
   height: 28px;
@@ -9302,14 +9303,14 @@ h4.setup-subheading {
 }
 
 /* The call's title bar, the module frame's band (.mf-titlebar), as the chat's: its name and a "...". Above the call wherever it
-   sits in the column; at the top it keeps clear of the handle (.side-column-toggle). */
+   sits in the column; at the top it keeps clear of the handle (.side-column-toggle, at the column's top left). */
 .side-column-call-head {
-  padding-right: 40px;
+  padding-left: 40px;
 }
 
-/* The same, past system.css's own .mf-titlebar padding (it loads after this file): the "..." must not sit under the handle. */
+/* The same, past system.css's own .mf-titlebar padding (it loads after this file): the icon must not sit under the handle. */
 .side-column > .side-column-call-head {
-  padding-right: 40px;
+  padding-left: 40px;
 }
 
 /* The call's own area out of the call: one large Start call (Join call while a call runs), space.js. */
@@ -9371,7 +9372,9 @@ body.in-aside .side-column-call-empty {
 }
 
 /* The splitters: the column's inner edge (dragged, or Left and Right) and, on the call, the line between the strip and
-   the chat (dragged, or Up and Down). A hit area of 8px, wider for a finger; the accent shows on hover and focus. */
+   the chat (dragged, or Up and Down). A hit area of 8px, wider for a finger; the accent shows on hover and focus. The
+   edge sits on the right of a column on the left (Home's chat) and on the left of the space's column, right of the
+   canvas. */
 .side-column-splitter {
   touch-action: none;
   user-select: none;
@@ -9413,10 +9416,20 @@ body.in-aside .side-column-call-empty {
   display: block;
 }
 
+.side-column > .side-column-splitter-v {
+  right: auto;
+  left: -4px;
+}
+
 @media (pointer: coarse) {
   .side-column-splitter-v {
     right: -7px;
     width: 14px;
+  }
+
+  .side-column > .side-column-splitter-v {
+    right: auto;
+    left: -7px;
   }
 
   .side-column-splitter-h {
@@ -9629,7 +9642,7 @@ body:not(.in-aside) .side-column-chat {
 body.in-aside .side-column {
   flex: 1;
   width: auto;
-  border-right: 0;
+  border-left: 0;
 }
 
 body.in-aside .side-column-toggle,
@@ -9687,15 +9700,15 @@ body.in-aside .side-column-strip .no-call {
 }
 
 .side-column.call-bottom .side-column-call-head {
-  padding-right: 8px;
+  padding-left: var(--mf-inset);
   border-top: 1px solid var(--border);
 }
 
-/* The column's handle sits at the top right: clear of the chat's "..." when the chat is on top (at the bottom, and out of
+/* The column's handle sits at the top left: clear of the chat's icon when the chat is on top (at the bottom, and out of
    the call, when the chat has no call area above it). */
 .side-column.call-bottom #chat-content > header,
 .side-column:not(.call-area) #chat-content > header {
-  padding-right: 40px;
+  padding-left: 40px;
 }
 
 /* The call out of the column: the strip and its line give way to #call-out. The tiles always show otherwise (Thomas,
@@ -9712,7 +9725,7 @@ body.in-aside .side-column-strip .no-call {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 8px;
-  padding: 8px 40px 8px 8px;
+  padding: 8px 8px 8px 40px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-section);
 }
@@ -9722,7 +9735,7 @@ body.in-aside .side-column-strip .no-call {
 }
 
 .side-column.call-bottom .side-column-call-out {
-  padding-right: 8px;
+  padding-left: 8px;
   border-top: 1px solid var(--border);
   border-bottom: 0;
 }
@@ -9752,7 +9765,7 @@ body.in-aside .side-column-strip .no-call {
    column's full height: its titlebar at the top, the tiles in all the height there is, the toolbar pinned to the bottom
    (as when the call floats or is popped out), the Join row out of the call; the chat
    on the right with all of its parts. The line between them (#side-column-call-splitter) sets the call's width
-   (--side-column-call-w). The handle sits over the chat's titlebar, so that keeps clear of it. */
+   (--side-column-call-w). The handle sits over the call's titlebar (the column's top left), so that keeps clear of it. */
 .side-column.call-left {
   display: grid;
   grid-template-columns: var(--side-column-call-w, 320px) minmax(0, 1fr);
@@ -9767,7 +9780,6 @@ body.in-aside .side-column-strip .no-call {
 
 .side-column.call-left > .side-column-call-head {
   grid-area: head;
-  padding-right: 8px;
 }
 
 .side-column.call-left > .side-column-strip {
@@ -9777,7 +9789,7 @@ body.in-aside .side-column-strip .no-call {
 
 .side-column.call-left > .side-column-call-out {
   grid-area: out;
-  padding-right: 8px;
+  padding-left: 8px;
 }
 
 /* Out of the call the large Start call has the call's column under its title bar (the empty strip takes no room there). */
@@ -9804,10 +9816,6 @@ body:not(.in-aside) .side-column.call-left > .side-column-chat {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
-.side-column.call-left #chat-content > header {
-  padding-right: 40px;
-}
-
 .side-column-splitter-side {
   position: absolute;
   top: 0;
@@ -9826,12 +9834,12 @@ body:not(.in-aside) .side-column.call-left > .side-column-chat {
 
 /* The column as wide as the window: its edge inside it, still there to drag back. */
 .side-column.full .side-column-splitter-v {
-  right: 0;
+  left: 0;
 }
 
 /* Call position Right (plan-workspaces.md, decision 17 and step 9; space.js, callPlaceFor): as Left, turned round. In a
    column at least 560px wide the chat is on the left with all of its parts and the call beside it on the right, the
-   column's full height: its titlebar at the top (clear of the handle, which sits over it there), the tiles in all the
+   column's full height: its titlebar at the top (the handle sits over the chat's there), the tiles in all the
    height there is, the toolbar pinned to the bottom. The same line between them sets the call's width. */
 .side-column.call-right {
   display: grid;
@@ -9846,6 +9854,7 @@ body:not(.in-aside) .side-column.call-left > .side-column-chat {
 
 .side-column.call-right > .side-column-call-head {
   grid-area: head;
+  padding-left: var(--mf-inset);
 }
 
 .side-column.call-right > .side-column-strip {
@@ -9855,7 +9864,7 @@ body:not(.in-aside) .side-column.call-left > .side-column-chat {
 
 .side-column.call-right > .side-column-call-out {
   grid-area: out;
-  padding-right: 8px;
+  padding-left: 8px;
 }
 
 body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
@@ -9877,6 +9886,10 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
+.side-column.call-right #chat-content > header {
+  padding-left: 40px;
+}
+
 .side-column.call-right > .side-column-splitter-side {
   left: auto;
   right: calc(var(--side-column-call-w, 320px) - 4px);
@@ -9890,7 +9903,8 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
 /* Call position In the workspace (plan-workspaces.md, decisions 17 and 30, step 9; space.js, callPlaceIn): the same call
    area, with the title bar, menu and controls it has above the chat, in the canvas's area instead of the column. The
-   column grows by the call's width (--call-work-w) beside the chat, which keeps its own, and the canvas has the rest.
+   column grows leftwards by the call's width (--call-work-w) beside the chat, which keeps its own at the right, and the
+   canvas has the rest.
    While nothing is docked on the canvas the call has all of its area: the column is drawn over the canvas, which keeps
    its width underneath (so a module docked next fits as it would have) and shows nothing. Out of the call the area
    holds the large Start call and a line (decision 32). The handle folds the chat alone; the call stays. Wider than a
@@ -9900,9 +9914,9 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
     --call-work-chat: var(--side-column-w, 320px);
     width: calc(var(--call-work-chat) + var(--call-work-w, 400px));
     display: grid;
-    grid-template-columns: var(--call-work-chat) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) var(--call-work-chat);
     grid-template-rows: auto auto auto minmax(0, 1fr);
-    grid-template-areas: "chat head" "chat strip" "chat out" "chat empty";
+    grid-template-areas: "head chat" "strip chat" "out chat" "empty chat";
   }
 
   .side-column.call-work.collapsed {
@@ -9916,8 +9930,8 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .work.call-in-work:not(:has(> .canvas > .module-docked)) > .side-column.call-work {
     width: 100%;
-    margin-right: calc(var(--call-work-chat) + var(--call-work-w, 400px) - 100%);
-    border-right: 0;
+    margin-left: calc(var(--call-work-chat) + var(--call-work-w, 400px) - 100%);
+    border-left: 0;
   }
 
   .work.call-in-work:not(:has(> .canvas > .module-docked)) > .canvas {
@@ -9926,7 +9940,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .side-column.call-work > .side-column-call-head {
     grid-area: head;
-    padding-right: 8px;
+    padding-left: var(--mf-inset);
   }
 
   .side-column.call-work > .side-column-strip {
@@ -9954,7 +9968,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
     min-width: 0;
     min-height: 0;
     border-top: 0;
-    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--border);
   }
 
   .side-column.call-work .side-column-splitter-h {
@@ -9963,25 +9977,25 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   /* The handle and the chat's edge stay at the chat's own corner and edge, not the call's. */
   .side-column.call-work > .side-column-toggle {
-    right: auto;
-    left: calc(var(--call-work-chat) - 32px);
+    left: auto;
+    right: calc(var(--call-work-chat) - 32px);
   }
 
   .side-column.call-work #chat-content > header {
-    padding-right: 40px;
+    padding-left: 40px;
   }
 
   .side-column.call-work > .side-column-splitter-v {
-    right: auto;
-    left: calc(var(--call-work-chat) - 4px);
+    left: auto;
+    right: calc(var(--call-work-chat) - 4px);
   }
 
-  /* The call's own edge, beside the docked modules: there only while something is docked. */
+  /* The call's own edge, beside the docked modules (its left): there only while something is docked. */
   .side-column-splitter-work {
     position: absolute;
     top: 0;
     bottom: 0;
-    right: -4px;
+    left: -4px;
     width: 8px;
     cursor: col-resize;
   }
@@ -9995,7 +10009,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   .side-column.call-work.collapsed > .side-column-rail {
     grid-area: chat;
     padding-top: 40px;
-    border-right: 1px solid var(--border);
+    border-left: 1px solid var(--border);
   }
 
   .side-column.call-work.collapsed > .side-column-call-head:not([hidden]),
@@ -10011,7 +10025,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   .side-column.call-work.collapsed > .side-column-toggle {
     position: absolute;
     top: 4px;
-    left: 8px;
+    right: 8px;
     margin: 0;
   }
 
@@ -10023,11 +10037,11 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
 @media (min-width: 641px) and (pointer: coarse) {
   .side-column.call-work > .side-column-splitter-v {
-    left: calc(var(--call-work-chat) - 7px);
+    right: calc(var(--call-work-chat) - 7px);
   }
 
   .side-column-splitter-work {
-    right: -7px;
+    left: -7px;
     width: 14px;
   }
 }
@@ -10046,7 +10060,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   .side-column.call-page {
     flex: 1;
     width: auto;
-    border-right: 0;
+    border-left: 0;
     display: grid;
     grid-template-columns: var(--side-column-w, 320px) minmax(0, 1fr);
     grid-template-rows: auto auto auto minmax(0, 1fr);
@@ -10066,7 +10080,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .side-column.call-page > .side-column-call-head {
     grid-area: head;
-    padding-right: 8px;
+    padding-left: var(--mf-inset);
   }
 
   /* The large Start call is in the call's own area (#call-start presses this button), so the title bar's own is hidden
@@ -10089,7 +10103,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
 
   .side-column.call-page > .side-column-call-out {
     grid-area: out;
-    padding-right: 8px;
+    padding-left: 8px;
   }
 
   .side-column.call-page > .side-column-call-empty {
@@ -10109,7 +10123,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
   }
 
   .side-column.call-page #chat-content > header {
-    padding-right: 8px;
+    padding-left: var(--mf-inset);
   }
 
   .side-column.call-page > .side-column-splitter-v {

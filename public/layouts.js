@@ -332,9 +332,9 @@ export function placeLayout(layout, area, canOpen = () => true, aliases = {}) {
 // of the view.
 
 // Whether `id` may go in area `area` (counted from 1) of `shape`, for the chooser in an empty area and for placing a
-// shape: never the chat or the conference (the column on the left, decision 1); in a stacked area (decision 8) never a
-// composite (`dest:*`), never Calendar or Maps (ALWAYS_COMPOSITE: whether Maps is the Map composite depends on a map
-// file, so it is refused whatever is on, as the server's shape check refuses both), and never a module in `parts`, the
+// shape: never the chat or the conference (the column, decision 1; on the right, plan-left-nav-layout.md, decision 3);
+// in a stacked area (decision 8) never a composite (`dest:*`), never Calendar or Maps (ALWAYS_COMPOSITE: whether Maps
+// is the Map composite depends on a map file, so it is refused whatever is on, as the server's shape check refuses both), and never a module in `parts`, the
 // ones that read as a composite in this space now (composites.js's aliasesFor: To-do while the Calendar is on). The same
 // rule as cleanShape() in server/layout-shapes.js; tools/check-canvas.mjs holds the two together.
 export const ALWAYS_COMPOSITE = Object.freeze(['calendar', 'maps']);
