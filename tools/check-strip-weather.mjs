@@ -24,6 +24,10 @@ import assert from 'node:assert/strict';
 
 const { bootSeeded, stopServer, freePort, findBrowser, launch, Tab, sleep } = await import('./shots.mjs');
 const NAV_W = Number((fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public/style.css'), 'utf8').match(/--space-nav-w: (\d+)px;/) || [])[1]) || 0;
+// The left nav held open (plan-left-nav-layout.md, step 5: with no choice kept it folds from 641 to 1200px), so the window is
+// NAV_W wider than the work area at every width these cases name. The fold has its own cases (check-restore-layout).
+const NAV_OPEN = `try { localStorage.setItem('app.spaceNav', '{"folded":false}'); } catch (e) {}`;
+const holdNavOpen = (tab) => tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: NAV_OPEN }, tab.sid);
 const windowFor = (width) => (width > 640 ? width + NAV_W : width); // the strip's width, plus the nav beside it
 
 const bin = findBrowser();
@@ -111,6 +115,7 @@ try {
   const open = async (width, mode = 'light', { before = '' } = {}) => {
     const tab = new Tab(browser.cdp, ctx);
     await tab.open(windowFor(width), mode);
+    await holdNavOpen(tab);
     tabs.push(tab);
     for (const c of cookies.admin) await tab.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: server.base, httpOnly: true }, tab.sid);
     await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `${WRAP};${before}` }, tab.sid);

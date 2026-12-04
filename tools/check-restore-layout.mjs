@@ -14,6 +14,9 @@
  *   - the left nav (plan-left-nav-layout.md, step 4): its rows are layoutTabs() in order, a row press shows that workspace
  *     and writes the last layout, the status strip and the work area start at its right edge; Home and a guest have none
  *     (an aside has none either: check-nav reads that from the source, since an aside needs a call and no LiveKit runs here)
+ *   - the left nav folds (plan-left-nav-layout.md, step 5): with no choice kept it starts folded at 1000px and open at 1280px
+ *     and follows the window across 1200px, writing nothing; a press (pointer or keyboard) writes app.spaceNav once, keeps
+ *     the keyboard on the button, gives the canvas the width, and wins at both widths, after a reload and in another space
  * The pure order (firstVisitLayout with `last`, firstVisitShape with what was placed) runs in-process first. With no Chromium it says SKIPPED (set CHROME_PATH);
  * that is not a pass.
  */
@@ -266,6 +269,81 @@ try {
     } finally {
       await api('mia', 'DELETE', `/api/spaces/${ctx.trip}/workspaces/${own}`);
     }
+  });
+
+  await test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): the width decides until a press; a press is kept for every space and wins at every width', async () => {
+    // Every write of the key, from the first script on.
+    const KEYHOOK = `(() => { window.__navWrites = []; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'app.spaceNav') window.__navWrites.push(v); return o.apply(this, arguments); }; })()`;
+    const tab = new Tab(browser.cdp, ctx);
+    await tab.open(1000, 'light');
+    tabs.push(tab);
+    for (const c of cookies.mia) await tab.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: server.base, httpOnly: true }, tab.sid);
+    await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: KEYHOOK }, tab.sid);
+    const width = async (w) => { await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: 800, deviceScaleFactor: 1, mobile: false }, tab.sid); await sleep(400); };
+    // A fresh load every time (a change of the hash alone would not load the page again).
+    const go = async (space) => { await tab.cdp.send('Page.navigate', { url: 'about:blank' }, tab.sid); await sleep(200); await tab.cdp.send('Page.navigate', { url: `${server.base}/#join=${space}` }, tab.sid); await tab.waitFor('#space-nav:not([hidden]) #layout-tabs [data-layout-tab]'); await sleep(1500); };
+    const st = () => tab.eval(`(() => { const n = document.getElementById('space-nav'); const w = (s) => Math.round(document.querySelector(s).getBoundingClientRect().width); const b = document.getElementById('space-nav-fold'); return { folded: n.classList.contains('space-nav-folded'), nav: w('#space-nav'), work: w('#work'), canvas: w('#canvas'), stripLeft: Math.round(document.getElementById('subnav').getBoundingClientRect().left), navRight: Math.round(n.getBoundingClientRect().right), expanded: b.getAttribute('aria-expanded'), label: b.getAttribute('aria-label'), key: localStorage.getItem('app.spaceNav'), writes: window.__navWrites.length, modules: Boolean(document.querySelector('#space-nav .space-nav-modules')?.getClientRects().length) }; })()`);
+    await go(ctx.trip);
+    let s = await st();
+    assert.deepEqual([s.folded, s.nav, s.expanded, s.label, s.key, s.writes], [true, 56, 'false', 'Expand the left nav', null, 0], `no choice at 1000px: the 56px strip, nothing written (${JSON.stringify(s)})`);
+    assert.equal(s.modules, false, 'no module rows folded');
+    assert.equal(s.stripLeft, s.navRight, 'the status strip starts at the strip\'s right edge');
+    // Folded, each control names itself with the shared tooltip, and the browser's own title is not drawn too.
+    const tips = await tab.eval(`[...document.querySelectorAll('#space-nav button')].filter((b) => b.getClientRects().length).map((b) => ({ tip: b.dataset.tip || '', title: b.getAttribute('title') || '', name: b.getAttribute('aria-label') || '' }))`);
+    assert.ok(tips.length >= 4 && tips.every((t) => t.tip && t.name && !t.title), `every icon has a tooltip and a name, no title (${JSON.stringify(tips)})`);
+    await width(1280);
+    s = await st();
+    assert.deepEqual([s.folded, s.nav, s.expanded, s.label, s.writes], [false, 232, 'true', 'Collapse the left nav', 0], `no choice: it follows the window over 1200px (${JSON.stringify(s)})`);
+    assert.equal(s.modules, true, 'the module rows are back');
+    await width(1000);
+    assert.equal((await st()).folded, true, 'and back under it');
+    await width(1280);
+    // A press by pointer at 1280: written once, the canvas and the work area take the width, the keyboard on the button.
+    const open = await st();
+    await tab.click('#space-nav-fold');
+    await sleep(400);
+    s = await st();
+    assert.deepEqual([s.folded, s.nav, s.key, s.writes], [true, 56, '{"folded":true}', 1], `a press folds and writes the key once (${JSON.stringify(s)})`);
+    assert.equal(s.work - open.work, 176, 'the work area is 176px wider');
+    assert.ok(s.canvas > open.canvas, `the canvas is wider (${open.canvas} to ${s.canvas})`);
+    assert.equal(s.stripLeft, 56, 'the strip starts at 56px');
+    assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-fold', 'the keyboard stays on the button');
+    // The key beats the width: still folded at 1280 after a reload, and in another space.
+    await go(ctx.trip);
+    s = await st();
+    assert.deepEqual([s.folded, s.writes], [true, 0], 'a reload keeps it, and writes nothing');
+    await go(ctx.second);
+    assert.equal((await st()).folded, true, 'another space keeps it');
+    await go(ctx.trip);
+    // By keyboard at 1000: Enter opens it, against the width, and Escape does not undo the choice.
+    await width(1000);
+    assert.equal((await st()).folded, true);
+    await tab.eval(`document.getElementById('space-nav-fold').focus()`);
+    // Enter as a keyboard types it (the key and its character), so the button is pressed as a person presses it.
+    await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, tab.sid);
+    await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, tab.sid);
+    await sleep(400);
+    s = await st();
+    assert.deepEqual([s.folded, s.nav, s.expanded, s.key, s.writes], [false, 232, 'true', '{"folded":false}', 1], `Enter opens it at 1000px and writes the choice (${JSON.stringify(s)})`);
+    assert.equal(await tab.eval(`document.activeElement?.id`), 'space-nav-fold');
+    await tab.key('Escape');
+    await sleep(200);
+    assert.equal((await st()).folded, false, 'Escape changes nothing');
+    await go(ctx.trip);
+    s = await st();
+    assert.deepEqual([s.folded, s.writes], [false, 0], 'open at 1000px after a reload: the choice wins at a narrow width too');
+    await width(1280);
+    assert.equal((await st()).folded, false);
+    // Folded, a workspace's icon still shows it.
+    await tab.click('#space-nav-fold');
+    await sleep(400);
+    const now = await shown(tab);
+    const other = await tab.eval(`[...document.querySelectorAll('#space-nav [data-layout-tab]')].map((b) => b.dataset.layoutTab).find((id) => id !== ${JSON.stringify(now)})`);
+    await tab.click(`#space-nav [data-layout-tab="${other}"]`);
+    await sleep(800);
+    assert.equal(await shown(tab), other, 'a press on a folded workspace icon shows it');
+    // Put back for the next run in this browser: nothing kept.
+    await tab.eval(`localStorage.removeItem('app.spaceNav')`);
   });
 
   await test('a guest has no tabs: a module\'s workspace as the owner\'s default gives the first shared workspace; nothing written', async () => {

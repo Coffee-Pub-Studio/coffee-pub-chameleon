@@ -38,6 +38,10 @@ import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driv
 // The work area is the window less the left nav (plan-left-nav-layout.md, step 4): the cases are written for a 1280px work
 // area (the docked limit of 3 there), so the window is the nav's width wider.
 const NAV_W = Number((fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public/style.css'), 'utf8').match(/--space-nav-w: (\d+)px;/) || [])[1]) || 0;
+// The left nav held open (plan-left-nav-layout.md, step 5: with no choice kept it folds from 641 to 1200px), so the window is
+// NAV_W wider than the work area at every width these cases name. The fold has its own cases (check-restore-layout).
+const NAV_OPEN = `try { localStorage.setItem('app.spaceNav', '{"folded":false}'); } catch (e) {}`;
+const holdNavOpen = (tab) => tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: NAV_OPEN }, tab.sid);
 const WIDE = 1280 + NAV_W;
 
 const say = (...a) => console.log('check-stacking:', ...a);
@@ -96,6 +100,7 @@ async function main() {
     for (const [mode, who] of (only ? [only] : ['light', 'dark']).map((m) => [m, m === 'dark' ? 'sam' : 'mia'])) {
       const tab = new Tab(browser.cdp, S.ctx);
       await tab.open(WIDE, mode, true);
+      await holdNavOpen(tab);
       const desk = await fetch(`${S.base}${WS}`, { method: 'POST', headers: { cookie: S.cookies[who].map((c) => `${c.name}=${c.value}`).join('; '), 'content-type': 'application/json', origin: S.base }, body: JSON.stringify({ name: 'Desk' }) });
       if (desk.status !== 201) throw new Error(`${who}'s own workspace was refused: ${desk.status} ${await desk.text()}`);
       WSID = (await desk.json()).workspace.id;

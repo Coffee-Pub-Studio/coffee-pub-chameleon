@@ -55,6 +55,8 @@
   --status-strip-slim-h: 28px;
   /* The left nav's width in a space wider than a phone (plan-left-nav-layout.md, "The left nav": 232px, as board G). */
   --space-nav-w: 232px;
+  /* Folded (step 5, decision 2): the nav strip of icons, 56px as board H. */
+  --space-nav-w-folded: 56px;
   /* The height of every control in the shared bottom row (the call toolbar's buttons, the chat's input and
      Send), so they line up whatever cell they are in. */
   --bar-control-h: 38px;
@@ -9447,7 +9449,7 @@ h4.setup-subheading {
   outline-offset: -2px;
 }
 
-/* The foot: Set up (shown pressed while its panel is open), under a rule. */
+/* The foot: Set up (shown pressed while its panel is open) and the fold button at its end, under a rule. */
 .space-nav-foot {
   flex: none;
   display: flex;
@@ -9471,6 +9473,125 @@ h4.setup-subheading {
 .space-nav-foot > .space-nav-setup.on {
   color: var(--text-selected);
   background: var(--fill-selected);
+}
+
+/* The fold button (space-nav.js): an icon the height of a row, "Collapse the left nav" open, "Expand the left nav" folded. */
+.space-nav-foot > .space-nav-fold {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tab-h-default);
+  height: var(--tab-h-default);
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.space-nav-foot > .space-nav-fold:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-bar) 10%, transparent);
+}
+
+.space-nav-foot > .space-nav-fold:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* Folded (step 5, decision 2; board H): the nav strip, --space-nav-w-folded wide, one column of icons a row's height
+   square. The switcher is the space's icon, each workspace its icon (the one shown keeps the chosen fill), then New
+   workspace's plus, and at the foot Set up and the open button. No names, no chevrons, no module rows and no Modified
+   mark; who is on a workspace is a small count on its icon's corner, not faces. Each control names itself with the
+   shared tooltip (space-nav.js, nameRows). */
+.space-nav.space-nav-folded {
+  width: var(--space-nav-w-folded);
+}
+
+.space-nav.space-nav-folded .core-label,
+.space-nav.space-nav-folded .crumb-label,
+.space-nav.space-nav-folded .space-switcher-caret,
+.space-nav.space-nav-folded .space-nav-modules,
+.space-nav.space-nav-folded .space-nav-new-menu,
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-menu,
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-modified {
+  display: none;
+}
+
+.space-nav.space-nav-folded > .space-nav-head,
+.space-nav.space-nav-folded > .space-nav-list,
+.space-nav.space-nav-folded > .space-nav-foot {
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+
+.space-nav.space-nav-folded > .space-nav-head > .space-switcher {
+  justify-content: center;
+}
+
+/* While setting up, the name's input does not fit the strip: Set up's own Name field edits the same name (space-setup.js). */
+.space-nav.space-nav-folded > .space-nav-head > .space-switcher > .setup-bar-name {
+  display: none;
+}
+
+.space-nav.space-nav-folded > .space-nav-head > .space-switcher > button.space-switcher-button {
+  flex: none;
+  justify-content: center;
+  width: var(--tab-h-default);
+  padding: 0;
+}
+
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab,
+.space-nav.space-nav-folded > .space-nav-list > .space-nav-new > .core-link,
+.space-nav.space-nav-folded > .space-nav-foot > .space-nav-setup {
+  flex: none;
+  justify-content: center;
+  width: var(--tab-h-default);
+  padding: 0;
+  margin: 0 auto;
+}
+
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab {
+  flex: 0 0 100%;
+  padding: 0;
+}
+
+/* Who is on a workspace: a small count over its icon's top right corner, the faces' button kept (its press opens the
+   workspace's menu, its tooltip names who). Its width is taken back by its margin, so it shares the icon's line. */
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab + .layout-tab-side {
+  align-self: flex-start;
+  justify-content: center;
+  width: var(--space-4); /* a circle: one digit, or 9+ */
+  height: var(--space-4);
+  margin-left: calc((var(--space-4) + var(--tabs-gap)) * -1); /* its width and the row's gap: it shares the icon's line */
+  padding: 0;
+  border-radius: var(--radius-round);
+  background: var(--micro-fill);
+  color: var(--text-on-accent);
+  font-size: var(--text-9);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-side > .tab-faces {
+  display: none;
+}
+
+.space-nav.space-nav-folded > .space-nav-list > .layout-tabs > .layout-tab-side::after {
+  content: attr(data-count);
+}
+
+.space-nav.space-nav-folded > .space-nav-foot {
+  flex-direction: column;
+}
+
+.space-nav.space-nav-folded > .space-nav-foot > .space-nav-fold {
+  margin: 0 auto;
 }
 
 /* Beside the left nav the top bar names no place: the breadcrumb is not drawn (the nav's switcher says where you are). */

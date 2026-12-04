@@ -159,9 +159,18 @@ const spaceNav = createSpaceNav({
   onModule: (id, from) => bringModule(id, from),
   onNew: (from) => newWorkspaceRow(from),
   onNewMenu: (from) => openNewWorkspaceMenu(from),
+  onFold: () => spaceNavFolded(),
 });
 spaceBodyEl.prepend(spaceNav.el);
 let syncSpaceNav = () => {};
+// The left nav folded or opened (step 5): Set up names itself for the look it has now, and the canvas takes the width at
+// once, by its own resize path (canvas.resized: the floating modules kept on it, the columns fitted) and the page's
+// (applyLayout: the call's tiles, the chat column's widths held to the work area).
+function spaceNavFolded() {
+  paintSetupTool();
+  canvas.resized();
+  applyLayout();
+}
 let syncNavModules = () => {}; // the modules under the workspace shown (drawNavModules, with the workspaces)
 let paintSetupTool = () => {}; // Set up's look for the place it is in (its section, further down)
 placeSubnav();
@@ -3376,7 +3385,7 @@ paintSetupTool = () => {
   setupTool.classList.toggle('on', settingUp);
   setupTool.setAttribute('aria-pressed', String(settingUp));
   setupTool.setAttribute('aria-label', label);
-  if (inNav) delete setupTool.dataset.tip; else setupTool.dataset.tip = label; // its name is on the row in the nav
+  if (inNav && !spaceNav.isFolded()) delete setupTool.dataset.tip; else setupTool.dataset.tip = label; // its name is on the row in the open nav
   SETUP_TOOL.label = label; // the registry's name for it on a phone, in the template's word
   const tool = nav.get('setup');
   if (tool && tool.label !== label) nav.register({ ...tool, label });
@@ -4581,6 +4590,8 @@ syncSpaceNav = () => {
   spaceNav.setName(on ? spaceName : '');
   spaceNav.showNew({ shown: on && mayAddWorkspace(), full: ownFull(), hint: ownFullHint() });
   drawNavModules();
+  spaceNav.watch(spaceNav.el.ownerDocument.defaultView); // the fold follows the width of the window the nav is in (popped out)
+  spaceNav.nameRows(); // folded, the rows just drawn name themselves with the tooltip
 };
 syncNavModules = () => drawNavModules();
 syncSpaceNav();
@@ -4723,6 +4734,7 @@ function paintTabSides({ draw = true } = {}) {
     const said = names.length ? `On ${label}: ${names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')}` : `${label}: more`;
     side.setAttribute('aria-label', said);
     side.title = said;
+    side.dataset.count = all.length > 9 ? '9+' : String(all.length); // the folded nav's small count (style.css, the left nav)
   }
   if (changed && draw) nav.draw('primary');
 }
