@@ -2,7 +2,7 @@
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
 import { anchorSegments, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
-import { createSpaceNav } from '/space-nav.js';
+import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, configurationLabel } from '/space-setup.js';
 import { openSpaceAdd } from '/space-add.js';
@@ -1335,7 +1335,7 @@ nav.register({
 }).classList.add('call-settings-link');
 topbarEl.querySelector('#nav-toggle')?.addEventListener('click', () => {
   nav.draw('primary');
-  // The phone drawer (plan-left-nav-layout.md, step 6) is drawn only now: each workspace's faces and chevron are measured
+  // The phone drawer (plan-left-nav-layout.md, step 6) is drawn only now: each workspace's faces and caret are measured
   // again, so its row keeps room for them (paintTabSides' --side-w; measured as nothing while the menu was closed).
   if (spaceNav.isDrawer()) paintTabSides({ draw: false });
 });
@@ -3166,7 +3166,7 @@ spaceSwitcherButton.type = 'button';
 spaceSwitcherButton.className = 'core-link space-switcher-button';
 spaceSwitcherButton.setAttribute('aria-haspopup', 'menu');
 spaceSwitcherButton.setAttribute('aria-expanded', 'false');
-spaceSwitcherButton.innerHTML = '<i class="fa-solid fa-message fa-fw" aria-hidden="true"></i><span class="crumb-label"></span><i class="fa-solid fa-caret-down fa-fw space-switcher-caret" aria-hidden="true"></i>';
+spaceSwitcherButton.innerHTML = '<i class="fa-solid fa-message fa-fw" aria-hidden="true"></i><span class="crumb-label"></span>' + menuCaretHtml('space-switcher-caret');
 spaceSwitcherButton.addEventListener('click', () => openSpaceSwitcher(spaceSwitcherButton));
 spaceSwitcher.appendChild(spaceSwitcherButton);
 const SWITCHER_TOOL = { id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9.5, icon: 'caret-down', label: 'Switch', element: spaceSwitcher, visible: () => oneBar() };
@@ -3433,7 +3433,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && en
 // the modules' workspaces (`system`, the Conference's too), the shared workspaces (`shared`, each with `shown`), and the bar
 // (`bar`: every one shown for everyone that this person can open, in the owner's order). GET /api/spaces/:id/workspaces
 // answers this person's own (server/workspaces.js): the ones they added are tabs after the bar (`own`: { id, name, shape }).
-// A guest has no tabs (decision 14). A tab with something to offer wears ONE chevron (Thomas, 2026-12-03) whose one menu holds
+// A guest has no tabs (decision 14). A tab with something to offer wears ONE caret (Thomas, 2026-12-03) whose one menu holds
 // everything: Bring everyone here for those who may and who is here (tabMenuLead), then on the tab shown the canvas's
 // Open for you and Arrange (canvas.js), then a workspace's own entries (tabMenuItems): on a shared one for those who may
 // share (the owner, the admin and the space's moderators), Edit layout, Rename, Change icon and Delete; on one the person
@@ -4259,7 +4259,7 @@ function startChangeIcon(layoutId) {
 // and its name, `aria-current="page"` and the chosen fill on the one shown; each is a button of its own, reached by Tab in
 // order, shown by Enter or Space. A press shows its workspace as this person left it (canvas.showWorkspace: each remembers
 // this person's own arrangement of it), else as it starts (startOf: a shared one's shape, a module's composite or module
-// docked). A row with something to offer wears one chevron (.layout-tab-menu) that opens its one menu (openTabMenu: the
+// docked). A row with something to offer wears one caret (.layout-tab-menu) that opens its one menu (openTabMenu: the
 // lead, Open for you, Arrange, the workspace's own entries); right-click, the menu key or a long press on the row opens it
 // too. After the rows, New workspace (newWorkspaceRow,
 // openNewWorkspaceMenu). The list scrolls inside the nav; nothing folds into a "...". No workspaces for a guest (decision
@@ -4397,7 +4397,7 @@ function renderLayoutTabs() {
       caret.setAttribute('aria-label', `${t.label} menu`);
       caret.setAttribute('aria-haspopup', 'menu');
       caret.setAttribute('aria-expanded', 'false');
-      caret.innerHTML = '<i class="fa-solid fa-chevron-down fa-fw" aria-hidden="true"></i>';
+      caret.innerHTML = menuCaretHtml(); // the switcher's caret (space-nav.js), not a chevron: this opens a menu
       return [b, side, caret];
     }).flat();
     layoutTabsEl.replaceChildren(...buttons, favoritesNote);
@@ -4523,7 +4523,7 @@ layoutTabsEl.addEventListener('contextmenu', (event) => {
 // New workspace (plan-left-nav-layout.md, "The left nav", 4): a row after the workspaces for everyone signed in who may keep
 // one (plan-workspaces.md, decisions 39 and 43; never a guest or an agent: mayOwn), while the space's list is in. Its press
 // opens the name sheet and then the two-step picker (openNewWorkspace), or, at the limit, its menu, where the greyed entry
-// says why. Its chevron's menu (the planner's lean: Manage tabs moves into it) holds New workspace, New workspace for
+// says why. Its caret's menu (the planner's lean: Manage tabs moves into it) holds New workspace, New workspace for
 // everyone for those who may share (plan-shared-workspaces.md, decision 11), while the space has fewer than 10, and
 // Manage tabs (decision 43, manageTabs).
 const mayAddWorkspace = () => mayOwn() && Boolean(layoutList.spaceId) && layoutList.spaceId === layoutSpaceId() && !inAside();
@@ -4617,13 +4617,13 @@ function menuOpener() {
   const caret = tabMenuButton(currentLayoutTab);
   return shown(caret) ? caret : tabButton(currentLayoutTab) || spaceNav.newButton;
 }
-// Opens a tab's one menu under the control it was pressed from (`from`: the tab's faces), else under its chevron, so the same
+// Opens a tab's one menu under the control it was pressed from (`from`: the tab's faces), else under its caret, so the same
 // control closes it again. On the tab shown
 // it is the canvas's menu (canvas.openMenu: the lead, Open for you, Arrange, then the workspace's own entries). On a tab that is
 // not shown the tab is left alone: the menu holds the page's entries only (the lead, then the workspace's own), no Arrange.
 function openTabMenu(id, from = null) {
-  const chevron = tabMenuButton(id);
-  const at = from && from.getClientRects().length ? from : chevron;
+  const caret = tabMenuButton(id);
+  const at = from && from.getClientRects().length ? from : caret;
   if (!at || !at.getClientRects().length) return;
   tabMenuOpener = at;
   // The canvas draws no menu on a phone (its tab bar is the list): in the phone drawer the tab shown gets the page's entries
@@ -4664,7 +4664,7 @@ layoutTabsEl.addEventListener('click', (event) => {
 // and on every new stream (`ready`), a little after the last change (a run of presses says only the last). The presence
 // event then carries everyone's `layout`, and each tab wears the faces of who is on it (a button beside the tab, the
 // shared face stack from space-people.js: three and "+N"). Its press opens who is where, on the shared menu; for an owner,
-// the admin or a moderator, the tab's one menu (its chevron, or the faces) starts with Bring everyone here.
+// the admin or a moderator, the tab's one menu (its caret, or the faces) starts with Bring everyone here.
 // A guest says nothing (no tabs); a phone says its tab too (the bring reaches it), and reads who is where in Online's list.
 let whereTimer = 0;
 let whereSaid = ''; // `${stream}|${layout}` the server has
@@ -4730,7 +4730,7 @@ function paintTabSides({ draw = true } = {}) {
     const label = tabLabelOf(id);
     const hide = !all.length;
     if (side.hidden !== hide) { side.hidden = hide; changed = true; }
-    // The tab before it keeps room for it and for the tab's chevron after it (style.css, .layout-tab-side and
+    // The tab before it keeps room for it and for the tab's caret after it (style.css, .layout-tab-side and
     // .layout-tab-menu): the width the two take, once it can be measured.
     const owner = side.previousElementSibling;
     const menuButton = side.nextElementSibling?.matches('[data-tab-menu]') ? side.nextElementSibling : null;
