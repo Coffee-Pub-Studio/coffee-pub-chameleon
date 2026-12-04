@@ -22,7 +22,7 @@ const NAMES = ['DL', 'dlCleanText', 'dlTrimBreaks', 'dlCleanLine', 'dlCut', 'dlC
   'dlHeading', 'dlLink', 'dlObjectLink', 'dlGrid', 'dlFormula',
   'DL_SAVE', 'dlPlanSave', 'dlIsDirty', 'dlCommitResult', 'dlAutosaveDelay', 'dlWriteWait', 'dlSaveWord',
   'DL_PAPERS', 'DL_PAPER_DEFAULT', 'dlCleanPaper', 'dlPaperHex', 'dlContrast', 'dlInkFor', 'dlHexRgb',
-  'dlPreview', 'dlCleanPreview', 'dlThumbText', 'DL_LISTVIEWS', 'dlCleanListView', 'DL_EDITVIEWS', 'dlEditViewId', 'dlEditViewIsRich',
+  'dlPreview', 'dlCleanPreview', 'dlThumbText', 'DL_LISTVIEWS', 'dlCleanListView', 'DL_GROUPS', 'dlCleanGroup', 'dlCleanShow', 'dlDateGroup', 'dlGroupDocs', 'DL_EDITVIEWS', 'dlEditViewId', 'dlEditViewIsRich',
   'dlTagsKey', 'dlCleanTagIds', 'dlCleanTags', 'dlKnownTagIds', 'dlTagsDelta', 'dlTagsApply', 'dlTagsCommit', 'dlTagCounts', 'dlTagsMatch', 'DL_TAGS_MAX',
   'dlResyncPlan', 'dlResyncAfterHidden', 'DL_VIEW', 'dlCleanView', 'dlViewStore', 'dlViewRead', 'dlViewLabel', 'dlViewSheet', 'dlViewStep', 'dlViewKey',
   'dlCleanLayout', 'dlCleanPageSize', 'dlCleanPageNumbers', 'DL_TEXT_SIZES', 'DL_TEXT_DEFAULT', 'dlCleanTextSize', 'DL_FONTS', 'dlCleanFont', 'dlCleanMargins', 'DL_MARGIN', 'dlCleanPage', 'dlSamePage', 'DL_PAGE_SIZES', 'dlPageGeometry', 'DL_PAGE_FIT_MAX', 'dlPageFit', 'dlFluidFit', 'DL_PAGE_FLOOR', 'dlPaperNarrow', 'dlThumbPreview', 'DL_LAYOUTS', 'dlPageMenuModel', 'dlPageBreak', 'DL_PAGE_BREAK_LINE', 'dlPageBreaks',
@@ -89,6 +89,22 @@ test('preview: a record without one shows its excerpt; a save writes one', () =>
   assert.equal(L.dlThumbText(null), '');
   const plan = L.dlPlanSave({ old: [{ id: 'aaaa1111', text: 'x' }], text: '# T\n\nbody', title: 'Plan', rec: doc, me: 'u1', name: 'Ana', now: '2026-11-11T11:00:00.000Z', fresh: () => 'bbbb2222', lex });
   assert.equal(plan.record.preview, '# T\n\nbody');
+});
+test('list grouping: none is null; A to Z, tag, author and edit date make headings in order', () => {
+  const now = Date.parse('2026-12-04T15:00:00');
+  const R = (id, title, editedAt) => ({ rec: { id, title, editedAt, by: 'u1' } });
+  const items = [R('a', 'beta', '2026-12-04T09:00:00'), R('b', 'Alpha', '2026-12-03T09:00:00'), R('c', '7 days', '2026-12-01T09:00:00'), R('d', 'apple', '2026-10-01T09:00:00')];
+  const tagsOf = { a: [{ id: 't2', name: 'legal' }, { id: 't1', name: 'architecture' }], b: [], c: [{ id: 't1', name: 'architecture' }], d: [] };
+  const ctx = { now, tags: (r) => tagsOf[r.id], author: (r) => (r.id === 'a' ? 'Ana' : 'Ben') };
+  assert.equal(L.dlGroupDocs(items, 'none', ctx), null);
+  assert.equal(L.dlGroupDocs(items, 'x', ctx), null);
+  const ids = (g) => g.map((x) => `${x.label}:${x.items.map((i) => i.rec.id).join('')}`);
+  assert.deepEqual(ids(L.dlGroupDocs(items, 'alpha', ctx)), ['A:bd', 'B:a', '#:c']);
+  assert.deepEqual(ids(L.dlGroupDocs(items, 'tag', ctx)), ['architecture:ac', 'legal:a', 'No tag:bd']);
+  assert.deepEqual(ids(L.dlGroupDocs(items, 'author', ctx)), ['Ana:a', 'Ben:bcd']);
+  assert.deepEqual(ids(L.dlGroupDocs(items, 'date', ctx)), ['Today:a', 'Yesterday:b', 'This week:c', 'Older:d']);
+  assert.deepEqual(L.dlGroupDocs([], 'tag', ctx), []);
+  assert.equal(L.dlCleanShow('trash'), 'trash'); assert.equal(L.dlCleanShow('all'), 'all'); assert.equal(L.dlCleanShow('x'), 'docs');
 });
 test('list view: only thumbs is thumbs; two options with icons', () => {
   assert.equal(L.dlCleanListView('thumbs'), 'thumbs');
