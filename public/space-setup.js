@@ -693,7 +693,7 @@ export function createSpaceSetup(deps) {
   // space's moderators). The copy is copyMine().
   function sharedSectionHtml() {
     return `<section class="setup-section" data-section="shared-layouts" id="setup-shared-section" hidden><h3 class="setup-heading" id="setup-shared-heading">Shared workspaces</h3>
-        <p class="hint" id="setup-shared-hint">A shared workspace is a tab for everyone in this ${esc(spaceWord())}. Make one with New workspace for everyone, in the menu at the end of the tabs. To share one of your own workspaces, copy it. This happens at once.</p>
+        <p class="hint" id="setup-shared-hint">A shared workspace is a tab for everyone in this ${esc(spaceWord())}. Make one with New workspace for everyone, from the + at the foot of the left nav. To share one of your own workspaces, copy it. This happens at once.</p>
         <p><button type="button" class="btn btn-small" id="setup-copy-mine" aria-haspopup="menu" aria-describedby="setup-shared-hint"><i class="fa-solid fa-copy" aria-hidden="true"></i> Copy one of mine</button></p>
         <p class="hint" id="setup-copy-status" role="status" aria-live="polite"></p></section>`;
   }
@@ -1315,7 +1315,7 @@ export function createSpaceSetup(deps) {
     }
     if (!state || state.space.id !== space.id) return;
     if (!own.length) {
-      say('You have no workspace of your own here to copy. Add one with New workspace, in the tabs\' menu, then copy it.');
+      say('You have no workspace of your own here to copy. Add one with the + at the foot of the left nav, then copy it.');
       return;
     }
     const taken = (name) => state.layouts.shared.find((l) => String(l.name || '').toLowerCase() === name.toLowerCase());

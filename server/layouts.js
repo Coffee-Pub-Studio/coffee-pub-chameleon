@@ -51,7 +51,7 @@ const TOP_KEYS = ['name', 'shared', 'shape', 'areas', 'icon'];
 // The canvas's own words for an arrangement, which a layout for everyone never takes (a stored entry with one is dropped on read).
 const FREE_FORM_KEYS = ['modules', 'snap', 'arrange'];
 // POST takes only a layout for everyone (plan-workspaces.md, decision 44).
-const OWN_LAYOUT_SENTENCE = 'A layout of your own is a workspace now: add one with New workspace, in the tabs\' menu.';
+const OWN_LAYOUT_SENTENCE = 'A layout of your own is a workspace now: add one with the + at the foot of the left nav.';
 const LAST_ID_MAX = 64; // a layout id as `last` keeps it
 const ADDED_WORKSPACE_ID = /^w[a-z0-9]{6}$/; // a workspace a person added (server/workspaces.js), as `last` may name
 const ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';

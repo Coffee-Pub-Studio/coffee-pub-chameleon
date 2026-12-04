@@ -634,7 +634,7 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.match(space, /noteEl: menuNote,/);
 });
 
-test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): the layouts for everyone that load as their tab does, New layout for everyone for those who may share, Rename and Delete only on a workspace the person added; New workspace in the tabs\' "..."; no saved layouts or favorites of one\'s own', () => {
+test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): the layouts for everyone that load as their tab does, New layout for everyone for those who may share, Rename and Delete only on a workspace the person added; New workspace from the + in the left nav\'s foot; no saved layouts or favorites of one\'s own', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const items = space.slice(space.indexOf('function tabMenuItems(id) {'), space.indexOf('async function deleteShared('));
   // Bring everyone here is the menu's lead (one menu per tab, Thomas, 2026-12-03), not an entry of the workspace's own.
@@ -778,7 +778,7 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /:is\([^)]*\.layout-shape-sheet[^)]*\) \{ --dlg-w: var\(--dlg-w-browse\); \}/);
   assert.ok(!/--dlg-w:/.test(css), 'no --dlg-w in style.css');
   // Set up's First visit points to the picker, not to a free-form save.
-  assert.match(setup, /Make one with New workspace for everyone, in the menu at the end of the tabs\./, "Set up's Layout tab points to the tabs' menu, where a workspace for everyone is made");
+  assert.match(setup, /Make one with New workspace for everyone, from the \+ at the foot of the left nav\./, "Set up's Layout tab points to the + in the left nav's foot, where a workspace for everyone is made");
   assert.ok(!/save one from the/.test(setup), 'the old way is gone');
 });
 
