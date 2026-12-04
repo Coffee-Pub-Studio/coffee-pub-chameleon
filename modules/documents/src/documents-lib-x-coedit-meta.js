@@ -194,20 +194,21 @@ function dlCleanLease(v) {
   return { t: v.t, at: v.at };
 }
 // The editing window's beat: writes the key now and every renewMs, with the same two fields (its own token and the time). A failed write is tried again at the next beat.
-// o: { doc, me, tab (this window's token), now() (ms), set(fn, ms) -> id, clear(id) }. -> { release() } (deletes the key if the token on it is this window's).
+// o: { doc, me, tab (this window's token), now() (ms), set(fn, ms) -> id, clear(id), alive() (optional; false = the screen is gone, stop and delete the key) }. -> { release() } (deletes the key if the token on it is this window's).
 function dlLeaseBeat(store, o) {
   const key = dlLeaseKey(o.doc, o.me);
   let timer = null; let done = false; let busy = false;
   const mine = () => ({ t: o.tab, at: new Date(o.now()).toISOString() });
+  let me = null;
   async function beat() {
     timer = null;
     if (done || busy) return;
+    if (o.alive && !o.alive()) { if (me) me.release(); else done = true; return; } // the screen this beat belongs to is gone (the page gives a module no close signal): stop and take the note away
     busy = true;
     try { await store.set(key, mine()); } catch (err) { /* the next beat writes it again */ } finally { busy = false; }
     if (!done) timer = o.set(beat, DL_LEASE.renewMs);
   }
-  beat();
-  return {
+  me = {
     async release() {
       if (done) return;
       done = true;
@@ -219,4 +220,6 @@ function dlLeaseBeat(store, o) {
       } catch (err) { /* the key goes stale by itself */ }
     },
   };
+  beat();
+  return me;
 }
