@@ -31,7 +31,7 @@ const { ChatHistory, cleanChatText, postedByAgent, CHAT_LIMITS } = require('./ch
 const { cleanReport: cleanAttention } = require('./attention');
 const { cleanFacts, iconKnown } = require('./facts');
 const { TagError, runnerTags, agentTagsRefusal, tagNotHere } = require('./tags');
-const { mountComments, objectAlive: commentObjectAlive } = require('./comments');
+const { mountComments, objectAlive: commentObjectAlive, AGENT_SAY: COMMENT_AGENT_SAY } = require('./comments');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
 const { LayoutError, cleanLayout, tabsOf, KEEP_ONE } = require('./layouts');
 const { declaredWorkspaces } = require('./module-workspaces');
@@ -6934,7 +6934,7 @@ function agentChangeOut(given, who, { withSpace = false } = {}) {
   if (!why) {
     const at = moduleAccessAt(found, who, 'space', space, 'own');
     if (at.error) why = at.error;
-    else if (c.change === 'commented') why = issueCommentUndoWhy(c, at)?.error || null;
+    else if (c.change === 'commented') why = c.thread ? agentCommentUndoWhy(c) : issueCommentUndoWhy(c, at)?.error || null;
     else if (pulledChange(c)) {
       const a = issueAdapterOf(issuePulls.get(c.space).provider);
       if (c.change !== 'edited') why = issuesLib.SAY.undoOnGitHub;
@@ -6997,6 +6997,26 @@ async function undoAgentObject(req, res, given, match) {
   const user = currentUser(req);
   const who = moduleViewer(req);
   const tz = typeof req.body?.tz === 'string' ? req.body.tz : null;
+  // A core comment the agent added (plan-agent-documents-whiteboard.md, contract 7): its Undo takes the comment out, as this
+  // person, who must still reach the module there.
+  if (given.change === 'commented' && given.thread) {
+    try {
+      const done = agentRecordsHere().undo(given.id, match, user.key, (c) => {
+        const found = modules.enabled(c.object.module);
+        const space = store.spaceById(c.space);
+        if (!found || !space) throw new RecordsError(UNDO_WHY.gone, 409);
+        const at = moduleAccessAt(found, who, 'space', space, 'own');
+        if (at.error) throw new RecordsError(at.error, at.status);
+        const refused = commentsForAgents.agentTakeBack(c.space, c.thread, c.comment, c.agent);
+        if (refused) throw new RecordsError(refused.error, refused.status);
+        noteActivity(found.manifest.id, `undid ${agentShownName(store.userByKey(c.agent))}'s comment`, at.ctx.by, at.ctx.scopeKey);
+      });
+      return void res.json({ ok: true, change: done.change, object: { module: done.object.module, kind: done.object.kind, id: done.object.id, scope: 'space', space: done.space } });
+    } catch (err) {
+      if (!(err instanceof RecordsError)) throw err;
+      return void res.status(err.status).json({ error: err.message });
+    }
+  }
   // Pulled work in a space that writes back: the undo is another write to the service, held to the same rules (undoThrough); a
   // comment's is its delete (undoComment). A comment is never undone any other way.
   if (given.change === 'commented' && !pulledChange(given)) {
@@ -7100,6 +7120,8 @@ async function undoThrough(who, c) {
   moduleHolds.dropKeyed(c.object.module, c.id);
   return { by: at.ctx.by };
 }
+// Why an agent's core comment `c` (a `commented` change with `thread`) can't be undone now: it was taken out already.
+const agentCommentUndoWhy = (c) => (commentsForAgents.agentCommentThere(c.space, c.thread, c.comment, c.agent) ? null : COMMENT_AGENT_SAY.gone);
 // Why the person at `at` (moduleAccessAt's) may not undo the agent's comment `c` now, as { status, error }, or null: the space must
 // still follow with writing on, they need `write_out`, the comment must still be remembered as the agent's in `posted`, and only an
 // owner may delete a comment someone else made here (decision 8 of plan-github-full-sync.md: the agent made it, so not a moderator).
@@ -8743,13 +8765,17 @@ app.delete('/api/spaces/:id/tags/:tag', (req, res) => {
 });
 
 // --- comments (documentation/plans/plan-comments.md, steps 1 and 2a; server/comments.js) ----------------------------------
-// Threads on a module's objects, kept by core, one file per space. Who may: signed in (never a guest, the access key or an
-// agent), in the space, and holding the module's `read` there; writing takes the Roles permission `comment` too. The module
-// must say `"comments"` and be on in the space for this person. The routes and their rules are server/comments.js's.
+// Threads on a module's objects, kept by core, one file per space. Who may: signed in (never a guest or the access key), in the
+// space, and holding the module's `read` there; writing takes the Roles permission `comment` too. The module must say
+// `"comments"` and be on in the space for this person. An agent's token reaches only the routes the gate lists (the read, the
+// reply, the resolve and the edit, each needing the Agent column's `comment` row: plan-agent-documents-whiteboard.md, contract
+// 7), in its own spaces, with its column as its permissions; the routes add the agent's own checks. The routes and their
+// rules are server/comments.js's.
 const COMMENT_SEE = "You can't see comments here.";
 const COMMENT_WRITE = "You can't comment here.";
 function commentAccess(req, res, moduleId, need) {
-  if (req.agent) return void res.status(403).json({ error: COMMENT_SEE }); // an agent never reaches these (the gate's list), and is refused if it did
+  // An agent reaches only what the gate lets on; a set-up agent never (it reads nothing in a space).
+  if (req.agent && (!req.agent.rule || agentKindOf(req.agent.user) !== 'agent')) return void res.status(403).json({ error: COMMENT_SEE });
   const who = moduleViewer(req);
   if (!who || who.keyed) return void res.status(401).json({ error: 'Sign in first.' });
   const space = store.spaceById(req.params.id);
@@ -8782,7 +8808,8 @@ function commentReaders(manifest, spaceId, keys) {
     return moduleCan(manifest, store.spacePermissions(k, spaceId), 'read');
   });
 }
-mountComments(app, {
+// The agents' helpers (server/comments.js): the runner's `comment` effect, and the review list's line and Undo.
+const commentsForAgents = mountComments(app, {
   comments,
   access: commentAccess,
   alive: (manifest, spaceId, object) => commentObjectAlive(moduleData, manifest, spaceId, object),
@@ -8791,7 +8818,25 @@ mountComments(app, {
   shownName: (manifest) => modules.shownName(manifest),
   noteActivity,
   tooLarge: (req) => refusedLine(req, 413, REFUSED_SAY.tooLarge, { detail: 'Its limit is 8192 bytes.' }),
+  nameOf: (user) => (user.agent ? agentShownName(user) : user.displayName),
+  canRead: (manifest, perms) => moduleCan(manifest, perms, 'read'),
+  agentWrote: ({ user, space, manifest, thread, comment }) => agentCommentNoted({ agent: user, spaceId: space.id, manifest, object: thread.object, thread: thread.id, comment: comment.id }),
 });
+// An agent's new comment as its change in the review list (`commented`, with the thread's and the comment's ids): the object it is
+// on, as the module's own kinds name it (a part is its object's: a block's comment is on its board), else the thread itself.
+// Never throws: a record that can't be kept is said in the server's log and the comment stands.
+function agentCommentNoted({ agent, spaceId, manifest, object, thread, comment, request }) {
+  const at = ownObjectAt(manifest, `space:${spaceId}`, object);
+  const pointer = at
+    ? { module: manifest.id, kind: at.ref.kind, id: at.ref.id, scope: 'space', key: at.key }
+    : { module: manifest.id, kind: 'object', id: thread, scope: 'space', key: object };
+  const stored = moduleData.get(manifest.id, `space:${spaceId}`, pointer.key);
+  const kept = agentRecordsHere().noteObject({
+    agent: agent.key, space: spaceId, change: 'commented', object: pointer, versionAfter: stored ? stored.version : 0, held: false,
+    thread, comment, ...(request ? { request } : {}),
+  });
+  if (!kept) console.warn(`${currentEnvironment().slug ? `[${currentEnvironment().slug}] ` : ''}An agent's comment could not be kept for an undo.`);
+}
 
 // --- saved layouts ------------------------------------------------------------------------------
 // Named arrangements of a space's canvas (documentation/plans/plan-saved-layouts.md, step 1; server/layouts.js):
@@ -11043,6 +11088,8 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
     const outcome = moduleActionOutcome(answer, {
       phaseEnd: mayEnd,
       ownParts,
+      // One comment thread only from a module that says `"comments"` (plan-agent-documents-whiteboard.md, contract 7).
+      comments: Boolean(now.manifest.comments),
       uploaded: lib.uploaded,
       own: (ref) => refShape(ref) && ref.module === id && ref.scope === 'space' && ref.space === space.id && now.manifest.refs.produces.some((p) => p.kind === ref.kind),
       shared: (ref) => {
@@ -11061,7 +11108,7 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
     // server posts it, as a person's comment from the issue view is posted, and records it for Undo.
     if (id === issuesLib.MODULE_ID && def.name === ISSUE_COMMENT_ACTION) {
       const e = outcome.effects;
-      if (outcome.writes.length || e.links.length || e.schedules.length || e.notify.length || e.phaseEnd) return fault('result');
+      if (outcome.writes.length || e.links.length || e.schedules.length || e.notify.length || e.phaseEnd || e.comment) return fault('result');
       const out = await agentIssueComment({ ctx, space: here, found: now, input, agent, request });
       if (out.error) return end(out.status, { ok: false, error: out.error });
       return end(200, { ok: true, ...(outcome.ref ? { ref: plainRef(outcome.ref) } : {}), data: { note: out.note } });
@@ -11113,7 +11160,7 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
     const via = agentThrough(ctx, outcome.writes);
     if (via) {
       const e = outcome.effects;
-      if (via.other.length || e.links.length || e.schedules.length || e.notify.length || e.phaseEnd) return end(422, { ok: false, error: issuesLib.SAY.oneAtATime });
+      if (via.other.length || e.links.length || e.schedules.length || e.notify.length || e.phaseEnd || e.comment) return end(422, { ok: false, error: issuesLib.SAY.oneAtATime });
     }
     // The review list's records (plan-agent-edit-delete.md, step 5): an edit's earlier value is held before it is written.
     // A removal holds its part through the delete path itself (removeObject's hold, under the change's id taken here).
@@ -11189,6 +11236,8 @@ async function carryOnServer(res, { who, space, found, def, input, request, lib 
       return end(effects.refusal.status, { ok: false, error: effects.refusal.error });
     }
     agentChangesAfter(ctx, pending, inSpaceApplied, { agent, request: request.id });
+    // A comment thread it started (the `comment` effect) is its own line in the review list, with Undo.
+    if (effects.commented) agentCommentNoted({ agent, spaceId: space.id, manifest: now.manifest, object: effects.commented.object, thread: effects.commented.thread, comment: effects.commented.comment, request: request.id });
     // The main phase's end left where it was because the agent may not move it: the request stands and its note says why.
     const told = effects.note ? { ...(outcome.data && typeof outcome.data === 'object' && !Array.isArray(outcome.data) ? outcome.data : {}), note: [outcome.data?.note, effects.note].filter((t) => typeof t === 'string' && t).join(' ') } : outcome.data;
     return end(200, { ok: true, ...(outcome.ref ? { ref: plainRef(outcome.ref) } : {}), ...(told !== undefined ? { data: told } : {}), ...(Object.keys(effects.done).length ? { effects: effects.done } : {}) });
@@ -11268,7 +11317,11 @@ function agentThrough(ctx, writes) {
 // routes' own checks.
 // Made at the first request: some of what it is handed is defined further down this file.
 let actionEffectsMade = null;
-const actionEffects = () => (actionEffectsMade ||= createActionEffects({ moduleLinks, moduleHooks, modules, resolveRef, copySight, copyChangeText, hookGranted, overLimit, limitMessage, isLibraryFileRef, refFileSeen, markedForSpace, refShape, plainRef, objectKey, phaseCover }));
+// `startComment`: the comments' own start for an agent (server/comments.js agentStart), with the agent's permissions in the space.
+const actionEffects = () => (actionEffectsMade ||= createActionEffects({
+  moduleLinks, moduleHooks, modules, resolveRef, copySight, copyChangeText, hookGranted, overLimit, limitMessage, isLibraryFileRef, refFileSeen, markedForSpace, refShape, plainRef, objectKey, phaseCover,
+  startComment: ({ who, space, found, spec }) => commentsForAgents.agentStart({ user: who.user, space, manifest: found.manifest, perms: modulePerms(who, space.id), spec }),
+}));
 // The pointer a stored key is in a space, by the module's own kinds (refs.produces' keys), or null.
 function ownRefAt(manifest, scopeKey, key) {
   if (typeof scopeKey !== 'string' || !scopeKey.startsWith('space:') || typeof key !== 'string') return null;

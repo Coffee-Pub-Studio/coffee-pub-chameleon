@@ -164,7 +164,7 @@ await test('an agent\'s comment on an issue: the handler writes nothing, the ser
   const a = src.indexOf('async function carryOnServer(');
   const body = src.slice(a, src.indexOf('\n}\n', a));
   const branch = body.slice(body.indexOf('def.name === ISSUE_COMMENT_ACTION'), body.indexOf('// Writes outside the space'));
-  assert.ok(/if \(outcome\.writes\.length \|\| e\.links\.length \|\| e\.schedules\.length \|\| e\.notify\.length \|\| e\.phaseEnd\) return fault\('result'\);/.test(branch), 'a handler that writes or asks for an effect is a fault');
+  assert.ok(/if \(outcome\.writes\.length \|\| e\.links\.length \|\| e\.schedules\.length \|\| e\.notify\.length \|\| e\.phaseEnd \|\| e\.comment\) return fault\('result'\);/.test(branch), 'a handler that writes or asks for an effect is a fault');
   assert.ok(/await agentIssueComment\(\{ ctx, space: here, found: now, input, agent, request \}\)/.test(branch), 'posted as the agent, after everything is asked again');
   assert.ok(body.indexOf('def.name === ISSUE_COMMENT_ACTION') < body.indexOf('const via = agentThrough('), 'before any write is made');
   const f = src.slice(src.indexOf('async function agentIssueComment('), src.indexOf('\nfunction agentThrough('));

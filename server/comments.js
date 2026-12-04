@@ -21,6 +21,14 @@
 // `block:<id>:<rest>` is alive while that key is held. `"comments": true` is all the manifest says. The create check and the
 // sweep use the one rule, objectAlive below.
 //
+// Agents (plan-agent-documents-whiteboard.md, decision 3 and "The contract", 7): with the Agent column's `comment` row an agent
+// reads every thread of a module it may read, replies, resolves or reopens a thread it started, and edits its own comment; it
+// never deletes a comment, never re-anchors a thread and never resolves another's. It starts a thread only through its
+// module's action (the `comment` effect, server/action-effects.js, which calls agentStart below), so the module checks the
+// anchor. Its comments carry `agent: true`, taken from its account and never from what is sent, and at most LIMITS.agentPerDay
+// of them are added in a space in 24 hours, every agent's together. Its words are untrusted: the same plain-text rules as a
+// person's, and the agent is never told of anything (readers never counts it).
+//
 // Text is plain: HTML tags taken out (server/object-format.js `plain`, the product's cleaner), control and invisible characters
 // taken out, line breaks kept, at most 2,000 characters; pages draw it with the safe Markdown subset (host.util.markdown). The
 // maps are made without a prototype and a stored `__proto__` key is skipped. Nothing here logs comment text.
@@ -38,7 +46,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LIMITS = Object.freeze({
   text: 2000, quote: 200, where: 80, anchorBytes: 1024, anchorDepth: 4, mentions: 20,
   perThread: 100, perObject: 200, perSpace: 5000, perMinute: 30, listMax: 500, bodyBytes: 8 * 1024,
-  goneDays: 7, snippet: 120, parts: 8,
+  goneDays: 7, snippet: 120, parts: 8, agentPerDay: 50,
 });
 const SPACE_RE = /^[a-z0-9]{4,16}$/;
 const MODULE_RE = /^[a-z][a-z0-9-]{1,31}$/;
@@ -157,6 +165,7 @@ function readComment(c) {
     id: c.id, by: clip(c.by, 40), who: clip(c.who, 100), at: Number.isFinite(c.at) ? c.at : 0, text,
     mentions: deleted ? [] : cleanMentions(Array.isArray(c.mentions) ? c.mentions.slice(0, LIMITS.mentions) : []).mentions || [],
     rev: Number.isInteger(c.rev) && c.rev > 0 ? c.rev : 1, edited: Number.isFinite(c.edited) ? c.edited : null, deleted,
+    ...(c.agent === true ? { agent: true } : {}),
   };
 }
 function readThread(t, id) {
@@ -164,7 +173,7 @@ function readThread(t, id) {
   const comments = (Array.isArray(t.comments) ? t.comments : []).slice(0, LIMITS.perThread).map(readComment).filter(Boolean);
   if (!comments.length) return null;
   const anchor = cleanAnchor(t.anchor).anchor ?? null;
-  const resolved = isObject(t.resolved) ? { by: clip(t.resolved.by, 40), who: clip(t.resolved.who, 100), at: Number.isFinite(t.resolved.at) ? t.resolved.at : 0 } : null;
+  const resolved = isObject(t.resolved) ? { by: clip(t.resolved.by, 40), who: clip(t.resolved.who, 100), at: Number.isFinite(t.resolved.at) ? t.resolved.at : 0, ...(t.resolved.agent === true ? { agent: true } : {}) } : null;
   return {
     id, module: t.module, object: t.object, anchor, quote: cleanLine(t.quote, LIMITS.quote), where: cleanLine(t.where, LIMITS.where),
     by: clip(t.by, 40), who: clip(t.who, 100), at: Number.isFinite(t.at) ? t.at : 0, resolved, comments,
@@ -273,6 +282,15 @@ class Comments extends EventEmitter {
     return null;
   }
 
+  // When agents added the comments still in a space in the last 24 hours, oldest first: the space's daily bound on agent
+  // comments (LIMITS.agentPerDay) counts these, every agent's together. A comment taken out (an Undo, a delete) no longer counts.
+  agentTimes(spaceId) {
+    const since = this.now() - DAY_MS;
+    const out = [];
+    for (const t of Object.values(this.load(spaceId))) for (const c of t.comments) if (c.agent === true && !c.deleted && c.at > since) out.push(c.at);
+    return out.sort((a, b) => a - b);
+  }
+
   // --- reading
 
   get(spaceId, id) {
@@ -297,36 +315,37 @@ class Comments extends EventEmitter {
 
   // --- writing (the caller has checked the rights, the object and the mentions)
 
-  create(spaceId, { module, object, anchor, quote, where, text, mentions, by, who }) {
+  // `agent`: the writer is an agent account (the caller reads it from the account, never from a request).
+  create(spaceId, { module, object, anchor, quote, where, text, mentions, by, who, agent = false }) {
     const threads = this.load(spaceId);
     const all = Object.values(threads);
     if (all.length >= LIMITS.perSpace) throw new CommentError(`This place already holds ${LIMITS.perSpace.toLocaleString('en')} threads. Delete some first.`, 413);
     if (all.filter((t) => t.module === module && t.object === object).length >= LIMITS.perObject) throw new CommentError(`This already has ${LIMITS.perObject} threads. Delete some first.`, 413);
     const at = this.now();
     const id = this.newId('t', (x) => Boolean(threads[x]));
-    const comment = { id: this.newId('c', () => false), by, who: clip(who, 100), at, text, mentions, rev: 1, edited: null, deleted: null };
+    const comment = { id: this.newId('c', () => false), by, who: clip(who, 100), at, text, mentions, rev: 1, edited: null, deleted: null, ...(agent ? { agent: true } : {}) };
     const thread = { id, module, object, anchor, quote, where, by, who: clip(who, 100), at, resolved: null, comments: [comment], rev: 1, detachedAt: null };
     return { thread: this.put(spaceId, id, thread, 'added'), comment: copy(comment) };
   }
 
-  reply(spaceId, id, { text, mentions, by, who }) {
+  reply(spaceId, id, { text, mentions, by, who, agent = false }) {
     const t = this.load(spaceId)[id];
     if (!t) throw new CommentError('There is no such comment.', 404);
     if (t.comments.length >= LIMITS.perThread) throw new CommentError('This thread is full. Start a new one.', 413);
     const at = this.now();
-    const comment = { id: this.newId('c', (x) => t.comments.some((c) => c.id === x)), by, who: clip(who, 100), at, text, mentions, rev: 1, edited: null, deleted: null };
+    const comment = { id: this.newId('c', (x) => t.comments.some((c) => c.id === x)), by, who: clip(who, 100), at, text, mentions, rev: 1, edited: null, deleted: null, ...(agent ? { agent: true } : {}) };
     const earlier = [...new Set(t.comments.map((c) => c.by))];
     const thread = { ...copy(t), comments: [...copy(t.comments), comment], rev: t.rev + 1 };
     return { thread: this.put(spaceId, id, thread, 'changed'), comment: copy(comment), earlier };
   }
 
   // Resolve (true) or reopen (false). { thread, changed, earlier }: a thread already so is answered unchanged and not told.
-  setResolved(spaceId, id, resolved, { by, who }) {
+  setResolved(spaceId, id, resolved, { by, who, agent = false }) {
     const t = this.load(spaceId)[id];
     if (!t) throw new CommentError('There is no such comment.', 404);
     const earlier = [...new Set(t.comments.map((c) => c.by))];
     if (Boolean(t.resolved) === resolved) return { thread: copy(t), changed: false, earlier };
-    const thread = { ...copy(t), resolved: resolved ? { by, who: clip(who, 100), at: this.now() } : null, rev: t.rev + 1 };
+    const thread = { ...copy(t), resolved: resolved ? { by, who: clip(who, 100), at: this.now(), ...(agent ? { agent: true } : {}) } : null, rev: t.rev + 1 };
     return { thread: this.put(spaceId, id, thread, 'changed'), changed: true, earlier };
   }
 
@@ -480,10 +499,15 @@ class Comments extends EventEmitter {
 
 // --- the routes -----------------------------------------------------------------------------------------------------
 //
-// Signed in only, never a guest, never the access key, never an agent. `:id` is the space; `module` names the module (in the
-// body to start a thread, as ?module= everywhere else), so a person who may not read that module is refused before anything
-// is said of a thread. Each needs the module to say `"comments"`, to be on in the space for this person, and its `read` right;
-// writes need the Roles permission `comment` too. Deleting someone else's comment, or a whole thread, takes `manageComments`.
+// Signed in only, never a guest, never the access key. `:id` is the space; `module` names the module (in the body to start a
+// thread, as ?module= everywhere else), so a person who may not read that module is refused before anything is said of a
+// thread. Each needs the module to say `"comments"`, to be on in the space for this person, and its `read` right; writes need
+// the Roles permission `comment` too. Deleting someone else's comment, or a whole thread, takes `manageComments`.
+//
+// An agent's token reaches only the read, the reply, the resolve and the edit (server/agent-routes.js, each needing the Agent
+// column's `comment` row), with the agent's own checks here: it starts no thread by a route, re-anchors nothing, resolves or
+// reopens only a thread it started, edits only its own comment and deletes nothing (403 with the sentence, whatever the gate
+// lets on). What it writes is stored with `agent: true` from its account; whatever a body says of a writer is never read.
 //
 // deps (server/index.js):
 //   comments                the store (this environment's)
@@ -494,9 +518,28 @@ class Comments extends EventEmitter {
 //   shownName(manifest)     the module's name as this environment shows it
 //   noteActivity(moduleId, what, by, scope)
 //   tooLarge(req)           the server log's line for a body over its limit
+//   nameOf(user)            how a writer is named in a notice ("Claude (agent)" for an agent); the display name when not given
+//   canRead(manifest, perms)   whether those permissions hold the module's read right (an agent's start, agentStart)
+//   agentWrote({ user, space, manifest, thread, comment, request? })   an agent added a comment: the review list's record
+//
+// Answers the agents' helpers: agentStart (the runner's `comment` effect), agentCommentThere and agentTakeBack (the review
+// list's line and its Undo).
+const AGENT_SAY = Object.freeze({
+  anchor: 'An agent can only resolve or reopen a thread.',
+  resolve: 'An agent can resolve or reopen only a thread it started.',
+  remove: 'An agent never deletes a comment.',
+  gone: 'That comment was deleted already.',
+});
+const agentStartSay = () => `An agent starts a thread through its ${word('module')}'s comment action.`;
+const agentCapSay = () => `Agents have added as many comments as they may in this ${word('space')} today.`;
+
 function mountComments(app, deps) {
   const { comments, access, alive, readers, notify, shownName, noteActivity } = deps;
   const tooLarge = typeof deps.tooLarge === 'function' ? deps.tooLarge : () => {};
+  const nameOf = typeof deps.nameOf === 'function' ? deps.nameOf : (user) => user.displayName;
+  const canRead = typeof deps.canRead === 'function' ? deps.canRead : () => false;
+  const agentWrote = typeof deps.agentWrote === 'function' ? deps.agentWrote : () => {};
+  const isAgent = (ctx) => Boolean(ctx.user && ctx.user.agent === true);
 
   const send = (res, err) => {
     if (err instanceof CommentError) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
@@ -515,6 +558,19 @@ function mountComments(app, deps) {
     const wait = comments.take(ctx.space.id, ctx.user.key);
     if (wait === null) return false;
     res.status(429).set('Retry-After', String(wait)).json({ error: `You are commenting too fast. Wait ${wait} ${wait === 1 ? 'second' : 'seconds'}.` });
+    return true;
+  };
+  // The space's daily bound on agents' comments: null, or the seconds until the oldest of the day's leaves it.
+  const agentWait = (spaceId) => {
+    const times = comments.agentTimes(spaceId);
+    if (times.length < LIMITS.agentPerDay) return null;
+    return Math.max(1, Math.ceil((times[times.length - LIMITS.agentPerDay] + DAY_MS - comments.now()) / 1000));
+  };
+  const agentCapped = (ctx, res) => {
+    if (!isAgent(ctx)) return false;
+    const wait = agentWait(ctx.space.id);
+    if (wait === null) return false;
+    res.status(429).set('Retry-After', String(wait)).json({ error: agentCapSay() });
     return true;
   };
   const words = (req, res) => {
@@ -536,10 +592,12 @@ function mountComments(app, deps) {
   const whereOf = (ctx, thread) => thread.where || shownName(ctx.manifest);
   const about = (thread) => ({ kind: 'comment', module: thread.module, object: thread.object, thread: thread.id });
   // Who is told (plan-comments.md, "Mentions and who is told"): the people mentioned, each their own notice; the earlier
-  // writers of the thread on a reply or a resolve, one notice per thread while unread. Never the writer; only readers.
+  // writers of the thread on a reply or a resolve, one notice per thread while unread. Never the writer; only readers (so
+  // never an agent). An agent's comment tells people as a person's does (plan-agent-documents-whiteboard.md, decision 5),
+  // named as an agent ("Claude (agent) mentioned you").
   const tell = (ctx, thread, { mentioned = [], earlier = [], kind, text = '' }) => {
     const me = ctx.user.key;
-    const name = ctx.user.displayName;
+    const name = nameOf(ctx.user);
     const place = whereOf(ctx, thread);
     const toMention = readers(ctx.manifest, ctx.space.id, mentioned.filter((k) => k !== me));
     if (toMention.length) notify(ctx.manifest, ctx.space.id, toMention, { title: `${name} mentioned you`, body: `In ${place}: ${snippet(text)}`, about: about(thread) }, me);
@@ -563,6 +621,8 @@ function mountComments(app, deps) {
     res.status(404).json({ error: 'There is no such comment.' });
     return null;
   };
+  // The comment just added: the last of the thread.
+  const lastOf = (thread) => thread.comments[thread.comments.length - 1];
 
   app.get('/api/spaces/:id/comments', (req, res) => {
     const ctx = access(req, res, req.query.module, 'read');
@@ -578,6 +638,7 @@ function mountComments(app, deps) {
     const b = bodyOf(req);
     const ctx = access(req, res, b.module, 'write');
     if (!ctx) return;
+    if (isAgent(ctx)) return res.status(403).json({ error: agentStartSay() });
     if (typeof b.object !== 'string' || !OBJECT_RE.test(b.object)) return res.status(400).json({ error: `Name the ${word('object')} the comment is on.` });
     const w = words(req, res);
     if (!w) return;
@@ -606,10 +667,13 @@ function mountComments(app, deps) {
     if (!id || !threadOf(ctx, id, res)) return;
     const w = words(req, res);
     if (!w) return;
+    if (agentCapped(ctx, res)) return;
     if (limited(ctx, res)) return;
     try {
       const mentions = keptMentions(ctx, w.mentions);
-      const { thread, earlier } = comments.reply(ctx.space.id, id, { text: w.text, mentions, by: ctx.user.key, who: ctx.user.displayName });
+      const agent = isAgent(ctx);
+      const { thread, earlier } = comments.reply(ctx.space.id, id, { text: w.text, mentions, by: ctx.user.key, who: ctx.user.displayName, agent });
+      if (agent) agentWrote({ user: ctx.user, space: ctx.space, manifest: ctx.manifest, thread, comment: lastOf(thread) });
       tell(ctx, thread, { mentioned: mentions, earlier, kind: 'reply', text: w.text });
       res.status(201).json({ thread });
     } catch (err) {
@@ -622,10 +686,14 @@ function mountComments(app, deps) {
     const ctx = access(req, res, req.query.module, 'write');
     if (!ctx) return;
     const id = threadId(req, res);
-    if (!id || !threadOf(ctx, id, res)) return;
+    const t = id ? threadOf(ctx, id, res) : null;
+    if (!t) return;
     const b = bodyOf(req);
     const resolving = b.resolved !== undefined;
     const moving = b.anchor !== undefined || b.quote !== undefined;
+    const agent = isAgent(ctx);
+    if (agent && moving) return res.status(403).json({ error: AGENT_SAY.anchor });
+    if (agent && t.by !== ctx.user.key) return res.status(403).json({ error: AGENT_SAY.resolve });
     if (resolving === moving || (resolving && typeof b.resolved !== 'boolean')) return res.status(400).json({ error: 'Send resolved as true or false, or a new anchor and quote.' });
     let anchor = null;
     if (moving) {
@@ -636,7 +704,7 @@ function mountComments(app, deps) {
     if (limited(ctx, res)) return;
     try {
       if (moving) return res.json({ thread: comments.reanchor(ctx.space.id, id, { anchor, quote: cleanLine(b.quote, LIMITS.quote) }) });
-      const { thread, changed, earlier } = comments.setResolved(ctx.space.id, id, b.resolved, { by: ctx.user.key, who: ctx.user.displayName });
+      const { thread, changed, earlier } = comments.setResolved(ctx.space.id, id, b.resolved, { by: ctx.user.key, who: ctx.user.displayName, agent });
       if (changed && b.resolved) tell(ctx, thread, { earlier, kind: 'resolve' });
       res.json({ thread });
     } catch (err) {
@@ -657,6 +725,7 @@ function mountComments(app, deps) {
     if (limited(ctx, res)) return;
     try {
       const mentions = keptMentions(ctx, w.mentions);
+      // Only its writer edits a comment (the store's 403), an agent too: its own and nobody else's.
       const { thread, added } = comments.edit(ctx.space.id, id, req.params.comment, { text: w.text, mentions, rev, by: ctx.user.key });
       if (added.length) tell(ctx, thread, { mentioned: added, text: w.text });
       res.json({ thread });
@@ -668,6 +737,7 @@ function mountComments(app, deps) {
   app.delete('/api/spaces/:id/comments/:thread/:comment', (req, res) => {
     const ctx = access(req, res, req.query.module, 'read');
     if (!ctx) return;
+    if (isAgent(ctx)) return res.status(403).json({ error: AGENT_SAY.remove });
     const id = threadId(req, res);
     if (!id || !threadOf(ctx, id, res)) return;
     const c = comments.comment(ctx.space.id, id, req.params.comment);
@@ -687,6 +757,7 @@ function mountComments(app, deps) {
   app.delete('/api/spaces/:id/comments/:thread', (req, res) => {
     const ctx = access(req, res, req.query.module, 'read');
     if (!ctx) return;
+    if (isAgent(ctx)) return res.status(403).json({ error: AGENT_SAY.remove });
     if (!ctx.perms.manageComments) return res.status(403).json({ error: 'You can\'t delete threads here.' });
     const id = threadId(req, res);
     if (!id || !threadOf(ctx, id, res)) return;
@@ -699,6 +770,72 @@ function mountComments(app, deps) {
       send(res, err);
     }
   });
-}
 
-module.exports = { Comments, CommentError, mountComments, cleanText, cleanAnchor, cleanMentions, cleanComments, cleanLine, objectAlive, LIMITS, THREAD_RE, COMMENT_RE, DAY_MS };
+  // --- the agents' helpers ---------------------------------------------------------------------------------------------
+
+  // A thread an agent's request starts (the runner's `comment` effect, server/action-effects.js), as the agent `user` (an agent
+  // account; its key, name and the `agent` mark come from it), in `space`, for the module `manifest` (which says `"comments"`:
+  // the runner checked), with `perms` the agent's permissions there. `spec` is the effect as effectsOf checked its shape:
+  // { object, text, anchor?, quote?, where?, mentions? }. The same rules as a person's start, the agent's own on top: the
+  // Agent column's `comment` row, the module's read right, the object alive (its key, or a part under it), the store's 30 a
+  // minute and the space's 50 agent comments a day. Answers { refusal: { status, error } } with nothing stored, or
+  // { thread, comment, undo(), tell() }: the thread is stored and nobody is told yet; `undo` takes it out again (a later part of
+  // the request was refused), `tell` sends the mentions' notices once the whole request stood.
+  function agentStart({ user, space, manifest, perms, spec }) {
+    const refuse = (status, error) => ({ refusal: { status, error } });
+    if (!user || user.agent !== true) return refuse(403, COMMENT_SEE_SAY);
+    const ctx = { user, space, manifest, perms };
+    if (!manifest.comments) return refuse(403, `That ${word('module')} does not use comments.`);
+    if (!canRead(manifest, perms)) return refuse(403, COMMENT_SEE_SAY);
+    if (!perms.comment) return refuse(403, COMMENT_WRITE_SAY);
+    if (typeof spec.object !== 'string' || !OBJECT_RE.test(spec.object)) return refuse(400, `Name the ${word('object')} the comment is on.`);
+    const t = cleanText(spec.text);
+    if (t.error) return refuse(400, t.error);
+    const m = cleanMentions(spec.mentions);
+    if (m.error) return refuse(400, m.error);
+    const a = cleanAnchor(spec.anchor);
+    if (a.error) return refuse(400, a.error);
+    if (!alive(manifest, space.id, spec.object)) return refuse(404, 'What this comment is on is not there.');
+    if (agentWait(space.id) !== null) return refuse(429, agentCapSay());
+    const wait = comments.take(space.id, user.key);
+    if (wait !== null) return refuse(429, `You may comment again in ${wait} ${wait === 1 ? 'second' : 'seconds'}.`);
+    let thread;
+    const mentions = keptMentions(ctx, m.mentions);
+    try {
+      ({ thread } = comments.create(space.id, {
+        module: manifest.id, object: spec.object, anchor: a.anchor, quote: cleanLine(spec.quote, LIMITS.quote), where: cleanLine(spec.where, LIMITS.where),
+        text: t.text, mentions, by: user.key, who: user.displayName, agent: true,
+      }));
+    } catch (err) {
+      if (err instanceof CommentError) return refuse(err.status, err.message);
+      throw err;
+    }
+    return {
+      thread,
+      comment: thread.comments[0],
+      undo: () => { if (comments.get(space.id, thread.id)) comments.removeThread(space.id, thread.id); },
+      tell: () => tell(ctx, thread, { mentioned: mentions, text: t.text }),
+    };
+  }
+
+  // Whether the agent's comment is still there (the review list's line): the comment in that thread, not deleted, written by
+  // that agent.
+  function agentCommentThere(spaceId, threadId, commentId, agentKey) {
+    const c = comments.comment(spaceId, threadId, commentId);
+    return Boolean(c && c.by === agentKey && c.agent === true);
+  }
+
+  // The review list's Undo of an agent's comment: it is taken out as its writer's delete takes it out (the first of a thread
+  // with replies leaves "Comment deleted."). Answers null, or { status, error } when it is gone already.
+  function agentTakeBack(spaceId, threadId, commentId, agentKey) {
+    if (!agentCommentThere(spaceId, threadId, commentId, agentKey)) return { status: 409, error: AGENT_SAY.gone };
+    comments.removeComment(spaceId, threadId, commentId);
+    return null;
+  }
+
+  return { agentStart, agentCommentThere, agentTakeBack };
+}
+const COMMENT_SEE_SAY = "You can't see comments here.";
+const COMMENT_WRITE_SAY = "You can't comment here.";
+
+module.exports = { Comments, CommentError, mountComments, cleanText, cleanAnchor, cleanMentions, cleanComments, cleanLine, objectAlive, LIMITS, THREAD_RE, COMMENT_RE, DAY_MS, AGENT_SAY, agentCapSay };

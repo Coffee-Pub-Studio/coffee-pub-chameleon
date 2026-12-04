@@ -8,6 +8,17 @@
 //   schedules: [{ set: { key, at, about, notify?, repeat?, payload? } } | { cancel: { key } }]  at most LIMITS.schedules
 //   notify:    [{ title, body?, about?, to? }]                                                   at most LIMITS.notify
 //   phaseEnd:  { date }                                                                          one day, YYYY-MM-DD
+//   comment:   { object, text, anchor?, quote?, where?, mentions? }                              one thread, never a list
+//
+// `comment` starts one comment thread as the agent (plan-agent-documents-whiteboard.md, decision 3 and "The contract", 7): only
+// for a module whose manifest says `"comments"`, on `object` (a key of the module's data in the request's space, alive as
+// comments read it: its key, or a part under it), with the module's own `anchor`, `quote` and `where` as a person's page sends
+// them, and the agent's words. Its writer is the agent's account, `agent: true` from it; the answer can't name anyone else (no
+// other field is taken). It is held to the comment routes' rules and the agent's own (server/comments.js agentStart): the
+// Agent column's `comment` row, the store's 30 a minute and 50 agent comments a day in a space. It is done after the main
+// phase's end and before the notice, taken out again when the notice is refused, and its mentions are told last, once the
+// whole request stood. A comment is the module's anchor plus the agent's words, so a module checks where it goes; the server
+// checks who writes it and that its object is there.
 //
 // `phaseEnd` moves the space's main phase's end later to cover that day, by the rule a page's host.phasesCover uses (POST
 // /api/spaces/:id/phases/cover, public/phases.js coverMain: only the end moves, every later boundary with it, and never
@@ -46,15 +57,17 @@ const realDay = (v) => {
   const at = Date.parse(`${v}T00:00:00Z`);
   return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === v;
 };
+const COMMENT_KEYS = ['object', 'text', 'anchor', 'quote', 'where', 'mentions'];
 const noteLike = (v, keys) => onlyKeys(v, keys) && typeof v.title === 'string' && Boolean(v.title.trim()) && v.title.length <= 400 && text(v.body, 2000) && text(v.to, 64);
 
-// The effects in a handler's answer, checked: { fault } | { links, schedules, notify, phaseEnd? } (each a list, [] when not
-// answered; `phaseEnd` { date }, there only when answered). `own(ref)` says whether a pointer is one of the module's own kinds in the
-// request's space; `phaseEnd` whether the action may move the main phase's end. The faults: 'links', 'schedules', 'notify'
-// (more than the count), 'linkEnd' (a link not from the module's own object), 'about' (a schedule or notice about
-// something not its own), 'phaseEnd' (the action's manifest does not say it may), 'phaseDay' (not one day), 'result' (any
-// other shape).
-function effectsOf(result, { own, phaseEnd: mayEnd = false }) {
+// The effects in a handler's answer, checked: { fault } | { links, schedules, notify, phaseEnd?, comment? } (each a list, [] when
+// not answered; `phaseEnd` { date } and `comment` its fields, there only when answered). `own(ref)` says whether a pointer is one
+// of the module's own kinds in the request's space; `phaseEnd` whether the action may move the main phase's end; `comments`
+// whether the module's manifest says `"comments"`. The faults: 'links', 'schedules', 'notify' (more than the count), 'linkEnd' (a
+// link not from the module's own object), 'about' (a schedule or notice about something not its own), 'phaseEnd' (the action's
+// manifest does not say it may), 'phaseDay' (not one day), 'comments' (more than one thread), 'commentsOff' (a module that does
+// not use comments), 'result' (any other shape).
+function effectsOf(result, { own, phaseEnd: mayEnd = false, comments: mayComment = false }) {
   const listOf = (name) => {
     const v = result[name];
     if (v === undefined || v === null) return [];
@@ -113,7 +126,18 @@ function effectsOf(result, { own, phaseEnd: mayEnd = false }) {
     if (!realDay(result.phaseEnd.date)) return { fault: 'phaseDay' };
     phaseEnd = { date: result.phaseEnd.date };
   }
-  return { links, schedules, notify, ...(phaseEnd ? { phaseEnd } : {}) };
+  // One comment thread: exactly its fields, `object` and `text` as text, the rest as the comment rules then take them. A list
+  // is more than one, whatever it holds.
+  let comment = null;
+  if (result.comment !== undefined && result.comment !== null) {
+    if (Array.isArray(result.comment)) return { fault: 'comments' };
+    if (!mayComment) return { fault: 'commentsOff' };
+    const c = result.comment;
+    if (!onlyKeys(c, COMMENT_KEYS) || typeof c.object !== 'string' || typeof c.text !== 'string') return { fault: 'result' };
+    if (!text(c.quote, 4000) || !text(c.where, 4000) || (c.mentions !== undefined && c.mentions !== null && !Array.isArray(c.mentions))) return { fault: 'result' };
+    comment = { object: c.object, text: c.text, ...(c.anchor !== undefined ? { anchor: c.anchor } : {}), ...(typeof c.quote === 'string' ? { quote: c.quote } : {}), ...(typeof c.where === 'string' ? { where: c.where } : {}), ...(Array.isArray(c.mentions) ? { mentions: c.mentions } : {}) };
+  }
+  return { links, schedules, notify, ...(phaseEnd ? { phaseEnd } : {}), ...(comment ? { comment } : {}) };
 }
 
 // The faults above in words, after "<Module> could not carry that out: " (server/module-actions.js faultWords).
@@ -125,18 +149,24 @@ const EFFECT_FAULT_WORDS = {
   about: () => `it tried to set a reminder or send a notice about something that is not its own in this ${word('space')}`,
   phaseEnd: () => `it tried to move this ${word('space')}'s dates, which that action may not`,
   phaseDay: () => `it named a last day that is not a day written as YYYY-MM-DD`,
+  comments: () => 'it tried to start more than 1 comment thread at once',
+  commentsOff: () => `it tried to start a comment thread, which that ${word('module')} does not use`,
 };
 
 // `deps`, all from server/index.js, each the very function or service the routes use (the services its per-environment
 // proxies): { moduleLinks, moduleHooks, modules, resolveRef, copySight, copyChangeText, hookGranted, overLimit,
-// limitMessage, isLibraryFileRef, refFileSeen, markedForSpace, refShape, plainRef, objectKey, phaseCover }.
+// limitMessage, isLibraryFileRef, refFileSeen, markedForSpace, refShape, plainRef, objectKey, phaseCover, startComment }.
+// `startComment({ who, space, found, spec })` is server/comments.js agentStart as the agent: { refusal } or { thread, comment,
+// undo(), tell() }.
 // `phaseCover` is the cover route's own rule, { refusal(who, space), move(space, day), putBack(spaceId, dates) }: `refusal`
 // the sentence when `who` may not move the space's dates (null when they may), `move` answers { moved: false } or { moved:
 // true, label, before } once the end is moved (it throws its refusals with a status), `putBack` stores the dates as they were.
 function createActionEffects(deps) {
-  const { moduleLinks, moduleHooks, modules, resolveRef, copySight, copyChangeText, hookGranted, overLimit, limitMessage, isLibraryFileRef, refFileSeen, markedForSpace, refShape, plainRef, objectKey, phaseCover } = deps;
+  const { moduleLinks, moduleHooks, modules, resolveRef, copySight, copyChangeText, hookGranted, overLimit, limitMessage, isLibraryFileRef, refFileSeen, markedForSpace, refShape, plainRef, objectKey, phaseCover, startComment } = deps;
   // Every refusal is one sentence that starts by saying nothing was changed, then why.
   const sentence = (why) => `Nothing was changed: ${String(why || '').replace(/[.\s]+$/, '')}.`;
+  // A route's sentence ("What this comment is on is not there.") as the part after the colon.
+  const lowerFirst = (s) => { const t = String(s || ''); return t.charAt(0).toLowerCase() + t.slice(1); };
   const refuse = (status, why) => ({ refusal: { status, error: sentence(why) } });
   const thrown = (err) => {
     if (!err.status && !(err instanceof StoreError)) throw err;
@@ -149,9 +179,10 @@ function createActionEffects(deps) {
   // and the handler answers it again if one should stand. Answers { refusal: { status, error } } with everything here put
   // back, or { done } with what was done, as the request's outcome keeps it:
   //   { links?: { added, removed }, schedules?: { set: [key], cancelled: [key] }, notified?: n,
-  //     phaseEnd?: { moved: true, end } | { moved: false, why } }
+  //     phaseEnd?: { moved: true, end } | { moved: false, why }, comment?: { thread, comment } }
   // (`phaseEnd` only when the end moved, or when the asker's rights kept it where it was: then `note` beside `done` is the
-  // sentence for the request's note).
+  // sentence for the request's note). A thread started is also answered beside `done` as `commented`: { thread, comment,
+  // object }, the thread's and the comment's ids and the key it is on, for the review list's record.
   function apply({ effects, who, space, found, ctx, changed = [] }) {
     const { manifest } = found;
     const id = manifest.id;
@@ -176,8 +207,10 @@ function createActionEffects(deps) {
     const linkUndo = new Map(); // objectKey(from) -> { from, items }: the links it held before this request
     const scheduleUndo = new Map(); // schedule key -> the stored schedule as it was, or null
     let phaseUndo = null; // the space's dates as they were before this request moved the main phase's end
+    let started = null; // the comment thread this request started (agentStart's answer), taken out again on a refusal
     const undo = () => {
       try {
+        if (started) started.undo();
         if (phaseUndo) phaseCover.putBack(space.id, phaseUndo.dates);
         for (const { from, items } of linkUndo.values()) moduleLinks.putBack(from, items);
         if (scheduleUndo.size) moduleHooks.putBack(id, scopeKey, [...scheduleUndo.entries()].map(([key, record]) => ({ key, record })));
@@ -291,6 +324,13 @@ function createActionEffects(deps) {
       }
     }
 
+    // --- one comment thread, as the agent (server/comments.js agentStart): stored now, its mentions told last --------------------
+    if (effects.comment) {
+      const out = typeof startComment === 'function' ? startComment({ who, space, found, spec: effects.comment }) : { refusal: { status: 500, error: 'comments are not ready' } };
+      if (out.refusal) return fail(refuse(out.refusal.status, lowerFirst(out.refusal.error)));
+      started = out;
+    }
+
     // --- the notice, last: nothing after it can fail ------------------------------------------------------------------------
     let notified = null;
     for (const n of effects.notify) {
@@ -314,14 +354,16 @@ function createActionEffects(deps) {
 
     // What the request did, for its outcome. A schedule counts as cancelled when it was there before and is not now
     // (taken off because its object changed, or cancelled by the handler), and as set when the handler set it.
+    if (started) started.tell();
     const cancelled = [...scheduleUndo.entries()].filter(([key, record]) => record && !moduleHooks.record(id, scopeKey, key)).map(([key]) => key);
     const done = {
       ...(added || removed ? { links: { added, removed } } : {}),
       ...(setKeys.length || cancelled.length ? { schedules: { set: setKeys, cancelled } } : {}),
       ...(notified !== null ? { notified } : {}),
       ...(phaseDone ? { phaseEnd: phaseDone } : {}),
+      ...(started ? { comment: { thread: started.thread.id, comment: started.comment.id } } : {}),
     };
-    return { done, ...(phaseNote ? { note: phaseNote } : {}) };
+    return { done, ...(phaseNote ? { note: phaseNote } : {}), ...(started ? { commented: { thread: started.thread.id, comment: started.comment.id, object: started.thread.object } } : {}) };
   }
 
   return { apply };

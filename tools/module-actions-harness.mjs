@@ -13,6 +13,8 @@
 // { refused: <the sentence>, status: 422 }, or { fault: 'result' } for a record that holds no list of ids. The page adapter gives no ctx.tags.
 // The module's settings (ctx.settings) are the world's `settings` both ways ({} when none), and ctx.util.label reads the module's
 // own labels as its manifest names them (server/module-labels.js effectiveLabels with no template), as the server hands them.
+// A `comment` effect ({ object, text, anchor?, quote?, where?, mentions? }: one thread started as the agent) is answered in
+// `effects.comment` for a module whose manifest says `"comments"`, else { fault: 'commentsOff' }; a list is { fault: 'comments' }.
 // A world is { space: { id, name, budget?, phases?, createdAt? }, phases: [{ id, label?, main? }], bands: [...], people: [{ key,
 // name }], summaries: [{ ref, title, subtitle, kind, copy?, twinOf?, module? }], currency?, settings?, rows: { key: value },
 // shared?: { key: value } (the module's environment data), person?: { key: value } (the page person's own), geocode?: [{ title,
@@ -186,6 +188,9 @@ export async function onRunner(id, action, input, world, o = {}) {
   const out = outcomeOf(answer, {
     phaseEnd: mayEnd,
     ownParts,
+    // One comment thread (`comment`) only from a module whose manifest says `"comments"`, as server/index.js holds it; where it goes
+    // (the object alive, the agent's rights, the bounds) is the server's to check, so the harness answers the effect as given.
+    comments: Boolean(manifestOf(id).comments),
     own: (ref) => ref.module === id && ref.scope === 'space' && ref.space === space && (!kinds || kinds.includes(ref.kind)),
     shared: (ref) => { const k = ref.module === id && ref.scope === 'environment' && !ref.space ? marked.find((x) => x.kind === ref.kind) : null; return k ? k.key.replace('{id}', String(ref.id)) : null; },
   });
