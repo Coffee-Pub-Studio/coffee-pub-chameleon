@@ -88,7 +88,7 @@ Specific enough to build from. Where a fact needs the build to confirm it, it sa
 
 ### The text
 
-- A picture is the Markdown `![alt](upload:<id>)`, `alt` plain text with no `]`, `<id>` the id the upload route
+- A picture is the Markdown `![alt](upload:<id>)`. The alt text is plain text, and the id is the one the upload route
   answered. It is an inline form, as Markdown makes it: it can stand inside a paragraph, a list row or a table cell.
 - A picture with any other address (a web address, a data address, a path) stays what it is today: a source node,
   shown as text, kept exactly. Nothing outside the server's own uploads is ever fetched (plan-documents decision 9).
