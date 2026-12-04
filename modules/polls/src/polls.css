@@ -30,6 +30,10 @@
 /* A choice is two parts in one box: the row (its name, the bar, the count) and, only when it has a detail, the detail beneath it. */
 .choice { overflow: hidden; border-radius: var(--radius-small); background: var(--surface-field); }
 .choice.has-detail > .opt { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* A choice nobody can vote in takes a tab stop (polls.js syncTips). The shared tooltip does not show on keyboard focus for a control inside a
+   module that already holds focus, so the voters are written out under the choice while it has focus. */
+.choice:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.choice[tabindex]:not([data-voters=""]):focus-visible::after { content: "Voted by " attr(data-voters); display: block; padding: var(--space-1) var(--pad-row-x) var(--space-2); color: var(--text-muted); font-size: var(--text-12); line-height: 16px; overflow-wrap: anywhere; }
 .optdetail { padding: var(--space-1) var(--pad-row-x) var(--space-2); color: var(--text-muted); font-size: var(--text-12); line-height: 16px; overflow-wrap: anywhere; }
 
 /* What is least important sits last: how many to pick, who started it, when it closes. */

@@ -337,6 +337,19 @@
       if (el.dataset.voters) parts.push(`Voted by ${el.dataset.voters}`);
       if (parts.length) el.dataset.tip = parts.join('. ');
       else delete el.dataset.tip;
+      // A row nobody can vote in (closed, or a viewer who may not vote) is a disabled button: neither the keyboard nor a long press
+      // reaches it. Its choice takes the tab stop and carries the same words as its name, so who voted is not lost.
+      const row = el.querySelector('.opt');
+      const reach = Boolean(row && row.disabled && el.dataset.tip);
+      if (reach) {
+        el.tabIndex = 0;
+        el.setAttribute('role', 'group');
+        el.setAttribute('aria-label', `${el.dataset.full}, ${row.querySelector('.num').textContent.replace(/\s*\u00b7\s*/g, ', ').replace(/\s+/g, ' ').trim()}. ${el.dataset.voters ? `Voted by ${el.dataset.voters}` : ''}`.trim());
+      } else {
+        el.removeAttribute('tabindex');
+        el.removeAttribute('role');
+        el.removeAttribute('aria-label');
+      }
     }
   }
   if (window.ResizeObserver) {
