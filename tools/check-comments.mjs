@@ -321,8 +321,15 @@ await test('no public route reads the store: shared pages, the shared door, book
   const doc = { title: 'T', sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', lines: [] }] }] };
   assert.throws(() => cleanDocument({ ...doc, comments: [{ text: 'secret' }] }, [], []), (err) => err.status === 400);
   assert.throws(() => cleanDocument({ ...doc, sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', lines: [], comments: [] }] }] }, [], []), (err) => err.status === 400);
-  const agentRoutes = fs.readFileSync(path.join(ROOT, 'server', 'agent-routes.js'), 'utf8');
-  assert.ok(!/spaces\/:id\/comments/.test(agentRoutes), 'no agent route reaches the comments (step 6 is later)');
+  // Agents reach only the read, the reply, the resolve and the edit, each needing the Agent column's `comment` row
+  // (plan-agent-documents-whiteboard.md, contract 7; tools/check-agent-comments.mjs covers what they may do there).
+  const { AGENT_ROUTES } = require('../server/agent-routes.js');
+  assert.deepEqual(AGENT_ROUTES.filter((r) => r.path.includes('/comments')).map((r) => `${r.method} ${r.path} ${r.needs}`).sort(), [
+    'get /api/spaces/:id/comments comment',
+    'patch /api/spaces/:id/comments/:thread comment',
+    'patch /api/spaces/:id/comments/:thread/:comment comment',
+    'post /api/spaces/:id/comments/:thread comment',
+  ], 'no agent route starts a thread or deletes one');
 });
 
 // --- Part 2: a server ---------------------------------------------------------------------------------------------------

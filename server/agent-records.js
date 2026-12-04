@@ -6,7 +6,7 @@
 //              object: { module, kind, id, scope, key }, version, reason? }], (an ordinary agent's ask: delete)
 //     changes: [{ id, agent, space, change, at, undoneBy?, undoneAt?,
 //                 before?, after?                           (a set-up change: made, changed)
-//                 object: { module, kind, id, scope, key }, part?, versionAfter, held, request?, ask?, fields?, comment? }] }
+//                 object: { module, kind, id, scope, key }, part?, versionAfter, held, request?, ask?, fields?, comment?, thread? }] }
 //                                                           (added, edited, deleted, commented)
 // A set-up ask (`ask`: add, remove or moderator; `on` for the moderator tick) is about one person (`person`, a key) in a space
 // the agent made. A delete ask (`ask`: delete) is about one object at one version (the key's version when it was asked), with
@@ -27,7 +27,9 @@
 // (`onDrop(change)` is told, so its hold goes with it). An edit of work pulled from an issue keeps `fields`, the names of the parts it
 // changed (server/issues.js CHANGED_PARTS), so its Undo puts back only those. `commented` is a comment the agent made on an issue
 // (Planner - Projects' addComment): the work's pointer and `comment`, the service's id for it; nothing is held, and its Undo deletes
-// the comment (plan-github-full-sync.md, section 8).
+// the comment (plan-github-full-sync.md, section 8). Or a core comment the agent added (server/comments.js; plan-agent-documents-
+// whiteboard.md, contract 7): `thread` and `comment` are its thread's and its own ids ("t-..." and "c-..."), `object` the object
+// it is on; nothing is held, and its Undo takes the comment out.
 // Keys and ids only, never a person's name or an object's content; the names a set-up change holds are the space's own, as
 // Set up shows them.
 // Every method is synchronous from its check to its write, so two answers to one ask cannot both win. Written whole each
@@ -62,6 +64,8 @@ const MODULE_RE = /^[a-z0-9-]{1,40}$/;
 const KIND_RE = /^[a-z][a-z0-9-]{0,39}$/;
 const OBJECT_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const DATA_KEY_RE = /^[A-Za-z0-9_.:/-]{1,128}$/;
+// A core comment's thread and comment ids.
+const { THREAD_RE: CORE_THREAD_RE, COMMENT_RE: CORE_COMMENT_RE } = require('./comments');
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const when = (v) => typeof v === 'number' && Number.isFinite(v);
 const version = (v) => Number.isSafeInteger(v) && v >= 0;
@@ -132,8 +136,10 @@ function cleanChange(c) {
     if (c.change !== 'commented' && typeof c.part === 'string' && DATA_KEY_RE.test(c.part) && c.part !== object.key) out.part = c.part;
     if (c.change === 'edited' && Array.isArray(c.fields)) out.fields = PARTS.filter((k) => c.fields.includes(k));
     if (c.change === 'commented') {
-      if (!Number.isSafeInteger(c.comment) || c.comment <= 0) return null;
+      const core = typeof c.thread === 'string' && CORE_THREAD_RE.test(c.thread) && typeof c.comment === 'string' && CORE_COMMENT_RE.test(c.comment);
+      if (!core && (c.thread !== undefined || !Number.isSafeInteger(c.comment) || c.comment <= 0)) return null;
       out.comment = c.comment;
+      if (core) out.thread = c.thread;
       out.held = false;
     }
   }
