@@ -51,9 +51,9 @@
 .opt .num { flex: none; color: var(--text-muted); font-size: var(--text-12); }
 .opt.mine .name::before { content: '\2713 '; color: var(--accent); font-weight: var(--weight-strong); }
 
-/* Your vote is a quiet mark on the row (an accent bar at its edge, the check and a bolder name), not a fill: a filled row
-   outweighed the question above it. The row keeps the plain row fill; the bar behind it is the vote count alone. */
-.poll .opt.on, .poll .opt.on:hover { background: var(--s); box-shadow: inset 3px 0 0 var(--accent); }
+/* Your vote is the row's fill (--selected-bg, the design system's selected state: a fill, never an edge, ring or inset
+   shadow), with the check and a bolder name. The bar behind it is the vote count alone. */
+.poll .opt.on, .poll .opt.on:hover { background: var(--selected-bg); }
 .poll .opt.on .name { font-weight: var(--weight-strong); }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
