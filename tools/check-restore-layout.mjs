@@ -282,6 +282,25 @@ try {
       assert.deepEqual([g.navLeft, g.navTop, g.navW], [0, 44, 232], `the nav is 232px wide under the top bar (${JSON.stringify(g)})`);
       assert.ok(g.stripH > 0, 'the status strip shows in this space');
       assert.deepEqual([g.stripLeft, g.stripRight, g.workLeft], [g.navRight, g.inner, g.navRight], `the strip runs from the nav's right edge to the window's, the work area under it (${JSON.stringify(g)})`);
+      // The head is a header band (Thomas, 2026-12-04), not a row: as tall as the strip's row beside it so the two rules line up,
+      // not drawn as a row, its name larger and heavier than the rows' labels, on a surface of its own.
+      const band = await tab.eval(`(() => { const h = document.querySelector('#space-nav > .space-nav-head'), s = document.getElementById('subnav'); const hb = h.getBoundingClientRect(), sb = s.getBoundingClientRect(); const cs = (e) => getComputedStyle(e); const name = h.querySelector('.crumb-label'), row = document.querySelector('#space-nav [data-layout-tab] .layout-tab-label, #space-nav [data-layout-tab]'); return { hTop: hb.top, hBottom: hb.bottom, hH: hb.height, sTop: sb.top, sBottom: sb.bottom, sH: sb.height, rowClass: [h, h.querySelector('.space-switcher-button')].some((e) => e.classList.contains('space-nav-row')) || h.classList.contains('core-link'), nameSize: parseFloat(cs(name).fontSize), nameWeight: Number(cs(name).fontWeight), rowSize: parseFloat(cs(row).fontSize), rowWeight: Number(cs(row).fontWeight), nameH: name.getBoundingClientRect().height, bg: cs(h).backgroundColor, navBg: cs(document.getElementById('space-nav')).backgroundColor, rule: cs(h).borderBottomWidth, label: name.textContent }; })()`);
+      assert.deepEqual([band.hTop, band.hBottom, band.hH], [band.sTop, band.sBottom, band.sH], `the nav's head is exactly the strip's row: same top, same bottom rule, same height (${JSON.stringify(band)})`);
+      assert.equal(band.rowClass, false, 'the head is not drawn as a row (no space-nav-row or core-link on it)');
+      assert.ok(band.nameSize > band.rowSize && band.nameWeight > band.rowWeight, `the space's name is larger and heavier than the rows' labels (${band.nameSize}px ${band.nameWeight} against ${band.rowSize}px ${band.rowWeight})`);
+      assert.notEqual(band.bg, band.navBg, 'the band has a surface of its own, not the nav\'s');
+      assert.equal(band.rule, '1px', 'a rule below the band');
+      assert.ok(band.nameH < band.hH, 'a long name is one line: the band does not grow with it');
+      // Folded: the same height, the space's icon alone in it.
+      await tab.click('#space-nav-fold');
+      await sleep(600);
+      const folded = await tab.eval(`(() => { const h = document.querySelector('#space-nav > .space-nav-head'); const b = h.getBoundingClientRect(), s = document.getElementById('subnav').getBoundingClientRect(); const i = h.querySelector('.space-switcher-button > i:first-child').getBoundingClientRect(); return { h: b.height, sH: s.height, cx: Math.round(i.left + i.width / 2), mid: Math.round((b.left + b.right) / 2), label: getComputedStyle(h.querySelector('.crumb-label')).display, caret: getComputedStyle(h.querySelector('.space-switcher-caret')).display, tip: h.querySelector('.space-switcher-button').dataset.tip }; })()`);
+      assert.equal(folded.h, folded.sH, `folded, the band is still the strip's row height (${JSON.stringify(folded)})`);
+      assert.ok(Math.abs(folded.cx - folded.mid) <= 1, `folded, the space's icon is centred in it (${JSON.stringify(folded)})`);
+      assert.deepEqual([folded.label, folded.caret], ['none', 'none'], 'folded, no name and no caret');
+      assert.ok(folded.tip, 'folded, the icon still names the space on hover');
+      await tab.click('#space-nav-fold'); // open again
+      await sleep(400);
       // Home over the space: no nav.
       await tab.click('#brand-home-link');
       await sleep(1500);
