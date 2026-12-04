@@ -506,12 +506,13 @@ function judge(context, phone, windows) {
       }
       if (b.band === 'title') {
         if (b.font && b.font !== want.titleFont) bad('title words', `${b.font}px`, `${want.titleFont}px`);
-        if (b.left !== null && Math.abs(b.left - want.titleLeft) > 0.5) bad('title bar inset, start', b.left, want.titleLeft);
-        // EXCEPTION: the Chat's title bar, when it ends under the side column's own toggle (#side-column-toggle, laid over the bar's
-        // end, style.css), stops its tools 40 px from the end: 4 px, the 28 px toggle and the 8 px around it. With the call's title
-        // bar above it (drawn all the time, plan-workspaces.md decision 15) the toggle is over that bar's end instead, and the chat's is the frame's.
-        const endWant = w.kind === 'chat' && b.underToggle ? 40 : want.titleRight;
-        if (b.right !== null && Math.abs(b.right - endWant) > 0.5) bad('title bar inset, end', b.right, endWant);
+        // EXCEPTION: the Chat's title bar, when it starts under the side column's own toggle (#side-column-toggle, laid over the
+        // bar's start, style.css: the column is right of the canvas, its handle at its top left, plan-left-nav-layout.md step 1),
+        // starts its icon 40 px in: 4 px, the 28 px toggle and the 8 px around it. With the call's title bar above it (drawn all
+        // the time, plan-workspaces.md decision 15) the toggle is over that bar's start instead, and the chat's is the frame's.
+        const startWant = w.kind === 'chat' && b.underToggle ? 40 : want.titleLeft;
+        if (b.left !== null && Math.abs(b.left - startWant) > 0.5) bad('title bar inset, start', b.left, startWant);
+        if (b.right !== null && Math.abs(b.right - want.titleRight) > 0.5) bad('title bar inset, end', b.right, want.titleRight);
       }
       if (b.band === 'toolbar') {
         if (b.left !== null && Math.abs(b.left - want.toolbarLeft) > 0.5) bad('toolbar inset, start', b.left, want.toolbarLeft);

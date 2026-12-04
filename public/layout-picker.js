@@ -198,7 +198,7 @@ export function droppedNote(dropped, nameOf = (id) => id) {
   if (stack.length) lines.push(`${andList(stack)} can't share a column, so ${stack.length > 1 ? 'they were' : 'it was'} taken out.`);
   const full = of('full');
   if (full.length) lines.push(`There is no area left for ${andList(full)}, so ${full.length > 1 ? 'they were' : 'it was'} taken out.`);
-  if (of('column').length) lines.push('The chat and the call keep their column on the left, so they are not in an area.');
+  if (of('column').length) lines.push('The chat and the call keep their column on the right, so they are not in an area.');
   return lines.join(' ');
 }
 
@@ -292,7 +292,7 @@ export function createLayoutPicker({
       </ol>
       <section class="layout-picker-part" data-part="1" aria-labelledby="${uid}-h1">
         <h3 class="layout-picker-title" id="${uid}-h1" tabindex="-1">Pick a shape</h3>
-        <p class="layout-picker-lead">The chat and the call keep their column on the left. Pick how the areas beside it are laid out.</p>
+        <p class="layout-picker-lead">The chat and the call keep their column on the right. Pick how the areas beside it are laid out.</p>
         <div class="layout-picker-shapes" role="radiogroup" aria-labelledby="${uid}-h1"></div>
       </section>
       <section class="layout-picker-part" data-part="2" aria-labelledby="${uid}-h2">
