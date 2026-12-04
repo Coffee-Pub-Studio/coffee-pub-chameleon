@@ -5,15 +5,15 @@
 //   1. the head: the space switcher (`space-switcher`, space.js: the space's icon, its name and a caret; its menu is the
 //      shared switcher's: the spaces, New <space word>, Leave last);
 //   2. the list, which scrolls inside the nav: the workspaces (`layout-tabs`, space.js: one row each in layoutTabs()
-//      order, the faces and the chevron menu beside each; the one shown has aria-current="page" and the chosen fill), then
-//      New workspace (a plus, and a chevron for its menu: New workspace for everyone, Manage tabs). There are no module
+//      order, the faces and the caret menu beside each; the one shown has aria-current="page" and the chosen fill), then
+//      New workspace (a plus, and a caret for its menu: New workspace for everyone, Manage tabs). There are no module
 //      rows: what a workspace holds is not something to press in the nav (Thomas, 2026-12-04);
 //   3. a gap, then the foot, which stays put: the fold button (step 5) at its start, then Set up (owners, the admin and
 //      moderators; space.js places its element), named Configuration.
 //
 // Folding (step 5, decisions 2 and 9): the fold button narrows the nav to the nav strip, 56px of icons
 // (--space-nav-w-folded): the switcher as the space's icon, each workspace's icon (who is on it as a small count, not
-// faces), New workspace's plus, the open button and Set up under it. The chevrons and the names are not drawn;
+// faces), New workspace's plus, the open button and Set up under it. The carets and the names are not drawn;
 // every control left names itself with the shared tooltip (data-tip, public/tooltip.js) as well as its aria-label, and a
 // workspace's menu or New workspace's still opens on a right-click or Shift+F10. Where it starts: with no choice kept, the
 // window's width decides (folded from 641 to 1200px, NAV_FOLD_QUERY) and keeps deciding as the window changes; a press on
@@ -59,6 +59,14 @@ export function navFolded({ choice = null, narrow = false } = {}) {
   return typeof choice === 'boolean' ? choice : Boolean(narrow);
 }
 
+// The menu caret: the one small filled triangle that says "this opens a menu". The space switcher's, each workspace
+// row's and New workspace's all draw it from here, so they stay one family (a chevron means expand or collapse, never a
+// menu). `extra` is the control's own class (space-switcher-caret, ...). Pure, for check-nav.
+export const MENU_CARET_CLASSES = 'fa-solid fa-caret-down fa-fw';
+export function menuCaretHtml(extra = '') {
+  return `<i class="${MENU_CARET_CLASSES}${extra ? ` ${extra}` : ''}" aria-hidden="true"></i>`;
+}
+
 // The fold button's words: what pressing it does. Pure, for check-nav.
 export function foldWords(folded) {
   return folded ? 'Expand the left nav' : 'Collapse the left nav';
@@ -75,7 +83,7 @@ export function createSpaceNav({ doc = document, onNew = null, onNewMenu = null,
     <div class="space-nav-list">
       <div class="space-nav-new" hidden>
         <button type="button" class="core-link space-nav-row" id="space-nav-new" data-tip="New workspace" aria-label="New workspace"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span class="core-label">New workspace</span></button>
-        <button type="button" class="layout-tab-menu space-nav-new-menu" id="space-nav-new-menu" data-tip="More for workspaces" aria-label="More for workspaces" aria-haspopup="menu" aria-expanded="false"><i class="fa-solid fa-chevron-down fa-fw" aria-hidden="true"></i></button>
+        <button type="button" class="layout-tab-menu space-nav-new-menu" id="space-nav-new-menu" data-tip="More for workspaces" aria-label="More for workspaces" aria-haspopup="menu" aria-expanded="false">${menuCaretHtml()}</button>
       </div>
     </div>
     <div class="space-nav-foot">
@@ -93,8 +101,8 @@ export function createSpaceNav({ doc = document, onNew = null, onNewMenu = null,
   leaveButton.addEventListener('click', () => onLeave?.(leaveButton));
   newButton.addEventListener('click', () => onNew?.(newButton));
   newMenu.addEventListener('click', () => onNewMenu?.(newMenu));
-  // Right-click, the menu key (Shift+F10) or a long press: New workspace's menu, as its chevron opens it (the folded nav
-  // draws no chevron, so this is how Manage tabs is reached there).
+  // Right-click, the menu key (Shift+F10) or a long press: New workspace's menu, as its caret opens it (the folded nav
+  // draws no caret, so this is how Manage tabs is reached there).
   newButton.addEventListener('contextmenu', (event) => {
     if (!onNewMenu) return;
     event.preventDefault();

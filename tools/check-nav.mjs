@@ -42,7 +42,7 @@ const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMak
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
-const { spaceNavLabel, NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords } = await import(pathToFileURL(spaceNavCopy).href);
+const { spaceNavLabel, NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml } = await import(pathToFileURL(spaceNavCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -538,6 +538,22 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.ok(!/modules-toggle/.test(space), 'no #modules-toggle');
   assert.ok(!/id: 'layout-menu'|openLayoutMenu|layoutButtonShown/.test(space), 'no Layout button');
   assert.match(space, /caret\.className = 'layout-tab-menu';\n\s*caret\.dataset\.tabMenu = t\.layout;/, 'an editable tab wears a caret');
+  // One caret for every control that opens a menu in the left nav (Thomas, 2026-12-04): the space switcher, each workspace's
+  // menu and New workspace's menu all draw space-nav.js's menuCaretHtml (the switcher's small filled triangle); a chevron means
+  // expand or collapse and is never drawn for these, so the rows cannot drift from the switcher.
+  {
+    const navSrc = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+    assert.match(menuCaretHtml('space-switcher-caret'), /^<i class="fa-solid fa-caret-down fa-fw space-switcher-caret" aria-hidden="true"><\/i>$/, 'the shared caret is the switcher\'s fa-caret-down');
+    assert.match(space, /import \{ createSpaceNav, menuCaretHtml \} from '\/space-nav\.js';/, 'space.js takes the caret from the left nav\'s piece');
+    assert.match(space, /spaceSwitcherButton\.innerHTML = [^\n]*menuCaretHtml\('space-switcher-caret'\);/, 'the switcher draws the shared caret');
+    assert.match(space, /caret\.innerHTML = menuCaretHtml\(\);/, 'each workspace row\'s menu draws the shared caret');
+    assert.match(navSrc, /id="space-nav-new-menu"[^\n]*>\$\{menuCaretHtml\(\)\}<\/button>/, 'New workspace\'s menu draws the shared caret');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+    assert.match(cssSrc, /\.space-nav \.space-switcher-caret,\n\.topbar\.menu-open \.links \.space-nav \.space-switcher-caret \{\n\s*width: 1\.25em;\n\s*font-size: var\(--text-11\);\n\s*color: var\(--text-muted\);/, 'the switcher\'s caret is the rows\' size and colour, in the phone drawer too');
+    assert.match(cssSrc, /\.layout-tabs > \.layout-tab-menu \{[^}]*color: var\(--text-muted\);[^}]*font-size: var\(--text-11\);/, 'a row\'s menu is the same 11px muted caret');
+    const rowCaret = space.slice(space.indexOf("caret.className = 'layout-tab-menu';"), space.indexOf('return [b, side, caret];'));
+    assert.ok(rowCaret.length > 50 && !/chevron/.test(rowCaret.replace(/\/\/[^\n]*/g, '')) && !/chevron-down/.test(navSrc), 'no chevron on a workspace row\'s or New workspace\'s menu');
+  }
   assert.match(space, /canvas\.openMenu\(at, \(\) => tabMenuLead\(id\), \(\) => tabMenuItems\(id\)\);/, 'it opens the canvas\'s menu under the chevron, with the page\'s lead before Arrange and the tab\'s own entries after it');
   assert.match(space, /layoutTabsEl\.addEventListener\('contextmenu', \(event\) => \{/, 'right-click and the menu key open it too');
   assert.ok(!/canShowTab|mountMenu|show: /.test(space.slice(space.indexOf('function enterSetup('), space.indexOf('function leaveSetup('))), 'Set up draws no menu of modules: no Modules tab of personal controls');
