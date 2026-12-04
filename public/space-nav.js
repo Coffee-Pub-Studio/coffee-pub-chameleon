@@ -8,12 +8,12 @@
 //      order, the faces and the chevron menu beside each; the one shown has aria-current="page" and the chosen fill), then
 //      New workspace (a plus, and a chevron for its menu: New workspace for everyone, Manage tabs). There are no module
 //      rows: what a workspace holds is not something to press in the nav (Thomas, 2026-12-04);
-//   3. a gap, then the foot, which stays put: Set up (owners, the admin and moderators; space.js places its element) and
-//      the fold button (step 5).
+//   3. a gap, then the foot, which stays put: the fold button (step 5) at its start, then Set up (owners, the admin and
+//      moderators; space.js places its element), named Configuration.
 //
 // Folding (step 5, decisions 2 and 9): the fold button narrows the nav to the nav strip, 56px of icons
 // (--space-nav-w-folded): the switcher as the space's icon, each workspace's icon (who is on it as a small count, not
-// faces), New workspace's plus, Set up and the open button. The chevrons and the names are not drawn;
+// faces), New workspace's plus, the open button and Set up under it. The chevrons and the names are not drawn;
 // every control left names itself with the shared tooltip (data-tip, public/tooltip.js) as well as its aria-label, and a
 // workspace's menu or New workspace's still opens on a right-click or Shift+F10. Where it starts: with no choice kept, the
 // window's width decides (folded from 641 to 1200px, NAV_FOLD_QUERY) and keeps deciding as the window changes; a press on
@@ -79,8 +79,8 @@ export function createSpaceNav({ doc = document, onNew = null, onNewMenu = null,
       </div>
     </div>
     <div class="space-nav-foot">
-      <button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span class="core-label"></span></button>
       <button type="button" class="space-nav-fold" id="space-nav-fold" aria-controls="space-nav"><i class="fa-solid fa-fw" aria-hidden="true"></i></button>
+      <button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span class="core-label"></span></button>
     </div>`;
   const head = el.querySelector('.space-nav-head');
   const list = el.querySelector('.space-nav-list');
@@ -102,11 +102,12 @@ export function createSpaceNav({ doc = document, onNew = null, onNewMenu = null,
   });
 
   // The elements the page owns, each in its slot: the switcher in the head, the workspaces list first in the list, Set up
-  // in the foot. Moved only when out of place, so focus and listeners stay.
+  // last in the foot, after the fold button (the fold at the foot's start, Set up filling the rest; folded, the fold above
+  // Set up). Moved only when out of place, so focus and listeners stay.
   function hold({ switcher = null, workspaces = null, setup = null } = {}) {
     if (switcher && switcher.parentNode !== head) head.append(switcher);
     if (workspaces && workspaces.parentNode !== list) list.insertBefore(workspaces, newRow);
-    if (setup && setup.parentNode !== foot) foot.prepend(setup);
+    if (setup && setup.parentNode !== foot) foot.append(setup);
   }
 
   function setName(name) {
