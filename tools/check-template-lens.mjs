@@ -113,11 +113,12 @@ await test('two spaces on two templates: the same modules (the enabled list), di
   assert.equal(lg.template, 'games', "a space made with none named records the environment's, and reads it");
   assert.deepEqual(lp.modules, CATALOG, 'every enabled module, in the catalog\'s order, not the template\'s list');
   assert.deepEqual(lg.modules, CATALOG, 'the same in a space on games');
-  assert.equal(Object.hasOwn(templates.get('games').modules, 'whiteboard'), false, 'games leaves the Whiteboard out of its list');
-  assert.ok(lg.modules.includes('whiteboard'), 'and the Whiteboard is listed there all the same: it is enabled');
+  // (Gaming lists the Whiteboard since step 5 and leaves out both planners it does not use: Projects here.)
+  assert.equal(Object.hasOwn(templates.get('games').modules, 'schedule'), false, 'games leaves Projects out of its list');
+  assert.ok(lg.modules.includes('schedule'), 'and Projects is listed there all the same: it is enabled');
   assert.ok(lp.modules.includes('calendar'), 'the project template leaves Calendar out of its list; listed all the same');
   assert.deepEqual(lp.names.travel, { name: 'Project plan', icon: 'diagram-project' });
-  assert.deepEqual(lg.names.schedule, { name: 'Campaign', icon: lg.names.schedule.icon });
+  assert.deepEqual(lg.names.schedule, { name: null, icon: null }, "games names no module: the manifest's own");
   assert.deepEqual(lp.names.budget, { name: 'Effort', icon: null });
   assert.deepEqual(lp.names.maps, { name: null, icon: null }, "unnamed: the manifest's own, never the environment template's");
   assert.deepEqual(lp.names.calendar, { name: null, icon: null }, "a module the template does not list: named, by the manifest's own name");
@@ -134,7 +135,7 @@ await test('two spaces on two templates: the same modules (the enabled list), di
   assert.equal(lp.phaseMeasure, 'progress');
   assert.deepEqual(lp.call, { joinOnEntry: false, position: 'left', layout: 'strip' }, 'the call as stored');
   assert.deepEqual(lp.workspace, { shared: [{ name: 'Workspace', shape: 'wide-narrow', areas: ['travel', 'maps'] }], tabs: [{ shared: 'Workspace', show: true }, { id: 'maps', show: false }, { id: 'conference', show: true }] }, 'the workspace as stored');
-  assert.deepEqual([lg.call, lg.workspace.layout, lg.workspace.shared], [{ joinOnEntry: false, position: 'top', layout: 'grid' }, undefined, [{ name: 'Workspace', shape: 'one', areas: [null] }]], 'Gaming\'s Workspace is one empty area');
+  assert.deepEqual([lg.call, lg.workspace.layout, lg.workspace.shared], [{ joinOnEntry: true, position: 'top', layout: 'grid' }, undefined, [{ name: 'Overview', icon: 'diagram-project', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] }]], 'Gaming\'s Overview (step 5)');
   // The answer is the reader's own: changing it changes nothing stored or read again.
   lp.modules.push('not-a-module');
   lp.names.travel.name = 'Changed';
@@ -190,17 +191,17 @@ await test('locked words read the defaults in every space; Home, the Lobby, no s
   for (const k of ['environment', 'aside', 'canvas', 'module', 'object', 'owner', 'moderator', 'guest', 'host', 'admin']) {
     assert.equal(look.words[k].one, k, `${k} is locked`);
   }
-  assert.equal(look.words.home.many, 'Campaigns', 'home is the environment\'s');
+  assert.equal(look.words.home.many, 'Games', 'home is the environment\'s');
   assert.deepEqual(look.verbs, { enter: 'Enter', layout: 'Layout' });
   for (const id of [null, 'lobby', 'nosuchspace', '__proto__', 'constructor', '']) {
     const l = store.lookOf(id);
     assert.equal(l.template, null, String(id));
     assert.deepEqual(l.modules, CATALOG, String(id));
-    assert.equal(l.words.space.one, 'campaign', String(id));
+    assert.equal(l.words.space.one, 'game', String(id));
   }
   store.data.spaces.find((r) => r.id === 'lobby').template = 'project';
-  assert.deepEqual([store.lookOf('lobby').template, store.lookOf('lobby').words.space.one], [null, 'campaign'], 'the Lobby never reads a template of its own');
-  assert.equal(store.lookOf(null).names.schedule.name, 'Campaign', "Home reads the environment's (games)");
+  assert.deepEqual([store.lookOf('lobby').template, store.lookOf('lobby').words.space.one], [null, 'game'], 'the Lobby never reads a template of its own');
+  assert.equal(store.lookOf(null).words.space.one, 'game', "Home reads the environment's (games)");
 });
 
 await test('a template id that no longer exists reads no template; and an aside', () => {
@@ -456,17 +457,17 @@ try {
     assert.deepEqual(ids(b), [...canvasOn].sort(), 'harbor: every module that is on, not only those it lists');
     assert.deepEqual(ids(c), [...canvasOn].sort(), 'games: the same');
     // The case plan-template-modules.md step 1 adds: enabled for the environment, not in the space's template, on there.
-    assert.equal(Object.hasOwn(templates.get('games').modules, 'whiteboard'), false, 'games does not list the Whiteboard');
-    assert.ok(ids(c).includes('whiteboard'), 'and the Whiteboard is on in a games space');
+    assert.equal(Object.hasOwn(templates.get('games').modules, 'schedule'), false, 'games does not list Projects');
+    assert.ok(ids(c).includes('schedule'), 'and Projects is on in a games space');
     assert.ok(ids(b).includes('calendar'), 'harbor does not list Calendar, and it is on there');
     const named = (r, id) => r.json.modules.find((m) => m.id === id);
     assert.deepEqual([named(b, 'travel').name, named(b, 'travel').icon], ['Project plan', 'diagram-project']);
-    assert.equal(named(c, 'schedule').name, 'Campaign');
+    assert.equal(named(c, 'schedule').name, manifests.get('schedule').name, "games names none: the manifest's");
     assert.deepEqual([named(p, 'travel').name, named(p, 'travel').icon], [manifests.get('travel').name, manifests.get('travel').icon], "Project names none for it: the manifest's");
     assert.equal(named(b, 'budget').name, 'Effort');
     const ctx = (who, id, sp) => who('GET', `/api/modules/${id}/context?scope=space&space=${sp}`);
     assert.equal((await ctx(mia.as, 'travel', bridge.id)).json.module.name, 'Project plan');
-    assert.equal((await ctx(mia.as, 'schedule', camp.id)).json.module.name, 'Campaign');
+    assert.equal((await ctx(mia.as, 'schedule', camp.id)).json.module.name, manifests.get('schedule').name);
     assert.equal((await ctx(mia.as, 'travel', bridge.id)).json.locale.words.space.one, 'project');
     assert.equal(/"template"/.test((await ctx(mia.as, 'travel', bridge.id)).text), false, 'no template id reaches a module');
   });
@@ -482,23 +483,23 @@ try {
     // home icon is suitcase-rolling; diagram-project is both in its iconSet and Project plan's icon), read live.
     assert.deepEqual(b.icons.map((i) => i.id), [...CORE_ICONS, 'diagram-project', 'suitcase-rolling']);
     assert.deepEqual(c.icons.map((i) => i.id), CORE_ICONS);
-    assert.deepEqual([b.phaseMeasure, c.phaseMeasure], ['dates', 'dates']);
+    assert.deepEqual([b.phaseMeasure, c.phaseMeasure], ['dates', 'progress']);
     assert.equal(/"(project|Project|games|Games)"|"template"/.test(JSON.stringify({ ...b, words: null })), false, 'no template id or name in the look');
   });
 
   await test('a module the template leaves out is on there; a change of template turns nothing off; one turned off for the environment is off in every space', async () => {
     for (const [method, url, body] of [
-      ['GET', `/api/modules/whiteboard/context?scope=space&space=${camp.id}`],
-      ['GET', `/api/modules/whiteboard/data?scope=space&space=${camp.id}`],
-      ['PUT', `/api/modules/whiteboard/data/board:x?scope=space&space=${camp.id}`, { value: { name: 'x' } }],
-      ['GET', `/api/modules/whiteboard/settings/values?scope=space&space=${camp.id}`],
+      ['GET', `/api/modules/schedule/context?scope=space&space=${camp.id}`],
+      ['GET', `/api/modules/schedule/data?scope=space&space=${camp.id}`],
+      ['PUT', `/api/modules/schedule/data/work:x?scope=space&space=${camp.id}`, { value: { name: 'x' } }],
+      ['GET', `/api/modules/schedule/settings/values?scope=space&space=${camp.id}`],
     ]) {
       const r = await mia.as(method, url, body);
-      assert.ok(r.status >= 200 && r.status < 300, `${method} ${url}: games does not list the Whiteboard, and it answers: ${r.status} ${r.text}`);
+      assert.ok(r.status >= 200 && r.status < 300, `${method} ${url}: games does not list Projects, and it answers: ${r.status} ${r.text}`);
     }
     // Someone not in the space learns nothing of what is on there (the personal sentence, or the space's own refusal),
     // never "not on".
-    const outside = await out.as('GET', `/api/modules/whiteboard/data?scope=space&space=${camp.id}`);
+    const outside = await out.as('GET', `/api/modules/schedule/data?scope=space&space=${camp.id}`);
     const onOutside = await out.as('GET', `/api/modules/documents/data?scope=space&space=${camp.id}`);
     assert.deepEqual([outside.status, outside.json], [onOutside.status, onOutside.json], `an outsider: ${outside.text} / ${onOutside.text}`);
     assert.equal(/not on in/.test(outside.text), false);
@@ -572,7 +573,7 @@ try {
     assert.ok(doraSet.length > 0, 'a door guest sees some modules');
     const doraCamp = await forSpace(dora, camp.id);
     assert.ok([401, 403, 404].includes(doraCamp.status), `a space not open to guests: ${doraCamp.status}`);
-    assert.equal(/Campaign planner/.test(doraCamp.text), false);
+    assert.equal(/Planner - Projects/.test(doraCamp.text), false);
     assert.equal((await admin('PATCH', `/api/spaces/${bridge.id}`, { entry: 'invited' })).status, 200);
   });
 

@@ -628,7 +628,9 @@ try {
     assert.deepEqual((await asAdmin('GET', '/api/config')).json.phases, expected);
     assert.deepEqual(P.cleanPhases(expected), SHIPPED.map((p, i) => ({ id: p.id, label: p.label, main: p.main === true, color: P.COLORS[i], icon: p.icon })), 'the shape the chip cleans');
     assert.equal((await asAdmin('PATCH', '/api/settings', { template: 'games' })).status, 200);
-    assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, [], 'back to none with Games, which has no phases');
+    // Games has three phases of its own since step 5 (plan-template-modules.md), each with its colour.
+    const GAMING = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'games.json'), 'utf8')).phases;
+    assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases.map((p) => [p.id, p.label, p.icon, p.color]), GAMING.map((p) => [p.id, p.label, p.icon, p.color]), 'the games template\'s own three phases');
   });
 
   // The travel template, for its phases; To-do on in the trip, for a member with write there.

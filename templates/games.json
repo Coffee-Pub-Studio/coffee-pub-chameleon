@@ -1,12 +1,12 @@
 {
   "id": "games",
   "name": "Gaming",
-  "description": "Run a campaign together: the chat, the calendar for sessions, a campaign planner, quests, lore and polls, and every player as an OBS source.",
-  "version": 14,
+  "description": "Run a game together: the chat, the calendar for sessions, a game planner, quests, polls, and every player as a potential stream source.",
+  "version": 15,
   "words": {
     "space": {
-      "one": "campaign",
-      "many": "campaigns"
+      "one": "game",
+      "many": "games"
     },
     "member": {
       "one": "player",
@@ -17,61 +17,12 @@
     "home": "dice-d20"
   },
   "lobby": {
-    "name": "Common room",
-    "description": "Everyone in every campaign."
+    "name": "Lobby",
+    "description": "A place for everyone to share their latest stories, brag on their stats, or guide others."
   },
   "modules": {
-    "schedule": {
-      "name": "Campaign",
-      "labels": {
-        "milestone": {
-          "one": "session",
-          "many": "sessions"
-        },
-        "work": {
-          "one": "scene",
-          "many": "scenes"
-        },
-        "tag": {
-          "one": "story thread",
-          "many": "story threads"
-        }
-      },
-      "settings": {
-        "datesRequired": false,
-        "dependencies": false,
-        "boardColumns": "priority",
-        "tags": [
-          {
-            "id": "mainquest",
-            "label": "Main quest",
-            "icon": "scroll",
-            "color": "#3b82f6"
-          },
-          {
-            "id": "villain",
-            "label": "The villain",
-            "icon": "skull",
-            "color": "#ef4444"
-          },
-          {
-            "id": "mystery",
-            "label": "Mystery",
-            "icon": "magnifying-glass",
-            "color": "#8b5cf6"
-          },
-          {
-            "id": "side",
-            "label": "Side story",
-            "icon": "compass",
-            "color": "#22c55e"
-          }
-        ]
-      }
-    },
     "maps": {},
     "research": {
-      "name": "Lore",
       "settings": {
         "tags": [
           {
@@ -146,7 +97,6 @@
       }
     },
     "budget": {
-      "name": "Costs",
       "settings": {
         "categories": [
           {
@@ -177,39 +127,63 @@
       }
     },
     "todo": {
-      "name": "Quests",
       "settings": {
         "inCalendar": true
       }
     },
-    "calendar": {
-      "name": "Sessions",
-      "labels": {
-        "event": {
-          "one": "session",
-          "many": "sessions"
-        }
-      }
-    },
+    "calendar": {},
     "polls": {},
     "vault": {},
     "assistant": {},
     "chat": {},
-    "conference": {}
+    "conference": {},
+    "goals": {},
+    "stream": {},
+    "weather": {},
+    "whiteboard": {}
   },
   "workspace": {
     "shared": [
-      { "name": "Workspace", "shape": "one", "areas": [null] }
+      { "name": "Overview", "icon": "diagram-project", "shape": "wide-split", "areas": ["whiteboard", "documents", "polls"] }
     ],
     "tabs": [
       { "id": "conference", "show": true },
-      { "shared": "Workspace", "show": true },
+      { "shared": "Overview", "show": true },
       { "id": "calendar", "show": true },
       { "id": "maps", "show": true },
-      { "id": "documents", "show": false },
-      { "id": "schedule", "show": false },
-      { "id": "todo", "show": false }
+      { "id": "whiteboard", "show": true },
+      { "id": "documents", "show": true },
+      { "id": "research", "show": true },
+      { "id": "todo", "show": true },
+      { "id": "goals", "show": true },
+      { "id": "vault", "show": true },
+      { "id": "budget", "show": true },
+      { "id": "polls", "show": true }
     ]
+  },
+  "phases": [
+    {
+      "id": "ideation",
+      "icon": "lightbulb",
+      "label": "Ideation",
+      "color": "#f28c28"
+    },
+    {
+      "id": "planning",
+      "icon": "clipboard-list",
+      "label": "Planning",
+      "color": "#2e9e3e"
+    },
+    {
+      "id": "creation",
+      "icon": "hammer",
+      "label": "Creation",
+      "color": "#d62828"
+    }
+  ],
+  "phaseMeasure": "progress",
+  "spaceDefaults": {
+    "profile": "roleplaying"
   },
   "settings": {
     "showCalendar": true,
@@ -217,7 +191,7 @@
     "calendarFeeds": true
   },
   "call": {
-    "joinOnEntry": false,
+    "joinOnEntry": true,
     "position": "top",
     "layout": "grid"
   }

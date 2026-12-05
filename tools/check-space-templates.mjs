@@ -79,12 +79,12 @@ await test('the resolution order: the owner, the one template the space reads, t
   assert.equal(a.template, 'games');
   const look = store.lookOf(a.id);
   assert.equal(look.template, 'games');
-  assert.equal(wordOf(look, 'space'), 'campaign', "the space's template over the environment's trip");
+  assert.equal(wordOf(look, 'space'), 'game', "the space's template over the environment's trip");
   assert.equal(wordOf(look, 'member'), 'player');
   assert.equal(wordOf(look, 'aside'), 'aside', 'aside is locked (plan-templates-redesign.md, decision 32)');
   assert.equal(wordOf(look, 'canvas'), 'canvas', 'neither template has it: the default');
-  assert.equal(look.words.space.a, 'a campaign');
-  assert.deepEqual(look.phases, [], 'games has no phases, so a space of it has none');
+  assert.equal(look.words.space.a, 'a game');
+  assert.deepEqual(look.phases.map((p) => p.id), ['ideation', 'planning', 'creation'], "the games template's own three phases, not the environment's five");
   assert.equal(store.templatePhases.length, 5, 'the environment keeps its own');
   // The environment's own side is unchanged.
   assert.equal(store.resolvedWords().space.one, 'trip');
@@ -110,23 +110,24 @@ await test('the resolution order: the owner, the one template the space reads, t
 
 await test('module names and icons: the owner, the one template the space reads, the manifest', () => {
   const store = fresh('modules');
-  const a = store.addSpace({ name: 'Campaign', template: 'games' });
+  // Gaming names no module any more (plan-template-modules.md, step 5), so Project is the second template that does.
+  const a = store.addSpace({ name: 'Plan', template: 'project' });
   const b = store.addSpace({ name: 'Trip' });
-  assert.equal(store.moduleDisplay('schedule', a.id).name, 'Campaign');
-  assert.equal(store.moduleDisplay('calendar', a.id).name, 'Sessions');
+  assert.equal(store.moduleDisplay('schedule', a.id).name, 'Project plan');
+  assert.equal(store.moduleDisplay('calendar', a.id).name, null, 'Project does not name the Calendar');
   assert.equal(store.moduleDisplay('travel', b.id).name, 'Itinerary');
   assert.equal(store.moduleDisplay('travel').name, 'Itinerary', 'with no space: the environment');
   assert.equal(store.moduleDisplay('chat', a.id).name, null, 'neither names it: the manifest');
   // A name or icon the space's template lacks does not fall through to the environment template's: the manifest's own (null).
-  const g = fresh('modules2', { env: 'games' });
+  const g = fresh('modules2', { env: 'mentoring' });
   const tv = g.addSpace({ name: 'Trip', template: 'travel' });
   assert.equal(g.moduleDisplay('travel', tv.id).name, 'Itinerary', "the space's template over the environment's");
-  assert.equal(g.moduleDisplay('calendar', tv.id).name, null, "travel does not name it: the manifest's, not the environment template's Sessions");
+  assert.equal(g.moduleDisplay('todo', tv.id).name, null, "travel does not name it: the manifest's, not the environment template's Next steps");
   assert.equal(g.moduleDisplay('travel', tv.id).icon, null, "an icon only the environment template gives does not show in the space");
-  assert.equal(g.moduleDisplay('calendar').name, 'Sessions', 'outside the space, the environment template still names it');
+  assert.equal(g.moduleDisplay('todo').name, 'Next steps', 'outside the space, the environment template still names it');
   store.data.settings.moduleNames = { schedule: 'Plans' };
   assert.equal(store.moduleDisplay('schedule', a.id).name, 'Plans', "the owner's own name wins in every space");
-  assert.equal(store.moduleDisplay('schedule', a.id).templateName, 'Campaign');
+  assert.equal(store.moduleDisplay('schedule', a.id).templateName, 'Project plan');
   delete store.data.settings.moduleNames;
 });
 
@@ -161,7 +162,7 @@ await test('an unknown id reads no template; the Lobby, an aside and another spa
   assert.equal(store.sanitizeSpace({ id: 'lobby', name: 'L', template: 'games' }).template, undefined);
   // An aside reads the words of the space it came from, and the environment's phases and module names.
   const aside = store.addAside([], a.id);
-  assert.equal(wordOf(store.lookOf(aside.id), 'space'), 'campaign');
+  assert.equal(wordOf(store.lookOf(aside.id), 'space'), 'game');
   assert.equal(store.lookOf(aside.id).phases.length, 5, 'an aside has no phases of its own');
   assert.equal(store.moduleDisplay('travel', aside.id).name, 'Itinerary');
   const orphan = store.addAside([], 'gone1234');
@@ -206,7 +207,7 @@ await test('what may be stored and named: ids, hidden templates, the shape', () 
   assert.throws(() => store.updateSpace(a.id, { template: 'games' }), /There is no template called games\./);
   store.data.spaces.find((r) => r.id === a.id).template = 'games';
   assert.equal(store.updateSpace(a.id, { template: 'games' }).template, 'games', 'the same id as now');
-  assert.equal(wordOf(store.lookOf(a.id), 'space'), 'campaign', 'and it still reads');
+  assert.equal(wordOf(store.lookOf(a.id), 'space'), 'game', 'and it still reads');
   assert.throws(() => store.addSpace({ name: 'C', template: 'games' }), /There is no template called games\./);
 });
 
@@ -214,9 +215,9 @@ await test('a new space starts from its template, else the environment; later ch
   const store = fresh('seed');
   store.updateSettings({ spaceDefaults: { profile: 'characters' } });
   const g = store.addSpace({ name: 'G', template: 'games' });
-  assert.deepEqual(store.layouts.sharedOf(g.id).map((l) => [l.name, l.shape, l.areas]), [['Workspace', 'one', [null]]], 'the games template gives one empty shared Workspace');
+  assert.deepEqual(store.layouts.sharedOf(g.id).map((l) => [l.name, l.shape, l.areas]), [['Overview', 'wide-split', ['whiteboard', 'documents', 'polls']]], "the games template's shared workspace, the Overview");
   assert.equal('layout' in g, false, 'and never stored on the space');
-  assert.equal(g.profile, 'characters', "games has no profile of its own: the environment's");
+  assert.equal(g.profile, 'roleplaying', "games has its own profile (Roleplaying), over the environment's");
   const t = store.addSpace({ name: 'T', template: 'travel' });
   assert.equal(t.profile, 'participants');
   assert.deepEqual(store.layouts.sharedOf(t.id).map((l) => [l.name, l.shape, l.areas]), [['Overview', 'wide-split', ['travel', 'budget', 'todo']]], "the travel template's shared workspace, written to the space when it was made");
@@ -237,10 +238,10 @@ await test('phase dates after a change of template: stale ids stay on the record
   const a = store.addSpace({ name: 'Trip', template: 'travel' });
   store.updateSpace(a.id, { phases: { planning: { start: '2027-01-01' }, trip: { start: '2027-02-01', end: '2027-02-10' } } });
   assert.deepEqual(Object.keys(store.spaceById(a.id).phases).sort(), ['planning', 'trip']);
-  // To games: none of these ids exist there. The record keeps them.
-  store.updateSpace(a.id, { template: 'games' });
+  // To project (games has a Planning phase of its own now, so it no longer shares no id with travel): none of these ids exist there. The record keeps them.
+  store.updateSpace(a.id, { template: 'project' });
   assert.equal(Object.keys(store.spaceById(a.id).phases).length, 2, 'kept on the record');
-  assert.deepEqual(store.lookOf(a.id).phases, []);
+  assert.deepEqual(store.lookOf(a.id).phases.map((p) => p.id), ['start', 'build', 'wrap']);
   // The panel sends the whole map back: it must not fail, and the dates stay.
   store.updateSpace(a.id, { phases: { planning: { start: '2027-01-01' }, trip: { start: '2027-02-01', end: '2027-02-10' } } });
   assert.deepEqual(Object.keys(store.spaceById(a.id).phases).sort(), ['planning', 'trip']);
@@ -373,17 +374,17 @@ try {
     assert.equal(list.find((s) => s.id === 'lobby').template, null);
     const one = (await asAdmin('GET', `/api/spaces/${campaign.id}`)).json;
     assert.equal(one.space.template, 'games');
-    assert.equal(one.look.words.space.one, 'campaign');
+    assert.equal(one.look.words.space.one, 'game');
     assert.equal(one.look.words.owner.one, 'owner', 'owner is the environment\'s word');
     assert.equal(one.look.verbs.layout, 'Layout');
-    assert.deepEqual(one.look.phases, []);
+    assert.deepEqual(one.look.phases.map((p) => p.id), ['ideation', 'planning', 'creation']);
     const tripOne = (await asAdmin('GET', `/api/spaces/${trip.id}`)).json;
     assert.equal(tripOne.space.template, 'travel');
     assert.equal(tripOne.look.words.space.one, 'trip');
     assert.equal(tripOne.look.phases.map((p) => p.id).join(), 'planning,booking,pre-trip,trip,post-trip');
     const mod = (await mo.as('GET', `/api/spaces/${campaign.id}`)).json;
     assert.equal(mod.space.template, 'games', 'a moderator reads it');
-    assert.equal(mod.look.words.space.one, 'campaign');
+    assert.equal(mod.look.words.space.one, 'game');
     assert.deepEqual(Object.keys(mod.space).filter((k) => !['id', 'template', 'templateName', 'phases', 'defaultLayout', 'tabs', 'budget', 'closed'].includes(k)), [], 'and nothing more than the name of that template');
     assert.equal(mod.space.templateName, templates.get('games').name, "a moderator reads the name of that same template, the one the owner's list shows");
     assert.equal('templateName' in (await asAdmin('GET', `/api/spaces/${campaign.id}`)).json.space, false, "the admin's answer is unchanged");
@@ -431,7 +432,7 @@ try {
     assert.equal(same.status, 200, 'the same id as now');
     assert.equal(same.json.space.template, 'games');
     const cleared = await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: null });
-    assert.deepEqual([cleared.status, cleared.json], [400, { error: 'Pick a template for the campaign.' }], 'null is refused, in the words of the template it reads: a space always has one');
+    assert.deepEqual([cleared.status, cleared.json], [400, { error: 'Pick a template for the game.' }], 'null is refused, in the words of the template it reads: a space always has one');
     assert.equal(stored(trip.id).template, 'games', 'and nothing changed');
     const back = await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: 'travel' });
     assert.equal(back.status, 200);
@@ -470,7 +471,7 @@ try {
     // A sentence built inside a space's route says that space's word: the same refusal in two spaces of two templates.
     const inCampaign = await mia.as('POST', `/api/spaces/${campaign.id}/guest-link`, {});
     const inTrip = await mia.as('POST', `/api/spaces/${trip.id}/guest-link`, {});
-    assert.deepEqual([inCampaign.status, inCampaign.json], [403, { error: "you can't invite people to this campaign" }]);
+    assert.deepEqual([inCampaign.status, inCampaign.json], [403, { error: "you can't invite people to this game" }]);
     assert.deepEqual([inTrip.status, inTrip.json], [403, { error: "you can't invite people to this trip" }]);
     // An outsider asking about the campaign is told what they are told for an id that is not there, in the environment's words.
     const hidden = await out.as('GET', `/api/spaces/${campaign.id}`);
@@ -498,10 +499,10 @@ try {
     assert.equal(read.status, 200);
     assert.equal(read.json.spaceId, campaign.id);
     assert.equal(read.json.spaceName, 'Dragon');
-    assert.equal(read.json.look.words.space.one, 'campaign');
+    assert.equal(read.json.look.words.space.one, 'game');
     assert.equal(read.json.look.words.guest.one, 'guest');
-    assert.deepEqual(read.json.look.phases, []);
-    assert.equal(JSON.stringify(read.json).includes('"games"'), false, 'no template id is told');
+    assert.deepEqual(read.json.look.phases.map((p) => p.id), ['ideation', 'planning', 'creation']);
+    assert.equal(/template/.test(JSON.stringify(read.json)), false, 'no template id is told');
     const tripLink = (await asAdmin('POST', `/api/spaces/${trip.id}/guest-link`, { body: {} })).json.space.guestToken;
     assert.equal((await call(server, 'GET', `/api/guest-link/${tripLink}`)).json.look.words.space.one, 'trip');
     assert.equal((await call(server, 'GET', `/api/guest-link/${tripLink}`)).json.look.phases.length, 5);
@@ -536,10 +537,10 @@ try {
       assert.equal(r.status, 200, `${label}: ${r.text}`);
       assert.equal(keys(r), 'look');
       assert.equal(keys({ json: r.json.look }), 'words,verbs,phases,phaseMeasure,call,reactions,icons,inUseIcons,workspace');
-      assert.equal(r.json.look.words.space.one, 'campaign', label);
+      assert.equal(r.json.look.words.space.one, 'game', label);
       assert.equal(r.json.look.words.owner.one, 'owner', label);
-      assert.deepEqual(r.json.look.phases, [], label);
-      assert.equal(/games|template/.test(r.text), false, `${label}: no template id in the body`);
+      assert.deepEqual(r.json.look.phases.map((p) => p.id), ['ideation', 'planning', 'creation'], label);
+      assert.equal(/template/.test(r.text), false, `${label}: no template id in the body`);
       const t = await lookOf(who, trip.id);
       assert.equal(t.json.look.words.space.one, 'trip');
       assert.equal(t.json.look.phases.length, 5);
@@ -564,7 +565,7 @@ try {
     assert.deepEqual([(await lookOf(mia.as, campaign.id)).status, (await lookOf(mia.as, campaign.id)).json], [404, nothing.json], 'a closed space, a member');
     assert.deepEqual([(await lookOf(out.as, campaign.id)).status, (await lookOf(out.as, campaign.id)).json], [404, nothing.json], 'a closed space, an outsider');
     assert.equal((await lookOf(owner.as, campaign.id)).status, 200, 'a closed space, an owner');
-    assert.equal((await lookOf(mo.as, campaign.id)).json.look.words.space.one, 'campaign', 'a closed space, its moderator');
+    assert.equal((await lookOf(mo.as, campaign.id)).json.look.words.space.one, 'game', 'a closed space, its moderator');
     // A link guest reads their own space's look only; a closed space turns their link off.
     const link = (await asAdmin('POST', `/api/spaces/${campaign.id}/guest-link`, { body: {} })).json.space.guestToken;
     const tripLink = (await asAdmin('POST', `/api/spaces/${trip.id}/guest-link`, { body: {} })).json.space.guestToken;
@@ -572,8 +573,8 @@ try {
     assert.equal((await asAdmin('PATCH', `/api/spaces/${campaign.id}`, { closed: false })).status, 200);
     const viaLink = await anon(campaign.id, undefined, `?guest=${link}`);
     assert.equal(viaLink.status, 200, viaLink.text);
-    assert.equal(viaLink.json.look.words.space.one, 'campaign');
-    assert.equal(/games|template/.test(viaLink.text), false);
+    assert.equal(viaLink.json.look.words.space.one, 'game');
+    assert.equal(/template/.test(viaLink.text), false);
     const otherLink = await anon(campaign.id, undefined, `?guest=${tripLink}`);
     assert.deepEqual([otherLink.status, otherLink.json], [404, nothing.json], "another space's link");
     assert.deepEqual((await anon(trip.id, undefined, `?guest=${link}`)).json, nothing.json, "the campaign's link on the trip");
@@ -587,8 +588,8 @@ try {
     assert.equal((await asAdmin('PATCH', `/api/spaces/${campaign.id}`, { entry: 'guests' })).status, 200);
     const viaDoor = await anon(campaign.id, dg);
     assert.equal(viaDoor.status, 200, viaDoor.text);
-    assert.equal(viaDoor.json.look.words.space.one, 'campaign');
-    assert.equal(/games|template/.test(viaDoor.text), false);
+    assert.equal(viaDoor.json.look.words.space.one, 'game');
+    assert.equal(/template/.test(viaDoor.text), false);
     assert.deepEqual([(await anon(trip.id, dg)).status, (await anon('lobby', dg)).status], [404, 404], 'a door guest, a space not open and the Lobby');
     assert.equal((await asAdmin('PATCH', `/api/spaces/${campaign.id}`, { closed: true })).status, 200);
     assert.deepEqual((await anon(campaign.id, dg)).json, nothing.json, 'a door guest, closed');
@@ -605,9 +606,9 @@ try {
     const ctx = (who, space) => who('GET', `/api/modules/${space === campaign.id ? 'schedule' : 'travel'}/context?scope=space&space=${space}`);
     const forCampaign = await ctx(mia.as, campaign.id);
     assert.equal(forCampaign.status, 200, forCampaign.text);
-    assert.equal(forCampaign.json.locale.words.space.one, 'campaign');
-    assert.equal(forCampaign.json.module.name, 'Campaign');
-    assert.deepEqual(forCampaign.json.phases, []);
+    assert.equal(forCampaign.json.locale.words.space.one, 'game');
+    assert.equal(forCampaign.json.module.name, 'Planner - Projects', 'Gaming names no module (step 5): the manifest\'s own name, not the themed Campaign it had');
+    assert.deepEqual(forCampaign.json.phases.map((p) => p.id), ['ideation', 'planning', 'creation']);
     const forTrip = await ctx(mia.as, trip.id);
     assert.equal(forTrip.json.locale.words.space.one, 'trip');
     assert.equal(forTrip.json.module.name, 'Itinerary');
@@ -619,7 +620,7 @@ try {
     assert.equal(outsider.status, 404);
     assert.equal(outsider.json.error, 'no such trip');
     const list = (await mia.as('GET', `/api/modules/for-space?space=${campaign.id}`)).json;
-    assert.equal(list.modules.find((m) => m.id === 'schedule')?.name, 'Campaign');
+    assert.equal(list.modules.find((m) => m.id === 'schedule')?.name, 'Planner - Projects');
   });
 
   await test('branding carries no switch; a space always reads the template it records', async () => {
@@ -628,7 +629,7 @@ try {
     assert.equal('on' in chosen, false, 'no switch in the choices either');
     assert.equal(chosen.environment.id, 'travel');
     assert.ok(chosen.choices.some((c) => c.id === 'games'));
-    assert.equal((await asAdmin('GET', `/api/spaces/${campaign.id}`)).json.look.words.space.one, 'campaign');
+    assert.equal((await asAdmin('GET', `/api/spaces/${campaign.id}`)).json.look.words.space.one, 'game');
     assert.equal((await ctx2(mia.as, trip.id)).json.module.name, 'Itinerary');
   });
 

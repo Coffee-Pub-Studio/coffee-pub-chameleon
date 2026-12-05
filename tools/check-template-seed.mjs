@@ -32,7 +32,8 @@ const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
 
 // What each template's Workspace was before step 6: its `workspace.layout` (Gaming had none), and what opened first.
 const OLD = {
-  games: { shape: 'one', areas: [null], first: 'conference' }, // no layout before: an empty Workspace, second behind the Conference
+  // Gaming's is the Overview now (step 5): Whiteboard wide, Documents above Polls, second behind the Conference.
+  games: { name: 'Overview', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'], first: 'conference' },
   learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'], first: 'workspace' },
   mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'workspace' },
   project: { shape: 'wide-narrow', areas: ['schedule', 'todo'], first: 'workspace' },

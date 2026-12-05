@@ -24,7 +24,7 @@
  *  (j) each of the other demos (games, project, learning, mentoring) loaded into one travel environment with every bundled
  *      module on: its exact counts, nothing skipped or refused; a second load adds nothing (one space, the same counts); the
  *      space reads the demo's own template: its words, its planner and modules by the template's names, and the phases'
- *      answer from GET /api/spaces/:id/phases (games none; project by dates; learning and mentoring by goals, with the first
+ *      answer from GET /api/spaces/:id/phases (games by progress; project by dates; learning and mentoring by goals, with the first
  *      phase done and the main one current); with the planner not installed it is skipped in a sentence and not turned on;
  *      with a space's own template turned off the space reads the environment's and the report says so;
  *  (k) a real account is never taken over: one with a demo person's login and name that a demo load did not make (an owner,
@@ -57,7 +57,7 @@ const ALL = ['travel', 'maps', 'todo', 'polls', 'calendar', 'budget', 'research'
 const WANT = { travel: 76, maps: 37, calendar: 77, todo: 16, polls: 3, budget: 18, research: 4, whiteboard: 15, documents: 2, chat: 25, vault: 8 };
 // The other demos' counts (the Calendar's include the copies of dated planner entries, To-do tasks are not copied).
 const OTHERS = {
-  games: { want: { schedule: 26, research: 8, documents: 3, todo: 9, calendar: 13, budget: 8, polls: 2, chat: 17 }, space: 'campaign', planner: ['schedule', 'Campaign'], names: { calendar: 'Sessions', todo: 'Quests', research: 'Lore', budget: 'Costs' }, measure: 'dates', phases: [] },
+  games: { want: { schedule: 26, research: 8, documents: 3, todo: 9, calendar: 13, budget: 8, polls: 2, chat: 17 }, space: 'game', planner: ['schedule', 'Planner - Projects'], names: {}, measure: 'progress', phases: [['ideation'], ['planning'], ['creation']] }, // Gaming names no module and has three phases (step 5); its demo data still fills Projects
   project: { want: { schedule: 21, todo: 11, calendar: 25, budget: 9, research: 6, documents: 2, polls: 1, chat: 15 }, space: 'project', planner: ['schedule', 'Project plan'], names: { budget: 'Budget' }, measure: 'dates', phases: [['start'], ['build'], ['wrap']] },
   learning: { want: { goals: 27, todo: 10, calendar: 14, research: 6, documents: 2, chat: 14 }, space: 'course', planner: ['goals', 'Learning plan'], names: { todo: 'Exercises', research: 'Reading', calendar: 'Sessions' }, measure: 'goals', phases: [['explore', true, 2, 2], ['practice', false, 1, 3, true], ['review', false, 0, 1]] },
   mentoring: { want: { goals: 21, todo: 8, calendar: 10, research: 4, documents: 1, chat: 13 }, space: 'mentorship', planner: ['goals', 'Development plan'], names: { todo: 'Next steps', calendar: 'Check-ins' }, measure: 'goals', phases: [['start', true, 1, 1], ['grow', false, 1, 3, true], ['review', false, 0, 1]] },
@@ -375,6 +375,7 @@ try {
       assert.deepEqual(ph.phases.map((x) => x.id), o.phases.map((x) => x[0]), 'the template\'s phases');
       for (const [pid, done, d, t, current] of o.phases) {
         const got = ph.phases.find((x) => x.id === pid);
+        if (o.measure === 'progress') { assert.equal(got.done, false, `${pid}: the switch, not flipped`); continue; }
         if (o.measure !== 'goals') { assert.equal(got.done, undefined); continue; }
         assert.equal(got.done, done, `${pid} done is ${done}`);
         assert.deepEqual(got.goals, { done: d, total: t }, `${pid} counts ${d} of ${t} goals`);

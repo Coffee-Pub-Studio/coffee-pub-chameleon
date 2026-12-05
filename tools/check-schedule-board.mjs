@@ -280,7 +280,7 @@ try {
     tab = null;
   }
 
-  // ---- the Gaming template's columns, and "Opens on" ----
+  // ---- a template's columns, and "Opens on" ----
   must(await call('PUT', `/api/modules/schedule/settings/space?space=${SP}`, { values: { boardColumns: 'priority', defaultView: 'board' } }), 'settings');
   tab = await open(1280, 'light', 'admin');
   await tab.waitFor(F + '.sdk-board-col');
@@ -290,11 +290,22 @@ try {
   await tab.close();
   tab = null;
 
-  // The Gaming template sets boardColumns: priority (templates/games.json), so a new space there opens on those columns.
-  must(await call('PATCH', '/api/settings', { template: 'games' }), 'the games template');
-  const camp = must(await call('POST', '/api/spaces', { name: 'Campaign', starter: false }), 'a games space').space;
+  // A template's own Projects settings reach a new space (Gaming sets none since step 5, so this is a copy of Project that sets the
+  // columns): it opens on boardColumns priority. Gaming leaves the module's own default.
+  must(await call('POST', '/api/environment/templates', { from: 'project', id: 'columns', name: 'Columns' }), 'a copy of Project');
+  const copy = must(await call('GET', '/api/environment/templates/columns'), 'the copy').template;
+  copy.modules.schedule.settings = { ...(copy.modules.schedule.settings || {}), boardColumns: 'priority' };
+  must(await call('PATCH', '/api/environment/templates/columns', { modules: copy.modules }), 'the copy sets the columns');
+  must(await call('PATCH', '/api/settings', { template: 'columns' }), 'the copy as the environment template');
+  const camp = must(await call('POST', '/api/spaces', { name: 'Columns', starter: false }), 'a space on the copy').space;
   const vals = await call('GET', `/api/modules/schedule/settings/values?space=${camp.id}`);
-  ok(JSON.stringify(vals.json).includes('"boardColumns":"priority"'), `a space from the Gaming template has boardColumns priority (${JSON.stringify(vals.json).slice(0, 240)})`);
+  ok(JSON.stringify(vals.json).includes('"boardColumns":"priority"'), `a space from a template that sets them has boardColumns priority (${JSON.stringify(vals.json).slice(0, 240)})`);
+  must(await call('PATCH', '/api/settings', { template: 'games' }), 'the games template');
+  const camp2 = must(await call('POST', '/api/spaces', { name: 'Game', starter: false }), 'a games space').space;
+  const vals2 = await call('GET', `/api/modules/schedule/settings/values?space=${camp2.id}`);
+  // The module's own default, read from its manifest rather than written here.
+  const ownDefault = JSON.parse(fs.readFileSync(new URL('../modules/schedule/module.json', import.meta.url), 'utf8')).settings.find((x) => x.key === 'boardColumns').default;
+  ok(ownDefault !== 'priority' && JSON.stringify(vals2.json).includes(`"boardColumns":${JSON.stringify(ownDefault)}`), `a space from the Gaming template, which sets none, has the module's own boardColumns (${JSON.stringify(vals2.json).slice(0, 240)})`);
 } catch (err) {
   problems.push(`the run stopped: ${err && err.stack || err}`);
 } finally {
