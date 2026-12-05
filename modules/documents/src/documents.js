@@ -1346,7 +1346,7 @@
     tidying = true;
     try {
       const found = await tidyScan();
-      if (!found.mine.length) { note(found.unused.length ? 'The unused pictures were added by other people; only they or an owner can remove them.' : 'No unused pictures.'); return; }
+      if (!found.mine.length) { note(found.unused.length ? 'The unused pictures were added by other people; only they, or whoever manages this space, can remove them.' : 'No unused pictures.'); return; }
       const others = found.unused.length - found.mine.length;
       const n = found.mine.length;
       const ok = await host.ui.confirm({
