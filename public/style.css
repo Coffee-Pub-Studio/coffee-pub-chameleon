@@ -2707,8 +2707,27 @@ button.whoami:focus-visible {
 }
 
 /* Only while a person's new link is shown does the row wrap: the link takes its own line under it. */
-.user-card:has(> .user-link-row:not([hidden])) {
+.user-card:has(> .user-link-row:not([hidden])),
+.user-card:has(> .user-agents:not([hidden])) {
   flex-wrap: wrap;
+}
+
+/* A person's agents under their row in Manage > Users (admin.js, agentChip): one chip each, its name and state, opening its page. */
+.user-agents {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.user-agents[hidden] {
+  display: none;
+}
+
+.user-agents > .sdk-chip-tag {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* A person's new personal link, shown under their row to copy (admin.js, the row's New link). */
@@ -10957,6 +10976,16 @@ a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)
 .tp-builtin > summary { cursor: pointer; min-height: 44px; display: list-item; list-style-position: inside; line-height: 44px; color: var(--text-muted); }
 
 /* An agent's page in Manage > Users (agent-page.js): its name box, the token's dialog and What it did. */
+/* Spaces it works in, on an agent's page: one switch row for each space its person is in. */
+.agent-spaces { display: flex; flex-direction: column; }
+.agent-space .sdk-choice-text { min-width: 0; overflow-wrap: anywhere; }
+.agent-space .hint { display: block; }
+/* Connected tools, on Profile: one row for each of a person's agents (profile.js). */
+.tool-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tool-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); min-width: 0; }
+.tool-row:first-child { border-top: 0; }
+.tool-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.tool-row > .btn { flex: none; }
 .section-head #add-agent-toggle:not([hidden]) + .btn { margin-left: 0; } /* both buttons sit at the right: only the first takes the free space */
 #tab-users .section-head { flex-wrap: wrap; }
 .agent-name-field { flex: 1 1 14em; max-width: 24em; min-width: 0; }

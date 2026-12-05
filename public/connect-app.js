@@ -1,10 +1,11 @@
 // The approval page for an app asking to connect (public/connect-app.html; documentation/plans/plan-mcp-oauth.md).
-// Reads GET /api/oauth/requests/:id and draws one of its states: the form for someone who may allow, "only an owner can",
-// "agents are off", or "this sign-in has ended". Allow and Don't allow answer { redirect }, which the page then goes to.
+// Reads GET /api/oauth/requests/:id and draws one of its states: the form for someone who may allow, the server's own sentence
+// (`refusal`) for someone who may not, "agents are off", or "this sign-in has ended". The agents it offers are the ones the server
+// offers: the signed-in person's own (an owner's set-up agents too). Allow and Don't allow answer { redirect }, which the page then goes to.
 // Text only: the app's name, an agent's name and a space's name go in through textContent and value, never as markup.
 import { loadBranding, api, word } from '/brand.js';
 import { sameSiteNext } from '/next-address.js';
-import { agentName } from '/agent-page.js';
+import { agentName } from '/agent-name.js';
 
 const $ = (id) => document.getElementById(id);
 const LIFETIME_LABELS = { '30d': '30 days', '60d': '60 days', '90d': '90 days', '1y': '1 year', never: 'Never expires' };
@@ -12,6 +13,7 @@ const NAME_MAX = 40;
 const NEW_AGENT = 'new';
 
 let view = null; // the server's answer for it
+let personName = ''; // the signed-in person's name, which goes in front of their agents' names
 
 const params = new URLSearchParams(location.search);
 const requestId = params.get('request') || '';
@@ -50,10 +52,10 @@ function paintChoice() {
   note.textContent = ends;
   note.hidden = !ends;
   const spaces = word('space', { many: true });
-  $('connect-spaces-note').textContent = `None ticked is fine: it can't see anything until you add it to ${word('space', { a: true })}.`;
+  $('connect-spaces-note').textContent = `None ticked is fine: it can't see anything until you tick ${word('space', { a: true })} on its page.`;
   $('connect-can').textContent = setup
     ? `It can make ${spaces} and name them. Adding or taking off people waits for ${word('owner', { a: true })}.`
-    : `It can read what ${word('member', { a: true })} can read in these ${spaces}, read their Chat, and ask their ${word('module', { many: true })} for changes. It can't delete anything, change settings or see other ${spaces}.`;
+    : `It can read what ${word('member', { a: true })} can read in these ${spaces}, read their Chat, and ask their ${word('module', { many: true })} for changes. It can't delete anything, change settings, see other ${spaces} or do what you can't.`;
 }
 
 function drawForm(v) {
@@ -67,7 +69,7 @@ function drawForm(v) {
   fresh.value = NEW_AGENT;
   agent.append(fresh);
   for (const a of v.agents || []) {
-    const o = el('option', agentName({ displayName: a.name, kind: a.kind }));
+    const o = el('option', agentName({ displayName: a.name, kind: a.kind }, personName));
     o.value = a.key;
     agent.append(o);
   }
@@ -112,8 +114,9 @@ async function load() {
     return;
   }
   const env = view.environment;
-  if (!view.mayApprove) { plainState(`Connect ${view.app.name}`, `Only ${word('owner', { a: true })} can connect an app to ${env}. Ask ${word('owner', { a: true })} to do it.`, true); return; }
+  if (!view.mayApprove) { plainState(`Connect ${view.app.name}`, view.refusal || `You can't connect an app to ${env}.`, true); return; } // the server's sentence, in the environment's words
   if (!view.agentsOn) { plainState(`Connect ${view.app.name}`, `Agents are off for ${env}. ${word('owner', { a: true, cap: true })} can turn them on in Manage, Users.`, true); return; }
+  try { personName = (await api('GET', '/api/me')).user.displayName || ''; } catch { personName = ''; } // only for the label; the page works without it
   drawForm(view);
 }
 

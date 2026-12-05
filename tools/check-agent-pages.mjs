@@ -62,7 +62,7 @@ const jarOf = (res) => res.headers.getSetCookie().map((c) => { const [nv] = c.sp
 
 // The connect guide (root = 'dialog.agent-token-dialog' or '#agent-page'): a chooser with four routes, and only the chosen route's
 // numbered steps shown. Each route's copy boxes are read as [label, value]. `token` is what must be in the values (the real token or
-// the placeholder); `addStep` is 1 when the route opens with "Add this agent to a space" (an ordinary agent), 0 for a set-up agent.
+// the placeholder); `addStep` is 1 when the route opens with "Choose where it works" (an ordinary agent), 0 for a set-up agent.
 async function guideChoice(t, root, token, origin, label, addStep = 1) {
   const v = await t.eval(`(() => {
     const r = document.querySelector(${JSON.stringify(root)}); const sel = r.querySelector('[data-agent-route]');
@@ -375,29 +375,27 @@ async function main() {
     expect(agents.length === 1 && agents[0].displayName === HOSTILE, 'Add an agent did not make one agent with the typed name');
     const agent = agents[0];
     expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, `the address after Add is ${await tab.eval('location.hash')}`);
-    expect((await text(tab, '[data-agent-title]')) === `${HOSTILE} (agent)`, 'a script-looking name is not drawn as text in the title');
+    expect((await text(tab, '[data-agent-title]')) === `admin's ${HOSTILE} (agent)`, 'a script-looking name is not drawn as text in the title');
     expect(await tab.eval(`document.querySelectorAll('#agent-page img, #agent-page script').length`) === 0 && !(await pwn(tab)), 'a script-looking name made an element or ran');
     expect(await tab.eval(`document.getElementById('users-main').hidden`), 'the list shows beside the agent page');
 
     // The name, renamed to Claude.
     await tab.eval(`(() => { const i = document.querySelector('[data-agent-name]'); i.value = 'Claude'; })()`);
     await press(tab, '[data-agent="rename"]');
-    expect(await waitText(tab, '[data-agent-title]', 'Claude (agent)'), 'Save name did not change the title');
+    expect(await waitText(tab, '[data-agent-title]', "admin's Claude (agent)"), 'Save name did not change the title');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.displayName === 'Claude', 'Save name did not save on the server');
 
-    // The row in the list.
+    // The list: an ordinary agent has no row; it is a chip on its person's row, and the chip opens its page (plan-agent-owners.md).
     await press(tab, '[data-agent="back"]');
     await tab.waitFor('#users-main:not([hidden])');
-    const row = await tab.eval(`(() => { const c = document.querySelector('#users .user-card[data-key="${agent.key}"]'); if (!c) return null; const vis = (s) => { const e = c.querySelector(s); return !!e && !e.hidden && e.getClientRects().length > 0; }; const open = c.querySelector('[data-action="edit"]'); return { name: c.querySelector('[data-name]').textContent, mute: vis('[data-action="mute"]'), kick: vis('[data-action="kick"]'), mfa: vis('[data-mfa]'), feed: vis('[data-feed]'), feedOff: vis('[data-action="feed-off"]'), open: open.textContent, href: open.getAttribute('href'), text: c.textContent }; })()`);
-    expect(row && row.name === 'Claude (agent)', `the agent's row reads "${row && row.name}"`);
-    expect(row && !row.mute && !row.kick && !row.mfa && !row.feed && !row.feedOff, 'the agent row has a call, two-step or feed control');
-    expect(row && row.open === 'Open' && row.href === `#agent/${agent.key}`, `the agent row's link is "${row && row.open}" to ${row && row.href}, not Open to its page`);
-    expect(row && !/password|personal link|moderator/i.test(row.text), 'the agent row mentions a password, a personal link or a moderator');
+    expect(await tab.eval(`!document.querySelector('#users .user-card[data-key="${agent.key}"]')`), 'the ordinary agent has a row in the list');
+    const chip = await tab.eval(`(() => { const a = document.querySelector('#users .user-card .user-agents a'); return a ? { text: a.textContent, href: a.getAttribute('href') } : null; })()`);
+    expect(chip && chip.text === 'Claude \u00b7 not connected' && chip.href === `#agent/${agent.key}`, `the person's chip is ${JSON.stringify(chip)}`);
     expect(await tab.eval(`document.querySelectorAll('#users .user-card:not([data-key="${agent.key}"]) [data-action="edit"]')[0].textContent`) === 'Edit profile', 'a person\'s row no longer says Edit profile');
     await shot(tab, 'users-1280-dark');
-    await tab.click(`#users .user-card[data-key="${agent.key}"] [data-action="edit"]`);
+    await tab.click('#users .user-card .user-agents a');
     await tab.waitFor('#agent-page:not([hidden])');
-    expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, 'Open did not go to the agent page');
+    expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, 'the chip did not go to the agent page');
 
     // Seed the log: a space it works in, and older lines (a previous day), some of them hostile.
     expect((await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.key] })).status === 200, 'could not add the agent to the space');
@@ -442,7 +440,7 @@ async function main() {
       await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia'] });
       await go(tab, `/admin#agent/${agent.key}`);
       await tab.waitFor('[data-agent="make"]');
-      expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Add it under a space's Set up, then Members."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
+      expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Tick one under Spaces it works in."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
       await shot(tab, 'agent-page-no-space-1280-dark');
       await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.key] });
       expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the page did not follow the agent being added to a space');
@@ -464,7 +462,7 @@ async function main() {
     const made = await tab.eval(`(() => { const d = document.querySelector('dialog.agent-token-dialog[open]'); if (!d) return null; return { token: d.querySelector('.agent-token-value').textContent, warning: d.querySelector('.agent-token-warning').textContent, copy: !!d.querySelector('[data-agent="copy"]'), title: d.querySelector('.sdk-dialog-title').textContent, focus: document.activeElement && document.activeElement.textContent }; })()`);
     expect(made && /^agt_[A-Za-z0-9_-]{43}$/.test(made.token), 'the dialog does not show a token');
     expect(made && made.warning === WARNING, `the warning reads "${made && made.warning}"`);
-    expect(made && made.copy && made.title === 'Token for Claude (agent)', `the dialog's title is "${made && made.title}" or Copy is missing`);
+    expect(made && made.copy && made.title === "Token for admin's Claude (agent)", `the dialog's title is "${made && made.title}" or Copy is missing`);
     const token = made ? made.token : '';
     expect(await tab.eval(`[...document.querySelectorAll('dialog.agent-token-dialog p.hint')].some((e) => /^Works for 1 year, until [A-Z][a-z]{2} \\d{1,2}, \\d{4}\\. Keep it as a secret, never in a chat\\.$/.test(e.textContent))`), 'the token window does not say "Works for 1 year, until <date>."');
     expect(await tab.eval(`(() => { const d = document.querySelector('dialog.agent-token-dialog'); const end = [...d.querySelectorAll('p.hint')].find((e) => e.textContent.startsWith('Works for')); return !!end && !!(end.compareDocumentPosition(d.querySelector('.agent-connect')) & Node.DOCUMENT_POSITION_FOLLOWING); })()`), 'the end is not above the Connect an app steps');
@@ -577,7 +575,7 @@ async function main() {
       const roles = (await call('admin', 'GET', '/api/roles')).json;
       expect(roles.columns.join() === 'owner,moderator,member,guest,agent', `the server's columns are ${roles.columns}`);
       const neverAgent = new Set(roles.never.agent);
-      const SENTENCE = "An agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. It never clears a module, changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin.";
+      const SENTENCE = "An agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. It never clears a module, changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin. An agent also can't do what the person it belongs to can't.";
       for (const [width, mode] of [[1280, 'dark'], [390, 'dark']]) {
         const t = await open(width, mode, 'admin');
         await go(t, '/admin#roles');
@@ -664,8 +662,8 @@ async function main() {
     expect(!(await dialogOpen(tab)), 'a dialog opened while the agent is off');
     await press(tab, '[data-agent="back"]');
     await tab.waitFor('#users-main:not([hidden])');
-    expect(!(await hiddenOf(tab, `#users .user-card[data-key="${agent.key}"] [data-off]`)), 'the row does not say the agent is off');
-    await tab.click(`#users .user-card[data-key="${agent.key}"] [data-action="edit"]`);
+    expect(/\u00b7 off$/.test(await text(tab, `#users .user-agents a[href="#agent/${agent.key}"]`)), 'the chip does not say the agent is off');
+    await tab.click(`#users .user-agents a[href="#agent/${agent.key}"]`);
     await tab.waitFor('#agent-page:not([hidden])');
     await press(tab, '[data-agent="off"]');
     expect(await waitText(tab, '[data-agent="off"]', 'Turn off') && await text(tab, '[data-agent-state]') === 'On', 'Turn on did not turn it on');
@@ -765,9 +763,8 @@ async function main() {
       await t.key('Escape');
       expect(await waitDialog(t, false), '390: Escape did not close the token dialog');
       await go(t, '/admin#users');
-      await t.waitFor(`#users .user-card[data-key="${agent.key}"]`);
+      await t.waitFor(`#users .user-agents a[href="#agent/${agent.key}"]`);
       expect(await wide(t) <= 1, '390: the Users tab scrolls sideways');
-      expect(await hit(t, `#users .user-card[data-key="${agent.key}"] [data-action="edit"]`) >= 43.5, '390: the agent row\'s Open is under 44 px tall');
       expect(await hit(t, '#add-agent-toggle') >= 43.5, '390: Add an agent is under 44 px tall');
       await shot(t, 'users-390-dark');
       expect(t.problems.length === 0, `390: ${t.problems.join('; ')}`);
@@ -785,7 +782,7 @@ async function main() {
     expect(await waitDialog(tab, false), 'the Delete question did not close');
     await tab.waitFor('#users-main:not([hidden])');
     expect(await tab.eval(`location.hash`) === '#users', `after Delete the address is ${await tab.eval('location.hash')}`);
-    expect(await tab.eval(`!document.querySelector('#users .user-card[data-key="${agent.key}"]')`), 'the deleted agent is still in the list');
+    expect(await tab.eval(`!document.querySelector('#users .user-agents a[href="#agent/${agent.key}"]')`), 'the deleted agent is still a chip in the list');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).status === 404, 'Delete did not delete the agent on the server');
     expect(tab.problems.length === 0, `Manage: ${tab.problems.join('; ')}`);
     await tab.close();
@@ -980,7 +977,7 @@ async function main() {
       expect(view.limits.join('|') === 'Spaces it can still make today: 2 of 5|Changes it can still make today: 28 of 30|Waiting for you: 1', `the limits read ${view.limits.join('|')}`);
       expect(view.log.includes('Asked to add a person to the space Lisbon 2027') && view.log.includes('Renamed the space Lisbon 2027') && view.log.includes('Made the space Quiet'), `What it did reads ${JSON.stringify(view.log)}`);
       expect(!view.log.some((l) => /Mia/.test(l)) && !view.changes.some((c) => /Mia/.test(c.text)), 'a person is named in What it did or in the changes');
-      expect(view.steps === 4 && !/Add this agent to a space/.test(view.connect) && /waits for your yes/.test(view.connect) && /can't read what is inside/.test(view.connect) && /Set-up agent column/.test(view.connect), `the connect guide reads wrong (${view.steps} steps)`);
+      expect(view.steps === 4 && !/Choose where it works/.test(view.connect) && /waits for your yes/.test(view.connect) && /can't read what is inside/.test(view.connect) && /Set-up agent column/.test(view.connect), `the connect guide reads wrong (${view.steps} steps)`);
       expect(await pwn(t) === 0 && !(await t.eval(`!!document.querySelector('#agent-page img[src="x"]')`)), 'a script-looking space name ran or became an element');
       expect(await wide(t) <= 0, `the set-up agent's page scrolls sideways at 1280 (${await wide(t)})`);
       await shot(t, 'setup-agent-page-1280-dark');
@@ -1000,7 +997,7 @@ async function main() {
       await go(t, `/admin#agent/${ord.key}`);
       // An ordinary agent's page has both lists too (plan-agent-edit-delete.md, step 7), empty, and none of the set-up limits.
       expect(await waitText(t, '[data-agent-title]', 'Reader (agent)') && !(await hiddenOf(t, '[data-agent-asks-empty]')) && !(await hiddenOf(t, '[data-agent-changes-empty]')) && await hiddenOf(t, '[data-agent-limits]') && !(await hiddenOf(t, '[data-agent-connect]')), 'the ordinary agent\'s page does not show its two lists, or shows the set-up limits');
-      expect(/Add this agent to a space/.test(await t.eval(`document.querySelector('[data-agent-connect] [data-agent-route-view="code"]').textContent`)), 'the ordinary agent\'s guide lost its first step');
+      expect(/Choose where it works/.test(await t.eval(`document.querySelector('[data-agent-connect] [data-agent-route-view="code"]').textContent`)), 'the ordinary agent\'s guide lost its first step');
       // The set-up agent's guide has the environment-variable choice too: the placeholder on the page, the real token only in the window.
       await go(t, `/admin#agent/${other.key}`);
       await t.waitFor('[data-agent="make"]');
