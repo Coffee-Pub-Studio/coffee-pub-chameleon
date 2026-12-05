@@ -97,6 +97,12 @@ Thomas, 2026-12-04, step 3 (size and alignment), answering with clickable choice
     today.
 11. **Alignment is left, center or right, the picture on a line of its own, with no text wrapped around it** (the planner's
     lean). A picture with an alignment draws as a block; one with none stays in the line of words as today.
+12. **The tidy-up of unused pictures** (Thomas, 2026-12-05, "Tidy-up of unused pictures"; the three open questions were left
+    to the planner's lean and are written here): a picture is *unused* when no stored text has its address (the trash and
+    old copies count as having it) and it was added more than a week ago. **Remove unused pictures** is an item of the list's
+    menu: it counts them, says the space it frees and asks once; it reads again before removing. Each person removes the
+    ones they added; an owner or admin any (the server's rule). A file a Clear or an agent holds is refused by the server and
+    reported as staying.
 
 ## The contract
 
