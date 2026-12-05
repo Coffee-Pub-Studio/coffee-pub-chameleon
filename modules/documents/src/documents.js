@@ -52,7 +52,9 @@
   const docs = new Map(); // id -> cleaned small record
   const unreadable = new Set(); // ids whose record did not clean
   const trash = new Map(); // id -> cleaned trash record
-  let showTrash = false;
+  let showTrash = false; // the trash alone (showMode 'trash'); 'all' shows both and is not this
+  const SHOWS = [{ id: 'docs', label: host.util.label('document', { many: true }).replace(/^./, (c) => c.toUpperCase()) }, { id: 'trash', label: 'Trash' }, { id: 'all', label: 'Both' }];
+  let showMode = 'docs'; // the Filters' Show choice: 'docs', 'trash' or 'all'
   let openId = null; // the document being read
   let shownRev = 0;
   let query = '';
@@ -366,13 +368,34 @@
     if (showTrash) $('make').hidden = true;
     renderChrome();
     const q = query.trim();
-    const recs = showTrash ? [...trash.values()].sort((a, b) => b.at.localeCompare(a.at)).map((t) => ({ rec: t.doc, t }))
-      : [...docs.values()].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).map((rec) => ({ rec }));
-    const byTag = (rec) => showTrash || dlTagsMatch(tagsOf.get(rec.id) || [], filterTags, knownTags);
+    const inTrash = [...trash.values()].sort((a, b) => b.at.localeCompare(a.at)).map((t) => ({ rec: t.doc, t }));
+    const inDocs = [...docs.values()].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).map((rec) => ({ rec }));
+    const recs = showMode === 'trash' ? inTrash : showMode === 'all' ? [...inDocs, ...inTrash] : inDocs;
+    const byTag = (rec) => showTrash || trash.has(rec.id) && !docs.has(rec.id) || dlTagsMatch(tagsOf.get(rec.id) || [], filterTags, knownTags);
     const shown = recs.filter(({ rec }) => byTag(rec) && searchText.matchAll(q, [rec.title, rec.excerpt]));
     const thumbs = listView === 'thumbs';
     $('rows').className = thumbs ? 'thumbs' : 'rows';
-    const items = shown.map(({ rec, t }) => (thumbs ? thumbItem(rec, t) : row(rec, t)));
+    const build = ({ rec, t }) => (thumbs ? thumbItem(rec, t) : row(rec, t));
+    const groups = dlGroupDocs(shown, listGroup, {
+      now: Date.now(),
+      tags: (rec) => shownTags(rec.id).map((id) => ({ id, name: String((knownTags.get(id) || {}).name || id) })),
+      author: (rec) => peopleNames.get(rec.by) || (rec.editedBy === rec.by ? rec.editedByName : 'Someone'),
+    });
+    const items = [];
+    if (!groups) items.push(...shown.map(build));
+    else for (const g of groups) {
+      const key = `${listGroup}:${g.id}`;
+      const open = !collapsedGroups.has(key);
+      const head = el('li', 'group-head');
+      const toggle = el('button', 'group-toggle');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.append(el('span', 'group-caret', open ? '\u25BE' : '\u25B8'), el('span', 'group-name', g.label), el('span', 'group-count meta', String(g.items.length)));
+      toggle.addEventListener('click', () => { if (collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key); render(); });
+      head.append(toggle);
+      items.push(head);
+      if (open) items.push(...g.items.map(build));
+    }
     if (!showTrash) for (const id of unreadable) { const li = el('li', thumbs ? 'thumb-item unreadable' : 'row unreadable'); li.append(el('span', 'row-title', 'This document could not be read.')); items.push(li); }
     if (!items.length) {
       const text = q || filterTags.length ? 'Nothing matches that.' : showTrash ? 'The trash is empty.' : canEdit ? `No ${host.util.label('document', { many: true })} yet.` : 'Nothing has been written here yet.';
@@ -1465,7 +1488,7 @@
     c.names = {}; // person key -> name, from the host's list of people (the roster has keys only)
     ed.co = c;
     c.dead = ''; // '' while alive; 'gone' (the document was deleted), 'lineage' (the document was re-seeded under this page)
-    c.lease = dlLeaseBeat(c.store, { doc: id, me, tab: dlNewId(Math.random, 12), now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) }); // "this person is editing now" for the list and for agents
+    c.lease = dlLeaseBeat(c.store, { doc: id, me, tab: dlNewId(Math.random, 12), alive: () => !root.host || root.host.isConnected, now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) }); // "this person is editing now" for the list and for agents
     c.saver = coSaver(c);
     c.snap = coSnapSaver(c);
     const curBeat = setInterval(() => { if (!$('app')) return void clearInterval(curBeat); coCursorPaint(c); coCursorSend(c, true); }, 8000); // the beat: my cursor again while it stays, theirs not heard for 20 s taken away
@@ -2193,6 +2216,17 @@
   let listView = 'list';
   try { listView = dlCleanListView(window.localStorage.getItem(LISTVIEW_KEY)); } catch { /* the list */ }
   let listSwitch = null;
+  // The list's grouping (headings by A to Z, tag, author or edit date), remembered per person in this browser; a heading folds its group.
+  const LISTGROUP_KEY = 'documents-listgroup';
+  let listGroup = 'none';
+  try { listGroup = dlCleanGroup(window.localStorage.getItem(LISTGROUP_KEY)); } catch { /* none */ }
+  let groupSwitch = null;
+  const collapsedGroups = new Set();
+  function setListGroup(v) {
+    listGroup = dlCleanGroup(v);
+    try { window.localStorage.setItem(LISTGROUP_KEY, listGroup); } catch { /* kept for this visit only */ }
+    render();
+  }
   function setListView(v) {
     listView = dlCleanListView(v);
     try { window.localStorage.setItem(LISTVIEW_KEY, listView); } catch { /* kept for this visit only */ }
@@ -2773,7 +2807,7 @@
         const options = host.tags.filterOptions(counts).map((o) => ({ ...o, on: filterTags.includes(o.id) }));
         if (options.length) items.push({ type: 'chips', id: 'tag-filter', label: 'Tags', options });
       }
-      if (canEdit) items.push({ type: 'button', id: 'trash', title: showTrash ? 'Back to the documents' : `Trash${trash.size ? ` (${trash.size})` : ''}`, icon: showTrash ? 'file-lines' : 'trash', on: showTrash });
+      if (canEdit) items.push({ type: 'chips', id: 'show', label: 'Show', single: true, value: showMode, options: SHOWS.map((o) => ({ id: o.id, label: o.label, ...(o.id === 'docs' ? {} : { count: trash.size }) })) });
     }
     // The shared buttons and switches draw in the order they were made, so they are made together, in the row's order, whenever the
     // set of them changes: [Back] [Tags] then the formatting buttons and Insert on the left; on the right the Page button, the
@@ -2787,8 +2821,8 @@
     const made = [wantTags, wantFmt, wantPage, wantSwitch].join();
     if (made !== chromeMade) {
       chromeMade = made;
-      for (const b of [tagButton, insertButton, paperButton, richSwitch, layoutSwitch, listSwitch, ...fmtButtons]) if (b) b.destroy();
-      tagButton = insertButton = paperButton = richSwitch = layoutSwitch = listSwitch = null; fmtButtons = []; fmtFor = null; fmtOn = [];
+      for (const b of [tagButton, insertButton, paperButton, richSwitch, layoutSwitch, listSwitch, groupSwitch, ...fmtButtons]) if (b) b.destroy();
+      tagButton = insertButton = paperButton = richSwitch = layoutSwitch = listSwitch = groupSwitch = null; fmtButtons = []; fmtFor = null; fmtOn = [];
       if (!wantTags) closeTagPicker();
       if (wantTags) tagButton = host.ui.toolbarButton({ id: 'tags', label: 'Tags', icon: 'tags', iconOnly: true, onClick: (e) => tagsMenu(e) });
       if (wantFmt) {
@@ -2802,11 +2836,15 @@
         layoutSwitch = host.ui.viewSwitch({ id: 'layout', label: 'Layout', options: DL_LAYOUTS.map((o) => ({ ...o })), value: ed.page.layout, zone: 'end', onChange: chooseLayout });
         richSwitch = host.ui.viewSwitch({ id: 'editview', label: 'Editor', options: DL_EDITVIEWS.map((o) => ({ ...o })), value: dlEditViewId(rich), zone: 'end', onChange: (v) => setRich(dlEditViewIsRich(v)) });
       }
-      if (wantSwitch) listSwitch = host.ui.viewSwitch({ id: 'listview', label: 'View', options: DL_LISTVIEWS.map((o) => ({ ...o })), value: listView, onChange: setListView });
+      if (wantSwitch) {
+        listSwitch = host.ui.viewSwitch({ id: 'listview', label: 'View', options: DL_LISTVIEWS.map((o) => ({ ...o })), value: listView, onChange: setListView });
+        groupSwitch = host.ui.viewSwitch({ id: 'listgroup', label: 'Organise', options: DL_GROUPS.map((o) => ({ ...o })), value: listGroup, onChange: setListGroup });
+      }
     }
     if (richSwitch) richSwitch.set(dlEditViewId(rich));
     if (layoutSwitch) layoutSwitch.set(ed.page.layout);
     if (listSwitch) listSwitch.set(listView);
+    if (groupSwitch) groupSwitch.set(listGroup);
     // In the rich editor an entry with no action there yet (Grid, Formula) is off; Heading's levels are all there.
     // There Bold, Italic, Code and Link name their keys, and Checklist the key that ticks a row.
     if (fmtButtons.length && fmtFor !== `${rich}${joining()}`) {
@@ -2839,7 +2877,7 @@
     const id = String(e.id || '');
     if (id === 'search') { query = String(e.value || ''); render(); return; }
     if (id === 'tag-filter' && typeof e.value === 'string') { filterTags = e.on ? [...new Set([...filterTags, e.value])] : filterTags.filter((t) => t !== e.value); render(); return; }
-    if (id === 'trash') { showTrash = !showTrash; render(); return; }
+    if (id === 'show') { showMode = dlCleanShow(e.value); showTrash = showMode === 'trash'; render(); return; }
     if (id === 'edit') { startEdit(); return; }
     if (id === 'done') { finish(); return; }
     if (id === 'save-md') { output.save(); return; }
