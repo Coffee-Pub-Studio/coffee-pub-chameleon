@@ -6,7 +6,7 @@
  * Today's Workspace is a shared workspace of the space, written from the template's `workspace.shared` when the space is made, and
  * a new space must open exactly as it did before in what it shows first. For each of the six shipped templates this check makes
  * a space on a throwaway server and asserts, through the routes:
- *   1. the seeded shared workspace: one, named "Workspace", with the shape and areas the Workspace had (the table OLD below is the
+ *   1. the seeded shared workspace: one, named as its template names it, with the shape and areas the Workspace had (the table OLD below is the
  *      shipped templates' layouts as they were before step 6; Gaming named none, so its Workspace is one empty area), `by` the
  *      person who made the space, and an `at`;
  *   2. the space's tabs: the template's list in its order with the Workspace where the template puts it (second in Gaming and Mentoring, first
@@ -33,15 +33,15 @@ const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
 // What each template's Workspace was before step 6: its `workspace.layout` (Gaming had none), and what opened first.
 const OLD = {
   // Gaming's is the Overview now (step 5): Whiteboard wide, Documents above Polls, second behind the Conference.
-  games: { name: 'Overview', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'], first: 'conference' },
+  games: { shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'], first: 'conference' },
   // Education's is a workspace of its own name now (step 5), read from the template: Whiteboard wide on the left, the Vault top right, Documents below it.
-  learning: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'], first: 'workspace' },
+  learning: { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'], first: 'workspace' },
   // Mentoring's is a workspace of its own name now (step 5), read from the template: Documents wide on the left, To-do top right, Goals below it; the Conference opens first.
-  mentoring: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'mentoring.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'conference' },
+  mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'conference' },
   // Projects' is a workspace of its own name now (step 5), read from the template: the Project plan wide on the left, To-do top right, Budget below it.
-  project: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'project.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['schedule', 'todo', 'budget'], first: 'workspace' },
+  project: { shape: 'wide-split', areas: ['schedule', 'todo', 'budget'], first: 'workspace' },
   // Travel's is the Overview now (plan-template-modules.md, step 5): Itinerary wide, Budget above To-do.
-  travel: { name: 'Overview', shape: 'wide-split', areas: ['travel', 'budget', 'todo'], first: 'workspace' },
+  travel: { shape: 'wide-split', areas: ['travel', 'budget', 'todo'], first: 'workspace' },
 };
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-template-seed-'));
@@ -99,7 +99,7 @@ try {
     const got = (await expect(`${id} layouts`, 200, 'GET', L(space.id), { token: admin })).json;
 
     // 1. the seeded shared workspace
-    same(got.shared.map((l) => [l.name, l.shape, l.areas]), [[want.name || 'Workspace', want.shape, want.areas]], `${id}: one shared workspace, "${want.name || 'Workspace'}", with the shape and areas the Workspace had`);
+    same(got.shared.map((l) => [l.name, l.shape, l.areas]), [[file.workspace.shared[0].name, want.shape, want.areas]], `${id}: one shared workspace, "${file.workspace.shared[0].name}" (the template's own name), with the shape and areas it was given`);
     same(got.shared.map((l) => [l.name, l.shape, l.areas]), file.workspace.shared.map((l) => [l.name, l.shape, l.areas]), `${id}: and the template's own`);
     const shared = got.shared[0];
     ok(/^l[a-z0-9]{6}$/.test(shared.id) && typeof shared.by === 'string' && shared.by && !Number.isNaN(Date.parse(shared.at)), `${id}: it has an id of a shared workspace, the person who made the space as \`by\`, and an \`at\``);

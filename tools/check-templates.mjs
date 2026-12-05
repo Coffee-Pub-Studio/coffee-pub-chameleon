@@ -136,16 +136,14 @@ try {
       project: { shape: 'wide-split', areas: ['schedule', 'todo', 'budget'] },
       travel: { shape: 'wide-split', areas: ['travel', 'budget', 'todo'] },
     };
-    // Each ships today's Workspace as one shared workspace of that name (plan-shared-workspaces.md, decision 13); Travel's and Gaming's are the Overview now, Education's, Mentoring's and Projects' have a name of their own (step 5).
+    // Each ships one shared workspace (plan-shared-workspaces.md, decision 13) with a name of Thomas's own and an icon (step 5; the group after this one holds the rule).
     want.games = { shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] };
     // Education's (step 5): the shared workspace, the Whiteboard wide on the left, the Vault top right, the Documents below it.
     want.learning = { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'] };
     for (const t of templates.all().values()) {
       assert.equal(t.workspace.shared.length, 1, `${t.id}: one shared workspace`);
       const [shared] = t.workspace.shared;
-      if (['learning', 'mentoring', 'project'].includes(t.id)) assert.deepEqual([shared.name !== 'Workspace', t.workspace.tabs[t.id === 'mentoring' ? 1 : 0]], [true, { shared: shared.name, show: true }], `${t.id}: its own name (Thomas's, not Workspace), and its first tab names it (Mentoring opens on the Conference: its second)`);
-      else assert.equal(shared.name, { travel: 'Overview', games: 'Overview' }[t.id] ?? 'Workspace', `${t.id}: its name`);
-      if (['travel', 'games', 'learning', 'mentoring', 'project'].includes(t.id)) assert.equal(shared.icon, 'diagram-project', `${t.id}: the shared workspace has its own icon`);
+      assert.deepEqual(t.workspace.tabs.filter((r) => r.shared === shared.name), [{ shared: shared.name, show: true }], `${t.id}: one tab row names the shared workspace, and it is shown`);
       assert.deepEqual({ shape: shared.shape, areas: shared.areas }, want[t.id], `${t.id}: its shape`);
       assert.equal('layout' in t.workspace || 'opensWith' in t.workspace, false, `${t.id}: no layout or opensWith`);
       const named = Object.keys(t.modules);
@@ -153,8 +151,22 @@ try {
     }
     assert.equal(Object.hasOwn(templates.get('learning').modules, 'whiteboard'), true, 'Education lists the Whiteboard (decision 21)');
     assert.equal(templates.get('games').workspace.tabs[0].id, 'conference', 'Gaming opens on the Conference: its first row');
-    for (const t of templates.all().values()) assert.deepEqual(t.workspace.tabs.map((r) => r.shared ?? r.id).indexOf(t.workspace.shared[0].name), ['games', 'mentoring'].includes(t.id) ? 1 : 0, `${t.id}: the Workspace row's place`);
+    // Nothing sits before the shared workspace's row but the Conference, and only where the template opens on the Conference.
+    for (const t of templates.all().values()) assert.deepEqual(t.workspace.tabs.map((r) => r.shared ?? r.id).indexOf(t.workspace.shared[0].name), t.workspace.tabs[0].id === 'conference' ? 1 : 0, `${t.id}: the shared workspace row's place`);
     for (const t of templates.all().values()) assert.equal(Object.keys(t.workspace).some((k) => k === 'show' || k === 'opensFirst'), false, `${t.id}: no show or opensFirst`);
+  });
+
+  await test('no shipped template names a shared workspace "Workspace", and every one has a Font Awesome solid icon (plan-template-modules.md, step 5: all five have names and icons of their own)', () => {
+    const { FA_FREE_SOLID } = require('../server/fa-solid.js'); // the directory the template check draws its icons from
+    let seen = 0;
+    for (const t of templates.all().values()) {
+      for (const entry of t.workspace.shared) {
+        seen += 1;
+        assert.notEqual(String(entry.name).trim().toLowerCase(), 'workspace', `${t.id}: the shared workspace "${entry.name}" has a name of its own`);
+        assert.equal(typeof entry.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(entry.icon) && fs.existsSync(path.join(FA_FREE_SOLID, `${entry.icon}.svg`)), true, `${t.id}: "${entry.name}" has an icon (${entry.icon}) that is a Font Awesome Free solid icon`);
+      }
+    }
+    assert.equal(seen >= templates.all().size, true, 'every template was read, and each has at least one shared workspace');
   });
 
   await test('seeded result: a new space on each shipped template gets the tabs and first layout its template names (a field that does nothing fails)', () => {
@@ -186,7 +198,7 @@ try {
         travel: { order: [wid, 'travel', 'research', 'budget', 'calendar', 'todo', 'maps', 'vault', 'documents', 'whiteboard', 'polls', 'conference'] },
       };
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
-      assert.equal(space.defaultLayout, ['games', 'mentoring'].includes(t.id) ? 'conference' : wid, `${t.id}: what opens first`);
+      assert.equal(space.defaultLayout, t.workspace.tabs[0].shared !== undefined ? wid : t.workspace.tabs[0].id, `${t.id}: what opens first`);
       // Every row names the shared workspace, a module the template lists, or the Conference (the tab-row rule).
       for (const r of t.workspace.tabs) assert.equal(r.shared !== undefined || r.id === 'conference' || Object.hasOwn(t.modules, r.id), true, `${t.id}: the row ${r.shared ?? r.id} names a module it lists`);
     }

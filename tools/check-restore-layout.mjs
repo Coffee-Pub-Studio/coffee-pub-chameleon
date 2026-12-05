@@ -205,7 +205,7 @@ try {
     // A shared workspace with an empty area (the Games template's own is the Overview now, with its modules in it, so this one is made
     // here, as a person with the right does; plan-shared-workspaces.md, step 6). It is locked (step 4): nothing is added there, so its
     // empty area is not drawn and offers no chooser, for the admin too.
-    const madeShared = await api('admin', 'POST', `/api/spaces/${plain}/layouts`, { name: 'Workspace', shared: true, shape: 'one', areas: [null] });
+    const madeShared = await api('admin', 'POST', `/api/spaces/${plain}/layouts`, { name: 'Empty', shared: true, shape: 'one', areas: [null] });
     assert.equal(madeShared.status, 201, JSON.stringify(madeShared.json));
     const shared = madeShared.json.layout.id;
     const mine = await api('admin', 'POST', `/api/spaces/${plain}/workspaces`, { name: 'Mine', shape: { shape: 'one', areas: [null] } });
