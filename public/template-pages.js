@@ -265,7 +265,7 @@ export function modulesHtml(t, { editable, catalog, word }) {
   const plain = catalog.filter((m) => !PLANNER_IDS.includes(m.id));
   const plans = catalog.filter((m) => PLANNER_IDS.includes(m.id));
   const group = (title, hint, list) => (list.length ? `<h3>${e(title)}</h3>${hint ? `<p class="hint">${hint}</p>` : ''}<div class="tp-modules">${list.map((m) => moduleRow(t, m, { editable, word })).join('')}</div>` : '');
-  return group(word('module', { many: true, cap: true }), editable ? `Tick the ${e(word('module', { many: true }))} this template offers. A ${e(word('space'))} cannot turn one off on its own; for different ${e(word('module', { many: true }))}, it picks another template.` : '', plain)
+  return group(word('module', { many: true, cap: true }), editable ? `Tick the ${e(word('module', { many: true }))} this template sets up. Which ${e(word('module', { many: true }))} are on is set for the ${e(word('environment'))}, not by the template.` : '', plain)
     + group('Plans', `Alternatives: a template offers the planner that fits.`, plans);
 }
 export function readModules(root, t, { editing = true } = {}) {

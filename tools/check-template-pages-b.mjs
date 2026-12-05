@@ -96,6 +96,9 @@ await test('Modules: read only draws lines, no fields, and a template that lists
   const html = P.modulesHtml(tpl, { editable: false, catalog: modulesCatalog, word });
   assert.doesNotMatch(html, /<input|<select|<textarea/);
   assert.doesNotMatch(html, /offers every module/, 'no template offers every module: a template lists the modules it sets up');
+  const editable = P.modulesHtml(tpl, { editable: true, catalog: modulesCatalog, word });
+  assert.match(editable, /Tick the modules this template sets up\. Which modules are on is set for the environment, not by the template\./, 'the hint says what is true: the enabled list decides');
+  assert.doesNotMatch(editable, /cannot turn one off|picks another template/, 'no word of a template that decides a space\'s modules');
   assert.match(html, /Offered/);
   assert.match(html, /Not offered/);
   assert.match(html, /Its own/);

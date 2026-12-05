@@ -2888,7 +2888,7 @@ function renderTplList() {
   const ul = $('tpl-list');
   ul.innerHTML = tplList.map((t) => {
     const id = escapeHtml(t.id);
-    const used = [t.environment ? `Default for this ${escapeHtml(word('environment'))}` : '', t.spaces ? `${t.spaces} ${escapeHtml(word('space', { many: t.spaces !== 1 }))}` : ''].filter(Boolean).join(', ');
+    const used = [t.environment ? `Used by this ${escapeHtml(word('environment'))}` : '', t.spaces ? `${t.spaces} ${escapeHtml(word('space', { many: t.spaces !== 1 }))}` : ''].filter(Boolean).join(', ');
     const own = t.source === 'own';
     return `<li class="sdk-row list-row tpl-row" data-tpl="${id}"><div class="tpl-row-text"><strong>${escapeHtml(t.name || t.id)}</strong> <span class="sdk-status" data-tone="neutral">${escapeHtml(kindOf(t))}</span> <span class="hint">Version ${escapeHtml(String(t.version || 1))}${used ? `. ${used}` : ''}</span>`
       + `<div class="hint">${escapeHtml(t.description || '')}${t.copiedFrom ? ` Copied from ${escapeHtml(templateName(tplList.find((x) => x.id === t.copiedFrom.id) || t.copiedFrom))}.` : ''}</div></div>`
