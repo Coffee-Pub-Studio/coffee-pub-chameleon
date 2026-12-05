@@ -16,6 +16,9 @@
  *   - the approval page: a member sees the server's refusal while the switch is off; with it on, only their own agents, in their
  *     label, and three lifetimes;
  *   - 390 wide: nothing scrolls sideways on the Users chips, the Connected tools rows or the agent page.
+ *   - a space (pages half B): Set up's members list has no ordinary agent but a Save keeps it, Agents in this space groups by person with
+ *     its states and Take off, the switch Let agents work here saves and restores, a moderator sees it on Modules, the Lobby has none; the
+ *     People list shows "Agents here" for working agents only and does not count them;
  * `--shots=<dir>`: also writes pictures. With no Chromium it says SKIPPED (not a pass).
  */
 import fs from 'node:fs';
@@ -324,6 +327,193 @@ async function main() {
       expect(/^Members can't connect an app to .+ yet\. Ask an owner\.$/.test(await text(tab, '#connect-lead')) && await hiddenOf(tab, '#connect-form'), `a refused member reads "${await text(tab, '#connect-lead')}"`);
       expect(tab.problems.length === 0, `the approval page threw: ${tab.problems.join('; ')}`);
       await tab.close();
+    }
+
+    // ---- a space: Agents in this space, the switch, the members list, the People list (pages half B) ----
+    {
+      expect((await call('admin', 'PATCH', '/api/settings', { memberAgents: true, agents: true })).status === 200, 'could not turn Agents and Members on');
+      for (const u of (await call('admin', 'GET', '/api/users')).json.users) if (u.onBehalfOf === miaKey) await call('admin', 'DELETE', `/api/users/${u.key}`);
+      const atlas = (await call('mia', 'POST', '/api/users', { agent: true, displayName: 'Atlas' })).json.user;
+      const samKey = (await call('sam', 'GET', '/api/me')).json.user.key;
+      expect((await call('admin', 'POST', '/api/users', { login: 'ola', displayName: 'Ola', role: 'member', password: PASSWORD })).status === 201, 'could not make ola');
+      await signIn('ola');
+      const olaKey = (await call('ola', 'GET', '/api/me')).json.user.key;
+      const oslo = (await call('admin', 'POST', '/api/spaces', { name: 'Oslo', description: '', members: [] })).json.space;
+      const roster = [miaKey, samKey, olaKey, adminKey, setup.key];
+      const members = async () => (await call('admin', 'GET', `/api/spaces/${oslo.id}`)).json.space.members;
+      const spaceNow = async () => (await call('admin', 'GET', `/api/spaces/${oslo.id}`)).json.space;
+      expect((await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { members: roster })).status === 200, 'could not fill the space');
+      expect((await call('mia', 'PATCH', `/api/users/${atlas.key}/spaces/${oslo.id}`, { member: true })).status === 200, 'Mia could not put Atlas in');
+      expect((await call('admin', 'PATCH', `/api/users/${adminAgent.key}/spaces/${oslo.id}`, { member: true })).status === 200, 'the owner could not put Scribe in');
+      expect((await call('admin', 'PATCH', `/api/users/${olaKey}/spaces/${oslo.id}`, { permissions: { moderator: true } })).status === 200, 'Ola could not be made a moderator');
+      const putBack = async () => { await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { members: [...roster, atlas.key, adminAgent.key] }); };
+      const agentRows = (tab) => tab.eval(`[...document.querySelectorAll('#setup-agents .setup-agent')].map((r) => [r.querySelector('strong').textContent, (r.querySelector('.sdk-status') || {}).textContent || ''])`);
+      const openSetup = async (tab, as, fragment) => {
+        await nav(tab, `/?setup=${oslo.id}#${fragment}`);
+        await tab.waitFor('#setup-agents .setup-agent', '', 20000);
+        await sleep(400);
+      };
+
+      // The pure parts, through the page's own module.
+      {
+        const tab = await open(1280, 'light', 'admin');
+        await nav(tab, '/admin#users');
+        const got = await tab.eval(`import('/space-setup.js').then((m) => [m.MODERATOR_FIELDS.includes('agentsOff'), m.setupPatch({ agentsOff: false }, { agentsOff: true }), m.setupPatch({ agentsOff: true }, { agentsOff: false }), m.setupPatch({}, { agentsOff: false }), m.tabOfField('agentsOff', ['phases', 'call', 'layout', 'modules']), m.tabOfField('agentsOff', ['details', 'members', 'phases', 'call', 'layout', 'modules']), m.isOrdinaryAgent({ agent: true }), m.isOrdinaryAgent({ agent: true, kind: 'setup' }), m.isOrdinaryAgent({})])`);
+        expect(got[0] === true, 'a moderator may not send agentsOff');
+        expect(got[1].agentsOff === true && got[2].agentsOff === false && !('agentsOff' in got[3]), `the patch for agentsOff is ${JSON.stringify(got.slice(1, 4))}`);
+        expect(got[4] === 'modules' && got[5] === 'members', `agentsOff is on the tabs ${got[4]} and ${got[5]}`);
+        expect(got[6] === true && got[7] === false && got[8] === false, 'isOrdinaryAgent reads the wrong accounts');
+        await tab.close();
+      }
+
+      // The server gives it first (what the pages read).
+      expect(((await spaceNow()).agentsHere || []).length === 2 && (await spaceNow()).agentsHere.every((a) => a.working && a.person && a.label && a.name), `agentsHere is ${JSON.stringify((await spaceNow()).agentsHere)}`);
+
+      // An owner: the members list has no ordinary agent and keeps the set-up agent; the section groups by person.
+      {
+        const tab = await open(1280, 'light', 'admin');
+        await openSetup(tab, 'admin', 'members');
+        expect(await until(tab, () => tab.eval(`document.querySelectorAll('#setup-members [data-member]').length > 0`)), 'the members list did not draw');
+        const keys = await tab.eval(`[...document.querySelectorAll('#setup-members [data-member]')].map((i) => i.dataset.member)`);
+        expect(!keys.includes(atlas.key) && !keys.includes(adminAgent.key), 'the members list shows an ordinary agent');
+        expect(keys.includes(setup.key) && keys.includes(miaKey) && keys.includes(samKey), `the members list is ${JSON.stringify(keys)} (a set-up agent and the people stay)`);
+        expect((await texts(tab, '#setup-agents h4')).sort().join('|') === 'Mia|admin', `the people are ${JSON.stringify(await texts(tab, '#setup-agents h4'))}`);
+        expect((await agentRows(tab)).map((r) => r[0]).sort().join('|') === "Mia's Atlas (agent)|admin's Scribe (agent)", `the rows are ${JSON.stringify(await agentRows(tab))}`);
+        expect((await agentRows(tab)).every((r) => r[1] === ''), 'a working agent shows a state');
+        expect(await tab.eval(`document.getElementById('setup-agents-on').checked`), 'Let agents work here is not on');
+        expect((await text(tab, '[data-section="agents"] .setup-heading')) === 'Agents in this space', 'the section is not called Agents in this space');
+        await shot(tab, 'setup-agents-owner-1280');
+
+        // Saving with an agent present keeps it: change a person, press Save.
+        await press(tab, `#setup-members [data-member="${samKey}"]`);
+        await press(tab, '#setup-save');
+        expect(await until(tab, async () => !(await members()).includes(samKey)), 'Save did not take Sam off');
+        const kept = await members();
+        expect(kept.includes(atlas.key) && kept.includes(adminAgent.key) && kept.includes(setup.key), `Save dropped an agent (${JSON.stringify(kept)})`);
+        await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { members: [...roster, atlas.key, adminAgent.key] });
+
+        // Take off: at once, the row goes, and a later Save does not put it back.
+        await openSetup(tab, 'admin', 'members');
+        await press(tab, `#setup-agents [data-agent="${atlas.key}"] button`);
+        expect(await until(tab, async () => !(await members()).includes(atlas.key)), 'Take off did not take Atlas off');
+        expect(await until(tab, async () => (await agentRows(tab)).map((r) => r[0]).join('|') === "admin's Scribe (agent)"), `after Take off the rows are ${JSON.stringify(await agentRows(tab))}`);
+        expect((await text(tab, '#setup-agents-status')) === "Took Mia's Atlas (agent) off.", `Take off says "${await text(tab, '#setup-agents-status')}"`);
+        expect(await tab.eval(`!document.getElementById('setup-save') || document.getElementById('setup-save').disabled`), 'Take off left the page asking for Save');
+        await press(tab, `#setup-members [data-member="${samKey}"]`);
+        await press(tab, '#setup-save');
+        expect(await until(tab, async () => !(await members()).includes(samKey)), 'Save did not take Sam off, second time');
+        expect(!(await members()).includes(atlas.key) && (await members()).includes(adminAgent.key), 'a Save after Take off put Atlas back or dropped Scribe');
+        await call('mia', 'PATCH', `/api/users/${atlas.key}/spaces/${oslo.id}`, { member: true });
+        await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { members: [...roster, atlas.key, adminAgent.key] });
+        expect(tab.problems.length === 0, `Set up threw: ${tab.problems.join('; ')}`);
+        await tab.close();
+      }
+
+      // The switch: saved with Save, restored, and the states it gives.
+      {
+        const tab = await open(1280, 'light', 'admin');
+        await openSetup(tab, 'admin', 'members');
+        await press(tab, '#setup-agents-on');
+        await press(tab, '#setup-save');
+        expect(await until(tab, async () => (await spaceNow()).agentsOff === true), 'the switch did not save agentsOff');
+        await openSetup(tab, 'admin', 'members');
+        expect(await tab.eval(`!document.getElementById('setup-agents-on').checked`), 'the switch did not come back off');
+        expect((await agentRows(tab)).length === 2 && (await agentRows(tab)).every((r) => r[1] === 'Turned away here'), `turned away reads ${JSON.stringify(await agentRows(tab))}`);
+        await shot(tab, 'setup-agents-off-1280');
+        await press(tab, '#setup-agents-on');
+        await press(tab, '#setup-save');
+        expect(await until(tab, async () => (await spaceNow()).agentsOff !== true), 'the switch did not save allowed again');
+        expect(!('agentsOff' in (await spaceNow())), 'allowed is stored, not absent');
+        // The other states the page can tell: off, and not working with no reason it can see.
+        await call('admin', 'PATCH', `/api/users/${atlas.key}`, { off: true });
+        await openSetup(tab, 'admin', 'members');
+        expect(JSON.stringify((await agentRows(tab)).find((r) => /Atlas/.test(r[0]))) === JSON.stringify(["Mia's Atlas (agent)", 'Off']), `an agent turned off reads ${JSON.stringify(await agentRows(tab))}`);
+        await call('admin', 'PATCH', `/api/users/${atlas.key}`, { off: false });
+        await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { closed: true });
+        await openSetup(tab, 'admin', 'members');
+        expect(JSON.stringify((await agentRows(tab)).find((r) => /Atlas/.test(r[0]))) === JSON.stringify(["Mia's Atlas (agent)", 'Not working']), `a person who may not enter reads ${JSON.stringify(await agentRows(tab))}`);
+        await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { closed: false });
+        await call('admin', 'PATCH', '/api/settings', { agents: false });
+        await openSetup(tab, 'admin', 'members');
+        expect(await until(tab, async () => (await agentRows(tab)).every((r) => r[1] === 'Agents are off')), `with Agents off for everyone the rows read ${JSON.stringify(await agentRows(tab))}`);
+        await call('admin', 'PATCH', '/api/settings', { agents: true });
+        // The Lobby is Home and has no Set up panel, so neither the section nor the switch (the panel draws neither for a Lobby either).
+        await nav(tab, '/#join=lobby');
+        await tab.waitFor('#whoami-link', '', 20000);
+        expect(await tab.eval(`!document.getElementById('setup-agents-on') && !document.getElementById('setup-agents')`), 'the Lobby has the agents section');
+        expect(tab.problems.length === 0, `Set up threw: ${tab.problems.join('; ')}`);
+        await tab.close();
+      }
+
+      // A moderator has no Members tab and no users list: the section is on Modules, from agentsHere alone.
+      {
+        const tab = await open(1280, 'light', 'ola');
+        await openSetup(tab, 'ola', 'modules');
+        expect(await tab.eval(`!document.getElementById('setup-members')`), 'a moderator has the members list');
+        expect((await agentRows(tab)).map((r) => r[0]).sort().join('|') === "Mia's Atlas (agent)|admin's Scribe (agent)", `a moderator sees ${JSON.stringify(await agentRows(tab))}`);
+        expect(await tab.eval(`document.getElementById('setup-agents-on').checked && !!document.querySelector('#setup-content-modules #setup-agents-on')`), 'the switch is not on the moderator\'s Modules tab');
+        await shot(tab, 'setup-agents-moderator-1280');
+        await press(tab, '#setup-agents-on');
+        await press(tab, '#setup-save');
+        expect(await until(tab, async () => (await spaceNow()).agentsOff === true), 'a moderator could not turn agents away');
+        await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { agentsOff: false });
+        await openSetup(tab, 'ola', 'modules');
+        expect(await until(tab, async () => (await agentRows(tab)).length === 2 && (await agentRows(tab)).every((r) => r[1] === '')), `the moderator's page after turning it back reads ${JSON.stringify(await agentRows(tab))}`);
+        await press(tab, `#setup-agents [data-agent="${adminAgent.key}"] button`);
+        expect(await until(tab, async () => !(await members()).includes(adminAgent.key)), 'a moderator could not take an agent off');
+        expect(tab.problems.length === 0, `a moderator's Set up threw: ${tab.problems.join('; ')}`);
+        await tab.close();
+        await putBack();
+        const phone = await open(390, 'light', 'ola');
+        await openSetup(phone, 'ola', 'modules');
+        expect(await wide(phone) <= 1, 'the agents section scrolls sideways at 390 (a moderator)');
+        await shot(phone, 'setup-agents-moderator-390');
+        await phone.close();
+        const phoneOwner = await open(390, 'light', 'admin');
+        await openSetup(phoneOwner, 'admin', 'members');
+        expect(await wide(phoneOwner) <= 1, 'the agents section scrolls sideways at 390 (an owner)');
+        await shot(phoneOwner, 'setup-agents-owner-390');
+        await phoneOwner.close();
+      }
+
+      // The People list: a short group under the people, the working agents only, not counted.
+      {
+        await call('admin', 'PATCH', `/api/users/${atlas.key}`, { off: true }); // Atlas is not working: no line
+        const tab = await open(1280, 'light', 'sam');
+        await nav(tab, `/#join=${oslo.id}`);
+        await tab.waitFor('#topbar > .nav-right #who-here-toggle', '', 30000);
+        await sleep(1200);
+        await press(tab, '#who-here-toggle');
+        expect(await until(tab, async () => (await texts(tab, '.who-here-agents li')).length === 1), `the agent lines are ${JSON.stringify(await texts(tab, '.who-here-agents li'))}`);
+        expect((await texts(tab, '.who-here-agents li'))[0] === "admin's Scribe (agent)works here", `the line reads "${(await texts(tab, '.who-here-agents li'))[0]}"`);
+        expect((await text(tab, '.who-here-agents-title')) === 'Agents here' && !(await hiddenOf(tab, '.who-here-agents-title')), 'the group has no title');
+        const people = await texts(tab, '.who-here-people li');
+        expect(people.length === 1 && /^Sam/.test(people[0]) && !/Scribe|Atlas/.test(people.join('')), `the people are ${JSON.stringify(people)}`);
+        expect(/\(1\)$/.test(await text(tab, '.who-here-title')), `the header count reads "${await text(tab, '.who-here-title')}"`);
+        expect(await tab.eval(`document.querySelectorAll('.who-here-faces .sdk-avatar').length`) === 1 && /Just you/.test(await text(tab, '#who-here-said')), `the faces or the count include an agent ("${await text(tab, '#who-here-said')}")`);
+        await shot(tab, 'people-agents-1280');
+        expect(tab.problems.length === 0, `the space threw: ${tab.problems.join('; ')}`);
+        await tab.close();
+        // Nobody working: no group at all.
+        await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { agentsOff: true });
+        const none = await open(1280, 'light', 'sam');
+        await nav(none, `/#join=${oslo.id}`);
+        await none.waitFor('#topbar > .nav-right #who-here-toggle', '', 30000);
+        await sleep(1200);
+        await press(none, '#who-here-toggle');
+        expect(await until(none, async () => !(await hiddenOf(none, '.who-here-list'))) && await hiddenOf(none, '.who-here-agents-title') && await hiddenOf(none, '.who-here-agents'), 'with no agent working the list still has the group');
+        await none.close();
+        await call('admin', 'PATCH', `/api/spaces/${oslo.id}`, { agentsOff: false });
+        await call('admin', 'PATCH', `/api/users/${atlas.key}`, { off: false });
+        const phone = await open(390, 'light', 'sam');
+        await nav(phone, `/#join=${oslo.id}`);
+        await sleep(2500);
+        await press(phone, '#who-here-toggle');
+        expect(await until(phone, async () => (await texts(phone, '.who-here-agents li')).length === 2), `at 390 the agent lines are ${JSON.stringify(await texts(phone, '.who-here-agents li'))}`);
+        expect(await wide(phone) <= 1, 'the People list scrolls sideways at 390');
+        await shot(phone, 'people-agents-390');
+        await phone.close();
+      }
     }
   } finally {
     if (browser) await stopBrowser(browser.child, browser.dir);

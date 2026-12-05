@@ -5917,6 +5917,8 @@ body.chat-window {
 .setup-waiting-who { flex: 1 1 10rem; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .setup-waiting-who .hint { margin: 0; }
 .setup-waiting-actions { display: flex; gap: 8px; }
+/* Agents in this space (space-setup.js) reuse the waiting rows: the state mark sits under the name, as wide as its words. */
+.setup-agent .sdk-status { justify-self: start; }
 
 /* The whole card enters the space (GitHub #225): a pointer; the hover fill and the focus outline are the card's (system.css). */
 .space-choice[role='button'] {
@@ -7314,6 +7316,30 @@ body.chat-window {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.who-here-agents-title {
+  flex: none;
+  margin: 8px 0 4px;
+  padding: 6px 6px 6px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-12);
+  font-weight: var(--weight-strong);
+  color: var(--text-dim);
+}
+
+.who-here-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.who-here-agents-title[hidden],
+.who-here-agents[hidden] {
+  display: none;
 }
 
 .who-here-person {

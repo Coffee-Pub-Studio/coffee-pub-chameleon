@@ -316,8 +316,8 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
 // last days (GET /api/spaces/:id/agent-review), and opens the view: Waiting for you, then What it changed, in one dialog (the
 // object picker's shell: 560px, full screen on a phone). Closed with Close or Escape; a click outside does nothing.
 // `space()` is the space the page is in (or null); `mayReview()` whether this person approves there (owners, the admin, its
-// moderators). Returns { refresh(), open(askId?, changeId?), forget() }.
-export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12 = () => true, space, mayReview, doc = document }) {
+// moderators). `person(ask)` the name of the person the ask's agent acts for (createReview). Returns { refresh(), open(askId?, changeId?), forget() }.
+export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12 = () => true, space, mayReview, person = () => '', doc = document }) {
   let state = null; // { space, waiting, done, days } for the space shown
   let view = null; // { dlg, waitingList, doneList, ... } while open
   let asking = 0;
@@ -335,6 +335,7 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     word,
     hour12,
     doc,
+    person,
     answerUrl: (a) => `/api/spaces/${enc(a.space.id)}/asks/${enc(a.id)}`,
     undoUrl: (c) => `/api/spaces/${enc(c.space.id)}/changes/${enc(c.id)}/undo`,
     toastUndo: false,

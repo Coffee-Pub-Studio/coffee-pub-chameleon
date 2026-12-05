@@ -2535,7 +2535,7 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   for (const f of ['members', 'allowGuests', 'entry', 'requestAccess', 'guestsSeeHidden', 'closed']) assert.equal(tabOfField(f, setupTabs({ owner: true })), 'members', `${f} is on Members`);
   assert.equal(tabOfField('closed', setupTabs({ moderator: true })), 'layout', 'a moderator closes the space on Layout (no Members tab)');
   assert.equal(closedTabOf(['phases', 'call', 'layout', 'modules']), 'layout');
-  assert.deepEqual([...MODERATOR_FIELDS], ['phases', 'defaultLayout', 'tabs', 'budget', 'closed'], 'the server\'s MODERATOR_SPACE_FIELDS');
+  assert.deepEqual([...MODERATOR_FIELDS], ['phases', 'defaultLayout', 'tabs', 'budget', 'closed', 'agentsOff'], 'the server\'s MODERATOR_SPACE_FIELDS (the call goes in its own PATCH)');
   for (const f of MODERATOR_FIELDS) assert.ok(setupTabs({ moderator: true }).includes(tabOfField(f, setupTabs({ moderator: true }))), `a moderator's field ${f} is on a tab they have`);
   for (const f of Object.keys(FIELD_TAB)) assert.ok(setupTabs({ owner: true }).includes(tabOfField(f, setupTabs({ owner: true }))), `every field (${f}) is on a tab an owner has`);
   // The save cue: each tab says once at its top what waits for Save and what happens at once.
