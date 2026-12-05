@@ -78,7 +78,7 @@ try {
   assert.equal(tpl.status, 200, `the trip takes it (${JSON.stringify(tpl.json)})`);
   // The seeded trip already has tabs and its shared Workspace: the template's list is its seed for a new space only, so the
   // owner sets the bar here.
-  const WS = (await call('admin', 'GET', `/api/spaces/${ctx.trip}/layouts`)).json.shared.find((l) => l.name === 'Workspace')?.id;
+  const WS = (await call('admin', 'GET', `/api/spaces/${ctx.trip}/layouts`)).json.shared.find((l) => l.name === 'Overview')?.id;
   assert.ok(WS, 'the trip\'s shared Workspace');
   const set = await call('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { tabs: { order: [WS, 'calendar', 'documents', 'maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'], hide: ['maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'] }, defaultLayout: 'documents' });
   assert.equal(set.status, 200, `the owner sets the bar (${JSON.stringify(set.json)})`);

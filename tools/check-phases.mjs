@@ -621,11 +621,12 @@ try {
     assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, [], 'a template with no phases: an empty list, not missing');
     assert.deepEqual((await asAdmin('GET', '/api/config')).json.phases, [], 'the same through /api/config');
     assert.equal((await asAdmin('PATCH', '/api/settings', { template: 'travel' })).status, 200);
-    const ICONS = { planning: 'clipboard-list', booking: 'ticket', buffer: 'hourglass-half', 'pre-trip': 'suitcase-rolling', trip: 'plane', 'post-trip': 'camera' };
-    const expected = TRAVEL.map((p) => ({ id: p.id, label: p.label, ...(p.main ? { main: true } : {}), icon: ICONS[p.id] }));
+    // The shipped Travel's own phases (the TRAVEL fixture above is a six-phase list for the pure functions; the shipped file dropped Buffer, plan-template-modules.md step 5).
+    const SHIPPED = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8')).phases;
+    const expected = SHIPPED.map((p) => ({ id: p.id, label: p.label, ...(p.main ? { main: true } : {}), icon: p.icon }));
     assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, expected, 'the travel template\'s phases, in order, main marked, with no restart');
     assert.deepEqual((await asAdmin('GET', '/api/config')).json.phases, expected);
-    assert.deepEqual(P.cleanPhases(expected), TRAVEL.map((p, i) => ({ id: p.id, label: p.label, main: p.main === true, color: P.COLORS[i], icon: ICONS[p.id] })), 'the shape the chip cleans');
+    assert.deepEqual(P.cleanPhases(expected), SHIPPED.map((p, i) => ({ id: p.id, label: p.label, main: p.main === true, color: P.COLORS[i], icon: p.icon })), 'the shape the chip cleans');
     assert.equal((await asAdmin('PATCH', '/api/settings', { template: 'games' })).status, 200);
     assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, [], 'back to none with Games, which has no phases');
   });
@@ -650,10 +651,10 @@ try {
       [{ nope: { start: d(10) } }, 'There is no phase called "nope".'],
       [{ ['__proto__']: { start: d(10) } }, 'There is no phase called "__proto__".'],
       [{ booking: { start: d(10), end: d(20) } }, 'Only Trip, the main phase, and the last phase have an end.'],
-      [{ booking: { start: d(10) }, buffer: { start: d(10) } }, `Buffer must start after Booking starts, ${d(10)}.`],
+      [{ booking: { start: d(10) }, 'pre-trip': { start: d(10) } }, `Pre-Trip must start after Booking starts, ${d(10)}.`],
       [{ booking: { start: d(10) }, trip: { start: d(5) } }, `Trip must start after Booking starts, ${d(10)}.`],
       [{ booking: { start: d(-5) } }, `Booking must start after Planning starts, ${c}.`],
-      [{ trip: { start: d(30), end: d(36) }, 'post-trip': { start: d(36) } }, `Post-trip must start after Trip ends, ${d(36)}.`],
+      [{ trip: { start: d(30), end: d(36) }, 'post-trip': { start: d(36) } }, `Post-Trip must start after Trip ends, ${d(36)}.`],
       [{ trip: { start: d(36), end: d(30) } }, `Trip can't end before it starts, ${d(36)}.`],
       [{ trip: { start: 'October 1' } }, 'Trip\'s start must be a day written as YYYY-MM-DD.'],
       [{ trip: { end: d(36) } }, 'Set when Trip starts before its end.'],
@@ -678,7 +679,7 @@ try {
     const kept = await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: endedLast });
     assert.deepEqual([kept.status, kept.json.space.phases], [200, endedLast], kept.text);
     assert.deepEqual(stored().phases, endedLast);
-    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, 'post-trip': { start: d(37), end: d(36) } } })), [400, { error: `Post-trip can't end before it starts, ${d(37)}.` }]);
+    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, 'post-trip': { start: d(37), end: d(36) } } })), [400, { error: `Post-Trip can't end before it starts, ${d(37)}.` }]);
     assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: dates })).status, 200);
   });
 
@@ -736,7 +737,7 @@ try {
     const ctx = await asMember('GET', `/api/modules/todo/context?scope=space&space=${trip.id}`);
     assert.equal(ctx.status, 200, ctx.text);
     assert.deepEqual(ctx.json.space, { id: trip.id, name: 'Lisbon', createdAt: trip.createdAt, phases: stored().phases, budget: null, guestsSeeHidden: false }, 'no budget target set: null (#216)');
-    assert.deepEqual(ctx.json.phases.map((p) => p.id), ['planning', 'booking', 'buffer', 'pre-trip', 'trip', 'post-trip'], 'the template\'s phases, as before');
+    assert.deepEqual(ctx.json.phases.map((p) => p.id), ['planning', 'booking', 'pre-trip', 'trip', 'post-trip'], 'the template\'s phases');
   });
 
   await test('cover: a member who can write in a module on in the space moves the main end later and the later boundaries with it', async () => {

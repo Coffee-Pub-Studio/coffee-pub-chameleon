@@ -211,7 +211,7 @@ async function arrangeAs(S, open, as = 'mia') {
   const cookie = S.cookies[as].map((c) => `${c.name}=${c.value}`).join('; ');
   // The template's shared Workspace (plan-shared-workspaces.md, step 3): her arrangement of it, from its current version, and it
   // as her last tab, so the trip opens on it.
-  const ws = (await (await fetch(`${S.base}/api/spaces/${S.ctx.trip}/layouts`, { headers: { cookie } })).json()).shared.find((l) => l.name === 'Workspace');
+  const ws = (await (await fetch(`${S.base}/api/spaces/${S.ctx.trip}/layouts`, { headers: { cookie } })).json()).shared.find((l) => l.name === 'Overview');
   const r = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/workspaces/${ws.id}/arrangement`, { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ arrangement: { open }, base: String(ws.at) }) });
   if (!r.ok) throw new Error(`mia's arrangement was refused: ${r.status} ${await r.text()}`);
   const last = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/last-layout`, { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ layout: ws.id }) });

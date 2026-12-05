@@ -44,13 +44,13 @@ const MEASURE = (specs) => `(() => {
 const BAR = [['#notifications-bell', 'h', 'w'], ['#nav-toggle', 'h', 'w']];
 const SCREENS = [
   { id: 'Home', as: 'mia', url: '/', wait: '.space-choice', specs: [...BAR, ['.mini-head button', 'h', 'w']] },
-  { id: 'a space page', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', space: true, specs: [...BAR, ['#phase-chip', 'h']] },
+  { id: 'a space page', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true, specs: [...BAR, ['#phase-chip', 'h']] },
   // The phone drawer (plan-left-nav-layout.md, step 6): the menu button carries the space's name; in the drawer the switcher, each
   // workspace with its chevron, and in the foot the plus (New workspace's menu) and Leave.
-  { id: 'the phone drawer', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', space: true,
+  { id: 'the phone drawer', as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-leave' }, { sleep: 600 }],
     specs: [...BAR, ['#space-nav .space-switcher-button', 'h'], ['#space-nav [data-layout-tab]', 'h'], ['#space-nav .layout-tab-menu', 'h', 'w'], ['#space-nav .layout-tab-side', 'h', 'w'], ['#space-nav-add', 'h', 'w'], ['#space-nav-leave', 'h']] },
-  { id: 'Set up', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', space: true,
+  { id: 'Set up', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { click: '#setup' }, { wait: '.setup-tab' }, { sleep: 800 }],
     specs: [...BAR, ['.setup-tab', 'h'], ['#setup-save', 'h'], ['#setup-cancel-button', 'h'], ['#setup-bar-name', 'h']] },
   // Six tabs at 390 (plan-workspaces.md, decision 38): some sit in the "...", so these open by address.
@@ -63,7 +63,7 @@ const SCREENS = [
   { id: 'Set up, Call', as: 'admin', url: '/?setup={trip}#call', wait: '#setup-call-join', space: true,
     steps: [{ sleep: 1200 }],
     specs: [['#setup-content-call select', 'h']] },
-  { id: 'Set up, Members', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', space: true,
+  { id: 'Set up, Members', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
     steps: [{ click: '#nav-toggle' }, { click: '#setup' }, { wait: '#setup-tab-members' }, { click: '#setup-tab-members' }, { sleep: 800 }],
     specs: [['#setup-content-members button.btn', 'h']] },
   { id: 'Planner', as: 'mia', url: '/modules/travel?space={trip}', wait: '#module-frame >>> .day-add', specs: [...BAR, ['.jointadd', 'h', 'w'], ['.day-add', 'h'], ['.mf-switch-btn', 'h', 'w']] },
