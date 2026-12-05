@@ -140,7 +140,7 @@ export function hereLabel(people, where) {
 // space and connected); `tabOf(person)` the name of the tab they are on, shown after their name in the list ('' for
 // none: a phone has no tabs of its own, so this is where it reads who is on which); `agents()` the agents that work here now
 // ([{ key, label }], the working ones, each named as agentName names it; none when not given), listed under the people; `events.redraw()` draws the bar again.
-export function createWhoHere({ doc = document, people: listPeople = () => [], agents: listAgents = () => [], events = {}, where = () => 'space', portraitUrl, profileUrl, wanted = () => true, tabOf = () => '' }) {
+export function createWhoHere({ doc = document, people: listPeople = () => [], agents: listWorking = () => [], events = {}, where = () => 'space', portraitUrl, profileUrl, wanted = () => true, tabOf = () => '' }) {
   const el = doc.createElement('span');
   el.className = 'who-here';
   el.innerHTML = `
@@ -263,7 +263,7 @@ export function createWhoHere({ doc = document, people: listPeople = () => [], a
       return li;
     }));
     // The agents that work here: one plain line each, under the people. Never counted as people.
-    const working = listAgents() || [];
+    const working = listWorking() || [];
     const title = el.querySelector('.who-here-agents-title');
     const ul = el.querySelector('.who-here-agents');
     title.hidden = ul.hidden = !working.length;
