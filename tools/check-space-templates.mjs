@@ -85,7 +85,7 @@ await test('the resolution order: the owner, the one template the space reads, t
   assert.equal(wordOf(look, 'canvas'), 'canvas', 'neither template has it: the default');
   assert.equal(look.words.space.a, 'a campaign');
   assert.deepEqual(look.phases, [], 'games has no phases, so a space of it has none');
-  assert.equal(store.templatePhases.length, 6, 'the environment keeps its own');
+  assert.equal(store.templatePhases.length, 5, 'the environment keeps its own');
   // The environment's own side is unchanged.
   assert.equal(store.resolvedWords().space.one, 'trip');
   // The keys above a space stay the environment's.
@@ -101,7 +101,7 @@ await test('the resolution order: the owner, the one template the space reads, t
   const tv = t.addSpace({ name: 'Trip', template: 'travel' });
   assert.equal(wordOf(t.lookOf(tv.id), 'space'), 'trip');
   assert.equal(wordOf(t.lookOf(tv.id), 'member'), 'member', "travel has no member word: the default, not the environment template's player");
-  assert.equal(t.lookOf(tv.id).phases.length, 6);
+  assert.equal(t.lookOf(tv.id).phases.length, 5);
   // The owner's own words and module names win everywhere.
   store.updateSettings({ words: { space: { one: 'outing', many: 'outings' } }, moduleNames: undefined });
   assert.equal(wordOf(store.lookOf(a.id), 'space'), 'outing');
@@ -162,7 +162,7 @@ await test('an unknown id reads no template; the Lobby, an aside and another spa
   // An aside reads the words of the space it came from, and the environment's phases and module names.
   const aside = store.addAside([], a.id);
   assert.equal(wordOf(store.lookOf(aside.id), 'space'), 'campaign');
-  assert.equal(store.lookOf(aside.id).phases.length, 6, 'an aside has no phases of its own');
+  assert.equal(store.lookOf(aside.id).phases.length, 5, 'an aside has no phases of its own');
   assert.equal(store.moduleDisplay('travel', aside.id).name, 'Itinerary');
   const orphan = store.addAside([], 'gone1234');
   assert.deepEqual(store.lookOf(orphan.id).words, store.resolvedWords(), 'its origin is gone: the environment');
@@ -219,10 +219,10 @@ await test('a new space starts from its template, else the environment; later ch
   assert.equal(g.profile, 'characters', "games has no profile of its own: the environment's");
   const t = store.addSpace({ name: 'T', template: 'travel' });
   assert.equal(t.profile, 'participants');
-  assert.deepEqual(store.layouts.sharedOf(t.id).map((l) => [l.name, l.shape, l.areas]), [['Workspace', 'wide-split', ['travel', 'vault', 'todo']]], "the travel template's shared workspace, written to the space when it was made");
+  assert.deepEqual(store.layouts.sharedOf(t.id).map((l) => [l.name, l.shape, l.areas]), [['Overview', 'wide-split', ['travel', 'budget', 'todo']]], "the travel template's shared workspace, written to the space when it was made");
   const plain = store.addSpace({ name: 'P' });
   assert.equal(plain.profile, 'participants', "no template named: the environment's, recorded, so its profile");
-  assert.deepEqual(store.layouts.sharedOf(plain.id).map((l) => [l.name, l.shape, l.areas]), [['Workspace', 'wide-split', ['travel', 'vault', 'todo']]], 'no template of its own: the environment\'s');
+  assert.deepEqual(store.layouts.sharedOf(plain.id).map((l) => [l.name, l.shape, l.areas]), [['Overview', 'wide-split', ['travel', 'budget', 'todo']]], 'no template of its own: the environment\'s');
   const picked = store.addSpace({ name: 'Q', template: 'travel', profile: 'roleplaying' });
   assert.equal(picked.profile, 'roleplaying', 'a profile given wins');
   // A change of template touches only the key.
@@ -253,7 +253,7 @@ await test('phase dates after a change of template: stale ids stay on the record
   // Back to travel: nothing was lost, and a shared id keeps its dates.
   store.updateSpace(a.id, { template: 'travel' });
   assert.equal(store.spaceById(a.id).phases.trip.end, '2027-02-10');
-  assert.equal(store.lookOf(a.id).phases.length, 6);
+  assert.equal(store.lookOf(a.id).phases.length, 5);
   // A template and phases in one patch are checked against the new template's phases.
   const b = store.addSpace({ name: 'B' });
   store.updateSpace(b.id, { template: 'travel', phases: { trip: { start: '2027-02-01' } } });
@@ -380,7 +380,7 @@ try {
     const tripOne = (await asAdmin('GET', `/api/spaces/${trip.id}`)).json;
     assert.equal(tripOne.space.template, 'travel');
     assert.equal(tripOne.look.words.space.one, 'trip');
-    assert.equal(tripOne.look.phases.map((p) => p.id).join(), 'planning,booking,buffer,pre-trip,trip,post-trip');
+    assert.equal(tripOne.look.phases.map((p) => p.id).join(), 'planning,booking,pre-trip,trip,post-trip');
     const mod = (await mo.as('GET', `/api/spaces/${campaign.id}`)).json;
     assert.equal(mod.space.template, 'games', 'a moderator reads it');
     assert.equal(mod.look.words.space.one, 'campaign');
@@ -504,7 +504,7 @@ try {
     assert.equal(JSON.stringify(read.json).includes('"games"'), false, 'no template id is told');
     const tripLink = (await asAdmin('POST', `/api/spaces/${trip.id}/guest-link`, { body: {} })).json.space.guestToken;
     assert.equal((await call(server, 'GET', `/api/guest-link/${tripLink}`)).json.look.words.space.one, 'trip');
-    assert.equal((await call(server, 'GET', `/api/guest-link/${tripLink}`)).json.look.phases.length, 6);
+    assert.equal((await call(server, 'GET', `/api/guest-link/${tripLink}`)).json.look.phases.length, 5);
     // The guest joins; as that guest, nothing about a template can be read or set.
     const joined = await call(server, 'POST', '/api/guest-join', { body: { token: link, name: 'Gus' } });
     assert.equal(joined.status, 200, joined.text);
@@ -542,7 +542,7 @@ try {
       assert.equal(/games|template/.test(r.text), false, `${label}: no template id in the body`);
       const t = await lookOf(who, trip.id);
       assert.equal(t.json.look.words.space.one, 'trip');
-      assert.equal(t.json.look.phases.length, 6);
+      assert.equal(t.json.look.phases.length, 5);
       assert.equal(/"template"/.test(t.text), false);
     }
     // With no template key the look is the environment's, as /api/branding tells it.
@@ -611,7 +611,7 @@ try {
     const forTrip = await ctx(mia.as, trip.id);
     assert.equal(forTrip.json.locale.words.space.one, 'trip');
     assert.equal(forTrip.json.module.name, 'Itinerary');
-    assert.equal(forTrip.json.phases.length, 6);
+    assert.equal(forTrip.json.phases.length, 5);
     for (const r of [forCampaign, forTrip]) assert.equal(/"template"/.test(r.text), false, 'no template id in the context');
     const noSpace = await mia.as('GET', '/api/modules/travel/context?scope=environment');
     assert.equal(noSpace.json.locale.words.space.one, 'trip', 'with no space: the environment');

@@ -12,7 +12,6 @@
   "phases": {
     "planning": {"start":"today-42"},
     "booking": {"start":"today-34"},
-    "buffer": {"start":"today-22"},
     "pre-trip": {"start":"today-8"},
     "trip": {"start":"start+0","end":"start+9"},
     "post-trip": {"start":"start+10","end":"start+30"}

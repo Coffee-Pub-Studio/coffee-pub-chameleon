@@ -153,7 +153,7 @@ try {
     await reload(tab);
     assert.equal(await shown(tab), 'calendar', 'the last layout, over the owner\'s default (conference)');
     assert.equal(await puts(tab), 0, 'no write on restore');
-    const ws = (await layoutsAs('mia')).shared.find((l) => l.name === 'Workspace').id;
+    const ws = (await layoutsAs('mia')).shared.find((l) => l.name === 'Overview').id;
     await tab.click(`[data-layout-tab=${ws}]`);
     await sleep(600);
     assert.equal((await layoutsAs('mia')).last, ws, 'to the shared Workspace is a change too');

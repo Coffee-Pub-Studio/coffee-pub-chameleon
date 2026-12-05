@@ -226,7 +226,7 @@ try {
     await sleep(900);
     const rows = await rowsOf(tab);
     layoutsBefore = rows.map((r) => r.id);
-    assert.equal(rows[0].name, 'Workspace', 'the template\'s shared Workspace first, a row like the others');
+    assert.equal(rows[0].name, 'Overview', 'the template\'s shared Workspace first, a row like the others');
     assert.ok(/^l[a-z0-9]{6}$/.test(rows[0].id), `its id is a shared workspace's: ${rows[0].id}`);
     assert.ok(rows.length >= 3, `the Workspace and at least two more: ${JSON.stringify(layoutsBefore)}`);
     assert.equal(rows[0].shown, true, 'the Workspace is shown');
@@ -302,7 +302,7 @@ try {
     const r = await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts/${hideId}/favorite`, { method: 'PUT', headers: { cookie: cookieOf('sam') } });
     assert.equal(r.status, 404, 'there is no favorite to turn a hidden tab on with (plan-workspaces.md, decision 44)');
     assert.equal(await tab.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'a member has no Set up (decision 38)');
-    const ws = member.shared.find((l) => l.name === 'Workspace').id;
+    const ws = member.shared.find((l) => l.name === 'Overview').id;
     assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu="${ws}"]')?.getClientRects().length)`), true, 'and has the shared Workspace tab\'s menu');
   });
   await test('Layouts: a moderator has the section and the same save; the Layout menu row of a hidden layout says why and its Favorite is off', async () => {
@@ -311,7 +311,7 @@ try {
     await tab.click('#setup-tab-layout');
     await sleep(900);
     const rows = await rowsOf(tab);
-    assert.equal(rows[0].name, 'Workspace');
+    assert.equal(rows[0].name, 'Overview');
     assert.ok(rows.length >= 3);
     assert.ok((await tab.eval(`document.querySelector('#setup-layout-rows [data-move=up]:not(:disabled)')?.dataset.move`)), 'Move is there for a moderator');
     const hidden = rows.find((r) => !r.shown);
@@ -322,7 +322,7 @@ try {
   // The tab menu (plan-workspaces.md, decisions 38, 40 and 44): the personal controls left Set up for the menu on the
   // shared Workspace's tab, a popover under its caret with no Save, for everyone in the space. Each entry acts at once; a
   // moderator has the shared workspace's own entries too (plan-shared-workspaces.md, step 3).
-  const wsId = (await layoutsAs('admin')).shared.find((l) => l.name === 'Workspace').id;
+  const wsId = (await layoutsAs('admin')).shared.find((l) => l.name === 'Overview').id;
   const caretSel = `[data-tab-menu="${wsId}"]`;
   const layoutMenu = async (tab) => {
     await tab.click(caretSel);

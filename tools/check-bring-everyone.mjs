@@ -216,8 +216,8 @@ try {
     // The people in this check start on the template's shared Workspace (plan-shared-workspaces.md, step 3), whatever opened first.
     await tab.waitFor('#layout-tabs [aria-current=page]');
     await sleep(800);
-    if (!(await tab.eval(`Boolean(document.querySelector('#layout-tabs [aria-current=page][aria-label^="Workspace,"]'))`))) await tab.click('#layout-tabs [data-layout-tab][aria-label^="Workspace,"]');
-    await tab.waitFor('#layout-tabs [aria-current=page][aria-label^="Workspace,"]');
+    if (!(await tab.eval(`Boolean(document.querySelector('#layout-tabs [aria-current=page][aria-label^="Overview,"]'))`))) await tab.click('#layout-tabs [data-layout-tab][aria-label^="Overview,"]');
+    await tab.waitFor('#layout-tabs [aria-current=page][aria-label^="Overview,"]');
     return tab;
   };
   const toasts = (tab) => tab.eval(`document.getElementById('toast-layer')?.innerText.replace(/\\s+/g, ' ').trim() || ''`);
@@ -229,11 +229,11 @@ try {
   const sam = await open('sam');
   await sleep(2500);
   const miaLast = await lastOf('mia');
-  const WS = (await (await fetch(`${srv.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ') } })).json()).shared.find((l) => l.name === 'Workspace').id;
+  const WS = (await (await fetch(`${srv.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ') } })).json()).shared.find((l) => l.name === 'Overview').id;
   // The faces: the Workspace tab wears everyone's, in the left nav; Who is here is in the top bar's right zone beside them
   // (plan-left-nav-layout.md, decision 1, step 4).
   const faces = await admin.eval(`document.querySelector('#layout-tabs > .layout-tab-side[data-tab-side="${WS}"]')?.getAttribute('aria-label')`);
-  ok(/^On Workspace: /.test(faces || '') && /Mia/.test(faces) && /Sam/.test(faces), `the Workspace tab's faces name who is on it (${faces})`);
+  ok(/^On Overview: /.test(faces || '') && /Mia/.test(faces) && /Sam/.test(faces), `the Workspace tab's faces name who is on it (${faces})`);
   same(await admin.eval(`Boolean(document.querySelector('#topbar > .nav-right #who-here-toggle')?.getClientRects().length)`), true, 'Who is here is in the top bar\'s right zone');
   // One chevron per tab (Thomas, 2026-12-03): the faces carry no caret of their own; each tab's one menu holds Bring everyone
   // here, who is here and, on the tab shown, Arrange; on a tab not shown it holds no Arrange.

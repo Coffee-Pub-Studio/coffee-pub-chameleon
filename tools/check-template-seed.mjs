@@ -36,7 +36,8 @@ const OLD = {
   learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'], first: 'workspace' },
   mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'workspace' },
   project: { shape: 'wide-narrow', areas: ['schedule', 'todo'], first: 'workspace' },
-  travel: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'], first: 'workspace' },
+  // Travel's is the Overview now (plan-template-modules.md, step 5): Itinerary wide, Budget above To-do.
+  travel: { name: 'Overview', shape: 'wide-split', areas: ['travel', 'budget', 'todo'], first: 'workspace' },
 };
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-template-seed-'));
@@ -94,7 +95,7 @@ try {
     const got = (await expect(`${id} layouts`, 200, 'GET', L(space.id), { token: admin })).json;
 
     // 1. the seeded shared workspace
-    same(got.shared.map((l) => [l.name, l.shape, l.areas]), [['Workspace', want.shape, want.areas]], `${id}: one shared workspace, "Workspace", with the shape and areas the Workspace had`);
+    same(got.shared.map((l) => [l.name, l.shape, l.areas]), [[want.name || 'Workspace', want.shape, want.areas]], `${id}: one shared workspace, "${want.name || 'Workspace'}", with the shape and areas the Workspace had`);
     same(got.shared.map((l) => [l.name, l.shape, l.areas]), file.workspace.shared.map((l) => [l.name, l.shape, l.areas]), `${id}: and the template's own`);
     const shared = got.shared[0];
     ok(/^l[a-z0-9]{6}$/.test(shared.id) && typeof shared.by === 'string' && shared.by && !Number.isNaN(Date.parse(shared.at)), `${id}: it has an id of a shared workspace, the person who made the space as \`by\`, and an \`at\``);

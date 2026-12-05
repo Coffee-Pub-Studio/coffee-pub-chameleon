@@ -505,7 +505,7 @@ async function main() {
       await driveScreen(tab, screen, S.base, S.cookies, S.ctx);
       return tab;
     };
-    const workspace = { as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: true };
+    const workspace = { as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', call: true };
 
     // /ai in the Discussion, the context chip, one question at a time.
     const t = await open(workspace);

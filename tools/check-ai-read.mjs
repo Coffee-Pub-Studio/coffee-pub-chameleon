@@ -81,7 +81,7 @@ async function main() {
     const tab = new Tab(browser.cdp, S.ctx);
     await tab.open(SIZE, MODE, SIZE >= 700);
     const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
-    await driveScreen(tab, { as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Workspace,"]', call: SIZE >= 700 }, S.base, S.cookies, S.ctx);
+    await driveScreen(tab, { as: 'mia', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', call: SIZE >= 700 }, S.base, S.cookies, S.ctx);
     const t = tab;
     await sleep(1500);
     await t.eval(`(() => { window.__calls = []; const of = window.fetch; window.fetch = function (u, o) { const m = /\\/api\\/spaces\\/[^/]+\\/(ai\\/extract|ai|action)$/.exec(String(u)); if (m && o && o.method === 'POST') window.__calls.push({ route: m[1], body: o.body }); return of.apply(this, arguments); }; })()`);

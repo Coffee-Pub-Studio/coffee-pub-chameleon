@@ -112,7 +112,7 @@ try {
   assert.equal(trip.start, dayPlus(TODAY, 3));
   assert.equal(trip.end, dayPlus(trip.start, 9));
   const phases = (await api('GET', `/api/spaces/${second.space.id}`)).json.space.phases;
-  assert.equal(Object.keys(phases).length, 6, 'dates on all six phases');
+  assert.equal(Object.keys(phases).length, 5, 'dates on all five phases');
   assert.equal(phases.trip.start, trip.start);
   assert.ok(phases.planning.start <= TODAY && phases['pre-trip'].start < trip.start, 'the earlier phases are before the trip');
 
@@ -125,13 +125,13 @@ try {
 
   // Every earlier phase holds dated content: Planner objects, to-dos, Calendar events (Planning also a Research object).
   const ids = Object.keys(phases);
-  const order = ['planning', 'booking', 'buffer', 'pre-trip', 'trip'];
+  const order = ['planning', 'booking', 'pre-trip', 'trip'];
   const rangeOf = (id) => { const next = order[order.indexOf(id) + 1]; return [phases[id].start, dayPlus(phases[next].start, -1)]; };
   const within = (day, [a, b]) => Boolean(day) && String(day).slice(0, 10) >= a && String(day).slice(0, 10) <= b;
   const allTasks = (await api('GET', `/api/modules/todo/data?scope=space&space=${second.space.id}&prefix=task:`)).json.items.map((i) => i.value);
   const allEvents = (await api('GET', `/api/modules/calendar/data?scope=space&space=${second.space.id}&prefix=event:`)).json.items.map((i) => i.value);
   const research = (await api('GET', `/api/modules/research/data?scope=space&space=${second.space.id}&prefix=`)).json.items.map((i) => i.value);
-  for (const id of order.slice(0, 4)) {
+  for (const id of order.slice(0, 3)) {
     assert.ok(ids.includes(id), `${id} is dated`);
     const r = rangeOf(id);
     assert.ok(r[1] >= r[0], `${id} has days`);
