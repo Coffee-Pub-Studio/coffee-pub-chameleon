@@ -859,8 +859,10 @@ try {
 
   await test('hosted: the host settings list the modules the image ships, with names and icons, for the template editor', async () => {
     const mods = (await console_('GET', '/api/host/settings')).json.modules;
-    assert.deepEqual(mods.slice(0, 2), [{ id: 'conference', name: 'Conference', icon: 'video', canvas: false }, { id: 'chat', name: 'Chat', icon: 'message', canvas: false }]);
-    assert.deepEqual(mods.find((m) => m.id === 'travel'), { id: 'travel', name: 'Planner - Itinerary', icon: 'suitcase-rolling', canvas: true });
+    // A module that declares a workspace (the built-in Conference in code, an installed one in its manifest's surfaces.workspace) is listed with it, so the template editor can offer its tab (plan-shared-workspaces.md, step 1).
+    const travelManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', 'travel', 'module.json'), 'utf8'));
+    assert.deepEqual(mods.slice(0, 2), [{ id: 'conference', name: 'Conference', icon: 'video', canvas: false, workspace: {} }, { id: 'chat', name: 'Chat', icon: 'message', canvas: false }]);
+    assert.deepEqual(mods.find((m) => m.id === 'travel'), { id: 'travel', name: 'Planner - Itinerary', icon: 'suitcase-rolling', canvas: true, workspace: travelManifest.surfaces.workspace });
     assert.deepEqual((await call(server, 'admin', 'GET', '/api/host/settings')).status, 401, 'host only');
   });
   await test('hosted: the host edits a bundled template; its workspaces are offered and confirmed on the host\'s route, told as the admin; words alone offer nothing, a changed workspace is offered again', async () => {
