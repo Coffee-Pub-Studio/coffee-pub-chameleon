@@ -15,7 +15,7 @@
 // The reads it needs are open to every account: GET /api/environment/space-templates and GET /api/presence (its `users`).
 // Text only: every name goes in through textContent or .value, never as HTML.
 
-import { optionList, SAME } from '/template-choice.js';
+import { optionList, NONE } from '/template-choice.js';
 import { actionBar } from '/action-bar.js';
 
 let open = false;
@@ -37,7 +37,7 @@ async function loadOffer(api, self) {
 
 // The request's body from what the form holds: the name and description as typed (trimmed), the people ticked, and the template
 // only when one is chosen (the server records the environment's when none is sent). Pure, for tools/check-members-make-spaces.mjs.
-export function addBody({ name = '', description = '', members = [], template = SAME } = {}) {
+export function addBody({ name = '', description = '', members = [], template = NONE } = {}) {
   const body = { name: String(name).trim(), description: String(description).trim(), members: [...members] };
   if (template) body.template = template;
   return body;
@@ -91,13 +91,13 @@ export async function openSpaceAdd({ api, word, owner = false, self = '', doc = 
     // The template, when there is one to choose: it starts on the environment's own.
     const t = offer.templates;
     let select = null;
-    let startsOn = SAME; // what the template choice starts on: the environment's own
+    let startsOn = NONE; // what the template choice starts on: the environment's own
     if (t && Array.isArray(t.choices) && t.choices.length) {
       const field = make('label', 'sdk-field');
       field.append(make('span', 'sdk-label', 'Template'));
       select = make('select');
       select.id = 'space-add-template';
-      const start = t.environment && t.choices.some((c) => c.id === t.environment.id) ? t.environment.id : SAME;
+      const start = t.environment && t.choices.some((c) => c.id === t.environment.id) ? t.environment.id : NONE;
       startsOn = start;
       const options = optionList({ choices: t.choices }, start);
       for (const o of options) {
@@ -168,7 +168,7 @@ export async function openSpaceAdd({ api, word, owner = false, self = '', doc = 
         problem.textContent = '';
         const members = [...dlg.querySelectorAll('input[data-member]:checked')].map((b) => b.value);
         try {
-          const answer = await api('POST', '/api/spaces', addBody({ name: name.value, description: description.value, members, template: select ? select.value : SAME }));
+          const answer = await api('POST', '/api/spaces', addBody({ name: name.value, description: description.value, members, template: select ? select.value : NONE }));
           done(answer.space);
           return true;
         } catch (err) {

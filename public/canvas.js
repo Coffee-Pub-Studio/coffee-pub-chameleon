@@ -318,7 +318,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     saved.__open = columnMode() ? ids.filter((id) => { const p = opened.get(id); return !columnOwned(p) || kept(id); }) : ids;
     // Whether this person has ever had a module of their own on the canvas here (`__placed`; Thomas, 2026-11-19): chosen
     // in an empty area, opened from the Layout menu, or placed by a shape or a layout. Until then nothing is chosen, so
-    // the template's layout (the Default template's empty area with the chooser) comes back on each visit
+    // the template's layout (a shared workspace's empty area with the chooser) comes back on each visit
     // (opens-with.js, firstVisitShape). The chat and the call alone are not a choice. Never unset.
     if ([...opened.values()].some((p) => p.kind !== 'builtin')) saved.__placed = true;
     persist();

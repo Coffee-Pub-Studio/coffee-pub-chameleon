@@ -200,7 +200,7 @@ try {
   const file = path.join(dir, 'layouts.json');
   const stored = () => (fs.existsSync(file) ? readJson(file) : { spaces: {} });
   const lastOf = (token, id = A) => call('GET', L(id), { token }).then((r) => r.json.last);
-  // The Default template gives each new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the one a person's last may be.
+  // A template gives each new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the one a person's last may be.
   const SHA = (await call('GET', L(A), { token: admin })).json.shared[0].id;
   const NONE = 'There is no such layout here.';
 

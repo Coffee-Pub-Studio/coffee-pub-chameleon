@@ -260,7 +260,7 @@ await test('prototype keys and odd values never reach a prototype or count as a 
 });
 
 // Whether the template a place reads lists module `id` (its names and settings then come from it; nothing about being on).
-const lists = (store, place, id) => { const t = store.lensTemplateOf(place).template; return Boolean(t && (t.modules === '*' || Object.hasOwn(t.modules || {}, id))); };
+const lists = (store, place, id) => { const t = store.lensTemplateOf(place).template; return Boolean(t && Object.hasOwn(t.modules || {}, id)); };
 
 await test('the memo of templates by id never outlives an edit: a save, the host\'s templates, the modules, a new lookup', () => {
   const live = new Map([['project', PROJECT]]);
@@ -358,6 +358,7 @@ await test('every reason the AI policy gives has a plain phrase on the owner\'s 
   assert.ok(body, 'reasonWord and its map are found');
   const keys = [...body[1].matchAll(/^\s*'?([a-z][a-z-]*)'?:/gm)].map((m) => m[1]);
   assert.deepEqual(reasons.filter((r) => !keys.includes(r)), [], 'a reason with no phrase');
+  assert.equal(keys.includes('not-here'), false, 'the page keeps no phrase for a reason the server no longer sends');
 });
 
 // --- part 2: the routes ----------------------------------------------------------------------------------------------------

@@ -5,6 +5,10 @@
 // lives in the page: a move reorders the rows, and `readTabList` reads them back as the template's `workspace.tabs`,
 // [{ id, show } | { shared: <name>, show }]. Both template editors (the host console and Manage) draw and read it through here.
 //
+// A template's list names only the modules the template lists, and the Conference (the server refuses another): the editors draw a row
+// for those and no more (`listed`, the template's modules). The host console's editor has the modules' list on the same page, so
+// `syncModuleRows` adds a row when a module is ticked there and takes it away when it is not.
+//
 // A shared workspace's row is keyed by its card in the editor (`shared:<key>`, template-layout.js mountTemplateWorkspaces), not
 // by its name, so renaming it keeps its place; its name is the row's text, read back as `shared`. `syncSharedRows` follows the
 // cards: a new one's row comes at the end, shown; a removed one's goes; a renamed one's name follows.
@@ -14,6 +18,16 @@ const e = escapeHtml;
 import { WORKSPACE_ID } from './layout-ids.js';
 
 const SHARED = 'shared:';
+// The Conference is a workspace tab whatever a template lists (server/templates.js: a tab row may name it, and a list that
+// leaves it out gets it when the template offers it).
+const ALWAYS = 'conference';
+// The workspaces a template may have a row for, from `workspaces` ([{ id, name, icon }]): the ones its modules declare (`listed`,
+// the template's `modules` object or a list of ids) and the Conference's. No `listed`: every one.
+const idsOf = (listed) => (Array.isArray(listed) ? listed : listed && typeof listed === 'object' ? Object.keys(listed) : null);
+export function listedWorkspaces(workspaces, listed = null) {
+  const ids = idsOf(listed);
+  return (Array.isArray(workspaces) ? workspaces : []).filter((w) => w && (!ids || w.id === ALWAYS || ids.includes(w.id)));
+}
 // The cards a template's `workspace.shared` starts with in its editor, [{ key, name, icon? }]: keyed `k0`, `k1` ... in their
 // order, as template-layout.js mountTemplateWorkspaces keys them, so the list's markup can be drawn before the cards are mounted.
 export function sharedCards(shared) {
@@ -24,7 +38,7 @@ const sharedId = (key) => `${SHARED}${key}`;
 // The workspaces a row may name: the template's shared ones (`shared`, [{ key, name, icon? }], in their order), then each one
 // the modules declare (`workspaces`, [{ id, name, icon }], from layout-ids.js workspacesOf over the modules the page lists), in
 // the default order. A row a template names that is not in the list (a module this environment does not have on) keeps its
-// place, shown by its id.
+// place, shown by its id, when the template lists that module.
 const KNOWN = (workspaces, shared) => [
   ...(Array.isArray(shared) ? shared : []).filter((s) => s && typeof s.key === 'string').map((s) => ({ id: sharedId(s.key), name: String(s.name || ''), icon: s.icon || 'columns' })),
   ...(Array.isArray(workspaces) ? workspaces : []).filter((w) => w && WORKSPACE_ID.test(w.id))
@@ -36,8 +50,10 @@ export const tabName = (id, workspaces = [], shared = []) => nameIn(KNOWN(worksp
 // The rows a list draws, whole: the listed rows in their order (a `{ shared: <name> }` row read as its card's key), then every
 // workspace it leaves out, hidden, in the default order, a shared one shown. No list is the default: every workspace shown, the
 // shared ones first.
-export function tabRows(tabs, workspaces = [], shared = []) {
-  const known = KNOWN(workspaces, shared);
+export function tabRows(tabs, workspaces = [], shared = [], listed = null) {
+  const known = KNOWN(listedWorkspaces(workspaces, listed), shared);
+  const ofList = idsOf(listed);
+  const mayName = (id) => !ofList || id === ALWAYS || ofList.includes(id);
   const ids = known.map((k) => k.id);
   const byName = new Map((Array.isArray(shared) ? shared : []).map((s) => [String(s.name || '').toLowerCase(), sharedId(s.key)]));
   const seen = new Set();
@@ -45,7 +61,7 @@ export function tabRows(tabs, workspaces = [], shared = []) {
   for (const r of Array.isArray(tabs) ? tabs : []) {
     if (!r || typeof r !== 'object') continue;
     const id = typeof r.shared === 'string' ? byName.get(r.shared.toLowerCase()) : r.id;
-    if (typeof id !== 'string' || !(ids.includes(id) || (!id.startsWith(SHARED) && WORKSPACE_ID.test(id))) || seen.has(id)) continue;
+    if (typeof id !== 'string' || !(ids.includes(id) || (!id.startsWith(SHARED) && WORKSPACE_ID.test(id) && mayName(id))) || seen.has(id)) continue;
     seen.add(id);
     rows.push({ id, show: r.show === true });
   }
@@ -67,9 +83,9 @@ function rowHtml(r, known, { first, top, bottom }) {
 }
 
 // The list as markup. Read only: names in order, hidden ones said, the first one marked, no controls.
-export function tabListHtml(tabs, { editable, workspaces = [], shared = [] }) {
-  const known = KNOWN(workspaces, shared);
-  const rows = tabRows(tabs, workspaces, shared);
+export function tabListHtml(tabs, { editable, workspaces = [], shared = [], listed = null }) {
+  const known = KNOWN(listedWorkspaces(workspaces, listed), shared);
+  const rows = tabRows(tabs, workspaces, shared, listed);
   const first = firstOf(rows);
   if (!editable) {
     return `<ol class="tp-phase-list" data-tab-read>${rows.map((r) => `<li>${e(nameIn(known, r.id))}${r.show ? '' : ' <span class="hint">(hidden)</span>'}${r.id === first ? ` ${mark}` : ''}</li>`).join('')}</ol>`;
@@ -121,6 +137,27 @@ export function syncSharedRows(root, shared = []) {
   settle(list);
 }
 
+// The module rows follow the template's modules (the host console's editor, where they are ticked on the same page): a module
+// that is ticked and has no row gets one at the end, shown; a row whose module is no longer ticked goes. `workspaces` is every
+// workspace the page knows ([{ id, name, icon }]), `listed` the modules now ticked (a list of ids).
+export function syncModuleRows(root, workspaces = [], listed = []) {
+  const list = root.querySelector('[data-tab-list]');
+  if (!list) return;
+  const allowed = listedWorkspaces(workspaces, listed);
+  const known = KNOWN(allowed, []);
+  for (const li of [...list.querySelectorAll('[data-tab-id]')]) {
+    const id = li.dataset.tabId;
+    if (!id.startsWith(SHARED) && !allowed.some((w) => w.id === id)) li.remove();
+  }
+  for (const w of allowed) {
+    if (list.querySelector(`[data-tab-id="${CSS.escape(w.id)}"]`)) continue;
+    list.insertAdjacentHTML('beforeend', rowHtml({ id: w.id, show: true }, known, { first: false, top: false, bottom: false }));
+  }
+  const sharedIds = String(list.dataset.tabDefault || '').split(' ').filter((id) => id.startsWith(SHARED));
+  list.dataset.tabDefault = [...sharedIds, ...allowed.map((w) => w.id)].join(' ');
+  settle(list);
+}
+
 // A press on a Move button anywhere under `root`: the row goes past its neighbour, the live region says where it is now,
 // and the focus stays on the pressed button (the other one when that end has no further to go). True when it was one.
 export function tabListClick(ev) {
@@ -149,14 +186,13 @@ export function tabListChange(ev) {
 
 // The rows as the template's `workspace.tabs`, in the order on the page (a shared row as { shared: <its name>, show }); null
 // while they are the default (every workspace shown, in the default order), which a template says by leaving the list out.
-// Null too with no list on the page (read only). `listed`: the template's modules (an object); a row for a module it does not list
-// is left out, since a tab list names only the modules its template includes (the server refuses one that names another).
-export function readTabList(root, { listed = null } = {}) {
+// Null too with no list on the page (read only). The page draws a row only for a module the template lists (the server
+// refuses a row that names another), so every row is read.
+export function readTabList(root) {
   const items = [...root.querySelectorAll('[data-tab-id]')];
   if (!items.length) return null;
   const rows = items.map((li) => ({ id: li.dataset.tabId, show: li.querySelector('[data-tab-show]').checked, name: li.querySelector('[data-tab-name]')?.textContent || '' }));
   const standard = String(root.querySelector('[data-tab-list]')?.dataset.tabDefault || '').split(' ');
   if (rows.length === standard.length && rows.every((r, i) => r.show && r.id === standard[i])) return null;
-  const own = listed && typeof listed === 'object' ? (r) => r.id.startsWith(SHARED) || Object.hasOwn(listed, r.id) : () => true;
-  return rows.filter(own).map((r) => (r.id.startsWith(SHARED) ? { shared: r.name.trim(), show: r.show } : { id: r.id, show: r.show }));
+  return rows.map((r) => (r.id.startsWith(SHARED) ? { shared: r.name.trim(), show: r.show } : { id: r.id, show: r.show }));
 }

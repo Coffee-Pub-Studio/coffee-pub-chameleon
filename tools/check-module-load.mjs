@@ -41,11 +41,11 @@ const EXPECT = {
   budget: { canvas: /Add a cost.*(Spent|Overview)/ },
   calendar: { page: CALENDAR, canvas: CALENDAR, widget: /Coming up.*October 2026/ },
   documents: { canvas: /Search documents.*No documents yet/ },
-  goals: { page: /Goals live in each/, canvas: /No goals yet/ }, // not in the Travel template: opened in a space on the Default template; its page is listed on Home since one gate (plan-template-modules.md)
+  goals: { page: /Goals live in each/, canvas: /No goals yet/ }, // not in the Travel template: opened in any space, since the enabled list decides; its page is listed on Home since one gate (plan-template-modules.md)
   maps: { page: /Add a place.*(No map yet|Places)/, canvas: /Add a place.*Filter places/ },
   polls: { page: /New poll.*Where do we eat on the first night/, canvas: /New poll.*Where do we eat on the first night/, widget: /Need your vote.*Where do we eat on the first night/ },
   research: { canvas: /Search research/ },
-  schedule: { page: /works inside a/, canvas: /No plan yet.*Add a milestone/ }, // not in the Travel template: opened in a space on the Default template
+  schedule: { page: /works inside a/, canvas: /No plan yet.*Add a milestone/ }, // not in the Travel template: opened in any space, since the enabled list decides
   stream: { page: /Access key/ },
   todo: { page: TODO_IN_CALENDAR, canvas: TODO_IN_CALENDAR, widget: /Due soon.*Book the Sintra train/ }, // the page and the window are the Calendar's To-do panel while the Calendar is on
   travel: { page: /Itinerary works inside a/, canvas: /Add.*Days.*Bookings/ },
@@ -171,7 +171,7 @@ async function main() {
           expect(forSpace.some((x) => x.id === m.id), `${m.id} declares a canvas and the Travel template lists it, but the trip's list has none for it`);
         } else {
           spaceOf[m.id] = everySpace;
-          expect(forEvery.some((x) => x.id === m.id), `${m.id} declares a canvas but the Default template space's list has none for it`);
+          expect(forEvery.some((x) => x.id === m.id), `${m.id} declares a canvas but the space's list has none for it`);
         }
       }
       if (s.widget) { at.widget = true; expect(tiles.some((x) => x.id === m.id), `${m.id} declares a widget but the home page's list has none for it`); }

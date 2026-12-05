@@ -78,7 +78,7 @@ try {
   const guest = await openStream(`/api/live?space=${A}&guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, null);
   open.push(guest);
   const elsewhere = await live(T.modB, B); // a page in Beta (a person is in the space of their latest page, so another person's)
-  // The Default template gave the space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the member's last tab is that.
+  // The template gave the space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the member's last tab is that.
   const SEEDED = (await call('GET', `/api/spaces/${A}/layouts`, { who: T.admin })).json.shared[0].id;
   await expect('the member\'s last layout', 200, 'PUT', `/api/spaces/${A}/last-layout`, { who: T.member, body: { layout: SEEDED } });
   const before = stored();

@@ -20,7 +20,7 @@
  *
  * Part 2, the routes on a throwaway server (PORT=0, DATA_DIR under the system tmpdir, stopped by its pid; no TEMPLATE): a
  * test module uploaded as a zip, a template of the owner's that sets its marked settings and renames a label, a space
- * on it and a space on the Default template. GET /api/module-settings/:scope answers the marks (templateName only to
+ * on it and a space on a template that sets nothing. GET /api/module-settings/:scope answers the marks (templateName only to
  * those who may change the scope); a driven write refused for the admin, an owner and a moderator (409) and a member
  * (403) through PUT /api/modules/:id/settings/:scope, nothing stored; the owner's environment value wins in every
  * space; Reset; a person's seeded value; GET /api/modules/:id/settings/values; the module context's locale.labels, fed to
@@ -396,7 +396,7 @@ try {
     const pl = await form(mo.as, 'space', plain.id).catch(() => null);
     assert.equal(pl, null, 'mo is no moderator of Plain');
     const plainForm = await form(owner.as, 'space', plain.id);
-    assert.deepEqual([plainForm.unit.template, plainForm.unit.locked, 'templateName' in plainForm.unit, plainForm.unit.value], ['driven', false, false, 'money'], 'the Default template gives nothing: own');
+    assert.deepEqual([plainForm.unit.template, plainForm.unit.locked, 'templateName' in plainForm.unit, plainForm.unit.value], ['driven', false, false, 'money'], 'a template that sets nothing gives nothing: own');
     const env = await form(owner.as, 'environment');
     assert.deepEqual([env.tint.template, env.tint.value, 'templateValue' in env.tint], ['default', '#112233', false], "the environment's template (Default) seeds nothing");
     const person = await form(mia.as, 'person');
@@ -419,7 +419,7 @@ try {
     const after = await form(mo.as, 'space', h.id);
     assert.deepEqual([after.unit.stored, after.unit.value, after.split.stored, after.split.value, after.own.value], [false, 'hours', false, false, true]);
     assert.equal((await valuesOf(mia.as, h.id)).unit, 'hours');
-    // In the Default template's space the same setting is the module's own.
+    // In a space on a template that sets nothing the same setting is the module's own.
     assert.equal((await owner.as('PUT', `/api/modules/marks/settings/space?space=${plain.id}`, { values: { unit: 'effort' } })).status, 200);
     assert.equal((await valuesOf(mia.as, plain.id)).unit, 'effort');
   });

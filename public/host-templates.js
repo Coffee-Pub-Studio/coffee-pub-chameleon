@@ -6,7 +6,7 @@
 // /new), its parts as tabs, one at a time, each with its own address (#templates/<id>/<part>; decision 52).
 import { api, escapeHtml, word } from '/brand.js';
 import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields } from '/template-fields.js';
-import { tabListHtml, tabListClick, tabListChange, readTabList, syncSharedRows, sharedCards } from '/tab-list.js';
+import { tabListHtml, tabListClick, tabListChange, readTabList, syncSharedRows, syncModuleRows, sharedCards } from '/tab-list.js';
 import { workspacesOf } from './layout-ids.js';
 import { setFoldHtml, setReactionChips, setIconChips, problemPlaces } from '/template-pages.js';
 import { mountTemplateWorkspaces, templateLayoutModules, usesNote } from '/template-layout.js';
@@ -24,7 +24,6 @@ const fileOfKind = (kind) => (product ? `${product} ${kind} file` : `${kind} fil
 const BUILT_IN = ['conference', 'chat'];
 const SOURCE = { bundled: 'Bundled', host: 'Own' };
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-const DEFAULT_ID = 'default'; // the Default template: nobody changes, hides or deletes it, the host included
 
 let list = []; // GET /api/host/templates: [{ id, name, description, source, version, hidden, edited, update, usedBy, usedBySpaces }]
 let onChange = () => {};
@@ -106,8 +105,6 @@ function renderList() {
   notices.innerHTML = updates.map((t) => `<li class="sdk-banner" data-kind="info" data-id="${escapeHtml(t.id)}"><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-gift"></i></span><span class="sdk-banner-text">The ${escapeHtml(t.name || t.id)} template has a new version.</span><button class="btn btn-small sdk-banner-action" type="button" data-action="review">Review</button></li>`).join('');
   if (!list.length) { box.innerHTML = '<tr class="sdk-table-empty"><td colspan="6">No templates yet.</td></tr>'; return; }
   box.innerHTML = list.map((t) => {
-    const editable = t.source === 'host' || t.source === 'bundled';
-    const fixed = t.id === DEFAULT_ID;
     const id = escapeHtml(t.id);
     const name = escapeHtml(t.name || t.id);
     const used = t.usedBy || [];
@@ -119,10 +116,10 @@ function renderList() {
     const usedBy = used.length ? `${names}${used.length > 4 ? `<span class="hc-more-names"> and ${used.length - 4} more</span>` : ''}${spaces ? '<span class="hc-sep">, </span>' : ''}${spaces}` : spaces || '<span class="sdk-table-dim">None</span>';
     return `<tr data-id="${id}">`
       + `<th scope="row" class="hc-name-cell"><a class="hc-link" href="#templates/${encodeURIComponent(t.id)}">${name}</a><span class="sdk-table-sub">${id}</span></th>`
-      + `<td class="hc-chips-cell">${chipOf(fixed ? 'Default' : SOURCE[t.source] || t.source)}${t.edited ? chipOf('Edited', 'info') : ''}</td>`
+      + `<td class="hc-chips-cell">${chipOf(SOURCE[t.source] || t.source)}${t.edited ? chipOf('Edited', 'info') : ''}</td>`
       + `<td class="sdk-table-dim">v${escapeHtml(String(t.version || 1))}</td>`
       + `<td class="hc-used">${usedBy}</td>`
-      + `<td>${editable && !fixed ? `<input class="sdk-switch" type="checkbox" role="switch" data-action="hide"${t.hidden ? ' checked' : ''} aria-label="Hide ${name} from new ${escapeHtml(word('environment', { many: true }))}">` : ''}</td>`
+      + `<td><input class="sdk-switch" type="checkbox" role="switch" data-action="hide"${t.hidden ? ' checked' : ''} aria-label="Hide ${name} from new ${escapeHtml(word('environment', { many: true }))}"></td>`
       + `<td class="hc-more-cell"><button class="sdk-icon-btn btn-quiet btn-small" type="button" data-action="template-menu" aria-haspopup="menu" aria-label="More for ${name}"><i class="fa-solid fa-ellipsis-vertical fa-fw" aria-hidden="true"></i></button></td></tr>`;
   }).join('');
 }
@@ -148,10 +145,9 @@ $('template-list').addEventListener('click', (e) => {
   if (more && t) templateMenu(more, t);
 });
 function templateMenu(trigger, t) {
-  const editable = (t.source === 'host' || t.source === 'bundled') && t.id !== DEFAULT_ID;
   const unused = !(t.usedBy || []).length && !t.usedBySpaces;
   openHostMenu(trigger, [
-    { label: editable ? 'Edit' : 'Open', icon: editable ? 'pen' : 'eye', onPick: () => { location.hash = `templates/${t.id}`; } },
+    { label: 'Edit', icon: 'pen', onPick: () => { location.hash = `templates/${t.id}`; } },
     { label: 'Export', icon: 'file-export', onPick: () => exportTemplate(t) },
     { label: 'Copy', icon: 'copy', onPick: () => duplicateTemplate(t) },
     ...(t.source === 'bundled' && t.edited ? [{ label: 'Reset to shipped', icon: 'rotate-left', onPick: () => resetTemplate(t) }] : []),
@@ -366,19 +362,14 @@ async function openEditor(t, cantOpen = {}) {
   clearProblems();
   say($('te-status'), '');
   await loadModuleIds();
-  // The Default template can't be changed (the server answers 403): its pages show its values and nothing saves.
-  const fixed = Boolean(t && t.id === DEFAULT_ID);
-  $('template-editor').classList.toggle('is-fixed', fixed);
-  $('te-save').hidden = fixed;
-  for (const part of document.querySelectorAll('#template-editor .hc-part')) part.disabled = fixed;
-  $('template-editor-title').textContent = t ? `${fixed ? 'The' : 'Edit'} ${t.name}${fixed ? ' template' : ''}` : 'New template';
-  $('te-bundled-hint').hidden = !(t && t.source === 'bundled' && !fixed);
+  $('template-editor-title').textContent = t ? `Edit ${t.name}` : 'New template';
+  $('te-bundled-hint').hidden = !(t && t.source === 'bundled');
   $('te-id-label').hidden = Boolean(t);
   $('te-id').value = t ? t.id : '';
   // Environment Basics and Experience Labels are the owner's pages (/template-fields.js): a Home Icon field by name here.
-  $('te-basics').innerHTML = basicsHtml(t, { editable: !fixed, icons: null });
-  $('te-labels').innerHTML = labelsHtml(t, { editable: !fixed, environmentParts: true });
-  const listed = t && t.modules && typeof t.modules === 'object' ? moduleKeys(t) : (t ? moduleIds : ['chat', 'conference']);
+  $('te-basics').innerHTML = basicsHtml(t, { editable: true, icons: null });
+  $('te-labels').innerHTML = labelsHtml(t, { editable: true, environmentParts: true });
+  const listed = t ? moduleKeys(t) : ['chat', 'conference'];
   const on = new Set(listed);
   const ids = [...new Set([...listed, ...moduleIds])];
   $('te-modules').innerHTML = ids.map((id) => `<label class="sdk-choice-row"><input type="checkbox" data-module="${escapeHtml(id)}"${on.has(id) ? ' checked' : ''}${id === 'chat' ? ' disabled title="Chat can\'t be switched off yet"' : ''}><span class="sdk-choice-text">${escapeHtml(moduleName(id))}</span></label>`).join('');
@@ -397,14 +388,13 @@ async function openEditor(t, cantOpen = {}) {
   layoutPart = mountTemplateWorkspaces($('te-layout'), {
     shared,
     layout: () => ({ ...layoutModules(), cantOpen: editingCantOpen, byDefault: true }),
-    readOnly: fixed,
     word,
     nameOf: shownName,
     onCards: (entries) => syncSharedRows($('te-tabs'), entries),
     onChange: () => markLayoutUses(),
   });
   markLayoutUses();
-  $('te-tabs').innerHTML = tabListHtml(w.tabs, { editable: !fixed, workspaces: workspacesOf(shipped), shared: sharedCards(shared) });
+  $('te-tabs').innerHTML = tabListHtml(w.tabs, { editable: true, workspaces: workspacesOf(shipped), shared: sharedCards(shared), listed: selectedModules() });
   const c = (t && t.call) || {};
   $('te-join').checked = c.joinOnEntry === true;
   $('te-call-position').innerHTML = options(CALL_POSITIONS, c.position || 'top');
@@ -488,19 +478,17 @@ function selectedModules() {
   return [...$('te-modules').querySelectorAll('[data-module]:checked')].map((box) => box.dataset.module);
 }
 
-// What the layout picker works from, as the Modules part is now: the ticked modules with a place on the canvas (the
-// Default template's "*": every one this image ships), by the names and icons typed under "Module names and icons";
+// What the layout picker works from, as the Modules part is now: the ticked modules with a place on the canvas, by the names and icons typed under "Module names and icons";
 // a module the layout uses that is no longer ticked, drawn by name and never offered; the Calendar rule from the ticked
 // modules (the server's `on`); and the ticked ids, for the line about what is no longer ticked.
 const shownName = (id) => $('te-module-display').querySelector(`[data-display="${CSS.escape(id)}"] [data-name]`)?.value.trim() || moduleName(id);
 const shownIcon = (id) => ($('te-module-display').querySelector(`[data-display="${CSS.escape(id)}"] [data-icon]`)?.value.trim() || moduleIcon(id)).replace(/^fa-/, '');
 function layoutModules() {
-  const all = editing && editing.modules === '*';
-  const ticked = all ? moduleIds : selectedModules();
+  const ticked = selectedModules();
   const list = templateLayoutModules(ticked, { isCanvas: onCanvas, nameOf: shownName, iconOf: shownIcon });
   const used = layoutPart ? layoutPart.arrangements() : ((editing && editing.workspace && Array.isArray(editing.workspace.shared)) ? editing.workspace.shared : []);
   const gone = [...new Set(used.flatMap((u) => (u && Array.isArray(u.areas) ? u.areas : [])))].filter((id) => id && !list.some((m) => m.id === id));
-  return { modules: list, others: templateLayoutModules(gone, { nameOf: shownName, iconOf: shownIcon }), parts: partsFor(list.map((m) => m.id)), ticked: all ? null : ticked };
+  return { modules: list, others: templateLayoutModules(gone, { nameOf: shownName, iconOf: shownIcon }), parts: partsFor(list.map((m) => m.id)), ticked };
 }
 // Under the Modules list: the modules the layout uses that are no longer ticked, said before saving (the same line is
 // beside the picker), so the server's refusal is never the first word of it.
@@ -510,6 +498,7 @@ function markLayoutUses() {
   note.textContent = text;
 }
 $('te-modules').addEventListener('change', () => {
+  syncModuleRows($('te-tabs'), workspacesOf(shipped), selectedModules());
   if (!layoutPart) return;
   layoutPart.update(layoutModules());
   markLayoutUses();
@@ -592,7 +581,7 @@ function fields() {
     return { ...r, id };
   });
   const iconSet = iconSetNames();
-  const tabs = readTabList($('te-tabs'), { listed: modules });
+  const tabs = readTabList($('te-tabs'));
   const shared = layoutPart && !$('te-layout').querySelector('[data-tw-add][hidden]') ? layoutPart.value() : null;
   const workspace = { ...(shared ? { shared } : {}), ...(tabs ? { tabs } : {}) };
   const call = { joinOnEntry: $('te-join').checked, position: $('te-call-position').value, layout: $('te-call-layout').value };
@@ -654,7 +643,6 @@ function showProblems(problems, marks) {
 
 $('template-editor').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (editing && editing.id === DEFAULT_ID) return;
   clearProblems();
   const body = fields();
   const save = $('te-save');

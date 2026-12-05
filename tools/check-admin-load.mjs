@@ -140,8 +140,8 @@ async function main() {
           await open2('template/mine/labels', `${box('tpl-labels-box', '[data-tf-word]')} === 2 && ${box('tpl-labels-box', 'input[data-tf=lobby-name]')} === 0 && ${box('tpl-labels-box', '.tf-locked-list .tf-line')} === 8`, 'Experience Labels of an owner\'s own template');
           await open2('template/list', `${box('tpl-list', 'li')} >= 4 && document.querySelector('#tpl-list li').dataset.tpl === 'games' && !document.querySelector('#tpl-list li:first-child [data-tpl-action=delete]') && !!document.querySelector('#tpl-list li[data-tpl=mine] [data-tpl-action=delete]') && !!document.querySelector('#template-import')`, 'the list of templates');
           // The pages of step 11b: the Default Workspace, Phases, Additional Reactions and Icons (the environment's set and the template's; the owner's own are on the Environment tab), Modules.
-          // 14 rows: the template's own shared workspace and every workspace there is (the Conference and the twelve modules'), listed ones first.
-          await open2('template/mine/workspace', `${box('tpl-workspace-box', '[data-tab-id]')} === 14 && !document.querySelector('#tpl-workspace-card [data-tpl-save]').hidden && ${box('tpl-workspace-box', '.layout-picker:not(.layout-picker-readonly)')} === 1`, 'the Default Workspace of an owner\'s own template, with the layout picker');
+          // 12 rows: the template's own shared workspace and the workspaces of the modules it lists (Travel's copy lists the Conference and ten modules with one), none for a module it leaves out.
+          await open2('template/mine/workspace', `${box('tpl-workspace-box', '[data-tab-id]')} === 12 && !document.querySelector('#tpl-workspace-box [data-tab-id=goals], #tpl-workspace-box [data-tab-id=schedule]') && !document.querySelector('#tpl-workspace-card [data-tpl-save]').hidden && ${box('tpl-workspace-box', '.layout-picker:not(.layout-picker-readonly)')} === 1`, 'the Default Workspace of an owner\'s own template, with the layout picker');
           // A shipped template's layout (plan-layout-picker.md, step 5): the picker read only, nothing in it to press, Copy to change it.
           await open2('template/travel/workspace', `${box('tpl-workspace-box', '.layout-picker-readonly')} === 1 && [...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|') === 'Area 1 of 3: Itinerary|Area 2 of 3: Vault|Area 3 of 3: To-do' && [...document.querySelectorAll('#tpl-workspace-box button')].filter((b) => b.getClientRects().length).length === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of a shipped template, read only');
           await open2('template/mine/phases', `${box('tpl-phases-box', '[data-tp-measure]')} === 1`, 'the Phases of an owner\'s own template');
@@ -219,6 +219,11 @@ async function main() {
             about: `document.querySelectorAll('#credits-list .credit').length`,
           }[t];
           if (data) expect(await tab.eval(data) > 0, `${size}: the ${t} tab has none of its main data`);
+          if (t === 'modules') {
+            // The switch says what it does now: on in every <space> (plan-template-modules.md, "Pages").
+            const sw = await tab.eval(`[...document.querySelectorAll('#modules-list .module-toggle')].map((l) => l.textContent.trim())`);
+            expect(sw.length > 0 && sw.every((x) => /^On in every [a-z]+$/i.test(x)), `${size}: the Modules switch says ${JSON.stringify([...new Set(sw)])}, not "On in every <space>"`);
+          }
           if (t === 'template') {
             // The short page: no "none", no Default, the shipped ones and the owner's own among the choices, and no switch for a space's own template.
             const main = await tab.eval(`({ values: [...document.getElementById('template-select').options].map((o) => o.value), chosen: document.getElementById('template-select').value, own: !!document.getElementById('set-space-templates') || !!document.getElementById('space-templates-section'), made: document.getElementById('template-made').textContent })`);

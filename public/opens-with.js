@@ -38,11 +38,11 @@ export function whatOpens({ remembered = null, modules = [], canOpen = () => tru
 }
 
 // The shape a workspace starts from (step 2 above), or null: `shape` is its { shape, areas } (a shared workspace's, as
-// GET .../layouts lists it; the Default template's first is `one` with its area empty). Only while this person has
+// GET .../layouts lists it; a shared workspace may be `one` with its area empty). Only while this person has
 // chosen nothing here (Thomas, 2026-11-19): `placed` (the canvas's `__placed`) says a module of theirs has ever been on the
 // canvas here, chosen in an empty area, opened by them, or placed by a shape or a layout; a remembered list naming any
 // module but the chat and the call says so too. Nothing chosen is nothing remembered: the chat alone is not a choice, so
-// a person who came back without filling the Default template's empty area gets the area and its chooser again. After
+// a person who came back without filling a shared workspace's empty area gets the area and its chooser again. After
 // that the person's own arrangement wins (plan-layout-picker.md, decision 2), even one they emptied by closing what they
 // placed. A guest has no remembered arrangement, so a guest starts from it every time. Whether the shape's id is known,
 // and what each area may hold here, is the canvas's to decide when it places it.

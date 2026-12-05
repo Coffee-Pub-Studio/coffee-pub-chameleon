@@ -8,7 +8,6 @@ import { workspaceHtml, readWorkspace, phasesHtml, readPhases, additionsHtml, re
 import { renderOffer, switchConfirm, madeSentence } from '/template-offer.js';
 import { mountTemplateWorkspaces, templateLayoutModules } from '/template-layout.js';
 import { syncSharedRows } from '/tab-list.js';
-import { moduleShift } from '/template-choice.js';
 import { openSpaceAdd } from '/space-add.js';
 import { confirmDialog } from '/confirm.js';
 import { fileText } from '/file-text.js';
@@ -1552,9 +1551,9 @@ function bundledNeeds(b) {
 }
 
 // The switch that turns a module, or a built-in one on and off (#264): one control in place of the
-// Enabled pill and the Disable button, the switch (input.sdk-switch) with its word beside it. Its name says whose it is.
+// Enabled pill and the Disable button, the switch (input.sdk-switch) with "On in every <space>" beside it. Its name says whose it is.
 function enabledSwitch({ id, attr, name, on, disabled = false }) {
-  return `<label class="sdk-choice-row module-toggle"><input type="checkbox" class="sdk-switch" role="switch" ${attr}="${escapeHtml(id)}" aria-label="${escapeHtml(name)} enabled"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}> Enabled</label>`;
+  return `<label class="sdk-choice-row module-toggle"><input type="checkbox" class="sdk-switch" role="switch" ${attr}="${escapeHtml(id)}" aria-label="${escapeHtml(name)}: on in every ${escapeHtml(word('space'))}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}> On in every ${escapeHtml(word('space'))}</label>`;
 }
 
 // An uploaded module's check and, if it carries actions for agents, the admin's approval to run them on the server (plan-agent-server-actions.md,
@@ -2503,10 +2502,10 @@ function applyHosted() {
 
 // --- the Template tab (plan-templates-redesign.md, step 11a; plan-environment-templates.md for switching and the offer) ---------
 // Short pages, one per setting, chosen in the page bar's row (#tpl-subtabs): the short Template page (the environment's
-// default template and the switch), Environment Basics and Experience Labels (the fields of one template, chosen at the top
+// template and the switch), Environment Basics and Experience Labels (the fields of one template, chosen at the top
 // of each; /template-fields.js), the list of templates, and, until their own pages come, the module names, reactions and icons.
 // The templates this environment may use (GET /api/environment/templates: [{ id, name, description, source, version,
-// editable, copiedFrom, spaces, environment }], Default first), the open offer after a switch (GET /api/environment/template's
+// editable, copiedFrom, spaces, environment }]), the open offer after a switch (GET /api/environment/template's
 // `offer`, or the switch's), and whether "Not now" put it away for now.
 let tplList = [];
 let templateOffer = null;
@@ -2547,15 +2546,16 @@ function renderTemplateBadge() {
     tab.append(badge);
   }
 }
-// The chooser: every template this environment may use. Every environment has one, so there is no "none". Switch only once
-// another is chosen.
+// The chooser: every template this environment may use. Every environment has one, so there is no "none" choice. Switch only once
+// another is chosen. When its template is gone (this server no longer has it, or none is recorded) nothing is selected: it starts on
+// "Pick a template", never on the gone one.
 function renderTemplateSwitch() {
   const select = $('template-select');
-  const current = (madeFrom && madeFrom.id) || '';
+  const gone = !madeFrom || madeFrom.gone === true;
+  const current = gone ? '' : madeFrom.id;
   const keep = select.dataset.filled ? select.value : current;
   const options = tplList.map((c) => new Option(c.name || c.id, c.id));
-  // The template in use, even one this server no longer offers, so the chooser always says what is in use.
-  if (madeFrom && madeFrom.id && !tplList.some((c) => c.id === madeFrom.id)) options.push(new Option(templateName(madeFrom), madeFrom.id));
+  if (gone) options.unshift(new Option('Pick a template', ''));
   select.replaceChildren(...options);
   select.value = options.some((o) => o.value === keep) ? keep : current;
   select.dataset.filled = '1';
@@ -2563,8 +2563,8 @@ function renderTemplateSwitch() {
 }
 function syncTemplateSwitch() {
   const select = $('template-select');
-  const current = (madeFrom && madeFrom.id) || '';
-  const other = select.value !== current;
+  const current = madeFrom && !madeFrom.gone ? madeFrom.id : '';
+  const other = select.value !== current && select.value !== '';
   $('template-switch').disabled = !other;
   $('template-switch').classList.toggle('btn-primary', other);
   const chosen = tplList.find((c) => c.id === select.value);
@@ -2576,13 +2576,7 @@ $('template-select').addEventListener('change', syncTemplateSwitch);
 $('template-switch').addEventListener('click', async () => {
   const value = $('template-select').value;
   const chosen = tplList.find((c) => c.id === value);
-  // Which modules turn off and on in the spaces that read the template: from the two templates in full and the modules on here.
-  let shift = null;
-  try {
-    await loadCatalog();
-    shift = moduleShift(await templateRecord(madeFrom ? madeFrom.id : ''), await templateRecord(value), templateCatalog());
-  } catch (err) { shift = null; }
-  if (!await confirmDialog(switchConfirm(chosen ? chosen.name || chosen.id : value, shift))) return;
+  if (!await confirmDialog(switchConfirm(chosen ? chosen.name || chosen.id : value))) return;
   const button = $('template-switch');
   button.disabled = true;
   say($('template-status'), 'Switching...');
@@ -2800,7 +2794,7 @@ function drawTplLayout(box, t, editable) {
   const isCanvas = (id) => Boolean(installed(id)?.surfaces?.canvas) || Object.hasOwn(cantOpen, id);
   const nameOf = (id) => own(id).name || installed(id)?.name || bundled(id)?.name || id;
   const iconOf = (id) => own(id).icon || installed(id)?.icon || bundled(id)?.icon || 'puzzle-piece';
-  const ids = t.modules === '*' ? [...installedModules.map((m) => m.id), ...bundledModules.map((b) => b.id)] : Object.keys(t.modules || {});
+  const ids = Object.keys(t.modules || {});
   let shared = [];
   try { shared = JSON.parse(holder.dataset.twShared || '[]'); } catch { shared = []; }
   const tabs = box.querySelector('[data-tw-tabs]');
@@ -2868,7 +2862,7 @@ for (const id of ['tpl-basics-card', 'words-panel', 'tpl-workspace-card', 'tpl-p
     const box = panel.querySelector('[id$="-box"]');
     const id = currentTplId();
     const fields = panel === $('words-panel') ? { ...readLabels(box), ...readModuleLabels(box, tplFull.get(id) || {}) }
-      : panel === $('tpl-workspace-card') ? readWorkspace(box, { listed: (tplFull.get(id) || {}).modules })
+      : panel === $('tpl-workspace-card') ? readWorkspace(box)
       : panel === $('tpl-phases-card') ? readPhases(box)
       : panel === $('tpl-reactions-card') ? readAdditions(box)
       : panel === $('tpl-modules-card') ? readModules(box, tplFull.get(id) || {})

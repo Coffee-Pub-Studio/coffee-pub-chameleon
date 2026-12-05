@@ -41,7 +41,7 @@ import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 import { confirmDialog } from './confirm.js';
 import { previewSpaceWelcome } from './welcome-note.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
-import { loadTemplateChoices, fillSelect, optionList, changeQuestion, SAME } from './template-choice.js';
+import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
 
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
@@ -411,7 +411,7 @@ function beforeOf(space = {}) {
     welcomeNote: space.welcomeNote && typeof space.welcomeNote.text === 'string' ? space.welcomeNote.text : '', // the note's text; '' is none
     welcomeShow: ['off', 'always', 'every'].includes(space.welcomeShow) ? space.welcomeShow : 'once', // how often the note shows
     welcomeEvery: Number.isInteger(space.welcomeEvery) ? space.welcomeEvery : 5, // for 'every': every how many visits
-    template: typeof space.template === 'string' ? space.template : SAME, // the space's own template; '' when it reads none
+    template: typeof space.template === 'string' ? space.template : NONE, // the space's own template; '' when it reads none
     // 'roleplaying' is the older name of the participants' pictures (server/store.js), so it reads as that here.
     profile: space.profile === 'characters' ? 'characters' : 'participants',
     link: typeof space.link === 'string' ? space.link : '',

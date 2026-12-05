@@ -376,7 +376,7 @@ try {
   server = null;
 
   // --- the template's workspaces for the spaces that exist (plan-template-workspaces.md), on a single install -------------------
-  // One server, the Default template to Travel and back and forth: an away-and-back switch is an offer every time.
+  // One server, one template to Travel and back and forth: an away-and-back switch is an offer every time.
   const tws1 = path.join(base, 'tws1');
   plainData(tws1);
   server = await startServer(tws1, env);

@@ -53,7 +53,7 @@
  * two confirms at once naming different modules turn on only the winner's; the host's confirm makes it by the first
  * owner; the host's stand-in confirming on the environment's route makes it as itself, without joining; another
  * environment untouched; deleting the owner's own template in use while its offer is confirmed: the two take turns
- * (a refused confirm turned nothing on) and the environment ends on the Default template; a confirm without offerId and
+ * (a refused confirm turned nothing on) and the environment ends on its first template; a confirm without offerId and
  * version (the body the pages sent before) is refused.
  */
 import assert from 'node:assert/strict';
@@ -106,7 +106,7 @@ await test('starterBlocks: only modules that opt in; every hostile shape left ou
   assert.equal(Object.getPrototypeOf(blocks[0].entries[0][1]), Object.prototype);
   blocks[0].entries[0][1].title = 'changed';
   assert.equal(raw.modules.notes.starter['note:a'].title, 'A', 'a copy, not the template\'s own value');
-  // '*' (the Default template) and no template give nothing.
+  // no template gives nothing.
   assert.deepEqual(starter.starterBlocks({ modules: '*' }, { optedIn: () => true }), { blocks: [], skipped: [] });
   assert.deepEqual(starter.starterBlocks(null), { blocks: [], skipped: [] });
 });
