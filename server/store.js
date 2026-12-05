@@ -2641,13 +2641,16 @@ class Store {
   // owner's order (every workspace left out follows in the default order and is hidden), a row that does not show is hidden, and the
   // first shown row is the first visit's layout. With shared workspaces and no `tabs`, they come first in the order they are listed, all
   // shown, the first one the default (the modules' workspaces follow, shown). A row naming a shared workspace this space does not have
-  // is passed over. Pure.
-  workspaceSeed(workspace, shared = new Map()) {
+  // is passed over. `follow`: for a reset of an existing space's tabs (templates.js resetTabs), the ids of everything the space has
+  // in the order it has them now (its own shared workspaces the template does not name too): what the template leaves out follows
+  // in that order and is hidden, with a tab list or without one. A new space has none. Pure.
+  workspaceSeed(workspace, shared = new Map(), follow = []) {
     const w = isPlainObject(workspace) ? workspace : {};
     // The modules declare which workspaces there are (workspaceIds); a store with none knows none, and any well-formed id passes.
     const known = this.workspaceIds();
     const sharedIds = [...shared.values()];
-    const all = [...known, ...sharedIds];
+    const all = [...new Set([...known, ...sharedIds, ...follow])];
+    const after = (listed) => follow.filter((id) => all.includes(id) && !listed.includes(id)); // what is left out, in the order the space has now
     const rows = [];
     const rowId = (r) => (typeof r.shared === 'string' ? shared.get(r.shared) : (known.length ? known.includes(r.id) : isDeclaredShape(r.id)) ? r.id : undefined);
     for (const r of Array.isArray(w.tabs) ? w.tabs : []) {
@@ -2656,13 +2659,14 @@ class Store {
     }
     if (!rows.length) {
       if (!sharedIds.length) return { tabs: null, defaultLayout: null };
-      return { tabs: cleanTabs({ order: sharedIds }, { known: known.length ? all : null }).tabs, defaultLayout: sharedIds[0] };
+      const left = follow.length ? all.filter((id) => !sharedIds.includes(id)) : [];
+      return { tabs: cleanTabs({ order: [...sharedIds, ...after(sharedIds)], hide: left }, { known: known.length ? all : null }).tabs, defaultLayout: sharedIds[0] };
     }
     const listed = rows.map((r) => r.id);
     // A workspace the template leaves out is hidden.
     const hide = [...rows.filter((r) => !r.show).map((r) => r.id), ...all.filter((id) => !listed.includes(id))];
     const first = rows.find((r) => r.show);
-    return { tabs: cleanTabs({ order: listed, hide }, { known: known.length ? all : null }).tabs, defaultLayout: first ? first.id : null };
+    return { tabs: cleanTabs({ order: [...listed, ...after(listed)], hide }, { known: known.length ? all : null }).tabs, defaultLayout: first ? first.id : null };
   }
 
   // A template named for a space, checked: the catalog's entry. 400 with one sentence for a value that is not an id, an id

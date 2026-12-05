@@ -33,6 +33,8 @@ const test = async (name, fn) => {
   try { await fn(); n += 1; } catch (err) { failed += 1; console.error(`FAIL ${name}\n${err.stack || err}`); }
 };
 const SHOTS = process.env.SETUP_TABS_SHOTS || '';
+const RESET_SHOTS = process.env.RESET_TABS_SHOTS || '';
+if (RESET_SHOTS) fs.mkdirSync(RESET_SHOTS, { recursive: true });
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-setup-tabs-'));
 let server;
@@ -610,6 +612,84 @@ try {
     assert.ok(got && got.shape === 'two-equal' && JSON.stringify(got.areas) === JSON.stringify(['travel', 'maps']), `the layout for everyone has the workspace's shape: ${JSON.stringify(got)}`);
     assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.setup-tab-dot').hidden`), true, 'it happened at once: nothing to save');
     await tab.close();
+  });
+
+  // Reset tabs to the template (plan-template-tab-list.md, Decision 1): in Tabs in the bar, for those who may set the tabs, shown only
+  // when the space's template has workspaces to give. The question says exactly what changes before anything does; Cancel changes
+  // nothing; with unsaved changes in the rows above it adds the line that they are dropped; Reset tabs sends it, the rows are read again
+  // and the line under the button says it. Run at 1280 and 390, light and dark; RESET_TABS_SHOTS=<dir> keeps the pictures.
+  const RESET_QUESTION = /^This adds the template's workspaces this (\w+) doesn't have, and sets the ones with the same name to the template's\. Then the tabs take the template's order\. Workspaces the template doesn't name are kept, moved to the end and hidden; you can show them again\. Nothing is deleted, and nothing else in this \1 changes\.$/;
+  const layoutsNow = async (as = 'admin') => (await (await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies[as].map((c) => `${c.name}=${c.value}`).join('; ') } })).json());
+  for (const [width, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+    await test(`Reset tabs to the template at ${width} ${mode}: the button, the question (with the unsaved line only when there are unsaved rows), Cancel changes nothing, Reset tabs does it`, async () => {
+      const tab = await inSpace('admin', width, mode);
+      if (width <= 600) { await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .setup-tab'); await sleep(900); } else await openSetup(tab);
+      await showTab(tab, 'layout');
+      await sleep(700);
+      assert.equal(await tab.eval(`document.getElementById('setup-reset-tabs-box').hidden`), false, 'the owner may set the tabs, and the template has workspaces: the button shows');
+      assert.equal((await tab.eval(`document.getElementById('setup-reset-tabs').textContent`)).trim(), 'Reset tabs to the template');
+      const inView = await tab.eval(`(() => { const b = document.getElementById('setup-reset-tabs'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth, h: r.height }; })()`);
+      assert.ok(inView.l >= 0 && inView.r <= inView.w && inView.h >= 24, `the button is inside the window (${JSON.stringify(inView)})`);
+      await sleep(300);
+      if (RESET_SHOTS) fs.writeFileSync(path.join(RESET_SHOTS, `setup-reset-button-${width}-${mode}.png`), await tab.shoot());
+      const was = await layoutsNow();
+      // The question, with nothing unsaved.
+      await tab.click('#setup-reset-tabs');
+      await tab.waitFor('dialog.sdk-dialog-confirm');
+      await sleep(300);
+      const dlg = await tab.eval(`(() => { const d = document.querySelector('dialog.sdk-dialog-confirm'); return { title: d.querySelector('.sdk-dialog-title').textContent, paras: [...d.querySelectorAll('.sdk-dialog-body p')].map((p) => p.textContent), action: d.querySelector('[data-ok]').textContent, cancel: d.querySelector('.sdk-dialog-foot [data-close]').textContent, kind: d.dataset.kind, focus: document.activeElement && document.activeElement.textContent.trim() }; })()`);
+      assert.equal(dlg.title, 'Reset tabs to the template?');
+      assert.equal(dlg.paras.length, 1, 'one paragraph: nothing unsaved');
+      assert.match(dlg.paras[0], RESET_QUESTION);
+      assert.deepEqual([dlg.action, dlg.cancel, dlg.kind, dlg.focus], ['Reset tabs', 'Cancel', 'plain', 'Reset tabs'], 'the action is Reset tabs, Cancel beside it, the keyboard on the action');
+      if (RESET_SHOTS) fs.writeFileSync(path.join(RESET_SHOTS, `setup-reset-confirm-${width}-${mode}.png`), await tab.shoot());
+      const box = await tab.eval(`(() => { const r = document.querySelector('dialog.sdk-dialog-confirm').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; })()`);
+      assert.ok(box.l >= 0 && box.r <= box.w && box.t >= 0 && box.b <= box.h, `the question fits the window (${JSON.stringify(box)})`);
+      // Cancel: nothing changes.
+      await tab.click('dialog.sdk-dialog-confirm .sdk-dialog-foot [data-close]');
+      await sleep(500);
+      assert.equal(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm')`), null, 'Cancel closes it');
+      assert.equal(await tab.eval(`document.activeElement && document.activeElement.id`), 'setup-reset-tabs', 'the keyboard is back on the button');
+      assert.deepEqual(await layoutsNow(), was, 'Cancel changed nothing');
+      // With the rows changed and not saved, the question says they are dropped.
+      await tab.click('#setup-layout-rows [data-move="down"]:not(:disabled)');
+      await sleep(300);
+      await tab.click('#setup-reset-tabs');
+      await tab.waitFor('dialog.sdk-dialog-confirm');
+      await sleep(300);
+      const paras = await tab.eval(`[...document.querySelectorAll('dialog.sdk-dialog-confirm .sdk-dialog-body p')].map((p) => p.textContent)`);
+      assert.equal(paras.length, 2);
+      assert.equal(paras[1], "Changes you haven't saved in the tabs above are dropped.");
+      if (RESET_SHOTS) fs.writeFileSync(path.join(RESET_SHOTS, `setup-reset-confirm-unsaved-${width}-${mode}.png`), await tab.shoot());
+      // Reset tabs: done on the server, the rows read again, the draft is the server's (nothing to save), the line says it.
+      await tab.click('dialog.sdk-dialog-confirm [data-ok]');
+      await sleep(1500);
+      assert.equal(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm')`), null, 'the question closes');
+      const status = await tab.eval(`document.getElementById('setup-reset-tabs-status').textContent`);
+      assert.match(status, /^Tabs reset to the template\./);
+      assert.equal(await tab.eval(`document.getElementById('setup-layouts-live').textContent`), 'Tabs reset to the template.');
+      assert.equal(await tab.eval(`document.activeElement && document.activeElement.id`), 'setup-reset-tabs', 'the keyboard is back on the button');
+      assert.equal(await tab.eval(`(() => { const s = document.getElementById('setup-reset-tabs-status').getBoundingClientRect(); return s.bottom <= document.getElementById('setup-save').getBoundingClientRect().top + 1; })()`), true, 'the line under the button is in view, not behind the footer');
+      assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.setup-tab-dot').hidden`), true, 'the rows are the server\'s now: nothing to save');
+      const now = await layoutsNow();
+      const rows = await tab.eval(`[...document.querySelectorAll('#setup-layout-rows [data-layout]')].map((r) => r.dataset.layout)`);
+      assert.deepEqual(rows.filter((id) => now.tabs.order.includes(id)), now.tabs.order.filter((id) => rows.includes(id)), 'the rows follow the template\'s order');
+      assert.equal(now.firstVisit.layout, now.bar[0], 'the first tab opens first');
+      if (RESET_SHOTS) fs.writeFileSync(path.join(RESET_SHOTS, `setup-reset-done-${width}-${mode}.png`), await tab.shoot());
+      await tab.close();
+    });
+  }
+  await test('Reset tabs to the template: a moderator has the button; a member and a guest have no Set up, so none; the server answers 403 to a member', async () => {
+    const tab = await inSpace('mia', 1280);
+    await openSetup(tab);
+    await showTab(tab, 'layout');
+    await sleep(700);
+    assert.equal(await tab.eval(`document.getElementById('setup-reset-tabs-box').hidden`), false, 'a moderator may set the tabs');
+    await tab.close();
+    const sam = cookies.sam.map((c) => `${c.name}=${c.value}`).join('; ');
+    const refused = await fetch(`${server.base}/api/spaces/${ctx.trip}/reset-tabs`, { method: 'POST', headers: { cookie: sam, 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(refused.status, 403);
+    assert.equal('resetTabs' in (await layoutsNow('sam')), false, 'a member is told nothing of it');
   });
 
   // Delete closes the panel with its `saving` class on (the space is gone, nothing else clears it). The next Set up on the same page

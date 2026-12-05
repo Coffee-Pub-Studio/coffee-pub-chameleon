@@ -9043,7 +9043,7 @@ app.get('/api/spaces/:id/layouts', (req, res) => {
   const system = systemLayoutsFor(found);
   const bar = barFor(found);
   const last = lastLayoutFor(found, bar);
-  res.json({ shared, system, bar, defaultLayout: fallback ? fallback.id : null, firstVisit: firstVisitFor(found), canShare: found.canShare, canSetDefault: found.canSetDefault, ...(found.canShare ? withNames(found, shared) : {}), ...(found.canSetDefault ? { tabs: tabsOf(found.space.tabs, store.tabIdsOf(found.space.id)) } : {}), ...(last ? { last } : {}) });
+  res.json({ shared, system, bar, defaultLayout: fallback ? fallback.id : null, firstVisit: firstVisitFor(found), canShare: found.canShare, canSetDefault: found.canSetDefault, ...(found.canShare ? { ...withNames(found, shared), resetTabs: Boolean(tabsTemplateOf(found.space)) } : {}), ...(found.canSetDefault ? { tabs: tabsOf(found.space.tabs, store.tabIdsOf(found.space.id)) } : {}), ...(last ? { last } : {}) });
 });
 
 // The layout a person last used in a space (plan-workspaces.md, decision 20): PUT { layout } writes the signed-in person's
@@ -9135,6 +9135,42 @@ app.delete('/api/spaces/:id/layouts/:layoutId', (req, res) => {
     if (there.shared) store.syncDefaultLayout(found.space.id);
     tellWorkspaceChanged(found.space.id, found.who.user, req.params.layoutId, 'removed');
     res.status(204).end();
+  } catch (err) {
+    sendLayoutError(err, res);
+  }
+});
+
+// The template a space's tabs can be reset to: the one it reads (store.lensTemplateOf, as the template's update offer does), when it
+// has shared workspaces or a tab list to give; else null. The Lobby is never seeded, so it has none.
+function tabsTemplateOf(space) {
+  if (space.isLobby) return null;
+  const { template } = store.lensTemplateOf(space.id);
+  return template && templates.hasTabsToReset(template) ? template : null;
+}
+// POST /api/spaces/:id/reset-tabs, no body: puts this space's tabs back to its template's (plan-template-tab-list.md, Decision 1): each
+// shared workspace the template gives is added where the space has none of the name and set to the template's shape, areas and icon
+// where it has one; the tabs' order, which show and which opens first are the template's. A shared workspace the template does not
+// name stays as it is, follows in the order and is hidden; nothing else in the space changes, and no module is turned on. For whoever
+// may save the space's tabs (owners, the admin and this space's moderators); never a member, a guest or an agent. 200
+// { space, added, saved, hidden }: how many shared workspaces were added and set, and the names of the space's own the template does not
+// name (now hidden); 400 with nothing written when the template has no workspace to give, the space would be over its shared
+// workspaces, nothing would be on in the bar, or the space is the Lobby; 401, 403, 404 as the layouts routes. Everyone else with the
+// space open is told once for each workspace added or set, then once for the tabs, as the template's offer tells them.
+app.post('/api/spaces/:id/reset-tabs', (req, res) => {
+  const found = layoutSpaceFor(req, res);
+  if (!found) return;
+  if (!found.who.user || found.who.user.agent || !found.canSetDefault) return res.status(403).json({ error: `Only ${word('owner', { many: true })}, the ${word('admin')} and this ${word('space')}'s ${word('moderator', { many: true })} can reset its tabs.` });
+  const template = tabsTemplateOf(found.space);
+  if (!template) return res.status(400).json({ error: found.space.isLobby ? 'The Lobby is never set from a template, so it has no tabs to reset.' : `This ${word('space')}'s template has no workspaces to reset its tabs to.` });
+  try {
+    const done = templates.resetTabs(currentEnvironment(), template, found.space.id, { by: found.who.user.key });
+    if (done.refused) return res.status(400).json({ error: done.refused });
+    const me = found.who.user;
+    for (const a of done.added) tellWorkspaceChanged(found.space.id, me, a.layout, 'added');
+    for (const r of done.saved) tellWorkspaceChanged(found.space.id, me, r.layout, 'saved');
+    tellWorkspaceChanged(found.space.id, me, null, 'tabs');
+    console.log(`[reset-tabs] ${me.key} reset the tabs of ${found.space.id} to the "${template.id}" template: ${done.added.length} added, ${done.saved.length} set`);
+    res.json({ space: answeredSpace(req, store.spaceById(found.space.id)), added: done.added.length, saved: done.saved.length, hidden: done.hidden });
   } catch (err) {
     sendLayoutError(err, res);
   }
