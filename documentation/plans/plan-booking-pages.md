@@ -2,7 +2,7 @@
 
 **Audience:** Thomas decides every open question below. server-development builds the booking engine, the public routes, the embed headers, the WordPress plugin's build tool and the checks; experience-design builds the public booking page, the SDK calls and the embed snippet; the Calendar module agent builds the set-up view and draws bookings on the Calendar; quality-assurance reads the public routes as a security change; content-manager documents.
 
-**Status:** agreed 2026-12-01 for steps 1 to 7 as try builds; nothing built yet. Steps 8 and 9 and the mail plan stay later and are not decided. Drafted by product-planner from Thomas's request of 2026-12-01: "I think we have a new bit of functionality that we need to add to our server. I think this will be an extension of the calendar module. We need a way for a user to be able to post some sort of a schedule time with me tool to their own websites, via an email link that would load something on our site, possibly, and as a WordPress plug-in." In this plan the feature is called **booking pages**: a person publishes when they are free, and a visitor with no account picks a time and books it. It goes into [TODO](../TODO.md) with the build.
+**Status:** steps 1 to 9 are on `main` (server, public page, SDK, the Calendar's set-up view, the embed and the WordPress plugin; steps 1 to 4 in #1394, the embed in #1400, the plugin in #1402, the Calendar's set-up view from 1.24.58, #1403). Agreed 2026-12-01 for steps 1 to 7 as try builds; steps 8 and 9 were built after. On 2026-12-05 Thomas decided that booking is per space (decision 5): steps 10 and 11 below are agreed and not built. The mail plan stays later and is not decided. Drafted by product-planner from Thomas's request of 2026-12-01: "I think we have a new bit of functionality that we need to add to our server. I think this will be an extension of the calendar module. We need a way for a user to be able to post some sort of a schedule time with me tool to their own websites, via an email link that would load something on our site, possibly, and as a WordPress plug-in." In this plan the feature is called **booking pages**: a person publishes when they are free, and a visitor with no account picks a time and books it. It goes into [TODO](../TODO.md) with the build.
 
 **What was read.** `CLAUDE.md`; [plan-share-link](plan-share-link.md) and its code on `main` (`server/share-links.js`, `server/page-share.js`, `public/shared.js`); [plan-google-calendar](plan-google-calendar.md) (Part 2, other calendars); [plan-space-calendars](plan-space-calendars.md) (busy times, decisions 5, 7, 9 and 14; steps 6 and 7 not built); [plan-calendar-destination](plan-calendar-destination.md); [plan-environments](plan-environments.md) (the decision on email); [api-modules](../api/api-modules.md) ("Share links", "Actions the server carries", "Calendar feeds"); [api-module-sdk](../api/api-module-sdk.md) ("Storage", "Reminders and notifications", "A person's other calendars"); [architecture-modules](../architecture/architecture-modules.md) (permissions and the Roles grid); [architecture-overview](../architecture/architecture-overview.md) (`TRUST_PROXY_HOPS`). In code: `server/external-calendars.js`, `server/ics.js`, `server/ics-read.js`, `server/access-requests.js`, the framing rules and `feedEvents()` in `server/index.js`, and the Calendar's `module.json` (1.24.55).
 
@@ -36,6 +36,12 @@ Thomas, 2026-12-01, by his clickable choices (each the planner's lean):
 3. **How long visitor details are kept (question 6):** 30 days after the meeting or its cancelling.
 4. **Build kind (question 12):** try builds, steps 1 to 7, with the link only. No email, no embed and no WordPress plugin yet; steps 8 and 9 and the mail plan stay later and are not decided.
 
+5. **Booking is per space, reading A (Thomas, 2026-12-05, recorded on #1389 by the Calendar module agent; "Go for it" on the lean for other calendars).** Each space's Calendar gets its own booking pages, set up from that space's Calendar and not from the aggregated environment view. The page is still the person's own and starts from that space. Why: a person in three mentoring spaces (early career, leaders, friends) needs people to book with them in the right one, and the environment view does not know which. This reverses three lines this plan had: "Nothing in any space", "a page is a person's, not a space's" and "a page for a space" as later scope. What it commits to:
+   - A page has an optional `space`: a space id the person is in, checked as `blocks.spaces` is. It is set when the page is made and not changed after, and refused for the Lobby and for a space the person is not in. It is kept on the page and on each booking record.
+   - A page made with a `space` and no `blocks.external` gets the person's own other calendars as its default, as a page made on the environment page does today. The rule in [plan-google-calendar](plan-google-calendar.md) stands for what a space's frame can read: other calendars are shown nowhere inside a space.
+   - `host.booking.pages({ space })` answers one space's pages, and `host.booking.bookings` takes the same filter. Without it, both answer as today.
+   - Left out, still later: the guest way into the space on booking (question 11).
+
 **Taken by the project manager as small choices, flagged for Thomas to correct.** Thomas did not answer questions 2, 3, 4, 5, 7, 9, 10 and 11, so under his rule (for a small choice take the planner's lean, write it down and say so) the leans stand:
 
 - Question 2: no mail in the first version; a notice to the person, plus a calendar file and the private link for the visitor.
@@ -53,7 +59,7 @@ What core has for each piece, and which of the three it is: (1) use it, (2) exte
 
 | Piece | What core has | Which | Why |
 |---|---|---|---|
-| The public address, its token, **Turn off**, the opened count, "This link has ended." | `server/share-links.js`: `LinkRecords`, `mountSharedDoor`, `newToken`, `tokenHash` | 2, extend | Records are held per space today. A booking page is a person's, not a space's: `LinkRecords` gains a holder that is a person (`person-<key>.json`), once, and the two new kinds of link use it. A third token store would be a third copy of security code. |
+| The public address, its token, **Turn off**, the opened count, "This link has ended." | `server/share-links.js`: `LinkRecords`, `mountSharedDoor`, `newToken`, `tokenHash` | 2, extend | Records are held per space today. A booking page is a person's, even when it starts from a space (decision 5): `LinkRecords` gains a holder that is a person (`person-<key>.json`), once, and the two new kinds of link use it. A third token store would be a third copy of security code. |
 | Showing the address again to its maker | Calendar addresses and share links show a token once only; other calendars keep an address sealed (`open(sealed)` in `server/external-calendars.js`) | 2, extend | A booking page's address is meant to be pasted again and again (a signature, a site). Keep the token sealed beside its hash so its maker can copy it again, with the existing sealing; lookup stays by hash. |
 | Limits per address and per link | `Window` and `TRIES` in `server/share-links.js`; `TRUST_PROXY_HOPS` | 1, use | Booking counts are new keys in the same windows, so a stranger gets no extra tries for there being several kinds. |
 | No indexing, no caching, no referrer | `PAGE_HEADERS`, `API_HEADERS` | 1, use | As they are. |
@@ -83,7 +89,7 @@ What core has for each piece, and which of the three it is: (1) use it, (2) exte
 ### 2. The person's side: what a booking page holds
 
 - **A first version:** a title and a short description; the name visitors see (their first name at first); one to four lengths (for example 30 and 60 minutes); start times every 15, 30 or 60 minutes; working hours per weekday, one or more spans a day, in the page's own time zone; a gap before and after each meeting; the least notice (for example 4 hours); how far ahead (up to 90 days); at most N meetings a day (optional); which calendars block time; a place (free text: an address, a phone number or a call link they paste); up to five questions for the visitor (short or long answer, needed or not). Name and email are always asked.
-- **Later:** single days off or extra hours on a date; a different set of hours per length; a page per space for a group.
+- **Later:** single days off or extra hours on a date; a different set of hours per length; a page a space owns for a group (a page that starts from a space but stays a person's is decision 5).
 - **Lean: the first version as above.** Days off are covered meanwhile by an all-day event marked busy in another calendar.
 
 ### 3. What blocks time
@@ -144,7 +150,7 @@ What the product can send today: a notice in the product to the person, and a ca
 - **Who may publish:** lean, both an owner's switch **Booking pages** in the Calendar's **Calendar sharing** section (off at first; publishing is a different risk from reading, as [plan-space-calendars](plan-space-calendars.md) decision 7 says) and a Calendar permission **Publish booking pages** in the Roles grid (off for members, never for guests or agents). Owners and the admin may always. Turning the switch off stops every page at once; turning it on again brings them back. Question 4.
 - **Approval:** the Calendar declares a hook `booking`, approved once by the admin on the Calendar's update, with the line "Let people publish booking pages: strangers see when they are free, never what they are doing." Same reason as [plan-space-calendars](plan-space-calendars.md) decision 14: the admin consents to what is actually shared.
 - **Logs:** tokens are never written to a log; a booking is named by its id. The server log notes a booking made, changed and cancelled, with no name or email.
-- **Later scope:** group and team booking (round robin, several people's free times), a page for a space.
+- **Later scope:** group and team booking (round robin, several people's free times), a page a space owns for a group, the guest way into the space on booking.
 
 ### 8. The address form
 
@@ -158,10 +164,10 @@ Written for the leans. It changes where Thomas answers differently.
 
 ### What a person sees
 
-- **In the Calendar** (its environment page), the toolbar's menu gains **Booking pages**, shown only when the switch is on, the hook approved and the person has the permission. It opens a list of their pages: each with its title, on or paused, how many bookings are coming, **Copy link**, **Copy embed code**, **Edit**, **Pause**, **New address**, **Delete**. **New booking page** opens the editor window with the fields of option 2, grouped: About, Times, Calendars that block time, Place, Questions, Your website (the listed sites). A plain line at the top says what strangers will see: "Anyone with the link sees your free times on weekdays 9:00 to 17:00 (Lisbon time), up to 60 days ahead. They never see what you are doing."
-- **Bookings on the Calendar:** muted, tagged with the page's title, only to the person, with the visitor's name in the title. Its menu: **Details** (name, email, answers), **Cancel booking** (with an optional short note the visitor sees on their link).
+- **In a space's Calendar** (decision 5), the toolbar's menu gains **Booking pages**, shown only when the switch is on, the hook approved and the person has the permission. It is not on the environment page's aggregated view. It opens a list of that space's pages (the person's own, the ones made from this space): each with its title, on or paused, how many bookings are coming, **Copy link**, **Copy embed code**, **Edit**, **Pause**, **New address**, **Delete**. **New booking page** opens the editor window with this space named in its title, this space ticked as a calendar that blocks time, and the fields of option 2, grouped: About, Times, Calendars that block time, Place, Questions, Your website (the listed sites). A plain line at the top says what strangers will see: "Anyone with the link sees your free times on weekdays 9:00 to 17:00 (Lisbon time), up to 60 days ahead. They never see what you are doing."
+- **Bookings on the Calendar:** on that space's Calendar, for the bookings of that space's pages. Muted, tagged with the page's title, only to the person, with the visitor's name in the title. Its menu: **Details** (name, email, answers), **Cancel booking** (with an optional short note the visitor sees on their link).
 - **A notice** when a booking is made, moved or cancelled by the visitor.
-- **Nothing in any space.** Bookings and pages are never shown in a space or to anyone else.
+- **Only the person sees them.** Pages and bookings are shown to their maker alone, in the Calendar of the space they belong to (decision 5), and to no one else, not even other members of that space. Other calendars are never shown in a space: the editor in a space does not list them, and a page made there gets the person's own other calendars as its default blocking calendars, filled in by the server.
 
 ### Server half
 
@@ -176,7 +182,12 @@ Written for the leans. It changes where Thomas answers differently.
   - `DELETE /api/modules/:id/booking-pages/:pid`: 200 `{ ok: true }`. Bookings already made stay, and their private links still work.
   - `GET /api/modules/:id/bookings?from=&to=`: 200 `{ bookings: [{ id, page, pageTitle, start, end, name, email, answers: [{ label, text }], state, by: "visitor" | "person" | null }] }`, the person's own.
   - `DELETE /api/modules/:id/bookings/:bid` with `{ note? }` (at most 300 characters): 200 `{ ok: true }`; the visitor's link then shows "Cancelled by <name>." and the note.
-- **`page`:** `{ id, title, description, showAs, on, lengths: [minutes], step, tz, hours: { mon: [["09:00", "17:00"]], tue: ..., sun: [] }, before, after, notice, ahead, perDay, blocks: { external: [calendar id], spaces: [space id] }, place, questions: [{ id, label, long, needed }], origins: [origin], at, updated, opened, coming }`. Limits: `title` 80, `description` 1000, `showAs` 60, `place` 300 characters; `lengths` 1 to 4 of 10 to 240 minutes in steps of 5; `step` 15, 30 or 60; `before` and `after` 0 to 120 minutes; `notice` 0 to 14 days; `ahead` 1 to 90 days; `perDay` empty or 1 to 20; up to 5 questions of 120 characters; up to 5 origins, each exactly `https://host[:port]`. `tz` must be a zone `Intl` accepts.
+- **The space** (decision 5), in the same signed-in routes:
+  - `POST /api/modules/:id/booking-pages` may carry `space` (a space id). 400 with one plain sentence for the Lobby or a space the person is not in. With a `space` and no `blocks.external`, the server sets `blocks.external` to all of the person's own other calendars (as an environment page's default does today). `blocks.external` given is kept as given.
+  - `PUT` refuses a `space` that differs from the page's (400, one plain sentence): it is set once.
+  - `GET /api/modules/:id/booking-pages?space=<id>` and `GET /api/modules/:id/bookings?space=<id>&from=&to=` answer only that space's pages and bookings; a space the person is not in is refused as above. Without `space`, both answer as today.
+  - A booking record keeps its page's `space`; the booking in the answer has `space`.
+- **`page`:** `{ id, space, title, description, showAs, on, lengths: [minutes], step, tz, hours: { mon: [["09:00", "17:00"]], tue: ..., sun: [] }, before, after, notice, ahead, perDay, blocks: { external: [calendar id], spaces: [space id] }, place, questions: [{ id, label, long, needed }], origins: [origin], at, updated, opened, coming }`. Limits: `title` 80, `description` 1000, `showAs` 60, `place` 300 characters; `lengths` 1 to 4 of 10 to 240 minutes in steps of 5; `step` 15, 30 or 60; `before` and `after` 0 to 120 minutes; `notice` 0 to 14 days; `ahead` 1 to 90 days; `perDay` empty or 1 to 20; up to 5 questions of 120 characters; up to 5 origins, each exactly `https://host[:port]`. `tz` must be a zone `Intl` accepts.
 - **Public** (no session; a session cookie that comes along is never read; on a hosted install only on the environment's own host). The page kind `booking-page`:
   - `GET /shared/<token>`: the same page file for every token, as today.
   - `GET /embed/<token>`: the same page file; `frame-ancestors` the page's listed origins for a live booking page, else `'none'`; no `X-Frame-Options`. Otherwise `PAGE_HEADERS`.
@@ -197,8 +208,8 @@ Written for the leans. It changes where Thomas answers differently.
 ### Pages half
 
 - **`public/shared.js`** draws `booking-page` (month, day, times, form, confirmation) and `booking` (the meeting, **Change time**, **Cancel**, **Add to my calendar**), from the theme tokens, at 320 px and up. When framed, it posts `{ type: "booking-height", height }` to its parent and nothing else.
-- **The SDK:** `host.booking.pages()`, `host.booking.save(page)`, `host.booking.remove(id)`, `host.booking.address(id)`, `host.booking.newAddress(id)`, `host.booking.list({ from, to })`, `host.booking.cancel(id, { note })`, and `host.on('booking', fn)` when a booking changes. Present only with the approved hook, on an environment mount.
-- **The Calendar** (module lane): the **Booking pages** menu entry, the list, the editor, the copy buttons, drawing bookings and their menu. A version bump.
+- **The SDK:** `host.booking.pages({ space })`, `host.booking.create(page)`, `host.booking.update(id, patch)`, `host.booking.remove(id)`, `host.booking.remember(id)`, `host.booking.newAddress(id)`, `host.booking.bookings({ from, to, space })` and `host.booking.cancel(id, note)`, as built (the first draft of this plan named some of them `save`, `address` and `list`). `space` is optional on `pages` and `bookings`; without it they answer as today. Present only with the approved hook, on an environment mount and, since decision 5, in a space where the Calendar is on.
+- **The Calendar** (module lane): the **Booking pages** menu entry in each space's Calendar, the list, the editor, the copy buttons, drawing bookings and their menu, each for that space. A version bump.
 
 ## Left to build, in order
 
@@ -213,8 +224,10 @@ Each step can be a try build and is checked by itself. Thomas names the kind.
 7. **The Calendar** (Calendar module agent; module lane). The set-up view and the bookings on the Calendar. A version bump.
 8. **The embed** (server-development for `/embed/<token>` and its headers; experience-design for **Copy embed code** in the SDK's copy text and the height message). Core.
 9. **The WordPress plugin** (server-development for `tools/build-wordpress-plugin.mjs` and its check; experience-design for the shortcode and the block). Core lane for the tool.
-10. **Later:** the embed script; proof of work; outgoing mail (its own plan); days off; team booking.
-11. **Review and documentation** for a feedback or production build: quality-assurance reads steps 1, 3, 4 and 8 as a security change; content-manager writes [api-modules](../api/api-modules.md), [api-module-sdk](../api/api-module-sdk.md), [architecture-access](../architecture/architecture-access.md), the Calendar's user guide, the CHANGELOG and this plan's status.
+10. **A space on a page** (server-development for the field, the default and the filters; experience-design for the SDK filter; core lane, a try build; decision 5). `space` on the page and the booking record, the default other calendars, `?space=` on the two list routes, the `space` filter on `host.booking.pages` and `host.booking.bookings`, and the SDK mount in a space. Its check is added to `tools/check-booking-pages.mjs` and `tools/check-booking.mjs`.
+11. **The Calendar, per space** (Calendar module agent; module lane; follows step 10, and can be built against its contract first). The **Booking pages** entry moves from the environment page into each space's Calendar; the list, the editor (this space named and ticked) and the bookings drawn are that space's only. A version bump.
+12. **Later:** the embed script; proof of work; outgoing mail (its own plan); days off; team booking; a page a space owns; the guest way into the space on booking.
+13. **Review and documentation** for a feedback or production build: quality-assurance reads steps 1, 3, 4 and 8 as a security change; content-manager writes [api-modules](../api/api-modules.md), [api-module-sdk](../api/api-module-sdk.md), [architecture-access](../architecture/architecture-access.md), the Calendar's user guide, the CHANGELOG and this plan's status.
 
 Agreed: steps 1 to 7 as try builds, with the link only. Steps 8 and 9 add the website ways and are later, not decided.
 
@@ -227,18 +240,21 @@ Agreed: steps 1 to 7 as try builds, with the link only. Steps 8 and 9 add the we
 - **Step 5 and 7, by looking** in a dev browser at 1280, 390 and 320 px, light and dark: the visitor's zone and the picker; a day with no times; the confirmation; changing and cancelling.
 - **Step 8, checked by a tool** (`tools/check-booking-embed.mjs`): `/embed/<token>` lists exactly the page's origins and sends no `X-Frame-Options`; a page with none, a shared page link, a files link and an unknown token get `'none'`; `/shared/<token>` stays `DENY`. By looking: a local page on another port frames it, and one not listed is refused by the browser.
 - **Step 9, checked by a tool:** the zip holds only the plugin's files; the header's and the readme's versions agree; the PHP escapes every value it writes and makes no outgoing request (read as text, since PHP may not be on the machine).
+- **Step 10, checked by a tool** (added to `tools/check-booking-pages.mjs` and `tools/check-booking.mjs`): a `space` of the Lobby, of a space the person is not in and of an unknown id are each refused with one plain sentence; a page made with a `space` and no `blocks.external` holds all the person's other calendars, and one with `blocks.external` given keeps it; a `PUT` with a different `space` is refused and one without it leaves it; `?space=` and `space` return only that space's pages and bookings, and without it every one, as before; a booking record carries its page's `space`; another person's pages never appear under any `space`.
+- **Step 11, by looking** in a dev browser, as step 5 and 7, with two spaces: each space's Calendar lists only its own pages and bookings; the environment page has no **Booking pages** entry; no other calendar is named anywhere in a space's frame.
 - **Not checked here:** a real WordPress site; a real outside site framing the page in Safari and Firefox; a real Google calendar as a blocking calendar; a hosted install's own-host rule behind a real proxy with `TRUST_PROXY_HOPS`. Nothing in this plan touches a LiveKit call.
 
 ## Where this meets earlier decisions
 
 - **[plan-share-link](plan-share-link.md):** one public door, `/shared/<token>`, kept. Its shared pages are never framed; this plan frames booking pages only, only at `/embed/<token>`, only for listed origins. Its `share` permission is not reused: publishing a booking page is a different act from sharing a page of a space.
+- **[plan-google-calendar](plan-google-calendar.md), Part 2, and a page made in a space (decision 5):** the rule is unchanged and the two plans agree. A page made in a space gets the person's other calendars as its default blocking calendars, filled in by the server; the editor in a space does not list them, and no other calendar's name or event is read by a space's frame. The page and its list of blocking calendars are kept in the person's own records, never in the space's store. Visitors still see only free times, the exception already recorded below.
 - **[plan-google-calendar](plan-google-calendar.md), Part 2:** other calendars' events are never seen by anyone else. Option 3B shapes free times shown to strangers from them, never their detail. That is a second exception, after busy times, and Thomas said yes on 2026-12-01 (question 8). Only free or busy leaves, never details; the rule's note in [plan-google-calendar](plan-google-calendar.md) is amended to say so.
 - **[plan-space-calendars](plan-space-calendars.md):** decision 7 (a switch per risk) and decision 14 (a hook the admin approves for what is shared) are followed; step 6's merging is built here once, in step 2; its 14-day read rule gains one exception for people with a live booking page.
 - **[plan-environments](plan-environments.md):** email goes out through the host's mail server under the environment's own sender name. Not built; option 5B follows it when mail comes.
 
 ## Out of scope for a first version
 
-Payments; making a meeting in an outside video service; writing bookings back into the person's outside calendars (two-way sync); text messages; reminders to the visitor; group and team booking; a page for a space; days off by date; the embed script; proof of work; outgoing mail.
+Payments; making a meeting in an outside video service; writing bookings back into the person's outside calendars (two-way sync); text messages; reminders to the visitor; group and team booking; a page a space owns for a group; the guest way into the space on booking; days off by date; the embed script; proof of work; outgoing mail.
 
 ## Open questions
 
@@ -256,5 +272,12 @@ Questions 1, 6, 8 and 12 are decided (see Decisions). Questions 2, 3, 4, 5, 7, 9
 10. **WordPress plugin:** a zip on a GitHub release (lean) / also the WordPress plugin directory. **Blocks** step 9 only.
 11. **The place for a meeting:** text the person writes, such as a call link they paste (lean) / later, a call in the product the visitor joins as a guest. Does not block.
 12. **The build kind** for each step. Nothing is built until Thomas says "go" and names it. **Blocks** every step.
+
+**Open after decision 5** (none blocks step 10; each has a lean, taken as a small choice unless Thomas says otherwise):
+
+13. **Changing the blocking calendars from a space:** the editor in a space does not list other calendars, so a person cannot untick one there; a page made in a space keeps the default until it is changed somewhere else. Lean: accept this for now, since the person can still choose which spaces block time. Thomas decides whether a space's editor may show only which of their own other calendars block time (a list of names shown to their maker alone), which would need a change to the rule in [plan-google-calendar](plan-google-calendar.md). Does not block step 10; it decides what the editor in step 11 offers.
+14. **A person who leaves the space, or a space that is deleted:** lean, the page and its bookings keep working and still answer to their maker, shown in no space; the `space` filter refuses a space the person is no longer in.
+15. **Which space a frame may ask for:** lean, a space's frame asks for its own space only; the environment page may ask for any space the person is in.
+16. **Does the server tick the page's own space in `blocks.spaces`?** Lean: no, the Calendar's form ticks it and the person may untick it; the server only checks what it is sent.
 
 Taken as small choices unless Thomas says otherwise: up to 10 booking pages per person; the visitor sees the person's first name at first; free start times every 30 minutes at first; the page opens on the first day with a free time; the visitor's private link ends at the meeting's start minus the least notice.
