@@ -28,6 +28,8 @@ const test = async (name, fn) => {
   try { await fn(); n += 1; } catch (err) { failed += 1; console.error(`check-phase-measure: ${name}: ${err.stack || err.message}`); }
 };
 
+// A day after the space is made (the first phase starts the day the space is made, so a later phase needs a later day): a literal day goes stale.
+const LATER = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
 const PHASES = [{ id: 'start', label: 'Start' }, { id: 'build', label: 'Build', main: true }, { id: 'wrap', label: 'Wrap up', icon: 'flag' }];
 
 // --- the pure rule ------------------------------------------------------------------------------------------------
@@ -224,7 +226,7 @@ try {
   const other = (await asAdmin('POST', '/api/spaces', { name: 'Other', members: [mia.key] })).json.space;
   { const r = await asAdmin('POST', '/api/modules/bundled/pm-plans/install'); assert.equal(r.status, 201, r.text); }
   assert.equal((await asAdmin('PATCH', '/api/modules/pm-plans', { enabled: true, spaces: [space.id, other.id] })).status, 200);
-  // The template: a copy of Games (no phases of its own), with three phases.
+  // The template: a copy of Games, its phases replaced by these three.
   assert.equal((await asAdmin('POST', '/api/environment/templates', { from: 'games', id: 'plain', name: 'Plain' })).status, 201);
   const setTemplate = async (patch) => {
     const r = await asAdmin('PATCH', '/api/environment/templates/plain', patch);
@@ -259,10 +261,10 @@ try {
     assert.deepEqual(stored().phaseDone, { start: true, build: true });
     assert.deepEqual((await states(as(mia))).phases.map((p) => [p.id, p.done, p.current]), [['start', true, undefined], ['build', true, undefined], ['wrap', false, true]], 'a member reads it');
     // a save of the dates does not touch the switches, and a switch does not touch the dates
-    assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: { build: { start: '2026-12-01' } } })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: { build: { start: LATER } } })).status, 200);
     assert.deepEqual(stored().phaseDone, { start: true, build: true });
     assert.equal((await asAdmin('PUT', `${phasesUrl}/build/done`, { done: false })).status, 200);
-    assert.deepEqual([stored().phaseDone, stored().phases], [{ start: true }, { build: { start: '2026-12-01' } }]);
+    assert.deepEqual([stored().phaseDone, stored().phases], [{ start: true }, { build: { start: LATER } }]);
     assert.equal((await asAdmin('PUT', `${phasesUrl}/start/done`, { done: false })).status, 200);
     assert.equal('phaseDone' in stored(), false, 'the last one off stores nothing');
     assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: null })).status, 200);
@@ -332,12 +334,10 @@ try {
     assert.equal((await asAdmin('PUT', `${phasesUrl}/start/done`, { done: true })).status, 200);
     got = await states(as(mia));
     assert.deepEqual(got.phases.map((p) => [p.id, p.done, p.current]), [['start', true, undefined], ['build', true, undefined], ['wrap', false, true]]);
-    // a planner the template does not offer is off in the space and is not read
-    const whole = (await asAdmin('GET', '/api/environment/templates/plain')).json.template.modules;
-    const { 'pm-plans': _off, ...without } = whole;
-    await setTemplate({ modules: without });
-    assert.deepEqual((await states(as(mia))).phases[1].goals, undefined, 'off in this space: its entries name nothing');
-    await setTemplate({ modules: whole });
+    // a planner that is off is not read (the environment's enabled list decides what is on in a space, not the template: plan-template-modules.md, decision 3)
+    assert.equal((await asAdmin('PATCH', '/api/modules/pm-plans', { enabled: false })).status, 200);
+    assert.deepEqual((await states(as(mia))).phases[1].goals, undefined, 'off: its entries name nothing');
+    assert.equal((await asAdmin('PATCH', '/api/modules/pm-plans', { enabled: true })).status, 200);
     assert.deepEqual((await states(as(mia))).phases[1].goals, { done: 2, total: 2 });
   });
 
