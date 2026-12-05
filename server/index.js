@@ -8143,8 +8143,8 @@ app.patch('/api/users/:key/spaces/:spaceId', requireAgentManager, (req, res) => 
     if (!space || space.isLobby || space.id === LOBBY) return res.status(404).json({ error: `no such ${word('space')}` });
     if (body.member) {
       if (!mayTickSpace(currentUser(req), space)) return res.status(403).json({ error: `You can put your agent only in ${word('space', { many: true })} you are ${word('member', { a: true })} of.` });
-      if (!space.members.includes(target.key)) store.updateSpace(space.id, { members: [...space.members, target.key] });
-    } else if (space.members.includes(target.key)) {
+      if (!spaceAccess.isMember(target, space)) store.updateSpace(space.id, { members: [...space.members, target.key] });
+    } else if (spaceAccess.isMember(target, space)) {
       store.removeMember(space.id, target.key);
       endAgentAsks(); // its waiting requests there end with its membership
     }
