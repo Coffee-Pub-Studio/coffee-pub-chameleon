@@ -7,7 +7,7 @@ agent's page (`public/agent-page.js`, `public/admin.html`); content-manager docu
 **Status:** approved by Thomas 2026-12-03; nothing built. Thomas asked for an agent's limits to be settable and chose
 "a compose default plus a per-agent setting": the compose file sets the server's default and a ceiling, and an owner or
 the admin sets each agent's limits on its page, up to the ceiling. The same day he answered all nine questions:
-questions 1, 2 and 9 directly, and questions 3 to 8 by taking the planner's lean (decisions 2 to 10). Nothing is open.
+questions 1, 2 and 9 directly, and questions 3 to 8 by taking the planner's lean (decisions 2 to 10). Nothing is open. Note (2026-12-05): built after [plan-agent-owners](plan-agent-owners.md), which Thomas chose for the freeze window; this plan takes its `onBehalfOf` field and `mayManageAgent` helper as they are.
 
 ## What it is today
 

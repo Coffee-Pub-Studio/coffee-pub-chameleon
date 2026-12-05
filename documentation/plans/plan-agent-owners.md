@@ -225,13 +225,15 @@ no route:
 - [plan-mcp-oauth](plan-mcp-oauth.md): the approval page's states change as above. Its decision 5 (one way in per agent) stands.
 - [plan-admin-agent](plan-admin-agent.md): not changed.
 - The Names section of `CLAUDE.md`: changes at the build (choice 14), by the content-manager and Thomas; this plan does not edit it.
-- **Order against the other agent plans** (the project manager's read, 2026-12-04, as code and documents only): build one after
-  another, never side by side, because they share `sanitizeUser`, `PATCH /api/users/:key`, `server/agent-routes.js`,
+- **Order against the other agent plans** (the project manager, 2026-12-05, following Thomas's choice of this plan for the
+  freeze window): this plan is built first. It shares `sanitizeUser`, `PATCH /api/users/:key`, `server/agent-routes.js`,
   `public/agent-page.js`, `public/agent-review.js` and the checks `check-agent-review`, `check-agent-pages` and
-  `check-agent-tokens`. Part A of plan-agent-delete-and-roles (which wants to merge about 2026-12-09) and plan-agent-limits go first;
-  Part A's direct-delete rows then need a defined "matching right of the person", which choice 2's intersection supplies. Thomas's
-  live trial of the sign-in flow (plan-mcp-oauth step 3) should run before this changes `server/oauth.js`, `/connect-app` and
-  the MCP text, or he trials the new flow.
+  `check-agent-tokens` with plan-agent-limits and Part A of plan-agent-delete-and-roles, so those are built after it, one at a
+  time, and take `onBehalfOf` and `mayManageAgent` as they find them. Part A's direct-delete rows get "the person's matching
+  right" from choice 2's intersection. Part A's wish to merge by about 2026-12-09 therefore moves after this plan; Thomas has
+  not been asked to move it, the report to him says so, and he may reorder. Thomas's live trial of the sign-in flow
+  (plan-mcp-oauth step 3) should run before this changes `server/oauth.js`, `/connect-app` and the MCP text, but the build does
+  not wait for it (Thomas chose the freeze window), and the trial will see the new flow.
 
 ## Left to build, in order
 
