@@ -2213,9 +2213,35 @@ function requestSpacesFor(viewer, spaces) {
 function shownSpace(req, space) {
   const general = withoutBudget(space);
   if (!general) return general;
-  const shown = { ...general, template: general.template || null }; // the id the space chose, or null: the environment's
+  const shown = withAgentsHere(req, { ...general, template: general.template || null }); // the id the space chose, or null: the environment's
   if (!general.guestToken || maySeeGuestLink(currentUser(req), general)) return shown;
   return { ...shown, guestToken: null };
+}
+// The agents that work in a space, as its readers see them (plan-agent-owners.md, decision 17; derived each time, never stored,
+// never in an export): [{ key, name, label, person: { key, name }, working }] for the ordinary agents that are members of it and
+// whose person still exists. `name` is the agent's own ("Claude"), `label` "Thomas's Claude (agent)". `working` is true only
+// while Agents are on (the server and the environment) and the agent is on and agentWorksIn says so (its person a member who may enter, the space not `agentsOff`); an agent whose
+// person left the space stays listed with working false (its membership is still stored until someone takes it off, which Set up
+// needs to show). Never a set-up agent, never the Lobby, and nothing of its token, limits or log. Undefined when there are none.
+function agentsHereOf(space) {
+  if (!space || space.isLobby || space.id === LOBBY || !Array.isArray(space.members)) return undefined;
+  const here = [];
+  const agentsOn = agentsRefusal() === null; // the server and the environment both allow agents (the one test the Agents routes use)
+  for (const agent of store.users) {
+    if (!agent.agent || agent.kind === 'setup' || !spaceAccess.isMember({ key: agent.key }, space)) continue;
+    const person = personOfAgent(agent);
+    if (!person) continue;
+    here.push({ key: agent.key, name: String(agent.displayName || ''), label: agentShownName(agent), person: { key: person.key, name: person.displayName }, working: agentsOn && agent.off !== true && agentWorksIn(agent, space) });
+  }
+  return here.length ? here : undefined;
+}
+// `space` with its agentsHere, for a signed-in person who is a member of it (one who may enter it) or has owner rights (the admin included) and is
+// not an agent themself; for anyone else (a guest, the access key, a person outside it) the space as it is.
+function withAgentsHere(req, space) {
+  const user = currentUser(req);
+  if (!user || user.agent || !space || !(hasOwnerRights(user) || userIsIn(user, space))) return space;
+  const agentsHere = agentsHereOf(space);
+  return agentsHere ? { ...space, agentsHere } : space;
 }
 // Whether `user` is a member of `space` and may enter it: a member of a space closed for set up is not (spaceAccess.mayEnter,
 // the one rule). Owners and the admin are asked apart, as before: hasOwnerRights(user) || userIsIn(user, space).
@@ -2231,7 +2257,7 @@ function moderates(user, space) {
 // of that space), without the budget for anyone else (a member's guest link).
 const answeredSpace = (req, space) => {
   const user = currentUser(req);
-  return hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(space) : withoutBudget(space);
+  return withAgentsHere(req, hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(space) : withoutBudget(space));
 };
 // A space as its editors read it: the welcome note's "how often" always stated, the default ones too (stored as nothing).
 function withWelcomeChoice(space) {
@@ -6253,13 +6279,15 @@ app.post('/api/spaces/order', requireOwner, (req, res) => {
 app.get('/api/spaces/:id', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
-  if (isOwner(req)) return res.json({ space: withWelcomeChoice({ ...space, template: space.template || null }), look: lookView(space.id) });
+  if (isOwner(req)) return res.json({ space: withAgentsHere(req, withWelcomeChoice({ ...space, template: space.template || null })), look: lookView(space.id) });
   if (!moderates(currentUser(req), space)) return res.status(403).json({ error: `${word('owner', { many: true })} only` });
   const theirs = { id: space.id, template: space.template || null }; // a moderator reads the template and does not choose it
   // The name of that same template (the one the owner's list shows), so Set up can say it: never another template's, and none when the space has none or the server no longer has it.
   const own = space.template ? templateFor(currentEnvironment(), space.template) : null;
   if (own && own.name) theirs.templateName = own.name;
   for (const k of MODERATOR_SPACE_FIELDS) if (k in space) theirs[k] = space[k];
+  const agentsHere = agentsHereOf(space); // the agents working here, so Set up can list them (a moderator is a member)
+  if (agentsHere) theirs.agentsHere = agentsHere;
   res.json({ space: theirs, look: lookView(space.id) });
 });
 // Owners and the admin change anything; a member ticked as this space's moderator may send `phases` (the dates on

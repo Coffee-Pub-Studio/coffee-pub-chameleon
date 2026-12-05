@@ -36,6 +36,11 @@
  *     the person gone from the stored members and the agent left on them (no sweep run), the call is refused all the same;
  *   - the agreement gate: an ordinary agent is refused 403, counted and logged, while its person has not agreed to the
  *     current texts; the MCP door's own messages still answer; after the person agrees, the same call is 200.
+ * Step 1c: `agentsHere` on the reads the pages already make (GET /api/spaces, GET /api/presence, Set up's read and a PATCH's
+ * answer; no route): a member of the space reads each ordinary agent working there with its person and label; a member of
+ * another space and the Lobby read none; `agentsOff`, an agent turned off and Agents switched off for the environment make `working` false (memberships kept); a set-up
+ * agent is never listed; an agent whose person left the space is listed with `working: false`; the field is absent when
+ * there are none, carries nothing of the token, limits or log, and is in neither the stored record nor an export.
  * Not checked here: a person "made a guest". No account can be one (a guest has no account: stored roles are admin, owner
  * and member, and a stored "guest" reads as a member), so there is no such change to follow.
  */
@@ -596,11 +601,101 @@ try {
     const campStored = stored.spaces.find((x) => x.id === campR);
     campStored.members = campStored.members.filter((k) => k !== miaR.key);
     assert.ok(campStored.members.includes(miaA.key), 'her agent is still on the members');
+    // A set-up agent on Camp's members, for agentsHere's case below (a set-up agent is a member only of spaces it made; no route puts
+    // one on a space it did not make, so it is written here).
+    stored.users.push({ key: 'setupag1', login: 'agent-setupag1', displayName: 'Claude', role: 'member', agent: true, kind: 'setup', createdAt: new Date().toISOString() });
+    campStored.members.push('setupag1');
     fs.writeFileSync(file, JSON.stringify(stored));
-    srv = await startServer(reachDir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' });
+    srv = await startServer(reachDir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENT_SETUP: 'true' });
     refused(await readChat(miaA, campR), 'her agent in Camp', NO_SPACE, 404);
     assert.ok(!(await me(miaA)).spaces.some((x) => x.id === campR), 'nor in its me');
     ok(await readChat(maxA, campR), "Max's agent still works there");
+  });
+
+  // Step 1c: `agentsHere`, the agents that work in a space, derived on the reads the pages already make (GET /api/spaces,
+  // GET /api/presence, GET /api/spaces/:id and a PATCH's answer); no route is added. Camp now has Mia's agent (Mia is no longer
+  // a member of Camp: no sweep ran), Max's and Olga's; Other has Max's.
+  await test('agentsHere: members read the agents working in their space, with the person and the label, and nothing of the agent', async () => {
+    const adm2 = await signIn(srv, 'admin', 'admin-password-1');
+    const setupAg = { key: 'setupag1' }; // on Camp's members (written above)
+    assert.ok((await c('GET', `/api/spaces/${campR}`, { cookie: adm2 })).json.space.members.includes(setupAg.key), 'a set-up agent is a member of Camp');
+    const zed = (await c('POST', '/api/users', { cookie: adm2, body: { login: 'zed', displayName: 'Zed', password: 'zed-password-1', role: 'member' } })).json.user;
+    const elsewhere = (await c('POST', '/api/spaces', { cookie: adm2, body: { name: 'Elsewhere', members: [zed.key] } })).json.space.id; // Zed is in Elsewhere only
+    const quiet = (await c('POST', '/api/spaces', { cookie: adm2, body: { name: 'Quiet', members: [samR.key] } })).json.space.id;
+    const sam = await signIn(srv, 'sam', 'sam-password-1');
+    const maxS = await signIn(srv, 'max', 'max-password-1');
+    const zedC = await signIn(srv, 'zed', 'zed-password-1');
+    const listed = async (cookie, id) => (await c('GET', '/api/spaces', { cookie })).json.spaces.find((x) => x.id === id);
+    const present = async (cookie, id) => (await c('GET', '/api/presence', { cookie })).json.spaces.find((x) => x.id === id);
+    const byKey = (here) => Object.fromEntries((here || []).map((a) => [a.key, a]));
+
+    // A member of Camp (Sam, no agent of their own), on the list and on the presence read.
+    for (const [how, read] of [['GET /api/spaces', listed], ['GET /api/presence', present]]) {
+      const camp = await read(sam, campR);
+      assert.ok(Array.isArray(camp.agentsHere), `${how}: Camp carries agentsHere`);
+      assert.equal(camp.agentsHere.length, 3, `${how}: three ordinary agents, never the set-up agent`);
+      assert.ok(!(setupAg.key in byKey(camp.agentsHere)), `${how}: the set-up agent is not listed`);
+      const here = byKey(camp.agentsHere);
+      assert.deepEqual(here[maxA.key], { key: maxA.key, name: 'Claude', label: "Max's Claude (agent)", person: { key: maxR.key, name: 'Max' }, working: true }, `${how}: Max's agent`);
+      assert.deepEqual(here[olgaA.key], { key: olgaA.key, name: 'Claude', label: "Olga's Claude (agent)", person: { key: olgaR.key, name: 'Olga' }, working: true }, `${how}: an owner's agent`);
+      for (const a of camp.agentsHere) assert.deepEqual(Object.keys(a).sort(), ['key', 'label', 'name', 'person', 'working'], `${how}: no token, limit or log fields`);
+    }
+    // A person whose agent was left on the members after they left: still listed, working false (it stays a member until
+    // someone takes it off, which Set up must show; the rule rests on agentWorksIn, asked each time).
+    assert.deepEqual(byKey((await listed(sam, campR)).agentsHere)[miaA.key], { key: miaA.key, name: 'Claude', label: "Mia's Claude (agent)", person: { key: miaR.key, name: 'Mia' }, working: false }, "Mia left Camp: her agent is listed as not working");
+
+    // Not a member of that space: none, on every read.
+    assert.ok(!('agentsHere' in ((await listed(zedC, campR)) || {})), "a member of another space doesn't read Camp's agents (list)");
+    assert.ok(!('agentsHere' in ((await present(zedC, campR)) || {})), "nor on the presence read");
+    assert.ok(!('agentsHere' in (await listed(zedC, elsewhere))), 'Elsewhere has none');
+    assert.deepEqual((await listed(maxS, otherR)).agentsHere.map((a) => a.key), [maxA.key], "Other's own agents are its members' to read");
+    ok(await c('GET', `/api/spaces/${campR}`, { cookie: zedC }), "Set up's read of a space they are not in", 404);
+    // The Lobby has none, for anyone.
+    for (const cookie of [sam, adm2]) assert.ok(!('agentsHere' in (await listed(cookie, 'lobby'))), 'the Lobby has none');
+    // None working there: the field is absent, not an empty list.
+    assert.ok(!('agentsHere' in (await listed(sam, quiet))), 'absent when there are none');
+    assert.ok(!('agentsHere' in (await c('GET', `/api/spaces/${quiet}`, { cookie: adm2 })).json.space), "and on Set up's read");
+
+    // Set up's read: an owner or the admin, and the space's moderator (Max).
+    for (const [who2, cookie] of [['the admin', adm2], ['a moderator', maxS]]) {
+      const read = await c('GET', `/api/spaces/${campR}`, { cookie });
+      ok(read, `${who2} reads Camp`);
+      assert.equal(read.json.space.agentsHere.length, 3, `${who2}: Set up reads the agents`);
+    }
+    const patched = await c('PATCH', `/api/spaces/${campR}`, { cookie: adm2, body: { defaultLayout: null } });
+    ok(patched, 'a PATCH answers');
+    assert.equal(patched.json.space.agentsHere.length, 3, "and its answer carries them");
+
+    // `agentsOff`: every agent listed still, none working; back on, restored.
+    ok(await c('PATCH', `/api/spaces/${campR}`, { cookie: maxS, body: { agentsOff: true } }), 'Camp turns agents away');
+    const off = (await listed(sam, campR)).agentsHere;
+    assert.equal(off.length, 3, 'the memberships are kept, so all are listed');
+    assert.ok(off.every((a) => a.working === false), 'none works');
+    assert.ok((await c('GET', `/api/spaces/${campR}`, { cookie: maxS })).json.space.agentsHere.every((a) => a.working === false), "Set up's read too");
+    ok(await c('PATCH', `/api/spaces/${campR}`, { cookie: adm2, body: { agentsOff: false } }), 'let in again');
+    assert.deepEqual((await listed(sam, campR)).agentsHere.filter((a) => a.working).map((a) => a.key).sort(), [maxA.key, olgaA.key].sort(), 'restored (not Mia, who is out of the space)');
+    // Agents switched off for the environment: every entry reads working false (still listed); back on, restored.
+    ok(await c('PATCH', '/api/settings', { cookie: adm2, body: { agents: false } }), 'Agents off');
+    const none = (await listed(sam, campR)).agentsHere;
+    assert.equal(none.length, 3, 'still listed');
+    assert.ok(none.every((a) => a.working === false), 'none works while Agents are off');
+    ok(await c('PATCH', '/api/settings', { cookie: adm2, body: { agents: true } }), 'Agents on again');
+    assert.deepEqual((await listed(sam, campR)).agentsHere.filter((a) => a.working).map((a) => a.key).sort(), [maxA.key, olgaA.key].sort(), 'restored');
+    // An agent turned off is not working either.
+    ok(await c('PATCH', `/api/users/${maxA.key}`, { cookie: maxS, body: { off: true } }), "Max turns his agent off");
+    assert.equal(byKey((await listed(sam, campR)).agentsHere)[maxA.key].working, false, 'turned off: not working');
+    ok(await c('PATCH', `/api/users/${maxA.key}`, { cookie: maxS, body: { off: false } }), 'and on');
+    assert.equal(byKey((await listed(sam, campR)).agentsHere)[maxA.key].working, true, 'on again');
+  });
+
+  await test('agentsHere is derived: not in the stored record nor in an environment export', async () => {
+    await srv.stop(); // every write on disk
+    const { exportEntries } = require(path.join(ROOT, 'server', 'environment-export.js'));
+    const text = fs.readFileSync(path.join(reachDir, 'app.json'), 'utf8');
+    assert.ok(!text.includes('agentsHere'), 'not in the stored record');
+    const entries = exportEntries([], JSON.parse(text));
+    assert.ok(entries.length > 0 && entries.every(([, data]) => !String(data).includes('agentsHere')), 'not in the export');
+    assert.ok(!fs.readFileSync(path.join(ROOT, 'server', 'environment-export.js'), 'utf8').includes('agentsHere'), 'and the export code never names it');
   });
   await srv.stop();
 
