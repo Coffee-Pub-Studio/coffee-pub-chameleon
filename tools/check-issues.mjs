@@ -1231,9 +1231,9 @@ await test('the gate is read from the code, and each part of it matters', () => 
       // An agent's side: its request on pulled work waits for the service (and nothing else is written with it), its Undo is a write
       // to the service, and a delete is never asked for.
       /const out = await issueWriteThrough\(ctx, via\.first\.key, via\.first\.value, \{ expected: versions\.get\(via\.first\.key\) \|\| 0 \}\);/.test(text),
-      /if \(via\.other\.length \|\| e\.links\.length \|\| e\.schedules\.length \|\| e\.notify\.length \|\| e\.phaseEnd\) return end\(422/.test(text),
+      /if \(via\.other\.length \|\| e\.links\.length \|\| e\.schedules\.length \|\| e\.notify\.length \|\| e\.phaseEnd \|\| e\.comment\) return end\(422/.test(text),
       /const out = await issueWriteThrough\(at\.ctx, c\.object\.key, back, \{ expected: c\.versionAfter \}\);/.test(fnOf(text, 'async function undoThrough(')),
-      /pull && pull\.on && pull\.write\) \{ const a = issueAdapterOf\(pull\.provider\); return res\.status\(403\)\.json\(\{ error: issuesLib\.SAY\.noDelete/.test(text),
+      (text.match(/pull && pull\.on && pull\.write\) \{ const a = issueAdapterOf\(pull\.provider\); return res\.status\(403\)\.json\(\{ error: issuesLib\.SAY\.noDelete/g) || []).length === 2, // both delete routes (an agent's ask and a person's)
     ].every(Boolean);
   };
   assert.equal(intact(src), true, 'the gate is as the plan says');
@@ -1251,7 +1251,7 @@ await test('the gate is read from the code, and each part of it matters', () => 
     ['the write-through for a space that writes', (t) => t.replace('if (pull && pull.on && pull.write) {\n      const out = await issueWriteThrough(', 'if (false) {\n      const out = await issueWriteThrough(')],
     ['write_out', inPull((t) => t.replace('if (!mayWriteOut && !(d.own && !sends && !d.foreign.length)) return noRight;', ''))],
     ['write_out, for more than the space\'s own', inPull((t) => t.replace('if (!mayWriteOut && !(d.own && !sends && !d.foreign.length)) return noRight;', 'if (!mayWriteOut && !d.own) return noRight;'))],
-    ['the agent\'s one write', (t) => t.replace('if (via.other.length || e.links.length', 'if (false && (via.other.length || e.links.length').replace('|| e.phaseEnd) return end(422', '|| e.phaseEnd)) return end(422')],
+    ['the agent\'s one write', (t) => t.replace('if (via.other.length || e.links.length', 'if (false && (via.other.length || e.links.length').replace('|| e.phaseEnd || e.comment) return end(422', '|| e.phaseEnd || e.comment)) return end(422')],
     ['the agent\'s write-through', (t) => t.replace('const out = await issueWriteThrough(ctx, via.first.key, via.first.value, { expected: versions.get(via.first.key) || 0 });', 'const out = { item: null };')],
     ['the agent\'s undo through the service', (t) => t.replace('const out = await issueWriteThrough(at.ctx, c.object.key, back, { expected: c.versionAfter });', 'const out = {};')],
     ['no delete of pulled work for an agent', (t) => t.replace('if (pull && pull.on && pull.write) { const a = issueAdapterOf(pull.provider); return res.status(403)', 'if (false) { const a = issueAdapterOf(pull.provider); return res.status(403)')],
@@ -3082,9 +3082,14 @@ await live('the done window: a person\'s write may not set doneOn on pulled work
   assert.equal((await plan(S.window))['plan:gh-106'].value.doneOn, dayAgo(0));
 });
 
+// The shipped Project template's first phase and its main one (which has an end), read from its file.
+const PROJECT_PHASES = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'project.json'), 'utf8')).phases;
+const FIRST_PHASE = PROJECT_PHASES[0].id;
+const MAIN_PHASE = PROJECT_PHASES.find((x) => x.main).id;
 await live('the done window: never shorter than the phase that holds today; a longer window brings old issues back at the full pull', async () => {
-  ok(await call('PATCH', '/api/settings', { token: S.admin, body: { template: 'project' } }), 'a template with phases');
-  ok(await call('PATCH', `/api/spaces/${S.window}`, { token: S.admin, body: { phases: { start: { start: dayAgo(80) }, build: { start: dayAgo(60), end: dayAgo(-30) } } } }), 'the phase holding today began 60 days ago');
+  // The space was made before the environment had a template, so it recorded none and has no phases: it is set to read one.
+  ok(await call('PATCH', `/api/spaces/${S.window}`, { token: S.admin, body: { template: 'project' } }), 'a template with phases');
+  ok(await call('PATCH', `/api/spaces/${S.window}`, { token: S.admin, body: { phases: { [FIRST_PHASE]: { start: dayAgo(80) }, [MAIN_PHASE]: { start: dayAgo(60), end: dayAgo(-30) } } } }), 'the phase holding today began 60 days ago');
   assert.deepEqual((await status(S.window)).keep, { days: 7, from: dayAgo(60), url: `${ORIGIN}/${WREPO}/issues?q=is%3Aissue+is%3Aclosed+closed%3A%3C${dayAgo(60)}` }, 'the phase\'s start wins over 7 days');
   gh.issue(107, { title: 'Chat: closed 45 days ago', state: 'closed', closed_at: at(-45) });
   const s0 = await status(S.window);
@@ -3094,7 +3099,7 @@ await live('the done window: never shorter than the phase that holds today; a lo
   assert.deepEqual(gh.seen.slice(from).filter((x) => x.url.startsWith(`/repos/${WREPO}/issues?`)).map(qOf), [['open', null], ['closed', `${dayAgo(60)}T00:00:00Z`]], 'every open issue, then the closed since the phase\'s start');
   let p = await plan(S.window);
   assert.deepEqual(pulled(p), ['plan:gh-101', 'plan:gh-103', 'plan:gh-104', 'plan:gh-105', 'plan:gh-106', 'plan:gh-107'], 'inside the phase: back at the full pull; closed 90 and more days ago: not');
-  ok(await call('PATCH', '/api/settings', { token: S.admin, body: { template: 'games' } }), 'back to no phases (Games has none)');
+  ok(await call('PATCH', `/api/spaces/${S.window}`, { token: S.admin, body: { template: 'games' } }), 'back to a template whose phases the dates do not name (Games\'s)');
   assert.deepEqual((await status(S.window)).keep.from, dayAgo(7));
   const s = ok(await pullNow(S.window), 'a pull').json;
   p = await plan(S.window);

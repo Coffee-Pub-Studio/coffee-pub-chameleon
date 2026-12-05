@@ -193,6 +193,9 @@ try {
   // At 390 the note stands above the chat's composer and the tab bar; at 1280 an open menu is over it. Run again at each width
   // (UNDO_PAGE_WIDTH); the workspace is where the bars are.
   await test('Undo note: no overlap with the composer, the tab bar or an open menu on the workspace', async () => {
+    // A workspace of the admin's own: a free canvas, whose tab menu has the Arrange flyout (the template's shared workspace is locked and has none).
+    const desk = await call('POST', `/api/spaces/${T}/workspaces`, { name: 'Desk' });
+    assert.equal(desk.status, 201, JSON.stringify(desk.json));
     const tab = await open('/#join=' + T);
     await tab.waitFor('[data-layout-tab][aria-label^="Overview,"]');
     await sleep(2500);
@@ -219,6 +222,12 @@ try {
       }
       // Whatever is opened from the tab menu is on top: Arrange's flyout, and the New workspace sheet (from the plus's menu in the left nav's foot).
       const onTop = (sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.getBoundingClientRect(); const at = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2); return Boolean(at && e.contains(at)); })()`);
+      await tab.key('Escape').catch(() => {});
+      await sleep(300);
+      await tab.click(`#layout-tabs [data-layout-tab="${desk.json.workspace.id}"]`);
+      await sleep(800);
+      await tab.click(`[data-tab-menu="${desk.json.workspace.id}"]`);
+      await sleep(500);
       await tab.eval(`[...document.querySelectorAll('body > .host-menu:not(.host-menu-inline) .host-menu-item')].reverse().find((b) => /^(Panels|Windows)$/.test(b.querySelector('.host-menu-label')?.textContent.trim() || ''))?.click()`);
       await sleep(400);
       assert.equal(await onTop('.host-menu-flyout'), true, 'Arrange\'s flyout opened from the tab menu is on top');

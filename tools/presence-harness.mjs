@@ -91,6 +91,13 @@ export function client(port) {
   return { call, openStream };
 }
 
+// A shared workspace in a space, made as an owner would (these servers have no template to seed one): answers its id.
+export async function addSharedWorkspace(call, spaceId, who, name = 'Overview') {
+  const r = await call('POST', `/api/spaces/${spaceId}/layouts`, { who, body: { shared: true, name, shape: 'one', areas: [null] } });
+  assert.equal(r.status, 201, `a shared workspace: POST /api/spaces/${spaceId}/layouts answered ${r.status} ${r.text}`);
+  return r.json.layout.id;
+}
+
 // One space, Alpha, with the admin, an owner, a moderator, two members, an agent and a guest link; Beta, another space
 // with its own moderator; someone outside both. Calendar and Documents on. Answers the tokens, keys, ids and the counter.
 export async function seedSpace(call, count) {

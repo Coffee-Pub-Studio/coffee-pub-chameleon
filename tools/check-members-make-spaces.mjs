@@ -34,9 +34,10 @@ const test = async (name, fn) => {
 
 // The pure parts, copied as .mjs so node reads them as modules whatever package.json says.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'check-members-make-spaces-'));
-const copy = (name) => { const to = path.join(work, name.replace(/\.js$/, '.mjs')); fs.writeFileSync(to, fs.readFileSync(path.join(ROOT, 'public', name), 'utf8').replace(/from '\/([a-z-]+)\.js'/g, "from './$1.mjs'")); return to; };
+const copy = (name) => { const to = path.join(work, name.replace(/\.js$/, '.mjs')); fs.writeFileSync(to, fs.readFileSync(path.join(ROOT, 'public', name), 'utf8').replace(/from '\.?\/([a-z-]+)\.js'/g, "from './$1.mjs'")); return to; };
 copy('template-choice.js');
 copy('action-bar.js');
+copy('layout-ids.js'); // primary-nav.js imports it
 const { mayMakeSpace } = await import(pathToFileURL(copy('primary-nav.js')).href);
 const { addBody } = await import(pathToFileURL(copy('space-add.js')).href);
 

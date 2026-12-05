@@ -87,7 +87,7 @@ async function start(env) {
   return { call, log: () => out, stop, dataDir };
 }
 // The start-up log without what differs between two runs (the port, the data folder).
-const plain = (log, dataDir) => log.split(dataDir).join('<data>').replace(/:\d+/g, ':<port>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>');
+const plain = (log, dataDir) => log.split(dataDir).join('<data>').replace(/:\d+/g, ':<port>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>').replace(/(startup info )[A-Z0-9]{6}\b/g, '$1<id>'); // a logged line carries a random id
 const cookieOf = (res) => [].concat(res.headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
 
 // 2. A single-environment install, with and without the variables.

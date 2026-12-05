@@ -42,7 +42,7 @@ const EXPECT = {
   calendar: { page: CALENDAR, canvas: CALENDAR, widget: /Coming up.*October 2026/ },
   documents: { canvas: /Search documents.*No documents yet/ },
   goals: { page: /Goals live in each/, canvas: /No goals yet/ }, // not in the Travel template: opened in any space, since the enabled list decides; its page is listed on Home since one gate (plan-template-modules.md)
-  maps: { page: /Add a place.*(No map yet|Places)/, canvas: /Add a place.*Filter places/ },
+  maps: { page: /Add a place.*(No map yet|Places)/, canvas: /Add a place.*(Filter places|Find a place)/ }, // the search says Find a place while a place search is on, Filter places while not
   polls: { page: /New poll.*Where do we eat on the first night/, canvas: /New poll.*Where do we eat on the first night/, widget: /Need your vote.*Where do we eat on the first night/ },
   research: { canvas: /Search research/ },
   schedule: { page: /works inside a/, canvas: /No plan yet.*Add a milestone/ }, // not in the Travel template: opened in any space, since the enabled list decides
@@ -50,6 +50,7 @@ const EXPECT = {
   todo: { page: TODO_IN_CALENDAR, canvas: TODO_IN_CALENDAR, widget: /Due soon.*Book the Sintra train/ }, // the page and the window are the Calendar's To-do panel while the Calendar is on
   travel: { page: /Itinerary works inside a/, canvas: /Add.*Days.*Bookings/ },
   vault: { canvas: /Add files.*Search files/ },
+  weather: {}, // no surface: the weather on a module's days has no window of its own
   whiteboard: { canvas: /Boards:.*Pen.*Eraser/ },
 };
 const LATE = 3500; // ms to keep watching after the expected text is on screen
