@@ -46,6 +46,13 @@
        on each open. Print is the host's standard entry in the title bar's menu (host.standard.set). -->
   <dialog id="print-dialog" class="sdk-editor"></dialog>
 
+  <!-- Airline links: the screen that shows, changes and adds the airlines a flight links to (host.ui.editor, medium), opened from the
+       title bar's plane icon for whoever has the Airlines permission. It holds a list; one airline opens in airline-dialog (medium),
+       and Paste JSON or Copy as JSON open airlines-json-dialog (medium). The script puts a clone of each template in them on each open. -->
+  <dialog id="airlines-dialog" class="sdk-editor"></dialog>
+  <dialog id="airline-dialog" class="sdk-editor"></dialog>
+  <dialog id="airlines-json-dialog" class="sdk-editor"></dialog>
+
   <!-- "Pick a date..." at the end of Move to another day: a date field under the item's button, Move or Enter picks -->
   <form id="date-pop" class="sdk-popover date-pop" role="dialog" aria-label="Move to a date" hidden>
     <label class="sdk-field"><span class="sdk-label">Move to</span><input id="date-pop-input" type="date" required></label>
@@ -398,7 +405,7 @@
       <button class="btn btn-primary" type="submit" id="paste-go">Read it</button>
     </div>
   </form></template>
-<template id="tpl-paste-row"><li class="paste-row"><label class="sdk-choice-row paste-pick"><input type="checkbox" checked><span class="paste-icon"><span class="ic" data-icon=""></span></span><span class="paste-main"><span class="paste-head"><b class="paste-title" data-slot="title"></b><span class="sdk-chip-tag" data-tone="custom" data-slot="kind"></span><span class="sdk-chip-tag" data-tone="ok" data-slot="added" hidden>Added</span></span><span class="paste-line" data-slot="when"></span><span class="paste-line" data-slot="route"></span><span class="paste-chips"><span class="code" data-slot="reference"></span><span class="sdk-chip-tag" data-tone="custom" data-slot="cost"></span><span class="sdk-chip-tag" data-tone="custom" data-slot="travellers"></span></span><span class="paste-notes" data-slot="notes"></span></span></label><button class="btn btn-small paste-edit" type="button" data-action="paste-edit">Edit</button></li></template>
+<template id="tpl-paste-row"><li class="paste-row"><label class="sdk-choice-row paste-pick"><input type="checkbox" checked><span class="paste-icon"><span class="ic" data-icon=""></span></span><span class="paste-main"><span class="paste-head"><b class="paste-title" data-slot="title"></b><span class="sdk-chip-tag" data-tone="neutral" data-slot="kind"></span><span class="sdk-chip-tag" data-tone="ok" data-slot="added" hidden>Added</span></span><span class="paste-line" data-slot="when"></span><span class="paste-line" data-slot="route"></span><span class="paste-chips"><span class="code" data-slot="reference"></span><span class="sdk-chip-tag" data-tone="custom" data-slot="cost"></span><span class="sdk-chip-tag" data-tone="custom" data-slot="travellers"></span></span><span class="paste-notes" data-slot="notes"></span></span></label><button class="btn btn-small paste-edit" type="button" data-action="paste-edit">Edit</button></li></template>
 <template id="tpl-lookup-choice"><li><button class="lookup-choice" type="button"><b data-slot="line"></b><span data-slot="when"></span></button></li></template>
 
 <!-- Print: the sheet ("What to include") and the printed page (see the Print section of travel.js) -->
@@ -421,6 +428,46 @@
 <template id="tpl-print-detail"><label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="label"></span><span class="sdk-choice-desc" data-slot="hint"></span></span><input type="checkbox" class="sdk-switch" role="switch"></label></template>
 <template id="tpl-print-group"><div class="print-group"><label class="sdk-choice-row print-group-pick"><input type="checkbox"><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="day"></span></span></label><div class="sdk-choice-list print-picks"></div></div></template>
 <template id="tpl-print-pick"><label class="sdk-choice-row print-pick"><input type="checkbox" checked><span class="sdk-choice-text"><span class="sdk-choice-label" data-slot="title"></span><span class="sdk-choice-desc" data-slot="sub"></span></span></label></template>
+<!-- Airline links (the screen in airlines-dialog): a find box, Add and a menu (Copy as JSON, Paste JSON), then every airline as one row. A row is a
+     button that opens the airline: its name, its code, a chip for Built in, Changed or Added, a chip when its links are off, and the month a
+     person checked its built-in addresses. -->
+<template id="tpl-airlines"><form class="sdk-form airlines" id="airlines-form" novalidate>
+    <h3 id="airlines-title">Airline links</h3>
+    <div class="airlines-bar">
+      <label class="sdk-field airlines-find"><span class="sdk-label">Find an airline</span><input id="airlines-find" type="search" maxlength="60" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+      <button class="btn btn-primary" type="button" id="airlines-add"><span class="ic" data-icon="plus" aria-hidden="true"></span> Add</button>
+      <button class="menu-btn sdk-icon-btn btn-quiet" type="button" id="airlines-more" aria-haspopup="menu" aria-label="Copy or paste airlines" data-tip="Copy or paste airlines"><span class="ic" data-icon="ellipsis-vertical"></span></button>
+    </div>
+    <ul class="airlines-list" id="airlines-list"></ul>
+    <p class="sdk-hint" id="airlines-empty" role="status" hidden>No airline matches.</p>
+    <p class="sdk-form-error" id="airlines-error" role="alert" hidden></p>
+    <p class="sdk-form-error ok" id="airlines-done" role="status" hidden></p>
+    <div class="sdk-editor-actions airlines-actions"><button class="btn btn-primary" type="button" id="airlines-close">Done</button></div>
+  </form></template>
+<template id="tpl-airline-row"><li class="airline-row"><button class="airline-pick" type="button" data-action="airline-edit"><span class="airline-main"><span class="airline-head"><b class="airline-name" data-slot="name"></b><span class="code" data-slot="code"></span><span class="sdk-chip-tag" data-tone="neutral" data-slot="kind"></span><span class="sdk-chip-tag" data-tone="warn" data-slot="off" hidden>No links</span></span><span class="airline-line" data-slot="checked"></span></span><span class="ic airline-go" data-icon="chevron-right" aria-hidden="true"></span></button></li></template>
+<!-- One airline (airline-dialog): its name and code, the two pages, and whether its links show. A built-in airline keeps its name and code; an
+     added one has both. An empty page keeps the built-in one, which the hint under the box shows. -->
+<template id="tpl-airline-editor"><form class="sdk-form" id="airline-form" novalidate>
+    <h3 id="airline-title">Add an airline</h3>
+    <div class="sdk-form-row">
+      <label class="sdk-field sdk-m"><span class="sdk-label">Name</span><input id="airline-name" name="label" type="text" maxlength="60" autocomplete="off"><span class="sdk-hint" id="airline-name-hint"></span></label>
+      <label class="sdk-field sdk-s"><span class="sdk-label">Code</span><input id="airline-code" name="code" type="text" maxlength="2" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="WN"><span class="sdk-hint" id="airline-code-hint"></span></label>
+    </div>
+    <label class="sdk-field sdk-full"><span class="sdk-label">Check-in page</span><input id="airline-checkin" name="checkIn" type="url" maxlength="300" autocomplete="off" spellcheck="false" inputmode="url"><span class="sdk-hint" id="airline-checkin-hint"></span></label>
+    <label class="sdk-field sdk-full"><span class="sdk-label">Flight-status page</span><input id="airline-status" name="status" type="url" maxlength="300" autocomplete="off" spellcheck="false" inputmode="url"><span class="sdk-hint" id="airline-status-hint"></span></label>
+    <div class="sdk-choice-list"><label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Show links for this airline</span></span><input id="airline-show" name="show" type="checkbox" class="sdk-switch" role="switch"></label></div>
+    <p class="sdk-hint" id="airline-checked"></p>
+    <p class="sdk-form-error" id="airline-error" role="alert" hidden></p>
+    <div class="sdk-editor-actions airlines-actions"><button class="btn btn-danger" type="button" id="airline-reset" hidden></button><button class="btn btn-quiet" type="button" id="airline-cancel">Cancel</button><button class="btn btn-primary" type="submit" id="airline-save">Save</button></div>
+  </form></template>
+<!-- Copy as JSON (shown to copy by hand when the browser will not copy) and Paste JSON, one window (airlines-json-dialog) -->
+<template id="tpl-airlines-json"><form class="sdk-form" id="airlines-json-form" novalidate>
+    <h3 id="airlines-json-title">Paste JSON</h3>
+    <div class="sdk-field sdk-full"><label class="sdk-label" for="airlines-json-text" id="airlines-json-label"></label><textarea id="airlines-json-text" name="text" rows="10" autocomplete="off" spellcheck="false" aria-describedby="airlines-json-error"></textarea></div>
+    <p class="sdk-form-error" id="airlines-json-error" role="alert" hidden></p>
+    <div class="sdk-editor-actions airlines-actions"><button class="btn btn-quiet" type="button" id="airlines-json-cancel">Cancel</button><button class="btn btn-primary" type="submit" id="airlines-json-go">Add them</button></div>
+  </form></template>
+
 <!-- The trip document (tdoc-*): the printed page, built to be the share view's page too. One structure: .tdoc > .tdoc-head, then
      .tdoc-day (a .tdoc-dayhead date lockup and ol.tdoc-entries of li.tdoc-entry) and .tdoc-divider (a marker between days).
      An entry: .tdoc-when (the time), .tdoc-rail (a round .tdoc-badge with the kind's icon), .tdoc-body (.tdoc-kind, .tdoc-name,
