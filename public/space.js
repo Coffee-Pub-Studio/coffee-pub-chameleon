@@ -1331,12 +1331,7 @@ nav.register({
     setTimeout(() => { if ($('settings').hidden || $('settings').dataset.group !== 'more') openSettings('more'); }, 50);
   },
 }).classList.add('call-settings-link');
-topbarEl.querySelector('#nav-toggle')?.addEventListener('click', () => {
-  nav.draw('primary');
-  // The phone drawer (plan-left-nav-layout.md, step 6) is drawn only now: each workspace's faces and caret are measured
-  // again, so its row keeps room for them (paintTabSides' --side-w; measured as nothing while the menu was closed).
-  if (spaceNav.isDrawer()) paintTabSides({ draw: false });
-});
+topbarEl.querySelector('#nav-toggle')?.addEventListener('click', () => nav.draw('primary'));
 
 // --- the live stream (space-live.js; plan-realtime-optional-livekit.md, steps 2 and 3) ------------------------------
 // One per page. In a space (or an aside) from entering it until leaving it (step 5): entering is opening it (join() and
@@ -4706,6 +4701,23 @@ function tabSide(doc, t) {
   b.hidden = true;
   return b;
 }
+// Each tab keeps room for its faces and its caret, drawn over its right end (style.css, .layout-tab-side and .layout-tab-menu): the
+// width the two take, measured, so it is measured again whenever the row's width changes (the nav folded or opened, the phone
+// drawer opened: the caret is not drawn while folded or closed, and measures as nothing then). True when a width changed.
+function fitTabSides() {
+  let changed = false;
+  for (const side of layoutTabsEl.querySelectorAll(':scope > [data-tab-side]')) {
+    const owner = side.previousElementSibling;
+    if (!owner?.matches('[data-layout-tab]')) continue;
+    const menuButton = side.nextElementSibling?.matches('[data-tab-menu]') ? side.nextElementSibling : null;
+    const w = (side.hidden ? 0 : Math.round(side.getBoundingClientRect().width)) + (menuButton ? Math.round(menuButton.getBoundingClientRect().width) : 0);
+    const marked = [owner, side, menuButton].filter(Boolean);
+    if (!w) { for (const el of marked) el.style.removeProperty('--side-w'); }
+    else if (owner.style.getPropertyValue('--side-w') !== `${w}px`) { for (const el of marked) el.style.setProperty('--side-w', `${w}px`); changed = true; }
+  }
+  return changed;
+}
+new ResizeObserver(() => { if (fitTabSides()) nav.draw('primary'); }).observe(layoutTabsEl);
 // Draw every tab's faces from the live stream's people; the bar fits again when a button came or went.
 function paintTabSides({ draw = true } = {}) {
   // A guest's Workspace tab wears no faces. Others read a workspace I added as 'personal'; on my own bar my face is on its tab.
@@ -4718,22 +4730,13 @@ function paintTabSides({ draw = true } = {}) {
     const label = tabLabelOf(id);
     const hide = !all.length;
     if (side.hidden !== hide) { side.hidden = hide; changed = true; }
-    // The tab before it keeps room for it and for the tab's caret after it (style.css, .layout-tab-side and
-    // .layout-tab-menu): the width the two take, once it can be measured.
-    const owner = side.previousElementSibling;
-    const menuButton = side.nextElementSibling?.matches('[data-tab-menu]') ? side.nextElementSibling : null;
-    if (owner?.matches('[data-layout-tab]')) {
-      const w = (hide ? 0 : Math.round(side.getBoundingClientRect().width)) + (menuButton ? Math.round(menuButton.getBoundingClientRect().width) : 0);
-      const marked = [owner, side, menuButton].filter(Boolean);
-      if (!w) { for (const el of marked) el.style.removeProperty('--side-w'); }
-      else if (owner.style.getPropertyValue('--side-w') !== `${w}px`) { for (const el of marked) el.style.setProperty('--side-w', `${w}px`); changed = true; }
-    }
     const names = all.map((p) => (p.you ? 'you' : p.name));
     const said = names.length ? `On ${label}: ${names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')}` : `${label}: more`;
     side.setAttribute('aria-label', said);
     side.title = said;
     side.dataset.count = all.length > 9 ? '9+' : String(all.length); // the folded nav's small count (style.css, the left nav)
   }
+  if (fitTabSides()) changed = true;
   if (changed && draw) nav.draw('primary');
 }
 // --- end presence on tabs ---

@@ -10868,7 +10868,7 @@ body:not(.in-aside) .side-column.call-area.call-right > .side-column-chat {
    faces of the people on it (the shared .sdk-avatar-stack: 22px faces overlapping 8px, the ring in the bar's colour, three
    and a muted "+N"); its press opens the tab's one menu, as the tab's caret does (.layout-tab-menu, after it).
    The button is the tab's next sibling, drawn over the tab's right end: the tab keeps room for it (--side-w, set from the
-   button's width by paintTabSides) and the button takes that room back with a negative margin, so the tab's height, the
+   button's width by fitTabSides, again whenever the row's width changes) and the button takes that room back with a negative margin, so the tab's height, the
    row's size are as before. A saved layout's tab (a heart sits between) keeps it beside. In the left nav each row is the
    tab with these two over its right end, the row's whole width (the left nav's block). */
 .layout-tabs > .layout-tab-side {
