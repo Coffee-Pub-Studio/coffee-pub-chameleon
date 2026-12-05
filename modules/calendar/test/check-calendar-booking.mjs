@@ -140,8 +140,12 @@ test('the page: the entry is for a person who may publish, the SDK pieces are us
   const js = read('calendar.js');
   const css = read('calendar.css');
   assert.match(js, /host\.can\('booking'\)/);
-  assert.match(js, /canSetUpBooking = showsBookings && !part/);
-  assert.match(js, /host\.ui\.toolbarButton\(\{ id: 'booking-pages'/);
+  // The Calendar page's parts are 'main' and 'panel' (never an empty part there), so the entry is offered in everything but the Agenda panel.
+  assert.match(js, /canSetUpBooking = showsBookings && part !== 'panel'/);
+  assert.match(js, /BOOKING_ENTRY = \{ id: 'booking-pages', label: 'Booking pages'/);
+  assert.match(js, /canSetUpBooking \? \[BOOKING_ENTRY\]/); // an item of the Calendar's own row, after the date group
+  assert.match(js, /BOOKING_BACK/); // and in the list a way back
+  assert.match(js, /bookingView && st\.view !== view\) bookingView = false/); // the page's Month, Week and Day leave the list
   for (const call of ['host.booking.pages', 'host.booking.create', 'host.booking.update', 'host.booking.remember', 'host.booking.newAddress', 'host.booking.remove', 'host.booking.bookings', 'host.booking.cancel', 'host.ui.editor($(\'bk-editor\')', 'host.ui.confirm']) assert.ok(js.includes(call), `calendar.js lacks ${call}`);
   assert.ok(!/\binfo\.context\.scope === 'space'[^;]*host\.booking/.test(js), 'never in a space');
   const bookingCss = css.slice(css.indexOf('/* Bookings (plan-booking-pages.md)'));
