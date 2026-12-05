@@ -11012,6 +11012,10 @@ a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)
 .tool-row:first-child { border-top: 0; }
 .tool-what { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .tool-row > .btn { flex: none; }
+/* The status line ends the Connected tools panel: empty it takes no room (like #credits-status), and with words it sits flush, so the panel's padding is its own (the panel is a column with a gap). */
+#tools-status { margin-bottom: 0; }
+#tools-status:empty { display: none; }
+.tool-list:empty { display: none; } /* no tools: no empty list (and no gap before it) under the hint */
 .section-head #add-agent-toggle:not([hidden]) + .btn { margin-left: 0; } /* both buttons sit at the right: only the first takes the free space */
 #tab-users .section-head { flex-wrap: wrap; }
 .agent-name-field { flex: 1 1 14em; max-width: 24em; min-width: 0; }
