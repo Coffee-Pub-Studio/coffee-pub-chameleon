@@ -151,13 +151,13 @@ Calendar opened over a call) or in the **Coming up** card, and they refresh ever
 
 ## Booking pages
 
-A booking page lets someone with no account pick a free time with you and book it. They see only when you are free, never what you are doing. You need the **Publish booking pages** permission (owners and the admin always have it), and an owner must have switched on **Booking pages** under **Calendar sharing** on the Calendar's configuration page and approved the Calendar's update. Without these the **Booking pages** button tells you which is missing. It is on your environment's Calendar only, never in a space.
+A booking page lets someone with no account pick a free time with you and book it. They see only when you are free, never what you are doing. You need the **Publish booking pages** permission (owners and the admin always have it), and an owner must have switched on **Booking pages** under **Calendar sharing** on the Calendar's configuration page and approved the Calendar's update. Without these the **Booking pages** button tells you which is missing. A booking page belongs to a space, so you set it up in that space's Calendar. It is not on the environment's Calendar or on Global Calendar, and other members of the space never see your pages or your bookings.
 
-1. Choose **Booking pages** in the toolbar, after **Today** and the arrows. Your pages are listed, each **On** or **Paused**, with how many bookings are coming up. Choose **Back to calendar**, or **Month**, **Week** or **Day**, to leave the list.
+1. Open the space's Calendar and choose **Booking pages** in the toolbar, after **Today** and the arrows. Your pages for that space are listed, each **On** or **Paused**, with how many bookings are coming up. Choose **Back to calendar**, or **Month**, **Week** or **Day**, to leave the list.
 2. Choose **New booking page** and fill in the form. The line at the top says what visitors will see, and follows what you choose.
-   - **About**: a title for your list, the name visitors see (your first name to start with) and a few words about the meeting.
+   - **About**: a title (it starts as the space's name), the name visitors see (your first name to start with) and a few words about the meeting.
    - **Times**: the meeting lengths visitors pick from, how often a meeting may start, your time zone, the hours you can be booked on each weekday (add more than one span a day, or **Use Monday's hours on every weekday**), a gap before and after a meeting, the least notice, how far ahead, and at most how many a day.
-   - **What blocks your time**: your other calendars and the spaces you are in. A time is not offered when you are busy in any ticked one. Visitors never see those events.
+   - **What blocks your time**: the spaces you are in, with this one ticked to start with. A time is not offered when you are busy in any ticked one. Your own other calendars block time too, but they are not listed in a space. Visitors never see those events.
    - **Place**: an address or call link, shown only after they book.
    - **Questions**: up to five, each one **Must be answered** or not, short or long.
    - **Your website** (optional): the websites that may show this booking page, one per line, up to five, each written like `https://example.com` (the start of the address: no path, no `http://`, no `*`). Leave it empty to share only the link.

@@ -104,6 +104,7 @@ test('websites: the shape the server keeps, one per line, a refusal at the field
   assert.deepEqual(L.bkOrigins(''), { list: [], bad: [] });
   assert.equal(L.bkOriginsText(['https://a.com', 'https://b.com']), 'https://a.com\nhttps://b.com');
   assert.deepEqual(L.bkDefaultPage({ showAs: 'a', tz: 'UTC' }).origins, []);
+  assert.deepEqual(L.bkDefaultPage({ showAs: 'a', tz: 'UTC', spaces: ['s1'] }).blocks, { external: [], spaces: ['s1'] }, 'a page made in a space ticks it');
   const p = { ...L.bkDefaultPage({ showAs: 'Ana', tz: 'UTC' }), title: 'Talk' };
   assert.deepEqual(L.bkCheckPage(p), {});
   assert.equal(L.bkCheckPage({ ...p, origins: ['nope'] }).origins, 'A website is the start of its address, such as https://example.com, at most 5.');
@@ -147,7 +148,16 @@ test('the page: the entry is for a person who may publish, the SDK pieces are us
   assert.match(js, /BOOKING_BACK/); // and in the list a way back
   assert.match(js, /bookingView && st\.view !== view\) bookingView = false/); // the page's Month, Week and Day leave the list
   for (const call of ['host.booking.pages', 'host.booking.create', 'host.booking.update', 'host.booking.remember', 'host.booking.newAddress', 'host.booking.remove', 'host.booking.bookings', 'host.booking.cancel', 'host.ui.editor($(\'bk-editor\')', 'host.ui.confirm']) assert.ok(js.includes(call), `calendar.js lacks ${call}`);
-  assert.ok(!/\binfo\.context\.scope === 'space'[^;]*host\.booking/.test(js), 'never in a space');
+  // Booking pages belong to a space (plan-booking-pages.md, decision 5): offered in a space's Calendar only, never on the environment page.
+  assert.match(js, /bookingSpace = inSpace \? String\(info\.context\.spaceId \|\| ''\) : ''/);
+  assert.match(js, /showsBookings = Boolean\(bookingSpace\) &&/);
+  assert.ok(!/info\.context\.scope === 'environment'[^;]*host\.booking/.test(js), 'not on the environment page');
+  // the pages and the bookings asked for are that space's; a page is made in it; the form never sends other calendars (the server keeps them)
+  assert.match(js, /host\.booking\.pages\(\{ space: bookingSpace \}\)/);
+  assert.match(js, /host\.booking\.bookings\(\{ \.\.\.bkRangeDays\(want\.from, want\.to\), space: bookingSpace \}\)/);
+  assert.match(js, /host\.booking\.create\(\{ \.\.\.page, space: bookingSpace \}\)/);
+  assert.match(js, /blocks: \{ spaces: ticked\('sp'\) \}/);
+  assert.ok(!/name="ext"|checkRow\('ext'/.test(js), 'other calendars are not listed in a space');
   const bookingCss = css.slice(css.indexOf('/* Bookings (plan-booking-pages.md)'));
   assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(bookingCss), 'the booking styles use theme tokens only');
   // what a visitor wrote goes through esc() wherever it is put into the page
