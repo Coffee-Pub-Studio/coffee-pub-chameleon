@@ -26,7 +26,15 @@ async function run(browser, S, size, mode, onCall) {
   const leave = async () => {
     if (size <= 640) {
       await tab.click('#nav-toggle');
-      if (!await until(tab, `Boolean(document.getElementById('space-nav-leave')?.getClientRects().length)`)) { failures.push(`${size} ${mode}: no Leave in the phone drawer`); return; }
+      // The drawer settles over its first 50 ms: Leave sits at one place when it first shows and hundreds of pixels higher a few
+      // frames later. A press where it was a moment ago landed on Sign out (#1566): wait for it to stop moving.
+      let last = null; let still = 0;
+      const stopped = await waitForPage(tab, async () => {
+        const at = await tab.eval(`(() => { const e = document.getElementById('space-nav-leave'); if (!e?.getClientRects().length) return ''; const r = e.getBoundingClientRect(); return Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.width); })()`);
+        still = at && at === last ? still + 1 : 0; last = at;
+        return still >= 3;
+      }, { what: 'Leave in the phone drawer to stop moving', soft: true });
+      if (!stopped) { failures.push(`${size} ${mode}: no Leave in the phone drawer, or it kept moving`); return; }
       if (await tab.eval(`Boolean(document.getElementById('leave-space')?.getClientRects().length)`)) failures.push(`${size} ${mode}: Leave is still in the tab bar beside the drawer's`);
       await tab.click('#space-nav-leave');
     }
