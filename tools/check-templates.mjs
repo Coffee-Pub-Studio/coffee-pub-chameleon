@@ -132,18 +132,20 @@ try {
 
   await test('the shipped layouts (plan-layout-picker.md, decisions 14, 21 and 22): each is the stored shape, passes cleanShape with its own modules, and no template keeps opensWith', () => {
     const want = {
-      learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'] },
       mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'] },
       project: { shape: 'wide-narrow', areas: ['schedule', 'todo'] },
       travel: { shape: 'wide-split', areas: ['travel', 'budget', 'todo'] },
     };
-    // Each ships today's Workspace as one shared workspace of that name (plan-shared-workspaces.md, decision 13); Travel's and Gaming's are the Overview now (step 5).
+    // Each ships today's Workspace as one shared workspace of that name (plan-shared-workspaces.md, decision 13); Travel's and Gaming's are the Overview now, Education's has a name of its own (step 5).
     want.games = { shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] };
+    // Education's (step 5): the shared workspace, the Whiteboard wide on the left, the Vault top right, the Documents below it.
+    want.learning = { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'] };
     for (const t of templates.all().values()) {
       assert.equal(t.workspace.shared.length, 1, `${t.id}: one shared workspace`);
       const [shared] = t.workspace.shared;
-      assert.equal(shared.name, ['travel', 'games'].includes(t.id) ? 'Overview' : 'Workspace', `${t.id}: its name`);
-      if (['travel', 'games'].includes(t.id)) assert.equal(shared.icon, 'diagram-project', `${t.id}: the Overview has its own icon`);
+      if (t.id === 'learning') assert.deepEqual([shared.name !== 'Workspace', t.workspace.tabs[0]], [true, { shared: shared.name, show: true }], `${t.id}: its own name (Thomas's, not Workspace), and its first tab names it`);
+      else assert.equal(shared.name, { travel: 'Overview', games: 'Overview' }[t.id] ?? 'Workspace', `${t.id}: its name`);
+      if (['travel', 'games', 'learning'].includes(t.id)) assert.equal(shared.icon, 'diagram-project', `${t.id}: the shared workspace has its own icon`);
       assert.deepEqual({ shape: shared.shape, areas: shared.areas }, want[t.id], `${t.id}: its shape`);
       assert.equal('layout' in t.workspace || 'opensWith' in t.workspace, false, `${t.id}: no layout or opensWith`);
       const named = Object.keys(t.modules);
@@ -169,12 +171,13 @@ try {
       const [shared] = env.store.layouts.sharedOf(space.id);
       const wid = shared.id;
       assert.equal(env.store.layouts.sharedOf(space.id).length, 1, `${t.id}: one shared workspace`);
-      assert.deepEqual([shared.name, shared.by], [['travel', 'games'].includes(t.id) ? 'Overview' : 'Workspace', null], `${t.id}: its name, and nobody made it (no creator)`);
+      assert.deepEqual([shared.name, shared.by], [t.workspace.shared[0].name, null], `${t.id}: its name, and nobody made it (no creator)`);
       const standard = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
       const before = {
         // Gaming (step 5): every tab shown, Conference first, then the Overview.
         games: { order: ['conference', wid, 'calendar', 'maps', 'whiteboard', 'documents', 'research', 'todo', 'goals', 'vault', 'budget', 'polls'] },
-        learning: { order: [wid, ...standard.filter((id) => id !== 'schedule')], hide: ['maps', 'whiteboard', 'todo'] },
+        // Education (step 5): every tab shown, the shared workspace first.
+        learning: { order: [wid, 'conference', 'whiteboard', 'vault', 'documents', 'goals', 'todo', 'research', 'calendar', 'maps', 'budget', 'polls'] },
         mentoring: { order: [wid, 'calendar', 'conference', 'documents', 'todo'], hide: ['todo'] },
         project: { order: [wid, 'schedule', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['maps', 'whiteboard', 'todo'] },
         // Travel (plan-template-modules.md, step 5): every tab shown, so nothing is hidden, in the order Thomas designed.
@@ -231,7 +234,7 @@ try {
     for (const id of ['travel', 'games', 'project', 'learning', 'mentoring']) {
       const t = templates.get(id);
       assert.deepEqual(t.modules.vault, {}, id);
-      assert.deepEqual(t.call, { joinOnEntry: id === 'games', position: 'top', layout: 'grid' }, id);
+      assert.deepEqual(t.call, { joinOnEntry: ['games', 'learning'].includes(id), position: 'top', layout: 'grid' }, id);
       if (id !== 'games') assert.equal(Object.keys(t.modules).slice(-2).join(), 'chat,conference', id);
       const planners = Object.keys(t.modules).filter((m) => ['travel', 'schedule', 'goals'].includes(m));
       assert.deepEqual(planners, { travel: ['travel'], games: ['goals'], project: ['schedule'], learning: ['goals'], mentoring: ['goals'] }[id], `${id} lists its own planner, and only that one`);
@@ -241,9 +244,9 @@ try {
     // What Gaming keeps of its settings: the Budget categories, the Research tags, the To-do's In calendar and the starter documents.
     const gm = templates.get('games').modules;
     assert.deepEqual([gm.budget.settings.categories.map((c) => c.label), gm.research.settings.tags.map((c) => c.label), gm.todo.settings], [['Snacks', 'Books and miniatures', 'Venue', 'Other'], ['Character', 'Place', 'Faction'], { inCalendar: true }]);
-    for (const [id, name] of [['learning', 'Learning plan'], ['mentoring', 'Development plan']]) {
+    for (const [id, name] of [['learning', 'Learning Plan'], ['mentoring', 'Development plan']]) {
       const l = templates.get(id);
-      assert.deepEqual([l.modules.goals.name, l.modules.goals.settings, { shape: l.workspace.shared[0].shape, areas: l.workspace.shared[0].areas }], [name, { dates: 'optional', progressBy: 'steps' }, { learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'] }, mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'] } }[id]], id);
+      assert.deepEqual([l.modules.goals.name, l.modules.goals.settings, { shape: l.workspace.shared[0].shape, areas: l.workspace.shared[0].areas }], [name, { dates: 'optional', progressBy: 'steps' }, { learning: { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'] }, mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'] } }[id]], id);
     }
     assert.deepEqual(templates.get('mentoring').modules.goals.labels, { owner: { one: 'mentee', many: 'mentees' } });
     assert.deepEqual([p.words.space.one, p.icons.home, p.modules.budget.name, p.modules.todo.settings, p.phases.map((x) => x.id), p.phaseMeasure], ['project', 'diagram-project', 'Budget', { inCalendar: true }, ['start', 'build', 'wrap'], 'dates']);

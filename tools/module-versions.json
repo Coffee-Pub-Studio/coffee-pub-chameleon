@@ -8,8 +8,8 @@
     "hash": "aab02d6826c9aaaf"
   },
   "calendar": {
-    "version": "1.24.59",
-    "hash": "1b6d70149d87aaa8"
+    "version": "1.24.61",
+    "hash": "1e6ea4958d017e21"
   },
   "documents": {
     "version": "0.12.15",
@@ -24,8 +24,8 @@
     "hash": "7de69dc8d3bf57c6"
   },
   "polls": {
-    "version": "1.15.38",
-    "hash": "cbdf2d40915eefd6"
+    "version": "1.15.39",
+    "hash": "0d218c6009cdffa9"
   },
   "research": {
     "version": "0.4.43",
