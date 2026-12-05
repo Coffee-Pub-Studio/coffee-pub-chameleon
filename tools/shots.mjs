@@ -218,9 +218,17 @@ function prelude(mode) {
   // picture is taken (the one place a timer is held back).
   const later = window.setTimeout;
   window.setTimeout = function (fn, delay) { if (typeof fn === 'function' && delay >= 3000 && delay <= 10000 && String(fn).includes('closeToast(t)')) return 0; return later.apply(this, arguments); };
-  // A shadow root (where a bundled module runs) does not take the page's rules, so each one is given the same.
+  // A shadow root (where a bundled module runs) does not take the page's rules, so each one is given the same. The page may empty
+  // the root it made before it fills it (module-host.js startInPage), so the rules are put back whenever they are taken out, as
+  // the document's are below.
   const attach = Element.prototype.attachShadow;
-  Element.prototype.attachShadow = function (init) { const root = attach.call(this, init); const st = document.createElement('style'); st.textContent = ${JSON.stringify(FREEZE_CSS)}; root.appendChild(st); return root; };
+  Element.prototype.attachShadow = function (init) {
+    const root = attach.call(this, init);
+    const st = document.createElement('style'); st.textContent = ${JSON.stringify(FREEZE_CSS)};
+    const put = () => { if (st.parentNode !== root) root.appendChild(st); };
+    put(); new MutationObserver(put).observe(root, { childList: true });
+    return root;
+  };
   // The rest needs the document element, which a script that runs before the page is parsed may not have yet.
   const withRoot = (fn) => {
     if (document.documentElement) { fn(); return; }
