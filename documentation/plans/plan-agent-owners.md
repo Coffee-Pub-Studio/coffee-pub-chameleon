@@ -6,9 +6,9 @@ security); experience-design builds the Users list, the member's own page for th
 quality-assurance reads the server half as a security change; content-manager documents and changes the Names entry in
 `CLAUDE.md`.
 
-**Status:** four decisions taken by Thomas in conversation, 2026-12-04; the rest are small choices taken at the planner's
-lean (below), and one question is open (when to build it, because of the freeze). Awaiting Thomas's approval of the
-whole plan. Nothing is built. The request, Thomas, 2026-12-04: every member will attach their own tools, and "when I have
+**Status:** decided by Thomas, 2026-12-04 (four decisions) and 2026-12-05 ("Use onBehalfOf, build before the freeze": decisions
+15 and 16); the rest are small choices taken at the planner's lean (below). The kind of build is not named, so it is a try
+build by default. Nothing is built yet; the build is under way from 2026-12-05 (see Progress, when there is any). The request, Thomas, 2026-12-04: every member will attach their own tools, and "when I have
 my agent do something, it is doing so on behalf of me... not just on its own"; there should be alignment between
 "Thomas", "Thomas's Claude" and "Thomas's ChatGPT", and an agent tied to a member may get different options than one tied
 to an owner. His newest thought was to show which users have an attached agent, not to add dedicated users to the list.
@@ -39,7 +39,7 @@ Read as code and documents on `main` at `4d9c9bd` (2026-12-04); nothing run live
   themselves ([plan-agent-edit-delete](plan-agent-edit-delete.md) decision 5; the person who asked the agent was not chosen,
   when agents had no owner).
 - **What is recorded and not built.** [plan-agent-access](plan-agent-access.md), "The smaller fix": store `madeBy` on the token
-  and hold the agent to the maker's agreement. This plan's `owner` makes it possible.
+  and hold the agent to the maker's agreement. This plan's `onBehalfOf` makes it possible.
 - **Plans in flight on the same ground.** [plan-agent-limits](plan-agent-limits.md) and
   [plan-agent-delete-and-roles](plan-agent-delete-and-roles.md), both approved and not built. Neither is changed here
   (see "What it touches").
@@ -50,7 +50,7 @@ Read as code and documents on `main` at `4d9c9bd` (2026-12-04); nothing run live
 
 | Piece | What core has | Choice |
 |---|---|---|
-| The agent record | `store.addAgent`, `sanitizeUser`, `publicUser` | Extend: one field, `owner`. |
+| The agent record | `store.addAgent`, `sanitizeUser`, `publicUser` | Extend: one field, `onBehalfOf`. |
 | Who may manage an agent | `requireOwner` on `POST /api/users`, `PATCH /api/users/:key`, `POST /api/users/:key/token`, `GET /api/users/:key/agent-log`, the delete | Extend: one helper, the agent's person, or an owner or the admin. No new route. |
 | Where an agent works | `agentWorksIn` | Extend: the person is still a member who may enter, and the space does not refuse agents. |
 | Its rights | `store.agentSetRaw`, the Agent column | Extend: intersect with the person's own rights in that space. No new column. |
@@ -115,22 +115,36 @@ Taken under the rule for small choices, written down, and Thomas can change any 
     time it is asked, because rights are worked out then. A deleted person's agents and their tokens are deleted. A person who
     becomes a guest loses theirs.
 13. **The agreement gate follows the person.** An ordinary agent is refused while its person has not agreed to the current terms
-    and NDA (the recorded "smaller fix", with `owner` for `madeBy`). The set-up agent is as today.
+    and NDA (the recorded "smaller fix", with `onBehalfOf` for `madeBy`). The set-up agent is as today.
 14. **Words and the set-up agent.** `CLAUDE.md`'s Names entry for the agent changes at the build: it belongs to the person who
     connected it, shown "Thomas's Claude (agent)". The set-up agent is not changed: still made by an owner or the admin, tied to
     nobody, its own row, "Claude (set-up agent)".
+
+## Decided later
+
+Thomas, 2026-12-05: "Use onBehalfOf, build before the freeze."
+
+15. **Built before the freeze** (about 2026-12-09 for the merge; the freeze is about 2026-12-11 to 2026-12-18). Thomas allows
+    the new stored keys and the environment variable as an exception to the freeze (plan-release decision 20). Reason: resetting
+    test agents costs nothing now, and after the release the "no data migrations" rule ends. Not chosen: after the release with a
+    rule for ownerless agents.
+16. **The stored key is `onBehalfOf`.** Reason: his own words, "on behalf of me", and `owner` is a role's code name. Not chosen:
+    `person`, `connectedBy`.
+17. **Everyone in a space sees which agents work there** (a small choice at the planner's lean, taken 2026-12-05 so the build
+    is not held up; Thomas can change it). A person whose agent works in the space carries a small mark in the space's People
+    list ("Claude works here for Thomas"), not in the environment-wide lists. Reason: it answers an outside AI reading chat
+    unseen, and it is what "show which users have an attached agent" reads as.
 
 ## The contract
 
 ### The account (server)
 
-- `owner`: the key of a person, on an ordinary agent's record. **`owner` is a working name only:** Owner is a role's code name
-  (Names), the server already reads `owner` as "has owner rights" in places (`viewer.owner`), and "an owner's agent" would be
-  ambiguous. Thomas names the stored key (open question 2); in this plan "the person" means the account it points at, and
-  "an owner's agent" means the agent of a person whose role is owner. A person here is a member, moderator, owner or the admin's
-  stand-in (the "Host admin" row in the Users list); never a guest or an agent. `sanitizeUser` refuses an ordinary agent without a valid `owner`, and an `owner` on
+- `onBehalfOf`: the key of a person, on an ordinary agent's record (named by Thomas, decision 16; `owner` is not used because
+  Owner is a role's code name and the server already reads `owner` as "has owner rights", e.g. `viewer.owner`). In this plan
+  "the person" means the account it points at, and "an owner's agent" means the agent of a person whose role is owner. A person here is a member, moderator, owner or the admin's
+  stand-in (the "Host admin" row in the Users list); never a guest or an agent. `sanitizeUser` refuses an ordinary agent without a valid `onBehalfOf`, and an `onBehalfOf` on
   anything that is not an ordinary agent. A set-up agent has none.
-- `publicUser` carries `owner` for an agent, for an owner, the admin and the agent's own person. A person's record carries
+- `publicUser` carries `onBehalfOf` for an agent, for an owner, the admin and the agent's own person. A person's record carries
   `agents: [{ key, name, off, connected }]` to the same readers, so the Users list can draw the mark.
 - Deleting a person deletes their agents and the tokens ([architecture-agent-access](../architecture/architecture-agent-access.md),
   "Deleting") and their sign-in connections. Making a guest of a person does the same.
@@ -145,7 +159,7 @@ One helper, `mayManageAgent(user, agent)`: true for an owner or the admin, and f
 no route:
 
 - `POST /api/users { agent: true }`: makes an ordinary agent owned by the caller. An owner or the admin may name another
-  person as `owner`; a member cannot. Refused 403 "Members can't connect their own tools here." while `memberAgents` is off.
+  person as `onBehalfOf`; a member cannot. Refused 403 "Members can't connect their own tools here." while `memberAgents` is off.
   Refused 400 at the cap.
 - `PATCH /api/users/:key` for an agent: rename, **Turn off** and **Turn on** (the person's, an owner's or the admin's); limits
   stay owners' and the admin's.
@@ -166,7 +180,7 @@ no route:
 
 ### Reach and rights (server)
 
-- `agentWorksIn` also requires: the agent's `owner` is a member of the space who may enter it, and the space does not have
+- `agentWorksIn` also requires: the agent's `onBehalfOf` person is a member of the space who may enter it, and the space does not have
   `agentsOff`. It is asked every time, so leaving a space ends the reach with no sweep. A sweep that removes the agent from a
   space a person has left is housekeeping, not what the rule rests on.
 - A person ticks spaces on the approval page and on their own page; the server adds the agent as a member of those spaces only
@@ -176,7 +190,7 @@ no route:
   role there, moderators' ticks included). Rows only an agent column has (Send chat messages, Ask to delete) follow the person's
   matching right: the chat right, and the delete right of the module. The never list is unchanged; an agent is never the
   person for tokens, roles, billing or anything not on the gate's list.
-- `GET /api/agent/me` adds `owner: { key, name }`; the MCP server text and the `me` tool say "You act for <name>" and not
+- `GET /api/agent/me` adds `onBehalfOf: { key, name }`; the MCP server text and the `me` tool say "You act for <name>" and not
   "an account a person made for you", so Claude can say whose behalf it is on.
 
 ### Asks and the review list (server and pages)
@@ -271,19 +285,5 @@ server (see plan-mcp-oauth, Verify). The rest is checked by tools:
 
 ## What is not decided
 
-1. **When to build it, because of the freeze** (about 2026-12-11 to 2026-12-18, stopping new routes, stored keys and record kinds;
-   [plan-release](plan-release.md)). This plan adds stored keys (`owner`, `memberAgents`, `agentsOff`) and no route. Options:
-   (a) before the freeze, by about 2026-12-09, which is tight for a security change; (b) a freeze exception Thomas allows
-   (plan-release decision 20); (c) after the release, which ends the "no data migrations" rule, so every ownerless agent needs a
-   rule (the planner's version: delete them and ask their owners to connect again). The planner leans (b) or (a): resetting
-   test agents costs nothing now and a migration later does. Blocks scheduling, not the design.
-2. **What the stored key is called.** `owner` is a role's code name and is already read as "has owner rights" in the server, so a
-   second meaning would confuse the code. Options: `onBehalfOf` (Thomas's own words, "on behalf of me"), `person`, or
-   `connectedBy` (true of a sign-in connection, less so of a pasted token). The planner leans `onBehalfOf`. Blocks step 1; the
-   plan's word "owner" is replaced when he chooses.
-3. **Whether other members of a space see an agent working there.** Decision 3 shows it in Set up to those who set the space up.
-   Whether everyone in the space sees a small mark on the person ("Claude works here for Thomas") in the People list is
-   open. The planner leans yes: it is the answer to an outside AI reading chat unseen, and it is what Thomas's
-   "show which users have an attached agent" reads as.
-4. **Whether ChatGPT and Codex agents need anything Claude's do not.** Not as far as the plans show (the sign-in plan treats them
+1. **Whether ChatGPT and Codex agents need anything Claude's do not.** Not as far as the plans show (the sign-in plan treats them
    alike); Thomas's live trial (plan-mcp-oauth step 3) decides.
