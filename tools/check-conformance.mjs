@@ -206,16 +206,19 @@ async function openTab(browser, S, size, mode, url, { call = false, before = nul
   await browser.cdp.send('Page.navigate', { url: S.base + fill(url, S.ctx) }, tab.sid);
   return tab;
 }
-// What a person's shared Workspace (mia's unless named) opens with in the trip: her arrangement on the server (server/workspaces.js), the modules `open` in order.
+// What a person's own workspace (mia's unless named) opens with in the trip: a workspace of theirs, which is a free canvas (the template's
+// shared workspace holds the modules its areas name and is locked, plan-shared-workspaces.md, decision 3), and their arrangement of it on the
+// server (server/workspaces.js), the modules `open` in order. It is their last tab, so the trip opens on it.
 async function arrangeAs(S, open, as = 'mia') {
   const cookie = S.cookies[as].map((c) => `${c.name}=${c.value}`).join('; ');
-  // The template's shared Workspace (plan-shared-workspaces.md, step 3): her arrangement of it, from its current version, and it
-  // as her last tab, so the trip opens on it.
-  const ws = (await (await fetch(`${S.base}/api/spaces/${S.ctx.trip}/layouts`, { headers: { cookie } })).json()).shared.find((l) => l.name === 'Overview');
-  const r = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/workspaces/${ws.id}/arrangement`, { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ arrangement: { open }, base: String(ws.at) }) });
-  if (!r.ok) throw new Error(`mia's arrangement was refused: ${r.status} ${await r.text()}`);
-  const last = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/last-layout`, { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ layout: ws.id }) });
-  if (!last.ok) throw new Error(`mia's last tab was refused: ${last.status} ${await last.text()}`);
+  const send = (method, url, body) => fetch(`${S.base}/api/spaces/${S.ctx.trip}${url}`, { method, headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const made = await send('POST', '/workspaces', { name: 'Desk' });
+  if (!made.ok) throw new Error(`${as}'s workspace was refused: ${made.status} ${await made.text()}`);
+  const id = (await made.json()).workspace.id;
+  const r = await send('PUT', `/workspaces/${id}/arrangement`, { arrangement: { open } });
+  if (!r.ok) throw new Error(`${as}'s arrangement was refused: ${r.status} ${await r.text()}`);
+  const last = await send('PUT', '/last-layout', { layout: id });
+  if (!last.ok) throw new Error(`${as}'s last tab was refused: ${last.status} ${await last.text()}`);
 }
 // Measured once the page holds still: ready, and two readings 300 ms apart the same.
 async function settled(tab, wantWindows = 1) {
@@ -585,9 +588,9 @@ async function main() {
         await sleep(2500);
         judge('Workspace, 1280 px, light', false, await settled(tab, 4));
         await symmetry(tab, 'Workspace, 1280 px, light');
-        // The status strip (the Journey bar family) owns its row's inset: its first chip var(--space-3) from the window's start and
+        // The status strip (the Journey bar family) owns its row's inset: its first chip var(--space-3) from the row's start and
         // nothing closer than that to its end (where a fact gave way, the bar does not always take its room back: space.js fitFacts).
-        const stripExpr = `(() => { const s = document.querySelector('.sdk-strip'); if (!s || !s.getClientRects().length) return null; const k = [...s.children].filter((e) => e.getClientRects().length && e.getBoundingClientRect().width > 0); return { left: Math.round(Math.min(...k.map((e) => e.getBoundingClientRect().left))), right: Math.round(innerWidth - Math.max(...k.map((e) => e.getBoundingClientRect().right))) }; })()`;
+        const stripExpr = `(() => { const s = document.querySelector('.sdk-strip'); if (!s || !s.getClientRects().length) return null; const k = [...s.children].filter((e) => e.getClientRects().length && e.getBoundingClientRect().width > 0); const box = s.getBoundingClientRect(); return { left: Math.round(Math.min(...k.map((e) => e.getBoundingClientRect().left)) - box.left), right: Math.round(box.right - Math.max(...k.map((e) => e.getBoundingClientRect().right))) }; })()`; // from the strip's own edges: the strip is the row beside the left nav, not the whole window
         // Read until two readings 300 ms apart agree (the facts give way one by one as the bar finds its room).
         let strip = null; let prev = '';
         for (let n = 0; n < 30; n++) { strip = await tab.eval(stripExpr); const key = JSON.stringify(strip); if (key === prev) break; prev = key; await sleep(300); }
@@ -600,6 +603,8 @@ async function main() {
     // was not "content": "flush", so its slot added a second gutter) touch (frames at most 1 px apart) and each one's first
     // visible content (a card, a row, the sheet, a line of words) is the same single gutter in from the frame's inner left edge
     // (var(--mf-inset), 12 px), in the list and in the reading view of Documents, light and dark.
+    // Three modules docked side by side need this width now that the left nav and the chat take their columns (at 1280 the third floats).
+    const DOCK_WIDTH = 1680;
     jobs.push(['Docked gutter', async () => {
       for (const id of ['documents']) {
         const r1 = await fetch(S.base + `/api/modules/bundled/${id}/install`, { method: 'POST', headers: { cookie: admin } });
@@ -631,9 +636,9 @@ async function main() {
         return out;
       })()`;
       for (const mode of ['light', 'dark']) {
-        const ctx = `Docked gutter, 1280 px, ${mode}`;
+        const ctx = `Docked gutter, ${DOCK_WIDTH} px, ${mode}`;
         const tab = new Tab(browser.cdp, S.ctx);
-        await tab.open(1280, mode, true);
+        await tab.open(DOCK_WIDTH, mode, true);
         for (const c of S.cookies.admin) await browser.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: S.base, httpOnly: true }, tab.sid);
         await browser.cdp.send('Page.navigate', { url: S.base + fill('/#join={trip}', S.ctx) }, tab.sid);
         try {

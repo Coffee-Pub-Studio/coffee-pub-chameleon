@@ -264,7 +264,10 @@ try {
     // Hide the last layout; make the first of the others open first.
     // The last one shown (To-do, last in the list, is hidden in a shipped template: clicking its switch would show it).
     const last = [...after].reverse().find((r) => r.shown);
-    const hiddenBefore = after.filter((r) => !r.shown).map((r) => r.id);
+    // What the space holds hidden before the save: the rows hidden, and the workspaces its template leaves out that this environment has no module for (no row, still in the stored list).
+    const readSpace = async () => { const got = await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json(); return got.space || got; };
+    const hiddenBefore = (await readSpace()).tabs.hide;
+    assert.ok(after.filter((r) => !r.shown).every((r) => hiddenBefore.includes(r.id)), 'every hidden row is in the stored hide');
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${last.id}"] [data-layout-show]').click()`);
     await sleep(200);
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] input[type=radio]').click()`);
@@ -282,9 +285,8 @@ try {
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'layouts-edited-1280.png'), await tab.shoot(false)); }
     await tab.eval(`document.querySelector('.action-bar-save').click()`);
     await sleep(1500);
-    const got = await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json();
-    const space = got.space || got;
-    assert.deepEqual(space.tabs.hide, [...hiddenBefore, last.id].sort((a, b) => layoutsBefore.indexOf(a) - layoutsBefore.indexOf(b)), 'the hidden one is saved (with the ones the template hides)');
+    const space = await readSpace();
+    assert.deepEqual([...space.tabs.hide].sort(), [...hiddenBefore, last.id].sort(), 'the hidden one is saved (with the ones the template hides)');
     assert.deepEqual(space.tabs.order.filter((id) => layoutsBefore.includes(id)).slice(0, 3), [layoutsBefore[0], third.id, second.id], 'the order is saved, the shared Workspace in it like any other');
     assert.equal(space.defaultLayout, third.id, 'what opens first is saved');
     assert.ok(!('opensWith' in space), 'and the space still has no Opens with of its own');
@@ -323,8 +325,9 @@ try {
   // shared Workspace's tab, a popover under its caret with no Save, for everyone in the space. Each entry acts at once; a
   // moderator has the shared workspace's own entries too (plan-shared-workspaces.md, step 3).
   const wsId = (await layoutsAs('admin')).shared.find((l) => l.name === 'Overview').id;
-  const caretSel = `[data-tab-menu="${wsId}"]`;
-  const layoutMenu = async (tab) => {
+  // A tab's menu, opened from its caret (`id` is the workspace's id).
+  const layoutMenu = async (tab, id = wsId) => {
+    const caretSel = `[data-tab-menu="${id}"]`;
     await tab.click(caretSel);
     await tab.waitFor('.host-menu:not(.host-menu-inline) .host-menu-item');
     await sleep(500);
@@ -345,10 +348,53 @@ try {
   // The row with these words; the last one.
   const rowOf = (label) => `[...document.querySelectorAll('.host-menu:not(.host-menu-inline) .host-menu-item')].reverse().find((e) => e.querySelector('.host-menu-label')?.textContent.trim() === ${JSON.stringify(label)})`;
   const flyRow = (label) => `[...document.querySelectorAll('.host-menu-flyout .host-menu-item')].find((e) => e.querySelector('.host-menu-label')?.textContent.trim() === ${JSON.stringify(label)})`;
+  // The page on a workspace's tab: what opens first is the template's, so the tab is pressed (as tools/check-bring-everyone.mjs does).
+  const onTab = async (tab, id) => {
+    await tab.click(`#layout-tabs [data-layout-tab="${id}"]`);
+    await tab.waitFor(`#layout-tabs [aria-current=page][data-layout-tab="${id}"]`);
+    await sleep(600);
+  };
+  const closeMenuWithEscape = async (tab, id) => {
+    await tab.key('Escape');
+    await sleep(300);
+    assert.equal(await tab.eval(`Boolean(document.querySelector('.host-menu:not(.host-menu-inline)'))`), false, 'Escape closes it');
+    assert.equal(await tab.eval(`document.activeElement?.dataset?.tabMenu`), id, 'and the keyboard is back on the caret');
+  };
+  // The template's shared workspace holds modules in its areas, so it is locked (plan-shared-workspaces.md, decision 3): nothing is
+  // opened or closed on it, so no Open for you; the page's entries, then Arrange (Clean up, Unstack all), then a moderator's own.
   for (const as of ['sam', 'mia']) {
-    await test(`the shared Workspace tab's menu (${as === 'sam' ? 'a member' : 'a moderator'}): a popover under its caret with Open for you first and Arrange last, no Save; each acts at once`, async () => {
+    await test(`the shared workspace tab's menu, locked (${as === 'sam' ? 'a member' : 'a moderator'}): a popover under its caret with who is here first and Arrange last, no Open for you, no Save`, async () => {
       const tab = await inSpace(as, 1280);
+      await onTab(tab, wsId);
       const m = await layoutMenu(tab);
+      assert.ok(!m.heads.includes('Open for you'), `a locked workspace has no Open for you: ${JSON.stringify(m.heads)}`);
+      assert.ok(/^In this /.test(m.heads[0]), `who is here comes first: ${JSON.stringify(m.heads)}`);
+      assert.equal(m.heads[m.heads.length - 1], 'Arrange', 'Arrange last (before a moderator\'s own entries)');
+      assert.equal(m.save, false, 'no Save frame: nothing waits');
+      assert.equal(m.inSetup, false, 'a popover, not the Set up panel');
+      assert.equal(m.expanded, 'true', 'the caret says its menu is open');
+      assert.equal(m.covers, false, 'the menu never covers its caret');
+      assert.ok(m.labels.includes('Clean up'), 'Arrange names its entries');
+      assert.ok(!m.labels.includes('Panels'), 'and no Panels or Windows mode: the layout is the template\'s');
+      for (const w of ['New layout', 'Save as new layout']) assert.ok(!m.labels.includes(w), `${w} is not offered`);
+      const own = ['Edit layout', 'Rename', 'Change icon', 'Delete', 'Bring everyone here'];
+      if (as === 'sam') for (const w of own) assert.ok(!m.labels.includes(w), `${w} is not offered to a member`);
+      else for (const w of own) assert.ok(m.labels.includes(w), `${w} is offered to a moderator`);
+      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `tab-menu-${as}-1280.png`), await tab.shoot(false)); }
+      await closeMenuWithEscape(tab, wsId);
+    });
+  }
+
+  // A workspace a person added is a free canvas: its tab's menu starts with Open for you and ends with Arrange (Panels, Windows),
+  // each entry acting at once, with no Save.
+  for (const as of ['sam', 'mia']) {
+    await test(`a person's own workspace tab's menu (${as === 'sam' ? 'a member' : 'a moderator'}): a popover under its caret with Open for you first and Arrange last, no Save; each acts at once`, async () => {
+      const made = await fetch(`${server.base}/api/spaces/${ctx.trip}/workspaces`, { method: 'POST', headers: { cookie: cookieOf(as), 'content-type': 'application/json', origin: server.base }, body: JSON.stringify({ name: 'Desk' }) }).then((r) => r.json());
+      assert.ok(made.workspace && made.workspace.id, `a workspace was added: ${JSON.stringify(made)}`);
+      const id = made.workspace.id;
+      const tab = await inSpace(as, 1280);
+      await onTab(tab, id);
+      const m = await layoutMenu(tab, id);
       assert.equal(m.heads[0], 'Open for you', `the sections: ${JSON.stringify(m.heads)}`);
       assert.equal(m.heads[m.heads.length - 1], 'Arrange', 'Arrange last');
       assert.equal(m.save, false, 'no Save frame: nothing waits');
@@ -357,10 +403,6 @@ try {
       assert.equal(m.covers, false, 'the menu never covers its caret');
       assert.ok(m.labels.includes('Panels'), 'Arrange names the mode');
       for (const w of ['New layout', 'Save as new layout']) assert.ok(!m.labels.includes(w), `${w} is not offered`);
-      const own = ['Edit layout', 'Rename', 'Change icon', 'Delete', 'Bring everyone here'];
-      if (as === 'sam') for (const w of own) assert.ok(!m.labels.includes(w), `${w} is not offered to a member`);
-      else for (const w of own) assert.ok(m.labels.includes(w), `${w} is offered to a moderator`);
-      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `tab-menu-${as}-1280.png`), await tab.shoot(false)); }
       // Open for you: a switch opens (or shows) a module on this person's canvas at once, and the menu stays open.
       const mod = await tab.eval(`(() => { const r = ${rowOf('Polls')}; return r ? { on: r.getAttribute('aria-checked') } : null; })()`);
       assert.ok(mod, 'Polls is in Open for you');
@@ -375,18 +417,15 @@ try {
       await tab.eval(`${flyRow('Windows')}.click()`);
       await sleep(600);
       assert.equal(await tab.eval(`window.hostModules.arrangeMode()`), 'window', 'Windows at once');
-      await layoutMenu(tab);
+      await layoutMenu(tab, id);
       await tab.eval(`${rowOf('Windows')}.click()`);
       await sleep(500);
       await tab.eval(`${flyRow('Panels')}.click()`);
       await sleep(600);
       assert.equal(await tab.eval(`window.hostModules.arrangeMode()`), 'panel', 'Panels at once');
       // Escape closes it, the keyboard back on the caret.
-      await layoutMenu(tab);
-      await tab.key('Escape');
-      await sleep(300);
-      assert.equal(await tab.eval(`Boolean(document.querySelector('.host-menu:not(.host-menu-inline)'))`), false, 'Escape closes it');
-      assert.equal(await tab.eval(`document.activeElement?.dataset?.tabMenu`), wsId, 'and the keyboard is back on the caret');
+      await layoutMenu(tab, id);
+      await closeMenuWithEscape(tab, id);
     });
   }
 
