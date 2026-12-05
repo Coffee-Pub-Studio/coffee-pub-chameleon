@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 const auth = require('../server/auth.js');
@@ -352,6 +353,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 async function withServer(extraEnv, fn) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-auth-server-'));
   let out = '';
+  if (!extraEnv.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: 'testpass1234', ...extraEnv },

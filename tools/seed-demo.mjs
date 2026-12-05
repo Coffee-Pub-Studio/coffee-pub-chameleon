@@ -91,15 +91,15 @@ export async function runSeed({ base, login = 'admin', adminPassword, today, say
   say(`Signed in as ${admin.login || login}.`);
 
   // --- the environment-wide setup: the template and the modules. This is the seeder's, never the loader's. ---
-  // An environment on the Default template (a fresh data folder) gets the demo's (travel when none is asked for); any other
+  // An environment with no template yet gets the demo's (travel when none is asked for); any other
   // template is left as it is, and the demo's space reads the demo's own template.
   const current = ((await ok('admin', 'GET', '/api/settings')).settings.template || {}).id || null;
   const templateId = demo || (current && DEMOS.some((d) => d.id === current) ? current : 'travel');
-  if (!current || current === 'default') {
+  if (!current) {
     // Switching the whole environment is only for a fresh one: refused when it already has spaces of its own (the Lobby aside).
     const own = ((await ok('admin', 'GET', '/api/spaces')).spaces || []).filter((sp) => !sp.isLobby && sp.id !== 'lobby');
     const w = (brand.json.words && brand.json.words.space) || {};
-    if (own.length) throw new SeedError(`This environment is on the Default template and already has ${own.length === 1 ? (w.a || 'a space') : `${own.length} ${w.many || 'spaces'}`} of its own, so the seeder will not switch it to the ${templateId} template. Switch its template yourself first, or use a fresh data folder.`);
+    if (own.length) throw new SeedError(`This environment has no template and already has ${own.length === 1 ? (w.a || 'a space') : `${own.length} ${w.many || 'spaces'}`} of its own, so the seeder will not switch it to the ${templateId} template. Switch its template yourself first, or use a fresh data folder.`);
     await ok('admin', 'PATCH', '/api/settings', { template: templateId });
     say(`Switched the template from ${current || 'none'} to ${templateId}.`);
   }

@@ -45,6 +45,57 @@ const DL_LISTVIEWS = Object.freeze([{ id: 'list', label: 'List', icon: 'list' },
 // -> 'list' or 'thumbs'; anything else (nothing, a stray value) is the list.
 const dlCleanListView = (v) => (v === 'thumbs' ? 'thumbs' : 'list');
 
+// ---- the list's grouping: none, A to Z, tag, author, edit date (a person's own choice, kept in this browser) -------------------
+const DL_GROUPS = Object.freeze([{ id: 'none', label: 'None' }, { id: 'alpha', label: 'A to Z' }, { id: 'tag', label: 'Tag' }, { id: 'author', label: 'Author' }, { id: 'date', label: 'Edit date' }]);
+const dlCleanGroup = (v) => (DL_GROUPS.some((g) => g.id === v && v !== 'none') ? v : 'none');
+// Which the list shows ('docs', 'trash' or 'all'; the words are the page's): anything else is 'docs'.
+const dlCleanShow = (v) => (v === 'trash' || v === 'all' ? v : 'docs');
+// The edit date's headings, from the start of today's day (local): a day is 86,400,000 ms.
+function dlDateGroup(iso, now) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return { id: 'older', label: 'Older', order: 4 };
+  const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
+  const days = Math.floor((d0.getTime() - t) / 86400000) + 1; // 0 or less: today
+  if (days <= 0) return { id: 'today', label: 'Today', order: 0 };
+  if (days === 1) return { id: 'yesterday', label: 'Yesterday', order: 1 };
+  if (days < 7) return { id: 'week', label: 'This week', order: 2 };
+  if (days < 30) return { id: 'month', label: 'This month', order: 3 };
+  return { id: 'older', label: 'Older', order: 4 };
+}
+// items: [{ rec, t? }] in the order to keep inside a group; ctx: { now, tags(rec) -> [{ id, name }], author(rec) -> string }.
+// -> null for 'none', else [{ id, label, items }] in heading order. A document with two tags is under both; one with none is under
+// "No tag", last. A heading with nothing under it is not made.
+function dlGroupDocs(items, by, ctx) {
+  const g = dlCleanGroup(by);
+  if (g === 'none') return null;
+  const out = new Map();
+  const put = (id, label, order, item) => { if (!out.has(id)) out.set(id, { id, label, order, items: [] }); out.get(id).items.push(item); };
+  const cmp = (a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
+  for (const item of items) {
+    const rec = item.rec;
+    if (g === 'alpha') {
+      const first = String(rec.title || '').trim().charAt(0).toLocaleUpperCase();
+      const letter = /^\p{L}$/u.test(first) ? first : '#';
+      put(`alpha:${letter}`, letter, letter === '#' ? 1 : 0, item);
+    } else if (g === 'tag') {
+      const tags = ctx.tags(rec);
+      if (!tags.length) put('tag:none', 'No tag', 1, item);
+      for (const t of tags) put(`tag:${t.id}`, t.name, 0, item);
+    } else if (g === 'author') {
+      const name = ctx.author(rec) || 'Someone';
+      put(`author:${name}`, name, 0, item);
+    } else {
+      const d = dlDateGroup(rec.editedAt, ctx.now);
+      put(`date:${d.id}`, d.label, d.order, item);
+    }
+  }
+  const groups = [...out.values()];
+  if (g === 'date') groups.sort((a, b) => a.order - b.order);
+  else groups.sort((a, b) => a.order - b.order || cmp(a, b));
+  if (g === 'alpha') for (const grp of groups) grp.items.sort((a, b) => String(a.rec.title).localeCompare(String(b.rec.title), undefined, { sensitivity: 'base' }));
+  return groups.map(({ id, label, items: its }) => ({ id, label, items: its }));
+}
+
 // ---- the editor: the Markdown text box or the rich editor (a person's own choice, kept in this browser) -----------------------
 // The two choices of the shared view switch in the editing bar, Markdown first: it is what people get until they choose.
 const DL_EDITVIEWS = Object.freeze([{ id: 'markdown', label: 'Markdown', icon: 'hashtag' }, { id: 'rich', label: 'Rich text', icon: 'align-left' }]);

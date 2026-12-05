@@ -6,7 +6,6 @@ import { loadBranding, api, renderTopbar, productLockup, showNote, word } from '
 import { wireRegionCut } from '/region-cut.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
 import { renderOffer, switchConfirm, madeSentence } from '/template-offer.js';
-import { moduleShift } from '/template-choice.js';
 import { confirmDialog } from '/confirm.js';
 import { openHostMenu } from '/host-menu.js';
 import { initTemplates, showTemplatesView } from '/host-templates.js';
@@ -277,7 +276,7 @@ const STATUS_WORD = { active: 'Active', pastDue: 'Past due', suspended: 'Suspend
 const STATUS_TONE = { active: 'ok', pastDue: 'danger', suspended: 'warn', refused: 'danger' };
 const statusOf = (t) => (t.refused ? 'refused' : t.status === 'pastDue' || t.status === 'suspended' ? t.status : 'active');
 const planName = (t) => { const id = t.plan && t.plan.name; return id ? (settings.plans && settings.plans[id] ? settings.plans[id].name || id : id) : 'No plan'; };
-const templateName = (t) => (t.template ? t.template.name || t.template.id : 'No template');
+const templateName = (t) => (t.template && (t.template.name || t.template.id)) || 'No template';
 const num = (n) => Number(n || 0).toLocaleString('en-US');
 // Each use against its cap: members, AI calls this month, and calls now where the plan caps calls. Nothing for one that won't open.
 function usesOf(t) {
@@ -708,12 +707,12 @@ function renderTemplateTab(t) {
   $('env-template-facts').innerHTML = `<dt>Made from</dt><dd>${escapeHtml(templateName(t))}</dd>${tp && tp.version ? `<dt>Version</dt><dd>${escapeHtml(String(tp.appliedVersion || tp.version))}</dd>` : ''}`;
   renderSkipped($('env-template-skipped'), tp);
   const select = $('env-template-select');
-  const current = tp ? tp.id : 'default';
+  const gone = !tp || !tp.id || tp.gone === true; // none recorded, or one this server no longer has: nothing is selected
+  const current = gone ? '' : tp.id;
   const choices = templates.filter((x) => !x.hidden || x.id === current);
   $('env-template-switch').hidden = Boolean(t.refused) || !templates.length;
   if (document.activeElement !== select) {
-    select.replaceChildren(...choices.map((x) => new Option(x.name || x.id, x.id)));
-    if (tp && !choices.some((x) => x.id === current)) select.append(new Option(tp.name || current, current));
+    select.replaceChildren(...(gone ? [new Option('Pick a template', '')] : []), ...choices.map((x) => new Option(x.name || x.id, x.id)));
     select.value = current;
   }
   syncSwitch(t);
@@ -763,7 +762,8 @@ function renderTemplateTab(t) {
   });
 }
 function syncSwitch(t) {
-  const other = $('env-template-select').value !== (t.template ? t.template.id : 'default');
+  const current = t.template && !t.template.gone ? t.template.id || '' : '';
+  const other = $('env-template-select').value !== current && $('env-template-select').value !== '';
   $('env-template-switch-btn').disabled = !other;
   $('env-template-switch-btn').classList.toggle('btn-primary', other);
 }
@@ -773,14 +773,7 @@ $('env-template-switch-btn').addEventListener('click', async () => {
   if (!t) return;
   const value = $('env-template-select').value;
   const chosen = templates.find((x) => x.id === value);
-  // Which modules turn off and on: from the two templates in full. The host has no list of one environment's modules, so a
-  // Default template ('*') on either side gives the general sentence.
-  let shift = null;
-  try {
-    const read = async (id) => (await api('GET', `/api/host/templates/${encodeURIComponent(id)}`)).template;
-    shift = moduleShift(await read(t.template ? t.template.id : 'default'), await read(value));
-  } catch (err) { shift = null; }
-  if (!await confirmDialog(switchConfirm(chosen ? chosen.name || chosen.id : value, shift))) return;
+  if (!await confirmDialog(switchConfirm(chosen ? chosen.name || chosen.id : value))) return;
   const button = $('env-template-switch-btn');
   button.disabled = true;
   say($('env-template-status'), 'Switching…');
@@ -1067,7 +1060,7 @@ function renderAdmins() {
 
 // --- creating one ----------------------------------------------------------------------------------------------
 // The create form's Plan (the catalog; none chosen means no caps and every module, as before) and Template (each template
-// with its description, Default first; hidden when the host has none).
+// with its description). None is chosen to start with ("Pick a template."), and Create waits for one: the server refuses a create without one.
 function renderCreateChoices() {
   const plan = $('new-plan');
   const was = plan.value;
@@ -1075,14 +1068,24 @@ function renderCreateChoices() {
   plan.value = settings.plans && settings.plans[was] ? was : '';
   const box = $('new-template');
   const offered = templates.filter((t) => !t.hidden); // a hidden template makes no new environments
-  box.hidden = !offered.length;
   const options = slot(box, 'options');
   const chosen = box.querySelector('input:checked')?.value || '';
   const option = (id, name, description) => `<label class="sdk-choice-row sdk-choice-boxed"><input type="radio" name="new-template" value="${escapeHtml(id)}"${id === chosen ? ' checked' : ''}><span class="sdk-choice-text"><span class="sdk-choice-label">${escapeHtml(name)}</span><span class="sdk-choice-desc">${escapeHtml(description)}</span></span></label>`;
-  // Every environment has a template: Default is the plain one, the first choice.
+  // Every environment is made from a template, so there is no plain choice.
   options.innerHTML = offered.map((t) => option(t.id, t.name || t.id, t.description || '')).join('');
-  if (!options.querySelector('input:checked')) (options.querySelector('input[value="default"]') || options.querySelector('input'))?.setAttribute('checked', '');
+  syncCreate();
 }
+// Create waits for a template; the line above the choices says so until one is picked.
+function syncCreate() {
+  const box = $('new-template');
+  const picked = Boolean(box.querySelector('input:checked'));
+  const none = !box.querySelector('input');
+  $('new-template-pick').textContent = none ? 'No template is offered. Show one on the Templates page.' : 'Pick a template.';
+  $('new-template-pick').hidden = picked;
+  $('create-submit').disabled = !picked;
+}
+$('new-template').addEventListener('change', syncCreate);
+$('create-form').addEventListener('reset', () => queueMicrotask(syncCreate));
 // New environment is its own view (#environments/new). Leaving it, by any way (showView), and signing out empty the form;
 // a reset also masks its password again (brand.js), so a typed password never waits in a hidden field.
 function forgetCreateForm() {
@@ -1094,12 +1097,14 @@ $('create-cancel').addEventListener('click', () => go('environments'));
 $('create-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   say($('create-error'), '');
+  const template = $('new-template').querySelector('input:checked')?.value;
+  if (!template) { say($('create-error'), 'Pick a template.', true); return; }
   try {
     await api('POST', '/api/host/environments', {
       slug: $('new-slug').value.trim().toLowerCase(),
       name: $('new-name').value.trim(),
       ...($('new-plan').value && settings.plans[$('new-plan').value] ? { plan: { name: $('new-plan').value, ...settings.plans[$('new-plan').value].caps } } : {}),
-      ...($('new-template').querySelector('input:checked')?.value ? { template: $('new-template').querySelector('input:checked').value } : {}),
+      template,
       owner: { login: $('new-owner-login').value.trim(), displayName: $('new-owner-name').value.trim(), password: $('new-owner-password').value },
     });
     const slug = $('new-slug').value.trim().toLowerCase();

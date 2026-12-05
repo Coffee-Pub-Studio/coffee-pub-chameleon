@@ -9,7 +9,6 @@
 // Not now only hides it here. The starter spaces (offer.starterSpaces: [{ index, name, description }], only for a switch not yet
 // confirmed) are offered unticked; the ticked ones are sent by their index and made once. offerId and version go back exactly as the offer gave them.
 import { escapeHtml, word } from '/brand.js';
-import { shiftSentences } from '/template-choice.js';
 
 const sentence = (text) => {
   const t = String(text || '').trim();
@@ -28,11 +27,11 @@ export function madeSentence(offer, ticked, made) {
   return `${lead}${names.length && got === names.length ? `: ${names.join(', ')}` : ''}.`;
 }
 
-// The question before a switch (the options for confirmDialog): what changes at once, which modules turn off and on in the
-// spaces that read the template (`shift`, from moduleShift), and that their data is kept. `name` is the template's.
-export function switchConfirm(name, shift = null) {
-  const where = `In every ${word('space')} that reads it,`;
-  return { title: `Switch to the ${name} template?`, message: `Words, icons and ${word('module')} names change now. ${shiftSentences(shift, where, word)} Nothing is deleted. Then you choose what else it turns on.`, action: 'Switch' };
+// The question before a switch (the options for confirmDialog): what changes at once (the words, icons and module names, here and
+// in new spaces), that the spaces already made keep their own template, that no module turns on or off (the modules on are the
+// environment's, plan-template-modules.md decisions 3 and 4), and that nothing is deleted. `name` is the template's.
+export function switchConfirm(name) {
+  return { title: `Switch to the ${name} template?`, message: `Words, icons and ${word('module')} names change now in this ${word('environment')} and in new ${word('space', { many: true })}. The ${word('space', { many: true })} you have keep their own template. The same ${word('module', { many: true })} stay on. Nothing is deleted. Then you choose what else it turns on.`, action: 'Switch' };
 }
 
 // True when the offer has anything to tick.

@@ -28,6 +28,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { waitFor } from './lib/wait.mjs';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -104,6 +105,7 @@ const DOC = {
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-share-page-'));
 async function startServer(name, env) {
   const dataDir = path.join(base, `${name}-data`);
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, VAULT_DIR: path.join(base, `${name}-vault`), ADMIN_PASSWORD: 'testpass1234', TRUST_PROXY_HOPS: '1', ...env },
@@ -385,7 +387,7 @@ try {
     const hostCookie = hostLogin.setCookies.map((c) => c.split(';')[0]).join('; ');
     const envs = {};
     for (const slug of ['aaa', 'bbb']) {
-      same((await hjson('POST', 'admin', '/api/host/environments', { slug, name: `Env ${slug}`, owner: { login: `own${slug}`, password: 'ownerpass1234' } }, { cookies: hostCookie })).status, 201, `environment ${slug}`);
+      same((await hjson('POST', 'admin', '/api/host/environments', { slug, name: `Env ${slug}`, template: 'project', owner: { login: `own${slug}`, password: 'ownerpass1234' } }, { cookies: hostCookie })).status, 201, `environment ${slug}`);
       const owner = (await hjson('POST', slug, '/api/login', { login: `own${slug}`, password: 'ownerpass1234' })).json.token;
       const asHost = (await hjson('POST', slug, '/api/login', { login: 'host', password: 'hostpass1234' })).json.token;
       same((await hjson('POST', slug, '/api/modules/bundled/travel/install', {}, { cookie: asHost })).status < 300, true, `the Itinerary installs in ${slug}`);

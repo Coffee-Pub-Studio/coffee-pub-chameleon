@@ -113,7 +113,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // handoff a page over the call gets: from=space and the names for its header), so a link inside it that leads on to
 // another page keeps its way back. `onCompositeLoad(frame)`: each page that loads in a composite's frame, so the page
 // can take the header links inside it (home, which must not navigate the top window away from the call).
-export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onArrange = null, onOpening = null, onUpdate = null } = {}) {
+export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onCompositeLoad = null, onTabs = null, onPopBlocked = null, onArrange = null, onOpening = null } = {}) {
   // The phone's tab bar (#modules-menu, `sdk-tabbar-tabs` while the window is a phone's width: space.js's placeSubnav):
   // a tab per module, Chat first; the conference is not a tab there (the call is the bar's pinned call item, space.js).
   // Wider than a phone the tab menu (openMenu, below) is the one place to show and hide modules: the page's shared menu
@@ -318,7 +318,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     saved.__open = columnMode() ? ids.filter((id) => { const p = opened.get(id); return !columnOwned(p) || kept(id); }) : ids;
     // Whether this person has ever had a module of their own on the canvas here (`__placed`; Thomas, 2026-11-19): chosen
     // in an empty area, opened from the Layout menu, or placed by a shape or a layout. Until then nothing is chosen, so
-    // the template's layout (the Default template's empty area with the chooser) comes back on each visit
+    // the template's layout (a shared workspace's empty area with the chooser) comes back on each visit
     // (opens-with.js, firstVisitShape). The chat and the call alone are not a choice. Never unset.
     if ([...opened.values()].some((p) => p.kind !== 'builtin')) saved.__placed = true;
     persist();
@@ -3234,8 +3234,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (menuOpen()) refreshHostMenu();
   }
 
-  // What the left nav, the phone drawer and the phone's tab bar list (plan-left-nav-layout.md, steps 4 and 6): moduleRows()'s
-  // and navModules()'s inputs from here (public/primary-nav.js; the page adds who is looking and the space). The built-in
+  // What the phone's tab bar lists: moduleRows()'s inputs from here (public/primary-nav.js). The built-in
   // modules only where they are the canvas's (not the always-on column's); `current` is the view shown on a narrow canvas.
   function navList() {
     return {
@@ -3255,10 +3254,9 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     paintLock();
     if (canvasEmpty) canvasEmpty.hidden = onCanvas();
     for (const a of areas.values()) a.menu?.redraw(); // an empty area's chooser lists only what is not open
-    onUpdate?.(); // the page's list of what is open (the left nav's module rows, navList) follows
     if (!inline()) { refreshMenu(); return; }
-    // The phone's tab bar (the Tab bar family, system.css): a tab per module, in the one order the left nav and the phone
-    // drawer read too (moduleRows(), primary-nav.js, from navList): the chat first; the conference is not a tab (the call is
+    // The phone's tab bar (the Tab bar family, system.css): a tab per module, in moduleRows()'s order
+    // (primary-nav.js, from navList): the chat first; the conference is not a tab (the call is
     // the bar's pinned call item, space.js); a locked workspace's tabs are the modules open in it (a tab never adds one,
     // plan-shared-workspaces.md, "Phones"). So the tabs are the workspace shown's: picking another (the phone drawer,
     // plan-left-nav-layout.md decision 8) shows it, and they follow. The current tab is the view being shown.
@@ -3581,25 +3579,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     builtinMode: (id) => opened.get(id)?.mode || null,
     // The view being shown on a narrow canvas (a phone: the chat, a module or the conference), or null wider.
     shownView: () => (isNarrow() ? view : null),
-    // What the left nav lists under the workspace shown: navList() above.
+    // What the phone's tab bar lists: navList() above (the page's checks read it to hold the tab bar against moduleRows()).
     navList,
-    // A left nav module row's press (the plan's lean): an open module's window into view and the keyboard on its title. It
-    // opens, closes and moves nothing (a floating one comes to the front, a window of its own is focused, a docked one is
-    // scrolled into view), so it does the same on a locked workspace. Says whether there was one to bring.
-    // On a narrow canvas (a phone: the drawer's module rows, plan-left-nav-layout.md step 6) one module shows at a time, so
-    // bringing one there is showing it, as its tab does.
-    bring(id) {
-      const mod = opened.get(readId(id));
-      if (!mod) return false;
-      if (mod.mode === 'window') { mod.win?.focus?.(); return true; }
-      if (isNarrow() && hiddenByView(mod.id)) setView(mod.id);
-      if (mod.mode === 'float' && mod.el?.style) front(mod.el);
-      const head = mod.frame?.titlebar || null;
-      (head || mod.el)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      const title = head?.querySelector('.mf-titlebar-title') || null;
-      if (title) title.focus(); else mod.el?.focus?.();
-      return true;
-    },
     // A notification's toast asks the call to open the module on the canvas.
     handleNotification(n) {
       if (n.scope !== 'space' || n.spaceId !== spaceId) return false;

@@ -38,6 +38,9 @@
       if (opts.onTooBig) opts.onTooBig();
     };
     ta.addEventListener('paste', (e) => {
+      // A picture on the clipboard: the page sends it, then its line goes in at the caret (opts.onFiles); other files are not taken.
+      const files = opts && opts.onFiles ? dlPictureFiles(e && e.clipboardData && e.clipboardData.files) : [];
+      if (files.length) { e.preventDefault(); if (!ta.readOnly) opts.onFiles(files); return; }
       // A clipboard that carries structure (Word, Docs, a web page) is pasted as Markdown (#800); one that does not, and the plain text, as it always was.
       const data = e && e.clipboardData;
       let html = '';
@@ -49,7 +52,26 @@
       if (max && ta.value.length - (ta.selectionEnd - ta.selectionStart) + made.markdown.length > max) { if (opts.onTooBig) opts.onTooBig(); return; }
       if (!doc.execCommand || !doc.execCommand('insertText', false, made.markdown)) { ta.setRangeText(made.markdown, ta.selectionStart, ta.selectionEnd, 'end'); bump(); } // execCommand keeps the box's undo
     });
+    // Pictures dropped on the box: the same way. Other files are not taken (the browser would leave the page for them).
+    const over = (e) => { if (opts && opts.onFiles && e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault(); };
+    ta.addEventListener('dragover', over);
+    const dropped = (e) => {
+      if (!opts || !opts.onFiles || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+      e.preventDefault();
+      const files = dlPictureFiles(e.dataTransfer.files);
+      if (files.length && !ta.readOnly) opts.onFiles(files);
+    };
+    ta.addEventListener('drop', dropped);
     return {
+      insertPictures(list) {
+        if (ta.readOnly || !Array.isArray(list) || !list.length) return false;
+        const text = dlPictureText(list, ta.value.slice(0, ta.selectionStart), ta.value.slice(ta.selectionEnd));
+        const max = opts && opts.sizeMax;
+        if (max && ta.value.length - (ta.selectionEnd - ta.selectionStart) + text.length > max) { if (opts.onTooBig) opts.onTooBig(); return false; }
+        ta.focus();
+        if (!doc.execCommand || !doc.execCommand('insertText', false, text)) { ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end'); bump(); }
+        return true;
+      },
       getText: () => ta.value,
       setText: (text) => { ta.value = text; rev += 1; },
       setReadOnly: (on) => { ta.readOnly = Boolean(on); },
@@ -70,7 +92,7 @@
       },
       // Copy's fallback for a browser without the clipboard: select what is there.
       selectAll: () => { ta.focus(); ta.select(); },
-      destroy: () => { ta.removeEventListener('input', bump); ta.removeEventListener('paste', guard); fns.length = 0; },
+      destroy: () => { ta.removeEventListener('input', bump); ta.removeEventListener('paste', guard); ta.removeEventListener('dragover', over); ta.removeEventListener('drop', dropped); fns.length = 0; },
     };
   }
 
@@ -90,6 +112,7 @@
       onChange: (fn) => { fns.push(fn); },
       revision: () => rev,
       run: (action) => { if (dlActionFn(action)) change(`${value}[${action}]`); },
+      insertPictures: (list) => { change(`${value}${list.map((p) => `![${p.alt || ''}](upload:${p.id})`).join('')}`); return true; },
       destroy: () => { fns.length = 0; },
       type: (v) => change(v),
     };

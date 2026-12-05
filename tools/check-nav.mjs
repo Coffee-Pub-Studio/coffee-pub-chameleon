@@ -38,11 +38,11 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, navModules, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { pageAnchor, profileEntries, profileDestinationLabel, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, hereCount, asidePlaceholder, whereWords, offStream, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, iconMatches, gridStep, tileRefTarget, tileHeading, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
-const { spaceNavLabel, navModuleRows, NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords } = await import(pathToFileURL(spaceNavCopy).href);
+const { spaceNavLabel, NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml } = await import(pathToFileURL(spaceNavCopy).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -538,13 +538,29 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.ok(!/modules-toggle/.test(space), 'no #modules-toggle');
   assert.ok(!/id: 'layout-menu'|openLayoutMenu|layoutButtonShown/.test(space), 'no Layout button');
   assert.match(space, /caret\.className = 'layout-tab-menu';\n\s*caret\.dataset\.tabMenu = t\.layout;/, 'an editable tab wears a caret');
+  // One caret for every control that opens a menu in the left nav (Thomas, 2026-12-04): the space switcher, each workspace's
+  // menu draw space-nav.js's menuCaretHtml (the switcher's small filled triangle); a chevron means
+  // expand or collapse and is never drawn for these, so the rows cannot drift from the switcher.
+  {
+    const navSrc = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+    assert.match(menuCaretHtml('space-switcher-caret'), /^<i class="fa-solid fa-caret-down fa-fw space-switcher-caret" aria-hidden="true"><\/i>$/, 'the shared caret is the switcher\'s fa-caret-down');
+    assert.match(space, /import \{ createSpaceNav, menuCaretHtml \} from '\/space-nav\.js';/, 'space.js takes the caret from the left nav\'s piece');
+    assert.match(space, /spaceSwitcherButton\.innerHTML = [^\n]*menuCaretHtml\('space-switcher-caret'\);/, 'the switcher draws the shared caret');
+    assert.match(space, /caret\.innerHTML = menuCaretHtml\(\);/, 'each workspace row\'s menu draws the shared caret');
+    assert.ok(!/space-nav-new/.test(navSrc), 'no New workspace row, caret or menu button is drawn in the list');
+    const cssSrc = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+    assert.match(cssSrc, /\.space-nav \.space-switcher-caret,\n\.topbar\.menu-open \.links \.space-nav \.space-switcher-caret \{\n\s*width: 1\.25em;\n\s*font-size: var\(--text-11\);\n\s*color: var\(--text-muted\);/, 'the switcher\'s caret is the rows\' size and colour, in the phone drawer too');
+    assert.match(cssSrc, /\.layout-tabs > \.layout-tab-menu \{[^}]*color: var\(--text-muted\);[^}]*font-size: var\(--text-11\);/, 'a row\'s menu is the same 11px muted caret');
+    const rowCaret = space.slice(space.indexOf("caret.className = 'layout-tab-menu';"), space.indexOf('return [b, side, caret];'));
+    assert.ok(rowCaret.length > 50 && !/chevron/.test(rowCaret.replace(/\/\/[^\n]*/g, '')) && !/chevron-down/.test(navSrc), 'no chevron on a workspace row\'s menu');
+  }
   assert.match(space, /canvas\.openMenu\(at, \(\) => tabMenuLead\(id\), \(\) => tabMenuItems\(id\)\);/, 'it opens the canvas\'s menu under the chevron, with the page\'s lead before Arrange and the tab\'s own entries after it');
   assert.match(space, /layoutTabsEl\.addEventListener\('contextmenu', \(event\) => \{/, 'right-click and the menu key open it too');
   assert.ok(!/canShowTab|mountMenu|show: /.test(space.slice(space.indexOf('function enterSetup('), space.indexOf('function leaveSetup('))), 'Set up draws no menu of modules: no Modules tab of personal controls');
   assert.match(space, /setupTool\.addEventListener\('click', \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)\);/, 'Set up opens on its first tab');
-  assert.match(space, /icon: 'sliders', label: setupLabel\(\), element: setupTool, visible: setupShown \};/, 'its registry entry (a phone\'s) is named by setupLabel too');
-  assert.match(space, /function setupLabel\(\) \{\n\s*return configurationLabel\(word, inAside\(\)\);/, 'Set up\'s tooltip and name come from configurationLabel, the panel\'s title helper');
-  assert.match(space, /function registerWordTools\(\) \{\n\s*nameModuleChooser\(\);\n\s*paintSetupLabel\(\);/, 'and follow the environment\'s words once they are in');
+  assert.match(space, /icon: 'sliders', label: CONFIGURATION_LABEL, element: setupTool, visible: setupShown \};/, 'its registry entry (a phone\'s) is named Configuration too');
+  assert.match(space, /const label = CONFIGURATION_LABEL;/, 'Set up\'s tooltip and name are CONFIGURATION_LABEL, the panel\'s title');
+  assert.ok(!/configurationLabel|setupLabel\(|paintSetupLabel/.test(space), 'no space-word label left: one word for every space');
   assert.ok(!/label: 'Set up'/.test(space), 'no fixed "Set up" label on the tool');
   // The menu is the shared one (host-menu.js), drawn from the canvas's items: Open for you, then the page's (Layouts,
   // Rename, Delete), then Arrange, then the note.
@@ -618,7 +634,7 @@ test('the tab menu (plan-workspaces.md, decisions 40 and 44; Thomas, 2026-11-24)
   assert.match(space, /noteEl: menuNote,/);
 });
 
-test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): the layouts for everyone that load as their tab does, New layout for everyone for those who may share, Rename and Delete only on a workspace the person added; New workspace in the tabs\' "..."; no saved layouts or favorites of one\'s own', () => {
+test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): the layouts for everyone that load as their tab does, New layout for everyone for those who may share, Rename and Delete only on a workspace the person added; New workspace from the + in the left nav\'s foot; no saved layouts or favorites of one\'s own', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const items = space.slice(space.indexOf('function tabMenuItems(id) {'), space.indexOf('async function deleteShared('));
   // Bring everyone here is the menu's lead (one menu per tab, Thomas, 2026-12-03), not an entry of the workspace's own.
@@ -639,10 +655,11 @@ test('a tab menu\'s own entries (plan-workspaces.md, decisions 39, 40 and 44): t
   // Read again as a menu opens, drawn again while it is open.
   assert.match(space, /onMenu: \(open\) => \{ if \(open\) refreshLayouts\(\); \},/);
   assert.match(space, /mayOwn\(\) \? layoutRequest\('GET', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`\)\.catch\(\(\) => null\) : null,/, 'the person\'s own workspaces, beside the layouts');
-  // New workspace: the left nav's row under the workspaces and its chevron's menu (plan-left-nav-layout.md, step 4), a name
+  // New workspace: the plus in the left nav's foot opens its menu (plan-left-nav-layout.md, step 4), a name
   // in the small sheet, POST, then its tab is shown; the limit says so.
   assert.match(space, /\{ icon: 'plus', label: 'New workspace', onPick: \(\) => \{ tabMenuOpener = from; openNewWorkspace\(\); \} \}/);
-  assert.match(space, /function newWorkspaceRow\(from\) \{/, 'the row itself names the workspace at once');
+  assert.ok(!/newWorkspaceRow/.test(space), 'a press on the plus makes nothing: no function names a workspace on a bare press');
+  assert.match(space, /onAdd: \(from\) => openNewWorkspaceMenu\(from\),/, 'the plus opens New workspace\'s menu and nothing else');
   const add = space.slice(space.indexOf('function openNewWorkspace() {'), space.indexOf('function renameWorkspace('));
   assert.match(add, /layoutRequest\('POST', `\/api\/spaces\/\$\{encodeURIComponent\(id\)\}\/workspaces`, \{ name \}\)/);
   assert.match(add, /pressLayoutTab\(workspace\.id\);/);
@@ -746,7 +763,7 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.ok(!/api\('GET', '\/api\/modules'\)/.test(space.slice(space.indexOf('// --- the layouts and workspaces of the space'), space.indexOf('// Change icon (plan-layout-views.md'))), 'the Layouts section asks for no catalog: nothing beyond GET .../layouts');
   assert.ok(sheet.indexOf('const startRecord = picker.value();') > sheet.indexOf('const picker = createLayoutPicker({'), 'the start record is the picker\'s read, so an unchanged Edit sheet is not dirty');
   assert.match(sheet, /if \(!savedNow && backTo\) backToLayouts\(backTo\);/, 'Cancel and Escape put the keyboard back on Edit layout in the tab menu');
-  assert.match(sheet, /else if \(!savedNow && \[spaceNav\.newButton, spaceNav\.newMenu\]\.includes\(tabMenuOpener\) && tabMenuOpener\.getClientRects\(\)\.length\) tabMenuOpener\.focus\(\);/, 'a new one asked for from New workspace goes back there');
+  assert.match(sheet, /else if \(!savedNow && tabMenuOpener === spaceNav\.addButton && tabMenuOpener\.getClientRects\(\)\.length\) tabMenuOpener\.focus\(\);/, 'a new one asked for from the plus\'s menu goes back to the plus');
   assert.match(sheet, /setTimeout\(\(\) => \{ const caret = tabMenuButton\(currentLayoutTab\);/, 'Save puts the keyboard on the tab\'s caret once the list is drawn again');
   const back = space.slice(space.indexOf('function backToLayouts('), space.indexOf('// Change icon (plan-layout-views.md'));
   assert.match(back, /if \(!canvas\.menuOpen\(\)\) openTabMenu\(currentLayoutTab\);/, 'the tab menu opens again under the shown tab\'s caret');
@@ -761,7 +778,7 @@ test('layouts for everyone are shapes (plan-layout-picker.md, step 6): New layou
   assert.match(fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8'), /:is\([^)]*\.layout-shape-sheet[^)]*\) \{ --dlg-w: var\(--dlg-w-browse\); \}/);
   assert.ok(!/--dlg-w:/.test(css), 'no --dlg-w in style.css');
   // Set up's First visit points to the picker, not to a free-form save.
-  assert.match(setup, /Make one with New workspace for everyone, in the menu at the end of the tabs\./, "Set up's Layout tab points to the tabs' menu, where a workspace for everyone is made");
+  assert.match(setup, /Make one with New workspace for everyone, from the \+ at the foot of the left nav\./, "Set up's Layout tab points to the + in the left nav's foot, where a workspace for everyone is made");
   assert.ok(!/save one from the/.test(setup), 'the old way is gone');
 });
 
@@ -927,7 +944,7 @@ test('layoutTabs() (plan-shared-workspaces.md, step 3): the bar in its order, a 
   assert.deepEqual(layoutTabs({ bar, system, shared }), [], 'no space: none');
 });
 
-test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s modules in the phone tab bar\'s order, as the canvas holds them; none for an aside, a guest or no space', () => {
+test('moduleRows() (plan-left-nav-layout.md, step 3): the workspace\'s modules in the phone tab bar\'s order, as the canvas holds them', () => {
   const builtin = [
     { id: 'assistant', name: 'Assistant', icon: 'wand-magic-sparkles', order: 20 },
     { id: 'conference', name: 'Conference', icon: 'video', order: 5 },
@@ -938,7 +955,7 @@ test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s m
     { id: 'calendar', name: 'Calendar', icon: 'calendar-days' },
     { id: 'maps', name: 'Maps', icon: 'map-location-dot' },
   ];
-  const nav = (more = {}) => navModules({ builtin, modules, space: 'keep', ...more });
+  const nav = (more = {}) => moduleRows({ builtin, modules, ...more });
   // The order: built-ins by their order (never the conference), then the modules as the server listed them.
   const all = nav();
   assert.deepEqual(all.map((r) => r.id), ['chat', 'assistant', 'planner', 'calendar', 'maps'], 'built-ins by order, the conference left out, then the modules in their own order');
@@ -951,8 +968,8 @@ test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s m
   // A workspace of one module, and none.
   assert.deepEqual(nav({ builtin: [], modules: [modules[1]] }).map((r) => r.id), ['calendar'], 'a workspace of one module');
   assert.deepEqual(nav({ builtin: [], modules: [] }), [], 'no modules: an empty list, not an error');
-  assert.deepEqual(navModules({ space: 'keep' }), [], 'nothing read yet: none');
-  assert.deepEqual(navModules({ builtin: null, modules: null, open: null, unread: null, space: 'keep' }), [], 'a list that is not a list: none');
+  assert.deepEqual(moduleRows(), [], 'nothing read yet: none');
+  assert.deepEqual(moduleRows({ builtin: null, modules: null, open: null, unread: null }), [], 'a list that is not a list: none');
   // A module the person may not see: not in the server's list, so never drawn, open or not; a built-in switched off for them likewise.
   assert.deepEqual(nav({ modules: [modules[0], modules[2]], open: ['calendar', 'planner'] }).map((r) => r.id), ['chat', 'assistant', 'planner', 'maps'], 'a module the server did not list is not shown, though the workspace names it');
   assert.deepEqual(nav({ builtin: [{ ...builtin[2], allowed: false }, builtin[0]] }).map((r) => r.id), ['assistant', 'planner', 'calendar', 'maps'], 'a built-in the person may not use is left out');
@@ -978,10 +995,8 @@ test('navModules() (plan-left-nav-layout.md, step 3): the current workspace\'s m
   assert.deepEqual(nav({ locked: true }).map((r) => r.id), ['chat', 'assistant'], 'locked with none open: the built-ins');
   // Unread counts as the canvas counts them: a whole number above zero.
   assert.deepEqual(nav({ unread: { chat: 3, planner: 12, maps: 0, calendar: -2, assistant: 'x' } }).map((r) => r.unread), [3, 0, 12, 0, 0]);
-  // Who gets a list, as layoutTabs() does.
-  assert.deepEqual(nav({ guest: true }), [], 'a guest: none');
-  assert.deepEqual(nav({ aside: true }), [], 'an aside: none');
-  assert.deepEqual(navModules({ builtin, modules }), [], 'no space: none');
+  // No gate: a guest's and an aside's tab bar read it too, so who may have a list is not decided here.
+  assert.deepEqual(nav({ guest: true, aside: true, space: '' }).map((r) => r.id), all.map((r) => r.id), 'no gate in the rule');
   // Not a second source of truth: it reads only what is passed, so the same inputs give the same list (and none is changed).
   const before = JSON.stringify([builtin, modules]);
   assert.deepEqual(nav({ open: ['chat'], current: 'chat' }), nav({ open: ['chat'], current: 'chat' }));
@@ -2468,7 +2483,7 @@ fs.copyFileSync(path.join(ROOT, 'public/space-setup.js'), setupCopy);
   copyImports('space-setup.js');
   assert.ok(['action-bar.js', 'phase-sheet.js', 'ai-sees.js'].every((f) => copied.has(f)), 'the panel\'s imports are copied with it');
 }
-const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, configurationLabel, MODERATOR_FIELDS, tabOfField, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, withOpensFirst, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
+const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, CONFIGURATION_LABEL, MODERATOR_FIELDS, tabOfField, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, withOpensFirst, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 test('Set up: a right-zone tool after your picture, before the window controls, for owners, the admin and moderators; Save and Cancel are the panel\'s action bar, not the top bar\'s', () => {
@@ -2572,10 +2587,10 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(setup, /<span class="setup-tab-dot" aria-hidden="true" hidden><\/span><span class="visually-hidden setup-tab-unsaved"><\/span>/);
   assert.match(setup, /textContent = on \? ', unsaved changes' : '';/, 'the dot is said to a screen reader');
   assert.match(setup, /ArrowRight: at \+ 1, ArrowLeft: at - 1, Home: 0, End: all\.length - 1/, 'the arrows move between tabs');
-  assert.equal(configurationLabel((k, o) => (k === 'aside' ? 'whisper' : 'campaign').replace(/^./, (c) => (o && o.cap ? c.toUpperCase() : c))), 'Campaign Configuration', 'the space word');
-  assert.equal(configurationLabel((k, o) => (k === 'aside' ? 'whisper' : 'campaign').replace(/^./, (c) => (o && o.cap ? c.toUpperCase() : c)), true), 'Whisper Configuration', 'the aside\'s word in an aside');
-  assert.match(setup, /<h2 id="space-setup-title">\$\{esc\(one \? tabLabel\(tabs\[0\]\) : configLabel\(\)\)\}<\/h2>/, 'the panel\'s title is the button\'s name');
-  assert.match(setup, /aria-label="\$\{esc\(configLabel\(\)\)\}"/, 'the tab row is named the same');
+  assert.equal(CONFIGURATION_LABEL, 'Configuration', 'one word for every space word (Trip, Campaign, Project) and an aside: no space word in it');
+  assert.ok(!/configurationLabel|configLabel\(/.test(setup), 'no space-word label helper left');
+  assert.match(setup, /<h2 id="space-setup-title">\$\{esc\(one \? tabLabel\(tabs\[0\]\) : CONFIGURATION_LABEL\)\}<\/h2>/, 'the panel\'s title is the button\'s name');
+  assert.match(setup, /aria-label="\$\{esc\(CONFIGURATION_LABEL\)\}"/, 'the tab row is named the same');
   assert.match(setup, /const tabLabel = \(id\) => tabLabelOf\(id, word\);/, 'tab labels: tabLabelOf, Members and Modules in the environment\'s words');
   assert.ok(!/setup-full|Full settings/.test(setup), 'the panel\'s Full settings link is gone (step 6)');
   assert.match(setup, /discardWords: 'Discard your changes\?',/, 'Escape and Cancel ask host.ui.editor\'s question');
@@ -2959,7 +2974,7 @@ test('the one bar: the switcher at the left nav\'s top wider than a phone, in th
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /const SWITCHER_TOOL = \{ id: 'space-switcher', bar: 'primary', zone: 'left', group: 'where', order: 9\.5, [^\n]*element: spaceSwitcher, visible: \(\) => oneBar\(\) \};\nnav\.register\(SWITCHER_TOOL\);/, 'on a phone the switcher after the Spaces slot (9), before the breadcrumb (10) (step 8: the phone\'s row)');
   // Wider than a phone it is the left nav's head (plan-left-nav-layout.md, step 4): out of the registry, back on a phone.
-  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncNavModules = () =>'));
+  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
   assert.match(sync, /if \(nav\.get\('space-switcher'\)\) nav\.unregister\('space-switcher'\);/, 'wider than a phone the switcher leaves the top bar');
   assert.match(sync, /if \(!nav\.get\('space-switcher'\)\) nav\.register\(SWITCHER_TOOL\);/, 'and comes back on a phone');
   assert.match(space, /const oneBar = \(\) => Boolean\(currentSpace\) && !viewingHome && !guestToken && me\?\.role !== 'guest';/, 'in a space, not home over it, never a guest');
@@ -3157,15 +3172,19 @@ test('Modified (layout menu, 2026-11-11): layoutDiffers() compares arrangements;
 });
 
 fs.rmSync(layoutsDir, { recursive: true, force: true });
-test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces, the modules of the one shown, New workspace and Set up; never on Home, in an aside, for a guest or on a phone', () => {
-  // Pure: its name, and the rows under the workspace shown (only the open modules: a press brings one into view).
+test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding the switcher, the workspaces and, in the foot, the fold, the plus (New workspace\'s menu) and Set up, no module rows; never on Home, in an aside, for a guest or on a phone', () => {
+  // Pure: its name.
   assert.equal(spaceNavLabel('Lisbon in autumn'), 'Lisbon in autumn and workspaces');
   assert.equal(spaceNavLabel('  '), 'Workspaces');
-  assert.deepEqual(navModuleRows([{ id: 'a', open: true }, { id: 'b', open: false }, null, { id: 'c', open: true }]).map((r) => r.id), ['a', 'c']);
-  assert.deepEqual(navModuleRows(null), []);
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.match(piece, /el\.className = 'space-nav';\n\s*el\.id = 'space-nav';/);
-  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list">[\s\S]*<div class="space-nav-foot">\n\s*<button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden>[\s\S]*?<\/button>\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"/, 'head, list, foot (the phone drawer\'s Leave and the fold button in it)');
+  assert.match(piece, /<div class="space-nav-head"><\/div>\n\s*<div class="space-nav-list"><\/div>\n\s*<div class="space-nav-foot">\n\s*<button type="button" class="space-nav-fold" id="space-nav-fold"[^>]*>[\s\S]*?<\/button>\n\s*<button type="button" class="space-nav-add" id="space-nav-add"[^>]*aria-haspopup="menu" aria-expanded="false" hidden>[\s\S]*?<\/button>\n\s*<button type="button" class="core-link space-nav-row space-nav-leave" id="space-nav-leave" hidden>/, 'head, list, foot (the fold button first, then the plus, then the phone drawer\'s Leave)');
+  assert.ok(!/space-nav-new|onNewMenu|showNew\b/.test(piece), 'no New workspace row, caret or old handler is left in the piece');
+  assert.match(piece, /addButton\.addEventListener\('click', \(\) => onAdd\?\.\(addButton\)\);/, 'the plus opens the menu on a press');
+  assert.match(piece, /addButton\.addEventListener\('contextmenu'/, 'right-click and Shift+F10 on the plus open the same menu');
+  assert.ok(!/onNew\b/.test(piece) && !/list\.addEventListener\('contextmenu'/.test(piece), 'the plus only opens the menu, and the empty list opens nothing');
+  assert.match(piece, /if \(setup && setup\.parentNode !== foot\) foot\.append\(setup\);/, 'Set up (Configuration) goes last in the foot: the fold button precedes it, on screen and in the keyboard\'s order');
+  assert.ok(!/foot\.prepend\(setup\)/.test(piece), 'never before the fold button');
   assert.ok(!/style\.(color|background)|#[0-9a-f]{3,6}\b/i.test(piece), 'no colours of its own: the theme\'s, in style.css');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   // Where it shows: the one bar (a space, not Home over it, never a guest), never an aside, never a phone.
@@ -3177,19 +3196,40 @@ test('the left nav (plan-left-nav-layout.md, step 4): one drawn piece holding th
   assert.match(space, /document\.body\.appendChild\(spaceBodyEl\);/, 'and back');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   assert.match(html, /<div class="space-body" id="space-body">[\s\S]*?<div class="space-area" id="space-area">[\s\S]*?<div class="work" id="work">/);
-  // A module row brings that module into view and focus; it opens, closes and moves nothing.
-  assert.match(space, /function bringModule\(id\) \{\n\s*canvas\.bring\(id\);\n\}/);
+  // No module rows (Thomas, 2026-12-04: what a workspace holds is not actionable in the nav): the nav is the switcher, the
+  // workspaces and the foot (fold, plus, Set up or Leave), wide, folded and as the phone drawer.
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
-  const bring = canvasJs.slice(canvasJs.indexOf('    bring(id) {'), canvasJs.indexOf('    handleNotification(n) {'));
-  assert.match(bring, /if \(mod\.mode === 'float' && mod\.el\?\.style\) front\(mod\.el\);/, 'a floating one comes to the front');
-  assert.ok(!/close|openModule|dock\(/.test(bring), 'bring() only shows and focuses');
-  assert.equal((bring.match(/setView/g) || []).length, 1, 'one view change');
-  assert.match(bring, /if \(isNarrow\(\) && hiddenByView\(mod\.id\)\) setView\(mod\.id\);/, 'on a narrow canvas (the phone drawer, step 6) bringing one is showing it, as its tab does');
+  const styles = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  assert.ok(!/drawModules|data-nav-module|onModule|space-nav-module|navModuleRows/.test(piece), 'the piece draws no module rows');
+  assert.ok(!/drawNavModules|syncNavModules|bringModule|navModules|canvas\.bring\(|canvas\.navList\(/.test(space), 'the page draws no module rows under a workspace');
+  assert.ok(!/bring\(id\) \{|onUpdate/.test(canvasJs), 'the canvas has no bring() for a row and tells the page of no update');
+  assert.ok(!/space-nav-module/.test(styles), 'the stylesheet has no rule for a module row');
+  assert.ok(!/export function navModules/.test(fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8')), 'navModules() is gone: only the tab bar reads moduleRows()');
   // The stylesheet: its width token, never at 640px and below, the top bar's breadcrumb not drawn beside it.
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.match(css, /--space-nav-w: 232px;/);
   assert.match(css, /\.space-nav \{[^}]*width: var\(--space-nav-w\);[^}]*background: var\(--nav-primary-bg\);/);
   assert.match(css, /@media \(max-width: 640px\) \{\n\s*\.space-nav \{\n\s*display: none;/, 'no nav on a phone (step 6 draws it as the drawer)');
+});
+
+test('the left nav\'s head is a header band, not a row (Thomas, 2026-12-04): the strip row\'s height, a surface and rule of its own, the name larger and heavier than the rows\', one line', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  const rule = (sel) => { const at = css.indexOf(`\n${sel} {`); assert.ok(at >= 0, `${sel} is a rule`); return css.slice(at, css.indexOf('}', at)); };
+  const head = rule('.space-nav-head');
+  assert.match(head, /box-sizing: border-box;\n\s*height: var\(--status-strip-h\);/, 'the band is the status strip\'s row height, by the same token (the strip row is border-box with its rule at the foot)');
+  assert.match(head, /border-bottom: 1px solid var\(--border\);/, 'a rule below it, the strip row\'s');
+  assert.match(head, /background: color-mix\(in srgb, var\(--header-text\) \d+%, var\(--nav-primary-bg\)\);/, 'a surface of its own from the theme\'s tokens: not the nav\'s, not the row fill');
+  assert.match(head, /--nav-font-size: var\(--text-16\);/, 'the name is larger than the rows\' 13px (--text-13)');
+  assert.match(head, /--nav-font-weight: 700;/, 'and heavier than the rows\' 600');
+  assert.match(rule('.space-nav-head > .space-switcher'), /font-family: var\(--font-display\);/, 'in the display face, as a space\'s name is on Home');
+  assert.doesNotMatch(css.slice(css.indexOf('.space-nav-head {'), css.indexOf('.space-nav-list {')), /border: 1px solid var\(--border\);\n\s*text-align/, 'no bordered field look on the switcher');
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  assert.match(space, /spaceSwitcherButton\.className = 'core-link space-switcher-button';/, 'the one switcher button, drawn once, kept');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.match(piece, /<div class="space-nav-head"><\/div>/, 'the head carries no row class (space-nav-row, core-link)');
+  assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-head > \.space-switcher > button\.space-switcher-button \{[^}]*width: var\(--tab-h-default\);[^}]*height: var\(--tab-h-default\);/, 'folded: the icon alone, centred in the same band');
+  assert.match(css, /\.space-nav\.space-nav-drawer > \.space-nav-head \{\n\s*height: auto;\n\s*min-height: calc\(var\(--tab-h-tap\) \+ var\(--space-2\)\);/, 'the drawer\'s band holds a 44px target');
+  assert.match(css, /\.topbar\.menu-open \.links \.space-nav-drawer > \.space-nav-head > \.space-switcher > button\.space-switcher-button \{\n\s*min-height: var\(--tab-h-tap\);/, 'its button is 44px tall');
 });
 
 test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): the nav strip of icons, the start by the width until the person chooses, one key for every space written only by a press', () => {
@@ -3223,8 +3263,6 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   // Folded, every control names itself with the shared tooltip; the browser's own title is held back.
   assert.match(piece, /b\.dataset\.tip = words;/);
   assert.match(piece, /b\.removeAttribute\('title'\);/);
-  // New workspace's menu opens from its row too (the folded nav draws no chevron).
-  assert.match(piece, /newButton\.addEventListener\('contextmenu'/);
   // The page: the canvas takes the width through its own resize path; the nav follows the window it is in (popped out).
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /function spaceNavFolded\(\) \{\n\s*paintSetupTool\(\);\n\s*canvas\.resized\(\);\n\s*applyLayout\(\);\n\}/);
@@ -3238,7 +3276,7 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   assert.match(css, /--space-nav-w-folded: 56px;/);
   assert.match(css, /\.space-nav\.space-nav-folded \{\n\s*width: var\(--space-nav-w-folded\);/);
   const hides = css.slice(css.indexOf('.space-nav.space-nav-folded .core-label,'), css.indexOf('display: none;', css.indexOf('.space-nav.space-nav-folded .core-label,')));
-  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.space-nav-modules', '.space-nav-new-menu', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
+  for (const sel of ['.core-label', '.crumb-label', '.space-switcher-caret', '.layout-tab-menu', '.layout-modified']) assert.ok(hides.includes(sel), `folded, ${sel} is not drawn`);
   assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side > \.tab-faces \{\n\s*display: none;/, 'no faces folded');
   assert.match(css, /\.space-nav\.space-nav-folded > \.space-nav-list > \.layout-tabs > \.layout-tab-side::after \{\n\s*content: attr\(data-count\);/, 'a count instead');
   const block = css.slice(css.indexOf('/* space-nav:start'), css.indexOf('/* space-nav:end */'));
@@ -3246,16 +3284,38 @@ test('the left nav folds (plan-left-nav-layout.md, step 5; decisions 2 and 9): t
   assert.ok(!/@media[^{]*max-width: 640px[^{]*\{[^}]*space-nav-folded/.test(css), 'no fold rule at a phone\'s width');
 });
 
+test('the nav\'s foot and the Configuration panel (Thomas, 2026-12-04): the fold button at the foot\'s start, the plus, then Configuration; the panel opens beside the left nav, not at the window\'s right edge', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
+  const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
+  const rule = (sel) => { const at = css.indexOf(`\n${sel} {\n`); assert.ok(at >= 0, `${sel} has a rule`); return css.slice(at, css.indexOf('}', at)); };
+  // (a) The fold first: nothing pushes it to the end any more, and Configuration fills the rest of the row.
+  const fold = rule('.space-nav-foot > .space-nav-add'); // the fold button and the plus share one rule
+  assert.match(css, /\n\.space-nav-foot > \.space-nav-fold,\n\.space-nav-foot > \.space-nav-add \{/, 'the fold button and the plus are the same size');
+  const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
+  assert.ok(piece.indexOf('id="space-nav-fold"') < piece.indexOf('id="space-nav-add"') && piece.indexOf('id="space-nav-add"') < piece.indexOf('id="space-nav-leave"'), 'in the page the fold comes first, then the plus, then Leave (Configuration is appended after them)');
+  assert.ok(!/margin-left: auto/.test(fold), 'the fold button is not pushed to the foot\'s end');
+  assert.match(rule('.space-nav-foot > .space-nav-setup'), /flex: 1 1 auto;/, 'Configuration fills the row after it');
+  assert.ok(!/\sorder:/.test(fold) && !/row-reverse|column-reverse/.test(rule('.space-nav-foot')), 'the order on screen is the order in the page, so the keyboard follows it');
+  // (b) The panel's left edge is the nav's right edge (open or folded), not the window's right edge.
+  const panel = rule('.space-setup');
+  assert.match(panel, /left: var\(--setup-left, 0px\);/, 'anchored to --setup-left');
+  assert.ok(!/\n\s*right: 0;/.test(panel), 'not anchored to the window\'s right edge');
+  assert.match(panel, /width: min\(460px, calc\(100vw - var\(--setup-left, 0px\)\)\);/, '460px, never past the window');
+  assert.match(space, /const left = navEl\.ownerDocument === document && navEl\.parentNode === spaceBodyEl && navEl\.getClientRects\(\)\.length \? navEl\.getBoundingClientRect\(\)\.right : 0;\n\s*spaceSetup\.el\.style\.setProperty\('--setup-left', /, 'placeSetupSide sets it from the nav\'s right edge');
+  assert.match(space, /setupHeaderWatch\.observe\(spaceNav\.el\);/, 'and follows a fold');
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) and \(min-width: 641px\) \{\n\s*\.space-setup:not\(\[hidden\]\) \{\n\s*animation: space-setup-in/, 'it slides in from the nav only when motion is welcome, never on a phone');
+  const phone = css.slice(css.indexOf('@media (max-width: 640px) {\n  .space-setup {'));
+  assert.match(phone.slice(0, phone.indexOf('}')), /left: 0;\n\s*width: 100vw;/, 'on a phone it is still the full-screen sheet');
+});
+
 test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same nav in the menu, the switcher at its top, Leave in its foot, never folded; a workspace picked there sets the tab bar, which reads the one module order', () => {
-  // The one order rule: navModules() is moduleRows() behind the gate (no list for a guest, an aside or no space); the tab bar
-  // reads moduleRows() itself, since a guest and an aside have a tab bar too.
+  // The one order rule: the phone's tab bar reads moduleRows() (a guest and an aside have a tab bar too); the drawer lists no
+  // modules, a workspace picked in it sets what the tab bar shows.
   const builtin = [{ id: 'chat', name: 'Chat', icon: 'comments', order: 10 }, { id: 'conference', name: 'Conference', icon: 'video', order: 5 }];
   const modules = [{ id: 'travel', name: 'Itinerary', icon: 'suitcase' }, { id: 'dest:calendar', name: 'Calendar', icon: 'calendar-days' }, { id: 'todo', name: 'To-do', icon: 'list-check' }];
   const inputs = { builtin, modules, open: ['chat', 'dest:calendar'], current: 'dest:calendar', unread: { todo: 2 } };
-  assert.deepEqual(moduleRows(inputs), navModules({ ...inputs, space: 'keep' }), 'the same rows, one rule');
   assert.deepEqual(moduleRows(inputs).map((r) => r.id), ['chat', 'travel', 'dest:calendar', 'todo'], 'a composite (the Calendar, the Map) is a row in its main\'s place');
   assert.deepEqual(moduleRows({ ...inputs, guest: true, aside: true }).map((r) => r.id), ['chat', 'travel', 'dest:calendar', 'todo'], 'no gate: a guest\'s and an aside\'s tab bar');
-  assert.deepEqual(navModules({ ...inputs, space: 'keep', guest: true }), [], 'the nav and the drawer: none for a guest');
   assert.deepEqual(moduleRows({ ...inputs, locked: true }).map((r) => r.id), ['chat', 'dest:calendar'], 'a locked workspace: the modules open in it, so picking one makes the tabs its modules');
   assert.deepEqual(moduleRows({ ...inputs, modules: [{ id: 'dest:Bad', name: 'x' }, { id: 'nope:calendar', name: 'y' }] }).map((r) => r.id), ['chat'], 'only dest:<id> besides a module\'s id');
   // The piece: a drawer mode that never folds and never writes the key; Leave in its foot.
@@ -3270,7 +3330,7 @@ test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same n
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /function spaceDrawerShown\(\) \{\n\s*return oneBar\(\) && !inAside\(\) && phoneWidth\(\) && !\(settingUp && hasOwnerRights\(me\)\);/, 'on a phone where the nav would be drawn wider: never a guest, an aside or Home; and not while Set up\'s name input is the top bar\'s');
   assert.match(space, /const DRAWER_TOOL = \{ id: 'space-nav', bar: 'primary', zone: 'right', group: 'menu-where', order: 1\.5, element: spaceNav\.el, visible: \(\) => spaceDrawerShown\(\) \};/, 'first in the menu after the environment\'s name');
-  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncNavModules = () =>'));
+  const sync = space.slice(space.indexOf('\nsyncSpaceNav = () => {'), space.indexOf('\nsyncSpaceNav();'));
   assert.match(sync, /if \(!nav\.get\('space-nav'\)\) nav\.register\(DRAWER_TOOL\);/);
   assert.match(sync, /nav\.unregister\('space-nav'\);/);
   assert.match(sync, /if \(!drawer && spaceNav\.el\.parentNode !== spaceBodyEl\) spaceBodyEl\.prepend\(spaceNav\.el\);/, 'back in #space-body, first, wider');
@@ -3283,7 +3343,7 @@ test('the phone drawer (plan-left-nav-layout.md, step 6; decision 8): the same n
   assert.match(space, /pressLayoutTab\(button\.dataset\.layoutTab, button\);\n\s*\/\/[^\n]*\n\s*if \(spaceNav\.isDrawer\(\)\) closeNavMenu\(\{ focus: true \}\);\n\s*else if \(button\.isConnected\) button\.focus\(\);/);
   assert.match(space, /if \(remember\) rememberLayout\(id\);/);
   assert.match(space, /if \(id === currentLayoutTab && hasMenu\(id\) && !spaceNav\.isDrawer\(\)\) \{ canvas\.openMenu\(/, 'in the drawer the shown workspace\'s chevron opens the page\'s entries (the canvas draws no menu on a phone)');
-  assert.match(space, /if \(spaceNav\.isDrawer\(\)\) paintTabSides\(\{ draw: false \}\);/, 'its faces and chevrons measured as it opens');
+  assert.match(space, /new ResizeObserver\(\(\) => \{ if \(fitTabSides\(\)\) nav\.draw\('primary'\); \}\)\.observe\(layoutTabsEl\);/, 'its faces and chevrons measured again whenever the row\'s width changes: the drawer opened, the nav folded or opened (restore-layout checks it drawn)');
   // The menu: the switcher's own entries leave it while the drawer holds the switcher; the button names the space.
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   assert.equal((brand.match(/&& !pageTabsInBar && !menuNavName/g) || []).length, 2, 'the spaces and the asks');

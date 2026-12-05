@@ -123,6 +123,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -204,6 +205,7 @@ fs.cpSync(FIXTURE, path.join(app, 'modules', 'fixture-notes'), { recursive: true
 
 const servers = [];
 async function startServer(dataDir, env = {}) {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(app, 'server', 'index.js')], {
     cwd: app,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', ...env },
@@ -544,6 +546,14 @@ try {
   for (let i = 0; i < 14; i += 1) agents.push((await call('POST', '/api/users', { cookie: admin, body: { agent: true } })).json.user);
   const agent = agents[0];
   const camp = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...agents.map((a) => a.key), mia.key] } })).json.space.id;
+  // The template the cases return to: no phases and the usual words (a space reads the template it recorded, so these go back on it).
+  ok(await call('POST', '/api/environment/templates', { cookie: admin, body: { from: 'games', id: 'plain', name: 'Plain' } }), 'a plain template', 201);
+  ok(await call('PATCH', '/api/environment/templates/plain', { cookie: admin, body: { words: null } }), 'with no words of its own');
+  { // and the modules under their own names
+    const own = (await call('GET', '/api/environment/templates/plain', { cookie: admin })).json.template.modules;
+    const bare = Object.fromEntries(Object.entries(own).map(([id, entry]) => { const { name: _n, icon: _i, labels: _l, ...kept } = entry; return [id, kept]; }));
+    ok(await call('PATCH', '/api/environment/templates/plain', { cookie: admin, body: { modules: bare } }), 'with the modules\' own names');
+  }
   const fort = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Fort', members: [mia.key] } })).json.space.id;
   // Another of the agents' own spaces, for a pointer into a space that is not the request's.
   const lodge = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Lodge', members: [...agents.map((a) => a.key), mia.key] } })).json.space.id;
@@ -896,6 +906,7 @@ try {
     assert.deepEqual(h.phases, [], 'no template phases: none');
     // A template with phases: each carries its label, as the space shows it.
     ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'travel' } }), 'the travel template');
+    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { template: 'travel' } }), 'and the space on it'); // a space reads the template it recorded
     try {
       const shown = (await call('GET', '/api/branding')).json.phases;
       ok(await ask('helpers', {}), 'helpers under travel');
@@ -904,7 +915,8 @@ try {
       assert.deepEqual(phases, shown.map((p) => ({ id: p.id, label: p.label, main: Boolean(p.main) })), '{ id, label, main } for each, in order');
       assert.equal((await data())['probe:helpers'].value.label, 'Logs', 'label follows the template\'s renaming');
     } finally {
-      ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'default' } }), 'back to the default template');
+      ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'plain' } }), 'back to a template with no phases and no words of its own');
+      ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { template: 'plain' } }), 'and the space');
     }
   });
 
@@ -1120,6 +1132,7 @@ try {
     const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
     const phasesOf = async (id) => (await call('GET', `/api/spaces/${id}`, { cookie: admin })).json.space.phases || {};
     ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'travel' } }), 'the travel template');
+    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { template: 'travel' } }), 'and the space on it'); // a space reads the template it recorded
     try {
       ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { phases: { trip: { start: day(10), end: day(12) }, 'post-trip': { start: day(13) } } } }), 'the Trip is dated');
       const r = await askIn('travel:addStop', { title: 'Sintra', date: day(14) });
@@ -1138,7 +1151,8 @@ try {
       assert.equal((await phasesOf(camp)).trip.end, day(14));
     } finally {
       await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { phases: null } });
-      ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'default' } }), 'back to the default template');
+      ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'plain' } }), 'back to a template with no phases and no words of its own');
+      ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { template: 'plain' } }), 'and the space');
     }
   });
 
@@ -1638,6 +1652,7 @@ try {
     const phasesOf = async (id) => (await call('GET', `/api/spaces/${id}`, { cookie: admin })).json.space.phases || {};
     const setDates = async (id, phases) => ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { phases } }), 'the dates are set');
     ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'travel' } }), 'the travel template');
+    for (const id of [camp, lodge]) ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { template: 'travel' } }), 'and the spaces on it'); // a space reads the template it recorded
     const annex = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Annex', members: [mia.key] } })).json.space.id;
     // An agent may write 20 times a minute, so these cases have agents of their own and move on to the next in time.
     const peAgents = [];
@@ -1813,7 +1828,8 @@ try {
 
     } finally {
       for (const id of [camp, lodge, annex]) await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { phases: null } });
-      ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'default' } }), 'back to the default template');
+      ok(await call('PATCH', '/api/settings', { cookie: admin, body: { template: 'plain' } }), 'back to a template with no phases and no words of its own');
+      for (const id of [camp, lodge]) ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { template: 'plain' } }), 'and the spaces');
     }
     await test('phaseEnd: without phases nothing moves and the request is done', async () => {
       const r = await pfx({ writes: [noteWrite('pe9')], phaseEnd: { date: day(50) } });

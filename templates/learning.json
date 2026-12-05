@@ -2,31 +2,27 @@
   "id": "learning",
   "name": "Education",
   "description": "Learn something together: exercises, reading, a journal and sessions on a calendar.",
-  "version": 10,
+  "version": 12,
   "words": {
     "space": {
-      "one": "course",
-      "many": "courses"
+      "one": "room",
+      "many": "rooms"
     },
     "member": {
       "one": "learner",
       "many": "learners"
     }
   },
-  "home": {
-    "one": "Courses",
-    "many": "Courses"
-  },
   "icons": {
     "home": "graduation-cap"
   },
   "lobby": {
-    "name": "Common room",
-    "description": "Everyone in every course."
+    "name": "Lobby",
+    "description": "A shared space to help each other."
   },
   "modules": {
     "goals": {
-      "name": "Learning plan",
+      "name": "Learning Plan",
       "settings": {
         "dates": "optional",
         "progressBy": "steps"
@@ -66,7 +62,6 @@
       }
     },
     "research": {
-      "name": "Reading",
       "settings": {
         "tags": [
           {
@@ -91,7 +86,6 @@
       }
     },
     "calendar": {
-      "name": "Sessions",
       "labels": {
         "event": {
           "one": "session",
@@ -141,45 +135,54 @@
     "vault": {},
     "assistant": {},
     "whiteboard": {},
+    "polls": {},
+    "weather": {},
     "chat": {},
     "conference": {}
   },
   "call": {
-    "joinOnEntry": false,
+    "joinOnEntry": true,
     "position": "top",
     "layout": "grid"
   },
   "workspace": {
     "shared": [
-      { "name": "Workspace", "shape": "tall-split", "areas": ["whiteboard", "goals", "documents"] }
+      { "name": "Homeroom", "icon": "diagram-project", "shape": "wide-split", "areas": ["whiteboard", "vault", "documents"] }
     ],
     "tabs": [
-      { "shared": "Workspace", "show": true },
-      { "id": "calendar", "show": true },
-      { "id": "maps", "show": false },
+      { "shared": "Homeroom", "show": true },
       { "id": "conference", "show": true },
-      { "id": "whiteboard", "show": false },
+      { "id": "whiteboard", "show": true },
+      { "id": "vault", "show": true },
       { "id": "documents", "show": true },
-      { "id": "schedule", "show": false },
-      { "id": "todo", "show": false }
+      { "id": "goals", "show": true },
+      { "id": "todo", "show": true },
+      { "id": "research", "show": true },
+      { "id": "calendar", "show": true },
+      { "id": "maps", "show": true },
+      { "id": "budget", "show": true },
+      { "id": "polls", "show": true }
     ]
   },
   "phases": [
     {
-      "id": "explore",
+      "id": "learn",
       "icon": "seedling",
-      "label": "Explore"
+      "label": "Learn",
+      "color": "#1e5fd0"
     },
     {
       "id": "practice",
       "icon": "dumbbell",
       "label": "Practice",
-      "main": true
+      "main": true,
+      "color": "#2e9e3e"
     },
     {
       "id": "review",
       "icon": "clipboard-check",
-      "label": "Review"
+      "label": "Review",
+      "color": "#008080"
     }
   ],
   "phaseMeasure": "goals",
@@ -188,6 +191,6 @@
   },
   "settings": {
     "showCalendar": true,
-    "showMap": false
+    "showMap": true
   }
 }

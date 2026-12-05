@@ -67,7 +67,7 @@ try {
     await tab.waitFor('#space-setup .setup-tab');
     await sleep(900);
     assert.equal(await tab.eval(`document.querySelectorAll('#space-setup .host-menu-more').length`), 0, 'no layout rows in Set up');
-    assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu][aria-label="Workspace menu"]')?.getClientRects().length)`), false, 'no tab menu on a phone');
+    assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu][aria-label="Overview menu"]')?.getClientRects().length)`), false, 'no tab menu on a phone');
     if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${WORDS}-390-setup.png`), await tab.shoot(false));
   });
   for (const [width, mode] of [[1280, 'dark']]) {
@@ -77,12 +77,12 @@ try {
       tabs.push(tab);
       for (const c of cookies.admin) await tab.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: server.base, httpOnly: true }, tab.sid);
       await tab.cdp.send('Page.navigate', { url: `${server.base}/#join=${ctx.trip}` }, tab.sid);
-      await tab.waitFor('[data-tab-menu][aria-label="Workspace menu"]');
+      await tab.waitFor('[data-tab-menu][aria-label="Overview menu"]');
       await sleep(900);
       // The trip's shared Workspace, the first tab: its caret is in sight at any width the bar shows a caret.
-      const target = (await saved()).find((l) => l.name === 'Workspace');
+      const target = (await saved()).find((l) => l.name === 'Overview');
       assert.ok(target, 'the trip\'s shared Workspace');
-      const openMenu = async () => { await tab.click('[data-tab-menu][aria-label="Workspace menu"]'); await tab.waitFor('body > .host-menu .host-menu-item.danger'); await sleep(500); };
+      const openMenu = async () => { await tab.click('[data-tab-menu][aria-label="Overview menu"]'); await tab.waitFor('body > .host-menu .host-menu-item.danger'); await sleep(500); };
       await openMenu();
       if (SHOTS) fs.writeFileSync(path.join(SHOTS, `${WORDS}-${width}-1-tab-menu.png`), await tab.shoot(false));
       await tab.click('body > .host-menu .host-menu-item.danger', 'Delete');
@@ -92,7 +92,7 @@ try {
         if (!confirm) return null;
         const c = confirm.getBoundingClientRect();
         const t = document.getElementById('setup').getBoundingClientRect();
-        const b = document.querySelector('[data-tab-menu][aria-label="Workspace menu"]').getBoundingClientRect();
+        const b = document.querySelector('[data-tab-menu][aria-label="Overview menu"]').getBoundingClientRect();
         return { c: { top: c.top, bottom: c.bottom, left: c.left, right: c.right }, setup: { left: t.left, right: t.right }, button: { top: b.top, bottom: b.bottom, left: b.left, right: b.right }, keep: confirm.textContent.includes('Keep it'), lists: document.querySelectorAll('.host-menu:not(.host-menu-inline)').length };
       })()`);
       assert.ok(seen, 'the confirm menu "Delete <name> for everyone?" is open');

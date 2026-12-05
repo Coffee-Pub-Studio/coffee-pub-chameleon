@@ -53,7 +53,7 @@
   // The words of a part of the text as one line, for a chip's label: a chip gives its label, a line break a space.
   function dlRichLinkWords(PM, doc, from, to) {
     const N = dlRichSchema(PM).nodes;
-    return doc.textBetween(from, to, ' ', (leaf) => (leaf.type === N.object ? leaf.attrs.label : leaf.type === N.formula ? leaf.attrs.tex : leaf.type === N.source ? leaf.attrs.src : ' '));
+    return doc.textBetween(from, to, ' ', (leaf) => (leaf.type === N.object ? leaf.attrs.label : leaf.type === N.picture ? (leaf.attrs.alt || 'Picture') : leaf.type === N.formula ? leaf.attrs.tex : leaf.type === N.source ? leaf.attrs.src : ' '));
   }
 
   // Can a link be made of the selection? At a caret: in words that take a link (not in code, not between blocks). Over a

@@ -4,17 +4,17 @@
  * catalog"; plan-environment-templates.md for picking, switching and the host's edits): the shape as stored and every
  * refusal with its sentence, hostile input included (unknown keys, prototype keys, sizes, a module entry reaching for
  * permissions, settings a module does not mark, labels it does not declare, starter content it does not take); the fixed
- * Default template and its "*"; locked words and verbs; the bundled templates valid against the real manifests and
+ * there being no Default template and no "*" (a template lists its modules); locked words and verbs; the bundled templates valid against the real manifests and
  * recorded in tools/template-versions.json; applying one twice gives the same environment; and, over HTTP, the owner's
- * own templates (copy, edit, delete with the fallback, import, export), the host's console routes and the Default
- * template's refusals, on a single install and a hosted one.
+ * own templates (copy, edit, delete refused while in use, import, export), the host's console routes, a new environment needing
+ * a template (TEMPLATE on a fresh single install, "Pick a template." on a hosted create), on a single install and a hosted one.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { waitForOutput } from './lib/wait.mjs';
@@ -29,6 +29,10 @@ const templates = require('../server/templates.js');
 const layoutShapes = require('../server/layout-shapes.js');
 // The ids a template's tab list may name, in the order the shipped templates write them: the Workspace and each workspace the modules declare
 // (server/module-workspaces.js; the declared ones, by id, are what the refusal's sentence lists).
+// Travel's workspace as Thomas designed it (plan-template-modules.md, step 5): the Overview first, then every module's tab, all shown.
+const TRAVEL_WORKSPACE = { shared: [{ name: 'Overview', icon: 'diagram-project', shape: 'wide-split', areas: ['travel', 'budget', 'todo'] }], tabs: [{ shared: 'Overview', show: true }, ...['travel', 'research', 'budget', 'calendar', 'todo', 'maps', 'vault', 'documents', 'whiteboard', 'polls', 'conference'].map((id) => ({ id, show: true }))] };
+// Gaming's, in the same step: Conference first, then the Overview (Whiteboard wide on the left, Documents above Polls), then each module's tab.
+const GAMES_WORKSPACE = { shared: [{ name: 'Overview', icon: 'diagram-project', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] }], tabs: [{ id: 'conference', show: true }, { shared: 'Overview', show: true }, ...['calendar', 'maps', 'whiteboard', 'documents', 'research', 'todo', 'goals', 'vault', 'budget', 'polls'].map((id) => ({ id, show: true }))] };
 const layoutIds = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
 const declaredTabIds = [...require('../server/module-workspaces.js').declaredWorkspaces({ builtins: require('../server/builtin-modules.js').BUILTIN_MODULES, enabled: [...require('../server/templates.js').bundledManifests().values()].map((manifest) => ({ manifest })) }).map((d) => d.id)];
 const templateFile = require('../server/template-file.js');
@@ -102,13 +106,15 @@ try {
   const problems = (raw, opts = {}) => templates.problemsOf(raw, { manifests, ...opts });
   const minimal = (extra = {}) => ({ id: 'mini', name: 'Mini', description: 'A small one.', modules: { chat: {} }, ...extra });
 
-  await test('every bundled template is valid against the real manifests, the server loads them all, the Default first', () => {
+  await test('every bundled template is valid against the real manifests, the server loads them all by id, and there is no Default', () => {
     const loaded = templates.loadTemplates();
     const files = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json'));
     assert.equal(loaded.size, files.length);
     for (const f of files) assert.deepEqual(problems(JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', f), 'utf8')), { file: f }), [], f);
     assert.deepEqual(templates.list().map((t) => t.id), [...loaded.keys()]);
-    assert.equal([...loaded.keys()][0], 'default');
+    assert.deepEqual([...loaded.keys()], [...loaded.keys()].sort(), 'by id');
+    assert.equal(loaded.has('default'), false, 'there is no Default template');
+    assert.equal(fs.existsSync(path.join(ROOT, 'templates', 'default.json')), false);
   });
 
   await test('a bundled template whose applied-once part changed has a new version', () => {
@@ -126,26 +132,28 @@ try {
 
   await test('the shipped layouts (plan-layout-picker.md, decisions 14, 21 and 22): each is the stored shape, passes cleanShape with its own modules, and no template keeps opensWith', () => {
     const want = {
-      default: { shape: 'one', areas: [null] },
-      learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'] },
       mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'] },
       project: { shape: 'wide-narrow', areas: ['schedule', 'todo'] },
-      travel: { shape: 'wide-split', areas: ['travel', 'vault', 'todo'] },
+      travel: { shape: 'wide-split', areas: ['travel', 'budget', 'todo'] },
     };
-    // Each ships today's Workspace as one shared workspace of that name (plan-shared-workspaces.md, decision 13); Gaming's, which named no layout, is one empty area.
-    want.games = { shape: 'one', areas: [null] };
+    // Each ships today's Workspace as one shared workspace of that name (plan-shared-workspaces.md, decision 13); Travel's and Gaming's are the Overview now, Education's has a name of its own (step 5).
+    want.games = { shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] };
+    // Education's (step 5): the shared workspace, the Whiteboard wide on the left, the Vault top right, the Documents below it.
+    want.learning = { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'] };
     for (const t of templates.all().values()) {
       assert.equal(t.workspace.shared.length, 1, `${t.id}: one shared workspace`);
       const [shared] = t.workspace.shared;
-      assert.equal(shared.name, 'Workspace', `${t.id}: its name`);
+      if (t.id === 'learning') assert.deepEqual([shared.name !== 'Workspace', t.workspace.tabs[0]], [true, { shared: shared.name, show: true }], `${t.id}: its own name (Thomas's, not Workspace), and its first tab names it`);
+      else assert.equal(shared.name, { travel: 'Overview', games: 'Overview' }[t.id] ?? 'Workspace', `${t.id}: its name`);
+      if (['travel', 'games', 'learning'].includes(t.id)) assert.equal(shared.icon, 'diagram-project', `${t.id}: the shared workspace has its own icon`);
       assert.deepEqual({ shape: shared.shape, areas: shared.areas }, want[t.id], `${t.id}: its shape`);
       assert.equal('layout' in t.workspace || 'opensWith' in t.workspace, false, `${t.id}: no layout or opensWith`);
-      const named = t.modules === '*' ? [...templates.bundledManifests().keys()] : Object.keys(t.modules);
+      const named = Object.keys(t.modules);
       assert.deepEqual(layoutShapes.cleanShape(want[t.id], { modules: named, on: named }), { shape: want[t.id] }, t.id);
     }
     assert.equal(Object.hasOwn(templates.get('learning').modules, 'whiteboard'), true, 'Education lists the Whiteboard (decision 21)');
     assert.equal(templates.get('games').workspace.tabs[0].id, 'conference', 'Gaming opens on the Conference: its first row');
-    for (const t of templates.all().values()) assert.deepEqual(t.workspace.tabs.map((r) => r.shared ?? r.id).indexOf('Workspace'), t.id === 'games' ? 1 : 0, `${t.id}: the Workspace row's place`);
+    for (const t of templates.all().values()) assert.deepEqual(t.workspace.tabs.map((r) => r.shared ?? r.id).indexOf(t.workspace.shared[0].name), t.id === 'games' ? 1 : 0, `${t.id}: the Workspace row's place`);
     for (const t of templates.all().values()) assert.equal(Object.keys(t.workspace).some((k) => k === 'show' || k === 'opensFirst'), false, `${t.id}: no show or opensFirst`);
   });
 
@@ -154,53 +162,71 @@ try {
     env.store.templateById = (id) => templates.get(id) || null;
     for (const t of templates.all().values()) {
       const space = env.store.addSpace({ name: `On ${t.id}`, template: t.id });
-      // The Projects tab (`schedule`, Thomas 2026-11-23): Projects shows it second; Default and Travel show every layout, so it too;
-      // Gaming, Education and Mentoring list it hidden. To-do (`todo`, plan-todo-list.md, decision 7): every shipped list names it hidden.
+      // The Projects tab (`schedule`, Thomas 2026-11-23): Projects shows it second. A tab row may name only a module the template lists
+      // (plan-template-modules.md), so Gaming, Education, Mentoring and Travel, which do not list the Planner, have no row for it (and
+      // Gaming none for the Whiteboard, Mentoring none for Maps and the Whiteboard): this store has no module that declares one, so
+      // they are not in the order either. To-do (`todo`, plan-todo-list.md, decision 7): every shipped list names it hidden.
       // The order is stored whole (no host list says what the default order is, so a template's own is kept as it is written). The Workspace
       // is the space's shared workspace now (its id is made when the space is: wid), listed where the template puts it.
       const [shared] = env.store.layouts.sharedOf(space.id);
       const wid = shared.id;
       assert.equal(env.store.layouts.sharedOf(space.id).length, 1, `${t.id}: one shared workspace`);
-      assert.deepEqual([shared.name, shared.by], ['Workspace', null], `${t.id}: its name, and nobody made it (no creator)`);
+      assert.deepEqual([shared.name, shared.by], [t.workspace.shared[0].name, null], `${t.id}: its name, and nobody made it (no creator)`);
       const standard = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
-      const before = { default: { order: [wid, ...standard], hide: ['todo'] }, games: { order: ['conference', wid, 'calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo'], hide: ['whiteboard', 'documents', 'schedule', 'todo'] }, learning: { order: [wid, ...standard], hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, mentoring: { order: [wid, ...standard], hide: ['maps', 'whiteboard', 'schedule', 'todo'] }, project: { order: [wid, 'schedule', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['maps', 'whiteboard', 'todo'] }, travel: { order: [wid, ...standard], hide: ['todo'] } };
+      const before = {
+        // Gaming (step 5): every tab shown, Conference first, then the Overview.
+        games: { order: ['conference', wid, 'calendar', 'maps', 'whiteboard', 'documents', 'research', 'todo', 'goals', 'vault', 'budget', 'polls'] },
+        // Education (step 5): every tab shown, the shared workspace first.
+        learning: { order: [wid, 'conference', 'whiteboard', 'vault', 'documents', 'goals', 'todo', 'research', 'calendar', 'maps', 'budget', 'polls'] },
+        mentoring: { order: [wid, 'calendar', 'conference', 'documents', 'todo'], hide: ['todo'] },
+        project: { order: [wid, 'schedule', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo'], hide: ['maps', 'whiteboard', 'todo'] },
+        // Travel (plan-template-modules.md, step 5): every tab shown, so nothing is hidden, in the order Thomas designed.
+        travel: { order: [wid, 'travel', 'research', 'budget', 'calendar', 'todo', 'maps', 'vault', 'documents', 'whiteboard', 'polls', 'conference'] },
+      };
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
       assert.equal(space.defaultLayout, t.id === 'games' ? 'conference' : wid, `${t.id}: what opens first`);
-      assert.equal(t.workspace.tabs.length, layoutIds.length + 1, `${t.id}: the list names every layout and the shared workspace`);
+      // Every row names the shared workspace, a module the template lists, or the Conference (the tab-row rule).
+      for (const r of t.workspace.tabs) assert.equal(r.shared !== undefined || r.id === 'conference' || Object.hasOwn(t.modules, r.id), true, `${t.id}: the row ${r.shared ?? r.id} names a module it lists`);
     }
     const gaming = env.store.spaces.find((x) => x.template === 'games');
-    assert.deepEqual([gaming.defaultLayout, gaming.tabs.hide], ['conference', ['whiteboard', 'documents', 'schedule', 'todo']], 'Gaming opens on the Conference, which is shown');
+    assert.deepEqual([gaming.defaultLayout, gaming.tabs.hide], ['conference', undefined], 'Gaming opens on the Conference, which is shown, and hides nothing');
   });
 
-  await test('the Default template (decisions 3 and 33): the whole catalog as "*", no words, the core call, nothing added', () => {
-    const d = templates.get('default');
-    assert.deepEqual([d.id, d.name, d.version, d.modules, d.words, d.home, d.phases, d.reactions, d.iconSet, d.starterSpaces, d.settings, d.lobby], ['default', 'Default', 7, '*', {}, null, [], [], [], [], {}, {}]);
-    assert.deepEqual(d.call, { joinOnEntry: false, position: 'top', layout: 'grid' });
-    assert.equal(templates.defaultTemplate(), d);
-    assert.deepEqual(templates.moduleIdsOf(d), '*');
-    assert.deepEqual(templates.moduleIdsOf(d, ['a', 'b']), ['a', 'b'], '"*" reads as the catalog');
-    assert.equal(templates.offers(d, 'anything'), true);
-    // A server without it does not start.
+  await test('there is no Default template: the server needs none, and no template has "*" or reads a fallback (plan-template-modules.md, decision 1)', () => {
+    assert.equal(templates.DEFAULT_ID, undefined);
+    assert.equal(templates.defaultTemplate, undefined);
+    assert.equal(templates.get('default'), null);
+    assert.equal(fs.existsSync(path.join(ROOT, 'templates', 'default.json')), false, 'the file is gone');
+    // A folder of templates with no Default loads: the server starts without templates/default.json.
     const dir = fs.mkdtempSync(path.join(base, 'no-default-'));
     fs.copyFileSync(path.join(ROOT, 'templates', 'travel.json'), path.join(dir, 'travel.json'));
-    assert.throws(() => templates.loadTemplates({ dir }), /the Default template is missing, and the server needs it\./);
+    assert.deepEqual([...templates.loadTemplates({ dir }).keys()], ['travel']);
+    // Every shipped template lists its modules by id, never "*".
+    for (const t of templates.all().values()) assert.equal(typeof t.modules === 'object' && t.modules !== null, true, `${t.id}: a list of modules`);
   });
 
   await test('the travel and games templates in the new shape: the same behaviour, their modules one entry each', () => {
     const t = templates.get('travel');
     assert.deepEqual(t.words, { space: { one: 'trip', many: 'trips' } });
-    assert.deepEqual(Object.keys(t.modules), ['travel', 'maps', 'research', 'vault', 'assistant', 'calendar', 'budget', 'polls', 'todo', 'documents', 'whiteboard', 'chat', 'conference']);
+    assert.deepEqual(Object.keys(t.modules), ['travel', 'maps', 'research', 'vault', 'assistant', 'calendar', 'budget', 'polls', 'todo', 'documents', 'weather', 'whiteboard', 'chat', 'conference']);
     assert.deepEqual([t.modules.travel, t.modules.vault, t.modules.maps], [{ name: 'Itinerary' }, {}, {}]);
-    assert.deepEqual([t.icons.home, t.lobby, t.spaceDefaults, t.workspace], ['suitcase-rolling', { name: 'Home base', description: 'Everyone on every trip.' }, { profile: 'participants' }, { shared: [{ name: 'Workspace', shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }], tabs: [{ shared: 'Workspace', show: true }, ...layoutIds.map((id) => ({ id, show: id !== 'todo' }))] }]);
+    assert.deepEqual([t.icons.home, t.lobby, t.spaceDefaults, t.workspace], ['suitcase-rolling', { name: 'Lobby', description: 'Talk about your past trips and guide the trips of those around you.' }, { profile: 'participants' }, TRAVEL_WORKSPACE]);
     assert.deepEqual(t.settings, { showCalendar: true, showMap: true, calendarFeeds: true, otherCalendars: true });
-    assert.deepEqual(t.phases.map((p) => [p.id, p.icon]), [['planning', 'clipboard-list'], ['booking', 'ticket'], ['buffer', 'hourglass-half'], ['pre-trip', 'suitcase-rolling'], ['trip', 'plane'], ['post-trip', 'camera']]);
+    assert.deepEqual(t.phases.map((p) => [p.id, p.icon]), [['planning', 'clipboard-list'], ['booking', 'ticket'], ['pre-trip', 'suitcase-rolling'], ['trip', 'plane'], ['post-trip', 'camera']]);
+    assert.deepEqual(t.phases.map((p) => p.label), ['Planning', 'Booking', 'Pre-Trip', 'Trip', 'Post-Trip']);
     assert.equal(t.phases.find((p) => p.main).id, 'trip');
     assert.equal(t.phaseMeasure, 'dates');
     const g = templates.get('games');
-    assert.deepEqual(g.words, { space: { one: 'campaign', many: 'campaigns' }, member: { one: 'player', many: 'players' } }, 'Games loses group, game master and whisper (decisions 5 and 32)');
-    assert.equal(Object.hasOwn(g.modules, 'travel'), false, 'Games has the Schedule outline, not the Planner (decision 42)');
-    assert.deepEqual([g.modules.calendar.name, g.modules.todo.name, g.modules.research.name, g.modules.vault], ['Sessions', 'Quests', 'Lore', {}]);
-    assert.deepEqual(g.workspace.shared, [{ name: 'Workspace', shape: 'one', areas: [null] }], 'Gaming\'s Workspace is one empty area');
+    assert.deepEqual(g.words, { space: { one: 'game', many: 'games' }, member: { one: 'player', many: 'players' } }, 'Games loses group, game master and whisper (decisions 5 and 32)');
+    // Gaming (plan-template-modules.md, step 5): the Goals planner, no Itinerary and no Projects, and no themed module names.
+    assert.deepEqual(Object.keys(g.modules), ['maps', 'research', 'documents', 'budget', 'todo', 'calendar', 'polls', 'vault', 'assistant', 'chat', 'conference', 'goals', 'stream', 'weather', 'whiteboard']);
+    assert.equal(Object.hasOwn(g.modules, 'travel') || Object.hasOwn(g.modules, 'schedule'), false, 'Games has the Goals planner, neither the Itinerary nor Projects');
+    assert.deepEqual([g.modules.calendar, g.modules.todo.name, g.modules.research.name, g.modules.budget.name, g.modules.vault], [{}, undefined, undefined, undefined, {}], 'no themed names');
+    assert.deepEqual([g.icons.home, g.lobby, g.spaceDefaults, g.workspace, g.call], ['dice-d20', { name: 'Lobby', description: 'A place for everyone to share their latest stories, brag on their stats, or guide others.' }, { profile: 'roleplaying' }, GAMES_WORKSPACE, { joinOnEntry: true, position: 'top', layout: 'grid' }]);
+    assert.equal(g.description, 'Run a game together: the chat, the calendar for sessions, a game planner, quests, polls, and every player as a potential stream source.');
+    assert.deepEqual(g.phases, [{ id: 'ideation', label: 'Ideation', icon: 'lightbulb', color: '#f28c28' }, { id: 'planning', label: 'Planning', icon: 'clipboard-list', color: '#2e9e3e' }, { id: 'creation', label: 'Creation', icon: 'hammer', color: '#d62828' }]);
+    assert.equal(g.phaseMeasure, 'progress');
+    assert.deepEqual(g.iconSet, [], 'Gaming adds no icons of its own: dice, compass and map are in the default list');
     assert.deepEqual([g.name, templates.get('learning').name, templates.get('project').name], ['Gaming', 'Education', 'Projects'], 'the names a person reads; the ids stay');
   });
 
@@ -208,18 +234,19 @@ try {
     for (const id of ['travel', 'games', 'project', 'learning', 'mentoring']) {
       const t = templates.get(id);
       assert.deepEqual(t.modules.vault, {}, id);
-      assert.deepEqual(t.call, { joinOnEntry: false, position: 'top', layout: 'grid' }, id);
-      assert.equal(Object.keys(t.modules).slice(-2).join(), 'chat,conference', id);
+      assert.deepEqual(t.call, { joinOnEntry: ['games', 'learning'].includes(id), position: 'top', layout: 'grid' }, id);
+      if (id !== 'games') assert.equal(Object.keys(t.modules).slice(-2).join(), 'chat,conference', id);
       const planners = Object.keys(t.modules).filter((m) => ['travel', 'schedule', 'goals'].includes(m));
-      assert.deepEqual(planners, { travel: ['travel'], games: ['schedule'], project: ['schedule'], learning: ['goals'], mentoring: ['goals'] }[id], `${id} lists its own planner, and only that one`);
+      assert.deepEqual(planners, { travel: ['travel'], games: ['goals'], project: ['schedule'], learning: ['goals'], mentoring: ['goals'] }[id], `${id} lists its own planner, and only that one`);
     }
     const p = templates.get('project');
     assert.deepEqual([p.modules.schedule, { shape: p.workspace.shared[0].shape, areas: p.workspace.shared[0].areas }], [{ name: 'Project plan', settings: { datesRequired: true, dependencies: true } }, { shape: 'wide-narrow', areas: ['schedule', 'todo'] }]);
-    const gs = templates.get('games').modules.schedule;
-    assert.deepEqual([gs.name, gs.settings.datesRequired, gs.settings.dependencies, gs.labels.milestone.one, gs.labels.work.one, gs.labels.tag.one, gs.settings.tags.length > 0], ['Campaign', false, false, 'session', 'scene', 'story thread', true]);
-    for (const [id, name] of [['learning', 'Learning plan'], ['mentoring', 'Development plan']]) {
+    // What Gaming keeps of its settings: the Budget categories, the Research tags, the To-do's In calendar and the starter documents.
+    const gm = templates.get('games').modules;
+    assert.deepEqual([gm.budget.settings.categories.map((c) => c.label), gm.research.settings.tags.map((c) => c.label), gm.todo.settings], [['Snacks', 'Books and miniatures', 'Venue', 'Other'], ['Character', 'Place', 'Faction'], { inCalendar: true }]);
+    for (const [id, name] of [['learning', 'Learning Plan'], ['mentoring', 'Development plan']]) {
       const l = templates.get(id);
-      assert.deepEqual([l.modules.goals.name, l.modules.goals.settings, { shape: l.workspace.shared[0].shape, areas: l.workspace.shared[0].areas }], [name, { dates: 'optional', progressBy: 'steps' }, { learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'] }, mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'] } }[id]], id);
+      assert.deepEqual([l.modules.goals.name, l.modules.goals.settings, { shape: l.workspace.shared[0].shape, areas: l.workspace.shared[0].areas }], [name, { dates: 'optional', progressBy: 'steps' }, { learning: { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'] }, mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'] } }[id]], id);
     }
     assert.deepEqual(templates.get('mentoring').modules.goals.labels, { owner: { one: 'mentee', many: 'mentees' } });
     assert.deepEqual([p.words.space.one, p.icons.home, p.modules.budget.name, p.modules.todo.settings, p.phases.map((x) => x.id), p.phaseMeasure], ['project', 'diagram-project', 'Budget', { inCalendar: true }, ['start', 'build', 'wrap'], 'dates']);
@@ -286,9 +313,10 @@ try {
     assert.throws(() => env.store.updateSettings({ words: { owner: { one: 'boss', many: 'bosses' } } }), (err) => err.status === 400 && err.message === 'The owner word reads the same everywhere, so it can\'t be changed.');
   });
 
-  await test('modules: "*" or one entry per id; only name, icon, settings, labels and starter (decision 15); chat listed; known ids only', () => {
-    assert.deepEqual(problems(minimal({ modules: '*' })), []);
-    assert.deepEqual(problems(minimal({ modules: ['chat'] })), ['"modules" must be "*" for every module, or an object with one entry per module id.']);
+  await test('modules: one entry per id, never "*" (it is refused with one sentence); only name, icon, settings, labels and starter (decision 15); chat listed; known ids only', () => {
+    assert.deepEqual(problems(minimal({ modules: '*' })), ['List the modules this template sets up.'], '"*" is no longer allowed');
+    assert.deepEqual(problems(minimal({ modules: ['chat'] })), ['List the modules this template sets up.']);
+    assert.deepEqual(problems({ id: 'mini', name: 'Mini', description: 'A small one.' }), ['List the modules this template sets up.'], 'no modules at all');
     assert.deepEqual(problems(minimal({ modules: { polls: {} } })), ['modules: "chat" must be listed; Chat can\'t be switched off yet.']);
     assert.deepEqual(problems(minimal({ modules: { chat: {}, nope: {} } })), ['modules: "nope" is not a module this server has.']);
     for (const key of ['permissions', 'uploads', 'refs', 'access', 'guards', 'actions', 'hooks', 'events', 'destinations', 'secrets', 'files', 'enabled']) {
@@ -356,10 +384,9 @@ try {
     assert.deepEqual(problems(minimal({ call: { joinOnEntry: 'yes' } })), ['call.joinOnEntry must be true or false.']);
     assert.deepEqual(problems(minimal({ call: { position: 'middle' } })), ['call.position must be one of top, bottom, left, right, float, workspace, window.']);
     assert.deepEqual(problems(minimal({ call: { layout: 'mosaic' } })), ['call.layout must be one of grid, strip, focus, spotlight.']);
-    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', null] }], tabs: [{ id: 'calendar', show: true }, { id: 'maps', show: false }] } })), []);
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {}, calendar: {}, maps: {} }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', null] }], tabs: [{ id: 'calendar', show: true }, { id: 'maps', show: false }] } })), []);
     assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['polls'] }] } })), ['The workspace "Main" uses Polls, which this template doesn\'t include.'], 'an area names only this template\'s modules');
-    assert.deepEqual(problems(minimal({ modules: '*', workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'nope'] }] } })), ['The workspace "Main" uses nope, which this template doesn\'t include.']);
-    assert.deepEqual(problems(minimal({ modules: '*', workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', null] }] } })), [], 'with "*", any module of the catalog');
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'nope'] }] } })), ['The workspace "Main" uses nope, which this template doesn\'t include.']);
     assert.deepEqual(problems(minimal({ modules: { chat: {}, polls: {} }, workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['polls', 'polls'] }] } })), ['Polls is in two areas; a module can be in one area only.']);
     assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'two-equal', areas: ['chat', null] }] } })), ["The chat and the call are in the column on the right; they can't go in an area."]);
     assert.deepEqual(problems(minimal({ workspace: { shared: [{ name: 'Main', shape: 'ring', areas: [] }] } })), ['Pick a shape from the list.']);
@@ -394,14 +421,19 @@ try {
     const stacked = (modules) => problems(minimal({ modules, workspace: { shared: [{ name: 'Main', shape: 'tall-split', areas: ['polls', 'todo', null] }] } }));
     assert.deepEqual(stacked({ chat: {}, polls: {}, todo: {} }), [], 'no Calendar: To-do stacks');
     assert.deepEqual(stacked({ chat: {}, polls: {}, todo: {}, calendar: {} }), [], 'with the Calendar: To-do stacks too');
-    assert.deepEqual(stacked('*'), [], '"*" counts the Calendar as on, and To-do still stacks');
     for (const old of [{ show: ['calendar'] }, { opensFirst: 'calendar' }]) assert.deepEqual(problems(minimal({ workspace: old })), ['workspace takes only shared and tabs.'], 'show and opensFirst are gone');
     const sentence = `workspace.tabs must be a list of rows { id, show } (each of ${declaredTabIds.join(', ')}) or { shared, show } (the name of one of workspace.shared), each at most once, with at least one shown.`;
     const row = (id, show = true) => ({ id, show });
     const main = [{ name: 'Main', shape: 'one', areas: [null] }];
-    assert.deepEqual(problems(minimal({ workspace: { shared: main, tabs: [row('conference'), { shared: 'Main', show: true }, row('maps', false)] } })), [], 'a list in the owner\'s order, a shared workspace by its name, a row hidden, some layouts left out');
-    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('calendar'), row('maps', false)] } })), [], 'a shared workspace\'s row may be left out');
-    assert.deepEqual(problems(minimal({ workspace: { shared: main, tabs: [{ shared: 'Main', show: false }, row('maps')] } })), [], 'a shared workspace may be listed hidden');
+    const tabbed = (workspace) => minimal({ modules: { chat: {}, calendar: {}, maps: {} }, workspace });
+    assert.deepEqual(problems(tabbed({ shared: main, tabs: [row('conference'), { shared: 'Main', show: true }, row('maps', false)] })), [], 'a list in the owner\'s order, a shared workspace by its name, a row hidden, some layouts left out');
+    assert.deepEqual(problems(tabbed({ tabs: [row('calendar'), row('maps', false)] })), [], 'a shared workspace\'s row may be left out');
+    assert.deepEqual(problems(tabbed({ shared: main, tabs: [{ shared: 'Main', show: false }, row('maps')] })), [], 'a shared workspace may be listed hidden');
+    // The tab-row rule (plan-template-modules.md): a row may name only a module the template lists, and the Conference.
+    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('calendar'), row('maps', false)] } })), ["Mini's tab list names Calendar, which this template doesn't include.", "Mini's tab list names Maps, which this template doesn't include."], 'a row outside the template\'s modules, each named once, by the name a person reads');
+    assert.deepEqual(problems(minimal({ modules: { chat: {}, maps: { name: 'Atlas' } }, workspace: { tabs: [row('maps'), row('whiteboard', false)] } })), ["Mini's tab list names Whiteboard, which this template doesn't include."], 'the template\'s own name for a module it lists is not an excuse for one it does not');
+    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('conference'), { shared: 'Main', show: true }], shared: main } })), [], 'the Conference needs no entry');
+    assert.deepEqual(problems(minimal({ workspace: { tabs: [row('calendar')] } })).parts, ['workspace'], 'the sentence goes under the workspace');
     for (const bad of [[], 'calendar', [row('nope')], [row('calendar'), row('calendar', false)], [row('calendar', false), row('maps', false)], [row('workspace')], [{ shared: 'Main', show: true }], [{ shared: 'Nope', show: true }], [{ id: 'calendar', shared: 'Main', show: true }], [{ id: 'calendar' }], [{ id: 'calendar', show: 'yes' }], [{ id: 'calendar', show: true, extra: 1 }], ['calendar'], [null], Array.from({ length: 7 }, () => row('calendar'))]) {
       assert.deepEqual(problems(minimal({ workspace: { tabs: bad } })), [sentence], JSON.stringify(bad));
     }
@@ -490,7 +522,7 @@ try {
     assert.deepEqual(second, first);
     assert.deepEqual(snapshot(env), once);
     assert.deepEqual(first, []);
-    assert.deepEqual(once.lobby, ['Home base', 'Everyone on every trip.']);
+    assert.deepEqual(once.lobby, ['Lobby', 'Talk about your past trips and guide the trips of those around you.']);
     assert.deepEqual([once.settings.conferenceEnabled, once.settings.homeIcon, once.settings.spaceDefaults], [true, null, { profile: 'participants' }]);
     assert.deepEqual([once.settings.icons, once.settings.reactions], [DEFAULT_ICON_LIST.map((i) => i.id), DEFAULT_REACTION_LIST.map((r) => r.id)], 'nothing of the template (its home icon, module icons, added icons or reactions) is copied into the environment\'s lists (decision 12): they are read live');
     const look = env.store.lookOf(null);
@@ -599,16 +631,16 @@ try {
     console.log(`check-templates: applied ${times.join(', ')} (the advising checks on Maps alone: ${advice.toFixed(0)} ms)`);
   });
 
-  await test('the Default template applies nothing: no module turned on or off, the conference on, nothing added', async () => {
-    const env = freshEnvironment('default-apply');
+  await test('an environment that reads no template applies nothing and offers nothing: no module turned on or off, the conference on, nothing added', async () => {
+    const env = freshEnvironment('no-template');
     const before = snapshot(env);
-    assert.deepEqual(await templates.applyTemplate(env, templates.defaultTemplate()), []);
+    templates.useLive(env.store, null);
     const after = snapshot(env);
     assert.deepEqual(after.modules, before.modules);
     assert.deepEqual([after.settings.reactions, after.settings.icons, after.lobby], [before.settings.reactions, before.settings.icons, before.lobby]);
     assert.equal(after.settings.conferenceEnabled, true);
-    const offer = templates.offerFor(env, templates.defaultTemplate());
-    assert.deepEqual(offer, { modules: [], lobby: null, spaceDefaults: null, workspace: null });
+    assert.equal(env.store.environmentTemplate(), null, 'no template is read');
+    assert.deepEqual([env.store.lookOf(null).phases, env.store.lookOf(null).template], [null, null]);
   });
 
   await test('a module the plan leaves out is skipped and recorded; a template that leaves the conference out switches it off', async () => {
@@ -639,9 +671,11 @@ try {
     const env = freshEnvironment('live');
     const t = templates.get('games');
     templates.useLive(env.store, t);
-    assert.deepEqual([env.store.resolvedWords().space.one, env.store.resolvedWords().member.one, env.store.resolvedWords().home.one], ['campaign', 'player', 'Campaigns']);
-    assert.equal(env.store.moduleDisplay('schedule').name, 'Campaign');
+    assert.deepEqual([env.store.resolvedWords().space.one, env.store.resolvedWords().member.one, env.store.resolvedWords().home.one], ['game', 'player', 'Games']);
     assert.equal(env.store.homeIcon, 'dice-d20');
+    templates.useLive(env.store, templates.get('project'));
+    assert.equal(env.store.moduleDisplay('schedule').name, 'Project plan', 'a module name that follows the template live');
+    templates.useLive(env.store, t);
     templates.useLive(env.store, templates.cleanTemplate(minimal({ home: { one: 'Base camps', many: 'Base camps' } })));
     assert.equal(env.store.resolvedWords().home.one, 'Base camps', 'the template\'s Home word');
     templates.useLive(env.store, null);
@@ -669,17 +703,19 @@ try {
   // --- over HTTP: a single install ------------------------------------------------------------------------------------
   {
     const single = path.join(base, 'single-own');
-    server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
+    server = await startServer(single, { TEMPLATE: 'project', ADMIN_PASSWORD: 'admin-password-1' });
+    await waitForOutput(server, 'Applied the "project" template');
     let admin = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const api = (method, url, body) => call(server, '', method, url, { cookie: admin, body });
 
-    await test('a single install with no TEMPLATE reads the Default template, with the usual words and verbs', async () => {
+    await test('a single install reads the template it was made with (TEMPLATE), with its words, the usual owner word and verbs', async () => {
       const tab = await api('GET', '/api/environment/template');
-      assert.deepEqual([tab.json.template.id, tab.json.template.source, tab.json.template.offerOpen, tab.json.offer], ['default', 'bundled', false, null]);
-      assert.equal(tab.json.choices[0].id, 'default');
+      assert.deepEqual([tab.json.template.id, tab.json.template.source, tab.json.template.gone, tab.json.offer], ['project', 'bundled', false, null]);
+      assert.deepEqual(tab.json.choices.map((c) => c.id), ['games', 'learning', 'mentoring', 'project', 'travel'], 'by id, no Default');
       const b = (await call(server, '', 'GET', '/api/branding')).json;
-      assert.deepEqual([b.words.space.one, b.words.owner.one, b.verbs], ['space', 'owner', { enter: 'Enter', layout: 'Layout' }]);
-      assert.equal('template' in JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')), false, 'nothing recorded: none reads the Default');
+      assert.deepEqual([b.words.space.one, b.words.owner.one, b.verbs], ['project', 'owner', { enter: 'Enter', layout: 'Layout' }]);
+      assert.equal(JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).template.id, 'project', 'recorded');
+      assert.equal('spaceTemplates' in b, false, 'the owner\'s Space templates switch is gone');
       const st = (await api('GET', '/api/settings')).json.settings;
       assert.deepEqual(['ownVerbs' in st, 'templateVerbs' in st], [false, false]);
     });
@@ -691,7 +727,7 @@ try {
       assert.deepEqual([owner.status, owner.json.error], [400, 'The owner word reads the same everywhere, so it can\'t be changed.']);
       assert.notEqual((await api('GET', '/api/settings')).json.settings.clock, '24', 'the whole change refused');
       const none = await api('PATCH', '/api/settings', { template: 'none' });
-      assert.deepEqual([none.status, none.json.error], [400, 'Every environment has a template; pick Default for the plain one.']);
+      assert.deepEqual([none.status, none.json.error], [400, 'Every environment has a template; pick one.']);
     });
 
     await test('the template editor\'s answer carries cantOpen, from this environment\'s Roles (plan-layout-picker.md, decisions 17 and 19)', async () => {
@@ -704,40 +740,40 @@ try {
         assert.ok((Array.isArray(v.roles) && v.roles.every((r) => ['moderator', 'member', 'guest'].includes(r)) && !('off' in v)) || v.off === true, JSON.stringify(v));
       }
       assert.equal(Object.values(cant).every((v) => v.off === true) && 'assistant' in cant, false, 'the Assistant has no place on the canvas, so it is left out');
-      assert.ok(Object.keys(cant).length > 0 && Object.values(cant).every((v) => v.off === true), 'nothing is installed here yet: every module an area may hold is off');
-      assert.equal((await api('POST', '/api/modules/bundled/vault/install')).status, 201);
-      assert.equal((await api('PATCH', '/api/modules/vault', { enabled: true })).status, 200);
+      // Made from Project, so the modules Project lists are on here and the Itinerary, which it does not, is off until it is turned on.
+      assert.deepEqual([cant.travel?.off, 'off' in (cant.vault || {})], [true, false], 'the Itinerary is off here; the Vault, which Project lists, is on');
+      assert.equal((await api('POST', '/api/modules/bundled/travel/install')).status, 201);
+      assert.equal((await api('PATCH', '/api/modules/travel', { enabled: true })).status, 200);
       const after = (await api('GET', '/api/environment/templates/travel')).json.cantOpen;
+      assert.equal('off' in (after.travel || {}), false, 'turned on, the Itinerary is no longer off');
       const roles = (await api('GET', '/api/roles')).json;
       const lacking = ['moderator', 'member', 'guest'].filter((r) => !roles.roles[r]['module.vault.view']);
       assert.deepEqual([after.vault?.roles || [], 'off' in (after.vault || {})], [lacking, false], 'vault: the roles whose permissions lack its read permission, as the Roles grid holds them');
       assert.ok(lacking.includes('guest'), 'a library is never open to a guest');
     });
 
-    await test('the Default and shipped templates stay as they are: 403 with a sentence for an edit or a delete', async () => {
-      assert.deepEqual(await api('PATCH', '/api/environment/templates/default', { name: 'Mine' }).then((r) => [r.status, r.json]), [403, { error: 'The Default template can\'t be changed; copy it to make your own.' }]);
-      assert.deepEqual(await api('DELETE', '/api/environment/templates/default').then((r) => [r.status, r.json]), [403, { error: 'The Default template can\'t be deleted; every environment falls back to it.' }]);
+    await test('the shipped templates stay as they are: 403 with a sentence for an edit or a delete; there is no Default to ask for', async () => {
+      assert.deepEqual(await api('PATCH', '/api/environment/templates/default', { name: 'Mine' }).then((r) => [r.status, r.json]), [404, { error: 'There is no template called default.' }]);
+      assert.deepEqual(await api('DELETE', '/api/environment/templates/default').then((r) => [r.status, r.json]), [404, { error: 'There is no template called default.' }]);
       assert.deepEqual(await api('PATCH', '/api/environment/templates/travel', { name: 'Mine' }).then((r) => [r.status, r.json]), [403, { error: 'Shipped templates stay as they are; copy one to change it.' }]);
       assert.deepEqual(await api('DELETE', '/api/environment/templates/travel').then((r) => [r.status, r.json]), [403, { error: 'Shipped templates can\'t be deleted.' }]);
       assert.deepEqual(await api('PATCH', '/api/environment/templates/nope', { name: 'x' }).then((r) => [r.status, r.json]), [404, { error: 'There is no template called nope.' }]);
       const list = (await api('GET', '/api/environment/templates')).json.templates;
-      assert.deepEqual(list.map((t) => [t.id, t.source, t.editable, t.environment]), [['default', 'bundled', false, true], ['games', 'bundled', false, false], ['learning', 'bundled', false, false], ['mentoring', 'bundled', false, false], ['project', 'bundled', false, false], ['travel', 'bundled', false, false]]);
+      assert.deepEqual(list.map((t) => [t.id, t.source, t.editable, t.environment]), [['games', 'bundled', false, false], ['learning', 'bundled', false, false], ['mentoring', 'bundled', false, false], ['project', 'bundled', false, true], ['travel', 'bundled', false, false]]);
     });
 
-    await test('copy: the Default\'s "*" written out as the modules on here; a copy of travel keeps its shape; refusals', async () => {
-      const copy = await api('POST', '/api/environment/templates', { from: 'default', id: 'plain', name: 'Plain' });
+    await test('copy: a copy of project and of travel keeps its shape; refusals', async () => {
+      const copy = await api('POST', '/api/environment/templates', { from: 'project', id: 'plain', name: 'Plain' });
       assert.equal(copy.status, 201, copy.text);
       const t = copy.json.template;
-      assert.deepEqual([t.id, t.name, t.version, t.source, t.editable, t.copiedFrom], ['plain', 'Plain', 1, 'own', true, { id: 'default', version: 7 }]);
-      assert.ok(t.modules && typeof t.modules === 'object' && t.modules.chat && t.modules.conference, 'chat and the conference listed by id');
-      const enabled = (await api('GET', '/api/modules')).json.modules.filter((m) => m.enabled).map((m) => m.id);
-      for (const id of enabled) assert.ok(id in t.modules, `${id} is listed`);
+      assert.deepEqual([t.id, t.name, t.version, t.source, t.editable, t.copiedFrom], ['plain', 'Plain', 1, 'own', true, { id: 'project', version: 10 }]);
+      assert.deepEqual(Object.keys(t.modules), Object.keys(templates.get('project').modules), 'the modules it lists, by id, as the template had them');
       const trip = await api('POST', '/api/environment/templates', { from: 'travel', id: 'trips', name: 'Trips' });
       assert.equal(trip.status, 201, trip.text);
-      assert.deepEqual([trip.json.template.modules.travel, trip.json.template.words, trip.json.template.workspace], [{ name: 'Itinerary' }, { space: { one: 'trip', many: 'trips' } }, { shared: [{ name: 'Workspace', shape: 'wide-split', areas: ['travel', 'vault', 'todo'] }], tabs: [{ shared: 'Workspace', show: true }, ...layoutIds.map((id) => ({ id, show: id !== 'todo' }))] }]);
+      assert.deepEqual([trip.json.template.modules.travel, trip.json.template.words, trip.json.template.workspace], [{ name: 'Itinerary' }, { space: { one: 'trip', many: 'trips' } }, TRAVEL_WORKSPACE]);
       for (const [body, status, error] of [
         [{ from: 'travel', id: 'trips', name: 'Again' }, 409, 'There is already a template called trips.'],
-        [{ from: 'travel', id: 'default', name: 'Again' }, 409, 'There is already a template called default.'],
+        [{ from: 'travel', id: 'project', name: 'Again' }, 409, 'There is already a template called project.'],
         [{ from: 'nope', id: 'x1', name: 'X' }, 400, 'There is no template called nope to copy.'],
         [{ from: 'travel', id: 'Bad Id', name: 'X' }, 400, '"id" must be lowercase letters, digits and dashes, starting with a letter.'],
         [{ from: 'travel', id: 'x2', name: 'X', words: {} }, 400, 'A copy takes only from, id and name; "words" is not one of them.'],
@@ -747,7 +783,7 @@ try {
         assert.deepEqual([r.status, r.json.error], [status, error], JSON.stringify(body));
       }
       const stored = JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).templates;
-      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'default', version: 7 }], ['trips', 1, { id: 'travel', version: 20 }]]);
+      assert.deepEqual(stored.map((x) => [x.id, x.version, x.copiedFrom]), [['plain', 1, { id: 'project', version: 10 }], ['trips', 1, { id: 'travel', version: 22 }]]);
       for (const x of stored) assert.ok(x.createdAt && x.updatedAt, 'dated');
     });
 
@@ -777,22 +813,29 @@ try {
       assert.equal((await call(server, '', 'GET', '/api/branding')).json.words.space.one, 'voyage', 'an edit reaches the environment at once');
     });
 
-    await test('delete while in use: spaces read the environment\'s template, the environment reads the Default, and the answer says what moved', async () => {
+    await test('delete while in use is refused 409, naming where it is used; once nothing uses it, it goes', async () => {
       const made = await api('POST', '/api/spaces', { name: 'Porto', template: 'plain' });
       assert.equal(made.status, 200, made.text);
-      const gone = await api('DELETE', '/api/environment/templates/plain');
-      assert.deepEqual([gone.status, gone.json], [200, { spaces: ['Porto'], environment: false }]);
-      assert.equal((await api('GET', `/api/spaces/${made.json.space.id}`)).json.space.template, null);
+      const used = await api('DELETE', '/api/environment/templates/plain');
+      assert.deepEqual([used.status, used.json], [409, { error: 'This template is in use by Porto. Pick another template there first.' }]);
       const space2 = await api('POST', '/api/spaces', { name: 'Faro', template: 'trips' });
       const both = await api('DELETE', '/api/environment/templates/trips');
-      assert.deepEqual([both.status, both.json], [200, { spaces: ['Faro'], environment: true }]);
-      assert.equal((await api('GET', `/api/spaces/${space2.json.space.id}`)).json.space.template, null);
+      assert.deepEqual([both.status, both.json], [409, { error: 'This template is in use by this environment, Faro. Pick another template there first.' }], 'the environment on it, and a space');
+      assert.deepEqual((await api('GET', '/api/environment/templates')).json.templates.filter((t) => ['plain', 'trips'].includes(t.id)).map((t) => [t.id, t.spaces, t.environment]), [['plain', 1, false], ['trips', 1, true]], 'nothing was deleted');
+      // Move everything off them: then the deletes go through, and nothing falls back to anything.
+      assert.equal((await api('PATCH', `/api/spaces/${made.json.space.id}`, { template: 'project' })).status, 200);
+      assert.equal((await api('PATCH', `/api/spaces/${space2.json.space.id}`, { template: 'project' })).status, 200);
+      const cleared = await api('PATCH', `/api/spaces/${space2.json.space.id}`, { template: null });
+      assert.deepEqual([cleared.status, cleared.json.error], [400, 'Pick a template for the project.'], 'a space always has a template');
+      assert.equal((await api('PATCH', '/api/settings', { template: 'travel' })).status, 200);
+      assert.deepEqual(await api('DELETE', '/api/environment/templates/plain').then((r) => [r.status, r.json]), [200, { ok: true }]);
+      assert.deepEqual(await api('DELETE', '/api/environment/templates/trips').then((r) => [r.status, r.json]), [200, { ok: true }]);
+      assert.equal((await api('GET', `/api/spaces/${made.json.space.id}`)).json.space.template, 'project');
       const tab = (await api('GET', '/api/environment/template')).json;
-      assert.deepEqual([tab.template.id, tab.template.offerOpen], ['default', false]);
-      assert.equal((await call(server, '', 'GET', '/api/branding')).json.words.space.one, 'space');
+      assert.deepEqual([tab.template.id, tab.template.gone], ['travel', false]);
+      assert.equal((await call(server, '', 'GET', '/api/branding')).json.words.space.one, 'trip');
       const app = JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8'));
       assert.equal('templates' in app, false, 'none left');
-      assert.deepEqual(app.templateHistory.at(-1).to, 'default');
       assert.deepEqual(await api('DELETE', '/api/environment/templates/trips').then((r) => r.status), 404);
     });
 
@@ -801,7 +844,7 @@ try {
       assert.equal(file.status, 200, file.text);
       const imported = await api('POST', '/api/templates/import?id=from-file', file.json);
       assert.equal(imported.status, 201, imported.text);
-      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 20, null]);
+      assert.deepEqual([imported.json.template.source, imported.json.template.version, imported.json.template.copiedFrom], ['own', 22, null]);
       const theme = await api('POST', '/api/templates/import?id=themed', { ...file.json, theme: { name: 'x' } });
       assert.deepEqual([theme.status, theme.json.error.slice(0, 32)], [400, '"theme" is not a template field;']);
       const badLayout = { ...file.json, workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['zzz'] }] } };
@@ -812,8 +855,8 @@ try {
       }
       const proto = await call(server, '', 'POST', '/api/templates/import', { cookie: admin, raw: `{"format":"template","formatVersion":1,"id":"p1","name":"P","description":"P.","modules":{"chat":{}},"__proto__":{"x":1}}`, type: 'text/plain' });
       assert.deepEqual([proto.status, proto.json.error], [400, 'A template can\'t hold a key called "__proto__".']);
-      for (let i = 0; i < 19; i += 1) assert.equal((await api('POST', '/api/environment/templates', { from: 'default', id: `t${i}`, name: `T ${i}` })).status, 201);
-      const over = await api('POST', '/api/environment/templates', { from: 'default', id: 'one-more', name: 'One more' });
+      for (let i = 0; i < 19; i += 1) assert.equal((await api('POST', '/api/environment/templates', { from: 'project', id: `t${i}`, name: `T ${i}` })).status, 201);
+      const over = await api('POST', '/api/environment/templates', { from: 'project', id: 'one-more', name: 'One more' });
       assert.deepEqual([over.status, over.json.error], [409, 'This environment has 20 templates of its own, the most it can keep; delete one first.']);
     });
 
@@ -822,16 +865,16 @@ try {
       const file = path.join(single, 'app.json');
       const app = JSON.parse(fs.readFileSync(file, 'utf8'));
       const good = { id: 'kept', name: 'Kept', description: 'Fine.', modules: { chat: {} }, version: 1 };
-      app.templates = [good, { ...good, id: 'topped', name: 'Topped', version: 1000000 }, { ...good, id: 'huge', name: 'Huge', version: 9e15 }, { ...good, id: 'reach', name: 'Reach', modules: { chat: { permissions: { view: ['guest'] } } } }, { ...good, id: 'themed', name: 'Themed', theme: { name: 'x' } }, { ...good, id: 'default', name: 'Fake default' }];
+      app.templates = [good, { ...good, id: 'topped', name: 'Topped', version: 1000000 }, { ...good, id: 'huge', name: 'Huge', version: 9e15 }, { ...good, id: 'reach', name: 'Reach', modules: { chat: { permissions: { view: ['guest'] } } } }, { ...good, id: 'themed', name: 'Themed', theme: { name: 'x' } }, { ...good, id: 'travel', name: 'Fake travel' }];
       fs.writeFileSync(file, JSON.stringify(app));
-      server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
+      server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' }); // no TEMPLATE: data made before keeps its template
       const again = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
       const list = (await call(server, '', 'GET', '/api/environment/templates', { cookie: again })).json.templates;
       assert.ok(list.some((t) => t.id === 'kept'));
       assert.deepEqual(list.filter((t) => ['reach', 'themed'].includes(t.id)), [], 'the bad ones are left out');
-      assert.deepEqual(list.filter((t) => t.id === 'default').map((t) => [t.source, t.name]), [['bundled', 'Default']], 'nothing replaces the Default template');
+      assert.deepEqual(list.filter((t) => t.id === 'travel').map((t) => [t.source, t.name]), [['bundled', 'Travel']], 'nothing replaces a shipped template');
       assert.match(server.output(), /The template "reach" could not be read \(modules\.chat: a template sets only name, icon, settings, labels and starter\.\); it is left out\./);
-      assert.match(server.output(), /The template "default" is left out: another template already has that id\./);
+      assert.match(server.output(), /The template "travel" is left out: another template already has that id\./);
       // Read again and again: each bad one is said once in the log, not on every read.
       for (let i = 0; i < 5; i += 1) await call(server, '', 'GET', '/api/environment/templates', { cookie: again });
       for (const id of ['reach', 'themed', 'huge']) assert.equal(server.output().split(`The template "${id}" could not be read`).length - 1, 1, `${id} logged once`);
@@ -855,6 +898,24 @@ try {
     });
     await server.stop();
     server = null;
+
+    // plan-template-modules.md, decision 5: a fresh single install needs a template; made data keeps the one it has.
+    await test('a single install on fresh data with no TEMPLATE does not start and lists the templates, as an unknown TEMPLATE does; data made before starts without it', async () => {
+      const run = (dataDir, extra) => spawnSync(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: 'admin-password-1', ...extra } });
+      const nothing = path.join(base, 'single-nothing');
+      const none = run(nothing, {});
+      assert.equal(none.status, 1, 'it stops, with a failing exit code');
+      assert.match(none.stderr, /TEMPLATE is not set, and a new install needs a template; the templates are games, learning, mentoring, project, travel\. Set one of those\./);
+      assert.equal(fs.existsSync(path.join(nothing, 'app.json')), false, 'nothing was made');
+      const blank = run(nothing, { TEMPLATE: '  ' });
+      assert.equal(blank.status, 1, 'blank is not set');
+      const unknown = run(nothing, { TEMPLATE: 'nope' });
+      assert.equal(unknown.status, 1);
+      assert.match(unknown.stderr, /TEMPLATE=nope is not a template this server has; the templates are games, learning, mentoring, project, travel\./);
+      const old = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
+      assert.equal(old.port > 0, true, 'data made before starts with no TEMPLATE');
+      await old.stop();
+    });
   }
 
   const hosted = path.join(base, 'hosted');
@@ -917,22 +978,28 @@ try {
     assert.equal((await call(server, 'out', 'GET', '/api/branding')).json.reactions.some((r) => r.id === 'ship'), true, 'the template\'s added reaction is in the tray at once');
   });
 
-  await test('the host and the Default template: no edit, hide or delete; a copy lists the image\'s modules; ids unique across every environment', async () => {
-    for (const body of [{ name: 'Mine' }, { hidden: true }, {}]) {
-      assert.deepEqual(await console_('PATCH', '/api/host/templates/default', body).then((r) => [r.status, r.json]), [403, { error: 'The Default template can\'t be changed; copy it to make your own.' }], JSON.stringify(body));
+  await test('an environment is made from a template: none, or one the server does not have, is 400 "Pick a template."; there is no Default to edit, hide or delete; a copy lists the template\'s modules; ids unique across every environment', async () => {
+    for (const body of [{}, { template: null }, { template: '' }, { template: 'default' }, { template: 'nope' }, { template: 7 }, { template: ['travel'] }]) {
+      const made = await console_('POST', '/api/host/environments', { slug: 'nothing', name: 'Nothing', ...body });
+      const typed = typeof body.template === 'number' || Array.isArray(body.template); // not an id at all: told how a template is named
+      assert.deepEqual([made.status, made.json.error], [400, typed ? 'A template is named by its id, such as games.' : 'Pick a template.'], JSON.stringify(body));
     }
-    assert.deepEqual(await console_('DELETE', '/api/host/templates/default').then((r) => [r.status, r.json]), [403, { error: 'The Default template can\'t be deleted; every environment falls back to it.' }]);
+    assert.equal((await console_('GET', '/api/host/environments')).json.environments.some((e) => e.slug === 'nothing'), false, 'nothing was made');
+    for (const body of [{ name: 'Mine' }, { hidden: true }, {}]) {
+      assert.deepEqual(await console_('PATCH', '/api/host/templates/default', body).then((r) => [r.status, r.json]), [404, { error: 'There is no template called default.' }], JSON.stringify(body));
+    }
+    assert.deepEqual(await console_('DELETE', '/api/host/templates/default').then((r) => [r.status, r.json]), [404, { error: 'There is no template called default.' }]);
     assert.equal(readHost().bundledEdits.some((r) => r.id === 'default'), false, 'nothing stored');
-    const copy = await console_('POST', '/api/host/templates/default/duplicate', { id: 'everything', name: 'Everything' });
+    const copy = await console_('POST', '/api/host/templates/travel/duplicate', { id: 'everything', name: 'Everything' });
     assert.equal(copy.status, 201, copy.text);
-    assert.deepEqual(Object.keys(copy.json.template.modules).sort(), [...manifests.keys(), 'chat', 'conference'].sort(), 'every module the image ships, by id');
-    const extra = await console_('POST', '/api/host/templates/default/duplicate', { id: 'x9', name: 'X', words: {} });
+    assert.deepEqual(Object.keys(copy.json.template.modules), Object.keys((await console_('GET', '/api/host/templates/travel')).json.template.modules), 'the modules the template lists, by id');
+    const extra = await console_('POST', '/api/host/templates/travel/duplicate', { id: 'x9', name: 'X', words: {} });
     assert.deepEqual([extra.status, extra.json.error], [400, 'A copy takes only an id and a name; "words" is not one of them.']);
     // An owner's own template in one environment: the host can't make another with its id, and another environment never sees it.
     const owner = cookieOf(await call(server, 'out', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
     const own = await call(server, 'out', 'POST', '/api/environment/templates', { cookie: owner, body: { from: 'travel', id: 'outings', name: 'Outings' } });
     assert.equal(own.status, 201, own.text);
-    assert.deepEqual(await console_('POST', '/api/host/templates/default/duplicate', { id: 'outings', name: 'Outings' }).then((r) => [r.status, r.json.error]), [409, 'There is already a template called outings, in Out.']);
+    assert.deepEqual(await console_('POST', '/api/host/templates/travel/duplicate', { id: 'outings', name: 'Outings' }).then((r) => [r.status, r.json.error]), [409, 'There is already a template called outings, in Out.']);
     assert.deepEqual(await console_('POST', '/api/host/templates', { id: 'outings', name: 'Outings', description: 'Taken.', modules: { chat: {} } }).then((r) => [r.status, r.json.error]), [409, 'There is already a template called outings, in Out.']);
     assert.equal((await console_('GET', '/api/host/templates')).json.templates.some((t) => t.id === 'outings'), false, 'the host\'s list is the host\'s');
     assert.equal((await call(server, 'out', 'POST', '/api/environment/templates', { cookie: owner, body: { from: 'travel', id: 'everything', name: 'Taken' } })).status, 409, 'an owner can\'t take a host template\'s id');
@@ -985,8 +1052,8 @@ try {
     const read = await call(server, 'out', 'GET', `/api/spaces/${made.json.space.id}`, { cookie: owner });
     assert.equal(read.json.space.template, 'day-trips-2');
     assert.equal(read.json.look.words.space.one, 'journey');
-    // Another environment's own space is not counted against a template it did not choose, and clearing releases the template.
-    assert.equal((await call(server, 'out', 'PATCH', `/api/spaces/${made.json.space.id}`, { cookie: owner, body: { template: null } })).status, 200);
+    // Another environment's own space is not counted against a template it did not choose, and moving it to another releases the template.
+    assert.equal((await call(server, 'out', 'PATCH', `/api/spaces/${made.json.space.id}`, { cookie: owner, body: { template: 'travel' } })).status, 200);
     assert.equal((await row()).usedBySpaces, 0);
     assert.equal((await console_('DELETE', '/api/host/templates/day-trips-2')).status, 200);
     assert.equal((await console_('POST', '/api/host/templates/travel/duplicate', { id: 'day-trips-2', name: 'Day trips two' })).status, 201, 'put back for the checks after');
@@ -1105,7 +1172,7 @@ try {
     });
     let row = await travelRow();
     assert.deepEqual([row.edited, row.update, row.version], [false, null, was.version + 1], 'silent: the version rises, no notice');
-    assert.deepEqual((await call(server, 'out', 'GET', '/api/branding')).json.phases.map((p) => p.icon), ['clipboard-list', 'ticket', 'hourglass-half', 'suitcase-rolling', 'plane', 'camera']);
+    assert.deepEqual((await call(server, 'out', 'GET', '/api/branding')).json.phases.map((p) => p.icon), ['clipboard-list', 'ticket', 'suitcase-rolling', 'plane', 'camera']);
     const ownerAgain = cookieOf(await call(server, 'out', 'POST', '/api/login', { body: { login: 'owner', password: 'owner-password-1' } }));
     const tab = await call(server, 'out', 'GET', '/api/environment/template', { cookie: ownerAgain });
     assert.equal(tab.json.template.offerOpen, false, 'nothing applied once changed, so no offer to apply again');
@@ -1130,7 +1197,7 @@ try {
   server = null;
   await test('a single install has none of the bundled-edit routes', async () => {
     const single = path.join(base, 'single');
-    await boot(single, { ADMIN_PASSWORD: 'admin-password-1' });
+    await boot(single, { TEMPLATE: 'project', ADMIN_PASSWORD: 'admin-password-1' });
     for (const [method, url] of [['GET', '/api/host/templates'], ['PATCH', '/api/host/templates/travel'], ['DELETE', '/api/host/templates/travel/edits'], ['POST', '/api/host/templates/travel/update'], ['POST', '/api/host/templates/travel/duplicate']]) {
       const res = await call(server, '', method, url, { body: method === 'GET' ? undefined : {} });
       assert.equal(res.status, 404, `${method} ${url} -> ${res.status} ${res.text}`);
@@ -1141,7 +1208,7 @@ try {
   await test('an empty or blank PRODUCT_NAME is the default everywhere: branding answers what productName() gives, and the environment takes it as its name', async () => {
     const { productName } = require('../server/product-name.js');
     for (const [i, blank] of ['', '   '].entries()) {
-      await boot(path.join(base, `blank-name-${i}`), { ADMIN_PASSWORD: 'admin-password-1', PRODUCT_NAME: blank });
+      await boot(path.join(base, `blank-name-${i}`), { TEMPLATE: 'project', ADMIN_PASSWORD: 'admin-password-1', PRODUCT_NAME: blank });
       const saved = process.env.PRODUCT_NAME;
       process.env.PRODUCT_NAME = blank;
       const expected = productName();

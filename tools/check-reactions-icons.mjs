@@ -37,6 +37,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const require = createRequire(import.meta.url);
 process.env.PRODUCT_NAME = 'Testname';
@@ -51,6 +52,7 @@ const test = async (name, fn) => {
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-reactions-icons-'));
 const templatesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-reactions-icons-t-'));
+plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
   env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, PRODUCT_NAME: 'Testname', ADMIN_PASSWORD: 'testpass1234' },
@@ -281,7 +283,7 @@ try {
     assert.equal((await call('PATCH', '/api/settings', { template: 'hidden' })).status, 200);
     const b = await branding();
     assert.equal(b.reactions.filter((x) => x.glyph === '\u{1F44D}').length, 1, 'shown once');
-    assert.equal((await call('PATCH', '/api/settings', { template: 'default' })).status, 200);
+    assert.equal((await call('PATCH', '/api/settings', { template: 'games' })).status, 200);
     assert.equal((await call('DELETE', '/api/environment/templates/hidden')).status < 300, true);
     assert.equal((await saveEdited()).status, 200);
   });
@@ -336,7 +338,7 @@ try {
     assert.equal(heartBack.status, 200, heartBack.text);
     const added = ['diagram-project', 'list-check', 'anchor', 'dragon']; // its home icon, a module's icon, its iconSet: none of them the environment's now
     for (const id of added) assert.equal(editedIcons.some((i) => i.id === id), false, `${id} is not the environment's`);
-    for (const [step, body] of [['switch to the copy', { template: 'myproject' }], ['confirm its offer', null], ['switch back to Default', { template: 'default' }], ['switch to Project', { template: 'project' }], ['and back again', { template: 'default' }]]) {
+    for (const [step, body] of [['switch to the copy', { template: 'myproject' }], ['confirm its offer', null], ['switch back to Games', { template: 'games' }], ['switch to Project', { template: 'project' }], ['and back again', { template: 'games' }]]) {
       const offer = body ? null : (await call('GET', '/api/environment/template')).json.offer;
       const r = body ? await call('PATCH', '/api/settings', body) : await call('POST', '/api/environment/template/apply', { modules: [], lobby: true, spaceDefaults: true, offerId: offer?.offerId, version: offer?.version });
       assert.equal(r.status, 200, `${step}: ${r.text}`);
@@ -452,7 +454,7 @@ try {
     assert.equal((await call('PATCH', '/api/settings', { homeIcon: 'diagram-project' })).status, 200, 'Project offers its home icon');
     const linked = await call('PATCH', `/api/spaces/${space}`, { linkIcon: 'diagram-project' });
     assert.equal(linked.status, 200, linked.text);
-    assert.equal((await call('PATCH', '/api/settings', { template: 'default' })).status, 200);
+    assert.equal((await call('PATCH', '/api/settings', { template: 'games' })).status, 200);
     const b = await branding();
     assert.equal(b.homeIcon, 'diagram-project', 'the owner\'s home icon is kept');
     for (const [label, got] of [['branding', b], ['a space\'s look', await look()]]) {
@@ -467,11 +469,12 @@ try {
     assert.deepEqual(await call('PATCH', `/api/spaces/${other}`, { linkIcon: 'diagram-project' }).then((r) => [r.status, r.json?.error]), [400, LINK_REFUSED]);
     assert.deepEqual(await call('POST', '/api/spaces', { name: 'Third', linkIcon: 'diagram-project' }).then((r) => [r.status, r.json?.error]), [400, LINK_REFUSED], 'nor when a space is made');
     await pickerEqualsSave(other, 'an icon in use no template offers');
-    // Once nothing uses it, it is drawn no more.
+    // Once nothing uses it, it is drawn no more. (A space made under Gaming has its Overview workspace, whose icon is diagram-project, so
+    // that space goes first.)
+    assert.equal((await call('DELETE', `/api/spaces/${other}`)).status, 200);
     assert.equal((await call('PATCH', '/api/settings', { homeIcon: null })).status, 200);
     assert.equal((await call('PATCH', `/api/spaces/${space}`, { linkIcon: 'link' })).status, 200);
     assert.deepEqual((await branding()).inUseIcons, []);
-    assert.equal((await call('DELETE', `/api/spaces/${other}`)).status, 200);
   });
 
   await test('a save that sends back the icon it has already is taken, though only in use now; a changed one is checked', async () => {
@@ -487,7 +490,8 @@ try {
     const made = await call('POST', `/api/spaces/${sp}/layouts`, { name: 'Mine', shared: true, shape: 'one', areas: [null], icon: dp });
     assert.equal(made.status, 201, made.text);
     const lid = made.json.layout.id;
-    assert.equal((await call('PATCH', '/api/settings', { template: 'default' })).status, 200);
+    assert.equal((await call('PATCH', '/api/settings', { template: 'games' })).status, 200);
+    assert.equal((await call('PATCH', `/api/spaces/${sp}`, { template: 'games' })).status, 200); // a space reads the template it recorded, so it moves too
     assert.equal(ids((await branding()).icons).includes(dp), false, 'no longer offered');
     // Unchanged: each save is taken, as a page that sends the whole record does.
     for (const [label, r] of [
@@ -525,7 +529,8 @@ try {
     const a = await call('POST', `/api/spaces/${sp}/layouts`, { name: 'A', shared: true, shape: 'one', areas: [null], icon: dp });
     const b = await call('POST', `/api/spaces/${sp}/layouts`, { name: 'B', shared: true, shape: 'one', areas: [null] });
     assert.deepEqual([a.status, b.status], [201, 201], `${a.text} ${b.text}`);
-    assert.equal((await call('PATCH', '/api/settings', { template: 'default' })).status, 200);
+    assert.equal((await call('PATCH', '/api/settings', { template: 'games' })).status, 200);
+    assert.equal((await call('PATCH', `/api/spaces/${sp}`, { template: 'games' })).status, 200); // a space reads the template it recorded, so it moves too
     const pb = await call('PUT', `/api/spaces/${sp}/layouts/${b.json.layout.id}`, { name: 'B', icon: dp });
     assert.deepEqual([pb.status, pb.json?.error], [400, 'Pick an icon from the list.'], 'a layout PUT with an icon only another layout in the space holds');
     assert.equal((await call('PUT', `/api/spaces/${sp}/layouts/${a.json.layout.id}`, { name: 'A', icon: dp })).status, 200, 'the layout that holds it, unchanged');
@@ -578,17 +583,19 @@ try {
     assert.deepEqual(await call('PATCH', `/api/spaces/${space}`, { linkIcon: 'anchor' }).then((r) => [r.status, r.json?.error]), [400, LINK_REFUSED], 'a space on the environment\'s template: not another template\'s');
     // In the same save, the template the space is moved to decides; a new space's too.
     assert.equal((await call('PATCH', `/api/spaces/${space}`, { template: 'myproject', linkIcon: 'anchor' })).status, 200);
-    assert.equal((await call('PATCH', `/api/spaces/${space}`, { template: null, linkIcon: 'link' })).status, 200);
+    assert.equal((await call('PATCH', `/api/spaces/${space}`, { template: 'travel', linkIcon: 'link' })).status, 200);
     const madeWith = await call('POST', '/api/spaces', { name: 'Made', template: 'myproject', linkIcon: 'anchor' });
     assert.equal(madeWith.status, 200, madeWith.text);
     assert.deepEqual(await call('POST', '/api/spaces', { name: 'Not made', linkIcon: 'anchor' }).then((r) => [r.status, r.json?.error]), [400, LINK_REFUSED]);
     assert.equal((await call('DELETE', `/api/spaces/${madeWith.json.space.id}`)).status, 200);
     const layout = (sp, icon) => call('POST', `/api/spaces/${sp}/layouts`, { name: `L ${icon}`, shared: true, shape: 'one', areas: [null], icon });
+    // The last workspace shown stays, and a space made on no template starts with none: give this one a workspace to keep.
+    assert.equal((await call('POST', `/api/spaces/${space}/layouts`, { name: 'Keep', shared: true, shape: 'one', areas: [null] })).status, 201);
     for (const [sp, icon, status] of [[own, 'anchor', 201], [own, 'suitcase-rolling', 201], [own, 'hippo', 400], [space, 'suitcase-rolling', 201], [space, 'anchor', 400]]) {
       const r = await layout(sp, icon);
       assert.equal(r.status, status, `${icon}: ${r.text}`);
       if (status === 400) assert.equal(r.json?.error, 'Pick an icon from the list.');
-      else assert.ok([200, 204].includes((await call('DELETE', `/api/spaces/${sp}/layouts/${r.json.layout.id}`)).status));
+      else { const d = await call('DELETE', `/api/spaces/${sp}/layouts/${r.json.layout.id}`); assert.ok([200, 204].includes(d.status), `${sp === own ? "own" : "space"} ${icon}: ${d.status} ${d.text}`); }
     }
     await pickerEqualsSave(own, 'a space on its own template');
     await pickerEqualsSave(space, 'a space on the environment\'s template');
@@ -598,7 +605,7 @@ try {
     assert.equal(trip.status, 200, trip.text);
     await pickerEqualsSave(trip.json.space.id, 'Learning with a space on Travel');
     await pickerEqualsSave(space, 'Learning, a space on it');
-    assert.equal((await call('PATCH', '/api/settings', { template: 'default' })).status, 200);
+    assert.equal((await call('PATCH', '/api/settings', { template: 'games' })).status, 200);
   });
 } catch (err) {
   failed += 1;
@@ -610,6 +617,7 @@ await new Promise((r) => (child.exitCode !== null ? r() : child.once('exit', r))
 
 // A server on `dir` (with `env`), and a request to it as `host` (an environment's slug on a hosted server, else none).
 function startServer(dir, env = {}) {
+  if (!env.BASE_DOMAIN) plainData(dir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const c = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dir, PRODUCT_NAME: 'Testname', ...env },
@@ -692,14 +700,14 @@ await test('hosted: an icon in use in one environment is never in another\'s inU
   try {
     const hostCookie = cookieOf(await hcall(hs, 'admin', 'POST', '/api/host/login', { body: { login: 'boss', password: 'host-password-1' } }));
     const host = (method, url, body) => hcall(hs, 'admin', method, url, { cookie: hostCookie, body });
-    for (const [slug, template] of [['aaa', 'project'], ['bbb', 'default']]) {
+    for (const [slug, template] of [['aaa', 'project'], ['bbb', 'games']]) {
       const r = await host('POST', '/api/host/environments', { slug, name: slug.toUpperCase(), template, owner: { login: `owner-${slug}`, password: `owner-${slug}-password-1` } });
       assert.equal(r.status, 201, r.text);
     }
     const c = cookieOf(await hcall(hs, 'aaa', 'POST', '/api/login', { body: { login: 'owner-aaa', password: 'owner-aaa-password-1' } }));
     const set = await hcall(hs, 'aaa', 'PATCH', '/api/settings', { cookie: c, body: { homeIcon: 'diagram-project' } });
     assert.equal(set.status, 200, set.text);
-    assert.equal((await host('PATCH', '/api/host/environments/aaa', { template: 'default' })).status, 200);
+    assert.equal((await host('PATCH', '/api/host/environments/aaa', { template: 'games' })).status, 200);
     const a = (await hcall(hs, 'aaa', 'GET', '/api/branding')).json;
     const b = (await hcall(hs, 'bbb', 'GET', '/api/branding')).json;
     assert.deepEqual(a.inUseIcons, [{ id: 'diagram-project', classes: 'fa-solid fa-diagram-project' }], 'A draws its own');
@@ -740,7 +748,7 @@ await test('a template\'s additions: after the environment\'s list, a repeat of 
   assert.deepEqual([store.settings.reactions, store.settings.icons], [DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST], 'a new store\'s lists are the built-in set');
   const project = templates.cleanTemplate({ id: 'project', name: 'Project', description: 'x', modules: { chat: {} }, reactions: [{ id: 'ship', glyph: '\u{1F680}', label: 'Ship it' }, { id: 'yes2', glyph: '✅', label: 'Twice' }, { id: 'up', glyph: '\u{1F44D}\u{1F3FD}', label: 'Up again' }], iconSet: ['diagram-project', 'cat', 'dragon'] });
   store.templateById = (id) => (id === 'project' ? project : templates.get(id) || null);
-  store.catalogModuleIds = () => ['chat'];
+  store.enabledModuleIds = () => ['chat'];
   const envReactions = [{ id: 'yes', glyph: '✅', label: 'Yes' }, ...DEFAULT_REACTION_LIST];
   const envIcons = [{ id: 'cat', classes: 'fa-solid fa-cat', label: 'cat' }, ...DEFAULT_ICON_LIST.filter((i) => i.id !== 'dragon')];
   store.updateSettings({ reactions: envReactions, icons: envIcons });
@@ -757,7 +765,9 @@ await test('a template\'s additions: after the environment\'s list, a repeat of 
   assert.equal(store.iconIds().includes('diagram-project'), false, 'a template only a space reads is not the environment\'s');
   templates.useLive(store, project);
   assert.equal(store.iconIds().includes('diagram-project'), true, 'the environment\'s own template\'s icons are the environment\'s: its pickers and checks know them');
-  assert.deepEqual(ids(store.lookOf(plain.id).reactions).slice(106), ['ship'], 'and a space reading it');
+  const reading = store.addSpace({ name: 'Reading' }); // records the template the environment has now
+  assert.deepEqual(ids(store.lookOf(reading.id).reactions).slice(106), ['ship'], 'and a space reading it');
+  assert.deepEqual(store.lookOf(plain.id).reactions, envReactions, 'a space made before it recorded none and still reads none');
   // A reader that changes its answer changes nothing stored, and nothing of the built-in lists.
   mine.reactions[1].glyph = 'x';
   mine.icons[1].classes = 'fa-solid fa-x';

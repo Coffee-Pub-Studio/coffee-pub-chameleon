@@ -1,4 +1,4 @@
-// Manage tabs (documentation/plans/plan-workspaces.md, decision 43): the sheet the tab bar's "..." opens. Two lists, drawn
+// Manage tabs (documentation/plans/plan-workspaces.md, decision 43): the sheet the + at the foot of the left nav opens (its Manage tabs). Two lists, drawn
 // with Set up's own tab rows (.setup-layout-row, "Tabs in the bar"):
 //   From the owner  every tab the owner gives the space, in the owner's order, each locked ("Set by the owner"). A person
 //                   can't move, hide, rename or re-icon these (decision 43); the owner changes them in Set up.
@@ -56,7 +56,7 @@ export function openManageTabs({ doc = document, owners = [], own = [], ownerWor
     const line = dlg.querySelector('#manage-tabs-yours-line');
     line.textContent = kept.length
       ? `Workspaces you added. Only you see them, after the ${ownerWord}'s tabs.${gone.length ? ` Removed when you save: ${gone.map((w) => w.name).join(', ')}.` : ''}`
-      : "You haven't added a workspace here. Add one with New workspace, in the tab bar's ... menu.";
+      : "You haven't added a workspace here. Add one with the + at the foot of the left nav.";
     rowsEl.hidden = !draft.length;
     rowsEl.innerHTML = draft.map((w, i) => {
       const name = escapeHtml(w.name);

@@ -191,7 +191,7 @@ test('the Bookings view always puts a flight\'s links in its row; the card keeps
 // a person has opened both addresses of every entry and set `checked`. The default run only warns, so the module's lane stays green; with
 // `--release` (or RELEASE_GATE=1) an unchecked entry fails. The project manager runs it at release prep:
 //   node modules/travel/test/check-travel-airlines.mjs --release
-test('the owner\'s airline rows: none or empty change nothing, and the built-in list is never touched', () => {
+test('stored airline rows: none or empty change nothing, and the built-in list is never touched', () => {
   assert.equal(airlineListWith(undefined), AIRLINES);
   assert.equal(airlineListWith([]), AIRLINES);
   const same = airlineListWith([{ code: 'WN', checkIn: '', status: '' }, { code: 'x', checkIn: 'https://a.example/' }, null].filter(Boolean));

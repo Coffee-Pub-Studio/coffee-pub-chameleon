@@ -116,10 +116,11 @@
                 <label>Plan<select id="new-plan"><option value="">No caps, every module</option></select></label>
               </div>
               <p class="sdk-hint" id="new-slug-hint">It becomes <code id="base-hint"></code>: letters, digits and hyphens, 3 to 30, fixed once made.</p>
-              <!-- What it is set up for (plan-environment-templates): None, then each template. Filled by host.js; hidden when the host has none. -->
-              <fieldset class="template-choice" id="new-template" hidden>
+              <!-- What it is set up for (plan-environment-templates): each template, none chosen to start with. Filled by host.js; Create waits for one. -->
+              <fieldset class="template-choice" id="new-template">
                 <legend>Template</legend>
                 <p class="sdk-hint">Sets it up for one use: its words, home icon, module names and which modules are on. Picked now only; the owner can change anything it sets. A module the plan leaves out is skipped.</p>
+                <p class="sdk-hint" id="new-template-pick" role="status">Pick a template.</p>
                 <div class="sdk-choice-list" data-slot="options"></div>
               </fieldset>
               <h2 class="hc-part-name">The first owner</h2>
@@ -130,7 +131,7 @@
               </div>
               <p class="sdk-hint">The owner signs in at the new address with these.</p>
               <div class="row">
-                <button class="btn btn-primary" type="submit">Create environment</button>
+                <button class="btn btn-primary" id="create-submit" type="submit" aria-describedby="new-template-pick" disabled>Create environment</button>
                 <button class="btn" id="create-cancel" type="button">Cancel</button>
                 <span class="status error" id="create-error" role="alert" hidden></span>
               </div>
@@ -351,7 +352,7 @@
               </div>
               <p class="status" id="te-status" role="status"></p>
               <p class="sdk-hint" id="te-bundled-hint" hidden>Your edits are kept over the shipped template.</p>
-              <p class="sdk-hint">Words, phases, the home icon and module names and icons reach every environment using the template at once. The rest is applied once: owners are offered it, never forced. The Default template can't be changed; copy it to make your own.</p>
+              <p class="sdk-hint">Words, phases, the home icon and module names and icons reach every environment using the template at once. The rest is applied once: owners are offered it, never forced.</p>
               <ul class="problems" id="tp-problems"></ul>
               <div class="hc-editor-body">
                 <div class="subtabs hc-tabs" id="te-jump" role="tablist" aria-label="Parts of the template">

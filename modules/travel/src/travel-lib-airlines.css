@@ -1,0 +1,24 @@
+/* Airline links (the screen in #airlines-dialog and the airline in #airline-dialog). Layout only: the form, field, chip and button looks
+   are the SDK's. Colours are theme tokens; every row and button is at least 44px tall. */
+.airlines-bar { display: flex; align-items: flex-end; gap: var(--space-2); }
+.airlines-find { flex: 1 1 0; min-width: 0; }
+.airlines-bar > .btn, .airlines-bar > .menu-btn { flex: none; min-height: 44px; }
+.airlines-bar > .menu-btn { min-width: 44px; }
+.airlines-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.airline-pick { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--bg-card); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.airline-pick:hover { border-color: var(--accent-fill); }
+.airline-pick:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.airline-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.airline-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.airline-name { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.airline-head > [hidden] { display: none; }
+.airline-line { color: var(--text-muted); font-size: var(--text-13); }
+.airline-go { color: var(--text-muted); }
+.airline-go svg { width: 1em; height: 1em; fill: currentColor; }
+#airline-name[readonly], #airline-code[readonly] { color: var(--text-muted); }
+#airlines-list:empty { display: none; }
+@media (max-width: 640px) {
+  .airlines-bar { flex-wrap: wrap; }
+  .airlines-find { flex-basis: 100%; }
+  .airlines-bar > .btn { flex: 1 1 0; }
+}

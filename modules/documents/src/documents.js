@@ -52,7 +52,9 @@
   const docs = new Map(); // id -> cleaned small record
   const unreadable = new Set(); // ids whose record did not clean
   const trash = new Map(); // id -> cleaned trash record
-  let showTrash = false;
+  let showTrash = false; // the trash alone (showMode 'trash'); 'all' shows both and is not this
+  const SHOWS = [{ id: 'docs', label: host.util.label('document', { many: true }).replace(/^./, (c) => c.toUpperCase()) }, { id: 'trash', label: 'Trash' }, { id: 'all', label: 'Both' }];
+  let showMode = 'docs'; // the Filters' Show choice: 'docs', 'trash' or 'all'
   let openId = null; // the document being read
   let shownRev = 0;
   let query = '';
@@ -366,13 +368,34 @@
     if (showTrash) $('make').hidden = true;
     renderChrome();
     const q = query.trim();
-    const recs = showTrash ? [...trash.values()].sort((a, b) => b.at.localeCompare(a.at)).map((t) => ({ rec: t.doc, t }))
-      : [...docs.values()].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).map((rec) => ({ rec }));
-    const byTag = (rec) => showTrash || dlTagsMatch(tagsOf.get(rec.id) || [], filterTags, knownTags);
+    const inTrash = [...trash.values()].sort((a, b) => b.at.localeCompare(a.at)).map((t) => ({ rec: t.doc, t }));
+    const inDocs = [...docs.values()].sort((a, b) => b.editedAt.localeCompare(a.editedAt)).map((rec) => ({ rec }));
+    const recs = showMode === 'trash' ? inTrash : showMode === 'all' ? [...inDocs, ...inTrash] : inDocs;
+    const byTag = (rec) => showTrash || trash.has(rec.id) && !docs.has(rec.id) || dlTagsMatch(tagsOf.get(rec.id) || [], filterTags, knownTags);
     const shown = recs.filter(({ rec }) => byTag(rec) && searchText.matchAll(q, [rec.title, rec.excerpt]));
     const thumbs = listView === 'thumbs';
     $('rows').className = thumbs ? 'thumbs' : 'rows';
-    const items = shown.map(({ rec, t }) => (thumbs ? thumbItem(rec, t) : row(rec, t)));
+    const build = ({ rec, t }) => (thumbs ? thumbItem(rec, t) : row(rec, t));
+    const groups = dlGroupDocs(shown, listGroup, {
+      now: Date.now(),
+      tags: (rec) => shownTags(rec.id).map((id) => ({ id, name: String((knownTags.get(id) || {}).name || id) })),
+      author: (rec) => peopleNames.get(rec.by) || (rec.editedBy === rec.by ? rec.editedByName : 'Someone'),
+    });
+    const items = [];
+    if (!groups) items.push(...shown.map(build));
+    else for (const g of groups) {
+      const key = `${listGroup}:${g.id}`;
+      const open = !collapsedGroups.has(key);
+      const head = el('li', 'group-head');
+      const toggle = el('button', 'group-toggle');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.append(el('span', 'group-caret', open ? '\u25BE' : '\u25B8'), el('span', 'group-name', g.label), el('span', 'group-count meta', String(g.items.length)));
+      toggle.addEventListener('click', () => { if (collapsedGroups.has(key)) collapsedGroups.delete(key); else collapsedGroups.add(key); render(); });
+      head.append(toggle);
+      items.push(head);
+      if (open) items.push(...g.items.map(build));
+    }
     if (!showTrash) for (const id of unreadable) { const li = el('li', thumbs ? 'thumb-item unreadable' : 'row unreadable'); li.append(el('span', 'row-title', 'This document could not be read.')); items.push(li); }
     if (!items.length) {
       const text = q || filterTags.length ? 'Nothing matches that.' : showTrash ? 'The trash is empty.' : canEdit ? `No ${host.util.label('document', { many: true })} yet.` : 'Nothing has been written here yet.';
@@ -455,6 +478,7 @@
     sheet.style.setProperty('--doc-page-w', `${g.w}px`);
     sheet.style.setProperty('--doc-page-h', `${g.h}px`);
     for (const [k, v] of [['mt', g.mt], ['mr', g.mr], ['mb', g.mb], ['ml', g.ml]]) sheet.style.setProperty(`--doc-${k}`, `${v}px`);
+    sheet.style.setProperty('--doc-pic-max', `${Math.floor(g.textH * 0.9)}px`); // a picture is scaled to fit whole on a page
     fitPaper();
     if (typeof paintRuler === 'function' && sheet.classList.contains('sheet-edit')) paintRuler(); // the handles follow the margins
   }
@@ -813,7 +837,7 @@
     measure.setAttribute('aria-hidden', 'true');
     measure.style.width = `${g.textW}px`;
     const look = getComputedStyle(sheet); // the sheet's colours (borders and fills use them, so they change a block's size)
-    for (const v of ['--doc-ink', '--doc-paper', '--doc-edge', '--doc-quiet', '--doc-field']) measure.style.setProperty(v, look.getPropertyValue(v));
+    for (const v of ['--doc-ink', '--doc-paper', '--doc-edge', '--doc-quiet', '--doc-field', '--doc-pic-max']) measure.style.setProperty(v, look.getPropertyValue(v));
     const wraps = all.map((e) => { if (e.kind === 'pagebreak') return null; const w = el('div', 'dl-blk'); w.append(e.node); measure.append(w); return w; });
     $('app').append(measure);
     const blocks = all.map((e, i) => {
@@ -881,7 +905,7 @@
     $('read-meta').textContent = `Edited by ${got.rec.editedByName}, ${when(got.rec.editedAt)}`;
     paintTags();
     restoreHead();
-    const built = dlBuild(dlDescribe(got.text, lex), doc);
+    const built = dlBuild(dlDescribe(got.text, lex), doc, { picture: drawPicture });
     flow = { root: built, entries: flowEntries(built) };
     paginateRead();
     $('read').scrollTop = top;
@@ -1237,6 +1261,91 @@
     throw new Error('This document could not be loaded. Try again.');
   }
 
+  // ---- pictures (plan-documents-pictures.md) -----------------------------------------------------------------------------------
+  // A picture is a file in this module's own uploads, named in the text by ![words](upload:<id>). The page asks the host for the
+  // address of a file once and keeps it; a picture that cannot be loaded shows its words (the <img>'s alt).
+  const pictureUrls = new Map(); // id -> the promise of its address ('' when the host gave none)
+  function pictureSrc(id) {
+    if (!pictureUrls.has(id)) pictureUrls.set(id, Promise.resolve().then(() => host.uploads.url(id, { scope: 'space' })).then((u) => String(u || ''), () => { pictureUrls.delete(id); return ''; }));
+    return pictureUrls.get(id);
+  }
+  // The reading view and the printout: the <img> gets its address; when it has loaded the sheets are measured again (it changes its block's height).
+  function drawPicture(img) {
+    img.addEventListener('load', schedulePaginate);
+    pictureSrc(img.getAttribute('data-id')).then((src) => { if (src) img.setAttribute('src', src); });
+  }
+  // Resolves when every picture in `root` has loaded or failed, or after a few seconds: a printout waits for its pictures, not for ever.
+  function picturesLoaded(root) {
+    const waits = [...root.querySelectorAll('img.dl-picture')].map((img) => new Promise((done) => {
+      const finish = () => done();
+      if (img.complete && img.getAttribute('src')) { finish(); return; }
+      img.addEventListener('load', finish); img.addEventListener('error', finish);
+      pictureSrc(img.getAttribute('data-id')).then((src) => { if (!src) finish(); });
+    }));
+    return Promise.race([Promise.all(waits), new Promise((done) => setTimeout(done, 5000))]);
+  }
+  // The pictures a person chose, pasted or dropped: each is made, sent and given its small picture first (dlPicturesAdd); only then do they go into
+  // the text, at the caret (or where they were dropped), as one change. One picture asks for its words first (they may be empty).
+  let picturing = false;
+  async function addPictures(files, at) {
+    const mine = ed;
+    if (!canEdit || !mine || mine.lost || joining() || !mine.editor.insertPictures || (mine.co && coReadOnly())) return;
+    if (picturing) { note('A picture is still being added.'); return; }
+    const editor = mine.editor;
+    const live = () => ed === mine && !mine.lost && mine.editor === editor;
+    picturing = true;
+    try {
+      note(files.length > 1 ? 'Adding pictures...' : 'Adding the picture...');
+      const got = await dlPicturesAdd(host.uploads, files, { live, onBusy: (err, seconds) => note(`Waiting ${seconds} seconds...`) });
+      if (!got.added.length || !live()) { note(got.error); return; }
+      if (got.added.length === 1) {
+        let words = null;
+        try { words = await host.ui.prompt({ title: 'Describe the picture', label: 'Words for the picture (optional)', action: 'Add', placeholder: 'Picture', maxLength: DL.altMax }); } catch (err) { words = null; }
+        if (typeof words === 'string') got.added[0].alt = dlCleanLine(words, DL.altMax);
+        if (!live()) { note('The document closed before the picture went in.'); return; }
+      }
+      editor.insertPictures(got.added, at);
+      note(got.error);
+    } finally { picturing = false; }
+  }
+  // A press on a picture in the rich editor: where it stands and how wide. The handle on its corner sets any width; this menu sets the place.
+  function pictureMenu(hit) {
+    if (!ed || ed.lost || joining() || !ed.editor.setPicture || (ed.co && coReadOnly())) return;
+    const mine = ed;
+    const editor = ed.editor;
+    const live = () => ed === mine && !mine.lost && mine.editor === editor;
+    const set = (change) => { if (live()) editor.setPicture(hit.pos, change); };
+    const box = host.rootElement.getBoundingClientRect();
+    const here = hit.attrs.align;
+    host.menu.show({
+      id: 'picture', at: { x: hit.x - box.left, y: hit.y - box.top + 4 },
+      items: [
+        { id: 'left', label: 'Left', icon: 'align-left', ...(here === 'left' ? { current: true } : {}), onClick: () => set({ align: 'left' }) },
+        { id: 'center', label: 'Centre', icon: 'align-center', ...(here === 'center' ? { current: true } : {}), onClick: () => set({ align: 'center' }) },
+        { id: 'right', label: 'Right', icon: 'align-right', ...(here === 'right' ? { current: true } : {}), onClick: () => set({ align: 'right' }) },
+        { id: 'line', label: 'In the line of words', icon: 'text-width', ...(!here ? { current: true } : {}), onClick: () => set({ align: null }) },
+        { id: 'full', label: 'Full width', icon: 'left-right', onClick: () => set({ width: 100 }) },
+        { id: 'reset', label: 'Original size', icon: 'rotate-left', onClick: () => set({ width: null }) },
+      ],
+      onClose: () => { if (live()) editor.focus(); },
+    });
+  }
+  let pictureInput = null;
+  function pickPictures() {
+    if (!canEdit || !ed || ed.lost || joining()) return;
+    if (!pictureInput) {
+      pictureInput = doc.createElement('input');
+      pictureInput.type = 'file';
+      pictureInput.multiple = true;
+      pictureInput.accept = host.uploads.accept;
+      pictureInput.hidden = true;
+      pictureInput.setAttribute('aria-label', 'Picture');
+      pictureInput.addEventListener('change', () => { const list = Array.from(pictureInput.files || []); pictureInput.value = ''; if (list.length) addPictures(list); });
+      $('app').append(pictureInput);
+    }
+    pictureInput.click();
+  }
+
   // ---- the editor: the Markdown text box (what people get) or the rich editor (a person's own choice, kept in this browser) ----
   const RICH_KEY = 'documents-rich';
   let rich = false;
@@ -1250,7 +1359,7 @@
     const box = $('edit-rich');
     $('editor').scrollTop = 0; // a new document starts at its top, not where the last one was scrolled to
     ta.hidden = rich || Boolean(shared); box.hidden = !(rich || shared);
-    const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG) };
+    const big = { sizeMax: DL.sizeMax, onTooBig: () => note(PASTE_TOO_BIG), onFiles: addPictures, onPicture: pictureMenu, pictureSrc, onPictureLoad: () => { if (ed && ed.editor && ed.editor.measurePages) ed.editor.measurePages(); } };
     ed.editor = shared ? dlRichEditor(DlPM, doc, lex, box, { shared, ...big }) : rich ? dlRichEditor(DlPM, doc, lex, box, big) : dlTextareaEditor(ta, doc, { ...big, PM: DlPM });
     ed.editor.onChange(typed);
     ed.editor.onChange(() => { sizeEditSoon(); keepCaret(); });
@@ -1379,7 +1488,7 @@
     c.names = {}; // person key -> name, from the host's list of people (the roster has keys only)
     ed.co = c;
     c.dead = ''; // '' while alive; 'gone' (the document was deleted), 'lineage' (the document was re-seeded under this page)
-    c.lease = dlLeaseBeat(c.store, { doc: id, me, tab: dlNewId(Math.random, 12), now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) }); // "this person is editing now" for the list and for agents
+    c.lease = dlLeaseBeat(c.store, { doc: id, me, tab: dlNewId(Math.random, 12), alive: () => !root.host || root.host.isConnected, now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) }); // "this person is editing now" for the list and for agents
     c.saver = coSaver(c);
     c.snap = coSnapSaver(c);
     const curBeat = setInterval(() => { if (!$('app')) return void clearInterval(curBeat); coCursorPaint(c); coCursorSend(c, true); }, 8000); // the beat: my cursor again while it stays, theirs not heard for 20 s taken away
@@ -2107,6 +2216,17 @@
   let listView = 'list';
   try { listView = dlCleanListView(window.localStorage.getItem(LISTVIEW_KEY)); } catch { /* the list */ }
   let listSwitch = null;
+  // The list's grouping (headings by A to Z, tag, author or edit date), remembered per person in this browser; a heading folds its group.
+  const LISTGROUP_KEY = 'documents-listgroup';
+  let listGroup = 'none';
+  try { listGroup = dlCleanGroup(window.localStorage.getItem(LISTGROUP_KEY)); } catch { /* none */ }
+  let groupSwitch = null;
+  const collapsedGroups = new Set();
+  function setListGroup(v) {
+    listGroup = dlCleanGroup(v);
+    try { window.localStorage.setItem(LISTGROUP_KEY, listGroup); } catch { /* kept for this visit only */ }
+    render();
+  }
   function setListView(v) {
     listView = dlCleanListView(v);
     try { window.localStorage.setItem(LISTVIEW_KEY, listView); } catch { /* kept for this visit only */ }
@@ -2211,7 +2331,7 @@
     const entry = (id, label, icon) => ({ id, label, icon, ...(rich && !dlRichCan(id) ? { disabled: true } : {}), onClick: () => applyFormat(id) });
     host.menu.show({
       id: 'insert', at: { x: e && Number.isFinite(e.x) ? e.x : 100000, y: 4 },
-      items: dlRichInsertItems([entry('grid', 'Table', 'table-cells'), entry('formula', 'Formula', 'square-root-variable'), { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') }], gridItems()),
+      items: dlRichInsertItems([entry('grid', 'Table', 'table-cells'), entry('formula', 'Formula', 'square-root-variable'), { id: 'picture', label: 'Picture', icon: 'image', onClick: pickPictures }, { id: 'break', label: 'Page break', icon: 'scissors', onClick: () => applyFormat('pagebreak') }], gridItems()),
       onClose: () => { if (ed && !ed.lost) ed.editor.focus(); }, // Escape or a press outside: the keyboard goes back to the editor
     });
   }
@@ -2687,7 +2807,7 @@
         const options = host.tags.filterOptions(counts).map((o) => ({ ...o, on: filterTags.includes(o.id) }));
         if (options.length) items.push({ type: 'chips', id: 'tag-filter', label: 'Tags', options });
       }
-      if (canEdit) items.push({ type: 'button', id: 'trash', title: showTrash ? 'Back to the documents' : `Trash${trash.size ? ` (${trash.size})` : ''}`, icon: showTrash ? 'file-lines' : 'trash', on: showTrash });
+      if (canEdit) items.push({ type: 'chips', id: 'show', label: 'Show', single: true, value: showMode, options: SHOWS.map((o) => ({ id: o.id, label: o.label, ...(o.id === 'docs' ? {} : { count: trash.size }) })) });
     }
     // The shared buttons and switches draw in the order they were made, so they are made together, in the row's order, whenever the
     // set of them changes: [Back] [Tags] then the formatting buttons and Insert on the left; on the right the Page button, the
@@ -2701,8 +2821,8 @@
     const made = [wantTags, wantFmt, wantPage, wantSwitch].join();
     if (made !== chromeMade) {
       chromeMade = made;
-      for (const b of [tagButton, insertButton, paperButton, richSwitch, layoutSwitch, listSwitch, ...fmtButtons]) if (b) b.destroy();
-      tagButton = insertButton = paperButton = richSwitch = layoutSwitch = listSwitch = null; fmtButtons = []; fmtFor = null; fmtOn = [];
+      for (const b of [tagButton, insertButton, paperButton, richSwitch, layoutSwitch, listSwitch, groupSwitch, ...fmtButtons]) if (b) b.destroy();
+      tagButton = insertButton = paperButton = richSwitch = layoutSwitch = listSwitch = groupSwitch = null; fmtButtons = []; fmtFor = null; fmtOn = [];
       if (!wantTags) closeTagPicker();
       if (wantTags) tagButton = host.ui.toolbarButton({ id: 'tags', label: 'Tags', icon: 'tags', iconOnly: true, onClick: (e) => tagsMenu(e) });
       if (wantFmt) {
@@ -2716,11 +2836,15 @@
         layoutSwitch = host.ui.viewSwitch({ id: 'layout', label: 'Layout', options: DL_LAYOUTS.map((o) => ({ ...o })), value: ed.page.layout, zone: 'end', onChange: chooseLayout });
         richSwitch = host.ui.viewSwitch({ id: 'editview', label: 'Editor', options: DL_EDITVIEWS.map((o) => ({ ...o })), value: dlEditViewId(rich), zone: 'end', onChange: (v) => setRich(dlEditViewIsRich(v)) });
       }
-      if (wantSwitch) listSwitch = host.ui.viewSwitch({ id: 'listview', label: 'View', options: DL_LISTVIEWS.map((o) => ({ ...o })), value: listView, onChange: setListView });
+      if (wantSwitch) {
+        listSwitch = host.ui.viewSwitch({ id: 'listview', label: 'View', options: DL_LISTVIEWS.map((o) => ({ ...o })), value: listView, onChange: setListView });
+        groupSwitch = host.ui.viewSwitch({ id: 'listgroup', label: 'Organise', options: DL_GROUPS.map((o) => ({ ...o })), value: listGroup, onChange: setListGroup });
+      }
     }
     if (richSwitch) richSwitch.set(dlEditViewId(rich));
     if (layoutSwitch) layoutSwitch.set(ed.page.layout);
     if (listSwitch) listSwitch.set(listView);
+    if (groupSwitch) groupSwitch.set(listGroup);
     // In the rich editor an entry with no action there yet (Grid, Formula) is off; Heading's levels are all there.
     // There Bold, Italic, Code and Link name their keys, and Checklist the key that ticks a row.
     if (fmtButtons.length && fmtFor !== `${rich}${joining()}`) {
@@ -2753,7 +2877,7 @@
     const id = String(e.id || '');
     if (id === 'search') { query = String(e.value || ''); render(); return; }
     if (id === 'tag-filter' && typeof e.value === 'string') { filterTags = e.on ? [...new Set([...filterTags, e.value])] : filterTags.filter((t) => t !== e.value); render(); return; }
-    if (id === 'trash') { showTrash = !showTrash; render(); return; }
+    if (id === 'show') { showMode = dlCleanShow(e.value); showTrash = showMode === 'trash'; render(); return; }
     if (id === 'edit') { startEdit(); return; }
     if (id === 'done') { finish(); return; }
     if (id === 'save-md') { output.save(); return; }
@@ -2820,9 +2944,10 @@
       sheet.id = 'dl-print';
       sheet.append(el('h1', 'doc-title', cur.title));
       const body = el('div', 'page dl-flow');
-      body.append(dlBuild(dlDescribe(cur.text, lex), doc));
+      body.append(dlBuild(dlDescribe(cur.text, lex), doc, { picture: drawPicture }));
       sheet.append(body);
       app.append(sheet);
+      await picturesLoaded(body); // the printout starts with its pictures drawn
       rules = doc.createElement('style');
       rules.textContent = dlPrintRules(cur.page);
       doc.head.append(rules);

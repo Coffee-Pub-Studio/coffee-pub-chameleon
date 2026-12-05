@@ -24,7 +24,7 @@
  *  (j) each of the other demos (games, project, learning, mentoring) loaded into one travel environment with every bundled
  *      module on: its exact counts, nothing skipped or refused; a second load adds nothing (one space, the same counts); the
  *      space reads the demo's own template: its words, its planner and modules by the template's names, and the phases'
- *      answer from GET /api/spaces/:id/phases (games none; project by dates; learning and mentoring by goals, with the first
+ *      answer from GET /api/spaces/:id/phases (games by progress; project by dates; learning and mentoring by goals, with the first
  *      phase done and the main one current); with the planner not installed it is skipped in a sentence and not turned on;
  *      with a space's own template turned off the space reads the environment's and the report says so;
  *  (k) a real account is never taken over: one with a demo person's login and name that a demo load did not make (an owner,
@@ -45,6 +45,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -56,9 +57,9 @@ const ALL = ['travel', 'maps', 'todo', 'polls', 'calendar', 'budget', 'research'
 const WANT = { travel: 76, maps: 37, calendar: 77, todo: 16, polls: 3, budget: 18, research: 4, whiteboard: 15, documents: 2, chat: 25, vault: 8 };
 // The other demos' counts (the Calendar's include the copies of dated planner entries, To-do tasks are not copied).
 const OTHERS = {
-  games: { want: { schedule: 26, research: 8, documents: 3, todo: 9, calendar: 13, budget: 8, polls: 2, chat: 17 }, space: 'campaign', planner: ['schedule', 'Campaign'], names: { calendar: 'Sessions', todo: 'Quests', research: 'Lore', budget: 'Costs' }, measure: 'dates', phases: [] },
+  games: { want: { schedule: 26, research: 8, documents: 3, todo: 9, calendar: 13, budget: 8, polls: 2, chat: 17 }, space: 'game', planner: ['schedule', 'Planner - Projects'], names: {}, measure: 'progress', phases: [['ideation'], ['planning'], ['creation']] }, // Gaming names no module and has three phases (step 5); its demo data still fills Projects
   project: { want: { schedule: 21, todo: 11, calendar: 25, budget: 9, research: 6, documents: 2, polls: 1, chat: 15 }, space: 'project', planner: ['schedule', 'Project plan'], names: { budget: 'Budget' }, measure: 'dates', phases: [['start'], ['build'], ['wrap']] },
-  learning: { want: { goals: 27, todo: 10, calendar: 14, research: 6, documents: 2, chat: 14 }, space: 'course', planner: ['goals', 'Learning plan'], names: { todo: 'Exercises', research: 'Reading', calendar: 'Sessions' }, measure: 'goals', phases: [['explore', true, 2, 2], ['practice', false, 1, 3, true], ['review', false, 0, 1]] },
+  learning: { want: { goals: 27, todo: 10, calendar: 14, research: 6, documents: 2, chat: 14 }, space: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).words.space.one, planner: ['goals', 'Learning Plan'], names: { todo: 'Exercises', research: 'Research', calendar: 'Calendar' }, measure: 'goals', phases: [['learn', true, 2, 2], ['practice', false, 1, 3, true], ['review', false, 0, 1]] },
   mentoring: { want: { goals: 21, todo: 8, calendar: 10, research: 4, documents: 1, chat: 13 }, space: 'mentorship', planner: ['goals', 'Development plan'], names: { todo: 'Next steps', calendar: 'Check-ins' }, measure: 'goals', phases: [['start', true, 1, 1], ['grow', false, 1, 3, true], ['review', false, 0, 1]] },
 };
 const TODAY = '2031-03-01';
@@ -70,6 +71,7 @@ const servers = [];
 async function boot(extraEnv = {}) {
   const port = await free();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-loader-'));
+  plainData(dataDir); // an environment with no template, so the modules a test turns on are the only ones there
   const child = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port), DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: PASSWORD, ...extraEnv } });
   const s = { child, dataDir, log: '', base: `http://127.0.0.1:${port}` };
   child.stdout.on('data', (d) => { s.log += d; }); child.stderr.on('data', (d) => { s.log += d; });
@@ -141,8 +143,8 @@ try {
       assert.ok(readDemoFile(f.slice(0, -5)), `${f} is a valid demo file`);
     }
     assert.ok(!/"password"|"pass"|passwd/i.test(fs.readFileSync(path.join(dir, 'cast', 'people.json'), 'utf8')), 'the cast holds no password');
-    const shipped = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter((id) => id !== 'default').sort();
-    assert.deepEqual(demoFiles.map((f) => f.slice(0, -5)).sort(), shipped, 'every shipped template but Default has a demo');
+    const shipped = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
+    assert.deepEqual(demoFiles.map((f) => f.slice(0, -5)).sort(), shipped, 'every shipped template has a demo');
     assert.deepEqual(listDemos().map((d) => [d.id, d.label]), [['games', 'Games demo'], ['learning', 'Learning demo'], ['mentoring', 'Mentoring demo'], ['project', 'Project demo'], ['travel', 'Travel demo']], 'each demo has its plain name');
     const names = listDemos().map((d) => d.name);
     assert.equal(new Set(names).size, names.length, 'each demo space has a name of its own');
@@ -162,7 +164,7 @@ try {
     }
     assert.ok([...seen.values()].some((c) => c > 1), 'the same people appear in more than one demo');
     assert.ok(Object.keys(cast).every((l) => seen.has(l)), 'every cast member is in a demo');
-    assert.equal(readDemoFile('default'), null, 'the Default template has no demo');
+    assert.equal(readDemoFile('nodemo'), null, 'a template with no demo file reads none');
     assert.equal(readDemoFile('../server/index'), null, 'an id cannot reach another folder');
   });
 
@@ -365,12 +367,15 @@ try {
       const nameOf = (m) => mods.find((x) => x.id === m)?.displayName || mods.find((x) => x.id === m)?.name;
       assert.equal(nameOf(o.planner[0]), o.planner[1], `the planner shows as ${o.planner[1]}`);
       for (const [m, n] of Object.entries(o.names)) assert.equal(nameOf(m), n, `${m} shows as ${n}`);
-      assert.ok(!mods.some((m) => m.id === 'travel'), 'the Itinerary is not on in it');
+      // The modules enabled for the environment are the one gate (plan-template-modules.md, decision 3): the Itinerary, on
+      // here, is on in a demo space whose template does not list it.
+      assert.ok(mods.some((m) => m.id === 'travel'), 'the Itinerary is on in it too');
       const ph = (await J.api('GET', `/api/spaces/${id}/phases`)).json;
       assert.equal(ph.measure, o.measure, `phases measured by ${o.measure}`);
       assert.deepEqual(ph.phases.map((x) => x.id), o.phases.map((x) => x[0]), 'the template\'s phases');
       for (const [pid, done, d, t, current] of o.phases) {
         const got = ph.phases.find((x) => x.id === pid);
+        if (o.measure === 'progress') { assert.equal(got.done, false, `${pid}: the switch, not flipped`); continue; }
         if (o.measure !== 'goals') { assert.equal(got.done, undefined); continue; }
         assert.equal(got.done, done, `${pid} done is ${done}`);
         assert.deepEqual(got.goals, { done: d, total: t }, `${pid} counts ${d} of ${t} goals`);
@@ -391,11 +396,13 @@ try {
     assert.equal(r.created.schedule, undefined);
     assert.ok(r.created.todo === 9 && r.created.chat === 17, 'the rest is made');
     assert.equal(await snapshot(K), before, 'and nothing was installed or turned on');
-    // A space's own template turned off: the space reads the environment's, and the report says so.
-    assert.equal((await K.api('PATCH', '/api/settings', { spaceTemplates: false })).status, 200);
-    const off = await K.run({ templateId: 'mentoring' });
-    assert.ok(off.skipped.some((x) => x.module === 'template' && /does not let a trip use its own template, so the demo trip reads the environment's own and not the mentoring template\./.test(x.why)), JSON.stringify(off.skipped));
-    assert.equal((await K.api('GET', `/api/spaces/${off.space.id}`)).json.space.template, null, 'no template of its own');
+    // A demo of another template than the environment's: the demo space records that template, and nothing is said about it.
+    const other = await K.run({ templateId: 'mentoring' });
+    assert.ok(!other.skipped.some((x) => x.module === 'template'), JSON.stringify(other.skipped));
+    assert.equal((await K.api('GET', `/api/spaces/${other.space.id}`)).json.space.template, 'mentoring', 'the demo space records the demo\'s template');
+    // A demo of the environment's own template: the space records it too (every space records one).
+    const same = await K.run({ templateId: 'travel' });
+    assert.equal((await K.api('GET', `/api/spaces/${same.space.id}`)).json.space.template, 'travel');
   });
 
   // ---- (k) a real account is never taken over; the address people use ----
@@ -613,8 +620,9 @@ try {
   // ---- (g) a template with no demo ----
   const G = await boot();
   await step('(g) a template with no demo creates nothing', async () => {
-    const tpl = ((await G.api('GET', '/api/settings')).json.settings.template || {}).id;
-    assert.equal(tpl, 'default', 'the Default environment is up');
+    // Every shipped template has a demo now, so this is a template of the owner's own (named, not made: the loader reads the demo by the id).
+    const tpl = 'nodemo';
+    assert.equal(((await G.api('GET', '/api/settings')).json.settings.template || {}).id ?? null, null, 'the environment is up, on no template');
     // The environment is still setting itself up from its template for a moment; wait until it stops changing.
     const state = async () => JSON.stringify([(await G.api('GET', '/api/spaces')).json.spaces.map((x) => x.id), (await G.api('GET', '/api/users')).json.users.map((u) => u.login), await snapshot(G)]);
     let before = await state();

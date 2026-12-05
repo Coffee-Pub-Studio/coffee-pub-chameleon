@@ -93,7 +93,7 @@ const call = (method, host, urlPath, body, headers = {}) => new Promise((resolve
   req.end();
 });
 async function signupByCall(slug) {
-  const res = await call('POST', '', '/api/product/signup', { slug, name: `Env ${slug}`, owner: { login: `own${slug}`, displayName: `Owner ${slug}` } });
+  const res = await call('POST', '', '/api/product/signup', { slug, name: `Env ${slug}`, template: 'project', owner: { login: `own${slug}`, displayName: `Owner ${slug}` } });
   assert.equal(res.status, 201, res.text);
   return res.json.url;
 }

@@ -7,10 +7,9 @@
  *     Roles, Users, Modules and each module's tab inside it, AI Assistant's among them, About, Log) is opened;
  *   - the Name field holds the environment's name, the Template switch has choices, and the Theme swatches are not all black;
  *   - the Template tab's pages (plan-templates-redesign.md, step 11a), each opened by its button and by its address, with its data
- *     drawn and no sideways scroll: the short Template page (the switch has no "none", the Default template among the choices,
- *     the switch for a space's own template), Environment Basics and Experience Labels for the Default template (read only),
- *     a shipped one (read only, Copy to change it) and an owner's own (fields, Save), the list of templates (Default first, the
- *     shipped ones, the owner's own with Delete), and the Default Workspace (the layout picker, read only on a shipped template),
+ *     drawn and no sideways scroll: the short Template page (the switch has no "none" and no Default, and no "Space templates" switch),
+ *     Environment Basics and Experience Labels for a shipped template (read only, Copy to change it) and an owner's own (fields,
+ *     Save), the list of templates (the shipped ones, the owner's own with Delete), and the Default Workspace (the layout picker, read only on a shipped template),
  *     Phases, Additional Reactions and Icons and Modules pages (step 11b);
  *   - each tab's main data is there (the template switch; the theme list; the spaces, the roles,
  *     the users, the modules; About's libraries with LiveKit and Node.js, a Licence text control, the version line and the Troubleshooting links);
@@ -65,10 +64,10 @@ async function main() {
     // No company and no key, so the AI tab asks nobody outside (there is no network here) for a list of models.
     await fetch(`${S.base}/api/ai`, { method: 'PUT', headers: { cookie: S.cookies.admin.map((c) => `${c.name}=${c.value}`).join('; '), 'content-type': 'application/json', origin: S.base }, body: JSON.stringify({ provider: 'none', model: '', clearKey: true, source: 'custom', monthlyTokens: 0 }) });
 
-    // One template of the owner's own, copied from the Default template, so the pages show an editable one too.
+    // One template of the owner's own, copied from a shipped template, so the pages show an editable one too.
     const asAdmin = { cookie: S.cookies.admin.map((c) => `${c.name}=${c.value}`).join('; '), 'content-type': 'application/json', origin: S.base };
-    const copy = await fetch(`${S.base}/api/environment/templates`, { method: 'POST', headers: asAdmin, body: JSON.stringify({ from: 'default', id: 'mine', name: 'Mine' }) });
-    expect(copy.status === 201, `could not copy the Default template: ${copy.status}`);
+    const copy = await fetch(`${S.base}/api/environment/templates`, { method: 'POST', headers: asAdmin, body: JSON.stringify({ from: 'travel', id: 'mine', name: 'Mine' }) });
+    expect(copy.status === 201, `could not copy the Travel template: ${copy.status}`);
 
     // Every module that ships installed and on, so the Modules tab's Available chip counts 0: the case where the list
     // has nothing to show under it and says so (that line once threw on an element that was gone and the list stayed empty).
@@ -130,26 +129,27 @@ async function main() {
             left();
           };
           const box = (id, sel) => `document.querySelectorAll('#${id} ${sel}').length`;
-          // Environment Basics: the Default template is read only, a shipped one read only with Copy, the owner's own has fields and Save.
-          await open2('template/default/basics', `${box('tpl-basics-box', '.tf-line')} === 4 && ${box('tpl-basics-box', 'input')} === 0 && !!document.querySelector('#tpl-basics-card [data-tpl-copy]') && document.querySelector('#tpl-basics-card [data-tpl-save]').hidden`, 'Environment Basics of the Default template');
+          // Environment Basics: a shipped template is read only with Copy, the owner's own has fields and Save.
+          await open2('template/project/basics', `${box('tpl-basics-box', '.tf-line')} === 4 && ${box('tpl-basics-box', 'input')} === 0 && !!document.querySelector('#tpl-basics-card [data-tpl-copy]') && document.querySelector('#tpl-basics-card [data-tpl-save]').hidden`, 'Environment Basics of a shipped template that is not the environment\'s');
           await open2('template/travel/basics', `${box('tpl-basics-box', '.tf-line')} === 4 && document.querySelector('#tpl-basics-box dd').textContent.trim() === 'Travel'`, 'Environment Basics of a shipped template');
           await open2('template/mine/basics', `${box('tpl-basics-box', 'input[data-tf=name]')} === 1 && document.querySelector('#tpl-basics-box [data-tf=name]').value === 'Mine' && ${box('tpl-basics-box', '.icon-grid button')} > 5 && !document.querySelector('#tpl-basics-card [data-tpl-save]').hidden && ${box('tpl-basics-box', 'select[data-tf=profile]')} === 1`, 'Environment Basics of an owner\'s own template');
           // Experience Labels: the editable words, the locked words read only with a reason, no verbs.
-          await open2('template/default/labels', `${box('tpl-labels-box', '.tf-line')} - ${box('tpl-labels-box', '.tp-module-labels .tf-line')} === 10 && ${box('tpl-labels-box', '.tp-module-labels .tp-label-group')} >= 5 && ${box('tpl-labels-box', '.tf-locked-list .tf-line')} === 8 && ${box('tpl-labels-box', '.tf-locked .hint')} === 1 && !/enter|layout/i.test(document.querySelector('.tf-locked-list').textContent) && ${box('tpl-labels-box', 'input')} === 0`, 'Experience Labels of the Default template');
+          await open2('template/project/labels', `${box('tpl-labels-box', '.tf-line')} - ${box('tpl-labels-box', '.tp-module-labels .tf-line')} === 10 && ${box('tpl-labels-box', '.tp-module-labels .tp-label-group')} >= 5 && ${box('tpl-labels-box', '.tf-locked-list .tf-line')} === 8 && ${box('tpl-labels-box', '.tf-locked .hint')} === 1 && !/enter|layout/i.test(document.querySelector('.tf-locked-list').textContent) && ${box('tpl-labels-box', 'input')} === 0`, 'Experience Labels of a shipped template that is not the environment\'s');
           // The environment's own template (travel here) also has the Home page's word and the Lobby's name and description.
           await open2('template/travel/labels', `${box('tpl-labels-box', '.tf-line')} - ${box('tpl-labels-box', '.tp-module-labels .tf-line')} === 13 && ${box('tpl-labels-box', '.tf-locked-list .tf-line')} === 8`, 'Experience Labels of the environment\'s own template');
           await open2('template/mine/labels', `${box('tpl-labels-box', '[data-tf-word]')} === 2 && ${box('tpl-labels-box', 'input[data-tf=lobby-name]')} === 0 && ${box('tpl-labels-box', '.tf-locked-list .tf-line')} === 8`, 'Experience Labels of an owner\'s own template');
-          await open2('template/list', `${box('tpl-list', 'li')} >= 4 && document.querySelector('#tpl-list li').dataset.tpl === 'default' && !document.querySelector('#tpl-list li:first-child [data-tpl-action=delete]') && !!document.querySelector('#tpl-list li[data-tpl=mine] [data-tpl-action=delete]') && !!document.querySelector('#template-import')`, 'the list of templates');
+          await open2('template/list', `${box('tpl-list', 'li')} >= 4 && document.querySelector('#tpl-list li').dataset.tpl === 'games' && !document.querySelector('#tpl-list li:first-child [data-tpl-action=delete]') && !!document.querySelector('#tpl-list li[data-tpl=mine] [data-tpl-action=delete]') && /Used by this [a-z]+/i.test(document.getElementById('tpl-list').textContent) && !/Default for this/.test(document.getElementById('tpl-list').textContent) && !!document.querySelector('#template-import')`, 'the list of templates');
           // The pages of step 11b: the Default Workspace, Phases, Additional Reactions and Icons (the environment's set and the template's; the owner's own are on the Environment tab), Modules.
-          await open2('template/mine/workspace', `${box('tpl-workspace-box', '[data-tab-id]')} === 7 && !document.querySelector('#tpl-workspace-card [data-tpl-save]').hidden && ${box('tpl-workspace-box', '.layout-picker:not(.layout-picker-readonly)')} === 1`, 'the Default Workspace of an owner\'s own template, with the layout picker');
+          // 12 rows: the template's own shared workspace and the workspaces of the modules it lists (Travel's copy lists the Conference and ten modules with one), none for a module it leaves out.
+          await open2('template/mine/workspace', `${box('tpl-workspace-box', '[data-tab-id]')} === 12 && !document.querySelector('#tpl-workspace-box [data-tab-id=goals], #tpl-workspace-box [data-tab-id=schedule]') && !document.querySelector('#tpl-workspace-card [data-tpl-save]').hidden && ${box('tpl-workspace-box', '.layout-picker:not(.layout-picker-readonly)')} === 1`, 'the Default Workspace of an owner\'s own template, with the layout picker');
           // A shipped template's layout (plan-layout-picker.md, step 5): the picker read only, nothing in it to press, Copy to change it.
-          await open2('template/travel/workspace', `${box('tpl-workspace-box', '.layout-picker-readonly')} === 1 && [...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|') === 'Area 1 of 3: Itinerary|Area 2 of 3: Vault|Area 3 of 3: To-do' && [...document.querySelectorAll('#tpl-workspace-box button')].filter((b) => b.getClientRects().length).length === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of a shipped template, read only');
+          await open2('template/travel/workspace', `${box('tpl-workspace-box', '.layout-picker-readonly')} === 1 && [...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|') === 'Area 1 of 3: Itinerary|Area 2 of 3: Budget|Area 3 of 3: To-do' && [...document.querySelectorAll('#tpl-workspace-box button')].filter((b) => b.getClientRects().length).length === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of a shipped template, read only');
           await open2('template/mine/phases', `${box('tpl-phases-box', '[data-tp-measure]')} === 1`, 'the Phases of an owner\'s own template');
-          await open2('template/default/phases', `${box('tpl-phases-box', 'input')} === 0 && ${box('tpl-phases-box', '.tf-line')} === 1`, 'the Phases of the Default template');
+          await open2('template/games/phases', `${box('tpl-phases-box', 'input')} === 0 && ${box('tpl-phases-box', '.tf-line')} === 1`, 'the Phases of a shipped template with none');
           await open2('template/travel/reactions', `${box('tpl-reactions-box', '.tp-chip')} > 20 && !document.getElementById('tpl-own-additions')`, 'the Additional Reactions and Icons of the environment\'s template');
           await open2('reactions', `!document.getElementById('env-part-reactions').hidden && document.querySelectorAll('#reactions-list .reaction-row').length > 100 && document.querySelectorAll('#icons-list .icon-row').length > 100 && !!document.getElementById('lists-reset') && !!document.getElementById('reactions-list') && !!document.getElementById('icons-list')`, 'the Environment tab\'s Reactions and Icons');
           await open2('template/travel/modules', `${box('tpl-modules-box', '.tp-module')} > 3 && document.getElementById('module-names').children.length > 0 && !document.getElementById('module-names-section').hidden`, 'the Modules of the environment\'s template, with the module names');
-          await open2('template/default/modules', `${box('tpl-modules-box', '.tp-module')} > 3 && ${box('tpl-modules-box', 'input')} === 0`, 'the Modules of the Default template');
+          await open2('template/project/modules', `${box('tpl-modules-box', '.tp-module')} > 3 && ${box('tpl-modules-box', 'input')} === 0`, 'the Modules of a shipped template that is not the environment\'s');
           // The buttons of the strip reach the same pages.
           for (const part of await tab.eval(`[...document.querySelectorAll('#tpl-subtabs .subtab')].map((b) => b.dataset.tplPart)`)) {
             await click(`#tpl-subtabs .subtab[data-tpl-part="${part}"]`);
@@ -219,11 +219,16 @@ async function main() {
             about: `document.querySelectorAll('#credits-list .credit').length`,
           }[t];
           if (data) expect(await tab.eval(data) > 0, `${size}: the ${t} tab has none of its main data`);
+          if (t === 'modules') {
+            // The switch says what it does now: on in every <space> (plan-template-modules.md, "Pages").
+            const sw = await tab.eval(`[...document.querySelectorAll('#modules-list .module-toggle')].map((l) => l.textContent.trim())`);
+            expect(sw.length > 0 && sw.every((x) => /^On in every [a-z]+$/i.test(x)), `${size}: the Modules switch says ${JSON.stringify([...new Set(sw)])}, not "On in every <space>"`);
+          }
           if (t === 'template') {
-            // The short page: no "none", Default among the choices and the chosen one, the switch for a space's own template.
-            const main = await tab.eval(`({ values: [...document.getElementById('template-select').options].map((o) => o.value), chosen: document.getElementById('template-select').value, own: !!document.getElementById('set-space-templates'), made: document.getElementById('template-made').textContent })`);
-            expect(!main.values.includes('none') && main.values.includes('default') && main.values.includes('travel') && main.values.includes('mine'), `${size}: the Template switch lists ${main.values.join(', ')}`);
-            expect(main.own && /Uses the .+ template/.test(main.made), `${size}: the short Template page is not drawn (${JSON.stringify(main)})`);
+            // The short page: no "none", no Default, the shipped ones and the owner's own among the choices, and no switch for a space's own template.
+            const main = await tab.eval(`({ values: [...document.getElementById('template-select').options].map((o) => o.value), chosen: document.getElementById('template-select').value, own: !!document.getElementById('set-space-templates') || !!document.getElementById('space-templates-section'), made: document.getElementById('template-made').textContent })`);
+            expect(!main.values.includes('none') && !main.values.includes('default') && main.values.includes('games') && main.values.includes('travel') && main.values.includes('mine'), `${size}: the Template switch lists ${main.values.join(', ')}`);
+            expect(!main.own && /Uses the .+ template/.test(main.made), `${size}: the short Template page is not drawn (${JSON.stringify(main)})`);
             await pages(size, () => {});
           }
           if (t === 'about') {

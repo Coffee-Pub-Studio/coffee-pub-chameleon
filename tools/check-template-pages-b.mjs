@@ -66,78 +66,41 @@ const catalog = [
 const modulesCatalog = catalog.filter((m) => !m.workspace);
 const tpl = { id: 't', name: 'T', modules: { chat: {}, marks: { name: 'Timesheet', settings: { unit: 'hours' }, labels: { event: { one: 'meeting', many: 'meetings' } }, starter: { 'k:a': { x: 1 } } } }, workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ id: 'calendar', show: true }, { shared: 'Workspace', show: true }, { id: 'maps', show: false }, { id: 'conference', show: true }] }, phases: [{ id: 'a', label: 'Start', main: true }, { id: 'b', label: 'End' }], phaseMeasure: 'goals', reactions: [{ id: 'ship', glyph: '🚀', label: 'Ship' }], iconSet: ['rocket'] };
 
-await test('A template change names the modules that turn off and on, and says their data is kept (switch and a space\'s change)', async () => {
+await test('An environment\'s switch says what is true: the words change, the spaces already made keep their template, the same modules stay on (plan-template-modules.md, decisions 3 and 4)', async () => {
   const C = await import(pathToFileURL(path.join(ROOT, 'public/template-choice.js')).href);
-  const cat = [{ id: 'chat', name: 'Chat' }, { id: 'travel', name: 'Planner - Travel' }, { id: 'goals', name: 'Goals' }, { id: 'schedule', name: 'Schedule' }];
-  const project = { id: 'p', modules: { chat: {}, schedule: { name: 'Project plan' }, goals: {} } };
-  const shift = C.moduleShift({ id: 'default', modules: '*' }, project, cat);
-  assert.deepEqual(shift, { off: ['Planner - Travel'], on: [] });
-  assert.deepEqual(C.moduleShift(project, { modules: { chat: {}, travel: {}, schedule: {} } }, cat), { off: ['Goals'], on: ['Planner - Travel'] });
-  assert.equal(C.moduleShift({ modules: '*' }, project), null, 'a * with no catalog cannot be told');
-  const asked = C.changeQuestion('Project', word, C.moduleShift(project, { modules: { chat: {} } }, cat));
-  assert.match(asked.message, /In this space, Project plan and Goals turn off\. Their data is kept\./);
-  assert.match(asked.message, /Nothing is deleted\./);
-  assert.doesNotMatch(asked.message, /Nothing is removed/);
-  assert.match(C.changeQuestion('X', word, { off: [], on: ['Goals'] }).message, /In this space, Goals turns on\./);
-  assert.match(C.changeQuestion('X', word, { off: [], on: [] }).message, /the same modules stay on/);
-  assert.match(C.changeQuestion('X', word, null).message, /keeps its data/);
-  const offer = read('public/template-offer.js');
-  assert.ok(!/Nothing is turned off or removed/.test(offer) && /shiftSentences\(shift, where, word\)/.test(offer), 'the switch question names the modules');
-  for (const f of ['public/admin.js', 'public/host.js']) assert.match(read(f), /switchConfirm\([^)]*, shift\)/, `${f} passes the shift`);
-  assert.match(read('public/space-setup.js'), /changeQuestion\([^)]*, word, shift\)/);
+  const offerStand = path.join(tmp, 'template-offer.mjs');
+  fs.writeFileSync(offerStand, read('public/template-offer.js').replace(/^import \{ escapeHtml, word \} from '\/brand\.js';/m, `${escapeStand} const word = (key, o = {}) => ({ space: o.many ? 'spaces' : 'space', module: o.many ? 'modules' : 'module', environment: 'environment' }[key] || key);`));
+  const O = await import(pathToFileURL(offerStand).href);
+  assert.equal(C.moduleShift, undefined, 'nothing works out which modules turn off: none does');
+  assert.equal(C.shiftSentences, undefined);
+  for (const f of ['public/admin.js', 'public/host.js', 'public/space-setup.js', 'public/template-offer.js', 'public/template-choice.js']) assert.doesNotMatch(read(f), /moduleShift|shiftSentences/, `${f} has no module shift`);
+  const confirm = O.switchConfirm('Project');
+  assert.equal(confirm.title, 'Switch to the Project template?');
+  assert.match(confirm.message, /^Words, icons and module names change now in this environment and in new spaces\. The spaces you have keep their own template\. The same modules stay on\. Nothing is deleted\. Then you choose what else it turns on\.$/);
+  assert.doesNotMatch(confirm.message, /turns? off/, 'no module turns off');
+  for (const f of ['public/admin.js', 'public/host.js']) assert.match(read(f), /switchConfirm\(chosen \? chosen\.name \|\| chosen\.id : value\)/, `${f} asks the plain question`);
+  // A space's change: the same modules stay on, whatever the two templates list; nothing is deleted.
+  const asked = C.changeQuestion('Project', word);
+  assert.equal(asked.title, 'Change this space to Project?');
+  assert.match(asked.message, /^Its words, phases and module names change now\. The same modules stay on\. Nothing is deleted\.$/);
+  assert.doesNotMatch(asked.message, /turns? (off|on)/);
+  assert.match(C.changeQuestion('', word).title, /the environment's template\?$/);
+  const setup = read('public/space-setup.js');
+  assert.match(setup, /changeQuestion\([^)]*, word\)\)/, 'Set up asks the plain question');
+  // The picker has no "same as" choice: it starts on a template, or on "Pick a template" when the space has none to read.
+  assert.deepEqual(C.optionList({ choices: [{ id: 'a', name: 'A' }] }, 'a').map((o) => o.value), ['a']);
+  assert.deepEqual(C.optionList({ choices: [{ id: 'a', name: 'A' }] }, '').map((o) => o.label), ['Pick a template', 'A']);
 });
 
-await test('Modules: editable rows with marks, words, the starter and the Plans group; no own setting', () => {
-  const html = P.modulesHtml(tpl, { editable: true, catalog: modulesCatalog, word });
-  assert.equal((html.match(/<details class="tp-module"/g) || []).length, 3);
-  assert.match(html, /<h3>Plans<\/h3>/);
-  assert.ok(html.indexOf('Plans') > html.indexOf('data-tm="marks"'), 'the planners come after the modules');
-  assert.match(html, /data-ts="unit"[^]*?Driven/);
-  assert.match(html, /data-ts="split"[^]*?Default/);
-  assert.doesNotMatch(html, /data-ts="own"/, 'an own setting is not the template\'s');
-  assert.doesNotMatch(html, /data-tm-label/, 'the words moved to Experience Labels');
-  assert.match(html, /Keep the starter content \(1 object/);
-  assert.match(html, /data-tm-offer checked disabled/, 'Chat can not be left out');
-});
-await test('Modules: a list setting is edited as rows (add, rename, reorder, remove), kept as the template has it, off until the template sets it', () => {
-  const html = P.modulesHtml(tpl, { editable: true, catalog: modulesCatalog, word });
-  assert.match(html, /data-ts="tags"[^]*?data-list-setting/, 'a list is rows, not a count');
-  assert.doesNotMatch(html, /kept as it is/);
-  assert.match(html, /<div class="tp-list" inert>/, 'not set by the template: the default rows are shown, off');
-  assert.equal((html.match(/class="sdk-row list-row"/g) || []).length, 2, 'the default rows are drawn');
-  const set = P.modulesHtml({ ...tpl, modules: { ...tpl.modules, marks: { ...tpl.modules.marks, settings: { tags: [{ id: 'z', label: 'Zed', icon: 'star', color: '#112233' }] } } } }, { editable: true, catalog: modulesCatalog, word });
-  assert.match(set, /<div class="tp-list">[^]*?value="Zed"/, 'the template\'s own rows are drawn, on');
-  assert.match(set, /data-def="[^"]*&quot;fixed&quot;:\[&quot;other&quot;\]/, 'the fixed rows travel with the list');
-  const ro = P.modulesHtml({ ...tpl, modules: { ...tpl.modules, marks: { ...tpl.modules.marks, settings: { tags: [{ id: 'z', label: 'Zed', icon: 'star', color: '#112233' }] } } } }, { editable: false, catalog: modulesCatalog, word });
-  assert.match(ro, /1 in the list: Zed/, 'read only says the labels');
-});
-await test('Experience Labels: each offered module\'s words under its name; read only draws lines; saving keeps the module\'s other parts', () => {
-  const html = P.moduleLabelsHtml(tpl, { editable: true, catalog: modulesCatalog, word });
-  assert.match(html, /data-tml="marks"[^]*?<h4>[^]*?Timesheet[^]*?data-tm-label="event"/, 'under the module\'s name (as the template shows it)');
-  assert.doesNotMatch(html, /data-tml="chat"|data-tml="travel"/, 'a module with no words has no group; one the template does not offer has none');
-  assert.match(html, /value="meeting"/);
-  assert.equal(P.moduleLabelsHtml({ id: 't', modules: { chat: {} } }, { editable: true, catalog: modulesCatalog, word }), '');
-  const all = P.moduleLabelsHtml({ id: 'default', modules: '*' }, { editable: false, catalog: modulesCatalog, word });
-  assert.doesNotMatch(all, /<input/);
-  assert.match(all, /event[^]*?events, the usual/);
-  // Reading it back: a stand-in for the page's fields.
-  const field = (value) => ({ value });
-  const group = { dataset: { tml: 'marks' }, querySelectorAll: () => [{ dataset: { tmLabel: 'event' }, querySelector: (q) => field(q.includes('one') ? 'session' : 'sessions') }] };
-  const out = P.readModuleLabels({ querySelectorAll: () => [group] }, tpl);
-  assert.deepEqual(out.modules.marks.labels.event, { one: 'session', many: 'sessions' });
-  assert.deepEqual(out.modules.marks.settings, { unit: 'hours' }, 'the settings stay');
-  assert.deepEqual(out.modules.marks.starter, tpl.modules.marks.starter, 'the starter stays');
-  assert.equal(out.modules.marks.name, 'Timesheet');
-  assert.deepEqual(out.modules.chat, {}, 'a module the page did not draw stays');
-  const blank = { dataset: { tml: 'marks' }, querySelectorAll: () => [{ dataset: { tmLabel: 'event' }, querySelector: () => field('') }] };
-  assert.equal(Object.hasOwn(P.readModuleLabels({ querySelectorAll: () => [blank] }, tpl).modules.marks, 'labels'), false, 'blank words are the usual ones');
-  assert.deepEqual(P.readModuleLabels({ querySelectorAll: () => [] }, tpl), {}, 'no group drawn, nothing sent');
-});
-await test('Modules: read only draws lines, no fields; the Default template offers every module', () => {
-  const html = P.modulesHtml({ id: 'default', modules: '*' }, { editable: false, catalog: modulesCatalog, word });
+await test('Modules: read only draws lines, no fields, and a template that lists a module offers it', () => {
+  const html = P.modulesHtml(tpl, { editable: false, catalog: modulesCatalog, word });
   assert.doesNotMatch(html, /<input|<select|<textarea/);
-  assert.match(html, /offers every module/);
+  assert.doesNotMatch(html, /offers every module/, 'no template offers every module: a template lists the modules it sets up');
+  const editable = P.modulesHtml(tpl, { editable: true, catalog: modulesCatalog, word });
+  assert.match(editable, /Tick the modules this template sets up\. Which modules are on is set for the environment, not by the template\./, 'the hint says what is true: the enabled list decides');
+  assert.doesNotMatch(editable, /cannot turn one off|picks another template/, 'no word of a template that decides a space\'s modules');
   assert.match(html, /Offered/);
+  assert.match(html, /Not offered/);
   assert.match(html, /Its own/);
 });
 await test('where a template\'s problems show (the host console): the server\'s parts first, else the first word, else the top; each once', () => {
@@ -150,7 +113,9 @@ await test('where a template\'s problems show (the host console): the server\'s 
   assert.deepEqual(P.problemPlaces(['x'], fields, ['nowhere']), [{ text: 'x', part: null }], 'a part the page has no list for: the top');
 });
 await test('Workspace, Phases, Additions: fields when editable, lines when not, the pin rule said', () => {
-  const ws = P.workspaceHtml(tpl, { editable: true, catalog, word });
+  // A template's tab list draws a row for each module the template lists, and the Conference, and no other (tab-list.js).
+  const listing = { ...tpl, modules: { ...tpl.modules, calendar: {}, maps: {}, documents: {}, schedule: {}, todo: {}, whiteboard: {} } };
+  const ws = P.workspaceHtml(listing, { editable: true, catalog, word });
   // The tab list (plan-template-tab-list.md; plan-shared-workspaces.md, step 6): one row per workspace in the template's order
   // (the ones it leaves out follow, hidden), a shared one keyed by its card (`shared:k0`), Set up's own row classes, a Show
   // check each, Move up and Move down, a live region, and the first shown row marked Opens first. Read back as workspace.tabs
@@ -182,14 +147,14 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   const one = [{ name: 'Workspace', shape: 'one', areas: [null] }];
   const asRows = [['calendar', true], [null, true], ['maps', false], ['conference', true], ['documents', false], ['schedule', false], ['todo', false], ['whiteboard', false]].map(([id, show]) => (id ? { id, show } : { shared: 'Workspace', show }));
   assert.deepEqual(P.readWorkspace(held(ws, one)), { workspace: { shared: one, tabs: asRows } }, 'the shared workspaces and the list are sent back as they were');
-  const plainList = P.workspaceHtml({ ...tpl, workspace: { shared: one } }, { editable: true, catalog, word });
+  const plainList = P.workspaceHtml({ ...listing, workspace: { shared: one } }, { editable: true, catalog, word });
   assert.equal((plainList.match(/data-tab-show[^>]*checked/g) || []).length, 8, 'no list: every workspace shown, the shared one first');
   assert.match(plainList, /data-tab-id="shared:k0">[^]*?Opens first<\/span>[^]*?data-tab-id="calendar"/, 'the shared Workspace opens first');
   assert.deepEqual(P.readWorkspace(held(plainList, one)), { workspace: { shared: one } }, 'the default list is left out, as a template with none says it');
-  const noShared = P.workspaceHtml({ ...tpl, workspace: { tabs: [{ id: 'maps', show: true }] } }, { editable: true, catalog, word });
+  const noShared = P.workspaceHtml({ ...listing, workspace: { tabs: [{ id: 'maps', show: true }] } }, { editable: true, catalog, word });
   assert.match(noShared, /data-tw-shared="\[\]"><p>None: a new space has only the modules&#39; own workspaces\.<\/p>/);
   assert.deepEqual(P.readWorkspace(held(noShared, [])), { workspace: { shared: [], tabs: [{ id: 'maps', show: true }, ...['calendar', 'conference', 'documents', 'schedule', 'todo', 'whiteboard'].map((id) => ({ id, show: false }))] } }, 'no shared workspace: an empty list sent, the editor having its Add');
-  const readOnly = P.workspaceHtml(tpl, { editable: false, catalog, word });
+  const readOnly = P.workspaceHtml(listing, { editable: false, catalog, word });
   assert.match(readOnly, /<li>Calendar [^]*?Opens first<\/span><\/li><li>Workspace<\/li><li>Maps <span class="hint">\(hidden\)<\/span><\/li>/, 'read only: the order, a hidden one said, the first marked');
   const named = P.workspaceHtml({ ...tpl, workspace: { shared: [{ name: 'Plans', shape: 'wide-narrow', areas: ['marks', 'travel'] }] } }, { editable: false, catalog, word });
   assert.match(named, /<p><strong>Plans<\/strong>: Timesheet opens wide, with Planner - Travel narrow beside it\.<\/p>/, 'read only, in words with the template\'s own names');
@@ -202,6 +167,14 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   assert.doesNotMatch(P.modulesHtml(usesTpl, { editable: false, catalog: modulesCatalog, word }), /data-tm-uses/, 'nothing to untick when read only');
   assert.equal(P.LAYOUT_USES_NOTE, 'A shared workspace on the Default Workspace page uses this. Take it out of that workspace first, or this page won\'t save.');
   assert.doesNotMatch(P.workspaceHtml(tpl, { editable: false, catalog, word }), /<input|<select/);
+  // The template lists Chat and Marks only: its tab list names Calendar and Maps, which it does not include, so those rows are not drawn
+  // (the Conference's always is), and a row for a module is drawn once the template lists it.
+  const narrow = P.workspaceHtml(tpl, { editable: true, catalog, word });
+  assert.deepEqual([...narrow.matchAll(/data-tab-id="([a-z0-9:]+)"/g)].map((m) => m[1]), ['shared:k0', 'conference'], 'only the shared workspace and the Conference: no row for a module the template does not list');
+  assert.equal(P.readWorkspace(held(narrow, one)).workspace.tabs, undefined, 'every row shown in the default order: no list sent');
+  assert.deepEqual([...P.workspaceHtml({ ...tpl, modules: { ...tpl.modules, maps: {} } }, { editable: true, catalog, word }).matchAll(/data-tab-id="([a-z0-9:]+)"/g)].map((m) => m[1]), ['shared:k0', 'maps', 'conference'], 'listing Maps draws its row');
+  assert.match(read('public/host-templates.js'), /syncModuleRows\(\$\('te-tabs'\), workspacesOf\(shipped\), selectedModules\(\)\)/, 'the host console\'s editor adds and takes away a row as a module is ticked');
+  assert.doesNotMatch(read('public/tab-list.js') + read('public/template-pages.js') + read('public/host-templates.js') + read('public/admin.js'), /readTabList\([^)]*listed|readWorkspace\([^)]*listed/, 'no row is left to drop on save: the editors draw only listed rows');
   const ph = P.phasesHtml(tpl, { editable: true, word });
   assert.equal((ph.match(/data-tp-phase=/g) || []).length, 2);
   assert.equal((ph.match(/<input type="text" data-colour-field data-tp-color aria-label="Colour"/g) || []).length, 2, 'each phase row has its colour field (decision 32)');
@@ -286,20 +259,22 @@ async function live() {
     assert.equal((await api('PATCH', '/api/modules/marks', { enabled: true })).status, 200);
 
     // Two templates of the owner's own: "mine" (the environment's, with a driven environment setting) and "hours" (a space's).
-    assert.equal((await api('POST', '/api/environment/templates', { from: 'default', id: 'mine', name: 'Mine' })).status, 201);
-    assert.equal((await api('POST', '/api/environment/templates', { from: 'default', id: 'hours', name: 'Hours' })).status, 201);
-    const mods = (extra) => ({ chat: {}, conference: {}, marks: extra });
+    assert.equal((await api('POST', '/api/environment/templates', { from: 'games', id: 'mine', name: 'Mine' })).status, 201);
+    assert.equal((await api('POST', '/api/environment/templates', { from: 'games', id: 'hours', name: 'Hours' })).status, 201);
+    // The tab list names calendar and maps, so the template includes them (a tab row names a module its template lists); To-do is the one more workspace a module that is on declares.
+    const mods = (extra) => ({ chat: {}, conference: {}, calendar: {}, maps: {}, todo: {}, marks: extra });
     const phases3 = [{ id: 'start', label: 'Start' }, { id: 'build', label: 'Build', main: true }, { id: 'wrap', label: 'Wrap up' }];
     // The same start for each size: both templates as first written, and no phase done.
     const reset = async () => {
       const mine = await api('PATCH', '/api/environment/templates/mine', {
         modules: mods({ name: 'Timesheet', settings: { mode: true, title: 'Our plan', palette: [{ id: 'red', label: 'Red', icon: 'heart', color: '#d9534f' }, { id: 'blue', label: 'Blue', icon: 'water', color: '#4f8fdd' }] }, labels: { event: { one: 'meeting', many: 'meetings' } }, starter: { 'k:one': { a: 1 } } }),
-        workspace: { shared: [{ name: 'Workspace', shape: 'two-equal', areas: ['marks', null] }], tabs: [{ shared: 'Workspace', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }, { id: 'whiteboard', show: false }, { id: 'documents', show: false }] },
+        workspace: { shared: [{ name: 'Workspace', shape: 'two-equal', areas: ['marks', null] }], tabs: [{ shared: 'Workspace', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }] },
         phases: phases3, phaseMeasure: 'dates',
         reactions: [{ id: 'ship', glyph: '\u{1F680}', label: 'Ship it' }], iconSet: ['rocket'],
       });
       assert.equal(mine.status, 200, JSON.stringify(mine.json));
-      const hours = await api('PATCH', '/api/environment/templates/hours', { modules: mods({ settings: { unit: 'hours', split: false } }), phases: phases3, phaseMeasure: 'progress' });
+      const own = (await api('GET', '/api/environment/templates/hours')).json.template.modules; // what its copy lists, so its tab list still names only listed modules
+      const hours = await api('PATCH', '/api/environment/templates/hours', { modules: { ...own, ...mods({ settings: { unit: 'hours', split: false } }) }, phases: phases3, phaseMeasure: 'progress' });
       assert.equal(hours.status, 200, JSON.stringify(hours.json));
       assert.equal((await api('PUT', '/api/modules/marks/settings/environment', { values: { title: null, tags: null } })).status, 200);
       for (const p of phases3) await api('PUT', `/api/spaces/${spaceId}/phases/${p.id}/done`, { done: false });
@@ -321,7 +296,11 @@ async function live() {
         if (m.sessionId !== tab.sid) return;
         if (m.method === 'Runtime.exceptionThrown') problems.push('uncaught: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text));
         if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push('console.error: ' + m.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300));
-        if (m.method === 'Network.responseReceived' && m.params.response.status >= 400 && new URL(m.params.response.url).pathname.startsWith('/api/')) problems.push(`HTTP ${m.params.response.status} from ${new URL(m.params.response.url).pathname}`);
+        // The canvas's ask for the Map destination in a space with no map file is refused 404 by design (canvas.js askDestinations,
+        // server destinationInSpace): the composite stays off. Maps is on in every space since one gate (plan-template-modules.md),
+        // so the space asks; any other failed request, or another status for it, is still a problem.
+        const probe = m.method === 'Network.responseReceived' && m.params.response.status === 404 && new URL(m.params.response.url).pathname === '/api/destinations/map' && new URL(m.params.response.url).searchParams.has('space');
+        if (!probe && m.method === 'Network.responseReceived' && m.params.response.status >= 400 && new URL(m.params.response.url).pathname.startsWith('/api/')) problems.push(`HTTP ${m.params.response.status} from ${new URL(m.params.response.url).pathname}`);
       };
       tab.cdp.listeners.push(listener);
       return problems;
@@ -357,23 +336,20 @@ async function live() {
           // layout picker (its areas, or one row per area at 390; no bar of its own, no Remove the layout: a shared workspace
           // always has a shape), Remove <name>, then Add a shared workspace.
           const areas = `[...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|')`;
-          // Seven rows on the owner's template: the shared Workspace and the five it lists (a row for a module that is off keeps its place), then To-do, the one more workspace a module that is on declares here.
-          await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tw-open]')} === 0 && ${count('#tpl-workspace-box [data-tw-key]')} === 1 && document.querySelector('#tpl-workspace-box [data-tw-name]')?.value === 'Workspace' && ${areas} === 'Area 1 of 2: Timesheet|Area 2 of 2: Empty' && ${count('#tpl-workspace-box .action-bar')} === 0 && ${count('#tpl-workspace-box [data-layout-remove]')} === 0 && ${count('#tpl-workspace-box [data-tw-remove]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tw-add]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tab-id]')} === 7 && document.querySelector('#tpl-workspace-box [data-tab-id]')?.dataset.tabId === 'shared:k0' && document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').checked && !document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').checked`, 'the Default Workspace page');
+          // Five rows on the owner's template: the shared Workspace and the workspaces of the modules it lists (Calendar, Maps, To-do) and the Conference, and none for a module it leaves out.
+          await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tw-open]')} === 0 && ${count('#tpl-workspace-box [data-tw-key]')} === 1 && document.querySelector('#tpl-workspace-box [data-tw-name]')?.value === 'Workspace' && ${areas} === 'Area 1 of 2: Timesheet|Area 2 of 2: Empty' && ${count('#tpl-workspace-box .action-bar')} === 0 && ${count('#tpl-workspace-box [data-layout-remove]')} === 0 && ${count('#tpl-workspace-box [data-tw-remove]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tw-add]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tab-id]')} === 5 && document.querySelector('#tpl-workspace-box [data-tab-id]')?.dataset.tabId === 'shared:k0' && document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').checked && !document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').checked`, 'the Default Workspace page');
           if (phone) assert.ok(await tab.eval(`${count('#tpl-workspace-box .layout-picker-board .layout-picker-area')} > 0 && [...document.querySelectorAll('#tpl-workspace-box .layout-picker-board')].every((b) => !b.getClientRects().length) && [...document.querySelectorAll('#tpl-workspace-box .layout-picker-row-main')].every((r) => r.getBoundingClientRect().height >= 44) && [...document.querySelectorAll('#tpl-workspace-box .tp-layout-button')].filter((b) => b.getClientRects().length).every((b) => b.getBoundingClientRect().height >= 44)`), at('the layout at 390: a list, 44 px targets'));
-          // Read only (the Default template): the card's name and the picker with nothing to press, Copy to change it.
-          await open('template/default/workspace', `${count('#tpl-workspace-box [data-tab-read] li')} === 8 && ${count('#tpl-workspace-box input')} === 0 && document.querySelector('#tpl-workspace-box .tp-shared-name')?.textContent === 'Workspace' && ${areas} === 'Area 1 of 1: Empty' && ${count('#tpl-workspace-box .layout-picker-readonly')} === 1 && [...document.querySelectorAll('#tpl-workspace-box button')].filter((b) => b.getClientRects().length).length === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of the Default template');
-          await shot(tab, `${size}-workspace-default`);
           // A shipped template that opens the Conference first (Gaming): its shared Workspace read only, the Conference marked.
-          await open('template/games/workspace', `document.querySelector('#tpl-workspace-box .tp-shared-name')?.textContent === 'Workspace' && /^Conference\\s*Opens first$/.test(document.querySelector('#tpl-workspace-box [data-tab-read] li')?.textContent.trim()) && ${count('#tpl-workspace-box [data-layout-add], #tpl-workspace-box [data-tw-add]:not([hidden])')} === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of Gaming');
+          await open('template/games/workspace', `document.querySelector('#tpl-workspace-box .tp-shared-name')?.textContent === 'Overview' && /^Conference\\s*Opens first$/.test(document.querySelector('#tpl-workspace-box [data-tab-read] li')?.textContent.trim()) && ${count('#tpl-workspace-box [data-layout-add], #tpl-workspace-box [data-tw-add]:not([hidden])')} === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of Gaming');
         });
         await test(at('Default Workspace saves'), async () => {
-          await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tab-id]')} === 7`, 'the Default Workspace page');
+          await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tab-id]')} === 5`, 'the Default Workspace page');
           await shot(tab, `${size}-workspace`);
           // Another shape in the card's picker (Timesheet carried into area 1), the tab list changed (Maps shown and moved up, Calendar hidden), saved with the page's Save.
           await tab.eval(`(() => { document.querySelector('#tpl-workspace-box .layout-picker-step[data-step="1"]').click(); document.querySelector('#tpl-workspace-box .layout-picker-shape[data-shape="one"]').click(); document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').click(); document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-move="up"]').click(); document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').click(); document.querySelector('#tpl-workspace-card [data-tpl-save-button]').click(); return true; })()`);
           await sleep(1200);
           const t = (await api('GET', '/api/environment/templates/mine')).json.template;
-          assert.deepEqual(t.workspace.tabs, [{ shared: 'Workspace', show: true }, { id: 'maps', show: true }, { id: 'calendar', show: false }, { id: 'conference', show: false }, { id: 'whiteboard', show: false }, { id: 'documents', show: false }, { id: 'todo', show: false }], 'the list as the page held it: Maps moved up and shown, Calendar hidden, To-do offered and hidden');
+          assert.deepEqual(t.workspace.tabs, [{ shared: 'Workspace', show: true }, { id: 'maps', show: true }, { id: 'calendar', show: false }, { id: 'conference', show: false }, { id: 'todo', show: false }], 'the list as the page held it: Maps moved up and shown, Calendar hidden, To-do offered and hidden');
           assert.deepEqual(t.workspace.shared, [{ name: 'Workspace', shape: 'one', areas: ['marks'] }], 'the shared workspace as the card held it');
           await open('template/list', 'true', 'the list');
           await open('template/mine/workspace', `document.querySelector('#tpl-workspace-box [data-tab-id]:nth-child(2)')?.dataset.tabId === 'maps' && document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').checked && !document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').checked && document.querySelector('#tpl-workspace-box [data-tw-layout]')?.dataset.twLayout === '{"shape":"one","areas":["marks"]}' && [...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|') === 'Area 1 of 1: Timesheet'`, 'the shared workspace read back');
@@ -413,7 +389,7 @@ async function live() {
           assert.ok(t.phases.every((p) => /^#[0-9a-f]{6}$/.test(p.color || '')), 'a save stores each phase\'s colour, the default of its place while none was picked');
           assert.equal(t.phases[3].color, '#7b3fb5', 'the new fourth phase starts on the fourth default');
           assert.equal(t.phases.find((p) => p.main).id, 'build');
-          await open('template/default/phases', `${count('#tpl-phases-box input')} === 0 && /Dates/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of the Default template');
+          await open('template/project/phases', `${count('#tpl-phases-box input')} === 0 && /Dates/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of a shipped template');
         });
         await test(at('Additional Reactions and Icons: the environment\'s set and the template\'s additions'), async () => {
           await open('template/mine/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box .tp-reaction')} === 1 && ${count('#tpl-reactions-box [data-ti-name]')} === 1 && !document.getElementById('tpl-own-additions') && !document.querySelector('#tpl-part-reactions #reactions-list') && ${count('#env-part-reactions #reactions-list')} === 1 && ${count('#env-part-reactions #icons-list')} === 1`, 'the Additional Reactions and Icons page');
@@ -427,7 +403,7 @@ async function live() {
           assert.deepEqual(t.reactions.map((r) => r.label), ['Ship it', 'Party']);
           assert.deepEqual(t.iconSet, ['rocket']);
           await open('template/hours/reactions', `!document.getElementById('tpl-own-additions') && ${count('#tpl-reactions-box .tp-chip')} > 20`, 'another template\'s page has no own additions either');
-          await open('template/default/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box input')} === 0`, 'the Default template\'s page');
+          await open('template/project/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box input')} === 0`, 'a shipped template\'s page');
         });
         await test(at('Environment Reactions and Icons: a new row keeps the others\' ids; the buttons keep focus and are 44 by 44'), async () => {
           await open('reactions', `${count('#reactions-list .reaction-row')} > 100 && ${count('#icons-list .icon-row')} > 100`, 'the Environment tab\'s Reactions and Icons');
@@ -536,7 +512,7 @@ async function live() {
           assert.equal(t.modules.marks.settings.palette.length, 2, 'a list that was not touched stays');
           assert.equal(t.modules.marks.settings.mode, true, 'a setting not touched stays');
           assert.ok(t.modules.marks.starter && t.modules.marks.starter['k:one'], 'the starter content is kept');
-          await open('template/default/modules', `${count('#tpl-modules-box .tp-module')} >= 4 && ${count('#tpl-modules-box input')} === 0 && /offers every/.test(document.getElementById('tpl-modules-box').textContent)`, 'the Modules of the Default template');
+          await open('template/project/modules', `${count('#tpl-modules-box .tp-module')} >= 4 && ${count('#tpl-modules-box input')} === 0`, 'the Modules of a shipped template');
         });
         await test(at('Experience Labels: the module words are here, under each module\'s name; the locked words stay read only; an edit saves'), async () => {
           await open('template/mine/labels', `${count('#tpl-labels-box [data-tml="marks"] [data-tm-label="event"]')} === 1 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 8`, 'the Experience Labels page');
@@ -555,8 +531,8 @@ async function live() {
           assert.equal(t.modules.marks.settings.mode, true, 'its settings stay');
           assert.ok(t.modules.marks.starter && t.modules.marks.starter['k:one'], 'its starter content stays');
           assert.deepEqual(t.modules.marks.settings.palette.map((r) => r.label), ['Red', 'Blue']);
-          await open('template/default/labels', `${count('#tpl-labels-box [data-tml="marks"]')} === 1 && ${count('#tpl-labels-box input')} === 0 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 8`, 'the Experience Labels of the Default template');
-          await shot(tab, `${size}-labels-default`);
+          await open('template/project/labels', `${count('#tpl-labels-box [data-tml]')} >= 1 && ${count('#tpl-labels-box input')} === 0 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 8`, 'the Experience Labels of a shipped template');
+          await shot(tab, `${size}-labels-shipped`);
         });
         await test(at('every page opens from the strip and the strip scrolls to it'), async () => {
           for (const part of ['workspace', 'phases', 'reactions', 'modules']) {

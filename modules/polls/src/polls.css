@@ -11,21 +11,50 @@
 .poll.closed { opacity: 0.85; }
 .poll h3 { cursor: grab; }
 
+/* Where one poll ends and the next begins. Space groups things: the options of a poll sit close (4px), the polls sit far
+   apart (16px), and a poll has a firmer edge than the plain card, so each reads as a box of its own. The list's own class
+   (.polls-flow, beside the host's .sdk-list) and the options' (.opts, beside .sdk-card-list) are the hooks for it. */
+.poll { border-color: var(--edge-field); box-shadow: var(--shadow-1); }
+.opts { gap: var(--space-1); }
+.opt .sdk-progress-behind { opacity: 0.6; }
+
+/* A wide window: the polls are laid in columns as wide as a poll reads well (a poll is never stretched across a screen), so a
+   short poll sits under a short one and no column is left with a hole. */
+.polls-flow { display: block; columns: 340px; column-gap: var(--space-4); }
+.polls-flow > .poll { break-inside: avoid; margin-bottom: var(--space-4); }
+
 /* Whether to vote, when it closes and who started it stays plain text; only ending or deleting the poll
    itself (the two ways to lose it) sit behind this "..." in the corner, apart from everything else. */
 .meta { color: var(--text-muted); font-size: var(--text-12); }
+
+/* A choice is two parts in one box: the row (its name, the bar, the count) and, only when it has a detail, the detail beneath it. */
+.choice { overflow: hidden; border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); background: var(--surface-field); }
+.choice.has-detail > .opt { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* A choice nobody can vote in takes a tab stop (polls.js syncTips). The shared tooltip does not show on keyboard focus for a control inside a
+   module that already holds focus, so the voters are written out under the choice while it has focus. */
+.choice:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.choice[tabindex]:not([data-voters=""]):focus-visible::after { content: "Voted by " attr(data-voters); display: block; padding: var(--space-1) var(--pad-row-x) var(--space-2); color: var(--text-muted); font-size: var(--text-12); line-height: 16px; overflow-wrap: anywhere; }
+.optdetail { padding: var(--space-1) var(--pad-row-x) var(--space-2); color: var(--text-muted); font-size: var(--text-12); line-height: 16px; overflow-wrap: anywhere; }
+
+/* What is least important sits last: how many to pick, who started it, when it closes. */
+.pollinfo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--edge-hairline); color: var(--text-muted); font-size: var(--text-12); }
+.pi-by::before { content: '\00b7'; margin-right: var(--space-2); }
 .meta .sdk-chip-tag { margin-left: var(--space-2); }
 .opt { justify-content: space-between; width: 100%; overflow: hidden; cursor: pointer; }
-.opt:disabled { cursor: default; }
+.opt:disabled { cursor: default; pointer-events: none; } /* a row that cannot be voted in lets the pointer through to its choice, which carries the tooltip */
 .opt .name, .opt .num { position: relative; }
-.opt .name { overflow-wrap: anywhere; }
-.opt .name small { display: block; margin-top: 1px; color: var(--text-muted); font-size: var(--text-12); }
+.opt .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opt.win .num { color: var(--accent); font-weight: var(--weight-strong); }
 .addopt { display: flex; gap: 6px; }
 .addopt input { flex: 1; min-width: 0; }
+.addopt > .btn-quiet:only-child { margin-left: -4px; }
 .opt .num { flex: none; color: var(--text-muted); font-size: var(--text-12); }
 .opt.mine .name::before { content: '\2713 '; color: var(--accent); font-weight: var(--weight-strong); }
-.who { margin: -4px 0 0 2px; color: var(--text-muted); font-size: var(--text-11); overflow-wrap: anywhere; }
+
+/* Your vote is the row's fill (--selected-bg, the design system's selected state: a fill, never an edge, ring or inset
+   shadow), with the check and a bolder name. The bar behind it is the vote count alone. */
+.poll .opt.on, .poll .opt.on:hover { background: var(--selected-bg); }
+.poll .opt.on .name { font-weight: var(--weight-strong); }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* other spaces' polls on the environment page */

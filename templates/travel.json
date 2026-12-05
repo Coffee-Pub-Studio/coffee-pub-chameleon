@@ -1,8 +1,8 @@
 {
   "id": "travel",
   "name": "Travel",
-  "description": "Plan trips together: the itinerary, places, maps, research and a calendar.",
-  "version": 20,
+  "description": "Plan trips for yourself, your family, your group, or your business.",
+  "version": 22,
   "words": {
     "space": {
       "one": "trip",
@@ -13,8 +13,8 @@
     "home": "suitcase-rolling"
   },
   "lobby": {
-    "name": "Home base",
-    "description": "Everyone on every trip."
+    "name": "Lobby",
+    "description": "Talk about your past trips and guide the trips of those around you."
   },
   "modules": {
     "travel": {
@@ -29,23 +29,28 @@
     "polls": {},
     "todo": {},
     "documents": {},
+    "weather": {},
     "whiteboard": {},
     "chat": {},
     "conference": {}
   },
   "workspace": {
     "shared": [
-      { "name": "Workspace", "shape": "wide-split", "areas": ["travel", "vault", "todo"] }
+      { "name": "Overview", "icon": "diagram-project", "shape": "wide-split", "areas": ["travel", "budget", "todo"] }
     ],
     "tabs": [
-      { "shared": "Workspace", "show": true },
+      { "shared": "Overview", "show": true },
+      { "id": "travel", "show": true },
+      { "id": "research", "show": true },
+      { "id": "budget", "show": true },
       { "id": "calendar", "show": true },
+      { "id": "todo", "show": true },
       { "id": "maps", "show": true },
-      { "id": "conference", "show": true },
-      { "id": "whiteboard", "show": true },
+      { "id": "vault", "show": true },
       { "id": "documents", "show": true },
-      { "id": "schedule", "show": true },
-      { "id": "todo", "show": false }
+      { "id": "whiteboard", "show": true },
+      { "id": "polls", "show": true },
+      { "id": "conference", "show": true }
     ]
   },
   "phases": [
@@ -60,14 +65,9 @@
       "label": "Booking"
     },
     {
-      "id": "buffer",
-      "icon": "hourglass-half",
-      "label": "Buffer"
-    },
-    {
       "id": "pre-trip",
       "icon": "suitcase-rolling",
-      "label": "Pre-trip"
+      "label": "Pre-Trip"
     },
     {
       "id": "trip",
@@ -78,7 +78,7 @@
     {
       "id": "post-trip",
       "icon": "camera",
-      "label": "Post-trip"
+      "label": "Post-Trip"
     }
   ],
   "spaceDefaults": {

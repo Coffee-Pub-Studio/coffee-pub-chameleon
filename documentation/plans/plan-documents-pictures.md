@@ -87,6 +87,17 @@ Thomas, 2026-12-04, answering the planner's questions with clickable choices:
    "Same as the text"; Thomas, 2026-12-04). It follows the module's `read` permission, the same as the text. *Reason:*
    one rule for the text and the pictures, with nothing new to build or explain.
 
+Thomas, 2026-12-04, step 3 (size and alignment), answering with clickable choices:
+
+9. **A picture's size is set by dragging a handle to any width** (not named sizes). *Reason:* Thomas's choice. The width
+   is kept as a whole percent of the text width, 5 to 100, so it holds on Fluid, on Paper and in print.
+10. **Size and alignment are kept in the picture's title slot**: `![alt](upload:<picture id> "45% right")` (the
+    planner's lean). The title is words in any order: a width `5%` to `100%`, and `left`, `center` or `right`. A picture with
+    neither keeps today's form, so nothing stored changes. A title that is anything else keeps the picture a source node, as
+    today.
+11. **Alignment is left, center or right, the picture on a line of its own, with no text wrapped around it** (the planner's
+    lean). A picture with an alignment draws as a block; one with none stays in the line of words as today.
+
 ## The contract
 
 Specific enough to build from. Where a fact needs the build to confirm it, it says so.
@@ -145,7 +156,7 @@ Specific enough to build from. Where a fact needs the build to confirm it, it sa
 
 ### Not in this contract
 
-A Vault pick, size and alignment, captions, an agent's `addPicture`, the Markdown download with pictures, and
+A Vault pick, captions, an agent's `addPicture`, the Markdown download with pictures, and
 Whiteboard-style cropping or blurring.
 
 ## Left to build, in order
@@ -153,7 +164,7 @@ Whiteboard-style cropping or blurring.
 1. **A shared picture preparation** (server-development with experience-design, core, 1; decision 4). One SDK piece for sniffing, shrinking, making the thumbnail and retrying, used by Documents; the
    Whiteboard and Research move onto it. A `Core:` issue is filed for it first (CLAUDE.md, Reuse before building).
    *Check:* a core test for the piece; each module's own checks still pass.
-2. **Add and show** (Documents agent, module lane, 2). The manifest's `uploads`, the reader token, the reading view's
+2. **Add and show** (Documents agent, module lane, 2; built in Documents 0.12.11, 2026-12-04, as a try build, merge on Thomas's word). The manifest's `uploads`, the reader token, the reading view's
    `img`, the rich editor's `picture` node, the bar button, paste and drop, `alt`, print, the Paper layout rule, and the
    shared-document checks. Needs step 1.
 3. **Later, each on Thomas's word:** size and alignment; captions; a Vault pick; the tidy-up of unused uploads; the
@@ -174,7 +185,7 @@ here does).
 - A Markdown download that carries the pictures (a zip, or inline data); the first build leaves a placeholder.
 - A Vault pick for a picture already in the Vault (decision 1 chose uploads only; the planner suggested it as a second
   step).
-- Size and alignment, captions.
+- Captions.
 - A tidy-up of unused uploads.
 - Cropping, blur or other edits (the Whiteboard has them; the plan does not).
 

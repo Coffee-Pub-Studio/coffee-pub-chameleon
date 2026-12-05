@@ -7,7 +7,7 @@
 const CALL_KEYS = ['joinOnEntry', 'position', 'layout'];
 const CALL_POSITIONS = ['top', 'bottom', 'left', 'right', 'float', 'workspace', 'window'];
 const CALL_LAYOUTS = ['grid', 'strip', 'focus', 'spotlight'];
-// What a call does when nothing, no template included, says otherwise (the Default template's own values).
+// What a call does when nothing, no template included, says otherwise (the built-in values).
 const CALL_DEFAULTS = Object.freeze({ joinOnEntry: false, position: 'top', layout: 'grid' });
 
 const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

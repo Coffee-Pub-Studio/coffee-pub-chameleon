@@ -1,7 +1,7 @@
 // Add <space>: the one form that makes a space (Thomas, 2026-11-23: every member and moderator may make one, always; owners and the
 // admin as before). Opened from the top bar's "+ New <space>" (brand.js, every page), Home's Add card (space.js) and Manage's Spaces
-// tab (admin.js), so it is drawn here once. Its fields: the name, a description, the template (only while the owner's Space templates
-// switch is on and there are templates to choose from) and the people to add from the environment's members (never an agent: an
+// tab (admin.js), so it is drawn here once. Its fields: the name, a description, the template (it starts on the environment's own, and
+// the space records the one chosen) and the people to add from the environment's members (never an agent: an
 // owner adds one in Set up). It asks POST /api/spaces, which decides who may make one; a refusal is read in the form with the
 // server's own sentence, and Add can be pressed again. A member who makes one is its moderator, and the form says so.
 // Add and Cancel are the shared action bar (action-bar.js), locked to the bottom of the dialog: Add is off until something is filled in,
@@ -15,12 +15,12 @@
 // The reads it needs are open to every account: GET /api/environment/space-templates and GET /api/presence (its `users`).
 // Text only: every name goes in through textContent or .value, never as HTML.
 
-import { optionList, SAME } from '/template-choice.js';
+import { optionList, NONE } from '/template-choice.js';
 import { actionBar } from '/action-bar.js';
 
 let open = false;
 
-// What the form offers: { templates: { on, environment, choices } | null, people: [{ key, displayName }] | null }. A read that fails
+// What the form offers: { templates: { environment, choices } | null, people: [{ key, displayName }] | null }. A read that fails
 // is null, and the form goes on without that part.
 async function loadOffer(api, self) {
   const [templates, presence] = await Promise.all([
@@ -36,8 +36,8 @@ async function loadOffer(api, self) {
 }
 
 // The request's body from what the form holds: the name and description as typed (trimmed), the people ticked, and the template
-// only when one is chosen ("Same as the <environment>" sends none). Pure, for tools/check-members-make-spaces.mjs.
-export function addBody({ name = '', description = '', members = [], template = SAME } = {}) {
+// only when one is chosen (the server records the environment's when none is sent). Pure, for tools/check-members-make-spaces.mjs.
+export function addBody({ name = '', description = '', members = [], template = NONE } = {}) {
   const body = { name: String(name).trim(), description: String(description).trim(), members: [...members] };
   if (template) body.template = template;
   return body;
@@ -88,21 +88,24 @@ export async function openSpaceAdd({ api, word, owner = false, self = '', doc = 
     aboutField.append(description);
     body.append(nameField, aboutField);
 
-    // The template, while the owner lets a space have its own and there is one to choose.
+    // The template, when there is one to choose: it starts on the environment's own.
     const t = offer.templates;
     let select = null;
-    if (t && t.on && Array.isArray(t.choices) && t.choices.length) {
+    let startsOn = NONE; // what the template choice starts on: the environment's own
+    if (t && Array.isArray(t.choices) && t.choices.length) {
       const field = make('label', 'sdk-field');
       field.append(make('span', 'sdk-label', 'Template'));
       select = make('select');
       select.id = 'space-add-template';
-      const options = optionList({ choices: t.choices, environment: t.environment }, SAME, word);
+      const start = t.environment && t.choices.some((c) => c.id === t.environment.id) ? t.environment.id : NONE;
+      startsOn = start;
+      const options = optionList({ choices: t.choices }, start);
       for (const o of options) {
         const e = make('option', '', o.label);
         e.value = o.value;
         select.append(e);
       }
-      select.value = SAME;
+      select.value = start;
       field.append(select);
       const hint = make('span', 'sdk-hint');
       hint.id = 'space-add-template-about';
@@ -151,7 +154,7 @@ export async function openSpaceAdd({ api, word, owner = false, self = '', doc = 
     body.append(problem);
 
     // Something to lose: anything typed, a template chosen, or a person ticked.
-    const edited = () => name.value !== '' || description.value !== '' || (select !== null && select.value !== SAME) || Boolean(dlg.querySelector('input[data-member]:checked'));
+    const edited = () => name.value !== '' || description.value !== '' || (select !== null && select.value !== startsOn) || Boolean(dlg.querySelector('input[data-member]:checked'));
     let running = false;
     const bar = actionBar({
       label: `Add ${spaceWord}`,
@@ -165,7 +168,7 @@ export async function openSpaceAdd({ api, word, owner = false, self = '', doc = 
         problem.textContent = '';
         const members = [...dlg.querySelectorAll('input[data-member]:checked')].map((b) => b.value);
         try {
-          const answer = await api('POST', '/api/spaces', addBody({ name: name.value, description: description.value, members, template: select ? select.value : SAME }));
+          const answer = await api('POST', '/api/spaces', addBody({ name: name.value, description: description.value, members, template: select ? select.value : NONE }));
           done(answer.space);
           return true;
         } catch (err) {

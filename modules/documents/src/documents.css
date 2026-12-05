@@ -52,7 +52,7 @@
 .read-live { display: flex; align-items: center; gap: var(--space-2); margin: 0 auto var(--space-2); }
 .row-more { align-self: center; }
 .thumb-item.unreadable { opacity: 0.7; }
-.thumb-main { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--text-primary); font: inherit; cursor: pointer; }
+.thumb-main { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--text-primary); font: inherit; cursor: pointer; }
 .thumb-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-medium); }
 .sheet.thumb { zoom: 1; width: 100%; max-width: 100%; height: 11rem; padding: var(--space-3); margin: 0 0 var(--space-1); overflow: hidden; position: relative; pointer-events: none; }
 .thumb-main:hover .thumb { border-color: color-mix(in srgb, var(--accent) 40%, var(--doc-edge)); }
@@ -259,6 +259,23 @@
 .rich .dl-source-inline { padding: 0 var(--space-1); }
 .rich .dl-source code { background: none; }
 .rich .dl-object { text-decoration: underline; text-underline-offset: 2px; }
+/* a picture: as wide as its text at most, and on a Paper page no taller than the page's text area (it is scaled, never cut, and never split across a page) */
+.dl-picture { max-width: 100%; max-height: var(--doc-pic-max, 70vh); height: auto; vertical-align: middle; border-radius: var(--radius-small); break-inside: avoid; }
+.dl-picture-left, .dl-picture-center, .dl-picture-right { display: block; }
+.dl-picture-center { margin-left: auto; margin-right: auto; }
+.dl-picture-right { margin-left: auto; }
+.dl-picture[style] { object-fit: contain; }
+/* the rich editor's box around a picture: as wide as the picture's width, with a handle on its lower right corner while it is picked */
+.rich .dl-pic { position: relative; display: inline-block; max-width: 100%; vertical-align: middle; line-height: 0; }
+.rich .dl-pic .dl-picture { width: 100%; }
+.rich .dl-pic-left, .rich .dl-pic-center, .rich .dl-pic-right { display: block; }
+.rich .dl-pic-center { margin-left: auto; margin-right: auto; }
+.rich .dl-pic-right { margin-left: auto; }
+.rich .dl-pic-grip { display: none; position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: var(--radius-small); background: var(--accent); border: 2px solid var(--doc-paper); cursor: ew-resize; touch-action: none; }
+.rich .dl-pic:hover .dl-pic-grip, .rich .ProseMirror-selectednode .dl-pic-grip, .rich .dl-pic.ProseMirror-selectednode .dl-pic-grip { display: block; }
+.dl-picture-words { color: var(--doc-quiet); font-style: italic; }
+.rich .dl-picture { cursor: default; }
+@media print { .dl-print .dl-picture { max-height: 90vh; } }
 .lost { border: 1px solid var(--edge-hairline); border-left: 3px solid var(--accent); border-radius: var(--radius-small); padding: var(--space-2) var(--space-3); background: var(--surface-card); }
 .lost p { margin: 0 0 var(--space-2); }
 .thumb .page ul, .thumb .page ol { padding-left: 1.6em; }
@@ -297,3 +314,11 @@
 .co-chip[data-tint="red"] { --tint: var(--tint-red); }
 .co-badge { position: absolute; right: calc(var(--space-1) * -1); bottom: calc(var(--space-1) * -1); display: inline-flex; width: var(--space-3); height: var(--space-3); padding: 2px; box-sizing: border-box; border-radius: var(--radius-small); background: var(--surface-card); border: 1px solid var(--edge-hairline); color: var(--text); }
 .co-badge svg { width: 100%; height: 100%; fill: currentColor; }
+
+/* a thumbnail's tags sit at the foot of the tile, so they line up across a row */
+.thumb-main .chips { margin-top: auto; padding-top: var(--space-1); }
+/* the list's headings when it is organised: a heading across the whole list (every column of the thumbnails), folding its group */
+.group-head { list-style: none; grid-column: 1 / -1; margin-top: var(--space-2); border-bottom: 1px solid var(--edge-hairline); }
+.group-toggle { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-1); background: none; border: 0; color: var(--text-primary); font: inherit; font-weight: var(--weight-strong); text-align: left; cursor: pointer; }
+.group-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-small); }
+.group-caret { width: 1em; color: var(--text-muted); }

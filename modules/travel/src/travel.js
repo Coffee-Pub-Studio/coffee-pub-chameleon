@@ -489,9 +489,14 @@
   }
   // A marker's one colour: on the chip or row as a custom property, which gives its icon chip and its tint fill.
   const colourPill = (el, type) => { if (el) el.style.setProperty('--marker', type.color); };
-  // The airlines a flight's links come from: the built-in list with the environment's own changes (the `airlines` setting).
+  // The airlines a flight's links come from: the built-in list with the environment's own changes, which the Airlines screen keeps as
+  // module data (environment scope, one key "airline:<code>" each; see the Airline links section). `airlineStore` is what is stored:
+  // code -> { value, version }. A failure to read it leaves the list as it was (the built-in list to begin with).
   let airlines = AIRLINES;
-  function useAirlines(values) { airlines = airlineListWith(values && values.airlines); }
+  const airlineStore = new Map();
+  const airlineRowsNow = () => airlineRowsFrom([...airlineStore].map(([code, v]) => ({ key: airlineKeyOf(code), value: v.value })));
+  const useAirlines = () => { airlines = airlineListWith(airlineRowsNow()); };
+  const mayAirlines = host.can('airlines');
   // The phase boundaries of a space with phases, grouped by the joint they sit at (drawn, never stored). A phase starting on S is a
   // boundary after the day before S; a dated phase ending on E, after E. Boundaries before the first shown day gather at the head
   // (key ''), those from the last shown day on at the tail (key = the last day). Every start and every end is a cap of its own,
@@ -1105,6 +1110,276 @@
     }
   });
 
+
+  // --- Airline links -----------------------------------------------------------------------------------------------------------------
+  // The screen that shows, changes and adds the airlines a flight links to (travel-lib-airlines.js). The title bar's plane icon opens it
+  // for whoever has the Airlines permission; the server holds the writes to the same permission (module.json, guards.keys). The
+  // environment's own changes are module data in the environment's scope, one key "airline:<CODE>" each holding { label?, checkIn?,
+  // status?, hidden? }; a flight's links are drawn from the built-in list with them on top (airlineListWith). The month a built-in
+  // airline's pages were checked lives in the code and is only read here.
+  async function loadAirlines() {
+    let items;
+    try { items = await host.storage.list(AIRLINE_KEY, { scope: 'environment' }); } catch (err) { return false; }
+    airlineStore.clear();
+    for (const it of items || []) {
+      const code = String((it && it.key) || '').slice(AIRLINE_KEY.length);
+      if (airlineCodeOk(code) && it.value && typeof it.value === 'object') airlineStore.set(code, { value: it.value, version: it.version });
+    }
+    useAirlines();
+    return true;
+  }
+  let airlinesOpen = false;
+  // The stored airlines changed (here or by someone else): the cards and the open screen are drawn again.
+  function airlinesChanged() {
+    useAirlines();
+    if (state.loaded) redraw();
+    if (airlinesOpen) drawAirlines();
+  }
+  const airlineKeyIn = (key) => typeof key === 'string' && key.startsWith(AIRLINE_KEY);
+  host.on('change', (e) => {
+    if (e.scope !== 'environment' || !airlineKeyIn(e.key)) return;
+    const code = e.key.slice(AIRLINE_KEY.length);
+    if (!airlineCodeOk(code)) return;
+    if (e.deleted || !e.value || typeof e.value !== 'object') airlineStore.delete(code); else airlineStore.set(code, { value: e.value, version: e.version });
+    if (!e.batch || e.batch.last) airlinesChanged();
+  });
+  host.on('changes', (e) => {
+    if (e.scope !== 'environment' || !(Array.isArray(e.changes) ? e.changes : []).some((c) => airlineKeyIn(c.key))) return;
+    loadAirlines().then((ok) => { if (ok) airlinesChanged(); });
+  });
+  host.on('reconnected', () => { loadAirlines().then((ok) => { if (ok) airlinesChanged(); }); });
+
+  const airlinesEditor = host.ui.editor($('airlines-dialog'), {
+    size: 'medium',
+    onClose: () => { airlinesOpen = false; $('airlines-dialog').replaceChildren(); },
+  });
+  const AIRLINE_KIND = { 'built-in': { word: 'Built in', tone: 'neutral' }, changed: { word: 'Changed', tone: 'info' }, added: { word: 'Added', tone: 'ok' } };
+  // The line under the screen's list: what was done (or, with `bad`, why not).
+  function airlinesSay(text, bad) {
+    if (!$('airlines-done')) return;
+    $('airlines-done').textContent = bad ? '' : text || '';
+    $('airlines-error').textContent = bad ? text || '' : '';
+    hide($('airlines-done'), bad || !text);
+    hide($('airlines-error'), !bad || !text);
+  }
+  function drawAirlines() {
+    const list = $('airlines-list');
+    if (!list) return;
+    const query = $('airlines-find').value;
+    const shown = airlineEntries(airlineRowsNow()).filter((a) => airlineFits(a, query, (q, words) => searchText.matchAll(q, words)));
+    list.replaceChildren(...shown.map((a) => {
+      const li = clone('tpl-airline-row');
+      li.dataset.code = a.code;
+      const kind = AIRLINE_KIND[a.kind];
+      fill(li, { name: a.name, code: a.code, kind: kind.word, checked: a.kind === 'added' ? '' : a.checked ? `Checked ${a.checked}` : 'Not checked yet' });
+      slot(li, 'kind').dataset.tone = kind.tone;
+      hide(slot(li, 'off'), !a.hidden);
+      return li;
+    }));
+    hide($('airlines-empty'), shown.length > 0);
+    hydrate($('airlines-dialog'));
+  }
+  function openAirlines() {
+    if (!mayAirlines) return;
+    airlinesOpen = true;
+    $('airlines-dialog').replaceChildren(clone('tpl-airlines'));
+    drawAirlines();
+    airlinesEditor.open({ focus: $('airlines-find') });
+  }
+  $('airlines-dialog').addEventListener('input', (e) => { if (e.target.id === 'airlines-find') drawAirlines(); });
+  $('airlines-dialog').addEventListener('submit', (e) => e.preventDefault());
+  $('airlines-dialog').addEventListener('click', (e) => {
+    if (e.target.closest('#airlines-close')) return airlinesEditor.close();
+    if (e.target.closest('#airlines-add')) return openAirline('', e.target.closest('#airlines-add'));
+    const row = e.target.closest('[data-action="airline-edit"]');
+    if (row) return openAirline(row.closest('.airline-row').dataset.code, row);
+    const more = e.target.closest('#airlines-more');
+    if (more) {
+      airlinesSay('');
+      host.menu.show({
+        id: 'airlines-more',
+        anchor: more,
+        items: [
+          { id: 'copy', label: 'Copy as JSON', icon: 'copy', onClick: () => copyAirlines() },
+          { id: 'paste', label: 'Paste JSON', icon: 'paste', onClick: () => openAirlinesJson('paste', '', more) },
+        ],
+      });
+    }
+  });
+
+  // One airline: its name and code, the two pages and whether its links show. A built-in airline keeps its name and code (its pages are
+  // set apart only by what is typed here); an empty page keeps the built-in one.
+  // Why a write was refused, in plain words: the server refuses what the Airlines permission does not allow.
+  const airlineWhy = (err) => (err && err.status === 403 ? 'Your role can\'t change the airline links.' : err && err.message ? err.message : 'That did not save. Try again.');
+  let airlineEdit = null; // { code, built, adding, key, version }
+  const airlineSnap = () => JSON.stringify([$('airline-name').value, $('airline-code').value, $('airline-checkin').value, $('airline-status').value, $('airline-show').checked]);
+  const airlineEditor = host.ui.editor($('airline-dialog'), {
+    size: 'medium',
+    isDirty: () => Boolean(airlineEdit && $('airline-form') && airlineSnap() !== airlineEdit.opened),
+    onClose: () => { $('airline-dialog').replaceChildren(); airlineEdit = null; },
+  });
+  function airlineFieldFor(field) { return { label: $('airline-name'), code: $('airline-code'), checkIn: $('airline-checkin'), status: $('airline-status') }[field]; }
+  function airlineProblem(text, field) {
+    $('airline-error').textContent = text || '';
+    hide($('airline-error'), !text);
+    const target = text && field ? airlineFieldFor(field) : null;
+    if (target) target.focus();
+  }
+  function openAirline(code, from) {
+    if (!mayAirlines) return;
+    const entry = code ? airlineEntries(airlineRowsNow()).find((a) => a.code === code) : null;
+    const built = entry ? entry.built : null;
+    const stored = entry ? airlineStore.get(entry.code) : null;
+    airlineEdit = { code: entry ? entry.code : '', built, adding: !entry, key: entry ? airlineKeyOf(entry.code) : '', version: stored ? stored.version : null };
+    $('airline-dialog').replaceChildren(clone('tpl-airline-editor'));
+    const row = (entry && entry.row) || {};
+    $('airline-title').textContent = entry ? entry.name : 'Add an airline';
+    $('airline-name').value = entry ? entry.name : '';
+    $('airline-name').readOnly = Boolean(built);
+    $('airline-code').value = entry ? entry.code : '';
+    $('airline-code').readOnly = Boolean(entry);
+    if (!entry) $('airline-code-hint').textContent = 'Two letters or digits, such as WN.';
+    for (const [id, own, builtAddress, what] of [['airline-checkin', row.checkIn, built && built.checkIn, 'check-in'], ['airline-status', row.status, built && built.status, 'flight-status']]) {
+      $(id).value = own || '';
+      $(id).placeholder = builtAddress || 'https://';
+      $(`${id}-hint`).textContent = built ? (builtAddress ? `Built in: ${builtAddress}. Empty keeps it.` : `No ${what} page built in.`) : 'Starts with https://';
+    }
+    $('airline-show').checked = !row.hidden;
+    const checked = built ? (built.checked ? `Built-in pages checked ${built.checked}.` : 'Built-in pages not checked yet.') : '';
+    $('airline-checked').textContent = checked;
+    hide($('airline-checked'), !checked);
+    const reset = $('airline-reset');
+    hide(reset, !entry || entry.kind === 'built-in');
+    reset.textContent = entry && entry.kind === 'added' ? 'Remove' : 'Back to built-in';
+    $('airline-save').textContent = entry ? 'Save' : 'Add';
+    airlineEdit.opened = airlineSnap();
+    airlineEditor.open({ focus: entry ? $('airline-checkin') : $('airline-name'), returnTo: from });
+  }
+  $('airline-dialog').addEventListener('click', async (e) => {
+    if (e.target.closest('#airline-cancel')) return airlineEditor.cancel();
+    if (!e.target.closest('#airline-reset') || !airlineEdit || airlineEdit.adding || !mayAirlines) return;
+    const { key, code, built } = airlineEdit;
+    const name = built ? built.name : ($('airline-name').value.trim() || code);
+    const added = !built;
+    const ok = await host.ui.confirm({
+      title: added ? `Remove ${name}?` : `Go back to the built-in links for ${name}?`,
+      message: added ? `Its flights have no links. This changes it for everyone in this ${word('environment')}.` : `The pages you set are removed. This changes it for everyone in this ${word('environment')}.`,
+      action: added ? 'Remove' : 'Go back',
+      kind: 'destructive',
+    }).catch(() => false);
+    if (!ok || !airlineEdit) return;
+    $('airline-reset').disabled = true;
+    try {
+      const had = airlineStore.get(code);
+      await host.storage.delete(key, { scope: 'environment', ...(had ? { version: had.version } : {}) });
+      airlineStore.delete(code);
+      airlineEditor.close();
+      airlinesChanged();
+      airlinesSay(added ? `${name} removed.` : `${name} is back to its built-in links.`);
+    } catch (err) {
+      airlineProblem(err.status === 409 ? 'Someone changed this airline first. Close it and open it again.' : airlineWhy(err));
+      if ($('airline-reset')) $('airline-reset').disabled = false;
+    }
+  });
+  $('airline-dialog').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ed = airlineEdit;
+    if (!ed || !mayAirlines || $('airline-save').disabled) return;
+    airlineProblem('');
+    const code = ed.adding ? airlineCodeOf($('airline-code').value) : ed.code;
+    if (ed.adding) {
+      if (!airlineCodeOk(code)) return airlineProblem('The code is two letters or digits, such as WN.', 'code');
+      if (airlineEntries(airlineRowsNow()).some((a) => a.code === code)) return airlineProblem(`${code} is already in the list.`, 'code');
+    }
+    const got = airlineValueFrom({ label: $('airline-name').value, checkIn: $('airline-checkin').value, status: $('airline-status').value, hidden: !$('airline-show').checked }, ed.built);
+    if (got.error) return airlineProblem(got.error, got.field);
+    const key = airlineKeyOf(code);
+    const had = airlineStore.get(code);
+    $('airline-save').disabled = true;
+    try {
+      if (got.value) {
+        const saved = await host.storage.set(key, got.value, { scope: 'environment', ...(had ? { version: had.version } : {}) });
+        airlineStore.set(code, { value: got.value, version: saved && saved.version });
+      } else if (had) {
+        await host.storage.delete(key, { scope: 'environment', version: had.version });
+        airlineStore.delete(code);
+      }
+      airlineEditor.close();
+      airlinesChanged();
+      airlinesSay(ed.adding ? `${got.value.label} added.` : 'Saved.');
+    } catch (err) {
+      if (err.status === 409) {
+        await loadAirlines();
+        airlinesChanged();
+        const now = airlineStore.get(code);
+        if (airlineEdit) airlineEdit.version = now ? now.version : null;
+        airlineProblem('Someone changed this airline first. Press Save again to keep your change, or Cancel to see theirs.');
+      } else airlineProblem(airlineWhy(err));
+      if ($('airline-save')) $('airline-save').disabled = false;
+    }
+  });
+
+  // Copy as JSON and Paste JSON: the environment's own changes as [{ label?, code, checkIn?, status?, hidden? }], to take to another
+  // environment. Copy goes to the clipboard, or is shown to copy by hand when the browser will not. Paste is checked whole first: one bad
+  // row writes nothing.
+  let airlinesJson = null; // { mode: 'copy' | 'paste' }
+  const airlinesJsonEditor = host.ui.editor($('airlines-json-dialog'), {
+    size: 'medium',
+    isDirty: () => Boolean(airlinesJson && airlinesJson.mode === 'paste' && $('airlines-json-text') && $('airlines-json-text').value.trim()),
+    onClose: () => { $('airlines-json-dialog').replaceChildren(); airlinesJson = null; },
+  });
+  function openAirlinesJson(mode, text, from) {
+    airlinesJson = { mode };
+    $('airlines-json-dialog').replaceChildren(clone('tpl-airlines-json'));
+    const copy = mode === 'copy';
+    $('airlines-json-title').textContent = copy ? 'Copy as JSON' : 'Paste JSON';
+    $('airlines-json-label').textContent = copy ? 'Select all of it and copy it' : 'The airlines, as Copy as JSON made them';
+    $('airlines-json-text').value = text || '';
+    $('airlines-json-text').readOnly = copy;
+    $('airlines-json-text').placeholder = copy ? '' : '[ { "code": "WN", "checkIn": "https://..." } ]';
+    $('airlines-json-go').textContent = copy ? 'Done' : 'Add them';
+    hide($('airlines-json-cancel'), copy);
+    airlinesJsonEditor.open({ focus: $('airlines-json-text'), returnTo: from });
+    if (copy) $('airlines-json-text').select();
+  }
+  async function copyAirlines() {
+    if (!airlineStore.size) return airlinesSay('Nothing is changed yet, so there is nothing to copy.', true);
+    const text = airlineJsonOf(airlineRowsNow());
+    let done = false;
+    try { await navigator.clipboard.writeText(text); done = true; } catch (err) { done = false; }
+    if (done) return airlinesSay(`Copied ${airlineStore.size === 1 ? '1 airline' : `${airlineStore.size} airlines`}.`);
+    openAirlinesJson('copy', text, $('airlines-more'));
+  }
+  $('airlines-json-dialog').addEventListener('click', (e) => { if (e.target.closest('#airlines-json-cancel')) airlinesJsonEditor.cancel(); });
+  $('airlines-json-dialog').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!airlinesJson || !mayAirlines) return;
+    if (airlinesJson.mode === 'copy') return airlinesJsonEditor.close();
+    const err = (text) => { $('airlines-json-error').textContent = text; hide($('airlines-json-error'), !text); };
+    err('');
+    const got = airlineRowsFromJson($('airlines-json-text').value);
+    if (got.error) return err(got.error);
+    const known = new Set(airlineEntries(airlineRowsNow()).filter((a) => a.kind !== 'added').map((a) => a.code).concat([...airlineStore.keys()]));
+    const added = [];
+    const changed = [];
+    $('airlines-json-go').disabled = true;
+    try {
+      for (const r of got.rows) {
+        const had = airlineStore.get(r.code);
+        const saved = await host.storage.set(airlineKeyOf(r.code), r.value, { scope: 'environment', ...(had ? { version: had.version } : {}) });
+        airlineStore.set(r.code, { value: r.value, version: saved && saved.version });
+        (known.has(r.code) ? changed : added).push(r.code);
+      }
+    } catch (failure) {
+      await loadAirlines();
+      airlinesChanged();
+      if ($('airlines-json-go')) $('airlines-json-go').disabled = false;
+      return err(`${failure.status === 409 ? 'Someone changed an airline at the same moment. Try again.' : airlineWhy(failure)}${added.length + changed.length ? ` ${added.length + changed.length} were saved before that.` : ''}`);
+    }
+    airlinesJsonEditor.close();
+    airlinesChanged();
+    airlinesSay([added.length ? `Added ${added.join(', ')}.` : '', changed.length ? `Changed ${changed.join(', ')}.` : ''].filter(Boolean).join(' '));
+  });
 
   // --- Print (issue #339) -------------------------------------------------------------------------------------------------------
   // Print is the host's standard entry in the title bar's menu (host.standard.set, as in Documents and Whiteboard). Picking it
@@ -1958,6 +2233,7 @@
     const items = [];
     if (state.view === 'days') items.push({ id: 'toggle-empty', icon: 'eye-slash', title: state.hideEmpty ? 'Show empty days' : 'Hide empty days', on: state.hideEmpty });
     // With phases the dates are the bar's and the currency is the budget's (Set up): the time zone is left to edit here.
+    if (mayAirlines) items.push({ id: 'airlines', icon: 'plane', title: 'Airline links' });
     if (canEdit) items.push({ id: 'edit-trip', icon: 'pen', title: plan.phased() ? 'Edit time zone and currency' : 'Edit dates, time zone and currency' });
     const sig = JSON.stringify(items);
     if (sig === headerSig) return;
@@ -1987,6 +2263,7 @@
       return redraw();
     }
     if (e.id === 'edit-trip') return openEditor('trip');
+    if (e.id === 'airlines') return openAirlines();
   });
 
   const templatePhases = () => (typeof host.phases === 'function' ? host.phases() : []);
@@ -4093,8 +4370,9 @@
     await plan.load();
     state.people = await host.people().catch(() => []);
     await lookBudget();
-    try { const values = await host.settings.get(); useMarkerTypes(values); useAirlines(values); } catch (err) { useMarkerTypes(null); useAirlines(null); }
-    host.settings.onChange((v) => { weather.reset(); useMarkerTypes(v); useAirlines(v); if (kindField) kindField.setGroups(kindGroups()); if (state.loaded) redraw(); checkFlightLookup(); });
+    try { useMarkerTypes(await host.settings.get()); } catch (err) { useMarkerTypes(null); }
+    await loadAirlines();
+    host.settings.onChange((v) => { weather.reset(); useMarkerTypes(v); if (kindField) kindField.setGroups(kindGroups()); if (state.loaded) redraw(); checkFlightLookup(); });
     checkFlightLookup();
     state.loaded = true;
     // Warm the icons the page draws, so the first draw is not empty.

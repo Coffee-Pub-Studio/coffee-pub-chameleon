@@ -66,7 +66,7 @@ const ASIDE_FIELDS = ['id', 'members', 'origin', 'private', 'createdAt'];
 const SETTINGS_FIELDS = [
   ...Object.keys(DEFAULT_SETTINGS),
   'builtinThemesSeeded', 'homeIconChoiceSeeded', 'builtinListsSeeded',
-  'words', 'spaceDefaults', 'otherCalendars', 'spaceTemplates',
+  'words', 'spaceDefaults', 'otherCalendars',
 ];
 const SETTINGS_LEFT_OUT = ['publishedCalendarFeed'];
 

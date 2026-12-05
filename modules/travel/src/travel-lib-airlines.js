@@ -149,12 +149,12 @@ function airlineLinks(item, now, list = AIRLINES) {
   return { name: a.name, checkIn, status, soon: { checkIn: !!checkIn && open.checkIn, status: !!status && open.status } };
 }
 
-// The list a flight is looked up in: the built-in airlines with the environment's own changes on top (the `airlines` setting, rows
-// of { label, code, checkIn, status, hidden }). A row names an airline by its two-character `code`. For a built-in airline it
-// replaces the check-in and flight-status addresses it fills in (an empty one keeps the built-in), and `hidden` takes the airline
-// out so its flights have no links; for a code the list does not have it adds an airline, named by the row's label, that has at
-// least one address. An address that is not https (airlineAddressOk) is ignored, and a changed airline keeps its own status
-// template only while the status address is left alone. Pure; the built-in list is never changed.
+// The list a flight is looked up in: the built-in airlines with the environment's own changes on top (rows of { label, code, checkIn,
+// status, hidden }, made by airlineRowsFrom from what the Airlines screen stores). A row names an airline by its two-character `code`.
+// For a built-in airline it replaces the check-in and flight-status addresses it fills in (an empty one keeps the built-in), and
+// `hidden` takes the airline out so its flights have no links; for a code the list does not have it adds an airline, named by the
+// row's label, that has at least one address. An address that is not https (airlineAddressOk) is ignored, and a changed airline keeps
+// its own status template only while the status address is left alone. Pure; the built-in list is never changed.
 function airlineListWith(rows, base = AIRLINES) {
   if (!Array.isArray(rows) || !rows.length) return base;
   const list = base.slice();
@@ -178,4 +178,147 @@ function airlineListWith(rows, base = AIRLINES) {
     }
   }
   return list;
+}
+
+// --- the Airlines screen (what an owner changes) ----------------------------------------------------------------
+// The environment's own changes are module data, environment scope, one key per airline: "airline:WN" holding
+// { label?, checkIn?, status?, hidden? }. The server holds the writes to the `airlines` permission (module.json, guards.keys).
+// Everything below is pure: the page does the reading and writing.
+const AIRLINE_KEY = 'airline:';
+const AIRLINE_NAME_MAX = 60;
+const AIRLINE_ADDRESS_MAX = 300;
+const AIRLINE_ROWS_MAX = 200;
+const AIRLINE_FIELDS = ['label', 'code', 'checkIn', 'status', 'hidden'];
+
+// A code as typed: trimmed, upper case. Valid when it is two letters or digits.
+const airlineCodeOf = (text) => String(text === null || text === undefined ? '' : text).trim().toUpperCase();
+const airlineCodeOk = (code) => /^[A-Z0-9]{2}$/.test(code);
+const airlineKeyOf = (code) => AIRLINE_KEY + code;
+
+// The rows airlineListWith reads, from stored items ({ key, value }): the code comes from the key, a key or value that is not an
+// airline's is left out, and so is a field of the wrong kind.
+function airlineRowsFrom(items) {
+  const rows = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    const key = item && typeof item.key === 'string' ? item.key : '';
+    if (!key.startsWith(AIRLINE_KEY)) continue;
+    const code = key.slice(AIRLINE_KEY.length);
+    const v = item.value;
+    if (!airlineCodeOk(code) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const row = { code };
+    for (const f of ['label', 'checkIn', 'status']) if (typeof v[f] === 'string' && v[f].trim()) row[f] = v[f].trim();
+    if (v.hidden === true) row.hidden = true;
+    rows.push(row);
+  }
+  return rows;
+}
+
+// What the screen lists: every built-in airline and every added one, by name. Each has { code, name, kind, hidden, checked,
+// checkIn, status, built, row, words }: `kind` is 'built-in' (nothing changed), 'changed' (a stored row on a built-in airline) or
+// 'added' (a stored row for a code the built-in list does not have); `built` is the built-in entry (null for an added one), `row`
+// the stored row (null for an untouched one), `checked` the month a person confirmed the built-in addresses ('' when not yet, and
+// for an added airline), and `words` what a search looks in. `checkIn` and `status` are the addresses in use now ('' for none).
+function airlineEntries(rows, base = AIRLINES) {
+  const stored = new Map();
+  for (const r of Array.isArray(rows) ? rows : []) if (r && airlineCodeOk(airlineCodeOf(r.code))) stored.set(airlineCodeOf(r.code), r);
+  const out = base.map((a) => {
+    const row = stored.get(a.code) || null;
+    stored.delete(a.code);
+    const changed = airlineListWith(row ? [row] : [], [a])[0];
+    return {
+      code: a.code, name: a.name, kind: row ? 'changed' : 'built-in', hidden: !!(row && row.hidden === true), checked: typeof a.checked === 'string' ? a.checked : '',
+      checkIn: (changed && changed.checkIn) || '', status: (changed && changed.status) || '', built: a, row, words: [a.name, a.code, a.icao, ...a.aliases],
+    };
+  });
+  for (const [code, row] of stored) {
+    const name = String(row.label || '').trim() || code;
+    const good = (x) => (typeof x === 'string' && airlineAddressOk(x.trim()) ? x.trim() : '');
+    out.push({ code, name, kind: 'added', hidden: row.hidden === true, checked: '', checkIn: good(row.checkIn), status: good(row.status), built: null, row, words: [name, code] });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.code.localeCompare(b.code));
+}
+
+// What a row says about an address typed in a box: { value } ('' for an empty box), or { error } in plain words.
+function airlineAddressIn(text, what) {
+  const t = String(text === null || text === undefined ? '' : text).trim();
+  if (!t) return { value: '' };
+  if (t.length > AIRLINE_ADDRESS_MAX) return { error: `The ${what} page is too long (${AIRLINE_ADDRESS_MAX} characters at most).` };
+  if (!airlineAddressOk(t)) return { error: `The ${what} page must start with https:// and have no sign-in in it.` };
+  return { value: t };
+}
+
+// The value to store for one airline from what the editor holds ({ label, checkIn, status, hidden }), or { error, field } in plain
+// words, or { value: null } when nothing is changed (a built-in airline with its own addresses and its links on): that airline has
+// no key. `built` is the built-in entry (null for an added airline). A built-in airline's name is never stored.
+function airlineValueFrom(input, built) {
+  const label = String((input && input.label) || '').trim();
+  if (!built) {
+    if (!label) return { error: 'Give the airline a name.', field: 'label' };
+    if (label.length > AIRLINE_NAME_MAX) return { error: `The name is too long (${AIRLINE_NAME_MAX} characters at most).`, field: 'label' };
+  }
+  const checkIn = airlineAddressIn(input && input.checkIn, 'check-in');
+  if (checkIn.error) return { error: checkIn.error, field: 'checkIn' };
+  const status = airlineAddressIn(input && input.status, 'flight-status');
+  if (status.error) return { error: status.error, field: 'status' };
+  const hidden = !!(input && input.hidden === true);
+  if (!built && !checkIn.value && !status.value) return { error: 'Give a check-in page or a flight-status page.', field: 'checkIn' };
+  const value = {};
+  if (!built) value.label = label;
+  if (checkIn.value && !(built && checkIn.value === built.checkIn)) value.checkIn = checkIn.value;
+  if (status.value && !(built && status.value === built.status)) value.status = status.value;
+  if (hidden) value.hidden = true;
+  return { value: Object.keys(value).length ? value : null };
+}
+
+// The rows of an environment's changes as text to copy: [{ label?, code, checkIn?, status?, hidden? }], by code.
+function airlineJsonOf(rows) {
+  const list = (Array.isArray(rows) ? rows : []).map((r) => {
+    const out = {};
+    if (r.label) out.label = r.label;
+    out.code = r.code;
+    if (r.checkIn) out.checkIn = r.checkIn;
+    if (r.status) out.status = r.status;
+    if (r.hidden === true) out.hidden = true;
+    return out;
+  }).sort((a, b) => a.code.localeCompare(b.code));
+  return JSON.stringify(list, null, 2);
+}
+
+// Pasted text read as rows: { rows: [{ code, value }] } (each value as it would be stored, a built-in airline's name left out), or
+// { error } in a plain sentence that names the row. Nothing is partly accepted: one bad row refuses all. `base` is the built-in list.
+function airlineRowsFromJson(text, base = AIRLINES) {
+  let data;
+  try { data = JSON.parse(String(text || '')); } catch { return { error: 'That is not JSON. Paste the text Copy as JSON made.' }; }
+  if (!Array.isArray(data)) return { error: 'The JSON must be a list of airlines, between [ and ].' };
+  if (!data.length) return { error: 'The list is empty.' };
+  if (data.length > AIRLINE_ROWS_MAX) return { error: `That is too many airlines (${AIRLINE_ROWS_MAX} at most).` };
+  const rows = [];
+  const seen = new Set();
+  for (const [i, raw] of data.entries()) {
+    const at = `Airline ${i + 1}`;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { error: `${at} must look like { "code": "WN" }.` };
+    const extra = Object.keys(raw).find((k) => !AIRLINE_FIELDS.includes(k));
+    if (extra) return { error: `${at} has a field "${extra}" that is not used. The fields are ${AIRLINE_FIELDS.join(', ')}.` };
+    for (const f of ['label', 'code', 'checkIn', 'status']) if (raw[f] !== undefined && typeof raw[f] !== 'string') return { error: `${at}: ${f} must be text.` };
+    if (raw.hidden !== undefined && typeof raw.hidden !== 'boolean') return { error: `${at}: hidden must be true or false.` };
+    const code = airlineCodeOf(raw.code);
+    if (!airlineCodeOk(code)) return { error: `${at}: the code must be two letters or digits, such as WN.` };
+    if (seen.has(code)) return { error: `${at}: ${code} is in the list twice.` };
+    seen.add(code);
+    const built = base.find((a) => a.code === code) || null;
+    const got = airlineValueFrom({ label: raw.label, checkIn: raw.checkIn, status: raw.status, hidden: raw.hidden }, built);
+    if (got.error) return { error: `${at} (${code}): ${got.error}` };
+    if (!got.value) return { error: `${at} (${code}) changes nothing.` };
+    rows.push({ code, value: got.value, added: !built });
+  }
+  return { rows };
+}
+
+// Whether a typed search finds an entry (every word, any case, in its name, code or aliases); `match` is the SDK's matcher
+// (host.util.text.matchAll). With no match function the plain text is looked for.
+function airlineFits(entry, query, match) {
+  if (!String(query || '').trim()) return true;
+  if (match) return match(query, entry.words);
+  const q = airlineText(query);
+  return entry.words.some((w) => airlineText(w).includes(q));
 }

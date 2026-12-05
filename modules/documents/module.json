@@ -1,7 +1,7 @@
 {
   "id": "documents",
   "name": "Documents",
-  "version": "0.12.10",
+  "version": "0.12.14",
   "icon": "file-lines",
   "color": "orange",
   "description": "Shared notes for the {space}: session notes, handouts and plans. One person edits at a time and everyone reads along.",
@@ -44,6 +44,11 @@
   ],
   "tags": true,
   "comments": true,
+  "uploads": {
+    "types": ["image/jpeg", "image/png", "image/webp"],
+    "maxBytes": 10485760,
+    "maxFiles": 500
+  },
   "access": {
     "read": "view",
     "write": "edit"
@@ -81,7 +86,8 @@
       "src/documents-lib-u-coedit-sync.js",
       "src/documents-lib-v-coedit-save.js",
       "src/documents-lib-w-coedit-snapshot.js",
-      "src/documents-lib-y-clip-html.js"
+      "src/documents-lib-y-clip-html.js",
+      "src/documents-lib-z-pictures.js"
     ],
     "provides": [
       {

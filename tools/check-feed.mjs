@@ -47,6 +47,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -419,6 +420,7 @@ function appCopy(name) {
   return root;
 }
 async function startServer(root, extraEnv = {}) {
+  if (!extraEnv.BASE_DOMAIN) plainData(path.join(root, 'data')); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(root, 'server', 'index.js')], {
     cwd: root,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: path.join(root, 'data'), TZ: NY, ADMIN_PASSWORD: 'testpass1234', ...extraEnv },
@@ -1064,7 +1066,7 @@ try {
     })();
     const owners = {};
     for (const slug of ['acme', 'beta']) {
-      const made = await hosted.call('POST', '/api/host/environments', { host: 'admin', cookie: hostCookie, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } });
+      const made = await hosted.call('POST', '/api/host/environments', { host: 'admin', cookie: hostCookie, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } });
       assert.equal(made.status, 201, made.text);
       const cookie = await hosted.signIn('owner', 'owner-password-1', slug);
       owners[slug] = cookie;

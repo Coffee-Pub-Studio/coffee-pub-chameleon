@@ -81,11 +81,11 @@ async function owner() {
       return { status: r.status, json };
     };
     await api('PUT', '/api/ai', { provider: 'none', model: '', clearKey: true, source: 'custom', monthlyTokens: 0 });
-    assert.equal((await api('POST', '/api/environment/templates', { from: 'default', id: 'startr', name: 'Startr' })).status, 201);
+    assert.equal((await api('POST', '/api/environment/templates', { from: 'games', id: 'startr', name: 'Startr' })).status, 201);
     const set = await api('PATCH', '/api/environment/templates/startr', { starterSpaces: STARTERS });
     assert.equal(set.status, 200, JSON.stringify(set.json));
     const MARKUP = '&lt;img src=x onerror=1&gt;';
-    assert.equal((await api('POST', '/api/environment/templates', { from: 'default', id: 'markup', name: 'Markup' })).status, 201);
+    assert.equal((await api('POST', '/api/environment/templates', { from: 'games', id: 'markup', name: 'Markup' })).status, 201);
     assert.equal((await api('PATCH', '/api/environment/templates/markup', { starterSpaces: [{ name: MARKUP, description: '&lt;b&gt;bold&lt;/b&gt;' }] })).status, 200);
     const spaceNames = async () => (await api('GET', '/api/spaces')).json.spaces.map((s) => s.name);
 
@@ -124,7 +124,7 @@ async function owner() {
           const r = await rows();
           assert.deepEqual(r.map((x) => [x.name, x.checked]), [['Kickoff', false], ['Planning', false], ['Retro', false]]);
           assert.equal(r[0].hint, 'Where the project begins.');
-          assert.match(await ev("document.querySelector('#template-offer [data-offer-starters] .field-label').textContent"), /^Spaces to start with$/);
+          assert.match(await ev("document.querySelector('#template-offer [data-offer-starters] .field-label').textContent"), /^Games to start with$/);
           assert.match(await ev("document.querySelector('#template-offer [data-offer-starters] > .hint').textContent"), /^Tick the ones to make now\./);
           if (size < 640) for (const x of r) assert.ok(x.h >= 44, `a row is ${x.h}px tall`);
           assert.ok(await ev('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 1, 'no sideways scroll');
@@ -138,7 +138,7 @@ async function owner() {
           assert.equal((await spaceNames()).length, before);
         });
         await test(at('away and back, one ticked: exactly that space is made, once, and the line says so'), async () => {
-          await switchTo('default');
+          await switchTo('games');
           await switchTo('startr');
           await waitFor("document.querySelectorAll('#template-offer [data-offer-starter]').length === 3", 'the starter rows again');
           assert.ok((await rows()).every((x) => !x.checked), 'unticked again');
@@ -146,7 +146,7 @@ async function owner() {
           await ev("document.querySelector('#template-offer [data-offer-apply]').click()");
           await waitFor("/Made 1 /.test(document.getElementById('template-status').textContent)", 'the made line');
           const line = await ev("document.getElementById('template-status').textContent");
-          assert.match(line, /Made 1 space: Planning\./);
+          assert.match(line, /Made 1 game: Planning\./);
           const now = await spaceNames();
           assert.equal(now.filter((x) => x === 'Planning').length, planningBefore + 1);
           assert.equal(now.length, before + 1);
@@ -155,7 +155,7 @@ async function owner() {
           await ev("document.getElementById('template-select').focus()");
         });
         await test(at('a stale confirm shows the refusal in the panel, makes nothing and reads the offer again'), async () => {
-          await switchTo('default');
+          await switchTo('games');
           await switchTo('startr');
           await waitFor("document.querySelectorAll('#template-offer [data-offer-starter]').length === 3", 'the starter rows');
           const was = (await api('GET', '/api/environment/template')).json.offer;
@@ -174,10 +174,10 @@ async function owner() {
           // and the redrawn offer confirms with the new id
           await ev("document.querySelector('#template-offer [data-offer-starter=\"0\"]').click()");
           await ev("document.querySelector('#template-offer [data-offer-apply]').click()");
-          await waitFor("/Made 1 space: Kickoff\\./.test(document.getElementById('template-status').textContent)", 'the made line after the second try');
+          await waitFor("/Made 1 game: Kickoff\\./.test(document.getElementById('template-status').textContent)", 'the made line after the second try');
         });
         await test(at('a starter name of escaped markup is literal text; a double click on Apply sends one POST'), async () => {
-          await switchTo('default');
+          await switchTo('games');
           await switchTo('markup');
           await waitFor("document.querySelectorAll('#template-offer [data-offer-starter]').length === 1", 'the markup row');
           const row = await ev("(() => { const l = document.querySelector('#template-offer [data-offer-starter]').closest('label'); return { name: l.querySelector('strong').textContent, hint: l.querySelector('.hint').textContent, img: l.querySelectorAll('img, b').length }; })()");
@@ -188,11 +188,11 @@ async function owner() {
           await waitFor("/^Applied/.test(document.getElementById('template-status').textContent)", 'applied');
           assert.equal(posts.length, 1, `one POST, not ${posts.length}`);
           const line = await ev("document.getElementById('template-status').textContent");
-          assert.ok(line.includes(`Made 1 space: ${MARKUP}.`), line);
+          assert.ok(line.includes(`Made 1 game: ${MARKUP}.`), line);
           assert.equal(await ev("document.getElementById('template-status').querySelectorAll('img, b').length"), 0);
         });
         await test(at('a confirm after the offer was already applied closes the panel and focuses the chooser'), async () => {
-          await switchTo('default');
+          await switchTo('games');
           await switchTo('startr');
           await waitFor("document.querySelectorAll('#template-offer [data-offer-starter]').length === 3", 'the starter rows');
           const o = (await api('GET', '/api/environment/template')).json.offer;
@@ -209,7 +209,7 @@ async function owner() {
         await tab.close().catch(() => {});
       }
       // The next width starts from the same state: a new owner template cannot be re-offered at the same switch, so remake it.
-      await api('PATCH', '/api/settings', { template: 'default' });
+      await api('PATCH', '/api/settings', { template: 'games' });
     }
   } finally {
     if (browser) { browser.cdp.ws.close(); await stopBrowser(browser.child, browser.dir).catch(() => {}); }
@@ -266,7 +266,7 @@ async function host() {
       await shotOf(browser.cdp, sessionId, '1280-console-review-with-starters');
       await ev("document.querySelector('#env-offer [data-offer-starter=\"2\"]').click()");
       await ev("document.querySelector('#env-offer [data-offer-apply]').click()");
-      await waitFor("/Made 1 space: Retro\\./.test(document.getElementById('env-template-status').textContent)", 'the made line');
+      await waitFor("/Made 1 [a-z]+: Retro\\./.test(document.getElementById('env-template-status').textContent)", 'the made line');
       const login = await hostSeed.call(port, 'POST', env.slug, '/api/login', { login: `own-${env.slug}`, password: 'owner-password-1' });
       assert.equal(login.status, 200, login.text);
       const spaces = await hostSeed.call(port, 'GET', env.slug, '/api/spaces', undefined, { cookie: login.cookies.join('; ') });
@@ -275,12 +275,12 @@ async function host() {
     });
     await test('1280: a stale confirm in the console shows the refusal in the redrawn panel, with focus inside it', async () => {
       await ev("document.getElementById('env-template-status').textContent = ''");
-      for (const id of ['default', 'starts']) {
+      for (const id of ['games', 'starts']) {
         await ev(`(() => { const sel = document.getElementById('env-template-select'); sel.value = ${JSON.stringify(id)}; sel.dispatchEvent(new Event('change')); document.getElementById('env-template-switch-btn').click(); return true; })()`);
         await waitFor("Boolean(document.querySelector('dialog.sdk-dialog-confirm'))", 'the switch question');
         await ev("document.querySelector('dialog.sdk-dialog-confirm [data-ok]').click()");
-        await waitFor(`document.getElementById('env-template-status').textContent.startsWith('Switched to ') && (${JSON.stringify(id)} === 'default' || document.querySelectorAll('#env-offer [data-offer-starter]').length === 3)`, `switched to ${id}`);
-        if (id === 'default') await ev("document.getElementById('env-template-status').textContent = ''");
+        await waitFor(`document.getElementById('env-template-status').textContent.startsWith('Switched to ') && (${JSON.stringify(id)} === 'games' || document.querySelectorAll('#env-offer [data-offer-starter]').length === 3)`, `switched to ${id}`);
+        if (id === 'games') await ev("document.getElementById('env-template-status').textContent = ''");
       }
       assert.equal((await console_('PATCH', '/api/host/templates/starts', { description: 'Edited under the open offer.' })).status, 200);
       await ev("document.querySelector('#env-offer [data-offer-starter=\"0\"]').click()");

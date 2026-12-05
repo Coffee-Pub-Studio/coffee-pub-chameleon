@@ -292,9 +292,6 @@ const LOBBY = 'lobby';
 const SPACE_NAME_MAX = 40;
 const MODULE_ID_SHAPE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-// Whether a template offers module `id`: "*" (the Default template's) for every module, else an entry by that id. No
-// template (null) reads as the Default template. Read with Object.hasOwn, so no id reaches an object's prototype.
-const templateOffers = (template, id) => !template || template.modules === '*' || (isPlainObject(template.modules) && Object.hasOwn(template.modules, id));
 // A template's id (server/templates.js ID_RE): the only shape a space's `template` may have.
 const TEMPLATE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -836,11 +833,12 @@ class Store {
     this.currentSpace = () => null;
     this.unknownTemplatesLogged = new Set();
     // The environment's default template, whole (cleanTemplate's shape), as templates.useLive last set it; null reads as
-    // the Default template: every module, nothing added (plan-templates-redesign.md, "Resolution per space").
+    // no template at all: every enabled module, nothing added (plan-templates-redesign.md, "Resolution per space").
     this.envTemplate = null;
-    // The module ids this environment's catalog has (installed, and built in), for a template's "*"; set by the
-    // environment's build. null: not known (a Store on its own), so "*" lists none.
-    this.catalogModuleIds = () => null;
+    // The module ids enabled for this environment, in the catalog's order (the installed ones that are on, then the built-in
+    // ones): the one list that decides a place's modules (plan-template-modules.md, decision 3); set by the environment's
+    // build. A Store on its own knows of none.
+    this.enabledModuleIds = () => [];
     // What a space's template resolves from outside this file (the host's templates, the installed modules), as a short
     // text that changes whenever they do; set by the environment's build. With `revision` (every save here), it keys the
     // memo of templates by id, so an edit anywhere is read on the very next ask.
@@ -1331,13 +1329,7 @@ class Store {
     return [...new Set(ids)].slice(0, MAX_IN_USE_ICONS);
   }
 
-  // --- a space's own template (plan-space-templates.md) ---------------------------------------------------------------
-  // Whether a space may read a template of its own (settings.spaceTemplates; absent means on). Off, every space reads the
-  // environment's and the keys stay on the records.
-  spaceTemplatesOn() {
-    return this.data.settings.spaceTemplates !== false;
-  }
-
+  // --- a space's own template (plan-space-templates.md; plan-template-modules.md, decision 4) --------------------------
   // A template from this environment's catalog by id (templateById), or null. Remembered until anything it is read from
   // changes: this store's data (every save), the host's templates and the installed modules (lensStamp), or the lookup
   // itself (a new templateById). So an edit of a template is read on the very next ask, and a read in a loop (every
@@ -1357,75 +1349,74 @@ class Store {
     return byId.get(id);
   }
 
-  // The template a space (or an aside, through the space it was pulled out of) reads, from the catalog, or null: the space has
-  // no key, the switch is off, it is the Lobby, or the id is one this server no longer has (said once in the log).
-  // Never answers a thing about a space that is not in this environment.
-  spaceTemplateFor(id) {
-    if (!this.spaceTemplatesOn() || typeof id !== 'string') return null;
+  // The record of the space a place is, for what it reads from a template: a space's own, or an aside's origin space, never the
+  // Lobby, or null (the Lobby, Home, an id this environment does not have).
+  templatedSpaceOf(id) {
+    if (typeof id !== 'string' || !id) return null;
     let space = this.data.spaces.find((r) => r.id === id) || null;
     if (!space) {
       const aside = this.data.asides.find((a) => a.id === id);
       space = aside && aside.origin ? this.data.spaces.find((r) => r.id === aside.origin) || null : null;
     }
-    if (!space || space.id === LOBBY || typeof space.template !== 'string') return null;
+    return space && space.id !== LOBBY ? space : null;
+  }
+
+  // The template a space (or an aside, through the space it was pulled out of) reads, from the catalog, or null: it is the
+  // Lobby or no space, the space records none, or the id it records is one this server no longer has (said once in the log;
+  // then the space reads no template at all, never the environment's). Never answers a thing about a space that is not here.
+  spaceTemplateFor(id) {
+    const space = this.templatedSpaceOf(id);
+    if (!space || typeof space.template !== 'string') return null;
     const found = this.templateNamed(space.template);
     if (!found && !this.unknownTemplatesLogged.has(space.template)) {
       this.unknownTemplatesLogged.add(space.template);
-      console.warn(`A space uses the template "${space.template.slice(0, 40)}", which this server does not have, so it reads the environment's.`);
+      console.warn(`A space uses the template "${space.template.slice(0, 40)}", which this server does not have, so it reads no template.`);
     }
     return found || null;
   }
 
   // --- the lens: what a template gives a place (plan-templates-redesign.md, "Resolution per space") -------------------
-  // One template per place, never two mixed: a space's own (spaceTemplateFor: while the switch is on and the id exists),
-  // else the environment's default template (environmentTemplate), else the Default template (null here: every module,
-  // nothing added). The Lobby, Home (no space) and an id this environment does not have read the environment's; an aside
-  // reads its origin space's.
+  // One template per place, never two mixed: a space reads the one it records (spaceTemplateFor), and with none to read (it
+  // records none, or the server no longer has it) it reads no template: the core words, the modules' own names, no phases. The
+  // Lobby and Home (no space) read the environment's (environmentTemplate); an aside reads its origin space's.
   lensTemplateOf(id = null) {
-    const own = id ? this.spaceTemplateFor(id) : null;
-    return { template: own || this.environmentTemplate(), own: Boolean(own) };
+    if (!this.templatedSpaceOf(id)) return { template: this.environmentTemplate(), own: false };
+    const own = this.spaceTemplateFor(id);
+    return { template: own, own: Boolean(own) };
   }
 
-  // The environment's default template: the one its record names, read from the catalog as a space's is (so an edit is read
-  // at once, whatever refreshed the live part), else the one templates.useLive last set (the Default template when the
-  // record names one this server no longer has), else null (the Default template).
+  // The environment's template: the one its record names, read from the catalog as a space's is (so an edit is read at once,
+  // whatever refreshed the live part), else the one templates.useLive last set, else null (it records none, or names one this
+  // server no longer has: no template is read).
   environmentTemplate() {
     const id = this.data.template && typeof this.data.template.id === 'string' ? this.data.template.id : null;
     return (id && this.templateNamed(id)) || this.envTemplate || null;
   }
 
-  // Whether the template a place reads offers module `moduleId` (a template's `modules`: "*" for every module, else its
-  // entries by id). The one rule behind ModuleManager#onInSpace: the template decides a space's modules (decision 10).
-  // `spaceId` null: the environment's own (Home).
-  moduleOffered(spaceId, moduleId) {
-    if (typeof moduleId !== 'string' || !moduleId) return false;
-    const { template } = this.lensTemplateOf(typeof spaceId === 'string' ? spaceId : null);
-    return templateOffers(template, moduleId);
-  }
-
   // The words a place reads: the owner's own, then that place's template, then the defaults. Only the keys in
-  // words.SPACE_KEYS follow a space's own template; every locked word and both verbs read the same everywhere
-  // (decisions 5 and 32), and `home` is the environment's. With no space, no key, or the switch off: resolvedWords().
+  // words.SPACE_KEYS follow a space's own template (none: the owner's words, else the defaults); every locked word and both verbs
+  // read the same everywhere (decisions 5 and 32), and `home` is the environment's. With no space: resolvedWords().
   wordsOf(id = null) {
     const env = this.resolvedWords();
-    const t = id ? this.spaceTemplateFor(id) : null;
-    if (!t) return env;
-    const full = words.resolve(this.data.settings.words, words.ownOnly(t.words));
+    if (!this.templatedSpaceOf(id)) return env;
+    const t = this.spaceTemplateFor(id);
+    const full = words.resolve(this.data.settings.words, t ? words.ownOnly(t.words) : null);
     for (const k of words.SPACE_KEYS) env[k] = full[k];
     return env;
   }
 
   // Everything a template gives a place, resolved (plan-templates-redesign.md, "Resolution per space"). Every route and
   // page reads a template through this; no other code reads one for a space.
-  //   template: the space's own template id, or null while it reads the environment's (never told to a page: /look)
+  //   template: the space's own template id, or null for a place that reads the environment's or none (never told to a page: /look)
   //   words, verbs: as wordsOf(); verbs are locked
   //   phases, phaseMeasure: the template's, as stored; an aside has none of its own, so it reads the environment's
-  //   modules: the module ids the template offers that this environment's catalog has, in the template's order ("*": the
-  //            catalog's order). Whether one is on is ModuleManager#onInSpace (enabled, offered, and the Lobby's rule)
+  //   modules: the module ids enabled for this environment, in the catalog's order (enabledModuleIds), whatever the template
+  //            lists: the template names and sets up modules, it never decides which are on (plan-template-modules.md,
+  //            decision 3). Whether one is on in this place is ModuleManager#onInSpace (enabled, and the Lobby's rule)
   //   names: { <module id>: { name, icon } } for each of those: the owner's own, then the template's, else null (the
   //          manifest's own)
-  //   labels, settings: { <module id>: {...} }, only for modules the template gives some to (step 3 supplies what a
-  //          manifest lets a template set; templates.cleanTemplate keeps only those)
+  //   labels, settings: { <module id>: {...} }, only for those of them the template has an entry for and gives some to
+  //          (step 3 supplies what a manifest lets a template set; templates.cleanTemplate keeps only those)
   //   call, workspace: the template's, as stored ({} when it gives none)
   //   reactions, icons: the environment's whole lists (settings, in their order), then the template's additions, an addition
   //          that repeats an entry before it dropped; a space has none of its own (the environment's and its template's
@@ -1437,15 +1428,12 @@ class Store {
     const { template: t, own } = this.lensTemplateOf(place);
     const isSpace = Boolean(place) && this.data.spaces.some((r) => r.id === place);
     const entries = t && isPlainObject(t.modules) ? t.modules : null;
-    const catalog = this.catalogModuleIds();
-    const known = Array.isArray(catalog) ? new Set(catalog) : null;
     // Only ids of a module's shape: nothing else (a hand-edited registry's "__proto__", say) becomes a key of the answer.
-    const offered = (!t || t.modules === '*'
-      ? (known ? [...known] : [])
-      : (entries ? Object.keys(entries).filter((m) => !known || known.has(m)) : [])).filter((m) => MODULE_ID_SHAPE.test(m));
+    const enabledIds = this.enabledModuleIds();
+    const enabled = [...new Set(Array.isArray(enabledIds) ? enabledIds : [])].filter((m) => typeof m === 'string' && MODULE_ID_SHAPE.test(m));
     const byModule = (field) => {
       const out = {};
-      for (const m of offered) {
+      for (const m of enabled) {
         const v = entries && Object.hasOwn(entries, m) && isPlainObject(entries[m]) ? entries[m][field] : null;
         if (isPlainObject(v) && Object.keys(v).length) out[m] = structuredClone(v);
       }
@@ -1455,13 +1443,15 @@ class Store {
     const aside = !isSpace && place ? this.data.asides.find((a) => a.id === place) : null;
     const nameAt = isSpace ? place : (aside && aside.origin) || null;
     const names = {};
-    for (const m of offered) {
+    for (const m of enabled) {
       const d = this.moduleDisplay(m, nameAt);
       names[m] = { name: d.name, icon: d.icon };
     }
     // A copy: the template's own list is the catalog's, which no reader may change.
-    const phases = structuredClone(own && isSpace ? (Array.isArray(t.phases) ? t.phases : []) : this.templatePhases);
-    const measureFrom = own && isSpace ? t : this.environmentTemplate();
+    // A space reads its own template's phases, and none when it reads no template; the Lobby, Home and an aside read the environment's.
+    const inSpace = isSpace && place !== LOBBY;
+    const phases = structuredClone(inSpace ? (Array.isArray(t?.phases) ? t.phases : []) : this.templatePhases);
+    const measureFrom = inSpace ? t : this.environmentTemplate();
     // The environment's whole list first, in its order, then the template's additions: a repeat of anything before it (by
     // id or by glyph) is left out, so no list has one twice and a template never changes or removes one of the environment's.
     const reactions = [];
@@ -1483,7 +1473,7 @@ class Store {
       verbs: this.resolvedVerbs(),
       phases,
       phaseMeasure: (measureFrom && typeof measureFrom.phaseMeasure === 'string' && measureFrom.phaseMeasure) || 'dates',
-      modules: offered,
+      modules: enabled,
       names,
       labels: byModule('labels'),
       settings: byModule('settings'),
@@ -1499,7 +1489,7 @@ class Store {
   // What one module's entry in the template a place reads gives it, for the settings layer (server/module-settings.js) and
   // the labels a module reads: { settings, labels } as the template holds them (unchecked: the reader checks them against
   // the module's manifest), `template` the template's name and `module` what the place calls the module. `settings` and
-  // `labels` are null when the template gives none (the Default template, whose modules are "*", gives none). The name
+  // `labels` are null when the template gives none. The name
   // is for those who may change the module's settings (an owner, the admin, a space's moderators), never for a module.
   moduleLens(place, moduleId) {
     const at = typeof place === 'string' && place ? place : null;
@@ -1515,11 +1505,11 @@ class Store {
     };
   }
 
-  // The phases a space record reads, for a draft not saved yet: its template's (live), else the environment's.
+  // The phases a space record reads, for a draft not saved yet: its template's (live), else none; the Lobby's are the environment's.
   phasesOfDraft(draft) {
-    const t = this.spaceTemplatesOn() && draft.id !== LOBBY && typeof draft.template === 'string' ? this.templateById(draft.template) : null;
-    if (t) return Array.isArray(t.phases) ? t.phases : [];
-    return Array.isArray(this.templatePhases) ? this.templatePhases : [];
+    if (draft.id === LOBBY) return Array.isArray(this.templatePhases) ? this.templatePhases : [];
+    const t = typeof draft.template === 'string' ? this.templateById(draft.template) : null;
+    return t && Array.isArray(t.phases) ? t.phases : [];
   }
 
   // The words in force for the current request: the space's when the request is about one (currentSpace), else the environment's.
@@ -1556,14 +1546,15 @@ class Store {
   moduleDisplay(id, spaceId = null) {
     const own = (map) => { const v = this.data.settings[map]?.[id]; return typeof v === 'string' && v ? v : null; };
     const from = (map) => { const v = map && typeof map === 'object' ? map[id] : null; return typeof v === 'string' && v ? v : null; };
-    // In a space with a template of its own: the owner's, then that template's, then the manifest's; the environment's
-    // template is not read there (one template per place, plan-templates-redesign.md, "Resolution per space").
-    const st = spaceId && this.data.spaces.some((r) => r.id === spaceId) ? this.spaceTemplateFor(spaceId) : null;
+    // In a space: the owner's, then the space's own template's, then the manifest's; the environment's template is not read there,
+    // and a space that reads no template reads none (one template per place, plan-templates-redesign.md, "Resolution per space").
+    const inSpace = Boolean(spaceId) && Boolean(this.templatedSpaceOf(spaceId)) && this.data.spaces.some((r) => r.id === spaceId);
+    const st = inSpace ? this.spaceTemplateFor(spaceId) : null;
     // A template keeps its names and icons in `modules` (server/templates.js), one entry per module id.
     const entry = (t) => (t && isPlainObject(t.modules) && Object.hasOwn(t.modules, id) && isPlainObject(t.modules[id]) ? t.modules[id] : null);
     const text = (v) => (typeof v === 'string' && v ? v : null);
-    const templateName = st ? text(entry(st)?.name) : from(this.templateModuleNames);
-    const templateIcon = st ? text(entry(st)?.icon) : from(this.templateModuleIcons);
+    const templateName = inSpace ? text(entry(st)?.name) : from(this.templateModuleNames);
+    const templateIcon = inSpace ? text(entry(st)?.icon) : from(this.templateModuleIcons);
     const ownName = own('moduleNames');
     const ownIcon = own('moduleIcons');
     // An icon applies only while it can be drawn (displayIconIds); one that cannot now is kept as the owner's, and reported
@@ -1615,15 +1606,6 @@ class Store {
     this.data.templates = (this.data.templates || []).filter((t) => t.id !== id);
     if (!this.data.templates.length) delete this.data.templates;
     this.save();
-  }
-
-  // Every space that names template `id` as its own reads the environment's again: the key comes off each record, whether
-  // or not the switch is on. Answers the names of the spaces that changed.
-  dropSpaceTemplate(id) {
-    const moved = this.data.spaces.filter((r) => r.template === id);
-    for (const r of moved) delete r.template;
-    if (moved.length) this.save();
-    return moved.map((r) => r.name);
   }
 
   // The last switches of template, oldest first (see cleanTemplateHistory).
@@ -1758,12 +1740,6 @@ class Store {
     if (patch.otherCalendars !== undefined) {
       if (typeof patch.otherCalendars !== 'boolean') throw new StoreError('otherCalendars is true or false');
       s.otherCalendars = patch.otherCalendars;
-    }
-    // Whether a space may read a template of its own (plan-space-templates.md, question 6): on unless stored false. Off keeps
-    // every space's key and ignores it.
-    if (patch.spaceTemplates !== undefined) {
-      if (typeof patch.spaceTemplates !== 'boolean') throw new StoreError('spaceTemplates is true or false');
-      s.spaceTemplates = patch.spaceTemplates;
     }
     if (patch.publishedCalendar !== undefined) {
       if (typeof patch.publishedCalendar !== 'boolean') throw new StoreError('publishedCalendar is true or false');
@@ -2649,15 +2625,20 @@ class Store {
     let id;
     do id = randomKey();
     while (this.idTaken(id));
-    // A template of its own (checked as updateSpace checks it): its starting profile and opens-with, else the environment's.
-    const own = template === undefined || template === null ? null : this.chosenTemplate(template, null);
+    // Every space records its own template (plan-template-modules.md, decision 4): the one named (checked as updateSpace checks it), else
+    // the environment's, written on the space as a choice made now, never read live from the environment. An environment with no
+    // template records none, and its spaces read none. Its starting profile and opens-with come from it.
+    const asked = template === undefined || template === null ? null : this.chosenTemplate(template, null);
+    const recorded = (this.data.template && typeof this.data.template.id === 'string' ? this.data.template.id : null) || (this.envTemplate && this.envTemplate.id) || null;
+    const own = asked || this.environmentTemplate();
+    const templateId = asked ? asked.id : recorded;
     // Its link icon, checked as updateSpace checks one: from what the environment or the space's own template offers.
     if (linkIcon !== undefined && linkIcon !== null && !this.spaceIconIds(own).includes(linkIcon)) throw new StoreError(`That icon is not one this ${this.word('environment')} offers.`);
     const startsWith = profile ?? own?.spaceDefaults?.profile ?? this.data.settings.spaceDefaults?.profile; // the environment's default (a template's)
-    const space = this.sanitizeSpace({ id, name: name || `New ${this.word('space')}`, description, members, profile: startsWith, link, linkIcon, createdAt: new Date().toISOString(), ...(own ? { template: own.id } : {}), ...(madeBy ? { madeBy } : {}) });
+    const space = this.sanitizeSpace({ id, name: name || `New ${this.word('space')}`, description, members, profile: startsWith, link, linkIcon, createdAt: new Date().toISOString(), ...(templateId ? { template: templateId } : {}), ...(madeBy ? { madeBy } : {}) });
     // The template seeds the space's shared workspaces, its tab order, which workspaces it shows and which opens first (plan-shared-workspaces.md,
-    // decision 13 and question 7): the owner changes them in Set up. The environment's template when the space has none of its own.
-    const seeded = this.seedWorkspaces(id, (own || this.environmentTemplate())?.workspace, creator || null);
+    // decision 13 and question 7): the owner changes them in Set up.
+    const seeded = this.seedWorkspaces(id, own?.workspace, creator || null);
     if (seeded.tabs) space.tabs = seeded.tabs;
     if (seeded.defaultLayout) space.defaultLayout = seeded.defaultLayout;
     space.members = space.members.filter((k) => this.userByKey(k));
@@ -2721,9 +2702,8 @@ class Store {
   }
 
   // A template named for a space, checked: the catalog's entry. 400 with one sentence for a value that is not an id, an id
-  // this environment cannot see, or one hidden now unless the space already has it (`current`); 409 while the switch is off.
+  // this environment cannot see, or one hidden now unless the space already has it (`current`).
   chosenTemplate(value, current) {
-    if (!this.spaceTemplatesOn()) throw new StoreError(`A ${this.word('space')} can't use its own template while that is turned off in this ${this.word('environment')}.`, 409);
     const shown = typeof value === 'string' ? value.slice(0, 40) : 'that';
     if (typeof value !== 'string' || !TEMPLATE_ID_RE.test(value)) throw new StoreError(`There is no template called ${shown}.`, 400);
     const found = this.templateById(value);
@@ -2822,12 +2802,12 @@ class Store {
       if (patch.madeBy !== null) throw new StoreError('madeBy can only be cleared, with null.');
       delete draft.madeBy;
     }
-    // The space's own template (plan-space-templates.md): an id, or null to read the environment's again. Changes the live part
-    // only: nothing else on the record is touched. Who may send it is the route's to decide (owners and the admin).
+    // The space's own template (plan-space-templates.md): an id, always one (a space has none to fall back to). Changes the live
+    // part only: nothing else on the record is touched. Who may send it is the route's to decide (owners and the admin).
     if (patch.template !== undefined) {
       if (id === LOBBY) throw new StoreError(`The Lobby reads the ${this.word('environment')}'s template and takes none of its own.`, 400);
-      if (patch.template === null) delete draft.template;
-      else if (patch.template === space.template) { /* the id already stored: nothing to check or change, even if it is gone or the switch is off */ }
+      if (patch.template === null) throw new StoreError(`Pick a template for the ${this.word('space')}.`, 400);
+      else if (patch.template === space.template) { /* the id already stored: nothing to check or change, even if it is gone */ }
       else draft.template = this.chosenTemplate(patch.template, space.template).id;
     }
     if (patch.members !== undefined && id !== LOBBY) {
@@ -2901,7 +2881,7 @@ class Store {
     }
     if (patch.linkIcon !== undefined) {
       // What the environment offers and what this space's own template offers (as this save leaves it): spaceIconIds.
-      const own = this.spaceTemplatesOn() && id !== LOBBY && typeof draft.template === 'string' ? this.templateNamed(draft.template) : null;
+      const own = id !== LOBBY && typeof draft.template === 'string' ? this.templateNamed(draft.template) : null;
       // The icon it has already is taken back unchanged (it may be one a template switched away offered); a new one is checked.
       if (patch.linkIcon !== space.linkIcon && !this.spaceIconIds(own).includes(patch.linkIcon)) throw new StoreError(`That icon is not one this ${this.word('environment')} offers.`);
       draft.linkIcon = patch.linkIcon;

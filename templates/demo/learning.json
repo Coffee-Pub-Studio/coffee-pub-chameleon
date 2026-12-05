@@ -8,7 +8,7 @@
   "anchor": 42,
   "guestLink": true,
   "phases": {
-    "explore": {"start":"today-35"},
+    "learn": {"start":"today-35"},
     "practice": {"start":"today-13","end":"start-1"},
     "review": {"start":"start+0","end":"start+7"}
   },
@@ -26,11 +26,11 @@
         {
           "as": "rosa",
           "data": {
-            "plan:g1": {"kind":"goal","title":"Introduce yourself and make small talk","why":"The first five minutes of any conversation.","parent":null,"order":"a5","owners":["@sam","@noa","@lee"],"date":"today-28","shownDate":"today-28","phase":"explore","done":true,"progress":100,"createdAt":"ms:today-36T10:00","by":"@rosa"},
+            "plan:g1": {"kind":"goal","title":"Introduce yourself and make small talk","why":"The first five minutes of any conversation.","parent":null,"order":"a5","owners":["@sam","@noa","@lee"],"date":"today-28","shownDate":"today-28","phase":"learn","done":true,"progress":100,"createdAt":"ms:today-36T10:00","by":"@rosa"},
             "plan:g1x1": {"kind":"step","title":"Greetings and goodbyes","parent":"g1","order":"a1","done":true,"createdAt":"ms:today-36T10:00","by":"@rosa"},
             "plan:g1x2": {"kind":"step","title":"Say where you are from and what you do","parent":"g1","order":"a2","done":true,"createdAt":"ms:today-36T10:00","by":"@rosa"},
             "plan:g1x3": {"kind":"step","title":"Ask three questions back","parent":"g1","order":"a3","done":true,"createdAt":"ms:today-36T10:00","by":"@rosa"},
-            "plan:g2": {"kind":"goal","title":"Order food and drinks","why":"So the trip in spring starts well.","parent":null,"order":"a6","owners":["@sam","@noa","@lee"],"date":"today-17","shownDate":"today-17","phase":"explore","done":true,"progress":100,"createdAt":"ms:today-36T10:00","by":"@rosa"},
+            "plan:g2": {"kind":"goal","title":"Order food and drinks","why":"So the trip in spring starts well.","parent":null,"order":"a6","owners":["@sam","@noa","@lee"],"date":"today-17","shownDate":"today-17","phase":"learn","done":true,"progress":100,"createdAt":"ms:today-36T10:00","by":"@rosa"},
             "plan:g2x1": {"kind":"step","title":"The words for a cafe and a market","parent":"g2","order":"a1","done":true,"createdAt":"ms:today-36T10:00","by":"@rosa"},
             "plan:g2x2": {"kind":"step","title":"Role-play ordering at a cafe","parent":"g2","order":"a2","done":true,"createdAt":"ms:today-36T10:00","by":"@rosa"},
             "plan:g2x3": {"kind":"step","title":"Ask for the bill and pay","parent":"g2","order":"a3","done":true,"createdAt":"ms:today-36T10:00","by":"@rosa"},
@@ -64,7 +64,7 @@
         {
           "as": "rosa",
           "data": {
-            "task:x01": {"id":"x01","title":"Learn the twenty cafe words","notes":"Flashcards in Reading.","due":"today-20","remind":false,"done":true,"doneAt":"ms:today-4T18:00","createdAt":"ms:now","by":"Rosa Linden","links":[{"module":"goals","kind":"plan","id":"g2","scope":"space","space":"{space}"}]},
+            "task:x01": {"id":"x01","title":"Learn the twenty cafe words","notes":"Flashcards in Research.","due":"today-20","remind":false,"done":true,"doneAt":"ms:today-4T18:00","createdAt":"ms:now","by":"Rosa Linden","links":[{"module":"goals","kind":"plan","id":"g2","scope":"space","space":"{space}"}]},
             "task:x02": {"id":"x02","title":"Write five sentences about last weekend","notes":"In the Learning journal.","due":"today-5","remind":false,"done":true,"doneAt":"ms:today-4T18:00","createdAt":"ms:now","by":"Rosa Linden","links":[{"module":"goals","kind":"plan","id":"g3","scope":"space","space":"{space}"}]},
             "task:x03": {"id":"x03","title":"Podcast episode 12: note five new words","notes":"","due":"today-2","remind":false,"done":true,"doneAt":"ms:today-4T18:00","createdAt":"ms:now","by":"Rosa Linden","links":[{"module":"goals","kind":"plan","id":"g3","scope":"space","space":"{space}"}]},
             "task:x04": {"id":"x04","title":"Draw a map of your street and label it","notes":"Bring it to class.","due":"today+2","remind":false,"done":false,"doneAt":null,"createdAt":"ms:now","by":"Rosa Linden","links":[{"module":"goals","kind":"plan","id":"g4","scope":"space","space":"{space}"}]},
@@ -127,10 +127,10 @@
     },
     "chat": {
       "messages": [
-        {"as":"rosa","text":"¡Hola a todos! Week 6. We have finished Explore, and the past tense goal is done too. Well done."},
+        {"as":"rosa","text":"¡Hola a todos! Week 6. We have finished Learn, and the past tense goal is done too. Well done."},
         {"as":"noa","text":"It still feels hard at full speed."},
         {"as":"rosa","text":"That is normal. Directions next: the plan is here {base}/modules/goals?space={space}"},
-        {"as":"sam","text":"I put a question about ser and estar in Reading. Rosa answered it, thank you."},
+        {"as":"sam","text":"I put a question about ser and estar in Research. Rosa answered it, thank you."},
         {"as":"lee","text":"Is the map of our street for this week?"},
         {"as":"rosa","text":"Yes, bring it to class. It is in Exercises."},
         {"as":"noa","text":"Fui al mercado el sábado y pedí un café. The man answered in Spanish and I understood."},

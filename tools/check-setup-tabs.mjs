@@ -11,7 +11,7 @@
  *   - the Layout button for a member and a moderator: a popover with Open for you, Arrange and Layouts, each acting at once
  *   - addresses /?setup=<id>#<tab> open that tab; a refused field opens the tab that holds it, the keyboard on it
  *   - Manage is a gear button in the top bar for the admin, not in the profile menu, and not there for a member
- *   - Set up's tooltip and name: "<space word> Configuration"
+ *   - Set up's tooltip and name: "Configuration", for every space word
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
  */
 import fs from 'node:fs';
@@ -226,7 +226,7 @@ try {
     await sleep(900);
     const rows = await rowsOf(tab);
     layoutsBefore = rows.map((r) => r.id);
-    assert.equal(rows[0].name, 'Workspace', 'the template\'s shared Workspace first, a row like the others');
+    assert.equal(rows[0].name, 'Overview', 'the template\'s shared Workspace first, a row like the others');
     assert.ok(/^l[a-z0-9]{6}$/.test(rows[0].id), `its id is a shared workspace's: ${rows[0].id}`);
     assert.ok(rows.length >= 3, `the Workspace and at least two more: ${JSON.stringify(layoutsBefore)}`);
     assert.equal(rows[0].shown, true, 'the Workspace is shown');
@@ -302,7 +302,7 @@ try {
     const r = await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts/${hideId}/favorite`, { method: 'PUT', headers: { cookie: cookieOf('sam') } });
     assert.equal(r.status, 404, 'there is no favorite to turn a hidden tab on with (plan-workspaces.md, decision 44)');
     assert.equal(await tab.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'a member has no Set up (decision 38)');
-    const ws = member.shared.find((l) => l.name === 'Workspace').id;
+    const ws = member.shared.find((l) => l.name === 'Overview').id;
     assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu="${ws}"]')?.getClientRects().length)`), true, 'and has the shared Workspace tab\'s menu');
   });
   await test('Layouts: a moderator has the section and the same save; the Layout menu row of a hidden layout says why and its Favorite is off', async () => {
@@ -311,7 +311,7 @@ try {
     await tab.click('#setup-tab-layout');
     await sleep(900);
     const rows = await rowsOf(tab);
-    assert.equal(rows[0].name, 'Workspace');
+    assert.equal(rows[0].name, 'Overview');
     assert.ok(rows.length >= 3);
     assert.ok((await tab.eval(`document.querySelector('#setup-layout-rows [data-move=up]:not(:disabled)')?.dataset.move`)), 'Move is there for a moderator');
     const hidden = rows.find((r) => !r.shown);
@@ -322,7 +322,7 @@ try {
   // The tab menu (plan-workspaces.md, decisions 38, 40 and 44): the personal controls left Set up for the menu on the
   // shared Workspace's tab, a popover under its caret with no Save, for everyone in the space. Each entry acts at once; a
   // moderator has the shared workspace's own entries too (plan-shared-workspaces.md, step 3).
-  const wsId = (await layoutsAs('admin')).shared.find((l) => l.name === 'Workspace').id;
+  const wsId = (await layoutsAs('admin')).shared.find((l) => l.name === 'Overview').id;
   const caretSel = `[data-tab-menu="${wsId}"]`;
   const layoutMenu = async (tab) => {
     await tab.click(caretSel);
@@ -418,7 +418,7 @@ try {
     }
   });
 
-  await test('Manage: a gear button in the top bar for the admin, gone from the profile menu, absent for a member; Set up says "Trip Configuration"', async () => {
+  await test('Manage: a gear button in the top bar for the admin, gone from the profile menu, absent for a member; Set up says "Configuration" in a trip', async () => {
     const tab = await inSpace('admin', 1280);
     const b = await tab.eval(`(() => { const m = document.querySelector('[data-nav-tool="manage-tool"]'); const s = document.querySelector('#setup'); return { shown: Boolean(m && m.getClientRects().length), icon: m?.querySelector('i')?.className || '', label: m?.getAttribute('aria-label'), tip: m?.getAttribute('data-tip'), setupIcon: s?.querySelector('i')?.className || '', setupLabel: s?.getAttribute('aria-label'), setupText: s?.textContent.trim(), setupInNav: Boolean(s?.closest('#space-nav > .space-nav-foot')) }; })()`);
     assert.equal(b.shown, true);
@@ -426,17 +426,22 @@ try {
     assert.equal(b.label, 'Manage');
     assert.equal(b.tip, 'Manage');
     assert.match(b.setupIcon, /fa-sliders/, 'Set up keeps its own icon');
-    assert.equal(b.setupLabel, 'Trip Configuration');
+    assert.equal(b.setupLabel, 'Configuration', 'the word alone, never the space word (Trip Configuration)');
     // Wider than a phone Set up is the left nav's foot, its name on the row (plan-left-nav-layout.md, step 4); Manage
     // stays in the top bar.
     assert.equal(b.setupInNav, true, 'Set up is at the left nav\'s foot');
-    assert.equal(b.setupText, 'Trip Configuration', 'its name on the row');
+    assert.equal(b.setupText, 'Configuration', 'its name on the row');
     await tab.click('#setup');
     await tab.waitFor('#space-setup .setup-tab');
     const title = await tab.eval(`({ h: document.getElementById('space-setup-title').textContent, row: document.getElementById('setup-tabs').getAttribute('aria-label'), labelled: document.getElementById('space-setup').getAttribute('aria-labelledby') })`);
     assert.equal(title.h, b.setupLabel, 'the panel title and the button say the same words');
     assert.equal(title.row, b.setupLabel, 'and so does the tab row\'s name');
     assert.equal(title.labelled, 'space-setup-title');
+    // It opens beside the left nav (Thomas, 2026-12-04): its left edge on the nav's right edge, not at the window's right.
+    const at = await tab.eval(`(() => { const p = document.getElementById('space-setup').getBoundingClientRect(); const n = document.getElementById('space-nav').getBoundingClientRect(); const f = [...document.querySelectorAll('#space-nav > .space-nav-foot > button')].filter((e) => e.getClientRects().length).map((e) => e.id); return { left: Math.round(p.left), navRight: Math.round(n.right), right: Math.round(p.right), vw: innerWidth, foot: f }; })()`);
+    assert.equal(at.left, at.navRight, `the panel starts at the nav's right edge: ${JSON.stringify(at)}`);
+    assert.ok(at.right < at.vw, `and does not reach the window's right edge: ${JSON.stringify(at)}`);
+    assert.deepEqual(at.foot, ['space-nav-fold', 'space-nav-add', 'setup'], 'the fold button, the plus, then Configuration');
     await tab.click('#whoami-link');
     await sleep(500);
     const items = await tab.eval(`[...document.querySelectorAll('.host-menu .host-menu-item')].map((e) => e.textContent.trim())`);

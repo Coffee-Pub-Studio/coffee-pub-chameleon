@@ -8,7 +8,6 @@ import { workspaceHtml, readWorkspace, phasesHtml, readPhases, additionsHtml, re
 import { renderOffer, switchConfirm, madeSentence } from '/template-offer.js';
 import { mountTemplateWorkspaces, templateLayoutModules } from '/template-layout.js';
 import { syncSharedRows } from '/tab-list.js';
-import { moduleShift } from '/template-choice.js';
 import { openSpaceAdd } from '/space-add.js';
 import { confirmDialog } from '/confirm.js';
 import { fileText } from '/file-text.js';
@@ -134,7 +133,7 @@ let agentsServer = false; // settings.agentTokens: the server's variable AGENT_T
 let agentsOn = false; // settings.agents: this environment's own switch
 let hour12 = true;
 // The Template tab's address (without the #): its part, and for a template's own pages the template.
-const tplHash = () => (tplPart === 'main' ? 'template' : tplPart === 'list' ? `template/${tplPart}` : `template/${tplId || (madeFrom && madeFrom.id) || 'default'}/${tplPart}`);
+const tplHash = () => (tplPart === 'main' ? 'template' : tplPart === 'list' ? `template/${tplPart}` : `template/${tplId || (madeFrom && madeFrom.id) || ''}/${tplPart}`);
 function showTplPart(part, id = '') {
   tplPart = TPL_PARTS.includes(part) ? part : 'main';
   tplId = id;
@@ -296,7 +295,7 @@ $('tpl-subtabs').addEventListener('click', (event) => {
   const part = b.dataset.tplPart;
   const was = tplPart;
   // Basics and Labels keep the template being worked on; the others have none.
-  selectTab(part === 'main' ? 'template' : part === 'list' ? `template/${part}` : `template/${tplId || (madeFrom && madeFrom.id) || 'default'}/${part}`);
+  selectTab(part === 'main' ? 'template' : part === 'list' ? `template/${part}` : `template/${tplId || (madeFrom && madeFrom.id) || ''}/${part}`);
   if (tplPart !== was) window.scrollTo(0, 0);
 });
 $('module-subtabs').addEventListener('click', (event) => {
@@ -801,14 +800,6 @@ async function saveSettings(patch, statusEl) {
 }
 $('save-settings').addEventListener('click', () => saveSettings({ environmentName: $('set-environment-name').value }, $('settings-status')));
 // The home icon, on the Template tab (addendum 2): saved on its own.
-// Whether a space may use its own template: saved as it is switched; the server keeps each space's choice either way.
-$('set-space-templates').addEventListener('change', async (e) => {
-  const box = e.target;
-  box.disabled = true;
-  if (!await saveSettings({ spaceTemplates: box.checked }, $('space-templates-status'))) box.checked = !box.checked; // refused: as it was
-  box.disabled = false;
-  box.focus();
-});
 // (The words and the home icon are on the Template tab's Experience Labels and Environment Basics pages, below.)
 // After the words or the template change: the page's own words (data-word and data-fill are done by loadBranding), then the
 // parts this page draws with word().
@@ -1560,9 +1551,9 @@ function bundledNeeds(b) {
 }
 
 // The switch that turns a module, or a built-in one on and off (#264): one control in place of the
-// Enabled pill and the Disable button, the switch (input.sdk-switch) with its word beside it. Its name says whose it is.
+// Enabled pill and the Disable button, the switch (input.sdk-switch) with "On in every <space>" beside it. Its name says whose it is.
 function enabledSwitch({ id, attr, name, on, disabled = false }) {
-  return `<label class="sdk-choice-row module-toggle"><input type="checkbox" class="sdk-switch" role="switch" ${attr}="${escapeHtml(id)}" aria-label="${escapeHtml(name)} enabled"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}> Enabled</label>`;
+  return `<label class="sdk-choice-row module-toggle"><input type="checkbox" class="sdk-switch" role="switch" ${attr}="${escapeHtml(id)}" aria-label="${escapeHtml(name)}: on in every ${escapeHtml(word('space'))}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}> On in every ${escapeHtml(word('space'))}</label>`;
 }
 
 // An uploaded module's check and, if it carries actions for agents, the admin's approval to run them on the server (plan-agent-server-actions.md,
@@ -2511,10 +2502,10 @@ function applyHosted() {
 
 // --- the Template tab (plan-templates-redesign.md, step 11a; plan-environment-templates.md for switching and the offer) ---------
 // Short pages, one per setting, chosen in the page bar's row (#tpl-subtabs): the short Template page (the environment's
-// default template and the switch), Environment Basics and Experience Labels (the fields of one template, chosen at the top
+// template and the switch), Environment Basics and Experience Labels (the fields of one template, chosen at the top
 // of each; /template-fields.js), the list of templates, and, until their own pages come, the module names, reactions and icons.
 // The templates this environment may use (GET /api/environment/templates: [{ id, name, description, source, version,
-// editable, copiedFrom, spaces, environment }], Default first), the open offer after a switch (GET /api/environment/template's
+// editable, copiedFrom, spaces, environment }]), the open offer after a switch (GET /api/environment/template's
 // `offer`, or the switch's), and whether "Not now" put it away for now.
 let tplList = [];
 let templateOffer = null;
@@ -2524,7 +2515,7 @@ const tplCantOpen = new Map(); // id -> who can't open each of its modules here 
 const templateName = (t) => (t && (t.name || t.id)) || '';
 const capitalOf = (text) => text.charAt(0).toLocaleUpperCase('en') + text.slice(1);
 // The kind of a template as a person reads it.
-const kindOf = (t) => (t.id === 'default' ? 'The plain one' : t.source === 'own' ? 'Yours' : 'Shipped');
+const kindOf = (t) => (t.source === 'own' ? 'Yours' : 'Shipped');
 // A newer version of the template than the one applied (addendum 2): its offer lists what is new since.
 const templateUpdated = (t) => Boolean(t && t.offerOpen && t.appliedAt && t.version && t.appliedVersion && t.version > t.appliedVersion);
 const offerNote = (t) => (templateUpdated(t) ? `The ${templateName(t)} template was updated: review what's new.` : `The ${templateName(t)} template can turn on more.`);
@@ -2555,15 +2546,16 @@ function renderTemplateBadge() {
     tab.append(badge);
   }
 }
-// The chooser: every template this environment may use. Every environment has one, so there is no "none": Default is the
-// plain one. Switch only once another is chosen.
+// The chooser: every template this environment may use. Every environment has one, so there is no "none" choice. Switch only once
+// another is chosen. When its template is gone (this server no longer has it, or none is recorded) nothing is selected: it starts on
+// "Pick a template", never on the gone one.
 function renderTemplateSwitch() {
   const select = $('template-select');
-  const current = madeFrom ? madeFrom.id : 'default';
+  const gone = !madeFrom || madeFrom.gone === true;
+  const current = gone ? '' : madeFrom.id;
   const keep = select.dataset.filled ? select.value : current;
   const options = tplList.map((c) => new Option(c.name || c.id, c.id));
-  // The template in use, even one this server no longer offers, so the chooser always says what is in use.
-  if (madeFrom && !tplList.some((c) => c.id === madeFrom.id)) options.push(new Option(templateName(madeFrom), madeFrom.id));
+  if (gone) options.unshift(new Option('Pick a template', ''));
   select.replaceChildren(...options);
   select.value = options.some((o) => o.value === keep) ? keep : current;
   select.dataset.filled = '1';
@@ -2571,8 +2563,8 @@ function renderTemplateSwitch() {
 }
 function syncTemplateSwitch() {
   const select = $('template-select');
-  const current = madeFrom ? madeFrom.id : 'default';
-  const other = select.value !== current;
+  const current = madeFrom && !madeFrom.gone ? madeFrom.id : '';
+  const other = select.value !== current && select.value !== '';
   $('template-switch').disabled = !other;
   $('template-switch').classList.toggle('btn-primary', other);
   const chosen = tplList.find((c) => c.id === select.value);
@@ -2584,13 +2576,7 @@ $('template-select').addEventListener('change', syncTemplateSwitch);
 $('template-switch').addEventListener('click', async () => {
   const value = $('template-select').value;
   const chosen = tplList.find((c) => c.id === value);
-  // Which modules turn off and on in the spaces that read the template: from the two templates in full and the modules on here.
-  let shift = null;
-  try {
-    await loadCatalog();
-    shift = moduleShift(await templateRecord(madeFrom ? madeFrom.id : 'default'), await templateRecord(value), templateCatalog());
-  } catch (err) { shift = null; }
-  if (!await confirmDialog(switchConfirm(chosen ? chosen.name || chosen.id : value, shift))) return;
+  if (!await confirmDialog(switchConfirm(chosen ? chosen.name || chosen.id : value))) return;
   const button = $('template-switch');
   button.disabled = true;
   say($('template-status'), 'Switching...');
@@ -2678,12 +2664,12 @@ function renderTemplateNote() {
   renderTemplateBadge();
   renderTemplateSwitch();
   renderTemplateOffer();
-  $('template-hint').hidden = !madeFrom || madeFrom.id === 'default';
+  $('template-hint').hidden = !madeFrom || madeFrom.gone === true;
   const about = madeFrom && tplList.find((c) => c.id === madeFrom.id)?.description;
   $('template-about').textContent = about || '';
   $('template-about').hidden = !about;
-  if (!madeFrom) {
-    $('template-made').innerHTML = `<strong>The Default template.</strong> This ${escapeHtml(word('environment'))} uses the usual words and icons.`;
+  if (!madeFrom || madeFrom.gone) {
+    $('template-made').innerHTML = `<strong>This ${escapeHtml(word('environment'))}'s template is gone.</strong> Pick one.`;
     $('template-skipped').hidden = true;
     return;
   }
@@ -2717,7 +2703,7 @@ function renderTemplateNote() {
 // --- the pages of one template: Environment Basics and Experience Labels ---------------------------------------------------
 // The template shown is the address's (#template/<id>/basics), else the environment's own. A template that is not the owner's
 // own is shown read-only, with Copy to change it.
-const currentTplId = () => tplId || (madeFrom && madeFrom.id) || 'default';
+const currentTplId = () => tplId || (madeFrom && madeFrom.id) || '';
 async function templateRecord(id) {
   if (!tplFull.has(id)) {
     const answer = await api('GET', `/api/environment/templates/${encodeURIComponent(id)}`);
@@ -2756,7 +2742,7 @@ async function drawTplPage(kind) {
   const forEnvironment = Boolean(madeFrom && madeFrom.id === t.id);
   const head = panel.querySelector('[data-tpl-head]');
   head.innerHTML = `<label class="tpl-pick"><span class="field-label">Template</span><select data-tpl-pick>${tplList.map((c) => `<option value="${escapeHtml(c.id)}"${c.id === t.id ? ' selected' : ''}>${escapeHtml(c.name || c.id)}</option>`).join('')}</select></label>`
-    + `<span class="sdk-status" data-tone="${editable ? 'ok' : 'neutral'}">${editable ? 'Yours: you can change it' : t.id === 'default' ? 'The plain one: read only' : 'Shipped: read only'}</span>`
+    + `<span class="sdk-status" data-tone="${editable ? 'ok' : 'neutral'}">${editable ? 'Yours: you can change it' : 'Shipped: read only'}</span>`
     + (editable ? '' : `<button class="btn btn-small" type="button" data-tpl-copy>Copy to change it</button>`);
   if (kind === 'basics') {
     box.innerHTML = basicsHtml(t, { editable, icons: getIcons() });
@@ -2808,7 +2794,7 @@ function drawTplLayout(box, t, editable) {
   const isCanvas = (id) => Boolean(installed(id)?.surfaces?.canvas) || Object.hasOwn(cantOpen, id);
   const nameOf = (id) => own(id).name || installed(id)?.name || bundled(id)?.name || id;
   const iconOf = (id) => own(id).icon || installed(id)?.icon || bundled(id)?.icon || 'puzzle-piece';
-  const ids = t.modules === '*' ? [...installedModules.map((m) => m.id), ...bundledModules.map((b) => b.id)] : Object.keys(t.modules || {});
+  const ids = Object.keys(t.modules || {});
   let shared = [];
   try { shared = JSON.parse(holder.dataset.twShared || '[]'); } catch { shared = []; }
   const tabs = box.querySelector('[data-tw-tabs]');
@@ -2902,7 +2888,7 @@ function renderTplList() {
   const ul = $('tpl-list');
   ul.innerHTML = tplList.map((t) => {
     const id = escapeHtml(t.id);
-    const used = [t.environment ? `Default for this ${escapeHtml(word('environment'))}` : '', t.spaces ? `${t.spaces} ${escapeHtml(word('space', { many: t.spaces !== 1 }))}` : ''].filter(Boolean).join(', ');
+    const used = [t.environment ? `Used by this ${escapeHtml(word('environment'))}` : '', t.spaces ? `${t.spaces} ${escapeHtml(word('space', { many: t.spaces !== 1 }))}` : ''].filter(Boolean).join(', ');
     const own = t.source === 'own';
     return `<li class="sdk-row list-row tpl-row" data-tpl="${id}"><div class="tpl-row-text"><strong>${escapeHtml(t.name || t.id)}</strong> <span class="sdk-status" data-tone="neutral">${escapeHtml(kindOf(t))}</span> <span class="hint">Version ${escapeHtml(String(t.version || 1))}${used ? `. ${used}` : ''}</span>`
       + `<div class="hint">${escapeHtml(t.description || '')}${t.copiedFrom ? ` Copied from ${escapeHtml(templateName(tplList.find((x) => x.id === t.copiedFrom.id) || t.copiedFrom))}.` : ''}</div></div>`
@@ -2958,31 +2944,17 @@ $('tpl-copy-form').addEventListener('submit', async (e) => {
     go.disabled = false;
   }
 });
-// Delete: asked first, naming the spaces that read another template after it and what they fall back to; the answer then says
-// what moved.
+// Delete: asked first. A template that is in use is refused by the server (409), with a sentence naming where it is used.
 async function deleteTpl(id) {
   const t = tplList.find((c) => c.id === id);
   if (!t) return;
-  let names = [];
-  if (t.spaces) {
-    try { names = (await api('GET', '/api/spaces')).spaces.filter((sp) => sp.template === id).map((sp) => sp.name); } catch { names = []; }
-  }
-  const back = tplList.find((c) => c.id === (madeFrom && madeFrom.id));
-  const lines = [];
-  if (t.environment) lines.push(`This ${word('environment')} uses it, so it reads the Default template instead.`);
-  if (t.spaces) {
-    const shown = names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
-    lines.push(`${shown || `${t.spaces} ${word('space', { many: t.spaces !== 1 })}`} will read ${t.environment ? 'the Default template' : `${back ? `the ${templateName(back)} template` : 'this environment\'s template'}, this ${word('environment')}'s own`}.`);
-  }
-  if (!lines.length) lines.push(`No ${word('space')} or ${word('environment')} uses it.`);
-  if (!await confirmDialog({ title: `Delete the ${templateName(t)} template?`, message: lines.join('\n\n'), action: 'Delete', kind: 'destructive' })) return;
+  if (!await confirmDialog({ title: `Delete the ${templateName(t)} template?`, message: 'This can\'t be undone.', action: 'Delete', kind: 'destructive' })) return;
   try {
-    const answer = await api('DELETE', `/api/environment/templates/${encodeURIComponent(id)}`);
+    await api('DELETE', `/api/environment/templates/${encodeURIComponent(id)}`);
     if (tplId === id) tplId = '';
     await wordsChanged();
     await loadTemplate();
-    const moved = answer.spaces || [];
-    say($('template-files-status'), `Deleted ${templateName(t)}.${answer.environment ? ` This ${word('environment')} reads the Default template.` : ''}${moved.length ? ` ${moved.join(', ')} read${moved.length === 1 ? 's' : ''} the ${word('environment')}'s template.` : ''}`);
+    say($('template-files-status'), `Deleted ${templateName(t)}.`);
   } catch (err) {
     say($('template-files-status'), err.message, true);
   }
@@ -3155,7 +3127,6 @@ async function init() {
     $('set-picture-scale').value = String(settings.pictureScale || 100);
     $('set-allow-screen-share').checked = settings.allowScreenShare !== false;
     $('set-allow-asides').checked = settings.allowAsides !== false;
-    $('set-space-templates').checked = settings.spaceTemplates !== false;
     $('set-allow-private').checked = settings.allowPrivate !== false;
     $('set-allow-reactions').checked = settings.allowReactions !== false;
     $('set-login-text').value = settings.loginText;

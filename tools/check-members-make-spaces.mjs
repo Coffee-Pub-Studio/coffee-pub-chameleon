@@ -7,7 +7,7 @@
  *     description, people and a template, and is its moderator and one of its members; a moderator makes one; a guest (403), an
  *     agent (403), and nobody signed in (401) cannot; a member's request carrying an owner-only field (starter: false, link, profile,
  *     linkIcon) or an agent among the people is refused with one sentence and makes nothing; the space's own limits still apply
- *     (the name's 40 characters, the description's 300, a template the environment does not offer, the Space templates switch)
+ *     (the name's 40 characters, the description's 300, a template the environment does not offer)
  *   - what the new moderator may do there: Set up's read and a moderator's fields, never the owners' (the name)
  *   - GET /api/environment/space-templates: open to every account, read-only, names and descriptions only; signed out 401, an
  *     agent 403; GET /api/environment/template stays the owners'
@@ -135,7 +135,7 @@ try {
     assert.equal(mia.spaces[ctx.trip].permissions.moderator, true, 'still Lisbon\'s');
     assert.equal(Boolean(mia.spaces[ctx.second]?.permissions?.moderator), false, 'and not Kyoto\'s');
     refused(await api('GET', '/api/users', undefined, 'mia'), 403, /^owners only$/, 'no environment-wide reads');
-    refused(await api('PATCH', '/api/settings', { spaceTemplates: false }, 'mia'), 403, null, 'no environment settings');
+    refused(await api('PATCH', '/api/settings', { environmentName: 'Mia\'s' }, 'mia'), 403, null, 'no environment settings');
   });
 
   await test('a guest, an agent and nobody signed in cannot; nothing is made', async () => {
@@ -163,16 +163,12 @@ try {
     assert.equal(long.json.space.name.length, 40, 'the name\'s 40 characters');
     assert.equal(long.json.space.description.length, 300, 'the description\'s 300');
     refused(await api('POST', '/api/spaces', { name: 'X', template: 'no-such' }, 'sam'), 400, /^There is no template called no-such\.$/, 'a template not offered');
-    assert.equal((await api('PATCH', '/api/settings', { spaceTemplates: false })).status, 200);
-    refused(await api('POST', '/api/spaces', { name: 'X', template: 'games' }, 'sam'), 409, /can't use its own template while that is turned off/, 'the switch off');
-    assert.equal((await api('PATCH', '/api/settings', { spaceTemplates: true })).status, 200);
   });
 
   await test('GET /api/environment/space-templates: every account, names only; the owners\' own read stays theirs', async () => {
     const r = await api('GET', '/api/environment/space-templates', undefined, 'sam');
     assert.equal(r.status, 200);
-    assert.deepEqual(Object.keys(r.json).sort(), ['choices', 'environment', 'on']);
-    assert.equal(r.json.on, true);
+    assert.deepEqual(Object.keys(r.json).sort(), ['choices', 'environment']);
     assert.ok(r.json.choices.some((c) => c.id === 'games'));
     for (const c of r.json.choices) assert.deepEqual(Object.keys(c).sort(), ['description', 'id', 'name']);
     const owners = (await api('GET', '/api/environment/template')).json.choices.filter((c) => !c.hidden).map((c) => c.id);
@@ -180,9 +176,6 @@ try {
     refused(await api('GET', '/api/environment/space-templates', undefined, null), 401, null, 'signed out');
     refused(await api('GET', '/api/environment/space-templates', undefined, null, { authorization: `Bearer ${token}` }), 403, null, 'an agent');
     refused(await api('GET', '/api/environment/template', undefined, 'sam'), 403, /^owners only$/, 'the owners\' read');
-    assert.equal((await api('PATCH', '/api/settings', { spaceTemplates: false })).status, 200);
-    assert.deepEqual((await api('GET', '/api/environment/space-templates', undefined, 'sam')).json.choices, [], 'none while the switch is off');
-    assert.equal((await api('PATCH', '/api/settings', { spaceTemplates: true })).status, 200);
   });
 
   const bin = findBrowser();
@@ -286,16 +279,18 @@ try {
 
     for (const width of [1280, 390]) {
       await test(`at ${width}: a refusal reads in the form and nothing is made; Cancel makes nothing`, async () => {
+        // A template the owner made is offered; it is deleted while the form is open, so the Add is refused.
+        const gone = `gone${width}`;
+        assert.equal((await api('POST', '/api/environment/templates', { from: 'games', id: gone, name: 'Gone' })).status, 201);
         const tab = await open('/', 'sam', width);
         await openNew(tab, width);
         const before = await count();
-        await tab.eval(`(() => { const s = document.getElementById('space-add-template'); s.value = 'games'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-        await api('PATCH', '/api/settings', { spaceTemplates: false });
+        await tab.eval(`(() => { const s = document.getElementById('space-add-template'); s.value = ${JSON.stringify(gone)}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        assert.ok((await api('DELETE', `/api/environment/templates/${gone}`)).status < 300);
         await tab.eval(`document.querySelector('dialog.space-add [data-ok]').click()`);
         await sleep(1200);
-        assert.match(await tab.eval(`document.querySelector('dialog.space-add [data-error]').textContent`), /can't use its own template while that is turned off/);
+        assert.match(await tab.eval(`document.querySelector('dialog.space-add [data-error]').textContent`), new RegExp(`There is no template called ${gone}\\.`));
         assert.equal(await tab.eval(`document.querySelector('dialog.space-add [data-ok]').disabled`), false, 'Add can be pressed again');
-        await api('PATCH', '/api/settings', { spaceTemplates: true });
         await tab.eval(`document.querySelector('dialog.space-add .action-bar [data-close]').click()`);
         await sleep(300);
         assert.equal(await tab.eval(`document.querySelector('dialog.space-add .action-bar-ask:not([hidden])') !== null`), true, 'a half-filled form asks "Discard changes?" first');

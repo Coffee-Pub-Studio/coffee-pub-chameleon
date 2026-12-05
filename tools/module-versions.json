@@ -8,12 +8,12 @@
     "hash": "aab02d6826c9aaaf"
   },
   "calendar": {
-    "version": "1.24.59",
-    "hash": "1b6d70149d87aaa8"
+    "version": "1.24.61",
+    "hash": "1e6ea4958d017e21"
   },
   "documents": {
-    "version": "0.12.10",
-    "hash": "a8a020ff423247fa"
+    "version": "0.12.14",
+    "hash": "80ddc3e1b06a0c77"
   },
   "goals": {
     "version": "0.1.13",
@@ -24,8 +24,8 @@
     "hash": "7de69dc8d3bf57c6"
   },
   "polls": {
-    "version": "1.15.36",
-    "hash": "a4c6e377d0d8952e"
+    "version": "1.15.39",
+    "hash": "0d218c6009cdffa9"
   },
   "research": {
     "version": "0.4.43",
@@ -44,8 +44,8 @@
     "hash": "0fd5544aa3fe9cfb"
   },
   "travel": {
-    "version": "0.16.47",
-    "hash": "d0bb8ca1b2d1d571"
+    "version": "0.16.48",
+    "hash": "bee3735d8aba3496"
   },
   "vault": {
     "version": "0.4.11",
@@ -56,7 +56,7 @@
     "hash": "419c7bcb47715830"
   },
   "whiteboard": {
-    "version": "0.2.4",
-    "hash": "8c2ee691a807bb1e"
+    "version": "0.2.5",
+    "hash": "62cdc8add4eadf9a"
   }
 }

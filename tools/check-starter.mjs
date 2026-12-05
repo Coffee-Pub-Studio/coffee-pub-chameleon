@@ -12,7 +12,7 @@
  *   - Store#claimStarter: true once, then false; never the Lobby or an unknown id; starterDone kept by sanitizeSpace and
  *     by an update, and never set by one.
  *
- * Part 2, the routes on a throwaway single install (PORT=0, DATA_DIR under the system tmpdir, no TEMPLATE): two test
+ * Part 2, the routes on a throwaway single install (PORT=0, DATA_DIR under the system tmpdir, no template yet): two test
  * modules uploaded as zips, "notes" (starter: true, guards with an owner field and a required title) and "plain" (no
  * starter), and an owner's template with notes' starter content.
  *   - A space made on it gets the starter content once, as its creator (each object's `by` and its owner field), and the
@@ -53,7 +53,7 @@
  * two confirms at once naming different modules turn on only the winner's; the host's confirm makes it by the first
  * owner; the host's stand-in confirming on the environment's route makes it as itself, without joining; another
  * environment untouched; deleting the owner's own template in use while its offer is confirmed: the two take turns
- * (a refused confirm turned nothing on) and the environment ends on the Default template; a confirm without offerId and
+ * (a refused confirm turned nothing on) and the environment ends on its first template; a confirm without offerId and
  * version (the body the pages sent before) is refused.
  */
 import assert from 'node:assert/strict';
@@ -64,6 +64,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 process.env.TZ = 'UTC';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -105,7 +106,7 @@ await test('starterBlocks: only modules that opt in; every hostile shape left ou
   assert.equal(Object.getPrototypeOf(blocks[0].entries[0][1]), Object.prototype);
   blocks[0].entries[0][1].title = 'changed';
   assert.equal(raw.modules.notes.starter['note:a'].title, 'A', 'a copy, not the template\'s own value');
-  // '*' (the Default template) and no template give nothing.
+  // no template gives nothing.
   assert.deepEqual(starter.starterBlocks({ modules: '*' }, { optedIn: () => true }), { blocks: [], skipped: [] });
   assert.deepEqual(starter.starterBlocks(null), { blocks: [], skipped: [] });
 });
@@ -220,7 +221,7 @@ test('log safety: a newline or control character in a module id or key never rea
 function startServer(dataDir, env = {}) {
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', PRODUCT_NAME: 'Testname', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, TEMPLATE: 'project', PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', PRODUCT_NAME: 'Testname', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -282,6 +283,7 @@ const BRIEF = { 'note:brief': { title: 'Project brief', text: '# Goal' }, 'note:
 const servers = [];
 try {
   // With set-up agents on (plan-admin-agent.md), so one can make a space here too.
+  plainData(path.join(tmp, 'single')); // an environment with no template yet: only the two test modules
   const server = await startServer(path.join(tmp, 'single'), { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENT_SETUP: 'true' });
   servers.push(server);
   const login = async (who, password) => {
@@ -304,8 +306,8 @@ try {
   };
   const owner = await makeUser('olive', 'owner');
   const mia = await makeUser('mia');
-  assert.equal((await owner.as('POST', '/api/environment/templates', { from: 'default', id: 'proj', name: 'Proj' })).status, 201);
-  const setModules = (id, modules) => owner.as('PATCH', `/api/environment/templates/${id}`, { modules: { ...modules, chat: {}, conference: {} } });
+  assert.equal((await owner.as('POST', '/api/environment/templates', { from: 'games', id: 'proj', name: 'Proj' })).status, 201);
+  const setModules = (id, modules) => owner.as('PATCH', `/api/environment/templates/${id}`, { modules: { ...modules, chat: {}, conference: {} }, workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ shared: 'Workspace', show: true }] } });
   const edit = await setModules('proj', { notes: { name: 'Notes', starter: BRIEF }, plain: {} });
   assert.equal(edit.status, 200, edit.text);
   const dataOf = async (who, id, sp) => {
@@ -464,7 +466,7 @@ try {
     const again = await owner.as('POST', '/api/environment/template/apply', { starterSpaces: [0], version, offerId });
     assert.deepEqual([again.status, again.json?.error], [409, 'This template has already been applied.']);
     assert.equal(await count(), before + 1, 'a repeat makes none');
-    assert.equal((await owner.as('PATCH', '/api/settings', { template: 'default' })).status, 200);
+    assert.equal((await owner.as('PATCH', '/api/settings', { template: 'games' })).status, 200);
   });
 
   await test('a member makes a space with its starter content, as an owner does (Thomas, 2026-11-23); never without it; nobody signed in makes none', async () => {
@@ -531,17 +533,17 @@ try {
       assert.equal(full.template, 'starts', 'each uses the template that made it, recorded as its own (as POST /api/spaces records one)');
     }
     assert.equal((await as('GET', `/api/spaces/${spaces[0].id}`)).json.space.description, 'A place to try things.');
-    // A space the owner makes later, naming none, reads the environment's template, as any does.
+    // A space the owner makes later, naming none, records the environment's template, as any does.
     const later = await as('POST', '/api/spaces', { name: 'Later' });
     assert.equal(later.status, 200, later.text);
-    assert.equal((await as('GET', `/api/spaces/${later.json.space.id}`)).json.space.template, null);
+    assert.equal((await as('GET', `/api/spaces/${later.json.space.id}`)).json.space.template, 'starts');
     // A switch to another template, and back, makes none; the starter spaces stay on the template that made them.
-    assert.equal((await console_('PATCH', '/api/host/environments/acme', { template: 'default' })).status, 200);
+    assert.equal((await console_('PATCH', '/api/host/environments/acme', { template: 'games' })).status, 200);
     for (const s of spaces) {
       assert.equal((await as('GET', `/api/spaces/${s.id}`)).json.space.template, 'starts', 'a switch of the environment\'s template leaves a starter space on its own');
       assert.equal((await as('GET', `/api/spaces/${s.id}/look`)).json.look.words.space.one, 'venture', 'and it reads it');
     }
-    assert.equal((await as('GET', `/api/spaces/${later.json.space.id}/look`)).json.look.words.space.one, 'space', 'the later space follows the environment');
+    assert.equal((await as('GET', `/api/spaces/${later.json.space.id}/look`)).json.look.words.space.one, 'venture', 'the later space recorded the template it was made on, and a switch leaves it there');
     assert.equal((await as('DELETE', `/api/spaces/${later.json.space.id}`)).status, 200);
     assert.equal((await console_('PATCH', '/api/host/environments/acme', { template: 'starts' })).status, 200);
     await new Promise((r) => setTimeout(r, 300));
@@ -618,7 +620,7 @@ try {
     const t = await console_('POST', '/api/host/templates', { id: 'five', name: 'Five', description: 'Five spaces.', modules: { chat: {} }, starterSpaces: FIVE });
     assert.equal(t.status, 201, t.text);
     for (const slug of ['offer', 'quiet']) {
-      const m = await console_('POST', '/api/host/environments', { slug, name: slug, owner: { login: `owner-${slug}`, password: `owner-${slug}-password-1` } });
+      const m = await console_('POST', '/api/host/environments', { slug, name: slug, template: 'project', owner: { login: `owner-${slug}`, password: `owner-${slug}-password-1` } });
       assert.equal(m.status, 201, m.text);
     }
     const signIn = async (slug, who, password) => {
@@ -627,6 +629,12 @@ try {
     };
     const as = await signIn('offer', 'owner-offer', 'owner-offer-password-1');
     const quiet = await signIn('quiet', 'owner-quiet', 'owner-quiet-password-1');
+    // Each environment's template is applied in the background when it is made (its starter space with it): wait for that before counting.
+    for (const who of [as, quiet]) {
+      let applied = null;
+      for (let i = 0; i < 100 && !applied; i += 1) { applied = (await who('GET', '/api/environment/template')).json.template?.appliedAt; if (!applied) await new Promise((r) => setTimeout(r, 100)); }
+      assert.ok(applied, 'the template was applied');
+    }
     const ownerKey = ((await as('GET', '/api/me')).json.user || {}).key;
     const named = async (who = as) => (await who('GET', '/api/spaces')).json.spaces.filter((sp) => sp.id !== LOBBY);
     const quietBefore = (await named(quiet)).map((sp) => sp.id);
@@ -653,7 +661,7 @@ try {
 
     for (const who of [memb, mod]) {
       assert.equal((await who.as('POST', '/api/environment/template/apply', { starterSpaces: [0], version, offerId })).status, 403);
-      assert.equal((await who.as('PATCH', '/api/settings', { template: 'default' })).status, 403);
+      assert.equal((await who.as('PATCH', '/api/settings', { template: 'games' })).status, 403);
     }
     const CHANGED = 'This template changed since it was offered; look at the offer again.';
     const refused = [
@@ -729,30 +737,30 @@ try {
     assert.equal((await named()).length, before + 2, 'a repeat makes none');
 
     // A new switch offers again; a confirm with none ticked makes none.
-    assert.equal((await as('PATCH', '/api/settings', { template: 'default' })).status, 200);
+    assert.equal((await as('PATCH', '/api/settings', { template: 'games' })).status, 200);
     assert.equal((await as('PATCH', '/api/settings', { template: 'five' })).status, 200);
     const none = await as('POST', '/api/environment/template/apply', await offerNow());
     assert.deepEqual([none.status, none.json?.made], [200, []]);
     assert.equal((await named()).length, before + 2, 'none ticked: none made');
 
     // Two confirms of one offer at once: one makes its space, the other is refused.
-    assert.equal((await as('PATCH', '/api/settings', { template: 'default' })).status, 200);
+    assert.equal((await as('PATCH', '/api/settings', { template: 'games' })).status, 200);
     assert.equal((await as('PATCH', '/api/settings', { template: 'five' })).status, 200);
     const once = await offerNow();
     const both = await Promise.all([0, 1].map(() => as('POST', '/api/environment/template/apply', { starterSpaces: [0], ...once })));
     assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], both.map((r) => r.text).join(' | '));
     assert.equal((await named()).filter((sp) => sp.name === 'One').length, 1, 'made once');
 
-    // Two confirms at once naming different modules: only the winner's is turned on.
-    const mods = await console_('POST', '/api/host/templates', { id: 'mods', name: 'Mods', description: 'Two modules.', modules: { chat: {}, polls: {}, budget: {} } });
+    // Two confirms at once naming different modules (two the Project template does not turn on): only the winner's is turned on.
+    const mods = await console_('POST', '/api/host/templates', { id: 'mods', name: 'Mods', description: 'Two modules.', modules: { chat: {}, goals: {}, travel: {} } });
     assert.equal(mods.status, 201, mods.text);
     const sw2 = await as('PATCH', '/api/settings', { template: 'mods' });
-    assert.deepEqual(sw2.json.offer.modules.map((m) => m.id).sort(), ['budget', 'polls']);
+    assert.deepEqual(sw2.json.offer.modules.map((m) => m.id).sort(), ['goals', 'travel']);
     const modsOffer = { offerId: sw2.json.offer.offerId, version: sw2.json.offer.version };
-    const race = await Promise.all([['polls'], ['budget']].map((m) => as('POST', '/api/environment/template/apply', { modules: m, ...modsOffer })));
+    const race = await Promise.all([['goals'], ['travel']].map((m) => as('POST', '/api/environment/template/apply', { modules: m, ...modsOffer })));
     assert.deepEqual(race.map((r) => r.status).sort(), [200, 409], race.map((r) => r.text).join(' | '));
-    const winner = race[0].status === 200 ? 'polls' : 'budget';
-    const on = (await as('GET', '/api/modules')).json.modules.filter((m) => ['polls', 'budget'].includes(m.id) && m.enabled).map((m) => m.id);
+    const winner = race[0].status === 200 ? 'goals' : 'travel';
+    const on = (await as('GET', '/api/modules')).json.modules.filter((m) => ['goals', 'travel'].includes(m.id) && m.enabled).map((m) => m.id);
     assert.deepEqual(on, [winner], 'only the winner\'s module is on');
 
     // The host's confirm: made by the environment's first owner.
@@ -769,7 +777,7 @@ try {
 
     // The host signed in to the environment as its stand-in confirms on the environment's own route: the stand-in makes
     // the space (as with POST /api/spaces) and, as it does there, does not join it.
-    assert.equal((await console_('PATCH', '/api/host/environments/offer', { template: 'default' })).status, 200);
+    assert.equal((await console_('PATCH', '/api/host/environments/offer', { template: 'games' })).status, 200);
     assert.equal((await console_('PATCH', '/api/host/environments/offer', { template: 'five' })).status, 200);
     const standIn = await signIn('offer', 'boss', 'host-password-1');
     const standInKey = ((await standIn('GET', '/api/me')).json.user || {}).key;
@@ -780,9 +788,9 @@ try {
     const twoMade = (await as('GET', `/api/spaces/${byStandIn.json.made[0]}`)).json.space;
     assert.deepEqual([twoMade.name, twoMade.starterDone, twoMade.members.includes(standInKey), twoMade.members.includes(ownerKey)], ['Two', true, false, false]);
 
-    // Deleting the owner's own template in use while its offer is confirmed: the two take turns, so either the confirm
-    // goes first (200, its module on) and the delete after it, or the delete goes first and the confirm is refused with
-    // nothing turned on; the environment ends on the Default template either way.
+    // Deleting the owner's own template in use while its offer is confirmed: the two take turns, and the delete is refused (409,
+    // in use by this environment) whichever goes first, so the confirm always goes through with its module on; once the
+    // environment is on another template the delete goes through.
     const td = await console_('POST', '/api/host/templates', { id: 'todos', name: 'Todos', description: 'To-do.', modules: { chat: {}, todo: {} } });
     assert.equal(td.status, 201, td.text);
     for (let round = 0; round < 3; round += 1) {
@@ -795,11 +803,12 @@ try {
         as('POST', '/api/environment/template/apply', { modules: ['todo'], offerId: swm.json.offer.offerId, version: swm.json.offer.version }),
         as('DELETE', `/api/environment/templates/${id}`),
       ]);
-      assert.equal(del.status, 200, del.text);
-      const todoOn = (await as('GET', '/api/modules')).json.modules.some((m) => m.id === 'todo' && m.enabled);
-      if (conf.status === 200) assert.equal(todoOn, true, 'the confirm went first: its module on');
-      else assert.deepEqual([conf.status, todoOn], [409, false], `the delete went first: nothing turned on (${conf.text})`);
-      assert.equal((await as('GET', '/api/environment/template')).json.template.id, 'default', 'never left on a deleted template');
+      assert.equal(del.status, 409, del.text);
+      assert.equal(conf.status, 200, conf.text);
+      assert.equal((await as('GET', '/api/modules')).json.modules.some((m) => m.id === 'todo' && m.enabled), true, 'its module on');
+      assert.equal((await as('GET', '/api/environment/template')).json.template.id, id, 'never left on a deleted template');
+      assert.equal((await as('PATCH', '/api/settings', { template: 'games' })).status, 200);
+      assert.deepEqual((await as('DELETE', `/api/environment/templates/${id}`)).json, { ok: true }, 'once the environment is on another template it goes');
     }
 
     assert.deepEqual((await named(quiet)).map((sp) => sp.id), quietBefore, 'another environment is untouched');

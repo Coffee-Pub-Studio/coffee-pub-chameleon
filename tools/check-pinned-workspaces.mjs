@@ -22,6 +22,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -116,6 +117,7 @@ const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `check-pinned-${name
 // --- part 2: the routes ----------------------------------------------------------------------------------------------
 const servers = [];
 async function startServer(dir) {
+  plainData(dir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dir, ADMIN_PASSWORD: 'testpass1234', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret' },
@@ -163,11 +165,14 @@ try {
   const mk = async (login) => (await expect(`make ${login}`, 201, 'POST', '/api/users', { token: admin, body: { login, displayName: login, role: 'member', password: 'memberpass1234' } })).json.user.key;
   const keys = { mod: await mk('mona'), member: await mk('mia'), other: await mk('otto') };
   // An owner's own template that shows two Fixed Workspaces and lists Documents first.
-  await expect('copy a template', 201, 'POST', '/api/environment/templates', { token: admin, body: { from: 'default', id: 'mine', name: 'Mine' } });
+  await expect('copy a template', 201, 'POST', '/api/environment/templates', { token: admin, body: { from: 'project', id: 'mine', name: 'Mine' } });
   await expect('set its Default Workspace', 200, 'PATCH', '/api/environment/templates/mine', { token: admin, body: { workspace: { shared: [{ name: 'Main', shape: 'one', areas: ['calendar'] }], tabs: [{ id: 'documents', show: true }, { shared: 'Main', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }, { id: 'whiteboard', show: false }] } } });
+  // The spaces without a template of their own start as the old Default did: its Workspace, then the modules' tabs (a copy of Project with the Default's workspace).
+  await expect('copy a template for the others', 201, 'POST', '/api/environment/templates', { token: admin, body: { from: 'project', id: 'std', name: 'Standard' } });
+  await expect('set its workspace', 200, 'PATCH', '/api/environment/templates/std', { token: admin, body: { workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ shared: 'Workspace', show: true }, ...['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule'].map((id) => ({ id, show: true })), { id: 'todo', show: false }] } } });
   const A = (await expect('space A', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Alpha', members: [keys.mod, keys.member], template: 'mine' } })).json.space;
-  const B = (await expect('space B', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Beta', members: [keys.mod, keys.member] } })).json.space;
-  const C = (await expect('space C', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Gamma', members: [keys.member] } })).json.space;
+  const B = (await expect('space B', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Beta', members: [keys.mod, keys.member], template: 'std', starter: false } })).json.space;
+  const C = (await expect('space C', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Gamma', members: [keys.member], template: 'std', starter: false } })).json.space;
   await expect('mona moderates Alpha', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${A.id}`, { token: admin, body: { permissions: { moderator: true } } });
   await expect('mona moderates Beta', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${B.id}`, { token: admin, body: { permissions: { moderator: true } } });
   const T = { admin };
@@ -180,19 +185,19 @@ try {
   const sharedIdOf = async (id) => (await expect('read', 200, 'GET', L(id), { token: admin })).json.shared[0].id;
   const SA = await sharedIdOf(A.id);
   const SB = await sharedIdOf(B.id);
-  // The Default template lists seven workspaces; the six modules that declare one since follow in id order, hidden.
+  // The template lists seven workspaces; the six modules that declare one since follow in id order, hidden.
   const NEW_SIX = ['budget', 'goals', 'polls', 'research', 'travel', 'vault'];
   // The template names six of the workspaces: the rest follow in id order, hidden.
   const LEFT_OUT = ['budget', 'goals', 'polls', 'research', 'schedule', 'todo', 'travel', 'vault'];
   same([A.tabs, A.defaultLayout], [{ order: ['documents', SA, 'calendar', 'maps', 'conference', 'whiteboard', ...LEFT_OUT], hide: ['maps', 'conference', 'whiteboard', ...LEFT_OUT] }, 'documents'], 'the record the route answers carries the seed');
-  same([B.tabs, B.defaultLayout], [{ order: [SB, 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo', ...NEW_SIX], hide: ['todo', ...NEW_SIX] }, SB], 'a space with no template and an environment on the Default template seeds its Workspace first, the hidden To-do tab, and the Workspace as the first layout');
+  same([B.tabs, B.defaultLayout], [{ order: [SB, 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo', ...NEW_SIX], hide: ['todo', ...NEW_SIX] }, SB], 'a space with no template and an environment on that template seeds its Workspace first, the hidden To-do tab, and the Workspace as the first layout');
   let seen = await sysOf(A.id, T.member);
   same(Object.keys(seen), ['documents', 'calendar', 'conference', 'whiteboard'], 'the member lists what is on here, in the owner\'s order');
   same(Object.values(seen).map((l) => [l.id, l.shown, l.pinned, l.tab]), [['documents', true, true, true], ['calendar', true, true, true], ['conference', false, false, false], ['whiteboard', false, false, false]], 'shown ones are pinned and in the bar; hidden ones are neither');
   same((await expect('first visit', 200, 'GET', L(A.id), { token: T.member })).json.firstVisit, { layout: 'documents' }, 'opens first on the template\'s choice');
   same((await expect('the bar', 200, 'GET', L(A.id), { token: T.member })).json.bar, ['documents', SA, 'calendar'], 'the bar: the shown ones in the template\'s order, its shared workspace among them');
   same((await expect('look', 200, 'GET', `/api/spaces/${A.id}/look`, { token: T.member })).json.look.workspace, { shared: [{ name: 'Main', shape: 'one', areas: ['calendar'] }], tabs: [{ id: 'documents', show: true }, { shared: 'Main', show: true }, { id: 'calendar', show: true }, { id: 'maps', show: false }, { id: 'conference', show: false }, { id: 'whiteboard', show: false }] }, 'look carries the Default Workspace');
-  same((await expect('look of B', 200, 'GET', `/api/spaces/${B.id}/look`, { token: T.member })).json.look.workspace, { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ shared: 'Workspace', show: true }, ...['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => ({ id, show: id !== 'todo' }))] }, 'the Default template\'s own shared workspace and tab list');
+  same((await expect('look of B', 200, 'GET', `/api/spaces/${B.id}/look`, { token: T.member })).json.look.workspace, { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ shared: 'Workspace', show: true }, ...['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'].map((id) => ({ id, show: id !== 'todo' }))] }, 'the template\'s own shared workspace and tab list');
   // A layout is the template's, never the space's: the owner's request changes nothing, and no one else may send it.
   for (const [who, status] of [['admin', 200], ['mod', 403], ['member', 403], ['other', 404]]) {
     const r = await call('PATCH', `/api/spaces/${A.id}`, { token: T[who], body: { layout: { shape: 'one', areas: [null] } } });
@@ -232,12 +237,15 @@ try {
   await expect('owner clears them', 200, 'PATCH', `/api/spaces/${B.id}`, { token: admin, body: { tabs: null, defaultLayout: null } });
 
   // -- the pin survives a template switch and a deleted template
-  await expect('switch Alpha to another template', 200, 'PATCH', `/api/spaces/${A.id}`, { token: admin, body: { template: 'default' } });
+  await expect('switch Alpha to another template', 200, 'PATCH', `/api/spaces/${A.id}`, { token: admin, body: { template: 'games' } });
   seen = await sysOf(A.id, T.member);
   same([seen.calendar.pinned, seen.documents.pinned, seen.conference.pinned], [true, true, false], 'a template switch keeps the owner\'s bar');
   await expect('switch back', 200, 'PATCH', `/api/spaces/${A.id}`, { token: admin, body: { template: 'mine' } });
-  const gone = await expect('delete the template', 200, 'DELETE', '/api/environment/templates/mine', { token: admin });
-  same(gone.json.spaces, ['Alpha'], 'the answer names the space that moved');
+  // A template a space reads can't be deleted (plan-template-modules.md, decision 6); once the space is on another, the owner's template goes and the bar stays.
+  const refusedDelete = await expect('delete the template in use', 409, 'DELETE', '/api/environment/templates/mine', { token: admin });
+  same(refusedDelete.json.error, 'This template is in use by Alpha. Pick another template there first.', 'the refusal names the space');
+  await expect('switch Alpha away again', 200, 'PATCH', `/api/spaces/${A.id}`, { token: admin, body: { template: 'games' } });
+  await expect('delete the template', 200, 'DELETE', '/api/environment/templates/mine', { token: admin });
   seen = await sysOf(A.id, T.member);
   same([seen.calendar.pinned, seen.documents.pinned, seen.conference.pinned, seen.conference.shown], [true, true, false, false], 'a deleted template keeps the owner\'s bar');
   same(await sharedIdOf(A.id), SA, 'and its shared workspace stays: a template is read only when a space is made');

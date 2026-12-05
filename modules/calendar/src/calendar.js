@@ -795,7 +795,7 @@
   function syncToolbar() {
     if (part === 'panel') return;
     if (bookingView) {
-      host.toolbar.set([{ type: 'title', text: 'Booking pages' }, { id: 'bk-new', label: 'New booking page', icon: 'plus', primary: true }]).catch(() => {});
+      host.toolbar.set([{ type: 'title', text: 'Booking pages' }, BOOKING_BACK, { id: 'bk-new', label: 'New booking page', icon: 'plus', primary: true }]).catch(() => {});
       if (viewSwitch) viewSwitch.set(view);
       return;
     }
@@ -805,11 +805,13 @@
       { id: 'today', label: 'Today' },
       ...(view !== 'list' ? [{ id: 'next', icon: 'chevron-right', title: 'Next' }] : []),
       ...filterGroups(),
+      ...(canSetUpBooking ? [BOOKING_ENTRY] : []),
     ]).catch(() => {});
     if (viewSwitch) viewSwitch.set(view);
   }
   host.on('toolbar', (e) => {
     if (e.id === 'bk-new') openPageForm(null);
+    else if (e.id === BOOKING_ENTRY.id) showBookingPages(!bookingView);
     else if (e.id === 'show-bookings') { hideBookings = !e.on; render(); }
     else if (e.id === 'prev') step(-1);
     else if (e.id === 'next') step(1);
@@ -833,7 +835,9 @@
   // this calendar by the same drawing as every other item, marked as bookings, never stored here and never shown in a space. The
   // server holds every rule and says every refusal in a plain sentence, shown as it comes (calendar-lib-booking.js, bkRefusal).
   const showsBookings = info.context.scope === 'environment' && Boolean(host.booking && typeof host.booking.bookings === 'function') && host.can('booking');
-  const canSetUpBooking = showsBookings && !part;
+  const BOOKING_ENTRY = { id: 'booking-pages', label: 'Booking pages', icon: 'calendar-check' }; // after the date group; the page's row sets its place
+  const BOOKING_BACK = { id: 'booking-pages', label: 'Back to calendar', icon: 'chevron-left' };
+  const canSetUpBooking = showsBookings && part !== 'panel'; // the page's main part and the module's own page; never the Agenda panel beside it
   const bookingItems = new Map(); // key -> { key, scope: 'booking', id, booking, ev }
   let hideBookings = false; // the Filters' Bookings switch is off
   let bookingsWindow = null; // { from, to }: what was last asked for
@@ -942,7 +946,6 @@
   }
   function showBookingPages(on) {
     bookingView = on;
-    if (bookingButton) bookingButton.set({ on });
     if (on) { bookingPageList = null; loadBookingPages(); }
     render();
   }
@@ -1252,7 +1255,6 @@
       $('bk-save').disabled = false;
     }
   });
-  const bookingButton = canSetUpBooking ? host.ui.toolbarButton({ id: 'booking-pages', label: 'Booking pages', icon: 'calendar-check', on: false, zone: 'end', onClick: () => showBookingPages(!bookingView) }) : null;
   if (showsBookings) {
     const bookingTimer = setInterval(() => { if (!$('app')) return void clearInterval(bookingTimer); askBookings(true); }, 120000);
   }
@@ -1821,7 +1823,10 @@
       for (const id of st.markersOff) hiddenMarkers.add(String(id));
     }
     if (part === 'main') {
-      if (PART_VIEWS.includes(st.view)) view = st.view;
+      if (PART_VIEWS.includes(st.view)) {
+        if (bookingView && st.view !== view) bookingView = false; // the page's Month, Week and Day switch leaves the booking pages
+        view = st.view;
+      }
       // The day the page opens on (a link to a day, say); after that the calendar says which day is selected.
       if (firstState && typeof st.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.day)) {
         anchor = parseYmd(st.day);

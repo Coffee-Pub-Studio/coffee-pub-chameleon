@@ -623,6 +623,24 @@
       dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'));
       return true;
     };
+    // Pictures the page has already sent (dlPicturesAdd): [{ id, alt }] go in as one change (one undo step), at the selection or at `at`.
+    // Where a picture cannot stand (a code block, a grid's edge) a paragraph of them goes after the block. -> true when they went in.
+    const insertPictures = (list, at) => {
+      if (readOnly || !Array.isArray(list) || !list.length) return false;
+      const tr = now().tr;
+      if (Number.isInteger(at)) tr.setSelection(PM.Selection.near(tr.doc.resolve(Math.max(0, Math.min(at, tr.doc.content.size)))));
+      const pics = list.map((p) => N.picture.create({ id: p.id, alt: dlCleanLine(String(p.alt || ''), DL_RICH.altMax) }));
+      const $at = tr.selection.$to;
+      if ($at.parent.inlineContent && !$at.parent.type.spec.code && $at.parent.canReplaceWith($at.index(), $at.index(), N.picture)) {
+        tr.replaceWith(tr.selection.from, tr.selection.to, pics);
+      } else {
+        const top = $at.depth > 0 ? $at.after(1) : $at.pos;
+        tr.insert(top, N.paragraph.create(null, pics));
+      }
+      if (env && env.sizeMax && dlRichText(PM, dlRichTidy(PM, tr.doc, stored), stored, lex).text.length > env.sizeMax) { if (env.onTooBig) env.onTooBig(); return false; }
+      dispatch(tr.scrollIntoView().setMeta('uiEvent', 'paste'));
+      return true;
+    };
     // The page is asked for a link's address (the Link button, Mod-k): never in a read-only editor. -> was anybody asked
     const askLink = () => {
       if (readOnly || !linkFns.length) return false;
@@ -650,6 +668,8 @@
         handleDOMEvents: {
           paste(v, e) {
             e.preventDefault();
+            const files = env && env.onFiles ? dlPictureFiles(e.clipboardData && e.clipboardData.files) : [];
+            if (files.length) { if (!readOnly) env.onFiles(files); return true; } // a picture on the clipboard: the page sends it, then it is put in
             const inCode = Boolean(v.state.selection.$from.parent.type.spec.code); // in a code block a paste is its words, as they were
             insert((!inCode && dlRichClipMarkdown(PM, e.clipboardData, doc)) || dlRichClipText(e.clipboardData, doc));
             return true;
@@ -658,12 +678,81 @@
             if (v.dragging) return false; // the editor's own words being moved: the library moves its own nodes, no HTML is read
             e.preventDefault();
             const data = e.dataTransfer;
-            if (!data || (data.files && data.files.length)) return true; // files are not taken
+            if (data && data.files && data.files.length) { // files: the pictures among them go to the page, the rest is not taken
+              const files = env && env.onFiles ? dlPictureFiles(data.files) : [];
+              const where = files.length ? v.posAtCoords({ left: e.clientX, top: e.clientY }) : null;
+              if (files.length && !readOnly) env.onFiles(files, where ? where.pos : undefined);
+              return true;
+            }
+            if (!data) return true;
             let text = '';
             try { text = String(data.getData('text/plain') || ''); } catch (err) { text = ''; }
             const at = text ? v.posAtCoords({ left: e.clientX, top: e.clientY }) : null;
             if (at && insert(text, at.pos)) v.focus();
             return true;
+          },
+        },
+        // A picture is drawn as an <img> whose address the page gives (env.pictureSrc(id) -> a promise of the address, or none: the words show).
+        // The page measures its sheets again when a picture has loaded, because the picture changes how tall its block is.
+        nodeViews: {
+          picture: (node, v, getPos) => {
+            // A box around the <img> so a handle can sit on its corner. The box is as wide as the picture's width (a percent of the line) and
+            // the <img> fills it; a picture with a place is a block on a line of its own (dl-picture-left, -center, -right).
+            const wrap = doc.createElement('span');
+            const img = doc.createElement('img');
+            const grip = doc.createElement('span');
+            let now = node;
+            wrap.className = 'dl-pic';
+            img.className = 'dl-picture';
+            img.draggable = true;
+            grip.className = 'dl-pic-grip';
+            grip.setAttribute('role', 'separator');
+            grip.setAttribute('aria-label', 'Resize the picture');
+            grip.contentEditable = 'false';
+            wrap.append(img, grip);
+            const paint = (n) => {
+              wrap.className = n.attrs.align ? `dl-pic dl-pic-${n.attrs.align}` : 'dl-pic';
+              wrap.style.width = n.attrs.width ? `${n.attrs.width}%` : '';
+              wrap.setAttribute('data-id', n.attrs.id);
+              img.setAttribute('alt', n.attrs.alt || 'Picture');
+            };
+            paint(node);
+            if (env && env.pictureSrc) {
+              img.addEventListener('load', () => { if (env.onPictureLoad) env.onPictureLoad(); });
+              Promise.resolve(env.pictureSrc(node.attrs.id)).then((src) => { if (src) img.setAttribute('src', src); }).catch(() => {});
+            }
+            // Drag the handle: the width follows the pointer, in whole percents of the line the picture stands in; the change is made
+            // once, when the pointer is let go (one undo step).
+            grip.addEventListener('pointerdown', (e) => {
+              if (readOnly || e.button !== 0) return;
+              e.preventDefault(); e.stopPropagation();
+              const line = wrap.parentElement ? wrap.parentElement.clientWidth : 0;
+              if (!line) return;
+              const start = wrap.getBoundingClientRect().width;
+              const x0 = e.clientX;
+              let pct = now.attrs.width || Math.min(100, Math.round((start / line) * 100));
+              const move = (m) => { pct = Math.max(5, Math.min(100, Math.round(((start + (m.clientX - x0)) / line) * 100))); wrap.style.width = `${pct}%`; };
+              const up = () => {
+                doc.removeEventListener('pointermove', move); doc.removeEventListener('pointerup', up); doc.removeEventListener('pointercancel', up);
+                const at = getPos();
+                if (typeof at === 'number' && pct !== now.attrs.width) v.dispatch(v.state.tr.setNodeMarkup(at, null, { ...now.attrs, width: pct }));
+                else paint(now);
+                if (env && env.onPictureLoad) env.onPictureLoad();
+              };
+              doc.addEventListener('pointermove', move); doc.addEventListener('pointerup', up); doc.addEventListener('pointercancel', up);
+            });
+            // A press on the picture asks the page for its menu (place, full width, reset size).
+            img.addEventListener('click', (e) => {
+              const at = getPos();
+              if (readOnly || !env || !env.onPicture || typeof at !== 'number') return;
+              env.onPicture({ pos: at, attrs: now.attrs, x: e.clientX, y: e.clientY });
+            });
+            return {
+              dom: wrap,
+              update(n) { if (n.type !== node.type || n.attrs.id !== now.attrs.id) return false; now = n; paint(n); return true; },
+              stopEvent: (e) => e.target === grip,
+              ignoreMutation: () => true,
+            };
           },
         },
         // If the library's own reader is ever reached all the same: its HTML is nothing, its text goes through the same gate.
@@ -693,6 +782,18 @@
       setText: (text) => { if (shared) { stored = dlRichRead(PM, text, lex).stored; last = null; return; } const next = fresh(text); if (view) view.updateState(next); else state = next; rev += 1; for (const fn of selFns) fn(); },
       setReadOnly: (on) => { readOnly = Boolean(on); if (view) view.setProps({ editable: () => !readOnly }); },
       focus: () => { if (view) view.focus(); },
+      insertPictures,
+      // A picture's size and place: setPicture(pos, { width, align }) changes the picture at pos (null for none) -> true when it did.
+      setPicture(pos, change) {
+        if (readOnly) return false;
+        const st = now();
+        const n = st.doc.nodeAt(pos);
+        if (!n || n.type !== N.picture) return false;
+        const attrs = { ...n.attrs, ...change };
+        try { N.picture.create(attrs).check(); } catch (err) { return false; }
+        dispatch(st.tr.setNodeMarkup(pos, null, attrs));
+        return true;
+      },
       onChange: (fn) => { fns.push(fn); },
       // For the bar: fn is called after every change of the selection or the text (cheap to call: it reads nothing), and
       // active() says which formats the selection is in (dlRichActive). The page asks at most once a frame.

@@ -18,6 +18,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -136,6 +137,7 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
 
 // --- the routes, against a throwaway server ------------------------------------------------------------------------------
 const dir = tmp('server');
+plainData(dir); // an environment with no template yet (a fresh install must name one), as these checks always started
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
   env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dir, ADMIN_PASSWORD: 'testpass1234', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ENABLE_GUEST_DOOR: 'true' },
@@ -198,7 +200,7 @@ try {
   const file = path.join(dir, 'layouts.json');
   const stored = () => (fs.existsSync(file) ? readJson(file) : { spaces: {} });
   const lastOf = (token, id = A) => call('GET', L(id), { token }).then((r) => r.json.last);
-  // The Default template gives each new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the one a person's last may be.
+  // A template gives each new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the one a person's last may be.
   const SHA = (await call('GET', L(A), { token: admin })).json.shared[0].id;
   const NONE = 'There is no such layout here.';
 

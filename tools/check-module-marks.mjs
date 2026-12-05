@@ -20,7 +20,7 @@
  *
  * Part 2, the routes on a throwaway server (PORT=0, DATA_DIR under the system tmpdir, stopped by its pid; no TEMPLATE): a
  * test module uploaded as a zip, a template of the owner's that sets its marked settings and renames a label, a space
- * on it and a space on the Default template. GET /api/module-settings/:scope answers the marks (templateName only to
+ * on it and a space on a template that sets nothing. GET /api/module-settings/:scope answers the marks (templateName only to
  * those who may change the scope); a driven write refused for the admin, an owner and a moderator (409) and a member
  * (403) through PUT /api/modules/:id/settings/:scope, nothing stored; the owner's environment value wins in every
  * space; Reset; a person's seeded value; GET /api/modules/:id/settings/values; the module context's locale.labels, fed to
@@ -35,6 +35,7 @@ import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 process.env.TZ = 'UTC';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -150,7 +151,7 @@ function fresh(name, env = null) {
   const store = new Store(fs.mkdtempSync(path.join(tmp, `${name}-`)));
   const known = { hours: HOURS, bare: BARE };
   store.templateById = (id) => known[id] || templates.get(id) || null;
-  store.catalogModuleIds = () => [...catalogWith.keys(), ...templates.BUILTIN_MODULE_IDS];
+  store.enabledModuleIds = () => [...catalogWith.keys(), ...templates.BUILTIN_MODULE_IDS];
   if (env) templates.useLive(store, store.templateById(env));
   const settings = new ModuleSettings(fs.mkdtempSync(path.join(tmp, `${name}-m-`)));
   settings.lens = (moduleId, place) => store.moduleLens(place, moduleId);
@@ -284,6 +285,7 @@ await test('the SDK: host.util.label and host.locale().labels', async () => {
 // --- part 2: the routes -------------------------------------------------------------------------------------------------
 
 function startServer(dataDir, env = {}) {
+  plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, TZ: 'UTC', PRODUCT_NAME: 'Testname', LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ...env },
@@ -371,10 +373,10 @@ try {
   const owner = await makeUser('olive', 'owner');
   const mo = await makeUser('mo');
   const mia = await makeUser('mia');
-  assert.equal((await owner.as('POST', '/api/environment/templates', { from: 'default', id: 'hours', name: 'Hours' })).status, 201);
-  const edit = await owner.as('PATCH', '/api/environment/templates/hours', { modules: { marks: { name: 'Timesheet', settings: { unit: 'hours', split: false, tint: '#445566', view: 'grid', limit: 7 }, labels: { event: { one: 'meeting', many: 'meetings' } } }, chat: {}, conference: {} } });
+  assert.equal((await owner.as('POST', '/api/environment/templates', { from: 'games', id: 'hours', name: 'Hours' })).status, 201);
+  const edit = await owner.as('PATCH', '/api/environment/templates/hours', { workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ shared: 'Workspace', show: true }] }, modules: { marks: { name: 'Timesheet', settings: { unit: 'hours', split: false, tint: '#445566', view: 'grid', limit: 7 }, labels: { event: { one: 'meeting', many: 'meetings' } } }, chat: {}, conference: {} } });
   assert.equal(edit.status, 200, edit.text);
-  const hostileEdit = await owner.as('PATCH', '/api/environment/templates/hours', { modules: { marks: { settings: { own: true } }, chat: {} } });
+  const hostileEdit = await owner.as('PATCH', '/api/environment/templates/hours', { workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: [null] }], tabs: [{ shared: 'Workspace', show: true }] }, modules: { marks: { settings: { own: true } }, chat: {} } });
   assert.deepEqual([hostileEdit.status, hostileEdit.json?.error], [400, 'modules.marks.settings: "own" is not a setting the Marks module lets a template set.'], 'an own setting is no template\'s');
   const h = (await admin('POST', '/api/spaces', { name: 'Ledger', members: [mo.key, mia.key], template: 'hours' })).json.space;
   const plain = (await admin('POST', '/api/spaces', { name: 'Plain', members: [mo.key, mia.key] })).json.space;
@@ -394,7 +396,7 @@ try {
     const pl = await form(mo.as, 'space', plain.id).catch(() => null);
     assert.equal(pl, null, 'mo is no moderator of Plain');
     const plainForm = await form(owner.as, 'space', plain.id);
-    assert.deepEqual([plainForm.unit.template, plainForm.unit.locked, 'templateName' in plainForm.unit, plainForm.unit.value], ['driven', false, false, 'money'], 'the Default template gives nothing: own');
+    assert.deepEqual([plainForm.unit.template, plainForm.unit.locked, 'templateName' in plainForm.unit, plainForm.unit.value], ['driven', false, false, 'money'], 'a template that sets nothing gives nothing: own');
     const env = await form(owner.as, 'environment');
     assert.deepEqual([env.tint.template, env.tint.value, 'templateValue' in env.tint], ['default', '#112233', false], "the environment's template (Default) seeds nothing");
     const person = await form(mia.as, 'person');
@@ -417,7 +419,7 @@ try {
     const after = await form(mo.as, 'space', h.id);
     assert.deepEqual([after.unit.stored, after.unit.value, after.split.stored, after.split.value, after.own.value], [false, 'hours', false, false, true]);
     assert.equal((await valuesOf(mia.as, h.id)).unit, 'hours');
-    // In the Default template's space the same setting is the module's own.
+    // In a space on a template that sets nothing the same setting is the module's own.
     assert.equal((await owner.as('PUT', `/api/modules/marks/settings/space?space=${plain.id}`, { values: { unit: 'effort' } })).status, 200);
     assert.equal((await valuesOf(mia.as, plain.id)).unit, 'effort');
   });

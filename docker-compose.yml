@@ -65,6 +65,7 @@ services:
       # STUDIO_PRODUCT_URL: "https://www.example.com/product"
       # STUDIO_CONTACT_URL: "https://www.example.com/contact"
       # STUDIO_SUPPORT_URL: "https://www.example.com/support"
+      TEMPLATE: "project" # a new install needs one: games, learning, mentoring, project or travel (ignored with BASE_DOMAIN)
       # Several environments: set the base domain (unset, one environment). PRODUCT_DOMAIN puts the start page on its own host.
       # BASE_DOMAIN: "CHANGE_ME_BASE_DOMAIN"
       # PRODUCT_DOMAIN: "CHANGE_ME_PRODUCT_HOST"
@@ -94,5 +95,4 @@ services:
     volumes:
       - /share/appdata/coffee-pub-chameleon:/app/data # users, settings and images
       - /share/appdata/coffee-pub-chameleon-vault:/app/vault # the Vault's files (can be large)
-
 # Every other setting: see the guide's Settings reference.

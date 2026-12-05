@@ -121,7 +121,7 @@ try {
     await test(`${where}: the owner finds the To-do switch under To-do on the Modules tab; no show tab, no canvas menu, no "nothing to configure"`, async () => {
       const tab = await inSpace('admin', 1280);
       // The shared workspace the template seeds ("Workspace", plan-shared-workspaces.md step 6), or Calendar's own.
-      await pressTab(tab, where === 'shared' ? (await layoutsAs('admin')).shared.find((l) => l.name === 'Workspace').id : where);
+      await pressTab(tab, where === 'shared' ? (await layoutsAs('admin')).shared.find((l) => l.name === 'Overview').id : where);
       await openSetup(tab);
       const m = await modulesTab(tab);
       assert.ok(!m.tabs.includes('show'), `no show tab: ${m.tabs}`);
