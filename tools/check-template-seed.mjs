@@ -34,7 +34,8 @@ const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
 const OLD = {
   // Gaming's is the Overview now (step 5): Whiteboard wide, Documents above Polls, second behind the Conference.
   games: { name: 'Overview', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'], first: 'conference' },
-  learning: { shape: 'tall-split', areas: ['whiteboard', 'goals', 'documents'], first: 'workspace' },
+  // Education's is a workspace of its own name now (step 5), read from the template: Whiteboard wide on the left, the Vault top right, Documents below it.
+  learning: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'], first: 'workspace' },
   mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'workspace' },
   project: { shape: 'wide-narrow', areas: ['schedule', 'todo'], first: 'workspace' },
   // Travel's is the Overview now (plan-template-modules.md, step 5): Itinerary wide, Budget above To-do.
