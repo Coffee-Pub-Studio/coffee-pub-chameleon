@@ -146,8 +146,8 @@ test('the bridge: only a module that says "tags": true, only in a space, on its 
 });
 
 test('the bridge: the mounts hand the flag over and for-space sends it; the stream event reaches only an opted-in module in its space', () => {
-  assert.match(rd('public/canvas.js'), /module: \{ id: m\.id, version: m\.version, scope: m\.scope, budget: m\.budget === true, tags: m\.tags === true, content: m\.content \},/);
-  assert.match(rd('public/module.js'), /module: \{ id: mod\.id, version: mod\.version, scope: mod\.scope, budget: mod\.budget === true, tags: mod\.tags === true, content: mod\.content \},/);
+  assert.match(rd('public/canvas.js'), /module: \{ id: m\.id, version: m\.version, scope: m\.scope, budget: m\.budget === true, tags: m\.tags === true, comments: m\.comments === true, content: m\.content, name: m\.name \},/);
+  assert.match(rd('public/module.js'), /module: \{ id: mod\.id, version: mod\.version, scope: mod\.scope, budget: mod\.budget === true, tags: mod\.tags === true, comments: mod\.comments === true, content: mod\.content, name: mod\.name \},/);
   assert.match(rd('server/index.js'), /budget: manifest\.budget === true, tags: manifest\.tags === true, scope: manifest\.scope, runMode/, 'GET /api/modules/for-space says which modules opted in');
   assert.match(rd('public/module-stream.js'), /STREAM_TYPES = Object\.freeze\(\[[^\]]*'tags'[^\]]*\]\)/, 'the shared stream listens for it, or the event never leaves the page (public/module-stream.js)');
   const ev = slice('public/module-host.js', "    if (type === 'tags') {", '      return;\n    }');

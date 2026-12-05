@@ -23,6 +23,8 @@ import { createRequire } from 'node:module';
 import { startServer, send, setUp, tempBase, ENDED, OPEN_PAGE } from './lib/booking-live.mjs';
 
 const require = createRequire(import.meta.url);
+// The word for spaces in the sentences: the template these servers start on (tools/lib/booking-live.mjs) says it.
+const SPACES = require('../templates/project.json').words.space.many;
 let n = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); n += 1; };
 const same = (a, b, msg) => { assert.deepEqual(a, b, msg); n += 1; };
@@ -177,7 +179,7 @@ try {
     ['0 days ahead', { ...good, ahead: 0 }, 'How far ahead is 1 to 90 days.'],
     ['21 a day', { ...good, perDay: 21 }, 'At most a day is left empty, or 1 to 20.'],
     ['a calendar not theirs', { ...good, blocks: { external: ['nope'] } }, 'Calendars that block time must be your own other calendars.'],
-    ['a space they are not in', { ...good, blocks: { spaces: [other.id] } }, 'Spaces that block time must be spaces you are in.'],
+    ['a space they are not in', { ...good, blocks: { spaces: [other.id] } }, `${SPACES[0].toUpperCase()}${SPACES.slice(1)} that block time must be ${SPACES} you are in.`],
     ['six questions', { ...good, questions: Array.from({ length: 6 }, (_, i) => ({ label: `Q${i}` })) }, 'A booking page asks at most 5 questions.'],
     ['a long question', { ...good, questions: [{ label: 'x'.repeat(121) }] }, 'Give each question its words, up to 120 characters.'],
     ['a question twice', { ...good, questions: [{ id: 'a', label: 'A' }, { id: 'a', label: 'B' }] }, 'A question\'s id is up to 12 lowercase letters and digits, each once.'],

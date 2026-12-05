@@ -97,7 +97,8 @@ export async function setUp(S, { switchOn = true, permitMembers = true } = {}) {
   const space = (await send(S, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Studio', members: [people.pat.key, people.mo.key] } })).json.space;
   const other = (await send(S, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Elsewhere', members: [people.lou.key] } })).json.space;
   const inst = await send(S, 'POST', '/api/modules/bundled/calendar/install', { cookie: admin, body: {} });
-  if (inst.status >= 300) throw new Error(`the Calendar did not install: ${inst.text}`);
+  // The environment's template (Project here) installs and turns on its modules in the background at the start, so it may be there already.
+  if (inst.status >= 300 && !/already installed/.test(inst.json?.error || '')) throw new Error(`the Calendar did not install: ${inst.text}`);
   const on = await send(S, 'PATCH', '/api/modules/calendar', { cookie: admin, body: { enabled: true } });
   if (on.status !== 200) throw new Error(`the Calendar did not turn on: ${on.text}`);
   if (switchOn) await send(S, 'PATCH', '/api/settings', { cookie: admin, body: { bookingPages: true } });

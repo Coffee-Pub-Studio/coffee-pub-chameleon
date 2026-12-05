@@ -426,6 +426,10 @@ function tagModuleZip(dir) {
   fs.mkdirSync(path.join(src, 'src'), { recursive: true });
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', 'documents', 'module.json'), 'utf8'));
   Object.assign(manifest, { id: 'tagnotes', name: 'Tag notes', version: '1.0.0', tags: true });
+  // The check uses only the routes: what Documents' own manifest carries for the server's modules alone (its actions name its own id, and
+  // handedOver and openWhile are for a module that ships with the server) is left out, so this one installs as an uploaded module.
+  delete manifest.actions;
+  for (const kind of manifest.refs?.produces || []) { delete kind.handedOver; delete kind.openWhile; }
   fs.writeFileSync(path.join(src, 'module.json'), JSON.stringify(manifest));
   fs.writeFileSync(path.join(src, 'src', 'tagnotes.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Tag notes</title><style>/*__CSS__*/</style></head><body><script>/*__JS__*/</script></body></html>');
   fs.writeFileSync(path.join(src, 'src', 'tagnotes.css'), 'body { margin: 0; }');

@@ -164,7 +164,8 @@ async function main() {
     const doc = { title: 'Rome', when: 'May', sections: [{ heading: 'Day 1', rows: [{ id: 'plan:1', title: 'Fly', lines: [{ kind: 'plan', text: 'Oslo' }] }] }] };
     const shared = await send(S, 'POST', `/api/modules/travel/shared-pages?space=${space.id}`, { cookie: admin, body: { name: 'Family', included: ['plan'], leftOut: [], document: doc } });
     same(shared.status, 201, `a shared page's link: ${shared.text}`);
-    same((await send(S, 'POST', '/api/modules/bundled/vault/install', { cookie: admin, body: {} })).status < 300, true, 'the Vault installs');
+    const vault = await send(S, 'POST', '/api/modules/bundled/vault/install', { cookie: admin, body: {} });
+    same(vault.status < 300 || /already installed/.test(vault.json?.error || ''), true, 'the Vault installs (the template may have installed it already)');
     same((await send(S, 'PATCH', '/api/modules/vault', { cookie: admin, body: { enabled: true } })).status, 200, 'and turns on');
     const up = await upload(S, `/api/modules/vault/library?space=${space.id}&name=a.md`, admin, Buffer.from('# a\n'), 'text/markdown');
     same(up.status, 201, 'a file in the Vault');
