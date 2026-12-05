@@ -48,3 +48,18 @@
     const trail = !a || /^\n\n/.test(a) ? '' : /^\n/.test(a) ? '\n' : '\n\n';
     return `${lead}${lines}${trail}`;
   }
+
+  // The tidy-up (plan-documents-pictures.md, "Removing and keeping"): which uploads are in no text.
+  //   dlPictureUnused(files, texts, o)  files: the space's uploads ({ id, by, at, size }); texts: every stored text (the ones in the trash
+  //   too, and old copies: keeping a picture too long costs space, removing one too soon costs a picture); o: { now (ms), me, all
+  //   (owner or admin: may remove any), minAgeMs }. -> { unused, mine, bytes } where `unused` is every upload in no text and added
+  //   more than minAgeMs ago (a week unless given), `mine` the ones o.me may remove (the adder; every one for o.all) and `bytes` their size.
+  const DL_PICTURE_TIDY = Object.freeze({ minAgeMs: 7 * 24 * 3600 * 1000 });
+  function dlPictureUnused(files, texts, o = {}) {
+    const used = new Set();
+    for (const t of texts || []) for (const m of String(t || '').matchAll(/upload:([0-9a-f]{24})/g)) used.add(m[1]);
+    const age = Number.isFinite(o.minAgeMs) ? o.minAgeMs : DL_PICTURE_TIDY.minAgeMs;
+    const unused = (files || []).filter((f) => f && typeof f.id === 'string' && !used.has(f.id) && o.now - Date.parse(f.at) > age);
+    const mine = unused.filter((f) => o.all || f.by === o.me);
+    return { unused, mine, bytes: mine.reduce((n, f) => n + (Number.isFinite(f.size) ? f.size : 0), 0) };
+  }

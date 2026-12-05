@@ -25,7 +25,7 @@ const t0 = Date.now();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const src = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(root, 'modules/documents/src'));
 const { PM, L, lex } = loadRich(src, ['DL', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS', 'dlDescribe', 'dlDescribedText', 'dlBuild', 'dlRichSchema', 'dlRichRead', 'dlRichText', 'dlRichEditor',
-  'dlPictureAdd', 'dlPicturesAdd', 'dlPictureFiles', 'dlPictureText', 'dlExportMarkdown', 'DL_PICTURE']);
+  'dlPictureAdd', 'dlPicturesAdd', 'dlPictureFiles', 'dlPictureText', 'dlPictureUnused', 'dlExportMarkdown', 'DL_PICTURE']);
 const N = L.dlRichSchema(PM).nodes;
 
 let passed = 0;
@@ -138,6 +138,20 @@ const stand = (o = {}) => {
 };
 const file = (name) => ({ name, type: 'image/png', size: 5 });
 
+test('tidy-up: a picture is unused when no stored text has it and it is over a week old; only the adder (or an owner) may remove it', () => {
+  const ID = (c) => c.repeat(24);
+  const now = Date.parse('2026-12-05T12:00:00Z');
+  const day = 86400000;
+  const f = (c, by, daysOld, size = 100) => ({ id: ID(c), by, at: new Date(now - daysOld * day).toISOString(), size });
+  const files = [f('a', 'u1', 30), f('b', 'u2', 30), f('c', 'u1', 3), f('d', 'u1', 30), f('e', 'u1', 8)];
+  const r = L.dlPictureUnused(files, ['words ![x](upload:' + ID('d') + ')', '![](upload:' + ID('a') + ')'], { now, me: 'u1' });
+  assert.deepEqual(r.unused.map((x) => x.id[0]), ['b', 'e'], 'a and d are in a text; c is too new');
+  assert.deepEqual(r.mine.map((x) => x.id[0]), ['e'], 'b was added by someone else');
+  assert.equal(r.bytes, 100);
+  assert.deepEqual(L.dlPictureUnused(files, [], { now, me: 'u1', all: true }).mine.map((x) => x.id[0]), ['a', 'b', 'd', 'e'], 'an owner may remove any; c stays for its first week');
+  assert.deepEqual(L.dlPictureUnused(files, ['upload:' + ID('b').toUpperCase()], { now, me: 'u9' }).mine, [], 'a capital id is not an address; a stranger removes none');
+  assert.deepEqual(L.dlPictureUnused(null, null, { now }), { unused: [], mine: [], bytes: 0 });
+});
 test('add order: prepare, put, thumb; then the picture (empty words)', async () => {
   const up = stand();
   const got = await L.dlPictureAdd(up, file('a.png'));

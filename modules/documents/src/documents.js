@@ -1330,6 +1330,41 @@
       onClose: () => { if (live()) editor.focus(); },
     });
   }
+  // The tidy-up of unused pictures (plan-documents-pictures.md, "Removing and keeping"): every upload in no stored text (trash and old copies
+  // too) and added over a week ago; each person removes the ones they added, an owner or admin any. Nothing is removed before they say so.
+  const sizeWords = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  async function tidyScan() {
+    const [files, items] = await Promise.all([host.uploads.list({ scope: 'space' }), host.storage.list('text:')]);
+    const texts = [];
+    for (const it of items) { const c = dlCleanChunk(it.value); if (c) texts.push(c.text); }
+    const role = info.user && info.user.role;
+    return dlPictureUnused(files, texts, { now: Date.now(), me, all: role === 'owner' || role === 'admin' });
+  }
+  let tidying = false;
+  async function tidyPictures() {
+    if (!canEdit || tidying) return;
+    tidying = true;
+    try {
+      const found = await tidyScan();
+      if (!found.mine.length) { note(found.unused.length ? 'The unused pictures were added by other people; only they or an owner can remove them.' : 'No unused pictures.'); return; }
+      const others = found.unused.length - found.mine.length;
+      const n = found.mine.length;
+      const ok = await host.ui.confirm({
+        title: 'Remove unused pictures?',
+        message: `${n} ${n === 1 ? 'picture is' : 'pictures are'} in no ${host.util.label('document')}, in the trash or out of it, and ${n === 1 ? 'was' : 'were'} added over a week ago. Removing ${n === 1 ? 'it' : 'them'} frees ${sizeWords(found.bytes)} and cannot be undone.${others ? ` ${others} more, added by other people, stay.` : ''}`,
+        action: 'Remove', kind: 'destructive',
+      });
+      if (!ok) return;
+      const again = await tidyScan(); // read again: a picture put in a text since is kept
+      const ids = new Set(found.mine.map((f) => f.id));
+      let removed = 0; let stayed = 0;
+      for (const f of again.mine) {
+        if (!ids.has(f.id)) continue;
+        try { await host.uploads.remove(f.id, { scope: 'space' }); removed += 1; } catch (err) { stayed += 1; }
+      }
+      note(`${removed} ${removed === 1 ? 'picture' : 'pictures'} removed.${stayed ? ` ${stayed} could not be removed and stay.` : ''}`);
+    } catch (err) { note('The pictures could not be checked. Try again in a moment.'); } finally { tidying = false; }
+  }
   let pictureInput = null;
   function pickPictures() {
     if (!canEdit || !ed || ed.lost || joining()) return;
@@ -2807,6 +2842,7 @@
         const options = host.tags.filterOptions(counts).map((o) => ({ ...o, on: filterTags.includes(o.id) }));
         if (options.length) items.push({ type: 'chips', id: 'tag-filter', label: 'Tags', options });
       }
+      if (canEdit) items.push({ type: 'button', id: 'tidy-pictures', label: 'Remove unused pictures', icon: 'image', placement: 'menu' });
       if (canEdit) items.push({ type: 'chips', id: 'show', label: 'Show', single: true, value: showMode, options: SHOWS.map((o) => ({ id: o.id, label: o.label, ...(o.id === 'docs' ? {} : { count: trash.size }) })) });
     }
     // The shared buttons and switches draw in the order they were made, so they are made together, in the row's order, whenever the
@@ -2878,6 +2914,7 @@
     if (id === 'search') { query = String(e.value || ''); render(); return; }
     if (id === 'tag-filter' && typeof e.value === 'string') { filterTags = e.on ? [...new Set([...filterTags, e.value])] : filterTags.filter((t) => t !== e.value); render(); return; }
     if (id === 'show') { showMode = dlCleanShow(e.value); showTrash = showMode === 'trash'; render(); return; }
+    if (id === 'tidy-pictures') { tidyPictures(); return; }
     if (id === 'edit') { startEdit(); return; }
     if (id === 'done') { finish(); return; }
     if (id === 'save-md') { output.save(); return; }
