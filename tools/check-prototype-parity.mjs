@@ -103,6 +103,9 @@ const PROBE = (hostExpr) => `(() => {
   const host = HOSTEXPR; const root = host && host.shadowRoot; if (!root) return null;
   const vis = (e) => e.getClientRects().length > 0;
   const out = { taps: [], heads: [], truncated: [], cardHeads: [] };
+  // The probe scrolls each control into view and reads at once: that holds only while motion is off in this root (tools/shots.mjs
+  // puts its rules into every shadow root). The day strip scrolls smoothly otherwise, so this says whether the rules are there.
+  const strip = root.getElementById('daystrip'); out.motion = strip ? getComputedStyle(strip).scrollBehavior : '';
   const name = (e) => (e.getAttribute('aria-label') || e.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 24);
   const cls = (e) => e.className.toString().trim().split(/\\s+/).slice(0, 3).join('.');
   const around = (e) => { const c = e.closest('.row, .suggestion, .joint, .sdk-day-head, .stripbar, #undated, .sdk-card-head'); return c ? c.className.toString().trim().split(/\\s+/)[0] : ''; };
@@ -314,6 +317,7 @@ async function main() {
     // (.leg) is a target as wide as its chip, no wider: a press beside it is not its press.
     for (const [which, m] of [['real Planner 390', real['390 light']], ['Prototype 390', protos['390 light']], ['docked Planner', docked], ['real Planner 1280', real['1280 light']]]) {
       const need = which.endsWith('1280') ? 0 : 43.5; // a wide pane: the control as drawn, whole (nothing covers any of it)
+      if (m.probe.motion && m.probe.motion !== 'auto') { fail(`Tap target ${which}: the day strip scrolls with scroll-behavior ${m.probe.motion}, so the screenshot rules that turn motion off (tools/shots.mjs, put into every shadow root) are not in the Planner's root; the probe scrolls each control into view and reads at once, so its results here mean nothing until they are`); continue; }
       const seen = new Set();
       for (const t of m.probe.taps) {
         const k = `${t.what}|${t.where}`; if (seen.has(k)) continue;
