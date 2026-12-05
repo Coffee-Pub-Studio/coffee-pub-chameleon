@@ -519,6 +519,8 @@ class Comments extends EventEmitter {
 //   noteActivity(moduleId, what, by, scope)
 //   tooLarge(req)           the server log's line for a body over its limit
 //   nameOf(user)            how a writer is named in a notice ("Claude (agent)" for an agent); the display name when not given
+//   whoOf(user)             the name stored as a comment's `who` (an agent's with its person's name in front, without the
+//                           mark, which pages draw from `agent`); the display name when not given
 //   canRead(manifest, perms)   whether those permissions hold the module's read right (an agent's start, agentStart)
 //   agentWrote({ user, space, manifest, thread, comment, request? })   an agent added a comment: the review list's record
 //
@@ -537,6 +539,7 @@ function mountComments(app, deps) {
   const { comments, access, alive, readers, notify, shownName, noteActivity } = deps;
   const tooLarge = typeof deps.tooLarge === 'function' ? deps.tooLarge : () => {};
   const nameOf = typeof deps.nameOf === 'function' ? deps.nameOf : (user) => user.displayName;
+  const whoOf = typeof deps.whoOf === 'function' ? deps.whoOf : (user) => user.displayName;
   const canRead = typeof deps.canRead === 'function' ? deps.canRead : () => false;
   const agentWrote = typeof deps.agentWrote === 'function' ? deps.agentWrote : () => {};
   const isAgent = (ctx) => Boolean(ctx.user && ctx.user.agent === true);
@@ -650,7 +653,7 @@ function mountComments(app, deps) {
       const mentions = keptMentions(ctx, w.mentions);
       const { thread } = comments.create(ctx.space.id, {
         module: ctx.manifest.id, object: b.object, anchor: a.anchor, quote: cleanLine(b.quote, LIMITS.quote), where: cleanLine(b.where, LIMITS.where),
-        text: w.text, mentions, by: ctx.user.key, who: ctx.user.displayName,
+        text: w.text, mentions, by: ctx.user.key, who: whoOf(ctx.user),
       });
       tell(ctx, thread, { mentioned: mentions, text: w.text });
       res.status(201).json({ thread });
@@ -672,7 +675,7 @@ function mountComments(app, deps) {
     try {
       const mentions = keptMentions(ctx, w.mentions);
       const agent = isAgent(ctx);
-      const { thread, earlier } = comments.reply(ctx.space.id, id, { text: w.text, mentions, by: ctx.user.key, who: ctx.user.displayName, agent });
+      const { thread, earlier } = comments.reply(ctx.space.id, id, { text: w.text, mentions, by: ctx.user.key, who: whoOf(ctx.user), agent });
       if (agent) agentWrote({ user: ctx.user, space: ctx.space, manifest: ctx.manifest, thread, comment: lastOf(thread) });
       tell(ctx, thread, { mentioned: mentions, earlier, kind: 'reply', text: w.text });
       res.status(201).json({ thread });
@@ -704,7 +707,7 @@ function mountComments(app, deps) {
     if (limited(ctx, res)) return;
     try {
       if (moving) return res.json({ thread: comments.reanchor(ctx.space.id, id, { anchor, quote: cleanLine(b.quote, LIMITS.quote) }) });
-      const { thread, changed, earlier } = comments.setResolved(ctx.space.id, id, b.resolved, { by: ctx.user.key, who: ctx.user.displayName, agent });
+      const { thread, changed, earlier } = comments.setResolved(ctx.space.id, id, b.resolved, { by: ctx.user.key, who: whoOf(ctx.user), agent });
       if (changed && b.resolved) tell(ctx, thread, { earlier, kind: 'resolve' });
       res.json({ thread });
     } catch (err) {
@@ -804,7 +807,7 @@ function mountComments(app, deps) {
     try {
       ({ thread } = comments.create(space.id, {
         module: manifest.id, object: spec.object, anchor: a.anchor, quote: cleanLine(spec.quote, LIMITS.quote), where: cleanLine(spec.where, LIMITS.where),
-        text: t.text, mentions, by: user.key, who: user.displayName, agent: true,
+        text: t.text, mentions, by: user.key, who: whoOf(user), agent: true,
       }));
     } catch (err) {
       if (err instanceof CommentError) return refuse(err.status, err.message);

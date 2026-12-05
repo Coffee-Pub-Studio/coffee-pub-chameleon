@@ -11,7 +11,7 @@ things like delete if they choose", for all modules, and "there should be an opt
 roles". The same day he answered A1 to A3 and B1 directly, and A4 to A6, B2 to B4 and F1 took the planner's lean
 (decisions 1 to 13). This plan builds on [plan-agent-edit-delete](plan-agent-edit-delete.md), which is built (steps 1
 to 8), and does not re-ask what it decided. Both parts change earlier decisions, named under "What it changes". Nothing
-is open.
+is open. Note (2026-12-05): built after [plan-agent-owners](plan-agent-owners.md), which Thomas chose for the freeze window; this plan takes its `onBehalfOf` field and `mayManageAgent` helper as they are.
 
 ## What it is today
 

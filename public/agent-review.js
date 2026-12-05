@@ -2,7 +2,8 @@
 // places, the agent's page in Manage > Users (both kinds of agent, agent-page.js) and a space's Agents view (space.js, through
 // mountSpaceReview below, for that space's approvers: owners, the admin and its moderators).
 //
-//   createReview({ api, say, hour12, word, answerUrl(ask), undoUrl(change), textOf(change)?, beforeUndo(change)?, onChanged(), toastUndo? })
+//   createReview({ api, say, hour12, word, person(ask)?, answerUrl(ask), undoUrl(change), textOf(change)?, beforeUndo(change)?, onChanged(), toastUndo? })
+//     (person: the name of the person the agent acts for, which goes in front of its name, "Thomas's Claude (agent)"; none when not known)
 //     (toastUndo: after a delete, a "Deleted." toast with Undo; off in the space's view, whose list has the Undo in sight, since a
 //     toast can't sit above a modal dialog)
 //     drawWaiting(ul, asks, status)   Waiting for you: each ask in words with Approve and Decline. When the server says it can't be
@@ -17,6 +18,7 @@
 // Text only: every value from the server (a title, a name, the agent's reason) goes in through textContent. The words of an entry are
 // the server's (`text`, `why`); nothing here makes up a title from an id.
 import { api as brandApi, actionToast, word as brandWord } from '/brand.js';
+import { agentName } from '/agent-name.js';
 
 // How long ago, in plain words: "just now", "2 minutes ago", "3 hours ago", "4 days ago".
 export function agoWords(iso, now = Date.now()) {
@@ -45,8 +47,8 @@ const make = (doc, tag, cls, text) => {
 const button = (doc, cls, label) => { const b = make(doc, 'button', cls, label); b.type = 'button'; return b; };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const timeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } };
-// The agent's name with its mark, as the lists name it.
-const agentWords = (ask) => `${(ask.agent && ask.agent.name) || 'An agent'} (agent)`;
+// The agent's name with its mark, as the lists name it: "Thomas's Claude (agent)" when `person` (the name of whom it acts for) is known.
+const agentWords = (ask, person = '') => agentName({ displayName: (ask.agent && ask.agent.name) || 'An agent' }, person);
 
 // What goes with a delete, one line each with its icon, for the dialog's list. Only what the server gave (a person who may not
 // read the module gets none of it).
@@ -69,7 +71,7 @@ export function approvalLines(ask, word = brandWord) {
 // of Cancel and the action, because declining is an answer and closing is not. Escape and the close button close it without an
 // answer; a click outside does nothing. `run(decision)` sends the answer while the dialog stays open: if it throws, its message
 // shows under the question and, for a 409 (the ask ended), both answers turn off. Resolves the decision sent, or null.
-export function approvalDialog(ask, { word = brandWord, run, doc = document } = {}) {
+export function approvalDialog(ask, { word = brandWord, run, person = '', doc = document } = {}) {
   return new Promise((resolve) => {
     const id = `agent-approve-${Math.random().toString(36).slice(2, 8)}`;
     const opener = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
@@ -89,7 +91,7 @@ export function approvalDialog(ask, { word = brandWord, run, doc = document } = 
     head.append(title, close);
     const body = make(doc, 'div', 'sdk-dialog-body');
     body.id = `${id}-d`;
-    body.append(make(doc, 'p', '', `${agentWords(ask)} asks to delete it. Nothing is deleted until you say so.`));
+    body.append(make(doc, 'p', '', `${agentWords(ask, person)} asks to delete it. Nothing is deleted until you say so.`));
     const lines = approvalLines(ask, word);
     if (lines.length) {
       const ul = make(doc, 'ul', 'sdk-confirm-effects');
@@ -104,7 +106,7 @@ export function approvalDialog(ask, { word = brandWord, run, doc = document } = 
     }
     if (ask.reason) {
       const said = make(doc, 'figure', 'agent-approve-said');
-      said.append(make(doc, 'figcaption', '', `${agentWords(ask)} says:`), make(doc, 'blockquote', '', String(ask.reason)));
+      said.append(make(doc, 'figcaption', '', `${agentWords(ask, person)} says:`), make(doc, 'blockquote', '', String(ask.reason)));
       body.append(said);
     }
     body.append(make(doc, 'p', '', 'You can undo it for 7 days.'));
@@ -171,7 +173,7 @@ export function approvalDialog(ask, { word = brandWord, run, doc = document } = 
 }
 
 // The two lists. `answerUrl(ask)` and `undoUrl(change)` are the routes of the place drawing them (the agent's page or the space).
-export function createReview({ api = brandApi, say = null, hour12 = () => true, word = brandWord, answerUrl, undoUrl, textOf = (c) => String(c.text || ''), beforeUndo = null, onChanged = () => {}, toastUndo = true, doc = document } = {}) {
+export function createReview({ api = brandApi, say = null, hour12 = () => true, word = brandWord, person = () => '', answerUrl, undoUrl, textOf = (c) => String(c.text || ''), beforeUndo = null, onChanged = () => {}, toastUndo = true, doc = document } = {}) {
   const asks = new Map();
   const changes = new Map();
   const statusOf = new WeakMap(); // a list -> its status line
@@ -188,6 +190,7 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
       let made = null;
       const sent = await approvalDialog(ask, {
         word,
+        person: person(ask),
         doc,
         run: async (d) => {
           const out = await api('POST', answerUrl(ask), d === 'approve' ? { decision: 'approve', version: ask.version, tz: timeZone() } : { decision: 'decline' });
@@ -313,8 +316,8 @@ export function createReview({ api = brandApi, say = null, hour12 = () => true, 
 // last days (GET /api/spaces/:id/agent-review), and opens the view: Waiting for you, then What it changed, in one dialog (the
 // object picker's shell: 560px, full screen on a phone). Closed with Close or Escape; a click outside does nothing.
 // `space()` is the space the page is in (or null); `mayReview()` whether this person approves there (owners, the admin, its
-// moderators). Returns { refresh(), open(askId?, changeId?), forget() }.
-export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12 = () => true, space, mayReview, doc = document }) {
+// moderators). `person(ask)` the name of the person the ask's agent acts for (createReview). Returns { refresh(), open(askId?, changeId?), forget() }.
+export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12 = () => true, space, mayReview, person = () => '', doc = document }) {
   let state = null; // { space, waiting, done, days } for the space shown
   let view = null; // { dlg, waitingList, doneList, ... } while open
   let asking = 0;
@@ -332,6 +335,7 @@ export function mountSpaceReview({ nav, api = brandApi, word = brandWord, hour12
     word,
     hour12,
     doc,
+    person,
     answerUrl: (a) => `/api/spaces/${enc(a.space.id)}/asks/${enc(a.id)}`,
     undoUrl: (c) => `/api/spaces/${enc(c.space.id)}/changes/${enc(c.id)}/undo`,
     toastUndo: false,

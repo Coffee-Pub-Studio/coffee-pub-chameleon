@@ -8,7 +8,7 @@
  *   - the page's words: title, first line, the host it goes back to, the name box, the kind (only while set-up agents are on),
  *     the spaces (none for a set-up agent), how long, what it can do, Allow and Don't allow; an existing agent with a token
  *     says "This ends its current token."; the app's name is drawn as text;
- *   - signed out goes to sign in and, once signed in, comes back to the page; a member is told only an owner can, with Back
+ *   - signed out goes to sign in and, once signed in, comes back to the page; a member is told the server's sentence (refusal), with Back
  *     and no form; a stale form (the page opened again elsewhere) is refused with the server's sentence; Don't allow goes back
  *     with access_denied; an ended sign-in says so; agents off says so; with AGENT_TOKENS off the page is an unknown path;
  *   - the page is never framed or cached;
@@ -145,15 +145,15 @@ async function main() {
       expect(await text(tab, '#connect-fact') === 'This name is what the app calls itself. After you allow it, you go back to 127.0.0.1.', `the small line is "${await text(tab, '#connect-fact')}"`);
       expect(await tab.eval(`window.__pwn === undefined && !document.querySelector('#connect img[src="x"]')`), 'the app\'s name was drawn as markup');
       const form = await tab.eval(`(() => ({ agent: [...document.querySelectorAll('#connect-agent option')].map((o) => o.textContent), kinds: [...document.querySelectorAll('#connect-kind option')].map((o) => o.textContent), kindShown: !document.getElementById('connect-kind-field').hidden, name: document.getElementById('connect-name').value, spaces: [...document.querySelectorAll('#connect-spaces .sdk-choice-label')].map((e) => e.textContent), life: [...document.querySelectorAll('#connect-lifetime option')].map((o) => o.textContent), lifeNow: document.getElementById('connect-lifetime').selectedOptions[0].textContent, can: document.getElementById('connect-can').textContent, buttons: [...document.querySelectorAll('.connect-buttons .btn')].filter((b) => b.getClientRects().length).map((b) => b.textContent), agentNote: document.getElementById('connect-agent-note').hidden }))()`);
-      expect(form.agent[0] === 'A new agent' && form.agent.includes('Old helper (agent)'), `Connect as lists ${JSON.stringify(form.agent)}`);
+      expect(form.agent[0] === 'A new agent' && form.agent.includes("admin's Old helper (agent)"), `Connect as lists ${JSON.stringify(form.agent)}`);
       expect(form.kindShown && form.kinds.join('|') === 'Works in spaces|Makes and names spaces', `the kind is ${JSON.stringify(form.kinds)} (shown ${form.kindShown})`);
       expect(form.name === flow.name.slice(0, 40), `the name box starts as "${form.name}"`);
       expect(form.spaces.includes('Paris trip') && form.spaces.includes('Rome <b>trip</b>') && form.spaces.length === 2, `the spaces are ${JSON.stringify(form.spaces)} (no Lobby)`);
       expect(form.life.join('|') === '30 days|60 days|90 days|1 year|Never expires' && form.lifeNow === '30 days', `how long is ${JSON.stringify(form.life)}, now ${form.lifeNow}`);
-      expect(/^It can read what a member can read in these spaces, read their Chat, and ask their modules for changes\. It can't delete anything, change settings or see other spaces\.$/.test(form.can), `what it can do reads "${form.can}"`);
+      expect(/^It can read what a member can read in these spaces, read their Chat, and ask their modules for changes\. It can't delete anything, change settings, see other spaces or do what you can't\.$/.test(form.can), `what it can do reads "${form.can}"`);
       expect(form.buttons.join('|') === 'Allow|Don\'t allow', `the buttons are ${JSON.stringify(form.buttons)}`);
       expect(form.agentNote, 'a new agent shows a note about what it ends');
-      expect(await text(tab, '#connect-spaces-note') === "None ticked is fine: it can't see anything until you add it to a space.", `the none-ticked note is "${await text(tab, '#connect-spaces-note')}"`);
+      expect(await text(tab, '#connect-spaces-note') === "None ticked is fine: it can't see anything until you tick a space on its page.", `the none-ticked note is "${await text(tab, '#connect-spaces-note')}"`);
       expect(await wide(tab) <= 1, 'the page scrolls sideways at 1280');
       await shot(tab, 'connect-form-1280-dark');
       // An existing agent with a token: the note; a set-up kind: no spaces and other words.
@@ -252,7 +252,7 @@ async function main() {
       await nav(m, authorizeUrl(await register('Member App'), pkce(), 'mia'));
       await pageReady(m, '#connect-back-row:not([hidden])');
       const owner = (await text(m, '#connect-lead'));
-      expect(/^Only an owner can connect an app to .+\. Ask an owner to do it\.$/.test(owner), `a member reads "${owner}"`);
+      expect(/^Members can't connect an app to .+ yet\. Ask an owner\.$/.test(owner), `a member reads "${owner}"`); // the server's own sentence (view.refusal)
       expect(await hiddenOf(m, '#connect-form') && !(await hiddenOf(m, '#connect-back')) && await text(m, '#connect-back') === 'Back', 'a member is offered the form or no Back');
       expect(await wide(m) <= 1, 'the refusal scrolls sideways at 390');
       expect((await targets(m, ['#connect-back']))[0][1] >= 44, 'Back is under 44px at 390');

@@ -25,6 +25,8 @@ Thomas, 2026-11-21, taking the planner's leans on all eight questions ("Yes, tak
 1. **Who the app becomes: both, a new agent by default, an existing agent choosable on the approval page.** One screen
    for a new user, and the existing agent kept for someone who set one up. Not the approving person (a personal token):
    that would give an app a person's whole rights, which plan-agent-access decision 1 rules against.
+   Note (2026-12-04): Changed by [plan-agent-owners](plan-agent-owners.md) (decided, not built): the agent belongs to the person
+   signing in and is capped by that person's own rights in each space, so it is never the person's whole rights.
 2. **Its switch: wherever agents are on (`AGENT_TOKENS` and the owner's **Agents** switch), no variable of its own.**
    The registration route is harmless until an owner allows, and one more variable is one more step, which is what this
    plan removes.
@@ -114,6 +116,8 @@ account.
 - **Who may approve: owners and the admin** (decision 2), and the host admin's stand-in on a hosted server, as for
   making an agent. A member, a moderator, a guest and an agent can't: the page says "Only an owner can connect an app to
   <environment>." and offers nothing to approve. A member can't authorize anything, not even for their own spaces.
+  Note (2026-12-04): Changed by [plan-agent-owners](plan-agent-owners.md) (decided, not built): a member or moderator may
+  approve for themselves, for their own agents only, when an owner turns on "Members may connect their own".
 - **Spaces** (decision 3): the spaces ticked on the page are added to the agent's members, as Set up does; never the
   Lobby. For a set-up agent there are none to tick: it works only in spaces it makes.
 - **Rights** (decisions 4, 5, 7, 13, 17 to 20): unchanged. The Agent column and the gate decide; sign-in adds no route

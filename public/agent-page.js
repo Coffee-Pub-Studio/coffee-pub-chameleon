@@ -1,17 +1,20 @@
-// An agent's page, in Manage > Users (plan-agent-access.md, step 2): its name, its token (made here, shown once), Turn off and
-// Delete, and What it did, the log the server keeps. The page's own markup is #agent-page in admin.html; admin.js hands it the
-// agent (a row of Users) and what it needs to talk to the server and to say things.
+// An agent's page (plan-agent-access.md, step 2; plan-agent-owners.md): its name, the spaces it works in, its token (made here,
+// shown once), Turn off and Delete, and What it did, the log the server keeps. Two pages host it, Manage > Users (an owner, for any
+// agent) and Profile (a person, for their own); each has an empty #agent-page and hands mountAgentPage the agent and what it
+// needs to talk to the server and to say things. The page's markup is here, once.
 //
 // Text only, everywhere: every value from the API or the log (a name, an address, a route, an action, a message) goes in through
 // textContent, never as markup (tools/check-agent-pages.mjs drives a script-looking name and address through it).
 import { confirmDialog } from '/confirm.js';
 import { createReview } from '/agent-review.js';
+import { agentName } from '/agent-name.js';
+import { applyWords } from '/brand.js';
 
 const MAX_NAME = 40;
 const POLL_MS = 10000; // how often the live "Connected" line asks while it is on screen
-// The agent's name as a person reads it, with the mark that it is not a person: "(set-up agent)" for the set-up kind
-// (plan-admin-agent.md, decision 2), else "(agent)".
-export const agentName = (user) => `${String((user && (user.displayName || user.key)) || 'Agent')} ${user && user.kind === 'setup' ? '(set-up agent)' : '(agent)'}`;
+// How long a token may work: the lifetimes an owner has, and the three a person's own tool has (the server's rule; the page
+// offers what its caller says, `ctx.lifetimes(agent)`).
+const LIFETIME_OPTIONS = [['30d', '30 days (recommended)'], ['60d', '60 days'], ['90d', '90 days'], ['1y', '1 year'], ['never', 'Never expires']];
 
 // A time as the page shows it: "Nov 16, 3:40 PM", the year only when it is not this one.
 export function whenText(iso, hour12 = true) {
@@ -281,7 +284,7 @@ export const ROUTES = [
   { id: 'form', label: 'Codex or another app with a form' },
   { id: 'script', label: 'A script or other tool' },
 ];
-function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agent)', spaceWord = 'space', spaceName = '', spaceWords = (n) => (n === 1 ? 'space' : 'spaces'), setup = false, route = 'signin' }) {
+function connectGuide({ word = (w) => w, token, note, spaceWord = 'space', spaceName = '', spaceWords = (n) => (n === 1 ? 'space' : 'spaces'), setup = false, route = 'signin', mayRoles = true }) {
   const el = make('div', 'agent-connect');
   const a = /^[aeiou]/i.test(spaceWord) ? 'an' : 'a';
   const address = `${location.origin}/mcp`;
@@ -300,7 +303,7 @@ function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agen
   const setSpaces = (names) => {
     const text = !Array.isArray(names) ? '' // not known yet: says nothing
       : setup && !names.length ? `It has not made ${a} ${spaceWord} yet.`
-      : !names.length ? `Not in any ${spaceWord} yet. Add it under ${a} ${spaceWord}'s Set up, then ${word('member', { many: true, cap: true })}.`
+      : !names.length ? `Not in any ${spaceWord} yet. Tick one under ${spaceWords(2).replace(/^./, (c) => c.toUpperCase())} it works in.`
       : names.length === 1 ? `In 1 ${spaceWords(1)}: ${names[0]}` : `In ${names.length} ${spaceWords(names.length)}`;
     for (const w of wheres) w.textContent = text;
   };
@@ -308,14 +311,14 @@ function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agen
 
   const list = () => make('ol', 'agent-steps');
   const add = (ol, text, ...more) => { const li = make('li'); li.append(make('span', '', text), ...more); ol.append(li); return li; };
-  // The first step of the routes that use a token: the agent must be a member of a space.
+  // The first step of the routes that use a token: the person ticks the spaces it works in (plan-agent-owners.md, decision 3).
   const addSpace = (ol) => {
     if (setup) return;
     const where = make('p', 'agent-connected');
     where.setAttribute('role', 'status');
     where.dataset.agentSpaces = '';
     wheres.push(where);
-    add(ol, `Add this agent to ${a} ${spaceWord}.`, make('p', 'hint', `An agent only works in ${spaceWords(2)} it belongs to. Open the ${spaceWord}'s Set up, then ${word('member', { many: true, cap: true })}, switch on "${agentLabel}", and Save.`), where);
+    add(ol, `Choose where it works.`, make('p', 'hint', `An agent only works in the ${spaceWords(2)} you tick under "${spaceWords(2).replace(/^./, (c) => c.toUpperCase())} it works in" on its page, and only where its person is ${word('member', { a: true })}.`), where);
   };
   const withNote = () => (note ? [make('p', 'hint', note)] : []);
   const headerValue = `Bearer ${token}`;
@@ -412,7 +415,7 @@ function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agen
     next,
     ...(setup ? [rolesHint('What it may do is set on ', ', in the Set-up agent column.')] : [
       make('p', 'hint', `A change waits until a person who can change that ${word('module')} has it open.`),
-      rolesHint('To let the agent write in Chat, tick Send chat messages for agents on ', '.'),
+      mayRoles ? rolesHint('To let the agent write in Chat, tick Send chat messages for agents on ', '.') : make('p', 'hint', `${word('owner', { a: true, cap: true })} sets whether an agent may write in Chat.`),
     ]),
   );
   return { el, setUsed, setSpaces, select: show };
@@ -420,14 +423,14 @@ function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agen
 
 // The token, once: a dialog with the token in a box, Copy and the plain warning. The only place the token is ever on a page.
 // `poll()` (optional) answers the token's record again ({ lastUsedAt }); it is asked every few seconds while the window is open.
-export function showToken({ token, lifetime, expiresAt, agent, hour12 = true, poll = null, spaceWord, spaceName, spaceWords, word, route = 'code' }) {
+export function showToken({ token, lifetime, expiresAt, agent, person = '', hour12 = true, poll = null, spaceWord, spaceName, spaceWords, word, route = 'code', mayRoles = true }) {
   return new Promise((resolve) => {
     const opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     const dlg = make('dialog', 'sdk-dialog sdk-dialog-confirm agent-token-dialog');
     dlg.setAttribute('aria-modal', 'true');
     dlg.setAttribute('aria-labelledby', 'agent-token-title');
     const head = make('div', 'sdk-dialog-head');
-    const title = make('h2', 'sdk-dialog-title', `Token for ${agentName(agent)}`);
+    const title = make('h2', 'sdk-dialog-title', `Token for ${agentName(agent, person)}`);
     title.id = 'agent-token-title';
     head.append(title);
     const body = make('div', 'sdk-dialog-body');
@@ -442,7 +445,7 @@ export function showToken({ token, lifetime, expiresAt, agent, hour12 = true, po
     status.setAttribute('role', 'status');
     row.append(copy, status);
     const ends = make('p', 'hint', `${lifetimeText(lifetime, expiresAt)} Keep it as a secret, never in a chat.`.trim());
-    const guide = connectGuide({ token, agentLabel: agentName(agent), spaceWord, spaceName, spaceWords, setup: agent && agent.kind === 'setup', word, route }); // a token was just made: open on a route that uses it
+    const guide = connectGuide({ token, spaceWord, spaceName, spaceWords, setup: agent && agent.kind === 'setup', word, route, mayRoles }); // a token was just made: open on a route that uses it
     const connect = guide.el;
     body.append(warning, box, row, ends, connect);
     const foot = make('div', 'sdk-dialog-foot');
@@ -525,11 +528,122 @@ export function limitsHint(server) {
   return `Leave a field empty to use the server's number. The most this server allows: ${pair('reads')} reads, ${pair('writes')} writes.`;
 }
 
-// Wires #agent-page. `ctx`: { api, say(el, text, error), spaces() (the spaces as the page knows them), hour12(), word, onChanged(user)
-// (a name or the switch changed), onDeleted(key) }. Returns { open(user), close() }.
+// The page's markup, drawn into the host page's empty #agent-page by mountAgentPage (Manage and Profile both have one). Static: no
+// value from the server is in it; the words in {braces} are the environment's own (data-fill, applyWords).
+const PAGE_HTML = `
+  <div class="panel">
+    <p class="hint"><a data-agent="back"></a></p>
+    <div class="section-head">
+      <h1 data-agent-title></h1>
+      <span class="sdk-status" data-agent-state></span>
+    </div>
+    <div class="row">
+      <label class="agent-name-field">Name<input type="text" data-agent-name maxlength="40" autocomplete="off"></label>
+      <button class="btn btn-small" type="button" data-agent="rename">Save name</button>
+    </div>
+    <p class="status" data-agent-status role="status"></p>
+  </div>
+  <div class="panel" data-agent-asks-section>
+    <h2>Waiting for you</h2>
+    <p class="hint" data-agent-asks-empty hidden>Nothing is waiting for you.</p>
+    <ul class="agent-asks" data-agent-asks aria-label="Waiting for you"></ul>
+    <p class="status" data-agent-asks-status role="status"></p>
+  </div>
+  <div class="panel" data-agent-ordinary data-agent-spaces-section>
+    <h2 data-fill>{Spaces} it works in</h2>
+    <p class="hint" data-agent-spaces-hint></p>
+    <div class="agent-spaces" data-agent-space-list></div>
+    <p class="hint" data-agent-spaces-empty hidden></p>
+    <p class="status" data-agent-spaces-status role="status"></p>
+  </div>
+  <div class="panel">
+    <h2>Token</h2>
+    <p data-agent-token-state></p>
+    <p class="hint" data-agent-connection-life hidden></p>
+    <p class="hint" data-agent-used></p>
+    <p class="status error" data-agent-ending hidden></p>
+    <div class="fields">
+      <label>How long should it work?<select data-agent-lifetime></select></label>
+    </div>
+    <p class="hint" data-agent-never hidden>A token that never expires works until you revoke it. Keep it private, and revoke it if it leaks.</p>
+    <div class="row">
+      <button class="btn btn-primary btn-small" type="button" data-agent="make">Make token</button>
+      <button class="btn btn-danger btn-small" type="button" data-agent="revoke" hidden>Revoke</button>
+    </div>
+    <p class="hint" data-agent-make-hint></p>
+  </div>
+  <div class="panel">
+    <div data-agent-connect></div>
+  </div>
+  <div class="panel" data-agent-own-limits hidden>
+    <h2>Limits</h2>
+    <ul class="agent-limits" data-agent-left aria-label="What it has left today"></ul>
+    <div class="fields">
+      <label>Reads a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perMinute"><span class="hint" data-agent-held hidden></span></label>
+      <label>Reads a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perDay"><span class="hint" data-agent-held hidden></span></label>
+      <label>Writes a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perMinute"><span class="hint" data-agent-held hidden></span></label>
+      <label>Writes a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perDay"><span class="hint" data-agent-held hidden></span></label>
+    </div>
+    <p class="hint" data-agent-limits-hint></p>
+    <div class="row">
+      <button class="btn btn-small" type="button" data-agent="limits-save">Save limits</button>
+      <button class="btn btn-small" type="button" data-agent="limits-clear" hidden>Use the server's numbers</button>
+    </div>
+    <p class="status" data-agent-limits-status role="status"></p>
+  </div>
+  <div class="panel" data-agent-ordinary>
+    <h2>Chat</h2>
+    <p class="hint"><span data-agent-roles-on>What agents may do is set on <a href="#roles" data-agent-roles-link>Roles</a>.</span><span data-agent-roles-off hidden></span></p>
+  </div>
+  <div class="panel" data-agent-setup hidden>
+    <h2>What it can do</h2>
+    <p class="hint" data-fill>It makes {spaces}, and renames them, changes their description and their icon. It reads nothing inside {a space}. Adding or taking off a person, or making someone {a moderator}, waits for your yes. What it may do is set on <a href="#roles" data-agent-roles-link>Roles</a>.</p>
+    <ul class="agent-limits" data-agent-limits aria-label="What it has left today"></ul>
+  </div>
+  <div class="panel" data-agent-changes-section>
+    <h2>What it changed</h2>
+    <p class="hint" data-agent-changes-hint></p>
+    <p class="hint" data-agent-changes-empty hidden>It has changed nothing yet.</p>
+    <ul class="agent-changes" data-agent-changes aria-label="What it changed, newest first"></ul>
+    <p class="status" data-agent-changes-status role="status"></p>
+  </div>
+  <div class="panel">
+    <h2>Turn off or delete</h2>
+    <div class="row">
+      <button class="btn btn-small" type="button" data-agent="off">Turn off</button>
+      <button class="btn btn-danger btn-small" type="button" data-agent="delete">Delete</button>
+    </div>
+    <p class="hint" data-agent-off-hint></p>
+  </div>
+  <div class="panel">
+    <h2>What it did</h2>
+    <p class="hint" data-agent-log-empty hidden>Nothing yet.</p>
+    <ul class="agent-log" data-agent-log aria-label="What it did, newest first"></ul>
+    <p class="status error" data-agent-log-status role="status"></p>
+    <div class="row"><button class="btn btn-small" type="button" data-agent="older" hidden>Show older</button></div>
+  </div>`;
+
+// Wires #agent-page, filling it first if it is empty. `ctx`: { api, say(el, text, error), spaces() (the spaces as the page knows them),
+// hour12(), word, onChanged(user) (a name or the switch changed), onDeleted(key), back { href, label } (the link above the name),
+// personName(agent) (the name of the person it acts for, for its label), meKey (the signed-in person's key), rolesHref (where the Roles
+// link goes, '#roles' in Manage), mayRoles (an owner's page: true; false on a
+// page whose person has no Roles to open: the Chat panel and the guide say an owner sets it), lifetimes(agent) (the lifetimes this
+// person may choose for its token, a list of ids; all of them when left out), moduleName(id) }. Returns { open(user), close() }.
 export function mountAgentPage(ctx) {
+  const root = document.querySelector('#agent-page');
+  if (!root.firstElementChild) { root.innerHTML = PAGE_HTML; applyWords(root); } // static markup; the template's words go in
   const $ = (sel) => document.querySelector(`#agent-page ${sel}`);
+  const mayRoles = ctx.mayRoles !== false;
+  const back = ctx.back || { href: '#users', label: 'Users' };
+  $('[data-agent="back"]').href = back.href;
+  $('[data-agent="back"]').textContent = `\u2190 ${back.label}`;
+  for (const link of document.querySelectorAll('#agent-page [data-agent-roles-link]')) link.setAttribute('href', ctx.rolesHref || '#roles'); // Manage's own tab, or the way to it from Profile
+  $('[data-agent-roles-on]').hidden = !mayRoles;
+  $('[data-agent-roles-off]').hidden = mayRoles;
+  $('[data-agent-roles-off]').textContent = `${ctx.word('owner', { a: true, cap: true })} sets what agents may do.`;
   let agent = null;
+  const who = () => (agent && ctx.personName ? ctx.personName(agent) || '' : '');
+  const label = () => agentName(agent, who());
   let oldest = null; // the `at` of the oldest line shown, for the next page
   let token = null; // GET /api/users/:key/token's answer: the pasted token
   let connection = null; // and its sign-in connection (one way in per agent: at most one of the two)
@@ -540,7 +654,8 @@ export function mountAgentPage(ctx) {
   let serverLimits = null; // GET /api/settings' agentLimits: the server's default and the most any agent may be given (null: not known, no panel)
   let usedToday = null; // the log's first page's usedToday: { reads, writes }
   const tokenUrl = () => `/api/users/${encodeURIComponent(agent.key)}/token`;
-  const spaceHint = () => { const first = ctx.spaces()[0]; return { spaceWord: ctx.word('space'), spaceName: first ? first.name : '', spaceWords: (n) => ctx.word('space', { many: n !== 1 }), agentLabel: agentName(agent), setup: agent.kind === 'setup', word: ctx.word }; };
+  const spaceHint = () => { const first = ctx.spaces().find((r) => !r.isLobby); // never the Lobby: an agent has no part in it
+     return { spaceWord: ctx.word('space'), spaceName: first ? first.name : '', spaceWords: (n) => ctx.word('space', { many: n !== 1 }), setup: agent.kind === 'setup', word: ctx.word, mayRoles }; };
   // The names of the spaces the agent is a member of (the Lobby is never one), from the spaces list.
   const memberOf = async () => ((await ctx.api('GET', '/api/spaces')).spaces || []).filter((r) => !r.isLobby && Array.isArray(r.members) && r.members.includes(agent.key)).map((r) => r.name);
   const useNow = async () => ({ ...(await ctx.api('GET', tokenUrl())).token, spaceNames: await memberOf() });
@@ -549,7 +664,7 @@ export function mountAgentPage(ctx) {
   const speak = (text, error = false) => ctx.say($('[data-agent-status]'), text, error);
 
   function paint() {
-    $('[data-agent-title]').textContent = agentName(agent);
+    $('[data-agent-title]').textContent = label();
     const setup = agent.kind === 'setup';
     for (const part of document.querySelectorAll('#agent-page [data-agent-setup]')) part.hidden = !setup;
     for (const part of document.querySelectorAll('#agent-page [data-agent-ordinary]')) part.hidden = setup;
@@ -634,6 +749,7 @@ export function mountAgentPage(ctx) {
     say: (el, text, error) => ctx.say(el, text, error),
     hour12: () => ctx.hour12(),
     word: ctx.word,
+    person: who,
     answerUrl: (a) => setupUrl(`asks/${encodeURIComponent(a.id)}`),
     undoUrl: (c) => setupUrl(`changes/${encodeURIComponent(c.id)}/undo`),
     textOf: (c) => (c.object ? String(c.text || '') : changeText(c, ctx.word)), // a set-up change reads as its log does
@@ -713,7 +829,8 @@ export function mountAgentPage(ctx) {
   async function loadServerLimits() {
     const key = agent.key;
     let got = null;
-    try { got = (await ctx.api('GET', '/api/settings')).settings; } catch { /* not an owner's to read: no panel */ }
+    // Only an owner reads the server's numbers (mayRoles is true for owners and false on a person's own page): a member's page does not ask.
+    if (mayRoles) { try { got = (await ctx.api('GET', '/api/settings')).settings; } catch { /* not an owner's to read: no panel */ } }
     if (!agent || agent.key !== key) return;
     serverLimits = got && got.agentLimits ? got.agentLimits : null;
     paintOwnLimits();
@@ -782,8 +899,78 @@ export function mountAgentPage(ctx) {
     $('[data-agent="older"]').hidden = answer.more !== true;
   }
 
+  // Spaces it works in (plan-agent-owners.md, decision 3): a switch for each space its person is in, which puts the agent in it or
+  // takes it off. The server decides (only a space the person is a member of); its refusal is shown as it says it.
+  const spaceStatus = () => $('[data-agent-spaces-status]');
+  let spaceList = [];
+  const isMine = () => Boolean(agent && ctx.meKey && agent.onBehalfOf === ctx.meKey);
+  function paintSpaces() {
+    const box = $('[data-agent-space-list]');
+    const person = agent ? agent.onBehalfOf : '';
+    // The person's spaces, and any the agent is still in after its person left (so it can be taken off).
+    const rows = spaceList.filter((r) => !r.isLobby && !r.closed && Array.isArray(r.members) && (r.members.includes(person) || r.members.includes(agent.key)));
+    const spaces = ctx.word('space', { many: true });
+    $('[data-agent-spaces-hint]').textContent = isMine() ? `It works only in the ${spaces} you tick, and only where you are ${ctx.word('member', { a: true })}.` : `It works only in the ${spaces} you tick, and only where ${who() || 'its person'} is ${ctx.word('member', { a: true })}.`;
+    const empty = $('[data-agent-spaces-empty]');
+    empty.textContent = isMine() ? `You are not in any ${ctx.word('space')} yet.` : `${who() || 'Its person'} is not in any ${ctx.word('space')} yet.`;
+    empty.hidden = rows.length > 0;
+    box.replaceChildren(...rows.map((r) => {
+      const inIt = r.members.includes(agent.key);
+      const here = (r.agentsHere || []).find((a) => a.key === agent.key);
+      const row = make('label', 'sdk-choice-row agent-space');
+      const text = make('span', 'sdk-choice-text');
+      text.append(make('span', 'sdk-choice-label', r.name));
+      const why = inIt && here && here.working === false && agent.off !== true
+        ? (r.agentsOff === true ? `This ${ctx.word('space')} does not let agents work in it.` : r.members.includes(person) ? '' : `${who() || 'Its person'} is not in it, so it does not work here.`)
+        : '';
+      if (why) text.append(make('span', 'hint', why));
+      const input = make('input', 'sdk-switch');
+      input.type = 'checkbox';
+      input.setAttribute('role', 'switch');
+      input.checked = inIt;
+      input.dataset.agentSpace = r.id;
+      row.append(text, input);
+      return row;
+    }));
+  }
+  async function loadSpaces() {
+    if (!agent || agent.kind === 'setup') return;
+    const key = agent.key;
+    let list;
+    try { list = (await ctx.api('GET', '/api/spaces')).spaces || []; } catch (err) { ctx.say(spaceStatus(), err.message, true); return; }
+    if (!agent || agent.key !== key) return;
+    spaceList = list;
+    paintSpaces();
+  }
+  $('[data-agent-space-list]').addEventListener('change', async (event) => {
+    const input = event.target.closest('input[data-agent-space]');
+    if (!input || !agent) return;
+    const on = input.checked;
+    input.disabled = true;
+    ctx.say(spaceStatus(), '');
+    try {
+      await ctx.api('PATCH', `/api/users/${encodeURIComponent(agent.key)}/spaces/${encodeURIComponent(input.dataset.agentSpace)}`, { member: on });
+      ctx.say(spaceStatus(), on ? 'Added' : 'Taken off');
+    } catch (err) {
+      input.checked = !on; // refused: as it was, with the server's sentence
+      ctx.say(spaceStatus(), err.message, true);
+    }
+    input.disabled = false;
+    await loadSpaces();
+    if (guide && agent) memberOf().then((names) => { if (guide && agent) guide.setSpaces(names); }).catch(() => {});
+    input.focus?.();
+  });
+
+  // The lifetimes this person may choose (the server's rule: an owner's own agent has all of them, a person's tool 30, 60 or 90 days).
+  function paintLifetimes() {
+    const allowed = ctx.lifetimes ? ctx.lifetimes(agent) : null;
+    const options = LIFETIME_OPTIONS.filter(([id]) => !allowed || allowed.includes(id));
+    $('[data-agent-lifetime]').replaceChildren(...options.map(([id, text]) => { const o = make('option', '', text); o.value = id; return o; }));
+    resetLifetime();
+  }
+
   // The choice remembers nothing: 30 days each time.
-  const resetLifetime = () => { $('[data-agent-lifetime]').value = '30d'; $('[data-agent-never]').hidden = true; };
+  const resetLifetime = () => { const pick = $('[data-agent-lifetime]'); pick.value = [...pick.options].some((o) => o.value === '30d') ? '30d' : (pick.options[0] || {}).value || ''; $('[data-agent-never]').hidden = true; };
   $('[data-agent-lifetime]').addEventListener('change', (event) => { $('[data-agent-never]').hidden = event.target.value !== 'never'; });
 
   async function make_() {
@@ -793,7 +980,7 @@ export function mountAgentPage(ctx) {
       resetLifetime();
       await loadToken();
       paint();
-      await showToken({ token: made.token, lifetime: made.lifetime, expiresAt: made.expiresAt, agent, hour12: ctx.hour12(), poll: useNow, ...spaceHint() });
+      await showToken({ token: made.token, lifetime: made.lifetime, expiresAt: made.expiresAt, agent, person: who(), hour12: ctx.hour12(), poll: useNow, ...spaceHint() });
       await loadToken();
       paint();
       loadLog(false);
@@ -813,8 +1000,8 @@ export function mountAgentPage(ctx) {
       else if (what === 'revoke') {
         const ending = Boolean(connection);
         if (!await confirmDialog(ending
-          ? { title: `End the connection of ${agentName(agent)}?`, message: `It stops working at once. ${connection.app} can connect again from its own sign-in.`, action: 'End connection', kind: 'destructive' }
-          : { title: `Revoke the token of ${agentName(agent)}?`, message: 'It stops working at once. You can make a new one.', action: 'Revoke', kind: 'destructive' })) return;
+          ? { title: `End the connection of ${label()}?`, message: `It stops working at once. ${connection.app} can connect again from its own sign-in.`, action: 'End connection', kind: 'destructive' }
+          : { title: `Revoke the token of ${label()}?`, message: 'It stops working at once. You can make a new one.', action: 'Revoke', kind: 'destructive' })) return;
         await ctx.api('DELETE', `/api/users/${encodeURIComponent(agent.key)}/token`);
         token = null;
         connection = null;
@@ -831,7 +1018,7 @@ export function mountAgentPage(ctx) {
       } else if (what === 'limits-save') await saveLimits();
       else if (what === 'limits-clear') await sendLimits(null);
       else if (what === 'delete') {
-        if (!await confirmDialog({ title: `Delete ${agentName(agent)}?`, message: 'Its token stops working. What it added keeps its name.', action: 'Delete', kind: 'final', typed: String(agent.displayName || agent.key) })) return;
+        if (!await confirmDialog({ title: `Delete ${label()}?`, message: 'Its token stops working. What it added keeps its name.', action: 'Delete', kind: 'final', typed: String(agent.displayName || agent.key) })) return;
         const key = agent.key;
         await ctx.api('DELETE', `/api/users/${encodeURIComponent(key)}`);
         agent = null;
@@ -855,8 +1042,12 @@ export function mountAgentPage(ctx) {
 
   return {
     async open(user) {
-      resetLifetime();
       agent = { ...user };
+      paintLifetimes();
+      spaceList = [];
+      $('[data-agent-space-list]').replaceChildren();
+      $('[data-agent-spaces-empty]').hidden = true;
+      ctx.say(spaceStatus(), '');
       token = null;
       connection = null;
       oldest = null;
@@ -877,7 +1068,7 @@ export function mountAgentPage(ctx) {
       await loadToken();
       paint();
       startPolling();
-      await Promise.all([loadLog(false), loadAsks(), loadChanges(), loadServerLimits()]);
+      await Promise.all([loadLog(false), loadAsks(), loadChanges(), loadServerLimits(), loadSpaces()]);
     },
     close() { stopPolling(); agent = null; token = null; connection = null; guide = null; changeLimits = null; serverLimits = null; usedToday = null; },
   };

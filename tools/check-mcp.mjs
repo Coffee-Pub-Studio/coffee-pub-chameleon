@@ -150,7 +150,7 @@ const rpcError = (r, status, code, what) => {
 const UPLOAD_FIXTURE = path.join(ROOT, 'tools', 'fixtures', 'module-actions', 'fixture-upload');
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mcp-'));
 const single = path.join(base, 'single');
-const onEnv = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' };
+const onEnv = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100' }; // its agents are all the admin's
 
 try {
   const server = await startServer(single, onEnv);
@@ -251,7 +251,9 @@ try {
     assert.deepEqual(out.json, direct.json);
     assert.deepEqual(Object.keys(out.json), ['members']);
     for (const m of out.json.members) assert.deepEqual(Object.keys(m).sort(), ['key', 'name']);
-    assert.ok(out.json.members.some((m) => m.key === A.key && m.name === 'Claude (agent)'), 'the agent as Name (agent)');
+    // The agent with its person's name in front (plan-agent-owners.md, decision 7): the admin made it, so it is the admin's.
+    const adminName = (await call(server, 'GET', '/api/me', { cookie: admin })).json.user.displayName;
+    assert.ok(out.json.members.some((m) => m.key === A.key && m.name === `${adminName}'s Claude (agent)`), "the agent as Person's Name (agent)");
     assert.ok(out.json.members.some((m) => m.key === mia.key && m.name === 'Mia'), 'a person');
     const after = await used();
     assert.equal(after.reads.usedToday, before.reads.usedToday + 3, 'the tool read, the direct read and the me');
@@ -646,7 +648,9 @@ try {
       assert.deepEqual(tools.find((t) => t.name === 'ask_owner').inputSchema.properties.ask.enum, ['add', 'remove', 'moderator']);
       const init = await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, S.T);
       assert.match(init.json.result.instructions, /^You are a set-up agent/);
-      assert.match((await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, O.T)).json.result.instructions, /^You are an agent/);
+      const ordinary = (await rpc(server, 'initialize', { protocolVersion: '2025-06-18' }, O.T)).json.result.instructions;
+      assert.match(ordinary, /^You are an agent\. You act for /, 'an ordinary agent is told whose behalf it is on (plan-agent-owners.md)');
+      assert.doesNotMatch(ordinary, /a person made for you/);
       const theirTools = (await rpc(server, 'tools/list', {}, O.T)).json.result.tools.map((t) => t.name);
       assert.deepEqual(theirTools, TOOL_NAMES, 'the ordinary agent\'s tools are unchanged');
       for (const name of SETUP_TOOL_NAMES.filter((x) => x !== 'me' && x !== 'ask_status')) assert.ok(!theirTools.includes(name), `the ordinary agent is not listed ${name}`); // ask_status is both kinds'
@@ -785,7 +789,7 @@ try {
 
   // --- hosted: each environment its own ------------------------------------------------------------------------------
   await test('hosted: a tool call runs in the environment it was sent to; a token of one is 401 at another', async () => {
-    const hosted = await startServer(path.join(base, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true', AGENT_SETUP: 'true' });
+    const hosted = await startServer(path.join(base, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100', AGENT_SETUP: 'true' });
     const host = await signIn(hosted, 'boss', 'host-password-1', 'admin');
     for (const slug of ['acme', 'beta']) ok(await call(hosted, 'POST', '/api/host/environments', { host: 'admin', cookie: host, body: { slug, name: slug, template: 'project', owner: { login: 'owner', password: 'owner-password-1' } } }), `${slug} made`, 201);
     const acme = await signIn(hosted, 'owner', 'owner-password-1', 'acme');

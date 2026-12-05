@@ -73,7 +73,7 @@ services:
       ENABLE_MFA: "true"
       ADMIN_MFA_LOCKOUT_BYPASS: "false"
       # Agents (an AI with a token, as a member of the spaces it is added to): "true" lets owners turn them on in Manage.
-      # AGENT_TOKENS: "true" # limits, unset as shown: AGENT_READS_PER_MINUTE 60, AGENT_READS_PER_DAY 3000, AGENT_WRITES_PER_MINUTE 20, AGENT_WRITES_PER_DAY 300; AGENT_MAX_ before READS or WRITES sets the most an owner may give one agent
+      # AGENT_TOKENS: "true" # limits, unset as shown: AGENT_READS_PER_MINUTE 60, AGENT_READS_PER_DAY 3000, AGENT_WRITES_PER_MINUTE 20, AGENT_WRITES_PER_DAY 300; AGENT_MAX_ before READS or WRITES sets the most an owner may give one agent; AGENTS_PER_PERSON 5, the most agents one person may connect
       # Set-up agents (an agent that makes and names spaces; needs AGENT_TOKENS too): "true" lets owners turn them on.
       # AGENT_SETUP: "true"
       # Modules' actions for agents run in a process with no network. "namespace" lets uploaded modules' actions run, only
