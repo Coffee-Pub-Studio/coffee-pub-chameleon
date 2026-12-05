@@ -28,7 +28,7 @@
 .meta { color: var(--text-muted); font-size: var(--text-12); }
 
 /* A choice is two parts in one box: the row (its name, the bar, the count) and, only when it has a detail, the detail beneath it. */
-.choice { overflow: hidden; border-radius: var(--radius-small); background: var(--surface-field); }
+.choice { overflow: hidden; border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); background: var(--surface-field); }
 .choice.has-detail > .opt { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 /* A choice nobody can vote in takes a tab stop (polls.js syncTips). The shared tooltip does not show on keyboard focus for a control inside a
    module that already holds focus, so the voters are written out under the choice while it has focus. */
