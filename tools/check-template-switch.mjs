@@ -320,7 +320,7 @@ try {
     const r = await as('PATCH', '/api/settings', { template: 'learning' });
     assert.deepEqual([r.status, r.json.template.id, r.json.template.offerOpen], [200, 'learning', true]);
     const b = await words();
-    assert.deepEqual([b.words.space.one, b.words.member.one], ['course', 'player']);
+    assert.deepEqual([b.words.space.one, b.words.member.one], ['room', 'player']);
     assert.equal((await as('GET', '/api/modules')).json.modules.find((m) => m.id === 'travel').enabled, true, 'still on');
     assert.deepEqual(await as('POST', '/api/environment/template/apply', travelOffer).then((r2) => [r2.status, r2.json]), [409, { error: 'This template changed since it was offered; look at the offer again.' }], "the travel offer is not this template's");
     const app = readJson(path.join(single, 'app.json'));
@@ -879,12 +879,13 @@ try {
     const learningWorkspace = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).workspace;
     const withNotes = (areas) => ({ shared: [...learningWorkspace.shared, { name: 'Notes', shape: 'one', areas }], tabs: learningWorkspace.tabs });
     const edit = (body) => console_('PATCH', '/api/host/templates/learning', body);
+    const sharedName = learningWorkspace.shared[0].name;
     const review = async () => (await console_('GET', '/api/host/environments/delta/template')).json;
     assert.equal((await edit({ workspace: withNotes(['documents']) })).status, 200);
     const open = await review();
     assert.equal(open.template.offerOpen, true, 'a changed workspace opens the offer');
     assert.deepEqual(open.offer.workspace, { spaces: 1, rows: [
-      { index: 0, name: 'Workspace', add: 0, here: 1, differs: [], differsMore: 0 },
+      { index: 0, name: sharedName, icon: learningWorkspace.shared[0].icon, add: 0, here: 1, differs: [], differsMore: 0 },
       { index: 1, name: 'Notes', add: 1, here: 0, differs: [], differsMore: 0 },
     ], full: [] }, 'Beta reads Project through its own template: not counted');
     const confirm = (body, offer = open.offer) => console_('POST', '/api/host/environments/delta/template/apply', { offerId: offer.offerId, version: offer.version, ...body });
@@ -895,7 +896,7 @@ try {
     assert.equal(applied.status, 200, applied.text);
     assert.deepEqual(applied.json.environment.workspaces, { added: 1, replaced: 0, spaces: 1, full: [] });
     const list = await shared(alpha);
-    assert.deepEqual([list.map((l) => l.name), list[1].by, list[1].areas], [['Workspace', 'Notes'], null, ['documents']], 'no person on the host\'s route: no `by`');
+    assert.deepEqual([list.map((l) => l.name), list[1].by, list[1].areas], [[sharedName, 'Notes'], null, ['documents']], 'no person on the host\'s route: no `by`');
     const told = await stream.until((e) => e.type === 'workspace-changed');
     assert.deepEqual([told.spaceId, told.layout, told.change, told.by], [alpha, list[1].id, 'added', 'Admin'], 'the member is told as the admin');
     assert.deepEqual((await review()).offer, null, 'confirmed');
@@ -906,10 +907,10 @@ try {
     assert.deepEqual([words.template.offerOpen, words.offer], [false, null], 'a new version whose workspaces are the same offers nothing');
     assert.equal((await edit({ workspace: withNotes(['whiteboard']) })).status, 200);
     const changed = await review();
-    assert.deepEqual(changed.offer.workspace.rows.map((x) => [x.index, x.name, x.add, x.here, x.differs]), [[0, 'Workspace', 0, 1, []], [1, 'Notes', 0, 1, [{ id: alpha, name: 'Alpha' }]]]);
+    assert.deepEqual(changed.offer.workspace.rows.map((x) => [x.index, x.name, x.add, x.here, x.differs]), [[0, sharedName, 0, 1, []], [1, 'Notes', 0, 1, [{ id: alpha, name: 'Alpha' }]]]);
     const replaced = await confirm({ workspaces: [1], replace: [1] }, changed.offer);
     assert.deepEqual(replaced.json.environment.workspaces, { added: 0, replaced: 1, spaces: 1, full: [] });
-    assert.deepEqual((await shared(alpha)).map((l) => [l.name, l.areas]), [['Workspace', learningWorkspace.shared[0].areas], ['Notes', ['whiteboard']]]);
+    assert.deepEqual((await shared(alpha)).map((l) => [l.name, l.areas]), [[sharedName, learningWorkspace.shared[0].areas], ['Notes', ['whiteboard']]]);
     const saved = await stream.until((e) => e.type === 'workspace-changed' && e.change === 'saved');
     assert.deepEqual([saved.layout, saved.by], [list[1].id, 'Admin']);
     await pause(300);
