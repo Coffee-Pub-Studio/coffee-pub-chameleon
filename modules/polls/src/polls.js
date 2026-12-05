@@ -835,6 +835,8 @@
   }
   $('f-save').addEventListener('click', save);
   $('form').addEventListener('submit', (e) => { e.preventDefault(); save(); });
+  // An error is about what was on the form when Start poll was pressed: the next edit clears it, so it never stays beside a fixed field.
+  for (const type of ['input', 'change']) $('form').addEventListener(type, () => showError(''));
   $('form').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.target.tagName === 'BUTTON') return;
     e.preventDefault();
