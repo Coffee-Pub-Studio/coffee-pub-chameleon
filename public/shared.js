@@ -12,6 +12,7 @@
 // along with those requests by itself. A PDF is fetched here and handed to the sandboxed /viewer/pdf frame, which needs no cookie.
 import '/agreement-redirect.js';
 import { withRef } from '/error-ref.js';
+import { putOnPaper } from '/print-paper.js';
 import { drawDocument } from '/shared-document.js';
 import { bookingPage, visitorBooking } from '/booking-page.js';
 import { fileView, viewState, stopMedia, KINDS, kindOf, size, h, fa, btn, iconBtn, DOWNLOAD_ONLY } from '/file-viewer-views.js';
@@ -166,15 +167,13 @@ function list() {
 }
 
 // ---- a shared page -----------------------------------------------------------------------------------------------------------------
-// The document as a read-only page, with who shared it, the day of the copy and the end, and Print. Print shows the light colours on paper.
-function printPage() {
-  const el = document.documentElement;
-  const was = el.getAttribute('data-theme-mode');
-  const restore = () => { if (was === null) el.removeAttribute('data-theme-mode'); else el.setAttribute('data-theme-mode', was); };
-  el.setAttribute('data-theme-mode', 'light');
-  window.addEventListener('afterprint', restore, { once: true });
-  try { window.print(); } finally { setTimeout(restore, 0); }
-}
+// The document as a read-only page, with who shared it, the day of the copy and the end, and Print. On paper the page is white with the
+// light colours, whatever the theme or the person's mode (print-paper.js, which the app's Print uses too); that holds for the browser's own
+// print as well as the Print button, so it is set when the browser starts to print and put back when it is done.
+let paper = null;
+window.addEventListener('beforeprint', () => { if (!paper) paper = putOnPaper([document]); });
+window.addEventListener('afterprint', () => { if (paper) paper.off(); paper = null; });
+function printPage() { window.print(); }
 function pageView() {
   const d = data.document || { title: data.name || TERMS.page, sections: [] };
   document.title = d.title || data.name || TERMS.page;

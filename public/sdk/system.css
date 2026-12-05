@@ -6947,7 +6947,8 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
 }
 
 /* ---- print (the standard Print: public/module-actions.js, printFrame) ---- */
-/* The module's content area alone, on the paper's width, in the light colours (the page shows its light mode while it prints):
+/* The module's content area alone, on the paper's width, in the light colours (the page shows its light mode while it prints, and its page
+   and panel roles read --surface-paper, white in every theme: public/style.css, the print block; GitHub issue 1546):
    the title bar, the toolbar, the status bar and the rest of the page are left out, and every box around the module lets it run
    on over the pages. A module in a frame is as tall as its own page (--mf-print-h, which its SDK measured). */
 @media print {
