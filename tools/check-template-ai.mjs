@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { waitForOutput } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -63,7 +64,7 @@ try {
   for (const id of ids) {
     const server = await startServer(path.join(tmp, id), { TEMPLATE: id });
     // The environment's template installs and turns on its modules in the background at the start: wait for it.
-    for (let i = 0; i < 300 && !server.output().includes(`Applied the "${id}" template`); i += 1) await new Promise((r) => setTimeout(r, 100));
+    await waitForOutput(server, `Applied the "${id}" template`);
     try {
       const login = await call(server, 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } });
       assert.equal(login.status, 200, login.text);
