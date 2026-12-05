@@ -618,7 +618,7 @@ try {
   // The system layouts (plan-layout-views.md, step 1): with no Calendar or Map on, only the Workspace; a guest has none.
   // No `mine` and no `favorites` (plan-workspaces.md, decision 44): a person's own is a workspace (server/workspaces.js).
   const NEW_SIX = ['budget', 'goals', 'polls', 'research', 'travel', 'vault']; // declared by modules the template does not list: appended in id order, hidden
-  const TABS = { order: ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo', ...NEW_SIX], hide: ['todo', ...NEW_SIX] }; // the Default template's order (the Workspace is no tab)
+  const TABS = { order: ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo', ...NEW_SIX], hide: ['todo', ...NEW_SIX] }; // the template's order (the Workspace is no tab)
   const empty = await expect('member reads', 200, 'GET', L, { cookie: pat });
   // Nothing is on and nothing is shared yet: no workspace, an empty bar, and a first visit that names none (the page opens on its own base tab).
   assert.deepEqual(empty.json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: false, canSetDefault: false });

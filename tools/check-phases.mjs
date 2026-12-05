@@ -618,7 +618,7 @@ try {
   });
 
   await test('branding carries the template\'s phases for the chip (step 3): [] with no template, the ordered list with one', async () => {
-    assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, [], 'the Default template: an empty list, not missing');
+    assert.deepEqual((await call(server, 'GET', '/api/branding')).json.phases, [], 'a template with no phases: an empty list, not missing');
     assert.deepEqual((await asAdmin('GET', '/api/config')).json.phases, [], 'the same through /api/config');
     assert.equal((await asAdmin('PATCH', '/api/settings', { template: 'travel' })).status, 200);
     const ICONS = { planning: 'clipboard-list', booking: 'ticket', buffer: 'hourglass-half', 'pre-trip': 'suitcase-rolling', trip: 'plane', 'post-trip': 'camera' };

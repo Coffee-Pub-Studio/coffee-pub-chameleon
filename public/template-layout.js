@@ -5,8 +5,7 @@
 // picker has no bar of its own (`bar: false`) and each card's piece (mountTemplateLayout) keeps what it holds:
 //   - a layout: the picker, opened on its areas, and "Remove the layout";
 //   - no layout (Gaming, or one removed): a line saying so in plain words, and "Pick a shape" to add one;
-//   - read only (a shipped template in Manage, the Default template in the console): the picker read only, with its
-//     notices, and nothing to press.
+//   - read only (a shipped template in Manage): the picker read only, with its notices, and nothing to press.
 // A shared workspace always has a shape (`required`): its picker is there from the start, with no "Remove the layout".
 // The areas offer the template's own modules that have a place on the canvas (the server's rule: surfaces.canvas; never
 // the chat or the call), and the Calendar rule reads the template's modules (`parts`, as the server's `on`). The maker's
@@ -55,7 +54,7 @@ export function layoutRecord(value, { parts = ['todo'] } = {}) {
 }
 
 // The modules a template's areas may offer, [{ id, name, icon }] in the order given: each of `ids` (the template's
-// modules; every catalog module for the Default template's "*") that has a place on the canvas (`isCanvas(id)`), never
+// modules) that has a place on the canvas (`isCanvas(id)`), never
 // the chat or the call, each once.
 export function templateLayoutModules(ids, { isCanvas = () => true, nameOf = (id) => id, iconOf = () => 'puzzle-piece' } = {}) {
   const seen = new Set();

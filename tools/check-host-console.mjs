@@ -363,10 +363,15 @@ try {
         if (width === 1280) {
           await tab.go('#environments/lisbon-in-may/template');
           await tab.waitFor(tab.visible('#env-template-select'), 'the template chooser');
+          assert.equal(await tab.evaluate("[...document.getElementById('env-template-select').options].some((o) => o.value === 'default' || o.value === '')"), false, 'the switch lists no Default and no empty choice');
           const other = await tab.evaluate("[...document.getElementById('env-template-select').options].map((o) => o.value).find((v) => v !== document.getElementById('env-template-select').value && v !== 'none')");
           await tab.evaluate(`{ const s = document.getElementById('env-template-select'); s.value = ${JSON.stringify(other)}; s.dispatchEvent(new Event('change')); }`);
           await tab.evaluate("document.getElementById('env-template-switch-btn').click()");
           await tab.waitFor("Boolean(document.querySelector('dialog.sdk-dialog-confirm'))", 'the switch dialog');
+          // What is true (plan-template-modules.md, decisions 3 and 4): the words change here and in new spaces, the spaces made keep theirs, the same modules stay on, nothing is deleted.
+          const asked = await tab.evaluate("document.querySelector('dialog.sdk-dialog-confirm').textContent.replace(/\\s+/g, ' ')");
+          assert.match(asked, /Words, icons and module names change now in this environment and in new spaces\. The spaces you have keep their own template\. The same modules stay on\. Nothing is deleted\./);
+          assert.doesNotMatch(asked, /turn off|turns off/, 'no module turns off');
           await tab.evaluate("document.querySelector('dialog.sdk-dialog-confirm [data-ok]').click()");
           await tab.waitFor("document.getElementById('env-template-status').textContent.startsWith('Switched to ')", 'switched');
           await sleep(500);
@@ -381,6 +386,31 @@ try {
             await tab.shot('page-template-review');
           }
         }
+      } finally { await tab.close(); }
+    });
+  }
+
+  // New environment: the Template choice has no Default and none picked to start with; Create waits for one (plan-template-modules.md, "Pages").
+  for (const width of [1280, 390]) {
+    await test(`${width}: New environment starts on "Pick a template" and Create waits for a template`, async () => {
+      const tab = await openTab(port, { width, cookie });
+      try {
+        await tab.go('#environments/new');
+        await tab.waitFor(tab.visible('#new-template'), 'the Template choice');
+        await tab.waitFor("document.querySelectorAll('#new-template input[name=new-template]').length > 1", 'the templates');
+        const start = await tab.evaluate("({ ids: [...document.querySelectorAll('#new-template input[name=new-template]')].map((i) => i.value), checked: document.querySelectorAll('#new-template input:checked').length, pick: document.getElementById('new-template-pick').textContent, pickShown: !document.getElementById('new-template-pick').hidden, disabled: document.getElementById('create-submit').disabled })");
+        assert.equal(start.ids.includes('default'), false, 'no Default');
+        assert.deepEqual([start.checked, start.pick, start.pickShown, start.disabled], [0, 'Pick a template.', true, true], 'none picked, the line says so, Create waits');
+        await tab.shot('create-form-start');
+        await tab.evaluate("document.querySelector('#new-template input[name=new-template]').click()");
+        const picked = await tab.evaluate("({ pickShown: !document.getElementById('new-template-pick').hidden, disabled: document.getElementById('create-submit').disabled })");
+        assert.deepEqual(picked, { pickShown: false, disabled: false }, 'a template picked: the line goes, Create is ready');
+        await tab.shot('create-form-picked');
+        // A radio sits in a label row that is 75 px tall or more and is tapped anywhere on it; the 44 px around its centre reads 2 px short above it, so those are left out here.
+        assert.deepEqual((await tab.layoutProblems()).filter((p) => !/^INPUT is 16px tall/.test(p)), []);
+        await tab.evaluate("document.getElementById('create-cancel').click()");
+        await tab.go('#environments/new');
+        assert.equal(await tab.evaluate("document.getElementById('create-submit').disabled && document.querySelectorAll('#new-template input:checked').length === 0"), true, 'leaving the form empties it: none picked again');
       } finally { await tab.close(); }
     });
   }
@@ -548,7 +578,7 @@ try {
       // The tab list (plan-template-tab-list.md): in the order a new space shows its tabs, the first shown one marked; a move keeps the
       // focus on the pressed button and says where the row went; a hidden row and the order save and read back.
       const tabIds = "[...document.querySelectorAll('#te-tabs [data-tab-id]')].map((r) => r.dataset.tabId + (r.querySelector('[data-tab-show]').checked ? '' : '-'))";
-      assert.deepEqual(await tab.evaluate(tabIds), ['shared:k0', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo-', 'budget-', 'polls-', 'research-', 'travel-', 'vault-', 'goals-', 'schedule-'], 'a copy of Travel: its shared Workspace first, then the workspaces its list names (all shown but To-do, hidden, as every shipped template has it), then the other modules\' workspaces, hidden (Travel does not list the Plan, so its row is gone from the list)');
+      assert.deepEqual(await tab.evaluate(tabIds), ['shared:k0', 'calendar', 'maps', 'conference', 'whiteboard', 'documents', 'todo-', 'budget-', 'polls-', 'research-', 'travel-', 'vault-'], 'a copy of Travel: its shared Workspace first, then the workspaces its list names (all shown but To-do, hidden, as every shipped template has it), and no row for a module Travel does not list (Goals, Planner - Projects)');
       assert.equal(await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId"), 'shared:k0', 'the shared Workspace opens first');
       await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=\"shared:k0\"] [data-tab-move=down]').click()");
       assert.deepEqual([await tab.evaluate("document.getElementById('te-tabs').querySelector('[data-tab-live]').textContent"), await tab.evaluate("document.activeElement.dataset.tabMove + ':' + document.activeElement.closest('[data-tab-id]').dataset.tabId"), await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId")], ['Workspace moved to position 2.', 'down:shared:k0', 'calendar'], 'said, the focus kept on the button, the mark follows');
@@ -559,13 +589,18 @@ try {
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'the tab list saved');
       { const got = await call(port, 'GET', 'admin', '/api/host/templates/tabs-copy', undefined, { cookie }); assert.deepEqual(got.json.template.workspace.tabs, [['calendar', true], ['Workspace', true], ['maps', false], ['conference', true], ['whiteboard', true], ['documents', true], ['todo', false], ['budget', false], ['polls', false], ['research', false], ['travel', false], ['vault', false]].map(([id, show]) => (id === 'Workspace' ? { shared: id, show } : { id, show })), 'the list as the page held it, the shared Workspace by its name, Projects offered, To-do offered and hidden'); }
       await tab.go('#templates/tabs-copy/workspace');
-      await tab.waitFor(`${tab.visible('#te-tabs [data-tab-id]')} && ${tabIds}.join() === 'calendar,shared:k0,maps-,conference,whiteboard,documents,todo-,budget-,polls-,research-,travel-,vault-,goals-,schedule-'`, 'the list read back');
+      await tab.waitFor(`${tab.visible('#te-tabs [data-tab-id]')} && ${tabIds}.join() === 'calendar,shared:k0,maps-,conference,whiteboard,documents,todo-,budget-,polls-,research-,travel-,vault-'`, 'the list read back');
       // A layout refusal (plan-layout-picker.md, step 3): untick a module the layout uses and save. Before saving, the
       // Modules tab and the picker both say so (step 5); the Vault area keeps its name and Vault is no longer offered.
       // sentence with `parts: ['workspace']`, so it lands once in the Default Workspace part and badges that tab alone; the
       // status line says where, never the sentence again.
       await tab.go('#templates/tabs-copy/modules');
       await tab.waitFor(tab.visible('#te-part-modules'), 'the Modules tab of the copy');
+      // A row follows the ticks (tab-list.js syncModuleRows): ticking a module the template did not list draws its row at the end, shown; unticking takes it away.
+      await tab.evaluate("document.querySelector('#te-modules [data-module=goals]').click()");
+      assert.deepEqual(await tab.evaluate("(() => { const li = document.querySelector('#te-tabs [data-tab-id=goals]'); return li ? [li === li.parentElement.lastElementChild, li.querySelector('[data-tab-show]').checked] : null; })()"), [true, true], 'ticking Goals adds its row, last and shown');
+      await tab.evaluate("document.querySelector('#te-modules [data-module=goals]').click()");
+      assert.equal(await tab.evaluate("!document.querySelector('#te-tabs [data-tab-id=goals]')"), true, 'unticking Goals takes its row away');
       await tab.waitFor("document.querySelector('#te-layout .layout-picker-board .layout-picker-area[data-area=\"1\"]') !== null", 'the editor has drawn its layout picker');
       await tab.evaluate("document.querySelector('#te-modules [data-module=vault]').click()");
       assert.equal(await tab.evaluate("document.getElementById('te-modules-layout').textContent"), 'The layout on the Default Workspace tab uses Vault. Tick it again, or take it out of the layout there.', 'said under Modules before saving');

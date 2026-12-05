@@ -22,7 +22,6 @@ export function reasonWord(reason) {
     chat: `The role cannot chat in the ${word('space')}`,
     module: `The role cannot do that in the ${word('module')}`,
     'module-off': 'AI Assistant off',
-    'not-here': `AI Assistant not in the ${word('space')}`,
     signin: 'Not signed in',
     'key-unreadable': 'The saved key could not be read',
     'import-guest': `${word('guest', { many: true, cap: true })} cannot bring in ${word('object', { many: true })}`,

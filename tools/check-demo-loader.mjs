@@ -143,8 +143,8 @@ try {
       assert.ok(readDemoFile(f.slice(0, -5)), `${f} is a valid demo file`);
     }
     assert.ok(!/"password"|"pass"|passwd/i.test(fs.readFileSync(path.join(dir, 'cast', 'people.json'), 'utf8')), 'the cast holds no password');
-    const shipped = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter((id) => id !== 'default').sort();
-    assert.deepEqual(demoFiles.map((f) => f.slice(0, -5)).sort(), shipped, 'every shipped template but Default has a demo');
+    const shipped = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
+    assert.deepEqual(demoFiles.map((f) => f.slice(0, -5)).sort(), shipped, 'every shipped template has a demo');
     assert.deepEqual(listDemos().map((d) => [d.id, d.label]), [['games', 'Games demo'], ['learning', 'Learning demo'], ['mentoring', 'Mentoring demo'], ['project', 'Project demo'], ['travel', 'Travel demo']], 'each demo has its plain name');
     const names = listDemos().map((d) => d.name);
     assert.equal(new Set(names).size, names.length, 'each demo space has a name of its own');

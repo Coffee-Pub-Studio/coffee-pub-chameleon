@@ -22,8 +22,8 @@ const MEASURES = [['dates', 'Dates', 'Each phase has dates, set in Set up.'], ['
 export const measureName = (m) => (MEASURES.find(([v]) => v === m) || MEASURES[0])[1];
 
 // The modules a template can offer, { id, name, icon }: what `catalog` holds (the installed and the built-in ones), in order.
-// Whether the template offers one: "*" is every module; else it is listed.
-export const offers = (t, id) => !t || t.modules === '*' || (isObject(t.modules) && Object.hasOwn(t.modules, id));
+// Whether the template offers one: it is listed.
+export const offers = (t, id) => !t || (isObject(t.modules) && Object.hasOwn(t.modules, id));
 const entryOf = (t, id) => (t && isObject(t.modules) && isObject(t.modules[id]) ? t.modules[id] : {});
 
 // --- Default Workspace ----------------------------------------------------------------------------------------------------
@@ -48,12 +48,12 @@ export function workspaceHtml(t, { editable, catalog, word }) {
   const sharedAbout = `The workspaces a new ${e(word('space'))} starts with, the same for everyone. A ${e(word('moderator'))} can change them in the ${e(word('space'))} later. Each person's own arrangement of one is kept once they change it.`;
   const sharedBox = `<div class="tp-shared-box" data-tw-shared="${e(JSON.stringify(shared))}">${words}</div>`;
   const tabsAbout = `The tabs of a new ${e(word('space'))}, first to last. The first one shown opens first. A workspace shown here is shown for everyone; nobody can hide it.`;
-  const tabs = `<h3>Tabs</h3><p class="hint">${tabsAbout}</p><div data-tw-tabs>${tabListHtml(w.tabs, { editable, workspaces: workspacesOf(catalog), shared: sharedCards(shared) })}</div>`;
+  const tabs = `<h3>Tabs</h3><p class="hint">${tabsAbout}</p><div data-tw-tabs>${tabListHtml(w.tabs, { editable, workspaces: workspacesOf(catalog), shared: sharedCards(shared), listed: t && t.modules })}</div>`;
   return `<div class="tf-labels"><h3>Shared workspaces</h3><p class="hint">${sharedAbout}</p>${sharedBox}${tabs}</div>`;
 }
 // The Default Workspace's fields: the shared workspaces the cards hold (each with a name and a whole shape; template-layout.js
 // draws them) and the tab list.
-export function readWorkspace(root, { editing = true, listed = null } = {}) {
+export function readWorkspace(root, { editing = true } = {}) {
   const shared = [...root.querySelectorAll('[data-tw-key]')].map((card) => {
     let record = null;
     try { const held = card.querySelector('[data-tw-layout]')?.dataset.twLayout; record = held ? JSON.parse(held) : null; } catch { record = null; }
@@ -61,7 +61,7 @@ export function readWorkspace(root, { editing = true, listed = null } = {}) {
     const icon = card.dataset.twIcon || '';
     return record && typeof record.shape === 'string' && Array.isArray(record.areas) && name ? { name, ...(icon ? { icon } : {}), shape: record.shape, areas: record.areas } : null;
   }).filter(Boolean);
-  const tabs = readTabList(root, { listed });
+  const tabs = readTabList(root);
   const workspace = { ...(shared.length || root.querySelector('[data-tw-key], [data-tw-add]') ? { shared } : {}), ...(tabs ? { tabs } : {}) };
   return { workspace: Object.keys(workspace).length ? workspace : (editing ? null : {}) };
 }
@@ -262,12 +262,10 @@ function moduleRow(t, m, { editable, word }) {
   return `<details class="tp-module" data-tm="${e(m.id)}"><summary class="tp-module-head">${head}<span class="hint tp-module-sum">${e(pieces.join(', '))}</span>${used ? `<span class="tp-layout-missing tp-uses" id="${noteId}" data-tm-uses role="status"></span>` : ''}</summary><div class="tp-module-body">${more}</div></details>`;
 }
 export function modulesHtml(t, { editable, catalog, word }) {
-  const all = t && t.modules === '*';
   const plain = catalog.filter((m) => !PLANNER_IDS.includes(m.id));
   const plans = catalog.filter((m) => PLANNER_IDS.includes(m.id));
   const group = (title, hint, list) => (list.length ? `<h3>${e(title)}</h3>${hint ? `<p class="hint">${hint}</p>` : ''}<div class="tp-modules">${list.map((m) => moduleRow(t, m, { editable, word })).join('')}</div>` : '');
-  return (all ? `<p class="hint">The Default template offers every ${e(word('module'))} there is.</p>` : '')
-    + group(word('module', { many: true, cap: true }), editable ? `Tick the ${e(word('module', { many: true }))} this template offers. A ${e(word('space'))} cannot turn one off on its own; for different ${e(word('module', { many: true }))}, it picks another template.` : '', plain)
+  return group(word('module', { many: true, cap: true }), editable ? `Tick the ${e(word('module', { many: true }))} this template sets up. Which ${e(word('module', { many: true }))} are on is set for the ${e(word('environment'))}, not by the template.` : '', plain)
     + group('Plans', `Alternatives: a template offers the planner that fits.`, plans);
 }
 export function readModules(root, t, { editing = true } = {}) {
@@ -323,8 +321,8 @@ export function moduleLabelsHtml(t, { editable, catalog, word }) {
   }).join('');
   return `<div class="tf-labels tp-module-labels"><h3>${e(word('module', { cap: true }))} words</h3><p class="hint">The words each ${e(word('module'))} uses for the things it holds, such as an event or a task. ${editable ? 'Leave a word blank for the usual one. Give both the singular and the plural.' : ''}</p>${groups}</div>`;
 }
-// The template's `modules` with each module's words as the fields say: `{ modules }`, or {} when the page drew none of them (the
-// template offers every module, or none has words). A module the page did not draw is kept as it is.
+// The template's `modules` with each module's words as the fields say: `{ modules }`, or {} when the page drew none of them (no module
+// the template lists has words). A module the page did not draw is kept as it is.
 export function readModuleLabels(root, t) {
   const groups = [...root.querySelectorAll('[data-tml]')];
   if (!groups.length || !isObject(t && t.modules)) return {};

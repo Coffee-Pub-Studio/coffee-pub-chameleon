@@ -39,9 +39,9 @@ const DECLARED = ['calendar', 'conference', 'documents', 'maps', 'schedule', 'to
 const IDS = DECLARED;
 // Every module the server declares a workspace for (the unit cases above pass their own `known`; the server cases see these).
 const ALL_IDS = [...DECLARED, ...['budget', 'goals', 'polls', 'research', 'travel', 'vault']].sort();
-// The order a space made on the Default template starts with (the template writes it; no host list says what it is; its row for the Workspace is passed over).
+// The order a space made on this template starts with (the template writes it; no host list says what it is; its row for the Workspace is passed over).
 const SEEDED = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
-// The workspaces the Default template does not list: appended to a new space's order in id order, and seeded hidden.
+// The workspaces the template does not list: appended to a new space's order in id order, and seeded hidden.
 const LEFT_OUT = ['budget', 'goals', 'polls', 'research', 'travel', 'vault'];
 // What a refused tab id is told: which one, and what to do (the list the person holds is out of date; saving it again cannot work).
 const NOT_HERE = /^(A workspace in the list \(".*"\)|The old Workspace) is not here any more\. Cancel and open Set up again to see the current list\.$/;
@@ -327,7 +327,7 @@ try {
   const keys = { owner: await mk('olive', 'owner'), mod: await mk('mona'), member: await mk('mia'), other: await mk('otto'), modB: await mk('mox') };
   const space = async (name, members, entry) => {
     const id = (await expect(`space ${name}`, 200, 'POST', '/api/spaces', { token: admin, body: { name, members } })).json.space.id;
-    // The Default template gives a new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6; tools/check-template-seed.mjs
+    // The template gives a new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6; tools/check-template-seed.mjs
     // checks it). This check is about the modules' workspaces and the tabs, so these spaces start without it.
     const seeded = (await expect('layouts', 200, 'GET', `/api/spaces/${id}/layouts`, { token: admin })).json.shared.map((l) => l.id);
     for (const sid of seeded) await expect('the seeded Workspace goes', 204, 'DELETE', `/api/spaces/${id}/layouts/${sid}`, { token: admin });
@@ -360,7 +360,7 @@ try {
   ok(got.canSetDefault === false, 'and cannot set them');
   for (const [who, token] of [['admin', T.admin], ['owner', T.owner], ['moderator of the space', T.mod]]) {
     const r = (await call('GET', L(A), { token })).json;
-    same([r.canSetDefault, r.tabs], [true, { order: [...SEEDED, ...LEFT_OUT], hide: ['todo', ...LEFT_OUT] }], `${who}: canSetDefault and the tabs, whole (the Default template's order and it hides To-do, then the workspaces it leaves out, hidden)`);
+    same([r.canSetDefault, r.tabs], [true, { order: [...SEEDED, ...LEFT_OUT], hide: ['todo', ...LEFT_OUT] }], `${who}: canSetDefault and the tabs, whole (the template's order and it hides To-do, then the workspaces it leaves out, hidden)`);
   }
   // No existence leaks and no tabs for a guest: system is [] and nothing about tabs.
   for (const [who, query, extra] of [['guest link', asGuest, {}], ['door guest', `?space=${A}`, { cookie: doorCookie }]]) {
@@ -558,7 +558,7 @@ try {
   await expect('the Planner turns off', 200, 'PATCH', '/api/modules/schedule', { token: admin, body: { enabled: false } });
   ok(!(await idsOf(G, T.owner)).includes('schedule'), 'the module off: no Projects tab, the owner included');
   await expect('and back on', 200, 'PATCH', '/api/modules/schedule', { token: admin, body: { enabled: true } });
-  ok((await idsOf(A, T.member)).includes('schedule'), 'a space on the Default template (every module offered) lists it too');
+  ok((await idsOf(A, T.member)).includes('schedule'), 'a space on a template that does not list it still lists it (the enabled list decides)');
 
   // -- To-do (`todo`, plan-todo-list.md, decision 7): the To-do window opened large, a Fixed Workspace like Projects ------------
   // Listed while To-do is on in the space; every shipped template leaves it out of its tab list, so it is hidden until an owner shows it.

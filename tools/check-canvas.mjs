@@ -179,7 +179,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
       const nameOf = (id) => names[id] || id;
       const line = (layout, more = {}) => layoutLine({ layout, nameOf, ...more });
       return [
-        ['the Default template: one empty area', line({ shape: 'one', areas: [null] }), 'One empty area opens. Each person chooses what goes in it.'],
+        ['a template: one empty area', line({ shape: 'one', areas: [null] }), 'One empty area opens. Each person chooses what goes in it.'],
         ['one module', line({ shape: 'one', areas: ['polls'] }), 'Polls fills the workspace.'],
         ['two equal, one empty', line({ shape: 'two-equal', areas: ['calendar', null] }), 'Calendar and an empty area open side by side, the same width. Each person chooses what goes in the empty area.'],
         ['Projects: wide and narrow, To-do narrow beside the Project plan', line({ shape: 'wide-narrow', areas: ['schedule', 'todo'] }), 'Project plan opens wide, with To-do narrow beside it.'],
@@ -921,7 +921,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const emptyOne = place('wide-narrow', ['documents', null], 1200);
   if (emptyOne.empty.join() !== '2' || emptyOne.closed.length || emptyOne.columns.length !== 2 || emptyOne.slots[1].id !== null || !close(emptyOne.columns[1].width, 400)) fail(F, `an empty area keeps its column with the chooser: ${JSON.stringify(emptyOne)}`);
   const allEmpty = place('one', [null], 1200);
-  if (allEmpty.empty.join() !== '1' || allEmpty.slots.length !== 1 || allEmpty.slots[0].id !== null) fail(F, 'the Default template\'s shape: one empty area, with the chooser');
+  if (allEmpty.empty.join() !== '1' || allEmpty.slots.length !== 1 || allEmpty.slots[0].id !== null) fail(F, 'a template\'s shape: one empty area, with the chooser');
   // A guest has no chooser, and a phone no placeholder: the empty area closes up and is not a reason to leave anything out.
   const guestSees = place('wide-narrow', ['documents', null], 1200, { chooser: false });
   if (guestSees.empty.length || guestSees.closed.join() !== '2' || guestSees.columns.length !== 1 || !close(guestSees.columns[0].share, 100, 1e-9) || guestSees.left.length) fail(F, `a guest: the empty area closes up and area 1 takes the view: ${JSON.stringify(guestSees)}`);

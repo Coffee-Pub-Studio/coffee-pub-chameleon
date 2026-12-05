@@ -253,7 +253,7 @@ try {
   const file = path.join(dir, 'workspaces.json');
   const stored = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 
-  // The Default template gave the space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the one everyone arranges for themselves.
+  // The template gave the space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the one everyone arranges for themselves.
   const L = `/api/spaces/${A}/layouts`;
   const SH = (await call('GET', L, { token: admin })).json.shared[0];
   // Every person in the space keeps their own arrangement of it: not a tab of theirs, and a `base` of the shared workspace's `at`.

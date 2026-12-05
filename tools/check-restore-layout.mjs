@@ -9,7 +9,7 @@
  *   - a guest has no tabs: the owner's default when it is a shared workspace, else the first shared one; nothing written
  *   - nothing chosen is nothing remembered (Thomas, 2026-11-19): a workspace of one's own with an empty area shows it with
  *     the chooser on every visit until the person puts a module in; then their own arrangement wins, even after they close it
- *     (a blank canvas, not the area again). A shared workspace (the Default template's Workspace) is locked
+ *     (a blank canvas, not the area again). A shared workspace (a template's Workspace) is locked
  *     (plan-shared-workspaces.md, step 4): no area and no chooser there
  *   - the left nav (plan-left-nav-layout.md, step 4): its rows are layoutTabs() in order, a row press shows that workspace
  *     and writes the last layout, the status strip and the work area start at its right edge; Home and a guest have none

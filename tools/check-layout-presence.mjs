@@ -106,7 +106,7 @@ try {
   const { call, openStream } = client(server.port);
   const { T, keys, A, B, link, pass, expect } = await seedSpace(call, () => { n += 1; });
   const W = (id = A) => `/api/spaces/${id}/where`;
-  // The Default template gives each new space a shared workspace, "Workspace": a tab to say (plan-shared-workspaces.md, step 6).
+  // A template gives each new space a shared workspace, "Workspace": a tab to say (plan-shared-workspaces.md, step 6).
   const SH = (await call('GET', `/api/spaces/${A}/layouts`, { who: T.admin })).json.shared[0].id;
   const live = async (who, id = A) => { const s = await openStream(`/api/live?space=${id}`, who); open.push(s); return s; };
   const sentence = (r, label) => { assert.match(r.json?.error || '', /^[A-Z"][^\n]*\.$/, `${label}: one plain sentence (${r.text})`); n += 1; };
