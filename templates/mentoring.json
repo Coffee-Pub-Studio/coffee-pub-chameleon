@@ -1,24 +1,20 @@
 {
   "id": "mentoring",
   "name": "Mentoring",
-  "description": "Grow with a mentor: goals, next steps, check-ins and a meeting log.",
-  "version": 12,
+  "description": "Grow with a mentor: goals, next steps, check-ins, meeting logs and more.",
+  "version": 13,
   "words": {
     "space": {
-      "one": "mentorship",
-      "many": "mentorships"
+      "one": "room",
+      "many": "rooms"
     }
-  },
-  "home": {
-    "one": "Mentorships",
-    "many": "Mentorships"
   },
   "icons": {
     "home": "handshake-angle"
   },
   "lobby": {
-    "name": "Common room",
-    "description": "Everyone in every mentorship."
+    "name": "Lobby",
+    "description": "A shared space where everyone can learn and guide each other."
   },
   "modules": {
     "goals": {
@@ -35,13 +31,11 @@
       }
     },
     "todo": {
-      "name": "Next steps",
       "settings": {
         "inCalendar": true
       }
     },
     "calendar": {
-      "name": "Check-ins",
       "labels": {
         "event": {
           "one": "check-in",
@@ -127,42 +121,60 @@
     },
     "vault": {},
     "assistant": {},
+    "polls": {},
+    "weather": {},
+    "whiteboard": {},
     "chat": {},
     "conference": {}
   },
   "call": {
-    "joinOnEntry": false,
+    "joinOnEntry": true,
     "position": "top",
     "layout": "grid"
   },
   "workspace": {
     "shared": [
-      { "name": "Workspace", "shape": "wide-split", "areas": ["documents", "todo", "goals"] }
+      { "name": "Workshop", "icon": "diagram-project", "shape": "wide-split", "areas": ["documents", "todo", "goals"] }
     ],
     "tabs": [
-      { "shared": "Workspace", "show": true },
-      { "id": "calendar", "show": true },
       { "id": "conference", "show": true },
+      { "shared": "Workshop", "show": true },
+      { "id": "whiteboard", "show": true },
       { "id": "documents", "show": true },
-      { "id": "todo", "show": false }
+      { "id": "vault", "show": true },
+      { "id": "research", "show": true },
+      { "id": "todo", "show": true },
+      { "id": "goals", "show": true },
+      { "id": "calendar", "show": true },
+      { "id": "polls", "show": true },
+      { "id": "budget", "show": true }
     ]
   },
   "phases": [
     {
-      "id": "start",
-      "icon": "flag",
-      "label": "Getting started"
-    },
-    {
-      "id": "grow",
+      "id": "developing",
       "icon": "seedling",
-      "label": "Growing",
-      "main": true
+      "label": "Developing",
+      "main": true,
+      "color": "#1e5fd0"
     },
     {
-      "id": "review",
-      "icon": "clipboard-check",
-      "label": "Review"
+      "id": "proficient",
+      "icon": "chart-line",
+      "label": "Proficient",
+      "color": "#2e9e3e"
+    },
+    {
+      "id": "accomplished",
+      "icon": "award",
+      "label": "Accomplished",
+      "color": "#008080"
+    },
+    {
+      "id": "mastered",
+      "icon": "trophy",
+      "label": "Mastered",
+      "color": "#7b3fb5"
     }
   ],
   "phaseMeasure": "goals",

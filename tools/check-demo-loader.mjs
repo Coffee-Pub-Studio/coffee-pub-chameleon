@@ -60,7 +60,7 @@ const OTHERS = {
   games: { want: { schedule: 26, research: 8, documents: 3, todo: 9, calendar: 13, budget: 8, polls: 2, chat: 17 }, space: 'game', planner: ['schedule', 'Planner - Projects'], names: {}, measure: 'progress', phases: [['ideation'], ['planning'], ['creation']] }, // Gaming names no module and has three phases (step 5); its demo data still fills Projects
   project: { want: { schedule: 21, todo: 11, calendar: 25, budget: 9, research: 6, documents: 2, polls: 1, chat: 15 }, space: 'project', planner: ['schedule', 'Project plan'], names: { budget: 'Budget' }, measure: 'dates', phases: [['start'], ['build'], ['wrap']] },
   learning: { want: { goals: 27, todo: 10, calendar: 14, research: 6, documents: 2, chat: 14 }, space: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).words.space.one, planner: ['goals', 'Learning Plan'], names: { todo: 'Exercises', research: 'Research', calendar: 'Calendar' }, measure: 'goals', phases: [['learn', true, 2, 2], ['practice', false, 1, 3, true], ['review', false, 0, 1]] },
-  mentoring: { want: { goals: 21, todo: 8, calendar: 10, research: 4, documents: 1, chat: 13 }, space: 'mentorship', planner: ['goals', 'Development plan'], names: { todo: 'Next steps', calendar: 'Check-ins' }, measure: 'goals', phases: [['start', true, 1, 1], ['grow', false, 1, 3, true], ['review', false, 0, 1]] },
+  mentoring: { want: { goals: 21, todo: 8, calendar: 10, research: 4, documents: 1, chat: 13 }, space: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'mentoring.json'), 'utf8')).words.space.one, planner: ['goals', 'Development plan'], names: { todo: 'To-do', calendar: 'Calendar' }, measure: 'goals', phases: [['developing', true, 1, 1], ['proficient', false, 1, 3, true], ['accomplished', false, 0, 1], ['mastered', false, 0, 0]] },
 };
 const TODAY = '2031-03-01';
 // Who last wrote each object, per module (the item's `by`, as a demo login): the demo people, never the admin who ran the loader.
@@ -378,7 +378,7 @@ try {
         if (o.measure === 'progress') { assert.equal(got.done, false, `${pid}: the switch, not flipped`); continue; }
         if (o.measure !== 'goals') { assert.equal(got.done, undefined); continue; }
         assert.equal(got.done, done, `${pid} done is ${done}`);
-        assert.deepEqual(got.goals, { done: d, total: t }, `${pid} counts ${d} of ${t} goals`);
+        assert.deepEqual(got.goals, t ? { done: d, total: t } : undefined, `${pid} counts ${d} of ${t} goals (a phase no goal names has no count)`);
         assert.equal(Boolean(got.current), Boolean(current), `${pid} is ${current ? '' : 'not '}the current phase`);
       }
       if (o.measure === 'dates' && o.phases.length) assert.ok(space.phases.build && space.phases.build.start, 'the phases have their dates');

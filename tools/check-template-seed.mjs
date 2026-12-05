@@ -9,10 +9,10 @@
  *   1. the seeded shared workspace: one, named "Workspace", with the shape and areas the Workspace had (the table OLD below is the
  *      shipped templates' layouts as they were before step 6; Gaming named none, so its Workspace is one empty area), `by` the
  *      person who made the space, and an `at`;
- *   2. the space's tabs: the template's list in its order with the Workspace where the template puts it (second in Gaming, first
+ *   2. the space's tabs: the template's list in its order with the Workspace where the template puts it (second in Gaming and Mentoring, first
  *      in the others), the rows it does not show hidden, then every known workspace it leaves out appended in id order, hidden;
- *   3. the first visit: `defaultLayout` on the space and what GET .../layouts says opens first: the Workspace, except Gaming,
- *      which opens on the Conference as before; a guest gets the first shared workspace shown;
+ *   3. the first visit: `defaultLayout` on the space and what GET .../layouts says opens first: the Workspace, except Gaming and Mentoring,
+ *      which open on the Conference as before; a guest gets the first shared workspace shown;
  *   4. a later change of template (or of the shared workspace's template) touches none of it.
  * And a space made with no template named records the environment's template (Project here) and is seeded from it.
  */
@@ -36,7 +36,8 @@ const OLD = {
   games: { name: 'Overview', shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'], first: 'conference' },
   // Education's is a workspace of its own name now (step 5), read from the template: Whiteboard wide on the left, the Vault top right, Documents below it.
   learning: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'], first: 'workspace' },
-  mentoring: { shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'workspace' },
+  // Mentoring's is a workspace of its own name now (step 5), read from the template: Documents wide on the left, To-do top right, Goals below it; the Conference opens first.
+  mentoring: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'mentoring.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'conference' },
   project: { shape: 'wide-narrow', areas: ['schedule', 'todo'], first: 'workspace' },
   // Travel's is the Overview now (plan-template-modules.md, step 5): Itinerary wide, Budget above To-do.
   travel: { name: 'Overview', shape: 'wide-split', areas: ['travel', 'budget', 'todo'], first: 'workspace' },
