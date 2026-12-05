@@ -206,7 +206,7 @@ No setting is added. Each step reverts alone, step 2 first. A reverted server le
 
 ## Not in this plan
 
-- The template's `tabs` order applied to existing spaces (decision 6 keeps each space's own).
+- The template's `tabs` order applied to existing spaces by the offer (decision 6 keeps each space's own). A space brings itself to its template's names and order with the per-space **Reset tabs to the template** button, Thomas's decision 1 in [plan-template-tab-list](plan-template-tab-list.md); the offer stays as it is.
 - Removing a workspace from spaces because the template dropped it.
 - An undo of a confirm across spaces.
 - An offer for a space whose own template differs from the environment's, or whose own template is changed in Set up (question 7).
