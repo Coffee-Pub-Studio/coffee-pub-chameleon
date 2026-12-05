@@ -4208,6 +4208,14 @@ function agentNameOf(agent) {
   const person = personOfAgent(agent);
   return person ? `${person.displayName}'s ${own}` : own;
 }
+// An agent as the review views name it: { key, name (its own plain display name), person?: { key, name } }. `person` only for
+// an ordinary agent whose person still exists, so a page can draw "<person>'s Claude (agent)" (plan-agent-owners.md, decision 7).
+// The one place a change's or an ask's `agent` is built.
+const agentRefOf = (key) => {
+  const agent = store.userByKey(key);
+  const person = personOfAgent(agent);
+  return { key, name: agent?.displayName ?? null, ...(person ? { person: { key: person.key, name: person.displayName } } : {}) };
+};
 const AGENT_TOKEN_INVALID = 'That agent token is not valid.';
 const AGENT_CANT = "An agent can't do that.";
 const AGENT_CANT_ASK = "An agent can't ask for that.";
@@ -7137,7 +7145,7 @@ function agentChangeOut(given, who, { withSpace = false } = {}) {
   const undoer = c.undoneBy ? store.userByKey(c.undoneBy) : null;
   const kinds = [...new Set(objects.map((x) => x.object.kind))];
   return {
-    id: c.id, change, agent: { key: c.agent, name: store.userByKey(c.agent)?.displayName ?? null },
+    id: c.id, change, agent: agentRefOf(c.agent),
     // A delete made without asking (no person approved it; plan-agent-delete-and-roles.md, A4).
     ...(group.length === 1 && directDelete(c) ? { direct: true } : {}),
     space: { id: c.space, name: space?.name ?? null },
@@ -7907,7 +7915,7 @@ const deleteAskForAgent = (a) => ({
   state: a.state, at: isoOf(a.at), expiresAt: isoOf(agentRecordsHere().endsAt(a)), ...(a.decidedAt ? { decidedAt: isoOf(a.decidedAt) } : {}),
 });
 // One delete ask as a list shows it to `who` (moduleViewer's): the object as the server resolves it now, never what the
-// agent said of it: { id, ask: "delete", agent: { key, name }, space: { id, name }, object, moduleName, kind (the module's
+// agent said of it: { id, ask: "delete", agent: { key, name, person?: { key, name } }, space: { id, name }, object, moduleName, kind (the module's
 // word), title, madeBy?: { key, name }, version (send it back with an approval), reason? (the agent's own words), goesWith:
 // { children, holders }, links, state, at, expiresAt, decidedAt?, decidedBy?, text, decidable, why? }. `title`, `madeBy`,
 // `goesWith` and `links` only for a person who may read the module there. `why` says in one sentence why `who` can't approve
@@ -7938,7 +7946,7 @@ function deleteAskOut(a, who, { withSpace = false } = {}) {
   const ref = { module: a.object.module, kind: a.object.kind, id: a.object.id, scope: 'space', space: a.space };
   const decider = a.decidedBy ? store.userByKey(a.decidedBy) : null;
   return {
-    id: a.id, ask: 'delete', agent: { key: a.agent, name: store.userByKey(a.agent)?.displayName ?? null },
+    id: a.id, ask: 'delete', agent: agentRefOf(a.agent),
     space: { id: a.space, name: space?.name ?? null }, object: ref,
     moduleName: found ? modules.shownName(found.manifest) : null, kind: kindWord(found, a.object.kind), title,
     ...(maker ? { madeBy: { key: maker.key, name: maker.agent ? agentShownName(maker) : maker.displayName } } : {}),

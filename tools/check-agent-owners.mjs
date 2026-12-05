@@ -534,6 +534,13 @@ try {
     ok(hers, "Mia's review list");
     assert.deepEqual(hers.json.waiting.map((a) => a.id).sort(), [own.json.ask.id, notHers.json.ask.id].sort());
     assert.equal((await reviewOf(adm)).json.waiting.length, 3, 'the admin sees every ask');
+    // Step 1d: the ask's `agent` names the person (the page draws "<person>'s Claude (agent)"), `name` stays the agent's own plain name.
+    const askAgent = (list, id) => list.find((a) => a.id === id).agent;
+    assert.deepEqual(askAgent(hers.json.waiting, own.json.ask.id), { key: miaA.key, name: 'Claude', person: { key: miaR.key, name: 'Mia' } }, "Mia's own list: her own name");
+    assert.deepEqual(askAgent((await reviewOf(adm)).json.waiting, olgas.json.ask.id), { key: olgaA.key, name: 'Claude', person: { key: olgaR.key, name: 'Olga' } }, "the admin's list: Olga's agent names Olga");
+    const asksOfAgent = await c('GET', `/api/users/${miaA.key}/asks`, { cookie: adm });
+    ok(asksOfAgent, "the agent's own asks read");
+    assert.deepEqual(askAgent(asksOfAgent.json.asks, own.json.ask.id), { key: miaA.key, name: 'Claude', person: { key: miaR.key, name: 'Mia' } }, "GET /api/users/:key/asks carries the person too");
     refused(await reviewOf(samC), 'a member with no agent here', "Only owners, the admin, this space's moderators and the person an agent acts for see what it changed here.");
     // Another person's agent's ask: not Mia's to answer.
     const version = (await polls())['poll:p1'].version;
@@ -555,6 +562,10 @@ try {
     const changeId = yes.json.change.id;
     refused(await c('POST', `/api/spaces/${campR}/changes/${changeId}/undo`, { cookie: samC, body: {} }), 'Sam undoes', "Only owners, the admin, this space's moderators and the person an agent acts for see what it changed here.");
     assert.ok((await reviewOf(miaC)).json.done.some((x) => x.id === changeId && x.undoable), 'her list offers the Undo');
+    // Step 1d: a change names the person the same way, on the review read and on the agent's own list.
+    const person = { key: miaR.key, name: 'Mia' };
+    assert.deepEqual((await reviewOf(miaC)).json.done.find((x) => x.id === changeId).agent, { key: miaA.key, name: 'Claude', person }, 'the review list');
+    assert.deepEqual((await c('GET', `/api/users/${miaA.key}/changes`, { cookie: adm })).json.changes.find((x) => x.id === changeId).agent, { key: miaA.key, name: 'Claude', person }, "GET /api/users/:key/changes");
     ok(await c('POST', `/api/spaces/${campR}/changes/${changeId}/undo`, { cookie: miaC, body: {} }), 'Mia undoes it');
     assert.ok((await polls())['poll:p1'], 'back');
     ok(await answerAsk(adm, notHers.json.ask.id, { decision: 'decline' }), 'the admin declines the other');
@@ -606,6 +617,13 @@ try {
     stored.users.push({ key: 'setupag1', login: 'agent-setupag1', displayName: 'Claude', role: 'member', agent: true, kind: 'setup', createdAt: new Date().toISOString() });
     campStored.members.push('setupag1');
     fs.writeFileSync(file, JSON.stringify(stored));
+    // And an edit of that set-up agent's, in the records (no route lets a set-up agent make one), for step 1d's case. A set-up agent never has a
+    // delete ask that stays waiting (tidySetupAsks ends it), so its ask is not reachable; the ask view builds `agent` through the same agentRefOf.
+    const recordsFile = path.join(reachDir, 'agent-records.json');
+    const records = JSON.parse(fs.readFileSync(recordsFile, 'utf8'));
+    const pointer = { module: 'polls', kind: 'poll', id: 'p9', scope: 'space', key: 'poll:p9' };
+    records.changes.push({ id: 'b2b2b2b2b2b2b2b2', agent: 'setupag1', space: campR, change: 'edited', at: Date.now(), object: pointer, versionAfter: 2, held: false });
+    fs.writeFileSync(recordsFile, JSON.stringify(records));
     srv = await startServer(reachDir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENT_SETUP: 'true' });
     refused(await readChat(miaA, campR), 'her agent in Camp', NO_SPACE, 404);
     assert.ok(!(await me(miaA)).spaces.some((x) => x.id === campR), 'nor in its me');
@@ -686,6 +704,17 @@ try {
     assert.equal(byKey((await listed(sam, campR)).agentsHere)[maxA.key].working, false, 'turned off: not working');
     ok(await c('PATCH', `/api/users/${maxA.key}`, { cookie: maxS, body: { off: false } }), 'and on');
     assert.equal(byKey((await listed(sam, campR)).agentsHere)[maxA.key].working, true, 'on again');
+  });
+
+  await test("the review views: a set-up agent's change carries no person; an ordinary agent's do; name stays the plain name", async () => {
+    const adm3 = await signIn(srv, 'admin', 'admin-password-1');
+    const review = (await c('GET', `/api/spaces/${campR}/agent-review`, { cookie: adm3 })).json;
+    const change = review.done.find((x) => x.id === 'b2b2b2b2b2b2b2b2');
+    assert.ok(change, JSON.stringify(review).slice(0, 1500));
+    assert.deepEqual(change.agent, { key: 'setupag1', name: 'Claude' }, "a set-up agent's change: no person");
+    assert.deepEqual((await c('GET', '/api/users/setupag1/changes', { cookie: adm3 })).json.changes.find((x) => x.id === 'b2b2b2b2b2b2b2b2').agent, { key: 'setupag1', name: 'Claude' }, 'and on its own list');
+    assert.ok(review.done.some((x) => x.agent.key === miaA.key && x.agent.person?.name === 'Mia'), "an ordinary agent's change, in the same list, carries Mia");
+    assert.ok(review.done.every((x) => !/'s |\(/.test(x.agent.name)), 'name is never the label');
   });
 
   await test('agentsHere is derived: not in the stored record nor in an environment export', async () => {
