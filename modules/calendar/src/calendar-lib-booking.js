@@ -18,13 +18,13 @@ const BK_ORIGINS_MAX = 5;
   const BK_LIMITS = { title: 80, showAs: 60, description: 1000, place: 300, question: 120, note: 300 };
 
   // A new page starts from the server's own defaults: weekdays 9:00 to 17:00, 30 minutes, every 30 minutes, 4 hours' notice, 60 days
-  // ahead, no gaps, no limit a day, every one of the person's other calendars blocking time, no spaces.
-  function bkDefaultPage({ showAs, tz, external }) {
+  // ahead, no gaps, no limit a day, the given other calendars and spaces blocking time (the Calendar gives its own space).
+  function bkDefaultPage({ showAs, tz, external, spaces }) {
     const day = [['09:00', '17:00']];
     return {
       title: '', description: '', showAs: showAs || '', on: true, lengths: [30], step: 30, tz: tz || 'UTC',
       hours: { mon: day, tue: day, wed: day, thu: day, fri: day, sat: [], sun: [] },
-      before: 0, after: 0, notice: 240, ahead: 60, perDay: null, blocks: { external: [...(external || [])], spaces: [] }, place: '', questions: [], origins: [],
+      before: 0, after: 0, notice: 240, ahead: 60, perDay: null, blocks: { external: [...(external || [])], spaces: [...(spaces || [])] }, place: '', questions: [], origins: [],
     };
   }
 

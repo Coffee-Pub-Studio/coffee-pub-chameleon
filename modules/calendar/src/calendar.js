@@ -830,11 +830,14 @@
 
   // --- booking pages (plan-booking-pages.md, step 7) ------------------------------------------------------------------
   // A person who may publish (the `booking` permission; owners and the admin always) sets up pages where a visitor with no account
-  // picks a free time and books it: the toolbar's Booking pages button opens the list (host.booking.pages, remember, newAddress,
-  // update, remove) and the form that makes or edits a page (host.ui.editor). Their bookings (host.booking.bookings) are drawn on
-  // this calendar by the same drawing as every other item, marked as bookings, never stored here and never shown in a space. The
+  // picks a free time and books it, in a space's Calendar (decision 5: a page belongs to the space it was made in, never the
+  // environment page's aggregated view): the toolbar's Booking pages button opens that space's list (host.booking.pages({ space }),
+  // remember, newAddress, update, remove) and the form that makes or edits a page (host.ui.editor). Their bookings
+  // (host.booking.bookings({ space })) are drawn on this calendar by the same drawing as every other item, marked as bookings,
+  // never stored here, only to the person. Other calendars are never shown in a space; the server gives a page its default. The
   // server holds every rule and says every refusal in a plain sentence, shown as it comes (calendar-lib-booking.js, bkRefusal).
-  const showsBookings = info.context.scope === 'environment' && Boolean(host.booking && typeof host.booking.bookings === 'function') && host.can('booking');
+  const bookingSpace = inSpace ? String(info.context.spaceId || '') : ''; // booking pages belong to a space (plan-booking-pages.md, decision 5): never on the environment page
+  const showsBookings = Boolean(bookingSpace) && Boolean(host.booking && typeof host.booking.bookings === 'function') && host.can('booking');
   const BOOKING_ENTRY = { id: 'booking-pages', label: 'Booking pages', icon: 'calendar-check' }; // after the date group; the page's row sets its place
   const BOOKING_BACK = { id: 'booking-pages', label: 'Back to calendar', icon: 'chevron-left' };
   const canSetUpBooking = showsBookings && part !== 'panel'; // the page's main part and the module's own page; never the Agenda panel beside it
@@ -866,7 +869,7 @@
     const want = { from: addDays(need.from, -31), to: addDays(need.to, 31) };
     bookingsWindow = want;
     const ticket = ++bookingsTicket;
-    host.booking.bookings(bkRangeDays(want.from, want.to)).then((got) => {
+    host.booking.bookings({ ...bkRangeDays(want.from, want.to), space: bookingSpace }).then((got) => {
       if (ticket !== bookingsTicket) return;
       takeBookings(got && got.bookings);
       render();
@@ -934,10 +937,18 @@
   });
 
   // --- the list of booking pages ---
+  // The spaces the person is in (host.spaces), read once: the form's "what blocks your time" ticks and this space's name. The Lobby is not one.
+  let bookingSpacesAsked = null;
+  function bookingSpaces() {
+    if (!bookingSpacesAsked) {
+      bookingSpacesAsked = host.spaces().then((list) => (Array.isArray(list) ? list : []).filter((r) => r && r.id && r.id !== LOBBY).map((r) => ({ id: String(r.id), name: String(r.name || '') }))).catch(() => []);
+    }
+    return bookingSpacesAsked;
+  }
   async function loadBookingPages() {
     bookingPageError = '';
     try {
-      bookingPageList = (await host.booking.pages()).pages || [];
+      bookingPageList = (await host.booking.pages({ space: bookingSpace })).pages || [];
     } catch (err) {
       bookingPageList = null;
       bookingPageError = bkRefusal(err.message, word('owner', { a: true }));
@@ -1087,11 +1098,9 @@
     box.innerHTML = formQuestions.map(questionRowHtml).join('') + (formQuestions.length < BK_QUESTIONS_MAX ? '<button type="button" class="btn btn-small" data-q-add>Add a question</button>' : '');
   }
   const checkRow = (name, value, label, on) => `<label class="sdk-choice-row"><input type="checkbox" name="${name}" value="${esc(value)}"${on ? ' checked' : ''}><span>${esc(label)}</span></label>`;
-  function pageFormHtml(p, others) {
+  function pageFormHtml(p, spaces) {
     const tz = p.tz;
-    const blocksExt = new Set(p.blocks.external);
     const blocksSp = new Set(p.blocks.spaces);
-    const spaces = [...spaceInfo.values()].filter((r) => r.id !== LOBBY);
     const typed = p.lengths.filter((m) => !BK_LENGTHS.includes(m))[0];
     return `
       <h4 class="bk-h">About</h4>
@@ -1119,8 +1128,8 @@
       <label class="sdk-field" data-field="perDay"><span class="sdk-label">At most a day <span class="sdk-optional">(optional)</span></span><input id="bk-perday" type="number" min="1" max="20" step="1" inputmode="numeric" value="${p.perDay === null ? '' : p.perDay}"><span class="sdk-hint">Leave empty for no limit.</span>${errSlot('perDay')}</label>
       <h4 class="bk-h">What blocks your time</h4>
       <div class="sdk-field" data-field="blocks" role="group" aria-labelledby="bk-blocks-l"><span class="sdk-label" id="bk-blocks-l">A time is not offered when you are busy in</span>
-        <div class="sdk-choice-list" id="bk-blocks">${others.map((c) => checkRow('ext', c.id, `${c.name} (only you)`, blocksExt.has(c.id))).join('')}${spaces.map((r) => checkRow('sp', r.id, r.name, blocksSp.has(r.id))).join('')}${!others.length && !spaces.length ? `<p class="sdk-hint">You have no other calendars and no ${esc(word('space', { many: true }))} here. Only your bookings block time.</p>` : ''}</div>
-        <span class="sdk-hint">Visitors never see these events or their names, only that you are not free.</span>${errSlot('blocks')}</div>
+        <div class="sdk-choice-list" id="bk-blocks">${spaces.map((r) => checkRow('sp', r.id, r.name, blocksSp.has(r.id))).join('')}</div>
+        <span class="sdk-hint">Your own other calendars block time too; they are not listed here. Visitors never see these events or their names, only that you are not free.</span>${errSlot('blocks')}</div>
       <h4 class="bk-h">Place</h4>
       <label class="sdk-field" data-field="place"><span class="sdk-label">Place or call link <span class="sdk-optional">(optional)</span></span><textarea id="bk-place" rows="2" maxlength="${BK_LIMITS.place}">${esc(p.place)}</textarea><span class="sdk-hint">Visitors see it only after they book.</span>${errSlot('place')}</label>
       <h4 class="bk-h">Your website</h4>
@@ -1138,7 +1147,7 @@
       lengths: bkLengths(ticked('len'), val('bk-len-other')), step: Number(val('bk-step')), tz: val('bk-tz'),
       hours: JSON.parse(JSON.stringify(formHours)), before: Number(val('bk-before')), after: Number(val('bk-after')), notice: Number(val('bk-notice')),
       ahead: Number(val('bk-ahead')), perDay: perDay === '' ? null : Number(perDay),
-      blocks: { external: ticked('ext'), spaces: ticked('sp') }, place: val('bk-place').trim(),
+      blocks: { spaces: ticked('sp') }, place: val('bk-place').trim(),
       questions: formQuestions.map((q) => ({ ...(q.id ? { id: q.id } : {}), label: q.label.trim(), long: q.long, needed: q.needed })),
       origins: bkOrigins(val('bk-origins')).list,
     };
@@ -1158,18 +1167,16 @@
     if (first) { first.setAttribute('aria-invalid', 'true'); first.focus(); }
   }
   async function openPageForm(page) {
-    let others = [...externalCalendars.values()];
-    if (!others.length && showsExternal) {
-      try { others = ((await host.external.events({ from: ymd(new Date()), to: ymd(new Date()) })).calendars || []).map((c) => ({ id: String(c.id), name: String(c.name || 'Other') })); } catch (e) { others = []; }
-    }
+    const spaces = await bookingSpaces();
+    const here = spaces.find((r) => r.id === bookingSpace) || { id: bookingSpace, name: '' };
     const first = String((info.user && info.user.name) || '').trim().split(/\s+/)[0] || '';
-    const p = page || bkDefaultPage({ showAs: first, tz: TZ, external: others.map((c) => c.id) });
+    const p = page || { ...bkDefaultPage({ showAs: first, tz: TZ, spaces: [bookingSpace] }), title: here.name.slice(0, BK_LIMITS.title) };
     bookingEditing = { id: page ? page.id : null, opened: '' };
     formHours = JSON.parse(JSON.stringify(p.hours));
     formQuestions = p.questions.map((q) => ({ id: q.id, label: q.label, long: Boolean(q.long), needed: Boolean(q.needed) }));
     $('bk-editor-title').textContent = page ? 'Edit booking page' : 'New booking page';
     $('bk-save').textContent = page ? 'Save' : 'Make page';
-    $('bk-fields').innerHTML = pageFormHtml(p, others);
+    $('bk-fields').innerHTML = pageFormHtml(p, spaces.some((r) => r.id === bookingSpace) ? spaces : [here, ...spaces]);
     drawHours();
     drawQuestions();
     showFormError('', '');
@@ -1242,7 +1249,7 @@
       const editing = bookingEditing;
       if (editing.id) await host.booking.update(editing.id, page);
       else {
-        const made = await host.booking.create(page);
+        const made = await host.booking.create({ ...page, space: bookingSpace });
         bookingAddress.set(made.page.id, made.url);
       }
       pageEditor.close();
