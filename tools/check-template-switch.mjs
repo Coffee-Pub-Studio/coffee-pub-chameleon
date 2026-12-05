@@ -28,8 +28,9 @@ import { waitForOutput } from './lib/wait.mjs';
 import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Travel's shared workspace is the Overview now (plan-template-modules.md, step 5), not the generic Workspace the others have.
-const TRAVEL_SHARED = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8')).workspace.shared[0].name;
+// Every shipped template names its own shared workspace (plan-template-modules.md, step 5): read from the template file, never written here.
+const SHARED_OF = (id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', `${id}.json`), 'utf8')).workspace.shared[0];
+const TRAVEL_SHARED = SHARED_OF('travel').name;
 // A made-up product name for the servers this check starts, so a sentence that hard-codes the default fails here
 // (plan-kind-names.md, The guard).
 const PRODUCT = 'Testname';
@@ -421,7 +422,7 @@ try {
 
   await test('workspaces: a switch to Travel with two spaces reading it offers one row, Already here in both, differing in both; the Lobby and a space on another template are left out', async () => {
     const r = await switchTo('travel');
-    assert.deepEqual(r.offer.workspace, { spaces: 2, rows: [{ index: 0, name: TRAVEL_SHARED, icon: 'diagram-project', add: 0, here: 2, differs: [{ id: s1, name: 'One' }, { id: s2, name: 'Two' }], differsMore: 0 }], full: [] }, 'Gaming\'s Workspace is empty, so both differ');
+    assert.deepEqual(r.offer.workspace, { spaces: 2, rows: [{ index: 0, name: TRAVEL_SHARED, icon: SHARED_OF('travel').icon, add: 0, here: 2, differs: [{ id: s1, name: 'One' }, { id: s2, name: 'Two' }], differsMore: 0 }], full: [] }, 'Gaming\'s Workspace is empty, so both differ');
   });
 
   await test('workspaces: confirming with nothing ticked records the part; the same version offers it no more', async () => {
@@ -501,7 +502,7 @@ try {
   await test('workspaces: Gaming (the Overview, no space reads it yet) offers its one row with nobody to change, and confirming it records every part, the workspace one too', async () => {
     const games = await switchTo('games');
     assert.ok(games.offer && games.offer.modules.length, 'Games has an offer');
-    assert.deepEqual(games.offer.workspace, { spaces: 0, rows: [{ index: 0, name: 'Overview', icon: 'diagram-project', add: 0, here: 0, differs: [], differsMore: 0 }], full: [] }, 'the Overview, with no space reading Gaming');
+    assert.deepEqual(games.offer.workspace, { spaces: 0, rows: [{ index: 0, name: SHARED_OF('games').name, icon: SHARED_OF('games').icon, add: 0, here: 0, differs: [], differsMore: 0 }], full: [] }, 'the Overview, with no space reading Gaming');
     const done = await confirmWith({});
     assert.equal(done.status, 200, done.text);
     assert.match(appliedPrint().workspace, /^[0-9a-f]{16}$/, 'Gaming records every part, the workspace one too');

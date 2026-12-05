@@ -3,7 +3,7 @@
  * check-projects-tab.mjs -- the Projects tab (Thomas, 2026-11-23, over plan-workspaces.md decision 19): one more Fixed
  * Workspace, id `schedule`, that opens the Planner - Projects module (`schedule`) large, as Whiteboards and Documents open
  * theirs. In a real browser against a throwaway seeded server (tools/shots.mjs; no LiveKit):
- *   - a space made from the Projects template shows the tab second, with the module's name and icon (`diagram-project`)
+ *   - a space made from the Projects template shows the tab third (after the Overview and the Conference), with the module's name and icon (`diagram-project`)
  *   - pressing it opens the Planner docked, alone, filling the canvas, and the tab is the current one
  *   - a space whose template does not offer the Planner (the seeded Travel trip) has no such tab
  *   - the owner's hide takes it out of the bar; a guest gets no Fixed Workspaces, so no tab
@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { stopBrowser } from './browser-launch.mjs';
 
 const { bootSeeded, stopServer, freePort, findBrowser, launch, Tab, sleep } = await import('./shots.mjs');
@@ -25,6 +26,9 @@ if (!bin) {
   process.exit(0);
 }
 
+// The Projects template's own shared workspace name and tab order (step 5), read from the template.
+const PROJECT = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'templates', 'project.json'), 'utf8')).workspace;
+const SHARED = PROJECT.shared[0].name;
 let n = 0;
 let failed = 0;
 const test = async (name, fn) => {
@@ -78,11 +82,12 @@ try {
   const docked = (tab) => tab.eval(`(() => { const c = document.getElementById('canvas'); const s = [...document.querySelectorAll('#canvas section.module-docked')]; const f = s[0] && s[0].querySelector('.mf-docked'); const cw = c ? c.getBoundingClientRect().width : 0; return { ids: s.map((x) => x.dataset.module), share: f && cw ? f.getBoundingClientRect().width / cw : 0, debug: { cw, fw: f ? Math.round(f.getBoundingClientRect().width) : -1 }, floats: document.querySelectorAll('#canvas .module-float, #canvas [data-module].floating').length }; })()`);
 
   // The template's shared Workspace (plan-shared-workspaces.md, step 6): its id is the space's own.
-  const wsOf = async (space) => (await call('admin', 'GET', `/api/spaces/${space}/layouts`)).json.shared.find((l) => l.name === 'Workspace').id;
-  await test('a Projects space: the tab is second, with the module\'s name and its own icon, 1280', async () => {
+  const wsOf = async (space) => (await call('admin', 'GET', `/api/spaces/${space}/layouts`)).json.shared.find((l) => l.name === SHARED).id;
+  await test('a Projects space: the tab is third, with the module\'s name and its own icon, 1280', async () => {
     const tab = await enter(P, 'mia');
     const t = await bar(tab);
-    assert.deepEqual(t.map((x) => x.id).slice(0, 2), [await wsOf(P), 'schedule'], 'Projects second, after the shared Workspace, as the template lists it');
+    const wid = await wsOf(P);
+    assert.deepEqual(t.map((x) => x.id).filter((id) => [wid, 'conference', 'schedule'].includes(id)), [wid, 'conference', 'schedule'], 'Projects after the shared workspace and the Conference, as the template lists it');
     const pj = t.find((x) => x.id === 'schedule');
     assert.equal(pj.label, 'Planner - Projects', 'the module\'s own name, as the environment shows it');
     assert.equal(pj.icon, 'fa-diagram-project', 'the module\'s own icon');
@@ -147,11 +152,14 @@ try {
     await sleep(1200);
     const rows = () => tab.eval(`[...document.querySelectorAll('#setup-layout-rows .setup-layout-row')].map((r) => r.dataset.layout)`);
     const before = await rows();
-    assert.equal(before[1], 'schedule', `Projects is the second row (${before.join(', ')})`);
+    assert.deepEqual(before.filter((id) => ['conference', 'schedule'].includes(id)), ['conference', 'schedule'], `Projects is after the Conference (${before.join(', ')})`);
+    assert.equal(before.indexOf('schedule'), PROJECT.tabs.findIndex((r) => r.id === 'schedule'), 'at the place the template gives it');
     const parts = await tab.eval(`(() => { const r = document.querySelector('#setup-layout-rows [data-layout=schedule]'); return { name: r.querySelector('.setup-layout-name').textContent, icon: Boolean(r.querySelector('.fa-diagram-project')), show: r.querySelector('[data-layout-show]')?.checked, showOff: r.querySelector('[data-layout-show]')?.disabled, up: !r.querySelector('[data-move=up]').disabled, down: !r.querySelector('[data-move=down]').disabled, first: Boolean(r.querySelector('input[name=setup-first-visit][value=schedule]')) }; })()`);
     assert.deepEqual(parts, { name: 'Planner - Projects', icon: true, show: true, showOff: false, up: true, down: true, first: true }, 'a row like the others');
-    await tab.click('#setup-layout-rows [data-layout=schedule] [data-move=up]');
-    await sleep(400);
+    for (let i = 0; i < before.indexOf('schedule'); i += 1) { // up to the top, one row a press
+      await tab.click('#setup-layout-rows [data-layout=schedule] [data-move=up]');
+      await sleep(400);
+    }
     assert.deepEqual((await rows()).slice(0, 2), ['schedule', await wsOf(P)], 'moved up, to the top');
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout=schedule] [data-layout-show]').click()`);
     await sleep(300);

@@ -119,12 +119,13 @@ await test('module names and icons: the owner, the one template the space reads,
   assert.equal(store.moduleDisplay('travel').name, 'Itinerary', 'with no space: the environment');
   assert.equal(store.moduleDisplay('chat', a.id).name, null, 'neither names it: the manifest');
   // A name or icon the space's template lacks does not fall through to the environment template's: the manifest's own (null).
-  const g = fresh('modules2', { env: 'mentoring' });
+  const g = fresh('modules2', { env: 'learning' }); // Education names the To-do (Mentoring no longer does, step 5)
+  const envTodo = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).modules.todo.name;
   const tv = g.addSpace({ name: 'Trip', template: 'travel' });
   assert.equal(g.moduleDisplay('travel', tv.id).name, 'Itinerary', "the space's template over the environment's");
-  assert.equal(g.moduleDisplay('todo', tv.id).name, null, "travel does not name it: the manifest's, not the environment template's Next steps");
+  assert.equal(g.moduleDisplay('todo', tv.id).name, null, "travel does not name it: the manifest's, not the environment template's name for it");
   assert.equal(g.moduleDisplay('travel', tv.id).icon, null, "an icon only the environment template gives does not show in the space");
-  assert.equal(g.moduleDisplay('todo').name, 'Next steps', 'outside the space, the environment template still names it');
+  assert.equal(g.moduleDisplay('todo').name, envTodo, 'outside the space, the environment template still names it');
   store.data.settings.moduleNames = { schedule: 'Plans' };
   assert.equal(store.moduleDisplay('schedule', a.id).name, 'Plans', "the owner's own name wins in every space");
   assert.equal(store.moduleDisplay('schedule', a.id).templateName, 'Project plan');
@@ -241,7 +242,7 @@ await test('phase dates after a change of template: stale ids stay on the record
   // To project (games has a Planning phase of its own now, so it no longer shares no id with travel): none of these ids exist there. The record keeps them.
   store.updateSpace(a.id, { template: 'project' });
   assert.equal(Object.keys(store.spaceById(a.id).phases).length, 2, 'kept on the record');
-  assert.deepEqual(store.lookOf(a.id).phases.map((p) => p.id), ['start', 'build', 'wrap']);
+  assert.deepEqual(store.lookOf(a.id).phases.map((p) => p.id), ['plan', 'design', 'build', 'test', 'release']);
   // The panel sends the whole map back: it must not fail, and the dates stay.
   store.updateSpace(a.id, { phases: { planning: { start: '2027-01-01' }, trip: { start: '2027-02-01', end: '2027-02-10' } } });
   assert.deepEqual(Object.keys(store.spaceById(a.id).phases).sort(), ['planning', 'trip']);

@@ -751,7 +751,8 @@ try {
     assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], both.map((r) => r.text).join(' | '));
     assert.equal((await named()).filter((sp) => sp.name === 'One').length, 1, 'made once');
 
-    // Two confirms at once naming different modules (two the Project template does not turn on): only the winner's is turned on.
+    // Two confirms at once naming different modules (two this environment has off): only the winner's is turned on. The Project template turns Goals on now (step 5), so it is switched off first.
+    assert.equal((await as('PATCH', '/api/modules/goals', { enabled: false })).status, 200);
     const mods = await console_('POST', '/api/host/templates', { id: 'mods', name: 'Mods', description: 'Two modules.', modules: { chat: {}, goals: {}, travel: {} } });
     assert.equal(mods.status, 201, mods.text);
     const sw2 = await as('PATCH', '/api/settings', { template: 'mods' });
