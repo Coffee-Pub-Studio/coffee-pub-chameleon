@@ -528,6 +528,16 @@ function placeOf(requested, space, mount) {
   return { scope: 'space', space };
 }
 
+// The query of a booking ask that names a space (host.booking.pages({ space }), bookings({ space })): empty when none is named, else
+// ?space=<id> by the same rule as every place (placeOf): a mount in a space names only its own, an environment page any (the server
+// checks the person is in it).
+function bookingSpaceQuery(space, mount) {
+  const p = new URLSearchParams();
+  if (space === undefined || space === null || space === '') return p;
+  p.set('space', placeOf('space', space, mount).space);
+  return p;
+}
+
 // The query for GET /api/objects/search on a module's behalf (host.objects.search). 'person' is the viewer's own
 // private objects, from anywhere. `scope: 'spaces'` (a module's environment page only, never a space or a keyed page)
 // asks every space the viewer belongs to at once, each pointer with its space; `has: 'place'` keeps only summaries
@@ -1467,6 +1477,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     return `${base}/library${path}?${p}`;
   };
 
+  const bookingSpace = (space) => bookingSpaceQuery(space, { scope, spaceId, moduleScopes: module.scope });
   // The place this module is in, for the bus routes: on a space's canvas it is in that space, a page in the environment.
   const busPlaceBody = () => (scope === 'space' ? { scope: 'space', space: spaceId } : { scope: 'environment' });
   const busGuest = () => (guestToken ? `?guest=${encodeURIComponent(guestToken)}` : '');
@@ -2330,10 +2341,13 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     // server holds every rule (the owner's switch, the approved `booking` hook, the `booking` permission, never a guest, an agent or the access
     // key) and answers a refusal in one plain sentence, which api() passes on; nothing is kept here. The id of a page or a booking is checked
     // for its shape, and a page's fields are the server's to check.
-    async 'booking.pages'() {
-      return api('GET', `${base}/booking-pages`);
+    // `space` (optional): only that space's pages (bookingSpaceQuery).
+    async 'booking.pages'({ space } = {}) {
+      const p = bookingSpace(space);
+      return api('GET', `${base}/booking-pages${p.size ? `?${p}` : ''}`);
     },
     async 'booking.create'({ page }) {
+      if (page && typeof page === 'object' && typeof page.space === 'string') bookingSpace(page.space); // a module in a space makes pages for its own only
       const r = await api('POST', `${base}/booking-pages`, bookingFields(page));
       return { ...r, ...bookingAddress(r) };
     },
@@ -2352,9 +2366,9 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     async 'booking.remove'({ id }) {
       return api('DELETE', `${base}/booking-pages/${bookingId(id)}`);
     },
-    async 'booking.bookings'({ from, to }) {
+    async 'booking.bookings'({ from, to, space }) {
       const day = (v) => (v === undefined || v === null || v === '' ? '' : String(v).slice(0, 10));
-      const p = new URLSearchParams();
+      const p = bookingSpace(space);
       if (day(from)) p.set('from', day(from));
       if (day(to)) p.set('to', day(to));
       return api('GET', `${base}/bookings${p.size ? `?${p}` : ''}`);

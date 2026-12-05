@@ -8,17 +8,18 @@
 // --- Signed in (`:id` the module; a person's own pages and bookings only) -----------------------------------------------
 // Each needs the owner's switch (settings.bookingPages), the module's approved `booking` hook and its `booking` permission
 // (owners and the admin always hold it); never a guest, the access key or an agent. A module without `booking` is 404.
-//   GET    /api/modules/:id/booking-pages                  200 { pages: [page] }
+//   GET    /api/modules/:id/booking-pages[?space=<id>]     200 { pages: [page] }  (`space`: only that space's pages)
 //   POST   /api/modules/:id/booking-pages                  the page's fields  201 { page, url: "/shared/<token>",
 //                                                          embed: "/embed/<token>" }; 429 past 10
 //   GET    /api/modules/:id/booking-pages/:pid/address     200 { url, embed }  (the sealed token opened; its maker only)
 //   PUT    /api/modules/:id/booking-pages/:pid             any of the page's fields  200 { page }  (bookings made never move)
 //   POST   /api/modules/:id/booking-pages/:pid/new-address 200 { url, embed }  (the old address ends at once)
 //   DELETE /api/modules/:id/booking-pages/:pid             200 { ok: true }  (bookings made stay, their links still work)
-//   GET    /api/modules/:id/bookings?from=&to=             200 { bookings: [{ id, page, pageTitle, start, end, name, email,
-//                                                          answers: [{ label, text }], state, by, note }] }
+//   GET    /api/modules/:id/bookings?from=&to=&space=      200 { bookings: [{ id, page, pageTitle, space, start, end, name, email,
+//                                                          answers: [{ label, text }], state, by, note }] }  (`space`: only
+//                                                          the bookings made on that space's pages)
 //   DELETE /api/modules/:id/bookings/:bid                  { note? } 200 { ok: true }  (the visitor's link shows it)
-// page: { id, title, description, showAs, on, lengths: [minutes], step, tz, hours: { mon: [["09:00", "17:00"]], ...,
+// page: { id, title, description, showAs, space, on, lengths: [minutes], step, tz, hours: { mon: [["09:00", "17:00"]], ...,
 //         sun: [] }, before, after, notice (minutes), ahead (days), perDay, blocks: { external: [id], spaces: [id] }, place,
 //         questions: [{ id, label, long, needed }], origins: [origin], at, updated, opened, coming }
 //
@@ -73,7 +74,7 @@ const AHEAD = { min: 1, max: 90 };
 const PER_DAY_MAX = 20;
 const SPANS_MAX = 4; // spans of working hours a day
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-const PAGE_FIELDS = ['title', 'description', 'showAs', 'on', 'lengths', 'step', 'tz', 'hours', 'before', 'after', 'notice', 'ahead', 'perDay', 'blocks', 'place', 'questions', 'origins'];
+const PAGE_FIELDS = ['title', 'description', 'showAs', 'space', 'on', 'lengths', 'step', 'tz', 'hours', 'before', 'after', 'notice', 'ahead', 'perDay', 'blocks', 'place', 'questions', 'origins'];
 const BOOK_FIELDS = ['start', 'length', 'name', 'email', 'answers', 'tz', 'stamp', 'website'];
 const QUESTION_ID_RE = /^[a-z0-9]{1,12}$/;
 const HM_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/;
@@ -143,7 +144,9 @@ function cleanHours(raw) {
 }
 
 // A booking page's fields as asked (`raw`), checked and laid over `base` (the page as it is, or the defaults). `mine`:
-// { external: [the person's own other calendars' ids], spaceOk(id) }. Answers the fields to keep; throws one sentence.
+// { external: [the person's own other calendars' ids], spaceOk(id), fresh }. `fresh`: the page is being made (a page's `space`
+// is set then and never changes; a page with a `space` and no `blocks.external` starts with all of the person's own other
+// calendars, and keeps the ones it has when a change leaves `blocks.external` out). Answers the fields to keep; throws one sentence.
 function cleanPage(raw, base, mine) {
   if (!isPlain(raw)) refuse('Send the booking page as JSON.');
   for (const k of Object.keys(raw)) if (!PAGE_FIELDS.includes(k)) refuse(`A booking page can't take "${k.length > 40 ? `${k.slice(0, 37)}...` : k}".`);
@@ -152,6 +155,12 @@ function cleanPage(raw, base, mine) {
   if (has('title')) page.title = text(raw.title, { max: LIMIT_TEXT.title, need: true, say: `Give the booking page a title, up to ${LIMIT_TEXT.title} characters.` });
   if (has('description')) page.description = text(raw.description, { max: LIMIT_TEXT.description, many: true, say: `A description can be at most ${LIMIT_TEXT.description} characters.` });
   if (has('showAs')) page.showAs = text(raw.showAs, { max: LIMIT_TEXT.showAs, need: true, say: `Give the name visitors see, up to ${LIMIT_TEXT.showAs} characters.` });
+  if (has('space')) {
+    if (mine.fresh) {
+      if (raw.space !== null && (typeof raw.space !== 'string' || !mine.spaceOk(raw.space))) refuse(mine.spaceSay);
+      page.space = raw.space;
+    } else if ((raw.space ?? null) !== (base.space ?? null)) refuse(mine.spaceFixed);
+  }
   if (has('on')) {
     if (typeof raw.on !== 'boolean') refuse('on is true or false.');
     page.on = raw.on;
@@ -191,7 +200,10 @@ function cleanPage(raw, base, mine) {
   if (has('blocks')) {
     const b = raw.blocks;
     if (!isPlain(b) || Object.keys(b).some((k) => k !== 'external' && k !== 'spaces')) refuse('Say which calendars block time: { external, spaces }.');
-    const external = b.external === undefined ? [] : b.external;
+    // No `blocks.external` on a page that belongs to a space: the person's own other calendars (made) or the ones it has (changed),
+    // because a space's page can't read them to say.
+    const spaceOwn = page.space ? (mine.fresh ? mine.external : base.blocks?.external || []) : [];
+    const external = b.external === undefined ? spaceOwn : b.external;
     const spaces = b.spaces === undefined ? [] : b.spaces;
     if (!Array.isArray(external) || !external.every((id) => typeof id === 'string' && mine.external.includes(id))) refuse('Calendars that block time must be your own other calendars.');
     if (!Array.isArray(spaces) || spaces.length > 50 || !spaces.every((id) => typeof id === 'string' && mine.spaceOk(id))) refuse(mine.spacesSay);
@@ -228,7 +240,7 @@ function cleanPage(raw, base, mine) {
 function defaultPage({ showAs, external, tz }) {
   const day = [['09:00', '17:00']];
   return {
-    title: '', description: '', showAs, on: true, lengths: [30], step: 30, tz,
+    title: '', description: '', showAs, space: null, on: true, lengths: [30], step: 30, tz,
     hours: { mon: day, tue: day, wed: day, thu: day, fri: day, sat: [], sun: [] },
     before: 0, after: 0, notice: 240, ahead: 60, perDay: null, blocks: { external: [...external], spaces: [] }, place: '', questions: [], origins: [],
   };
@@ -307,14 +319,23 @@ function mountBooking(app, deps) {
       return Boolean(space && !space.isLobby && userIsIn(user, space));
     },
     spacesSay: `${word('space', { many: true, cap: true })} that block time must be ${word('space', { many: true })} you are in.`,
+    spaceSay: `A booking page can belong only to ${word('space', { a: true })} you are in.`,
+    spaceFixed: `A booking page's ${word('space')} is set when it is made and can't be changed.`,
   });
+  // The space an ask names (`?space=`), or null for none; throws one sentence for one the person is not in, or the Lobby.
+  function askedSpace(req, own) {
+    const raw = req.query.space;
+    if (raw === undefined) return null;
+    if (typeof raw !== 'string' || !own.spaceOk(raw)) refuse(own.spaceSay);
+    return raw;
+  }
   const pageFields = (s) => Object.fromEntries(PAGE_FIELDS.map((k) => [k, s[k]]));
   const livePage = (s) => Boolean(s && bookingPages.live(s));
   function view(moduleId, personKey, s) {
     const t = now();
     const coming = bookings.list(moduleId, personKey).filter((b) => b.page === s.id && b.state === 'booked' && Date.parse(b.start) > t).length;
     return {
-      id: s.id, ...pageFields(s), blocks: { external: [...(s.blocks?.external || [])], spaces: [...(s.blocks?.spaces || [])] },
+      id: s.id, ...pageFields(s), space: s.space ?? null, blocks: { external: [...(s.blocks?.external || [])], spaces: [...(s.blocks?.spaces || [])] },
       at: s.at, updated: s.updated || s.at, opened: Number(s.opened) || 0, coming,
     };
   }
@@ -324,14 +345,19 @@ function mountBooking(app, deps) {
   app.get('/api/modules/:id/booking-pages', (req, res) => {
     const ctx = access(req, res);
     if (!ctx) return;
-    res.json({ pages: bookingPages.list(ctx.moduleId, ctx.by).map((s) => view(ctx.moduleId, ctx.by, s)) });
+    try {
+      const space = askedSpace(req, mine(ctx.user));
+      res.json({ pages: bookingPages.list(ctx.moduleId, ctx.by).filter((s) => space === null || s.space === space).map((s) => view(ctx.moduleId, ctx.by, s)) });
+    } catch (err) {
+      answerError(req, res, err);
+    }
   });
 
   app.post('/api/modules/:id/booking-pages', (req, res) => {
     const ctx = access(req, res);
     if (!ctx) return;
     try {
-      const own = mine(ctx.user);
+      const own = { ...mine(ctx.user), fresh: true };
       const base = defaultPage({ showAs: firstName(ctx.by) || '', external: own.external, tz: ics.serverZone() });
       const fields = cleanPage(req.body, base, own);
       if (!fields.title) refuse(`Give the booking page a title, up to ${LIMIT_TEXT.title} characters.`);
@@ -406,7 +432,7 @@ function mountBooking(app, deps) {
     return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === raw ? ms : NaN;
   };
   const bookingView = (b) => ({
-    id: b.id, page: b.page, pageTitle: b.pageTitle, start: b.start, end: b.end, name: b.name, email: b.email,
+    id: b.id, page: b.page, pageTitle: b.pageTitle, space: b.space ?? null, start: b.start, end: b.end, name: b.name, email: b.email,
     answers: (b.answers || []).map((a) => ({ label: a.label, text: a.text })), state: b.state, by: b.cancelledBy || null, note: b.note || '',
   });
 
@@ -417,8 +443,14 @@ function mountBooking(app, deps) {
     const to = dayOf(req.query.to);
     if (Number.isNaN(from) || Number.isNaN(to)) return res.status(400).json({ error: SAY.dates });
     if (from !== null && to !== null && to < from) return res.status(400).json({ error: 'to comes after from.' });
+    let space = null;
+    try {
+      space = askedSpace(req, mine(ctx.user));
+    } catch (err) {
+      return answerError(req, res, err);
+    }
     const list = bookings.list(ctx.moduleId, ctx.by)
-      .filter((b) => (from === null || Date.parse(b.end) > from) && (to === null || Date.parse(b.start) < to + DAY))
+      .filter((b) => (space === null || b.space === space) && (from === null || Date.parse(b.end) > from) && (to === null || Date.parse(b.start) < to + DAY))
       .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     res.json({ bookings: list.map(bookingView) });
   });
@@ -580,7 +612,7 @@ function mountBooking(app, deps) {
           if (!freeNow(req, found.moduleId, found.personKey, page, start, b.length)) refuse(SAY.taken, 409);
           const end = start + b.length * MINUTE;
           const fields = {
-            page: page.id, pageTitle: page.title, showAs: page.showAs, place: page.place || '', tz, length: b.length,
+            page: page.id, pageTitle: page.title, space: page.space ?? null, showAs: page.showAs, place: page.place || '', tz, length: b.length,
             start: new Date(start).toISOString(), end: new Date(end).toISOString(), name, email, answers,
             state: 'booked', cancelledBy: null, note: '', moves: 0, notice: page.notice, changeBy: new Date(start - page.notice * MINUTE).toISOString(),
           };
