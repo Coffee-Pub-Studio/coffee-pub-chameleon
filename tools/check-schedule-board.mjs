@@ -303,7 +303,9 @@ try {
   must(await call('PATCH', '/api/settings', { template: 'games' }), 'the games template');
   const camp2 = must(await call('POST', '/api/spaces', { name: 'Game', starter: false }), 'a games space').space;
   const vals2 = await call('GET', `/api/modules/schedule/settings/values?space=${camp2.id}`);
-  ok(JSON.stringify(vals2.json).includes('"boardColumns":"stages"'), `a space from the Gaming template, which sets none, has the module's own boardColumns (${JSON.stringify(vals2.json).slice(0, 240)})`);
+  // The module's own default, read from its manifest rather than written here.
+  const ownDefault = JSON.parse(fs.readFileSync(new URL('../modules/schedule/module.json', import.meta.url), 'utf8')).settings.find((x) => x.key === 'boardColumns').default;
+  ok(ownDefault !== 'priority' && JSON.stringify(vals2.json).includes(`"boardColumns":${JSON.stringify(ownDefault)}`), `a space from the Gaming template, which sets none, has the module's own boardColumns (${JSON.stringify(vals2.json).slice(0, 240)})`);
 } catch (err) {
   problems.push(`the run stopped: ${err && err.stack || err}`);
 } finally {
