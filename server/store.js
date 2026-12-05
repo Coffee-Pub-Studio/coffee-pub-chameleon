@@ -172,6 +172,9 @@ const SPACE_PERMISSIONS = ['moderator'];
 // An agent account (documentation/plans/plan-agent-access.md): a member that is not a person and can never sign in. What it
 // can't be (an owner, the admin, a moderator) or have (a password, a personal link, two-step sign-in) is refused with this.
 const AGENT_CANT_BE = "An agent can't be that.";
+// A person an ordinary agent may act for (plan-agent-owners.md, "The account"): an account that is not an agent, so a member,
+// a moderator (a member ticked in a space), an owner, the admin or the host admin's stand-in. A guest has no account.
+const isPerson = (u) => Boolean(u) && !u.agent && ROLES.includes(u.role);
 // The four roles (Settings > Roles): no custom roles yet. Owner always has
 // every permission and can't be edited; the other three are a grid of
 // on/off per permission, defaults below. The last group are enforced by
@@ -344,6 +347,9 @@ const DEFAULT_SETTINGS = {
   // only while the server's AGENT_SETUP (and AGENT_TOKENS) is on. Off, every set-up agent's token here answers 401 and no
   // set-up agent can be made.
   setupAgents: false,
+  // Members may connect their own (plan-agent-owners.md, decision 5): the owner's switch. Off by default; it does anything only
+  // while Agents is on. Off, a member or moderator can't make an agent, a token or a sign-in connection, or manage their own.
+  memberAgents: false,
   // Call features, on by default -- an admin can turn any of these off
   // server-wide. maxQuality caps the "Quality" picker (see QUALITY_OPTIONS)
   // rather than adding a new tier of its own.
@@ -895,6 +901,11 @@ class Store {
       asides: Array.isArray(raw.asides) ? raw.asides.map((a) => this.sanitizeAside(a)).filter(Boolean) : [],
       invites: Array.isArray(raw.invites) ? raw.invites.map((i) => this.sanitizeInvite(i)).filter(Boolean) : [],
     };
+    // An ordinary agent whose person is gone, or is not a person (an agent), is not read (plan-agent-owners.md, "The account").
+    const agentsBefore = data.users.length;
+    data.users = data.users.filter((u) => !u.onBehalfOf || isPerson(data.users.find((p) => p.key === u.onBehalfOf)));
+    const droppedAgents = agentsBefore - data.users.length;
+    if (droppedAgents) console.warn(`agents: ${droppedAgents} agent${droppedAgents === 1 ? '' : 's'} with no person to act for ${droppedAgents === 1 ? 'was' : 'were'} removed`);
     if (!data.spaces.some((r) => r.id === LOBBY)) {
       data.spaces.unshift(this.sanitizeSpace({ id: LOBBY, name: 'Lobby', description: 'Where everyone meets.', members: [], createdAt: new Date().toISOString() }));
     }
@@ -968,7 +979,7 @@ class Store {
     }
     // A host admin's stand-in stored with a sign-in of its own (dropped by sanitizeUser) is written back without it.
     const standInSignIn = Array.isArray(raw.users) && raw.users.some((u) => u && typeof u === 'object' && u.hostAdmin && (u.passwordHash || u.linkToken || u.mfa));
-    if (data.secrets.session !== raw.secrets?.session || data.secrets.stream !== raw.secrets?.stream || standInSignIn || !Array.isArray(raw.spaces) || seededThemes || clearedHomeIcon || trimmedLists) {
+    if (data.secrets.session !== raw.secrets?.session || data.secrets.stream !== raw.secrets?.stream || standInSignIn || droppedAgents || !Array.isArray(raw.spaces) || seededThemes || clearedHomeIcon || trimmedLists) {
       this.data = data;
       this.save();
     }
@@ -1087,6 +1098,7 @@ class Store {
     // An agent account (plan-agent-access.md): never the host admin's stand-in, always a member, and never anything a person
     // signs in or is reached with, whatever the stored record says (a restored zip, a hand-edited file).
     const agent = u.agent === true && !u.hostAdmin;
+    if (agent && u.kind !== 'setup' && !(typeof u.onBehalfOf === 'string' && /^[a-z0-9]{4,16}$/.test(u.onBehalfOf) && u.onBehalfOf !== key)) return null;
     const images = {};
     for (const [legacy, slot] of Object.entries(LEGACY_SLOTS)) {
       if (typeof u.images?.[legacy] === 'string') images[slot] = u.images[legacy];
@@ -1141,7 +1153,10 @@ class Store {
       // absent for the ordinary agent and for every person.
       // `limits`: the agent's own numbers (plan-agent-limits.md), only those set and each a whole number up to the code's
       // bound; left off while it follows the server's default, and never on a person's record.
-      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(u.off === true ? { off: true } : {}), ...(cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : {}),
+      // `onBehalfOf`: the key of the person an ordinary agent acts for (plan-agent-owners.md, decision 16), on an ordinary agent
+      // only and always there: an ordinary agent without one is not read (null here; load() also drops one whose person is
+      // gone or is not a person). Never on a set-up agent or a person, whatever is stored.
+      ...(agent ? { agent: true, ...(u.kind === 'setup' ? { kind: 'setup' } : { onBehalfOf: u.onBehalfOf }), ...(u.off === true ? { off: true } : {}), ...(cleanAgentLimits(u.limits) ? { limits: cleanAgentLimits(u.limits) } : {}) } : {}),
       images,
       spaces,
       player: {}, // borders and the plate are server-wide now; older per-user values are dropped
@@ -1725,6 +1740,10 @@ class Store {
       if (typeof patch.setupAgents !== 'boolean') throw new StoreError('setupAgents is true or false');
       s.setupAgents = patch.setupAgents;
     }
+    if (patch.memberAgents !== undefined) {
+      if (typeof patch.memberAgents !== 'boolean') throw new StoreError('memberAgents is true or false');
+      s.memberAgents = patch.memberAgents;
+    }
     if (patch.maxQuality !== undefined && QUALITY_OPTIONS.includes(Number(patch.maxQuality))) s.maxQuality = Number(patch.maxQuality);
     if (patch.allowScreenShare !== undefined) s.allowScreenShare = Boolean(patch.allowScreenShare);
     if (patch.allowAsides !== undefined) s.allowAsides = Boolean(patch.allowAsides);
@@ -2200,17 +2219,30 @@ class Store {
   // `displayName` (default "Claude"). Its login is made here and is never one anybody can sign in with: no door accepts
   // an agent. It is in no space until an owner adds it to one. `kind: 'setup'` makes a set-up agent (plan-admin-agent.md),
   // which is in no space until it makes one; the kind never changes.
-  addAgent({ displayName, kind } = {}) {
+  // An ordinary agent acts for `onBehalfOf`, the key of a person (isPerson; plan-agent-owners.md), who may have at most `most`
+  // of them (AGENTS_PER_PERSON); a set-up agent acts for nobody and takes none.
+  addAgent({ displayName, kind, onBehalfOf, most } = {}) {
     if (displayName !== undefined && displayName !== null && typeof displayName !== 'string') throw new StoreError("An agent's name is text.");
     if (kind !== undefined && kind !== 'setup') throw new StoreError(`kind is setup, or left out for an agent that works in ${this.word('space', { many: true })}.`);
+    if (kind === 'setup' && onBehalfOf !== undefined) throw new StoreError('A set-up agent acts for nobody, so it takes no onBehalfOf.');
+    if (kind !== 'setup') {
+      const person = typeof onBehalfOf === 'string' ? this.userByKey(onBehalfOf) : null;
+      if (!isPerson(person)) throw new StoreError('onBehalfOf is the key of a person here, never an agent.');
+      if (Number.isInteger(most) && this.agentsOf(person.key).length >= most) throw new StoreError(`${person.displayName} has ${most} agents already, the most one person may have. Delete one first.`);
+    }
     const name = cleanDisplayName(displayName || '') || 'Claude';
     this.checkDisplayName(name);
     const key = this.newKey();
-    const user = this.sanitizeUser({ key, login: `agent-${key}`, displayName: name, role: 'member', agent: true, ...(kind === 'setup' ? { kind } : {}), images: {}, createdAt: new Date().toISOString() });
+    const user = this.sanitizeUser({ key, login: `agent-${key}`, displayName: name, role: 'member', agent: true, ...(kind === 'setup' ? { kind } : { onBehalfOf }), images: {}, createdAt: new Date().toISOString() });
     if (this.userByLogin(user.login)) throw new StoreError('that username is taken');
     this.data.users.push(user);
     this.save();
     return user;
+  }
+
+  // The ordinary agents that act for `key` (plan-agent-owners.md), oldest first.
+  agentsOf(key) {
+    return this.data.users.filter((u) => u.agent && u.kind !== 'setup' && u.onBehalfOf === key);
   }
 
   // Turns an agent off (its token answers 401) or on again. Only an agent.
@@ -2534,13 +2566,17 @@ class Store {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
     if (user.role === 'admin' && !user.hostAdmin) throw new StoreError("this account is the server's admin, so it can't be removed here");
-    this.data.users = this.data.users.filter((u) => u.key !== key);
-    for (const space of this.data.spaces) space.members = space.members.filter((k) => k !== key);
-    for (const aside of this.data.asides) aside.members = aside.members.filter((k) => k !== key);
+    // A person's ordinary agents go with them (plan-agent-owners.md, decision 12); the caller ends their tokens (agentsOf first).
+    const gone = [key, ...this.agentsOf(key).map((a) => a.key)];
+    this.data.users = this.data.users.filter((u) => !gone.includes(u.key));
+    for (const space of this.data.spaces) space.members = space.members.filter((k) => !gone.includes(k));
+    for (const aside of this.data.asides) aside.members = aside.members.filter((k) => !gone.includes(k));
     this.save();
-    this.layouts.forgetPerson(key);
-    this.workspaces.forgetPerson(key);
-    fs.rmSync(path.join(this.imagesDir, key), { recursive: true, force: true });
+    for (const k of gone) {
+      this.layouts.forgetPerson(k);
+      this.workspaces.forgetPerson(k);
+      fs.rmSync(path.join(this.imagesDir, k), { recursive: true, force: true });
+    }
     return user;
   }
 

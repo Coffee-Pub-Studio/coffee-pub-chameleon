@@ -216,7 +216,7 @@ const dayToday = () => new Date().toISOString().slice(0, 10);
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-tokens-'));
 const single = path.join(base, 'single');
-const onEnv = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' };
+const onEnv = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '500' }; // its walks make many agents, all the admin's
 const offEnv = { ADMIN_PASSWORD: 'admin-password-1' };
 let tokenA = null; // the first agent's token, looked for everywhere at the end
 const allTokens = [];
@@ -968,7 +968,7 @@ try {
 
   // --- hosted: one environment's token is nobody at another -------------------------------------------------------------
   const hosted = path.join(base, 'hosted');
-  const hostEnv = { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true' };
+  const hostEnv = { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '500' };
   server = await startServer(hosted, hostEnv);
   const host = await signIn(server, 'boss', 'host-password-1', 'admin');
   for (const slug of ['acme', 'beta']) {

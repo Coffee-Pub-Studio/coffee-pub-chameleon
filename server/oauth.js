@@ -197,9 +197,11 @@ class Clients {
 //   origin(req)          this environment's origin as the request reached it (decision 3: no configured address)
 //   personOf(req)        the signed-in person, or null
 //   sessionOf(req)       the person's session value, to tie the page's one-time form value to it
-//   mayApprove(user)     whether they may connect an app (an owner, the admin, the host admin's stand-in)
+//   mayApprove(user)     whether they may connect an app (an owner, the admin, the host admin's stand-in; a member or a
+//                        moderator while the owner lets members connect their own, plan-agent-owners.md)
 //   environmentName()    the environment's name, as people read it
-//   onlyOwners(name)     the refusal for someone who may not approve, in the environment's words
+//   onlyOwners(name, user)  the refusal for someone who may not approve, in the environment's words (a member is told to ask
+//                        an owner)
 //   facts(req, user)     what the approval page offers: { agentsOn, kinds, agents, spaces, lifetimes, defaultLifetime }
 //   approve(req, user, body, app)  makes or picks the agent, adds the spaces and makes the connection: { connection }, or
 //                        { status, error } (app: { client, name, returnsTo, redirectUri, resource, scope })
@@ -403,7 +405,7 @@ function createOauth(base) {
     return { r, client };
   }
   const endedAnswer = (res, found) => res.status(404).json({ error: found && found.app ? endedFor(found.app) : ENDED_UNNAMED, ended: true });
-  const onlyOwners = () => base.onlyOwners(environmentName());
+  const onlyOwners = (user) => base.onlyOwners(environmentName(), user);
   const sessionHash = (req) => { const v = sessionOf(req); return typeof v === 'string' && v ? sha256(v) : null; };
 
   function showRequest(req, res, next) {
@@ -416,6 +418,7 @@ function createOauth(base) {
     if (!found || found.ended) { line(req, { status: 404, reason: SAY.ended, user }); return endedAnswer(res, found); }
     const { r, client } = found;
     const view = { app: { name: client.name, returnsTo: hostOf(r.redirectUri) }, environment: environmentName(), mayApprove: mayApprove(user) };
+    if (!view.mayApprove) view.refusal = onlyOwners(user); // the sentence the page shows instead of the form
     const offered = facts(req, user);
     view.agentsOn = offered.agentsOn;
     if (!view.mayApprove || !offered.agentsOn) return res.json(view);
@@ -436,7 +439,7 @@ function createOauth(base) {
     const { r, client } = found;
     const form = req.body && typeof req.body === 'object' ? req.body.form : undefined;
     const session = sessionHash(req);
-    if (!mayApprove(user)) { line(req, { status: 403, reason: SAY.notOwner, user }); return void res.status(403).json({ error: onlyOwners() }); }
+    if (!mayApprove(user)) { line(req, { status: 403, reason: SAY.notOwner, user }); return void res.status(403).json({ error: onlyOwners(user) }); }
     if (!r.form || !session || !sameText(String(form ?? ''), r.form) || !sameText(session, r.session) || r.person !== user.key) { line(req, { status: 403, reason: SAY.formWrong, user }); return void res.status(403).json({ error: FORM_WRONG }); }
     return { r, client, user };
   }

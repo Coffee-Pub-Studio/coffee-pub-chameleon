@@ -212,7 +212,7 @@ try {
     await off.stop();
   });
 
-  const server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' });
+  const server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100' });
   const O = origin(server);
   const admin = await signIn(server, 'admin', 'admin-password-1');
   ok(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { agents: true } }), 'Agents on');
@@ -408,9 +408,11 @@ try {
       assert.equal(v.json.mayApprove, false, who);
       assert.equal(v.json.form, undefined, `${who}: nothing to approve`);
       assert.equal(v.json.agents, undefined);
+      // While the owner has not let members connect their own (plan-agent-owners.md), a member is told to ask an owner.
+      assert.equal(v.json.refusal, `Members can't connect an app to ${envName} yet. Ask an owner.`, who);
       const r = await call(server, 'POST', `/api/oauth/requests/${requestId}/allow`, { cookie, body: { form: 'x', agent: 'new', spaces: [] } });
       assert.equal(r.status, 403, who);
-      assert.equal(r.json.error, `Only an owner can connect an app to ${envName}.`, who);
+      assert.equal(r.json.error, `Members can't connect an app to ${envName} yet. Ask an owner.`, who);
       assert.equal((await call(server, 'POST', `/api/oauth/requests/${requestId}/deny`, { cookie, body: { form: 'x' } })).status, 403, `${who} can't deny either`);
     }
     for (const [cookie, who] of [[admin, 'the admin'], [olga, 'an owner']]) {
@@ -709,7 +711,7 @@ try {
     conn.createdAt = new Date(now - 31 * 86400000).toISOString();
     conn.expiresAt = new Date(now - 86400000).toISOString();
     fs.writeFileSync(file, JSON.stringify(data));
-    const again = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' });
+    const again = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100' });
     server.port = again.port;
     server.child = again.child;
     server.stop = again.stop;
@@ -742,7 +744,7 @@ try {
     assert.equal(no.status, 403);
     assert.equal(no.json.error, 'Set-up agents are off on this server.');
     const setupDir = path.join(base, 'setup');
-    const sv = await startServer(setupDir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENT_SETUP: 'true' });
+    const sv = await startServer(setupDir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100', AGENT_SETUP: 'true' });
     const sAdmin = await signIn(sv, 'admin', 'admin-password-1');
     ok(await call(sv, 'PATCH', '/api/settings', { cookie: sAdmin, body: { agents: true } }), 'Agents on');
     const client = await newClient(sv);
@@ -786,7 +788,7 @@ try {
   // --- hosted ---------------------------------------------------------------------------------------------------------
   await test('hosted: each environment its own issuer, apps and tokens; the product host and the console have none', async () => {
     const hostedDir = path.join(base, 'hosted');
-    const hosted = await startServer(hostedDir, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true' });
+    const hosted = await startServer(hostedDir, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100' });
     const host = await signIn(hosted, 'boss', 'host-password-1', 'admin');
     for (const slug of ['acme', 'beta']) ok(await call(hosted, 'POST', '/api/host/environments', { host: 'admin', cookie: host, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } }), `${slug} made`, 201);
     const acme = await signIn(hosted, 'owner', 'owner-password-1', 'acme');

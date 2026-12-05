@@ -148,7 +148,7 @@ const rpcError = (r, status, code, what) => {
 const UPLOAD_FIXTURE = path.join(ROOT, 'tools', 'fixtures', 'module-actions', 'fixture-upload');
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mcp-'));
 const single = path.join(base, 'single');
-const onEnv = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' };
+const onEnv = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100' }; // its agents are all the admin's
 
 try {
   const server = await startServer(single, onEnv);
@@ -783,7 +783,7 @@ try {
 
   // --- hosted: each environment its own ------------------------------------------------------------------------------
   await test('hosted: a tool call runs in the environment it was sent to; a token of one is 401 at another', async () => {
-    const hosted = await startServer(path.join(base, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true', AGENT_SETUP: 'true' });
+    const hosted = await startServer(path.join(base, 'hosted'), { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100', AGENT_SETUP: 'true' });
     const host = await signIn(hosted, 'boss', 'host-password-1', 'admin');
     for (const slug of ['acme', 'beta']) ok(await call(hosted, 'POST', '/api/host/environments', { host: 'admin', cookie: host, body: { slug, name: slug, owner: { login: 'owner', password: 'owner-password-1' } } }), `${slug} made`, 201);
     const acme = await signIn(hosted, 'owner', 'owner-password-1', 'acme');
