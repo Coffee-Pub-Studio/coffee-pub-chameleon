@@ -202,9 +202,12 @@ try {
     const made = await api('admin', 'POST', '/api/spaces', { name: 'Plain', template: 'games' });
     assert.equal(made.status, 200, JSON.stringify(made.json));
     const plain = made.json.space.id;
-    // The Games template's empty area is its shared workspace, "Workspace" (plan-shared-workspaces.md, step 6). It is locked
-    // (step 4): nothing is added there, so its empty area is not drawn and offers no chooser, for the admin too.
-    const shared = (await api('admin', 'GET', `/api/spaces/${plain}/layouts`)).json.shared.find((l) => l.name === 'Workspace').id;
+    // A shared workspace with an empty area (the Games template's own is the Overview now, with its modules in it, so this one is made
+    // here, as a person with the right does; plan-shared-workspaces.md, step 6). It is locked (step 4): nothing is added there, so its
+    // empty area is not drawn and offers no chooser, for the admin too.
+    const madeShared = await api('admin', 'POST', `/api/spaces/${plain}/layouts`, { name: 'Workspace', shared: true, shape: 'one', areas: [null] });
+    assert.equal(madeShared.status, 201, JSON.stringify(madeShared.json));
+    const shared = madeShared.json.layout.id;
     const mine = await api('admin', 'POST', `/api/spaces/${plain}/workspaces`, { name: 'Mine', shape: { shape: 'one', areas: [null] } });
     assert.equal(mine.status, 201, JSON.stringify(mine.json));
     const ws = mine.json.workspace.id;

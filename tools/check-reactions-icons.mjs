@@ -469,11 +469,12 @@ try {
     assert.deepEqual(await call('PATCH', `/api/spaces/${other}`, { linkIcon: 'diagram-project' }).then((r) => [r.status, r.json?.error]), [400, LINK_REFUSED]);
     assert.deepEqual(await call('POST', '/api/spaces', { name: 'Third', linkIcon: 'diagram-project' }).then((r) => [r.status, r.json?.error]), [400, LINK_REFUSED], 'nor when a space is made');
     await pickerEqualsSave(other, 'an icon in use no template offers');
-    // Once nothing uses it, it is drawn no more.
+    // Once nothing uses it, it is drawn no more. (A space made under Gaming has its Overview workspace, whose icon is diagram-project, so
+    // that space goes first.)
+    assert.equal((await call('DELETE', `/api/spaces/${other}`)).status, 200);
     assert.equal((await call('PATCH', '/api/settings', { homeIcon: null })).status, 200);
     assert.equal((await call('PATCH', `/api/spaces/${space}`, { linkIcon: 'link' })).status, 200);
     assert.deepEqual((await branding()).inUseIcons, []);
-    assert.equal((await call('DELETE', `/api/spaces/${other}`)).status, 200);
   });
 
   await test('a save that sends back the icon it has already is taken, though only in use now; a changed one is checked', async () => {

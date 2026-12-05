@@ -6,8 +6,8 @@
  *   - words.js in node-free page terms: a space's look changes only the keys a space's template changes (the space, aside, canvas,
  *     module, object, moderator, member and guest words and the layout verb), never `environment`, `owner`, `home` or the enter verb,
  *     and it never reaches localStorage
- *   - the owner in Lisbon: the environment's words and six phases, exactly /api/branding's (a space with no template looks as before)
- *   - the owner in Kyoto: campaign words, no phase chip, and the environment's words in localStorage untouched
+ *   - the owner in Lisbon: the environment's words and five phases, exactly /api/branding's (a space with no template looks as before)
+ *   - the owner in Kyoto: game words, the phase chip (three phases), and the environment's words in localStorage untouched
  *   - Home over a space, a move between the two spaces and leaving: the environment's words on Home, never the last space's words
  *   - a plain member (Mia, a member of Kyoto, not its moderator) and a moderator, read from GET /api/spaces/:id/look: the space's words
  *   - a person the server refuses a look (a member of Lisbon only, asking for Kyoto's): a 404 and the environment's words, no error shown
@@ -51,16 +51,16 @@ try {
     let json = null; try { json = await r.json(); } catch { /* none */ }
     return { status: r.status, json };
   };
-  // Kyoto reads the Games template; Lisbon has no key. Dates for a Travel phase are set on Kyoto first, then it changes to Games,
-  // so the server holds a date for a phase its template does not have.
+  // Kyoto reads the Games template; Lisbon has no key. Dates for a Travel phase Games lacks (Booking; Planning is in both) are set on Kyoto first,
+  // then it changes to Games, so the server holds a date for a phase its template does not have.
   const branding = (await (await fetch(`${server.base}/api/branding`)).json());
   assert.equal(branding.words.space.one, 'trip');
-  assert.equal(branding.phases.length, 6);
-  const dated = await api('PATCH', `/api/spaces/${ctx.second}`, { phases: { [branding.phases[0].id]: { start: '2030-01-01' } } });
+  assert.equal(branding.phases.length, 5);
+  const dated = await api('PATCH', `/api/spaces/${ctx.second}`, { phases: { [branding.phases[1].id]: { start: '2030-01-01' } } });
   assert.equal(dated.status, 200, JSON.stringify(dated.json));
   assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { template: 'games' })).status, 200);
   const look = (await api('GET', `/api/spaces/${ctx.second}`)).json.look;
-  assert.equal(look.words.space.one, 'campaign');
+  assert.equal(look.words.space.one, 'game');
   assert.equal((await api('GET', `/api/spaces/${ctx.trip}`, undefined, 'sam')).status, 403, 'the server sends a plain member no look yet: the page must cope');
   const link = (await api('POST', `/api/spaces/${ctx.second}/guest-link`, {})).json;
   const token = link.token || link.guestToken || (link.space && link.space.guestToken);
@@ -101,23 +101,23 @@ try {
       const s = await state(tab);
       assert.equal(s.space, 'trip');
       assert.equal(s.member, 'member');
-      assert.equal(s.chip, true, 'six phases, so the chip');
+      assert.equal(s.chip, true, 'five phases, so the chip');
       assert.equal(s.overflow, false);
       const modules = await tab.eval(`[...document.querySelectorAll('section[data-module]')].map((e) => e.dataset.module + ': ' + e.textContent.replace(/\\s+/g, ' ')).join(' | ')`);
       assert.match(modules, /travel: Itinerary/, modules);
-      assert.doesNotMatch(modules, /campaign|Campaign/, modules);
+      assert.doesNotMatch(modules, /game|Game/, modules);
       const same = await tab.eval(`(async () => { const w = await import('/words.js'); const b = await (await fetch('/api/branding')).json(); const mine = w.words(); return Object.keys(b.words).filter((k) => !['host', 'admin'].includes(k)).every((k) => mine[k].one === b.words[k].one && mine[k].many === b.words[k].many); })()`);
       assert.equal(same, true);
       await tab.close();
     });
 
-    await test(`owner in Kyoto at ${width}: campaign words, no chip, nothing scoped kept in the browser`, async () => {
+    await test(`owner in Kyoto at ${width}: game words, the chip, nothing scoped kept in the browser`, async () => {
       const tab = await open(`/#join=${ctx.second}`, 'admin', width);
       await inSpace(tab);
       const s = await state(tab);
       assert.equal(s.scoped, true);
-      assert.equal(s.space, 'campaign');
-      assert.equal(s.spaces, 'campaigns');
+      assert.equal(s.space, 'game');
+      assert.equal(s.spaces, 'games');
       assert.equal(s.member, 'player');
       assert.equal(s.aside, 'aside', 'the aside word is locked (plan-templates-redesign.md, decision 32)');
       assert.equal(s.env, 'environment', 'the words above a space stay the environment\'s');
@@ -125,16 +125,17 @@ try {
       assert.equal(s.home, 'Trips');
       assert.equal(s.enter, 'Enter');
       assert.equal(s.envSpace, 'trip');
-      assert.equal(s.chip, false, 'Games has no phases');
+      assert.equal(s.chip, true, 'Games has three phases, so the chip');
       assert.equal(s.overflow, false);
-      assert.doesNotMatch(s.kept, /campaign|player|whisper|Campaign/, `localStorage: ${s.kept}`);
+      assert.doesNotMatch(s.kept, /game|player|whisper|Game/, `localStorage: ${s.kept}`);
       // The modules open on the canvas read the space's words and names through their own context (the server answers it per space).
       const modules = await tab.eval(`[...document.querySelectorAll('section[data-module]')].map((e) => e.dataset.module + ': ' + e.textContent.replace(/\\s+/g, ' ')).join(' | ')`);
-      // Kyoto keeps the shared Workspace it was made with (Travel's: the Itinerary, off under Games, and To-do; a template change
-      // seeds no workspace, plan-shared-workspaces.md), so the canvas shows To-do read in the template's words, Quests.
-      assert.match(modules, /todo: Quests/, modules);
-      assert.doesNotMatch(modules, /Itinerary|This trip/, modules);
-      if (width > 700) assert.equal(s.setupLabel, 'Configuration', 'Set up reads Configuration, never the space word (Campaign Configuration)');
+      // Kyoto keeps the shared Workspace it was made with (Travel's Overview: the Itinerary, Budget and To-do; a template change seeds no
+      // workspace, plan-shared-workspaces.md). Games names no module (step 5), so To-do reads as its own, not Quests, and the Itinerary,
+      // on for the environment, shows in the manifest's name, in the space's own phase (Ideation).
+      assert.match(modules, /todo: To-do/, modules);
+      assert.doesNotMatch(modules, /Quests|This trip/, modules);
+      if (width > 700) assert.equal(s.setupLabel, 'Configuration', 'Set up reads Configuration, never the space word (Game Configuration)');
       await tab.close();
     });
   }
@@ -142,7 +143,7 @@ try {
   await test('Home over a space, a move between spaces and leaving: never the last space\'s words', async () => {
     const tab = await open(`/#join=${ctx.second}`, 'admin', 1280);
     await inSpace(tab);
-    assert.equal((await state(tab)).space, 'campaign');
+    assert.equal((await state(tab)).space, 'game');
     await tab.eval(`document.getElementById('spaces-link').click()`);
     await sleep(700);
     let s = await state(tab);
@@ -150,14 +151,14 @@ try {
     assert.equal(s.space, 'trip', 'Home reads the environment\'s words');
     assert.equal(s.scoped, false);
     const headings = await tab.eval(`[...document.querySelectorAll('#join [data-word], #join [data-fill]')].map((e) => e.textContent).join(' | ')`);
-    assert.doesNotMatch(headings, /campaign|Campaign|player/, headings);
+    assert.doesNotMatch(headings, /game|Game|player/, headings);
     // Back to the space: its words return.
     await tab.eval(`document.querySelector('[data-space="${ctx.second}"] [data-join]').click()`);
     await sleep(900);
     s = await state(tab);
     assert.equal(s.inSpace, true);
-    assert.equal(s.space, 'campaign');
-    // From Kyoto to Lisbon through Home: its own (the environment's) words, six phases, no campaign left over.
+    assert.equal(s.space, 'game');
+    // From Kyoto to Lisbon through Home: its own (the environment's) words, five phases, no game left over.
     await tab.eval(`document.getElementById('spaces-link').click()`);
     await sleep(600);
     await tab.eval(`document.querySelector('[data-space="${ctx.trip}"] [data-join]').click()`);
@@ -167,21 +168,21 @@ try {
     assert.equal(s.space, 'trip');
     assert.equal(s.member, 'member');
     assert.equal(s.chip, true);
-    assert.doesNotMatch(s.kept, /campaign|player|whisper/);
+    assert.doesNotMatch(s.kept, /game|player|whisper/);
     await tab.close();
   });
 
   for (const width of [1280, 390]) {
-    await test(`a plain member of Kyoto at ${width}: the server's look, the campaign words`, async () => {
+    await test(`a plain member of Kyoto at ${width}: the server's look, the game words`, async () => {
       assert.equal((await api('GET', `/api/spaces/${ctx.second}`, undefined, 'mia')).status, 403, 'Mia is no moderator of Kyoto, so the full read is refused her');
       const tab = await open(`/#join=${ctx.second}`, 'mia', width);
       await inSpace(tab);
       const s = await state(tab);
-      assert.equal(s.space, 'campaign');
+      assert.equal(s.space, 'game');
       assert.equal(s.member, 'player');
-      assert.equal(s.chip, false);
+      assert.equal(s.chip, true, 'Games has three phases');
       assert.equal(s.overflow, false);
-      assert.doesNotMatch(s.kept, /campaign|player|whisper/);
+      assert.doesNotMatch(s.kept, /game|player|whisper/);
       await tab.close();
     });
   }
@@ -189,7 +190,7 @@ try {
   await test('a person refused the look keeps the environment\'s words and sees no error (Sam is in Lisbon only)', async () => {
     const refused = await api('GET', `/api/spaces/${ctx.second}/look`, undefined, 'sam');
     assert.equal(refused.status, 404);
-    assert.doesNotMatch(JSON.stringify(refused.json), /games|template|campaign/);
+    assert.doesNotMatch(JSON.stringify(refused.json), /games|template|game/);
     const tab = await open(`/#join=${ctx.second}`, 'sam', 1280);
     await sleep(3500);
     const s = await state(tab);
@@ -236,11 +237,11 @@ try {
       await tab.waitFor('body.in-space');
       await sleep(900);
       s = await state(tab);
-      assert.equal(s.space, 'campaign');
+      assert.equal(s.space, 'game');
       assert.equal(s.member, 'player');
-      assert.equal(s.chip, false);
+      assert.equal(s.chip, false, 'a guest sees no phase chip, three phases or not');
       assert.equal(s.overflow, false);
-      assert.doesNotMatch(s.kept, /campaign|player|whisper/);
+      assert.doesNotMatch(s.kept, /game|player|whisper/);
       await tab.close();
     });
 
@@ -252,14 +253,14 @@ try {
       const cookie = { name: nv.slice(0, nv.indexOf('=')), value: nv.slice(nv.indexOf('=') + 1) };
       const look = await fetch(`${server.base}/api/spaces/${ctx.second}/look`, { headers: { cookie: `${cookie.name}=${cookie.value}` } });
       assert.equal(look.status, 200);
-      assert.equal((await look.json()).look.words.space.one, 'campaign');
+      assert.equal((await look.json()).look.words.space.one, 'game');
       assert.equal((await fetch(`${server.base}/api/spaces/${ctx.trip}/look`, { headers: { cookie: `${cookie.name}=${cookie.value}` } })).status, 404, 'a space the door does not open to them');
       const tab = await open(`/guest/${ctx.second}`, null, width, { cookie });
       await inSpace(tab);
       const s = await state(tab);
-      assert.equal(s.space, 'campaign');
+      assert.equal(s.space, 'game');
       assert.equal(s.overflow, false);
-      assert.doesNotMatch(s.kept, /campaign|player|whisper/);
+      assert.doesNotMatch(s.kept, /game|player|whisper/);
       await tab.close();
     });
   }
@@ -287,7 +288,7 @@ try {
 
   await test('the server keeps a stale date and a save of the phases the page shows does not fail on it (Kyoto, Travel dates, Games words)', async () => {
     const held = (await api('GET', `/api/spaces/${ctx.second}`)).json.space.phases;
-    assert.ok(held[branding.phases[0].id], 'the date for the Travel phase is still on the record');
+    assert.ok(held[branding.phases[1].id], 'the date for the Travel phase is still on the record');
     assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { phases: {} })).status, 200, 'a save of none: no failure');
   });
 } finally {

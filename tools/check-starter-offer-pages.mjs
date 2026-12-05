@@ -124,7 +124,7 @@ async function owner() {
           const r = await rows();
           assert.deepEqual(r.map((x) => [x.name, x.checked]), [['Kickoff', false], ['Planning', false], ['Retro', false]]);
           assert.equal(r[0].hint, 'Where the project begins.');
-          assert.match(await ev("document.querySelector('#template-offer [data-offer-starters] .field-label').textContent"), /^Campaigns to start with$/);
+          assert.match(await ev("document.querySelector('#template-offer [data-offer-starters] .field-label').textContent"), /^Games to start with$/);
           assert.match(await ev("document.querySelector('#template-offer [data-offer-starters] > .hint').textContent"), /^Tick the ones to make now\./);
           if (size < 640) for (const x of r) assert.ok(x.h >= 44, `a row is ${x.h}px tall`);
           assert.ok(await ev('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 1, 'no sideways scroll');
@@ -146,7 +146,7 @@ async function owner() {
           await ev("document.querySelector('#template-offer [data-offer-apply]').click()");
           await waitFor("/Made 1 /.test(document.getElementById('template-status').textContent)", 'the made line');
           const line = await ev("document.getElementById('template-status').textContent");
-          assert.match(line, /Made 1 campaign: Planning\./);
+          assert.match(line, /Made 1 game: Planning\./);
           const now = await spaceNames();
           assert.equal(now.filter((x) => x === 'Planning').length, planningBefore + 1);
           assert.equal(now.length, before + 1);
@@ -174,7 +174,7 @@ async function owner() {
           // and the redrawn offer confirms with the new id
           await ev("document.querySelector('#template-offer [data-offer-starter=\"0\"]').click()");
           await ev("document.querySelector('#template-offer [data-offer-apply]').click()");
-          await waitFor("/Made 1 campaign: Kickoff\\./.test(document.getElementById('template-status').textContent)", 'the made line after the second try');
+          await waitFor("/Made 1 game: Kickoff\\./.test(document.getElementById('template-status').textContent)", 'the made line after the second try');
         });
         await test(at('a starter name of escaped markup is literal text; a double click on Apply sends one POST'), async () => {
           await switchTo('games');
@@ -188,7 +188,7 @@ async function owner() {
           await waitFor("/^Applied/.test(document.getElementById('template-status').textContent)", 'applied');
           assert.equal(posts.length, 1, `one POST, not ${posts.length}`);
           const line = await ev("document.getElementById('template-status').textContent");
-          assert.ok(line.includes(`Made 1 campaign: ${MARKUP}.`), line);
+          assert.ok(line.includes(`Made 1 game: ${MARKUP}.`), line);
           assert.equal(await ev("document.getElementById('template-status').querySelectorAll('img, b').length"), 0);
         });
         await test(at('a confirm after the offer was already applied closes the panel and focuses the chooser'), async () => {

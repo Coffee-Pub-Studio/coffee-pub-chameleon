@@ -5,7 +5,7 @@
  * environment's template (Travel), since every space records one (plan-template-modules.md, decision 4). No LiveKit. Covers, at 1280 and 390 px:
  *   - the owner in Set up's Details tab: a Template choice listing the templates offered (the same list as GET /api/environment/template,
  *     hidden ones left out; no "Same as" entry), on the space's own; choosing Games and pressing Save asks first, then the words in that
- *     space change at once (trip -> campaign) and in the other space they do not; choosing Travel again asks again, and Cancel keeps it
+ *     space change at once (trip -> game) and in the other space they do not; choosing Travel again asks again, and Cancel keeps it
  *   - a moderator of the space: the template named on the Modules tab, with no control and no Template choice
  *   - a plain member: no Set up, and the space's own words in the space
  *   - Add <space>: the Add form (public/space-add.js) with the same choice, starting on the environment's template; Add makes the space
@@ -110,14 +110,14 @@ try {
       await shot(tab, `owner-confirm-${width}`);
       await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm [data-ok]').click()`);
       await sleep(1500);
-      assert.equal(await lookWord(ctx.trip), 'campaign');
+      assert.equal(await lookWord(ctx.trip), 'game');
       assert.equal(await lookWord(ctx.second), 'trip', 'the other space is as it was');
       assert.equal((await api('GET', `/api/spaces/${ctx.trip}`)).json.space.template, 'games');
       await tab.close();
       // The page reads the space's own words in Lisbon, the environment's in Kyoto.
       const lisbon = await open(`/#join=${ctx.trip}`, 'admin', width);
       await inSpace(lisbon);
-      assert.equal(await pageWord(lisbon), 'campaign');
+      assert.equal(await pageWord(lisbon), 'game');
       await lisbon.close();
       const kyoto = await open(`/#join=${ctx.second}`, 'admin', width);
       await inSpace(kyoto);
@@ -131,10 +131,10 @@ try {
       await choose(tab, 'travel');
       await tab.eval(`document.querySelector('.action-bar-save').click()`);
       await tab.waitFor('dialog.sdk-dialog-confirm[open] [data-ok]');
-      assert.match(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm').textContent`), /Change this campaign to Travel\?/);
+      assert.match(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm').textContent`), /Change this game to Travel\?/);
       await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm .sdk-dialog-foot [data-close]').click()`);
       await sleep(600);
-      assert.equal(await lookWord(ctx.trip), 'campaign', 'Cancel changed nothing');
+      assert.equal(await lookWord(ctx.trip), 'game', 'Cancel changed nothing');
       assert.equal(await tab.eval(`document.getElementById('space-setup') && !document.getElementById('space-setup').hidden`), true, 'Set up stays open');
       await save(tab);
       assert.equal(await lookWord(ctx.trip), 'trip');
@@ -158,7 +158,7 @@ try {
         const s = document.querySelector('#space-setup [data-section="template-seen"]');
         return { text: s && !s.hidden ? s.textContent.replace(/\\s+/g, ' ').trim() : null, control: Boolean(document.getElementById('setup-template')) };
       })()`);
-      assert.match(seen.text || '', /This campaign reads the .*gaming.* template\./i);
+      assert.match(seen.text || '', /This game reads the .*gaming.* template\./i);
       assert.match(seen.text || '', /Only the owner can change it\./);
       assert.equal(seen.control, false, 'no control for a moderator');
       assert.equal(await noOverflow(mod), true);
@@ -167,7 +167,7 @@ try {
       assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { template: 'games' }, 'mia')).status, 403, 'and the server refuses a moderator');
       const member = await open(`/#join=${ctx.trip}`, 'sam', width);
       await inSpace(member);
-      assert.equal(await pageWord(member), 'campaign');
+      assert.equal(await pageWord(member), 'game');
       assert.equal(await member.eval(`!document.getElementById('setup-template') && !document.body.classList.contains('setting-up')`), true, 'no Set up and no Template choice for a member');
       assert.equal(await noOverflow(member), true);
       await member.close();
@@ -197,7 +197,7 @@ try {
       assert.equal(made.length, before + 1);
       const fresh = made[made.length - 1];
       assert.equal((await api('GET', `/api/spaces/${fresh.id}`)).json.space.template, 'games');
-      assert.equal(await lookWord(fresh.id), 'campaign');
+      assert.equal(await lookWord(fresh.id), 'game');
       await tab.close();
       // Cancel makes nothing; leaving the choice alone records the environment's template.
       const again = await open('/', 'admin', width);

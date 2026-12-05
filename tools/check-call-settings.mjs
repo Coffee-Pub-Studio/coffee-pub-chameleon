@@ -41,7 +41,7 @@ await test('the rules: the lists, the defaults, one sentence per refusal', () =>
   assert.deepEqual(templates.CALL_POSITIONS, rules.CALL_POSITIONS, 'a template and a space use the same lists');
   assert.deepEqual(templates.CALL_LAYOUTS, rules.CALL_LAYOUTS);
   assert.deepEqual(rules.CALL_DEFAULTS, { joinOnEntry: false, position: 'top', layout: 'grid' }, 'the values a place with no template reads');
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'games.json'), 'utf8')).call, rules.CALL_DEFAULTS, 'a shipped template that says nothing new says the defaults');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8')).call, rules.CALL_DEFAULTS, 'a shipped template that says nothing new says the defaults');
   assert.deepEqual(rules.applyCallPatch({}, { position: 'left' }), { call: { position: 'left' } });
   assert.deepEqual(rules.applyCallPatch({ position: 'left', layout: 'strip' }, { layout: null }), { call: { position: 'left' } }, 'null on a key follows the template again');
   assert.deepEqual(rules.applyCallPatch({ position: 'left' }, null), { call: {} }, 'null follows the template for all three');
@@ -117,7 +117,7 @@ await test('a template change keeps what a space holds and follows the new templ
   store.templateById = (id) => ({ project: PROJECT }[id] || templates.get(id));
   store.updateSpace(a.id, { template: 'project' });
   assert.deepEqual(store.lookOf(a.id).call, { joinOnEntry: true, position: 'window', layout: 'strip' });
-  store.updateSpace(a.id, { template: 'games' });
+  store.updateSpace(a.id, { template: 'travel' }); // (Gaming joins on entering since step 5, like the stand-in Project here, so Travel shows the change)
   assert.deepEqual(store.lookOf(a.id).call, { joinOnEntry: false, position: 'window', layout: 'grid' });
 });
 

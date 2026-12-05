@@ -498,10 +498,10 @@ try {
     await switchTo('travel');
   });
 
-  await test('workspaces: Gaming (an empty Workspace) offers no workspace part, and confirming it records every part, the workspace one too', async () => {
+  await test('workspaces: Gaming (the Overview, no space reads it yet) offers its one row with nobody to change, and confirming it records every part, the workspace one too', async () => {
     const games = await switchTo('games');
     assert.ok(games.offer && games.offer.modules.length, 'Games has an offer');
-    assert.equal(games.offer.workspace, null);
+    assert.deepEqual(games.offer.workspace, { spaces: 0, rows: [{ index: 0, name: 'Overview', icon: 'diagram-project', add: 0, here: 0, differs: [], differsMore: 0 }], full: [] }, 'the Overview, with no space reading Gaming');
     const done = await confirmWith({});
     assert.equal(done.status, 200, done.text);
     assert.match(appliedPrint().workspace, /^[0-9a-f]{16}$/, 'Gaming records every part, the workspace one too');
@@ -735,7 +735,7 @@ try {
     assert.equal((await console_('PATCH', '/api/host/environments/beta', { template: 'games' })).json.environment.template.id, 'games');
   });
 
-  // plan-template-games.md: an environment made from the games template reads in its words and opens with the chat and Sessions.
+  // plan-template-games.md: an environment made from the games template reads in its words and opens with the chat and the calendar.
   await test('hosted: an environment made from the games template has its words, names, Lobby and modules (Maps offered, off)', async () => {
     const made = await console_('POST', '/api/host/environments', { slug: 'dice', name: 'Dice', template: 'games', owner: { login: 'owner', password: 'owner-password-1' } });
     assert.equal(made.status, 201, made.text);
@@ -745,23 +745,22 @@ try {
     // holds the time): wait for the line, never a fixed time.
     await waitForOutput(server, '[dice] Applied the "games" template');
     const b = (await asOwner('GET', '/api/branding')).json;
-    assert.deepEqual([b.words.environment.one, b.words.space.one, b.words.home.many, b.words.owner.one, b.words.aside.one, b.words.member.one, b.words.moderator.one, b.words.guest.one], ['environment', 'campaign', 'Campaigns', 'owner', 'aside', 'player', 'moderator', 'guest'], 'environment, owner and aside are locked');
+    assert.deepEqual([b.words.environment.one, b.words.space.one, b.words.home.many, b.words.owner.one, b.words.aside.one, b.words.member.one, b.words.moderator.one, b.words.guest.one], ['environment', 'game', 'Games', 'owner', 'aside', 'player', 'moderator', 'guest'], 'environment, owner and aside are locked');
     assert.equal(b.homeIcon, 'dice-d20');
-    assert.deepEqual(b.phases || [], [], 'no phases');
+    assert.deepEqual((b.phases || []).map((p) => [p.id, p.label]), [['ideation', 'Ideation'], ['planning', 'Planning'], ['creation', 'Creation']], 'its three phases (plan-template-modules.md, step 5)');
     const lobby = (await asOwner('GET', '/api/spaces')).json.spaces.find((s) => s.id === 'lobby');
-    assert.deepEqual([lobby.name, lobby.description], ['Common room', 'Everyone in every campaign.']);
+    assert.deepEqual([lobby.name, lobby.description], ['Lobby', 'A place for everyone to share their latest stories, brag on their stats, or guide others.']);
     const mods = (await asOwner('GET', '/api/modules')).json.modules;
     const on = (id) => mods.find((m) => m.id === id)?.enabled === true;
-    for (const id of ['calendar', 'polls', 'todo']) assert.equal(on(id), true, `${id} on`);
-    for (const id of ['whiteboard']) assert.equal(on(id), false, `${id} off`);
+    for (const id of ['calendar', 'polls', 'todo', 'whiteboard', 'goals', 'stream', 'weather']) assert.equal(on(id), true, `${id} on`);
+    assert.equal(on('schedule'), false, 'Planner - Projects is not one of Gaming\'s modules');
     assert.equal(on('assistant'), true, 'assistant on');
     const campaign = await asOwner('POST', '/api/spaces', { name: 'The Ashen Crown' });
     assert.equal(campaign.status, 200, campaign.text);
     assert.equal(campaign.json.space.profile, 'roleplaying');
     const inside = (await asOwner('GET', `/api/modules/for-space?space=${campaign.json.space.id}`)).json.modules;
     const shown = Object.fromEntries(inside.filter((m) => ['calendar', 'todo'].includes(m.id)).map((m) => [m.id, [m.name, m.icon]]));
-    assert.deepEqual(inside.filter((m) => m.id === 'schedule').map((m) => m.name), ['Campaign']);
-    assert.deepEqual([shown.calendar[0], shown.todo[0]], ['Sessions', 'Quests']);
+    assert.deepEqual([shown.calendar[0], shown.todo[0]], ['Calendar', 'To-do'], 'Gaming gives no module a name of its own (step 5)');
     const home = (await asOwner('GET', '/api/modules/for-space?space=lobby')).json;
     assert.equal('layout' in home, false, 'no layout is sent');
     assert.equal((await asOwner('GET', '/api/settings')).json.settings.showMap, true, 'Games has Maps now, so the map is shown');
