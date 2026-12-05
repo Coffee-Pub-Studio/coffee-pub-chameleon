@@ -448,6 +448,14 @@ export function takeSaved(before = {}, draft = {}, fields = [], answer = {}) {
   }
   return { before: nextBefore, draft: nextDraft };
 }
+// What Reset tabs to the template asks, and says when done (pure, for check-nav): exactly what changes and what stays. `unsaved`: the
+// rows above the button have changes not saved, which the reset drops.
+const RESET_DONE = 'Tabs reset to the template.';
+export const resetTabsWords = (space = 'space', unsaved = false) => `This adds the template's workspaces this ${space} doesn't have, and sets the ones with the same name to the template's. Then the tabs take the template's order. Workspaces the template doesn't name are kept, moved to the end and hidden; you can show them again. Nothing is deleted, and nothing else in this ${space} changes.${unsaved ? "\n\nChanges you haven't saved in the tabs above are dropped." : ''}`;
+export function resetTabsDone(answer = {}) {
+  const names = (Array.isArray(answer.hidden) ? answer.hidden : []).filter((x) => typeof x === 'string' && x);
+  return names.length ? `${RESET_DONE} Hidden because the template doesn't name them: ${names.join(', ')}.` : RESET_DONE;
+}
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // --- the panel ----------------------------------------------------------------------------------------------------
@@ -685,7 +693,12 @@ export function createSpaceSetup(deps) {
         <p class="hint" id="setup-layouts-hint">Which workspaces show as tabs at the top of this ${esc(spaceWord())}, in what order, and which opens first. Everyone in this ${esc(spaceWord())} sees them. One you show is pinned: it stays in the bar for everyone, and nobody can hide it for themselves. Keep at least one on.</p>
         <ul class="setup-layout-rows" id="setup-layout-rows" aria-labelledby="setup-layouts-heading" aria-describedby="setup-layouts-hint"></ul>
         <p class="hint" id="setup-layouts-keep" hidden>${KEEP_ONE}</p>
-        <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p></section>`;
+        <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p>
+        <div class="setup-reset-tabs" id="setup-reset-tabs-box" hidden>
+          <p class="hint" id="setup-reset-tabs-hint">Put this ${esc(spaceWord())}'s tabs back to what its template gives: its shared workspaces, their order, which show and which opens first. This happens at once.</p>
+          <p><button type="button" class="btn btn-small" id="setup-reset-tabs" aria-describedby="setup-reset-tabs-hint"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset tabs to the template</button></p>
+          <p class="hint" id="setup-reset-tabs-status" role="status" aria-live="polite"></p>
+        </div></section>`;
   }
   // Shared workspaces, a section of the Layout tab (plan-workspaces.md, decisions 39 and 49; plan-shared-workspaces.md, step 3):
   // Copy one of mine, which offers one of the person's own workspaces to everyone as a shared workspace (its shape and areas),
@@ -1292,6 +1305,38 @@ export function createSpaceSetup(deps) {
     paintLayoutRows();
     const box = q('#setup-shared-section');
     if (box) box.hidden = !state.layouts.canShare;
+    const reset = q('#setup-reset-tabs-box');
+    if (reset) reset.hidden = !state.layouts.resetTabs;
+  }
+  // Reset tabs to the template: the question says exactly what changes, and its action sends the reset (the dialog stays open and shows
+  // a refusal under the question). It acts on the server, not on the draft above: the answer is now the space's tabs, so the draft and
+  // what Save compares with take it (a draft not saved is dropped, and the question says so), and the page's bar is read again.
+  async function resetTabs() {
+    if (!state || !state.layouts.resetTabs) return;
+    const { space } = state;
+    const status = q('#setup-reset-tabs-status');
+    const unsaved = !sameTabs(state.draft.tabs, state.before.tabs) || layoutOrNull(state.draft.defaultLayout) !== layoutOrNull(state.before.defaultLayout);
+    let answer = null;
+    const yes = await confirmDialog({
+      title: 'Reset tabs to the template?',
+      message: resetTabsWords(word('space'), unsaved),
+      action: 'Reset tabs',
+      run: async () => { answer = await api('POST', `/api/spaces/${encodeURIComponent(space.id)}/reset-tabs`, {}); },
+    }, doc).catch(() => false);
+    if (!state || state.space.id !== space.id) return;
+    if (yes && answer) {
+      const mine = answer.space || {};
+      const tabs = tabsWhole(mine.tabs);
+      for (const side of [state.before, state.draft]) { side.tabs = { order: [...tabs.order], hide: [...tabs.hide] }; side.defaultLayout = mine.defaultLayout || null; }
+      await loadOptions();
+      if (!state || state.space.id !== space.id) return;
+      paintLayouts();
+      refresh();
+      const live = q('#setup-layouts-live');
+      if (live) live.textContent = RESET_DONE;
+      if (status) { status.textContent = resetTabsDone(answer); if (typeof status.scrollIntoView === 'function') status.scrollIntoView({ block: 'nearest' }); }
+      if (typeof deps.onLayouts === 'function') deps.onLayouts(space.id);
+    }
   }
   // Copy one of mine: the person's own workspaces (GET .../workspaces), in the page's shared menu under the button. One with a
   // layout (a shape) is copied as a shared workspace under its name (POST .../layouts, shared, as New workspace for everyone
@@ -1758,6 +1803,8 @@ export function createSpaceSetup(deps) {
     }
     const copy = q('#setup-copy-mine');
     if (copy) copy.addEventListener('click', () => copyMine(copy));
+    const reset = q('#setup-reset-tabs');
+    if (reset) reset.addEventListener('click', () => resetTabs());
     const ai = q('#setup-ai-off');
     if (ai) ai.addEventListener('change', () => { state.draft.aiOff = ai.checked; });
     wireAiSees();
@@ -2015,7 +2062,7 @@ export function createSpaceSetup(deps) {
       state.before.tabs = tabsWhole(layouts.tabs);
       state.draft.tabs = tabsWhole(layouts.tabs);
     }
-    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true };
+    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true, resetTabs: layouts.resetTabs === true };
   }
 
   function open(opts) {

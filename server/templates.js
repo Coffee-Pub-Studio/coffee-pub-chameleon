@@ -25,7 +25,7 @@ const words = require('./words');
 const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, LOBBY, displayNameProblem } = require('./store');
 const { deepFreeze } = require('./deep-freeze');
 const { DESTINATIONS } = require('./destinations');
-const { LAYOUT_LIMITS } = require('./layouts');
+const { LAYOUT_LIMITS, KEEP_ONE, tabsOf } = require('./layouts');
 const { BUILTIN_MODULES } = require('./builtin-modules');
 const { declaredWorkspaces } = require('./module-workspaces');
 const { bundledModules, bundledBuild } = require('./module-build');
@@ -752,15 +752,38 @@ function workspaceOffer(env, template) {
   return { spaces: spaces.length, rows, full };
 }
 
-// Adds and replaces the template's workspaces in each space that reads it, as confirmed (decisions 4 to 7, 10 and 11):
-// `add`: the `index` of each row to add where a space has none of the name; `replace`: the rows whose same-named workspace to
-// overwrite. Both are checked against the offer by the caller. For each space:
-//   - an add that would take it over the cap (LAYOUT_LIMITS.shared) adds none to that space (it is listed in `full`); a replace
-//     still applies to it, because it adds nothing;
-//   - an added workspace goes last (Layouts#add; the space's tabs and default are never written, so it is shown and the space opens
-//     where it did), by `by` (a user key, or null);
+// What adding and replacing the template's workspaces does to ONE space, the one rule the offer's confirm and a space's reset
+// of its tabs share: `adds` are the specs to add where the space has none of the name, `replaces` the specs whose same-named
+// workspace is overwritten. Answers { full, added: [{ layout, name }], replaced: [{ layout, name }] }.
+//   - adds that would take the space over the cap (LAYOUT_LIMITS.shared) add none (`full`: true); a replace still applies, because
+//     it adds nothing;
+//   - an added workspace goes last (Layouts#add; this never writes the space's tabs or default), by `by` (a user key, or null);
 //   - a replaced one takes the template's shape and areas, and its icon when the template gives one, through Layouts#update: its
 //     id, its own spelling of the name and its place stay. One that is the template's already is left alone.
+const missingFrom = (store, spaceId, specs) => specs.filter((spec) => !hasWorkspace(store, spaceId, spec));
+const freeSharedIn = (store, spaceId) => LAYOUT_LIMITS.shared - store.layouts.sharedOf(spaceId).length;
+function writeWorkspaces(store, spaceId, { adds = [], replaces = [], by = null } = {}) {
+  const out = { full: false, added: [], replaced: [] };
+  const toAdd = missingFrom(store, spaceId, adds);
+  if (toAdd.length > freeSharedIn(store, spaceId)) out.full = true;
+  else {
+    for (const spec of toAdd) {
+      const made = store.layouts.add(spaceId, by, { name: spec.name, shape: spec.shape, areas: spec.areas, ...(spec.icon ? { icon: spec.icon } : {}) });
+      out.added.push({ layout: made.id, name: made.name });
+    }
+  }
+  for (const spec of replaces) {
+    const have = hasWorkspace(store, spaceId, spec);
+    if (!have || !workspaceDiffers(have, spec)) continue;
+    store.layouts.update(spaceId, have.id, { shape: spec.shape, areas: spec.areas, ...(spec.icon ? { icon: spec.icon } : {}) });
+    out.replaced.push({ layout: have.id, name: have.name });
+  }
+  return out;
+}
+
+// Adds and replaces the template's workspaces in each space that reads it, as confirmed (decisions 4 to 7, 10 and 11):
+// `add`: the `index` of each row to add where a space has none of the name; `replace`: the rows whose same-named workspace to
+// overwrite. Both are checked against the offer by the caller. For each space, writeWorkspaces' rule.
 // Answers { added, replaced, spaces, full: [{ id, name }], changes: [{ space, layout, change: 'added' | 'saved' }] }.
 function applyWorkspaces(env, template, { add = [], replace = [], by = null } = {}) {
   const { store } = env;
@@ -770,26 +793,63 @@ function applyWorkspaces(env, template, { add = [], replace = [], by = null } = 
   const out = { added: 0, replaced: 0, spaces: 0, full: [], changes: [] };
   if (!adds.length && !replaces.length) return out;
   for (const sp of spacesReading(store, template)) {
-    const before = out.changes.length;
-    const toAdd = adds.filter((spec) => !hasWorkspace(store, sp.id, spec));
-    if (toAdd.length > LAYOUT_LIMITS.shared - store.layouts.sharedOf(sp.id).length) out.full.push({ id: sp.id, name: sp.name });
-    else {
-      for (const spec of toAdd) {
-        const made = store.layouts.add(sp.id, by, { name: spec.name, shape: spec.shape, areas: spec.areas, ...(spec.icon ? { icon: spec.icon } : {}) });
-        out.added += 1;
-        out.changes.push({ space: sp.id, layout: made.id, change: 'added' });
-      }
-    }
-    for (const spec of replaces) {
-      const have = hasWorkspace(store, sp.id, spec);
-      if (!have || !workspaceDiffers(have, spec)) continue;
-      store.layouts.update(sp.id, have.id, { shape: spec.shape, areas: spec.areas, ...(spec.icon ? { icon: spec.icon } : {}) });
-      out.replaced += 1;
-      out.changes.push({ space: sp.id, layout: have.id, change: 'saved' });
-    }
-    if (out.changes.length > before) out.spaces += 1;
+    const done = writeWorkspaces(store, sp.id, { adds, replaces, by });
+    if (done.full) out.full.push({ id: sp.id, name: sp.name });
+    for (const a of done.added) out.changes.push({ space: sp.id, layout: a.layout, change: 'added' });
+    for (const r of done.replaced) out.changes.push({ space: sp.id, layout: r.layout, change: 'saved' });
+    out.added += done.added.length;
+    out.replaced += done.replaced.length;
+    if (done.added.length || done.replaced.length) out.spaces += 1;
   }
   return out;
+}
+
+// Whether a template has tabs to reset a space to: a shared workspace with something in it, or a tab list.
+const hasTabsToReset = (template) => offeredWorkspaces(template).length > 0 || (Array.isArray(template?.workspace?.tabs) && template.workspace.tabs.length > 0);
+
+// What the template's tab list makes of one space's tabs (Store#workspaceSeed, as a new space gets them): the shared workspaces of the
+// template by name -> this space's id (`made`: ids for those not added yet, so the check before the first write can run), the
+// space's other workspaces following in the order it has now.
+function seedFor(store, template, spaceId, made = new Map()) {
+  const given = Array.isArray(template.workspace?.shared) ? template.workspace.shared : [];
+  const ids = new Map(given.map((spec) => [spec.name, hasWorkspace(store, spaceId, spec)?.id || made.get(spec.name)]).filter(([, id]) => id));
+  const space = store.spaceById(spaceId);
+  const follow = tabsOf(space.tabs, store.tabIdsOf(spaceId)).order;
+  return { ids, seed: store.workspaceSeed(template.workspace, ids, follow) };
+}
+
+// Resets ONE space's tabs to its template (plan-template-tab-list.md, Decision 1): every shared workspace the template gives
+// (offeredWorkspaces) is added where the space has none of the name and set to the template's shape, areas and icon where it has
+// one (writeWorkspaces, as the offer does), then the space's tabs order, hide list and first visit are written from the template's
+// tab list (Store#workspaceSeed, as a new space gets them), the shared ids by name for this space. A shared workspace the template
+// does not name is left as it is, follows in the order it has now and is hidden. Nothing else in the space changes; a module that
+// is off stays off (its tab is listed and shows when the module is on). A first visit that is not on here is cleared, so the first
+// tab shown opens first.
+// Answers { refused: <one sentence> } and writes nothing when the reset can't be done: the space would be over the cap of shared
+// workspaces, or nothing would be on in the bar. Else { added, saved, hidden: [the names of the space's own shared workspaces the
+// template does not name] }.
+function resetTabs(env, template, spaceId, { by = null } = {}) {
+  const { store } = env;
+  const offered = offeredWorkspaces(template).map(({ spec }) => spec);
+  const adding = missingFrom(store, spaceId, offered);
+  if (adding.length > freeSharedIn(store, spaceId)) {
+    const free = freeSharedIn(store, spaceId);
+    return { refused: `This ${store.word('space')} can take ${free} more shared workspace${free === 1 ? '' : 's'}, and the template adds ${adding.length}. Delete one first.` };
+  }
+  store.layouts.mustWrite(); // an unreadable layouts file refuses before anything is changed
+  // Everything that can refuse is checked before the first write (the shared workspaces and the space record are two stores).
+  const fake = new Map(adding.map((spec) => [spec.name, `l${String(adding.indexOf(spec)).padStart(6, 'z')}`]));
+  const plan = seedFor(store, template, spaceId, fake).seed;
+  const here = new Set([...store.onHereIds(spaceId), ...fake.values()]);
+  const planned = tabsOf(plan.tabs, [...store.tabIdsOf(spaceId), ...fake.values()]);
+  if (!planned.order.some((id) => here.has(id) && !planned.hide.includes(id))) return { refused: KEEP_ONE };
+  const done = writeWorkspaces(store, spaceId, { adds: offered, replaces: offered, by });
+  const { ids, seed } = seedFor(store, template, spaceId);
+  const named = new Set(ids.values());
+  const hidden = store.layouts.sharedOf(spaceId).filter((l) => !named.has(l.id)).map((l) => l.name);
+  const onHere = new Set(store.onHereIds(spaceId));
+  store.updateSpace(spaceId, { tabs: seed.tabs, defaultLayout: seed.defaultLayout && onHere.has(seed.defaultLayout) ? seed.defaultLayout : null }, { by });
+  return { added: done.added, saved: done.replaced, hidden };
 }
 
 // Applies what was confirmed of the offer: `modules` (ids from the offer; anything else is ignored), and `lobby` and
@@ -811,7 +871,7 @@ async function applyOffer(env, template, { modules: ids = [], lobby = false, spa
 
 module.exports = {
   PARTS, partFingerprints, appliedPartsChanged, appliedOnceFingerprint, wholeFingerprint, loadTemplates, problemsOf, cleanTemplate, storedFields,
-  get, list, all, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, applyWorkspaces, moduleIdsOf, offers,
+  get, list, all, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, applyWorkspaces, resetTabs, hasTabsToReset, moduleIdsOf, offers,
   bundledManifests, FIELDS, MODULE_KEYS, BUILTIN_MODULE_IDS, SETTINGS, TEMPLATES_DIR, CALL_POSITIONS, CALL_LAYOUTS, PHASE_MEASURES,
   MAX_VERSION, MAX_TEMPLATE_BYTES, MAX_STARTER_BYTES, MAX_STARTER_KEYS, MAX_REACTIONS, MAX_ICON_SET, MAX_STARTER_SPACES, STARTER_SPACE_NAME_MAX, MAX_MODULES,
 };

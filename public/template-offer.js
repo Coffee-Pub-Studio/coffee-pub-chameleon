@@ -34,6 +34,9 @@ export function switchConfirm(name) {
   return { title: `Switch to the ${name} template?`, message: `Words, icons and ${word('module')} names change now in this ${word('environment')} and in new ${word('space', { many: true })}. The ${word('space', { many: true })} you have keep their own template. The same ${word('module', { many: true })} stay on. Nothing is deleted. Then you choose what else it turns on.`, action: 'Switch' };
 }
 
+// What the offer says of the template's workspaces: a new space gets their names and the tab order; one that exists keeps its own, and
+// resets it in Set up (Reset tabs to the template). Said when the offer has a workspace part at all.
+export const workspaceNote = (w) => `New ${w('space', { many: true })} get the template's workspace names and tab order. ${/^[aeiou]/i.test(w('space')) ? 'An' : 'A'} ${w('space')} that already exists keeps its own; its ${w('owner')} can reset it in Set up.`;
 // True when the offer has anything to tick.
 const hasExtras = (offer) => Boolean(offer && (offer.lobby || offer.spaceDefaults || offer.reactions || (offer.iconSet && offer.iconSet.length)));
 export const offerHasChoices = (offer) => Boolean(offer && ((offer.modules || []).length || hasExtras(offer)));
@@ -80,6 +83,7 @@ export function renderOffer(box, { templateName, offer, lobbyName = '', apply, l
     <div class="template-offer" role="group" aria-labelledby="${uid}">
       <h3 id="${uid}">What the ${escapeHtml(templateName)} template can add</h3>
       ${offerHasChoices(offer) ? `<p class="hint">Untick anything you don't want.</p>` : starters.length ? `<p class="hint">Tick what you want.</p>` : `<p class="hint">Nothing more to add: what it lists is already on.</p>`}
+      ${offer && offer.workspace ? `<p class="hint" data-offer-workspace-note>${escapeHtml(workspaceNote(word))}</p>` : ''}
       ${mods.length ? `<div class="offer-group"><span class="field-label">Turn on</span>${mods.map(moduleRow).join('')}<p class="hint">Each goes on in every ${escapeHtml(word('space'))}. ${escapeHtml(lobby[0].toUpperCase() + lobby.slice(1))} keeps only chat, the call and ${escapeHtml(word('module', { many: true }))} made for it.</p></div>` : ''}
       ${hasExtras(offer) ? `<div class="offer-group"><span class="field-label">Also</span>${offer.lobby ? lobbyRow() : ''}${offer.spaceDefaults ? profileRow() : ''}${offer.reactions ? reactionsRow() : ''}${offer.iconSet && offer.iconSet.length ? iconSetRow() : ''}</div>` : ''}
       ${starters.length ? `<div class="offer-group" data-offer-starters><span class="field-label">${escapeHtml(word('space', { many: true, cap: true }))} to start with</span>${starters.map(starterRow).join('')}<p class="hint">Tick the ones to make now. They are made once; each starts with what the template gives it.</p></div>` : ''}
