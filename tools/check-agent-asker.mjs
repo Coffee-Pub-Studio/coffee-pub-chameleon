@@ -11,7 +11,7 @@
  *     overwrite never name an asker; a complete reads no `for`;
  *   - `for` raises nothing: a person with no right to write is refused for that first, and an agent's token still reaches no
  *     bus, claim, complete or data-write route;
- *   - the activity list reads "Claude (agent), carried out by <person>'s page" (and gives askerName, askerAgent and carrierName
+ *   - the activity list reads "<person>'s Claude (agent), carried out by <person>'s page" (and gives askerName, askerAgent and carrierName
  *     apart), the Calendar copy's {by} is the asker's name, a failed request logs no "carried out";
  *   - a person's own request is unchanged; the cap and the first-claim window survive a restart and a re-claim;
  *   - hosted (BASE_DOMAIN): a request of one environment is no use at another.
@@ -304,7 +304,7 @@ try {
     assert.equal(stored.carried, 1);
     const lines = await activity(w);
     const saved = lines.find((l) => l.what === 'saved plan:p1');
-    assert.deepEqual([saved.by, saved.carriedBy, saved.byName], [w.agent.key, adminKey, `Claude (agent), carried out by ${adminName}'s page`]);
+    assert.deepEqual([saved.by, saved.carriedBy, saved.byName], [w.agent.key, adminKey, `${adminName}'s Claude (agent), carried out by ${adminName}'s page`]);
     assert.equal(lines.find((l) => l.what === 'carried out addMilestone').byName, saved.byName);
     // Its ask was written into bus.json (askByAgent): the route refused the agent at once and noted no "asked" line for it.
     assert.equal(lines.find((l) => l.what.startsWith('asked schedule to addMilestone') && l.by === w.agent.key), undefined);
@@ -411,7 +411,7 @@ try {
     ok(await complete(w3, cookie3, R9, { for: w.agent.key }), 'a complete at that age still finishes it, as the carrier');
     assert.equal(busFile(single).actions.find((a) => a.id === R9).status, 'done');
     const saved = (await call(server, 'GET', '/api/modules/activity', { cookie: cookie3 })).json.activity.find((l) => l.what === 'saved plan:p1');
-    assert.equal(saved?.byName, `Claude (agent), carried out by ${adminName}'s page`, 'the earlier lines survive the restarts');
+    assert.equal(saved?.byName, `${adminName}'s Claude (agent), carried out by ${adminName}'s page`, 'the earlier lines survive the restarts');
   });
   await test('stored names that break the rule are shown plain; a bus.json with wrong types still closes the window and keeps the cap', async () => {
     const wn = { ...w, server };
@@ -486,7 +486,7 @@ try {
     assert.equal(betaCopies.by, betaOwnerName);
     ok(await putPlan(acme, acmeOwner, 'plan:a1', plan('Acme thing'), { for: acme.agent.key, request: A }), 'acme writes for its agent');
     ok(await putPlan(beta, betaOwner, 'plan:b1', plan('Beta thing'), { for: beta.mia.key, request: B }), 'beta writes for Mia');
-    assert.match((await lineOf('saved plan:a1', acme)).byName, /^Claude \(agent\), carried out by .+'s page$/);
+    assert.match((await lineOf('saved plan:a1', acme)).byName, /^.+'s Claude \(agent\), carried out by .+'s page$/);
     assert.ok(!(await activity(beta)).some((l) => l.what === 'saved plan:a1'), 'beta\'s list has none of acme\'s');
     assert.equal((await calendarCopies(acme)).find((c) => c.title === 'Acme thing').by, 'Claude');
     assert.equal((await calendarCopies(beta)).find((c) => c.title === 'Beta thing').by, 'Mia');

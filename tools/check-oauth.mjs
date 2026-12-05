@@ -219,10 +219,11 @@ try {
   const admin = await signIn(server, 'admin', 'admin-password-1');
   ok(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { agents: true } }), 'Agents on');
   const envName = (await call(server, 'GET', '/api/branding', { cookie: admin })).json?.environmentName;
-  ok(await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'olga', displayName: 'Olga', password: 'olga-password-1', role: 'owner' } }), 'an owner', 201);
+  const olgaU = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'olga', displayName: 'Olga', password: 'olga-password-1', role: 'owner' } })).json.user;
   const mia = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'mia', displayName: 'Mia', password: 'mia-password-1', role: 'member' } })).json.user;
   const max = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'max', displayName: 'Max', password: 'max-password-1', role: 'member' } })).json.user;
-  const S1 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [mia.key, max.key] } })).json.space.id;
+  // Olga is in Camp too: an agent is put only where its person is a member (plan-agent-owners.md, "Reach and rights").
+  const S1 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [mia.key, max.key, olgaU.key] } })).json.space.id;
   const S2 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Elsewhere', members: [mia.key] } })).json.space.id;
   // Max moderates Camp.
   ok(await call(server, 'PATCH', `/api/users/${max.key}/spaces/${S1}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');

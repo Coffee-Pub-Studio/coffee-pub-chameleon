@@ -1033,6 +1033,9 @@ class Store {
       ...(cleanTabs(r.tabs).tabs ? { tabs: cleanTabs(r.tabs).tabs } : {}),
       // AI turned off in this space, whatever a role may do (updateSpace); absent while AI is allowed here.
       ...(r.aiOff === true ? { aiOff: true } : {}),
+      // Agents turned away from this space (plan-agent-owners.md, decision 9): no ordinary agent works here while it is on, an
+      // owner's too; their memberships stay, so turning it off again lets them back. Absent while agents are allowed. Never the Lobby.
+      ...(id !== LOBBY && r.agentsOff === true ? { agentsOff: true } : {}),
       // What AI may see in this space, its owner's own choice (server/ai-policy.js); absent means the environment's choice.
       ...(r.aiSees && typeof r.aiSees === 'object' && !Array.isArray(r.aiSees) ? { aiSees: aiPolicy.readSees(r.aiSees) } : {}),
       // Left out of the environment's published calendar (plan-space-calendars.md, section 2); absent means in it.
@@ -2221,6 +2224,16 @@ class Store {
     return this.data.users.filter((u) => u.agent && u.kind !== 'setup' && u.onBehalfOf === key);
   }
 
+  // A space's member list without the ordinary agents whose person is not on it (plan-agent-owners.md, "Reach and rights"):
+  // housekeeping when a person leaves or is taken off, so the agent's membership goes too. The rule itself does not rest on
+  // this: whether an agent works in a space is asked of its person on every call (index.js agentWorksIn).
+  withoutStrandedAgents(members) {
+    return members.filter((k) => {
+      const u = this.userByKey(k);
+      return !(u && u.agent && u.kind !== 'setup' && !members.includes(u.onBehalfOf));
+    });
+  }
+
   // Turns an agent off (its token answers 401) or on again. Only an agent.
   setAgentOff(key, off) {
     const user = this.userByKey(key);
@@ -2643,6 +2656,7 @@ class Store {
     if (seeded.defaultLayout) space.defaultLayout = seeded.defaultLayout;
     space.members = space.members.filter((k) => this.userByKey(k));
     if (creator && this.userByKey(creator) && !this.userByKey(creator).hostAdmin && !space.members.includes(creator)) space.members.push(creator);
+    space.members = this.withoutStrandedAgents(space.members);
     this.data.spaces.push(space);
     this.save();
     return this.spaceById(id);
@@ -2812,7 +2826,7 @@ class Store {
     }
     if (patch.members !== undefined && id !== LOBBY) {
       if (!Array.isArray(patch.members)) throw new StoreError('members must be a list of user keys');
-      draft.members = [...new Set(patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)))];
+      draft.members = this.withoutStrandedAgents([...new Set(patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)))]);
     }
     if (patch.entry !== undefined) {
       if (!['invited', 'accounts', 'guests'].includes(patch.entry)) throw new StoreError('that is not a choice for who can enter');
@@ -2833,6 +2847,13 @@ class Store {
       else delete draft.closed;
     }
     if (patch.aiOff !== undefined) draft.aiOff = patch.aiOff === true; // this space does not use AI, whatever a role may do
+    // Agents turned away (plan-agent-owners.md, decision 9): true or false, stored only while on. The Lobby is never an agent's space.
+    if (patch.agentsOff !== undefined) {
+      if (typeof patch.agentsOff !== 'boolean') throw new StoreError('agentsOff is true or false.');
+      if (id === LOBBY || space.isLobby) throw new StoreError(`The Lobby is never an agent's ${this.word('space')}, so it takes no switch for agents.`);
+      if (patch.agentsOff) draft.agentsOff = true;
+      else delete draft.agentsOff;
+    }
     // What AI may see here (plan-ai-integration.md, "What AI may see"): an object of the setting's keys, or null to go back
     // to the environment's choice. A bad key or value is refused with the policy's sentence.
     if (patch.aiSees !== undefined) {
@@ -2985,6 +3006,7 @@ class Store {
     if (!('entry' in draft)) delete space.entry;
     if (!('requestAccess' in draft)) delete space.requestAccess;
     if (!('closed' in draft)) delete space.closed;
+    if (!('agentsOff' in draft)) delete space.agentsOff;
     if (!('aiSees' in draft)) delete space.aiSees;
     // Someone taken off the member list loses their address for this space, as removeMember does.
     for (const u of this.data.users) if (!space.members.includes(u.key)) this.dropSpaceCalendarFeed(u, id);
@@ -3391,12 +3413,27 @@ class Store {
     const user = this.userByKey(key);
     if (!user) return this.roleSet('guest');
     if (hasOwnerRights(user)) return this.roleSet('owner');
-    // An agent reads its kind's column (the Agent column, or the set-up agent's), the same in every one of its spaces and
-    // never with a moderator's overlay.
-    if (user.agent) return this.roleSet(user.kind === 'setup' ? 'setup' : 'agent');
+    // An agent reads its kind's column (the Agent column, or the set-up agent's), never with a moderator's overlay of its own.
+    if (user.agent) return user.kind === 'setup' ? this.roleSet('setup') : this.agentRightsIn(user, spaceId);
     const set = this.roleSet(user.role);
     const flags = cleanSpacePermissions(user.spaces?.[spaceId]?.permissions);
     if (flags.moderator) Object.assign(set, Object.fromEntries(Object.entries(this.roleSet('moderator')).filter(([, v]) => v)));
+    return set;
+  }
+
+  // An ordinary agent's rights in one space (plan-agent-owners.md, decision 2): each row the Agent column ticks, and only while
+  // its person has that row there too (their role in that space, a moderator's ticks included; owners, the admin and the
+  // host admin's stand-in have every row, so their agent has the Agent column and no more). Worked out on every ask, never
+  // stored. The rows only an agent column has (See who is in a space, Ask to delete, each module's Delete without asking)
+  // stay as the column has them: what each does is held to the person by the module rows it needs (Ask to delete and
+  // Delete without asking need the module's write row, which is capped here). An agent without a person has nothing.
+  agentRightsIn(agent, spaceId) {
+    const set = this.roleSet('agent');
+    const person = typeof agent.onBehalfOf === 'string' ? this.userByKey(agent.onBehalfOf) : null;
+    if (!isPerson(person)) return Object.fromEntries(Object.keys(set).map((k) => [k, false]));
+    const theirs = this.spacePermissions(person.key, spaceId);
+    const agentOnly = new Set([...AGENT_ONLY_PERMISSIONS.map((p) => p.key), ...this.agentDeleteRows().map((p) => p.key)]);
+    for (const k of Object.keys(set)) if (set[k] && !agentOnly.has(k)) set[k] = theirs[k] === true;
     return set;
   }
 
@@ -3429,7 +3466,7 @@ class Store {
     const space = this.data.spaces.find((r) => r.id === spaceId);
     if (!space || space.id === LOBBY) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.members.includes(key)) throw new StoreError(`not in that ${this.word('space')}`, 404);
-    space.members = space.members.filter((k) => k !== key);
+    space.members = this.withoutStrandedAgents(space.members.filter((k) => k !== key));
     // Their address for this space ends with their membership; their pictures and ticks there stay.
     const user = this.userByKey(key);
     if (user) this.dropSpaceCalendarFeed(user, spaceId);

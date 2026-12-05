@@ -21,6 +21,21 @@
  *     their spaces;
  *   - deleting a person deletes their agents, their tokens and their sign-in connections: the old token and the old access
  *     token are 401.
+ * Step 1b, on a second server (and a third with TERMS_FILE set):
+ *   - the label: "Mia's Claude (agent)" in the members list, `who` stored as "Mia's Claude" on a chat message, `me` names
+ *     `onBehalfOf`, and the MCP text says "You act for Mia";
+ *   - the rights, worked out each time: a member's agent is refused the chat write a member without the chat row is refused;
+ *     a moderator's agent has the moderator's ticks only in the space they moderate; an owner's agent has the Agent column and
+ *     no more; `me` lists only what holds; Ask to delete follows the module's write row of the person;
+ *   - the person's own approval: Mia sees only her own agents' asks and changes, gets the bell line, approves and Undoes
+ *     her agent's ask for a poll she could delete herself, is refused for one she could not, and for another person's
+ *     agent's; a member with no agent there sees no review list;
+ *   - `agentsOff`: refused on the Lobby and when not true or false, a moderator's to set, a member's not; it stops every
+ *     ordinary agent there (an owner's too) and keeps their memberships, and turning it back restores them;
+ *   - a person who leaves a space: their agent's next call there is refused, and the housekeeping takes its membership; with
+ *     the person gone from the stored members and the agent left on them (no sweep run), the call is refused all the same;
+ *   - the agreement gate: an ordinary agent is refused 403, counted and logged, while its person has not agreed to the
+ *     current texts; the MCP door's own messages still answer; after the person agrees, the same call is 200.
  * Not checked here: a person "made a guest". No account can be one (a guest has no account: stored roles are admin, owner
  * and member, and a stored "guest" reads as a member), so there is no such change to follow.
  */
@@ -33,6 +48,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { plainData } from './lib/plain-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -54,6 +70,7 @@ const test = async (name, fn) => {
 
 const servers = [];
 async function startServer(dataDir, env = {}) {
+  if (!env.BASE_DOMAIN) plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...LIVEKIT, ...env },
@@ -201,7 +218,8 @@ try {
   const miaU = await person('mia');
   const maxU = await person('max');
   const samU = await person('sam');
-  const camp = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [miaU.key, maxU.key, samU.key] } })).json.space.id;
+  // Olga is in Camp: an agent is put only where its person is a member (step 1b, "Reach and rights").
+  const camp = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [miaU.key, maxU.key, samU.key, olgaU.key] } })).json.space.id;
   const other = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Other', members: [maxU.key] } })).json.space.id;
   ok(await call(server, 'PATCH', `/api/users/${maxU.key}/spaces/${camp}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
   const olga = await signIn(server, 'olga', 'olga-password-1');
@@ -408,6 +426,215 @@ try {
     refused(await call(server, 'DELETE', `/api/spaces/${camp}/members/${miaByAdmin}`, { cookie: mia }), 'Mia takes hers off', MEMBERS_CANT);
     ok(await call(server, 'PATCH', `/api/users/${miaByAdmin}`, { cookie: olga, body: { off: true } }), 'an owner turns it off');
     ok(await call(server, 'DELETE', `/api/spaces/${camp}/members/${miaByAdmin}`, { cookie: max }), 'the moderator still takes it off');
+  });
+
+  // --- step 1b: reach and rights, the person's approval, the label, the agreement gate -------------------------------
+  await server.stop();
+  const reachDir = path.join(base, 'reach');
+  let srv = await startServer(reachDir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' });
+  const c = (method, p, opts) => call(srv, method, p, opts);
+  const adm = await signIn(srv, 'admin', 'admin-password-1');
+  ok(await c('PATCH', '/api/settings', { cookie: adm, body: { agents: true, memberAgents: true } }), 'Agents on, members may connect');
+  const who = async (login, role = 'member') => (await c('POST', '/api/users', { cookie: adm, body: { login, displayName: login[0].toUpperCase() + login.slice(1), password: `${login}-password-1`, role } })).json.user;
+  const olgaR = await who('olga', 'owner');
+  const miaR = await who('mia');
+  const maxR = await who('max');
+  const samR = await who('sam');
+  const campR = (await c('POST', '/api/spaces', { cookie: adm, body: { name: 'Camp', members: [miaR.key, maxR.key, olgaR.key, samR.key] } })).json.space.id;
+  const otherR = (await c('POST', '/api/spaces', { cookie: adm, body: { name: 'Other', members: [miaR.key, maxR.key] } })).json.space.id;
+  ok(await c('PATCH', `/api/users/${maxR.key}/spaces/${campR}`, { cookie: adm, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
+  ok(await c('POST', '/api/modules/bundled/polls/install', { cookie: adm, body: {} }), 'Polls installs', 201);
+  ok(await c('PATCH', '/api/modules/polls', { cookie: adm, body: { enabled: true, allSpaces: true } }), 'Polls on');
+  ok(await c('PATCH', '/api/roles/agent', { cookie: adm, body: { chat: true, agentDelete: true } }), 'the Agent column: Send chat messages, Ask to delete');
+  const olgaC = await signIn(srv, 'olga', 'olga-password-1');
+  const miaC = await signIn(srv, 'mia', 'mia-password-1');
+  const maxC = await signIn(srv, 'max', 'max-password-1');
+  const samC = await signIn(srv, 'sam', 'sam-password-1');
+  // Each person's own agent, ticked into their spaces, with a token of the person's.
+  const agentFor = async (cookie, spaces) => {
+    const a = (await c('POST', '/api/users', { cookie, body: { agent: true, displayName: 'Claude' } })).json.user;
+    for (const id of spaces) ok(await c('PATCH', `/api/users/${a.key}/spaces/${id}`, { cookie, body: { member: true } }), 'ticked in');
+    const t = (await c('POST', `/api/users/${a.key}/token`, { cookie, body: { expires: '30d' } })).json.token;
+    return { key: a.key, token: t };
+  };
+  const miaA = await agentFor(miaC, [campR, otherR]);
+  const maxA = await agentFor(maxC, [campR, otherR]);
+  const olgaA = await agentFor(olgaC, [campR]);
+  const chatOf = (space) => `/api/spaces/${space}/chat`;
+  const post = (agent, space, text = 'Hello') => c('POST', chatOf(space), { token: agent.token, body: { text } });
+  const readChat = (agent, space) => c('GET', chatOf(space), { token: agent.token });
+  const me = async (agent) => (await c('GET', '/api/agent/me', { token: agent.token })).json;
+  const CANT = "An agent can't do that.";
+  const NO_SPACE = 'no such space';
+
+  await test("the label: the person's name in front; me names onBehalfOf; the MCP text says whose behalf", async () => {
+    const mine = await me(miaA);
+    assert.deepEqual(mine.onBehalfOf, { key: miaR.key, name: 'Mia' });
+    const members = (await c('GET', `/api/spaces/${campR}/members`, { token: miaA.token })).json.members;
+    assert.ok(members.some((m) => m.key === miaA.key && m.name === "Mia's Claude (agent)"), JSON.stringify(members));
+    assert.ok(members.some((m) => m.key === olgaA.key && m.name === "Olga's Claude (agent)"));
+    const r = await post(miaA, campR, 'Packed the tent');
+    ok(r, 'a post');
+    assert.deepEqual([r.json.message.who, r.json.message.agent], ["Mia's Claude", true], 'who is stored with the person in front; the page adds the mark');
+    const init = await c('POST', '/mcp', { token: miaA.token, headers: { accept: 'application/json, text/event-stream' }, body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } } });
+    ok(init, 'initialize');
+    assert.match(init.json.result.instructions, /^You are an agent\. You act for Mia,/);
+    assert.doesNotMatch(init.json.result.instructions, /a person made for you/);
+  });
+
+  await test('the rights: never more than the person, a moderator only where they moderate, an owner the Agent column and no more', async () => {
+    ok(await post(miaA, campR), "Mia's agent posts while members may");
+    ok(await c('PATCH', '/api/roles/member', { cookie: adm, body: { chat: false } }), 'members may not post');
+    ok(await c('PATCH', '/api/roles/moderator', { cookie: adm, body: { chat: true } }), 'moderators may');
+    assert.equal((await c('POST', chatOf(campR), { cookie: miaC, body: { text: 'Me' } })).status, 403, 'Mia herself is refused');
+    refused(await post(miaA, campR), "Mia's agent: no more than Mia", CANT);
+    assert.ok(!(await me(miaA)).permissions.includes('chat'), "me lists only what holds for Mia's agent");
+    ok(await post(maxA, campR), "Max's agent where Max moderates");
+    refused(await post(maxA, otherR), "Max's agent where Max is a member only", CANT);
+    ok(await post(olgaA, campR), "an owner's agent");
+    ok(await c('PATCH', '/api/roles/agent', { cookie: adm, body: { chat: false } }), 'the Agent column without Send chat messages');
+    ok(await c('POST', chatOf(campR), { cookie: olgaC, body: { text: 'Me' } }), 'Olga herself posts');
+    refused(await post(olgaA, campR), "an owner's agent: the Agent column and no more", CANT);
+    refused(await post(maxA, campR), "a moderator's agent: the Agent column too", CANT);
+    ok(await c('PATCH', '/api/roles/agent', { cookie: adm, body: { chat: true } }), 'back on');
+    ok(await c('PATCH', '/api/roles/member', { cookie: adm, body: { chat: true } }), 'members may post again');
+    ok(await post(miaA, campR), "the person's right back: so is the agent's, worked out at once");
+  });
+
+  // Polls: a member deletes her own poll and never another person's (its guards: others' polls need manage_any).
+  const putPoll = (id, question, cookie, byKey, by) => c('PUT', `/api/modules/polls/data/${encodeURIComponent(`poll:${id}`)}?scope=space&space=${campR}`, { cookie, body: { value: { id, question, options: [{ id: 'a', label: 'Yes' }, { id: 'b', label: 'No' }], byKey, by, multi: false, addable: false, closed: false, closesAt: null } } });
+  const polls = async () => Object.fromEntries((await c('GET', `/api/modules/polls/data?scope=space&space=${campR}`, { cookie: adm })).json.items.map((i) => [i.key, i]));
+  const pollRef = (id) => ({ module: 'polls', kind: 'poll', id, scope: 'space', space: campR });
+  const askDelete = (agent, id) => c('POST', `/api/spaces/${campR}/delete-asks`, { token: agent.token, body: { object: pollRef(id), reason: 'Done with it.' } });
+  const answerAsk = (cookie, id, body) => c('POST', `/api/spaces/${campR}/asks/${id}`, { cookie, body });
+  const reviewOf = (cookie) => c('GET', `/api/spaces/${campR}/agent-review`, { cookie });
+
+  await test("the person's own approval: their own agent's asks only, for an object they could delete; Undo the same", async () => {
+    ok(await putPoll('p1', 'Lunch by the sea', miaC, miaR.key, 'Mia'), "Mia's poll");
+    ok(await putPoll('p2', 'Dinner', olgaC, olgaR.key, 'Olga'), "Olga's poll");
+    const own = await askDelete(miaA, 'p1');
+    ok(own, "Mia's agent asks about Mia's poll", 202);
+    const notHers = await askDelete(miaA, 'p2');
+    ok(notHers, "Mia's agent asks about Olga's poll", 202);
+    ok(await putPoll('p3', 'Breakfast', miaC, miaR.key, 'Mia'), "Mia's other poll");
+    const olgas = await askDelete(olgaA, 'p3');
+    ok(olgas, "Olga's agent asks about Mia's other poll", 202);
+    // The bell: one line for Mia, as for each approver; her count is her own agent's asks.
+    const bell = (await c('GET', '/api/notifications', { cookie: miaC })).json;
+    assert.ok(bell.notifications.some((x) => x.title === `Mia's Claude (agent) asks to delete the poll "Lunch by the sea" in Polls, in Camp.`), JSON.stringify(bell.notifications.map((x) => x.title)));
+    assert.ok(!bell.notifications.some((x) => /^Olga's Claude/.test(x.title)), "never a line for another person's agent");
+    assert.equal(bell.asks, 2, "her own agent's two asks");
+    // The review list: Mia sees only her own agent's; the admin sees all; a member with no agent sees none.
+    const hers = await reviewOf(miaC);
+    ok(hers, "Mia's review list");
+    assert.deepEqual(hers.json.waiting.map((a) => a.id).sort(), [own.json.ask.id, notHers.json.ask.id].sort());
+    assert.equal((await reviewOf(adm)).json.waiting.length, 3, 'the admin sees every ask');
+    refused(await reviewOf(samC), 'a member with no agent here', "Only owners, the admin, this space's moderators and the person an agent acts for see what it changed here.");
+    // Another person's agent's ask: not Mia's to answer.
+    const version = (await polls())['poll:p1'].version;
+    refused(await answerAsk(miaC, olgas.json.ask.id, { decision: 'approve', version: (await polls())['poll:p3'].version }), "Olga's agent's ask, about Mia's own poll", "Only owners, the admin, this space's moderators and the person an agent acts for answer what it asks here.");
+    refused(await answerAsk(samC, own.json.ask.id, { decision: 'approve', version }), 'another member', "Only owners, the admin, this space's moderators and the person an agent acts for answer what it asks here.");
+    // Olga's poll: Mia could not delete it herself, so she can't approve; it still waits.
+    const v2 = (await polls())['poll:p2'].version;
+    const no = await answerAsk(miaC, notHers.json.ask.id, { decision: 'approve', version: v2 });
+    assert.equal(no.status, 403, `an object she could not delete: ${no.text}`);
+    assert.ok((await polls())['poll:p2'], 'still there');
+    assert.ok((await reviewOf(miaC)).json.waiting.some((a) => a.id === notHers.json.ask.id), 'and the ask still waits');
+    // Her own poll: she approves, and the first decision settles it.
+    const yes = await answerAsk(miaC, own.json.ask.id, { decision: 'approve', version });
+    ok(yes, 'Mia approves');
+    assert.equal(yes.json.ask.state, 'approved');
+    assert.ok(!(await polls())['poll:p1'], 'deleted');
+    assert.equal((await answerAsk(adm, own.json.ask.id, { decision: 'decline' })).status, 409, 'settled already');
+    // Undo: Mia's own agent's change; never Sam's to undo.
+    const changeId = yes.json.change.id;
+    refused(await c('POST', `/api/spaces/${campR}/changes/${changeId}/undo`, { cookie: samC, body: {} }), 'Sam undoes', "Only owners, the admin, this space's moderators and the person an agent acts for see what it changed here.");
+    assert.ok((await reviewOf(miaC)).json.done.some((x) => x.id === changeId && x.undoable), 'her list offers the Undo');
+    ok(await c('POST', `/api/spaces/${campR}/changes/${changeId}/undo`, { cookie: miaC, body: {} }), 'Mia undoes it');
+    assert.ok((await polls())['poll:p1'], 'back');
+    ok(await answerAsk(adm, notHers.json.ask.id, { decision: 'decline' }), 'the admin declines the other');
+    ok(await answerAsk(adm, olgas.json.ask.id, { decision: 'decline' }), "and Olga's agent's");
+  });
+
+  await test("Ask to delete follows the person's write row of the module", async () => {
+    ok(await c('PATCH', '/api/roles/member', { cookie: adm, body: { 'module.polls.vote': false } }), 'members may not vote (the write row)');
+    const r = await askDelete(miaA, 'p2');
+    assert.equal(r.status, 403, `Mia's agent can't ask: ${r.text}`);
+    ok(await c('PATCH', '/api/roles/member', { cookie: adm, body: { 'module.polls.vote': true } }), 'back');
+  });
+
+  await test('agentsOff: never on the Lobby; a moderator sets it; it stops every ordinary agent there and keeps them', async () => {
+    refused(await c('PATCH', '/api/spaces/lobby', { cookie: adm, body: { agentsOff: true } }), 'the Lobby', "The Lobby is never an agent's space, so it takes no switch for agents.", 400);
+    refused(await c('PATCH', `/api/spaces/${campR}`, { cookie: adm, body: { agentsOff: 'yes' } }), 'not true or false', 'agentsOff is true or false.', 400);
+    refused(await c('PATCH', `/api/spaces/${campR}`, { cookie: miaC, body: { agentsOff: true } }), 'a member', 'owners only');
+    const off = await c('PATCH', `/api/spaces/${campR}`, { cookie: maxC, body: { agentsOff: true } });
+    ok(off, "Camp's moderator turns agents away");
+    assert.equal(off.json.space.agentsOff, true, 'on the record the page reads');
+    for (const [a, name] of [[miaA, "Mia's"], [maxA, "Max's"], [olgaA, "an owner's"]]) {
+      refused(await readChat(a, campR), `${name} agent in Camp`, NO_SPACE, 404);
+      assert.ok(!(await me(a)).spaces.some((x) => x.id === campR), `${name} agent's me has no Camp`);
+    }
+    ok(await readChat(maxA, otherR), 'elsewhere it works');
+    const members = (await c('GET', `/api/spaces/${campR}`, { cookie: adm })).json.space.members;
+    assert.ok([miaA.key, maxA.key, olgaA.key].every((k) => members.includes(k)), 'the memberships stay');
+    const on = await c('PATCH', `/api/spaces/${campR}`, { cookie: adm, body: { agentsOff: false } });
+    ok(on, 'let in again');
+    assert.equal('agentsOff' in on.json.space, false, 'stored only while on');
+    for (const a of [miaA, maxA, olgaA]) ok(await readChat(a, campR), 'restored');
+  });
+
+  await test("a person leaves a space: the agent's next call there is refused, no sweep waited for", async () => {
+    ok(await readChat(miaA, otherR), 'before');
+    ok(await c('DELETE', `/api/spaces/${otherR}/members/${miaR.key}`, { cookie: adm }), 'Mia is taken off Other');
+    refused(await readChat(miaA, otherR), 'her agent there', NO_SPACE, 404);
+    assert.ok(!(await c('GET', `/api/spaces/${otherR}`, { cookie: adm })).json.space.members.includes(miaA.key), 'the housekeeping took its membership');
+    // The rule does not rest on that: with Mia gone from Camp's stored members and her agent left on them, as no sweep ran,
+    // the next call is refused all the same.
+    await srv.stop();
+    const file = path.join(reachDir, 'app.json');
+    const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const campStored = stored.spaces.find((x) => x.id === campR);
+    campStored.members = campStored.members.filter((k) => k !== miaR.key);
+    assert.ok(campStored.members.includes(miaA.key), 'her agent is still on the members');
+    fs.writeFileSync(file, JSON.stringify(stored));
+    srv = await startServer(reachDir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' });
+    refused(await readChat(miaA, campR), 'her agent in Camp', NO_SPACE, 404);
+    assert.ok(!(await me(miaA)).spaces.some((x) => x.id === campR), 'nor in its me');
+    ok(await readChat(maxA, campR), "Max's agent still works there");
+  });
+  await srv.stop();
+
+  // The agreement gate follows the person (decision 13).
+  const terms = path.join(base, 'terms.md');
+  fs.writeFileSync(terms, '# Terms of service\n\nBe kind.\n');
+  const agreeDir = path.join(base, 'agree');
+  srv = await startServer(agreeDir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', TERMS_FILE: terms });
+  await test('the agreement gate: an ordinary agent is refused while its person has not agreed, then allowed', async () => {
+    const versions = async () => Object.fromEntries((await c('GET', '/api/agreements')).json.docs.map((d) => [d.id, d.version]));
+    const a0 = await signIn(srv, 'admin', 'admin-password-1');
+    ok(await c('POST', '/api/agreements/accept', { cookie: a0, body: { versions: await versions() } }), 'the admin agrees');
+    ok(await c('PATCH', '/api/settings', { cookie: a0, body: { agents: true } }), 'Agents on');
+    const mia2 = (await c('POST', '/api/users', { cookie: a0, body: { login: 'mia', displayName: 'Mia', password: 'mia-password-1', role: 'member' } })).json.user;
+    const space = (await c('POST', '/api/spaces', { cookie: a0, body: { name: 'Camp', members: [mia2.key] } })).json.space.id;
+    const made = await c('POST', '/api/users', { cookie: a0, body: { agent: true, onBehalfOf: mia2.key } });
+    ok(made, "the admin makes Mia's agent", 201);
+    const key = made.json.user.key;
+    ok(await c('PATCH', `/api/users/${key}/spaces/${space}`, { cookie: a0, body: { member: true } }), 'in Camp');
+    const token = (await c('POST', `/api/users/${key}/token`, { cookie: a0, body: {} })).json.token;
+    const sentence = "The person this agent acts for hasn't agreed to the current terms. They need to sign in and agree first.";
+    refused(await c('GET', '/api/agent/me', { token }), 'Mia has not agreed', sentence);
+    refused(await c('GET', `/api/spaces/${space}/chat`, { token }), 'nor a read in her space', sentence);
+    const init = await c('POST', '/mcp', { token, headers: { accept: 'application/json, text/event-stream' }, body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } } });
+    ok(init, "the MCP door's own message still answers");
+    const tool = await c('POST', '/mcp', { token, headers: { accept: 'application/json, text/event-stream' }, body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'me', arguments: {} } } });
+    assert.equal(tool.json?.result?.isError, true, tool.text);
+    assert.match(tool.json.result.content[0].text, /hasn't agreed to the current terms/);
+    const log = (await c('GET', `/api/users/${key}/agent-log`, { cookie: a0 })).json.entries;
+    assert.ok(log.some((e) => e.status === 403 && e.route === '/api/agent/me'), 'counted and logged like any call');
+    const m = await signIn(srv, 'mia', 'mia-password-1');
+    ok(await c('POST', '/api/agreements/accept', { cookie: m, body: { versions: await versions() } }), 'Mia agrees');
+    ok(await c('GET', '/api/agent/me', { token }), 'the same call now');
+    ok(await c('GET', `/api/spaces/${space}/chat`, { token }), 'and in her space');
   });
 } catch (err) {
   failed += 1;

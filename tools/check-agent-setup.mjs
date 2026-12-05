@@ -296,7 +296,9 @@ try {
   });
 
   await test('the gate: the set-up agent reads nothing in a space; the ordinary agent reaches none of the set-up routes; a person neither', async () => {
-    ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key, O.user.key] } }), 'the ordinary agent joins');
+    // The ordinary agent is the admin's, and works only where its person is a member (plan-agent-owners.md, "Reach and rights").
+    const adminHere = (await call(server, 'GET', '/api/me', { cookie: admin })).json.user.key;
+    ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key, O.user.key, adminHere] } }), 'the ordinary agent joins, with its person');
     for (const [method, url, body] of [
       ['GET', `/api/spaces/${made.id}/chat`], ['POST', `/api/spaces/${made.id}/chat`, { text: 'hi' }], ['GET', `/api/spaces/${made.id}/members`],
       ['GET', `/api/spaces/${made.id}/actions`], ['POST', `/api/spaces/${made.id}/action`, { action: 'x:y', input: {} }],
