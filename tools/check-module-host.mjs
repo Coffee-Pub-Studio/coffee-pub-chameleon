@@ -141,6 +141,28 @@ test('nothing is left of the old translation (WIRE_SCOPE, toSdk, toWire)', () =>
     for (const old of ['server', 'room', 'rooms']) refused(() => placeOf(old, undefined, env), /old name/);
     refused(() => placeOf('everywhere', undefined, env), /not one of/);
   });
+  // Booking pages of a space (#1389; host.booking.pages({ space }), bookings({ space }), create({ space })): the ask names a space by the
+  // same rule as every place, and the SDK and the bridge carry it.
+  const bookingQuery = new Function(`${src}\n${slice('public/module-host.js', 'function bookingSpaceQuery(', '\n}\n')}\nreturn bookingSpaceQuery;`)();
+  test('a booking ask names a space: none asked is none, an environment page may name any, a space\'s mount only its own', () => {
+    for (const none of [undefined, null, '']) assert.equal(String(bookingQuery(none, env)), '', 'no space, no filter');
+    assert.equal(String(bookingQuery('abc123', env)), 'space=abc123');
+    assert.equal(String(bookingQuery('gq2zb7pq', inSpace)), 'space=gq2zb7pq', 'a space mount names its own');
+    refused(() => bookingQuery('other1', inSpace), /another space/);
+    refused(() => bookingQuery('a b', env), /not a space/);
+    refused(() => bookingQuery(7, inSpace), /not a space/);
+  });
+  test('booking.pages, booking.bookings and booking.create carry the space (module-host.js and the SDK)', () => {
+    const host = fs.readFileSync(new URL('../public/module-host.js', import.meta.url), 'utf8');
+    const at = (call) => host.slice(host.indexOf(`async '${call}'(`), host.indexOf('\n    },', host.indexOf(`async '${call}'(`)));
+    assert.match(at('booking.pages'), /bookingSpace\(space\)[\s\S]*booking-pages\$\{p\.size \? `\?\$\{p\}` : ''\}/, 'the pages ask carries ?space');
+    assert.match(at('booking.bookings'), /\{ from, to, space \}[\s\S]*bookingSpace\(space\)[\s\S]*\/bookings\$\{p\.size/, 'the bookings ask carries ?space');
+    assert.match(at('booking.create'), /typeof page\.space === 'string'\) bookingSpace\(page\.space\)/, 'create names only the mount\'s own space');
+    assert.match(host, /const bookingSpace = \(space\) => bookingSpaceQuery\(space, \{ scope, spaceId, moduleScopes: module\.scope \}\);/, 'the mount hands the query its own place');
+    const sdk = fs.readFileSync(new URL('../public/sdk/host.js', import.meta.url), 'utf8');
+    assert.ok(sdk.includes("pages: (filter) => call('booking.pages', { space: filter && filter.space }),"), 'the SDK passes the pages filter');
+    assert.ok(sdk.includes("bookings: (range) => call('booking.bookings', { from: range && range.from, to: range && range.to, space: range && range.space }),"), 'the SDK passes the bookings filter');
+  });
   test('storage, schedule, notify and links pass the space on (module-host.js and the SDK)', () => {
     const host = fs.readFileSync(new URL('../public/module-host.js', import.meta.url), 'utf8');
     for (const call of ['storage.get', 'storage.set', 'storage.delete', 'storage.list', 'cancelSchedule']) {
