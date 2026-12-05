@@ -1,24 +1,20 @@
 {
   "id": "project",
   "name": "Projects",
-  "description": "Run a project together: tasks, meetings, a budget, a brief and a calendar.",
-  "version": 10,
+  "description": "Run a project together: plans, tasks, meetings, budgets, brief and a whole lot more to keep you focused and moving forward.",
+  "version": 11,
   "words": {
     "space": {
       "one": "project",
       "many": "projects"
     }
   },
-  "home": {
-    "one": "Projects",
-    "many": "Projects"
-  },
   "icons": {
     "home": "diagram-project"
   },
   "lobby": {
-    "name": "Front desk",
-    "description": "Everyone on every project."
+    "name": "Lobby",
+    "description": "A shared space where everyone can communicate and coordinate regardless of project."
   },
   "modules": {
     "schedule": {
@@ -42,7 +38,6 @@
       }
     },
     "budget": {
-      "name": "Budget",
       "settings": {
         "categories": [
           {
@@ -134,6 +129,9 @@
     "whiteboard": {},
     "vault": {},
     "assistant": {},
+    "goals": {},
+    "stream": {},
+    "weather": {},
     "chat": {},
     "conference": {}
   },
@@ -144,35 +142,55 @@
   },
   "workspace": {
     "shared": [
-      { "name": "Workspace", "shape": "wide-narrow", "areas": ["schedule", "todo"] }
+      { "name": "Overview", "icon": "diagram-project", "shape": "wide-split", "areas": ["schedule", "todo", "budget"] }
     ],
     "tabs": [
-      { "shared": "Workspace", "show": true },
-      { "id": "schedule", "show": true },
-      { "id": "calendar", "show": true },
-      { "id": "maps", "show": false },
+      { "shared": "Overview", "show": true },
       { "id": "conference", "show": true },
-      { "id": "whiteboard", "show": false },
+      { "id": "schedule", "show": true },
+      { "id": "budget", "show": true },
+      { "id": "whiteboard", "show": true },
       { "id": "documents", "show": true },
-      { "id": "todo", "show": false }
+      { "id": "vault", "show": true },
+      { "id": "research", "show": true },
+      { "id": "todo", "show": true },
+      { "id": "calendar", "show": true },
+      { "id": "goals", "show": true },
+      { "id": "polls", "show": true },
+      { "id": "maps", "show": false }
     ]
   },
   "phases": [
     {
-      "id": "start",
-      "icon": "flag",
-      "label": "Start"
+      "id": "plan",
+      "icon": "compass-drafting",
+      "label": "Plan",
+      "color": "#1e5fd0"
+    },
+    {
+      "id": "design",
+      "icon": "pen-ruler",
+      "label": "Design",
+      "color": "#2e9e3e"
     },
     {
       "id": "build",
       "icon": "hammer",
       "label": "Build",
-      "main": true
+      "main": true,
+      "color": "#008080"
     },
     {
-      "id": "wrap",
-      "icon": "clipboard-check",
-      "label": "Wrap up"
+      "id": "test",
+      "icon": "vial",
+      "label": "Test",
+      "color": "#7b3fb5"
+    },
+    {
+      "id": "release",
+      "icon": "rocket",
+      "label": "Release",
+      "color": "#f28c28"
     }
   ],
   "phaseMeasure": "dates",
@@ -187,6 +205,6 @@
   ],
   "settings": {
     "showCalendar": true,
-    "showMap": false
+    "showMap": true
   }
 }

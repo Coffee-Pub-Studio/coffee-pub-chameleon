@@ -38,7 +38,8 @@ const OLD = {
   learning: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'], first: 'workspace' },
   // Mentoring's is a workspace of its own name now (step 5), read from the template: Documents wide on the left, To-do top right, Goals below it; the Conference opens first.
   mentoring: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'mentoring.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['documents', 'todo', 'goals'], first: 'conference' },
-  project: { shape: 'wide-narrow', areas: ['schedule', 'todo'], first: 'workspace' },
+  // Projects' is a workspace of its own name now (step 5), read from the template: the Project plan wide on the left, To-do top right, Budget below it.
+  project: { name: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'project.json'), 'utf8')).workspace.shared[0].name, shape: 'wide-split', areas: ['schedule', 'todo', 'budget'], first: 'workspace' },
   // Travel's is the Overview now (plan-template-modules.md, step 5): Itinerary wide, Budget above To-do.
   travel: { name: 'Overview', shape: 'wide-split', areas: ['travel', 'budget', 'todo'], first: 'workspace' },
 };

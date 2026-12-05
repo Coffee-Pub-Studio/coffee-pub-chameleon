@@ -417,7 +417,7 @@ try {
   const api = (cookie) => (method, url, body) => call(server, '', method, url, { cookie, body });
   const admin = api(cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } })));
   const installed = [];
-  for (const id of ['travel', 'schedule', 'maps', 'budget', 'calendar', 'polls', 'todo', 'documents', 'whiteboard', 'assistant', 'research', 'vault']) { // research and vault: Project turned them on
+  for (const id of ['travel', 'schedule', 'maps', 'budget', 'calendar', 'polls', 'todo', 'documents', 'whiteboard', 'assistant', 'research', 'vault', 'goals', 'stream', 'weather']) { // research and vault: Project turned them on; goals, stream and weather too (step 5)
     const r = await admin('POST', `/api/modules/bundled/${id}/install`);
     assert.ok([200, 201].includes(r.status) || /already installed/.test(r.json?.error || ''), `install ${id}: ${r.text}`);
     if (r.json?.module?.needsApproval) await admin('POST', `/api/modules/${id}/approve`, {});

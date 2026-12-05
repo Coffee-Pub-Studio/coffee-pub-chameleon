@@ -22,6 +22,9 @@ import { launch, Tab, startServer, stopServer, freePort, findBrowser, sleep } fr
 import { stopBrowser } from './browser-launch.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
 
+// The phases a Projects space shows, as the template names them (the board's Filters menu lists them).
+const PHASE_LABELS = JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'templates', 'project.json'), 'utf8')).phases.map((p) => p.label);
+
 const say = (...a) => console.log('check-schedule-board-rows:', ...a);
 let n = 0;
 const problems = [];
@@ -68,7 +71,7 @@ try {
   const adminName = me.displayName || me.login || 'admin';
   await put('ms1', { kind: 'milestone', title: 'Launch day', start: '2026-10-30', order: 'a', by: admin });
   await put('ms2', { kind: 'milestone', title: 'Later on', start: '2026-12-01', order: 'b', by: admin });
-  await put('w1', { kind: 'work', title: 'Write the brief', start: '2026-10-12', end: '2026-10-20', parent: 'ms1', owners: [admin], tags: ['a'], phase: 'start', order: 'a', by: admin });
+  await put('w1', { kind: 'work', title: 'Write the brief', start: '2026-10-12', end: '2026-10-20', parent: 'ms1', owners: [admin], tags: ['a'], phase: 'plan', order: 'a', by: admin });
   await put('w2', { kind: 'work', title: 'Book the venue', start: '2026-10-01', end: '2026-10-10', parent: 'ms2', owners: [mia.key], tags: ['a', 'b'], phase: 'build', column: 'doing', order: 'b', by: admin });
   await put('w3', { kind: 'work', title: 'Order cake', start: '2026-10-02', end: '2026-10-03', order: 'c', by: admin });
   await put('w4', { kind: 'work', title: 'Print flyers', start: '2026-10-05', end: '2026-10-08', done: true, column: 'done', parent: 'ms1', owners: [admin, mia.key], tags: ['b'], order: 'd', by: admin });
@@ -263,7 +266,7 @@ try {
   same((await statusText(tab)).includes('Showing'), false, 'no filter, no "Showing"');
   await filtersOpen(tab);
   const menu = await filterMenuText(tab);
-  for (const w of ['Clear filters', 'No one', 'Alpha', 'Beta', 'Gamma', 'Every phase', 'Start', 'Build', 'Wrap up', 'No phase', 'Every milestone', 'Launch day', 'Later on', 'No milestone']) ok(menu.some((x) => x.replace(/\d+$/, '') === w), `the Filters menu has "${w}": ${JSON.stringify(menu)}`);
+  for (const w of ['Clear filters', 'No one', 'Alpha', 'Beta', 'Gamma', 'Every phase', ...PHASE_LABELS, 'No phase', 'Every milestone', 'Launch day', 'Later on', 'No milestone']) ok(menu.some((x) => x.replace(/\d+$/, '') === w), `the Filters menu has "${w}": ${JSON.stringify(menu)}`);
   ok(menu.some((x) => x.replace(/\d+$/, '') === adminName), `and the person: ${JSON.stringify(menu)}`);
   await shot(tab, 'filters-1280-light-menu');
   await filterPick(tab, adminName);

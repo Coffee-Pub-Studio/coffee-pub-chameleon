@@ -242,7 +242,7 @@ await test('phase dates after a change of template: stale ids stay on the record
   // To project (games has a Planning phase of its own now, so it no longer shares no id with travel): none of these ids exist there. The record keeps them.
   store.updateSpace(a.id, { template: 'project' });
   assert.equal(Object.keys(store.spaceById(a.id).phases).length, 2, 'kept on the record');
-  assert.deepEqual(store.lookOf(a.id).phases.map((p) => p.id), ['start', 'build', 'wrap']);
+  assert.deepEqual(store.lookOf(a.id).phases.map((p) => p.id), ['plan', 'design', 'build', 'test', 'release']);
   // The panel sends the whole map back: it must not fail, and the dates stay.
   store.updateSpace(a.id, { phases: { planning: { start: '2027-01-01' }, trip: { start: '2027-02-01', end: '2027-02-10' } } });
   assert.deepEqual(Object.keys(store.spaceById(a.id).phases).sort(), ['planning', 'trip']);
