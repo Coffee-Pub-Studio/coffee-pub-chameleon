@@ -96,16 +96,19 @@ These addresses were written by hand from each airline's site and have not yet a
 
 ### Change an airline's links
 
-An owner can fix an address that has moved, add an airline Chameleon does not know, or turn the links off for one airline. This is for owners.
+The plane icon in the title bar, **Airline links**, opens the list of every airline Chameleon knows, with the ones your environment added. It shows for an owner, and for anyone the owner has given **Change the airline links** (under the Planner's permissions, off for everyone else to start). Everyone else sees the links on a flight but not the icon.
 
-1. Open the **Modules** page, then the Planner - Itinerary's settings.
-2. Under **Airline links**, choose to add a row.
-3. Type the airline's two-character **Airline code**, such as WN, and give the row a name.
-4. Fill in the **Check-in page** and the **Flight-status page** you want. For an airline Chameleon knows, a page you fill in replaces its own, and a page you leave empty keeps it. For a code Chameleon does not know, the row adds the airline under the name you gave it.
-5. Tick **No links for this airline** to turn its links off.
-6. Save.
+Each row has the airline's name, its code and a small tag: **Built in** (nothing changed), **Changed** or **Added**. **No links** shows when the airline's links are turned off, and under the name is **Checked 2026-11** (the month someone confirmed the built-in pages) or **Not checked yet**. Type in **Find an airline** to narrow the list by name or code.
 
-Add a row only for an airline you change; the rest keep their own. A page must start with https:// and carry no sign-in. **Copy as JSON** and **Paste JSON**, under the list, move the rows to another environment.
+1. Choose a row to open the airline. A built-in airline keeps its name and code; you can change its **Check-in page** and **Flight-status page**. Under each box is the built-in page, and leaving a box empty keeps it.
+2. Turn off **Show links for this airline** to give its flights no links.
+3. Save. The change is for everyone in this environment, and a flight's **Check in** and **Flight status** use it at once.
+
+**Back to built-in** (for a changed airline) takes your pages away after you confirm. To add an airline Chameleon does not know, choose **Add**, give its name, a two-letter or digit **Code** (such as WN) and at least one page; **Remove** takes an added airline away after you confirm. A page must start with https:// and carry no sign-in.
+
+The three dots beside **Add** has **Copy as JSON** and **Paste JSON**, to move your changes to another environment. Paste adds or replaces airlines by code and says what it did; if one airline in the text is wrong, nothing is saved and the message names it.
+
+Only owners can change the list for now. The airline list belongs to the whole environment, and a trip's moderator role does not reach it, so ticking the permission for the Moderator or Member role does not let them save yet (the server refuses it).
 
 ## Look up a flight
 
