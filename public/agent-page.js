@@ -626,7 +626,7 @@ const PAGE_HTML = `
 // Wires #agent-page, filling it first if it is empty. `ctx`: { api, say(el, text, error), spaces() (the spaces as the page knows them),
 // hour12(), word, onChanged(user) (a name or the switch changed), onDeleted(key), back { href, label } (the link above the name),
 // personName(agent) (the name of the person it acts for, for its label), meKey (the signed-in person's key), rolesHref (where the Roles
-// link goes, '#roles' in Manage), mayRoles (false on a
+// link goes, '#roles' in Manage), mayRoles (an owner's page: true; false on a
 // page whose person has no Roles to open: the Chat panel and the guide say an owner sets it), lifetimes(agent) (the lifetimes this
 // person may choose for its token, a list of ids; all of them when left out), moduleName(id) }. Returns { open(user), close() }.
 export function mountAgentPage(ctx) {
@@ -829,7 +829,8 @@ export function mountAgentPage(ctx) {
   async function loadServerLimits() {
     const key = agent.key;
     let got = null;
-    try { got = (await ctx.api('GET', '/api/settings')).settings; } catch { /* not an owner's to read: no panel */ }
+    // Only an owner reads the server's numbers (mayRoles is true for owners and false on a person's own page): a member's page does not ask.
+    if (mayRoles) { try { got = (await ctx.api('GET', '/api/settings')).settings; } catch { /* not an owner's to read: no panel */ } }
     if (!agent || agent.key !== key) return;
     serverLimits = got && got.agentLimits ? got.agentLimits : null;
     paintOwnLimits();

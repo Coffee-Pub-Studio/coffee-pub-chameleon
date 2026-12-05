@@ -222,6 +222,7 @@ async function main() {
       expect(life === '30d,60d,90d', `a member is offered ${life}`);
       expect(await hiddenOf(tab, '[data-agent-roles-on]') && !(await hiddenOf(tab, '[data-agent-roles-off]')) && /sets what agents may do/.test(await text(tab, '[data-agent-roles-off]')), 'a member\'s page links to Roles');
       expect(await hiddenOf(tab, '[data-agent-own-limits]'), 'a member sees the limits panel');
+      expect(await tab.eval(`!performance.getEntriesByType('resource').some((r) => /\\/api\\/settings(\\?|$)/.test(r.name))`), 'a member\'s agent page asked for the server settings (an owner\'s)');
       await press(tab, '[data-agent-space-list] input');
       expect(await until(tab, async () => (await call('mia', 'GET', '/api/spaces')).json.spaces.find((s) => s.id === paris.id).members.includes(key)), 'the tick did not put the agent in the space');
       expect(await until(tab, async () => (await text(tab, '[data-agent-spaces-status]')) === 'Added'), 'the tick says nothing');

@@ -30,7 +30,8 @@
  *     rewritten, the panel on a set-up agent's page too, none for a member or a space's moderator (the server's 403); 1280 and 390 wide;
  *   - a member has no Manage page and the server refuses them the agent's token and log (403);
  *   - a script-looking name, route, action, address, message and space name is drawn as text: no element is made, nothing runs;
- *   - a space's Set up, Members: the agent is there as "<name> (agent)" with no moderator tick, and adds like a member;
+ *   - the agent page's "Spaces it works in": a switch for each space its person is in, no moderator tick, a tick puts the agent in and the
+ *     guide's line follows it, the switch takes it off;
  *   - at 390 wide: nothing scrolls sideways and the buttons on the agent's page and in the token dialog are at least 44 px tall
  *     (by their box or a hit area), and the page reads the same way.
  * `--shots=<dir>`: also writes pictures (the Users tab, the agent's page, the token dialog; dark, and light for the page and the dialog).
@@ -437,13 +438,19 @@ async function main() {
     expect(await text(tab, '[data-agent="make"]') === 'Make token' && await hiddenOf(tab, '[data-agent="revoke"]'), 'Make token / Revoke are not as they are before a token');
     {
       // In no space, then in one: the page's line follows the space's members within the refresh window.
-      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia'] });
+      // The agent joins a space through its page's "Spaces it works in" switch, and only where its person (the owner) is a member.
+      const ownerKey = (await call('admin', 'GET', '/api/me')).json.user.key;
+      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: [ownerKey, 'mia'] });
       await go(tab, `/admin#agent/${agent.key}`);
       await tab.waitFor('[data-agent="make"]');
       expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Tick one under Spaces it works in."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
       await shot(tab, 'agent-page-no-space-1280-dark');
-      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.key] });
-      expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the page did not follow the agent being added to a space');
+      const rows = await tab.eval(`[...document.querySelectorAll('[data-agent-space-list] label')].map((l) => [l.querySelector('.sdk-choice-label').textContent, l.querySelector('input').checked])`);
+      expect(rows.length === 1 && rows[0][0] === SPACE_NAME && rows[0][1] === false, `Spaces it works in lists ${JSON.stringify(rows)}, not the owner's one space, off`);
+      await press(tab, '[data-agent-space-list] input');
+      expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the page did not follow the agent being added to a space with its switch');
+      expect((await call('admin', 'GET', `/api/spaces/${space.id}`)).json.space.members.includes(agent.key), 'the switch did not put the agent in the space on the server');
+      expect(await waitText(tab, '[data-agent-spaces-status]', 'Added'), 'the switch said nothing');
     }
     await shot(tab, 'agent-page-empty-1280-dark');
     // How long should it work: the five words in order, 30 days first; the note shows only for Never expires; the page sends the choice.
@@ -669,21 +676,20 @@ async function main() {
     expect(await waitText(tab, '[data-agent="off"]', 'Turn off') && await text(tab, '[data-agent-state]') === 'On', 'Turn on did not turn it on');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.off === false, 'Turn on did not turn the agent on on the server');
 
-    // Set up, Members (before the delete): "(agent)", no moderator tick, adds like a member.
+    // Spaces it works in (before the delete): its person's space, on, no moderator tick, and the switch takes it off again.
     {
       const t = await open(1280, 'dark', 'admin');
-      await go(t, `/?setup=${encodeURIComponent(space.id)}#members`);
-      await t.waitFor(`[data-member="${agent.key}"]`);
-      const m = await t.eval(`(() => { const sw = document.querySelector('[data-member="${agent.key}"]'); const row = sw.closest('label'); return { label: row.querySelector('.sdk-choice-label').textContent, on: sw.checked, moderator: /moderator/i.test(document.querySelector('#setup-members').textContent), ticks: document.querySelectorAll('#setup-members input:not([data-member])').length }; })()`);
-      expect(m.label === 'Claude (agent)', `the member row reads "${m.label}"`);
-      expect(m.on && !m.moderator && m.ticks === 0, 'the agent row has a moderator tick, or is not on as the server has it');
-      await t.click(`[data-member="${agent.key}"]`);
-      await t.click('#setup-save');
-      await sleep(1200);
+      await go(t, `/admin#agent/${agent.key}`);
+      await t.waitFor('[data-agent-space-list] input');
+      const m = await t.eval(`(() => { const rows = [...document.querySelectorAll('[data-agent-space-list] label')]; const sw = rows[0].querySelector('input'); return { n: rows.length, label: rows[0].querySelector('.sdk-choice-label').textContent, on: sw.checked, role: sw.getAttribute('role'), moderator: /moderator/i.test(document.querySelector('[data-agent-spaces-section]').textContent), ticks: document.querySelectorAll('[data-agent-space-list] input:not([data-agent-space])').length }; })()`);
+      expect(m.n === 1 && m.label === SPACE_NAME && m.role === 'switch', `the spaces row reads ${JSON.stringify(m)}`);
+      expect(m.on && !m.moderator && m.ticks === 0, 'the agent\'s space row has a moderator tick, or is not on as the server has it');
+      await t.click('[data-agent-space-list] input');
+      await waitText(t, '[data-agent-spaces-status]', 'Taken off');
       const members = (await call('admin', 'GET', `/api/spaces/${space.id}`)).json.space.members || [];
-      expect(!members.includes(agent.key), 'switching the agent off in Set up and saving did not take it out of the space');
-      await shot(t, 'setup-members-1280-dark', false);
-      expect(t.problems.length === 0, `Set up: ${t.problems.join('; ')}`);
+      expect(!members.includes(agent.key), 'switching the agent off on its page did not take it out of the space');
+      await shot(t, 'agent-spaces-1280-dark', false);
+      expect(t.problems.length === 0, `The agent page: ${t.problems.join('; ')}`);
       await t.close();
     }
 
