@@ -6,6 +6,7 @@
 :root {
   --surface-page: #0e1a2b;
   --surface-panel: #182c47;
+  --surface-paper: white; /* not a theme role: the sheet a page is printed on, in every theme and mode (the print block below) */
   --edge-hairline: #2a4162;
   --text-primary: #f4ecdd;
   --text-muted: #b9c3d3;
@@ -143,6 +144,16 @@
   --tint-red: var(--tone-red, #b3372b);
   --tint-orange: var(--tone-orange, #b35a00);
   --tint-pink: var(--tone-pink, #ad3a78);
+}
+
+/* On paper the sheet is white, whatever the theme or the person's mode (GitHub #1546). public/print-paper.js puts a page that prints in its
+   light mode and sets data-mf-printing (a module's own page, inside its frame, has .sdk-printing instead: public/sdk/host.js sets it while the
+   host prints), and the two roles the page and its panels are drawn from then read the paper: the page, the body, the module frame and
+   every surface derived from them follow, and a light set that tints either one (a cream page) is not printed. The ink stays the theme's
+   light ink, dark by design. html:root is one step more specific than a theme's own set (/theme.css, :root[data-theme-mode]), so the order
+   of the sheets does not matter. */
+@media print {
+  html:root:is([data-mf-printing], .sdk-printing) { --surface-page: var(--surface-paper); --surface-panel: var(--surface-paper); }
 }
 
 /* A tint by name: a message, a module's icon in its titlebar or the Layout menu (data-tint="<name>"). */

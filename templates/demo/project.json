@@ -9,9 +9,11 @@
   "guestLink": true,
   "budget": {"amount":8000,"currency":"USD"},
   "phases": {
-    "start": {"start":"today-35"},
+    "plan": {"start":"today-35"},
+    "design": {"start":"today-27"},
     "build": {"start":"today-11","end":"start+0"},
-    "wrap": {"start":"start+1","end":"start+12"}
+    "test": {"start":"start+1"},
+    "release": {"start":"start+7","end":"start+12"}
   },
   "people": [
     {"cast":"noa","moderator":true},
@@ -27,13 +29,13 @@
         {
           "as": "noa",
           "data": {
-            "plan:m1": {"kind":"milestone","title":"Kick-off: goals agreed","start":"today-33","done":true,"progress":100,"phase":"start","order":"a1","by":"@noa"},
-            "plan:w01": {"kind":"work","title":"Interview staff and regular customers","start":"today-35","end":"today-31","owners":["@noa","@rosa"],"done":true,"phase":"start","parent":"m1","order":"a2","by":"@noa"},
-            "plan:w02": {"kind":"work","title":"Sitemap and list of pages","start":"today-32","end":"today-28","owners":["@mia"],"done":true,"phase":"start","parent":"m1","waitsOn":["w01"],"order":"a3","by":"@noa"},
-            "plan:m2": {"kind":"milestone","title":"Design and words signed off","start":"today-12","done":true,"progress":100,"phase":"start","order":"a4","by":"@noa"},
-            "plan:w03": {"kind":"work","title":"Visual design: home, menu, order pages","start":"today-27","end":"today-14","owners":["@mia"],"done":true,"phase":"start","parent":"m2","waitsOn":["w02"],"order":"a5","by":"@noa"},
-            "plan:w04": {"kind":"work","title":"Write the page copy","start":"today-24","end":"today-13","owners":["@noa","@rosa"],"done":true,"phase":"start","parent":"m2","waitsOn":["w02"],"order":"a6","by":"@noa"},
-            "plan:w05": {"kind":"work","title":"Photograph the bakes","start":"today-16","end":"today-12","owners":["@mia"],"done":true,"phase":"start","parent":"m2","notes":"Shot list in the brief. Morning light, before the shop opens.","order":"a7","by":"@noa"},
+            "plan:m1": {"kind":"milestone","title":"Kick-off: goals agreed","start":"today-33","done":true,"progress":100,"phase":"plan","order":"a1","by":"@noa"},
+            "plan:w01": {"kind":"work","title":"Interview staff and regular customers","start":"today-35","end":"today-31","owners":["@noa","@rosa"],"done":true,"phase":"plan","parent":"m1","order":"a2","by":"@noa"},
+            "plan:w02": {"kind":"work","title":"Sitemap and list of pages","start":"today-32","end":"today-28","owners":["@mia"],"done":true,"phase":"plan","parent":"m1","waitsOn":["w01"],"order":"a3","by":"@noa"},
+            "plan:m2": {"kind":"milestone","title":"Design and words signed off","start":"today-12","done":true,"progress":100,"phase":"design","order":"a4","by":"@noa"},
+            "plan:w03": {"kind":"work","title":"Visual design: home, menu, order pages","start":"today-27","end":"today-14","owners":["@mia"],"done":true,"phase":"design","parent":"m2","waitsOn":["w02"],"order":"a5","by":"@noa"},
+            "plan:w04": {"kind":"work","title":"Write the page copy","start":"today-24","end":"today-13","owners":["@noa","@rosa"],"done":true,"phase":"design","parent":"m2","waitsOn":["w02"],"order":"a6","by":"@noa"},
+            "plan:w05": {"kind":"work","title":"Photograph the bakes","start":"today-16","end":"today-12","owners":["@mia"],"done":true,"phase":"design","parent":"m2","notes":"Shot list in the brief. Morning light, before the shop opens.","order":"a7","by":"@noa"},
             "plan:m3": {"kind":"milestone","title":"Beta site for staff","start":"start-12","done":false,"progress":0,"phase":"build","order":"a8","by":"@noa"},
             "plan:w06": {"kind":"work","title":"Build the page templates","start":"today-11","end":"today+2","owners":["@sam"],"done":false,"phase":"build","parent":"m3","waitsOn":["w03"],"notes":"Home and menu done; order page next.","order":"a9","by":"@noa"},
             "plan:w07": {"kind":"work","title":"Move the menu and prices","start":"today-4","end":"today+4","owners":["@rosa","@sam"],"done":false,"phase":"build","parent":"m3","waitsOn":["w04"],"order":"b1","by":"@noa"},
@@ -42,10 +44,10 @@
             "plan:w09": {"kind":"work","title":"Test on phones with staff","start":"start-12","end":"start-9","owners":["@mia","@rosa"],"done":false,"phase":"build","parent":"m4","waitsOn":["w08"],"order":"b4","by":"@noa"},
             "plan:w10": {"kind":"work","title":"Fix what testing finds","start":"start-8","end":"start-3","owners":["@sam"],"done":false,"phase":"build","parent":"m4","waitsOn":["w09"],"order":"b5","by":"@noa"},
             "plan:w11": {"kind":"work","title":"Switch the domain to the new site","start":"start-1","end":"start+0","owners":["@sam"],"done":false,"phase":"build","parent":"m4","waitsOn":["w10"],"order":"b6","by":"@noa"},
-            "plan:m5": {"kind":"milestone","title":"Look back and hand over","start":"start+12","done":false,"progress":0,"phase":"wrap","order":"b7","by":"@noa"},
-            "plan:w12": {"kind":"work","title":"Tell customers: newsletter and shop posters","start":"start+0","end":"start+5","owners":["@rosa","@noa"],"done":false,"phase":"wrap","parent":"m5","order":"b8","by":"@noa"},
-            "plan:w13": {"kind":"work","title":"Train staff to update the menu","start":"start+3","end":"start+7","owners":["@sam","@rosa"],"done":false,"phase":"wrap","parent":"m5","order":"b9","by":"@noa"},
-            "plan:w14": {"kind":"work","title":"Look back and write the hand-over notes","start":"start+9","end":"start+12","owners":["@noa"],"done":false,"phase":"wrap","parent":"m5","order":"c1","by":"@noa"},
+            "plan:m5": {"kind":"milestone","title":"Look back and hand over","start":"start+12","done":false,"progress":0,"phase":"release","order":"b7","by":"@noa"},
+            "plan:w12": {"kind":"work","title":"Tell customers: newsletter and shop posters","start":"start+0","end":"start+5","owners":["@rosa","@noa"],"done":false,"phase":"release","parent":"m5","order":"b8","by":"@noa"},
+            "plan:w13": {"kind":"work","title":"Train staff to update the menu","start":"start+3","end":"start+7","owners":["@sam","@rosa"],"done":false,"phase":"release","parent":"m5","order":"b9","by":"@noa"},
+            "plan:w14": {"kind":"work","title":"Look back and write the hand-over notes","start":"start+9","end":"start+12","owners":["@noa"],"done":false,"phase":"release","parent":"m5","order":"c1","by":"@noa"},
             "plan:n1": {"kind":"note","title":"Open question: keep the old blog?","notes":"Rosa wants the recipes kept. Sam suggests moving the five most read ones and letting the rest go.","order":"c2","by":"@noa"},
             "plan:n2": {"kind":"note","title":"Out of scope for now","notes":"Gift cards, a loyalty scheme and a second language. Revisit after launch.","order":"c3","by":"@noa"}
           }

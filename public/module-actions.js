@@ -8,9 +8,11 @@
 //                                               out (the Vault's links later) opens this.
 //   printFrame(frameEl, { iframe, height })     prints the module's content area alone through the print rules of the
 //                                               moduleframe block: the chrome and the rest of the page left out, the
-//                                               page in its light colours while it prints. `iframe` and `height`: a
+//                                               page in its light colours, on white, while it prints (print-paper.js). `iframe` and `height`: a
 //                                               module in a frame, made as tall as its own page (the SDK measured it).
 //                                               Resolves once the page is put back.
+
+import { putOnPaper } from '/print-paper.js';
 
 let uid = 0;
 
@@ -101,8 +103,9 @@ export function shareDialog(doc, { title = 'Share', url, message = '' } = {}) {
 }
 
 // The page while it prints: the frame's ancestors let it run on (.mf-print-path), everything beside them is left out
-// ([data-mf-print-hide]), the frame shows its content only (.mf-printing), and the documents it is drawn in show their light
-// mode, which module-host.js passes on to the modules' frames (the 'app:theme' event). All of it is put back after.
+// ([data-mf-print-hide]), the frame shows its content only (.mf-printing), and the documents it is drawn in are on white paper in
+// their light mode (print-paper.js), which module-host.js passes on to the modules' frames (the 'app:theme' event). All of it is put
+// back after.
 export function printFrame(frameEl, { iframe = null, height = 0 } = {}) {
   const doc = frameEl.ownerDocument;
   const win = doc.defaultView || window;
@@ -114,9 +117,8 @@ export function printFrame(frameEl, { iframe = null, height = 0 } = {}) {
     for (const sib of el.parentElement.children) if (sib !== el && !sib.hasAttribute('data-mf-print-hide')) { sib.setAttribute('data-mf-print-hide', ''); hidden.push(sib); }
   }
   frameEl.classList.add('mf-printing');
-  const modes = docs.map((d) => ({ d, mode: d.documentElement.dataset.themeMode, shown: d.documentElement.dataset.modeShown }));
-  for (const d of docs) { d.documentElement.dataset.mfPrinting = ''; d.documentElement.dataset.themeMode = 'light'; d.documentElement.dataset.modeShown = 'light'; }
-  const light = modes.some((m) => m.mode !== 'light' || m.shown !== 'light');
+  const paper = putOnPaper(docs);
+  const { light, modes } = paper;
   if (light) document.dispatchEvent(new CustomEvent('app:theme', { detail: { mode: 'light' } }));
   if (iframe && height > 0) iframe.style.setProperty('--mf-print-h', `${Math.ceil(height)}px`);
   return new Promise((resolve) => {
@@ -134,11 +136,7 @@ export function printFrame(frameEl, { iframe = null, height = 0 } = {}) {
       for (const el of hidden) el.removeAttribute('data-mf-print-hide');
       frameEl.classList.remove('mf-printing');
       if (iframe) iframe.style.removeProperty('--mf-print-h');
-      for (const { d, mode, shown } of modes) {
-        delete d.documentElement.dataset.mfPrinting;
-        if (mode) d.documentElement.dataset.themeMode = mode; else delete d.documentElement.dataset.themeMode;
-        if (shown) d.documentElement.dataset.modeShown = shown; else delete d.documentElement.dataset.modeShown;
-      }
+      paper.off();
       if (light) document.dispatchEvent(new CustomEvent('app:theme', { detail: { mode: modes[0].mode || modes[0].shown } }));
       resolve();
     };
