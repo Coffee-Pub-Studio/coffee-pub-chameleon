@@ -5,7 +5,7 @@
 import { loadBranding, api, renderTopbar, productLockup, showNote, word } from '/brand.js';
 import { wireRegionCut } from '/region-cut.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
-import { renderOffer, switchConfirm, madeSentence } from '/template-offer.js';
+import { renderOffer, switchConfirm, madeSentence, adoptedSentence, templateUpdated } from '/template-offer.js';
 import { confirmDialog } from '/confirm.js';
 import { openHostMenu } from '/host-menu.js';
 import { initTemplates, showTemplatesView } from '/host-templates.js';
@@ -727,6 +727,7 @@ function renderTemplateTab(t) {
   renderOffer(offerBox, {
     templateName: shown.name,
     offer: shown.offer,
+    updated: templateUpdated(tp),
     notice: shown.notice || '',
     later: () => { openOffers.delete(t.slug); renderPage(); $('env-offer-review').focus(); },
     apply: async (body) => {
@@ -756,7 +757,8 @@ function renderTemplateTab(t) {
       const skipped = (answer.environment.template && answer.environment.template.skipped) || [];
       await reloadEnvironments();
       const made = madeSentence(offered, body.starterSpaces, answer.environment.made);
-      say($('env-template-status'), `${skipped.length ? `Applied. ${skipped.length} left out, listed above.` : 'Applied.'}${made ? ` ${made}` : ''}`);
+      const done = adoptedSentence(answer.environment); // the workspaces added or replaced and the spaces reset (the environment's own words are the server's, not the console's)
+      say($('env-template-status'), `${skipped.length ? `Applied. ${skipped.length} left out, listed above.` : 'Applied.'}${made ? ` ${made}` : ''}${done ? ` ${done}` : ''}`);
       $('env-template-select').focus();
     },
   });
