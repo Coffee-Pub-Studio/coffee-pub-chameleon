@@ -308,9 +308,9 @@
 
   // A day's cell: its phase wash, outside the month, today, the chosen day (as the destination's calendar).
   const cellClass = (day, ph, today, sel, other) => `sdk-cal-cell${ph.cls}${other ? ' is-other' : ''}${ymd(day) === today ? ' is-today' : ''}${ymd(day) === sel ? ' is-selected' : ''}`;
-  // How many chips a day's cell has room for (calendar.css: the month fills the calendar's height when nothing is listed
-  // under it). Four until the grid has been drawn and measured; settleMonth() reads the real room and draws again once.
-  let monthRoom = 4;
+  // How many chips a day's cell fits (calendar.css: the month fills the calendar's height when nothing is listed
+  // under it). Four until the grid has been drawn and measured; settleMonth() reads what really fits and draws again once.
+  let monthChips = 4;
   // Side by side with the Agenda the month fills the height it is given. Stacked (the page's own breakpoint, destination.css:
   // the part is as tall as its content, so there is no spare height) or compact, it is as tall as its days, as before.
   const fillsHeight = () => part === 'main' && !isCompact() && !window.matchMedia('(max-width: 900px)').matches;
@@ -326,9 +326,9 @@
     const chip = cell.querySelector('.sdk-cal-event') || root.querySelector('.sdk-cal-event');
     const step = (chip ? chip.offsetHeight : 18) + (parseFloat(getComputedStyle(chips).rowGap) || 0);
     const cs = getComputedStyle(cell);
-    const room = rowH - chips.offsetTop - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
-    const fit = Math.max(Math.floor(room / step), 4);
-    if (fit !== monthRoom) { monthRoom = fit; render(); }
+    const spare = rowH - chips.offsetTop - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
+    const fit = Math.max(Math.floor(spare / step), 4);
+    if (fit !== monthChips) { monthChips = fit; render(); }
   }
   function monthGrid() {
     const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
@@ -352,8 +352,8 @@
     for (let i = 0; i < 42; i += 1) {
       const day = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
       const list = byDay.get(ymd(day)) || [];
-      // As many chips as the day has room for: all of them when they fit, else one fewer than fit and the "+N more".
-      const shown = isCompact() || list.length <= monthRoom ? list : list.slice(0, Math.max(monthRoom - 1, 1));
+      // As many chips as fit in the day: all of them when they fit, else one fewer than fit and the "+N more".
+      const shown = isCompact() || list.length <= monthChips ? list : list.slice(0, Math.max(monthChips - 1, 1));
       const ph = phaseFor(ymd(day), i === 0);
       html += `<div class="${cellClass(day, ph, today, sel, day.getMonth() !== cursor.getMonth())}"${ph.style} data-day="${ymd(day)}"${ymd(day) === today ? ' aria-current="date"' : ''}${dayKeys(day, roving, ph.label)}>
         <span class="sdk-cal-n">${day.getDate()}</span>${phaseNameHtml(ph)}${weatherSlot(ymd(day))}<div class="sdk-cal-chips">${shown.map(chipHtml).join('')}</div>
@@ -583,7 +583,7 @@
     } else {
       const fills = fillsHeight();
       $('app').classList.toggle('is-filled', fills);
-      if (!fills) monthRoom = 4;
+      if (!fills) monthChips = 4;
       $('body').innerHTML = monthGrid();
       settleMonth();
     }
