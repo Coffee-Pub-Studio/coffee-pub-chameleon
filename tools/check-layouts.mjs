@@ -622,8 +622,8 @@ try {
   const empty = await expect('member reads', 200, 'GET', L, { cookie: pat });
   // Nothing is on and nothing is shared yet: no workspace, an empty bar, and a first visit that names none (the page opens on its own base tab).
   assert.deepEqual(empty.json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: false, canSetDefault: false });
-  assert.deepEqual((await expect('moderator reads', 200, 'GET', L, { cookie: sam })).json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, resetTabs: true, tabs: TABS }, 'the moderator sets the tabs too');
-  assert.deepEqual((await expect('owner reads', 200, 'GET', L, { cookie: owner })).json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, resetTabs: true, tabs: TABS });
+  assert.deepEqual((await expect('moderator reads', 200, 'GET', L, { cookie: sam })).json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, resetTabs: true, tabsBehind: false, tabs: TABS }, 'the moderator sets the tabs too');
+  assert.deepEqual((await expect('owner reads', 200, 'GET', L, { cookie: owner })).json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, resetTabs: true, tabsBehind: false, tabs: TABS });
   assert.deepEqual((await expect('guest reads', 200, 'GET', `${L}${asGuest}`)).json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: false, canSetDefault: false });
   await expect('nobody signed in', 401, 'GET', L);
   await expect('a member of another space', 404, 'GET', L, { cookie: out });

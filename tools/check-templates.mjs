@@ -27,6 +27,7 @@ const PRODUCT = 'Testname';
 process.env.PRODUCT_NAME = PRODUCT;
 const templates = require('../server/templates.js');
 const layoutShapes = require('../server/layout-shapes.js');
+const { workspaceFingerprint } = require('../server/fingerprint.js');
 // The ids a template's tab list may name, in the order the shipped templates write them: the Workspace and each workspace the modules declare
 // (server/module-workspaces.js; the declared ones, by id, are what the refusal's sentence lists).
 // Travel's workspace as Thomas designed it (plan-template-modules.md, step 5): the Overview first, then every module's tab, all shown.
@@ -199,11 +200,31 @@ try {
       };
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
       assert.equal(space.defaultLayout, t.workspace.tabs[0].shared !== undefined ? wid : t.workspace.tabs[0].id, `${t.id}: what opens first`);
+      // The key of what it was set from (plan-template-tab-list.md, decision 6): the template's whole workspace, shared workspaces and tab list.
+      assert.equal(space.tabsFrom, workspaceFingerprint(t.workspace), `${t.id}: tabsFrom is the fingerprint of the template's workspace`);
+      assert.match(space.tabsFrom, /^[0-9a-f]{16}$/, `${t.id}: 16 hex characters`);
       // Every row names the shared workspace, a module the template lists, or the Conference (the tab-row rule).
       for (const r of t.workspace.tabs) assert.equal(r.shared !== undefined || r.id === 'conference' || Object.hasOwn(t.modules, r.id), true, `${t.id}: the row ${r.shared ?? r.id} names a module it lists`);
     }
     const gaming = env.store.spaces.find((x) => x.template === 'games');
     assert.deepEqual([gaming.defaultLayout, gaming.tabs.hide], ['conference', undefined], 'Gaming opens on the Conference, which is shown, and hides nothing');
+  });
+
+  await test('a tab list is a part of its own: a change of it alone moves the `tabs` fingerprint and no other, and the space key follows the whole workspace', () => {
+    assert.ok(templates.PARTS.includes('tabs'), 'tabs is one of the parts');
+    const t = templates.get('project');
+    const prints = templates.partFingerprints(t);
+    const reordered = { ...t, workspace: { ...t.workspace, tabs: [...t.workspace.tabs].reverse() } };
+    const after = templates.partFingerprints(reordered);
+    assert.notEqual(after.tabs, prints.tabs, 'the tab list changed');
+    assert.deepEqual({ ...after, tabs: null }, { ...prints, tabs: null }, 'nothing else moved: the shared workspaces are the same');
+    assert.equal(templates.appliedPartsChanged({ applied: prints }, reordered), true, 'a record from before sees a part changed');
+    assert.equal(templates.appliedPartsChanged({ applied: prints }, t), false, 'and none changed in the template itself');
+    assert.notEqual(workspaceFingerprint(reordered.workspace), workspaceFingerprint(t.workspace), 'the space key follows the tab list too');
+    const hollowed = { ...t, workspace: { ...t.workspace, shared: [...t.workspace.shared, { name: 'Empty', shape: 'one', areas: [null] }] } };
+    assert.equal(templates.partFingerprints(hollowed).workspace, prints.workspace, 'a hollow workspace is never offered, so it moves no part');
+    assert.notEqual(workspaceFingerprint(hollowed.workspace), workspaceFingerprint(t.workspace), 'but the space key is of the whole workspace');
+    assert.equal(workspaceFingerprint(undefined), workspaceFingerprint({}), 'a template with no workspace gives the empty one');
   });
 
   await test('there is no Default template: the server needs none, and no template has "*" or reads a fallback (plan-template-modules.md, decision 1)', () => {
