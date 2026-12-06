@@ -141,6 +141,39 @@ await test('problemOf: the refusals, each one sentence', () => {
   assert.equal(P.problemOf([], { trip: { start: '2026-10-01' } }, { created: CREATED }), 'There is no phase called "trip".', 'a space whose template has no phases');
 });
 
+await test('a space holding dates for a phase the template dropped can still add, move, skip and clear dates (stale ids are kept, never read)', () => {
+  // `wrap` was a phase of an older template; the record still holds its dates. The edits answer with it carried on as stored.
+  const held = { booking: { start: '2026-09-10' }, trip: { start: '2026-10-01', end: '2026-10-07' }, wrap: { start: '2026-10-08' } };
+  const keep = { wrap: { start: '2026-10-08' } };
+  const opts = { created: CREATED, today: '2026-10-13' };
+  assert.equal(P.problemOf(TRAVEL, held, { created: CREATED }), 'There is no phase called "wrap".', 'the rule alone still refuses an id it is not told is held');
+  assert.equal(P.problemOf(TRAVEL, held, { created: CREATED, held: ['wrap'] }), null, 'told the record holds it, the rule leaves it out');
+  assert.equal(P.problemOf(TRAVEL, { ...held, nope: { start: '2026-10-09' } }, { created: CREATED, held: ['wrap'] }), 'There is no phase called "nope".', 'an id not held is refused still');
+  assert.equal(P.problemOf(TRAVEL, { ...held, booking: { start: '2026-09-10', end: '2026-09-20' } }, { created: CREATED, held: ['wrap'] }), 'Only Trip, the main phase, and the last phase have an end.', 'the other refusals still apply');
+  let r = P.addDatesFor(TRAVEL, held, 'buffer', opts);
+  assert.deepEqual(r, { ok: true, dates: { ...held, buffer: { start: '2026-09-24' } } }, 'Add dates');
+  assert.deepEqual(P.timelineOf(TRAVEL, r.dates, { created: CREATED }).map((b) => b.dated), [true, true, true, false, true, false], 'the stale id draws no band');
+  r = P.setPhaseDate(TRAVEL, held, 'booking', 'start', '2026-09-12', opts);
+  assert.deepEqual([r.ok, r.dates.booking, r.dates.wrap], [true, { start: '2026-09-12' }, keep.wrap], 'move a start');
+  r = P.setPhaseDate(TRAVEL, held, 'trip', 'end', '2026-10-20', opts);
+  assert.deepEqual([r.ok, r.dates.trip, r.dates.wrap], [true, { start: '2026-10-01', end: '2026-10-20' }, keep.wrap], 'move the main end');
+  r = P.setPhaseDate(TRAVEL, held, 'post-trip', 'start', '2026-10-09', opts);
+  assert.deepEqual([r.ok, r.dates['post-trip'], r.dates.wrap], [true, { start: '2026-10-09' }, keep.wrap], 'the last phase');
+  r = P.setPhaseDate(TRAVEL, { ...held, 'post-trip': { start: '2026-10-08' } }, 'post-trip', 'end', '2026-10-25', opts);
+  assert.deepEqual([r.ok, r.dates['post-trip'], r.dates.wrap], [true, { start: '2026-10-08', end: '2026-10-25' }, keep.wrap], 'an end on the last phase');
+  r = P.setPhaseDate(TRAVEL, { ...held, 'post-trip': { start: '2026-10-08', end: '2026-10-25' } }, 'post-trip', 'end', null, opts);
+  assert.deepEqual([r.ok, r.dates['post-trip'], r.dates.wrap], [true, { start: '2026-10-08' }, keep.wrap], 'an end cleared');
+  r = P.skipPhase(TRAVEL, held, 'booking', opts);
+  assert.deepEqual([r.ok, r.dates.booking, r.dates.wrap], [true, undefined, keep.wrap], 'skip');
+  // A refusal of the edit itself is still the edit's sentence, not the stale id's.
+  assert.deepEqual(P.setPhaseDate(TRAVEL, held, 'booking', 'start', '2026-10-01', opts), { ok: false, problem: 'Booking can\'t start after it ends, 2026-09-30.' });
+  // A new request that names an id the template lacks is refused, whether or not another stale id is held.
+  assert.deepEqual(P.addDatesFor(TRAVEL, held, 'nope', opts), { ok: false, problem: 'There is no phase called "nope".' });
+  assert.deepEqual(P.setPhaseDate(TRAVEL, held, 'wrap', 'start', '2026-10-09', opts), { ok: false, problem: 'There is no phase called "wrap".' }, 'a held stale id is not editable');
+  assert.deepEqual(P.moveBoundary(TRAVEL, held, { id: 'wrap' }, '2026-10-09', { created: CREATED }), { ok: false, problem: 'There is no phase called "wrap".' }, 'nor through moveBoundary');
+  assert.deepEqual(P.moveBoundary(TRAVEL, held, { id: 'nope' }, '2026-10-09', { created: CREATED }), { ok: false, problem: 'There is no phase called "nope".' });
+});
+
 await test('moveBoundary: a start or the main end, refused with the sentence and nothing changed, cleared with null', () => {
   const dates = { booking: { start: '2026-09-10' }, trip: { start: '2026-10-01', end: '2026-10-07' } };
   const ok = P.moveBoundary(TRAVEL, dates, { id: 'booking' }, '2026-09-12', { created: CREATED });
@@ -683,6 +716,28 @@ try {
     assert.deepEqual(stored().phases, endedLast);
     assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, 'post-trip': { start: d(37), end: d(36) } } })), [400, { error: `Post-Trip can't end before it starts, ${d(37)}.` }]);
     assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: dates })).status, 200);
+  });
+
+  await test('PATCH phases: a space whose template dropped a phase keeps its dates, saves the rest, and still refuses an id it never held', async () => {
+    // The Travel dates stay on the record when the space reads Games (its own phases: ideation, planning, creation).
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: 'games' })).status, 200);
+    const held = { booking: dates.booking, trip: dates.trip };
+    assert.deepEqual(stored().phases, dates, 'the Travel dates are still stored');
+    // The page's whole-map save echoes the stale ids and adds Creation's dates (Planning is in both templates; its date is the rule's to check).
+    const saved = await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, creation: { start: d(60) } } });
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual(stored().phases, { ...dates, creation: { start: d(60) } }, 'the stale ids kept as stored, the new date added');
+    // An id the record never held is refused, with the stale ones echoed beside it.
+    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, creation: { start: d(60) }, wrap: { start: d(70) } } })), [400, { error: 'There is no phase called "wrap".' }]);
+    // A save without the stale ids does not drop them: they are the record's.
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { creation: { start: d(61) } } })).status, 200);
+    assert.deepEqual(stored().phases, { ...held, 'post-trip': dates['post-trip'], creation: { start: d(61) } });
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: 'travel' })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: dates })).status, 200, 'back on Travel, the old dates are found and the Games one is the stale one');
+    assert.deepEqual(stored().phases, { ...dates, creation: { start: d(61) } });
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: null })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: dates })).status, 200);
+    assert.deepEqual(stored().phases, dates);
   });
 
   await test('PATCH phases: a moderator may, a member and an outsider may not, a moderator may send nothing else', async () => {

@@ -4,7 +4,9 @@
 
 **Status:** Short note for Thomas, 2026-11-19, by product-planner. Nothing is built. Thomas, looking at the template editor's Default Workspace part, in his words: "would it not be easier to have a list stacked from 1st to last like we have in other places with a "show" check? that would let them set the enabled and order the tabs appear. The first position being the default one?" He asked for a short note and a quick build, then feedback.
 
-**Update, 2026-12-05, by product-planner.** The list proposed below is built (#938, `main`), in a different shape from the proposal: `workspace.shared` and `workspace.tabs`, where a row of `tabs` is `{ id, show }` for a module's workspace or `{ shared: <name>, show }` for one of the template's shared workspaces (`WORKSPACE_KEYS`, `server/templates.js`; `Store#workspaceSeed`, `server/store.js`), not a list of shown ids. Where this text and the code differ, the code is right; the sections from "The proposal" to "Questions that block a first build" are kept as the record of the first note. Thomas's new decision, a per-space reset to the template, is at the end (Decision 1) and is not built.
+**Update, 2026-12-05, by product-planner.** The list proposed below is built (#938, `main`), in a different shape from the proposal: `workspace.shared` and `workspace.tabs`, where a row of `tabs` is `{ id, show }` for a module's workspace or `{ shared: <name>, show }` for one of the template's shared workspaces (`WORKSPACE_KEYS`, `server/templates.js`; `Store#workspaceSeed`, `server/store.js`), not a list of shown ids. Where this text and the code differ, the code is right; the sections from "The proposal" to "Questions that block a first build" are kept as the record of the first note. Thomas's decision of 2026-12-05, a per-space reset to the template (Decision 1), is built (#1583).
+
+**Update, 2026-12-06, by product-planner.** After trying the reset, Thomas said nothing told him a template had changed or that the reset existed. He decided how owners are told: decisions 2 to 10 below, with the contract in "Tell owners when a template changed: the contract" at the end. Decisions 2 to 5 are his; 6 to 10 are small choices taken by lean and he may reverse them. Nothing in 2 to 10 is built.
 
 ## What exists today
 
@@ -34,7 +36,7 @@
 
 ## Decisions
 
-Thomas's. Nothing else in this plan is decided; the first note above was built on his word for a quick build and feedback, and its choices were not numbered.
+Thomas's, except where a decision says it was taken by lean. Nothing else in this plan is decided; the first note above was built on his word for a quick build and feedback, and its choices were not numbered. Decision 1 is built (#1583). Decisions 2 to 10 are not built.
 
 1. **A space resets its own tabs to its template** (2026-12-05; asked as a choice, he took the planner's lean). After he accepted the new versions of the Projects template, his existing space kept the old shared workspace name, the old tab order and no Goals tab. A template's `workspace` is seeded on a new space only (`Store#seedWorkspaces`: "A later change of template touches none of it"). The update offer (`applyWorkspaces`, `server/templates.js`) can add a template workspace by name where a space has none of that name (it goes last; the space's tabs and default are never written) and, on **Replace mine**, overwrite the shape, areas and icon of the same-named one (never rename, never reorder). Nothing brought an existing space to the template's names or order. The decision is a button, **Reset tabs to the template**, in that space's Set up. It acts on that one space and nothing else.
    - **Who.** An owner, the admin, and a moderator of that space: the people who may already save the space's tabs and default (`MODERATOR_SPACE_FIELDS` in `server/index.js`, `canSetDefault` in `layoutSpaceFor`). No new permission.
@@ -42,7 +44,27 @@ Thomas's. Nothing else in this plan is decided; the first note above was built o
    - **What it never does.** A shared workspace the template does not name is never deleted or changed: it follows in the order and is hidden, and the owner can show it again. It never renames a workspace. It does not turn a module on: a tab for a module that is off in the environment is listed and appears when the module is turned on (the offer's modules row turns modules on). Every other setting of the space is untouched.
    - **The confirm.** It says exactly this before anything changes (its words are under "The contract").
    - **No template workspace, no button.** A template with no `workspace` makes the button absent.
-   - **The offer stays as it is** and nothing else reaches existing spaces. The offer's text says plainly that order and names are for new spaces and each space resets its own.
+   - **The offer stays as it is** and nothing else reaches existing spaces. The offer's text says plainly that order and names are for new spaces and each space resets its own. (Decisions 2 to 4 later add to the offer.)
+
+2. **Owners are told with a banner, then a panel** (Thomas, 2026-12-06; asked as a choice, he took the recommendation). His words, after trying decision 1: "NOTHING at all TOLD ME that ANYTHING CHANGED nor that this was even a thing. I would have expected, as admin, a popup that said: 'The Projects template has been updated. Would you like to adopt the new version of the template? (Recommended) Here is what changed: [list]. Heads-up: you will lose any layout customizations like navigation order, titles, etc. but you will not lose any personalized workspaces you created.'" What is decided: owners and the admin see a one-line banner on Home and on Manage while an offer is open. It opens a panel with what changed, a heads-up about what is replaced and kept, the workspace rows (add, **Replace mine**) and one **Adopt** action. Not a sign-in popup, and not the badge alone. By lean, the banner has no dismiss; it goes when the offer closes.
+
+3. **Adopting can reset the spaces' tabs too, with one tick, on by default** (Thomas, 2026-12-06; recommendation taken). The panel has `Also reset the tabs of these N spaces (recommended)`, with their names listed (20 at most, then `and N more`). For each, the confirm calls the existing per-space reset (`resetTabs`) after the modules are turned on. One tick for all the spaces, not one each; the per-space button in Set up stays for leaving one out.
+
+4. **The list says which part changed** (Thomas, 2026-12-06; recommendation taken). Plain lines: modules turned on, the Lobby's words and the new-space profile, workspaces added or replaced, tab order changed; plus one fixed line that words and phases update by themselves. A new `tabs` part in `PARTS` makes a tab-only change open the offer. No new storage for the list: it does not say which tab was added or moved.
+
+5. **The heads-up, as the intent** (Thomas, 2026-12-06). His wording: "Heads-up: you will lose any layout customizations like navigation order... but you will not lose any personalized workspaces you created." The panel must word it truthfully as the code behaves: a person's own workspaces, and shared workspaces the template does not name, are kept, hidden. Titles of same-named workspaces are kept. The shape, areas, icon and tab order (which tabs show, which opens first) are replaced. Nothing is deleted. The suggested text is in the contract.
+
+Decisions 6 to 10 are small choices taken from the planner's leans (`CLAUDE.md`: for a small choice take the lean, write it down and say so). Thomas may reverse any of them.
+
+6. **The per-space key is a fingerprint, not a version number** (by lean). `tabsFrom` on the space is the fingerprint of the template's whole `workspace` part (`shared` and `tabs`) the space's tabs were last set from. A version bump that changed only words does not raise the notice.
+
+7. **A space with no key counts as older** (by lean). Each space made before shows the notice once, until reset or **Keep mine**. No migration.
+
+8. **A reset does not rename the old seeded workspace in the first build** (by lean). The old "Workspace" stays and is hidden beside the new one. Nothing records that the template seeded a workspace, so a rename needs a stored record and a template key; that is step 5, deferred, built only if Thomas wants it.
+
+9. **The space banner has no dismiss** (by lean). It has **Reset tabs** and **Keep mine**; **Keep mine** writes the template's current fingerprint and hides the banner until the template changes again.
+
+10. **A space that can't be reset is skipped and named** (by lean). It is left as it was, named in the answer and in the sentence after **Adopt**; the rest are still reset. It is never an error for the others.
 
 ## Reset tabs to the template: the contract
 
@@ -129,145 +151,107 @@ None blocks the build. These leans were taken by the planner on 2026-12-05 (`CLA
 - **A moderator's own edits to a same-named workspace are overwritten by the set,** as Replace mine does, with no Undo across spaces (template-workspaces decision 8). Lean: the confirm says "sets the ones with the same name to the template's" and that is all the warning. Alternative: a count and names in the confirm, like the offer's **Show which**. Costs one more field in the layouts answer.
 - **The route's name and the answer's fields** are the builder's to adjust; the behaviour above is the contract.
 
-## Proposed, not decided: tell owners when a template changed
 
-**Status:** Proposal by product-planner, 2026-12-06. Nothing here is Thomas's decision and none of it is built. It follows from what Thomas said after trying the build with **Reset tabs to the template** (Decision 1, built in #1583), in his words: "NOTHING at all TOLD ME that ANYTHING CHANGED nor that this was even a thing. I would have expected, as admin, a popup that said: 'The Projects template has been updated. Would you like to adopt the new version of the template? (Recommended) Here is what changed: [list]. Heads-up: you will lose any layout customizations like navigation order, titles, etc. but you will not lose any personalized workspaces you created.'" He had accepted the environment's update offer. It changed modules, words and defaults, but nothing visible in his existing space, Bug Squash: it kept the old "Workspace" name, the old tab order and had no Goals tab.
+## Tell owners when a template changed: the contract
 
-If Thomas decides any of it, the decisions go in **Decisions** above, numbered, and this section is replaced by the contract.
+Decisions 2 to 10 above are the rule. This section is what the server half and the pages half build. It comes from the proposal of 2026-12-06 (Thomas's words in decision 2) and replaces it. Read as code, not run.
 
 ### What is true in the code today
 
-Read as code, not run.
-
-- **The page shows no workspace rows.** The server's offer has them: `workspaceOffer()` answers `{ spaces, rows, full }`, each row with `add`, `here` and `differs`, and the confirm takes `workspaces` and `replace` (`applyTemplateOfferNow`, `server/index.js`). `public/template-offer.js` draws only the one hint line `data-offer-workspace-note`, and its confirm body never sends `workspaces` or `replace`. So no owner can add or replace a workspace from any page today, and nothing tells them what the workspace part would do.
-- **Nothing in the offer says what changed.** The offer lists what the template has that the environment lacks (modules to turn on, the Lobby's words, the new-space profile, workspaces). It does not say "version 10 to 11" or why it is open. The only sign outside the panel is a "1" badge on Manage's Template tab (`renderTemplateBadge`, `public/admin.js`).
-- **`partFingerprints` cannot list what changed.** `applied` in the environment's template record holds one 16-character hash for each of `modules`, `lobby`, `spaceDefaults` and `workspace`. A hash says which part differs, never how. What a list can say comes from comparing the template with the environment as it is now (`offerFor`), which needs no new storage and is what the rows already do. It cannot say what a part used to be.
-- **A change of tab order alone opens no offer.** The `workspace` part's value is `workspace.shared` only; `workspace.tabs` is left out on purpose (`partValue`, `server/templates.js`; template-workspaces decision 6). So a new version that only reorders or adds tabs gives no open offer (`offerIsOpen`) and no badge. Projects 10 to 11 had a shared workspace change as well, which is why the offer opened. That reason is gone now the reset exists, and it is a gap.
-- **Words, phases and the home icon are read live** from the template, so they change in every space at once and nothing records that they did. They are not in `applied`, so no list can say they changed.
-- **A space records only which template it reads** (`space.template`, an id; `Store#addSpace`, `sanitizeSpace`). It records no version and no hash of the tabs it was set from, so nothing can tell a space made from version 10 from one made from 11.
-- **The offer reaches only spaces that read the environment's template** (`spacesReading`, via `Store#lensTemplateOf`). A space with its own other template is never in it (template-workspaces, "Not in this plan").
-- **What the reset does to titles, today** (`resetTabs`, `server/templates.js`). A same-named workspace keeps the space's own spelling of its name and takes the template's shape, areas and icon. A workspace of the template the space has no name for is added. A shared workspace the template does not name, including the old "Workspace", is kept untouched, moved to the end and hidden. Nothing is renamed or deleted. So "you lose titles" is not true today: no title is lost, and the old "Workspace" does not become "Overview"; a new "Overview" is added beside it and the old one is hidden. The module tabs' names are the template's words, read live; they are not stored per space, so there is nothing of them to lose.
-- **No workspace records that the template seeded it.** `Layouts#add` stores `by`, the key of the person who made it, and `at`; `Store#seedWorkspaces` and `writeWorkspaces` pass the creating person (or `null`), and the ids are random. Nothing says "this one came from the template" or which template name it had. The first Projects workspace (version 10) was named "Workspace" and a check now forbids that name in a shipped template (#1560), so only spaces made before then have one.
+- **The page shows no workspace rows.** The server's offer has them: `workspaceOffer()` answers `{ spaces, rows, full }`, each row with `add`, `here` and `differs`, and the confirm takes `workspaces` and `replace` (`applyTemplateOfferNow`, `server/index.js`). `public/template-offer.js` draws only the hint line `data-offer-workspace-note`, and its confirm body never sends `workspaces` or `replace`. So no owner can add or replace a workspace from any page today.
+- **Nothing in the offer says what changed.** It lists what the template has that the environment lacks (modules to turn on, the Lobby's words, the new-space profile, workspaces). The only sign outside the panel is a "1" badge on Manage's Template tab (`renderTemplateBadge`, `public/admin.js`).
+- **`partFingerprints` says which part differs, never how.** `applied` in the environment's template record holds one 16-character hash for each of `modules`, `lobby`, `spaceDefaults` and `workspace`. What a line can say comes from comparing the template with the environment as it is now (`offerFor`).
+- **A change of tab order alone opens no offer.** The `workspace` part's value is `workspace.shared` only; `workspace.tabs` is left out on purpose (`partValue`, `server/templates.js`; template-workspaces decision 6). Decision 4 changes that.
+- **Words, phases and the home icon are read live** from the template. They are not in `applied`, so nothing can say they changed.
+- **A space records only which template it reads** (`space.template`). It records nothing about the tabs it was set from.
+- **The offer reaches only spaces that read the environment's template** (`spacesReading`, via `Store#lensTemplateOf`).
+- **What the reset does to titles** (`resetTabs`, `server/templates.js`): a same-named workspace keeps the space's spelling of its name; a workspace the template names and the space lacks is added; a shared workspace the template does not name, including an old "Workspace", is kept and hidden. Nothing is renamed or deleted. The module tabs' names are the template's words, read live.
+- **No workspace records that the template seeded it.** `Layouts#add` stores `by` and `at` only; the ids are random.
 
 ### Reuse check
 
 | Piece | What core has | Case |
 |---|---|---|
-| Telling the owner | The offer and its panel, `renderOffer` in `public/template-offer.js`, drawn by Manage's Template tab and the console's environment card; `offerIsOpen`, `templateView.offerOpen`; the "1" badge. An owner-only banner on every page: `public/environment-banner.js` with `.sdk-banner`. | Use them. Extend the offer's answer and the panel once; the console gets it free. One new banner, built like the environment banner. |
+| Telling the owner | The offer and its panel, `renderOffer` in `public/template-offer.js`, drawn by Manage's Template tab and the console's environment card; `offerIsOpen`; the "1" badge; `public/environment-banner.js` with `.sdk-banner`. | Use them. Extend the offer's answer and the panel once (the console gets it free). One new banner built like the environment banner. |
 | What changed | `offerFor` (modules, Lobby, profile, `workspace.rows`) and `partFingerprints`. | Use `offerFor`. Extend `PARTS` once with a `tabs` part. |
-| Resetting many spaces | `resetTabs(env, template, spaceId, { by })` and `spacesReading`; the offer's confirm, run one at a time (`templateTurn`); `tellWorkspaceChanged`. | Use them. The confirm calls `resetTabs` once for each space; no second copy of the rule. |
+| Resetting many spaces | `resetTabs(env, template, spaceId, { by })`, `spacesReading`, the offer's confirm run one step at a time (`templateTurn`), `tellWorkspaceChanged`. | Use them. The confirm calls `resetTabs` once for each space; no second copy of the rule. |
 | The confirm wording | `confirmDialog` (`public/confirm.js`) and `resetTabsWords` (`public/space-setup.js`). | Use them. |
-| A space's notice | `GET /api/spaces/:id/layouts`, which the space page already reads and which already carries `resetTabs` to those who may; the reset route; `.sdk-banner`. | Use them. One new flag on the answer, one banner on the space page. |
-| What a space was set from | Nothing. `fingerprint()` in `server/templates.js` hashes a value. | Extend core once: a new stored key on the space and a fingerprint of the template's whole `workspace`. |
+| A space's notice | `GET /api/spaces/:id/layouts` (already carries `resetTabs` to those who may), the reset route, `.sdk-banner`. | Use them. One new flag on the answer, one route, one banner on the space page. |
+| What a space was set from | Nothing. `fingerprint()` in `server/templates.js` hashes a value. | Extend core once: a stored key on the space and a fingerprint of the template's whole `workspace` (decision 6). |
 
-### 1. What the owner sees when the template has a newer version
+### The panel
 
-The same four tellings belong together: a banner that says there is something, a panel that says what, a warning that says what is lost and kept, one action.
+- **The banner** (decision 2). To owners and the admin, on Home and on Manage, while an offer is open: `The <template name> template has been updated. Review what changed.` and a button that opens Manage's Template tab at the panel. No dismiss. It goes when the offer closes. It reads the template record the way the badge does; how (a call on `GET /api/environment/template` or a flag on the environment in `/api/me`) is the builder's choice. Members, guests and agents never see it.
+- **The panel** holds, in this order: the title and the recommendation, the list of what changed, the heads-up, the workspace rows, the reset tick, one **Adopt** action. Suggested title, in the environment's words: `The Projects template was updated. Adopt the new version? (Recommended)`
+- **The list** (decision 4), one plain line for each part that changed:
+  - modules to turn on, with the plan's refusals (`offer.modules`);
+  - the Lobby's name or description and the new-space profile (`offer.lobby`, `offer.spaceDefaults`);
+  - workspaces added or replaced, as a count (`offer.workspace.rows`): `Adds Overview to 3 spaces; 1 space has an Overview that differs.`;
+  - `The tab order and which tabs show changed.` (the `tabs` part);
+  - one fixed line, always: `Words and phases already follow the template, in every space.` It says nothing of whether they changed, because nothing records it.
+  The list never says which tab was added or moved. A version that changes only `workspace.tabs` opens the offer; **Adopt** on it records the new hash and changes nothing else when nothing is ticked.
+- **The heads-up** (decision 5). Wording is a suggestion for the builder, in the environment's words, and must stay true to the code:
+  `Heads-up: for the spaces you reset, you lose changes you made to the tab order, which tabs show and which opens first. A workspace the template names takes the template's shape, areas and icon, and keeps its own title; if you changed one, those changes are replaced. Your own workspaces, and shared workspaces the template doesn't name, are kept and hidden. Nothing is deleted.`
+- **The workspace rows.** Each row: its name, `adds to N spaces`, `differs in M` (the server already answers `differs` by name, at most 20, `differsMore`), the add tick and the **Replace mine** tick, sent as `workspaces` and `replace`. One line says that a space reset by the tick below always has same-named workspaces set to the template's, whatever **Replace mine** says.
+- **The reset tick** (decision 3). `Also reset the tabs of these N spaces (recommended)`, ticked, with the spaces' names listed, at most 20 and `and N more`. N counts the spaces that read the template and whose `tabsFrom` differs (decision 6). No tick when N is 0. One tick for all; the per-space button stays for anyone who wants to leave one out.
+- **After Adopt.** One plain sentence: `Reset the tabs of 3 spaces. 1 could not be reset: Kickoff (too many workspaces).`
 
-**Where it shows.**
+### Server, the offer (step 1)
 
-- **(a) Banner plus panel (lean).** An owner, and the admin, see one line under the header on Home and on Manage while an offer is open: "The Projects template has been updated. Review what changed." with a button that opens Manage's Template tab at the panel. It stays while the offer is open (as the badge does) and has no dismiss. The panel holds the list, the warning and the action. Costs one small page piece next to `environment-banner.js`, and a read of the template record on those pages (`GET /api/environment/template` or a flag on `/api/me`'s environment, the builder's choice). Rules out nothing.
-- **(b) A popup (`confirmDialog`) on sign-in** with the list inside, as Thomas wrote it. It is what he described, but it shows on every sign-in until adopted, in the way of whatever page he is on, and a dialog is a poor place for a long list. Costs the same plus a "seen" record so it does not come back at every page.
-- **(c) The badge only, as today.** Ruled out: it is what he did not notice.
+- `PARTS` gains `tabs`, a fingerprint of `workspace.tabs`, so `offerIsOpen` and `partFingerprints` see a tab-only change.
+- The offer's answer carries what the page needs for the list (which parts differ, and the workspace rows it already has) and the spaces to reset: id and name for at most 20, a count of the rest.
+- The confirm gains `resetSpaces` (boolean). When true it runs, after the modules are turned on, `resetTabs` for each space that reads the template and whose `tabsFrom` differs, one at a time, `by` the person who pressed. The modules first, so the tabs for modules just turned on show. All the spaces are reset, not only the 20 named.
+- A space `resetTabs` refuses (over `LAYOUT_LIMITS.shared`, or nothing would be on) is left as it was and named; the others go on (decision 10).
+- Answer: the existing fields and `reset: { done, refused: [{ id, name, why }] }`. `done` counts the spaces reset.
+- The existing `workspace-changed` notices go out for each reset, as the reset route does. A stale `offerId` still refuses with nothing written. A space with its own other template is not in it.
+- No new storage for the list.
 
-Lean: (a). The popup he described is the panel; the banner brings him to it from any page. Suggestion only; he may want (b).
+### Server, the space (step 3)
 
-**What the panel says.** Wording is a suggestion, in the environment's words:
+- **The key.** `tabsFrom` on the space record: the 16-character `fingerprint()` of the template's whole `workspace` (`shared` and `tabs`) that the space's tabs were last set from (decision 6). Written by `Store#addSpace` from the space's template, by `resetTabs`, and by **Keep mine** (the template's current one). Written in the same save as the tabs, so a failed reset leaves the notice. Changing a space's own template in Set up leaves `tabsFrom` as it was, so the notice shows if the new template's `workspace` differs. No migration: a space with no key counts as older (decision 7).
+- **The flag.** `GET /api/spaces/:id/layouts` gains one flag beside `resetTabs`, for those who may set tabs: true when the space has a template with a `workspace` to reset to (`hasTabsToReset`) and its `tabsFrom` is absent or differs from the template's now. Nobody else gets it. A version bump that changed only words sets it for nobody.
+- **Keep mine.** One route (the builder names it; the behaviour is the contract): `POST /api/spaces/:id/keep-tabs`, no body. The same people and refusals as the reset (401, 403, 404, the Lobby 400, a template with no `workspace` 400). It writes `tabsFrom` and nothing else, and answers the space as `PATCH` does.
 
-> The Projects template was updated (version 10 to 11). Adopt the new version? (Recommended)
->
-> What changed: [the list below]
->
-> Heads-up: adopting resets the tabs of the spaces you choose to the template's: its workspaces, their order, which show and which opens first. You lose changes you made to those tabs. You keep your own workspaces and any workspace the template does not name; those stay and are hidden, and you can show them again. Nothing is deleted.
+### Pages, the space (step 4)
 
-**The list, and where each line comes from.**
+- **The banner.** At the top of a space, to those who get the flag: `This space's tabs are from an older version of the <template name> template.` with **Reset tabs** (the same confirm as Set up, `resetTabsWords`) and **Keep mine**. No dismiss other than **Keep mine** (decision 9). It goes when either is done.
+- **Set up.** The Layouts hint says the same in one line when the flag is true.
 
-| Line | Source | New storage |
-|---|---|---|
-| Modules to turn on, with the plan's refusals | `offer.modules` | None |
-| The Lobby's name or description; the new-space profile | `offer.lobby`, `offer.spaceDefaults` | None |
-| Workspaces: "Adds Overview to 3 spaces; 1 space has an Overview that differs" | `offer.workspace.rows` (`add`, `differs`) | None; the page needs rows (below) |
-| Tabs: "The tab order and which tabs show changed" | a new `tabs` part in `PARTS` (a hash of `workspace.tabs`) | None; one more hash in `applied` |
-| Words, phases and the home icon | A fixed line only: "Words, phases and the home icon already follow the template, in every space." It says nothing of whether they changed, because nothing records it. | None |
-
-A line that says exactly which tab was added or moved needs the old tab list. Options, for Thomas:
-
-- **(a) Say that tabs changed, not which (lean).** No storage. The per-space step says what the reset will do in that space.
-- **(b) Keep the last applied `workspace.tabs`** (a few rows, bounded by the template's own size limit) in the template record beside `applied`. Then the list can say "Goals added; Overview now first". Costs a stored array in the environment's record and a rule for when it is replaced.
-- **(c) A "what's new" sentence written in the template file for each version.** Ruled out as lean: a new stored template format, and a sentence someone must remember to write.
-
-**The workspace rows.** The page gets the rows it never had: each with its name, "adds to N spaces" and "differs in M" (the server already answers `differs` by name, at most 20, `differsMore`), the add tick and the **Replace mine** tick, sent as `workspaces` and `replace`. Step 2 below makes them mostly redundant for the spaces that are reset, so the panel says so in a line.
-
-**Small choice (flagged):** the `tabs` part makes a version that changes only tabs open the offer, and Apply on it records the new hash and changes nothing else, as for any offer with nothing to tick.
-
-### 2. Adopting and resetting the spaces' tabs in the same step
-
-**Options.**
-
-- **(a) A tick in the panel (lean).** "Also reset the tabs of these 4 spaces (recommended): Bug Squash, Kickoff, ..." (names listed, at most 20 and "and N more", as `differs` is). Ticked by default, because Thomas wrote "Recommended"; the warning above sits over it. One tick for all of them, not one each: the per-space button remains for anyone who wants to leave one out. The confirm body gains `resetSpaces: true`. The server runs `resetTabs` for each space that reads the template and whose recorded tabs differ (step 3 below), after the modules are turned on, so tabs for modules just turned on show. A space that cannot be reset (over the cap of shared workspaces, nothing would be on) is left as it was and named in the answer, not an error for the rest. Everyone with a changed space open is told as for the offer's own workspaces. Costs one field on the confirm, one loop on the server and one line in the answer (`reset: { done, refused: [{ id, name, why }] }`). Rules out nothing; the per-space button stays.
-- **(b) No bulk; only the per-space notice (step 3).** Costs the owner one reset per space, but nothing is reset that a person did not look at. It is the safer reading of "you will lose your changes". It is what exists now plus a notice.
-- **(c) Reset every space with no tick.** Ruled out: it changes everyone's bar with no say.
-
-Lean: (a), with step 3 as well, since a space made later or left out still needs the notice. A suggestion; the tick's default (ticked) is a small choice to flag.
-
-**What the warning may truthfully say.** Written from the code as it is now:
-
-- The template's workspaces are added where a space has none of that name, and a same-named one takes the template's shape, areas and icon. If a moderator changed such a workspace, those changes are replaced. The offer's **Replace mine** tick does not decide this for a space that is reset: the reset always sets a same-named workspace.
-- The tab order, which tabs show and which opens first are written from the template. This is the "navigation order" he names.
-- A person's own workspaces, and a shared workspace the template does not name, are kept at the end and hidden. Nothing is deleted. A member's own arrangement and last visit are untouched.
-- "Titles": no title of a template workspace is lost today; a same-named one keeps its spelling. The old "Workspace" is not renamed to "Overview"; it stays, hidden, beside the new "Overview". If the warning says titles are lost it is wrong; if Thomas expects the rename, see below.
-
-**Should the reset rename the seeded workspace ("Workspace" to "Overview")?** It needs a way to know a workspace was the template's. Nothing records that (see above). Options:
-
-- **(a) No rename (lean).** Say so plainly; the old one is hidden and the owner deletes it when they like. Costs a hidden tab per old space. Needs nothing.
-- **(b) Record the seed from now on.** `Store#seedWorkspaces` and the reset's add write which template name each shared workspace came from (a key on the layout, or a map on the space: template name to layout id). Then the reset can tell "this is the template's seed" and a template can say, in its own file, what a workspace used to be called (a new key in a `shared` row, such as `was: ["Workspace"]`). The reset then renames and sets that one instead of adding a second. Costs a stored key, a template key and its check, and it does not reach spaces made before, which have no record. Those would still be handled by (a).
-- **(c) Rename by the old name alone** (a `was` list with no record). Reaches old spaces too, but it renames a person's own workspace that happens to be called "Workspace". Ruled out as lean for that reason.
-
-Lean: (a) for the first build, and (b) only if Thomas wants the rename; then it is its own step. This is his call: it decides whether a reset can ever remove the old workspace's tab.
-
-### 3. A notice in each existing space
-
-**What it shows.** To an owner, the admin and this space's moderators (the people for whom `resetTabs` is already true on the layouts answer), when the space was last set from an older version of the template's workspaces: one line at the top of the space, "This space's tabs are from an older version of the Projects template." with **Reset tabs** (opens the same confirm as Set up, `resetTabsWords`) and **Keep mine** (hides the line for this version). A line in Set up's Layouts hint says the same. Nobody else sees it.
-
-**What it stores per space.** Options:
-
-- **(a) A fingerprint of the template's `workspace` (lean).** A new key on the space record, for example `tabsFrom`: the 16-character hash (`fingerprint()` in `server/templates.js`) of the template's whole `workspace` (`shared` and `tabs`) the tabs were last set from. `Store#addSpace` writes it from the space's template; the reset writes it; **Keep mine** writes the template's current one. The notice shows when the space has a template with tabs to reset (`hasTabsToReset`) and its key differs from the template's now. It fires only when the template's workspaces or tabs changed, not for a version bump that changed only words.
-- **(b) The template's version number** (`templateVersion`). Simpler to read, but every version bump fires the notice, including ones that touched nothing a reset changes. A bundled template's version goes up for any change.
-- **(c) Nothing stored: compare the space with what a reset would give** (the planning half of `resetTabs`, run without writing). Never stale, but an owner who changed the tabs on purpose sees the notice for ever, with no way to say "keep mine".
-
-Lean: (a). It also fires when a space's own template is changed in Set up, which is right: its tabs are no longer from that template. No migration (`CLAUDE.md`, the product is unreleased): the key is simply absent on a space made before, and a test space may be reset.
-
-**Spaces made before this.** None of them has the key. Lean: absent counts as older, so each existing space shows the notice once, until an owner resets it or chooses **Keep mine**. The cost is one notice in a space whose tabs already match. A way to cut that (show it only when a dry run of the reset would change something) is option (c) used as a filter; it costs extra code and is not leaned.
-
-**The server's part.** `GET /api/spaces/:id/layouts` gains one flag beside `resetTabs`, for those who may set tabs. **Keep mine** is one more route (the builder names it; the behaviour is the proposal) that writes the key and answers the space; same people may call it, the same refusals as the reset. Both the reset and **Keep mine** write the key in the same save as the tabs, so a failed reset leaves the notice.
-
-### Build order and checks
+### Left to build, in order
 
 Not decided: the build kind; Thomas names it. Each step changes the core, so a feedback or production build gets the independent read.
 
 | Step | Job | Agent | Waits on |
 |---|---|---|---|
-| 1 | **Server, the offer.** A `tabs` part in `PARTS` and `offerIsOpen`; the offer's answer carries what the page needs for the list (`tabs`, and the spaces to reset with their names); the confirm takes `resetSpaces` and runs `resetTabs` for each space after the modules; answer `reset: { done, refused }`; the notices | server-development | Thomas's decisions in 1 and 2 |
-| 2 | **Pages, the offer.** The workspace rows (add, Replace mine), the list, the warning, the reset tick and its names, the sentence after Apply ("Reset the tabs of 3 spaces. 1 could not be reset: ..."); the banner on Home and Manage | experience-design | Step 1 |
-| 3 | **Server, the space.** The stored key, written by `addSpace`, the reset and **Keep mine**; the flag on the layouts answer; the route | server-development | Decision on 3 |
-| 4 | **Pages, the space.** The banner on the space page and the line in Set up | experience-design | Step 3 |
-| 5 | **Only if wanted:** the seed record and the `was` key (the rename) | server-development, then experience-design for the template editors | Thomas's call on the rename |
+| 1 | **Server, the offer.** The `tabs` part; the offer's answer; `resetSpaces` and the answer `reset`; the notices | server-development | Thomas's go |
+| 2 | **Pages, the offer.** The workspace rows, the list, the heads-up, the reset tick, the sentence after Adopt, the banner on Home and Manage | experience-design | Step 1 |
+| 3 | **Server, the space.** `tabsFrom`, the flag, **Keep mine** | server-development | Thomas's go (step 1 for the confirm's use of `tabsFrom`) |
+| 4 | **Pages, the space.** The banner on the space page, the line in Set up | experience-design | Step 3 |
+| 5 | **Deferred, only if wanted:** the seed record and a `was` key so a reset can rename the old seeded workspace (decision 8) | server-development, then experience-design for the template editors | Thomas's call on the rename |
 
-Steps 1 and 3 each leave the pages working: the new fields are unread until the pages read them.
+Steps 1 and 3 each leave the pages working: the new fields are unread until the pages read them. The confirm's `resetSpaces` needs `tabsFrom` to pick spaces, so build step 3 before or with step 1, or build step 1 to pick every space that reads the template until the key exists. The builder says which.
 
-**Checks it would need.** In `tools/check-template-switch.mjs` (the neighbour that covers `offerFor` and the confirm): a version that changes only `workspace.tabs` opens the offer and Apply with nothing ticked closes it; `resetSpaces` resets exactly the spaces that read the template, in order, after the modules are on; a space over the cap or with nothing to show is named in `refused` and the rest are reset; a space with its own other template is not reset; a stale `offerId` still refuses with nothing written. In `tools/check-reset-tabs.mjs`: the reset writes the space's key and **Keep mine** writes it without touching the tabs; the layouts answer carries the flag only for those who may set tabs; the key is absent on a space made before and counts as older; `check-layouts.mjs` asserts the layouts answer whole, so its cases change. In `tools/check-templates.mjs`: a new space has the key. Read as code only until a browser run: the banner, the panel and the list, the confirm's words, narrow width and the keyboard. Not checkable here: a real call while the bar changes under a person (needs LiveKit).
+### Verify
 
-### Open questions for Thomas
+**Checked by a tool.** In `tools/check-template-switch.mjs` (the neighbour that covers `offerFor` and the confirm):
 
-Those that block step 1 are marked.
+- A version that changes only `workspace.tabs` opens the offer; **Adopt** with nothing ticked closes it and changes nothing else.
+- `resetSpaces` resets exactly the spaces that read the template and whose key differs, in order, after the modules are on, and reports `done`.
+- A space over the cap or with nothing to show is named in `refused` and the rest are reset.
+- A space with its own other template is not reset. A stale `offerId` refuses with nothing written. The offer's answer names at most 20 spaces and counts the rest.
 
-1. **(Blocks step 1.)** Banner and panel, or the popup he described (1, where it shows)? Lean: the banner.
-2. **(Blocks step 1.)** Does the list need to say exactly which tabs changed (1, option (b), a stored copy of the last applied tab list), or is "the tab order changed" enough? Lean: enough.
-3. **(Blocks step 1.)** Bulk reset: a tick, ticked by default, for all the spaces together (2, option (a))? Lean: yes.
-4. **(Blocks step 5 only.)** Should a reset rename the template's old seed ("Workspace" to "Overview")? Lean: no; the old one is hidden. Today the warning must not say titles are lost.
-5. **(Blocks step 3.)** The space's key: a fingerprint of the template's workspaces (lean) or the version number?
-6. A space made before has no key. Lean: counts as older, one notice each.
+In `tools/check-reset-tabs.mjs`: the reset writes `tabsFrom`; **Keep mine** writes it without touching the tabs; the flag is present only for those who may set tabs and only when the key is absent or differs; a space made before (no key) gets the flag; permissions for **Keep mine** match the reset (owner, admin and this space's moderator 200; another space's moderator, member, guest and agent 403; signed out 401; an aside 404; the Lobby 400). `tools/check-layouts.mjs` asserts the layouts answer whole, so its cases change. In `tools/check-templates.mjs`: a new space has `tabsFrom`.
 
-**Small choices taken as leans, to flag:** the `tabs` part opens the offer on a tab-only change; the tick is ticked by default and covers all the spaces together, not one each; a space that cannot be reset is skipped and named, never an error for the rest; the notice has no dismiss other than **Keep mine**; the banner has no dismiss; words, phases and the home icon get one fixed line, not a list.
+**Needs a real server and a browser** (headless Chromium is enough; no LiveKit): the banner on Home and Manage for an owner and the admin and absent for a member; the panel's list, heads-up, rows and tick; Adopt with and without the tick; the sentence after; the space banner and its two buttons; narrow width and the keyboard.
 
-**Not in this proposal:** an offer for a space whose own template differs from the environment's (template-workspaces question 7), an undo of a bulk reset, and removing a workspace the template dropped.
+**Not checked by any step:** a person in a real call while the bar changes under them (needs LiveKit), a real phone, Safari, Firefox, a real screen reader.
+
+### Open questions
+
+None blocks a build. Decisions 6 to 10 were taken by lean (`CLAUDE.md`, small choices), and Thomas may reverse any of them.
+
+1. **Does a reset rename the old seeded workspace?** Decision 8 says no for the first build. It blocks step 5 only. His call decides whether a reset can ever remove the old workspace's tab.
+2. **Is the heads-up wording right?** Decision 5 keeps his sentence as the intent and words the panel as the code behaves. The suggested text above is the planner's; he may want it shorter or sharper.
+3. **The list names words and phases only in the fixed line.** Nothing records that they changed, so no line can say so. If he wants "Words changed" as a real line, a stored copy of the last applied words and phases is needed. Not planned.
+
+**Not in this plan:** an offer for a space whose own template differs from the environment's (template-workspaces question 7), an undo of a bulk reset, a line that names which tab was added or moved, and removing a workspace the template dropped.

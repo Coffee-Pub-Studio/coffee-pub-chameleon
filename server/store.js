@@ -2923,18 +2923,15 @@ class Store {
         delete draft.phases;
       } else {
         // The phases are the ones this space reads (its own template's, else the environment's). A whole-map save from a space
-        // whose template changed echoes dates for ids the template lacks: those are left out of the check and stay on the
-        // record as they are; an id the template lacks that the record does not hold is still refused.
+        // whose template changed echoes dates for ids the template lacks: the rule leaves those out of the check (`held`) and they
+        // stay on the record as they are; an id the template lacks that the record does not hold is still refused.
         const list = this.phasesOfDraft(draft);
         const known = new Set(list.map((p) => p.id));
         const stored = space.phases && typeof space.phases === 'object' ? space.phases : {};
         const stale = (k) => !known.has(k) && Object.prototype.hasOwnProperty.call(stored, k);
-        const given = patch.phases && typeof patch.phases === 'object' && !Array.isArray(patch.phases)
-          ? Object.fromEntries(Object.entries(patch.phases).filter(([k]) => !stale(k)))
-          : patch.phases;
-        const problem = phaseRule.problemOf(list, given, { created: draft.createdAt });
+        const problem = phaseRule.problemOf(list, patch.phases, { created: draft.createdAt, held: Object.keys(stored).filter(stale) });
         if (problem) throw new StoreError(problem);
-        const dates = { ...phaseRule.cleanDates(given) };
+        const dates = { ...phaseRule.cleanDates(patch.phases) };
         for (const k of Object.keys(stored)) if (stale(k)) dates[k] = stored[k];
         if (Object.keys(dates).length) draft.phases = dates;
         else delete draft.phases;
