@@ -1303,7 +1303,7 @@ function offerIsOpen(record, template, env = null) {
   // read, so a changed part the environment already has still shows as an offer until it is opened.
   if (!env?.modules) return templates.appliedPartsChanged(record, template);
   const offer = templates.offerFor(env, template, { ...templateOptions(env, env.slug), applied: record.applied || null });
-  return Boolean(offer.modules.length || offer.lobby || offer.spaceDefaults || offer.workspace);
+  return Boolean(offer.modules.length || offer.lobby || offer.spaceDefaults || offer.workspace || offer.tabs);
 }
 
 // Why a `template` a switch names can't be used (one sentence), or null: a template this environment can see and that
@@ -1374,6 +1374,10 @@ const starterOffer = (record, template) => (record?.switchedAt && !record.applie
 // `workspaces` and `replace` (plan-template-workspaces.md): the offer's workspace rows, by their `index`, to add to each space that
 // reads the template and has none of the name, and those whose same-named workspace in each space that has one is overwritten
 // (Replace mine; each also in `workspaces`). Both the owner's route and the host's run this, so the rules are the same.
+// `resetSpaces` (plan-template-tab-list.md, decisions 3 and 10; true or false, false when left out): after the modules are on and the
+// workspaces are in, the tabs of each space that reads the template and is behind it (`tabsFrom`) are reset (templates.resetSpaces).
+// The answer's `reset`: { done, refused: [{ id, name, why }] }, `done` the spaces reset, `refused` those left as they were, each with one
+// sentence.
 function applyTemplateOffer(env, slug, body, creator = null) {
   return templateTurn(env, () => applyTemplateOfferNow(env, slug, body, creator));
 }
@@ -1382,7 +1386,7 @@ async function applyTemplateOfferNow(env, slug, body, creator) {
   const b = body;
   const spaces = env.store.word('space', { many: true });
   if (b.modules !== undefined && (!Array.isArray(b.modules) || b.modules.some((m) => typeof m !== 'string'))) throw new StoreError(`Name the ${env.store.word('module', { many: true })} to turn on as a list of their ids.`);
-  for (const key of ['lobby', 'spaceDefaults']) if (b[key] !== undefined && typeof b[key] !== 'boolean') throw new StoreError(`${key} must be true or false.`);
+  for (const key of ['lobby', 'spaceDefaults', 'resetSpaces']) if (b[key] !== undefined && typeof b[key] !== 'boolean') throw new StoreError(`${key} must be true or false.`);
   const ticked = b.starterSpaces === undefined ? [] : b.starterSpaces;
   if (!Array.isArray(ticked) || ticked.some((i) => !Number.isInteger(i) || i < 0)) throw new StoreError(`Name the starter ${spaces} to make as a list of their numbers from the offer.`);
   if (ticked.length > templates.MAX_STARTER_SPACES) throw new StoreError(`At most ${templates.MAX_STARTER_SPACES} starter ${spaces} can be made.`);
@@ -1422,18 +1426,23 @@ async function applyTemplateOfferNow(env, slug, body, creator) {
   const now = env.store.templateRecord;
   if (!now || now.id !== record.id || now.switchedAt !== record.switchedAt || now.appliedAt !== record.appliedAt || templateFor(env, record.id)?.version !== template.version) throw new StoreError('This template changed since it was offered; look at the offer again.', 409);
   const added = templates.applyWorkspaces(env, template, { add: addRows, replace: replaceRows, by: person ? person.key : null });
+  // `resetSpaces`: after the modules are on and the ticked workspaces are in, each space that reads the template and is behind it has its
+  // tabs reset (resetTabs, the rule a space's own button runs); one it refuses is left as it was and named, the rest still go.
+  const reset = b.resetSpaces === true ? templates.resetSpaces(env, template, { by: person ? person.key : null }) : { done: 0, refused: [], changes: [] };
   // Every part is recorded as seen, applied or passed over: it is offered again only when the template changes it.
   env.store.recordTemplate({ ...record, appliedAt: new Date().toISOString(), appliedVersion: template.version, applied: templates.partFingerprints(template), skipped });
   const where = slug ? `[${slug}] ` : '';
   const made = ticked.length ? envContext.run(env, () => makeStarterSpaces(env, template, where, { only: ticked, creator: creator && env.store.userByKey(creator.key) ? creator : null })) : [];
   // Everyone with a changed space open is told, once for each workspace added or replaced, except the person who confirmed; on the
   // host's route it is the admin who did, by that word.
-  if (added.changes.length) {
+  const told = [...added.changes, ...reset.changes];
+  if (told.length) {
     const byName = env.store.word('admin', { cap: true });
-    envContext.run(env, () => { for (const c of added.changes) tellWorkspaceChanged(c.space, person, c.layout, c.change, byName); });
+    envContext.run(env, () => { for (const c of told) tellWorkspaceChanged(c.space, person, c.layout, c.change, byName); });
   }
   console.log(`${where}Applied the "${template.id}" template's offer${skipped.length ? `; skipped ${skipped.map((x) => `${x.id} (${x.why})`).join(', ')}` : ''}${added.added || added.replaced ? `; ${added.added} workspace${added.added === 1 ? '' : 's'} added and ${added.replaced} replaced in ${added.spaces} ${env.store.word('space', { many: added.spaces !== 1 })}` : ''}.`);
-  return { ...templateAnswer(env, slug), made, workspaces: { added: added.added, replaced: added.replaced, spaces: added.spaces, full: added.full } };
+  if (b.resetSpaces === true) console.log(`${where}Reset the tabs of ${reset.done} ${env.store.word('space', { many: reset.done !== 1 })} to the "${template.id}" template${reset.refused.length ? `; left ${reset.refused.map((x) => x.id).join(', ')}` : ''}.`);
+  return { ...templateAnswer(env, slug), made, workspaces: { added: added.added, replaced: added.replaced, spaces: added.spaces, full: added.full }, reset: { done: reset.done, refused: reset.refused } };
 }
 
 // One template change at a time per environment: a switch and a confirm each wait for the one before to finish (failed
@@ -9043,7 +9052,10 @@ app.get('/api/spaces/:id/layouts', (req, res) => {
   const system = systemLayoutsFor(found);
   const bar = barFor(found);
   const last = lastLayoutFor(found, bar);
-  res.json({ shared, system, bar, defaultLayout: fallback ? fallback.id : null, firstVisit: firstVisitFor(found), canShare: found.canShare, canSetDefault: found.canSetDefault, ...(found.canShare ? { ...withNames(found, shared), resetTabs: Boolean(tabsTemplateOf(found.space)) } : {}), ...(found.canSetDefault ? { tabs: tabsOf(found.space.tabs, store.tabIdsOf(found.space.id)) } : {}), ...(last ? { last } : {}) });
+  // resetTabs: the space's template has a workspace to reset to; tabsBehind: and the tabs were set from another version of it, or from
+  // none (`tabsFrom`, plan-template-tab-list.md, decisions 6 and 7). Both only for those who may set tabs.
+  const resetTemplate = found.canShare ? tabsTemplateOf(found.space) : null;
+  res.json({ shared, system, bar, defaultLayout: fallback ? fallback.id : null, firstVisit: firstVisitFor(found), canShare: found.canShare, canSetDefault: found.canSetDefault, ...(found.canShare ? { ...withNames(found, shared), resetTabs: Boolean(resetTemplate), tabsBehind: Boolean(resetTemplate) && templates.tabsBehind(found.space, resetTemplate) } : {}), ...(found.canSetDefault ? { tabs: tabsOf(found.space.tabs, store.tabIdsOf(found.space.id)) } : {}), ...(last ? { last } : {}) });
 });
 
 // The layout a person last used in a space (plan-workspaces.md, decision 20): PUT { layout } writes the signed-in person's
@@ -9171,6 +9183,25 @@ app.post('/api/spaces/:id/reset-tabs', (req, res) => {
     tellWorkspaceChanged(found.space.id, me, null, 'tabs');
     console.log(`[reset-tabs] ${me.key} reset the tabs of ${found.space.id} to the "${template.id}" template: ${done.added.length} added, ${done.saved.length} set`);
     res.json({ space: answeredSpace(req, store.spaceById(found.space.id)), added: done.added.length, saved: done.saved.length, hidden: done.hidden });
+  } catch (err) {
+    sendLayoutError(err, res);
+  }
+});
+
+// POST /api/spaces/:id/keep-tabs, no body: Keep mine (plan-template-tab-list.md, decision 9). The space keeps its tabs as they are and is no
+// longer told they are behind its template, until the template's workspace changes again: it writes `tabsFrom` (the fingerprint of the
+// template's workspace now) and nothing else. The same people and refusals as reset-tabs: 401, 403 (a member, a guest, an agent), 404, 400
+// for the Lobby and for a template with no workspace. 200 { space } as reset-tabs answers it. Tells nobody: nothing in the bar changed.
+app.post('/api/spaces/:id/keep-tabs', (req, res) => {
+  const found = layoutSpaceFor(req, res);
+  if (!found) return;
+  if (!found.who.user || found.who.user.agent || !found.canSetDefault) return res.status(403).json({ error: `Only ${word('owner', { many: true })}, the ${word('admin')} and this ${word('space')}'s ${word('moderator', { many: true })} can keep its tabs.` });
+  const template = tabsTemplateOf(found.space);
+  if (!template) return res.status(400).json({ error: found.space.isLobby ? 'The Lobby is never set from a template, so it has no tabs to keep.' : `This ${word('space')}'s template has no workspaces to keep its tabs from.` });
+  try {
+    templates.keepTabs(currentEnvironment(), template, found.space.id, { by: found.who.user.key });
+    console.log(`[keep-tabs] ${found.who.user.key} kept the tabs of ${found.space.id} against the "${template.id}" template`);
+    res.json({ space: answeredSpace(req, store.spaceById(found.space.id)) });
   } catch (err) {
     sendLayoutError(err, res);
   }

@@ -14,6 +14,11 @@
  *     workspaces, a template whose shown tabs are all for modules that are off (400)
  *   - a shared workspace with every area empty in the template is neither added nor set
  *   - the notices: once for each workspace added or set, then once for the tabs, to the others with the space open
+ *   - the notice that a space is behind its template (plan-template-tab-list.md, decisions 6, 7 and 9): a space records `tabsFrom`, the
+ *     fingerprint of the template's workspace its tabs were set from, when it is made and when it is reset; the layouts answer's
+ *     `tabsBehind` is true only for those who may set tabs, and only for a space with no key or an older one; Keep mine
+ *     (POST /api/spaces/:id/keep-tabs) writes the template's current key and nothing else, tells nobody, has the reset's permissions and
+ *     refusals; a reset that is refused leaves the notice
  *   - the page: Set up's button and its confirm (checked in tools/check-setup-tabs.mjs)
  */
 import assert from 'node:assert/strict';
@@ -212,6 +217,103 @@ try {
   same(nothing.status, 400, 'nothing would be on: 400');
   same(nothing.json.error, 'Keep at least one workspace on.', 'with the sentence the tabs use');
   await unchanged('nothing on', gone, goneWas);
+
+  // --- behind the template: `tabsFrom`, the flag and Keep mine (decisions 6, 7 and 9) -------------------------------------------
+  const KEY = /^[0-9a-f]{16}$/;
+  const keyOf = async (id) => (await record(id)).tabsFrom;
+  const behind = async (id, who = T.admin) => (await layouts(id, who)).tabsBehind;
+  ok(KEY.test(await keyOf(S)) && KEY.test(await keyOf(full)), 'a space made on a template has its key');
+  same(await keyOf(full), await keyOf(S), 'two spaces on one template have the same key');
+  ok(KEY.test(await keyOf(bare)) && (await keyOf(bare)) !== (await keyOf(S)), 'a space on a template with no workspace has a key of its own, not the Projects one');
+  same([await behind(S), await behind(S, T.mod), await behind(full)], [false, false, false], 'a space made on the template, or reset to it, is not behind');
+  same('tabsBehind' in (await layouts(S, T.member)), false, 'a member is not told');
+
+  // Alpha was made before it read any template: no key, so it counts as older (decision 7).
+  same(await keyOf(A), undefined, 'a space made before has no key');
+  same([await behind(A), await behind(A, T.mod)], [false, false], 'with no template to reset to, a space with no key is not behind');
+  await expect('Alpha reads Projects', 200, 'PATCH', `/api/spaces/${A}`, { who: T.admin, body: { template: 'project' } });
+  same(await keyOf(A), undefined, 'choosing a template in Set up leaves the key as it was');
+  same([await behind(A), await behind(A, T.mod), await behind(A, T.owner)], [true, true, true], 'it is behind once it reads one: for the admin, its moderator and an owner');
+  for (const [who, label] of [[T.member, 'a member'], [T.member2, 'another member'], [T.agent, 'an agent']]) {
+    const answer = await call('GET', L(A), { who });
+    ok(!('tabsBehind' in (answer.json || {})) && !('resetTabs' in (answer.json || {})), `${label} is not told it is behind`);
+  }
+  same('tabsBehind' in (await call('GET', `${L(A)}?guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, {})).json, false, 'nor a guest');
+  same((await layouts(bare)).tabsBehind, false, 'a template with no workspace: never behind');
+
+  // Keep mine: who may. Alpha's tabs are its own: its owner ordered and hid some, and chose what opens first.
+  await expect('Alpha\'s own tabs', 200, 'PATCH', `/api/spaces/${A}`, { who: T.admin, body: { tabs: { order: ['documents', 'calendar'], hide: ['calendar'] }, defaultLayout: 'documents' } });
+  const aWas = [await record(A), await layouts(A)];
+  same([aWas[0].defaultLayout, aWas[0].tabs.hide], ['documents', ['calendar']], 'Alpha has tabs of its own and a first visit');
+  const refuseKeep = async (label, status, who, id = A) => {
+    const r = await call('POST', `/api/spaces/${id}/keep-tabs`, { who });
+    same(r.status, status, `keep: ${label}: ${status} (${r.text})`);
+    ok(r.json && typeof r.json.error === 'string' && r.json.error.length > 0 && !/\n/.test(r.json.error), `keep: ${label}: one sentence`);
+    same([await record(A), await layouts(A)], aWas, `keep: ${label}: nothing was written`);
+    return r;
+  };
+  const noKeep = await refuseKeep('a member', 403, T.member);
+  ok(/^Only owners, the admin and this \w+'s moderators can keep its tabs\.$/.test(noKeep.json.error), `keep: the sentence says who may (${noKeep.json.error})`);
+  await refuseKeep('another member', 403, T.member2);
+  await refuseKeep('an agent', 403, T.agent);
+  await refuseKeep('someone outside the space (Alpha takes guests, so it is not hidden from them)', 403, T.other);
+  await refuseKeep('another space\'s moderator', 403, T.modB);
+  await refuseKeep('signed out', 401, null);
+  await refuseKeep('an aside\'s id', 404, T.admin, 'a-no-such-space');
+  const guestKeep = await call('POST', `/api/spaces/${A}/keep-tabs?guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, {});
+  ok([401, 403, 404].includes(guestKeep.status), `keep: a guest is refused (${guestKeep.status})`);
+  same([await record(A), await layouts(A)], aWas, 'keep: nothing was written for a guest');
+  const lobbyKeep = await call('POST', '/api/spaces/lobby/keep-tabs', { who: T.admin });
+  same([lobbyKeep.status, lobbyKeep.json.error], [400, 'The Lobby is never set from a template, so it has no tabs to keep.'], 'keep: the Lobby');
+  const bareNow = [await record(bare), await layouts(bare)];
+  const bareKeep = await call('POST', `/api/spaces/${bare}/keep-tabs`, { who: T.admin });
+  same(bareKeep.status, 400, 'keep: a template with no workspace: 400');
+  ok(/^This \w+'s template has no workspaces to keep its tabs from\.$/.test(bareKeep.json.error), `keep: with one sentence (${bareKeep.json.error})`);
+  same([await record(bare), await layouts(bare)], bareNow, 'keep: and nothing is written');
+
+  // Keep mine by the moderator: the key is the template's, the tabs and everything else stay, and nobody is told.
+  const hearA = await live(T.member, A);
+  const keepRes = await expect('the moderator keeps Alpha\'s tabs', 200, 'POST', `/api/spaces/${A}/keep-tabs`, { who: T.mod });
+  same(Object.keys(keepRes.json), ['space'], 'the answer is { space }');
+  same(keepRes.json.space.tabsFrom, await keyOf(S), 'the key is the template\'s as it is now');
+  const aNow = [await record(A), await layouts(A)];
+  const onlyKey = ({ tabsFrom, ...rest }) => rest;
+  same([onlyKey(aNow[0]), { ...aNow[1], tabsBehind: aWas[1].tabsBehind }], [onlyKey(aWas[0]), aWas[1]], 'nothing else changed: the space, its tabs and its first visit are as they were');
+  same(aNow[1].tabsBehind, false, 'and it is not behind any more');
+  await quiet(300);
+  same(notices(hearA).length, 0, 'nobody is told');
+  same((await call('POST', `/api/spaces/${A}/keep-tabs`, { who: T.admin })).status, 200, 'the admin keeps it again: 200');
+  same(await keyOf(A), await keyOf(S), 'the same key');
+
+  // A template that changes: every space on it is behind again, and a reset that works writes the new key.
+  const shapeOf = (rows) => ({ shared: [hollowSpec, SHARED], tabs: rows });
+  const rowsA = [{ shared: 'Hollow', show: true }, { shared: SHARED.name, show: true }, { id: 'conference', show: true }];
+  const rowsB = [{ id: 'conference', show: true }, { shared: SHARED.name, show: true }, { shared: 'Hollow', show: true }];
+  const hollowKey = await keyOf(hollow);
+  same(await behind(hollow), false, 'a space reset to its template is not behind');
+  await expect('the template\'s tab order changes', 200, 'PATCH', '/api/environment/templates/hollow', { who: T.admin, body: { workspace: shapeOf(rowsB) } });
+  same([await behind(hollow), await keyOf(hollow)], [true, hollowKey], 'a changed tab list puts the space behind; its key is as it was');
+  const fresh = (await expect('a new space on it', 200, 'POST', '/api/spaces', { who: T.admin, body: { name: 'Fresh', starter: false, template: 'hollow' } })).json.space.id;
+  ok(KEY.test(await keyOf(fresh)) && (await keyOf(fresh)) !== hollowKey, 'a new space has the new key');
+  same(await behind(fresh), false, 'and is not behind');
+  const hollowRec = await record(hollow);
+  await expect('the reset', 200, 'POST', `/api/spaces/${hollow}/reset-tabs`, { who: T.admin });
+  same([await keyOf(hollow), await behind(hollow)], [await keyOf(fresh), false], 'a reset writes the template\'s key, and the space is not behind');
+  same(onlyKey(await record(hollow)).tabs !== undefined, true, 'with its tabs written');
+  ok(JSON.stringify((await record(hollow)).tabs) !== JSON.stringify(hollowRec.tabs), 'the tabs are the new order');
+  await expect('the order is changed back', 200, 'PATCH', '/api/environment/templates/hollow', { who: T.admin, body: { workspace: shapeOf(rowsA) } });
+  same(await behind(hollow), true, 'behind again');
+  await expect('Keep mine', 200, 'POST', `/api/spaces/${hollow}/keep-tabs`, { who: T.admin });
+  same([await behind(hollow), (await record(hollow)).tabs], [false, (await record(hollow)).tabs], 'Keep mine hides it');
+  await expect('words change only', 200, 'PATCH', '/api/environment/templates/hollow', { who: T.admin, body: { description: 'Words only.' } });
+  same(await behind(hollow), false, 'a change of words alone does not raise it');
+
+  // A refused reset leaves the notice (the key is written in the same save as the tabs).
+  await expect('the Gone template\'s tabs change', 200, 'PATCH', '/api/environment/templates/gone', { who: T.admin, body: { workspace: { shared: [SHARED], tabs: [{ shared: SHARED.name, show: false }, { id: 'polls', show: true }] } } });
+  const goneKey = await keyOf(gone);
+  same(await behind(gone), true, 'the space on it is behind');
+  same((await call('POST', `/api/spaces/${gone}/reset-tabs`, { who: T.admin })).status, 400, 'its reset is refused: nothing would be on');
+  same([await keyOf(gone), await behind(gone)], [goneKey, true], 'the key is as it was and it is still behind');
 } finally {
   for (const s of open) s.close();
   await server.stop();

@@ -57,7 +57,7 @@ const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'permissions', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];
 // A space (Store#sanitizeSpace). `madeBy`: the set-up agent that made it, until an owner chose Keep (plan-admin-agent.md).
-const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'defaultLayout', 'tabs', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'phases', 'phaseDone', 'budget', 'template', 'starterDone'];
+const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'defaultLayout', 'tabs', 'tabsFrom', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'phases', 'phaseDone', 'budget', 'template', 'starterDone'];
 const SPACE_LEFT_OUT = ['guestToken'];
 // An aside (Store#sanitizeAside).
 const ASIDE_FIELDS = ['id', 'members', 'origin', 'private', 'createdAt'];

@@ -14,6 +14,12 @@
  *     here", who differs, the cap's `full`, an empty workspace never a row), the confirm's `workspaces` and `replace` (add at the end,
  *     replace by name, tabs and default never written, every space reading the template and no other), the refusals, the notice, on
  *     the owner's route (two single installs) and the host's (a hosted one);
+ *   - the notice of a changed template's tab list and the reset of the spaces (plan-template-tab-list.md, decisions 3, 4, 6 and 10): a change of
+ *     the tab list alone opens the offer (the `tabs` part) and Adopt with nothing ticked changes nothing else; the offer's plain list of
+ *     what changed and the spaces it could reset (20 named, the rest counted); the confirm's `resetSpaces` resets every space that reads the
+ *     template and is behind it, after the modules are on, names one that can't be reset and resets the rest, writes `tabsFrom`, tells the
+ *     others with the space open, leaves a space on another template alone; refusals (not true or false, a stale offer); on the owner's route
+ *     and the host's
  *   - the enter verb (addendum 4) on both: the owner's own kept over a switched-to template's, null back to the
  *     template's or the default, a host template's verb live at once and never in the offer.
  */
@@ -688,6 +694,138 @@ try {
     assert.equal(JSON.stringify(await sharedOf(other)), otherBefore, 'Other reads Project: not touched');
     assert.equal((await as('GET', '/api/environment/template')).json.offer, null);
   });
+
+  // --- a changed tab list, and the spaces it resets (plan-template-tab-list.md, decisions 3, 4, 6 and 10) --------------------------
+  // my-ws has Plan, Empty, Board and Notes now. One, Two, Mine, Nine and Dark read it and were set from another version of it (they were made
+  // on Travel, or on my-ws before Notes); Other reads Project, which is none of its business.
+  const storedKey = (id) => storedSpace(tws2, id).tabsFrom;
+  const behindIds = [t1, t2, mine, nine, dark];
+  const tabsWith = (rows) => ({ shared: [...sharedList, { name: 'Notes', shape: 'one', areas: ['calendar'] }], tabs: rows });
+  const editTabs = async (rows) => assert.equal((await as('PATCH', '/api/environment/templates/my-ws', { workspace: tabsWith(rows) })).status, 200);
+  const stored = (ids) => JSON.stringify(ids.map((id) => storedSpace(tws2, id)));
+  const thePlan = [{ shared: 'Plan', show: true }, { shared: 'Board', show: true }, { shared: 'Notes', show: false }];
+
+  await test('tabs: a change of the tab list alone opens the offer, with a plain list of what changed and the spaces it could reset; Adopt with nothing ticked changes nothing else', async () => {
+    assert.equal((await as('GET', '/api/environment/template')).json.offer, null, 'nothing open before');
+    for (const id of behindIds) assert.match(storedKey(id), /^[0-9a-f]{16}$/, `${id} has a key`);
+    await editTabs(thePlan);
+    const got = (await as('GET', '/api/environment/template')).json;
+    assert.equal(got.template.offerOpen, true, 'a tab list changed: the offer opens');
+    const o = got.offer;
+    assert.deepEqual([o.modules, o.lobby, o.spaceDefaults, o.workspace], [[], null, null, null], 'nothing else is in it');
+    assert.equal(o.tabs.rows, 4, 'the tab list: the three rows and the Conference the template adds');
+    assert.deepEqual(o.changes, [
+      { part: 'tabs', text: 'The tab order and which tabs show changed.' },
+      { part: 'live', text: 'Words and phases already follow the template, in every trip.' },
+    ], 'the list, in the environment\'s words, and the fixed line');
+    assert.deepEqual(o.resettable, { count: 5, spaces: [['One', t1], ['Two', t2], ['Mine', mine], ['Nine', nine], ['Dark', dark]].map(([name, id]) => ({ id, name })), more: 0 }, 'the spaces that read it and are behind; Other reads Project');
+    const before = [stored(everySpace), barsOf(tws2, everySpace), await whole(), JSON.stringify(behindIds.map(storedKey))];
+    const r = await confirmOwn({}, o);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual([r.json.reset, r.json.offer, r.json.template.offerOpen], [{ done: 0, refused: [] }, null, false], 'resetSpaces is off when it is left out');
+    assert.deepEqual([stored(everySpace), barsOf(tws2, everySpace), await whole(), JSON.stringify(behindIds.map(storedKey))], before, 'every space, its tabs, its first visit and its key as they were');
+    assert.equal(appliedPrint().tabs.length, 16, 'the new part is recorded with the others');
+  });
+
+  await test('tabs: resetSpaces is true or false, and a stale offer is refused whole with nothing written', async () => {
+    await editTabs([thePlan[1], thePlan[0], thePlan[2]]);
+    const o = (await as('GET', '/api/environment/template')).json.offer;
+    const before = [stored(everySpace), await whole()];
+    for (const v of ['yes', 1, null, [], 'true']) assert.deepEqual(await confirmOwn({ resetSpaces: v }, o).then((r) => [r.status, r.json]), [400, { error: 'resetSpaces must be true or false.' }], JSON.stringify(v));
+    assert.deepEqual(await confirmOwn({ resetSpaces: true, offerId: '0000000000000000' }, o).then((r) => [r.status, r.json]), [409, { error: 'This template changed since it was offered; look at the offer again.' }]);
+    assert.deepEqual(await confirmOwn({ resetSpaces: true, version: 99 }, o).then((r) => [r.status, r.json]), [409, { error: 'This template changed since it was offered; look at the offer again.' }]);
+    assert.deepEqual([stored(everySpace), await whole()], before, 'nothing was written');
+    assert.equal((await as('GET', '/api/environment/template')).json.template.offerOpen, true, 'the offer is still open');
+  });
+
+  await test('tabs: the offer names 20 of the spaces it could reset and counts the rest; resetSpaces resets every one, the full one is named and left, Other is not touched, the others with a space open are told', async () => {
+    const extra = [];
+    for (let i = 1; i <= 17; i += 1) extra.push(await readsMyWs(`Extra ${i}`));
+    // A space made on the template as it is now is not behind: it is left as it is, though the owner changed its first visit.
+    const current = await makeSpace('Current', { template: 'my-ws' });
+    assert.equal((await as('PATCH', `/api/spaces/${current}`, { defaultLayout: null })).status, 200);
+    const currentBefore = stored([current]);
+    const o = (await as('GET', '/api/environment/template')).json.offer;
+    assert.deepEqual([o.resettable.count, o.resettable.spaces.length, o.resettable.more], [22, 20, 2], '22 behind: 20 named, 2 more');
+    assert.deepEqual(o.resettable.spaces.map((x) => x.id), [t1, t2, mine, nine, dark, ...extra.slice(0, 15)], 'in the order of the spaces');
+    assert.ok(!o.resettable.spaces.some((x) => x.id === other), 'a space on another template is not in it');
+    const otherBefore = stored([other]);
+    const ninePlace = [JSON.stringify(await layoutsOf(nine)), storedKey(nine)];
+    const sT1 = await openLive(server, '', `/api/live?space=${t1}`, memberCookie2.t1);
+    const sNine = await openLive(server, '', `/api/live?space=${nine}`, memberCookie2.nine);
+    const sAdmin = await openLive(server, '', `/api/live?space=${t2}`, adminCookie2);
+    const sT2 = await openLive(server, '', `/api/live?space=${t2}`, memberCookie2.t2);
+    const r = await confirmOwn({ resetSpaces: true }, o);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual([r.json.reset.done, r.json.reset.refused.length], [21, 1], 'every space that could be reset is: not only the 20 named');
+    assert.deepEqual(r.json.reset.refused, [{ id: nine, name: 'Nine', why: 'This trip can take 0 more shared workspaces, and the template adds 2. Delete one first.' }], 'Nine is named, with why');
+    assert.deepEqual([JSON.stringify(await layoutsOf(nine)), storedKey(nine)], ninePlace, 'and left as it was, key too');
+    assert.equal((await layoutsOf(nine)).tabsBehind, true, 'it still shows the notice');
+    assert.equal(stored([other]), otherBefore, 'Other reads Project: not touched');
+    assert.equal(stored([current]), currentBefore, 'a space that is not behind is not reset: its own first visit stays');
+    const fresh = await makeSpace('Fresh', { template: 'my-ws' });
+    for (const id of [t1, t2, mine, dark, ...extra]) {
+      assert.equal(storedKey(id), storedKey(fresh), `${id}: the key of the template as it is now`);
+      assert.equal((await layoutsOf(id)).tabsBehind, false, `${id}: not behind`);
+    }
+    const one = await layoutsOf(t1);
+    const byName = Object.fromEntries(one.shared.map((l) => [l.name, l.id]));
+    assert.deepEqual(one.tabs.order.slice(0, 3), [byName.Board, byName.Plan, byName.Notes], 'the template\'s order, as a new space has it');
+    assert.deepEqual([one.tabs.hide.includes(byName.Notes), one.tabs.hide.includes(byName.Plan), one.defaultLayout], [true, false, byName.Board], 'Notes hidden, the first shown opens first');
+    assert.equal((await layoutsOf(extra.at(-1))).tabs.order[0], (await sharedOf(extra.at(-1))).find((l) => l.name === 'Board').id, 'one past the 20 named was reset too');
+    // Told: once for the tabs of each space, to the others with it open.
+    await sT1.until((e) => e.type === 'workspace-changed' && e.change === 'tabs');
+    await pause(300);
+    assert.deepEqual(noticesOf(sT1).map((e) => [e.spaceId, e.layout, e.change, e.by]), [[t1, null, 'tabs', 'admin']], 'One\'s member is told once, by the admin who adopted');
+    assert.deepEqual(noticesOf(sT2).map((e) => [e.spaceId, e.layout, e.change, e.by]), [[t2, null, 'tabs', 'admin']], 'and Two\'s');
+    assert.deepEqual([noticesOf(sNine).length, noticesOf(sAdmin).length], [0, 0], 'nobody is told of Nine, which was left as it was; nor is the admin who adopted');
+    for (const x of [sT1, sNine, sAdmin, sT2]) x.close();
+    assert.equal((await as('GET', '/api/environment/template')).json.offer, null, 'the offer is closed');
+    assert.equal((await as('GET', '/api/environment/template')).json.template.offerOpen, false);
+  });
+
+  await test('tabs: the modules are turned on first, so a space that shows only a module just turned on can be reset; every space it can\'t reset is named and the rest go on', async () => {
+    assert.equal((await as('PATCH', '/api/settings', { conferenceEnabled: false })).status, 200);
+    // Only the Conference shows (the others are hidden): with it off there is nothing on, and the reset says so.
+    await editTabs([{ id: 'conference', show: true }, { shared: 'Plan', show: false }, { shared: 'Board', show: false }, { shared: 'Notes', show: false }]);
+    await switchTo('travel');
+    const first = (await switchTo('my-ws')).offer;
+    assert.ok(first.modules.some((m) => m.id === 'conference'), 'the Conference is offered: it is off');
+    assert.ok(first.resettable.count >= 6, 'all the spaces that read it are behind again');
+    const none = await confirmOwn({ resetSpaces: true }, first);
+    assert.equal(none.status, 200, none.text);
+    assert.equal(none.json.reset.done, 0, 'with the Conference left off, nothing can be reset');
+    assert.ok(none.json.reset.refused.length >= 6 && none.json.reset.refused.every((x) => x.id && x.name && typeof x.why === 'string'), 'each is named, with why');
+    assert.deepEqual(none.json.reset.refused.find((x) => x.id === t1).why, 'Keep at least one workspace on.', 'with the sentence the tabs use');
+    assert.deepEqual(none.json.reset.refused.find((x) => x.id === nine).why, 'This trip can take 0 more shared workspaces, and the template adds 2. Delete one first.');
+    assert.equal(storedKey(t1) === storedKey(mine), true, 'a refused space keeps its key, so it is still behind');
+    await switchTo('travel');
+    const second = (await switchTo('my-ws')).offer;
+    const before = storedKey(t1);
+    assert.ok(second.modules.some((m) => m.id === 'conference'));
+    const r = await confirmOwn({ modules: ['conference'], resetSpaces: true }, second);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.reset.refused.map((x) => x.id), [nine], 'only the full one is left');
+    assert.equal(r.json.reset.done, second.resettable.count - 1, 'every other one is reset: the Conference is on first');
+    assert.notEqual(storedKey(t1), before, 'its key is the new one');
+    const bar = (await layoutsOf(t1)).bar;
+    assert.ok(bar.includes('conference') && bar.length === 1, 'the Conference is its one tab');
+    assert.equal((await as('GET', '/api/settings')).json.conferenceEnabled ?? true, true, 'the Conference is on');
+  });
+  await test('tabs: a template with no workspace has no spaces to reset: the offer lists none and resetSpaces resets none', async () => {
+    const { workspace, ...bareFile } = travelFile;
+    assert.equal((await as('POST', '/api/templates/import?id=my-bare', { ...bareFile, name: 'No workspaces' })).status, 201);
+    assert.equal((await as('PATCH', `/api/spaces/${dark}`, { template: 'my-bare' })).status, 200, 'Dark reads it, and its key is of another workspace');
+    const offer = (await switchTo('my-bare')).offer;
+    assert.deepEqual([offer.resettable, offer.tabs, offer.workspace], [null, null, null], 'nothing to reset a space to');
+    assert.equal((await layoutsOf(dark)).tabsBehind, false, 'and no notice');
+    assert.ok(!offer.changes.some((c) => c.part === 'workspace' || c.part === 'tabs') && offer.changes.at(-1).part === 'live', 'no line for workspaces or tabs; the fixed line is last');
+    const before = stored(everySpace);
+    const r = await confirmOwn({ resetSpaces: true }, offer);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.reset, { done: 0, refused: [] });
+    assert.equal(stored(everySpace), before, 'no space was written');
+  });
   await server.stop();
   server = null;
 
@@ -918,6 +1056,24 @@ try {
     assert.deepEqual([saved.layout, saved.by], [list[1].id, 'Admin']);
     await pause(300);
     assert.equal(noticesOf(stream).length, 2, 'one notice for each workspace added or replaced');
+    // A change of the tab list alone opens the offer on the host's route too, and its resetSpaces resets the space that reads the template.
+    const lensKey = JSON.stringify((await asOwner('GET', `/api/spaces/${lens}`)).json.space);
+    const orderBefore = (await asOwner('GET', `/api/spaces/${alpha}/layouts`)).json.tabs.order;
+    assert.equal((await edit({ workspace: { ...withNotes(['whiteboard']), tabs: [...learningWorkspace.tabs].reverse() } })).status, 200);
+    const reordered = await review();
+    assert.deepEqual([reordered.template.offerOpen, reordered.offer.workspace, reordered.offer.tabs.rows > 0], [true, null, true], 'only the tab list changed');
+    assert.deepEqual(reordered.offer.resettable, { count: 1, spaces: [{ id: alpha, name: 'Alpha' }], more: 0 }, 'Beta reads Project: not in it');
+    assert.equal((await asOwner('GET', `/api/spaces/${alpha}/layouts`)).json.tabsBehind, true, 'Alpha is behind');
+    stream.events.length = 0;
+    const done = await confirm({ resetSpaces: true }, reordered.offer);
+    assert.equal(done.status, 200, done.text);
+    assert.deepEqual(done.json.environment.reset, { done: 1, refused: [] });
+    assert.equal((await asOwner('GET', `/api/spaces/${alpha}/layouts`)).json.tabsBehind, false, 'and is not any more');
+    const reorderedTabs = (await asOwner('GET', `/api/spaces/${alpha}/layouts`)).json.tabs.order;
+    assert.notDeepEqual(reorderedTabs, orderBefore, 'its tabs take the template\'s new order');
+    const resetNotice = await stream.until((e) => e.type === 'workspace-changed' && e.change === 'tabs');
+    assert.deepEqual([resetNotice.spaceId, resetNotice.by], [alpha, 'Admin'], 'the member is told of the bar, as the admin');
+    assert.equal(JSON.stringify((await asOwner('GET', `/api/spaces/${lens}`)).json.space), lensKey, 'Beta, on its own template, is not touched');
     stream.close();
     assert.equal((await console_('DELETE', '/api/host/templates/learning/edits')).status, 200, 'the shipped template again');
     assert.equal((await console_('DELETE', '/api/host/environments/delta')).status < 500, true);

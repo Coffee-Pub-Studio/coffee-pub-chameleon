@@ -20,12 +20,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
+const { fingerprint, workspaceFingerprint } = require('./fingerprint');
 const words = require('./words');
-const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, LOBBY, displayNameProblem } = require('./store');
+const { SPACE_NAME_MAX, SPACE_PROFILES, QUALITY_OPTIONS, LANGUAGES, CURRENCIES, LOBBY, displayNameProblem, StoreError } = require('./store');
 const { deepFreeze } = require('./deep-freeze');
 const { DESTINATIONS } = require('./destinations');
-const { LAYOUT_LIMITS, KEEP_ONE, tabsOf } = require('./layouts');
+const { LAYOUT_LIMITS, KEEP_ONE, tabsOf, LayoutError } = require('./layouts');
 const { BUILTIN_MODULES } = require('./builtin-modules');
 const { declaredWorkspaces } = require('./module-workspaces');
 const { bundledModules, bundledBuild } = require('./module-build');
@@ -87,15 +87,17 @@ const TEMPLATE_MARKS = ['driven', 'default'];
 // applied or passed over (addendum 2), so a part is offered again only when the template changed it.
 // Reactions and icons are not among them: a template's additions are read live (Store#lookOf), at once, on any change.
 // `workspace` is the template's shared workspaces that have a module in them (offeredWorkspaces), the offer of the workspaces
-// plan-template-workspaces.md names; its `tabs` are never applied to a space that exists, so they are not in the value.
-const PARTS = ['modules', 'lobby', 'spaceDefaults', 'workspace'];
-const fingerprint = (value) => crypto.createHash('sha256').update(JSON.stringify(value ?? null)).digest('hex').slice(0, 16);
+// plan-template-workspaces.md names; `tabs` is its tab list (workspace.tabs), a part of its own so a change of the order or of which
+// tabs show opens the offer (plan-template-tab-list.md, decision 4). A tab list is applied to a space that exists only by that
+// space's reset (resetTabs).
+const PARTS = ['modules', 'lobby', 'spaceDefaults', 'workspace', 'tabs'];
 // The value of one applied-once part: the module ids (their names and icons are live), and what a new space starts with
 // (its profile; the Default Workspace is read live from the template, so it is not part of this).
 function partValue(template, part) {
   if (part === 'modules') return moduleIdsOf(template);
   if (part === 'spaceDefaults') return template.spaceDefaults ?? null;
   if (part === 'workspace') { const given = offeredWorkspaces(template).map(({ spec }) => spec); return given.length ? given : null; }
+  if (part === 'tabs') return hasTabList(template) ? template.workspace.tabs : null;
   return template[part] ?? null;
 }
 // The template's shared workspaces an existing space may be offered, each with its place in `workspace.shared`: one whose every
@@ -104,6 +106,8 @@ function partValue(template, part) {
 const offeredWorkspaces = (template) => (Array.isArray(template.workspace?.shared) ? template.workspace.shared : [])
   .map((spec, index) => ({ spec, index }))
   .filter(({ spec }) => Array.isArray(spec.areas) && spec.areas.some((a) => a !== null));
+// Whether the template gives a tab list (the order and which tabs show).
+const hasTabList = (template) => Array.isArray(template?.workspace?.tabs) && template.workspace.tabs.length > 0;
 function partFingerprints(template) {
   return Object.fromEntries(PARTS.map((part) => [part, fingerprint(partValue(template, part))]));
 }
@@ -687,6 +691,11 @@ async function applyTemplate(env, template, { allowed = () => true, modulesDir =
 //   lobby: the template's Lobby name and description when they differ from the Lobby's own, else null
 //   spaceDefaults: the new-space profile, for each that differs from the environment's, else null
 //   workspace: the template's shared workspaces for the spaces that read it (workspaceOffer), else null
+//   tabs: { rows } when the template's tab list changed (the order and which tabs show), else null; applied to a space only by its reset
+//   changes: [{ part, text }], one plain line for each part that changed (changesOf), then the fixed line that words and phases follow
+//            the template by themselves
+//   resettable: the spaces that read the template and whose tabs were set from another version of its workspaces (tabsFrom), for the
+//            confirm's `resetSpaces`: { count, spaces: [{ id, name }] (at most 20), more }, else null
 function offerFor(env, template, { allowed = () => true, modulesDir = MODULES_DIR, name = (id) => id, applied = null } = {}) {
   const { store, modules } = env;
   // With fingerprints from the last time this template's once-only part was applied or passed over, a part is offered
@@ -709,12 +718,40 @@ function offerFor(env, template, { allowed = () => true, modulesDir = MODULES_DI
   const haveDefaults = store.settings.spaceDefaults;
   const defaultsOffer = {};
   if (wanted.profile && wanted.profile !== haveDefaults?.profile) defaultsOffer.profile = wanted.profile;
-  return {
+  const offer = {
     modules: offered,
     lobby: changed('lobby') && lobbyDiffers ? { name: template.lobby.name ?? lobby?.name ?? '', description: template.lobby.description ?? lobby?.description ?? '' } : null,
     spaceDefaults: changed('spaceDefaults') && Object.keys(defaultsOffer).length ? defaultsOffer : null,
     workspace: changed('workspace') ? workspaceOffer(env, template) : null,
+    tabs: changed('tabs') && hasTabList(template) ? { rows: template.workspace.tabs.length } : null,
   };
+  return { ...offer, changes: changesOf(store, offer, name), resettable: resettableOf(store, template) };
+}
+
+// The plain list of what changed, one line for each part of an offer that has something, in the environment's words, and last the
+// fixed line: words and phases are read live from the template, so nothing records that they changed and nothing can say so.
+// [{ part: 'modules' | 'lobby' | 'spaceDefaults' | 'workspace' | 'tabs' | 'live', text }]
+function changesOf(store, offer, name) {
+  const space = store.word('space');
+  const out = [];
+  if (offer.modules.length) out.push({ part: 'modules', text: `${store.word('module', { many: true, cap: true })} to turn on: ${offer.modules.map((m) => `${m.name || name(m.id)}${m.allowed === false ? ' (not in the plan)' : ''}`).join(', ')}.` });
+  if (offer.lobby) out.push({ part: 'lobby', text: "The Lobby's name or description changes." });
+  if (offer.spaceDefaults) out.push({ part: 'spaceDefaults', text: `What a new ${space} starts with changes.` });
+  if (offer.workspace) out.push({ part: 'workspace', text: `Workspaces to add or replace: ${offer.workspace.rows.map((r) => r.name).join(', ')}.` });
+  if (offer.tabs) out.push({ part: 'tabs', text: 'The tab order and which tabs show changed.' });
+  out.push({ part: 'live', text: `Words and phases already follow the template, in every ${space}.` });
+  return out;
+}
+
+// The spaces whose tabs are behind the template (plan-template-tab-list.md, decisions 6 and 7): the spaces that read it (spacesReading)
+// when it has tabs to reset (hasTabsToReset), whose `tabsFrom` is not the fingerprint of its workspace now. A space with no key counts as
+// behind. None when the template has nothing to reset a space to.
+const tabsBehind = (space, template) => hasTabsToReset(template) && space.tabsFrom !== workspaceFingerprint(template.workspace);
+const behindSpaces = (store, template) => spacesReading(store, template).filter((sp) => tabsBehind(sp, template));
+function resettableOf(store, template) {
+  const behind = behindSpaces(store, template);
+  if (!behind.length) return null;
+  return { count: behind.length, spaces: behind.slice(0, DIFFERS_LISTED).map((sp) => ({ id: sp.id, name: sp.name })), more: Math.max(0, behind.length - DIFFERS_LISTED) };
 }
 
 // --- the template's shared workspaces, for the spaces that exist (plan-template-workspaces.md) ---------------------------
@@ -805,7 +842,7 @@ function applyWorkspaces(env, template, { add = [], replace = [], by = null } = 
 }
 
 // Whether a template has tabs to reset a space to: a shared workspace with something in it, or a tab list.
-const hasTabsToReset = (template) => offeredWorkspaces(template).length > 0 || (Array.isArray(template?.workspace?.tabs) && template.workspace.tabs.length > 0);
+const hasTabsToReset = (template) => offeredWorkspaces(template).length > 0 || hasTabList(template);
 
 // What the template's tab list makes of one space's tabs (Store#workspaceSeed, as a new space gets them): the shared workspaces of the
 // template by name -> this space's id (`made`: ids for those not added yet, so the check before the first write can run), the
@@ -848,8 +885,37 @@ function resetTabs(env, template, spaceId, { by = null } = {}) {
   const named = new Set(ids.values());
   const hidden = store.layouts.sharedOf(spaceId).filter((l) => !named.has(l.id)).map((l) => l.name);
   const onHere = new Set(store.onHereIds(spaceId));
-  store.updateSpace(spaceId, { tabs: seed.tabs, defaultLayout: seed.defaultLayout && onHere.has(seed.defaultLayout) ? seed.defaultLayout : null }, { by });
+  // tabsFrom in the same save as the tabs: a reset that fails leaves the notice (decision 6).
+  store.updateSpace(spaceId, { tabs: seed.tabs, defaultLayout: seed.defaultLayout && onHere.has(seed.defaultLayout) ? seed.defaultLayout : null }, { by, tabsFrom: workspaceFingerprint(template.workspace) });
   return { added: done.added, saved: done.replaced, hidden };
+}
+
+// Keep mine (plan-template-tab-list.md, decision 9): one space's tabs stay as they are and the notice goes until the template's
+// workspace changes again. Writes `tabsFrom` and nothing else.
+function keepTabs(env, template, spaceId, { by = null } = {}) {
+  env.store.updateSpace(spaceId, {}, { by, tabsFrom: workspaceFingerprint(template.workspace) });
+}
+
+// Resets the tabs of every space that reads the template and is behind it (behindSpaces), one at a time, each through resetTabs, so the
+// offer's confirm and a space's own button share one rule. A space resetTabs refuses (over the cap, or nothing would be on), or whose
+// files refuse, is left as it was and named; the rest still go (decision 10). Answers { done, refused: [{ id, name, why }], changes }:
+// `changes` are the notices to send, [{ space, layout, change: 'added' | 'saved' | 'tabs' }], once for each workspace added or set,
+// then one for the tabs of each space reset.
+function resetSpaces(env, template, { by = null } = {}) {
+  const out = { done: 0, refused: [], changes: [] };
+  for (const sp of behindSpaces(env.store, template)) {
+    let did;
+    try { did = resetTabs(env, template, sp.id, { by }); } catch (err) {
+      if (!(err instanceof StoreError || err instanceof LayoutError)) throw err;
+      did = { refused: err.message };
+    }
+    if (did.refused) { out.refused.push({ id: sp.id, name: sp.name, why: did.refused }); continue; }
+    for (const a of did.added) out.changes.push({ space: sp.id, layout: a.layout, change: 'added' });
+    for (const r of did.saved) out.changes.push({ space: sp.id, layout: r.layout, change: 'saved' });
+    out.changes.push({ space: sp.id, layout: null, change: 'tabs' });
+    out.done += 1;
+  }
+  return out;
 }
 
 // Applies what was confirmed of the offer: `modules` (ids from the offer; anything else is ignored), and `lobby` and
@@ -871,7 +937,7 @@ async function applyOffer(env, template, { modules: ids = [], lobby = false, spa
 
 module.exports = {
   PARTS, partFingerprints, appliedPartsChanged, appliedOnceFingerprint, wholeFingerprint, loadTemplates, problemsOf, cleanTemplate, storedFields,
-  get, list, all, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, applyWorkspaces, resetTabs, hasTabsToReset, moduleIdsOf, offers,
+  get, list, all, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, applyWorkspaces, resetTabs, keepTabs, resetSpaces, tabsBehind, hasTabsToReset, moduleIdsOf, offers,
   bundledManifests, FIELDS, MODULE_KEYS, BUILTIN_MODULE_IDS, SETTINGS, TEMPLATES_DIR, CALL_POSITIONS, CALL_LAYOUTS, PHASE_MEASURES,
   MAX_VERSION, MAX_TEMPLATE_BYTES, MAX_STARTER_BYTES, MAX_STARTER_KEYS, MAX_REACTIONS, MAX_ICON_SET, MAX_STARTER_SPACES, STARTER_SPACE_NAME_MAX, MAX_MODULES,
 };

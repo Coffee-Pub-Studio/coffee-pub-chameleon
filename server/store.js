@@ -23,6 +23,7 @@ const { DESTINATIONS } = require('./destinations');
 const { LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
 const { DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST } = require('./default-lists');
 const { deepFreeze } = require('./deep-freeze');
+const { workspaceFingerprint, FINGERPRINT_RE } = require('./fingerprint');
 // The phase timeline rule, the one copy the pages use too (plan-one-bar.md, step 1).
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // the Done switches (plan-templates-redesign.md, step 6)
@@ -1020,6 +1021,10 @@ class Store {
       // The owner's tabs (plan-shared-workspaces.md): { order?, hide? } of the module workspaces' and shared workspaces' ids,
       // cleaned as read (unknown ids and the old `workspace` dropped); absent while nothing is set. The Lobby has them like any space.
       ...(cleanTabs(r.tabs).tabs ? { tabs: cleanTabs(r.tabs).tabs } : {}),
+      // Which version of its template's workspace (shared workspaces and tab list) the tabs were last set from (plan-template-tab-list.md,
+      // decision 6): the 16-character fingerprint of it (server/fingerprint.js), written when the space is made, when its tabs are reset
+      // and by Keep mine; absent for a space made before it (it counts as older) and for the Lobby.
+      ...(id !== LOBBY && typeof r.tabsFrom === 'string' && FINGERPRINT_RE.test(r.tabsFrom) ? { tabsFrom: r.tabsFrom } : {}),
       // AI turned off in this space, whatever a role may do (updateSpace); absent while AI is allowed here.
       ...(r.aiOff === true ? { aiOff: true } : {}),
       // What AI may see in this space, its owner's own choice (server/ai-policy.js); absent means the environment's choice.
@@ -2605,6 +2610,7 @@ class Store {
     const seeded = this.seedWorkspaces(id, own?.workspace, creator || null);
     if (seeded.tabs) space.tabs = seeded.tabs;
     if (seeded.defaultLayout) space.defaultLayout = seeded.defaultLayout;
+    if (own) space.tabsFrom = workspaceFingerprint(own.workspace); // what it was set from, to tell when its template's workspace changes
     space.members = space.members.filter((k) => this.userByKey(k));
     if (creator && this.userByKey(creator) && !this.userByKey(creator).hostAdmin && !space.members.includes(creator)) space.members.push(creator);
     this.data.spaces.push(space);
@@ -2729,7 +2735,7 @@ class Store {
     if (this.data.asides.length !== before) this.save();
   }
 
-  updateSpace(id, patch, { by = null } = {}) {
+  updateSpace(id, patch, { by = null, tabsFrom } = {}) {
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     // Checked into a draft, applied at the end: a refused field changes nothing.
@@ -2894,6 +2900,14 @@ class Store {
       if (error) throw new StoreError(error);
       if (tabs) draft.tabs = tabs;
       else delete draft.tabs;
+    }
+    // Which version of the template's workspace the tabs were set from (templates.js resetTabs and keepTabs write it, in the same save as
+    // the tabs): a fingerprint, given as an option and never as a field of the patch, so the space's PATCH route can't set it. Never on
+    // the Lobby.
+    if (tabsFrom !== undefined) {
+      if (id === LOBBY) throw new StoreError('The Lobby is never set from a template, so it has no tabs to keep.');
+      if (typeof tabsFrom !== 'string' || !FINGERPRINT_RE.test(tabsFrom)) throw new StoreError("tabsFrom is the fingerprint of the template's workspace.");
+      draft.tabsFrom = tabsFrom;
     }
     // A default the same save hides is no default any more (a hidden workspace is not in the bar); one the save names while it is
     // hidden is refused.
