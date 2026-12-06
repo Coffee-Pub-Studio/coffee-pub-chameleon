@@ -69,12 +69,16 @@ export function guardStart({ start, show, adopt = () => false, isGone = () => fa
   };
 }
 
-// The place a page keeps its note: an empty block put after `near` (a page's own "not available" line, say), as wide as the room
-// it sits in. A module's area draws into its own container instead.
+// The place a page keeps its note: a block put after `near` (a page's own "not available" line, say), as wide as the room it
+// sits in while it holds a note, and not there at all (no width, nothing drawn) while it holds none. A module's area draws into
+// its own container instead.
 export function noteHolder(near) {
   const holder = document.createElement('div');
   holder.dataset.startNoteHolder = '';
   holder.style.cssText = 'flex: 1 1 auto; min-width: 0; align-self: flex-start;';
+  const follow = () => { holder.hidden = !holder.firstElementChild; };
+  new MutationObserver(follow).observe(holder, { childList: true });
+  follow();
   near.after(holder);
   return holder;
 }

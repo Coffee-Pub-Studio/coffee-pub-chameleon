@@ -15,6 +15,7 @@
 import { api, markModuleRead, followTheme, word, fill, noticeToast, actionToast } from '/brand.js';
 import { mountModule, createFrameLift, openClearMenu, clearWithUndo, followClearable, registerDragRelay, createFrameBands, relayStreamToFrame, joinStream } from '/module-host.js';
 import { createModuleFrame } from '/module-frame.js';
+import { dragResize } from '/drag-resize.js';
 import { mountHostMenu, openHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import { fileWindowCount, closeAllFiles, openFile } from '/file-viewer.js';
 import { nav } from '/nav-bar.js';
@@ -1695,37 +1696,32 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // `current` returns the module the handle belongs to right now (a built-in module is a new object each time it opens).
   // A stack's column is moved by its top section's edge (the others have none), and each of its modules takes the width.
   function wireDockResize(current, handle) {
-    let drag = null;
-    handle.addEventListener('pointerdown', (event) => {
-      const mod = current();
-      if (!mod) return;
-      event.preventDefault();
-      settleDock();
-      drag = { sx: event.clientX, w: mod.width };
-      handle.classList.add('dragging');
-      canvas.classList.add('resizing-dock'); // frames swallow the pointer while dragging
-      handle.setPointerCapture?.(event.pointerId);
+    dragResize(handle, {
+      dir: -1, // the column is on the right: dragging left widens it
+      start: () => {
+        const mod = current();
+        if (!mod) return null;
+        settleDock();
+        canvas.classList.add('resizing-dock'); // frames swallow the pointer while dragging
+        return mod.width;
+      },
+      move: (width) => {
+        const mod = current();
+        if (!mod) return;
+        const mates = columnMates(mod);
+        mod.width = clampDock(width);
+        for (const p of mates) p.width = mod.width;
+        takeWidthFromOthers(mod);
+        syncDock();
+      },
+      end: () => {
+        canvas.classList.remove('resizing-dock');
+        const mod = current();
+        if (!mod) return;
+        for (const p of columnMates(mod)) { p.width = mod.width; if (!isArea(p)) remember(p.id, { dockW: mod.width }); } // an empty area remembers nothing
+        mod.onWidth?.(mod.width);
+      },
     });
-    handle.addEventListener('pointermove', (event) => {
-      const mod = current();
-      if (!drag || !mod) return;
-      const mates = columnMates(mod);
-      mod.width = clampDock(drag.w + (drag.sx - event.clientX)); // the column is on the right: dragging left widens it
-      for (const p of mates) p.width = mod.width;
-      takeWidthFromOthers(mod);
-      syncDock();
-    });
-    const stop = () => {
-      const mod = current();
-      if (!drag || !mod) return;
-      drag = null;
-      handle.classList.remove('dragging');
-      canvas.classList.remove('resizing-dock');
-      for (const p of columnMates(mod)) { p.width = mod.width; if (!isArea(p)) remember(p.id, { dockW: mod.width }); } // an empty area remembers nothing
-      mod.onWidth?.(mod.width);
-    };
-    handle.addEventListener('pointerup', stop);
-    handle.addEventListener('pointercancel', stop);
   }
 
   // --- installed modules -------------------------------------------------------

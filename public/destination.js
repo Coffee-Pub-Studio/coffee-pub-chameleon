@@ -8,7 +8,7 @@
 // (createDestination() in module-host.js; the parts read it with host.destination.onState). The page names
 // destinations, never modules: a module takes part by declaring a part (surfaces.destination).
 //
-// Remembered in this browser (decision 18): the view, the filter and the panel's tab, under app.destination.<id>. On a
+// Remembered in this browser (decision 18): the view, the filter, the panel's tab and its width (the handle, dest-split.js), under app.destination.<id>. On a
 // phone (640 px or less, not in a frame) the main part and each panel are tabs along the bottom, the view switch shows only on the
 // main part's tab, and the first view is the phone's own (Day for the calendar) until one is picked.
 //
@@ -28,6 +28,7 @@ import { createModuleFrame } from '/module-frame.js';
 import { hashPanel } from '/primary-nav.js';
 import { dropRepeatedAdds } from '/module-chrome.js';
 import { moduleTint } from '/module-tint.js';
+import { wireDestSplit } from '/dest-split.js';
 
 const $ = (id) => document.getElementById(id);
 const destId = decodeURIComponent(location.pathname.split('/')[1] || '').toLowerCase(); // /CALENDAR is /calendar
@@ -275,6 +276,8 @@ async function start() {
     $('dest-side-body').appendChild(wrap);
     parts.push(mountPart(p, wrap, keyOf(p)));
   }
+  // The handle between the main part and the panel sets the panel's width, remembered in this browser (decision 18).
+  wireDestSplit({ dest: $('dest'), side: $('dest-side'), handle: $('dest-split'), saved: saved.sideW, save: (px) => remember({ sideW: px }) });
   layout();
   phoneQuery.addEventListener('change', () => {
     layout();
@@ -613,6 +616,7 @@ function layout() {
   const showing = phone ? tab : null;
   $('dest-main').hidden = phone && showing !== 'main';
   $('dest-side').hidden = !panels.length || (phone && showing === 'main');
+  $('dest-split').hidden = $('dest-side').hidden || $('dest-main').hidden;
   for (const p of panels) p.wrap.hidden = phone ? p.key !== showing : p.key !== panel;
   for (const b of document.querySelectorAll('#dest-tabs [data-tab]')) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
