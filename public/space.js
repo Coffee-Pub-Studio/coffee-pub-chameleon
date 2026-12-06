@@ -3089,6 +3089,7 @@ async function savePhases(dates) {
   if (record) record.phases = space.phases || {};
   if (currentSpace) currentSpace.phases = space.phases || {};
   updatePhaseChip(); // which tells the modules
+  loadPhaseStates(); // a phase skipped or brought back moves what the measure counts
   return space.phases || {};
 }
 // The sheet, from the chip or the status track (`opener` takes the keyboard back when it closes). Set up draws the same
@@ -3329,6 +3330,7 @@ function setupSaved(space, said, saved = []) {
     if (saved.includes('budget')) announceBudget(space.id, space.budget || null);
     spaceName = spaceDisplayName(currentSpace);
     renderSpaces();
+    if (saved.includes('phases')) loadPhaseStates(); // a phase skipped or brought back moves what the measure counts
     announcePhases();
     if (saved.includes('image') || saved.includes('imageRemoved')) {
       const img = $('spaces')?.querySelector(`[data-space="${CSS.escape(space.id)}"] .space-choice-image`);

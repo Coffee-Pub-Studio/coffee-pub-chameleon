@@ -649,7 +649,7 @@ export function createSpaceSetup(deps) {
   }
 
   // Phases (plan-setup-panel.md, step 4): the phase sheet's rows, inline, one per phase in the template's order: its
-  // name, a start and an end (native date inputs) and its length; an undated row reads "Not scheduled" with Add dates.
+  // name, a start and an end (native date inputs) and its length; an undated row reads "Not scheduled" with Add dates and Skip, a skipped one "Skipped" with Unskip.
   // Every edit goes through the rule (public/phases.js: setPhaseDate, addDatesFor, skipPhase, as the sheet does), so the
   // timeline stays contiguous; a refusal is one sentence by the row and the input snaps back. Nothing dated yet: the
   // first step, "Start the first phase on". The dates are a draft: they go in Save's PATCH.
@@ -666,7 +666,7 @@ export function createSpaceSetup(deps) {
             <label class="phase-row-field phase-row-end"><span class="phase-row-word">End</span><input type="date" class="phase-date" data-edge="end" data-id="${esc(p.id)}" aria-label="${esc(p.label)} ends"></label>
             <span class="phase-row-days"></span>
             <div class="phase-row-tools"><button type="button" class="btn btn-small phase-skip" aria-label="Skip ${esc(p.label)}: clear its dates">Skip</button></div>
-            <div class="phase-row-off" hidden><span class="phase-row-off-word">Not scheduled</span><button type="button" class="btn btn-small phase-add" aria-label="Add dates for ${esc(p.label)}"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add dates</button></div>
+            <div class="phase-row-off" hidden><span class="phase-row-off-word">Not scheduled</span><button type="button" class="btn btn-small phase-add" aria-label="Add dates for ${esc(p.label)}"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add dates</button><button type="button" class="btn btn-small phase-skip" data-in="off" aria-label="Skip ${esc(p.label)}">Skip</button><button type="button" class="btn btn-small phase-unskip" aria-label="Unskip ${esc(p.label)}">Unskip</button></div>
             <div class="phase-row-done" data-done-for="${esc(p.id)}" hidden></div>
             <p class="phase-row-problem" hidden></p>
           </li>`).join('');
@@ -679,7 +679,7 @@ export function createSpaceSetup(deps) {
           <button type="button" class="btn btn-small" id="setup-phase-first-go">Start</button>
         </div>
         <ol class="phase-list setup-phase-list" id="setup-phase-list" aria-labelledby="setup-phases-heading">${rows}</ol>
-        <p class="hint">Each phase starts the day after the one before ends. A phase with no dates is skipped.</p>
+        <p class="hint">Each phase starts the day after the one before ends. Skip a phase to leave it out of the bar.</p>
         <p class="setup-phases-status" id="setup-phases-status" role="status" aria-live="polite"></p></section>`;
   }
 
@@ -1440,6 +1440,7 @@ export function createSpaceSetup(deps) {
       const row = phaseRow(r.id);
       if (!row) continue;
       row.classList.toggle('off', !r.dated);
+      row.classList.toggle('skipped', r.skipped);
       row.classList.toggle('current', r.current);
       row.classList.toggle('main', r.main);
       row.querySelector('[data-phase-tag="now"]').hidden = !r.current;
@@ -1454,10 +1455,14 @@ export function createSpaceSetup(deps) {
       if (r.maxStart) start.max = r.maxStart; else start.removeAttribute('max');
       if (r.minEnd) end.min = r.minEnd; else end.removeAttribute('min');
       row.querySelector('.phase-row-days').textContent = !r.dated ? '' : r.days !== null ? daysWord(r.days) : 'no end yet';
-      row.querySelector('.phase-row-tools').hidden = !r.canSkip;
+      row.querySelector('.phase-row-tools').hidden = !r.canSkip || !r.dated;
       row.querySelector('.phase-row-off').hidden = r.dated;
+      row.querySelector('.phase-add').hidden = r.skipped;
+      row.querySelector('.phase-row-off .phase-skip').hidden = !r.canSkip;
+      row.querySelector('.phase-unskip').hidden = !r.skipped;
+      row.querySelector('.phase-row-off-word').textContent = r.skipped ? 'Skipped' : 'Not scheduled';
     }
-    const nothing = !Object.keys(R.cleanDates(state.draft.phases)).length;
+    const nothing = !Object.values(R.cleanDates(state.draft.phases)).some((span) => !span.skipped);
     const first = q('#setup-phase-first');
     first.hidden = !nothing;
     const firstDay = q('#setup-phase-first-day');
@@ -1488,8 +1493,8 @@ export function createSpaceSetup(deps) {
     for (const p of got.phases || []) {
       const box = q(`.phase-row-done[data-done-for="${CSS.escape(p.id)}"]`);
       if (!box) continue;
-      box.hidden = note.hidden;
-      if (note.hidden) continue;
+      box.hidden = note.hidden || p.skipped === true; // a skipped phase has no Done switch
+      if (box.hidden) continue;
       const counted = p.goals && p.goals.total > 0;
       box.innerHTML = counted
         ? `<span class="phase-row-count">${p.goals.done} of ${p.goals.total} ${p.goals.total === 1 ? 'goal' : 'goals'} done</span>${p.done ? ' <span class="sdk-chip-tag" data-tone="ok">Done</span>' : ''}`
@@ -1551,6 +1556,10 @@ export function createSpaceSetup(deps) {
   }
   function phaseSkip(id) {
     const ok = phaseAnswer(id, state.rule.skipPhase(state.phaseList, state.draft.phases, id, { created: state.space.createdAt }), () => `${labelOf(id)} is skipped.`);
+    if (ok) phaseRow(id)?.querySelector('.phase-unskip')?.focus();
+  }
+  function phaseUnskip(id) {
+    const ok = phaseAnswer(id, state.rule.unskipPhase(state.phaseList, state.draft.phases, id), () => `${labelOf(id)} is back, not scheduled.`);
     if (ok) phaseRow(id)?.querySelector('.phase-add')?.focus();
   }
   function phaseAdd(id) {
@@ -1799,6 +1808,8 @@ export function createSpaceSetup(deps) {
       phaseList.addEventListener('click', (event) => {
         const skip = event.target.closest('.phase-skip');
         if (skip) { phaseSkip(skip.closest('.phase-row').dataset.id); return; }
+        const unskip = event.target.closest('.phase-unskip');
+        if (unskip) { phaseUnskip(unskip.closest('.phase-row').dataset.id); return; }
         const add = event.target.closest('.phase-add');
         if (add) phaseAdd(add.closest('.phase-row').dataset.id);
       });
@@ -2110,7 +2121,7 @@ export function createSpaceSetup(deps) {
   const FIRST_FIELD = {
     details: '#setup-name',
     members: '#setup-members input, #setup-open',
-    phases: '#setup-phase-list input:not(:disabled), #setup-phase-list .phase-add',
+    phases: '#setup-phase-list input:not(:disabled), #setup-phase-list .phase-add:not([hidden]), #setup-phase-list .phase-unskip:not([hidden])',
     call: '#setup-call-join, #setup-profile',
     layout: '#setup-layout-rows [data-layout-show]:not(:disabled), #setup-first-visit input:checked, #setup-first-visit input:not(:disabled), #setup-open',
     modules: '#setup-ai-off, #setup-tags input, #setup-module-settings input, #setup-module-settings select, #setup-fixed-modules input:not(:disabled)',
