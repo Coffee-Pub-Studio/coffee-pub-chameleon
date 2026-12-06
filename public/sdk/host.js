@@ -5264,7 +5264,7 @@
       // Dates as "2026-09-24" (a local day): text from a Date, and back.
       ymd: utilYmd,
       // The phase timeline of the space this module is in (public/phases.js timelineOf, the rule the server runs; see
-      // plan-one-bar.md): one band per template phase in order, [{ id, label, main, color, start, end, dated, current }]
+      // plan-one-bar.md): one band per template phase in order, [{ id, label, main, color, start, end, dated, current, skipped? }]
       // (`color` the phase's own '#rrggbb', or its place's default; words on it take host.util.readableOn(color)),
       // from host.phases() and host.space().phases, the first phase starting on the day the space was created. `o`
       // may give `dates` and `created` (another space's, on an environment page: what host.spaces() lists) and
@@ -6150,10 +6150,15 @@
     // '#rrggbb', or its place's default, public/phases.js colorOf), with their state under the
     // template's measure. The list has a `measure` property: 'dates' (the default; no state), 'progress' (each phase has
     // `done`, the owner's Done switch) or 'goals' (`done` too, and `goals: { done, total }` while planner entries name the phase: it is
-    // done when they all are; else the switch). Under progress and goals the first phase not done has `current: true`.
-    // Live: a template edit is in the next hello, a switch or an entry in the next look; host.on('phaseStates', ({ phases,
+    // done when they all are; else the switch). Under progress and goals the first phase not done (and not skipped) has `current: true`.
+    // A phase the owner skipped on purpose has `skipped: true` (and no dates; the timeline's band has it too). Live: a template edit is in the next hello, a switch or an entry in the next look; host.on('phaseStates', ({ phases,
     // measure })) says when it changed. Answered from the hello, so it is there once host.ready() has resolved.
-    phases: () => Object.assign((info && Array.isArray(info.phases) ? info.phases : []).map((p, i) => (global.Phases ? { ...p, color: global.Phases.colorOf(p, i) } : { ...p })), { measure: (info && info.phaseMeasure) || 'dates' }),
+    phases: () => {
+      // `skipped: true` on a phase skipped on purpose (not scheduled yet is not that: no `skipped`), read from the space's dates, which
+      // are live (an edit is heard at once); a module that lists phases with no dates leaves these out.
+      const held = global.Phases ? global.Phases.cleanDates(info && info.space ? info.space.phases : null) : {};
+      return Object.assign((info && Array.isArray(info.phases) ? info.phases : []).map(({ skipped, ...p }, i) => (global.Phases ? { ...p, color: global.Phases.colorOf(p, i), ...(i > 0 && held[p.id] && held[p.id].skipped ? { skipped: true } : {}) } : { ...p, ...(skipped === true ? { skipped } : {}) })), { measure: (info && info.phaseMeasure) || 'dates' });
+    },
     // The main phase's end moved later to cover `day` (YYYY-MM-DD), every later boundary shifted with it (POST
     // /api/spaces/:id/phases/cover; plan-one-bar.md step 2), for anyone with write in a module on in this space.
     // Resolves with the space's new phases, or null when nothing moved (the day is covered already, is before the

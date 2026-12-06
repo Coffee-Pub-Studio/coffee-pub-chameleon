@@ -8431,8 +8431,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .phase-row-off {
   grid-area: start / start / tools / tools;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 34px;
 }
 
@@ -8491,7 +8492,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 /* Read-only: the rows are the same, the inputs disabled, no buttons. */
 .phase-sheet.read-only .phase-rows-head > span:last-child,
 .phase-sheet.read-only .phase-row-tools,
-.phase-sheet.read-only .phase-add {
+.phase-sheet.read-only .phase-add,
+.phase-sheet.read-only .phase-skip,
+.phase-sheet.read-only .phase-unskip {
   display: none;
 }
 

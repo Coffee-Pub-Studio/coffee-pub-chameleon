@@ -2300,7 +2300,7 @@ function phaseStatesOf(spaceId) {
   const measure = look.phaseMeasure || 'dates';
   if (!space) return { measure, phases };
   const tally = measure === 'goals' ? phaseTallyOf(space, phases) : null;
-  return { measure, tally, phases: phaseMeasure.statesOf(phases, measure, space.phaseDone, tally) };
+  return { measure, tally, phases: phaseMeasure.statesOf(phases, measure, space.phaseDone, tally, phaseMeasure.skippedOf(phases, space.phases)) };
 }
 
 function initials(name) {

@@ -2,11 +2,13 @@
 // to Thomas's sketch: a bar, then one row per phase): a <dialog> in the editor window's look (public/sdk/host.css
 // .sdk-editor; the rules here are style.css's .phase-sheet). At the top the bar: the phases as bands laid end to end,
 // each as wide as it is long (a least width keeps a short one readable), in a tint of its own with its name, the
-// "today" line in the band today falls in and that band marked "now"; a phase with no dates is a small dashed stub.
+// "today" line in the band today falls in and that band marked "now"; a phase with no dates is a small dashed stub, and a
+// skipped phase is not drawn.
 // Under it one row per phase in the template's order, every phase at once: its name, a start and an end (native date
 // inputs, so a phone's picker and the arrow keys both work) and its length in days; an undated row reads "Not
-// scheduled" with Add dates. Every edit goes through the rule in public/phases.js (setPhaseDate, addDatesFor,
-// skipPhase), which keeps the timeline contiguous: an end moved moves the next start, a start moved moves the previous
+// scheduled" with Add dates and Skip beside it, and a skipped one reads "Skipped" with Unskip (the first phase has no Skip).
+// Every edit goes through the rule in public/phases.js (setPhaseDate, addDatesFor,
+// skipPhase, unskipPhase), which keeps the timeline contiguous: an end moved moves the next start, a start moved moves the previous
 // end, a refusal is one sentence by the row and in the live region, and the input snaps back. Nothing dated yet: one
 // first step, "Start the first phase on", then the ends down the list (an end set starts the next phase and puts the
 // keyboard on its end). Whoever may not PATCH the space reads the same rows with the inputs disabled.
@@ -59,9 +61,9 @@ export function rowIconHtml(p) {
   return icon ? `<i class="fa-solid fa-${icon} fa-fw phase-row-icon" aria-hidden="true"></i>` : '';
 }
 
-// The rows, one per band in order: { id, label, main, current, dated, start, end, days, open, endEditable, canSkip,
+// The rows, one per band in order: { id, label, main, current, dated, skipped, start, end, days, open, endEditable, canSkip,
 // minStart, maxStart, minEnd }. `days` is the length (null when open-ended); `endEditable` is true for any dated phase (an end on a phase that has a
-// phase after it moves that phase's start; the last phase's, and the main phase's, are their own); the first phase keeps its dates (`canSkip` false); the
+// phase after it moves that phase's start; the last phase's, and the main phase's, are their own); every phase but the first can be skipped, dated or not, until it is (`canSkip`); the
 // bounds are what the date pickers grey out: a start after the previous dated phase's start and not after its own
 // end, an end not before its start.
 export function rowsOf(bands, { rule } = {}) {
@@ -76,12 +78,13 @@ export function rowsOf(bands, { rule } = {}) {
       main: Boolean(b.main),
       current: Boolean(b.current),
       dated,
+      skipped: Boolean(b.skipped),
       start: dated ? b.start : null,
       end: dated ? b.end || null : null,
       days: dated && b.end ? R.daysBetween(b.start, b.end) + 1 : null,
       open: dated && !b.end,
       endEditable: dated,
-      canSkip: dated && i > 0,
+      canSkip: i > 0 && !b.skipped,
       minStart: prev ? R.addDays(prev.start, 1) : null,
       maxStart: dated && b.end ? b.end : null,
       minEnd: dated ? b.start : null,
@@ -109,7 +112,7 @@ const daysWord = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 // Two sets of dates are the same when every phase has the same start and end (the order of the keys does not count).
 export function sameDates(a, b) {
-  const one = (d) => JSON.stringify(Object.keys(d || {}).sort().map((id) => [id, d[id] && d[id].start || '', d[id] && d[id].end || '']));
+  const one = (d) => JSON.stringify(Object.keys(d || {}).sort().map((id) => [id, d[id] && d[id].start || '', d[id] && d[id].end || '', d[id] && d[id].skipped === true]));
   return one(a) === one(b);
 }
 
@@ -176,7 +179,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   const statusEl = dlg.querySelector('.phase-sheet-status');
   dlg.classList.toggle('read-only', !canEdit);
   hintEl.textContent = canEdit
-    ? 'Each phase starts the day after the one before ends. A phase with no dates is skipped.'
+    ? 'Each phase starts the day after the one before ends. Skip a phase to leave it out of the bar.'
     : `Only ${ownerWord === 'owner' ? 'an' : 'a'} ${ownerWord} or a ${moderatorWord} can change these dates.`;
 
   const say = (text) => { statusEl.textContent = ''; statusEl.textContent = text; };
@@ -238,7 +241,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       <label class="phase-row-field phase-row-end"><span class="phase-row-word">End</span><input type="date" class="phase-date" data-edge="end"></label>
       <span class="phase-row-days"></span>
       <div class="phase-row-tools"><button type="button" class="btn btn-small phase-skip">Skip</button></div>
-      <div class="phase-row-off" hidden><span class="phase-row-off-word">Not scheduled</span><button type="button" class="btn btn-small phase-add"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add dates</button></div>
+      <div class="phase-row-off" hidden><span class="phase-row-off-word">Not scheduled</span><button type="button" class="btn btn-small phase-add"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add dates</button><button type="button" class="btn btn-small phase-skip" data-in="off">Skip</button><button type="button" class="btn btn-small phase-unskip">Unskip</button></div>
       <p class="phase-row-problem" hidden></p>
     `;
     row.querySelector('.phase-row-label').textContent = p.label;
@@ -246,7 +249,9 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       input.setAttribute('aria-label', `${p.label} ${input.dataset.edge === 'end' ? 'ends' : 'starts'}`);
       input.dataset.id = p.id;
     });
-    row.querySelector('.phase-skip').setAttribute('aria-label', `Skip ${p.label}: clear its dates`);
+    row.querySelector('.phase-row-tools .phase-skip').setAttribute('aria-label', `Skip ${p.label}: clear its dates`);
+    row.querySelector('.phase-row-off .phase-skip').setAttribute('aria-label', `Skip ${p.label}`);
+    row.querySelector('.phase-unskip').setAttribute('aria-label', `Unskip ${p.label}`);
     row.querySelector('.phase-add').setAttribute('aria-label', `Add dates for ${p.label}`);
     row.addEventListener('mouseenter', () => lit(p.id, true));
     row.addEventListener('mouseleave', () => lit(p.id, false));
@@ -267,7 +272,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   function focusRow(id, edge = 'start') {
     const row = rowEls.get(id);
     if (!row) return;
-    const target = row.classList.contains('off') ? row.querySelector('.phase-add') : row.querySelector(`input[data-edge="${edge}"]`) || row.querySelector('input');
+    const target = row.classList.contains('off') ? row.querySelector('.phase-add:not([hidden])') || row.querySelector('.phase-unskip:not([hidden])') : row.querySelector(`input[data-edge="${edge}"]`) || row.querySelector('input');
     if (target && !target.disabled && !target.hidden && target.offsetParent !== null) target.focus();
     else { row.tabIndex = -1; row.focus(); }
     row.scrollIntoView({ block: 'nearest' });
@@ -285,7 +290,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
     }
   }
 
-  const nothingDated = () => !Object.keys(R.cleanDates(draft)).length;
+  const nothingDated = () => !Object.values(R.cleanDates(draft)).some((span) => !span.skipped);
 
   function update() {
     const bands = timeline();
@@ -296,6 +301,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       const band = bandEls.get(b.id);
       const share = shares[i];
       // Its state is a fill (system.css): past, current, ahead, or off for a phase with no dates.
+      band.hidden = Boolean(b.skipped); // a skipped phase is not drawn
       band.dataset.state = !b.dated ? 'off' : b.current ? 'current' : b.end && today && today > b.end ? 'past' : 'ahead';
       if (b.main) band.dataset.main = '1'; else delete band.dataset.main;
       band.style.flexGrow = b.dated ? String(share.grow) : '0';
@@ -314,6 +320,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
     rows.forEach((r) => {
       const row = rowEls.get(r.id);
       row.classList.toggle('off', !r.dated);
+      row.classList.toggle('skipped', r.skipped);
       row.classList.toggle('current', r.current);
       row.classList.toggle('main', r.main);
       row.querySelector('[data-phase-tag="now"]').hidden = !r.current;
@@ -329,10 +336,12 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       if (r.minEnd) end.min = r.minEnd; else end.removeAttribute('min');
       end.placeholder = r.open ? 'no end yet' : '';
       row.querySelector('.phase-row-days').textContent = !r.dated ? '' : r.days !== null ? daysWord(r.days) : 'no end yet';
-      row.querySelector('.phase-row-tools').hidden = !canEdit || !r.canSkip;
+      row.querySelector('.phase-row-tools').hidden = !canEdit || !r.canSkip || !r.dated;
       row.querySelector('.phase-row-off').hidden = r.dated;
-      row.querySelector('.phase-add').hidden = !canEdit;
-      row.querySelector('.phase-row-off-word').textContent = canEdit ? 'Not scheduled' : 'Not scheduled (skipped)';
+      row.querySelector('.phase-add').hidden = !canEdit || r.skipped;
+      row.querySelector('.phase-row-off .phase-skip').hidden = !canEdit || !r.canSkip;
+      row.querySelector('.phase-unskip').hidden = !canEdit || !r.skipped;
+      row.querySelector('.phase-row-off-word').textContent = r.skipped ? 'Skipped' : 'Not scheduled';
     });
     const first = canEdit && nothingDated();
     firstEl.hidden = !first;
@@ -398,11 +407,17 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   }
 
   function skip(id) {
+    const wasDated = Boolean(timeline().find((b) => b.id === id && b.dated));
     const ok = applyAnswer(id, R.skipPhase(list, draft, id, { created }), (bands) => {
       const i = list.findIndex((p) => p.id === id);
-      const prev = bands.slice(0, i).reverse().find((b) => b.dated);
+      const prev = wasDated ? bands.slice(0, i).reverse().find((b) => b.dated) : null; // the neighbours only joined if it had dates
       return `${list[i].label} is skipped.${prev ? ` ${prev.label} ${prev.end ? `runs to ${fmt(prev.end)}` : `runs on from ${fmt(prev.start)}`}.` : ''}`;
     });
+    if (ok) focusRow(id);
+  }
+
+  function unskip(id) {
+    const ok = applyAnswer(id, R.unskipPhase(list, draft, id), () => `${list.find((p) => p.id === id).label} is back, not scheduled.`);
     if (ok) focusRow(id);
   }
 
@@ -445,6 +460,8 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   listEl.addEventListener('click', (event) => {
     const skipBtn = event.target.closest('.phase-skip');
     if (skipBtn) { skip(skipBtn.closest('.phase-row').dataset.id); return; }
+    const unskipBtn = event.target.closest('.phase-unskip');
+    if (unskipBtn) { unskip(unskipBtn.closest('.phase-row').dataset.id); return; }
     const addBtn = event.target.closest('.phase-add');
     if (addBtn) addDates(addBtn.closest('.phase-row').dataset.id);
   });
