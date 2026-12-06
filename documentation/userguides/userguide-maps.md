@@ -28,6 +28,8 @@ The Maps module shows a map of every place your space has: the places saved in [
 
 **A map file at a web address.** Choose it and give the **Map file address**: an https link to a `.pmtiles` file hosted elsewhere (your own cloud storage or a content delivery network, for example). The map is then read from that host in pieces, so it need not be stored on this server. The cost is privacy: every person's browser contacts that host directly, and the host can see their internet address and roughly which area they are looking at, so choose a host you trust and tell the people who use this server. The host must allow requests from this server's pages (CORS) and support range requests, as static hosting and most content delivery networks do; its terms, cost and reliability are yours to check. Only https addresses work, and an address with a user name or password is refused. If the address does not answer, Maps shows "The map could not load" with Try again. The credit "© OpenStreetMap contributors" stays on the map either way.
 
+**Street names.** Zoom in to level 15 or closer and the names of medium and major roads show along them (small streets and paths stay unnamed). They come from the road names in your map file, so a file that holds none shows none. A file cut at a lower zoom still shows them: Maps stretches its deepest level, so the names stay clear while the road lines blur.
+
 Nothing is sent to any service you did not choose: the map comes from your file, and the only outside request is Places' search, if you choose one. The credit "© OpenStreetMap contributors" is always on the map.
 
 ## Picture map
