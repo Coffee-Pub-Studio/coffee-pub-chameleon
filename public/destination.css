@@ -65,19 +65,88 @@ body.destination-page > .mf {
 }
 
 .dest-main {
-  flex: 2 1 0;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
 }
 
 .dest-side {
   flex: 1 1 0;
-  min-width: 280px;
-  max-width: 480px;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--border);
   background: var(--bg);
+}
+
+/* The split: the panel beside the main part, on a wide page, is the width its handle sets (dest-split.js; --dest-side-w, else
+   a third of the page, 280 to 480 px). The panel is never narrower than --dest-side-min nor leaves the main part less than
+   --dest-main-min, so a remembered width from a bigger window still fits a smaller one. The handle is the 1px line between
+   them, with a wider place to grab (the ::before) and a quiet bar that shows on hover, in a drag and with the focus (::after). */
+.dest {
+  --dest-side-min: 280px;
+  --dest-main-min: 420px;
+}
+
+.dest-split {
+  display: none;
+  flex: none;
+  position: relative;
+  z-index: 2;
+  width: 1px;
+  background: var(--border);
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.dest-split::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.dest-split::after {
+  content: "";
+  position: absolute;
+  inset: 0 -1px;
+  border-radius: var(--radius-small);
+  background: transparent;
+}
+
+.dest-split:hover::after,
+.dest-split.dragging::after {
+  background: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.dest-split:focus-visible::after {
+  background: var(--accent);
+}
+
+@media (pointer: coarse) {
+  .dest-split::before {
+    inset: 0 -12px;
+  }
+}
+
+@media (min-width: 901px) {
+  body:not(.dest-no-webgl) .dest-split {
+    display: block;
+  }
+
+  body:not(.dest-no-webgl) .dest-side {
+    flex: 0 0 auto;
+    width: var(--dest-side-w, clamp(var(--dest-side-min), 33.333%, 480px));
+    min-width: var(--dest-side-min);
+    max-width: calc(100% - var(--dest-main-min) - 1px);
+  }
+}
+
+.dest.resizing {
+  cursor: ew-resize;
+  user-select: none;
+}
+
+.dest.resizing iframe {
+  pointer-events: none;
 }
 
 .dest-main[hidden],
@@ -127,9 +196,6 @@ body.dest-no-webgl:not(.dest-has-tabs) .dest-main {
 
 body.dest-no-webgl:not(.dest-has-tabs) .dest-side {
   flex: 1;
-  max-width: none;
-  min-width: 0;
-  border-left: 0;
 }
 
 /* The phone's tabs: only on a phone (destination.js shows them). */
@@ -153,9 +219,6 @@ body.dest-no-webgl:not(.dest-has-tabs) .dest-side {
   body.destination-page:not(.dest-has-tabs) .dest-side {
     flex: none;
     height: 460px;
-    min-width: 0;
-    max-width: none;
-    border-left: 0;
     border-top: 1px solid var(--border);
   }
 }
@@ -188,9 +251,6 @@ body.dest-no-webgl:not(.dest-has-tabs) .dest-side {
 @media (max-width: 640px) {
   .dest-side {
     flex: 1;
-    min-width: 0;
-    max-width: none;
-    border-left: 0;
   }
 
   .dest-tabs {
