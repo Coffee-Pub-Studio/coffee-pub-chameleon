@@ -66,6 +66,10 @@
     return out;
   }
 
+  // The ids `dates` already holds, except `id` (the one being edited, which must be a phase the template has): what an edit's
+  // answer may carry on as stored though the template dropped them (problemOf's `held`).
+  const heldOf = (dates, id) => Object.keys(cleanDates(dates)).filter((k) => k !== id);
+
   // Which phases hold an end of their own: the main phase, and the last phase in order. (Any other phase ends the day
   // before the next dated one starts, so its end is that start moved.)
   const ownEnd = (list, i) => Boolean(list[i]) && (list[i].main || i === list.length - 1);
@@ -76,13 +80,18 @@
   // Why `dates` is refused for `phases`, as one sentence, or null when it is allowed: an unknown phase, a date that is
   // not a day, an end on a phase that is not main, an end before its start, or a start that is not after the previous
   // boundary (or not before the next: the same rule read from `moved`'s side, when the caller names the phase it moved).
-  function problemOf(phases, dates, { created, moved } = {}) {
+  // `held`: the ids the space's record already holds (stale ids are kept: the phase dates rule). One of those the template no
+  // longer has is not read and not refused, so the other dates can still be saved; an id the template lacks that is not in
+  // `held` is still refused.
+  function problemOf(phases, dates, { created, moved, held } = {}) {
     const list = cleanPhases(phases);
     if (!dates || typeof dates !== 'object' || Array.isArray(dates)) return 'Phases must be a set of dates by phase id.';
     const main = list.find((p) => p.main) || null;
     const byId = Object.fromEntries(list.map((p) => [p.id, p]));
+    const keep = new Set(Array.isArray(held) ? held : []);
     for (const [id, span] of Object.entries(dates)) {
       const phase = Object.hasOwn(byId, id) ? byId[id] : null;
+      if (!phase && keep.has(id)) continue;
       if (!phase) return `There is no phase called "${id}".`;
       if (!span || typeof span !== 'object' || Array.isArray(span)) return `${phase.label}'s dates are start and end.`;
       for (const key of Object.keys(span)) if (key !== 'start' && key !== 'end') return `${phase.label}'s dates are start and end.`;
@@ -172,7 +181,7 @@
         next[after.id] = Object.assign({}, next[after.id], { start: addDays(next[main.id].end, 1) });
       }
     }
-    const problem = problemOf(phases, next, { created, moved: id });
+    const problem = problemOf(phases, next, { created, moved: id, held: heldOf(dates, id) });
     return problem ? { ok: false, problem } : { ok: true, dates: next };
   }
 
@@ -212,7 +221,7 @@
         const next = cleanDates(dates);
         if (ownEnd(list, i)) next[id] = Object.assign({}, next[id] || {}, { end: day });
         if (i + 1 < list.length) next[list[i + 1].id] = { start: addDays(day, 1) }; // the next phase in order starts
-        const problem = problemOf(list, next, { created, moved: id });
+        const problem = problemOf(list, next, { created, moved: id, held: heldOf(dates, id) });
         return problem ? { ok: false, problem } : { ok: true, dates: next };
       }
       const after = addDays(day, 1);
@@ -259,7 +268,7 @@
     if (!moved.ok || !me.main) return moved;
     const next = moved.dates;
     next[id] = Object.assign({}, next[id], { end: q >= 0 ? addDays(bands[q].start, -1) : addDays(start, span - 1) });
-    const problem = problemOf(list, next, { created, moved: id });
+    const problem = problemOf(list, next, { created, moved: id, held: heldOf(dates, id) });
     return problem ? { ok: false, problem } : { ok: true, dates: next };
   }
 
