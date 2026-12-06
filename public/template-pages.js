@@ -99,13 +99,22 @@ export function phasesHtml(t, { editable, word }) {
   const about = (MEASURES.find(([v]) => v === measure) || MEASURES[0])[2];
   if (!editable) {
     const list = phases.length ? `<ol class="tp-phase-list">${phases.map((p, i) => `<li><span class="tp-phase-swatch" style="--tint: ${e(phaseColour(p, i))}" aria-hidden="true"></span>${p.icon ? `${iconTag(p.icon)} ` : ''}${e(p.label)}${p.main ? ' <span class="sdk-status" data-tone="neutral">Main</span>' : ''}</li>`).join('')}</ol>` : '<p class="hint">No phases.</p>';
-    return `<dl class="tf-read">${line('Measured by', `${e(measureName(measure))}. <span class="hint">${e(about)}</span>`)}</dl><h3>Phases</h3>${list}`;
+    // With no phases there is nothing to measure, so the page says only that (the saved measure stays).
+    return `${phases.length ? `<dl class="tf-read">${line('Measured by', `${e(measureName(measure))}. <span class="hint">${e(about)}</span>`)}</dl>` : ''}<h3>Phases</h3>${list}`;
   }
   const options = MEASURES.map(([v, l]) => `<option value="${v}"${v === measure ? ' selected' : ''}>${e(l)}</option>`).join('');
-  return `<div class="tf-labels"><h3>Measured by</h3><label class="tf-field"><span class="field-label">What tells a phase is done</span><select data-tp-measure>${options}</select></label>`
-    + `<p class="hint" data-tp-measure-about>${e(about)}</p>`
+  return `<div class="tf-labels"><div data-tp-measure-box${phases.length ? '' : ' hidden'}><h3>Measured by</h3><label class="tf-field"><span class="field-label">What tells a phase is done</span><select data-tp-measure>${options}</select></label>`
+    + `<p class="hint" data-tp-measure-about>${e(about)}</p></div>`
     + `<h3>Phases</h3><p class="hint">In order. The main one is the one the ${e(word('space'))} is about (up to 12 phases).</p><div class="tp-phases" data-tp-list>${phases.map((p, i) => phaseRow(p, i)).join('')}</div>`
+    + `<p class="hint" data-tp-none${phases.length ? ' hidden' : ''}>No phases. ${e(word('space', { a: true, cap: true }))} of this template has no phase strip.</p>`
     + `<div class="row"><button class="btn btn-small" type="button" data-tp-add>Add a phase</button></div></div>`;
+}
+// With no phase rows there is no strip to measure, so the measure is hidden (its saved value stays) and a plain line says so.
+// The same line and rule as the host console's template editor (host-templates.js, showMeasure).
+function showMeasure(root) {
+  const none = root.querySelector('[data-tp-list]').childElementCount === 0;
+  root.querySelector('[data-tp-none]').hidden = !none;
+  root.querySelector('[data-tp-measure-box]').hidden = none;
 }
 export function readPhases(root, { editing = true } = {}) {
   const seen = new Set();
@@ -351,7 +360,7 @@ export function wirePages(root) {
     if (t.closest('[data-list-setting]')) { listClick(ev); return; }
     if (tabListClick(ev)) return;
     const phase = t.closest('[data-tp-phase]');
-    if (phase && t.closest('[data-tp-remove]')) phase.remove();
+    if (phase && t.closest('[data-tp-remove]')) { phase.remove(); showMeasure(root); }
     else if (phase && t.closest('[data-tp-up]') && phase.previousElementSibling) phase.parentElement.insertBefore(phase, phase.previousElementSibling);
     else if (phase && t.closest('[data-tp-down]') && phase.nextElementSibling) phase.parentElement.insertBefore(phase.nextElementSibling, phase);
     else if (t.closest('[data-tp-add]')) {
@@ -359,6 +368,7 @@ export function wirePages(root) {
       if (list.children.length >= 12) return;
       list.insertAdjacentHTML('beforeend', phaseRow({}, list.children.length));
       colourFields(list.lastElementChild);
+      showMeasure(root);
       list.lastElementChild.querySelector('[data-tp-label]').focus();
     } else if (t.closest('[data-tr-remove]')) t.closest('.tp-reaction').remove();
     else if (t.closest('[data-tr-add]')) { root.querySelector('[data-tr-list]').insertAdjacentHTML('beforeend', reactionRow({})); root.querySelector('[data-tr-list]').lastElementChild.querySelector('.reaction-glyph').focus(); }

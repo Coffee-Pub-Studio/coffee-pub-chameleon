@@ -48,7 +48,7 @@ fs.writeFileSync(path.join(tmp, 'layout-ids.js'), read('public/layout-ids.js'));
 fs.writeFileSync(path.join(tmp, 'tab-list.mjs'), read('public/tab-list.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand));
 fs.writeFileSync(stand, read('public/template-pages.js').replace("from '/opens-with.js'", "from './opens-with.mjs'").replace("from '/tab-list.js'", "from './tab-list.mjs'").replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields \} from '\/colour-field\.js';/m, 'const colourFields = () => {};').replace("from '/list-rows.js'", "from './list-rows.mjs'"));
 const P = await import(pathToFileURL(stand).href);
-const word = (key, o = {}) => ({ space: 'space', module: o.many ? 'modules' : 'module', environment: 'environment' }[key] || key);
+const word = (key, o = {}) => { const w = ({ space: 'space', module: o.many ? 'modules' : 'module', environment: 'environment' }[key] || key); return o.a ? `${o.cap ? 'A' : 'a'} ${w}` : w; };
 const catalog = [
   { id: 'chat', name: 'Chat', icon: 'message', settings: [], labels: {} },
   { id: 'marks', name: 'Marks', icon: 'star', settings: [{ key: 'unit', label: 'Counts', type: 'choice', scope: 'space', template: 'driven', default: 'money', options: [{ value: 'money', label: 'Money' }, { value: 'hours', label: 'Hours' }] }, { key: 'split', label: 'Who owes whom', type: 'boolean', scope: 'space', template: 'default', default: true }, { key: 'own', label: 'Own', type: 'boolean', scope: 'space', default: false }, { key: 'tags', label: 'Tags', type: 'list', scope: 'environment', template: 'default', fixed: ['other'], maxLength: 30, default: [{ id: 'other', label: 'Other', icon: 'flag', color: '#888888' }, { id: 'a', label: 'Alpha', icon: 'star', color: '#4f8fdd' }] }], labels: { event: { one: 'event', many: 'events' } }, starter: true },
@@ -180,6 +180,18 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   assert.equal((ph.match(/<input type="text" data-colour-field data-tp-color aria-label="Colour"/g) || []).length, 2, 'each phase row has its colour field (decision 32)');
   assert.match(ph, /<option value="goals" selected>/);
   assert.match(P.phasesHtml(tpl, { editable: false, word }), /Measured by[^]*Goals/);
+  // No phases (Thomas, 2026-12-06; the host console's editor does the same): the editor draws the measure hidden and the plain line shown,
+  // the read-only view says "No phases." and no "Measured by"; the saved measure still reads back from the hidden select.
+  const none = { ...tpl, phases: [] };
+  const drawn = P.phasesHtml(none, { editable: true, word });
+  assert.match(drawn, /<div data-tp-measure-box hidden>[^]*data-tp-measure[^]*<\/div>/, 'no phases: the measure is drawn hidden');
+  assert.match(drawn, /<p class="hint" data-tp-none>No phases\. A space of this template has no phase strip\.<\/p>/, 'no phases: the plain line is shown');
+  assert.match(drawn, /<option value="goals" selected>/, 'the hidden select still holds the saved measure');
+  assert.doesNotMatch(ph, /data-tp-measure-box hidden|data-tp-none>/, 'with phases: the measure is shown and the line is hidden');
+  assert.match(ph, /data-tp-none hidden>/);
+  const readNone = P.phasesHtml(none, { editable: false, word });
+  assert.match(readNone, /No phases\./);
+  assert.doesNotMatch(readNone, /Measured by|Goals/, 'no phases: the read-only view does not say how a phase is measured');
   const set = { reactions: [{ glyph: '❤️', label: 'Heart' }], icons: [{ id: 'star', classes: 'fa-solid fa-star', label: 'star' }] };
   const ad = P.additionsHtml(tpl, { editable: true, set, whose: 'the Trip group' });
   assert.equal((ad.match(/Added on top of the Trip group(?:'|&#39;)s set\./g) || []).length, 2); // both lists say it
@@ -390,6 +402,51 @@ async function live() {
           assert.equal(t.phases[3].color, '#7b3fb5', 'the new fourth phase starts on the fourth default');
           assert.equal(t.phases.find((p) => p.main).id, 'build');
           await open('template/project/phases', `${count('#tpl-phases-box input')} === 0 && /Dates/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of a shipped template');
+        });
+        await test(at('Phases with none: the measure is hidden and a plain line says so; the first phase brings it back; the last removed hides it; a save of none removes the phases and keeps the measure'), async () => {
+          const rows = `${count('#tpl-phases-box [data-tp-phase]')}`;
+          // What a person sees: the measure's box and the line are drawn (a height) or not, and the Add button always is.
+          const state = () => tab.eval(`({ measure: document.querySelector('#tpl-phases-box [data-tp-measure-box]').getBoundingClientRect().height > 0, select: document.querySelector('#tpl-phases-box [data-tp-measure]').getBoundingClientRect().height > 0, about: document.querySelector('#tpl-phases-box [data-tp-measure-about]').getBoundingClientRect().height > 0, line: document.querySelector('#tpl-phases-box [data-tp-none]').getBoundingClientRect().height > 0, text: document.querySelector('#tpl-phases-box [data-tp-none]').textContent, rows: ${rows}, add: document.querySelector('#tpl-phases-box [data-tp-add]').getBoundingClientRect().height > 0 })`);
+          const LINE = 'No phases. A game of this template has no phase strip.'; // this environment's word for a space is "game"
+          const shots = async (name) => { await shot(tab, `${size}-${name}-dark`); await tab.switchMode('light'); await shot(tab, `${size}-${name}-light`); await tab.switchMode('dark'); };
+          await open('template/mine/phases', `${rows} > 0`, 'the Phases page with phases');
+          assert.deepEqual(await state(), { measure: true, select: true, about: true, line: false, text: LINE, rows: 4, add: true }, at('with phases: the measure shows, the line does not'));
+          await shots('phases-with');
+          // Pick Progress, so the saved measure is one a default would not give, then take every phase away.
+          await tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-tp-measure]'); m.value = 'progress'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+          for (let left = 4; left > 0; left -= 1) {
+            assert.equal((await state()).measure, true, at(`${left} left: the measure stays`));
+            await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-remove]').click()`);
+          }
+          assert.deepEqual(await state(), { measure: false, select: false, about: false, line: true, text: LINE, rows: 0, add: true }, at('removing the last phase hides the measure and shows the line'));
+          assert.equal(await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-measure]').value`), 'progress', at('the hidden select keeps the measure'));
+          assert.ok(await sideways() <= 1, at('the empty Phases page scrolls sideways'));
+          await shots('phases-none');
+          // The first phase brings it back, with the measure as it was.
+          await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-add]').click()`);
+          assert.deepEqual(await state(), { measure: true, select: true, about: true, line: false, text: LINE, rows: 1, add: true }, at('the first phase brings the measure back'));
+          assert.equal(await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-measure]').value`), 'progress');
+          assert.equal(await tab.eval(`document.activeElement === document.querySelector('#tpl-phases-box [data-tp-label]')`), true, at('and the new row has the focus'));
+          assert.ok(await sideways() <= 1, at('the Phases page with one phase scrolls sideways'));
+          await shots('phases-one');
+          // The owner edits an existing template and saves "no phases": the server removes the field (a field sent as null is removed), the
+          // phases do not come back, and the measure is kept.
+          await tab.eval(`(() => { document.querySelector('#tpl-phases-box [data-tp-remove]').click(); document.querySelector('#tpl-phases-card [data-tpl-save-button]').click(); return true; })()`);
+          await sleep(1300);
+          const saved = (await api('GET', '/api/environment/templates/mine')).json.template;
+          assert.deepEqual(saved.phases || [], [], at('saving no phases removes them: they do not come back'));
+          assert.equal(saved.phaseMeasure, 'progress', at('and the saved measure stays'));
+          await open('template/list', 'true', 'the list');
+          await open('template/mine/phases', `${rows} === 0 && !!document.querySelector('#tpl-phases-box [data-tp-none]:not([hidden])')`, 'the Phases page after the save');
+          assert.equal((await state()).measure, false, at('the saved template opens with the measure hidden'));
+          // A shipped template with no phases reads without the measure; one with phases reads with it.
+          await open('template/social/phases', `/No phases\./.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of Social');
+          assert.equal(await tab.eval(`document.querySelector('#tpl-phases-box').textContent.includes('Measured by')`), false, at('no phases, read only: no "Measured by"'));
+          assert.equal(await tab.eval(`${count('#tpl-phases-box [data-tp-measure]')} + ${count('#tpl-phases-box input')}`), 0, at('read only: no field'));
+          await shots('phases-social');
+          await open('template/project/phases', `/Measured by/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of a shipped template with phases');
+          // Put the template back as the later tests read it.
+          assert.equal((await api('PATCH', '/api/environment/templates/mine', { phases: phases3, phaseMeasure: 'dates' })).status, 200);
         });
         await test(at('Additional Reactions and Icons: the environment\'s set and the template\'s additions'), async () => {
           await open('template/mine/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box .tp-reaction')} === 1 && ${count('#tpl-reactions-box [data-ti-name]')} === 1 && !document.getElementById('tpl-own-additions') && !document.querySelector('#tpl-part-reactions #reactions-list') && ${count('#env-part-reactions #reactions-list')} === 1 && ${count('#env-part-reactions #icons-list')} === 1`, 'the Additional Reactions and Icons page');
