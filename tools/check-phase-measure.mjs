@@ -93,6 +93,16 @@ await test('progress: the switch decides, the first phase not done is current', 
   assert.equal(M.statesOf(PHASES, 'progress', {}, null)[2].icon, 'flag', 'the rest of a phase is kept');
 });
 
+await test('a skipped phase is never done or current, under progress and goals: the measure goes on to the next one', () => {
+  const skipped = ['build'];
+  assert.deepEqual(M.statesOf(PHASES, 'progress', { start: true }, null, skipped).map((p) => [p.id, p.done, p.current, p.skipped]), [['start', true, undefined, undefined], ['build', false, undefined, true], ['wrap', false, true, undefined]]);
+  assert.deepEqual(M.statesOf(PHASES, 'goals', { start: true }, { build: { done: 0, total: 2 } }, skipped).map((p) => [p.id, p.done, p.current, p.goals, p.skipped]), [['start', true, undefined, undefined, undefined], ['build', false, undefined, undefined, true], ['wrap', false, true, undefined, undefined]], 'goals naming a skipped phase count for nothing');
+  assert.deepEqual(M.statesOf(PHASES, 'dates', {}, null, skipped).map((p) => p.skipped), [undefined, true, undefined], 'under the dates it is only named');
+  assert.deepEqual(M.statesOf(PHASES, 'progress', {}, null, undefined).map((p) => p.skipped), [undefined, undefined, undefined]);
+  assert.deepEqual(M.skippedOf(PHASES, { build: { skipped: true }, start: { skipped: true }, wrap: { skipped: false }, gone: { skipped: true } }), ['build'], 'the first phase is never skipped; only true counts; an id the template lacks is not listed');
+  assert.deepEqual(M.skippedOf(PHASES, null), []);
+});
+
 await test('goals: done when every entry that names it is done; with none, the switch', () => {
   const tally = { build: { done: 2, total: 3 }, wrap: { done: 1, total: 1 } };
   const s = M.statesOf(PHASES, 'goals', { start: true, build: true }, tally);
@@ -268,6 +278,13 @@ try {
     assert.equal((await asAdmin('PUT', `${phasesUrl}/start/done`, { done: false })).status, 200);
     assert.equal('phaseDone' in stored(), false, 'the last one off stores nothing');
     assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: null })).status, 200);
+    // a phase skipped on purpose is not done and not current: the measure goes on to the next one, and Unskip gives it back
+    assert.equal((await asAdmin('PUT', `${phasesUrl}/start/done`, { done: true })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: { build: { skipped: true } } })).status, 200);
+    assert.deepEqual((await states()).phases.map((p) => [p.id, p.done, p.current, p.skipped]), [['start', true, undefined, undefined], ['build', false, undefined, true], ['wrap', false, true, undefined]], 'Build is skipped: Wrap is current');
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: null })).status, 200);
+    assert.deepEqual((await states()).phases.map((p) => [p.id, p.done, p.current, p.skipped]), [['start', true, undefined, undefined], ['build', false, true, undefined], ['wrap', false, undefined, undefined]], 'unskipped: Build is current again');
+    assert.equal((await asAdmin('PUT', `${phasesUrl}/start/done`, { done: false })).status, 200);
   });
 
   await test('refusals, each with its status and one sentence, and nothing changed', async () => {
