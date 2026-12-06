@@ -4466,6 +4466,9 @@ span.message-vis {
   overscroll-behavior: contain;
 }
 
+/* The body scrolls; the bar keeps its own height instead of shrinking away when the sheet's lines (the rule, the facts, the first-day row) outgrow a phone. */
+.phase-sheet-body > .sdk-phase-strip { flex: none; }
+
 .bgpick-body { flex: 1 1 auto; min-height: 0; box-sizing: border-box; padding: 0 var(--dlg-pad-x) var(--pad-dialog-y); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .bgpick-filters { padding: 0 var(--dlg-pad-x) var(--space-2); }
 

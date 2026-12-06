@@ -1483,7 +1483,8 @@ export function createSpaceSetup(deps) {
     note.hidden = got.measure !== 'goals' && got.measure !== 'progress';
     const cue = q('[data-cue="phases"]');
     if (cue) cue.textContent = saveCue('phases', { done: !note.hidden });
-    note.textContent = goals ? 'These phases are measured by goals: a phase is done when every goal that names it is done. One no goal names has a Done switch.' : 'These phases are measured by progress: switch a phase to Done when it is done.';
+    // The strip's own line (Phases.ruleWords), then what the switch is for.
+    note.textContent = `${state.rule.ruleWords(got.measure, { owner: word('owner'), moderator: word('moderator') })} ${goals ? 'A phase no goal names has a Done switch.' : 'Switch a phase to Done when it is done.'}`;
     for (const p of got.phases || []) {
       const box = q(`.phase-row-done[data-done-for="${CSS.escape(p.id)}"]`);
       if (!box) continue;

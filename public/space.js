@@ -2629,7 +2629,10 @@ function drawStatusTrack(track, bands, today) {
     statusClose.dataset.key = closeKey;
     const doc = statusClose.ownerDocument;
     statusClose.replaceChildren(...[['sdk-strip-tally', track.close.tally], ['sdk-strip-next', track.close.next]].filter((w) => w[1]).map(([cls, text]) => { const span = doc.createElement('span'); span.className = cls; span.textContent = text; return span; }));
-    statusClose.setAttribute('aria-label', `${words.join(', ')}. Phases`);
+    // The rule is read beside the tally (the label, the title), not drawn: the strip has no room for it. The sheet it opens draws it.
+    const said = [track.close.tally, track.close.rule.replace(/\.$/, ''), track.close.next].filter(Boolean).join('. ');
+    statusClose.setAttribute('aria-label', `${said}. Phases`);
+    statusClose.title = [track.close.tally, track.close.rule].filter(Boolean).join('. ');
   }
   // The days to go to the main phase, when the closing block does not already say it (the next phase is not the main one).
   const togo = R.countdown(bands, today);
@@ -3062,7 +3065,8 @@ function updatePhaseChip() {
   if (!show || !R || !phasesWanted()) return;
   const today = phaseToday();
   const bands = phaseTimeline();
-  const track = R.phaseTrack(bands, today, phaseStates, phaseIcons);
+  // The measure is the template's, known before the states arrive: the rule line is right from the first paint (phases: [] says no states yet).
+  const track = R.phaseTrack(bands, today, phaseStates || { measure: phaseMeasure, phases: [] }, phaseIcons, phaseRoleWords());
   if (!track) return;
   // Written only when the words change: the status is polite, and the presence poll runs this every few seconds.
   if (phaseChip.dataset.said !== track.said) {
@@ -3089,10 +3093,14 @@ async function savePhases(dates) {
 }
 // The sheet, from the chip or the status track (`opener` takes the keyboard back when it closes). Set up draws the same
 // rows inline, as a draft saved with its own Save (space-setup.js); the sheet still saves as it is set.
+// The space's own words for the two roles that mark a phase done, for the rule line (Phases.ruleWords).
+const phaseRoleWords = () => ({ owner: word('owner'), moderator: word('moderator') });
 function openPhaseSheetFrom(opener) {
   const space = phaseSpaceRecord();
   if (!space || !phaseRule()) return;
+  const here = phaseRule().phaseTrack(phaseTimeline(), phaseToday(), phaseStates || { measure: phaseMeasure, phases: [] }, phaseIcons, phaseRoleWords());
   openPhaseSheet({
+    measureWords: here ? [here.close.tally, here.close.rule].filter(Boolean).join('. ') : '',
     phases: templatePhases,
     dates: space.phases || {},
     created: space.createdAt,
