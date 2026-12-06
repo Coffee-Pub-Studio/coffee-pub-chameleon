@@ -423,8 +423,8 @@ try {
       try {
         const ownTemplate = (((await call(port, 'GET', 'admin', '/api/host/environments', undefined, { cookie })).json.environments.find((e) => e.slug === slug) || {}).template || {}).id || '';
         await tab.go(`#environments/${slug}/template`);
-        await tab.waitFor(tab.visible('#env-demo-select') && "document.getElementById('env-demo-select').options.length === 5", 'the demo select');
-        assert.deepEqual(await tab.evaluate("[...document.getElementById('env-demo-select').options].map((o) => o.textContent)"), ['Games demo', 'Learning demo', 'Mentoring demo', 'Project demo', 'Travel demo']);
+        await tab.waitFor(tab.visible('#env-demo-select') && "document.getElementById('env-demo-select').options.length === 6", 'the demo select');
+        assert.deepEqual(await tab.evaluate("[...document.getElementById('env-demo-select').options].map((o) => o.textContent)"), ['Games demo', 'Learning demo', 'Mentoring demo', 'Project demo', 'Social demo', 'Travel demo']);
         const ids = await tab.evaluate("[...document.getElementById('env-demo-select').options].map((o) => o.value)");
         assert.equal(await tab.evaluate("document.getElementById('env-demo-select').value"), ids.includes(ownTemplate) ? ownTemplate : 'travel', 'the environment\'s own template first, else travel');
         assert.deepEqual(await tab.layoutProblems(), [], 'demo section');
@@ -458,7 +458,7 @@ try {
     const tab = await openTab(port, { cookie });
     try {
       await tab.go(`#environments/${slug}/template`);
-      await tab.waitFor("document.getElementById('env-demo-select') && document.getElementById('env-demo-select').options.length === 5", 'the demo select');
+      await tab.waitFor("document.getElementById('env-demo-select') && document.getElementById('env-demo-select').options.length === 6", 'the demo select');
       await tab.evaluate("{ const s = document.getElementById('env-demo-select'); s.value = 'project'; s.dispatchEvent(new Event('change')); }");
       await tab.evaluate("document.getElementById('env-demo-add').click()");
       await tab.waitFor("!document.getElementById('env-demo-add').disabled && /already exists/.test(document.getElementById('env-demo-status').textContent)", 'the refusal');
@@ -675,6 +675,31 @@ try {
       assert.deepEqual(await tab.layoutProblems(), []);
       await tab.shot('template-editor');
     } finally { await tab.close(); }
+  });
+  // The Phases tab with no phases (Thomas, 2026-12-06): no "A phase is done by" and a plain line instead; back with the first phase.
+  await test('Template editor Phases tab: no phases hides the measure and says so, the first phase brings it back, at 1280 and 390', async () => {
+    for (const [width, mode] of [[1280, 'dark'], [1280, 'light'], [390, 'dark'], [390, 'light']]) {
+      const tab = await openTab(port, { cookie, width, mode });
+      try {
+        const state = () => tab.evaluate("({ measure: document.getElementById('te-measure-field').getBoundingClientRect().height > 0, line: document.getElementById('te-phases-none').getBoundingClientRect().height > 0, rows: document.querySelectorAll('#te-phases .phase-row').length, add: document.getElementById('te-phase-add').getBoundingClientRect().height > 0 })");
+        await tab.go('#templates/travel/phases');
+        await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .phase-row').length > 0`, `Travel's phases at ${width}`);
+        assert.deepEqual(await state(), { measure: true, line: false, rows: 5, add: true }, `a template with phases keeps the measure at ${width}`);
+        await tab.shot('template-editor-phases-travel');
+        await tab.go('#templates/social/phases');
+        await tab.waitFor(`${tab.visible('#te-part-phases')} && document.getElementById('template-editor-title').textContent === 'Edit Social'`, `Social's phases at ${width}`);
+        assert.deepEqual(await state(), { measure: false, line: true, rows: 0, add: true }, `no phases: no measure, the line instead, at ${width}`);
+        assert.equal(await tab.evaluate("document.getElementById('te-phases-none').textContent"), 'No phases. A space of this template has no phase strip.');
+        await tab.evaluate("document.getElementById('te-phase-add').click()");
+        assert.deepEqual(await state(), { measure: true, line: false, rows: 1, add: true }, `the first phase brings the measure back at ${width}`);
+        assert.deepEqual(await tab.layoutProblems(), [], `the Phases tab with a phase at ${width}`);
+        await tab.shot('template-editor-phases-one');
+        await tab.evaluate("document.querySelector('#te-phases [data-phase=remove]').click()");
+        assert.deepEqual(await state(), { measure: false, line: true, rows: 0, add: true }, `removing the last phase hides it again at ${width}`);
+        assert.deepEqual(await tab.layoutProblems(), [], `the empty Phases tab at ${width}`);
+        await tab.shot('template-editor-phases-none');
+      } finally { await tab.close(); }
+    }
   });
   await test('Template editor tabs at 390: a strip that scrolls inside itself, every part reachable, no sideways page scroll', async () => {
     const tab = await openTab(port, { cookie, width: 390 });
