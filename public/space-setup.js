@@ -695,6 +695,7 @@ export function createSpaceSetup(deps) {
         <p class="hint" id="setup-layouts-keep" hidden>${KEEP_ONE}</p>
         <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p>
         <div class="setup-reset-tabs" id="setup-reset-tabs-box" hidden>
+          <p class="hint" id="setup-tabs-behind" hidden>This ${esc(spaceWord())}'s tabs are from an older version of its template.</p>
           <p class="hint" id="setup-reset-tabs-hint">Put this ${esc(spaceWord())}'s tabs back to what its template gives: its shared workspaces, their order, which show and which opens first. This happens at once.</p>
           <p><button type="button" class="btn btn-small" id="setup-reset-tabs" aria-describedby="setup-reset-tabs-hint"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset tabs to the template</button></p>
           <p class="hint" id="setup-reset-tabs-status" role="status" aria-live="polite"></p>
@@ -1307,6 +1308,8 @@ export function createSpaceSetup(deps) {
     if (box) box.hidden = !state.layouts.canShare;
     const reset = q('#setup-reset-tabs-box');
     if (reset) reset.hidden = !state.layouts.resetTabs;
+    const behind = q('#setup-tabs-behind');
+    if (behind) behind.hidden = !(state.layouts.resetTabs && state.layouts.tabsBehind); // the space page's notice says the same, with Keep mine
   }
   // Reset tabs to the template: the question says exactly what changes, and its action sends the reset (the dialog stays open and shows
   // a refusal under the question). It acts on the server, not on the draft above: the answer is now the space's tabs, so the draft and
@@ -2062,7 +2065,7 @@ export function createSpaceSetup(deps) {
       state.before.tabs = tabsWhole(layouts.tabs);
       state.draft.tabs = tabsWhole(layouts.tabs);
     }
-    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true, resetTabs: layouts.resetTabs === true };
+    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true, resetTabs: layouts.resetTabs === true, tabsBehind: layouts.tabsBehind === true };
   }
 
   function open(opts) {

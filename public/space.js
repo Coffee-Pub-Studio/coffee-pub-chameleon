@@ -4,7 +4,8 @@ import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, rende
 import { anchorSegments, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
-import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL } from '/space-setup.js';
+import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
+import { pageBanner, placeBanner, removeBanner } from '/page-banner.js';
 import { openSpaceAdd } from '/space-add.js';
 import { renderModuleSettings, holdLinkReturn } from '/module-settings.js';
 import { actionBar } from '/action-bar.js';
@@ -23,6 +24,7 @@ import { nav } from '/nav-bar.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
+import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
@@ -3429,7 +3431,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && en
 // share (the owner, the admin and the space's moderators), Edit layout, Rename, Change icon and Delete; on one the person
 // added, Edit layout, Rename and Delete. On a tab that is not shown the menu has the page's entries only (no Arrange). New workspace and, for those who may share, New workspace for everyone are
 // in the tabs' "...". The server keeps the limits and says what it refuses; its sentence is shown as it is.
-const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, defaultLayout: null, last: null, canShare: false, canSetDefault: false });
+const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, defaultLayout: null, last: null, canShare: false, canSetDefault: false, tabsBehind: false });
 let layoutList = emptyLayoutList();
 let layoutAsk = 0; // the latest request for the list; an older answer arriving late is dropped
 const layoutSpaceId = () => (currentSpace && !currentSpace.isAside ? currentSpace.id : null); // an aside has no workspaces
@@ -3516,15 +3518,63 @@ async function refreshLayouts() {
     if (ask !== layoutAsk || layoutSpaceId() !== id) return;
     const added = (own && Array.isArray(own.workspaces) ? own.workspaces : []).filter((w) => w && typeof w.id === 'string' && typeof w.name === 'string')
       .map((w) => ({ id: w.id, name: w.name, shape: w.shape || null }));
-    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, defaultLayout: got.defaultLayout || null, last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault) };
+    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, defaultLayout: got.defaultLayout || null, last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault), tabsBehind: got.tabsBehind === true };
   } catch {
     if (ask !== layoutAsk) return;
     layoutList = emptyLayoutList(id);
   }
   renderLayouts();
 }
+// The notice at the top of a space whose tabs were set from an older version of its template (plan-template-tab-list.md, decision 9), for
+// those who may set tabs (the server sends `tabsBehind` to no one else). Reset tabs asks the question Set up asks (resetTabsWords) and
+// Keep mine writes that this version is the space's own now; neither has a dismiss, and both take the notice away. Hidden on Home (style.css).
+function paintTabsNotice() {
+  const id = layoutList.spaceId;
+  const want = Boolean(id) && id === layoutSpaceId() && layoutList.tabsBehind && !guestMode;
+  if (!want) { removeBanner('tabs'); return; }
+  const here = document.querySelector('.sdk-banner[data-page-banner="tabs"]');
+  if (here && here.dataset.space === id) return;
+  removeBanner('tabs');
+  const banner = pageBanner({
+    key: 'tabs', id: 'tabs-banner', kind: 'info', icon: 'table-columns',
+    text: `This ${word('space')}'s tabs are from an older version of its template.`,
+    actions: [
+      { label: 'Reset tabs', id: 'tabs-banner-reset', onClick: () => resetTabsFromNotice(id) },
+      { label: 'Keep mine', id: 'tabs-banner-keep', onClick: () => keepTabsFromNotice(id) },
+    ],
+  });
+  banner.dataset.space = id;
+  placeBanner(banner);
+}
+// After either button the notice is gone: the focus goes to the tab in view, never to nothing.
+const afterTabsNotice = () => (layoutTabsEl.querySelector(':scope > [data-layout-tab][aria-current]') || layoutTabsEl.querySelector(':scope > [data-layout-tab]'))?.focus();
+async function resetTabsFromNotice(id) {
+  let answer = null;
+  const yes = await confirmDialog({
+    title: 'Reset tabs to the template?',
+    message: resetTabsWords(word('space'), false),
+    action: 'Reset tabs',
+    run: async () => { answer = await api('POST', `/api/spaces/${encodeURIComponent(id)}/reset-tabs`, {}); },
+  }).catch(() => false);
+  if (!yes || !answer) return;
+  await refreshLayouts();
+  showNote(resetTabsDone(answer));
+  afterTabsNotice();
+}
+async function keepTabsFromNotice(id) {
+  try {
+    await api('POST', `/api/spaces/${encodeURIComponent(id)}/keep-tabs`);
+  } catch (err) {
+    showNote(err.message || 'That did not work. Try again.');
+    return;
+  }
+  await refreshLayouts();
+  showNote('Your tabs are kept.');
+  afterTabsNotice();
+}
 function renderLayouts() {
   renderLayoutTabs(); // the top bar's workspace tabs, from the same list
+  paintTabsNotice();
   // The tab shown was deleted or turned off: the space's first visit (else its first tab) comes instead, written for nobody.
   // A guest has no tabs: what they were shown stays.
   if (currentLayoutTab && !guestMode && layoutList.spaceId && layoutList.spaceId === layoutSpaceId() && !layoutTabList().some((t) => t.layout === currentLayoutTab)) {
@@ -8675,6 +8725,17 @@ function openOverlay(path) {
   $('page-overlay-frame').hidden = false;
   setAway(true);
 }
+// The owner's notice that the template changed (template-banner.js): drawn when Home loads and again when a page over it closes, since
+// Manage may have adopted it. Review opens Manage's Template tab over the page, as the top bar's Manage does (app:open-page).
+function templateNotice() {
+  return refreshTemplateBanner({
+    api,
+    review: () => {
+      const href = '/admin#template';
+      if (document.dispatchEvent(new CustomEvent('app:open-page', { detail: { href, kind: 'manage' }, cancelable: true }))) location.href = href;
+    },
+  });
+}
 function closeOverlay() {
   $('page-overlay-frame').hidden = true;
   $('page-overlay-frame').src = 'about:blank';
@@ -8682,6 +8743,7 @@ function closeOverlay() {
   // (returnToCanvas, from the breadcrumb or Back to <space>).
   if (!viewingHome) setAway(false);
   refreshNotices(); // the page over the call may have read them (its bell): the counts here follow
+  if (me && hasOwnerRights(me)) templateNotice();
 }
 // Called directly by the (same-origin) iframe's Back: a page over the call closes; a page a link led on to inside a
 // composite's frame (the Calendar or Map tab's page, or the composite on the Workspace) goes back to the composite's
@@ -9439,6 +9501,7 @@ async function init() {
       populateCallSettingsUI();
     }
     loadPresence(); // the join screen's member grid; it does not hold the page when LiveKit is slow
+    if (hasOwnerRights(me)) templateNotice(); // an owner's or the admin's line when the template changed: Home only (style.css)
   } catch (err) {
     location.href = '/login';
     return;
