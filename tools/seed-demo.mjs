@@ -17,7 +17,7 @@
 // It talks only to that address, so no other environment is touched. Hosted, the map files are the host's, so none is made.
 // SEED_TODAY=YYYY-MM-DD fakes the day (for the check). SEED_NO_AI=1 skips the "/ai" exchanges that are otherwise made when an
 // AI service is set up. Every date is worked out from today, so a nightly run keeps the demo ahead of the day.
-// SEED_DEMO=<template id> picks the demo (travel, games, project, learning, mentoring); left out, it is the environment's
+// SEED_DEMO=<template id> picks the demo (travel, games, project, learning, mentoring, social); left out, it is the environment's
 // template's own demo, else travel. The demo's space reads the demo's own template, so any demo fills any environment.
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
