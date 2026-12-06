@@ -165,6 +165,18 @@
       road('roads-major', ['major_road', 'highway'], rgbText(m.roadMajor), width(0.8, 3.4, 16), []),
       // Only a country's and a region's border: a neighbourhood's would cut a city into dashed pieces.
       { id: 'boundaries', type: 'line', source: 'map', 'source-layer': 'boundaries', filter: ['in', ['get', 'kind'], ['literal', ['country', 'macroregion', 'region', 'disputed']]], paint: { 'line-color': rgbText(m.boundary), 'line-width': 0.8, 'line-dasharray': [3, 2], 'line-opacity': BOUNDARY_OPACITY } },
+      // A street's name along its line, for the medium and major roads only and only close in (zoom 15 on): the small streets would fill the
+      // map. The colour is the place-name one (guardMap holds it against the land), with the same halo; no sprite is needed.
+      {
+        id: 'roads-label',
+        type: 'symbol',
+        source: 'map',
+        'source-layer': 'roads',
+        filter: ['all', ['in', ['get', 'kind'], ['literal', ['medium_road', 'major_road', 'highway']]], ['!=', ['get', 'is_tunnel'], true], ['has', 'name']],
+        minzoom: 15,
+        layout: { 'symbol-placement': 'line', 'text-field': NAME, 'text-font': fontBold, 'text-size': 11, 'text-letter-spacing': 0.02, 'text-max-angle': 30 },
+        paint: { 'text-color': rgbText(m.label), 'text-halo-color': rgbText(ground), 'text-halo-width': 2 },
+      },
       {
         id: 'places-local',
         type: 'symbol',
