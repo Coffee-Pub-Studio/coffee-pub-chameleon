@@ -291,6 +291,93 @@ try {
     assert.ok(held[branding.phases[1].id], 'the date for the Travel phase is still on the record');
     assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { phases: {} })).status, 200, 'a save of none: no failure');
   });
+
+  // What moves a phase (issue 1572): the space says its measure's rule, in plain words, with the tally: on the strip's label and
+  // closing block (read by a screen reader and in the tooltip), and drawn in the sheet the strip opens. Dates (Lisbon, Travel),
+  // progress (Kyoto, Games), goals (Kyoto changed to Learning); a template with no phases says nothing and shows no strip.
+  const RULES = {
+    dates: 'Set by the dates on the timeline.',
+    progress: 'Set by hand: an owner or moderator marks each phase done.',
+    goals: 'Set by goals: a phase is done when every goal in it is done.',
+  };
+  const shotsDir = process.env.SHOTS_DIR || '';
+  if (shotsDir) fs.mkdirSync(shotsDir, { recursive: true });
+  // The strip's words and the sheet's, read from the page; the sheet is opened by a press on the label and closed after.
+  const ruleSeen = async (tab, name) => {
+    const strip = await tab.eval(`(() => {
+      const chip = document.getElementById('phase-chip');
+      const close = document.querySelector('#status-strip .sdk-strip-close');
+      return {
+        label: chip ? chip.getAttribute('aria-label') : null, title: chip ? chip.title : null,
+        close: close && !close.hidden ? close.getAttribute('aria-label') : null, closeTitle: close && !close.hidden ? close.title : null,
+        overflow: document.documentElement.scrollWidth > innerWidth + 1,
+        stripH: Math.round(document.getElementById('status-strip').getBoundingClientRect().height),
+        closeH: close && !close.hidden ? Math.round(close.getBoundingClientRect().height) : 0,
+      };
+    })()`);
+    await tab.eval(`document.getElementById('phase-chip').click()`);
+    await tab.waitFor('#phase-sheet-measure');
+    await sleep(400);
+    const sheet = await tab.eval(`(() => {
+      const m = document.getElementById('phase-sheet-measure');
+      const dlg = document.querySelector('dialog.phase-sheet');
+      const body = dlg.querySelector('.phase-sheet-body');
+      const r = m.getBoundingClientRect();
+      const bar = dlg.querySelector('.sdk-phase-strip').getBoundingClientRect();
+      return { barH: Math.round(bar.height), text: m.hidden ? null : m.textContent, shown: r.height > 0, within: r.left >= -0.5 && r.right <= innerWidth + 0.5, scrollsSideways: body.scrollWidth > body.clientWidth + 1, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    if (shotsDir) { fs.writeFileSync(path.join(shotsDir, `${name}-strip.png`), await tab.shoot()); }
+    await tab.eval(`document.querySelector('dialog.phase-sheet .phase-sheet-close').click()`);
+    await sleep(300);
+    return { strip, sheet };
+  };
+  const expectRule = (seen, measure, tally) => {
+    const rule = RULES[measure].replace(/\.$/, '');
+    assert.match(seen.strip.label, new RegExp(`${tally ? `${tally}\\. ` : ''}${rule.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), `the chip's words say the rule (${seen.strip.label})`);
+    assert.equal(seen.strip.title, seen.strip.label, 'the tooltip is the same words');
+    assert.equal(seen.sheet.text, `${tally ? `${tally}. ` : ''}${RULES[measure]}`.trim(), 'the sheet draws the tally and the rule as one line');
+    assert.equal(seen.sheet.shown && seen.sheet.within, true, 'the line is on the screen, inside it');
+    assert.equal(seen.sheet.scrollsSideways || seen.sheet.overflow || seen.strip.overflow, false, 'no sideways scroll');
+    assert.ok(seen.sheet.barH >= 40, `the line crowds nothing out: the phase bar's box keeps its height (${seen.sheet.barH}px)`);
+    assert.ok(seen.strip.closeH <= seen.strip.stripH, `the strip's closing block stays inside the strip (${seen.strip.closeH} of ${seen.strip.stripH}px): the rule is not drawn there`);
+  };
+
+  for (const width of [1280, 390]) {
+    await test(`dates at ${width} (Lisbon, Travel): the strip and the sheet say "set by the dates"`, async () => {
+      const tab = await open(`/#join=${ctx.trip}`, 'admin', width);
+      await inSpace(tab);
+      const seen = await ruleSeen(tab, `dates-${width}`);
+      expectRule(seen, 'dates', '');
+      if (width > 640) assert.match(seen.strip.close, /Set by the dates on the timeline/, `the closing block reads it too (${seen.strip.close})`);
+      await tab.close();
+    });
+
+    await test(`progress at ${width} (Kyoto, Games): the strip and the sheet say "set by hand", with the tally`, async () => {
+      const tab = await open(`/#join=${ctx.second}`, 'admin', width);
+      await inSpace(tab);
+      const seen = await ruleSeen(tab, `progress-${width}`);
+      expectRule(seen, 'progress', '0 of 3 phases done');
+      if (width > 640) assert.equal(seen.strip.closeTitle.startsWith('0 of 3 phases done. Set by hand'), true, seen.strip.closeTitle);
+      await tab.close();
+    });
+  }
+
+  await test('the rule follows the phase: a progress space flipped to goals says goals, a space with no phases says nothing', async () => {
+    assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { template: 'learning' })).status, 200);
+    for (const width of [1280, 390]) {
+      const tab = await open(`/#join=${ctx.second}`, 'admin', width);
+      await inSpace(tab);
+      const seen = await ruleSeen(tab, `goals-${width}`);
+      expectRule(seen, 'goals', '0 of 3 phases done');
+      await tab.close();
+    }
+    assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { template: 'social' })).status, 200);
+    const tab = await open(`/#join=${ctx.second}`, 'admin', 1280);
+    await inSpace(tab);
+    const none = await tab.eval(`(() => { const strip = document.getElementById('status-strip'); const chip = document.getElementById('phase-chip'); return { strip: Boolean(strip && strip.getClientRects().length), chip: Boolean(chip && chip.getClientRects().length), text: document.body.innerText.includes('Set by ') }; })()`);
+    assert.deepEqual(none, { strip: false, chip: false, text: false }, 'no phases: no strip, no rule anywhere');
+    await tab.close();
+  });
 } finally {
   for (const t of tabs) await t.close().catch(() => {});
   if (browser) await browser.close?.().catch?.(() => {});

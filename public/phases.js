@@ -351,8 +351,9 @@
   //   A phase with no dates is a segment of its own ("no dates"), so "Phase N of M" is its place in the template's list.
   // Answers null with no phases, else:
   //   { total: M, label: { of, name, color }, segments: [{ id, kind: 'phase' | 'gap' | 'off', state: 'past' | 'current' | 'ahead',
-  //     color, icon, days, names: [longest first], dates: [longest first], progress: 0 to 1 | null, tip }], close: { tally, next },
+  //     color, icon, days, names: [longest first], dates: [longest first], progress: 0 to 1 | null, tip }], close: { tally, rule, next },
   //     next: { label, days, main } | null, said }
+  //   `rule` is ruleWords' line for the measure (`measured.measure`; none given is the dates), said beside the tally and in `said`.
   // The label by where today is: in a phase "Phase 2 of 3"; before the first or in a gap "Up next, phase 2 of 3" (the next
   // phase's name); after the last "Phase 3 of 3, done". A phase with no end runs two weeks past today in the segments.
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -364,7 +365,18 @@
     return a.slice(0, 7) === b.slice(0, 7) ? `${monthDay(a)} to ${Number(b.slice(8))}` : `${monthDay(a)} to ${monthDay(b)}`;
   }
   const inDays = (n) => (n === 1 ? 'tomorrow' : `in ${n} days`);
-  function phaseTrack(bands, today, measured, icons) {
+  // What moves a space's phases, in one plain line by the template's measure (issue 1572): said by the strip, its tooltip and its
+  // screen-reader text, the phases sheet and Set up's Done switches, from here once. `words` is { owner, moderator }, the space's own
+  // words for the two roles (themed). Anything but goals or progress is the dates.
+  const article = (w) => (/^[aeiou]/i.test(String(w)) ? 'an' : 'a');
+  function ruleWords(measure, words) {
+    const owner = (words && words.owner) || 'owner';
+    const moderator = (words && words.moderator) || 'moderator';
+    if (measure === 'progress') return `Set by hand: ${article(owner)} ${owner} or ${moderator} marks each phase done.`;
+    if (measure === 'goals') return 'Set by goals: a phase is done when every goal in it is done.';
+    return 'Set by the dates on the timeline.';
+  }
+  function phaseTrack(bands, today, measured, icons, words) {
     const list = Array.isArray(bands) ? bands.filter(Boolean) : [];
     if (!list.length) return null;
     const day = isDay(today) ? today : null;
@@ -422,8 +434,9 @@
     const nextBand = upNext >= 0 ? list[upNext] : null;
     const next = nextBand ? { label: nextBand.label, days: daysBetween(day, nextBand.start), main: Boolean(nextBand.main) } : null;
     const nextWords = next ? `${next.label} ${inDays(next.days)}` : finishedWord(list, day);
-    const said = [`${label.of}, ${label.name}`, tally, nextWords].filter(Boolean).join('. ');
-    return { total: M, label, segments, close: { tally, next: nextWords }, next, said };
+    const rule = ruleWords(measured && measured.measure, words);
+    const said = [`${label.of}, ${label.name}`, tally, rule.replace(/\.$/, ''), nextWords].filter(Boolean).join('. ');
+    return { total: M, label, segments, close: { tally, rule, next: nextWords }, next, said };
   }
 
   // The countdown chip at the end of the strip's track: { days, words } before the main phase ("35 days to Trip",
@@ -473,5 +486,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, coverMain, chipWords, spanWords, phaseTrack, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, coverMain, chipWords, spanWords, ruleWords, phaseTrack, countdown, whenWords, factsToday };
 }));

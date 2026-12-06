@@ -123,10 +123,11 @@ export const factsInSheet = (width) => Number(width) <= FACT_CHIPS_HIDDEN_AT;
 // Opens the sheet over the page. `phases` is the template's list, `dates` the space's dates, `created` the space's
 // createdAt, `today` a day, `canEdit` whether this person may PATCH, `save(dates)` the save (resolving to the dates the
 // server kept), `onChange(dates)` told after each kept save, `rule` the Phases object, `doc` the document to draw in.
+// `measureWords` is what moves the phases, one line ("3 of 5 goals done. Set by goals: ..."; Phases.ruleWords after the tally), at the body's top.
 // `facts` (where the strip shows no chips, factsInSheet, or cannot fit them all) is the space's facts, [{ icon, text,
 // value?, progress?, name, open() }], listed at its head; pressing one closes the sheet and opens its module (with dates edited, it asks first).
 // Returns { el, close, cancel, bar }: `close` closes it at once, `cancel` as Escape does (asking when dirty).
-export function openPhaseSheet({ phases, dates, created, today, canEdit = false, save, onChange, rule, doc = document, opener = null, words = {}, facts = [] } = {}) {
+export function openPhaseSheet({ phases, dates, created, today, canEdit = false, save, onChange, rule, doc = document, opener = null, words = {}, facts = [], measureWords = '' } = {}) {
   const R = rule || globalThis.Phases;
   const ownerWord = words.owner || 'owner';
   const moderatorWord = words.moderator || 'moderator';
@@ -145,6 +146,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       <button type="button" class="sdk-icon-btn btn-quiet btn-small phase-sheet-close" aria-label="Close"><i class="fa-solid fa-xmark fa-fw" aria-hidden="true"></i></button>
     </div>
     <div class="phase-sheet-body action-content">
+    <p class="phase-sheet-measure" id="phase-sheet-measure" hidden></p>
     <ul class="phase-sheet-facts" aria-label="Facts" hidden></ul>
     <div class="sdk-phase-strip">
       <ol class="sdk-phase-bands" aria-label="The phases in order"></ol>
@@ -167,6 +169,9 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   const firstEl = dlg.querySelector('.phase-first');
   const firstInput = dlg.querySelector('#phase-first-day');
   const nowEl = dlg.querySelector('.phase-sheet-now');
+  const measureEl = dlg.querySelector('.phase-sheet-measure');
+  measureEl.textContent = measureWords;
+  measureEl.hidden = !measureWords;
   const hintEl = dlg.querySelector('.phase-sheet-hint');
   const statusEl = dlg.querySelector('.phase-sheet-status');
   dlg.classList.toggle('read-only', !canEdit);

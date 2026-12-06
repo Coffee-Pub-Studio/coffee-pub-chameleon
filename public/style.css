@@ -8460,6 +8460,23 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   margin: 0;
 }
 
+/* What moves the phases (the measure's tally and rule), one plain line at the body's top, the room above it the facts' had
+   (they follow it with the body's own gap). */
+.phase-sheet-measure {
+  margin: 12px 0 0;
+  color: var(--text-dim);
+  font-size: var(--text-13);
+  overflow-wrap: anywhere;
+}
+
+.phase-sheet-measure[hidden] {
+  display: none;
+}
+
+.phase-sheet-measure:not([hidden]) + .phase-sheet-facts {
+  margin-top: 0;
+}
+
 .phase-sheet-status {
   min-height: 1.4em;
   margin: 8px 0 0;

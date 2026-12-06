@@ -476,9 +476,9 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   assert.ok(Math.abs(seg(t, 1).progress - 2.5 / 15) < 1e-9, 'how far into it: the middle of today\'s day');
   assert.equal(seg(t, 0).progress, null);
   assert.equal(seg(t, 1).days, 15);
-  assert.deepEqual(t.close, { tally: '', next: 'Buffer in 13 days' }, 'no tally under the dates; the next phase and when');
+  assert.deepEqual(t.close, { tally: '', rule: 'Set by the dates on the timeline.', next: 'Buffer in 13 days' }, 'no tally under the dates, the rule is said; the next phase and when');
   assert.deepEqual(t.next, { label: 'Buffer', days: 13, main: false });
-  assert.equal(t.said, 'Phase 2 of 6, Booking. Buffer in 13 days');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. Set by the dates on the timeline. Buffer in 13 days', 'the rule is in the words a screen reader hears (issue 1572)');
   assert.equal(track('2026-09-24').close.next, 'Buffer tomorrow', 'the day before');
   assert.equal(track('2026-09-20').segments[0].color, P.colorOf({}, 0), 'a segment wears its phase\'s colour');
   // The main phase is next: said by the closing block.
@@ -526,7 +526,9 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   const states = (phases) => ({ measure: 'progress', phases });
   t = track('2026-09-12', dates, TRAVEL, states([{ id: 'planning', done: true }, { id: 'booking', current: true }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }]));
   assert.deepEqual([t.label.of, t.label.name, t.close.tally, t.close.next], ['Phase 2 of 6', 'Booking', '1 of 6 phases done', 'Buffer in 13 days']);
-  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 6 phases done. Buffer in 13 days');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 6 phases done. Set by hand: an owner or moderator marks each phase done. Buffer in 13 days', 'the tally, then the rule that moves it');
+  assert.equal(t.close.rule, 'Set by hand: an owner or moderator marks each phase done.');
+  assert.equal(P.phaseTrack(P.timelineOf(TRAVEL, dates, { today: '2026-09-12', created: CREATED }), '2026-09-12', states([]), null, { owner: 'organizer', moderator: 'game master' }).close.rule, 'Set by hand: an organizer or game master marks each phase done.', 'the space\'s own words for the two roles, with the right article');
   // A phase the dates have passed but the measure has not finished is still not done, and the one it names is now.
   t = track('2026-10-07', dates, TRAVEL, states([{ id: 'planning', done: true }, { id: 'booking', done: true }, { id: 'buffer', current: true }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }]));
   assert.deepEqual([t.label.of, t.label.name], ['Phase 3 of 6', 'Buffer'], 'the measure decides which is now');
@@ -538,7 +540,12 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   const goals = { measure: 'goals', phases: [{ id: 'planning', done: true, goals: { done: 2, total: 2 } }, { id: 'booking', current: true, goals: { done: 1, total: 3 } }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] };
   t = track('2026-09-12', dates, TRAVEL, goals);
   assert.equal(t.close.tally, '1 of 3 goals done', 'goals, in words');
-  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 goals done. Buffer in 13 days');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 goals done. Set by goals: a phase is done when every goal in it is done. Buffer in 13 days');
+  assert.equal(t.close.rule, 'Set by goals: a phase is done when every goal in it is done.');
+  assert.equal(P.ruleWords(undefined), P.ruleWords('dates'), 'no measure is the dates');
+  assert.ok(['dates', 'progress', 'goals'].every((m) => P.ruleWords(m).length <= 70 && P.ruleWords(m).endsWith('.')), 'plain and short');
+  // Before the states arrive (the measure is the template's, the phases are not read yet) the rule is already the measure's.
+  assert.equal(track('2026-09-12', dates, TRAVEL, { measure: 'goals', phases: [] }).close.rule, 'Set by goals: a phase is done when every goal in it is done.');
   // Under goals, the phase now names no goals: the phases done.
   t = track('2026-09-12', dates, TRAVEL, { measure: 'goals', phases: [{ id: 'planning', done: true }, { id: 'booking', current: true }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] });
   assert.equal(t.close.tally, '1 of 6 phases done');
