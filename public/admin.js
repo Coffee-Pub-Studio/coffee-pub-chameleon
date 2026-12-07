@@ -13,7 +13,8 @@ import { openSpaceAdd } from '/space-add.js';
 import { confirmDialog } from '/confirm.js';
 import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
-import { mountAgentPage, agentName } from '/agent-page.js';
+import { mountAgentPage } from '/agent-page.js';
+import { agentName } from '/agent-name.js';
 import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig } from '/module-config.js';
 import { nav } from '/nav-bar.js';
@@ -132,6 +133,7 @@ let agentShown = ''; // the agent the page was last opened for
 let agentPage = null;
 let agentsServer = false; // settings.agentTokens: the server's variable AGENT_TOKENS
 let agentsOn = false; // settings.agents: this environment's own switch
+let membersOn = false; // settings.memberAgents: "Members may connect their own" (plan-agent-owners.md, decision 5)
 let hour12 = true;
 // The Template tab's address (without the #): its part, and for a template's own pages the template.
 const tplHash = () => (tplPart === 'main' ? 'template' : tplPart === 'list' ? `template/${tplPart}` : `template/${tplId || (madeFrom && madeFrom.id) || ''}/${tplPart}`);
@@ -347,8 +349,15 @@ function showAgent() {
       moduleName: (id) => shownName(installedModules.find((m) => m.id === id) || bundledModules.find((b) => b.id === id)), // this environment's name for it, '' when unknown
       hour12: () => hour12,
       word,
-      onChanged: (changed) => { users = users.map((u) => (u.key === changed.key ? { ...u, ...changed } : u)); renderUsers(); },
-      onDeleted: (key) => { users = users.filter((u) => u.key !== key); renderUsers(); agentShown = ''; location.hash = '#users'; },
+      back: { href: '#users', label: 'Users' },
+      meKey: me ? me.key : '',
+      personName: (agent) => { const person = users.find((u) => u.key === agent.onBehalfOf); return person ? person.displayName : ''; }, // "Thomas's Claude (agent)"
+      lifetimes: (agent) => { const person = users.find((u) => u.key === agent.onBehalfOf); return !agent.onBehalfOf || hasOwnerRights(person) ? null : MEMBER_LIFETIMES; }, // an owner's own agents have every lifetime, a member's three
+      onChanged: (changed) => { // a name, the switch or the limits changed: the agent's record, and its chip on its person's row
+        users = users.map((u) => (u.key === changed.key ? { ...u, ...changed } : u.key === changed.onBehalfOf && Array.isArray(u.agents) ? { ...u, agents: u.agents.map((a) => (a.key === changed.key ? { ...a, name: changed.displayName, off: changed.off === true } : a)) } : u));
+        renderUsers();
+      },
+      onDeleted: (key) => { users = users.filter((u) => u.key !== key).map((u) => (Array.isArray(u.agents) ? { ...u, agents: u.agents.filter((a) => a.key !== key) } : u)); renderUsers(); agentShown = ''; location.hash = '#users'; },
     });
   }
   if (agentShown !== agentKey) {
@@ -356,6 +365,23 @@ function showAgent() {
     window.scrollTo(0, 0);
     agentPage.open(user);
   }
+}
+
+// The lifetimes a token for a member's agent may have (the server's rule: 30, 60 or 90 days).
+const MEMBER_LIFETIMES = ['30d', '60d', '90d'];
+// An agent that acts for a person has no row of its own: it is a chip on its person's row (plan-agent-owners.md, decision 1). A
+// set-up agent keeps its row.
+const hasRow = (u) => !(u.agent === true && u.kind !== 'setup');
+// A person's agent, as a chip that opens its page: its name and a small state (connected, off, or not connected). Text only.
+function agentChip(a) {
+  const chip = document.createElement('a');
+  chip.className = 'sdk-chip-tag';
+  chip.href = `#agent/${encodeURIComponent(a.key)}`;
+  const off = a.off === true;
+  chip.dataset.tone = off ? 'warn' : a.connected ? 'ok' : 'neutral';
+  chip.textContent = `${a.name || 'Agent'} \u00b7 ${off ? 'off' : a.connected ? 'connected' : 'not connected'}`;
+  chip.title = 'Open its page';
+  return chip;
 }
 
 // A card is just a roster row now: status, a thumbnail, quick mute/kick for
@@ -380,6 +406,10 @@ function fill(card, user) {
   card.querySelector('[data-off]').hidden = !(agent && user.off === true);
   card.querySelector('[data-mfa]').hidden = agent || !user.mfaEnrolled;
   // Whether they have a calendar feed (plan-google-calendar.md): never the address, only on or off, with Turn off.
+  const chips = card.querySelector('[data-agents]');
+  const theirs = !agent && Array.isArray(user.agents) ? user.agents : [];
+  chips.replaceChildren(...theirs.map(agentChip));
+  chips.hidden = !theirs.length;
   const feedOn = !agent && Boolean(feeds.get(user.key)?.on);
   card.querySelector('[data-feed]').hidden = !feedOn;
   card.querySelector('[data-action="feed-off"]').hidden = !feedOn;
@@ -449,14 +479,15 @@ function wire(card) {
 }
 
 function renderUsers() {
-  for (const user of users) fill(cardFor(user), user);
+  const rows = users.filter(hasRow);
+  for (const user of rows) fill(cardFor(user), user);
   for (const [key, card] of userCards) {
-    if (!users.some((u) => u.key === key)) {
+    if (!rows.some((u) => u.key === key)) {
       card.remove();
       userCards.delete(key);
     }
   }
-  $('party-status').textContent = `${users.filter((u) => u.online).length} of ${users.length} in a call`;
+  $('party-status').textContent = `${rows.filter((u) => u.online).length} of ${rows.length} in a call`;
   renderSpaces(); // the member lists follow the users
 }
 
@@ -465,8 +496,9 @@ async function refreshLive() {
     const status = await api('GET', '/api/status');
     const byKey = new Map(status.users.map((u) => [u.key, u]));
     users = users.map((u) => ({ ...u, online: byKey.get(u.key)?.online || null }));
-    for (const user of users) renderLive(cardFor(user), user.online);
-    $('party-status').textContent = `${users.filter((u) => u.online).length} of ${users.length} in a call`;
+    const rows = users.filter(hasRow);
+    for (const user of rows) renderLive(cardFor(user), user.online);
+    $('party-status').textContent = `${rows.filter((u) => u.online).length} of ${rows.length} in a call`;
   } catch (err) {
     // leave the last known state
   }
@@ -596,7 +628,7 @@ function fillSpaceRow(row, space, index) {
   else if (space.hasImage) img.src = `/img/space/${space.id}?v=${Date.now()}`;
   row.querySelector('[data-thumb-fallback]').hidden = picture;
   row.querySelector('[data-name]').textContent = space.name;
-  const count = space.isLobby ? users.length : space.members.length;
+  const count = space.isLobby ? users.filter(hasRow).length : space.members.filter((key) => hasRow(users.find((u) => u.key === key) || {})).length; // an agent is not counted: it is its person's
   const who = space.isLobby ? 'Everyone' : `${count} ${word('member', { many: count !== 1 })}`;
   row.querySelector('[data-meta]').textContent = `${who} · ${PROFILE_LABELS[space.profile] || 'Roleplaying'}`;
   // Home has nothing to set up (no members, modules or layouts; plan-home-lobby.md, step 2): no Edit button for it.
@@ -720,6 +752,11 @@ function paintAgents(settings) {
   $('agents-off-server').hidden = agentsServer;
   $('agents-on-server').hidden = !agentsServer;
   $('set-agents').checked = agentsOn;
+  // "Members may connect their own": a second switch under Agents, off and unavailable while Agents is off (the server refuses it then).
+  if (settings.memberAgents !== undefined) membersOn = settings.memberAgents === true;
+  $('set-member-agents').checked = membersOn && agentsOn;
+  $('set-member-agents').disabled = !agentsOn;
+  $('member-agents-need').hidden = agentsOn;
   $('add-agent-toggle').hidden = !agentsOn;
   if (!agentsOn) $('add-agent').hidden = true;
   // Set-up agents (plan-admin-agent.md): the switch while the server has them; the kind to choose while they are on here.
@@ -736,6 +773,14 @@ $('set-setup-agents').addEventListener('change', async (e) => {
   if (await saveSettings({ setupAgents: box.checked }, $('setup-agents-status'))) paintAgents({ agentTokens: agentsServer, agents: agentsOn, setupAgents: box.checked });
   else box.checked = !box.checked; // refused: as it was
   box.disabled = false;
+  box.focus();
+});
+$('set-member-agents').addEventListener('change', async (e) => {
+  const box = e.target;
+  box.disabled = true;
+  if (await saveSettings({ memberAgents: box.checked }, $('member-agents-status'))) paintAgents({ agentTokens: agentsServer, agents: agentsOn, memberAgents: box.checked });
+  else box.checked = !box.checked; // refused: as it was, with the server's sentence
+  box.disabled = !agentsOn;
   box.focus();
 });
 $('set-agents').addEventListener('change', async (e) => {
@@ -761,9 +806,10 @@ $('add-agent').addEventListener('submit', async (event) => {
   $('add-agent-error').hidden = true;
   try {
     const kind = setupOn && $('new-agent-kind').value === 'setup' ? { kind: 'setup' } : {};
+    // It is the signed-in person's own (there is no person to choose in this build): the server makes it for the caller.
     const { user } = await api('POST', '/api/users', { agent: true, displayName: $('new-agent-name').value.trim() || 'Claude', ...kind });
     users.push({ ...user, online: null });
-    renderUsers();
+    await loadUsers(); // their row's chips, and the agent itself, as the server has them
     $('add-agent').reset();
     $('add-agent').hidden = true;
     location.hash = `#agent/${encodeURIComponent(user.key)}`; // its page, to make the token
@@ -2472,7 +2518,7 @@ $('stream-regen').addEventListener('click', async () => {
   try {
     ({ streamKey } = await api('POST', '/api/stream-key/regenerate'));
     showStreamKey();
-    for (const user of users) fill(cardFor(user), user);
+    for (const user of users.filter(hasRow)) fill(cardFor(user), user);
     say($('settings-status'), 'new access key');
   } catch (err) {
     say($('settings-status'), err.message, true);

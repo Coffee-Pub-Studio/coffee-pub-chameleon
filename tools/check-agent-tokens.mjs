@@ -218,7 +218,7 @@ const dayToday = () => new Date().toISOString().slice(0, 10);
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agent-tokens-'));
 const single = path.join(base, 'single');
-const onEnv = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' };
+const onEnv = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '500' }; // its walks make many agents, all the admin's
 const offEnv = { ADMIN_PASSWORD: 'admin-password-1' };
 let tokenA = null; // the first agent's token, looked for everywhere at the end
 const allTokens = [];
@@ -417,7 +417,10 @@ try {
     const space = (await call(server, 'GET', `/api/spaces/${S1}`, { cookie: admin })).json.space;
     const nameOf = async (key) => {
       const u = (await call(server, 'GET', `/api/users/${key}`, { cookie: admin })).json.user;
-      return u.agent ? `${u.displayName} (agent)` : u.displayName;
+      // An ordinary agent with its person's name in front (plan-agent-owners.md, decision 7).
+      if (!u.agent) return u.displayName;
+      const person = (await call(server, 'GET', `/api/users/${u.onBehalfOf}`, { cookie: admin })).json.user;
+      return `${person.displayName}'s ${u.displayName} (agent)`;
     };
     const expected = [];
     for (const key of space.members) expected.push({ key, name: await nameOf(key) });
@@ -428,7 +431,7 @@ try {
     assert.deepEqual(got.json.members, expected, 'the space\'s own order, key and name');
     for (const m of got.json.members) assert.deepEqual(Object.keys(m).sort(), ['key', 'name'], 'exactly key and name');
     assert.ok(got.json.members.some((m) => m.key === mia.key && m.name === 'mia'), 'a person by their name');
-    assert.ok(got.json.members.some((m) => m.key === counter.key && m.name === 'Counter (agent)'), 'an agent as Name (agent)');
+    assert.ok(got.json.members.some((m) => m.key === counter.key && m.name === "admin's Counter (agent)"), "an agent as Person's Name (agent)");
     const after = (await call(server, 'GET', '/api/agent/me', { token: counter.token })).json.limits;
     assert.equal(after.reads.usedToday, before.reads.usedToday + 2, 'one read for members, one for the second me');
     assert.equal(after.writes.usedToday, before.writes.usedToday);
@@ -970,7 +973,7 @@ try {
 
   // --- hosted: one environment's token is nobody at another -------------------------------------------------------------
   const hosted = path.join(base, 'hosted');
-  const hostEnv = { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true' };
+  const hostEnv = { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '500' };
   server = await startServer(hosted, hostEnv);
   const host = await signIn(server, 'boss', 'host-password-1', 'admin');
   for (const slug of ['acme', 'beta']) {

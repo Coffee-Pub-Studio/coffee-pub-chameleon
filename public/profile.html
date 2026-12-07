@@ -121,6 +121,18 @@
         </div>
       </section>
 
+      <!-- Your own connected tools (plan-agent-owners.md): the agents that work for you, each opening its page (agent-page.js), and Add a
+           tool while an owner allows it. Shown on your own profile only. -->
+      <section class="panel" id="section-tools" hidden>
+        <div class="section-head">
+          <h2>Connected tools</h2>
+          <button class="btn btn-primary btn-small" id="tool-add" type="button" hidden>Add a tool</button>
+        </div>
+        <p class="hint" id="tools-hint"></p>
+        <ul class="tool-list" id="tool-list" aria-label="Your connected tools"></ul>
+        <p class="status" id="tools-status" role="status"></p>
+      </section>
+
       <section class="panel" id="section-images">
         <h2 id="images-heading">Default Profile Images</h2>
         <p class="hint" data-fill>The pictures OBS shows when nothing more specific applies. Once {a space} has its own set, that {space}'s pictures take over there instead of these.</p>
@@ -294,6 +306,9 @@
     <section class="tab-stack" id="tab-spaces" hidden>
       <div id="space-sections"></div>
     </section>
+
+    <!-- One of your connected tools (#agent/<key>): agent-page.js draws its page here, in place of the tabs. -->
+    <section class="tab-stack" id="agent-page" hidden></section>
   </main>
 
   <!-- A module's tab (#263): one per module with settings of your own while it is on, other than the Calendar (whose

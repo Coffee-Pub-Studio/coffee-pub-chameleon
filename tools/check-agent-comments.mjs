@@ -203,7 +203,11 @@ try {
   const undo = (id) => call('POST', `/api/spaces/${camp}/changes/${id}/undo`, { cookie: admin, body: {} });
   const notices = async (cookie) => (await call('GET', '/api/notifications', { cookie })).json.notifications.filter((x) => x.about?.kind === 'comment');
   const data = async () => Object.fromEntries((await call('GET', `/api/modules/fixture-comments/data?scope=space&space=${camp}`, { cookie: miaC })).json.items.map((i) => [i.key, i.value]));
-  const agentName = `${agentA.displayName} (agent)`;
+  // An ordinary agent's name with its person's in front (plan-agent-owners.md, decision 7): the admin made it. `who` is stored so,
+  // and the mark is the page's, from `agent`.
+  const adminName = (await call('GET', '/api/me', { cookie: admin })).json.user.displayName;
+  const agentWho = `${adminName}'s ${agentA.displayName}`;
+  const agentName = `${agentWho} (agent)`;
 
   ok(await ask('addNote', { id: 'n1', title: 'Packing' }), 'a note');
   ok(await ask('addNote', { id: 'n2', title: 'Route' }), 'another');
@@ -237,7 +241,7 @@ try {
     const [t] = await threadsOn('note:n1');
     started = t;
     assert.equal(t.id, r.json.effects.comment.thread);
-    assert.deepEqual([t.by, t.who, t.quote, t.where], [agentA.key, agentA.displayName, 'Note', 'Fixture notes']);
+    assert.deepEqual([t.by, t.who, t.quote, t.where], [agentA.key, agentWho, 'Note', 'Fixture notes']);
     assert.deepEqual(t.anchor, { start: 0, end: 4 });
     const c = t.comments[0];
     assert.deepEqual([c.by, c.agent, c.text], [agentA.key, true, 'Pack the stove'], 'from the account; plain text');
@@ -280,7 +284,7 @@ try {
     const r = await call('POST', `${L}/${started.id}${Q}`, { token: tokenA, body: { text: 'The small one', by: mia.key, who: 'Mia', agent: false } });
     ok(r, 'the agent replies', 201);
     const reply = r.json.thread.comments[2];
-    assert.deepEqual([reply.by, reply.who, reply.agent], [agentA.key, agentA.displayName, true], 'from the account, never the body');
+    assert.deepEqual([reply.by, reply.who, reply.agent], [agentA.key, agentWho, true], 'from the account, never the body');
     const told = (await notices(miaC)).find((x) => x.group === started.id);
     assert.ok(told, 'Mia, an earlier writer, is told');
     assert.equal(told.title, `${agentName} replied`);

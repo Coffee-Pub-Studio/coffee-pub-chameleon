@@ -408,7 +408,7 @@ try {
     const bell = async (cookie) => (await call('GET', '/api/notifications', { cookie })).json;
     const mine2 = await bell(admin);
     assert.equal(mine2.asks, 1);
-    assert.ok(mine2.notifications.some((x) => x.title === 'Claude (agent) asks to delete the poll "Lunch by the sea" in Polls, in Camp.' && x.href === `/?agents=${camp}#ask-${pollAsk}`), JSON.stringify(mine2.notifications.map((x) => x.title)));
+    assert.ok(mine2.notifications.some((x) => x.title === 'admin\'s Claude (agent) asks to delete the poll "Lunch by the sea" in Polls, in Camp.' && x.href === `/?agents=${camp}#ask-${pollAsk}`), JSON.stringify(mine2.notifications.map((x) => x.title)));
     const hers = await bell(miaC);
     assert.equal(hers.asks, 0);
     assert.ok(!hers.notifications.some((x) => /asks to delete/.test(x.title)), 'a member is told nothing');
@@ -434,7 +434,7 @@ try {
 
   await test('who may answer: never a member or another space\'s moderator; the wrong space is 404; a bad body is 400', async () => {
     const version = (await data('polls'))['poll:p1'].version;
-    refused(await answer(miaC, pollAsk, { decision: 'approve', version }), 403, 'Only owners, the admin and this space\'s moderators answer what agents ask here.', 'a member (who made it)');
+    refused(await answer(miaC, pollAsk, { decision: 'approve', version }), 403, 'Only owners, the admin, this space\'s moderators and the person an agent acts for answer what it asks here.', 'a member (who made it), not the person the agent acts for');
     refused(await review(miaC), 403, null, 'a member\'s review list');
     refused(await answer(maxC, pollAsk, { decision: 'approve', version }, fort), 403, null, 'not Fort\'s moderator');
     refused(await answer(admin, pollAsk, { decision: 'approve', version }, fort), 404, 'No such ask.', 'the ask is not Fort\'s');
@@ -458,7 +458,7 @@ try {
   let deleted = null;
   await test('approving deletes exactly the asked object and what belongs to it; a second answer is 409', async () => {
     const shown = (await review(admin)).json.waiting.find((a) => a.id === pollAsk);
-    assert.equal(shown.text, 'Claude (agent) asks to delete the poll "Lunch by the sea" in Polls.');
+    assert.equal(shown.text, 'admin\'s Claude (agent) asks to delete the poll "Lunch by the sea" in Polls.');
     assert.equal(shown.title, 'Lunch by the sea');
     assert.equal(shown.kind, 'poll');
     assert.deepEqual(shown.madeBy, { key: mia.key, name: 'Mia' });
@@ -470,7 +470,7 @@ try {
     ok(r, 'the admin approves');
     assert.equal(r.json.ask.state, 'approved');
     assert.equal(r.json.change.change, 'deleted');
-    assert.equal(r.json.change.text, 'Claude (agent) deleted the poll "Lunch by the sea" in Polls');
+    assert.equal(r.json.change.text, 'admin\'s Claude (agent) deleted the poll "Lunch by the sea" in Polls');
     assert.equal(r.json.change.undoable, true);
     deleted = r.json.change;
     const after = Object.keys(await data('polls')).sort();
@@ -544,13 +544,13 @@ try {
     ok(a, 'an ask', 202);
     const list = (await call('GET', `/api/users/${other.key}/asks`, { cookie: admin })).json.asks;
     const mine = list.find((x) => x.id === a.json.ask.id);
-    assert.equal(mine.text, 'Claude (agent) asks to delete the task "Mend the fence" in To-do, in Camp.');
+    assert.equal(mine.text, 'admin\'s Claude (agent) asks to delete the task "Mend the fence" in To-do, in Camp.');
     assert.equal(mine.ask, 'delete');
     assert.ok(list.some((x) => x.state === 'declined'), 'answered ones stay on the list');
     const r = await answer(maxC, a.json.ask.id, { decision: 'approve', version: mine.version });
     ok(r, 'Max approves');
     assert.equal((await data('todo'))['task:t4'], undefined, 'deleted');
-    assert.equal((await review(maxC)).json.done[0].text, 'Claude (agent) deleted the task "Mend the fence" in To-do');
+    assert.equal((await review(maxC)).json.done[0].text, 'admin\'s Claude (agent) deleted the task "Mend the fence" in To-do');
   });
 
   await test('a space closed for set up: no ask, and an approval waits until it is open again', async () => {
@@ -577,7 +577,7 @@ try {
     ok(b, 'another', 202);
     const version = (await data('todo'))['task:t6'].version;
     ok(await column({ agentDelete: false }), 'the row is unticked');
-    refused(await answer(admin, a.json.ask.id, { decision: 'approve', version }), 409, 'Claude (agent) may no longer ask to delete that.', 'approving without the agent\'s right');
+    refused(await answer(admin, a.json.ask.id, { decision: 'approve', version }), 409, 'admin\'s Claude (agent) may no longer ask to delete that.', 'approving without the agent\'s right');
     assert.ok((await data('todo'))['task:t6'], 'nothing was deleted');
     ok(await column({ agentDelete: true }), 'ticked again');
     refused(await answer(admin, a.json.ask.id, { decision: 'approve', version }), 409, 'That ask has run out.', 'it ended');

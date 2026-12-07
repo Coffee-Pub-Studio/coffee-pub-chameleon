@@ -84,7 +84,7 @@ const TOOLS = [
   {
     name: 'me',
     title: 'Who I am',
-    description: 'Your agent account: your name, your spaces (id and name), your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; comment: read_comments, reply_comment, resolve_comment, edit_comment and a module\'s comment action may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, and your limits with what you have used today. Call this first: the other tools need a space id from here.',
+    description: 'Your agent account: your name, who you act for (onBehalfOf), your spaces, your permissions (chatRead: read_chat may run; chat: post_chat may run; agentMembers: list_members may run; agentDelete: ask_to_delete may run; comment: read_comments, reply_comment, resolve_comment, edit_comment and a module\'s comment action may run; module.<id>.agentDeleteDirect: that module deletes what you made without asking), when your token ends, and your limits with what you have used today. Call this first: the other tools need a space id from here.',
     inputSchema: object({}),
     annotations: READ_ONLY,
     plan: () => ({ method: 'GET', path: '/api/agent/me' }),
@@ -373,8 +373,10 @@ const SETUP_TOOL_LIST = TOOLSETS.setup.list;
 
 // What initialize tells each kind.
 const INSTRUCTIONS = {
-  agent: 'You are an agent: an account a person made for you. Call me first to learn your spaces. You read what a member reads in your own spaces, ask modules for changes (made at once, or refused at once with the reason), and post in Chat only when allowed. Every call counts against your limits and is in your owner\'s log.',
-  setup: 'You are a set-up agent: an account a person made for you. Call me first. You make spaces from a template, name them and change the ones you made, and ask an owner to add or take off a member or tick a moderator; nothing about people happens until an owner says yes. You read nothing in a space. Every call counts against your limits and is in your owner\'s log.',
+  // An ordinary agent acts for one person (plan-agent-owners.md): the text names them (actsFor), so the agent can say on whose
+  // behalf it works.
+  agent: (person) => `You are an agent. You act for ${person || 'the person who connected you'}, and you can never do more than they can. Call me first to learn your spaces. You read what they may read in your own spaces, ask modules for changes (made at once, or refused at once with the reason), and post in Chat only when allowed. Every call counts against your limits and is in your log, which ${person || 'that person'} and the owners can read.`,
+  setup: () => 'You are a set-up agent: an account a person made for you. Call me first. You make spaces from a template, name them and change the ones you made, and ask an owner to add or take off a member or tick a moderator; nothing about people happens until an owner says yes. You read nothing in a space. Every call counts against your limits and is in your owner\'s log.',
 };
 
 // The arguments against a tool's schema (the few keywords the schemas above use): null when they fit, else one sentence.
@@ -434,11 +436,13 @@ function toolResult(answer) {
 //   personOf(req)  the signed-in person, to tell a person's refusal (403) from nobody's (401)
 //   serverInfo     { name, version }
 //   kindOf(req)    the kind of the agent the gate let on: `agent` or `setup`, which picks its tool set
+//   actsFor(req)   the name of the person an ordinary agent acts for, or null (plan-agent-owners.md; optional)
 //   envName()      the environment's slug for the console line, or 'single' (optional)
 //   challenge(req) the WWW-Authenticate value of a 401 here (the sign-in server's resource_metadata; optional, else Bearer)
 function createMcp(base) {
   const { app, enabled, ownOrigin, personOf, serverInfo, kindOf } = base;
   const envName = base.envName || (() => 'single');
+  const actsFor = base.actsFor || (() => null);
   const challenge = base.challenge || (() => 'Bearer');
 
   // --- the console line (Thomas, 2026-11-21) -------------------------------------------------------------------------
@@ -651,7 +655,7 @@ function createMcp(base) {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: serverInfo.name, version: serverInfo.version },
-          instructions: INSTRUCTIONS[kindOf(req)] || INSTRUCTIONS.agent,
+          instructions: (INSTRUCTIONS[kindOf(req)] || INSTRUCTIONS.agent)(actsFor(req)),
         }));
       }
       case 'ping':

@@ -106,7 +106,7 @@ async function main() {
       const tab = await open(size, 'dark');
       const list = await rows(tab);
       const a = byText(list, 'Pack the tent');
-      expect(a && a.name === 'Claude' && a.marks.length === 1 && a.marks[0] === 'agent', `${size}: the agent's message (history) shows ${JSON.stringify(a)}, not "Claude" with one "agent" mark`);
+      expect(a && a.name === "admin's Claude" && a.marks.length === 1 && a.marks[0] === 'agent', `${size}: the agent's message (history) shows ${JSON.stringify(a)}, not "admin's Claude" (the person in front, from the server) with one "agent" mark`);
       const h = byText(list, 'window.__pwn');
       expect(h && h.marks.length === 1 && h.markup === 0, `${size}: the script-looking text is not drawn as text (${JSON.stringify(h)})`);
       const p = byText(list, 'I am a person named Claude');
@@ -121,7 +121,7 @@ async function main() {
       await tab.waitFor('#messages .message', 'Live from the person');
       const live = await rows(tab);
       const la = byText(live, 'Live from the agent'); const lp = byText(live, 'Live from the person');
-      expect(la && la.name === 'Claude' && la.marks.join() === 'agent', `${size}: the live agent message shows ${JSON.stringify(la)}`);
+      expect(la && la.name === "admin's Claude" && la.marks.join() === 'agent', `${size}: the live agent message shows ${JSON.stringify(la)}`);
       expect(lp && lp.marks.length === 0, `${size}: the live message of a person named Claude shows a mark`);
       expect(await tab.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`) <= 1, `${size}: Chat scrolls sideways`);
       if (SHOTS) {

@@ -308,7 +308,7 @@ fs.cpSync(variant('shared', (m) => {
 fs.cpSync(variant('tagged', (m) => { m.id = 'fixture-tagged'; m.name = 'Fixture tagged'; delete m.hooks; m.refs.consumes = []; m.tags = true; m.guards.keys.push({ key: 'tags:{id}' }); for (const a of m.actions.provides) delete a.phaseEnd; }), path.join(app, 'modules', 'fixture-tagged'), { recursive: true });
 
 const dir = path.join(base, 'data');
-const ENV = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' };
+const ENV = { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENTS_PER_PERSON: '100' }; // its agents are all the admin's
 const busFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'modules', 'bus.json'), 'utf8'));
 const busIds = () => busFile().actions.map((a) => a.id);
 

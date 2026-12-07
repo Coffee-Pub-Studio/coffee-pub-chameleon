@@ -19,6 +19,9 @@
 // tab bar at the window's bottom, kept inside the window, place()), open until the button,
 // Escape, a click elsewhere or focus leaving closes it; the keyboard goes to the list when opened from the keyboard and
 // back to the button on Escape. Nothing here reads the page's globals: space.js hands in what it needs.
+//
+// Under the people the list has a short group, "Agents here" (plan-agent-owners.md, decision 17): each agent that works in this space
+// now, as "Mia's Claude (agent)" and "works here". It is not a person: not in the count, the faces or the width the bar fits.
 
 export const MAX_FACES = 4;
 // How many faces a layout tab shows before "+N" (plan-workspaces.md, decision 47).
@@ -135,8 +138,9 @@ export function hereLabel(people, where) {
 // `where()` the environment's word for where I am ("space", or "aside" in one); `portraitUrl(key)` and
 // `profileUrl(key)` the pictures to try, in order, before the first letter; `wanted()` whether it shows at all (in a
 // space and connected); `tabOf(person)` the name of the tab they are on, shown after their name in the list ('' for
-// none: a phone has no tabs of its own, so this is where it reads who is on which); `events.redraw()` draws the bar again.
-export function createWhoHere({ doc = document, people: listPeople = () => [], events = {}, where = () => 'space', portraitUrl, profileUrl, wanted = () => true, tabOf = () => '' }) {
+// none: a phone has no tabs of its own, so this is where it reads who is on which); `agents()` the agents that work here now
+// ([{ key, label }], the working ones, each named as agentName names it; none when not given), listed under the people; `events.redraw()` draws the bar again.
+export function createWhoHere({ doc = document, people: listPeople = () => [], agents: listWorking = () => [], events = {}, where = () => 'space', portraitUrl, profileUrl, wanted = () => true, tabOf = () => '' }) {
   const el = doc.createElement('span');
   el.className = 'who-here';
   el.innerHTML = `
@@ -146,6 +150,8 @@ export function createWhoHere({ doc = document, people: listPeople = () => [], e
     <section class="who-here-list" id="who-here-list" tabindex="-1" aria-labelledby="who-here-title" hidden>
       <h3 class="who-here-title" id="who-here-title"></h3>
       <ul class="who-here-people"></ul>
+      <h4 class="who-here-agents-title" hidden>Agents here</h4>
+      <ul class="who-here-agents" hidden></ul>
     </section>`;
   const toggle = el.querySelector('.who-here-toggle');
   const listEl = el.querySelector('.who-here-list');
@@ -254,6 +260,23 @@ export function createWhoHere({ doc = document, people: listPeople = () => [], e
         on.appendChild(doc.createTextNode(' on the call'));
         li.appendChild(on);
       }
+      return li;
+    }));
+    // The agents that work here: one plain line each, under the people. Never counted as people.
+    const working = listWorking() || [];
+    const title = el.querySelector('.who-here-agents-title');
+    const ul = el.querySelector('.who-here-agents');
+    title.hidden = ul.hidden = !working.length;
+    ul.replaceChildren(...working.map((a) => {
+      const li = doc.createElement('li');
+      li.className = 'who-here-person who-here-agent';
+      const name = doc.createElement('span');
+      name.className = 'who-here-name';
+      name.textContent = a.label;
+      const at = doc.createElement('span');
+      at.className = 'who-here-tab';
+      at.textContent = 'works here';
+      li.append(name, at);
       return li;
     }));
   }

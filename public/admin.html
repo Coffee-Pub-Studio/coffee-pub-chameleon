@@ -35,93 +35,8 @@
     </nav>
 
     <section class="tab-stack" id="tab-users" hidden>
-      <!-- An agent's page (agent-page.js, #agent/<key>): shown in place of the list while one is open. -->
-      <div class="tab-stack" id="agent-page" hidden>
-        <div class="panel">
-          <p class="hint"><a href="#users" data-agent="back">&larr; Users</a></p>
-          <div class="section-head">
-            <h1 data-agent-title></h1>
-            <span class="sdk-status" data-agent-state></span>
-          </div>
-          <div class="row">
-            <label class="agent-name-field">Name<input type="text" data-agent-name maxlength="40" autocomplete="off"></label>
-            <button class="btn btn-small" type="button" data-agent="rename">Save name</button>
-          </div>
-          <p class="status" data-agent-status role="status"></p>
-        </div>
-        <div class="panel" data-agent-asks-section>
-          <h2>Waiting for you</h2>
-          <p class="hint" data-agent-asks-empty hidden>Nothing is waiting for you.</p>
-          <ul class="agent-asks" data-agent-asks aria-label="Waiting for you"></ul>
-          <p class="status" data-agent-asks-status role="status"></p>
-        </div>
-        <div class="panel">
-          <h2>Token</h2>
-          <p data-agent-token-state></p>
-          <p class="hint" data-agent-connection-life hidden></p>
-          <p class="hint" data-agent-used></p>
-          <p class="status error" data-agent-ending hidden></p>
-          <div class="fields">
-            <label>How long should it work?<select data-agent-lifetime><option value="30d" selected>30 days (recommended)</option><option value="60d">60 days</option><option value="90d">90 days</option><option value="1y">1 year</option><option value="never">Never expires</option></select></label>
-          </div>
-          <p class="hint" data-agent-never hidden>A token that never expires works until you revoke it. Keep it private, and revoke it if it leaks.</p>
-          <div class="row">
-            <button class="btn btn-primary btn-small" type="button" data-agent="make">Make token</button>
-            <button class="btn btn-danger btn-small" type="button" data-agent="revoke" hidden>Revoke</button>
-          </div>
-          <p class="hint" data-agent-make-hint></p>
-        </div>
-        <div class="panel">
-          <div data-agent-connect></div>
-        </div>
-        <div class="panel" data-agent-own-limits hidden>
-          <h2>Limits</h2>
-          <ul class="agent-limits" data-agent-left aria-label="What it has left today"></ul>
-          <div class="fields">
-            <label>Reads a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perMinute"><span class="hint" data-agent-held hidden></span></label>
-            <label>Reads a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perDay"><span class="hint" data-agent-held hidden></span></label>
-            <label>Writes a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perMinute"><span class="hint" data-agent-held hidden></span></label>
-            <label>Writes a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perDay"><span class="hint" data-agent-held hidden></span></label>
-          </div>
-          <p class="hint" data-agent-limits-hint></p>
-          <div class="row">
-            <button class="btn btn-small" type="button" data-agent="limits-save">Save limits</button>
-            <button class="btn btn-small" type="button" data-agent="limits-clear" hidden>Use the server's numbers</button>
-          </div>
-          <p class="status" data-agent-limits-status role="status"></p>
-        </div>
-        <div class="panel" data-agent-ordinary>
-          <h2>Chat</h2>
-          <p class="hint">What agents may do is set on <a href="#roles" data-agent-roles-link>Roles</a>.</p>
-        </div>
-        <div class="panel" data-agent-setup hidden>
-          <h2>What it can do</h2>
-          <p class="hint" data-fill>It makes {spaces}, and renames them, changes their description and their icon. It reads nothing inside {a space}. Adding or taking off a person, or making someone {a moderator}, waits for your yes. What it may do is set on <a href="#roles" data-agent-roles-link>Roles</a>.</p>
-          <ul class="agent-limits" data-agent-limits aria-label="What it has left today"></ul>
-        </div>
-        <div class="panel" data-agent-changes-section>
-          <h2>What it changed</h2>
-          <p class="hint" data-agent-changes-hint></p>
-          <p class="hint" data-agent-changes-empty hidden>It has changed nothing yet.</p>
-          <ul class="agent-changes" data-agent-changes aria-label="What it changed, newest first"></ul>
-          <p class="status" data-agent-changes-status role="status"></p>
-        </div>
-        <div class="panel">
-          <h2>Turn off or delete</h2>
-          <div class="row">
-            <button class="btn btn-small" type="button" data-agent="off">Turn off</button>
-            <button class="btn btn-danger btn-small" type="button" data-agent="delete">Delete</button>
-          </div>
-          <p class="hint" data-agent-off-hint></p>
-        </div>
-        <div class="panel">
-          <h2>What it did</h2>
-          <p class="hint" data-agent-log-empty hidden>Nothing yet.</p>
-          <ul class="agent-log" data-agent-log aria-label="What it did, newest first"></ul>
-          <p class="status error" data-agent-log-status role="status"></p>
-          <div class="row"><button class="btn btn-small" type="button" data-agent="older" hidden>Show older</button></div>
-        </div>
-      </div>
+      <!-- An agent's page (agent-page.js, #agent/<key>): shown in place of the list while one is open. The page draws its own markup. -->
+      <div class="tab-stack" id="agent-page" hidden></div>
 
       <div class="tab-stack" id="users-main">
       <div class="panel">
@@ -140,7 +55,7 @@
           <!-- The kind (plan-admin-agent.md): shown only while Set-up agents are on here. -->
           <label id="new-agent-kind-field" data-fill hidden>What it does<select id="new-agent-kind"><option value="" selected>Works in {spaces}</option><option value="setup">Sets up {spaces}</option></select></label>
         </div>
-        <p class="hint" data-fill>An agent is not a person. It can't sign in; it works through a token you make for it, in the {spaces} you add it to.</p>
+        <p class="hint" data-fill>It is yours: it acts for you and works in the {spaces} you tick for it. It can't sign in; it works through a token you make for it.</p>
         <div class="row">
           <button class="btn btn-primary" type="submit">Add</button>
           <button class="btn btn-quiet" id="add-agent-cancel" type="button">Cancel</button>
@@ -174,6 +89,11 @@
           <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have agents</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-agents"></label>
           <p class="hint" data-fill>An agent is an AI assistant that works in your {spaces} through a token. Turn this off and every agent's token stops working. Saved as you switch.</p>
           <span class="status" id="agents-status" role="status"></span>
+          <!-- Members' own tools (plan-agent-owners.md, decision 5): works only while Agents is on. -->
+          <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>{Members} may connect their own</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-member-agents"></label>
+          <p class="hint" id="member-agents-hint" data-fill>A {member} can connect Claude, ChatGPT or another app to work for them, in the {spaces} they are in. It can't do what they can't. Saved as you switch.</p>
+          <p class="hint" id="member-agents-need" data-fill hidden>{Members} can connect their own tools only while Agents is on. Turn on Agents first.</p>
+          <span class="status" id="member-agents-status" role="status"></span>
           <!-- Set-up agents (plan-admin-agent.md, decision 7): only while the server's AGENT_SETUP is on too. -->
           <div id="setup-agents-on-server" hidden>
             <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have set-up agents</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-setup-agents"></label>
@@ -397,7 +317,7 @@
         <p class="hint" data-fill>What each kind of person can do. {Owners} and the admin can do everything, and that can't be turned down. {Moderator} is what someone gets in any {space} where they're marked {Moderator} on their profile's {Spaces} tab. {Guest} is everyone who comes in from {a space}'s {guest} link. Changes save as you click.</p>
         <div class="sdk-table-wrap"><table class="sdk-table" id="roles-table" aria-label="What each kind of person can do"></table></div>
         <div id="roles-waiting" hidden></div>
-        <p class="hint" id="roles-agent-never" data-fill hidden>An agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until {an owner}, the admin or that {space}'s {moderator} approves each one. It never clears {a module}, changes roles, makes tokens or other agents, changes this {environment}'s settings or billing, uses the host console, works outside its own {spaces}, or becomes a {moderator}, {owner} or admin.</p>
+        <p class="hint" id="roles-agent-never" data-fill hidden>An agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until {an owner}, the admin or that {space}'s {moderator} approves each one. It never clears {a module}, changes roles, makes tokens or other agents, changes this {environment}'s settings or billing, uses the host console, works outside its own {spaces}, or becomes a {moderator}, {owner} or admin. An agent also can't do what the person it belongs to can't.</p>
         <p class="status" id="roles-status"></p>
         <p class="hint" data-fill>Kicking, muting, {guest} links and {asides} are enforced by the server. Chat, pictures, reactions and screen sharing are enforced by the page itself (they travel between browsers, not through the server), so they hold for honest use, not for someone determined to get around them.</p>
       </div>
@@ -999,6 +919,8 @@
       <button class="btn btn-small btn-danger" data-action="feed-off" type="button" hidden>Turn off feed</button>
       <button class="btn btn-small" data-action="link" type="button">New link</button>
       <a class="btn btn-primary btn-small" data-action="edit" type="button">Edit profile</a>
+      <!-- A person's agents (plan-agent-owners.md): one chip each, with its state, opening its page. An agent has no row of its own. -->
+      <div class="user-agents" data-agents hidden></div>
       <div class="user-link-row" data-link-row hidden>
         <code class="key link" data-link></code>
         <button class="btn btn-small" data-action="link-copy" type="button">Copy</button>

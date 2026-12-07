@@ -10,6 +10,9 @@ import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, hasOwn
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
 import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
+import { mountAgentPage } from '/agent-page.js';
+import { agentName } from '/agent-name.js';
+import { promptDialog } from '/prompt.js';
 
 const $ = (id) => document.getElementById(id);
 const editingKey = decodeURIComponent(location.pathname.split('/')[2] || '') || null;
@@ -36,6 +39,13 @@ let conferenceOn = true; // the conference is on in this environment (branding.c
 // The modules with settings of your own, each { id, name, icon }: only modules that are on in this environment (the
 // server lists only those, GET /api/module-settings/person). Each has a tab (#263); the Calendar's is Calendars.
 let personModules = [];
+// Your own connected tools (plan-agent-owners.md), from GET /api/me: `user.agents` is [{ key, name, off, connected }]; whether you may
+// connect one now, and how many one person may have. `toolPage` is the agent's page (agent-page.js), made when the first one opens.
+let mayConnectAgents = false;
+let agentsPerPerson = 5;
+let toolPage = null;
+let toolShown = ''; // the tool the page was last opened for
+let hour12 = true;
 
 // If this page is open as the overlay on top of an active call (same
 // pattern as closeProfileOverlay -- see brand.js/space.js), and it's my own
@@ -81,6 +91,8 @@ async function reload() {
     mfaRequired = Boolean(res.mfaRequired);
     mfaOffered = res.mfaOffered !== false;
     mfaBypass = Boolean(res.mfaBypass);
+    mayConnectAgents = res.mayConnectAgents === true;
+    agentsPerPerson = Number.isInteger(res.agentsPerPerson) ? res.agentsPerPerson : agentsPerPerson;
     github = res.github && typeof res.github.login === 'string' ? res.github : null;
     githubApp = res.githubApp && typeof res.githubApp === 'object' ? { on: res.githubApp.on === true, why: String(res.githubApp.why || '') } : { on: false, why: '' };
   }
@@ -236,6 +248,97 @@ function render() {
   }
 
   renderSpaceSections();
+  renderTools();
+}
+
+// --- connected tools --------------------------------------------------------
+// Your own agents (Claude, ChatGPT, Codex), each a row that opens its page, and Add a tool while an owner allows it and you are
+// under the most one person may have. Your own profile only: an owner reaches anyone's from Manage > Users.
+function toolRow(a) {
+  const li = document.createElement('li');
+  li.className = 'tool-row';
+  const what = document.createElement('span');
+  what.className = 'tool-what';
+  const name = document.createElement('strong');
+  name.textContent = agentName({ displayName: a.name }, user.displayName);
+  const state = document.createElement('span');
+  state.className = 'sdk-status';
+  state.dataset.tone = a.off === true ? 'warn' : a.connected ? 'ok' : 'neutral';
+  state.textContent = a.off === true ? 'Off' : a.connected ? 'Connected' : 'Not connected';
+  what.append(name, state);
+  li.append(what);
+  if (mayConnectAgents) {
+    const open = document.createElement('a');
+    open.className = 'btn btn-small';
+    open.href = `#agent/${encodeURIComponent(a.key)}`;
+    open.textContent = 'Open';
+    open.setAttribute('aria-label', `Open ${name.textContent}`);
+    li.append(open);
+  }
+  return li;
+}
+function renderTools() {
+  const section = $('section-tools');
+  section.hidden = !!editingKey;
+  if (editingKey) return;
+  const tools = Array.isArray(user.agents) ? user.agents : [];
+  const full = tools.length >= agentsPerPerson;
+  $('tool-list').replaceChildren(...tools.map(toolRow));
+  $('tool-add').hidden = !mayConnectAgents || full;
+  const owner = hasOwnerRights(user);
+  $('tools-hint').textContent = mayConnectAgents
+    ? (full ? `You have ${agentsPerPerson} tools, the most one person may have. Delete one to add another.` : `Connect Claude, ChatGPT or another app. It works for you, in the ${word('space', { many: true })} you tick, and can't do what you can't.`)
+    : tools.length ? `${word('owner', { a: true, cap: true })} has turned this off, so you can't change these now.`
+      : owner ? `Agents are off here. Turn them on in Manage, Users.` : `${word('owner', { a: true, cap: true })} has not turned this on.`;
+}
+// Add a tool: asks its name, makes it for you (POST /api/users { agent: true }, which the server ties to the person signed in) and
+// opens its page to make the token.
+$('tool-add').addEventListener('click', async () => {
+  const typed = await promptDialog({ title: 'Add a tool', label: 'What is it called?', value: 'Claude', action: 'Add', maxLength: 40 });
+  if (typed === null) return;
+  $('tool-add').disabled = true;
+  try {
+    const { user: made } = await api('POST', '/api/users', { agent: true, displayName: typed.trim() || 'Claude' });
+    await reload();
+    render();
+    location.hash = `#agent/${encodeURIComponent(made.key)}`;
+  } catch (err) {
+    sayField($('tools-status'), err.message, true);
+  } finally {
+    $('tool-add').disabled = false;
+  }
+});
+// A tool's own page, at #agent/<key>, in place of the tabs.
+async function showTool(key) {
+  const tool = (user.agents || []).find((a) => a.key === key);
+  if (!tool || !mayConnectAgents) { history.replaceState(null, '', '#profile'); selectTab('profile'); return; }
+  let record;
+  try { record = (await api('GET', `/api/users/${encodeURIComponent(key)}`)).user; } catch (err) { history.replaceState(null, '', '#profile'); selectTab('profile'); sayField($('tools-status'), err.message, true); return; }
+  if (location.hash !== `#agent/${encodeURIComponent(key)}`) return; // the address moved on while it loaded
+  for (const stack of document.querySelectorAll('main > .tab-stack')) stack.hidden = stack.id !== 'agent-page';
+  for (const b of document.querySelectorAll('#subtabs > .subtab')) b.classList.remove('active');
+  if (!toolPage) {
+    toolPage = mountAgentPage({
+      api,
+      say: (el, text, error) => sayField(el, text, error),
+      spaces: () => [...spacesById.values()],
+      hour12: () => hour12,
+      word,
+      back: { href: '#profile', label: 'Profile' },
+      meKey: user.key,
+      personName: () => user.displayName,
+      rolesHref: '/admin#roles',
+      mayRoles: hasOwnerRights(user),
+      lifetimes: () => (hasOwnerRights(user) ? null : ['30d', '60d', '90d']), // an owner's own tool has every lifetime, a member's three
+      onChanged: (changed) => { user.agents = (user.agents || []).map((a) => (a.key === changed.key ? { ...a, name: changed.displayName, off: changed.off === true } : a)); renderTools(); },
+      onDeleted: (gone) => { user.agents = (user.agents || []).filter((a) => a.key !== gone); toolShown = ''; renderTools(); location.hash = '#profile'; },
+    });
+  }
+  if (toolShown !== key) {
+    toolShown = key;
+    window.scrollTo(0, 0);
+    toolPage.open(record);
+  }
 }
 
 // --- per-space images -------------------------------------------------------
@@ -1251,6 +1354,8 @@ function buildModuleTabs() {
 // Calendar's menu in a space, plan-space-calendars.md decision 10) opens Calendars on that space's row. A tab not shown
 // (a module that is off, the conference off) opens Profile.
 function selectTab(name) {
+  if (!editingKey && user && /^agent\/[A-Za-z0-9_-]{1,40}$/.test(String(name || ''))) { showTool(String(name).slice('agent/'.length)); return; }
+  if (toolPage) { toolPage.close(); toolShown = ''; }
   const [asked, ...rest] = String(name || '').split('&');
   const wanted = asked || 'profile';
   const button = [...document.querySelectorAll('#subtabs > .subtab')].find((b) => b.dataset.tab === wanted);
@@ -1282,6 +1387,7 @@ async function init() {
   if (editingKey) $('subtabs').setAttribute('aria-label', 'Profile');
   const branding = await loadBranding();
   environmentName = branding.environmentName || '';
+  hour12 = branding.clock !== '24';
   conferenceOn = branding.conferenceEnabled !== false && branding.callService !== false;
   // The stored value is already clamped server-side (see sanitizeCallPrefs)
   // -- this just keeps the picker from offering an option that would get

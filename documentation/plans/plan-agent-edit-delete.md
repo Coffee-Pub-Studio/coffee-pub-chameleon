@@ -62,6 +62,8 @@ Only what Thomas decided. The planner's leans are under "Options" and "What is n
    delete request only for an object they could delete themselves. The same people see the review list in a space and may
    Undo there, each only for a change they could make themselves. Members see no list. Not chosen: owners and the admin
    only; the person who asked the agent.
+   Note (2026-12-04): Changed by [plan-agent-owners](plan-agent-owners.md), decision 4 (decided, not built): an ordinary agent's
+   person may also approve and Undo their own agent's asks and changes, and a member sees their own agent's list.
 6. **An agent's edits are direct, with Undo and an entry in the review list** (Thomas, 2026-11-23, question 5). They are
    not approved one by one. Not chosen: approval for every edit (option C2).
 7. **An agent may ask to delete objects other people made, with approval** (Thomas, 2026-11-23, question 9). A person who

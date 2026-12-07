@@ -589,8 +589,8 @@ try {
     assert.deepEqual(list.json.done.map((c) => c.change), ['edited', 'added']);
     [edited, added] = list.json.done;
     assert.deepEqual(added.object, task);
-    assert.equal(added.text, 'Claude (agent) added a task "Book the big taxi" in To-do');
-    assert.equal(edited.text, 'Claude (agent) changed the task "Book the big taxi" in To-do');
+    assert.equal(added.text, 'admin\'s Claude (agent) added a task "Book the big taxi" in To-do');
+    assert.equal(edited.text, 'admin\'s Claude (agent) changed the task "Book the big taxi" in To-do');
     assert.equal(edited.undoable, true);
     assert.equal(added.undoable, false, 'the add is changed since');
     assert.equal(added.why, CHANGED);
@@ -601,13 +601,13 @@ try {
     const page = await call('GET', `/api/users/${agent.key}/changes`, { cookie: admin });
     ok(page, 'the agent\'s page');
     assert.equal(page.json.days, 7);
-    assert.equal(page.json.changes[0].text, 'Claude (agent) changed the task "Book the big taxi" in To-do, in Camp');
+    assert.equal(page.json.changes[0].text, 'admin\'s Claude (agent) changed the task "Book the big taxi" in To-do, in Camp');
   });
 
   await test('who: owners, the admin and the space\'s moderators; never a member or the agent', async () => {
     const asMia = await review(miaC);
     ok(asMia, 'a member', 403);
-    assert.equal(asMia.json.error, 'Only owners, the admin and this space\'s moderators see what agents changed here.');
+    assert.equal(asMia.json.error, 'Only owners, the admin, this space\'s moderators and the person an agent acts for see what it changed here.');
     ok(await review(maxC), 'Camp\'s moderator');
     ok(await review(maxC, fort), 'not Fort\'s moderator', 403);
     for (const [method, url] of [['GET', `/api/spaces/${camp}/agent-review`], ['POST', `/api/spaces/${camp}/changes/${edited.id}/undo`], ['GET', `/api/users/${agent.key}/changes`], ['POST', `/api/users/${agent.key}/changes/${edited.id}/undo`], ['GET', `/api/users/${agent.key}/asks`]]) {
@@ -630,7 +630,7 @@ try {
     ok(add, 'the add is changed since (the undo wrote it)', 409);
     assert.equal(add.json.error, CHANGED);
     const activity = (await call('GET', '/api/modules/activity', { cookie: admin })).json.activity;
-    assert.ok(activity.some((a) => a.module === 'todo' && a.what === 'undid Claude (agent)\'s change' && a.by === max.key), 'named in the activity list');
+    assert.ok(activity.some((a) => a.module === 'todo' && a.what === 'undid admin\'s Claude (agent)\'s change' && a.by === max.key), 'named in the activity list');
     // A fresh add, undone: the object goes.
     const fresh = await ask('todo:createTask', { title: 'Pack the tent' });
     ok(fresh, 'createTask');
@@ -678,7 +678,7 @@ try {
     const line = (await review(admin)).json.done.find((c) => c.change === 'deleted' && c.object.id === van);
     assert.ok(line, 'in the review list');
     assert.equal(line.direct, true, 'made without asking');
-    assert.equal(line.text, 'Claude (agent) deleted the task "Wash the van" in To-do');
+    assert.equal(line.text, 'admin\'s Claude (agent) deleted the task "Wash the van" in To-do');
     assert.equal(line.undoable, true);
     assert.ok(fs.existsSync(path.join(dir, 'modules', 'todo', 'trash', 'agent', `${line.id}.json`)), 'held beside the data');
     const records = JSON.parse(fs.readFileSync(path.join(dir, 'agent-records.json'), 'utf8'));
@@ -689,7 +689,7 @@ try {
     for (const [who, c] of [['the admin', admin], ['Camp\'s moderator', maxC]]) {
       const b = await bellOf(c);
       assert.equal(b.length, 1, `${who}: one bell line`);
-      assert.equal(b[0].title, 'Claude (agent) deleted the task "Wash the van" in To-do, in Camp.');
+      assert.equal(b[0].title, 'admin\'s Claude (agent) deleted the task "Wash the van" in To-do, in Camp.');
     }
     assert.equal((await bellOf(miaC)).length, 0, 'a member is told nothing');
     const activity = (await call('GET', '/api/modules/activity', { cookie: admin })).json.activity;
@@ -749,7 +749,7 @@ try {
     assert.equal(done.length, 2, 'one more line');
     const made = done[0];
     assert.equal(made.change, 'added');
-    assert.equal(made.text, 'Claude (agent) added a place "Lookout" in Maps');
+    assert.equal(made.text, 'admin\'s Claude (agent) added a place "Lookout" in Maps');
     assert.deepEqual(made.object, { module: 'maps', kind: 'place', id: 'w2', scope: 'space', space: camp });
     assert.equal(made.count, undefined, 'one object');
     assert.equal(made.undoable, true);
@@ -763,7 +763,7 @@ try {
     const changed = done[0];
     assert.equal(done.length, 3);
     assert.equal(changed.change, 'edited');
-    assert.equal(changed.text, 'Claude (agent) changed the place "Lookout" in Maps');
+    assert.equal(changed.text, 'admin\'s Claude (agent) changed the place "Lookout" in Maps');
     assert.equal(changed.undoable, true);
     assert.equal(done[1].why, CHANGED, 'the place\'s own request: its pin was changed since');
     // A person changes the pin it added: the whole request is refused, nothing is put back.

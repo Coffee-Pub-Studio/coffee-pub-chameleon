@@ -28,6 +28,7 @@ import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
+import { agentName } from '/agent-name.js';
 import { foldCallToolbar, callTitle, callTime, callDuration } from '/call-toolbar.js';
 import '/locked-workspace.js'; // what a locked workspace holds, as `LockedWorkspace` (isLockedTab, hasMenu)
 
@@ -1585,6 +1586,7 @@ function askForTap() {
 const whoHere = createWhoHere({
   people: livePeople,
   where: () => (inAside() ? word('aside') : word('space')),
+  agents: () => ((presenceSpaces.find((r) => r.id === currentSpace?.id) || {}).agentsHere || []).filter((a) => a.working).map((a) => ({ key: a.key, label: agentName({ displayName: a.name }, a.person && a.person.name) })), // the agents that work here (listed under the people, not counted)
   portraitUrl: spacePortraitUrl,
   profileUrl: (key) => imgUrl(key, 'profile'),
   wanted: () => Boolean(currentSpace) && entered,
@@ -3409,7 +3411,7 @@ paintSetupTool();
 // an "Agents" entry beside Set up while agents asked or changed something here, its count the asks waiting (agent-review.js).
 // A bell line about an ask opens it at that ask (or at a delete made without asking, #change-<id>): app:open-agent-review from
 // brand.js, or /?agents=<space>#ask-<id> by address.
-const agentReview = mountSpaceReview({ nav, api, word, hour12: () => undefined, space: () => (entered && !viewingHome ? currentSpace : null), mayReview: () => canSetUp() });
+const agentReview = mountSpaceReview({ nav, api, word, hour12: () => undefined, space: () => (entered && !viewingHome ? currentSpace : null), mayReview: () => canSetUp(), person: (ask) => (ask.agent && ask.agent.person && ask.agent.person.name) || '' });
 async function openReviewFor(spaceId, ask = '', change = '') {
   if (!spaceId || currentSpace?.id !== spaceId || !entered) {
     if (!spaceId) return;

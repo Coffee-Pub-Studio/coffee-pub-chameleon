@@ -215,7 +215,8 @@ try {
     ok(r, 'the post');
     posted = r.json.message;
     assert.deepEqual(Object.keys(posted).sort(), ['agent', 'at', 'by', 'id', 'text', 'who'], 'the answer\'s shape');
-    assert.deepEqual([posted.agent, posted.by, posted.who, posted.text], [true, agent.key, 'Claude', 'Milestone added: Pack the tent']);
+    // `who` is stored with its person's name in front (plan-agent-owners.md, decision 7); the page adds the mark from `agent`.
+    assert.deepEqual([posted.agent, posted.by, posted.who, posted.text], [true, agent.key, "admin's Claude", 'Milestone added: Pack the tent']);
     assert.match(posted.id, /^[a-f0-9]{12}$/);
     const told = await waitFor(() => stream.events.find((e) => e.type === 'chat' && e.id === posted.id));
     stream.close();
@@ -232,7 +233,7 @@ try {
     ok(await call(server, 'PATCH', `/api/users/${agent.key}`, { cookie: admin, body: { displayName: 'Mia' } }), 'the agent renamed like a person');
     const renamed = await call(server, 'POST', chat(), { ...A, body: { text: 'Still an agent' } });
     ok(renamed, 'posts');
-    assert.deepEqual([renamed.json.message.who, renamed.json.message.agent], ['Mia', true]);
+    assert.deepEqual([renamed.json.message.who, renamed.json.message.agent], ["admin's Mia", true]);
     ok(await call(server, 'PATCH', `/api/users/${agent.key}`, { cookie: admin, body: { displayName: 'Claude' } }), 'named back');
     const list = (await call(server, 'GET', chat(), { cookie: miaC })).json.messages;
     assert.equal(list.find((m) => m.id === theirs.json.message.id).agent, undefined);
