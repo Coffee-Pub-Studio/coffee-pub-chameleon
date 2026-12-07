@@ -9,14 +9,33 @@
   // The one address a picture has: the id of a file in this module's uploads (24 hex, as the server makes it). Nothing else is a picture.
   const DL_PICTURE_ADDRESS = /^upload:([0-9a-f]{24})$/;
   // The title a picture is written with: ` "45% right"` (a leading space), or nothing when it has neither width nor place.
-  const dlPictureTitleOf = (a) => { const w = [a.width ? `${a.width}%` : '', a.align || ''].filter(Boolean).join(' '); return w ? ` "${w}"` : ''; };
+  // With a caption: ` "45% right: Caption words"`, or ` ": Caption words"` when it has no size or place.
+  const dlPictureTitleOf = (a) => {
+    const w = [a.width ? `${a.width}%` : '', a.align || ''].filter(Boolean).join(' ');
+    const c = dlCleanCaption(a.caption);
+    if (!w && !c) return '';
+    return ` "${c ? (w ? `${w}: ${c}` : `: ${c}`) : w}"`;
+  };
+  // A caption is plain words on one line with no double quote, backslash or bar (they would end the title or the table cell), at most DL.captionMax
+  // characters; what is not allowed is taken out. -> '' for nothing.
+  const dlCleanCaption = (v) => dlCut(String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f"\\|]/g, ' ').replace(/\s+/g, ' ').trim(), DL.captionMax).trim();
   // A picture's title is its size and place: words in any order, a width `5%` to `100%` (a whole percent of the text width) and `left`,
-  // `center` or `right`, each at most once, e.g. "45% right". -> { width, align } (null for what is not given), or null for any other title.
+  // `center` or `right`, each at most once, e.g. "45% right"; then, after a colon, its caption: "45% right: Words under it" or ": Words".
+  // -> { width, align, caption } (null for what is not given, caption ''), or null for any other title (an empty or unclean caption is one).
   function dlPictureTitle(title) {
-    const out = { width: null, align: null };
+    const out = { width: null, align: null, caption: '' };
     if (title == null || title === '') return out;
     if (typeof title !== 'string') return null;
-    for (const w of title.split(' ')) {
+    let head = title;
+    const bar = title.indexOf(':');
+    if (bar >= 0) {
+      const c = title.slice(bar + 1).trim();
+      if (!c || dlCleanCaption(c) !== c) return null;
+      out.caption = c;
+      head = title.slice(0, bar).trim();
+      if (head === '') return out;
+    }
+    for (const w of head.split(' ')) {
       const m = /^([1-9][0-9]{0,2})%$/.exec(w);
       if (m) { const n = Number(m[1]); if (out.width !== null || n < 5 || n > 100) return null; out.width = n; } else if (/^(left|center|right)$/.test(w)) { if (out.align !== null) return null; out.align = w; } else return null;
     }
@@ -174,7 +193,7 @@
           const id = DL_PICTURE_ADDRESS.exec(String(k.href || ''));
           const place = id ? dlPictureTitle(k.title) : null;
           const alt = place ? dlCleanLine(Array.isArray(k.tokens) && k.tokens.length ? dlPlain(k.tokens) : dlDecodeText(String(k.text == null ? '' : k.text)), DL.altMax + 1) : '';
-          if (place && alt.length <= DL.altMax) out.push({ t: 'picture', id: id[1], alt, width: place.width, align: place.align });
+          if (place && alt.length <= DL.altMax) out.push({ t: 'picture', id: id[1], alt, width: place.width, align: place.align, caption: place.caption });
           else out.push({ ...dlText(k.raw), raw: true });
           break;
         }
@@ -267,7 +286,7 @@
       if (!n || typeof n !== 'object') continue;
       if (n.t === 'text' || n.t === 'code') out += n.v;
       else if (n.t === 'object') out += n.label;
-      else if (n.t === 'picture') out += n.alt || 'Picture';
+      else if (n.t === 'picture') out += (n.alt || 'Picture') + (n.caption ? ` ${n.caption}` : '');
       else if (n.t === 'br') out += ' ';
       else if (n.t === 'math') out += `${n.tex} `;
       else if (n.t === 'source' || n.t === 'codeblock') out += `${n.v} `;
@@ -312,10 +331,21 @@
             const e = el('img', 'dl-picture');
             e.setAttribute('alt', n.alt || 'Picture');
             e.setAttribute('data-id', n.id);
-            if (n.width) e.setAttribute('style', `width:${n.width}%`);
-            if (n.align) e.className = `dl-picture dl-picture-${n.align}`;
             hooks.picture(e, { id: n.id, alt: n.alt });
-            parent.appendChild(e);
+            if (n.caption) {
+              // A picture with a caption is a figure on a line of its own: the picture, then the words under it, as wide as the picture's width says.
+              const fig = el('figure', `dl-fig dl-picture-${n.align || 'left'}`);
+              if (n.width) fig.setAttribute('style', `width:${n.width}%`);
+              const cap = el('figcaption', 'dl-caption');
+              cap.textContent = n.caption;
+              fig.appendChild(e);
+              fig.appendChild(cap);
+              parent.appendChild(fig);
+            } else {
+              if (n.width) e.setAttribute('style', `width:${n.width}%`);
+              if (n.align) e.className = `dl-picture dl-picture-${n.align}`;
+              parent.appendChild(e);
+            }
           } else { const e = el('span', 'dl-picture-words'); e.textContent = n.alt || 'Picture'; parent.appendChild(e); }
         } else if (n.t === 'math') parent.appendChild(formula(n));
       }

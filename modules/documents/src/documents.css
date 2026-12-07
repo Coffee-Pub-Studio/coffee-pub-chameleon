@@ -273,6 +273,12 @@
 .rich .dl-pic-right { margin-left: auto; }
 .rich .dl-pic-grip { display: none; position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: var(--radius-small); background: var(--accent); border: 2px solid var(--doc-paper); cursor: ew-resize; touch-action: none; }
 .rich .dl-pic:hover .dl-pic-grip, .rich .ProseMirror-selectednode .dl-pic-grip, .rich .dl-pic.ProseMirror-selectednode .dl-pic-grip { display: block; }
+.dl-fig { display: block; margin: var(--space-2) 0; max-width: 100%; break-inside: avoid; }
+.dl-fig .dl-picture { display: block; width: 100%; }
+.dl-fig.dl-picture-center { margin-left: auto; margin-right: auto; }
+.dl-fig.dl-picture-right { margin-left: auto; }
+.dl-caption { margin-top: var(--space-1); color: var(--doc-quiet); font-size: var(--text-13); line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
+.rich .dl-pic-cap { display: block; margin-top: var(--space-1); color: var(--doc-quiet); font-size: var(--text-13); line-height: 1.4; text-align: center; overflow-wrap: anywhere; user-select: none; }
 .dl-picture-words { color: var(--doc-quiet); font-style: italic; }
 .rich .dl-picture { cursor: default; }
 @media print { .dl-print .dl-picture { max-height: 90vh; } }

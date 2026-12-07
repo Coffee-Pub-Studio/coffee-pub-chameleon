@@ -10,7 +10,7 @@ was merged on 2026-12-04 and Thomas answered the last question that day. GitHub 
 Documents module agent to plan it. He answered three questions with his clickable choices the same day (decisions 1 to
 3), four more later that day (decisions 4 to 7) and the last, on guests, after the plan was merged (decision 8).
 Built so far (Documents module agent): step 2, add and show (0.12.11); size and alignment (0.12.12, decisions 9 to 11);
-the tidy-up of unused pictures (0.12.15, decision 12). Still to come, on Thomas's word: captions, a Vault pick, the
+the tidy-up of unused pictures (0.12.15, decision 12); captions (0.12.16, decision 13). Still to come, on Thomas's word: a Vault pick (waits for core, issue 1600), the
 Markdown download with pictures, an agent's `addPicture`, and moving the Whiteboard and Research onto the shared
 preparation.
 
@@ -106,6 +106,14 @@ Thomas, 2026-12-04, step 3 (size and alignment), answering with clickable choice
     menu: it counts them, says the space it frees and asks once; it reads again before removing. Each person removes the
     ones they added; an owner or admin any (the server's rule). A file a Clear or an agent holds is refused by the server and
     reported as staying.
+13. **Captions** (Thomas, 2026-12-07, with clickable choices): a caption is kept in the picture's title slot after the size
+    and place, `![alt](upload:<id> "45% right: Words under it")`, or `": Words"` with neither; the first colon splits them.
+    *Build note:* the planner's example used a bar, but a bar splits a table cell, so the build uses a colon. A caption is
+    plain words on one line, at most 200 characters, with no double quote, backslash or bar (they are taken out); any other
+    title stays a source node as before. It is written from the picture's menu (**Add a caption**, **Change the caption**,
+    **Remove the caption**) and shows under the picture, centred and quiet, in the reading view, the editor and print. A
+    picture with a caption is a block (left unless it has a place). The Markdown download writes the caption as an italic
+    line under the picture's words. Search reads the caption.
 
 ## The contract
 
@@ -176,7 +184,7 @@ Whiteboard-style cropping or blurring.
 2. **Add and show** (Documents agent, module lane, 2; built in Documents 0.12.11, 2026-12-04, as a try build, merge on Thomas's word). The manifest's `uploads`, the reader token, the reading view's
    `img`, the rich editor's `picture` node, the bar button, paste and drop, `alt`, print, the Paper layout rule, and the
    shared-document checks. Needs step 1.
-3. **Later, each on Thomas's word:** size and alignment (done, 0.12.12); captions; a Vault pick; the tidy-up of unused uploads (done, 0.12.15); the
+3. **Later, each on Thomas's word:** size and alignment (done, 0.12.12); captions (done, 0.12.16); a Vault pick; the tidy-up of unused uploads (done, 0.12.15); the
    Markdown download with pictures; an agent's `addPicture` (after agent plan step 8).
 
 ## Verify

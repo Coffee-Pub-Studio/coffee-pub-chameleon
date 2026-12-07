@@ -156,6 +156,11 @@ export const PICTURE_CASES = [
   ["picture with a width and a place", "![a](upload:0123456789abcdef01234567 \"45% right\") ![b](upload:fedcba9876543210fedcba98 \"center\") ![c](upload:0123456789abcdef01234567 \"100%\")\n"],
   ["picture title in another order", "![a](upload:0123456789abcdef01234567 \"right 45%\")\n", "![a](upload:0123456789abcdef01234567 \"45% right\")\n"],
   ["pictures with titles that stay source", "![a](upload:0123456789abcdef01234567 \"4%\") ![b](upload:0123456789abcdef01234567 \"101%\") ![c](upload:0123456789abcdef01234567 \"left right\") ![d](upload:0123456789abcdef01234567 \"045%\") ![e](upload:0123456789abcdef01234567 \"big\") ![f](upload:0123456789abcdef01234567 \"50% 60%\")\n"],
+  ["picture with a caption", "![a](upload:0123456789abcdef01234567 \": The old harbour, 1998\")\n"],
+  ["picture with a size, a place and a caption", "![a](upload:0123456789abcdef01234567 \"45% right: Words under it\")\n"],
+  ["picture caption written loosely", "![a](upload:0123456789abcdef01234567 \"right 45%:  Words under it \")\n", "![a](upload:0123456789abcdef01234567 \"45% right: Words under it\")\n"],
+  ["picture with a caption in a grid cell", "| a |\n| --- |\n| ![x](upload:0123456789abcdef01234567 \"30%: Cap here\") |\n"],
+  ["pictures with captions that stay source", "![a](upload:0123456789abcdef01234567 \": \") ![b](upload:0123456789abcdef01234567 \"45%:\") ![c](upload:0123456789abcdef01234567 \": a | b\") ![d](upload:0123456789abcdef01234567 \"left left: x\")\n"],
   ["pictures that stay source", "![a](upload:0123456789abcdef0123456) ![b](upload:0123456789ABCDEF01234567) ![c](https://example.com/a.png) ![d](upload:0123456789abcdef01234567 \"t\") ![e](/upload:0123456789abcdef01234567)\n"],
 ];
 
