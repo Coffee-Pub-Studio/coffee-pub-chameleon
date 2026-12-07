@@ -193,7 +193,7 @@ try {
   assert.ok((chat.messages || []).some((m) => /\/modules\/travel\?space=/.test(m.text || '')), 'a shared object link in the chat');
 
   // Another demo: SEED_DEMO=games, twice, beside the travel demo.
-  await assert.rejects(runSeed({ base, adminPassword: PASSWORD, today: TODAY, say: quiet, demo: 'nope' }), /There is no demo called nope\. SEED_DEMO is one of: games, learning, mentoring, project, social, travel\./);
+  await assert.rejects(runSeed({ base, adminPassword: PASSWORD, today: TODAY, say: quiet, demo: 'nope' }), /There is no demo called nope\. SEED_DEMO is one of: games, learning, mentoring, project, school, social, travel\./);
   const g1 = await runSeed({ base, adminPassword: PASSWORD, today: TODAY, say: quiet, noAi: true, demo: 'games' });
   const g2 = await runSeed({ base, adminPassword: PASSWORD, today: TODAY, say: quiet, noAi: true, demo: 'games' });
   assert.deepEqual(g2.counts, g1.counts, 'the same counts after a second games run');

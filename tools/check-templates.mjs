@@ -141,6 +141,8 @@ try {
     want.games = { shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] };
     // Education's (step 5): the shared workspace, the Whiteboard wide on the left, the Vault top right, the Documents below it.
     want.learning = { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'] };
+    // School's: the Study hall, the Whiteboard wide on the left, the Homework top right, the Documents below it.
+    want.school = { shape: 'wide-split', areas: ['whiteboard', 'todo', 'documents'] };
     // Social's: the Hangout, the Whiteboard wide on the left, the Polls top right, the Documents below it.
     want.social = { shape: 'wide-split', areas: ['whiteboard', 'polls', 'documents'] };
     for (const t of templates.all().values()) {
@@ -195,6 +197,8 @@ try {
         learning: { order: [wid, 'conference', 'whiteboard', 'vault', 'documents', 'goals', 'todo', 'research', 'calendar', 'maps', 'budget', 'polls'] },
         // Mentoring (step 5): every tab shown, the Conference first (it opens first), then the shared workspace; Maps is off, so it has no row.
         mentoring: { order: ['conference', wid, 'whiteboard', 'documents', 'vault', 'research', 'todo', 'goals', 'calendar', 'polls', 'budget'] },
+        // School: the Study hall first, then the Conference and the tabs it lists; the Chat, the Assistant and the Weather have no tab.
+        school: { order: [wid, 'conference', 'todo', 'documents', 'calendar', 'whiteboard', 'polls', 'vault'] },
         // Social: the Conference first (it opens first), then the Hangout, then the tabs Thomas listed; Weather has no tab.
         social: { order: ['conference', wid, 'whiteboard', 'documents', 'polls', 'calendar'] },
         // Projects (step 5): the Overview first, every tab shown but Maps (listed last, hidden).
@@ -321,6 +325,31 @@ try {
     const space = env.store.addSpace({ name: 'Friday', template: 'social' });
     assert.deepEqual(env.store.lookOf(space.id).phases, [], 'a space of it has no phase strip');
     assert.deepEqual(env.store.lookOf(null).phases, [], 'nor does Home');
+  });
+
+  // School: the first shipped template whose phases read side by side (plan-progress-tracks.md, step 5).
+  await test('School: its words, modules, Study hall workspace and call, and phases read side by side (parallel), each with an icon and a colour, so a space of it reads three bars', () => {
+    const t = templates.get('school');
+    assert.deepEqual([t.name, t.version, t.phaseMeasure], ['School', 1, 'parallel']);
+    assert.deepEqual([t.words.space, t.words.member], [{ one: 'class', many: 'classes' }, { one: 'student', many: 'students' }]);
+    assert.deepEqual([t.home, t.icons.home, t.spaceDefaults, t.call], [{ one: 'Classes', many: 'Classes' }, 'school', { profile: 'participants' }, { joinOnEntry: true, position: 'top', layout: 'grid' }]);
+    assert.deepEqual(Object.keys(t.modules), ['todo', 'documents', 'calendar', 'chat', 'conference', 'polls', 'whiteboard', 'vault', 'assistant']);
+    assert.equal(Object.hasOwn(t.modules, 'goals'), false, 'no Goals: the bars fill from tasks');
+    assert.equal(t.modules.todo.name, 'Homework');
+    assert.deepEqual(t.modules.todo.settings, { inCalendar: true });
+    assert.deepEqual(Object.keys(t.modules.documents.starter), ['doc:classnotes', 'text:classnotes:notesc']);
+    assert.deepEqual(t.workspace.shared, [{ name: 'Study hall', icon: 'chalkboard', shape: 'wide-split', areas: ['whiteboard', 'todo', 'documents'] }]);
+    assert.deepEqual(t.phases, [
+      { id: 'math', label: 'Math', icon: 'calculator', color: '#1e5fd0' },
+      { id: 'english', label: 'English', icon: 'book-open', color: '#f28c28' },
+      { id: 'chemistry', label: 'Chemistry', icon: 'flask', color: '#2e9e3e' },
+    ]);
+    assert.equal(t.phases.some((p) => p.main), false, 'no main phase side by side');
+    const env = freshEnvironment('school-live');
+    templates.useLive(env.store, t);
+    env.store.templateById = (id) => templates.get(id);
+    const space = env.store.addSpace({ name: 'Class 7B', template: 'school' });
+    assert.deepEqual(env.store.lookOf(space.id).phases.map((p) => p.id), ['math', 'english', 'chemistry'], 'a space of it reads the three phases');
   });
 
   await test('the fields: an unknown one, and every old one (verbs, theme, moduleNames, moduleIcons), is refused with its sentence', () => {
@@ -781,7 +810,7 @@ try {
     await test('a single install reads the template it was made with (TEMPLATE), with its words, the usual owner word and verbs', async () => {
       const tab = await api('GET', '/api/environment/template');
       assert.deepEqual([tab.json.template.id, tab.json.template.source, tab.json.template.gone, tab.json.offer], ['project', 'bundled', false, null]);
-      assert.deepEqual(tab.json.choices.map((c) => c.id), ['games', 'learning', 'mentoring', 'project', 'social', 'travel'], 'by id, no Default');
+      assert.deepEqual(tab.json.choices.map((c) => c.id), ['games', 'learning', 'mentoring', 'project', 'school', 'social', 'travel'], 'by id, no Default');
       const b = (await call(server, '', 'GET', '/api/branding')).json;
       assert.deepEqual([b.words.space.one, b.words.owner.one, b.verbs], ['project', 'owner', { enter: 'Enter', layout: 'Layout' }]);
       assert.equal(JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).template.id, 'project', 'recorded');
@@ -829,7 +858,7 @@ try {
       assert.deepEqual(await api('DELETE', '/api/environment/templates/travel').then((r) => [r.status, r.json]), [403, { error: 'Shipped templates can\'t be deleted.' }]);
       assert.deepEqual(await api('PATCH', '/api/environment/templates/nope', { name: 'x' }).then((r) => [r.status, r.json]), [404, { error: 'There is no template called nope.' }]);
       const list = (await api('GET', '/api/environment/templates')).json.templates;
-      assert.deepEqual(list.map((t) => [t.id, t.source, t.editable, t.environment]), [['games', 'bundled', false, false], ['learning', 'bundled', false, false], ['mentoring', 'bundled', false, false], ['project', 'bundled', false, true], ['social', 'bundled', false, false], ['travel', 'bundled', false, false]]);
+      assert.deepEqual(list.map((t) => [t.id, t.source, t.editable, t.environment]), [['games', 'bundled', false, false], ['learning', 'bundled', false, false], ['mentoring', 'bundled', false, false], ['project', 'bundled', false, true], ['school', 'bundled', false, false], ['social', 'bundled', false, false], ['travel', 'bundled', false, false]]);
     });
 
     await test('copy: a copy of project and of travel keeps its shape; refusals', async () => {
@@ -975,13 +1004,13 @@ try {
       const nothing = path.join(base, 'single-nothing');
       const none = run(nothing, {});
       assert.equal(none.status, 1, 'it stops, with a failing exit code');
-      assert.match(none.stderr, /TEMPLATE is not set, and a new install needs a template; the templates are games, learning, mentoring, project, social, travel\. Set one of those\./);
+      assert.match(none.stderr, /TEMPLATE is not set, and a new install needs a template; the templates are games, learning, mentoring, project, school, social, travel\. Set one of those\./);
       assert.equal(fs.existsSync(path.join(nothing, 'app.json')), false, 'nothing was made');
       const blank = run(nothing, { TEMPLATE: '  ' });
       assert.equal(blank.status, 1, 'blank is not set');
       const unknown = run(nothing, { TEMPLATE: 'nope' });
       assert.equal(unknown.status, 1);
-      assert.match(unknown.stderr, /TEMPLATE=nope is not a template this server has; the templates are games, learning, mentoring, project, social, travel\./);
+      assert.match(unknown.stderr, /TEMPLATE=nope is not a template this server has; the templates are games, learning, mentoring, project, school, social, travel\./);
       const old = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
       assert.equal(old.port > 0, true, 'data made before starts with no TEMPLATE');
       await old.stop();

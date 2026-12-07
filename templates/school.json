@@ -1,0 +1,101 @@
+{
+  "id": "school",
+  "name": "School",
+  "description": "A class with a bar for each subject that fills as its homework is done.",
+  "version": 1,
+  "words": {
+    "space": {
+      "one": "class",
+      "many": "classes"
+    },
+    "member": {
+      "one": "student",
+      "many": "students"
+    }
+  },
+  "home": {
+    "one": "Classes",
+    "many": "Classes"
+  },
+  "icons": {
+    "home": "school"
+  },
+  "lobby": {
+    "name": "Lobby",
+    "description": "A shared space for students to help each other."
+  },
+  "modules": {
+    "todo": {
+      "name": "Homework",
+      "settings": {
+        "inCalendar": true
+      }
+    },
+    "documents": {
+      "starter": {
+        "doc:classnotes": {
+          "id": "classnotes",
+          "type": "doc",
+          "title": "Class notes",
+          "rev": 1,
+          "chunks": [
+            "notesc"
+          ],
+          "size": 69,
+          "excerpt": "Class notes: what we covered, what to remember, questions.",
+          "preview": "# Class notes\n\n## What we covered\n\n## What to remember\n\n## Questions\n",
+          "paper": "light-white",
+          "by": "template",
+          "at": "2026-01-01T00:00:00.000Z",
+          "editedBy": "template",
+          "editedByName": "Template",
+          "editedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "text:classnotes:notesc": {
+          "id": "notesc",
+          "doc": "classnotes",
+          "text": "# Class notes\n\n## What we covered\n\n## What to remember\n\n## Questions\n"
+        }
+      }
+    },
+    "calendar": {},
+    "chat": {},
+    "conference": {},
+    "polls": {},
+    "whiteboard": {},
+    "vault": {},
+    "assistant": {}
+  },
+  "workspace": {
+    "shared": [
+      { "name": "Study hall", "icon": "chalkboard", "shape": "wide-split", "areas": ["whiteboard", "todo", "documents"] }
+    ],
+    "tabs": [
+      { "shared": "Study hall", "show": true },
+      { "id": "conference", "show": true },
+      { "id": "todo", "show": true },
+      { "id": "documents", "show": true },
+      { "id": "calendar", "show": true },
+      { "id": "whiteboard", "show": true },
+      { "id": "polls", "show": true },
+      { "id": "vault", "show": true }
+    ]
+  },
+  "phases": [
+    { "id": "math", "icon": "calculator", "label": "Math", "color": "#1e5fd0" },
+    { "id": "english", "icon": "book-open", "label": "English", "color": "#f28c28" },
+    { "id": "chemistry", "icon": "flask", "label": "Chemistry", "color": "#2e9e3e" }
+  ],
+  "phaseMeasure": "parallel",
+  "spaceDefaults": {
+    "profile": "participants"
+  },
+  "settings": {
+    "showCalendar": true
+  },
+  "call": {
+    "joinOnEntry": true,
+    "position": "top",
+    "layout": "grid"
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "_about": "The demo of the school template: one class, a teacher and three students. Read by server/demo-loader.js, which writes it through the real module routes; the format is described in templates/demo/travel.json and the loader. Its phases are read side by side (parallel), so the Homework tasks that name a phase fill that phase's bar: Math is nearly full, English about a third, Chemistry just started. The school template has no planner and no phase dates.",
+  "template": "school",
+  "label": "School demo",
+  "name": "Demo (School): Class 7B",
+  "icon": "school",
+  "description": "A class with Math, English and Chemistry homework, notes and a calendar. Reset by running it again.",
+  "anchor": 1,
+  "people": [
+    {"cast":"rosa","moderator":true},
+    {"cast":"sam","moderator":false},
+    {"cast":"noa","moderator":false},
+    {"cast":"lee","moderator":false}
+  ],
+  "modules": {
+    "todo": {
+      "what": "homework",
+      "count": ["task:"],
+      "steps": [
+        {
+          "as": "rosa",
+          "data": {
+            "task:m1": {"id":"m1","title":"Fractions: worksheet 1","notes":"","due":"today-12","remind":false,"done":true,"doneAt":"ms:today-1T16:00","createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"math"},
+            "task:m2": {"id":"m2","title":"Fractions: worksheet 2","notes":"Show your working.","due":"today-8","remind":false,"done":true,"doneAt":"ms:today-1T16:00","createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"math"},
+            "task:m3": {"id":"m3","title":"Percentages: ten practice problems","notes":"","due":"today-3","remind":false,"done":true,"doneAt":"ms:today-1T16:00","createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"math"},
+            "task:m4": {"id":"m4","title":"Prepare for the chapter 4 quiz","notes":"Look at worksheets 1 and 2 again.","due":"today+4","remind":false,"done":false,"doneAt":null,"createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"math"},
+            "task:e1": {"id":"e1","title":"Read chapters 1 to 3 of the class novel","notes":"","due":"today-10","remind":false,"done":true,"doneAt":"ms:today-1T16:00","createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"english"},
+            "task:e2": {"id":"e2","title":"Write a one-page character study","notes":"Pick any character from the novel.","due":"today+2","remind":false,"done":false,"doneAt":null,"createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"english"},
+            "task:e3": {"id":"e3","title":"Learn this week's ten spelling words","notes":"","due":"today+5","remind":false,"done":false,"doneAt":null,"createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"english"},
+            "task:c1": {"id":"c1","title":"Read the chapter on atoms and molecules","notes":"","due":"today-2","remind":false,"done":true,"doneAt":"ms:today-1T16:00","createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"chemistry"},
+            "task:c2": {"id":"c2","title":"Lab report: the vinegar and baking soda test","notes":"Use the template in Documents.","due":"today+6","remind":false,"done":false,"doneAt":null,"createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"chemistry"},
+            "task:c3": {"id":"c3","title":"Draw the periodic table from memory","notes":"The first twenty elements are enough.","due":"today+9","remind":false,"done":false,"doneAt":null,"createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"chemistry"},
+            "task:c4": {"id":"c4","title":"Bring safety goggles on Thursday","notes":"","due":"today+3","remind":false,"done":false,"doneAt":null,"createdAt":"ms:now","by":"Rosa Linden","links":[],"phase":"chemistry"},
+            "task:o1": {"id":"o1","title":"Return the signed trip form","notes":"Not for a subject.","due":"today+1","remind":false,"done":false,"doneAt":null,"createdAt":"ms:now","by":"Rosa Linden","links":[]}
+          }
+        }
+      ]
+    },
+    "calendar": {
+      "what": "lessons",
+      "count": ["event:"],
+      "steps": [
+        {
+          "as": "rosa",
+          "data": {
+            "event:s-math": {"id":"s-math","by":"Rosa Linden","desc":"Room 12.","remind":60,"repeat":{"every":"week","until":"today+56"},"title":"Math class","allDay":false,"start":"today-28T08:30Z","end":"today-28T09:20Z"},
+            "event:s-eng": {"id":"s-eng","by":"Rosa Linden","desc":"Bring the novel.","remind":60,"repeat":{"every":"week","until":"today+56"},"title":"English class","allDay":false,"start":"today-27T10:00Z","end":"today-27T10:50Z"},
+            "event:s-chem": {"id":"s-chem","by":"Rosa Linden","desc":"Safety goggles on, hair tied back.","remind":60,"repeat":{"every":"week","until":"today+56"},"title":"Chemistry lab","allDay":false,"start":"today-25T13:00Z","end":"today-25T14:30Z"},
+            "event:s-quiz": {"id":"s-quiz","by":"Rosa Linden","desc":"Fractions and percentages.","remind":null,"repeat":null,"title":"Chapter 4 math quiz","allDay":false,"start":"today+5T08:30Z","end":"today+5T09:20Z"}
+          }
+        }
+      ]
+    },
+    "documents": {
+      "what": "documents",
+      "count": ["doc:"],
+      "steps": [
+        {
+          "as": "sam",
+          "data": {
+            "doc:classnot1": {"id":"classnot1","type":"doc","title":"Class notes","rev":1,"chunks":["classnc1"],"size":317,"excerpt":"Class notes Week 4 What we covered: adding fractions with different bottoms, the first chapters of the novel and what an atom is made of. What to remember: find a common bottom before adding.","preview":"# Class notes\n\n## Week 4\n\n**What we covered:** adding fractions with different bottoms, the first chapters of the novel and what an atom is made of.\n\n**What to remember:** find a common bottom before adding. Protons are positive, electrons are negative.\n\n**Questions:** why do the electrons not fall into the middle?\n","paper":"light-white","layout":"fluid","pageSize":"letter","by":"@sam","at":"today-2T15:00Z","editedBy":"@sam","editedByName":"Sam Okafor","editedAt":"today-1T15:00Z"},
+            "text:classnot1:classnc1": {"id":"classnc1","doc":"classnot1","text":"# Class notes\n\n## Week 4\n\n**What we covered:** adding fractions with different bottoms, the first chapters of the novel and what an atom is made of.\n\n**What to remember:** find a common bottom before adding. Protons are positive, electrons are negative.\n\n**Questions:** why do the electrons not fall into the middle?\n"}
+          }
+        }
+      ]
+    },
+    "chat": {
+      "messages": [
+        {"as":"rosa","text":"Welcome to the class page. Each subject has its own bar at the top. It fills as the homework for it is done."},
+        {"as":"sam","text":"Math is nearly there. Only the quiz prep is left."},
+        {"as":"noa","text":"English is slow for me. I have not started the character study."},
+        {"as":"rosa","text":"Take your time, it is due on Thursday. Homework is here {base}/modules/todo?space={space}"},
+        {"as":"lee","text":"Chemistry has not started. Is the lab report hard?"},
+        {"as":"rosa","text":"Not at all. The template is in Class notes. Bring your goggles on Thursday."},
+        {"as":"sam","text":"I added this week's notes to Class notes."},
+        {"as":"noa","text":"Thank you, I will read them tonight."}
+      ]
+    }
+  }
+}
