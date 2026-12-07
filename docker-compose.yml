@@ -65,7 +65,7 @@ services:
       # STUDIO_PRODUCT_URL: "https://www.example.com/product"
       # STUDIO_CONTACT_URL: "https://www.example.com/contact"
       # STUDIO_SUPPORT_URL: "https://www.example.com/support"
-      TEMPLATE: "project" # a new install needs one: games, learning, mentoring, project, social or travel (ignored with BASE_DOMAIN)
+      TEMPLATE: "project" # a new install needs one: games, learning, mentoring, project, school, social or travel (ignored with BASE_DOMAIN)
       # Several environments: set the base domain (unset, one environment). PRODUCT_DOMAIN puts the start page on its own host.
       # BASE_DOMAIN: "CHANGE_ME_BASE_DOMAIN"
       # PRODUCT_DOMAIN: "CHANGE_ME_PRODUCT_HOST"

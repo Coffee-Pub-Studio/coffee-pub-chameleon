@@ -423,8 +423,8 @@ try {
       try {
         const ownTemplate = (((await call(port, 'GET', 'admin', '/api/host/environments', undefined, { cookie })).json.environments.find((e) => e.slug === slug) || {}).template || {}).id || '';
         await tab.go(`#environments/${slug}/template`);
-        await tab.waitFor(tab.visible('#env-demo-select') && "document.getElementById('env-demo-select').options.length === 6", 'the demo select');
-        assert.deepEqual(await tab.evaluate("[...document.getElementById('env-demo-select').options].map((o) => o.textContent)"), ['Games demo', 'Learning demo', 'Mentoring demo', 'Project demo', 'Social demo', 'Travel demo']);
+        await tab.waitFor(tab.visible('#env-demo-select') && "document.getElementById('env-demo-select').options.length === 7", 'the demo select');
+        assert.deepEqual(await tab.evaluate("[...document.getElementById('env-demo-select').options].map((o) => o.textContent)"), ['Games demo', 'Learning demo', 'Mentoring demo', 'Project demo', 'School demo', 'Social demo', 'Travel demo']);
         const ids = await tab.evaluate("[...document.getElementById('env-demo-select').options].map((o) => o.value)");
         assert.equal(await tab.evaluate("document.getElementById('env-demo-select').value"), ids.includes(ownTemplate) ? ownTemplate : 'travel', 'the environment\'s own template first, else travel');
         assert.deepEqual(await tab.layoutProblems(), [], 'demo section');
@@ -458,7 +458,7 @@ try {
     const tab = await openTab(port, { cookie });
     try {
       await tab.go(`#environments/${slug}/template`);
-      await tab.waitFor("document.getElementById('env-demo-select') && document.getElementById('env-demo-select').options.length === 6", 'the demo select');
+      await tab.waitFor("document.getElementById('env-demo-select') && document.getElementById('env-demo-select').options.length === 7", 'the demo select');
       await tab.evaluate("{ const s = document.getElementById('env-demo-select'); s.value = 'project'; s.dispatchEvent(new Event('change')); }");
       await tab.evaluate("document.getElementById('env-demo-add').click()");
       await tab.waitFor("!document.getElementById('env-demo-add').disabled && /already exists/.test(document.getElementById('env-demo-status').textContent)", 'the refusal');

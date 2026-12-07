@@ -119,7 +119,7 @@ try {
   assert.equal((await call('GET', 'admin', '/api/host/demos')).status, 401, 'anonymous may not list the demos');
   const listed = await call('GET', 'admin', '/api/host/demos', undefined, admin);
   assert.equal(listed.status, 200, listed.text);
-  assert.deepEqual(listed.json.demos.map((d) => d.label), ['Games demo', 'Learning demo', 'Mentoring demo', 'Project demo', 'Social demo', 'Travel demo']);
+  assert.deepEqual(listed.json.demos.map((d) => d.label), ['Games demo', 'Learning demo', 'Mentoring demo', 'Project demo', 'School demo', 'Social demo', 'Travel demo']);
   assert.ok(listed.json.demos.every((d) => d.id && d.name), 'each has its id and its space name');
   const nope = await call('POST', 'admin', url('alpha'), { demo: 'nope' }, admin);
   assert.equal(nope.status, 400);

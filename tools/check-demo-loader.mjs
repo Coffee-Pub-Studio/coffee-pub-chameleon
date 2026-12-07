@@ -21,7 +21,7 @@
  *  (g) a template with no demo file reports "There is no demo for this template." and creates nothing; the data file's
  *      folder does not stop the server (the server started, so templates/ read fine) and every file in it names a bundled
  *      template; every shipped template but Default has one, each with its plain label ("Games demo"); no file holds a password;
- *  (j) each of the other demos (games, project, learning, mentoring, social) loaded into one travel environment with every bundled
+ *  (j) each of the other demos (games, project, learning, mentoring, school, social) loaded into one travel environment with every bundled
  *      module on: its exact counts, nothing skipped or refused; a second load adds nothing (one space, the same counts); the
  *      space reads the demo's own template: its words, its planner and modules by the template's names, and the phases'
  *      answer from GET /api/spaces/:id/phases (games by progress; project by dates; learning and mentoring by goals, with the first
@@ -112,7 +112,7 @@ const step = async (name, fn) => { try { await fn(); n += 1; } catch (e) { e.mes
 
 try {
   // ---- (f) the data file itself: only offsets ----
-  for (const demo of ['travel', ...Object.keys(OTHERS)]) await step(`(f) the ${demo} data file holds only date offsets`, async () => {
+  for (const demo of ['travel', ...Object.keys(OTHERS), 'school']) await step(`(f) the ${demo} data file holds only date offsets`, async () => {
     const file = readDemoFile(demo);
     const strings = []; const numbers = [];
     const walk = (v) => { if (typeof v === 'string') strings.push(v); else if (typeof v === 'number') numbers.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { strings.push(k); walk(x); }); };
@@ -145,7 +145,7 @@ try {
     assert.ok(!/"password"|"pass"|passwd/i.test(fs.readFileSync(path.join(dir, 'cast', 'people.json'), 'utf8')), 'the cast holds no password');
     const shipped = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
     assert.deepEqual(demoFiles.map((f) => f.slice(0, -5)).sort(), shipped, 'every shipped template has a demo');
-    assert.deepEqual(listDemos().map((d) => [d.id, d.label]), [['games', 'Games demo'], ['learning', 'Learning demo'], ['mentoring', 'Mentoring demo'], ['project', 'Project demo'], ['social', 'Social demo'], ['travel', 'Travel demo']], 'each demo has its plain name');
+    assert.deepEqual(listDemos().map((d) => [d.id, d.label]), [['games', 'Games demo'], ['learning', 'Learning demo'], ['mentoring', 'Mentoring demo'], ['project', 'Project demo'], ['school', 'School demo'], ['social', 'Social demo'], ['travel', 'Travel demo']], 'each demo has its plain name');
     const names = listDemos().map((d) => d.name);
     assert.equal(new Set(names).size, names.length, 'each demo space has a name of its own');
     // "Demo (<the template's own name>): <title>", so the type shows; and the icon is the template's own home icon.
@@ -386,6 +386,32 @@ try {
       assert.ok(chat.some((m) => m.text.includes(`${J.base}/modules/${o.planner[0]}?space=${id}`)), 'a chat link to the planner, with this server and space');
     });
   }
+  // School reads its phases side by side (parallel) and has no planner: the Homework tasks that name a phase fill that phase's bar.
+  await step('(j) the school demo loads once and its three bars fill from the Homework tasks that name them', async () => {
+    const want = { todo: 12, calendar: 4, documents: 1, chat: 8 };
+    const r = await J.run({ templateId: 'school' });
+    assert.deepEqual([r.skipped, r.refused], [[], []], 'nothing skipped or refused');
+    assert.deepEqual(r.created, want, 'the school counts');
+    const again = await J.run({ templateId: 'school' });
+    assert.deepEqual(again.created, want, 'a second load gives the same counts');
+    assert.notEqual(again.space.id, r.space.id, 'and a new space');
+    const id = again.space.id;
+    assert.equal((await J.api('GET', `/api/spaces/${id}`)).json.space.template, 'school', 'the space reads the demo\'s own template');
+    const l = await look(J, id);
+    assert.equal(l.words.space.one, JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'school.json'), 'utf8')).words.space.one);
+    const mods = (await J.api('GET', `/api/modules/for-space?space=${id}`)).json.modules;
+    const todoMod = mods.find((m) => m.id === 'todo');
+    assert.equal(todoMod?.displayName || todoMod?.name, 'Homework', 'To-do shows as Homework');
+    const ph = (await J.api('GET', `/api/spaces/${id}/phases`)).json;
+    assert.equal(ph.measure, 'parallel');
+    assert.deepEqual(ph.phases.map((x) => [x.id, x.work, x.done, Boolean(x.current)]), [
+      ['math', { done: 3, total: 4 }, false, false],
+      ['english', { done: 1, total: 3 }, false, false],
+      ['chemistry', { done: 1, total: 4 }, false, false],
+    ], 'each bar counts the tasks naming it; the task naming none counts for none; no bar is done or current');
+    const chat = (await J.api('GET', `/api/spaces/${id}/chat`)).json.messages;
+    assert.ok(chat.some((m) => m.text.includes(`${J.base}/modules/todo?space=${id}`)), 'a chat link to Homework, with this server and space');
+  });
   await step('(j) a demo whose planner is not installed: skipped in a sentence, nothing turned on', async () => {
     const K = await travelServer(); // the travel modules only: no Planner - Projects
     const before = await snapshot(K);
