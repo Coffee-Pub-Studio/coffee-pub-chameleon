@@ -2259,47 +2259,50 @@ function lookView(spaceId, guest = false) {
 }
 // The phases a space reads, for the rules that walk them (the AI's rollup, covering the main phase).
 const phasesOfSpace = (spaceId) => { const p = store.lookOf(spaceId).phases; return Array.isArray(p) ? p : []; };
-// The summaries of the entries that name a phase in one space: every planner's entry (refs kind `plan`) in a module that is on
-// there, as objectSummary reads them. Counts only ever leave this (phaseStatesOf): never an entry's words, so it is read
-// whatever the asker may read in the planner. At most 5000 entries a planner.
+// The summaries of the objects that name a phase in one space: every kind in a module that is on there whose refs summary maps both
+// `phase` and `done` (a goal, a planner entry, a task), as objectSummary reads them. Counts only ever leave this (phaseStatesOf):
+// never an object's words, so it is read whatever the asker may read in the module. Only space-scope objects (the space's own data
+// of the module), at most 5000 a module (plan-progress-tracks.md, "What fills a bar").
 const PHASE_ENTRIES_MAX = 5000;
-const PHASE_TALLY_TTL_MS = 5000; // a poll closing by its time makes an entry done with no write, so the count is never older than this
-// The goals' count for one space, { <phase id>: { done, total } }, kept per space while no planner's data in it was written, the
-// planners on there and the phase ids are the same (ModuleData.memo, so per environment and bounded): the phases route, the
+const PHASE_TALLY_TTL_MS = 5000; // a poll closing by its time makes an object done with no write, so the count is never older than this
+// The work's count for one space, { <phase id>: { done, total } }, kept per space while no counted module's data in it was written,
+// the modules on there and the phase ids are the same (ModuleData.memo, so per environment and bounded): the phases route, the
 // context and the frames' polls share one read. A write, a module switched on or off or a template change makes the next ask read again.
+// The same count serves the `goals` and the `parallel` measures.
 function phaseTallyOf(space, phases) {
   const scopeKey = scopeKeyOf('space', { spaceId: space.id });
-  const planners = [];
+  const counted = [];
   for (const { manifest, entry } of modules.enabledAll()) {
     if (!manifest.scope.includes('space') || !modules.onInSpace(entry, manifest, space.id)) continue;
-    const produce = manifest.refs.produces.find((p) => p.kind === 'plan' && p.summary.phase);
-    if (produce) planners.push({ manifest, produce });
+    for (const produce of manifest.refs.produces) if (produce.summary.phase && produce.summary.done) counted.push({ manifest, produce });
   }
-  const sig = JSON.stringify([phases.map((p) => p.id), planners.map(({ manifest, produce }) => [manifest.id, manifest.version, produce.key, moduleData.stampOf(manifest.id, scopeKey)])]);
+  const sig = JSON.stringify([phases.map((p) => p.id), counted.map(({ manifest, produce }) => [manifest.id, manifest.version, produce.key, moduleData.stampOf(manifest.id, scopeKey)])]);
   return moduleData.memo(`phase-goals:${space.id}`, sig, PHASE_TALLY_TTL_MS, () => {
     const out = [];
-    for (const { manifest, produce } of planners) {
+    const read = new Map(); // objects read so far, by module
+    for (const { manifest, produce } of counted) {
       const prefix = produce.key.replace('{id}', '');
-      let n = 0;
       for (const row of moduleData.list(manifest.id, scopeKey, prefix)) {
         const id = row.key.slice(prefix.length);
         if (!row.value || !REF_ID_RE.test(id)) continue;
-        if ((n += 1) > PHASE_ENTRIES_MAX) break;
+        const n = (read.get(manifest.id) || 0) + 1;
+        if (n > PHASE_ENTRIES_MAX) break;
+        read.set(manifest.id, n);
         out.push(objectSummary({ manifest, produce, ref: { module: manifest.id, kind: produce.kind, scope: 'space', space: space.id } }, id, row.value));
       }
     }
     return phaseMeasure.tallyOf(phases, out);
   });
 }
-// A space's phases with their state under its template's measure (server/phase-measure.js): { measure, phases }. The goals
-// are counted only while the measure is `goals`.
+// A space's phases with their state under its template's measure (server/phase-measure.js): { measure, phases }. The work is
+// counted only while the measure is `goals` or `parallel`.
 function phaseStatesOf(spaceId) {
   const space = store.spaceById(spaceId);
   const look = store.lookOf(spaceId);
   const phases = phaseView(look.phases);
   const measure = look.phaseMeasure || 'dates';
   if (!space) return { measure, phases };
-  const tally = measure === 'goals' ? phaseTallyOf(space, phases) : null;
+  const tally = measure === 'goals' || measure === 'parallel' ? phaseTallyOf(space, phases) : null;
   return { measure, tally, phases: phaseMeasure.statesOf(phases, measure, space.phaseDone, tally, phaseMeasure.skippedOf(phases, space.phases)) };
 }
 
@@ -6275,8 +6278,8 @@ app.post('/api/spaces/:id/phases/cover', (req, res) => {
   res.json({ phases: result.phases });
 });
 // GET /api/spaces/:id/phases: { measure, phases } -- the template's phases as this space reads them, with the state the measure gives
-// (dates: none; progress: `done`; goals: `done` and `goals: { done, total }` while entries name the phase; the first phase
-// not done is `current: true`). For anyone who may enter the space, answered as /look answers (404 for anyone else).
+// (dates: none; progress: `done`; goals: `done` and `goals: { done, total }` while work names the phase; the first phase
+// not done is `current: true`; parallel: `done` and `work: { done, total }` on each, none current). For anyone who may enter the space, answered as /look answers (404 for anyone else).
 app.get('/api/spaces/:id/phases', (req, res) => {
   res.set('Cache-Control', 'no-store');
   const space = store.spaceById(req.params.id);
@@ -6286,8 +6289,8 @@ app.get('/api/spaces/:id/phases', (req, res) => {
   res.json({ measure, phases });
 });
 // PUT /api/spaces/:id/phases/:phase/done { done: true | false }: one phase's Done switch, for an owner, the admin or that space's
-// moderator. The template must measure by progress, or by goals for a phase no entry names (409 with a sentence otherwise); an
-// unknown phase is 404, a `done` that is not true or false 400. Answers { measure, phases } as the GET does.
+// moderator. The template must measure by progress, or by goals for a phase no work names (409 with a sentence otherwise; 400 under
+// parallel, where a phase only fills from its work); an unknown phase is 404, a `done` that is not true or false 400. Answers { measure, phases } as the GET does.
 app.put('/api/spaces/:id/phases/:phase/done', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || (!isOwner(req) && closedTo(req, space))) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
@@ -6298,10 +6301,11 @@ app.put('/api/spaces/:id/phases/:phase/done', requireUser, (req, res) => {
   if (!phase) return res.status(404).json({ error: `There is no phase called "${String(req.params.phase).slice(0, 40)}".` });
   const measure = look.phaseMeasure || 'dates';
   if (measure === 'dates') return res.status(409).json({ error: `Phases here are measured by their dates, so ${phase.label} has no Done switch.` });
+  if (measure === 'parallel') return res.status(400).json({ error: "This template's phases fill from their work; there is no Done switch." });
   if (measure === 'goals') {
     const tally = phaseStatesOf(space.id).tally;
     const counted = tally && Object.hasOwn(tally, phase.id) ? tally[phase.id] : null;
-    if (counted && counted.total > 0) return res.status(409).json({ error: `${phase.label} is done when every goal that names it is done, so it has no Done switch.` });
+    if (counted && counted.total > 0) return res.status(409).json({ error: `${phase.label} is done when every goal and task that names it is done, so it has no Done switch.` });
   }
   store.setPhaseDone(space.id, phase.id, req.body.done);
   const { phases } = phaseStatesOf(space.id);
@@ -11404,10 +11408,10 @@ function ownObjectAt(manifest, scopeKey, key) {
 //     another space, or an environment object not marked for this one, resolves to { error: 'unavailable' }; one that is gone
 //     or that the agent may not see to { error: 'gone' } or { error: 'hidden' }, with nothing of it.
 function actionFacts(who, space, manifest, input) {
-  const phases = phaseStatesOf(space.id).phases;
+  const { measure, phases } = phaseStatesOf(space.id);
   let bands = [];
   if (phases.length) {
-    try { bands = phaseRule.timelineOf(phases, space.phases || {}, { today: todayIn(ACTION_TZ), created: space.createdAt }) || []; } catch { bands = []; }
+    try { bands = phaseRule.timelineOf(phases, space.phases || {}, { today: todayIn(ACTION_TZ), created: space.createdAt, measure }) || []; } catch { bands = []; }
   }
   const people = [];
   for (const key of Array.isArray(space.members) ? space.members : []) {
@@ -17217,8 +17221,8 @@ app.get('/api/modules/:id/context', (req, res) => {
     // without the module's read permission). `guestsSeeHidden`: true while an owner lets this space's guests see the fields
     // modules keep from guests (costs and booking codes), so a page can say what a guest sees.
     space: here ? { id: here.id, name: here.name, createdAt: here.createdAt, phases: here.phases, budget: (who.user && here.budget) || null, guestsSeeHidden: here.guestsSeeHidden === true } : null,
-    // `phases` carry their state under the measure (host.phases(): `done`, `goals`, `current`; see server/phase-measure.js) and
-    // `phaseMeasure` is the template's: dates, goals or progress. Outside a space there is no state to carry.
+    // `phases` carry their state under the measure (host.phases(): `done`, `goals`, `work`, `current`; see server/phase-measure.js) and
+    // `phaseMeasure` is the template's: dates, goals, progress or parallel. Outside a space there is no state to carry.
     phases: here ? phaseStatesOf(here.id).phases : phaseView(phases),
     phaseMeasure: look.phaseMeasure || 'dates',
     // Facts about the environment every module may need. `pictureMap`: { file, minZoom, maxZoom, tileType } while the

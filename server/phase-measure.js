@@ -3,8 +3,10 @@
 // A template's `phaseMeasure` says what a phase is measured by:
 //   dates    -- the dates on the space's timeline (public/phases.js). No Done switch, no counts.
 //   progress -- the Done switch the owner or a moderator flips per phase (`space.phaseDone`, { <phase id>: true }).
-//   goals    -- every planner entry that names the phase (the `phase` of its refs summary, with a `done` beside it) is
-//               done; a phase no entry names uses the same switch.
+//   goals    -- every object that names the phase (a goal, a planner entry, a task: the `phase` of its refs summary, with a
+//               `done` beside it) is done; a phase nothing names uses the same switch.
+//   parallel -- the phases read side by side, each its own bar filling as its work is done (plan-progress-tracks.md): the same
+//               count as goals, but a phase is a bar of `work: { done, total }`, never the current one, and no Done switch.
 // For progress and goals the first phase that is not done is the current one.
 //
 // Pure: no store, no module data. server/index.js reads the entries and the switches and calls these.
@@ -23,8 +25,8 @@ function cleanDone(raw) {
   return out;
 }
 
-// What the entries say, { <phase id>: { done, total } } (an object with no prototype; read it with Object.hasOwn), from object summaries (server/index.js objectSummary): only an
-// entry that names one of `phases` and says done or not done counts (a note with no done is not a goal to finish).
+// What the work says, { <phase id>: { done, total } } (an object with no prototype; read it with Object.hasOwn), from object summaries (server/index.js objectSummary): only an
+// object that names one of `phases` and says done or not done counts (a goal, a task; a note with no done is not work to finish).
 function tallyOf(phases, summaries) {
   const known = new Set((Array.isArray(phases) ? phases : []).map((p) => p.id));
   const out = Object.create(null); // no prototype: a phase called `constructor` or `toString` must not land on Object's own members
@@ -39,13 +41,22 @@ function tallyOf(phases, summaries) {
 
 // The template's phases ([{ id, label, main?, icon? }]) with their state under `measure`:
 //   dates: the phases as they are. progress: each gains `done`. goals: each gains `done`, and `goals: { done, total }`
-//   while entries name it (it is done when they all are). Under progress and goals the first phase not done and not skipped
-//   also carries `current: true`. `switches` is the space's { <id>: true }; `tally` is tallyOf's answer (goals only);
-//   `skipped` the ids of the phases skipped on purpose (skippedOf): each carries `skipped: true`, is never done or current
-//   and counts no goals, so the measure goes on to the next phase.
+//   while work names it (it is done when all of it is). Under progress and goals the first phase not done and not skipped
+//   also carries `current: true`. parallel: each gains `done` and `work: { done, total }` (a bar nothing names is { 0, 0 } and
+//   not done; a bar is done when total > 0 and done === total) and none is current. `switches` is the space's { <id>: true };
+//   `tally` is tallyOf's answer (goals and parallel); `skipped` the ids of the phases skipped on purpose (skippedOf): each
+//   carries `skipped: true`, is never done or current and counts no work, so the measure goes on to the next phase.
 function statesOf(phases, measure, switches, tally, skipped) {
   const list = Array.isArray(phases) ? phases : [];
   const skips = new Set(Array.isArray(skipped) ? skipped : []);
+  if (measure === 'parallel') {
+    return list.map((p) => {
+      if (skips.has(p.id)) return { ...p, skipped: true, done: false };
+      const counted = tally && Object.hasOwn(tally, p.id) ? tally[p.id] : null;
+      const work = counted && counted.total > 0 ? { done: counted.done, total: counted.total } : { done: 0, total: 0 };
+      return { ...p, done: work.total > 0 && work.done === work.total, work };
+    });
+  }
   if (measure !== 'progress' && measure !== 'goals') return list.map((p) => ({ ...p, ...(skips.has(p.id) ? { skipped: true } : {}) }));
   const on = cleanDone(switches);
   let current = false;

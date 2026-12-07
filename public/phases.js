@@ -144,9 +144,12 @@
   // `color` is the phase's colour, '#rrggbb' (colorOf). `start` and `end` are days (inclusive); `end` is null for an open-ended band; both null and `dated` false for a phase with no dates (zero
   // width). `current` is the one band `today` falls in, when a day is given. `skipped: true` is on a phase skipped on purpose (never
   // on any other): a module can tell it from a phase not scheduled yet, and the strip leaves it out.
-  function timelineOf(phases, dates, { today, created } = {}) {
+  // `measure: 'parallel'` (the template's phaseMeasure): the phases are side by side bars, not a timeline, so every band is undated
+  // and none is current (the Calendar wash, the Planner's rails and Budget's bands then draw nothing); `skipped` is still told.
+  function timelineOf(phases, dates, { today, created, measure } = {}) {
     const list = cleanPhases(phases);
     const clean = cleanDates(dates);
+    if (measure === 'parallel') return list.map((phase, i) => ({ id: phase.id, label: phase.label, main: phase.main, color: phase.color, start: null, end: null, dated: false, current: false, ...(skippedAt(list, clean, i) ? { skipped: true } : {}) }));
     const createdDay = dayOf(created);
     const day = isDay(today) ? today : null;
     const starts = list.map((p, i) => startOf(list, clean, i, createdDay));
@@ -369,10 +372,10 @@
   // The segmented track: one segment per phase of the template, in order, with the words each part says. Three blocks, left to
   // right: where (the label: "Phase 2 of 3" and the phase's name), when and how far (the track: each segment's name, then its
   // dates, "done" on a phase that is, ", now" on the one we are in, "day 31 of 86" in it, a thin line at today), and what is
-  // next (the closing block: "1 of 3 goals done" under a measure, and "Review in 56 days"). Time and goals are said apart: the
+  // next (the closing block: "1 of 3 done" under a measure, and "Review in 56 days"). Time and goals are said apart: the
   // segments and the line are time; the tally is the measure's, outside the track.
   //   bands: timelineOf's; today: a day; icons: { <phase id>: a Font Awesome solid name } when the template gives some (a segment's `icon`); measured: the server's phase states (GET /api/spaces/:id/phases: { measure, phases:
-  //   [{ id, done?, current?, goals?: { done, total } }] }) while the measure is goals or progress, else null. Under a measure a
+  //   [{ id, done?, current?, goals?: { done, total }, work?: { done, total } }] }) while the measure is goals or progress, else null (parallel: no track, see below). Under a measure a
   //   phase is done or now as the measure says; the dates only place the segments and the line.
   //   A phase with no dates is a segment of its own ("no dates"), so "Phase N of M" is its place in the template's list.
   // Answers null with no phases, else:
@@ -393,17 +396,38 @@
   const inDays = (n) => (n === 1 ? 'tomorrow' : `in ${n} days`);
   // What moves a space's phases, in one plain line by the template's measure (issue 1572): said by the strip, its tooltip and its
   // screen-reader text, the phases sheet and Set up's Done switches, from here once. `words` is { owner, moderator }, the space's own
-  // words for the two roles (themed). Anything but goals or progress is the dates.
+  // words for the two roles (themed). Anything but goals, progress or parallel is the dates.
   const article = (w) => (/^[aeiou]/i.test(String(w)) ? 'an' : 'a');
   function ruleWords(measure, words) {
     const owner = (words && words.owner) || 'owner';
     const moderator = (words && words.moderator) || 'moderator';
     if (measure === 'progress') return `Set by hand: ${article(owner)} ${owner} or ${moderator} marks each phase done.`;
-    if (measure === 'goals') return 'Set by goals: a phase is done when every goal in it is done.';
+    if (measure === 'goals') return 'Set by work: a phase is done when every goal and task in it is done.';
+    if (measure === 'parallel') return 'Fills as work is done.';
     return 'Set by the dates on the timeline.';
   }
+  // What the measure counts, in words, outside the track ('' when it counts nothing): `measured` is the server's phase states
+  // ({ measure, phases }). goals: the work done in the phase now ("3 of 5 done"), else the phases done ("1 of 3 phases done");
+  // progress: the phases done; parallel: all the work across the bars ("12 of 30 done"), '' while no bar has any. A skipped phase
+  // counts nowhere.
+  function tallyWords(measured) {
+    if (!measured || !Array.isArray(measured.phases) || !measured.phases.length) return '';
+    const counted = measured.phases.filter((p) => !p.skipped);
+    if (measured.measure === 'parallel') {
+      let done = 0;
+      let total = 0;
+      for (const p of counted) if (p.work && p.work.total > 0) { done += p.work.done; total += p.work.total; }
+      return total > 0 ? `${done} of ${total} done` : '';
+    }
+    const here = counted.find((p) => p.current) || null;
+    if (measured.measure === 'goals' && here && here.goals && here.goals.total > 0) return `${here.goals.done} of ${here.goals.total} done`;
+    return `${counted.filter((p) => p.done).length} of ${counted.length} phases done`;
+  }
   // A phase skipped on purpose (`skipped` on its band) is not drawn and does not count in "Phase N of M" or the tally.
+  // Answers null under the parallel measure: its phases are bars side by side, with no current phase and no "Phase N of M", so
+  // there is no track to draw (the bars are phaseBars', plan-progress-tracks.md step 3; its words are ruleWords' and tallyWords').
   function phaseTrack(bands, today, measured, icons, words) {
+    if (measured && measured.measure === 'parallel') return null;
     const list = Array.isArray(bands) ? bands.filter((b) => b && !b.skipped) : [];
     if (!list.length) return null;
     const day = isDay(today) ? today : null;
@@ -451,14 +475,8 @@
     else label = { of: `Phase 1 of ${M}`, at: 0 };
     label.name = list[label.at].label;
     label.color = list[label.at].color;
-    // What the measure counts, outside the track: the goals done in the phase now, else the phases done.
-    let tally = '';
-    if (byId) {
-      const counted = measured.phases.filter((p) => !p.skipped);
-      const here = counted.find((p) => p.current) || null;
-      const phasesDone = counted.filter((p) => p.done).length;
-      tally = measured.measure === 'goals' && here && here.goals && here.goals.total > 0 ? `${here.goals.done} of ${here.goals.total} goals done` : `${phasesDone} of ${counted.length} phases done`;
-    }
+    // What the measure counts, outside the track: the work done in the phase now, else the phases done.
+    const tally = byId ? tallyWords(measured) : '';
     const nextBand = upNext >= 0 ? list[upNext] : null;
     const next = nextBand ? { label: nextBand.label, days: daysBetween(day, nextBand.start), main: Boolean(nextBand.main) } : null;
     const nextWords = next ? `${next.label} ${inDays(next.days)}` : finishedWord(list, day);
@@ -514,5 +532,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, phaseTrack, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, phaseTrack, countdown, whenWords, factsToday };
 }));
