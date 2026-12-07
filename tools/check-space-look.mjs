@@ -440,6 +440,208 @@ try {
       await tab.close();
     });
   }
+
+  // Side by side (plan-progress-tracks.md, steps 3 and 4): a space of a template measured `parallel` with three phases, its work
+  // seeded as Planner - Goals entries naming them (4 of 9 Design, 2 of 10 Development, none for Product). The strip draws one bar per
+  // phase (its name, its bar in the phase colour, its words), the phone's line one equal segment per bar; the sheet lists the bars,
+  // read only; Set up has no dates and no Done switches, and says the rule line.
+  const SIDE = [{ id: 'design', label: 'Design', icon: 'pen-ruler' }, { id: 'dev', label: 'Development', icon: 'code' }, { id: 'product', label: 'Product', main: true }];
+  assert.equal((await api('POST', '/api/environment/templates', { from: 'games', id: 'bars', name: 'Bars' })).status, 201);
+  const setBars = async (patch) => { const r = await api('PATCH', '/api/environment/templates/bars', patch); assert.equal(r.status, 200, JSON.stringify(r.json)); };
+  await setBars({ phases: SIDE, phaseMeasure: 'parallel' });
+  const side = (await api('POST', '/api/spaces', { name: 'Launch', starter: false })).json.space;
+  assert.equal((await api('PATCH', `/api/spaces/${side.id}`, { template: 'bars' })).status, 200);
+  { const r = await api('POST', '/api/modules/bundled/goals/install'); assert.ok(r.status < 300 || /already installed/.test(JSON.stringify(r.json)), JSON.stringify(r.json)); }
+  assert.equal((await api('PATCH', '/api/modules/goals', { enabled: true })).status, 200);
+  const entry = async (key, value) => { const r = await api('PUT', `/api/modules/goals/data/${encodeURIComponent(key)}?scope=space&space=${side.id}`, { value }); assert.equal(r.status, 200, JSON.stringify(r.json)); };
+  const seedWork = async (counts) => {
+    for (const [phase, done, total] of counts) for (let i = 0; i < total; i += 1) await entry(`plan:${phase}${i}`, { title: `${phase} ${i}`, kind: 'goal', phase, done: i < done });
+  };
+  await seedWork([['design', 4, 9], ['dev', 2, 10]]);
+  const sideStates = (await api('GET', `/api/spaces/${side.id}/phases`)).json;
+  assert.deepEqual(sideStates.phases.map((p) => [p.id, p.work]), [['design', { done: 4, total: 9 }], ['dev', { done: 2, total: 10 }], ['product', { done: 0, total: 0 }]], 'the work seeded as the server counts it');
+  // The strip's bars as drawn: each one's words, where it sits, and the phone line's segments.
+  const barsSeen = (tab) => tab.eval(`(() => {
+    const strip = document.getElementById('status-strip');
+    const track = strip.querySelector('.sdk-journey');
+    const s = strip.getBoundingClientRect();
+    const t = track.getBoundingClientRect();
+    const shown = (e) => Boolean(e && e.getClientRects().length && getComputedStyle(e).display !== 'none');
+    const bars = [...track.querySelectorAll('.sdk-strip-bar')].map((b) => {
+      const r = b.getBoundingClientRect();
+      const name = b.querySelector('.sdk-strip-bar-name');
+      const words = b.querySelector('.sdk-progress-words');
+      const fill = b.querySelector('.sdk-progress-fill');
+      return { id: b.dataset.id, tip: b.dataset.tip, label: b.getAttribute('aria-label'), tab: b.tabIndex, name: shown(name) ? name.textContent : null, words: shown(words) ? words.textContent : null, wordsText: words ? words.textContent : null,
+        nameCut: shown(name) && name.scrollWidth > name.clientWidth + 1, x: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height,
+        fill: fill ? fill.style.getPropertyValue('--pct') : null, colour: fill ? getComputedStyle(fill).backgroundColor : null, tint: b.style.getPropertyValue('--tint') };
+    });
+    const chip = document.getElementById('phase-chip');
+    return { shown: shown(strip), mode: track.dataset.label, group: track.getAttribute('aria-label'), bars, label: chip.getAttribute('aria-label'),
+      of: chip.querySelector('.sdk-strip-of').textContent, name: chip.querySelector('.sdk-strip-sentence').textContent, dot: shown(chip.querySelector('.sdk-strip-dot')),
+      close: shown(strip.querySelector('.sdk-strip-close')) ? strip.querySelector('.sdk-strip-close').textContent : null,
+      strip: { left: s.left, right: s.right, top: s.top, bottom: s.bottom }, track: { left: t.left, right: t.right },
+      overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+  })()`);
+  const waitBars = async (tab, count) => { await tab.waitFor('#status-strip .sdk-strip-bar'); await sleep(500); const seen = await barsSeen(tab); assert.equal(seen.bars.length, count, JSON.stringify(seen.bars.map((b) => b.id))); return seen; };
+  const inside = (seen) => seen.bars.every((b) => b.x >= seen.strip.left - 0.5 && b.right <= seen.strip.right + 0.5 && b.x >= seen.track.left - 0.5 && b.right <= seen.track.right + 0.5 && b.top >= seen.strip.top - 0.5 && b.bottom <= seen.strip.bottom + 0.5);
+  for (const [width, theme] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+    await test(`side by side at ${width} ${theme}: three bars with names and words, an empty bar says No work yet, the sheet lists them`, async () => {
+      const tab = await open(`/#join=${side.id}`, 'admin', width, { theme });
+      await inSpace(tab);
+      const seen = await waitBars(tab, 3);
+      assert.equal(seen.shown, true);
+      assert.equal(seen.group, 'Phases', 'the track is a group named Phases');
+      assert.deepEqual(seen.bars.map((b) => b.tip), ['Design, 4 of 9 done', 'Development, 2 of 10 done', 'Product, no work yet'], 'each bar says its words (the tooltip)');
+      assert.deepEqual(seen.bars.map((b) => b.wordsText), ['4 of 9', '2 of 10', 'No work yet'], 'the words drawn: an empty bar reads No work yet');
+      assert.deepEqual(seen.bars.map((b) => b.fill), ['44%', '20%', '0%'], 'each filled by its share; the empty one empty');
+      assert.ok(seen.bars.every((b) => b.tint && b.colour && b.colour !== 'rgba(0, 0, 0, 0)'), 'each in its phase colour');
+      assert.notEqual(seen.bars[0].colour, seen.bars[1].colour, 'two phases, two colours');
+      assert.ok(seen.bars.every((b) => b.tab === 0 && /\. Phases$/.test(b.label)), 'each bar is reached by the keyboard and named');
+      assert.match(seen.label, /^Design, 4 of 9 done; Development, 2 of 10 done; Product, no work yet\. 6 of 19 done\. Fills as work is done\. Phases$/, seen.label);
+      assert.equal(seen.dot, false, 'no dot: no one phase is now');
+      assert.equal(inside(seen), true, `the bars stay inside the strip and the track: ${JSON.stringify(seen.bars.map((b) => [b.x, b.right, b.top, b.bottom]))} ${JSON.stringify(seen.strip)}`);
+      assert.equal(seen.overflow, false, 'no sideways scroll');
+      if (width > 640) {
+        assert.deepEqual([seen.of, seen.name], ['Phases', '6 of 19 done'], 'the label: Phases over all the work');
+        assert.ok(['full', 'name'].includes(seen.mode), `at ${width} the names show (${seen.mode})`);
+        assert.deepEqual(seen.bars.map((b) => b.name), ['Design', 'Development', 'Product']);
+        assert.ok(seen.bars.every((b) => !b.nameCut), 'no name cut short');
+        if (seen.mode === 'full') assert.deepEqual(seen.bars.map((b) => b.words), ['4 of 9', '2 of 10', 'No work yet']);
+        assert.equal(seen.close, 'Fills as work is done', 'the closing block: the rule');
+      } else {
+        assert.equal(seen.mode, 'none', 'the phone line: no names or words on it');
+        assert.equal(`${seen.name}`, '6 of 19 done', 'the phone label reads the overall count');
+        const ws = seen.bars.map((b) => b.w);
+        assert.ok(Math.max(...ws) - Math.min(...ws) <= 1, `one equal segment per bar (${ws})`);
+        assert.ok(seen.bars.every((b) => b.h <= 3 && b.w > 20), `a 2px line in three segments (${JSON.stringify(seen.bars.map((b) => [b.w, b.h]))})`);
+        assert.equal(seen.close, null, 'no closing block on the phone line');
+      }
+      if (shotsDir) fs.writeFileSync(path.join(shotsDir, `side-strip-${width}-${theme}.png`), await tab.shoot());
+      // The list: from a bar by the keyboard wider than a phone, from the label on a phone (as the chip opens the phases).
+      if (width > 640) {
+        await tab.eval(`document.querySelector('#status-strip .sdk-strip-bar').focus()`);
+        await tab.key('Enter');
+      } else await tab.click('#phase-chip');
+      await tab.waitFor('dialog.phase-sheet .phase-bar');
+      await sleep(400);
+      const sheet = await tab.eval(`(() => {
+        const dlg = document.querySelector('dialog.phase-sheet');
+        const body = dlg.querySelector('.phase-sheet-body');
+        const shown = (e) => Boolean(e && !e.hidden && e.getClientRects().length);
+        return {
+          rows: [...dlg.querySelectorAll('.phase-bar')].map((li) => [li.querySelector('.phase-row-label').textContent, li.querySelector('.sdk-progress-words').textContent, li.querySelector('.sdk-progress').getAttribute('aria-valuetext')]),
+          measure: dlg.querySelector('#phase-sheet-measure').textContent, hint: dlg.querySelector('.phase-sheet-hint').textContent,
+          dates: dlg.querySelectorAll('input[type="date"]').length, timeline: Boolean(dlg.querySelector('.sdk-phase-strip')), switches: dlg.querySelectorAll('[role="switch"]').length,
+          buttons: [...dlg.querySelectorAll('button')].filter(shown).map((b) => b.textContent.trim() || b.getAttribute('aria-label')),
+          focus: dlg.contains(document.activeElement),
+          sideways: body.scrollWidth > body.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1,
+        };
+      })()`);
+      assert.deepEqual(sheet.rows, [['Design', '4 of 9', '4 of 9'], ['Development', '2 of 10', '2 of 10'], ['Product', 'No work yet', 'No work yet']], 'each bar listed with its count');
+      assert.equal(sheet.measure, '6 of 19 done. Fills as work is done.');
+      assert.equal(sheet.hint, 'Each phase is its own bar. Tasks and planner entries that name it fill it.');
+      assert.deepEqual([sheet.dates, sheet.timeline, sheet.switches], [0, false, 0], 'no dates, no timeline, no Done switches');
+      assert.ok(!sheet.buttons.some((b) => /Save|Skip|Add dates/.test(b)), `read only: ${sheet.buttons}`);
+      assert.equal(sheet.focus, true, 'the keyboard is in the sheet');
+      assert.equal(sheet.sideways, false);
+      if (shotsDir) fs.writeFileSync(path.join(shotsDir, `side-sheet-${width}-${theme}.png`), await tab.shoot());
+      await tab.key('Escape');
+      await sleep(300);
+      assert.equal(await tab.eval(`Boolean(document.querySelector('dialog.phase-sheet'))`), false, 'Escape closes it');
+      await tab.close();
+    });
+  }
+
+  await test('side by side: the bars give way when the strip is narrow (first the words, then the names, the bars kept)', async () => {
+    const tab = await open(`/#join=${side.id}`, 'admin', 1280);
+    await inSpace(tab);
+    await waitBars(tab, 3);
+    const at = async (px) => {
+      await tab.eval(`document.querySelector('#status-strip .sdk-journey').style.maxWidth = '${px}px'`);
+      await sleep(300);
+      return barsSeen(tab);
+    };
+    const wide = await at(880);
+    assert.equal(wide.mode, 'full', 'wide enough for everything');
+    const mid = await at(480);
+    assert.equal(mid.mode, 'name', 'the words go first');
+    assert.deepEqual(mid.bars.map((b) => [b.name, b.words]), [['Design', null], ['Development', null], ['Product', null]]);
+    const narrow = await at(140);
+    assert.equal(narrow.mode, 'none', 'then the names');
+    assert.ok(narrow.bars.every((b) => b.name === null && b.words === null && b.w > 10), 'the bars stay');
+    assert.equal(inside(narrow), true, 'inside the track');
+    if (shotsDir) fs.writeFileSync(path.join(shotsDir, 'side-strip-narrow.png'), await tab.shoot());
+    assert.equal((await at(880)).mode, 'full', 'and back');
+    await tab.close();
+  });
+
+  await test('side by side: all done says done, one phase is one bar with its name, no phases shows nothing', async () => {
+    await seedWork([['design', 9, 9], ['dev', 10, 10], ['product', 1, 1]]);
+    let tab = await open(`/#join=${side.id}`, 'admin', 1280);
+    await inSpace(tab);
+    let seen = await waitBars(tab, 3);
+    assert.deepEqual(seen.bars.map((b) => [b.wordsText, b.fill]), [['done', '100%'], ['done', '100%'], ['done', '100%']]);
+    assert.equal(seen.name, '20 of 20 done');
+    if (shotsDir) fs.writeFileSync(path.join(shotsDir, 'side-strip-done-1280.png'), await tab.shoot());
+    await tab.close();
+    await setBars({ phases: SIDE.slice(0, 1) });
+    for (const width of [1280, 390]) {
+      tab = await open(`/#join=${side.id}`, 'admin', width);
+      await inSpace(tab);
+      seen = await waitBars(tab, 1);
+      assert.deepEqual([seen.of, seen.name, seen.bars[0].tip], ['done', 'Design', 'Design, all 9 done'], 'one bar: its words over its name (a phone reads "Design done")');
+      if (width > 640) assert.equal(seen.bars[0].name, 'Design', 'the single indicator, with its name');
+      assert.equal(inside(seen) && !seen.overflow, true);
+      if (shotsDir) fs.writeFileSync(path.join(shotsDir, `side-strip-one-${width}.png`), await tab.shoot());
+      await tab.close();
+    }
+    await setBars({ phases: [] });
+    tab = await open(`/#join=${side.id}`, 'admin', 1280);
+    await inSpace(tab);
+    await sleep(800);
+    const none = await tab.eval(`(() => { const strip = document.getElementById('status-strip'); return { strip: Boolean(strip && strip.getClientRects().length), bars: document.querySelectorAll('.sdk-strip-bar').length }; })()`);
+    assert.deepEqual(none, { strip: false, bars: 0 }, 'no phases: nothing');
+    await tab.close();
+    await setBars({ phases: SIDE });
+  });
+
+  for (const width of [1280, 390]) {
+    await test(`Set up's Phases tab side by side at ${width}: no dates, no Main, no Done switches; the rule line; Skip kept`, async () => {
+      await seedWork([['design', 4, 9], ['dev', 2, 10]]);
+      await api('DELETE', `/api/modules/goals/data/plan%3Aproduct0?scope=space&space=${side.id}`);
+      const tab = await open(`/?setup=${side.id}#phases`, 'admin', width);
+      await tab.waitFor('#setup-phase-list .phase-row');
+      await sleep(900);
+      const seen = await tab.eval(`(() => {
+        const shown = (e) => Boolean(e && !e.hidden && e.getClientRects().length && getComputedStyle(e).display !== 'none');
+        const rows = [...document.querySelectorAll('#setup-phase-list .phase-row')].map((row) => ({
+          id: row.dataset.id, dates: [...row.querySelectorAll('input[type="date"]')].filter(shown).length, main: shown(row.querySelector('[data-phase-tag="main"]')),
+          buttons: [...row.querySelectorAll('button')].filter(shown).map((b) => b.textContent.trim()), switches: [...row.querySelectorAll('[role="switch"]')].filter(shown).length,
+          count: shown(row.querySelector('.phase-row-count')) ? row.querySelector('.phase-row-count').textContent : null,
+        }));
+        const note = document.getElementById('setup-phases-measure');
+        return { rows, note: shown(note) ? note.textContent : null, first: shown(document.getElementById('setup-phase-first')), now: document.getElementById('setup-phases-now').textContent, hint: document.getElementById('setup-phases-hint').textContent, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+      })()`);
+      assert.equal(seen.note, 'Fills as work is done.', 'the note is the rule line');
+      assert.deepEqual(seen.rows.map((r) => [r.id, r.dates, r.main, r.switches]), [['design', 0, false, 0], ['dev', 0, false, 0], ['product', 0, false, 0]], 'no dates, no Main, no switches');
+      assert.deepEqual(seen.rows.map((r) => r.buttons), [[], ['Skip'], ['Skip']], 'Skip kept for the owner (not on the first phase)');
+      assert.deepEqual(seen.rows.map((r) => r.count), ['4 of 9', '2 of 10', 'No work yet'], 'each row says its bar');
+      assert.deepEqual([seen.first, seen.now, seen.hint], [false, '', 'Skip a phase to leave it out of the bars.']);
+      assert.equal(seen.overflow, false);
+      if (shotsDir) fs.writeFileSync(path.join(shotsDir, `side-setup-${width}.png`), await tab.shoot());
+      // Skip Product: only it is marked skipped; Save sends it, and the strip draws two bars.
+      await tab.eval(`document.querySelector('#setup-phase-list .phase-row[data-id="product"] .phase-row-off .phase-skip').click()`); // the call's hint may sit over it
+      await sleep(200);
+      assert.equal(await tab.eval(`document.querySelector('#setup-phase-list .phase-row[data-id="product"] .phase-row-off-word').textContent`), 'Skipped');
+      await tab.eval(`document.querySelector('#setup .action-bar-save, .setup .action-bar-save, .action-bar-save').click()`);
+      await sleep(1200);
+      assert.deepEqual((await api('GET', `/api/spaces/${side.id}`)).json.space.phases.product, { skipped: true });
+      assert.deepEqual((await api('GET', `/api/spaces/${side.id}/phases`)).json.phases.filter((p) => !p.skipped).map((p) => p.id), ['design', 'dev']);
+      assert.equal((await api('PATCH', `/api/spaces/${side.id}`, { phases: null })).status, 200);
+      await tab.close();
+    });
+  }
 } finally {
   for (const t of tabs) await t.close().catch(() => {});
   if (browser) await browser.close?.().catch?.(() => {});

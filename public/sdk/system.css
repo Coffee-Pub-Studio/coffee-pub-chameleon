@@ -3522,6 +3522,44 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 /* Days no phase covers: a thin empty slice, a dashed neutral hairline (today's line stands in it when today falls there). */
 .sdk-gap { position: absolute; top: var(--jr-seg-top); left: var(--x); box-sizing: border-box; width: var(--w); height: var(--jr-seg-h); border: 1px dashed var(--edge-hairline); border-radius: var(--radius-medium); overflow: hidden; pointer-events: none; }
 
+/* ---- side by side (the parallel measure, plan-progress-tracks.md step 3): one short bar per phase in place of the segments ----
+   Each bar (.sdk-strip-bar, its words Phases.phaseBars') is the phase's icon, its name, the Progress family's bar (host.ui.progress:
+   .sdk-progress-line, .sdk-progress, .sdk-progress-fill, .sdk-progress-words) filled in the phase's own colour (--tint, as a segment's),
+   and "4 of 9", "done" or "No work yet". When they do not fit they give way, as the segments do (space.js layoutBars measures):
+   first the words (data-label="name"), then the names (data-label="none"); the bars stay. A bar's name and words are its tooltip. */
+.sdk-journey[data-bars] { display: flex; align-items: center; gap: var(--space-3); overflow: hidden; }
+.sdk-strip-bar {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--jr-chip-gap);
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 280px;
+  height: var(--jr-chip-h);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  color: var(--text-bar);
+  font-size: var(--text-13);
+  font-weight: var(--weight-medium);
+  line-height: var(--jr-seg-line);
+  white-space: nowrap;
+}
+.sdk-strip-bar:hover { background: color-mix(in srgb, var(--text-bar) var(--jr-fact), transparent); }
+.sdk-strip-bar:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sdk-strip-bar-icon { flex: none; font-size: var(--icon-12); color: inherit; }
+.sdk-strip-bar-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sdk-strip-bar > .sdk-progress-line { flex: 1 1 auto; min-width: 24px; }
+.sdk-strip-bar .sdk-progress {
+  --pg-fill: var(--tint, var(--accent-fill));
+  --pg-track: color-mix(in srgb, var(--tint, var(--accent-fill)) var(--jr-ahead), transparent);
+  flex: 1 1 48px;
+  min-width: 24px;
+}
+.sdk-strip-bar .sdk-progress-words { color: var(--jr-muted); font-size: var(--text-12); }
+.sdk-journey[data-label="name"] .sdk-progress-words,
+.sdk-journey[data-label="none"] :is(.sdk-strip-bar-name, .sdk-progress-words) { display: none; }
+
 /* ---- the phases sheet's band (the Set up phase band, phase-sheet.js): 58px, the same fills as the journey bar ----
    Each band a fill of its phase's tint by state (past 12%, ahead 22%, current the selected fill with its name in the accent mix
    and "Now"), the neutral hairline, the medium corner; no coloured top edge and no ring. Today is a 2px dashed neutral line
@@ -3592,6 +3630,15 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   /* A segment is reached by a taller invisible area; a long press shows its name and dates (the shared tooltip). */
   .sdk-strip .sdk-band::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -3px; } /* under the chip's middle: a tap there is the chip's */
   .sdk-strip .sdk-journey > .sdk-gap { display: none; }
+  /* Side by side: the line split into one equal segment per bar, each filled by its own share in its own colour; no names or words
+     (the label says the count). A long press on a segment shows its name and words, as a segment's does. */
+  .sdk-strip .sdk-journey[data-bars] { display: flex; align-items: stretch; gap: var(--jr-line-foot); overflow: visible; }
+  .sdk-strip .sdk-strip-bar { position: relative; flex: 1 1 0; max-width: none; height: var(--jr-line); padding: 0; border-radius: var(--radius-min); }
+  .sdk-strip .sdk-strip-bar > :not(.sdk-progress-line) { display: none; }
+  .sdk-strip .sdk-strip-bar > .sdk-progress-line { flex: 1 1 auto; gap: 0; min-width: 0; height: var(--jr-line); }
+  .sdk-strip .sdk-strip-bar .sdk-progress { --pg-h: var(--jr-line); flex: 1 1 auto; min-width: 0; max-width: none; border-radius: var(--radius-min); }
+  .sdk-strip .sdk-strip-bar .sdk-progress-words { display: none; }
+  .sdk-strip .sdk-strip-bar::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -3px; }
   /* The phases sheet's band: 52px, the names only (the dates are in the rows). */
   .sdk-phase-bands { height: var(--jr-phase-h-phone); }
   .sdk-phase-band { padding: var(--space-1) var(--jr-band-pad-icon); }

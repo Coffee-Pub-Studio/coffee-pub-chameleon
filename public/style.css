@@ -8489,6 +8489,57 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   min-height: 0;
 }
 
+/* Side by side (the parallel measure, plan-progress-tracks.md step 3): one row per bar, its swatch, icon and name, then its bar in
+   the phase's colour with its words (host.ui.progress); no dates, no switches. On a phone the bar goes under the name. */
+.phase-bars {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phase-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 2fr);
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 5px 8px;
+  border-top: 1px solid var(--border);
+}
+
+.phase-bar:first-child {
+  border-top: 0;
+}
+
+.phase-bar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.phase-bar .sdk-progress {
+  flex: 1 1 auto;
+  max-width: none;
+  background: color-mix(in srgb, var(--tint, var(--accent)) 22%, transparent);
+}
+
+.phase-bar .sdk-progress-fill {
+  background: var(--tint, var(--accent));
+}
+
+.phase-bar .sdk-progress-words {
+  min-width: 6em;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .phase-bar {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px 4px;
+  }
+}
+
 /* Read-only: the rows are the same, the inputs disabled, no buttons. */
 .phase-sheet.read-only .phase-rows-head > span:last-child,
 .phase-sheet.read-only .phase-row-tools,
@@ -9143,6 +9194,26 @@ h4.setup-subheading {
   grid-template-areas: "name name" "start end" "days tools" "problem problem";
   gap: 6px 10px;
   padding: 8px 2px;
+}
+
+/* Side by side (the parallel measure, space-setup.js): one line per phase, its name, what its bar says and Skip; no dates. */
+.space-setup .phase-list[data-side] .phase-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "name done tools" "problem problem problem";
+  min-height: 44px;
+}
+
+.space-setup .phase-list[data-side] .phase-row-done {
+  grid-area: done;
+  color: var(--text-dim);
+  font-size: var(--text-13);
+  white-space: nowrap;
+}
+
+.space-setup .phase-list[data-side] .phase-row-off {
+  grid-area: tools;
+  justify-content: flex-end;
+  min-height: 0;
 }
 
 .space-setup .phase-row-field {
