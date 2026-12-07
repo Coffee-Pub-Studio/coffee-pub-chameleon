@@ -220,6 +220,42 @@
     return { version: 8, glyphs: o.glyphs, sources, layers: all };
   }
 
+  // --- pins keep the map's own names away -------------------------------------------------------------------------------------
+  // The pins are page elements, so the map library cannot tell that one sits on a neighbourhood's name (a saved place at the heart
+  // of "Little Italy" put its pin on top of the name). So every pin also has an invisible box on the map, drawn above the names
+  // and placed first: a name whose box would touch one is left out. The box is a transparent picture, so nothing shows and no sprite
+  // or setting is needed. A pin stands with its tip on the point (anchor 'bottom'), its body above and its name below; a cluster
+  // is centred on the point.
+  const KEEPOUT = { id: 'pin-keepout', width: 44, height: 58, tipUp: 4 };
+  const keepoutImage = () => ({ width: KEEPOUT.width, height: KEEPOUT.height, data: new Uint8Array(KEEPOUT.width * KEEPOUT.height * 4) });
+  // `pins` is [{ lng, lat, anchor }]; the result is the GeoJSON the keep-out layer reads.
+  function keepoutFeatures(pins) {
+    return {
+      type: 'FeatureCollection',
+      features: (pins || []).filter((p) => p && Number.isFinite(p.lng) && Number.isFinite(p.lat)).map((p) => ({
+        type: 'Feature',
+        properties: { anchor: p.anchor === 'bottom' ? 'bottom' : 'center' },
+        geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
+      })),
+    };
+  }
+  // A layer that is never drawn (a transparent picture) and always placed (it may overlap anything), so the names that would touch it
+  // are the ones dropped. It is added last, so it is placed before every name.
+  function keepoutLayer() {
+    return {
+      id: KEEPOUT.id,
+      type: 'symbol',
+      source: KEEPOUT.id,
+      layout: {
+        'icon-image': KEEPOUT.id,
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': false,
+        'icon-padding': 0,
+        'icon-offset': ['case', ['==', ['get', 'anchor'], 'bottom'], ['literal', [0, -KEEPOUT.tipUp]], ['literal', [0, 0]]],
+      },
+    };
+  }
+
   // --- a picture map: a picture of an invented world, as one raster PMTiles file (plan-map-image) -----------------------
 
   // The edges of the web map's square, just inside: the library draws nothing past 85.0511 degrees of latitude, and its
