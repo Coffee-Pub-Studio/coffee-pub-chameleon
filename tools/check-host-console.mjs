@@ -701,6 +701,47 @@ try {
       } finally { await tab.close(); }
     }
   });
+  // Side by side (plan-progress-tracks.md, step 4): the choice, Main hidden and the hint shown as it is picked, a new row too; another
+  // choice brings Main back; a template opened with it saved draws it so.
+  await test('Template editor Phases tab: Side by side hides Main and shows its hint, live, at 1280 and 390', async () => {
+    for (const [width, mode] of [[1280, 'dark'], [1280, 'light'], [390, 'dark'], [390, 'light']]) {
+      const tab = await openTab(port, { cookie, width, mode });
+      try {
+        const vis = "(e) => Boolean(e && e.getBoundingClientRect().height > 0)";
+        const state = () => tab.evaluate(`(() => { const vis = ${vis}; return { main: [...document.querySelectorAll('#te-phases .te-phase-main')].map(vis), mainWords: vis(document.getElementById('te-phases-main')), hint: vis(document.getElementById('te-measure-side')), options: [...document.getElementById('te-measure').options].map((o) => o.textContent) }; })()`);
+        const pick = (v) => tab.evaluate(`(() => { const m = document.getElementById('te-measure'); m.value = '${v}'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+        await tab.go('#templates/travel/phases');
+        await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .phase-row').length > 0`, `Travel's phases at ${width}`);
+        let s = await state();
+        assert.ok(s.options.includes('Side by side: each fills as its work is done'), `the choice is offered (${s.options})`);
+        assert.deepEqual([s.main.every(Boolean), s.mainWords, s.hint], [true, true, false], `the dates: Main shown, no hint, at ${width}`);
+        await pick('parallel');
+        s = await state();
+        assert.deepEqual([s.main.some(Boolean), s.mainWords, s.hint], [false, false, true], `side by side: Main hidden, its hint shown, at ${width}`);
+        assert.equal(await tab.evaluate("document.getElementById('te-measure-side').textContent"), 'Each phase is its own bar. Tasks and planner entries that name it fill it.');
+        await tab.evaluate("document.getElementById('te-phase-add').click()");
+        assert.equal((await state()).main.some(Boolean), false, `a row added under it has no Main either, at ${width}`);
+        assert.deepEqual(await tab.layoutProblems(), [], `the Phases tab side by side at ${width}`);
+        await tab.shot('template-editor-phases-side');
+        await tab.evaluate("(() => { const rows = document.querySelectorAll('#te-phases [data-phase=remove]'); rows[rows.length - 1].click(); return true; })()");
+        await pick('goals');
+        s = await state();
+        assert.deepEqual([s.main.every(Boolean), s.mainWords, s.hint], [true, true, false], `another choice brings Main back at ${width}`);
+      } finally { await tab.close(); }
+    }
+    // A template saved side by side opens with Main hidden.
+    const made = await call(port, 'POST', 'admin', '/api/host/templates/project/duplicate', { id: 'side-copy', name: 'Side copy' }, { cookie });
+    assert.ok(made.status < 300, made.text);
+    const patched = await call(port, 'PATCH', 'admin', '/api/host/templates/side-copy', { phaseMeasure: 'parallel' }, { cookie });
+    assert.ok(patched.status < 300, patched.text);
+    const tab = await openTab(port, { cookie, width: 1280 });
+    try {
+      await tab.go('#templates/side-copy/phases');
+      await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .phase-row').length > 0 && document.getElementById('te-measure').value === 'parallel'`, 'the saved side by side template');
+      assert.deepEqual(await tab.evaluate("({ main: [...document.querySelectorAll('#te-phases .te-phase-main')].some((e) => e.getBoundingClientRect().height > 0), kept: [...document.querySelectorAll('#te-phases [data-phase-main]')].some((b) => b.checked), hint: document.getElementById('te-measure-side').getBoundingClientRect().height > 0 })"), { main: false, kept: true, hint: true }, 'opened side by side: Main hidden, the saved main kept, the hint shown');
+    } finally { await tab.close(); }
+    { const rm = await call(port, 'DELETE', 'admin', '/api/host/templates/side-copy', undefined, { cookie }); assert.ok(rm.status < 300, rm.text); }
+  });
   await test('Template editor tabs at 390: a strip that scrolls inside itself, every part reachable, no sideways page scroll', async () => {
     const tab = await openTab(port, { cookie, width: 390 });
     try {

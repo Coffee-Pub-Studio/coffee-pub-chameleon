@@ -353,7 +353,8 @@ async function loadModuleIds() {
 const iconField = (value, label, placeholder) => `<span class="icon-field"><i class="fa-solid fa-${escapeHtml(value || placeholder)} fa-fw" aria-hidden="true"></i><input type="text" data-icon maxlength="40" value="${escapeHtml(value || '')}" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(label)}" autocapitalize="off" spellcheck="false"></span>`;
 const CALL_POSITIONS = [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'], ['float', 'Floating'], ['workspace', 'In the workspace'], ['window', 'In its own window']];
 const CALL_LAYOUTS = [['grid', 'Grid'], ['strip', 'Strip'], ['focus', 'Focus'], ['spotlight', 'Spotlight']];
-const MEASURES = [['dates', 'Its dates'], ['goals', 'Its goals'], ['progress', 'Progress']];
+// `parallel` (plan-progress-tracks.md, step 4): the phases are bars side by side; the Main choice is hidden under it (a saved main stays).
+const MEASURES = [['dates', 'Its dates'], ['goals', 'Its goals'], ['progress', 'Progress'], ['parallel', 'Side by side: each fills as its work is done']];
 const options = (list, value) => list.map(([v, l]) => `<option value="${escapeHtml(v)}"${v === value ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('');
 
 async function openEditor(t, cantOpen = {}) {
@@ -401,6 +402,7 @@ async function openEditor(t, cantOpen = {}) {
   $('te-call-layout').innerHTML = options(CALL_LAYOUTS, c.layout || 'grid');
   renderPhases((t && t.phases) || []);
   $('te-measure').innerHTML = options(MEASURES, (t && t.phaseMeasure) || 'dates');
+  showMeasure();
   $('te-reactions').replaceChildren(...((t && t.reactions) || []).map(reactionRow));
   $('te-icon-set').value = ((t && t.iconSet) || []).join(' ');
   previewIconSet();
@@ -421,18 +423,24 @@ function phaseRow(phase = {}, i = 0) {
   row.innerHTML = `<input type="text" data-phase-id maxlength="32" value="${escapeHtml(phase.id || '')}" placeholder="planning" aria-label="Phase id" autocapitalize="off" spellcheck="false">`
     + `<input type="text" data-phase-label maxlength="40" value="${escapeHtml(phase.label || '')}" placeholder="Planning" aria-label="Phase label">`
     + `<input type="text" data-colour-field data-phase-color aria-label="Phase colour" value="${escapeHtml(window.Phases ? window.Phases.colorOf(phase, i) : '')}">`
-    + `<label class="sdk-choice-row"><input type="checkbox" data-phase-main${phase.main ? ' checked' : ''}><span class="sdk-choice-text">Main</span></label>`
+    + `<label class="sdk-choice-row te-phase-main"${$('te-measure').value === 'parallel' ? ' hidden' : ''}><input type="checkbox" data-phase-main${phase.main ? ' checked' : ''}><span class="sdk-choice-text">Main</span></label>`
     + `<span class="list-tools"><button type="button" class="btn btn-small" data-phase="up" aria-label="Move up"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>`
     + `<button type="button" class="btn btn-small" data-phase="down" aria-label="Move down"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>`
     + `<button type="button" class="btn btn-small danger" data-phase="remove">Remove</button></span>`;
   return row;
 }
 // With no phase rows there is no strip to measure, so the measure is hidden (its saved value stays) and a plain line says so.
+// Side by side (`parallel`) hides the Main choice and its sentence and shows its hint, following the select as it changes.
 function showMeasure() {
   const none = $('te-phases').childElementCount === 0;
   $('te-phases-none').hidden = !none;
   $('te-measure-field').hidden = none;
+  const side = $('te-measure').value === 'parallel';
+  $('te-measure-side').hidden = none || !side;
+  $('te-phases-main').hidden = side;
+  for (const main of $('te-phases').querySelectorAll('.te-phase-main')) main.hidden = side;
 }
+$('te-measure').addEventListener('change', showMeasure);
 function renderPhases(phases) {
   $('te-phases').replaceChildren(...(phases || []).slice(0, MAX_PHASES).map((p, i) => phaseRow(p, i)));
   colourFields($('te-phases'));

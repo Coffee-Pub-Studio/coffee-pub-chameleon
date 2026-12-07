@@ -2439,12 +2439,15 @@ placeColumnTools(); // now that the two exist
 // dot and name; the chip, `phase-chip`), the track (journeyLayout, public/journey-layout.js: one segment per phase, as wide as its
 // phase is long and never under what lets it be read, each saying its name and then its dates, "done" on a past phase, ", now" and
 // "day 31 of 86" on the one we are in, filled as far as today with a thin line, no number on it; a phase with no dates a dashed
-// segment, the days no phase covers a thin empty slice), the closing block (what the measure counts, "1 of 3 goals done", over what
-// is next, "Review in 56 days"), the countdown to the main phase when it is further off than the next phase, then the facts modules
+// segment, the days no phase covers a thin empty slice), the closing block (what the measure counts, "3 of 5 done" or "1 of 3 phases
+// done", over what is next, "Review in 56 days"), the countdown to the main phase when it is further off than the next phase, then the facts modules
 // report (host.facts, up to three chips) and the count (host.attention) at the right. The words are Phases.phaseTrack's (public/
 // phases.js), from the template's phases (branding.phases) and this space's dates (its presence record's `phases` and `createdAt`,
 // refreshed by the presence poll, and by my own save) through the one rule (window.Phases), and, under a goals or progress measure,
-// the phase states (phaseStates). Nothing but the sheet opens from it (phases only inform): the label, the track, the closing block
+// the phase states (phaseStates). Under the parallel measure (plan-progress-tracks.md, step 3) the track is the side by side bars
+// instead (Phases.phaseBars, layoutBars below): one short bar per phase, the label "Phases" over all the work ("12 of 30 done"; with
+// one phase its words over its name), the closing block the rule ("Fills as work is done"). Nothing but the sheet opens from it
+// (phases only inform): the label, the track, the closing block
 // and the days to go all open the same Phases sheet. Shown on every layout tab whenever the space has phases; never with no phases,
 // for a guest, in an aside or while home is shown over the space. Its look is system.css's (journey block).
 // Wider than a phone it is an element tool of the space bar's left zone (`phase-chip`, the `secondary` bar: that row is the strip,
@@ -2480,7 +2483,7 @@ statusTrack.setAttribute('aria-label', 'Journey');
 const statusToGo = document.createElement('button');
 statusToGo.type = 'button';
 statusToGo.className = 'sdk-strip-chip sdk-strip-count'; // the countdown to the main phase; it opens the phases too
-// The closing block: what the measure counts (goals done, phases done; nothing under the dates) over what is next.
+// The closing block: what the measure counts (the work done, phases done; nothing under the dates) over what is next.
 const statusClose = document.createElement('button');
 statusClose.type = 'button';
 statusClose.className = 'sdk-strip-chip sdk-strip-close';
@@ -2517,7 +2520,8 @@ let phaseIcons = {}; // phase id -> its icon, when the template gives one
 let envPhases = []; // the environment's phases, from /api/branding, cleaned by the rule: what Home and a space with no look of its own read
 let envPhaseIcons = {};
 // What the template's measure says of each phase of this space (GET /api/spaces/:id/phases, plan-templates-redesign.md, step 6):
-// { measure, phases: [{ id, label, done?, goals?: { done, total }, current? }] } while the measure is goals or progress, else null.
+// { measure, phases: [{ id, label, done?, goals?: { done, total }, work?: { done, total }, current?, skipped? }] } while the measure is
+// goals, progress or parallel, else null.
 let phaseStates = null;
 let phaseMeasure = 'dates';
 // The look (words, verbs, phases) of the space I am in, as the server sent it for that space (plan-space-templates.md, step 2):
@@ -2551,7 +2555,7 @@ function adoptLook(id, look) {
   spaceCall = look.call && typeof look.call === 'object' ? look.call : null;
   templatePhases = phasesOf(look.phases);
   phaseIcons = iconsOf(look.phases);
-  phaseMeasure = look.phaseMeasure === 'goals' || look.phaseMeasure === 'progress' ? look.phaseMeasure : 'dates';
+  phaseMeasure = ['goals', 'progress', 'parallel'].includes(look.phaseMeasure) ? look.phaseMeasure : 'dates';
   phaseStates = null;
   if (phaseMeasure !== 'dates') loadPhaseStates();
   setSpaceLook(look);
@@ -2657,6 +2661,7 @@ function drawStatusTrack(track, bands, today) {
   } else statusToGo.replaceChildren();
 }
 function layoutJourney() {
+  if (barsSpec) { layoutBars(); return; }
   const L = window.JourneyLayout;
   if (!journeySpec || !L || statusStrip.hidden) return;
   const width = statusTrack.getBoundingClientRect().width;
@@ -2728,11 +2733,108 @@ function layoutJourney() {
   });
   statusTrack.replaceChildren(...out);
 }
+// --- side by side (the parallel measure, plan-progress-tracks.md step 3): one short bar per phase in the track's place ---
+// Phases.phaseBars' words, each bar drawn with host.ui.progress (window.hostProgress) in its phase's colour (--tint, as a segment's).
+// Drawn again only when the bars' words change; fitted to the track's width on every change of it (the same ResizeObserver).
+let barsSpec = null; // Phases.phaseBars' answer while the strip draws bars, else null
+let barsDrawn = '';
+function drawStatusBars(spec) {
+  const key = JSON.stringify(spec.bars);
+  journeySpec = null;
+  journeyDrawn = '';
+  barsSpec = spec;
+  statusTrack.setAttribute('aria-label', 'Phases');
+  statusTrack.dataset.bars = '';
+  statusToGo.hidden = true;
+  statusToGo.replaceChildren();
+  // The closing block: the rule ("Fills as work is done"); the label says the count. Its label and title say both.
+  const closeKey = JSON.stringify(['bars', spec.close]);
+  statusClose.hidden = false;
+  if (statusClose.dataset.key !== closeKey) {
+    statusClose.dataset.key = closeKey;
+    const rule = statusClose.ownerDocument.createElement('span');
+    rule.className = 'sdk-strip-next';
+    rule.textContent = spec.close.rule.replace(/\.$/, '');
+    statusClose.replaceChildren(rule);
+    const said = [spec.close.tally, spec.close.rule.replace(/\.$/, '')].filter(Boolean).join('. ');
+    statusClose.setAttribute('aria-label', `${said}. Phases`);
+    statusClose.title = [spec.close.tally, spec.close.rule].filter(Boolean).join('. ');
+  }
+  if (key !== barsDrawn) {
+    barsDrawn = key;
+    const doc = statusTrack.ownerDocument;
+    statusTrack.replaceChildren(...spec.bars.map((b) => {
+      const bar = doc.createElement('span');
+      bar.className = 'sdk-strip-bar';
+      bar.dataset.id = b.id;
+      bar.style.setProperty('--tint', b.color); // the phase's own colour (Phases.colorOf)
+      bar.dataset.tip = b.said;
+      bar.setAttribute('aria-label', `${b.said}. Phases`);
+      bar.tabIndex = 0;
+      if (b.icon) {
+        const icon = doc.createElement('i');
+        icon.className = `fa-solid fa-${b.icon} sdk-strip-bar-icon`;
+        icon.setAttribute('aria-hidden', 'true');
+        bar.appendChild(icon);
+      }
+      const name = doc.createElement('span');
+      name.className = 'sdk-strip-bar-name';
+      name.textContent = b.label;
+      const line = doc.createElement('span');
+      bar.append(name, line);
+      if (window.hostProgress) {
+        window.hostProgress(line, { done: b.done, total: b.total, label: b.label, words: () => b.words });
+        line.querySelector('.sdk-progress').setAttribute('aria-hidden', 'true'); // the bar's own label says it
+      }
+      return bar;
+    }));
+    statusTrack.dataset.label = 'full';
+  }
+  layoutBars(true);
+}
+// The bars give way as the segments do: first the words (data-label="name"), then the names ("none"), the bars kept. Each step is
+// tried widest first and kept when every bar shows its name whole (and its words, at "full") and nothing runs past the track.
+let barsFit = '';
+function layoutBars(force = false) {
+  if (!barsSpec || statusStrip.hidden) return;
+  const width = statusTrack.getBoundingClientRect().width;
+  if (!width) return;
+  const phone = journeyPhone();
+  const key = JSON.stringify([Math.round(width), phone, barsDrawn]);
+  if (!force && key === barsFit) return;
+  barsFit = key;
+  if (phone) { statusTrack.dataset.label = 'none'; return; }
+  const bars = [...statusTrack.querySelectorAll('.sdk-strip-bar')];
+  const whole = (mode) => {
+    statusTrack.dataset.label = mode;
+    if (statusTrack.scrollWidth > statusTrack.clientWidth + 1) return false;
+    return bars.every((bar) => {
+      const name = bar.querySelector('.sdk-strip-bar-name');
+      const words = bar.querySelector('.sdk-progress-words');
+      const bad = (el) => el && el.getClientRects().length && el.scrollWidth > el.clientWidth + 1;
+      const track = bar.querySelector('.sdk-progress');
+      return !bad(name) && !bad(words) && (!track || track.getBoundingClientRect().width >= 24);
+    });
+  };
+  if (!whole('full') && !whole('name')) statusTrack.dataset.label = 'none';
+}
+// Leaving the bars (another measure, another space): the track is the segments' again.
+function leaveStatusBars() {
+  if (!barsSpec && !('bars' in statusTrack.dataset)) return;
+  barsSpec = null;
+  barsDrawn = '';
+  barsFit = '';
+  delete statusTrack.dataset.bars;
+  delete statusTrack.dataset.label;
+  statusTrack.setAttribute('aria-label', 'Journey');
+  statusTrack.replaceChildren();
+  statusClose.dataset.key = '';
+}
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => layoutJourney()).observe(statusTrack);
 // A band's name and dates are its tooltip: the shared one (public/tooltip.js, the Tooltips family) reads its data-tip, on
 // hover, on keyboard focus, and on a phone's line on a long press. A band is a way into the phases from the keyboard too
 // wider than a phone, as a press on the bar is with the mouse.
-const barBand = (event) => (event.target && event.target.closest ? event.target.closest('.sdk-band[data-tip]') : null);
+const barBand = (event) => (event.target && event.target.closest ? event.target.closest('.sdk-band[data-tip], .sdk-strip-bar[data-tip]') : null);
 statusTrack.addEventListener('keydown', (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && barBand(event) && !journeyPhone()) { event.preventDefault(); openPhaseSheetFrom(phaseChip); }
 });
@@ -3063,6 +3165,8 @@ function updatePhaseChip() {
   drawAttentionCount();
   drawFacts();
   if (!show || !R || !phasesWanted()) return;
+  if (phaseMeasure === 'parallel') { drawBarsChip(R); fitFacts(); return; }
+  leaveStatusBars();
   const today = phaseToday();
   const bands = phaseTimeline();
   // The measure is the template's, known before the states arrive: the rule line is right from the first paint (phases: [] says no states yet).
@@ -3076,9 +3180,31 @@ function updatePhaseChip() {
     phaseChip.setAttribute('aria-label', `${track.said}. Phases`);
   }
   // The dot takes the colour of the phase the label names.
+  phaseChip.querySelector('.sdk-strip-dot').hidden = false;
   phaseChip.querySelector('.sdk-strip-dot').style.setProperty('--tint', track.label.color);
   drawStatusTrack(track, bands, today);
   fitFacts(); // the label or the track may have changed the room
+}
+// Side by side (the parallel measure): the label says all the work ("Phases" over "12 of 30 done"; one phase: its words over its
+// name), with no dot (no one phase is "now"); the track is the bars. Nothing is drawn until the states arrive (a bar's words are
+// the server's count, and "No work yet" before it would be wrong).
+function drawBarsChip(R) {
+  const spec = phaseStates ? R.phaseBars(phaseStates, { phases: templatePhases }) : null;
+  if (!spec) {
+    leaveStatusBars();
+    statusClose.hidden = true;
+    statusToGo.hidden = true;
+    if (phaseChip.dataset.said) { phaseChip.dataset.said = ''; writeLabel({ of: '', name: '' }); }
+    return;
+  }
+  if (phaseChip.dataset.said !== spec.said) {
+    phaseChip.dataset.said = spec.said;
+    writeLabel(spec.label);
+    phaseChip.title = `${spec.said}. Phases`;
+    phaseChip.setAttribute('aria-label', `${spec.said}. Phases`);
+  }
+  phaseChip.querySelector('.sdk-strip-dot').hidden = true;
+  drawStatusBars(spec);
 }
 async function savePhases(dates) {
   // Only the phases this space shows: dates held for a phase its template no longer has are not sent (the server keeps them).
@@ -3099,9 +3225,13 @@ const phaseRoleWords = () => ({ owner: word('owner'), moderator: word('moderator
 function openPhaseSheetFrom(opener) {
   const space = phaseSpaceRecord();
   if (!space || !phaseRule()) return;
-  const here = phaseRule().phaseTrack(phaseTimeline(), phaseToday(), phaseStates || { measure: phaseMeasure, phases: [] }, phaseIcons, phaseRoleWords());
+  // Side by side: the sheet lists the bars, read only (Phases.phaseBars); else the timeline's rows.
+  const bars = phaseMeasure === 'parallel' && phaseStates ? phaseRule().phaseBars(phaseStates, { phases: templatePhases }) : null;
+  if (phaseMeasure === 'parallel' && !bars) return; // the strip draws nothing either until the count is in
+  const here = bars ? null : phaseRule().phaseTrack(phaseTimeline(), phaseToday(), phaseStates || { measure: phaseMeasure, phases: [] }, phaseIcons, phaseRoleWords());
   openPhaseSheet({
-    measureWords: here ? [here.close.tally, here.close.rule].filter(Boolean).join('. ') : '',
+    bars,
+    measureWords: bars ? [bars.close.tally, bars.close.rule].filter(Boolean).join('. ') : here ? [here.close.tally, here.close.rule].filter(Boolean).join('. ') : '',
     phases: templatePhases,
     dates: space.phases || {},
     created: space.createdAt,
@@ -3258,6 +3388,7 @@ function enterSetup({ tab = location.hash } = {}) {
     moderator: isModeratorHere(),
     onFixedSaved: () => refreshLayouts(), // a Fixed Workspace's switch was saved (Modules tab): the values the page holds follow
     phases: templatePhases, // drawn inline in the phases tab, a draft saved with Save (the chip's sheet is its own)
+    measure: phaseMeasure, // the template's: under parallel the tab has no dates and no Done switches (plan-progress-tracks.md)
     rule: phaseRule(),
     today: phaseToday(),
     tab,

@@ -678,8 +678,8 @@ export function createSpaceSetup(deps) {
           <input type="date" class="phase-date" id="setup-phase-first-day">
           <button type="button" class="btn btn-small" id="setup-phase-first-go">Start</button>
         </div>
-        <ol class="phase-list setup-phase-list" id="setup-phase-list" aria-labelledby="setup-phases-heading">${rows}</ol>
-        <p class="hint">Each phase starts the day after the one before ends. Skip a phase to leave it out of the bar.</p>
+        <ol class="phase-list setup-phase-list" id="setup-phase-list" aria-labelledby="setup-phases-heading"${state.measure === 'parallel' ? ' data-side' : ''}>${rows}</ol>
+        <p class="hint" id="setup-phases-hint">${state.measure === 'parallel' ? 'Skip a phase to leave it out of the bars.' : 'Each phase starts the day after the one before ends. Skip a phase to leave it out of the bar.'}</p>
         <p class="setup-phases-status" id="setup-phases-status" role="status" aria-live="polite"></p></section>`;
   }
 
@@ -1435,10 +1435,26 @@ export function createSpaceSetup(deps) {
     const R = state.rule;
     const bands = phaseTimeline();
     const rows = rowsOf(bands, { rule: R });
-    q('#setup-phases-now').textContent = state.today ? `Today, ${fmtDay(state.today)}: ${R.chipWords(bands, state.today)}` : R.chipWords(bands, state.today);
+    // Side by side (the parallel measure, plan-progress-tracks.md step 4): no dates, no Main and no Done switches (what is stored
+    // stays); a row is its name and, for the owner, Skip or Unskip (a skipped phase leaves the bars). The rule line says what fills them.
+    const side = state.measure === 'parallel';
+    q('#setup-phases-now').textContent = side ? '' : state.today ? `Today, ${fmtDay(state.today)}: ${R.chipWords(bands, state.today)}` : R.chipWords(bands, state.today);
     for (const r of rows) {
       const row = phaseRow(r.id);
       if (!row) continue;
+      if (side) {
+        row.classList.remove('off', 'current', 'main');
+        row.classList.toggle('skipped', r.skipped);
+        row.querySelector('[data-phase-tag="now"]').hidden = true;
+        row.querySelector('[data-phase-tag="main"]').hidden = true;
+        for (const sel of ['.phase-row-start', '.phase-row-end', '.phase-row-tools', '.phase-add']) row.querySelector(sel).hidden = true;
+        row.querySelector('.phase-row-days').textContent = '';
+        row.querySelector('.phase-row-off').hidden = false;
+        row.querySelector('.phase-row-off .phase-skip').hidden = !r.canSkip;
+        row.querySelector('.phase-unskip').hidden = !r.skipped;
+        row.querySelector('.phase-row-off-word').textContent = r.skipped ? 'Skipped' : '';
+        continue;
+      }
       row.classList.toggle('off', !r.dated);
       row.classList.toggle('skipped', r.skipped);
       row.classList.toggle('current', r.current);
@@ -1462,9 +1478,10 @@ export function createSpaceSetup(deps) {
       row.querySelector('.phase-unskip').hidden = !r.skipped;
       row.querySelector('.phase-row-off-word').textContent = r.skipped ? 'Skipped' : 'Not scheduled';
     }
-    const nothing = !Object.values(R.cleanDates(state.draft.phases)).some((span) => !span.skipped);
+    const nothing = !side && !Object.values(R.cleanDates(state.draft.phases)).some((span) => !span.skipped);
     const first = q('#setup-phase-first');
     first.hidden = !nothing;
+    if (side) paintDone();
     const firstDay = q('#setup-phase-first-day');
     if (nothing && !firstDay.value) firstDay.value = state.today || '';
   }
@@ -1483,6 +1500,7 @@ export function createSpaceSetup(deps) {
   function paintDone() {
     const note = q('#setup-phases-measure');
     const got = state && state.phaseStates;
+    if (note && state.measure === 'parallel' && (!got || got.measure === 'parallel')) { paintBarsDone(note, got); return; }
     if (!note || !got) return;
     const goals = got.measure === 'goals';
     note.hidden = got.measure !== 'goals' && got.measure !== 'progress';
@@ -1500,6 +1518,21 @@ export function createSpaceSetup(deps) {
         ? `<span class="phase-row-count">${p.goals.done} of ${p.goals.total} done</span>${p.done ? ' <span class="sdk-chip-tag" data-tone="ok">Done</span>' : ''}`
         : `<label class="sdk-choice-row phase-row-switch"><span class="sdk-choice-text">Done</span><input type="checkbox" class="sdk-switch" role="switch" data-phase-done="${esc(p.id)}" aria-label="${esc(p.label)} is done"${p.done ? ' checked' : ''}></label>`;
       box.closest('.phase-row').classList.toggle('done', p.done === true);
+    }
+  }
+  // Side by side: the note is the rule line ("Fills as work is done."), shown before the count is in; each row then says its bar's
+  // words (Phases.phaseBars: "4 of 9", "done", "No work yet"), and has no Done switch.
+  function paintBarsDone(note, got) {
+    note.hidden = false;
+    note.textContent = state.rule.ruleWords('parallel');
+    const cue = q('[data-cue="phases"]');
+    if (cue) cue.textContent = saveCue('phases');
+    const bars = got ? state.rule.phaseBars(got, { phases: state.phaseList }) : null;
+    for (const box of el.querySelectorAll('#setup-phase-list .phase-row-done')) {
+      const bar = bars ? bars.bars.find((b) => b.id === box.dataset.doneFor) : null;
+      box.hidden = !bar || box.closest('.phase-row').classList.contains('skipped');
+      box.innerHTML = bar && !box.hidden ? `<span class="phase-row-count">${esc(bar.words)}</span>` : '';
+      box.closest('.phase-row').classList.remove('done');
     }
   }
   el.addEventListener('change', async (event) => {
@@ -1555,12 +1588,17 @@ export function createSpaceSetup(deps) {
     });
   }
   function phaseSkip(id) {
-    const ok = phaseAnswer(id, state.rule.skipPhase(state.phaseList, state.draft.phases, id, { created: state.space.createdAt }), () => `${labelOf(id)} is skipped.`);
+    // Side by side the dates are not read, so a skip touches no other phase's: only this one is marked skipped.
+    const answer = state.measure === 'parallel'
+      ? { ok: true, dates: { ...state.rule.cleanDates(state.draft.phases), [id]: { skipped: true } } }
+      : state.rule.skipPhase(state.phaseList, state.draft.phases, id, { created: state.space.createdAt });
+    const ok = phaseAnswer(id, answer, () => `${labelOf(id)} is skipped.`);
     if (ok) phaseRow(id)?.querySelector('.phase-unskip')?.focus();
   }
   function phaseUnskip(id) {
-    const ok = phaseAnswer(id, state.rule.unskipPhase(state.phaseList, state.draft.phases, id), () => `${labelOf(id)} is back, not scheduled.`);
-    if (ok) phaseRow(id)?.querySelector('.phase-add')?.focus();
+    const side = state.measure === 'parallel';
+    const ok = phaseAnswer(id, state.rule.unskipPhase(state.phaseList, state.draft.phases, id), () => (side ? `${labelOf(id)} is back.` : `${labelOf(id)} is back, not scheduled.`));
+    if (ok) phaseRow(id)?.querySelector(side ? '.phase-row-off .phase-skip' : '.phase-add')?.focus();
   }
   function phaseAdd(id) {
     const ok = phaseAnswer(id, state.rule.addDatesFor(state.phaseList, state.draft.phases, id, { created: state.space.createdAt, today: state.today }), (bands) => {
@@ -2093,7 +2131,7 @@ export function createSpaceSetup(deps) {
       space, tabs, tab: null, opts, owner: Boolean(opts.owner), before, draft: copyOf(before),
       options: { modules: [], builtin: [] }, layouts: { system: [], shared: [], canSetDefault: true },
       image: { file: null, url: '', remove: false }, links: { guestToken: space.guestToken || null, allowGuests: space.allowGuests !== false },
-      users: null, saving: false, rule, phaseList, today: opts.today || null, installed: null, moduleSettings: null, fixedRows: [], fixedDraft: {},
+      users: null, saving: false, rule, phaseList, measure: opts.measure || 'dates', today: opts.today || null, installed: null, moduleSettings: null, fixedRows: [], fixedDraft: {},
     };
     el.dataset.who = opts.owner ? 'owner' : opts.moderator ? 'moderator' : 'member';
     draw();

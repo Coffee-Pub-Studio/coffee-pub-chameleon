@@ -18,7 +18,9 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 
 // The planners sit together under "Plans" (decision 46): they are alternatives.
 export const PLANNER_IDS = ['travel', 'schedule', 'goals'];
-const MEASURES = [['dates', 'Dates', 'Each phase has dates, set in Set up.'], ['goals', 'Goals', 'A phase is done when every planner entry that names it is done. One no entry names has a Done switch in Set up.'], ['progress', 'Progress', 'Each phase has a Done switch in Set up.']];
+// `parallel` (plan-progress-tracks.md, step 4): the phases are bars side by side, so the Main choice is hidden under it (a saved
+// main stays), and Set up has no dates or Done switches.
+const MEASURES = [['dates', 'Dates', 'Each phase has dates, set in Set up.'], ['goals', 'Goals', 'A phase is done when every planner entry and task that names it is done. One nothing names has a Done switch in Set up.'], ['progress', 'Progress', 'Each phase has a Done switch in Set up.'], ['parallel', 'Side by side: each fills as its work is done', 'Each phase is its own bar. Tasks and planner entries that name it fill it.']];
 export const measureName = (m) => (MEASURES.find(([v]) => v === m) || MEASURES[0])[1];
 
 // The modules a template can offer, { id, name, icon }: what `catalog` holds (the installed and the built-in ones), in order.
@@ -87,34 +89,42 @@ export function problemPlaces(problems, fields = [], marks = []) {
 // --- Phases -----------------------------------------------------------------------------------------------------------------
 // A phase's colour (decision 32): its own, else its place's default (Phases.colorOf), so a new row starts on its default and a save stores it.
 const phaseColour = (p, i) => (globalThis.Phases ? globalThis.Phases.colorOf(p, i) : (/^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color.toLowerCase() : ''));
-const phaseRow = (p, i) => `<div class="tp-phase" data-tp-phase="${e(p.id || '')}">`
+const phaseRow = (p, i, measure) => `<div class="tp-phase" data-tp-phase="${e(p.id || '')}">`
   + `<label class="tf-field"><span class="field-label">Name</span><input type="text" data-tp-label maxlength="40" autocomplete="off" value="${e(p.label || '')}"></label>`
   + `<div class="tf-field tp-phase-colour"><span class="field-label">Colour</span><input type="text" data-colour-field data-tp-color aria-label="Colour" value="${e(phaseColour(p, i))}"></div>`
   + `<label class="tf-field"><span class="field-label">Icon</span><input type="text" data-tp-icon maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" value="${e(p.icon || '')}" placeholder="Font Awesome name"></label>`
-  + `<label class="sdk-choice-row tp-main"><input type="checkbox" data-tp-main${p.main ? ' checked' : ''}><span class="sdk-choice-text">Main</span></label>`
+  + `<label class="sdk-choice-row tp-main"${measure === 'parallel' ? ' hidden' : ''}><input type="checkbox" data-tp-main${p.main ? ' checked' : ''}><span class="sdk-choice-text">Main</span></label>`
   + `<span class="tp-actions"><button class="btn btn-small" type="button" data-tp-up aria-label="Move earlier" data-tip="Move earlier">&uarr;</button><button class="btn btn-small" type="button" data-tp-down aria-label="Move later" data-tip="Move later">&darr;</button><button class="btn btn-small btn-danger" type="button" data-tp-remove>Remove</button></span></div>`;
 export function phasesHtml(t, { editable, word }) {
   const phases = Array.isArray(t && t.phases) ? t.phases : [];
   const measure = (t && t.phaseMeasure) || 'dates';
   const about = (MEASURES.find(([v]) => v === measure) || MEASURES[0])[2];
   if (!editable) {
-    const list = phases.length ? `<ol class="tp-phase-list">${phases.map((p, i) => `<li><span class="tp-phase-swatch" style="--tint: ${e(phaseColour(p, i))}" aria-hidden="true"></span>${p.icon ? `${iconTag(p.icon)} ` : ''}${e(p.label)}${p.main ? ' <span class="sdk-status" data-tone="neutral">Main</span>' : ''}</li>`).join('')}</ol>` : '<p class="hint">No phases.</p>';
+    const list = phases.length ? `<ol class="tp-phase-list">${phases.map((p, i) => `<li><span class="tp-phase-swatch" style="--tint: ${e(phaseColour(p, i))}" aria-hidden="true"></span>${p.icon ? `${iconTag(p.icon)} ` : ''}${e(p.label)}${p.main && measure !== 'parallel' ? ' <span class="sdk-status" data-tone="neutral">Main</span>' : ''}</li>`).join('')}</ol>` : '<p class="hint">No phases.</p>';
     // With no phases there is nothing to measure, so the page says only that (the saved measure stays).
     return `${phases.length ? `<dl class="tf-read">${line('Measured by', `${e(measureName(measure))}. <span class="hint">${e(about)}</span>`)}</dl>` : ''}<h3>Phases</h3>${list}`;
   }
   const options = MEASURES.map(([v, l]) => `<option value="${v}"${v === measure ? ' selected' : ''}>${e(l)}</option>`).join('');
   return `<div class="tf-labels"><div data-tp-measure-box${phases.length ? '' : ' hidden'}><h3>Measured by</h3><label class="tf-field"><span class="field-label">What tells a phase is done</span><select data-tp-measure>${options}</select></label>`
     + `<p class="hint" data-tp-measure-about>${e(about)}</p></div>`
-    + `<h3>Phases</h3><p class="hint">In order. The main one is the one the ${e(word('space'))} is about (up to 12 phases).</p><div class="tp-phases" data-tp-list>${phases.map((p, i) => phaseRow(p, i)).join('')}</div>`
+    + `<h3>Phases</h3><p class="hint">In order<span data-tp-main-hint${measure === 'parallel' ? ' hidden' : ''}>. The main one is the one the ${e(word('space'))} is about</span> (up to 12 phases).</p><div class="tp-phases" data-tp-list>${phases.map((p, i) => phaseRow(p, i, measure)).join('')}</div>`
     + `<p class="hint" data-tp-none${phases.length ? ' hidden' : ''}>No phases. ${e(word('space', { a: true, cap: true }))} of this template has no phase strip.</p>`
     + `<div class="row"><button class="btn btn-small" type="button" data-tp-add>Add a phase</button></div></div>`;
 }
 // With no phase rows there is no strip to measure, so the measure is hidden (its saved value stays) and a plain line says so.
 // The same line and rule as the host console's template editor (host-templates.js, showMeasure).
+// Side by side (`parallel`) hides the Main choice and its sentence, following the select as it changes (a saved main stays checked).
 function showMeasure(root) {
   const none = root.querySelector('[data-tp-list]').childElementCount === 0;
   root.querySelector('[data-tp-none]').hidden = !none;
   root.querySelector('[data-tp-measure-box]').hidden = none;
+  const measure = root.querySelector('[data-tp-measure]')?.value || 'dates';
+  const about = root.querySelector('[data-tp-measure-about]');
+  if (about) about.textContent = (MEASURES.find(([v]) => v === measure) || MEASURES[0])[2];
+  const side = measure === 'parallel';
+  for (const main of root.querySelectorAll('.tp-main')) main.hidden = side;
+  const hint = root.querySelector('[data-tp-main-hint]');
+  if (hint) hint.hidden = side;
 }
 export function readPhases(root, { editing = true } = {}) {
   const seen = new Set();
@@ -366,7 +376,7 @@ export function wirePages(root) {
     else if (t.closest('[data-tp-add]')) {
       const list = root.querySelector('[data-tp-list]');
       if (list.children.length >= 12) return;
-      list.insertAdjacentHTML('beforeend', phaseRow({}, list.children.length));
+      list.insertAdjacentHTML('beforeend', phaseRow({}, list.children.length, root.querySelector('[data-tp-measure]')?.value));
       colourFields(list.lastElementChild);
       showMeasure(root);
       list.lastElementChild.querySelector('[data-tp-label]').focus();
@@ -387,10 +397,7 @@ export function wirePages(root) {
       for (const list of set.closest('[data-ts]').querySelectorAll('.tp-list')) list.inert = !set.checked; // a list is not one field: all of it goes off
     }
     if (ev.target.matches('[data-tp-main]') && ev.target.checked) for (const other of root.querySelectorAll('[data-tp-main]')) if (other !== ev.target) other.checked = false; // one main phase
-    if (ev.target.matches('[data-tp-measure]')) {
-      const about = root.querySelector('[data-tp-measure-about]');
-      if (about) about.textContent = (MEASURES.find(([v]) => v === ev.target.value) || MEASURES[0])[2];
-    }
+    if (ev.target.matches('[data-tp-measure]')) showMeasure(root);
   });
   root.addEventListener('input', (ev) => {
     const addRow = ev.target.closest('.tp-reaction, [data-ti-row]');

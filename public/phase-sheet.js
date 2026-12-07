@@ -126,12 +126,17 @@ export const factsInSheet = (width) => Number(width) <= FACT_CHIPS_HIDDEN_AT;
 // Opens the sheet over the page. `phases` is the template's list, `dates` the space's dates, `created` the space's
 // createdAt, `today` a day, `canEdit` whether this person may PATCH, `save(dates)` the save (resolving to the dates the
 // server kept), `onChange(dates)` told after each kept save, `rule` the Phases object, `doc` the document to draw in.
-// `measureWords` is what moves the phases, one line ("3 of 5 goals done. Set by goals: ..."; Phases.ruleWords after the tally), at the body's top.
+// `measureWords` is what moves the phases, one line ("3 of 5 done. Set by work: ..."; Phases.tallyWords, then Phases.ruleWords), at the body's top.
+// `bars` (the parallel measure, plan-progress-tracks.md step 3) is Phases.phaseBars' answer: the sheet then lists each bar, its
+// name, its bar in the phase's colour (host.ui.progress, window.hostProgress) and its words, under the count and the rule; no
+// timeline, no dates and no Done switches, read only for everyone (Close alone).
 // `facts` (where the strip shows no chips, factsInSheet, or cannot fit them all) is the space's facts, [{ icon, text,
 // value?, progress?, name, open() }], listed at its head; pressing one closes the sheet and opens its module (with dates edited, it asks first).
 // Returns { el, close, cancel, bar }: `close` closes it at once, `cancel` as Escape does (asking when dirty).
-export function openPhaseSheet({ phases, dates, created, today, canEdit = false, save, onChange, rule, doc = document, opener = null, words = {}, facts = [], measureWords = '' } = {}) {
+export function openPhaseSheet({ phases, dates, created, today, canEdit = false, save, onChange, rule, doc = document, opener = null, words = {}, facts = [], measureWords = '', bars = null } = {}) {
   const R = rule || globalThis.Phases;
+  const side = Boolean(bars && Array.isArray(bars.bars));
+  if (side) canEdit = false; // the bars fill from their work: nothing here to change
   const ownerWord = words.owner || 'owner';
   const moderatorWord = words.moderator || 'moderator';
   const list = R.cleanPhases(phases);
@@ -178,9 +183,32 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   const hintEl = dlg.querySelector('.phase-sheet-hint');
   const statusEl = dlg.querySelector('.phase-sheet-status');
   dlg.classList.toggle('read-only', !canEdit);
-  hintEl.textContent = canEdit
+  hintEl.textContent = side ? 'Each phase is its own bar. Tasks and planner entries that name it fill it.'
+    : canEdit
     ? 'Each phase starts the day after the one before ends. Skip a phase to leave it out of the bar.'
     : `Only ${ownerWord === 'owner' ? 'an' : 'a'} ${ownerWord} or a ${moderatorWord} can change these dates.`;
+  if (side) {
+    // The bars in place of the timeline and its rows: one row each, in the template's order, a skipped phase left out.
+    dlg.classList.add('side-by-side');
+    for (const sel of ['.sdk-phase-strip', '.phase-first', '.phase-rows']) dlg.querySelector(sel).remove();
+    const listOfBars = doc.createElement('ul');
+    listOfBars.className = 'phase-bars';
+    listOfBars.setAttribute('aria-label', 'Each phase and its work');
+    const progress = (doc.defaultView && doc.defaultView.hostProgress) || globalThis.hostProgress;
+    for (const b of bars.bars) {
+      const li = doc.createElement('li');
+      li.className = 'phase-bar';
+      li.dataset.id = b.id;
+      li.style.setProperty('--tint', b.color);
+      li.innerHTML = `<span class="phase-bar-name"><span class="phase-swatch" aria-hidden="true"></span>${rowIconHtml(b)}<span class="phase-row-label"></span></span><span class="phase-bar-line"></span>`;
+      li.querySelector('.phase-row-label').textContent = b.label;
+      const line = li.querySelector('.phase-bar-line');
+      if (typeof progress === 'function') progress(line, { done: b.done, total: b.total, label: b.label, words: () => b.words });
+      else line.textContent = b.words;
+      listOfBars.appendChild(li);
+    }
+    hintEl.before(listOfBars);
+  }
 
   const say = (text) => { statusEl.textContent = ''; statusEl.textContent = text; };
 
@@ -214,7 +242,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   // One band and one row per phase, built once; update() fills them, so the keyboard stays where it is.
   const bandEls = new Map();
   const rowEls = new Map();
-  list.forEach((p, i) => {
+  (side ? [] : list).forEach((p, i) => {
     const band = doc.createElement('li');
     band.className = 'sdk-phase-band'; // the Journey bar family's Set up band (system.css)
     band.dataset.id = p.id;
@@ -293,6 +321,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   const nothingDated = () => !Object.values(R.cleanDates(draft)).some((span) => !span.skipped);
 
   function update() {
+    if (side) return; // the bars are drawn once, above
     const bands = timeline();
     const shares = bandShares(bands, { today, rule: R });
     const rows = rowsOf(bands, { rule: R });
@@ -471,7 +500,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
     if (!list.length || !R.isDay(firstInput.value)) { say('Pick a day to start on.'); return; }
     if (commit(list[0].id, 'start', firstInput.value)) focusRow(list[0].id, 'end');
   }
-  dlg.querySelector('.phase-first-go').addEventListener('click', startFirst);
+  firstEl.querySelector('.phase-first-go').addEventListener('click', startFirst);
   firstInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); startFirst(); } });
 
   function close() {
