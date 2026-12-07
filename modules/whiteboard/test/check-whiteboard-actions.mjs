@@ -233,7 +233,7 @@ await test('comment: a thread on a block or a spot, as the page\'s own anchor; r
   assert.deepEqual(Object.keys(c).sort(), ['anchor', 'object', 'quote', 'text', 'where']);
   assert.equal(c.object, 'board:main'); assert.equal(c.text, 'Is this the best route?'); assert.equal(c.where, 'Board 1');
   assert.deepEqual(c.anchor, { block: 'a' }, 'a block\'s thread, as the page makes it');
-  assert.equal(c.quote.length > 0 && c.quote.includes('route'), true, 'the quote is the block\'s words');
+  assert.equal(c.quote, 'Plan the route', 'the quote is the block\'s words, without the markup marks');
   assert.equal(on.writes && on.writes.length ? on.writes.length : 0, 0, 'the board is not written');
   assert.deepEqual(on.ref, { module: 'whiteboard', kind: 'board', id: 'main', scope: 'space', space: 's1' });
   // A spot: on the deepest block there (the note in the frame), a share of its box; on a frame alone, the frame; off every block, a free point.

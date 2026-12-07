@@ -17,7 +17,7 @@ let passed = 0;
 const fails = [];
 const check = (ok, what) => { if (ok) passed += 1; else fails.push(what); };
 
-const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote, wbCommentWordAt, wbCommentGrab, wbCommentTip, wbCommentBlockUnder, wbCommentFrameUnder, wbCommentKey, wbCommentMovesPrune, wbCommentMoved, wbCommentRefind };`)();
+const lib = new Function(`${fs.readFileSync(path.join(mod, 'src/whiteboard-lib-v-comments.js'), 'utf8')}\nreturn { wbCommentBlock, wbCommentAnchorAt, wbCommentAlive, wbCommentQuote, wbCommentBadges, wbCommentPin, wbCommentPinAt, wbCommentSpot, wbCommentPinQuote, wbCommentWordAt, wbCommentPlainWords, wbCommentGrab, wbCommentTip, wbCommentBlockUnder, wbCommentFrameUnder, wbCommentKey, wbCommentMovesPrune, wbCommentMoved, wbCommentRefind };`)();
 const blocks = { n: { type: 'note' }, r: { type: 'rect' }, s: { type: 'stroke' }, h: { type: 'highlight' }, c: { type: 'connector' }, f: { type: 'frame' } };
 const get = (id) => blocks[id] || null;
 
@@ -128,6 +128,12 @@ check(lib.wbCommentWordAt('Meet at the harbour gate', 12) === 'harbour' && lib.w
 check(lib.wbCommentWordAt('Meet at the harbour gate', 3) === 'Meet' && lib.wbCommentWordAt('Meet at', 7) === 'at', 'at a word\'s end it is that word; at the end of the text, the last word');
 check(lib.wbCommentWordAt('one  two', 3) === 'one' && lib.wbCommentWordAt('one  two', 4) === '' && lib.wbCommentWordAt('   ', 1) === '' && lib.wbCommentWordAt('', 0) === '', 'just after a word it is that word; further into a gap, no word');
 check(lib.wbCommentWordAt("don't - go", 3) === "don't" && lib.wbCommentWordAt('x'.repeat(100), 5).length === 80, 'an apostrophe stays in a word; a very long run is cut');
+const plain = lib.wbCommentPlainWords;
+check(plain('Plan the **route** and *check* `it`') === 'Plan the route and check it', 'bold, italic and code marks come off');
+check(plain('- one\n- two\n1. three\n## Head\n> quote') === 'one two three Head quote', 'list, heading and quote marks at a line start come off, on one line');
+check(plain('see [the map](https://example.com/x) now') === 'see the map now', 'a link is kept as its words');
+check(plain('2 * 3 = 6 and snake_case stays') === '2 * 3 = 6 and snake_case stays', 'a lone star and an underscore inside a word stay');
+check(plain('') === '' && plain(null) === '', 'nothing, nothing');
 check(pinBadges.every((b) => b.thread && b.thread.id === b.id), 'each badge carries its thread');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(mod, 'module.json'), 'utf8'));
