@@ -301,7 +301,7 @@ try {
   const RULES = {
     dates: 'Set by the dates on the timeline.',
     progress: 'Set by hand: an owner or moderator marks each phase done.',
-    goals: 'Set by goals: a phase is done when every goal in it is done.',
+    goals: 'Set by work: a phase is done when every goal and task in it is done.',
   };
   const shotsDir = process.env.SHOTS_DIR || '';
   if (shotsDir) fs.mkdirSync(shotsDir, { recursive: true });

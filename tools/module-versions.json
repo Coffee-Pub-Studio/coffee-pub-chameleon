@@ -12,16 +12,16 @@
     "hash": "9b9b37c8cfc13c0b"
   },
   "documents": {
-    "version": "0.12.15",
-    "hash": "726f3706e7ad6085"
+    "version": "0.12.16",
+    "hash": "cdabb6091cc6ec25"
   },
   "goals": {
     "version": "0.1.13",
     "hash": "faed2d3b01837c1f"
   },
   "maps": {
-    "version": "0.10.22",
-    "hash": "fad95ddcd1acf796"
+    "version": "0.10.23",
+    "hash": "f3960ca819324096"
   },
   "polls": {
     "version": "1.15.40",

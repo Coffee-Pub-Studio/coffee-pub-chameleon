@@ -709,9 +709,14 @@
             grip.setAttribute('role', 'separator');
             grip.setAttribute('aria-label', 'Resize the picture');
             grip.contentEditable = 'false';
-            wrap.append(img, grip);
+            const cap = doc.createElement('span'); // the caption: words under the picture (a picture with one is a block, as with a place)
+            cap.className = 'dl-pic-cap';
+            cap.contentEditable = 'false';
+            wrap.append(img, cap, grip);
             const paint = (n) => {
-              wrap.className = n.attrs.align ? `dl-pic dl-pic-${n.attrs.align}` : 'dl-pic';
+              wrap.className = n.attrs.align ? `dl-pic dl-pic-${n.attrs.align}` : n.attrs.caption ? 'dl-pic dl-pic-left' : 'dl-pic';
+              cap.textContent = n.attrs.caption || '';
+              cap.hidden = !n.attrs.caption;
               wrap.style.width = n.attrs.width ? `${n.attrs.width}%` : '';
               wrap.setAttribute('data-id', n.attrs.id);
               img.setAttribute('alt', n.attrs.alt || 'Picture');

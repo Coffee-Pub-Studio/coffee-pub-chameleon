@@ -462,8 +462,25 @@
   function addMarker(el, lngLat, anchor, name) {
     const m = new maplibregl.Marker({ element: el, anchor }).setLngLat(lngLat).addTo(state.map);
     el.setAttribute('aria-label', name);
+    m.keepAnchor = anchor;
     markers.push(m);
     return m;
+  }
+  // The map's own names (a neighbourhood's, a street's) step aside from the pins: each pin has an invisible box on the map
+  // (keepoutLayer in the style library). Drawn again whenever the pins are, and when a new style replaces the old one (the theme).
+  function syncKeepout() {
+    const map = state.map;
+    if (!map || torn()) return;
+    try {
+      if (!map.getLayer('places-city')) return; // a picture map draws no names
+      const pins = [...markers, ...(draftMarker ? [draftMarker] : [])].map((m) => ({ lng: m.getLngLat().lng, lat: m.getLngLat().lat, anchor: m.keepAnchor }));
+      const data = keepoutFeatures(pins);
+      const source = map.getSource(KEEPOUT.id);
+      if (source) { source.setData(data); return; }
+      if (!map.hasImage(KEEPOUT.id)) map.addImage(KEEPOUT.id, keepoutImage());
+      map.addSource(KEEPOUT.id, { type: 'geojson', data });
+      map.addLayer(keepoutLayer());
+    } catch (err) { /* the style is being replaced: the next styledata draws it */ }
   }
   // The places that are all in one spot (to about 30 m): a cluster of them cannot be opened by zooming.
   const together = (points) => { const b = boundsOf(points); return b[1][0] - b[0][0] < 0.0003 && b[1][1] - b[0][1] < 0.0003; };
@@ -545,6 +562,7 @@
       addMarker(pin, [r.lng, r.lat], 'bottom', `${r.title}, found by search`);
     }
     hydrate(root);
+    syncKeepout();
     if (keep) {
       const again = markers.map((m) => m.getElement()).find((el) => elementKey(el) === keep);
       if (again) again.focus({ preventScroll: true });
@@ -554,7 +572,7 @@
   function drawDraft() {
     if (torn()) return;
     if (draftMarker) { draftMarker.remove(); draftMarker = null; }
-    if (!state.draft || !state.map) return;
+    if (!state.draft || !state.map) { syncKeepout(); return; }
     const pin = clone('tpl-pin');
     pin.dataset.kind = 'place';
     pin.classList.add('draft');
@@ -563,7 +581,9 @@
     pin.querySelector('.pin-label').remove();
     draftMarker = new maplibregl.Marker({ element: pin, anchor: 'bottom' }).setLngLat([state.draft.lng, state.draft.lat]).addTo(state.map);
     pin.setAttribute('aria-label', 'The new place');
+    draftMarker.keepAnchor = 'bottom';
     hydrate(root);
+    syncKeepout();
   }
 
   // --- saving a new place -------------------------------------------------------------------------------------------
@@ -890,6 +910,7 @@
       if (!clearPreview() && state.selected) select(null);
     });
     map.on('moveend', drawPins);
+    map.on('styledata', syncKeepout);
     map.on('moveend', keepView);
     map.once('load', () => {
       state.mapReady = true;

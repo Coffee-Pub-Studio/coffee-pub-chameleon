@@ -1309,6 +1309,12 @@
     } finally { picturing = false; }
   }
   // A press on a picture in the rich editor: where it stands and how wide. The handle on its corner sets any width; this menu sets the place.
+  // The caption: the words under a picture, asked for in the shared prompt (empty clears it); cleaned as it is written in the text.
+  async function captionFor(hit, set) {
+    let words = null;
+    try { words = await host.ui.prompt({ title: 'Caption', label: 'Words under the picture', value: hit.attrs.caption || '', action: 'Save', maxLength: DL.captionMax }); } catch (err) { words = null; }
+    if (typeof words === 'string') set({ caption: dlCleanCaption(words) });
+  }
   function pictureMenu(hit) {
     if (!ed || ed.lost || joining() || !ed.editor.setPicture || (ed.co && coReadOnly())) return;
     const mine = ed;
@@ -1324,6 +1330,8 @@
         { id: 'center', label: 'Centre', icon: 'align-center', ...(here === 'center' ? { current: true } : {}), onClick: () => set({ align: 'center' }) },
         { id: 'right', label: 'Right', icon: 'align-right', ...(here === 'right' ? { current: true } : {}), onClick: () => set({ align: 'right' }) },
         { id: 'line', label: 'In the line of words', icon: 'text-width', ...(!here ? { current: true } : {}), onClick: () => set({ align: null }) },
+        { id: 'caption', label: hit.attrs.caption ? 'Change the caption' : 'Add a caption', icon: 'pen', onClick: () => captionFor(hit, set) },
+        ...(hit.attrs.caption ? [{ id: 'nocaption', label: 'Remove the caption', icon: 'xmark', onClick: () => set({ caption: '' }) }] : []),
         { id: 'full', label: 'Full width', icon: 'left-right', onClick: () => set({ width: 100 }) },
         { id: 'reset', label: 'Original size', icon: 'rotate-left', onClick: () => set({ width: null }) },
       ],
