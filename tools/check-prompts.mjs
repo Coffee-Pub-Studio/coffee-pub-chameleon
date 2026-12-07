@@ -400,6 +400,22 @@ await test('the rollup per role and per What AI may see setting (golden), never 
   assert.ok(/Renew passports/.test(relevantOf({ environment: 'readable' })));
 });
 
+await test('a phase the space skipped is left out of the phases the assistant is told, not told as undated', () => {
+  const w = world();
+  const names = (space) => w.builder.build(w.who('pat'), space, { template: ASK, question: 'When do we go?' }).context.phases.map((p) => p.name);
+  assert.deepEqual(names(w.spaces[0]), ['Planning', 'The trip', 'After'], 'a phase not scheduled yet is still told');
+  // The first phase is never skipped; the last one is.
+  const skipped = { ...w.spaces[0], phases: { ...DATES, after: { skipped: true } } };
+  assert.deepEqual(names(skipped), ['Planning', 'The trip'], 'the skipped phase is not in the context');
+  const text = JSON.stringify(w.builder.build(w.who('pat'), skipped, { template: ASK, question: 'When do we go?' }).context);
+  assert.ok(!/After/.test(text), 'nor named anywhere in it');
+  // A skipped phase beside one that is only unscheduled: the unscheduled one stays.
+  const both = { ...w.spaces[0], phases: { trip: { start: '2026-11-10', end: '2026-11-14' }, after: { skipped: true } } };
+  assert.deepEqual(names(both), ['Planning', 'The trip']);
+  const unscheduled = { ...w.spaces[0], phases: { trip: { start: '2026-11-10', end: '2026-11-14' } } };
+  assert.deepEqual(names(unscheduled), ['Planning', 'The trip', 'After']);
+});
+
 await test('the relevant objects: the best 15 by word match plus the next 7 days\' dated ones, and the budget cut in order', () => {
   const w = world();
   const built = w.builder.build(w.who('pat'), w.spaces[0], { template: ASK, question: 'Which dinner option?' });
