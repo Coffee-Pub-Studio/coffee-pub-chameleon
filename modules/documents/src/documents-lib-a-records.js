@@ -19,6 +19,7 @@
     listDepth: 4,
     formulaMax: 2000,
     altMax: 200, // a picture's words (alt)
+    captionMax: 200, // a picture's caption (the words under it)
   });
 
   // Direction-control and zero-width characters (bidi marks and overrides, isolates, zero-width space/joiners, word joiner,

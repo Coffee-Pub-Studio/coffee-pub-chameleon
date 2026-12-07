@@ -25,7 +25,7 @@ const t0 = Date.now();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const src = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(root, 'modules/documents/src'));
 const { PM, L, lex } = loadRich(src, ['DL', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS', 'dlDescribe', 'dlDescribedText', 'dlBuild', 'dlRichSchema', 'dlRichRead', 'dlRichText', 'dlRichEditor',
-  'dlPictureAdd', 'dlPicturesAdd', 'dlPictureFiles', 'dlPictureText', 'dlPictureUnused', 'dlExportMarkdown', 'DL_PICTURE']);
+  'dlPictureAdd', 'dlPicturesAdd', 'dlPictureFiles', 'dlPictureText', 'dlPictureUnused', 'dlCleanCaption', 'dlExportMarkdown', 'DL_PICTURE']);
 const N = L.dlRichSchema(PM).nodes;
 
 let passed = 0;
@@ -93,6 +93,23 @@ test('with no picture hook a picture is its words and no <img>', () => {
   assert.ok(!nodes.some((n) => n.tag === 'img'));
   const text = nodes.map((n) => n.textContent).join('|');
   assert.ok(text.includes('the map') && text.includes('Picture'));
+});
+test('a caption: read from the title after a colon, drawn as a figure with its words, kept in the search words, exported as an italic line', () => {
+  const md = `![a map](upload:${ID} "45% right: The old harbour, 1998")`;
+  const doc = L.dlRichRead(PM, `${md}\n`, lex).doc;
+  let pic = null; doc.descendants((n) => { if (n.type === N.picture) pic = n; });
+  assert.deepEqual([pic.attrs.width, pic.attrs.align, pic.attrs.caption], [45, 'right', 'The old harbour, 1998']);
+  const nodes = built(md, { picture: (img) => img.setAttribute('src', 'x') });
+  const fig = nodes.find((n) => n.tag === 'figure');
+  assert.ok(fig, 'a figure');
+  assert.match(fig.className, /dl-picture-right/);
+  assert.equal(nodes.find((n) => n.tag === 'figcaption').textContent, 'The old harbour, 1998');
+  assert.match(L.dlDescribedText(L.dlDescribe(md, lex)), /a map The old harbour, 1998/);
+  assert.equal(L.dlExportMarkdown(md), '![a map]()\n\n*The old harbour, 1998*');
+  assert.equal(L.dlCleanCaption('  a "b" \\ c | d\n e '), 'a b c d e');
+  assert.equal(L.dlCleanCaption('x'.repeat(300)).length, 200);
+  const none = built(`![a](upload:${ID})`, { picture: (img) => img.setAttribute('src', 'x') });
+  assert.equal(none.some((n) => n.tag === 'figure'), false, 'no caption, no figure');
 });
 test('with the page\'s hook a picture is an <img> with its id and words, and the hook gives the address', () => {
   const seen = [];

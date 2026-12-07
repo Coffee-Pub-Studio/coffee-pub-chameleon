@@ -128,9 +128,10 @@ An agent (such as Claude, shown as "Claude (agent)") can read documents, make on
 - In the Markdown box a picture is one line, `![words](upload:...)`. Leave the line as it is; the address is the picture's place in Documents.
 - **Save as Markdown file** keeps each picture's words and leaves its address empty, `![words]()`, because the file holds no picture.
 - A picture's file stays in the space when you take the picture out of the document, so **Undo** and the trash keep working. Each space keeps up to 500 pictures of up to 10 MB.
+- **Caption.** Press a picture in the rich editor and choose **Add a caption** (then **Change the caption** or **Remove the caption**). The words show under the picture, centred, in the reading view, the editor and print. A picture with a caption stands on a line of its own. In the Markdown box it is written inside the picture's quotes after a colon, `![words](upload:... "45% right: Words under it")`; a caption cannot hold a double quote, a backslash or a bar. **Save as Markdown file** writes it as an italic line under the picture.
 - **Remove unused pictures** (the list's menu, for anyone who can write) counts the pictures that are in no document, the trash included, and were added over a week ago. It says how much space they use and asks before it removes them for good. You remove the ones you added; an owner removes any.
 - In a window with no way to load files from Documents (a module run in a sandboxed frame) the picture's words show instead.
 
 ## What it does not do yet
 
-Links to other documents are planned, and so are captions, choosing a picture from the Vault.
+Links to other documents are planned, and so is choosing a picture from the Vault.

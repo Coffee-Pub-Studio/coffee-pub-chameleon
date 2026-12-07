@@ -15,7 +15,7 @@
   // read back as the node it was drawn from, and anything the browser adds by itself can only bring words, never a mark, a
   // node or an attribute (documents-lib-p-rich-editor.js). Not here yet: what the grid editing library needs on the grid nodes
   // (its role key and the span attributes).
-  const DL_RICH = Object.freeze({ nodesMax: 60000, labelMax: 200, altMax: 200, titleMax: 200, langMax: 40, infoMax: 240 });
+  const DL_RICH = Object.freeze({ nodesMax: 60000, labelMax: 200, altMax: 200, captionMax: 200, titleMax: 200, langMax: 40, infoMax: 240 });
   const DL_RICH_ALIGN = ['left', 'center', 'right'];
   const DL_RICH_PART = /^[a-z][a-z0-9_-]{0,39}$/;
   const DL_RICH_ID = /^[A-Za-z0-9._-]{1,64}$/;
@@ -114,6 +114,7 @@ const DL_RICH_PICTURE_ID = /^[0-9a-f]{24}$/; // a picture's file: the id the ser
           alt: { default: '', validate: line(DL_RICH.altMax, 'picture words') },
           width: { default: null, validate: (v) => must(v === null || (Number.isInteger(v) && v >= 5 && v <= 100), 'picture width') }, // whole percent of the text width
           align: { default: null, validate: (v) => must(v === null || DL_RICH_ALIGN.includes(v), 'picture place') },
+          caption: { default: '', validate: (v) => must(typeof v === 'string' && dlCleanCaption(v) === v && v.length <= DL_RICH.captionMax, 'picture caption') }, // plain words, as dlCleanCaption leaves them
         },
         toDOM: (node) => ['img', { class: node.attrs.align ? `dl-picture dl-picture-${node.attrs.align}` : 'dl-picture', 'data-id': node.attrs.id, alt: node.attrs.alt || 'Picture', ...(node.attrs.width ? { style: `width:${node.attrs.width}%` } : {}) }],
       },
