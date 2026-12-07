@@ -20,17 +20,6 @@
   // nothing).
   const wbFindQuery = (typed) => wbFindFold(String(typed == null ? '' : typed).slice(0, WB_FIND.max).replace(/\s+/g, ' ')).trim();
 
-  // The plain words of a block that Find reads, or '' for a block with none it searches (a timer, a drawing, a line). A
-  // table's cells each on a line of their own, so a match never runs from one cell into the next.
-  function wbFindWords(b) {
-    const def = b && blockTypes.get(b.type);
-    if (!def) return '';
-    if (def.edit === 'cells') return (Array.isArray(b.cells) ? b.cells : []).flatMap((row) => (Array.isArray(row) ? row : [])).map((c) => wbPlain(c)).filter(Boolean).join('\n');
-    if (def.markup) return wbPlain(b.text);
-    if (def.textField) return String(b[def.textField] || '').replace(/\s+/g, ' ').trim(); // a frame's title, a label, a description
-    return '';
-  }
-
   // The blocks whose words hold the query, in reading order: [id]. at(b) -> where it is drawn ({ x, y }, its top left on
   // the board), or null for a block not drawn (it is left out). words(b): wbFindWords unless the page says otherwise.
   function wbFindMatches(blocks, typed, { at, words = wbFindWords } = {}) {

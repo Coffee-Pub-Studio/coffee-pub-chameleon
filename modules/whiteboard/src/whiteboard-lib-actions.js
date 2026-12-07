@@ -9,6 +9,7 @@
   const WB_ACT_BLOCK_TYPES = ['note', 'text', 'shape', 'frame', 'timer'];
   const WB_ACT_SHAPES = ['rect', 'ellipse', 'rounded', 'diamond', 'pill', 'parallelogram'];
   const WB_ACT_GAP = 40;
+  const WB_ACT_COMMENT_MAX = 2000; // a comment's words (core's comment rules)
   const WB_ACT_REMOVE_MAX = 10; // the keys one request may write or remove (server/module-actions.js LIMITS.writes)
   const WB_ACT_ARRANGE = ['align-left', 'align-center', 'align-right', 'align-top', 'align-middle', 'align-bottom', 'distribute-horizontal', 'distribute-vertical', 'group', 'ungroup', 'lock', 'unlock', 'front', 'back'];
 
@@ -25,6 +26,12 @@
       if (rec && wbBoardTrashed(wbCleanBoardRecord(rec))) throw new Error('that board is not here');
     }
     return id;
+  }
+  // A board's name, as the comment keeps it (`where`): from its record, "Board 1" for the first when it has none.
+  function wbActBoardName(id, ctx) {
+    const records = ctx.list('board:').map((r) => wbCleanBoardRecord(r.value)).filter(Boolean);
+    const found = wbBoardList(records).find((r) => r.id === id);
+    return found && found.name ? found.name : 'Board 1';
   }
   const wbActRef = (id, ctx) => ({ module: 'whiteboard', kind: 'board', id, scope: 'space', space: ctx.space.id });
   // The board's blocks as the page would read them: [block], each cleaned.
@@ -227,6 +234,50 @@
       const left = joined.length - own.length;
       const note = `Took ${ids.length} block${ids.length === 1 ? '' : 's'} off the board${own.length ? `, and ${own.length} connector${own.length === 1 ? '' : 's'} it drew` : ''}${left ? `; left ${left} connector${left === 1 ? '' : 's'} someone else drew` : ''}`;
       return { writes: keys.map((id) => ({ key: wbActKey(board, id), delete: true })), ref: wbActRef(board, ctx), data: { note, removed: keys.length, left } };
+    },
+    // A comment thread started by the agent on a block or on a spot of a board, for the host to keep (core's `comment` effect; plan contract 7).
+    // The module checks the place, in the anchors the page's comments use (whiteboard-lib-v-comments.js): `block` alone is on that block; `x` and
+    // `y` are a spot on the board, on the deepest block whose box holds it when there is one that has a box of its own, else a free point. A
+    // pen or highlighter stroke is never pointed at. The thread is not a write of the board, so it never changes a block.
+    comment(input, ctx) {
+      const board = wbActBoard(input, ctx);
+      const text = typeof input.text === 'string' ? input.text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim() : '';
+      if (!text) throw new Error('Say what the comment says.');
+      if (text.length > WB_ACT_COMMENT_MAX) throw new Error(`A comment is at most ${WB_ACT_COMMENT_MAX.toLocaleString('en-US')} characters.`);
+      const blocks = wbActBlocks(board, ctx);
+      // A block's own box, or null when it has none the module can know here (a connector; a block whose height follows its words).
+      const rects = new Map(blocks.map((b) => { const r = wbRect(b); return [b.id, r && r.x1 > r.x0 && r.y1 > r.y0 ? r : null]; }));
+      const box = (id) => rects.get(id) || null;
+      const hasBlock = wbActGiven(input.block);
+      const hasSpot = wbActGiven(input.x) || wbActGiven(input.y);
+      if (!hasBlock && !hasSpot) throw new Error('Say where: a block, or the x and y of a spot on the board.');
+      let anchor;
+      let on = null;
+      if (hasSpot) {
+        const x = wbActNum(input.x, 'x', -WB_LIMITS.coord, WB_LIMITS.coord);
+        const y = wbActNum(input.y, 'y', -WB_LIMITS.coord, WB_LIMITS.coord);
+        if (x === null || y === null) throw new Error('A spot needs both x and y.');
+        if (hasBlock) {
+          // A spot on a named block: it must be inside the block's own box, so it keeps its place on the block.
+          const b = wbActBlock(board, String(input.block), ctx, blocks);
+          if (WB_COMMENT_NOT_ON.has(b.type)) throw new Error('A comment can not be on a pen stroke or a highlighter stroke.');
+          const r = box(b.id);
+          if (!r) throw new Error('that block has no place of its own to point at; comment on the block itself');
+          if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) throw new Error('that spot is not on that block');
+          on = b;
+        } else {
+          const hit = wbCommentBlockUnder({ x, y }, blocks, box);
+          on = hit ? blocks.find((b) => b.id === hit.id) : null;
+        }
+        anchor = wbCommentPinAt({ x, y }, on ? { id: on.id, type: on.type } : null, box);
+      } else {
+        on = wbActBlock(board, String(input.block), ctx, blocks);
+        if (WB_COMMENT_NOT_ON.has(on.type)) throw new Error('A comment can not be on a pen stroke or a highlighter stroke.');
+        anchor = { block: on.id };
+      }
+      const quote = hasSpot ? wbCommentPinQuote(on, wbFindWords) : wbCommentQuote(on, wbFindWords);
+      const named = (hasSpot && !anchor.block) ? 'a spot on the board' : `"${quote.length > 60 ? `${quote.slice(0, 59)}…` : quote}"`;
+      return { comment: { object: `board:${board}`, text, anchor, quote, where: wbActBoardName(board, ctx) }, ref: wbActRef(board, ctx), data: { note: `Started a comment on ${named}`, board } };
     },
     // A new board, with the page's name rules and the board limit.
     addBoard(input, ctx) {

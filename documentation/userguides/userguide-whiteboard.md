@@ -383,6 +383,7 @@ When an agent, such as Claude (agent), has the Whiteboard on in the **Agent** co
 - It can join two blocks with a connector, add a table from rows and columns of words and replace a table's words later.
 - It can align or spread out blocks, group and ungroup them, lock and unlock them and bring them to the front or send them back, a few at a time.
 - It can add a board and rename a board.
+- It can start a comment on a block, or on a spot of the board: say a block, or an x and y. A spot is on the block there when it has a box of its own (the smallest frame, when only a frame is there), and a free point otherwise. It cannot comment on a pen or highlighter stroke. The comment shows in the comments column with the agent's mark after its name; **Undo** in **What it changed** takes it away.
 
 Its blocks look like anyone's, with its name where an author shows. A locked block stays as it is: the agent cannot change it. Each request it makes is one line in **What it changed**, with one **Undo** for everything that request did.
 
