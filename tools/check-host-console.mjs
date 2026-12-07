@@ -713,12 +713,14 @@ try {
         await tab.go('#templates/travel/phases');
         await tab.waitFor(`${tab.visible('#te-part-phases')} && document.querySelectorAll('#te-phases .phase-row').length > 0`, `Travel's phases at ${width}`);
         let s = await state();
-        assert.ok(s.options.includes('Side by side: each fills as its work is done'), `the choice is offered (${s.options})`);
+        assert.ok(s.options.includes('Side by side'), `the choice is offered (${s.options})`);
         assert.deepEqual([s.main.every(Boolean), s.mainWords, s.hint], [true, true, false], `the dates: Main shown, no hint, at ${width}`);
         await pick('parallel');
         s = await state();
         assert.deepEqual([s.main.some(Boolean), s.mainWords, s.hint], [false, false, true], `side by side: Main hidden, its hint shown, at ${width}`);
         assert.equal(await tab.evaluate("document.getElementById('te-measure-side').textContent"), 'Each phase is its own bar. Tasks and planner entries that name it fill it.');
+        // The picked choice's text fits inside the select, not cut off (its text measured against the width inside its padding).
+        assert.deepEqual(await tab.evaluate("(() => { const s = document.getElementById('te-measure'); const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = c.font; const text = s.options[s.selectedIndex].textContent; const inner = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); const w = ctx.measureText(text).width; return w <= inner && s.scrollWidth <= s.clientWidth ? { text, fits: true } : { text, fits: false, w: Math.round(w), inner: Math.round(inner) }; })()"), { text: 'Side by side', fits: true }, `the picked choice is not clipped in its select at ${width}`);
         await tab.evaluate("document.getElementById('te-phase-add').click()");
         assert.equal((await state()).main.some(Boolean), false, `a row added under it has no Main either, at ${width}`);
         assert.deepEqual(await tab.layoutProblems(), [], `the Phases tab side by side at ${width}`);

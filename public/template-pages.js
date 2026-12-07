@@ -20,7 +20,7 @@ const isObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 export const PLANNER_IDS = ['travel', 'schedule', 'goals'];
 // `parallel` (plan-progress-tracks.md, step 4): the phases are bars side by side, so the Main choice is hidden under it (a saved
 // main stays), and Set up has no dates or Done switches.
-const MEASURES = [['dates', 'Dates', 'Each phase has dates, set in Set up.'], ['goals', 'Goals', 'A phase is done when every planner entry and task that names it is done. One nothing names has a Done switch in Set up.'], ['progress', 'Progress', 'Each phase has a Done switch in Set up.'], ['parallel', 'Side by side: each fills as its work is done', 'Each phase is its own bar. Tasks and planner entries that name it fill it.']];
+const MEASURES = [['dates', 'Dates', 'Each phase has dates, set in Set up.'], ['goals', 'Goals', 'A phase is done when every planner entry and task that names it is done. One nothing names has a Done switch in Set up.'], ['progress', 'Progress', 'Each phase has a Done switch in Set up.'], ['parallel', 'Side by side', 'Each phase is its own bar. Tasks and planner entries that name it fill it.']];
 export const measureName = (m) => (MEASURES.find(([v]) => v === m) || MEASURES[0])[1];
 
 // The modules a template can offer, { id, name, icon }: what `catalog` holds (the installed and the built-in ones), in order.
