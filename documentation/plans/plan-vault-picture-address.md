@@ -5,7 +5,9 @@ safety. server-development builds the small server half and its checks; experien
 host's half in `public/module-host.js`; quality-assurance reads the result as a security change; content-manager
 documents it. The Documents module agent then uses it in Documents, which is its own work and not part of this plan.
 
-**Status:** draft for Thomas to decide, 2026-12-07. Nothing built. GitHub #1600 ("Core: Show a picked Vault picture in
+**Status:** decided by Thomas, 2026-12-07: option C (the host fetches, the module gets a `blob:` address) and a link
+first (decisions 1 to 3). The guest difference and the other points were taken on the planner's leans as small choices.
+Ready to build when Thomas says go and names the build kind. Nothing built. GitHub #1600 ("Core: Show a picked Vault picture in
 another module"), filed by the Documents module agent; Thomas "said this is likely core". The need, in the issue's words:
 "A core call for any module that consumes `vault:file` ... that resolves an address an `<img>` can load for a picked
 picture, for the signed-in person only, honouring who may see the file ... It should work in a page and in a sandboxed
@@ -108,9 +110,26 @@ What core already has, and what each piece does about it (CLAUDE.md, "Reuse befo
 | Handing a picture to a sandboxed frame | `library.blob` (the host fetches; the frame gets a `Blob`) | **Extend core once** | The same move, for a pointer to another module's file instead of the Vault's own id. |
 | A thumbnail when one exists | The thumbnail route; `hasThumb` in the Vault's list | **Extend core once** | The file's summary gains `hasThumb`, so the host can choose without a second request. |
 | An address an `<img>` can load, for any consumer | Nothing | **Extend core once**: `host.files.src` | Documents needs it now; the Planner's files, Places and the Whiteboard would use the same call. No module has built its own yet, so there is nothing to move. |
-| The Whiteboard's own "Picture not found" in a frame (`host.uploads.url`) | A relative address only | **Not in this plan** | The same fix would suit `host.uploads.url`; see open question 6. |
+| The Whiteboard's own "Picture not found" in a frame (`host.uploads.url`) | A relative address only | **Not in this plan** | The same fix would suit `host.uploads.url`; a separate `Core:` issue after this lands (Small choices taken). |
+
+## Decisions
+
+Thomas, 2026-12-07, choosing from the options offered:
+
+1. **Option C: the host fetches the picture, the module gets a `blob:` address, in the page and in a frame alike.**
+   *Reason:* one path, no new route, token or secret, nothing a person can copy that opens the picture for someone else,
+   and the host keeps the stream budget.
+2. **A module must link a Vault file before it can show it.** `host.files.src` answers only for a file the module links
+   from one of its own objects; the file's summary gains `linked` for the asking module, and the host checks it.
+   *Reason:* every picture a module shows appears in the Vault's **Where it is used** and its Remove question, and an
+   approved module cannot quietly show any file the person can see through the object search.
+3. **A module in a sandboxed frame can read the pixels of a picture it shows; this is accepted.** It follows from
+   decision 1. The owner's approval of `vault:file` is the trust step, as it already is for finding, linking and opening
+   files, and the API page carries the rule that a module never passes a Vault picture's bytes on.
 
 ## The options
+
+The options as they were offered; decision 1 chose C.
 
 Three real ways to get a picture to an `<img>` in a module. Each is safe against a person who may not see the file; they
 differ in what can be copied out, how they fit a sandboxed frame, and what they cost.
@@ -171,17 +190,17 @@ option the line of defence against a module that misuses a picture is the owner'
 also what lets it find, link and open the files today. This plan says so plainly, and adds a rule and a narrowing
 (below).
 
-### The planner's lean: option C
+### Chosen: option C (decision 1)
 
-*Suggestion, for Thomas to decide.* Option C: one path in the page and in a frame, no new route, no token, no secret,
+The planner's lean, which Thomas chose. Option C: one path in the page and in a frame, no new route, no token, no secret,
 nothing a person can copy that opens the picture for someone else, and the stream budget kept by the host. Its cost is
 memory in the browser, bounded by the cache. Option B is the fallback if the memory cost turns out to matter on a phone.
-Option A is not suggested: a bearer address is the only option that can leak a restricted picture to someone outside the
+Option A was not suggested: a bearer address is the only option that can leak a restricted picture to someone outside the
 app.
 
 ## The security analysis
 
-Written to option C. Where B or A differ, it says so.
+Written to option C (decision 1). Where B or A would differ, it says so.
 
 - **Who can load it.** Only the signed-in person, through the host's own request, with their session. The server
   answers by the Vault's rules alone: signed in; not the access key; not a guest; a member of the space (or an owner or
@@ -191,8 +210,8 @@ Written to option C. Where B or A differ, it says so.
   The host asks resolve with `from: <module id>` first, exactly as `host.files.open` does; an unapproved module is
   refused with 403 "this module may not open files" and nothing is fetched.
 - **Which file.** Only a file of the mount's own space (403 otherwise, as `open`), only a picture (`group` `image`;
-  anything else is refused with "That file is not a picture."), and, if Thomas agrees (question 2), only a file the module
-  has linked from one of its own objects.
+  anything else is refused with "That file is not a picture."), and only a file the module has linked from one of its own
+  objects (decision 2).
 - **How long.** The address lives as long as the module's document holds it. The SDK keeps each picture at most ten
   minutes and drops it at once when it hears `library` with `removed` or `visibility` for that file, so the next draw asks
   the server again. A picture already drawn on the screen stays on the screen until the module draws again; the module
@@ -235,7 +254,7 @@ Nothing new. The consuming module declares `"refs": { "consumes": ["vault:file"]
 when enabling the module, as for `host.files.pick`, `link`, `resolve` and `open`. The person needs the Vault's `view` in
 the space and must be able to see the file. No new manifest field, no new Vault permission.
 
-## The contract (written to option C)
+## The contract (decisions 1 and 2)
 
 ### The SDK call
 
@@ -251,7 +270,8 @@ img.src = src;
 - It rejects with `err.status` and the sentence:
   - 400 "That is not a file." for anything that is not a file pointer;
   - 403 "That file is not in this {space}." for another space's file; 403 "This {module} may not open files." for a
-    module not approved for `vault:file` (the words are `host.files.open`'s);
+    module not approved for `vault:file` (the words are `host.files.open`'s); 403 "Link the file first." for a file this
+    module does not link from one of its objects (decision 2);
   - 404 with `err.state` `removed`, `missing` or `hidden`, the same states and the same meaning as `host.files.resolve`;
   - 415 "That file is not a picture." for any group but `image`;
   - 429 with `err.retryAfter`, after one wait has already been tried.
@@ -264,8 +284,8 @@ img.src = src;
 
 1. Check the pointer's shape and that it is a file of this mount's space (as `files.open`).
 2. Ask `POST /api/objects/resolve` with `from: module.id` for that pointer (concurrent calls within one moment go in
-   one batch of up to 50). A 403 is the module not approved; a state is passed on as `err.state`; a group other than
-   `image` is 415.
+   one batch of up to 50). A 403 is the module not approved; a state is passed on as `err.state`; a summary without
+   `linked` is 403 "Link the file first." (decision 2); a group other than `image` is 415.
 3. Fetch the Vault's thumbnail route when `thumb` was asked and the summary says `hasThumb`, else the content route, at
    most four at a time for this mount, with the person's session, waiting out one 429.
 4. Refuse a body whose type is not one of the four picture types.
@@ -283,25 +303,25 @@ img.src = src;
 
 - A file's summary (`fileSummaryExtras`) gains `hasThumb: true` when the record has a thumbnail. A `hidden` answer
   still carries only `ref` and `state`.
-- If question 2 is answered yes: a file's summary for an asking module (`from`) also says `linked: true` when that
-  module links to the file in that space (from `server/module-links.js`), and the host refuses `src` for a file that is
-  not linked, with 403 "Link the file first.".
+- A file's summary for an asking module (`from`) also says `linked: true` when that module links to the file in that
+  space from one of its objects (from `server/module-links.js`), and the host refuses `src` for a file that is not
+  linked, with 403 "Link the file first." (decision 2).
 - No new route. The content and thumbnail routes and their headers stay exactly as they are.
 
 ### What a person sees
 
 Nothing new from core. The module draws the picture, or its own placeholder for a refusal (Documents' "Picture not
-found" box, or its words for `hidden` and `removed`). The Vault's **Where it is used** lists the module's object if the
-module linked the file, which question 2 would make certain.
+found" box, or its words for `hidden` and `removed`). The Vault's **Where it is used** lists the module's object, because
+a module must link a file before it shows it (decision 2).
 
 ## Left to build, in order
 
 | # | Step | Size | Agent | Kind |
 |---|---|---|---|---|
-| 1 | **Server:** `hasThumb` in a file's summary; `linked` if question 2 is yes; checks for both, including that a hidden file's answer carries neither | S | server-development | try build (Thomas names the kind) |
-| 2 | **SDK and host:** `host.files.src`, the `files.src` handler, the batch of resolves, the four-at-a-time fetches and the 429 wait, the type check, the cache and its drops on `library`; a check | M | experience-design | try build, or a feedback build with a security read if Thomas wants one (question 5) |
+| 1 | **Server:** `hasThumb` and `linked` in a file's summary; checks for both, including that a hidden file's answer carries neither | S | server-development | try build (Thomas names the kind) |
+| 2 | **SDK and host:** `host.files.src`, the `files.src` handler, the batch of resolves, the four-at-a-time fetches and the 429 wait, the type check, the cache and its drops on `library`; a check | M | experience-design | Thomas names the kind (What is not decided) |
 | 3 | **Documentation:** api-module-sdk ("Linking files from your objects" gains `src`), the one line on never passing a Vault picture's bytes on | S | content-manager | after step 2 |
-| - | **Documents' Vault pick** (its linked picture form in the text, the reader, the editor, export, tidy-up, `refs.consumes`, the guest note above) | | Documents module agent | **not part of this plan**; plan-documents-pictures, after step 2 |
+| - | **Documents' Vault pick** (its linked picture form in the text, the reader, the editor, export, tidy-up, `refs.consumes`, the link on insert and the unlink on its tidy-up (decision 2), the guest note above) | | Documents module agent | **not part of this plan**; plan-documents-pictures, after step 2 |
 
 Step 2 needs step 1 for `hasThumb` (without it, `thumb` falls back to the whole picture, which still works).
 
@@ -309,11 +329,11 @@ Step 2 needs step 1 for `hasThumb` (without it, `thumb` falls back to the whole 
 
 - **Checked by a tool, step 1:** a new or extended check (`tools/check-vault-visibility.mjs` holds the matrix of viewers
   and visibilities today; the summary fields join it): `hasThumb` present only with a thumbnail; a hidden file's
-  summary carries only `ref` and `state` for every viewer in the matrix; `linked` (if built) is true only for the module
+  summary carries only `ref` and `state` for every viewer in the matrix; `linked` is true only for the module
   that links it, and never says anything about a hidden file.
 - **Checked by a tool, step 2:** `tools/check-sdk-file-src.mjs`, the handler and the SDK half with a fake `api` and
   `fetch`: another space refused; an unapproved module refused before any fetch; `removed`, `missing` and `hidden`
-  passed on as `err.state`; a non-picture refused; `thumb` with and without `hasThumb`; never more than four fetches at
+  passed on as `err.state`; a file the module does not link refused before any fetch; a non-picture refused; `thumb` with and without `hasThumb`; never more than four fetches at
   once; one 429 waited out by its `Retry-After`; a body of another type refused; the cache's bounds, its ten minutes,
   and its drop on `library` `removed` and `visibility`.
 - **Verified live in a browser on a local server** (no LiveKit needed): a test module (or Documents, once it has its
@@ -326,34 +346,22 @@ Step 2 needs step 1 for `hasThumb` (without it, `thumb` falls back to the whole 
 
 ## Small choices taken (the planner's lean, written down)
 
+Recorded on the planner's leans, 2026-12-07, after Thomas's decisions 1 to 3; none of them needs his answer to build.
+
 - The call is `host.files.src(pointer, { thumb })`, as the Documents agent proposed; `host.files.url` is already taken.
 - Pictures only (`group` `image`). Video and audio stay in the file window.
 - `thumb` with no thumbnail gives the whole picture, not an error.
 - At most four fetches at once per module on the page; one 429 is waited out before the call rejects.
 - The cache: 100 pictures or 150 MB per module on the page, ten minutes a picture.
 - No change to the Vault's routes, headers or stream limits.
+- **Guests:** the Vault's rule stays. A guest who may read a document sees its Vault pictures as "Not available to
+  you", since the Vault never shows a guest a file; Documents says so in its guide. This differs from Documents'
+  decision 8, which covers the module's own uploaded pictures only.
+- **The Whiteboard's own frame bug** (`host.uploads.url` has the same opaque-origin problem for a module's own uploads,
+  known-issues): a separate `Core:` issue after this lands, not in this plan.
 
-## Open questions
+## What is not decided
 
-Each is Thomas's. The lean is a suggestion only.
-
-1. **Which option: A (signed address), B (the Vault's address in the page, bytes in a frame) or C (the host fetches,
-   everywhere)?** *Lean: C,* for one path, nothing copyable, and the stream budget kept. Blocks steps 1 and 2.
-2. **Must a module link a file before it may show it?** Yes would mean `src` answers only for a file the module links
-   from one of its objects, so every picture a module shows appears in the Vault's **Where it is used** and the Remove
-   question, and an approved module cannot quietly show (or read) any file the person can see through the object search.
-   It costs Documents a link on each insert and an unlink on its tidy-up. *Lean: yes.* Blocks step 1's `linked` part and
-   step 2's check.
-3. **Is it accepted that, in options B and C, a module in a sandboxed frame can read the pixels of a picture it shows?**
-   The owner's approval of `vault:file` is then the trust step, as it already is for finding, linking and opening files.
-   *Lean: accept, with the API page's rule, because option A trades it for a bearer address.* Blocks nothing if C or B is
-   chosen; it is the reason to choose A otherwise.
-4. **The guest difference.** A guest who may read a document sees its Vault pictures as "Not available to you" (the
-   Vault never shows a guest a file). *Lean: keep the Vault's rule; Documents says it in its guide.* Does not block this
-   plan.
-5. **The kind of build.** This is a core change to `public/sdk/` and `public/module-host.js` touching who sees what.
-   Thomas names the kind; a try build gets no independent review (CLAUDE.md). *No lean on the kind;* the security read
-   in step 2's row is offered only if he wants it.
-6. **The Whiteboard's own frame bug.** `host.uploads.url` has the same opaque-origin problem for a module's own uploads
-   (known-issues). The same host fetch would fix it. *Lean: a separate `Core:` issue after this lands, not in this plan.*
-   Does not block.
+- **The kind of build.** This is a core change to `public/sdk/` and `public/module-host.js` touching who sees what.
+  Thomas names the kind when he says go; a try build gets no independent review (CLAUDE.md). Nothing else blocks the
+  build.
