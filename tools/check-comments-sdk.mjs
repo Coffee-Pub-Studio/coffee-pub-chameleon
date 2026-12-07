@@ -411,6 +411,10 @@ function moduleZip(dir) {
   const manifest = JSON.parse(rd('modules/documents/module.json'));
   Object.assign(manifest, { id: MODULE_ID, name: 'Comment notes', version: '1.0.0', tags: false, comments: true, content: 'padded' });
   delete manifest.starter;
+  // The check uses only the routes: what Documents' own manifest carries for the server's modules alone (its actions name its own id, and
+  // handedOver and openWhile are for a module that ships with the server) is left out, so this one installs as an uploaded module.
+  delete manifest.actions;
+  for (const kind of manifest.refs?.produces || []) { delete kind.handedOver; delete kind.openWhile; }
   fs.writeFileSync(path.join(src, 'module.json'), JSON.stringify(manifest));
   fs.writeFileSync(path.join(src, 'src', `${MODULE_ID}.html`), `<!doctype html><html><head><meta charset="utf-8"><title>Notes</title><style>/*__CSS__*/</style></head><body><ul id="lines"></ul><script>/*__JS__*/</script></body></html>`);
   fs.writeFileSync(path.join(src, 'src', `${MODULE_ID}.css`), PAGE_CSS);

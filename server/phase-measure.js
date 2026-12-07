@@ -39,14 +39,18 @@ function tallyOf(phases, summaries) {
 
 // The template's phases ([{ id, label, main?, icon? }]) with their state under `measure`:
 //   dates: the phases as they are. progress: each gains `done`. goals: each gains `done`, and `goals: { done, total }`
-//   while entries name it (it is done when they all are). Under progress and goals the first phase not done also
-//   carries `current: true`. `switches` is the space's { <id>: true }; `tally` is tallyOf's answer (goals only).
-function statesOf(phases, measure, switches, tally) {
+//   while entries name it (it is done when they all are). Under progress and goals the first phase not done and not skipped
+//   also carries `current: true`. `switches` is the space's { <id>: true }; `tally` is tallyOf's answer (goals only);
+//   `skipped` the ids of the phases skipped on purpose (skippedOf): each carries `skipped: true`, is never done or current
+//   and counts no goals, so the measure goes on to the next phase.
+function statesOf(phases, measure, switches, tally, skipped) {
   const list = Array.isArray(phases) ? phases : [];
-  if (measure !== 'progress' && measure !== 'goals') return list.map((p) => ({ ...p }));
+  const skips = new Set(Array.isArray(skipped) ? skipped : []);
+  if (measure !== 'progress' && measure !== 'goals') return list.map((p) => ({ ...p, ...(skips.has(p.id) ? { skipped: true } : {}) }));
   const on = cleanDone(switches);
   let current = false;
   return list.map((p) => {
+    if (skips.has(p.id)) return { ...p, skipped: true, done: false };
     const counted = measure === 'goals' && tally && Object.hasOwn(tally, p.id) ? tally[p.id] : null;
     const t = counted && counted.total > 0 ? counted : null;
     const done = t ? t.done === t.total : Object.hasOwn(on, p.id) && on[p.id] === true;
@@ -56,4 +60,12 @@ function statesOf(phases, measure, switches, tally) {
   });
 }
 
-module.exports = { cleanDone, tallyOf, statesOf, PHASE_ID };
+// The ids of the phases a space skipped on purpose, from its stored dates ({ <id>: { skipped: true } }, public/phases.js).
+// The first phase is never skipped.
+function skippedOf(phases, dates) {
+  const list = Array.isArray(phases) ? phases : [];
+  const held = dates && typeof dates === 'object' && !Array.isArray(dates) ? dates : {};
+  return list.filter((p, i) => i > 0 && Object.hasOwn(held, p.id) && held[p.id] && held[p.id].skipped === true).map((p) => p.id);
+}
+
+module.exports = { cleanDone, tallyOf, statesOf, skippedOf, PHASE_ID };

@@ -90,7 +90,7 @@ function seededApp(secrets = strong) {
       { id: 'lobby', name: 'Lobby', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z' },
       {
         id: 'trip01', name: 'Trip', description: 'A trip', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z', profile: 'characters',
-        link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, closed: true, welcomeNote: { text: 'Welcome to the **space**.', updatedAt: '2026-01-03T00:00:00.000Z', by: 'ownerkey' }, welcomeShow: 'every', welcomeEvery: 7, defaultLayout: 'lay01', tabs: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['maps'] },
+        link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, closed: true, welcomeNote: { text: 'Welcome to the **space**.', updatedAt: '2026-01-03T00:00:00.000Z', by: 'ownerkey' }, welcomeShow: 'every', welcomeEvery: 7, defaultLayout: 'lay01', tabsFrom: '0123456789abcdef', tabs: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['maps'] },
         aiOff: true, agentsOff: true, template: 'games', aiSees: { chat: true }, publishCalendar: false, guestsSeeHidden: true, call: { position: 'left' }, phases: { main: { start: '2026-02-01', end: '2026-02-05' } }, phaseDone: { main: true },
         budget: { amount: 1200, currency: 'EUR' }, starterDone: true, madeBy: 'agentkey', // the set-up agent's mark (plan-admin-agent.md)
       },

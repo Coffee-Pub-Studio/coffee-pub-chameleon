@@ -33,6 +33,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { waitForOutput } from './lib/wait.mjs';
 
 process.env.TZ = 'UTC';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -412,8 +413,7 @@ try {
   const server = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
   servers.push(server);
   // The environment's template (Project) installs and turns on its modules in the background at the start: wait for it.
-  for (let i = 0; i < 300 && !server.output().includes('Applied the "project" template'); i += 1) await new Promise((r) => setTimeout(r, 100));
-  assert.ok(server.output().includes('Applied the "project" template'), server.output());
+  await waitForOutput(server, 'Applied the "project" template');
   const api = (cookie) => (method, url, body) => call(server, '', method, url, { cookie, body });
   const admin = api(cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } })));
   const installed = [];

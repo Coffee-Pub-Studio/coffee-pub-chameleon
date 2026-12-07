@@ -13,6 +13,8 @@ import { waitFor } from './wait.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const ENDED = { error: 'This link has ended.', ended: true };
+// The template these servers are made from (its words are the ones the checks' sentences use).
+export const TEMPLATE = 'project';
 
 // Starts a server; `dataDir` reused when given (a restart). Answers { port, dataDir, stop, out }.
 // `clock`: a shift of the server's Date.now() in milliseconds (tools/fixtures/clock-shift.cjs).
@@ -20,7 +22,7 @@ export async function startServer(base, name, env = {}, { dataDir = path.join(ba
   const fixtures = ['calendars-net.cjs', ...(clock ? ['clock-shift.cjs'] : [])].flatMap((f) => ['--require', path.join(ROOT, 'tools', 'fixtures', f)]);
   const child = spawn(process.execPath, [...fixtures, path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, TEMPLATE: 'project', PORT: '0', DATA_DIR: dataDir, VAULT_DIR: path.join(base, `${name}-vault`), ADMIN_PASSWORD: 'testpass1234', TRUST_PROXY_HOPS: '1', TZ: 'UTC', ...(clock ? { CHECK_CLOCK_SHIFT_MS: String(clock) } : {}), ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, TEMPLATE, PORT: '0', DATA_DIR: dataDir, VAULT_DIR: path.join(base, `${name}-vault`), ADMIN_PASSWORD: 'testpass1234', TRUST_PROXY_HOPS: '1', TZ: 'UTC', ...(clock ? { CHECK_CLOCK_SHIFT_MS: String(clock) } : {}), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -34,7 +36,7 @@ export async function startServer(base, name, env = {}, { dataDir = path.join(ba
     return m ? Number(m[1]) : null;
   }, { what: `server ${name} to start`, timeoutMs: 25000 });
   const stop = () => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once('exit', resolve); child.kill('SIGTERM'); });
-  return { port, dataDir, stop, out: () => out };
+  return { port, dataDir, template: env.TEMPLATE || TEMPLATE, stop, out: () => out };
 }
 
 // One request: { status, headers, json, text, bytes }.
@@ -82,6 +84,10 @@ export const dayFromNow = (n) => new Date(Date.now() + n * 86400000).toISOString
 // The people and the Calendar: admin, an owner (ola), members pat, mo and lou, a space with pat and mo and one with lou;
 // the switch on and members given the Calendar's `booking` permission unless asked not to. Answers { admin, people: { who: { key, token } }, space, other }.
 export async function setUp(S, { switchOn = true, permitMembers = true } = {}) {
+  // The environment's template installs and turns on its modules in the background at the first start, and records itself
+  // applied only when that is done. A server stopped before then applies it again on the next start, which turns every
+  // module on once more and approves again what an edit of the registry had taken away. So the check waits first.
+  await waitFor(() => S.out().includes(`Applied the "${S.template}" template`), { what: `the "${S.template}" template to be applied` });
   const login = async (who, password) => {
     const r = await send(S, 'POST', '/api/login', { body: { login: who, password } });
     if (r.status !== 200) throw new Error(`${who} could not sign in: ${r.text}`);
@@ -97,7 +103,8 @@ export async function setUp(S, { switchOn = true, permitMembers = true } = {}) {
   const space = (await send(S, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Studio', members: [people.pat.key, people.mo.key] } })).json.space;
   const other = (await send(S, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Elsewhere', members: [people.lou.key] } })).json.space;
   const inst = await send(S, 'POST', '/api/modules/bundled/calendar/install', { cookie: admin, body: {} });
-  if (inst.status >= 300) throw new Error(`the Calendar did not install: ${inst.text}`);
+  // The template, applied by now, installed the Calendar already; an install of it answers that it is there.
+  if (inst.status >= 300 && !/already installed/.test(inst.json?.error || '')) throw new Error(`the Calendar did not install: ${inst.text}`);
   const on = await send(S, 'PATCH', '/api/modules/calendar', { cookie: admin, body: { enabled: true } });
   if (on.status !== 200) throw new Error(`the Calendar did not turn on: ${on.text}`);
   if (switchOn) await send(S, 'PATCH', '/api/settings', { cookie: admin, body: { bookingPages: true } });

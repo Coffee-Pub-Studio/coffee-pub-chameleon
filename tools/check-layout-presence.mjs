@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { ROOT, startServer, client, seedSpace, quiet } from './presence-harness.mjs';
+import { ROOT, startServer, client, seedSpace, addSharedWorkspace, quiet } from './presence-harness.mjs';
 
 const require = createRequire(import.meta.url);
 const { LiveRegister } = require('../server/live.js');
@@ -106,8 +106,8 @@ try {
   const { call, openStream } = client(server.port);
   const { T, keys, A, B, link, pass, expect } = await seedSpace(call, () => { n += 1; });
   const W = (id = A) => `/api/spaces/${id}/where`;
-  // A template gives each new space a shared workspace, "Workspace": a tab to say (plan-shared-workspaces.md, step 6).
-  const SH = (await call('GET', `/api/spaces/${A}/layouts`, { who: T.admin })).json.shared[0].id;
+  // A shared workspace: a tab to say (plan-shared-workspaces.md). This server has no template to seed one, so the admin makes it.
+  const SH = await addSharedWorkspace(call, A, T.admin);
   const live = async (who, id = A) => { const s = await openStream(`/api/live?space=${id}`, who); open.push(s); return s; };
   const sentence = (r, label) => { assert.match(r.json?.error || '', /^[A-Z"][^\n]*\.$/, `${label}: one plain sentence (${r.text})`); n += 1; };
   const refuse = async (label, status, opts, id = A) => { const r = await expect(label, status, 'PUT', W(id), opts); sentence(r, label); return r; };
@@ -169,7 +169,7 @@ try {
   same([agentAnswer.status, agentAnswer.json?.error], [403, "An agent can't do that."], 'an agent: 403');
   await refuse('an Aside id or no such space', 404, { who: T.admin, body: { layout: SH } }, 'zzzz9999');
   // No stream of theirs there (Beta's moderator, in Beta): 409.
-  const noStream = await call('PUT', W(B), { who: T.modB, body: { layout: (await call('GET', `/api/spaces/${B}/layouts`, { who: T.admin })).json.shared[0].id } });
+  const noStream = await call('PUT', W(B), { who: T.modB, body: { layout: await addSharedWorkspace(call, B, T.admin) } });
   same(noStream.status, 409, 'no live stream of theirs there: 409');
   sentence(noStream, '409');
   const otherStream = await call('PUT', W(), { who: T.member, body: { layout: SH, stream: streams.mod.ready.stream } });

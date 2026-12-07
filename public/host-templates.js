@@ -427,10 +427,17 @@ function phaseRow(phase = {}, i = 0) {
     + `<button type="button" class="btn btn-small danger" data-phase="remove">Remove</button></span>`;
   return row;
 }
+// With no phase rows there is no strip to measure, so the measure is hidden (its saved value stays) and a plain line says so.
+function showMeasure() {
+  const none = $('te-phases').childElementCount === 0;
+  $('te-phases-none').hidden = !none;
+  $('te-measure-field').hidden = none;
+}
 function renderPhases(phases) {
   $('te-phases').replaceChildren(...(phases || []).slice(0, MAX_PHASES).map((p, i) => phaseRow(p, i)));
   colourFields($('te-phases'));
   $('te-phase-add').disabled = $('te-phases').childElementCount >= MAX_PHASES;
+  showMeasure();
 }
 function readPhases() {
   return [...$('te-phases').children].flatMap((row) => {
@@ -454,6 +461,7 @@ $('te-phase-add').addEventListener('click', () => {
   $('te-phases').append(row);
   colourFields(row);
   $('te-phase-add').disabled = $('te-phases').childElementCount >= MAX_PHASES;
+  showMeasure();
   row.querySelector('[data-phase-id]').focus();
 });
 $('te-phases').addEventListener('change', (e) => {
@@ -466,6 +474,7 @@ $('te-phases').addEventListener('click', (e) => {
   const row = btn.closest('.phase-row');
   if (btn.dataset.phase === 'remove') {
     row.remove();
+    showMeasure();
     $('te-phase-add').disabled = false;
     $('te-phase-add').focus();
     return;

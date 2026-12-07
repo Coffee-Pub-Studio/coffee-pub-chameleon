@@ -4,7 +4,9 @@
 // first phase starts on the day the space was created when it has no start of its own. Only the main phase has an
 // end, and so does the last phase in order (Post-trip may be given an end day, or left open-ended); every other dated
 // phase ends where the next dated one starts, and the last dated phase is open-ended unless it has an end of its own.
-// A phase with no dates has zero width and is skipped. Nothing here touches a document, so the server
+// A phase with no dates has zero width. A phase can also be skipped on purpose: the stored dates hold `{ skipped: true }` for
+// it (and no dates), so a skipped phase and one not scheduled yet are told apart. A skipped phase has no width either, and the
+// strip does not draw it or count it. Nothing here touches a document, so the server
 // (server/store.js) and tools/check-phases.mjs run it in node, and the pages run it in the browser as `Phases`.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -51,13 +53,15 @@
     return (Array.isArray(list) ? list : []).filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && PHASE_ID.test(p.id))
       .map((p, i) => ({ id: p.id, label: typeof p.label === 'string' && p.label.trim() ? p.label.trim() : p.id, main: p.main === true, color: colorOf(p, i), ...(typeof p.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(p.icon) ? { icon: p.icon } : {}) }));
   }
-  // The stored dates, leniently: only real days under start and end, only phases with at least one of them. This is
-  // the shape stored on the space; the rule's refusals are problemOf's.
+  // The stored dates, leniently: only real days under start and end, only phases with at least one of them, and a phase
+  // skipped on purpose as `{ skipped: true }` (only the value true counts; a skipped phase has no dates). This is the shape
+  // stored on the space; the rule's refusals are problemOf's.
   function cleanDates(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     for (const [id, span] of Object.entries(raw)) {
       if (!PHASE_ID.test(id) || !span || typeof span !== 'object' || Array.isArray(span)) continue;
+      if (span.skipped === true) { out[id] = { skipped: true }; continue; }
       const start = isDay(span.start) ? span.start : null;
       const end = isDay(span.end) ? span.end : null;
       if (!start && !end) continue;
@@ -65,6 +69,13 @@
     }
     return out;
   }
+
+  // Whether the phase at `i` is skipped on purpose: the first phase never is (it starts on the day the space was made).
+  const skippedAt = (list, clean, i) => i > 0 && Boolean(list[i]) && Object.hasOwn(clean, list[i].id) && clean[list[i].id].skipped === true;
+
+  // The ids `dates` already holds, except `id` (the one being edited, which must be a phase the template has): what an edit's
+  // answer may carry on as stored though the template dropped them (problemOf's `held`).
+  const heldOf = (dates, id) => Object.keys(cleanDates(dates)).filter((k) => k !== id);
 
   // Which phases hold an end of their own: the main phase, and the last phase in order. (Any other phase ends the day
   // before the next dated one starts, so its end is that start moved.)
@@ -76,19 +87,28 @@
   // Why `dates` is refused for `phases`, as one sentence, or null when it is allowed: an unknown phase, a date that is
   // not a day, an end on a phase that is not main, an end before its start, or a start that is not after the previous
   // boundary (or not before the next: the same rule read from `moved`'s side, when the caller names the phase it moved).
-  function problemOf(phases, dates, { created, moved } = {}) {
+  // `held`: the ids the space's record already holds (stale ids are kept: the phase dates rule). One of those the template no
+  // longer has is not read and not refused, so the other dates can still be saved; an id the template lacks that is not in
+  // `held` is still refused.
+  function problemOf(phases, dates, { created, moved, held } = {}) {
     const list = cleanPhases(phases);
     if (!dates || typeof dates !== 'object' || Array.isArray(dates)) return 'Phases must be a set of dates by phase id.';
     const main = list.find((p) => p.main) || null;
     const byId = Object.fromEntries(list.map((p) => [p.id, p]));
+    const keep = new Set(Array.isArray(held) ? held : []);
     for (const [id, span] of Object.entries(dates)) {
       const phase = Object.hasOwn(byId, id) ? byId[id] : null;
+      if (!phase && keep.has(id)) continue;
       if (!phase) return `There is no phase called "${id}".`;
       if (!span || typeof span !== 'object' || Array.isArray(span)) return `${phase.label}'s dates are start and end.`;
-      for (const key of Object.keys(span)) if (key !== 'start' && key !== 'end') return `${phase.label}'s dates are start and end.`;
+      for (const key of Object.keys(span)) if (key !== 'start' && key !== 'end' && key !== 'skipped') return `${phase.label}'s dates are start and end.`;
       for (const key of ['start', 'end']) {
         const v = span[key];
         if (v !== undefined && v !== null && v !== '' && !isDay(v)) return `${phase.label}'s ${key} must be a day written as YYYY-MM-DD.`;
+      }
+      if (span.skipped === true) {
+        if (list.indexOf(phase) === 0) return `${phase.label} is the first phase and can't be skipped.`;
+        if (span.start || span.end) return `${phase.label} is skipped, so it has no dates.`;
       }
       if (isDay(span.end) && !ownEnd(list, list.indexOf(phase))) return main ? `Only ${main.label}, the main phase, and the last phase have an end.` : 'Only the last phase has an end.';
     }
@@ -120,9 +140,10 @@
     return null;
   }
 
-  // The bands, one per phase in order: { id, label, main, color, start, end, dated, current }.
+  // The bands, one per phase in order: { id, label, main, color, start, end, dated, current, skipped? }.
   // `color` is the phase's colour, '#rrggbb' (colorOf). `start` and `end` are days (inclusive); `end` is null for an open-ended band; both null and `dated` false for a phase with no dates (zero
-  // width). `current` is the one band `today` falls in, when a day is given.
+  // width). `current` is the one band `today` falls in, when a day is given. `skipped: true` is on a phase skipped on purpose (never
+  // on any other): a module can tell it from a phase not scheduled yet, and the strip leaves it out.
   function timelineOf(phases, dates, { today, created } = {}) {
     const list = cleanPhases(phases);
     const clean = cleanDates(dates);
@@ -132,7 +153,7 @@
     return list.map((phase, i) => {
       const start = starts[i];
       const color = phase.color;
-      if (!start) return { id: phase.id, label: phase.label, main: phase.main, color, start: null, end: null, dated: false, current: false };
+      if (!start) return { id: phase.id, label: phase.label, main: phase.main, color, start: null, end: null, dated: false, current: false, ...(skippedAt(list, clean, i) ? { skipped: true } : {}) };
       let next = null;
       for (let j = i + 1; j < list.length && !next; j += 1) if (starts[j] && starts[j] > start) next = starts[j];
       let end = next ? addDays(next, -1) : null;
@@ -159,6 +180,7 @@
     const list = cleanPhases(phases);
     const next = cleanDates(dates);
     const span = Object.assign({}, next[id] || {});
+    delete span.skipped; // a phase given a date, or cleared, is no longer skipped on purpose
     if (day === null || day === undefined || day === '') delete span[edge];
     else span[edge] = day;
     if (Object.keys(span).length) next[id] = span; else delete next[id];
@@ -172,7 +194,7 @@
         next[after.id] = Object.assign({}, next[after.id], { start: addDays(next[main.id].end, 1) });
       }
     }
-    const problem = problemOf(phases, next, { created, moved: id });
+    const problem = problemOf(phases, next, { created, moved: id, held: heldOf(dates, id) });
     return problem ? { ok: false, problem } : { ok: true, dates: next };
   }
 
@@ -212,7 +234,7 @@
         const next = cleanDates(dates);
         if (ownEnd(list, i)) next[id] = Object.assign({}, next[id] || {}, { end: day });
         if (i + 1 < list.length) next[list[i + 1].id] = { start: addDays(day, 1) }; // the next phase in order starts
-        const problem = problemOf(list, next, { created, moved: id });
+        const problem = problemOf(list, next, { created, moved: id, held: heldOf(dates, id) });
         return problem ? { ok: false, problem } : { ok: true, dates: next };
       }
       const after = addDays(day, 1);
@@ -259,12 +281,13 @@
     if (!moved.ok || !me.main) return moved;
     const next = moved.dates;
     next[id] = Object.assign({}, next[id], { end: q >= 0 ? addDays(bands[q].start, -1) : addDays(start, span - 1) });
-    const problem = problemOf(list, next, { created, moved: id });
+    const problem = problemOf(list, next, { created, moved: id, held: heldOf(dates, id) });
     return problem ? { ok: false, problem } : { ok: true, dates: next };
   }
 
-  // Phase `id`'s dates cleared: it is skipped and its neighbours join (the main phase's end stays; the next dated
-  // phase starts the day after it). The first phase can't be skipped: it starts on the day the space was made.
+  // Phase `id` skipped: its dates cleared (if it had any) and `{ skipped: true }` kept in their place, so it reads as skipped
+  // and not as one not scheduled yet. Its neighbours join (the main phase's end stays; the next dated phase starts the day
+  // after it). The first phase can't be skipped: it starts on the day the space was made.
   function skipPhase(phases, dates, id, { created } = {}) {
     const list = cleanPhases(phases);
     const i = list.findIndex((p) => p.id === id);
@@ -272,7 +295,19 @@
     if (i === 0) return { ok: false, problem: `${list[0].label} is the first phase and can't be skipped.` };
     const without = cleanDates(dates);
     if (without[id] && without[id].end) { delete without[id].end; if (!Object.keys(without[id]).length) delete without[id]; }
-    return moveBoundary(list, without, { id }, null, { created });
+    const moved = moveBoundary(list, without, { id }, null, { created });
+    if (!moved.ok) return moved;
+    return { ok: true, dates: { ...moved.dates, [id]: { skipped: true } } };
+  }
+
+  // Phase `id` no longer skipped: it is a phase not scheduled yet (no dates are guessed; Add dates gives it some). Nothing
+  // changes for a phase that is not skipped.
+  function unskipPhase(phases, dates, id) {
+    const list = cleanPhases(phases);
+    if (!list.some((p) => p.id === id)) return { ok: false, problem: `There is no phase called "${id}".` };
+    const next = cleanDates(dates);
+    if (next[id] && next[id].skipped) delete next[id];
+    return { ok: true, dates: next };
   }
 
   // The main phase's end moved later to cover `day`, every later boundary shifted by the same number of days (their
@@ -342,8 +377,9 @@
   //   A phase with no dates is a segment of its own ("no dates"), so "Phase N of M" is its place in the template's list.
   // Answers null with no phases, else:
   //   { total: M, label: { of, name, color }, segments: [{ id, kind: 'phase' | 'gap' | 'off', state: 'past' | 'current' | 'ahead',
-  //     color, icon, days, names: [longest first], dates: [longest first], progress: 0 to 1 | null, tip }], close: { tally, next },
+  //     color, icon, days, names: [longest first], dates: [longest first], progress: 0 to 1 | null, tip }], close: { tally, rule, next },
   //     next: { label, days, main } | null, said }
+  //   `rule` is ruleWords' line for the measure (`measured.measure`; none given is the dates), said beside the tally and in `said`.
   // The label by where today is: in a phase "Phase 2 of 3"; before the first or in a gap "Up next, phase 2 of 3" (the next
   // phase's name); after the last "Phase 3 of 3, done". A phase with no end runs two weeks past today in the segments.
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -355,8 +391,20 @@
     return a.slice(0, 7) === b.slice(0, 7) ? `${monthDay(a)} to ${Number(b.slice(8))}` : `${monthDay(a)} to ${monthDay(b)}`;
   }
   const inDays = (n) => (n === 1 ? 'tomorrow' : `in ${n} days`);
-  function phaseTrack(bands, today, measured, icons) {
-    const list = Array.isArray(bands) ? bands.filter(Boolean) : [];
+  // What moves a space's phases, in one plain line by the template's measure (issue 1572): said by the strip, its tooltip and its
+  // screen-reader text, the phases sheet and Set up's Done switches, from here once. `words` is { owner, moderator }, the space's own
+  // words for the two roles (themed). Anything but goals or progress is the dates.
+  const article = (w) => (/^[aeiou]/i.test(String(w)) ? 'an' : 'a');
+  function ruleWords(measure, words) {
+    const owner = (words && words.owner) || 'owner';
+    const moderator = (words && words.moderator) || 'moderator';
+    if (measure === 'progress') return `Set by hand: ${article(owner)} ${owner} or ${moderator} marks each phase done.`;
+    if (measure === 'goals') return 'Set by goals: a phase is done when every goal in it is done.';
+    return 'Set by the dates on the timeline.';
+  }
+  // A phase skipped on purpose (`skipped` on its band) is not drawn and does not count in "Phase N of M" or the tally.
+  function phaseTrack(bands, today, measured, icons, words) {
+    const list = Array.isArray(bands) ? bands.filter((b) => b && !b.skipped) : [];
     if (!list.length) return null;
     const day = isDay(today) ? today : null;
     const M = list.length;
@@ -406,15 +454,17 @@
     // What the measure counts, outside the track: the goals done in the phase now, else the phases done.
     let tally = '';
     if (byId) {
-      const here = measured.phases.find((p) => p.current) || null;
-      const phasesDone = measured.phases.filter((p) => p.done).length;
-      tally = measured.measure === 'goals' && here && here.goals && here.goals.total > 0 ? `${here.goals.done} of ${here.goals.total} goals done` : `${phasesDone} of ${measured.phases.length} phases done`;
+      const counted = measured.phases.filter((p) => !p.skipped);
+      const here = counted.find((p) => p.current) || null;
+      const phasesDone = counted.filter((p) => p.done).length;
+      tally = measured.measure === 'goals' && here && here.goals && here.goals.total > 0 ? `${here.goals.done} of ${here.goals.total} goals done` : `${phasesDone} of ${counted.length} phases done`;
     }
     const nextBand = upNext >= 0 ? list[upNext] : null;
     const next = nextBand ? { label: nextBand.label, days: daysBetween(day, nextBand.start), main: Boolean(nextBand.main) } : null;
     const nextWords = next ? `${next.label} ${inDays(next.days)}` : finishedWord(list, day);
-    const said = [`${label.of}, ${label.name}`, tally, nextWords].filter(Boolean).join('. ');
-    return { total: M, label, segments, close: { tally, next: nextWords }, next, said };
+    const rule = ruleWords(measured && measured.measure, words);
+    const said = [`${label.of}, ${label.name}`, tally, rule.replace(/\.$/, ''), nextWords].filter(Boolean).join('. ');
+    return { total: M, label, segments, close: { tally, rule, next: nextWords }, next, said };
   }
 
   // The countdown chip at the end of the strip's track: { days, words } before the main phase ("35 days to Trip",
@@ -464,5 +514,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, coverMain, chipWords, spanWords, phaseTrack, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, phaseTrack, countdown, whenWords, factsToday };
 }));

@@ -9,7 +9,10 @@ a step lands.
 was merged on 2026-12-04 and Thomas answered the last question that day. GitHub issue #1483 ("Documents: Pictures in a document"); Thomas, 2026-12-04, asked the
 Documents module agent to plan it. He answered three questions with his clickable choices the same day (decisions 1 to
 3), four more later that day (decisions 4 to 7) and the last, on guests, after the plan was merged (decision 8).
-Nothing is built.
+Built so far (Documents module agent): step 2, add and show (0.12.11); size and alignment (0.12.12, decisions 9 to 11);
+the tidy-up of unused pictures (0.12.15, decision 12). Still to come, on Thomas's word: captions, a Vault pick, the
+Markdown download with pictures, an agent's `addPicture`, and moving the Whiteboard and Research onto the shared
+preparation.
 
 **What was read.** `CLAUDE.md`; [plan-documents](plan-documents.md) (decisions 5 and 9);
 [plan-documents-rich-editor](plan-documents-rich-editor.md) (source nodes, the read-back rule);
@@ -173,7 +176,7 @@ Whiteboard-style cropping or blurring.
 2. **Add and show** (Documents agent, module lane, 2; built in Documents 0.12.11, 2026-12-04, as a try build, merge on Thomas's word). The manifest's `uploads`, the reader token, the reading view's
    `img`, the rich editor's `picture` node, the bar button, paste and drop, `alt`, print, the Paper layout rule, and the
    shared-document checks. Needs step 1.
-3. **Later, each on Thomas's word:** size and alignment; captions; a Vault pick; the tidy-up of unused uploads; the
+3. **Later, each on Thomas's word:** size and alignment (done, 0.12.12); captions; a Vault pick; the tidy-up of unused uploads (done, 0.12.15); the
    Markdown download with pictures; an agent's `addPicture` (after agent plan step 8).
 
 ## Verify

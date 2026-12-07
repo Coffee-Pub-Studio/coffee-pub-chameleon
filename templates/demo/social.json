@@ -1,0 +1,126 @@
+{
+  "_about": "The demo of the social template: one room and three members, with a short chat and a poll. Read by server/demo-loader.js, which writes it through the real module routes; the format is described in templates/demo/travel.json and the loader. The social template has no phases and no planner to fill.",
+  "template": "social",
+  "label": "Social demo",
+  "name": "Demo (Social): Friday hangout",
+  "icon": "users",
+  "description": "A quiet room for three: some chat and a poll about dinner. Reset by running it again.",
+  "anchor": 1,
+  "people": [
+    {
+      "cast": "mia",
+      "moderator": true
+    },
+    {
+      "cast": "lee",
+      "moderator": false
+    },
+    {
+      "cast": "rosa",
+      "moderator": false
+    }
+  ],
+  "modules": {
+    "chat": {
+      "messages": [
+        {
+          "as": "mia",
+          "text": "Anyone around? I am making tea and staying a while."
+        },
+        {
+          "as": "lee",
+          "text": "Here. Just back from a long walk."
+        },
+        {
+          "as": "rosa",
+          "text": "Joining in a minute. Save me a seat."
+        },
+        {
+          "as": "mia",
+          "text": "The Whiteboard is open if anyone wants to doodle."
+        },
+        {
+          "as": "lee",
+          "text": "I drew a very bad cat. Go and look."
+        },
+        {
+          "as": "rosa",
+          "text": "I have added a hat to the cat. It is better now."
+        },
+        {
+          "as": "mia",
+          "text": "I put up a poll for dinner. Vote when you are hungry."
+        }
+      ]
+    },
+    "polls": {
+      "what": "polls",
+      "count": [
+        "poll:"
+      ],
+      "steps": [
+        {
+          "as": "mia",
+          "data": {
+            "poll:p1": {
+              "id": "p1",
+              "question": "What should we order tonight?",
+              "options": [
+                {
+                  "id": "o1",
+                  "text": "Pizza"
+                },
+                {
+                  "id": "o2",
+                  "text": "Tacos"
+                },
+                {
+                  "id": "o3",
+                  "text": "Noodles"
+                }
+              ],
+              "multi": false,
+              "addable": true,
+              "closed": false,
+              "closesAt": null,
+              "createdAt": "ms:today-1T18:00",
+              "by": "Mia Alvarez",
+              "byKey": "@mia"
+            },
+            "vote:p1:@mia": {
+              "options": [
+                "o3"
+              ],
+              "name": "Mia Alvarez",
+              "at": "ms:today-1T18:00"
+            }
+          }
+        },
+        {
+          "as": "lee",
+          "data": {
+            "vote:p1:@lee": {
+              "options": [
+                "o2"
+              ],
+              "name": "Lee Chen",
+              "at": "ms:today-1T18:30"
+            }
+          }
+        },
+        {
+          "as": "rosa",
+          "data": {
+            "vote:p1:@rosa": {
+              "options": [
+                "o3"
+              ],
+              "name": "Rosa Linden",
+              "at": "ms:today-1T19:00"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

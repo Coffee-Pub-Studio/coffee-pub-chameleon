@@ -1,0 +1,57 @@
+{
+  "id": "social",
+  "name": "Social",
+  "description": "Just a place to hang out, chat, and maybe doodle.",
+  "version": 1,
+  "words": {
+    "space": {
+      "one": "room",
+      "many": "rooms"
+    },
+    "member": {
+      "one": "member",
+      "many": "members"
+    }
+  },
+  "home": {
+    "one": "Rooms",
+    "many": "Rooms"
+  },
+  "icons": {
+    "home": "users"
+  },
+  "lobby": {
+    "name": "Lobby",
+    "description": "A place to hang out and get to know other maybe not in one of your normal rooms."
+  },
+  "modules": {
+    "chat": {},
+    "conference": {},
+    "whiteboard": {},
+    "documents": {},
+    "polls": {},
+    "calendar": {},
+    "weather": {}
+  },
+  "workspace": {
+    "shared": [
+      { "name": "Hangout", "icon": "users", "shape": "wide-split", "areas": ["whiteboard", "polls", "documents"] }
+    ],
+    "tabs": [
+      { "id": "conference", "show": true },
+      { "shared": "Hangout", "show": true },
+      { "id": "whiteboard", "show": true },
+      { "id": "documents", "show": true },
+      { "id": "polls", "show": true },
+      { "id": "calendar", "show": true }
+    ]
+  },
+  "spaceDefaults": {
+    "profile": "participants"
+  },
+  "call": {
+    "joinOnEntry": true,
+    "position": "top",
+    "layout": "grid"
+  }
+}

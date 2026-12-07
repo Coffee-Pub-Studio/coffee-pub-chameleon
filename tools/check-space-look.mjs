@@ -14,6 +14,9 @@
  *   - the Lobby and Home: the environment's words
  *   - a guest link and a door guest into Kyoto: the space's words once in (1280 and 390)
  *   - Set up's save sends only the phases the panel shows (a date for a phase the template lacks is never sent, never a change)
+ *   - a phase skipped on purpose (Lisbon): the sheet's rows say Skipped with Unskip, a phase not scheduled has Add dates and Skip,
+ *     the first phase has no Skip; the strip and the sheet's bar do not draw the skipped phase or count it, and one not scheduled
+ *     still reads No dates; Skip and Unskip in the sheet, then Save (1280 and 390, light and dark; no horizontal overflow)
  *   - 1280 and 390 px wide; no horizontal overflow
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
  */
@@ -67,9 +70,9 @@ try {
   assert.ok(token, 'a guest link for Kyoto');
 
   browser = await launch(bin);
-  const open = async (url, as, width, { cookie = null } = {}) => {
+  const open = async (url, as, width, { cookie = null, theme = 'light' } = {}) => {
     const tab = new Tab(browser.cdp, ctx);
-    await tab.open(width, 'light');
+    await tab.open(width, theme);
     tabs.push(tab);
     if (as) for (const c of cookies[as]) await tab.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: server.base, httpOnly: true }, tab.sid);
     if (cookie) await tab.cdp.send('Network.setCookie', { name: cookie.name, value: cookie.value, url: server.base, httpOnly: true }, tab.sid);
@@ -291,6 +294,152 @@ try {
     assert.ok(held[branding.phases[1].id], 'the date for the Travel phase is still on the record');
     assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { phases: {} })).status, 200, 'a save of none: no failure');
   });
+
+  // What moves a phase (issue 1572): the space says its measure's rule, in plain words, with the tally: on the strip's label and
+  // closing block (read by a screen reader and in the tooltip), and drawn in the sheet the strip opens. Dates (Lisbon, Travel),
+  // progress (Kyoto, Games), goals (Kyoto changed to Learning); a template with no phases says nothing and shows no strip.
+  const RULES = {
+    dates: 'Set by the dates on the timeline.',
+    progress: 'Set by hand: an owner or moderator marks each phase done.',
+    goals: 'Set by goals: a phase is done when every goal in it is done.',
+  };
+  const shotsDir = process.env.SHOTS_DIR || '';
+  if (shotsDir) fs.mkdirSync(shotsDir, { recursive: true });
+  // The strip's words and the sheet's, read from the page; the sheet is opened by a press on the label and closed after.
+  const ruleSeen = async (tab, name) => {
+    const strip = await tab.eval(`(() => {
+      const chip = document.getElementById('phase-chip');
+      const close = document.querySelector('#status-strip .sdk-strip-close');
+      return {
+        label: chip ? chip.getAttribute('aria-label') : null, title: chip ? chip.title : null,
+        close: close && !close.hidden ? close.getAttribute('aria-label') : null, closeTitle: close && !close.hidden ? close.title : null,
+        overflow: document.documentElement.scrollWidth > innerWidth + 1,
+        stripH: Math.round(document.getElementById('status-strip').getBoundingClientRect().height),
+        closeH: close && !close.hidden ? Math.round(close.getBoundingClientRect().height) : 0,
+      };
+    })()`);
+    await tab.eval(`document.getElementById('phase-chip').click()`);
+    await tab.waitFor('#phase-sheet-measure');
+    await sleep(400);
+    const sheet = await tab.eval(`(() => {
+      const m = document.getElementById('phase-sheet-measure');
+      const dlg = document.querySelector('dialog.phase-sheet');
+      const body = dlg.querySelector('.phase-sheet-body');
+      const r = m.getBoundingClientRect();
+      const bar = dlg.querySelector('.sdk-phase-strip').getBoundingClientRect();
+      return { barH: Math.round(bar.height), text: m.hidden ? null : m.textContent, shown: r.height > 0, within: r.left >= -0.5 && r.right <= innerWidth + 0.5, scrollsSideways: body.scrollWidth > body.clientWidth + 1, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    })()`);
+    if (shotsDir) { fs.writeFileSync(path.join(shotsDir, `${name}-strip.png`), await tab.shoot()); }
+    await tab.eval(`document.querySelector('dialog.phase-sheet .phase-sheet-close').click()`);
+    await sleep(300);
+    return { strip, sheet };
+  };
+  const expectRule = (seen, measure, tally) => {
+    const rule = RULES[measure].replace(/\.$/, '');
+    assert.match(seen.strip.label, new RegExp(`${tally ? `${tally}\\. ` : ''}${rule.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), `the chip's words say the rule (${seen.strip.label})`);
+    assert.equal(seen.strip.title, seen.strip.label, 'the tooltip is the same words');
+    assert.equal(seen.sheet.text, `${tally ? `${tally}. ` : ''}${RULES[measure]}`.trim(), 'the sheet draws the tally and the rule as one line');
+    assert.equal(seen.sheet.shown && seen.sheet.within, true, 'the line is on the screen, inside it');
+    assert.equal(seen.sheet.scrollsSideways || seen.sheet.overflow || seen.strip.overflow, false, 'no sideways scroll');
+    assert.ok(seen.sheet.barH >= 40, `the line crowds nothing out: the phase bar's box keeps its height (${seen.sheet.barH}px)`);
+    assert.ok(seen.strip.closeH <= seen.strip.stripH, `the strip's closing block stays inside the strip (${seen.strip.closeH} of ${seen.strip.stripH}px): the rule is not drawn there`);
+  };
+
+  for (const width of [1280, 390]) {
+    await test(`dates at ${width} (Lisbon, Travel): the strip and the sheet say "set by the dates"`, async () => {
+      const tab = await open(`/#join=${ctx.trip}`, 'admin', width);
+      await inSpace(tab);
+      const seen = await ruleSeen(tab, `dates-${width}`);
+      expectRule(seen, 'dates', '');
+      if (width > 640) assert.match(seen.strip.close, /Set by the dates on the timeline/, `the closing block reads it too (${seen.strip.close})`);
+      await tab.close();
+    });
+
+    await test(`progress at ${width} (Kyoto, Games): the strip and the sheet say "set by hand", with the tally`, async () => {
+      const tab = await open(`/#join=${ctx.second}`, 'admin', width);
+      await inSpace(tab);
+      const seen = await ruleSeen(tab, `progress-${width}`);
+      expectRule(seen, 'progress', '0 of 3 phases done');
+      if (width > 640) assert.equal(seen.strip.closeTitle.startsWith('0 of 3 phases done. Set by hand'), true, seen.strip.closeTitle);
+      await tab.close();
+    });
+  }
+
+  await test('the rule follows the phase: a progress space flipped to goals says goals, a space with no phases says nothing', async () => {
+    assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { template: 'learning' })).status, 200);
+    for (const width of [1280, 390]) {
+      const tab = await open(`/#join=${ctx.second}`, 'admin', width);
+      await inSpace(tab);
+      const seen = await ruleSeen(tab, `goals-${width}`);
+      expectRule(seen, 'goals', '0 of 3 phases done');
+      await tab.close();
+    }
+    assert.equal((await api('PATCH', `/api/spaces/${ctx.second}`, { template: 'social' })).status, 200);
+    const tab = await open(`/#join=${ctx.second}`, 'admin', 1280);
+    await inSpace(tab);
+    const none = await tab.eval(`(() => { const strip = document.getElementById('status-strip'); const chip = document.getElementById('phase-chip'); return { strip: Boolean(strip && strip.getClientRects().length), chip: Boolean(chip && chip.getClientRects().length), text: document.body.innerText.includes('Set by ') }; })()`);
+    assert.deepEqual(none, { strip: false, chip: false, text: false }, 'no phases: no strip, no rule anywhere');
+    await tab.close();
+  });
+  // A phase skipped on purpose is its own state (not "not scheduled"): Lisbon's Pre-Trip skipped, Post-Trip left with no dates.
+  for (const [width, theme] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+    await test(`a skipped phase at ${width} ${theme}: off the strip and out of the count, Skip beside Add dates, Unskip after Skip`, async () => {
+      const ids = branding.phases.map((p) => p.id); // planning, booking, pre-trip, trip, post-trip
+      assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { phases: null })).status, 200);
+      const set = await api('PATCH', `/api/spaces/${ctx.trip}`, { phases: { [ids[1]]: { start: '2030-01-01' }, [ids[2]]: { skipped: true }, [ids[3]]: { start: '2030-02-01', end: '2030-02-10' } } });
+      assert.equal(set.status, 200, JSON.stringify(set.json));
+      const tab = await open(`/#join=${ctx.trip}`, 'admin', width, { theme });
+      await inSpace(tab);
+      // The strip: four phases drawn (Pre-Trip is not one), "Phase N of 4", Post-Trip still a "No dates" segment.
+      const strip = await tab.eval(`(() => ({ of: document.querySelector('#phase-chip .sdk-strip-of').textContent, said: document.getElementById('phase-chip').getAttribute('aria-label'), tips: [...document.querySelectorAll('.sdk-journey .sdk-band')].map((b) => [b.dataset.tip, b.dataset.kind || 'phase']), overflow: document.documentElement.scrollWidth > innerWidth + 1 }))()`);
+      assert.match(strip.of, /of 4$/, `Phase N of 4 (${strip.of})`);
+      assert.equal(strip.tips.length, 4, JSON.stringify(strip.tips));
+      assert.ok(!strip.tips.some(([tip]) => /Pre-Trip/.test(tip)) && !/Pre-Trip/.test(strip.said), 'the skipped phase is not on the strip or in its words');
+      assert.deepEqual(strip.tips.filter(([, kind]) => kind === 'off').map(([tip]) => tip), ['Post-Trip, no dates'], 'a phase not scheduled still shows as No dates');
+      assert.equal(strip.overflow, false);
+      if (shotsDir) fs.writeFileSync(path.join(shotsDir, `skipped-strip-${width}-${theme}.png`), await tab.shoot());
+      // The sheet: Skipped with Unskip alone; Post-Trip Not scheduled with Add dates and Skip; Planning, the first, no Skip; Booking, dated, Skip.
+      await tab.eval(`document.getElementById('phase-chip').click()`);
+      await tab.waitFor('dialog.phase-sheet .phase-row');
+      await sleep(400);
+      const rowOf = (id) => tab.eval(`(() => {
+        const row = document.querySelector('dialog.phase-sheet .phase-row[data-id="${id}"]');
+        const shown = (e) => Boolean(e && !e.hidden && e.getClientRects().length);
+        const buttons = [...row.querySelectorAll('button')].filter(shown).map((b) => b.getAttribute('aria-label') + ' | ' + b.textContent.trim());
+        const word = row.querySelector('.phase-row-off-word');
+        return { word: shown(word) ? word.textContent : null, buttons, inputs: [...row.querySelectorAll('input')].filter(shown).length };
+      })()`);
+      const sheetBands = () => tab.eval(`[...document.querySelectorAll('dialog.phase-sheet .sdk-phase-band')].filter((b) => b.getClientRects().length).map((b) => b.dataset.id)`);
+      assert.deepEqual(await rowOf(ids[2]), { word: 'Skipped', buttons: ['Unskip Pre-Trip | Unskip'], inputs: 0 }, 'a skipped row: Skipped and one button, Unskip');
+      assert.deepEqual(await rowOf(ids[4]), { word: 'Not scheduled', buttons: ['Add dates for Post-Trip | Add dates', 'Skip Post-Trip | Skip'], inputs: 0 }, 'not scheduled: Add dates and Skip beside it');
+      assert.deepEqual((await rowOf(ids[0])).buttons, [], 'the first phase has no Skip');
+      assert.deepEqual((await rowOf(ids[1])).buttons, ['Skip Booking: clear its dates | Skip'], 'a dated phase has Skip');
+      assert.deepEqual(await sheetBands(), [ids[0], ids[1], ids[3], ids[4]], 'the sheet\'s bar does not draw the skipped phase; the one not scheduled is its dashed stub');
+      assert.equal(await tab.eval(`document.documentElement.scrollWidth > innerWidth + 1 || (() => { const b = document.querySelector('dialog.phase-sheet .phase-sheet-body'); return b.scrollWidth > b.clientWidth + 1; })()`), false, 'no sideways scroll');
+      if (shotsDir) fs.writeFileSync(path.join(shotsDir, `skipped-sheet-${width}-${theme}.png`), await tab.shoot());
+      // Skip Post-Trip, then Unskip Pre-Trip, as one press each: the words, the live line and where the keyboard goes.
+      await tab.click(`dialog.phase-sheet .phase-row[data-id="${ids[4]}"] .phase-skip`);
+      await sleep(200);
+      assert.equal((await rowOf(ids[4])).word, 'Skipped');
+      assert.equal(await tab.eval(`document.querySelector('dialog.phase-sheet .phase-sheet-status').textContent`), 'Post-Trip is skipped.');
+      assert.equal(await tab.eval(`document.activeElement && document.activeElement.getAttribute('aria-label')`), 'Unskip Post-Trip', 'the keyboard stays on the row');
+      await tab.click(`dialog.phase-sheet .phase-row[data-id="${ids[2]}"] .phase-unskip`);
+      await sleep(200);
+      assert.deepEqual(await rowOf(ids[2]), { word: 'Not scheduled', buttons: ['Add dates for Pre-Trip | Add dates', 'Skip Pre-Trip | Skip'], inputs: 0 }, 'Unskip gives back a phase not scheduled, no dates guessed');
+      assert.equal(await tab.eval(`document.querySelector('dialog.phase-sheet .phase-sheet-status').textContent`), 'Pre-Trip is back, not scheduled.');
+      // Save sends it: the record holds Post-Trip skipped and Pre-Trip nothing; the strip is drawn again without Post-Trip.
+      await tab.eval(`document.querySelector('dialog.phase-sheet .action-bar-save').click()`);
+      await tab.waitFor('body.in-space');
+      await sleep(900);
+      const held = (await api('GET', `/api/spaces/${ctx.trip}`)).json.space.phases;
+      assert.deepEqual(held[ids[4]], { skipped: true }, JSON.stringify(held));
+      assert.equal(held[ids[2]], undefined);
+      const after = await tab.eval(`({ of: document.querySelector('#phase-chip .sdk-strip-of').textContent, tips: [...document.querySelectorAll('.sdk-journey .sdk-band')].map((b) => b.dataset.tip) })`);
+      assert.match(after.of, /of 4$/, `Pre-Trip is back (not scheduled), Post-Trip left: ${after.of}`);
+      assert.ok(after.tips.some((t) => /Pre-Trip, no dates/.test(t)) && !after.tips.some((t) => /Post-Trip/.test(t)), JSON.stringify(after.tips));
+      await tab.close();
+    });
+  }
 } finally {
   for (const t of tabs) await t.close().catch(() => {});
   if (browser) await browser.close?.().catch?.(() => {});

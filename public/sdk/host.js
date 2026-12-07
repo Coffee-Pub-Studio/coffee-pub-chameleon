@@ -5264,7 +5264,7 @@
       // Dates as "2026-09-24" (a local day): text from a Date, and back.
       ymd: utilYmd,
       // The phase timeline of the space this module is in (public/phases.js timelineOf, the rule the server runs; see
-      // plan-one-bar.md): one band per template phase in order, [{ id, label, main, color, start, end, dated, current }]
+      // plan-one-bar.md): one band per template phase in order, [{ id, label, main, color, start, end, dated, current, skipped? }]
       // (`color` the phase's own '#rrggbb', or its place's default; words on it take host.util.readableOn(color)),
       // from host.phases() and host.space().phases, the first phase starting on the day the space was created. `o`
       // may give `dates` and `created` (another space's, on an environment page: what host.spaces() lists) and
@@ -6150,10 +6150,15 @@
     // '#rrggbb', or its place's default, public/phases.js colorOf), with their state under the
     // template's measure. The list has a `measure` property: 'dates' (the default; no state), 'progress' (each phase has
     // `done`, the owner's Done switch) or 'goals' (`done` too, and `goals: { done, total }` while planner entries name the phase: it is
-    // done when they all are; else the switch). Under progress and goals the first phase not done has `current: true`.
-    // Live: a template edit is in the next hello, a switch or an entry in the next look; host.on('phaseStates', ({ phases,
+    // done when they all are; else the switch). Under progress and goals the first phase not done (and not skipped) has `current: true`.
+    // A phase the owner skipped on purpose has `skipped: true` (and no dates; the timeline's band has it too). Live: a template edit is in the next hello, a switch or an entry in the next look; host.on('phaseStates', ({ phases,
     // measure })) says when it changed. Answered from the hello, so it is there once host.ready() has resolved.
-    phases: () => Object.assign((info && Array.isArray(info.phases) ? info.phases : []).map((p, i) => (global.Phases ? { ...p, color: global.Phases.colorOf(p, i) } : { ...p })), { measure: (info && info.phaseMeasure) || 'dates' }),
+    phases: () => {
+      // `skipped: true` on a phase skipped on purpose (not scheduled yet is not that: no `skipped`), read from the space's dates, which
+      // are live (an edit is heard at once); a module that lists phases with no dates leaves these out.
+      const held = global.Phases ? global.Phases.cleanDates(info && info.space ? info.space.phases : null) : {};
+      return Object.assign((info && Array.isArray(info.phases) ? info.phases : []).map(({ skipped, ...p }, i) => (global.Phases ? { ...p, color: global.Phases.colorOf(p, i), ...(i > 0 && held[p.id] && held[p.id].skipped ? { skipped: true } : {}) } : { ...p, ...(skipped === true ? { skipped } : {}) })), { measure: (info && info.phaseMeasure) || 'dates' });
+    },
     // The main phase's end moved later to cover `day` (YYYY-MM-DD), every later boundary shifted with it (POST
     // /api/spaces/:id/phases/cover; plan-one-bar.md step 2), for anyone with write in a module on in this space.
     // Resolves with the space's new phases, or null when nothing moved (the day is covered already, is before the
@@ -7213,7 +7218,7 @@
     // sentence (`err.message`, `err.status`): booking pages are off in this environment, the hook is not approved yet, the person's role
     // can't publish, a guest, an agent or the access key can't, 10 pages at most, or a field that is not allowed. Plain text only: a title,
     // a description or an answer can't hold HTML. A person's own pages and bookings only; nothing here reaches another person's.
-    //   pages()                 -> { pages: [page] }
+    //   pages({ space }?)       -> { pages: [page] }  `space` (a space id the person is in; in a space, its own): only that space's pages
     //   create(page)            -> { page, url, embed, embedCode }   `page` the fields below (title and showAs given or defaulted: showAs
     //                                                  starts as the person's first name); `url` is the address to give out, an absolute
     //                                                  address (https://host/shared/...), shown to the person as it is made; `embed` the same
@@ -7225,23 +7230,26 @@
     //                                                  code); rejects when they can't be shown again (use newAddress)
     //   newAddress(id)          -> { url, embed, embedCode }   a new address; the old one (and its embed) stops working at once
     //   remove(id)              -> { ok: true }       deletes the page; bookings made stay, and their private links still work
-    //   bookings({ from, to })  -> { bookings: [booking] }   `from` and `to` are days, YYYY-MM-DD, both optional; sorted by start
+    //   bookings({ from, to, space })  -> { bookings: [booking] }   `from` and `to` are days, YYYY-MM-DD, both optional; `space` the same filter
+    //                                                  as pages (only the bookings made on that space's pages); sorted by start
     //   cancel(id, note?)       -> { ok: true }       cancels a booking; `note` (up to 300 characters) shows on the visitor's link
-    // page:    { id, title, description, showAs, on, lengths: [minutes], step: 15|30|60, tz, hours: { mon: [["09:00", "17:00"]], ..., sun: [] },
+    // page:    { id, title, description, showAs, space, on, lengths: [minutes], step: 15|30|60, tz, hours: { mon: [["09:00", "17:00"]], ..., sun: [] },
     //          before, after (minutes), notice (minutes), ahead (days), perDay (number or null), blocks: { external: [calendar ids],
     //          spaces: [space ids] }, place, questions: [{ id, label, long, needed }], origins: [], at, updated, opened, coming }
+    //          `space`: a space id or null, set in create({ space }) and never changed (an update naming another, or none, is refused). A page with a
+    //          `space` and no `blocks.external` starts with all the person's own other calendars blocking time; the frame can't read them there.
     //          `origins`: up to 5 sites that may show the page in a frame, each exactly https://host[:port]; none, and no site can.
     //          `at`, `updated`, `opened` (how many times the page was opened) and `coming` (booked meetings still ahead) are read only.
-    // booking: { id, page, pageTitle, start, end, name, email, answers: [{ label, text }], state: 'booked'|'cancelled', by: 'person'|'visitor'|null, note }
+    // booking: { id, page, pageTitle, space, start, end, name, email, answers: [{ label, text }], state: 'booked'|'cancelled', by: 'person'|'visitor'|null, note }
     //          `start` and `end` are ISO instants. A visitor's name, email and answers are kept 30 days after the meeting, then go.
     booking: {
-      pages: () => call('booking.pages'),
+      pages: (filter) => call('booking.pages', { space: filter && filter.space }),
       create: (page) => call('booking.create', { page }),
       update: (id, patch) => call('booking.update', { id, patch }),
       remember: (id) => call('booking.remember', { id }),
       newAddress: (id) => call('booking.newAddress', { id }),
       remove: (id) => call('booking.remove', { id }),
-      bookings: (range) => call('booking.bookings', { from: range && range.from, to: range && range.to }),
+      bookings: (range) => call('booking.bookings', { from: range && range.from, to: range && range.to, space: range && range.space }),
       cancel: (id, note) => call('booking.cancel', { id, note }),
     },
 

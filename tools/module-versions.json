@@ -8,8 +8,8 @@
     "hash": "aab02d6826c9aaaf"
   },
   "calendar": {
-    "version": "1.24.61",
-    "hash": "1e6ea4958d017e21"
+    "version": "1.24.63",
+    "hash": "9b9b37c8cfc13c0b"
   },
   "documents": {
     "version": "0.12.15",
@@ -20,12 +20,12 @@
     "hash": "faed2d3b01837c1f"
   },
   "maps": {
-    "version": "0.10.21",
-    "hash": "7de69dc8d3bf57c6"
+    "version": "0.10.22",
+    "hash": "fad95ddcd1acf796"
   },
   "polls": {
-    "version": "1.15.39",
-    "hash": "0d218c6009cdffa9"
+    "version": "1.15.40",
+    "hash": "04044295746c62a4"
   },
   "research": {
     "version": "0.4.43",

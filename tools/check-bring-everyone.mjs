@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ROOT, startServer, client, seedSpace, quiet } from './presence-harness.mjs';
+import { ROOT, startServer, client, seedSpace, addSharedWorkspace, quiet } from './presence-harness.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
 
 let n = 0;
@@ -78,8 +78,8 @@ try {
   const guest = await openStream(`/api/live?space=${A}&guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, null);
   open.push(guest);
   const elsewhere = await live(T.modB, B); // a page in Beta (a person is in the space of their latest page, so another person's)
-  // The template gave the space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6): the member's last tab is that.
-  const SEEDED = (await call('GET', `/api/spaces/${A}/layouts`, { who: T.admin })).json.shared[0].id;
+  // A shared workspace (this server has no template to seed one, so the admin makes it): the member's last tab is that.
+  const SEEDED = await addSharedWorkspace(call, A, T.admin);
   await expect('the member\'s last layout', 200, 'PUT', `/api/spaces/${A}/last-layout`, { who: T.member, body: { layout: SEEDED } });
   const before = stored();
 

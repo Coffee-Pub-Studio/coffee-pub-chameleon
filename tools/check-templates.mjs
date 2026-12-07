@@ -27,6 +27,7 @@ const PRODUCT = 'Testname';
 process.env.PRODUCT_NAME = PRODUCT;
 const templates = require('../server/templates.js');
 const layoutShapes = require('../server/layout-shapes.js');
+const { workspaceFingerprint } = require('../server/fingerprint.js');
 // The ids a template's tab list may name, in the order the shipped templates write them: the Workspace and each workspace the modules declare
 // (server/module-workspaces.js; the declared ones, by id, are what the refusal's sentence lists).
 // Travel's workspace as Thomas designed it (plan-template-modules.md, step 5): the Overview first, then every module's tab, all shown.
@@ -140,6 +141,8 @@ try {
     want.games = { shape: 'wide-split', areas: ['whiteboard', 'documents', 'polls'] };
     // Education's (step 5): the shared workspace, the Whiteboard wide on the left, the Vault top right, the Documents below it.
     want.learning = { shape: 'wide-split', areas: ['whiteboard', 'vault', 'documents'] };
+    // Social's: the Hangout, the Whiteboard wide on the left, the Polls top right, the Documents below it.
+    want.social = { shape: 'wide-split', areas: ['whiteboard', 'polls', 'documents'] };
     for (const t of templates.all().values()) {
       assert.equal(t.workspace.shared.length, 1, `${t.id}: one shared workspace`);
       const [shared] = t.workspace.shared;
@@ -192,6 +195,8 @@ try {
         learning: { order: [wid, 'conference', 'whiteboard', 'vault', 'documents', 'goals', 'todo', 'research', 'calendar', 'maps', 'budget', 'polls'] },
         // Mentoring (step 5): every tab shown, the Conference first (it opens first), then the shared workspace; Maps is off, so it has no row.
         mentoring: { order: ['conference', wid, 'whiteboard', 'documents', 'vault', 'research', 'todo', 'goals', 'calendar', 'polls', 'budget'] },
+        // Social: the Conference first (it opens first), then the Hangout, then the tabs Thomas listed; Weather has no tab.
+        social: { order: ['conference', wid, 'whiteboard', 'documents', 'polls', 'calendar'] },
         // Projects (step 5): the Overview first, every tab shown but Maps (listed last, hidden).
         project: { order: [wid, 'conference', 'schedule', 'budget', 'whiteboard', 'documents', 'vault', 'research', 'todo', 'calendar', 'goals', 'polls', 'maps'], hide: ['maps'] },
         // Travel (plan-template-modules.md, step 5): every tab shown, so nothing is hidden, in the order Thomas designed.
@@ -199,11 +204,31 @@ try {
       };
       assert.deepEqual(space.tabs, before[t.id], `${t.id}: its tabs`);
       assert.equal(space.defaultLayout, t.workspace.tabs[0].shared !== undefined ? wid : t.workspace.tabs[0].id, `${t.id}: what opens first`);
+      // The key of what it was set from (plan-template-tab-list.md, decision 6): the template's whole workspace, shared workspaces and tab list.
+      assert.equal(space.tabsFrom, workspaceFingerprint(t.workspace), `${t.id}: tabsFrom is the fingerprint of the template's workspace`);
+      assert.match(space.tabsFrom, /^[0-9a-f]{16}$/, `${t.id}: 16 hex characters`);
       // Every row names the shared workspace, a module the template lists, or the Conference (the tab-row rule).
       for (const r of t.workspace.tabs) assert.equal(r.shared !== undefined || r.id === 'conference' || Object.hasOwn(t.modules, r.id), true, `${t.id}: the row ${r.shared ?? r.id} names a module it lists`);
     }
     const gaming = env.store.spaces.find((x) => x.template === 'games');
     assert.deepEqual([gaming.defaultLayout, gaming.tabs.hide], ['conference', undefined], 'Gaming opens on the Conference, which is shown, and hides nothing');
+  });
+
+  await test('a tab list is a part of its own: a change of it alone moves the `tabs` fingerprint and no other, and the space key follows the whole workspace', () => {
+    assert.ok(templates.PARTS.includes('tabs'), 'tabs is one of the parts');
+    const t = templates.get('project');
+    const prints = templates.partFingerprints(t);
+    const reordered = { ...t, workspace: { ...t.workspace, tabs: [...t.workspace.tabs].reverse() } };
+    const after = templates.partFingerprints(reordered);
+    assert.notEqual(after.tabs, prints.tabs, 'the tab list changed');
+    assert.deepEqual({ ...after, tabs: null }, { ...prints, tabs: null }, 'nothing else moved: the shared workspaces are the same');
+    assert.equal(templates.appliedPartsChanged({ applied: prints }, reordered), true, 'a record from before sees a part changed');
+    assert.equal(templates.appliedPartsChanged({ applied: prints }, t), false, 'and none changed in the template itself');
+    assert.notEqual(workspaceFingerprint(reordered.workspace), workspaceFingerprint(t.workspace), 'the space key follows the tab list too');
+    const hollowed = { ...t, workspace: { ...t.workspace, shared: [...t.workspace.shared, { name: 'Empty', shape: 'one', areas: [null] }] } };
+    assert.equal(templates.partFingerprints(hollowed).workspace, prints.workspace, 'a hollow workspace is never offered, so it moves no part');
+    assert.notEqual(workspaceFingerprint(hollowed.workspace), workspaceFingerprint(t.workspace), 'but the space key is of the whole workspace');
+    assert.equal(workspaceFingerprint(undefined), workspaceFingerprint({}), 'a template with no workspace gives the empty one');
   });
 
   await test('there is no Default template: the server needs none, and no template has "*" or reads a fallback (plan-template-modules.md, decision 1)', () => {
@@ -274,6 +299,28 @@ try {
     for (const id of ['project', 'learning', 'mentoring', 'games']) assert.equal(Object.keys(templates.get(id).modules.documents.starter).length >= 2, true, `${id} starts with a document`);
     assert.equal(Object.keys(templates.get('games').modules.documents.starter).length, 4, 'session notes and a handout, a record and its text each');
     assert.equal(Object.hasOwn(templates.get('games').modules, 'maps'), true);
+  });
+
+  // Social (Thomas, 2026-12-06): plain communication, so no phases. The first shipped template with none.
+  await test('Social: its words, modules, Hangout workspace and call are as Thomas built them, and it has no phases, so a space of it reads none', () => {
+    const t = templates.get('social');
+    assert.deepEqual([t.name, t.description, t.version], ['Social', 'Just a place to hang out, chat, and maybe doodle.', 1]);
+    // The words are read from the file, not spelled here: check-names fences the old word for a space in this folder's code.
+    const { one, many } = t.words.space;
+    assert.deepEqual([typeof one, many === `${one}s`, t.words.member], ['string', true, { one: 'member', many: 'members' }], 'a space word and its plural, the members as members');
+    const homeWord = `${many[0].toUpperCase()}${many.slice(1)}`;
+    assert.deepEqual([t.home, t.icons.home, t.spaceDefaults, t.call], [{ one: homeWord, many: homeWord }, 'users', { profile: 'participants' }, { joinOnEntry: true, position: 'top', layout: 'grid' }]);
+    assert.deepEqual(t.lobby, { name: 'Lobby', description: `A place to hang out and get to know other maybe not in one of your normal ${many}.` });
+    assert.deepEqual(Object.keys(t.modules), ['chat', 'conference', 'whiteboard', 'documents', 'polls', 'calendar', 'weather']);
+    assert.deepEqual(t.workspace.shared, [{ name: 'Hangout', icon: 'users', shape: 'wide-split', areas: ['whiteboard', 'polls', 'documents'] }]);
+    assert.deepEqual(t.workspace.tabs.map((r) => [r.shared ?? r.id, r.show]), [['conference', true], ['Hangout', true], ['whiteboard', true], ['documents', true], ['polls', true], ['calendar', true]]);
+    assert.deepEqual(t.phases, [], 'no phases');
+    const env = freshEnvironment('social-live');
+    templates.useLive(env.store, t);
+    env.store.templateById = (id) => templates.get(id);
+    const space = env.store.addSpace({ name: 'Friday', template: 'social' });
+    assert.deepEqual(env.store.lookOf(space.id).phases, [], 'a space of it has no phase strip');
+    assert.deepEqual(env.store.lookOf(null).phases, [], 'nor does Home');
   });
 
   await test('the fields: an unknown one, and every old one (verbs, theme, moduleNames, moduleIcons), is refused with its sentence', () => {
@@ -729,7 +776,7 @@ try {
     await test('a single install reads the template it was made with (TEMPLATE), with its words, the usual owner word and verbs', async () => {
       const tab = await api('GET', '/api/environment/template');
       assert.deepEqual([tab.json.template.id, tab.json.template.source, tab.json.template.gone, tab.json.offer], ['project', 'bundled', false, null]);
-      assert.deepEqual(tab.json.choices.map((c) => c.id), ['games', 'learning', 'mentoring', 'project', 'travel'], 'by id, no Default');
+      assert.deepEqual(tab.json.choices.map((c) => c.id), ['games', 'learning', 'mentoring', 'project', 'social', 'travel'], 'by id, no Default');
       const b = (await call(server, '', 'GET', '/api/branding')).json;
       assert.deepEqual([b.words.space.one, b.words.owner.one, b.verbs], ['project', 'owner', { enter: 'Enter', layout: 'Layout' }]);
       assert.equal(JSON.parse(fs.readFileSync(path.join(single, 'app.json'), 'utf8')).template.id, 'project', 'recorded');
@@ -777,7 +824,7 @@ try {
       assert.deepEqual(await api('DELETE', '/api/environment/templates/travel').then((r) => [r.status, r.json]), [403, { error: 'Shipped templates can\'t be deleted.' }]);
       assert.deepEqual(await api('PATCH', '/api/environment/templates/nope', { name: 'x' }).then((r) => [r.status, r.json]), [404, { error: 'There is no template called nope.' }]);
       const list = (await api('GET', '/api/environment/templates')).json.templates;
-      assert.deepEqual(list.map((t) => [t.id, t.source, t.editable, t.environment]), [['games', 'bundled', false, false], ['learning', 'bundled', false, false], ['mentoring', 'bundled', false, false], ['project', 'bundled', false, true], ['travel', 'bundled', false, false]]);
+      assert.deepEqual(list.map((t) => [t.id, t.source, t.editable, t.environment]), [['games', 'bundled', false, false], ['learning', 'bundled', false, false], ['mentoring', 'bundled', false, false], ['project', 'bundled', false, true], ['social', 'bundled', false, false], ['travel', 'bundled', false, false]]);
     });
 
     await test('copy: a copy of project and of travel keeps its shape; refusals', async () => {
@@ -923,13 +970,13 @@ try {
       const nothing = path.join(base, 'single-nothing');
       const none = run(nothing, {});
       assert.equal(none.status, 1, 'it stops, with a failing exit code');
-      assert.match(none.stderr, /TEMPLATE is not set, and a new install needs a template; the templates are games, learning, mentoring, project, travel\. Set one of those\./);
+      assert.match(none.stderr, /TEMPLATE is not set, and a new install needs a template; the templates are games, learning, mentoring, project, social, travel\. Set one of those\./);
       assert.equal(fs.existsSync(path.join(nothing, 'app.json')), false, 'nothing was made');
       const blank = run(nothing, { TEMPLATE: '  ' });
       assert.equal(blank.status, 1, 'blank is not set');
       const unknown = run(nothing, { TEMPLATE: 'nope' });
       assert.equal(unknown.status, 1);
-      assert.match(unknown.stderr, /TEMPLATE=nope is not a template this server has; the templates are games, learning, mentoring, project, travel\./);
+      assert.match(unknown.stderr, /TEMPLATE=nope is not a template this server has; the templates are games, learning, mentoring, project, social, travel\./);
       const old = await startServer(single, { ADMIN_PASSWORD: 'admin-password-1' });
       assert.equal(old.port > 0, true, 'data made before starts with no TEMPLATE');
       await old.stop();

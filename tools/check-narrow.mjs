@@ -278,7 +278,9 @@ async function main() {
     say(`Banded cards 260px: ${kinds.length} with a kind label, ${kinds.filter((x) => x.kindAbove && x.iconAbove !== false).length} in order`);
     const polls = { id: 'polls', as: 'mia', url: '/modules/polls?space={trip}', wait: '#module-frame >>> .poll' };
     const got6b = (await view(browser, S, 260, 'light', polls, BANDED)) || [];
-    const wrapped = got6b.filter((x) => x.lines >= 2 && x.kindAbove === null && x.iconAbove === null);
+    // A poll's head is a title and, now, an icon above it (never a kind label): the title that wraps is what is measured, and the icon is above it too.
+    const wrapped = got6b.filter((x) => x.lines >= 2 && x.kindAbove === null);
+    for (const x of wrapped) if (x.iconAbove === false) failures.push(`Poll "${x.title}" (${x.width}px): the icon is beside the title under 300px`);
     if (!wrapped.length) failures.push('Banded cards at 260px: no poll question wrapped to two lines, so nothing was measured');
     for (const x of wrapped) if (x.top < 4 || x.bottom < 4) failures.push(`Poll "${x.title}" (${x.width}px): ${x.top}px above and ${x.bottom}px below its two-line title, under 4px`);
     say(`Polls 260px: ${wrapped.map((x) => `${x.top}/${x.bottom}px`).join(', ') || 'none wrapped'} between a wrapped title and the band's edges`);

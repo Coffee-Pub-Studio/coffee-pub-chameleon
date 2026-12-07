@@ -72,7 +72,7 @@ ok(/sameSiteNext/.test(redirect) && /agreementRequired === true/.test(redirect),
 for (const f of fs.readdirSync(path.join(ROOT, 'public')).filter((x) => x.endsWith('.js'))) {
   const text = read(`public/${f}`);
   if (!/\bfetch\(\s*['`]\/api\//.test(text) || f === 'agreement-redirect.js') continue;
-  ok(/agreement-redirect\.js|from '\/brand\.js'|import '\/brand\.js'/.test(text) || /Imported by|brand\.js calls/.test(text) || ['theme-mode.js', 'environment-banner.js', 'chat-input.js', 'file-viewer-views.js', 'start.js', 'login-first-password.js'].includes(f), `${f}: raw fetch of /api/ goes through the agreement redirect`);
+  ok(/agreement-redirect\.js|from '\/brand\.js'|import '\/brand\.js'/.test(text) || /Imported by|brand\.js calls/.test(text) || ['theme-mode.js', 'environment-banner.js', 'chat-input.js', 'file-viewer-views.js', 'start.js', 'login-first-password.js', 'booking-embed.js', 'welcome-note.js'].includes(f), `${f}: raw fetch of /api/ goes through the agreement redirect`);
 }
 ok(/import '\/agreement-redirect\.js'/.test(read('public/shared.js')), 'shared.js: the public page redirects on agreementRequired');
 ok(/import '\/agreement-redirect\.js'/.test(read('public/brand.js')), 'brand.js: every page that loads it redirects on agreementRequired');

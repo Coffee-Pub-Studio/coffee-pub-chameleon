@@ -141,6 +141,39 @@ await test('problemOf: the refusals, each one sentence', () => {
   assert.equal(P.problemOf([], { trip: { start: '2026-10-01' } }, { created: CREATED }), 'There is no phase called "trip".', 'a space whose template has no phases');
 });
 
+await test('a space holding dates for a phase the template dropped can still add, move, skip and clear dates (stale ids are kept, never read)', () => {
+  // `wrap` was a phase of an older template; the record still holds its dates. The edits answer with it carried on as stored.
+  const held = { booking: { start: '2026-09-10' }, trip: { start: '2026-10-01', end: '2026-10-07' }, wrap: { start: '2026-10-08' } };
+  const keep = { wrap: { start: '2026-10-08' } };
+  const opts = { created: CREATED, today: '2026-10-13' };
+  assert.equal(P.problemOf(TRAVEL, held, { created: CREATED }), 'There is no phase called "wrap".', 'the rule alone still refuses an id it is not told is held');
+  assert.equal(P.problemOf(TRAVEL, held, { created: CREATED, held: ['wrap'] }), null, 'told the record holds it, the rule leaves it out');
+  assert.equal(P.problemOf(TRAVEL, { ...held, nope: { start: '2026-10-09' } }, { created: CREATED, held: ['wrap'] }), 'There is no phase called "nope".', 'an id not held is refused still');
+  assert.equal(P.problemOf(TRAVEL, { ...held, booking: { start: '2026-09-10', end: '2026-09-20' } }, { created: CREATED, held: ['wrap'] }), 'Only Trip, the main phase, and the last phase have an end.', 'the other refusals still apply');
+  let r = P.addDatesFor(TRAVEL, held, 'buffer', opts);
+  assert.deepEqual(r, { ok: true, dates: { ...held, buffer: { start: '2026-09-24' } } }, 'Add dates');
+  assert.deepEqual(P.timelineOf(TRAVEL, r.dates, { created: CREATED }).map((b) => b.dated), [true, true, true, false, true, false], 'the stale id draws no band');
+  r = P.setPhaseDate(TRAVEL, held, 'booking', 'start', '2026-09-12', opts);
+  assert.deepEqual([r.ok, r.dates.booking, r.dates.wrap], [true, { start: '2026-09-12' }, keep.wrap], 'move a start');
+  r = P.setPhaseDate(TRAVEL, held, 'trip', 'end', '2026-10-20', opts);
+  assert.deepEqual([r.ok, r.dates.trip, r.dates.wrap], [true, { start: '2026-10-01', end: '2026-10-20' }, keep.wrap], 'move the main end');
+  r = P.setPhaseDate(TRAVEL, held, 'post-trip', 'start', '2026-10-09', opts);
+  assert.deepEqual([r.ok, r.dates['post-trip'], r.dates.wrap], [true, { start: '2026-10-09' }, keep.wrap], 'the last phase');
+  r = P.setPhaseDate(TRAVEL, { ...held, 'post-trip': { start: '2026-10-08' } }, 'post-trip', 'end', '2026-10-25', opts);
+  assert.deepEqual([r.ok, r.dates['post-trip'], r.dates.wrap], [true, { start: '2026-10-08', end: '2026-10-25' }, keep.wrap], 'an end on the last phase');
+  r = P.setPhaseDate(TRAVEL, { ...held, 'post-trip': { start: '2026-10-08', end: '2026-10-25' } }, 'post-trip', 'end', null, opts);
+  assert.deepEqual([r.ok, r.dates['post-trip'], r.dates.wrap], [true, { start: '2026-10-08' }, keep.wrap], 'an end cleared');
+  r = P.skipPhase(TRAVEL, held, 'booking', opts);
+  assert.deepEqual([r.ok, r.dates.booking, r.dates.wrap], [true, { skipped: true }, keep.wrap], 'skip: the dates go, the skip is kept in their place');
+  // A refusal of the edit itself is still the edit's sentence, not the stale id's.
+  assert.deepEqual(P.setPhaseDate(TRAVEL, held, 'booking', 'start', '2026-10-01', opts), { ok: false, problem: 'Booking can\'t start after it ends, 2026-09-30.' });
+  // A new request that names an id the template lacks is refused, whether or not another stale id is held.
+  assert.deepEqual(P.addDatesFor(TRAVEL, held, 'nope', opts), { ok: false, problem: 'There is no phase called "nope".' });
+  assert.deepEqual(P.setPhaseDate(TRAVEL, held, 'wrap', 'start', '2026-10-09', opts), { ok: false, problem: 'There is no phase called "wrap".' }, 'a held stale id is not editable');
+  assert.deepEqual(P.moveBoundary(TRAVEL, held, { id: 'wrap' }, '2026-10-09', { created: CREATED }), { ok: false, problem: 'There is no phase called "wrap".' }, 'nor through moveBoundary');
+  assert.deepEqual(P.moveBoundary(TRAVEL, held, { id: 'nope' }, '2026-10-09', { created: CREATED }), { ok: false, problem: 'There is no phase called "nope".' });
+});
+
 await test('moveBoundary: a start or the main end, refused with the sentence and nothing changed, cleared with null', () => {
   const dates = { booking: { start: '2026-09-10' }, trip: { start: '2026-10-01', end: '2026-10-07' } };
   const ok = P.moveBoundary(TRAVEL, dates, { id: 'booking' }, '2026-09-12', { created: CREATED });
@@ -273,7 +306,7 @@ await test('setPhaseDate: the last phase takes an end of its own, and gives it u
   assert.equal(P.problemOf(TRAVEL, ended.dates, { created: CREATED }), null);
   // Skipping the ended last phase drops its end with its start.
   const { 'post-trip': _gone, ...without } = dates;
-  assert.deepEqual(P.skipPhase(TRAVEL, ended.dates, 'post-trip', { created: CREATED }), { ok: true, dates: without });
+  assert.deepEqual(P.skipPhase(TRAVEL, ended.dates, 'post-trip', { created: CREATED }), { ok: true, dates: { ...without, 'post-trip': { skipped: true } } });
 });
 
 await test('the phases\' colours: a phase\'s own, else the default of its place, on every band', () => {
@@ -325,22 +358,94 @@ await test('setPhaseDate: an end on the last dated phase starts the next phase i
 await test('skipPhase: the dates cleared, the neighbours joined, the first phase never', () => {
   const dates = { booking: { start: '2026-09-10' }, buffer: { start: '2026-09-20' }, trip: { start: '2026-10-01', end: '2026-10-07' }, 'post-trip': { start: '2026-10-08' } };
   let r = P.skipPhase(TRAVEL, dates, 'buffer', { created: CREATED });
-  assert.deepEqual(r, { ok: true, dates: { booking: { start: '2026-09-10' }, trip: { start: '2026-10-01', end: '2026-10-07' }, 'post-trip': { start: '2026-10-08' } } });
+  assert.deepEqual(r, { ok: true, dates: { booking: { start: '2026-09-10' }, buffer: { skipped: true }, trip: { start: '2026-10-01', end: '2026-10-07' }, 'post-trip': { start: '2026-10-08' } } });
   assert.equal(P.timelineOf(TRAVEL, r.dates, { created: CREATED })[1].end, '2026-09-30', 'Booking now runs to the day before Trip');
   contiguous(r.dates);
   // The main phase skipped: its end goes too; Buffer runs to the day before Post-trip.
   r = P.skipPhase(TRAVEL, dates, 'trip', { created: CREATED });
-  assert.deepEqual(r.dates, { booking: { start: '2026-09-10' }, buffer: { start: '2026-09-20' }, 'post-trip': { start: '2026-10-08' } });
+  assert.deepEqual(r.dates, { booking: { start: '2026-09-10' }, buffer: { start: '2026-09-20' }, trip: { skipped: true }, 'post-trip': { start: '2026-10-08' } });
   assert.equal(P.timelineOf(TRAVEL, r.dates, { created: CREATED })[2].end, '2026-10-07');
   contiguous(r.dates);
   // The phase after the main one skipped: the main end stays, and the next dated phase after it starts the day after.
   const six = { ...dates, 'post-trip': { start: '2026-10-08' } };
   const twoAfter = [{ id: 'go', label: 'Go', main: true }, { id: 'rest', label: 'Rest' }, { id: 'after', label: 'After' }];
-  assert.deepEqual(P.skipPhase(twoAfter, { go: { end: '2026-10-07' }, rest: { start: '2026-10-08' }, after: { start: '2026-10-20' } }, 'rest', { created: CREATED }).dates, { go: { end: '2026-10-07' }, after: { start: '2026-10-08' } });
+  assert.deepEqual(P.skipPhase(twoAfter, { go: { end: '2026-10-07' }, rest: { start: '2026-10-08' }, after: { start: '2026-10-20' } }, 'rest', { created: CREATED }).dates, { go: { end: '2026-10-07' }, rest: { skipped: true }, after: { start: '2026-10-08' } });
   assert.deepEqual(P.skipPhase(TRAVEL, six, 'post-trip', { created: CREATED }).dates.trip, { start: '2026-10-01', end: '2026-10-07' }, 'the last phase skipped: the main end stays');
   assert.deepEqual(P.skipPhase(TRAVEL, dates, 'planning', { created: CREATED }), { ok: false, problem: 'Planning is the first phase and can\'t be skipped.' });
-  assert.deepEqual(P.skipPhase(TRAVEL, dates, 'pre-trip', { created: CREATED }), { ok: true, dates }, 'already skipped: nothing changes');
+  assert.deepEqual(P.skipPhase(TRAVEL, dates, 'pre-trip', { created: CREATED }), { ok: true, dates: { ...dates, 'pre-trip': { skipped: true } } }, 'a phase not scheduled yet is skipped on purpose now');
+  assert.deepEqual(P.skipPhase(TRAVEL, r.dates, 'trip', { created: CREATED }), r, 'skipped already: nothing changes');
   assert.deepEqual(P.skipPhase(TRAVEL, dates, 'nope', { created: CREATED }).ok, false);
+});
+
+await test('a skipped phase is its own state: not scheduled is not skipped, Unskip gives back not scheduled, the strip leaves it out', () => {
+  const dates = { booking: { start: '2026-09-10' }, buffer: { start: '2026-09-20' }, trip: { start: '2026-10-01', end: '2026-10-07' }, 'post-trip': { start: '2026-10-08' } };
+  // Stored as { skipped: true } and nothing else; junk is dropped, a skipped phase that also has dates is just skipped.
+  assert.deepEqual(P.cleanDates({ buffer: { skipped: true }, booking: { skipped: 'yes' }, trip: { skipped: false }, 'pre-trip': { skipped: true, start: '2026-10-01' }, nope: 5 }), { buffer: { skipped: true }, 'pre-trip': { skipped: true } });
+  // The timeline: a skipped band says so; one not scheduled does not; the first phase is never skipped.
+  const skipped = P.skipPhase(TRAVEL, dates, 'buffer', { created: CREATED }).dates;
+  let bands = P.timelineOf(TRAVEL, skipped, { today: '2026-09-12', created: CREATED });
+  assert.deepEqual(bands.map((b) => [b.id, b.dated, b.skipped === true]), [['planning', true, false], ['booking', true, false], ['buffer', false, true], ['pre-trip', false, false], ['trip', true, false], ['post-trip', true, false]]);
+  assert.equal(P.timelineOf(TRAVEL, { planning: { skipped: true } }, { created: CREATED })[0].skipped, undefined, 'the first phase is not skipped by a stored flag');
+  assert.deepEqual(P.skipPhase(TRAVEL, dates, 'planning', { created: CREATED }).ok, false, 'the first phase has no Skip');
+  // Unskip: back to not scheduled, no dates guessed, nothing else moved; unskipping what is not skipped changes nothing.
+  const { buffer: _lost, ...datesWithoutBuffer } = dates; // Skip cleared Buffer's dates: Unskip does not guess them back
+  assert.deepEqual(P.unskipPhase(TRAVEL, skipped, 'buffer'), { ok: true, dates: datesWithoutBuffer });
+  assert.deepEqual(P.unskipPhase(TRAVEL, dates, 'buffer'), { ok: true, dates });
+  assert.equal(P.unskipPhase(TRAVEL, dates, 'nope').ok, false);
+  assert.equal(P.timelineOf(TRAVEL, P.unskipPhase(TRAVEL, skipped, 'buffer').dates, { created: CREATED }).find((b) => b.id === 'buffer').skipped, undefined);
+  // Giving a skipped phase dates takes the skip off.
+  const given = P.addDatesFor(TRAVEL, skipped, 'buffer', { created: CREATED, today: '2026-09-12' });
+  assert.deepEqual([given.ok, given.dates.buffer && given.dates.buffer.skipped], [true, undefined], 'Add dates on a skipped phase');
+  // The rule's refusals: the first phase, dates beside a skip, an id the template lacks (a stale one held is let through).
+  assert.equal(P.problemOf(TRAVEL, { buffer: { skipped: true } }, { created: CREATED }), null);
+  assert.equal(P.problemOf(TRAVEL, { buffer: { skipped: 'yes' } }, { created: CREATED }), null, 'junk in the key is not read, not refused');
+  assert.equal(P.problemOf(TRAVEL, { planning: { skipped: true } }, { created: CREATED }), 'Planning is the first phase and can\'t be skipped.');
+  assert.equal(P.problemOf(TRAVEL, { buffer: { skipped: true, start: '2026-09-20' } }, { created: CREATED }), 'Buffer is skipped, so it has no dates.');
+  assert.equal(P.problemOf(TRAVEL, { gone: { skipped: true } }, { created: CREATED }), 'There is no phase called "gone".');
+  assert.equal(P.problemOf(TRAVEL, { gone: { skipped: true } }, { created: CREATED, held: ['gone'] }), null);
+  // The strip: not drawn, not in "Phase N of M" or the words; one not scheduled still is ("No dates").
+  const track = (d, today = '2026-09-12', measured = null) => P.phaseTrack(P.timelineOf(TRAVEL, d, { today, created: CREATED }), today, measured);
+  const both = { ...skipped, 'post-trip': { start: '2026-10-08' } };
+  delete both.buffer;
+  const mixed = { ...both, buffer: { skipped: true } }; // Pre-trip not scheduled, Buffer skipped
+  let t = track(mixed);
+  assert.deepEqual(t.segments.map((g) => g.id), ['planning', 'booking', 'pre-trip', 'trip', 'post-trip'], 'Buffer, skipped, is not a segment');
+  assert.deepEqual(t.segments.find((g) => g.id === 'pre-trip').dates, ['No dates'], 'Pre-trip, not scheduled, still reads No dates');
+  assert.deepEqual([t.total, t.label.of, t.label.name], [5, 'Phase 2 of 5', 'Booking']);
+  assert.ok(!/Buffer/.test(JSON.stringify(t)), 'Buffer is nowhere in the strip, its words or its tip');
+  t = track(mixed, '2026-10-03');
+  assert.equal(t.label.of, 'Phase 4 of 5', 'Trip is the fourth of five when one is skipped');
+  assert.equal(track(dates).total, 6, 'with nothing skipped all six count');
+  // The measure: the tally counts only the phases not skipped, and the current one is the next not skipped.
+  const measured = { measure: 'progress', phases: TRAVEL.map((p, i) => ({ id: p.id, done: i < 2, ...(p.id === 'buffer' ? { skipped: true, done: false } : {}), ...(p.id === 'pre-trip' ? { current: true } : {}) })) };
+  t = track(mixed, '2026-09-12', measured);
+  assert.equal(t.close.tally, '2 of 5 phases done');
+  assert.deepEqual([t.label.of, t.label.name], ['Phase 3 of 5', 'Pre-trip'], 'Buffer would have been next: Pre-trip is');
+  assert.equal(t.said.includes('Buffer'), false);
+  // The countdown and the chip's words read the dates alone: a skipped main phase has none.
+  assert.equal(P.countdown(P.timelineOf(TRAVEL, { ...mixed, trip: { skipped: true } }, { today: '2026-09-12', created: CREATED }), '2026-09-12'), null, 'a skipped main phase counts no days');
+  assert.equal(P.chipWords(P.timelineOf(TRAVEL, mixed, { today: '2026-09-12', created: CREATED }), '2026-09-12').includes('Buffer'), false);
+});
+
+await test('host.phases() (public/sdk/host.js) carries skipped: true on a skipped phase only, read from the live dates; the timeline has it too', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'public/sdk/host.js'), 'utf8');
+  const at = src.indexOf('    phases: () => {\n');
+  assert.ok(at > 0, 'host.phases is a function body here');
+  const end = src.indexOf('\n    },\n', at) + 7;
+  const make = (info) => new Function('info', 'global', `return ({\n${src.slice(at, end)}\n}).phases;`)(info, { Phases: P });
+  const list = TRAVEL.map((p) => ({ ...p }));
+  const info = { phases: list, phaseMeasure: 'dates', space: { createdAt: CREATED, phases: { booking: { start: '2026-09-10' }, buffer: { skipped: true }, 'post-trip': { skipped: true } } } };
+  const got = make(info)();
+  assert.deepEqual(got.map((p) => [p.id, p.skipped]), [['planning', undefined], ['booking', undefined], ['buffer', true], ['pre-trip', undefined], ['trip', undefined], ['post-trip', true]]);
+  assert.equal(got.measure, 'dates');
+  // The dates are live: the one the server sent as skipped is not, once the dates say so (an edit is heard at once).
+  const told = make({ ...info, phases: list.map((p) => (p.id === 'buffer' ? { ...p, skipped: true } : p)), space: { createdAt: CREATED, phases: {} } })();
+  assert.deepEqual(told.filter((p) => p.skipped), [], 'a phase not skipped by the dates is not skipped');
+  assert.deepEqual(make({ phases: list, space: null })().filter((p) => p.skipped), [], 'outside a space nothing is skipped');
+  // The timeline a module is given says it, and "not scheduled" does not.
+  const bands = P.timelineOf(list, info.space.phases, { today: '2026-09-12', created: CREATED });
+  assert.deepEqual(bands.filter((b) => b.skipped).map((b) => b.id), ['buffer', 'post-trip']);
+  assert.equal(bands.find((b) => b.id === 'pre-trip').skipped, undefined);
 });
 
 await test('addDatesFor: a skipped phase given dates, nothing else shifted', () => {
@@ -443,9 +548,9 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   assert.ok(Math.abs(seg(t, 1).progress - 2.5 / 15) < 1e-9, 'how far into it: the middle of today\'s day');
   assert.equal(seg(t, 0).progress, null);
   assert.equal(seg(t, 1).days, 15);
-  assert.deepEqual(t.close, { tally: '', next: 'Buffer in 13 days' }, 'no tally under the dates; the next phase and when');
+  assert.deepEqual(t.close, { tally: '', rule: 'Set by the dates on the timeline.', next: 'Buffer in 13 days' }, 'no tally under the dates, the rule is said; the next phase and when');
   assert.deepEqual(t.next, { label: 'Buffer', days: 13, main: false });
-  assert.equal(t.said, 'Phase 2 of 6, Booking. Buffer in 13 days');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. Set by the dates on the timeline. Buffer in 13 days', 'the rule is in the words a screen reader hears (issue 1572)');
   assert.equal(track('2026-09-24').close.next, 'Buffer tomorrow', 'the day before');
   assert.equal(track('2026-09-20').segments[0].color, P.colorOf({}, 0), 'a segment wears its phase\'s colour');
   // The main phase is next: said by the closing block.
@@ -493,7 +598,9 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   const states = (phases) => ({ measure: 'progress', phases });
   t = track('2026-09-12', dates, TRAVEL, states([{ id: 'planning', done: true }, { id: 'booking', current: true }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }]));
   assert.deepEqual([t.label.of, t.label.name, t.close.tally, t.close.next], ['Phase 2 of 6', 'Booking', '1 of 6 phases done', 'Buffer in 13 days']);
-  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 6 phases done. Buffer in 13 days');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 6 phases done. Set by hand: an owner or moderator marks each phase done. Buffer in 13 days', 'the tally, then the rule that moves it');
+  assert.equal(t.close.rule, 'Set by hand: an owner or moderator marks each phase done.');
+  assert.equal(P.phaseTrack(P.timelineOf(TRAVEL, dates, { today: '2026-09-12', created: CREATED }), '2026-09-12', states([]), null, { owner: 'organizer', moderator: 'game master' }).close.rule, 'Set by hand: an organizer or game master marks each phase done.', 'the space\'s own words for the two roles, with the right article');
   // A phase the dates have passed but the measure has not finished is still not done, and the one it names is now.
   t = track('2026-10-07', dates, TRAVEL, states([{ id: 'planning', done: true }, { id: 'booking', done: true }, { id: 'buffer', current: true }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }]));
   assert.deepEqual([t.label.of, t.label.name], ['Phase 3 of 6', 'Buffer'], 'the measure decides which is now');
@@ -505,7 +612,12 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   const goals = { measure: 'goals', phases: [{ id: 'planning', done: true, goals: { done: 2, total: 2 } }, { id: 'booking', current: true, goals: { done: 1, total: 3 } }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] };
   t = track('2026-09-12', dates, TRAVEL, goals);
   assert.equal(t.close.tally, '1 of 3 goals done', 'goals, in words');
-  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 goals done. Buffer in 13 days');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 goals done. Set by goals: a phase is done when every goal in it is done. Buffer in 13 days');
+  assert.equal(t.close.rule, 'Set by goals: a phase is done when every goal in it is done.');
+  assert.equal(P.ruleWords(undefined), P.ruleWords('dates'), 'no measure is the dates');
+  assert.ok(['dates', 'progress', 'goals'].every((m) => P.ruleWords(m).length <= 70 && P.ruleWords(m).endsWith('.')), 'plain and short');
+  // Before the states arrive (the measure is the template's, the phases are not read yet) the rule is already the measure's.
+  assert.equal(track('2026-09-12', dates, TRAVEL, { measure: 'goals', phases: [] }).close.rule, 'Set by goals: a phase is done when every goal in it is done.');
   // Under goals, the phase now names no goals: the phases done.
   t = track('2026-09-12', dates, TRAVEL, { measure: 'goals', phases: [{ id: 'planning', done: true }, { id: 'booking', current: true }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] });
   assert.equal(t.close.tally, '1 of 6 phases done');
@@ -612,7 +724,7 @@ try {
     assert.deepEqual((await asAdmin('GET', '/api/spaces')).json.spaces.find((s) => s.id === trip.id).phases, {}, 'on the list');
     assert.equal('phases' in stored(), false, 'nothing stored');
     assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { trip: { start: '2026-10-01' } } })), [400, { error: 'There is no phase called "trip".' }]);
-    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: {} })), [200, { space: { ...trip, phases: {} } }], 'an empty set is allowed and stores nothing');
+    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: {} })), [200, { space: { ...trip, phases: {}, welcomeShow: 'once', welcomeEvery: 5 } }], 'an empty set is allowed and stores nothing (an editor\'s answer states the welcome note\'s how-often defaults, stored as nothing)');
     assert.equal('phases' in stored(), false);
     assert.equal((await asAdmin('POST', `/api/spaces/${trip.id}/phases/cover`, { day: '2026-10-09' })).status, 204, 'nothing to move without phases');
   });
@@ -683,6 +795,63 @@ try {
     assert.deepEqual(stored().phases, endedLast);
     assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, 'post-trip': { start: d(37), end: d(36) } } })), [400, { error: `Post-Trip can't end before it starts, ${d(37)}.` }]);
     assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: dates })).status, 200);
+  });
+
+  await test('PATCH phases: a space whose template dropped a phase keeps its dates, saves the rest, and still refuses an id it never held', async () => {
+    // The Travel dates stay on the record when the space reads Games (its own phases: ideation, planning, creation).
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: 'games' })).status, 200);
+    const held = { booking: dates.booking, trip: dates.trip };
+    assert.deepEqual(stored().phases, dates, 'the Travel dates are still stored');
+    // The page's whole-map save echoes the stale ids and adds Creation's dates (Planning is in both templates; its date is the rule's to check).
+    const saved = await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, creation: { start: d(60) } } });
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual(stored().phases, { ...dates, creation: { start: d(60) } }, 'the stale ids kept as stored, the new date added');
+    // An id the record never held is refused, with the stale ones echoed beside it.
+    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, creation: { start: d(60) }, wrap: { start: d(70) } } })), [400, { error: 'There is no phase called "wrap".' }]);
+    // A save without the stale ids does not drop them: they are the record's.
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { creation: { start: d(61) } } })).status, 200);
+    assert.deepEqual(stored().phases, { ...held, 'post-trip': dates['post-trip'], creation: { start: d(61) } });
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: 'travel' })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: dates })).status, 200, 'back on Travel, the old dates are found and the Games one is the stale one');
+    assert.deepEqual(stored().phases, { ...dates, creation: { start: d(61) } });
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: null })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: dates })).status, 200);
+    assert.deepEqual(stored().phases, dates);
+  });
+
+  await test('PATCH phases: a skipped phase is kept as { skipped: true }, the first never, junk is dropped, a stale one stays, and host.phases() carries it', async () => {
+    const skippedSet = { ...dates, 'pre-trip': { skipped: true } };
+    delete skippedSet['pre-trip'];
+    skippedSet['pre-trip'] = { skipped: true };
+    const saved = await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: skippedSet });
+    assert.deepEqual([saved.status, saved.json.space.phases['pre-trip']], [200, { skipped: true }], saved.text);
+    assert.deepEqual(stored().phases['pre-trip'], { skipped: true }, 'stored beside the dates');
+    // Refused with a sentence, nothing changed: the first phase; dates beside a skip; an id the template lacks.
+    for (const [phases, error] of [
+      [{ ...dates, planning: { skipped: true } }, 'Planning is the first phase and can\'t be skipped.'],
+      [{ ...dates, 'pre-trip': { skipped: true, start: d(20) } }, 'Pre-Trip is skipped, so it has no dates.'],
+      [{ ...dates, wrap: { skipped: true } }, 'There is no phase called "wrap".'],
+    ]) assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases })), [400, { error }], JSON.stringify(phases));
+    assert.deepEqual(stored().phases['pre-trip'], { skipped: true }, 'a refused set changes nothing');
+    // The module's context: the phase list carries skipped on that phase only (host.phases()), and its dates stay live.
+    const ctx = await asMember('GET', `/api/modules/todo/context?scope=space&space=${trip.id}`);
+    assert.deepEqual(ctx.json.phases.filter((p) => p.skipped).map((p) => p.id), ['pre-trip'], 'host.phases() says which one is skipped');
+    assert.deepEqual(ctx.json.space.phases['pre-trip'], { skipped: true });
+    const states = await asMember('GET', `/api/spaces/${trip.id}/phases`);
+    assert.deepEqual(states.json.phases.filter((p) => p.skipped).map((p) => p.id), ['pre-trip']);
+    // Junk in the key is not stored (and is not refused); false is no skip.
+    const junk = await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { ...dates, 'pre-trip': { skipped: 'yes' }, booking: { ...dates.booking, skipped: false } } });
+    assert.deepEqual([junk.status, junk.json.space.phases], [200, dates], junk.text);
+    assert.deepEqual(stored().phases, dates);
+    // A stale skipped id (the template dropped the phase) stays on the record, as stale dates do.
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: skippedSet })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: 'games' })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { creation: { start: d(60) } } })).status, 200);
+    assert.deepEqual(stored().phases['pre-trip'], { skipped: true }, 'kept though the template no longer has the phase');
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { template: 'travel' })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: null })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: dates })).status, 200);
+    assert.deepEqual(stored().phases, dates);
   });
 
   await test('PATCH phases: a moderator may, a member and an outsider may not, a moderator may send nothing else', async () => {

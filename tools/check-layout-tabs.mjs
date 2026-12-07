@@ -39,9 +39,15 @@ const DECLARED = ['calendar', 'conference', 'documents', 'maps', 'schedule', 'to
 const IDS = DECLARED;
 // Every module the server declares a workspace for (the unit cases above pass their own `known`; the server cases see these).
 const ALL_IDS = [...DECLARED, ...['budget', 'goals', 'polls', 'research', 'travel', 'vault']].sort();
-// The order a space made on this template starts with (the template writes it; no host list says what it is; its row for the Workspace is passed over).
-const SEEDED = ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo'];
-// The workspaces the template does not list: appended to a new space's order in id order, and seeded hidden.
+// The workspaces these spaces list: the modules this check turns on and the call. This environment has no template, so a space starts with no saved tabs: every workspace the server declares, in id order, none hidden.
+const INSTALLED = DECLARED.filter((id) => ['calendar', 'whiteboard', 'documents', 'conference'].includes(id)); // the four this check turns on (Conference is the call's), in id order
+const without = (...gone) => INSTALLED.filter((id) => !gone.includes(id));
+// What a shipped template says about the module tabs (templates/<id>.json, `workspace.tabs`): its order, and which it shows. The shared ones ({ shared }) are not module tabs.
+const SHIPPED = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
+const templateTabs = (id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', `${id}.json`), 'utf8')).workspace.tabs.filter((t) => t.id);
+// The tabs a space made on that template shows, in its order, among the modules on here.
+const shownOn = (id, here) => templateTabs(id).filter((t) => t.show && here.includes(t.id)).map((t) => t.id);
+// The workspaces a written order does not name: appended to it in id order (and shown).
 const LEFT_OUT = ['budget', 'goals', 'polls', 'research', 'travel', 'vault'];
 // What a refused tab id is told: which one, and what to do (the list the person holds is out of date; saving it again cannot work).
 const NOT_HERE = /^(A workspace in the list \(".*"\)|The old Workspace) is not here any more\. Cancel and open Set up again to see the current list\.$/;
@@ -327,10 +333,8 @@ try {
   const keys = { owner: await mk('olive', 'owner'), mod: await mk('mona'), member: await mk('mia'), other: await mk('otto'), modB: await mk('mox') };
   const space = async (name, members, entry) => {
     const id = (await expect(`space ${name}`, 200, 'POST', '/api/spaces', { token: admin, body: { name, members } })).json.space.id;
-    // The template gives a new space a shared workspace, "Workspace" (plan-shared-workspaces.md, step 6; tools/check-template-seed.mjs
-    // checks it). This check is about the modules' workspaces and the tabs, so these spaces start without it.
-    const seeded = (await expect('layouts', 200, 'GET', `/api/spaces/${id}/layouts`, { token: admin })).json.shared.map((l) => l.id);
-    for (const sid of seeded) await expect('the seeded Workspace goes', 204, 'DELETE', `/api/spaces/${id}/layouts/${sid}`, { token: admin });
+    // This environment has no template, so a new space starts with no shared workspace (tools/check-template-seed.mjs checks the seeding).
+    same((await expect('layouts', 200, 'GET', `/api/spaces/${id}/layouts`, { token: admin })).json.shared, [], 'a space with no template starts with no shared workspace');
     await expect('members', 200, 'PATCH', `/api/spaces/${id}`, { token: admin, body: { members } });
     if (entry) await expect('entry', 200, 'PATCH', `/api/spaces/${id}`, { token: admin, body: { entry } });
     return id;
@@ -349,7 +353,7 @@ try {
   const idsOf = async (id, token) => (await expect('ids', 200, 'GET', L(id), { token })).json.system.map((l) => l.id);
 
   // -- step 1: the ids come and go ---------------------------------------------------------------------------------
-  same(await idsOf(A, T.member), ['calendar', 'conference', 'whiteboard', 'documents'], 'a member: the default order, with Map left out (no Maps)');
+  same(await idsOf(A, T.member), INSTALLED, 'a member: the modules\' own order, by id, with Map left out (no Maps)');
   let got = (await call('GET', L(A), { token: T.member })).json;
   const byId = Object.fromEntries(got.system.map((l) => [l.id, l]));
   same([byId.conference.icon, byId.whiteboard.icon, byId.documents.icon], ['video', 'chalkboard', 'file-lines'], 'icons');
@@ -360,7 +364,7 @@ try {
   ok(got.canSetDefault === false, 'and cannot set them');
   for (const [who, token] of [['admin', T.admin], ['owner', T.owner], ['moderator of the space', T.mod]]) {
     const r = (await call('GET', L(A), { token })).json;
-    same([r.canSetDefault, r.tabs], [true, { order: [...SEEDED, ...LEFT_OUT], hide: ['todo', ...LEFT_OUT] }], `${who}: canSetDefault and the tabs, whole (the template's order and it hides To-do, then the workspaces it leaves out, hidden)`);
+    same([r.canSetDefault, r.tabs], [true, { order: ALL_IDS, hide: [] }], `${who}: canSetDefault and the tabs, whole (no template here: every workspace the server declares, in id order, none hidden)`);
   }
   // No existence leaks and no tabs for a guest: system is [] and nothing about tabs.
   for (const [who, query, extra] of [['guest link', asGuest, {}], ['door guest', `?space=${A}`, { cookie: doorCookie }]]) {
@@ -373,21 +377,21 @@ try {
   // The module and the permission: Whiteboards and Documents follow their module and read permission; Conference the
   // permission and the environment's switch.
   await expect('members lose the whiteboard', 200, 'PATCH', '/api/roles/member', { token: admin, body: { 'module.whiteboard.view': false } });
-  same(await idsOf(A, T.member), ['calendar', 'conference', 'documents'], 'Whiteboards is not listed without the read permission');
-  same(await idsOf(A, T.mod), ['calendar', 'conference', 'whiteboard', 'documents'], 'a moderator also has the moderator role\'s grants, so keeps it');
-  same(await idsOf(A, T.owner), SEEDED.filter((id) => id !== 'maps' && id !== 'schedule' && id !== 'todo'), 'the owner still has it (Projects and To-do are not installed here)');
+  same(await idsOf(A, T.member), without('whiteboard'), 'Whiteboards is not listed without the read permission');
+  same(await idsOf(A, T.mod), INSTALLED, 'a moderator also has the moderator role\'s grants, so keeps it');
+  same(await idsOf(A, T.owner), INSTALLED, 'the owner still has it (Maps, Projects and To-do are not installed here)');
   await expect('members get it back', 200, 'PATCH', '/api/roles/member', { token: admin, body: { 'module.whiteboard.view': true } });
   await expect('members lose the conference', 200, 'PATCH', '/api/roles/member', { token: admin, body: { conference: false } });
-  same(await idsOf(A, T.member), ['calendar', 'whiteboard', 'documents'], 'Conference is not listed without the permission');
+  same(await idsOf(A, T.member), without('conference'), 'Conference is not listed without the permission');
   same((await idsOf(A, T.owner)).includes('conference'), true, 'the owner keeps it');
   await expect('members get the conference back', 200, 'PATCH', '/api/roles/member', { token: admin, body: { conference: true } });
   await expect('the module turns off', 200, 'PATCH', '/api/modules/documents', { token: admin, body: { enabled: false } });
-  same(await idsOf(A, T.member), ['calendar', 'conference', 'whiteboard'], 'Documents goes with its module');
-  same(await idsOf(A, T.owner), ['calendar', 'conference', 'whiteboard'], 'for the owner too');
+  same(await idsOf(A, T.member), without('documents'), 'Documents goes with its module');
+  same(await idsOf(A, T.owner), without('documents'), 'for the owner too');
   await expect('default Documents while off', 400, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: 'documents' } });
   await expect('and back on', 200, 'PATCH', '/api/modules/documents', { token: admin, body: { enabled: true } });
   await expect('the switch', 200, 'PATCH', '/api/settings', { token: admin, body: { conferenceEnabled: false } });
-  same(await idsOf(A, T.owner), ['calendar', 'whiteboard', 'documents'], 'the environment\'s switch takes Conference from everyone, the owner included');
+  same(await idsOf(A, T.owner), without('conference'), 'the environment\'s switch takes Conference from everyone, the owner included');
   let r = await expect('default conference with the switch off', 400, 'PATCH', P(A), { token: T.owner, body: { defaultLayout: 'conference' } });
   same(r.json.error, "Conference is not on in this space, so it can't be the first visit.", 'the sentence');
   await expect('the switch back', 200, 'PATCH', '/api/settings', { token: admin, body: { conferenceEnabled: true } });
@@ -535,7 +539,7 @@ try {
   };
   const G = await made('Gamma', 'project');
   got = (await expect('Projects space', 200, 'GET', L(G), { token: T.member })).json;
-  same(got.system.filter((l) => l.shown).map((l) => l.id), ['schedule', 'calendar', 'conference', 'documents'], 'a Projects space: Projects second, as its template lists it');
+  same(got.system.filter((l) => l.shown).map((l) => l.id), shownOn('project', ['schedule', ...INSTALLED]), 'a Projects space: the tabs as its template lists them, those on here');
   const pj = got.system.find((l) => l.id === 'schedule');
   same([pj.kind, pj.icon, pj.defaultIcon, pj.tab, pj.pinned, pj.modules, pj.settings], ['system', 'diagram-project', 'diagram-project', true, true, [{ id: 'schedule', mode: 'dock' }], []], 'its own icon, docked large, nothing to configure');
   same([pj.name, pj.defaultName], ['Planner - Projects', 'Planner - Projects'], 'its name: the module\'s, as the environment shows it (as Whiteboards and Documents are named)');
@@ -549,29 +553,35 @@ try {
   same([hid.shown, hid.tab, hid.pinned], [false, false, false], 'the owner\'s hide wins: listed for the Layout menu, not in the bar');
   await expect('shown again', 200, 'PATCH', P(G), { token: T.owner, body: { tabs: { order: ['schedule'] } } });
   same((await call('GET', L(G), { token: T.member })).json.system.find((l) => l.id === 'schedule').shown, true, 'and back in the bar');
-  // A space whose template does not offer the Planner (Travel): the module is off there, so no tab and no first visit.
+  // A space whose template does not list the Planner (Travel): the environment's enabled list decides what is on in a space, not the
+  // template (plan-template-modules.md, decision 3), so it is listed there, hidden (its tab list leaves it out).
   const H = await made('Eta', 'travel');
-  ok(!(await idsOf(H, T.owner)).includes('schedule'), 'a Travel space: the Planner is off there, so no Projects tab');
-  r = await expect('Projects first where it is off', 400, 'PATCH', P(H), { token: T.owner, body: { defaultLayout: 'schedule' } });
-  same(r.json.error, "Planner - Projects is not on in this trip, so it can't be the first visit.", 'the sentence, in the Travel template\'s word');
+  ok(!Object.hasOwn(JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8')).modules, 'schedule'), 'the Travel template does not list the Planner');
+  same((await call('GET', L(H), { token: T.member })).json.system.filter((l) => l.id === 'schedule').map((l) => [l.shown, l.tab]), [[false, false]], 'a Travel space: the Planner is on here, so listed, hidden (its template\'s tab list leaves it out)');
   // The module off in the environment: gone everywhere, the owner included.
   await expect('the Planner turns off', 200, 'PATCH', '/api/modules/schedule', { token: admin, body: { enabled: false } });
   ok(!(await idsOf(G, T.owner)).includes('schedule'), 'the module off: no Projects tab, the owner included');
+  ok(!(await idsOf(H, T.owner)).includes('schedule'), 'a Travel space too');
+  r = await expect('Projects first where it is off', 400, 'PATCH', P(H), { token: T.owner, body: { defaultLayout: 'schedule' } });
+  same(r.json.error, "Planner - Projects is not on in this trip, so it can't be the first visit.", 'the sentence, in the Travel template\'s word');
   await expect('and back on', 200, 'PATCH', '/api/modules/schedule', { token: admin, body: { enabled: true } });
   ok((await idsOf(A, T.member)).includes('schedule'), 'a space on a template that does not list it still lists it (the enabled list decides)');
 
   // -- To-do (`todo`, plan-todo-list.md, decision 7): the To-do window opened large, a Fixed Workspace like Projects ------------
-  // Listed while To-do is on in the space; every shipped template leaves it out of its tab list, so it is hidden until an owner shows it.
+  // Listed while To-do is on in the space; shown or hidden as the space's template says (`workspace.tabs`), and an owner may change that.
   await expect('To-do installs', 201, 'POST', '/api/modules/bundled/todo/install', { token: admin, body: {} });
   await expect('and turns on', 200, 'PATCH', '/api/modules/todo', { token: admin, body: { enabled: true } });
   const todoOf = async (id) => (await expect('layouts', 200, 'GET', L(id), { token: T.member })).json.system.find((l) => l.id === 'todo');
-  for (const [name, template] of [['Tdefault', 'default'], ['Tgames', 'games'], ['Tlearning', 'learning'], ['Tmentoring', 'mentoring'], ['Tproject', 'project'], ['Ttravel', 'travel']]) {
-    const t = await todoOf(await made(name, template));
-    ok(t && t.shown === false && t.tab === false, `a ${template} space lists To-do, hidden`);
+  for (const template of SHIPPED) {
+    const t = await todoOf(await made(`T${template}`, template));
+    const says = templateTabs(template).find((tab) => tab.id === 'todo');
+    ok(t && says && t.shown === says.show && t.tab === says.show, `a ${template} space lists To-do, ${says?.show ? 'shown' : 'hidden'}, as its template says`);
   }
-  const Z = await made('Zeta', 'default');
+  const Z = await made('Zeta', 'project');
   const entry = await todoOf(Z);
   same([entry.kind, entry.name, entry.icon, entry.defaultIcon, entry.modules, entry.settings], ['system', 'To-do', 'list-check', 'list-check', [{ id: 'todo', mode: 'dock' }], []], 'its own name and icon, docked large, nothing to configure');
+  await expect('the owner hides it', 200, 'PATCH', P(Z), { token: T.owner, body: { tabs: { hide: ['todo'] } } });
+  same([(await todoOf(Z)).shown, (await todoOf(Z)).tab], [false, false], 'hidden when the owner hides it, still listed');
   await expect('the owner shows it', 200, 'PATCH', P(Z), { token: T.owner, body: { tabs: { hide: [] } } });
   same((await todoOf(Z)).shown, true, 'shown once the owner shows it');
   r = await expect('To-do can open first', 200, 'PATCH', P(Z), { token: T.owner, body: { defaultLayout: 'todo' } });

@@ -33,6 +33,8 @@ const test = async (name, fn) => {
   try { await fn(); n += 1; } catch (err) { failed += 1; console.error(`FAIL ${name}\n${err.stack || err}`); }
 };
 const SHOTS = process.env.SETUP_TABS_SHOTS || '';
+const RESET_SHOTS = process.env.RESET_TABS_SHOTS || '';
+if (RESET_SHOTS) fs.mkdirSync(RESET_SHOTS, { recursive: true });
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-setup-tabs-'));
 let server;
@@ -264,7 +266,10 @@ try {
     // Hide the last layout; make the first of the others open first.
     // The last one shown (To-do, last in the list, is hidden in a shipped template: clicking its switch would show it).
     const last = [...after].reverse().find((r) => r.shown);
-    const hiddenBefore = after.filter((r) => !r.shown).map((r) => r.id);
+    // What the space holds hidden before the save: the rows hidden, and the workspaces its template leaves out that this environment has no module for (no row, still in the stored list).
+    const readSpace = async () => { const got = await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json(); return got.space || got; };
+    const hiddenBefore = (await readSpace()).tabs.hide;
+    assert.ok(after.filter((r) => !r.shown).every((r) => hiddenBefore.includes(r.id)), 'every hidden row is in the stored hide');
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${last.id}"] [data-layout-show]').click()`);
     await sleep(200);
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] input[type=radio]').click()`);
@@ -282,9 +287,8 @@ try {
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'layouts-edited-1280.png'), await tab.shoot(false)); }
     await tab.eval(`document.querySelector('.action-bar-save').click()`);
     await sleep(1500);
-    const got = await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json();
-    const space = got.space || got;
-    assert.deepEqual(space.tabs.hide, [...hiddenBefore, last.id].sort((a, b) => layoutsBefore.indexOf(a) - layoutsBefore.indexOf(b)), 'the hidden one is saved (with the ones the template hides)');
+    const space = await readSpace();
+    assert.deepEqual([...space.tabs.hide].sort(), [...hiddenBefore, last.id].sort(), 'the hidden one is saved (with the ones the template hides)');
     assert.deepEqual(space.tabs.order.filter((id) => layoutsBefore.includes(id)).slice(0, 3), [layoutsBefore[0], third.id, second.id], 'the order is saved, the shared Workspace in it like any other');
     assert.equal(space.defaultLayout, third.id, 'what opens first is saved');
     assert.ok(!('opensWith' in space), 'and the space still has no Opens with of its own');
@@ -323,8 +327,9 @@ try {
   // shared Workspace's tab, a popover under its caret with no Save, for everyone in the space. Each entry acts at once; a
   // moderator has the shared workspace's own entries too (plan-shared-workspaces.md, step 3).
   const wsId = (await layoutsAs('admin')).shared.find((l) => l.name === 'Overview').id;
-  const caretSel = `[data-tab-menu="${wsId}"]`;
-  const layoutMenu = async (tab) => {
+  // A tab's menu, opened from its caret (`id` is the workspace's id).
+  const layoutMenu = async (tab, id = wsId) => {
+    const caretSel = `[data-tab-menu="${id}"]`;
     await tab.click(caretSel);
     await tab.waitFor('.host-menu:not(.host-menu-inline) .host-menu-item');
     await sleep(500);
@@ -345,10 +350,53 @@ try {
   // The row with these words; the last one.
   const rowOf = (label) => `[...document.querySelectorAll('.host-menu:not(.host-menu-inline) .host-menu-item')].reverse().find((e) => e.querySelector('.host-menu-label')?.textContent.trim() === ${JSON.stringify(label)})`;
   const flyRow = (label) => `[...document.querySelectorAll('.host-menu-flyout .host-menu-item')].find((e) => e.querySelector('.host-menu-label')?.textContent.trim() === ${JSON.stringify(label)})`;
+  // The page on a workspace's tab: what opens first is the template's, so the tab is pressed (as tools/check-bring-everyone.mjs does).
+  const onTab = async (tab, id) => {
+    await tab.click(`#layout-tabs [data-layout-tab="${id}"]`);
+    await tab.waitFor(`#layout-tabs [aria-current=page][data-layout-tab="${id}"]`);
+    await sleep(600);
+  };
+  const closeMenuWithEscape = async (tab, id) => {
+    await tab.key('Escape');
+    await sleep(300);
+    assert.equal(await tab.eval(`Boolean(document.querySelector('.host-menu:not(.host-menu-inline)'))`), false, 'Escape closes it');
+    assert.equal(await tab.eval(`document.activeElement?.dataset?.tabMenu`), id, 'and the keyboard is back on the caret');
+  };
+  // The template's shared workspace holds modules in its areas, so it is locked (plan-shared-workspaces.md, decision 3): nothing is
+  // opened or closed on it, so no Open for you; the page's entries, then Arrange (Clean up, Unstack all), then a moderator's own.
   for (const as of ['sam', 'mia']) {
-    await test(`the shared Workspace tab's menu (${as === 'sam' ? 'a member' : 'a moderator'}): a popover under its caret with Open for you first and Arrange last, no Save; each acts at once`, async () => {
+    await test(`the shared workspace tab's menu, locked (${as === 'sam' ? 'a member' : 'a moderator'}): a popover under its caret with who is here first and Arrange last, no Open for you, no Save`, async () => {
       const tab = await inSpace(as, 1280);
+      await onTab(tab, wsId);
       const m = await layoutMenu(tab);
+      assert.ok(!m.heads.includes('Open for you'), `a locked workspace has no Open for you: ${JSON.stringify(m.heads)}`);
+      assert.ok(/^In this /.test(m.heads[0]), `who is here comes first: ${JSON.stringify(m.heads)}`);
+      assert.equal(m.heads[m.heads.length - 1], 'Arrange', 'Arrange last (before a moderator\'s own entries)');
+      assert.equal(m.save, false, 'no Save frame: nothing waits');
+      assert.equal(m.inSetup, false, 'a popover, not the Set up panel');
+      assert.equal(m.expanded, 'true', 'the caret says its menu is open');
+      assert.equal(m.covers, false, 'the menu never covers its caret');
+      assert.ok(m.labels.includes('Clean up'), 'Arrange names its entries');
+      assert.ok(!m.labels.includes('Panels'), 'and no Panels or Windows mode: the layout is the template\'s');
+      for (const w of ['New layout', 'Save as new layout']) assert.ok(!m.labels.includes(w), `${w} is not offered`);
+      const own = ['Edit layout', 'Rename', 'Change icon', 'Delete', 'Bring everyone here'];
+      if (as === 'sam') for (const w of own) assert.ok(!m.labels.includes(w), `${w} is not offered to a member`);
+      else for (const w of own) assert.ok(m.labels.includes(w), `${w} is offered to a moderator`);
+      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `tab-menu-${as}-1280.png`), await tab.shoot(false)); }
+      await closeMenuWithEscape(tab, wsId);
+    });
+  }
+
+  // A workspace a person added is a free canvas: its tab's menu starts with Open for you and ends with Arrange (Panels, Windows),
+  // each entry acting at once, with no Save.
+  for (const as of ['sam', 'mia']) {
+    await test(`a person's own workspace tab's menu (${as === 'sam' ? 'a member' : 'a moderator'}): a popover under its caret with Open for you first and Arrange last, no Save; each acts at once`, async () => {
+      const made = await fetch(`${server.base}/api/spaces/${ctx.trip}/workspaces`, { method: 'POST', headers: { cookie: cookieOf(as), 'content-type': 'application/json', origin: server.base }, body: JSON.stringify({ name: 'Desk' }) }).then((r) => r.json());
+      assert.ok(made.workspace && made.workspace.id, `a workspace was added: ${JSON.stringify(made)}`);
+      const id = made.workspace.id;
+      const tab = await inSpace(as, 1280);
+      await onTab(tab, id);
+      const m = await layoutMenu(tab, id);
       assert.equal(m.heads[0], 'Open for you', `the sections: ${JSON.stringify(m.heads)}`);
       assert.equal(m.heads[m.heads.length - 1], 'Arrange', 'Arrange last');
       assert.equal(m.save, false, 'no Save frame: nothing waits');
@@ -357,10 +405,6 @@ try {
       assert.equal(m.covers, false, 'the menu never covers its caret');
       assert.ok(m.labels.includes('Panels'), 'Arrange names the mode');
       for (const w of ['New layout', 'Save as new layout']) assert.ok(!m.labels.includes(w), `${w} is not offered`);
-      const own = ['Edit layout', 'Rename', 'Change icon', 'Delete', 'Bring everyone here'];
-      if (as === 'sam') for (const w of own) assert.ok(!m.labels.includes(w), `${w} is not offered to a member`);
-      else for (const w of own) assert.ok(m.labels.includes(w), `${w} is offered to a moderator`);
-      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `tab-menu-${as}-1280.png`), await tab.shoot(false)); }
       // Open for you: a switch opens (or shows) a module on this person's canvas at once, and the menu stays open.
       const mod = await tab.eval(`(() => { const r = ${rowOf('Polls')}; return r ? { on: r.getAttribute('aria-checked') } : null; })()`);
       assert.ok(mod, 'Polls is in Open for you');
@@ -375,18 +419,15 @@ try {
       await tab.eval(`${flyRow('Windows')}.click()`);
       await sleep(600);
       assert.equal(await tab.eval(`window.hostModules.arrangeMode()`), 'window', 'Windows at once');
-      await layoutMenu(tab);
+      await layoutMenu(tab, id);
       await tab.eval(`${rowOf('Windows')}.click()`);
       await sleep(500);
       await tab.eval(`${flyRow('Panels')}.click()`);
       await sleep(600);
       assert.equal(await tab.eval(`window.hostModules.arrangeMode()`), 'panel', 'Panels at once');
       // Escape closes it, the keyboard back on the caret.
-      await layoutMenu(tab);
-      await tab.key('Escape');
-      await sleep(300);
-      assert.equal(await tab.eval(`Boolean(document.querySelector('.host-menu:not(.host-menu-inline)'))`), false, 'Escape closes it');
-      assert.equal(await tab.eval(`document.activeElement?.dataset?.tabMenu`), wsId, 'and the keyboard is back on the caret');
+      await layoutMenu(tab, id);
+      await closeMenuWithEscape(tab, id);
     });
   }
 
@@ -571,6 +612,84 @@ try {
     assert.ok(got && got.shape === 'two-equal' && JSON.stringify(got.areas) === JSON.stringify(['travel', 'maps']), `the layout for everyone has the workspace's shape: ${JSON.stringify(got)}`);
     assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.setup-tab-dot').hidden`), true, 'it happened at once: nothing to save');
     await tab.close();
+  });
+
+  // Reset tabs to the template (plan-template-tab-list.md, Decision 1): in Tabs in the bar, for those who may set the tabs, shown only
+  // when the space's template has workspaces to give. The question says exactly what changes before anything does; Cancel changes
+  // nothing; with unsaved changes in the rows above it adds the line that they are dropped; Reset tabs sends it, the rows are read again
+  // and the line under the button says it. Run at 1280 and 390, light and dark; RESET_TABS_SHOTS=<dir> keeps the pictures.
+  const RESET_QUESTION = /^This adds the template's workspaces this (\w+) doesn't have, and sets the ones with the same name to the template's\. Then the tabs take the template's order\. Workspaces the template doesn't name are kept, moved to the end and hidden; you can show them again\. Nothing is deleted, and nothing else in this \1 changes\.$/;
+  const layoutsNow = async (as = 'admin') => (await (await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies[as].map((c) => `${c.name}=${c.value}`).join('; ') } })).json());
+  for (const [width, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+    await test(`Reset tabs to the template at ${width} ${mode}: the button, the question (with the unsaved line only when there are unsaved rows), Cancel changes nothing, Reset tabs does it`, async () => {
+      const tab = await inSpace('admin', width, mode);
+      if (width <= 600) { await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .setup-tab'); await sleep(900); } else await openSetup(tab);
+      await showTab(tab, 'layout');
+      await sleep(700);
+      assert.equal(await tab.eval(`document.getElementById('setup-reset-tabs-box').hidden`), false, 'the owner may set the tabs, and the template has workspaces: the button shows');
+      assert.equal((await tab.eval(`document.getElementById('setup-reset-tabs').textContent`)).trim(), 'Reset tabs to the template');
+      const inView = await tab.eval(`(() => { const b = document.getElementById('setup-reset-tabs'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth, h: r.height }; })()`);
+      assert.ok(inView.l >= 0 && inView.r <= inView.w && inView.h >= 24, `the button is inside the window (${JSON.stringify(inView)})`);
+      await sleep(300);
+      if (RESET_SHOTS) fs.writeFileSync(path.join(RESET_SHOTS, `setup-reset-button-${width}-${mode}.png`), await tab.shoot());
+      const was = await layoutsNow();
+      // The question, with nothing unsaved.
+      await tab.click('#setup-reset-tabs');
+      await tab.waitFor('dialog.sdk-dialog-confirm');
+      await sleep(300);
+      const dlg = await tab.eval(`(() => { const d = document.querySelector('dialog.sdk-dialog-confirm'); return { title: d.querySelector('.sdk-dialog-title').textContent, paras: [...d.querySelectorAll('.sdk-dialog-body p')].map((p) => p.textContent), action: d.querySelector('[data-ok]').textContent, cancel: d.querySelector('.sdk-dialog-foot [data-close]').textContent, kind: d.dataset.kind, focus: document.activeElement && document.activeElement.textContent.trim() }; })()`);
+      assert.equal(dlg.title, 'Reset tabs to the template?');
+      assert.equal(dlg.paras.length, 1, 'one paragraph: nothing unsaved');
+      assert.match(dlg.paras[0], RESET_QUESTION);
+      assert.deepEqual([dlg.action, dlg.cancel, dlg.kind, dlg.focus], ['Reset tabs', 'Cancel', 'plain', 'Reset tabs'], 'the action is Reset tabs, Cancel beside it, the keyboard on the action');
+      if (RESET_SHOTS) fs.writeFileSync(path.join(RESET_SHOTS, `setup-reset-confirm-${width}-${mode}.png`), await tab.shoot());
+      const box = await tab.eval(`(() => { const r = document.querySelector('dialog.sdk-dialog-confirm').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; })()`);
+      assert.ok(box.l >= 0 && box.r <= box.w && box.t >= 0 && box.b <= box.h, `the question fits the window (${JSON.stringify(box)})`);
+      // Cancel: nothing changes.
+      await tab.click('dialog.sdk-dialog-confirm .sdk-dialog-foot [data-close]');
+      await sleep(500);
+      assert.equal(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm')`), null, 'Cancel closes it');
+      assert.equal(await tab.eval(`document.activeElement && document.activeElement.id`), 'setup-reset-tabs', 'the keyboard is back on the button');
+      assert.deepEqual(await layoutsNow(), was, 'Cancel changed nothing');
+      // With the rows changed and not saved, the question says they are dropped.
+      await tab.click('#setup-layout-rows [data-move="down"]:not(:disabled)');
+      await sleep(300);
+      await tab.click('#setup-reset-tabs');
+      await tab.waitFor('dialog.sdk-dialog-confirm');
+      await sleep(300);
+      const paras = await tab.eval(`[...document.querySelectorAll('dialog.sdk-dialog-confirm .sdk-dialog-body p')].map((p) => p.textContent)`);
+      assert.equal(paras.length, 2);
+      assert.equal(paras[1], "Changes you haven't saved in the tabs above are dropped.");
+      if (RESET_SHOTS) fs.writeFileSync(path.join(RESET_SHOTS, `setup-reset-confirm-unsaved-${width}-${mode}.png`), await tab.shoot());
+      // Reset tabs: done on the server, the rows read again, the draft is the server's (nothing to save), the line says it.
+      await tab.click('dialog.sdk-dialog-confirm [data-ok]');
+      await sleep(1500);
+      assert.equal(await tab.eval(`document.querySelector('dialog.sdk-dialog-confirm')`), null, 'the question closes');
+      const status = await tab.eval(`document.getElementById('setup-reset-tabs-status').textContent`);
+      assert.match(status, /^Tabs reset to the template\./);
+      assert.equal(await tab.eval(`document.getElementById('setup-layouts-live').textContent`), 'Tabs reset to the template.');
+      assert.equal(await tab.eval(`document.activeElement && document.activeElement.id`), 'setup-reset-tabs', 'the keyboard is back on the button');
+      assert.equal(await tab.eval(`(() => { const s = document.getElementById('setup-reset-tabs-status').getBoundingClientRect(); return s.bottom <= document.getElementById('setup-save').getBoundingClientRect().top + 1; })()`), true, 'the line under the button is in view, not behind the footer');
+      assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.setup-tab-dot').hidden`), true, 'the rows are the server\'s now: nothing to save');
+      const now = await layoutsNow();
+      const rows = await tab.eval(`[...document.querySelectorAll('#setup-layout-rows [data-layout]')].map((r) => r.dataset.layout)`);
+      assert.deepEqual(rows.filter((id) => now.tabs.order.includes(id)), now.tabs.order.filter((id) => rows.includes(id)), 'the rows follow the template\'s order');
+      assert.equal(now.firstVisit.layout, now.bar[0], 'the first tab opens first');
+      if (RESET_SHOTS) fs.writeFileSync(path.join(RESET_SHOTS, `setup-reset-done-${width}-${mode}.png`), await tab.shoot());
+      await tab.close();
+    });
+  }
+  await test('Reset tabs to the template: a moderator has the button; a member and a guest have no Set up, so none; the server answers 403 to a member', async () => {
+    const tab = await inSpace('mia', 1280);
+    await openSetup(tab);
+    await showTab(tab, 'layout');
+    await sleep(700);
+    assert.equal(await tab.eval(`document.getElementById('setup-reset-tabs-box').hidden`), false, 'a moderator may set the tabs');
+    await tab.close();
+    const sam = cookies.sam.map((c) => `${c.name}=${c.value}`).join('; ');
+    const refused = await fetch(`${server.base}/api/spaces/${ctx.trip}/reset-tabs`, { method: 'POST', headers: { cookie: sam, 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(refused.status, 403);
+    assert.equal('resetTabs' in (await layoutsNow('sam')), false, 'a member is told nothing of it');
   });
 
   // Delete closes the panel with its `saving` class on (the space is gone, nothing else clears it). The next Set up on the same page

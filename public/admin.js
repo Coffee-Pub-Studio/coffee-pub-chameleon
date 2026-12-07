@@ -5,7 +5,8 @@ import { wireFlightSchedule } from '/flight-schedule.js';
 import { wireServiceTerms } from '/service-terms.js';
 import '/slot-paste.js'; // paste a picture into any image slot
 import { workspaceHtml, readWorkspace, phasesHtml, readPhases, additionsHtml, readAdditions, markAllDups, modulesHtml, readModules, moduleLabelsHtml, readModuleLabels, upgradeLists, wirePages } from '/template-pages.js';
-import { renderOffer, switchConfirm, madeSentence } from '/template-offer.js';
+import { renderOffer, switchConfirm, madeSentence, adoptedSentence, templateUpdated } from '/template-offer.js';
+import { showTemplateBanner } from '/template-banner.js';
 import { mountTemplateWorkspaces, templateLayoutModules } from '/template-layout.js';
 import { syncSharedRows } from '/tab-list.js';
 import { openSpaceAdd } from '/space-add.js';
@@ -2562,8 +2563,7 @@ const templateName = (t) => (t && (t.name || t.id)) || '';
 const capitalOf = (text) => text.charAt(0).toLocaleUpperCase('en') + text.slice(1);
 // The kind of a template as a person reads it.
 const kindOf = (t) => (t.source === 'own' ? 'Yours' : 'Shipped');
-// A newer version of the template than the one applied (addendum 2): its offer lists what is new since.
-const templateUpdated = (t) => Boolean(t && t.offerOpen && t.appliedAt && t.version && t.appliedVersion && t.version > t.appliedVersion);
+// A newer version of the template than the one applied (addendum 2): its offer lists what is new since (templateUpdated, template-offer.js).
 const offerNote = (t) => (templateUpdated(t) ? `The ${templateName(t)} template was updated: review what's new.` : `The ${templateName(t)} template can turn on more.`);
 async function loadTemplate() {
   try {
@@ -2577,6 +2577,15 @@ async function loadTemplate() {
   }
   renderTemplateNote();
   renderTplPart();
+}
+// The banner's Review: Manage's Template tab at the offer's panel, brought back if "Not now" put it away.
+function reviewTemplateOffer() {
+  offerPutAway = false;
+  if (tabNow === 'template' && !$('tab-template').hidden) renderTemplateOffer(); else selectTab('template');
+  renderTemplateOffer();
+  const box = $('template-offer');
+  box.scrollIntoView({ block: 'start' });
+  (box.querySelector('input:not(:disabled), button') || $('template-offer-open')).focus();
 }
 // The Template tab's own badge while the offer is open: it waits for the owner's Apply, even after "Not now".
 function renderTemplateBadge() {
@@ -2656,6 +2665,7 @@ function renderTemplateOffer() {
   renderOffer(box, {
     templateName: templateName(madeFrom),
     offer: templateOffer,
+    updated: templateUpdated(madeFrom),
     lobbyName: spaces.find((sp) => sp.isLobby)?.name || '',
     notice: offerNotice,
     later: () => {
@@ -2692,7 +2702,10 @@ function renderTemplateOffer() {
       await loadRoles().catch(() => {});
       const skipped = (madeFrom && madeFrom.skipped) || [];
       const made = madeSentence(offered, body.starterSpaces, answer.made);
-      say($('template-status'), `${skipped.length ? `Applied. ${skipped.length} left out, listed below` : 'Applied'}${made ? `. ${made}` : ''}`);
+      const said = `${skipped.length ? `Applied. ${skipped.length} left out, listed below` : 'Applied'}${made ? `. ${made}` : ''}`;
+      const done = adoptedSentence(answer); // the workspaces added or replaced and the spaces reset, in plain sentences
+      say($('template-status'), done ? `${said}${/[.!?]$/.test(said) ? '' : '.'} ${done}` : said);
+      if (done) { clearTimeout(sayTimers.get($('template-status'))); sayTimers.delete($('template-status')); } // a result to read (a refused space and why) stays
       $('template-select').focus();
     },
   });
@@ -2708,6 +2721,7 @@ $('template-offer-open').addEventListener('click', () => {
 const sentence = (text) => { const t = String(text || '').trim(); return t ? capitalOf(t) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
 function renderTemplateNote() {
   renderTemplateBadge();
+  showTemplateBanner(madeFrom, { review: reviewTemplateOffer }); // the line under the top bar while an offer is open (every tab)
   renderTemplateSwitch();
   renderTemplateOffer();
   $('template-hint').hidden = !madeFrom || madeFrom.gone === true;

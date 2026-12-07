@@ -23,6 +23,7 @@ const { DESTINATIONS } = require('./destinations');
 const { LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
 const { DEFAULT_REACTION_LIST, DEFAULT_ICON_LIST } = require('./default-lists');
 const { deepFreeze } = require('./deep-freeze');
+const { workspaceFingerprint, FINGERPRINT_RE } = require('./fingerprint');
 // The phase timeline rule, the one copy the pages use too (plan-one-bar.md, step 1).
 const phaseRule = require('../public/phases.js');
 const phaseMeasure = require('./phase-measure.js'); // the Done switches (plan-templates-redesign.md, step 6)
@@ -1031,6 +1032,10 @@ class Store {
       // The owner's tabs (plan-shared-workspaces.md): { order?, hide? } of the module workspaces' and shared workspaces' ids,
       // cleaned as read (unknown ids and the old `workspace` dropped); absent while nothing is set. The Lobby has them like any space.
       ...(cleanTabs(r.tabs).tabs ? { tabs: cleanTabs(r.tabs).tabs } : {}),
+      // Which version of its template's workspace (shared workspaces and tab list) the tabs were last set from (plan-template-tab-list.md,
+      // decision 6): the 16-character fingerprint of it (server/fingerprint.js), written when the space is made, when its tabs are reset
+      // and by Keep mine; absent for a space made before it (it counts as older) and for the Lobby.
+      ...(id !== LOBBY && typeof r.tabsFrom === 'string' && FINGERPRINT_RE.test(r.tabsFrom) ? { tabsFrom: r.tabsFrom } : {}),
       // AI turned off in this space, whatever a role may do (updateSpace); absent while AI is allowed here.
       ...(r.aiOff === true ? { aiOff: true } : {}),
       // Agents turned away from this space (plan-agent-owners.md, decision 9): no ordinary agent works here while it is on, an
@@ -2654,6 +2659,7 @@ class Store {
     const seeded = this.seedWorkspaces(id, own?.workspace, creator || null);
     if (seeded.tabs) space.tabs = seeded.tabs;
     if (seeded.defaultLayout) space.defaultLayout = seeded.defaultLayout;
+    if (own) space.tabsFrom = workspaceFingerprint(own.workspace); // what it was set from, to tell when its template's workspace changes
     space.members = space.members.filter((k) => this.userByKey(k));
     if (creator && this.userByKey(creator) && !this.userByKey(creator).hostAdmin && !space.members.includes(creator)) space.members.push(creator);
     space.members = this.withoutStrandedAgents(space.members);
@@ -2691,13 +2697,16 @@ class Store {
   // owner's order (every workspace left out follows in the default order and is hidden), a row that does not show is hidden, and the
   // first shown row is the first visit's layout. With shared workspaces and no `tabs`, they come first in the order they are listed, all
   // shown, the first one the default (the modules' workspaces follow, shown). A row naming a shared workspace this space does not have
-  // is passed over. Pure.
-  workspaceSeed(workspace, shared = new Map()) {
+  // is passed over. `follow`: for a reset of an existing space's tabs (templates.js resetTabs), the ids of everything the space has
+  // in the order it has them now (its own shared workspaces the template does not name too): what the template leaves out follows
+  // in that order and is hidden, with a tab list or without one. A new space has none. Pure.
+  workspaceSeed(workspace, shared = new Map(), follow = []) {
     const w = isPlainObject(workspace) ? workspace : {};
     // The modules declare which workspaces there are (workspaceIds); a store with none knows none, and any well-formed id passes.
     const known = this.workspaceIds();
     const sharedIds = [...shared.values()];
-    const all = [...known, ...sharedIds];
+    const all = [...new Set([...known, ...sharedIds, ...follow])];
+    const after = (listed) => follow.filter((id) => all.includes(id) && !listed.includes(id)); // what is left out, in the order the space has now
     const rows = [];
     const rowId = (r) => (typeof r.shared === 'string' ? shared.get(r.shared) : (known.length ? known.includes(r.id) : isDeclaredShape(r.id)) ? r.id : undefined);
     for (const r of Array.isArray(w.tabs) ? w.tabs : []) {
@@ -2706,13 +2715,14 @@ class Store {
     }
     if (!rows.length) {
       if (!sharedIds.length) return { tabs: null, defaultLayout: null };
-      return { tabs: cleanTabs({ order: sharedIds }, { known: known.length ? all : null }).tabs, defaultLayout: sharedIds[0] };
+      const left = follow.length ? all.filter((id) => !sharedIds.includes(id)) : [];
+      return { tabs: cleanTabs({ order: [...sharedIds, ...after(sharedIds)], hide: left }, { known: known.length ? all : null }).tabs, defaultLayout: sharedIds[0] };
     }
     const listed = rows.map((r) => r.id);
     // A workspace the template leaves out is hidden.
     const hide = [...rows.filter((r) => !r.show).map((r) => r.id), ...all.filter((id) => !listed.includes(id))];
     const first = rows.find((r) => r.show);
-    return { tabs: cleanTabs({ order: listed, hide }, { known: known.length ? all : null }).tabs, defaultLayout: first ? first.id : null };
+    return { tabs: cleanTabs({ order: [...listed, ...after(listed)], hide }, { known: known.length ? all : null }).tabs, defaultLayout: first ? first.id : null };
   }
 
   // A template named for a space, checked: the catalog's entry. 400 with one sentence for a value that is not an id, an id
@@ -2775,7 +2785,7 @@ class Store {
     if (this.data.asides.length !== before) this.save();
   }
 
-  updateSpace(id, patch, { by = null } = {}) {
+  updateSpace(id, patch, { by = null, tabsFrom } = {}) {
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     // Checked into a draft, applied at the end: a refused field changes nothing.
@@ -2948,6 +2958,14 @@ class Store {
       if (tabs) draft.tabs = tabs;
       else delete draft.tabs;
     }
+    // Which version of the template's workspace the tabs were set from (templates.js resetTabs and keepTabs write it, in the same save as
+    // the tabs): a fingerprint, given as an option and never as a field of the patch, so the space's PATCH route can't set it. Never on
+    // the Lobby.
+    if (tabsFrom !== undefined) {
+      if (id === LOBBY) throw new StoreError('The Lobby is never set from a template, so it has no tabs to keep.');
+      if (typeof tabsFrom !== 'string' || !FINGERPRINT_RE.test(tabsFrom)) throw new StoreError("tabsFrom is the fingerprint of the template's workspace.");
+      draft.tabsFrom = tabsFrom;
+    }
     // A default the same save hides is no default any more (a hidden workspace is not in the bar); one the save names while it is
     // hidden is refused.
     if (draft.defaultLayout && (draft.tabs?.hide || []).includes(draft.defaultLayout)) {
@@ -2962,18 +2980,15 @@ class Store {
         delete draft.phases;
       } else {
         // The phases are the ones this space reads (its own template's, else the environment's). A whole-map save from a space
-        // whose template changed echoes dates for ids the template lacks: those are left out of the check and stay on the
-        // record as they are; an id the template lacks that the record does not hold is still refused.
+        // whose template changed echoes dates for ids the template lacks: the rule leaves those out of the check (`held`) and they
+        // stay on the record as they are; an id the template lacks that the record does not hold is still refused.
         const list = this.phasesOfDraft(draft);
         const known = new Set(list.map((p) => p.id));
         const stored = space.phases && typeof space.phases === 'object' ? space.phases : {};
         const stale = (k) => !known.has(k) && Object.prototype.hasOwnProperty.call(stored, k);
-        const given = patch.phases && typeof patch.phases === 'object' && !Array.isArray(patch.phases)
-          ? Object.fromEntries(Object.entries(patch.phases).filter(([k]) => !stale(k)))
-          : patch.phases;
-        const problem = phaseRule.problemOf(list, given, { created: draft.createdAt });
+        const problem = phaseRule.problemOf(list, patch.phases, { created: draft.createdAt, held: Object.keys(stored).filter(stale) });
         if (problem) throw new StoreError(problem);
-        const dates = { ...phaseRule.cleanDates(given) };
+        const dates = { ...phaseRule.cleanDates(patch.phases) };
         for (const k of Object.keys(stored)) if (stale(k)) dates[k] = stored[k];
         if (Object.keys(dates).length) draft.phases = dates;
         else delete draft.phases;

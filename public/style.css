@@ -6987,6 +6987,25 @@ body.chat-window {
 .template-offer .sdk-choice-row > span { min-width: 0; overflow-wrap: anywhere; }
 .template-offer .sdk-choice-row .hint { display: block; margin: 0; }
 .template-offer .offer-refused { color: var(--text-dim); cursor: default; }
+.offer-changes { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); font-size: var(--text-14); }
+.offer-changes li { min-width: 0; overflow-wrap: anywhere; }
+.template-offer > .sdk-banner { margin: 0; }
+.offer-ws { display: grid; min-width: 0; }
+.template-offer .offer-here { cursor: default; padding-left: calc(var(--space-2) * 2 + 16px); }
+.template-offer .offer-replace { padding-top: 0; margin-left: var(--space-5); width: calc(100% - var(--space-5)); }
+.template-offer .offer-replace-note { margin-left: var(--space-5); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.template-offer .offer-replace-note[hidden] { display: none; }
+.template-offer .offer-which-list { flex: 1 1 100%; overflow-wrap: anywhere; }
+.template-offer .offer-which-list[hidden] { display: none; }
+.template-offer [data-offer-ws-full][hidden] { display: none; }
+/* The owner's and a space's banners (public/page-banner.js): under the top bar, never squeezed by the page's own column, gone on the page they are not for. */
+.sdk-banner[data-page-banner] { flex: none; }
+body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk-banner[data-page-banner="tabs"] { display: none; }
+/* Two buttons on a phone: the line takes the width beside its icon and both buttons sit under it, not one beside it and one below. */
+@media (max-width: 640px) {
+  .sdk-banner.sdk-banner[data-page-banner="tabs"]:has(> .sdk-banner-action) > .sdk-banner-text { flex: 1 0 calc(100% - 2.75rem); } /* above the banner's own two-button rule */
+  body .sdk-banner[data-page-banner="tabs"] > .sdk-banner-action:first-of-type { margin-left: 2.75rem; }
+}
 .module-names { display: grid; }
 .module-name-row { padding: 12px 0 0; border-top: 1px solid var(--border); scroll-margin-top: 80px; }
 .module-name-row:first-child { border-top: none; }
@@ -7176,6 +7195,7 @@ body.chat-window {
   .module-display .btn { --btn-h: 44px; min-width: 44px; }
   .module-display .icon-pick summary, .module-display .icon-pick .icon-grid button, .module-display input[type="text"] { min-width: 44px; min-height: 44px; box-sizing: border-box; }
   .tp-checks .sdk-choice-row, .template-offer .sdk-choice-row, .tp-module-body .sdk-choice-row, .tp-module-body .tf-field input:not([type="checkbox"]), .tp-module-body .tf-field select, .tp-module-body .tp-setting-value input:not([type="checkbox"]), .tp-module-body .tp-setting-value select, .tp-module-body .tf-word input, .tp-phase input[type="text"], #tpl-part-workspace select, #tpl-part-phases select, .tp-offer.sdk-choice-row, .reaction-row input[type="text"] { min-height: 44px; box-sizing: border-box; }
+  .template-offer .offer-which, .template-offer .btn, #template-banner .btn, #tabs-banner .btn { --btn-h: 44px; min-width: 44px; }
 }
 
 /* --- who is here: the space bar's middle zone (space-people.js) ------------------------------------------------
@@ -8456,8 +8476,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .phase-row-off {
   grid-area: start / start / tools / tools;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 34px;
 }
 
@@ -8485,6 +8506,23 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   margin: 0;
 }
 
+/* What moves the phases (the measure's tally and rule), one plain line at the body's top, the room above it the facts' had
+   (they follow it with the body's own gap). */
+.phase-sheet-measure {
+  margin: 12px 0 0;
+  color: var(--text-dim);
+  font-size: var(--text-13);
+  overflow-wrap: anywhere;
+}
+
+.phase-sheet-measure[hidden] {
+  display: none;
+}
+
+.phase-sheet-measure:not([hidden]) + .phase-sheet-facts {
+  margin-top: 0;
+}
+
 .phase-sheet-status {
   min-height: 1.4em;
   margin: 8px 0 0;
@@ -8499,7 +8537,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 /* Read-only: the rows are the same, the inputs disabled, no buttons. */
 .phase-sheet.read-only .phase-rows-head > span:last-child,
 .phase-sheet.read-only .phase-row-tools,
-.phase-sheet.read-only .phase-add {
+.phase-sheet.read-only .phase-add,
+.phase-sheet.read-only .phase-skip,
+.phase-sheet.read-only .phase-unskip {
   display: none;
 }
 

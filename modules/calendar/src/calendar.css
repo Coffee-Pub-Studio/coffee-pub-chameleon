@@ -87,6 +87,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 /* The week fills the calendar's height when nothing is listed under it (the destination's calendar); a docked week is a list. */
 .body > .sdk-cal-grid.sdk-cal-week { min-height: 100%; }
 .sdk-cal-compact .body > .sdk-cal-grid.sdk-cal-week { min-height: 0; }
+.app.is-filled .body > .sdk-cal-grid:not(.sdk-cal-week) { min-height: 100%; grid-template-rows: auto repeat(6, minmax(var(--cal-cell-h), 1fr)); }
 /* While the calendar measures its own content for the page (tell(), calendar.js), the week is as tall as its days. */
 .app.is-measuring .body > .sdk-cal-grid.sdk-cal-week { min-height: 0; }
 

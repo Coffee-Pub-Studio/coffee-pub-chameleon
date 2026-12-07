@@ -457,6 +457,14 @@ export function takeSaved(before = {}, draft = {}, fields = [], answer = {}) {
   }
   return { before: nextBefore, draft: nextDraft };
 }
+// What Reset tabs to the template asks, and says when done (pure, for check-nav): exactly what changes and what stays. `unsaved`: the
+// rows above the button have changes not saved, which the reset drops.
+const RESET_DONE = 'Tabs reset to the template.';
+export const resetTabsWords = (space = 'space', unsaved = false) => `This adds the template's workspaces this ${space} doesn't have, and sets the ones with the same name to the template's. Then the tabs take the template's order. Workspaces the template doesn't name are kept, moved to the end and hidden; you can show them again. Nothing is deleted, and nothing else in this ${space} changes.${unsaved ? "\n\nChanges you haven't saved in the tabs above are dropped." : ''}`;
+export function resetTabsDone(answer = {}) {
+  const names = (Array.isArray(answer.hidden) ? answer.hidden : []).filter((x) => typeof x === 'string' && x);
+  return names.length ? `${RESET_DONE} Hidden because the template doesn't name them: ${names.join(', ')}.` : RESET_DONE;
+}
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // --- the panel ----------------------------------------------------------------------------------------------------
@@ -658,7 +666,7 @@ export function createSpaceSetup(deps) {
   }
 
   // Phases (plan-setup-panel.md, step 4): the phase sheet's rows, inline, one per phase in the template's order: its
-  // name, a start and an end (native date inputs) and its length; an undated row reads "Not scheduled" with Add dates.
+  // name, a start and an end (native date inputs) and its length; an undated row reads "Not scheduled" with Add dates and Skip, a skipped one "Skipped" with Unskip.
   // Every edit goes through the rule (public/phases.js: setPhaseDate, addDatesFor, skipPhase, as the sheet does), so the
   // timeline stays contiguous; a refusal is one sentence by the row and the input snaps back. Nothing dated yet: the
   // first step, "Start the first phase on". The dates are a draft: they go in Save's PATCH.
@@ -675,7 +683,7 @@ export function createSpaceSetup(deps) {
             <label class="phase-row-field phase-row-end"><span class="phase-row-word">End</span><input type="date" class="phase-date" data-edge="end" data-id="${esc(p.id)}" aria-label="${esc(p.label)} ends"></label>
             <span class="phase-row-days"></span>
             <div class="phase-row-tools"><button type="button" class="btn btn-small phase-skip" aria-label="Skip ${esc(p.label)}: clear its dates">Skip</button></div>
-            <div class="phase-row-off" hidden><span class="phase-row-off-word">Not scheduled</span><button type="button" class="btn btn-small phase-add" aria-label="Add dates for ${esc(p.label)}"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add dates</button></div>
+            <div class="phase-row-off" hidden><span class="phase-row-off-word">Not scheduled</span><button type="button" class="btn btn-small phase-add" aria-label="Add dates for ${esc(p.label)}"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i> Add dates</button><button type="button" class="btn btn-small phase-skip" data-in="off" aria-label="Skip ${esc(p.label)}">Skip</button><button type="button" class="btn btn-small phase-unskip" aria-label="Unskip ${esc(p.label)}">Unskip</button></div>
             <div class="phase-row-done" data-done-for="${esc(p.id)}" hidden></div>
             <p class="phase-row-problem" hidden></p>
           </li>`).join('');
@@ -688,7 +696,7 @@ export function createSpaceSetup(deps) {
           <button type="button" class="btn btn-small" id="setup-phase-first-go">Start</button>
         </div>
         <ol class="phase-list setup-phase-list" id="setup-phase-list" aria-labelledby="setup-phases-heading">${rows}</ol>
-        <p class="hint">Each phase starts the day after the one before ends. A phase with no dates is skipped.</p>
+        <p class="hint">Each phase starts the day after the one before ends. Skip a phase to leave it out of the bar.</p>
         <p class="setup-phases-status" id="setup-phases-status" role="status" aria-live="polite"></p></section>`;
   }
 
@@ -702,7 +710,13 @@ export function createSpaceSetup(deps) {
         <p class="hint" id="setup-layouts-hint">Which workspaces show as tabs at the top of this ${esc(spaceWord())}, in what order, and which opens first. Everyone in this ${esc(spaceWord())} sees them. One you show is pinned: it stays in the bar for everyone, and nobody can hide it for themselves. Keep at least one on.</p>
         <ul class="setup-layout-rows" id="setup-layout-rows" aria-labelledby="setup-layouts-heading" aria-describedby="setup-layouts-hint"></ul>
         <p class="hint" id="setup-layouts-keep" hidden>${KEEP_ONE}</p>
-        <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p></section>`;
+        <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p>
+        <div class="setup-reset-tabs" id="setup-reset-tabs-box" hidden>
+          <p class="hint" id="setup-tabs-behind" hidden>This ${esc(spaceWord())}'s tabs are from an older version of its template.</p>
+          <p class="hint" id="setup-reset-tabs-hint">Put this ${esc(spaceWord())}'s tabs back to what its template gives: its shared workspaces, their order, which show and which opens first. This happens at once.</p>
+          <p><button type="button" class="btn btn-small" id="setup-reset-tabs" aria-describedby="setup-reset-tabs-hint"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset tabs to the template</button></p>
+          <p class="hint" id="setup-reset-tabs-status" role="status" aria-live="polite"></p>
+        </div></section>`;
   }
   // Shared workspaces, a section of the Layout tab (plan-workspaces.md, decisions 39 and 49; plan-shared-workspaces.md, step 3):
   // Copy one of mine, which offers one of the person's own workspaces to everyone as a shared workspace (its shape and areas),
@@ -1392,6 +1406,40 @@ export function createSpaceSetup(deps) {
     paintLayoutRows();
     const box = q('#setup-shared-section');
     if (box) box.hidden = !state.layouts.canShare;
+    const reset = q('#setup-reset-tabs-box');
+    if (reset) reset.hidden = !state.layouts.resetTabs;
+    const behind = q('#setup-tabs-behind');
+    if (behind) behind.hidden = !(state.layouts.resetTabs && state.layouts.tabsBehind); // the space page's notice says the same, with Keep mine
+  }
+  // Reset tabs to the template: the question says exactly what changes, and its action sends the reset (the dialog stays open and shows
+  // a refusal under the question). It acts on the server, not on the draft above: the answer is now the space's tabs, so the draft and
+  // what Save compares with take it (a draft not saved is dropped, and the question says so), and the page's bar is read again.
+  async function resetTabs() {
+    if (!state || !state.layouts.resetTabs) return;
+    const { space } = state;
+    const status = q('#setup-reset-tabs-status');
+    const unsaved = !sameTabs(state.draft.tabs, state.before.tabs) || layoutOrNull(state.draft.defaultLayout) !== layoutOrNull(state.before.defaultLayout);
+    let answer = null;
+    const yes = await confirmDialog({
+      title: 'Reset tabs to the template?',
+      message: resetTabsWords(word('space'), unsaved),
+      action: 'Reset tabs',
+      run: async () => { answer = await api('POST', `/api/spaces/${encodeURIComponent(space.id)}/reset-tabs`, {}); },
+    }, doc).catch(() => false);
+    if (!state || state.space.id !== space.id) return;
+    if (yes && answer) {
+      const mine = answer.space || {};
+      const tabs = tabsWhole(mine.tabs);
+      for (const side of [state.before, state.draft]) { side.tabs = { order: [...tabs.order], hide: [...tabs.hide] }; side.defaultLayout = mine.defaultLayout || null; }
+      await loadOptions();
+      if (!state || state.space.id !== space.id) return;
+      paintLayouts();
+      refresh();
+      const live = q('#setup-layouts-live');
+      if (live) live.textContent = RESET_DONE;
+      if (status) { status.textContent = resetTabsDone(answer); if (typeof status.scrollIntoView === 'function') status.scrollIntoView({ block: 'nearest' }); }
+      if (typeof deps.onLayouts === 'function') deps.onLayouts(space.id);
+    }
   }
   // Copy one of mine: the person's own workspaces (GET .../workspaces), in the page's shared menu under the button. One with a
   // layout (a shape) is copied as a shared workspace under its name (POST .../layouts, shared, as New workspace for everyone
@@ -1492,6 +1540,7 @@ export function createSpaceSetup(deps) {
       const row = phaseRow(r.id);
       if (!row) continue;
       row.classList.toggle('off', !r.dated);
+      row.classList.toggle('skipped', r.skipped);
       row.classList.toggle('current', r.current);
       row.classList.toggle('main', r.main);
       row.querySelector('[data-phase-tag="now"]').hidden = !r.current;
@@ -1506,10 +1555,14 @@ export function createSpaceSetup(deps) {
       if (r.maxStart) start.max = r.maxStart; else start.removeAttribute('max');
       if (r.minEnd) end.min = r.minEnd; else end.removeAttribute('min');
       row.querySelector('.phase-row-days').textContent = !r.dated ? '' : r.days !== null ? daysWord(r.days) : 'no end yet';
-      row.querySelector('.phase-row-tools').hidden = !r.canSkip;
+      row.querySelector('.phase-row-tools').hidden = !r.canSkip || !r.dated;
       row.querySelector('.phase-row-off').hidden = r.dated;
+      row.querySelector('.phase-add').hidden = r.skipped;
+      row.querySelector('.phase-row-off .phase-skip').hidden = !r.canSkip;
+      row.querySelector('.phase-unskip').hidden = !r.skipped;
+      row.querySelector('.phase-row-off-word').textContent = r.skipped ? 'Skipped' : 'Not scheduled';
     }
-    const nothing = !Object.keys(R.cleanDates(state.draft.phases)).length;
+    const nothing = !Object.values(R.cleanDates(state.draft.phases)).some((span) => !span.skipped);
     const first = q('#setup-phase-first');
     first.hidden = !nothing;
     const firstDay = q('#setup-phase-first-day');
@@ -1535,12 +1588,13 @@ export function createSpaceSetup(deps) {
     note.hidden = got.measure !== 'goals' && got.measure !== 'progress';
     const cue = q('[data-cue="phases"]');
     if (cue) cue.textContent = saveCue('phases', { done: !note.hidden });
-    note.textContent = goals ? 'These phases are measured by goals: a phase is done when every goal that names it is done. One no goal names has a Done switch.' : 'These phases are measured by progress: switch a phase to Done when it is done.';
+    // The strip's own line (Phases.ruleWords), then what the switch is for.
+    note.textContent = `${state.rule.ruleWords(got.measure, { owner: word('owner'), moderator: word('moderator') })} ${goals ? 'A phase no goal names has a Done switch.' : 'Switch a phase to Done when it is done.'}`;
     for (const p of got.phases || []) {
       const box = q(`.phase-row-done[data-done-for="${CSS.escape(p.id)}"]`);
       if (!box) continue;
-      box.hidden = note.hidden;
-      if (note.hidden) continue;
+      box.hidden = note.hidden || p.skipped === true; // a skipped phase has no Done switch
+      if (box.hidden) continue;
       const counted = p.goals && p.goals.total > 0;
       box.innerHTML = counted
         ? `<span class="phase-row-count">${p.goals.done} of ${p.goals.total} ${p.goals.total === 1 ? 'goal' : 'goals'} done</span>${p.done ? ' <span class="sdk-chip-tag" data-tone="ok">Done</span>' : ''}`
@@ -1602,6 +1656,10 @@ export function createSpaceSetup(deps) {
   }
   function phaseSkip(id) {
     const ok = phaseAnswer(id, state.rule.skipPhase(state.phaseList, state.draft.phases, id, { created: state.space.createdAt }), () => `${labelOf(id)} is skipped.`);
+    if (ok) phaseRow(id)?.querySelector('.phase-unskip')?.focus();
+  }
+  function phaseUnskip(id) {
+    const ok = phaseAnswer(id, state.rule.unskipPhase(state.phaseList, state.draft.phases, id), () => `${labelOf(id)} is back, not scheduled.`);
     if (ok) phaseRow(id)?.querySelector('.phase-add')?.focus();
   }
   function phaseAdd(id) {
@@ -1852,6 +1910,8 @@ export function createSpaceSetup(deps) {
       phaseList.addEventListener('click', (event) => {
         const skip = event.target.closest('.phase-skip');
         if (skip) { phaseSkip(skip.closest('.phase-row').dataset.id); return; }
+        const unskip = event.target.closest('.phase-unskip');
+        if (unskip) { phaseUnskip(unskip.closest('.phase-row').dataset.id); return; }
         const add = event.target.closest('.phase-add');
         if (add) phaseAdd(add.closest('.phase-row').dataset.id);
       });
@@ -1860,6 +1920,8 @@ export function createSpaceSetup(deps) {
     }
     const copy = q('#setup-copy-mine');
     if (copy) copy.addEventListener('click', () => copyMine(copy));
+    const reset = q('#setup-reset-tabs');
+    if (reset) reset.addEventListener('click', () => resetTabs());
     const ai = q('#setup-ai-off');
     if (ai) ai.addEventListener('change', () => { state.draft.aiOff = ai.checked; });
     const agentsOn = q('#setup-agents-on');
@@ -2126,7 +2188,7 @@ export function createSpaceSetup(deps) {
       state.before.tabs = tabsWhole(layouts.tabs);
       state.draft.tabs = tabsWhole(layouts.tabs);
     }
-    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true };
+    state.layouts = { system: Array.isArray(layouts.system) ? layouts.system : [], shared: Array.isArray(layouts.shared) ? layouts.shared : [], canSetDefault: layouts.canSetDefault !== false, canShare: layouts.canShare === true, resetTabs: layouts.resetTabs === true, tabsBehind: layouts.tabsBehind === true };
   }
 
   function open(opts) {
@@ -2170,7 +2232,7 @@ export function createSpaceSetup(deps) {
   const FIRST_FIELD = {
     details: '#setup-name',
     members: '#setup-members input, #setup-open',
-    phases: '#setup-phase-list input:not(:disabled), #setup-phase-list .phase-add',
+    phases: '#setup-phase-list input:not(:disabled), #setup-phase-list .phase-add:not([hidden]), #setup-phase-list .phase-unskip:not([hidden])',
     call: '#setup-call-join, #setup-profile',
     layout: '#setup-layout-rows [data-layout-show]:not(:disabled), #setup-first-visit input:checked, #setup-first-visit input:not(:disabled), #setup-open',
     modules: '#setup-ai-off, #setup-tags input, #setup-module-settings input, #setup-module-settings select, #setup-fixed-modules input:not(:disabled)',

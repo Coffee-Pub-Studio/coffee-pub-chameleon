@@ -3,6 +3,7 @@
 // it, and only on a host with environments; everyone else, and every single-environment server, costs nothing here.
 // brand.js calls this once the header is drawn.
 import { word } from '/words.js';
+import { pageBanner, placeBanner } from '/page-banner.js';
 
 // getMe: brand.js's one shared GET /api/me (null for a guest, who is not asked at all).
 export async function mountEnvironmentBanner(getMe) {
@@ -20,19 +21,9 @@ export async function mountEnvironmentBanner(getMe) {
     return;
   }
   if (info.status !== 'pastDue' && info.status !== 'suspended') return;
-  const banner = document.createElement('div');
-  banner.className = 'sdk-banner sdk-banner-wide';
-  banner.dataset.kind = 'danger';
-  banner.dataset.pageBanner = 'environment';
-  banner.setAttribute('role', 'status');
-  banner.innerHTML = '<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-exclamation"></i></span><span class="sdk-banner-text"></span><a class="btn btn-small sdk-banner-action" href="/admin">Manage</a>';
-  const text = banner.querySelector('.sdk-banner-text');
-  if (info.status === 'pastDue') {
-    const until = info.graceEndsAt ? new Date(info.graceEndsAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : 'soon';
-    text.textContent = `Payment for this ${word('environment')} is overdue. It goes to the free plan on ${until}; nothing is deleted.`;
-  } else {
-    text.textContent = `This ${word('environment')} is suspended by the ${word('host')}.`;
-  }
-  const topbar = document.querySelector('.topbar');
-  if (topbar) topbar.after(banner); else document.body.prepend(banner);
+  const until = info.graceEndsAt ? new Date(info.graceEndsAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : 'soon';
+  const text = info.status === 'pastDue'
+    ? `Payment for this ${word('environment')} is overdue. It goes to the free plan on ${until}; nothing is deleted.`
+    : `This ${word('environment')} is suspended by the ${word('host')}.`;
+  placeBanner(pageBanner({ key: 'environment', kind: 'danger', icon: 'circle-exclamation', text, actions: [{ label: 'Manage', href: '/admin' }] }));
 }

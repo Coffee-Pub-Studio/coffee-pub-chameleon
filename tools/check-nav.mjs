@@ -2422,7 +2422,10 @@ test('the sheet\'s rows: one per phase in order, dates, length, what may be edit
     ['trip', true, '2026-10-01', '2026-10-07', 7, false, false, true],
     ['post-trip', true, '2026-10-08', null, null, true, false, false],
   ]);
-  assert.deepEqual(full.map((r) => [r.endEditable, r.canSkip]), [[true, false], [true, true], [false, false], [false, false], [true, true], [true, true]], 'every dated phase takes an end, the last one too; the first is never skipped; an undated row has neither');
+  assert.deepEqual(full.map((r) => [r.endEditable, r.canSkip]), [[true, false], [true, true], [false, true], [false, true], [true, true], [true, true]], 'every dated phase takes an end, the last one too; every phase but the first can be skipped, dated or not');
+  // A skipped phase: its own row state (not scheduled is another), no Skip left, Unskip in its place (the sheet draws it).
+  const skipRows = of({ booking: { start: '2026-09-10' }, buffer: { skipped: true }, trip: { start: '2026-10-01', end: '2026-10-07' } });
+  assert.deepEqual(skipRows.map((r) => [r.id, r.dated, r.skipped, r.canSkip]), [['planning', true, false, false], ['booking', true, false, true], ['buffer', false, true, false], ['pre-trip', false, false, true], ['trip', true, false, true], ['post-trip', false, false, true]], 'skipped is not "not scheduled": it has no Skip, the others undated have one');
   assert.deepEqual([full[1].minStart, full[1].maxStart, full[1].minEnd], ['2026-09-02', '2026-09-30', '2026-09-10'], 'Booking: after Planning\'s first day, not after its own end; its end not before its start');
   assert.deepEqual([full[0].minStart, full[4].minStart, full[5].maxStart], [null, '2026-09-11', null], 'the first start is free; Trip starts after Booking\'s first day (the skipped phases between do not count); an open end has no bound');
   // Nothing dated: the first phase from the created day, open-ended, its end editable; the rest undated.
@@ -2443,8 +2446,13 @@ test('the sheet: one row per phase with native date inputs, Skip and Add dates, 
   assert.match(sheet, /<input type="date" class="phase-date" data-edge="start">/);
   assert.match(sheet, /<input type="date" class="phase-date" data-edge="end">/);
   assert.match(sheet, /class="btn btn-small phase-skip">Skip</);
+  assert.match(sheet, /class="btn btn-small phase-skip" data-in="off">Skip</, 'Skip beside Add dates on a row not scheduled');
+  assert.match(sheet, /class="btn btn-small phase-unskip">Unskip</);
+  assert.match(sheet, /R\.unskipPhase\(list, draft, id\)/);
   assert.match(sheet, /Add dates</);
   assert.match(sheet, /Not scheduled/);
+  assert.match(sheet, /r\.skipped \? 'Skipped' : 'Not scheduled'/, 'a skipped row reads Skipped, for a reader too');
+  assert.match(sheet, /band\.hidden = Boolean\(b\.skipped\);/, 'a skipped phase is not drawn in the bar');
   assert.match(sheet, /Start the first phase on/);
   assert.match(sheet, /role="status" aria-live="polite"/, 'a refusal is read out');
   assert.match(sheet, /if \(j >= 0 && !before\[j\]\.dated\) focusNext = after\[j\]\.id;/, 'an end that dates the next phase puts the keyboard on its end');
@@ -2639,6 +2647,7 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   }
   assert.match(setup, /state\.rule\.setPhaseDate\(state\.phaseList, state\.draft\.phases, id, edge, day, \{ created \}\)/);
   assert.match(setup, /state\.rule\.skipPhase\(state\.phaseList, state\.draft\.phases, id,/);
+  assert.match(setup, /state\.rule\.unskipPhase\(state\.phaseList, state\.draft\.phases, id\)/);
   assert.match(setup, /state\.rule\.addDatesFor\(state\.phaseList, state\.draft\.phases, id,/);
   assert.match(setup, /const rows = rowsOf\(bands, \{ rule: R \}\);/, 'the sheet\'s rows');
   assert.match(setup, /state\.draft\.phases = answer\.dates;/, 'an edit kept is the draft, sent by Save');

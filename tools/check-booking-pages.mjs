@@ -23,6 +23,9 @@ import { createRequire } from 'node:module';
 import { startServer, send, setUp, tempBase, ENDED, OPEN_PAGE } from './lib/booking-live.mjs';
 
 const require = createRequire(import.meta.url);
+// The word for spaces in the sentences: the template these servers start on (tools/lib/booking-live.mjs) says it.
+const SPACES = require('../templates/project.json').words.space.many;
+const SPACE_ONE = require('../templates/project.json').words.space.one;
 let n = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); n += 1; };
 const same = (a, b, msg) => { assert.deepEqual(a, b, msg); n += 1; };
@@ -177,7 +180,7 @@ try {
     ['0 days ahead', { ...good, ahead: 0 }, 'How far ahead is 1 to 90 days.'],
     ['21 a day', { ...good, perDay: 21 }, 'At most a day is left empty, or 1 to 20.'],
     ['a calendar not theirs', { ...good, blocks: { external: ['nope'] } }, 'Calendars that block time must be your own other calendars.'],
-    ['a space they are not in', { ...good, blocks: { spaces: [other.id] } }, 'Spaces that block time must be spaces you are in.'],
+    ['a space they are not in', { ...good, blocks: { spaces: [other.id] } }, `${SPACES[0].toUpperCase()}${SPACES.slice(1)} that block time must be ${SPACES} you are in.`],
     ['six questions', { ...good, questions: Array.from({ length: 6 }, (_, i) => ({ label: `Q${i}` })) }, 'A booking page asks at most 5 questions.'],
     ['a long question', { ...good, questions: [{ label: 'x'.repeat(121) }] }, 'Give each question its words, up to 120 characters.'],
     ['a question twice', { ...good, questions: [{ id: 'a', label: 'A' }, { id: 'a', label: 'B' }] }, 'A question\'s id is up to 12 lowercase letters and digits, each once.'],
@@ -196,6 +199,7 @@ try {
   const bare = await pat('POST', PAGES, { title: 'Quick chat' });
   same(bare.status, 201, `a page with only a title: ${bare.text}`);
   const d = bare.json.page;
+  same(d.space, null, 'a page made with no space belongs to none');
   same([d.showAs, d.on, d.lengths, d.step, d.tz, d.before, d.after, d.notice, d.ahead, d.perDay, d.blocks, d.place, d.questions, d.origins, d.hours.mon, d.hours.sat],
     ['Pat', true, [30], 30, 'UTC', 0, 0, 240, 60, null, { external: [], spaces: [] }, '', [], [], [['09:00', '17:00']], []], 'the defaults: the first name, 30 minutes every 30, weekdays 9 to 5, 4 hours\' notice, 60 days ahead');
 
@@ -207,7 +211,7 @@ try {
   const P = made.json.page;
   const T = made.json.url.slice('/shared/'.length);
   ok(/^\/shared\/[A-Za-z0-9_-]{43}$/.test(made.json.url), 'the address is /shared/<token>');
-  same(Object.keys(P).sort(), ['after', 'ahead', 'at', 'before', 'blocks', 'coming', 'description', 'hours', 'id', 'lengths', 'notice', 'on', 'opened', 'origins', 'perDay', 'place', 'questions', 'showAs', 'step', 'title', 'tz', 'updated'], 'the page as its maker sees it');
+  same(Object.keys(P).sort(), ['after', 'ahead', 'at', 'before', 'blocks', 'coming', 'description', 'hours', 'id', 'lengths', 'notice', 'on', 'opened', 'origins', 'perDay', 'place', 'questions', 'showAs', 'space', 'step', 'title', 'tz', 'updated'], 'the page as its maker sees it');
   same([P.blocks, P.origins, P.questions, P.coming, P.opened], [{ external: [], spaces: [space.id] }, ['https://example.com'], [{ id: 'topic', label: 'What about?', long: false, needed: true }], 0, 0], 'its fields as kept');
   const file = path.join(S.dataDir, 'modules', 'calendar', 'booking-pages', `person-${people.pat.key}.json`);
   const stored = JSON.parse(fs.readFileSync(file, 'utf8'))[P.id];
@@ -238,6 +242,42 @@ try {
   same(fresh.json, { url: `/shared/${T2}`, embed: `/embed/${T2}` }, 'and its embed address');
   same([(await send(S, 'GET', `/api/shared/${T}`)).json, (await send(S, 'GET', `/api/shared/${T2}`)).json.kind], [ENDED, 'booking-page'], 'the old address ends at once, the new one opens');
   same((await pat('GET', `${PAGES}/${P.id}/address`)).json.url, fresh.json.url, 'and the new one is copied again');
+
+  const second = (await call('POST', '/api/spaces', admin, { name: 'Second', members: [people.pat.key] })).json.space;
+  // A page of a space (#1389): `space` is set when the page is made, a space the person is in, and never changes.
+  const SPACE_SAY = `A booking page can belong only to a ${SPACE_ONE} you are in.`;
+  const FIXED_SAY = `A booking page's ${SPACE_ONE} is set when it is made and can't be changed.`;
+  for (const [label, space] of [['one they are not in', other.id], ['the Lobby', 'lobby'], ['one that does not exist', 'nosuchspace'], ['not a string', 7], ['an empty id', '']]) {
+    const r = await pat('POST', PAGES, { ...good, space });
+    same([r.status, r.json], [400, { error: SPACE_SAY }], `a page for ${label}: 400 "${SPACE_SAY}"`);
+  }
+  const sp = await pat('POST', PAGES, { title: 'Studio hours', space: space.id });
+  same(sp.status, 201, `a page for a space they are in: ${sp.text}`);
+  const SP = sp.json.page;
+  same([SP.space, SP.blocks.spaces], [space.id, []], 'it keeps its space on the page (the space is not ticked for it)');
+  same((await pat('POST', PAGES, { title: 'No space', space: null })).json.page.space, null, 'space: null is no space');
+  const spStored = JSON.parse(fs.readFileSync(path.join(S.dataDir, 'modules', 'calendar', 'booking-pages', `person-${people.pat.key}.json`), 'utf8'))[SP.id];
+  same(spStored.space, space.id, 'and keeps it on disk');
+  const listAll = (await pat('GET', PAGES)).json.pages;
+  const listIn = (await pat('GET', `${PAGES}?space=${space.id}`)).json.pages;
+  ok(listAll.length > 1 && listAll.some((x) => x.space === null), 'with no space asked, every page of the person is listed');
+  same(listIn.map((x) => x.id), [SP.id], 'asked for a space, only that space\'s pages');
+  same((await pat('GET', `${PAGES}?space=${second.id}`)).json, { pages: [] }, 'a space they are in with no pages: none');
+  for (const [label, q] of [['one they are not in', other.id], ['the Lobby', 'lobby'], ['one that does not exist', 'nosuchspace']]) {
+    const r = await pat('GET', `${PAGES}?space=${q}`);
+    same([r.status, r.json], [400, { error: SPACE_SAY }], `pages of ${label}: 400`);
+  }
+  same((await pat('GET', `${PAGES}?space=${space.id}&space=${second.id}`)).status, 400, 'two spaces at once are refused');
+  same((await pat('PUT', `${PAGES}/${SP.id}`, { title: 'Studio hours 2', space: space.id })).json.page.space, space.id, 'a change that names its own space again is fine');
+  same((await pat('PUT', `${PAGES}/${SP.id}`, { title: 'Studio hours 3' })).json.page.space, space.id, 'a change that leaves space out keeps it');
+  for (const [label, id, body] of [['another space', SP.id, { space: second.id }], ['no space', SP.id, { space: null }], ['an empty space', SP.id, { space: '' }], ['a space on a page with none', d.id, { space: space.id }]]) {
+    const r = await pat('PUT', `${PAGES}/${id}`, body);
+    same([r.status, r.json], [400, { error: FIXED_SAY }], `a change naming ${label}: 400`);
+  }
+  same((await pat('GET', PAGES)).json.pages.find((x) => x.id === SP.id).space, space.id, 'and its space is kept');
+  same((await pat('PUT', `${PAGES}/${d.id}`, { space: null })).status, 200, 'a page with none may say none again');
+  // The page of a space, a person's own: another person lists none of it, even for their own space.
+  same((await call('GET', `${PAGES}?space=${space.id}`, people.mo.token)).json, { pages: [] }, 'another person in that space lists none of it');
 
   // At most 10.
   for (let i = (await pat('GET', PAGES)).json.pages.length; i < 10; i += 1) same((await pat('POST', PAGES, { title: `Page ${i}` })).status, 201, `page ${i + 1}`);

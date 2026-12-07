@@ -21,7 +21,7 @@
  *  (g) a template with no demo file reports "There is no demo for this template." and creates nothing; the data file's
  *      folder does not stop the server (the server started, so templates/ read fine) and every file in it names a bundled
  *      template; every shipped template but Default has one, each with its plain label ("Games demo"); no file holds a password;
- *  (j) each of the other demos (games, project, learning, mentoring) loaded into one travel environment with every bundled
+ *  (j) each of the other demos (games, project, learning, mentoring, social) loaded into one travel environment with every bundled
  *      module on: its exact counts, nothing skipped or refused; a second load adds nothing (one space, the same counts); the
  *      space reads the demo's own template: its words, its planner and modules by the template's names, and the phases'
  *      answer from GET /api/spaces/:id/phases (games by progress; project by dates; learning and mentoring by goals, with the first
@@ -145,7 +145,7 @@ try {
     assert.ok(!/"password"|"pass"|passwd/i.test(fs.readFileSync(path.join(dir, 'cast', 'people.json'), 'utf8')), 'the cast holds no password');
     const shipped = fs.readdirSync(path.join(ROOT, 'templates')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
     assert.deepEqual(demoFiles.map((f) => f.slice(0, -5)).sort(), shipped, 'every shipped template has a demo');
-    assert.deepEqual(listDemos().map((d) => [d.id, d.label]), [['games', 'Games demo'], ['learning', 'Learning demo'], ['mentoring', 'Mentoring demo'], ['project', 'Project demo'], ['travel', 'Travel demo']], 'each demo has its plain name');
+    assert.deepEqual(listDemos().map((d) => [d.id, d.label]), [['games', 'Games demo'], ['learning', 'Learning demo'], ['mentoring', 'Mentoring demo'], ['project', 'Project demo'], ['social', 'Social demo'], ['travel', 'Travel demo']], 'each demo has its plain name');
     const names = listDemos().map((d) => d.name);
     assert.equal(new Set(names).size, names.length, 'each demo space has a name of its own');
     // "Demo (<the template's own name>): <title>", so the type shows; and the icon is the template's own home icon.

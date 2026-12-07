@@ -5,8 +5,7 @@
  *   - Changing a copy (a write, which writes back to the original; a delete, which hides it for good; a clear of the module
  *     that holds it) needs the write permission of the original's module in that space. Without it: 403 with one sentence,
  *     and neither the copy nor the original changes. With it: as before.
- *   - A copy whose original's module the person may not read there (their role's view off, or the module off for the
- *     space's template) is not there for them: not in the module's data (list, one key, the spaces read), not resolved, not
+ *   - A copy whose original's module the person may not read there (their role's view off, or the module off) is not there for them: not in the module's data (list, one key, the spaces read), not resolved, not
  *     searched, not on their live stream, not in their calendar feed.
  *   - A copy they may read and not change resolves with `readOnly: true`.
  *   - A moderator, an owner and the admin keep what their rights give; a space's guest link is held the same way.
@@ -360,8 +359,9 @@ try {
     assert.equal((await plan()).title, 'Back again');
   });
 
-  await test('the original\'s module off for the space\'s template hides the copy from everyone, the admin too', async () => {
-    const switched = await call('PATCH', `/api/spaces/${S}`, { template: 'project' });
+  await test('the original\'s module off hides the copy from everyone, the admin too', async () => {
+    // The environment's enabled list decides what is on in a space, not its template (plan-template-modules.md, decision 3).
+    const switched = await call('PATCH', '/api/modules/travel', { enabled: false });
     assert.equal(switched.status, 200, switched.text);
     for (const as of ['admin', 'sam']) {
       const keys = await listed(as);
@@ -383,8 +383,8 @@ try {
     for (let i = 0; i < 40 && (await call('DELETE', `/api/modules/calendar/data?${at}`)).status === 409; i += 1) await pause(250);
     const again = await call('DELETE', `/api/modules/calendar/data?${at}`);
     assert.deepEqual([again.status, again.json], [200, { cleared: 0 }], 'and it is not refused either');
-    await ok('PATCH', `/api/spaces/${S}`, { template: null });
-    assert.ok((await listed('sam')).includes(`event:${copyId}`), 'back once the template offers the Planner again');
+    await ok('PATCH', '/api/modules/travel', { enabled: true });
+    assert.ok((await listed('sam')).includes(`event:${copyId}`), 'back once the Planner is on again');
     assert.equal(pair().pair, 'active');
   });
 

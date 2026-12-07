@@ -70,7 +70,7 @@ try {
   const call = (method, url, cookie, body) => send(S, method, url, { cookie, body });
   // A public request, from a new address each time unless one is given.
   const pub = (method, url, body, o = {}) => send(S, method, url, { body, ip: o.ip || nextIp(), cookie: o.cookie });
-  const { admin, people, space } = await setUp(S);
+  const { admin, people, space, other: elsewhere } = await setUp(S);
   same((await call('PATCH', '/api/settings', admin, { otherCalendars: true })).status, 200, 'other calendars on');
   const second = (await call('POST', '/api/spaces', admin, { name: 'Second', members: [people.pat.key] })).json.space;
   const added = await call('POST', '/api/me/external-calendars', people.pat.token, { name: 'Work', url: 'https://cal.example.com/pat.ics' });
@@ -240,9 +240,43 @@ try {
   // The person's side.
   const patList = (await call('GET', '/api/modules/calendar/bookings', people.pat.token)).json.bookings;
   const ana = patList.find((b) => b.start === t(D, '11:30'));
-  same(Object.keys(ana).sort(), ['answers', 'by', 'email', 'end', 'id', 'name', 'note', 'page', 'pageTitle', 'start', 'state'], 'the person sees each booking');
+  same(Object.keys(ana).sort(), ['answers', 'by', 'email', 'end', 'id', 'name', 'note', 'page', 'pageTitle', 'space', 'start', 'state'], 'the person sees each booking');
   same([ana.name, ana.email, ana.answers, ana.page, ana.pageTitle, ana.state, ana.by], ['Ana Visitor', 'ana.visitor@example.com', [{ label: 'What about?', text: 'Rome trip' }], A.page.id, 'Talk', 'booked', null], 'with the visitor\'s details');
   same((await call('GET', '/api/modules/calendar/bookings', people.mo.token)).json.bookings.length, 0, 'nobody else sees them');
+  same([ana.space, patList.every((b) => b.space === null)], [null, true], 'a booking on a page with no space has none');
+
+  // A page of a space (#1389): made with no `blocks.external`, it blocks time by all the person's own other calendars (the
+  // server fills them in; a space's frame can't read them), and the booking keeps the page's space.
+  const SPACE_PAGE = await makePage('pat', { ...OPEN_PAGE, title: 'Studio talk', space: space.id, questions: [], blocks: { spaces: [] } });
+  same([SPACE_PAGE.page.space, SPACE_PAGE.page.blocks], [space.id, { external: [calId], spaces: [] }], 'a page made for a space, blocks.external left out: all their own other calendars');
+  const noBlocks = await makePage('pat', { ...OPEN_PAGE, title: 'Plain', questions: [], blocks: { spaces: [] } });
+  same(noBlocks.page.blocks, { external: [], spaces: [] }, 'a page with no space and blocks.external left out blocks none (as before)');
+  const bareSpace = await makePage('pat', { title: 'Bare studio', space: space.id });
+  same(bareSpace.page.blocks, { external: [calId], spaces: [] }, 'a page made for a space with no blocks at all: the same default');
+  const askedNone = await makePage('pat', { ...OPEN_PAGE, title: 'Studio none', space: space.id, questions: [], blocks: { external: [], spaces: [] } });
+  same(askedNone.page.blocks.external, [], 'blocks.external given empty stays empty');
+  const keptBlocks = await call('PUT', `${PAGES}/${SPACE_PAGE.page.id}`, people.pat.token, { blocks: { spaces: [] }, title: 'Studio talk 2' });
+  same(keptBlocks.json.page.blocks, { external: [calId], spaces: [] }, 'a change to a space\'s page that leaves blocks.external out keeps it');
+  const spaceDay = new Set((await slots(SPACE_PAGE.token, D, D)).json.slots);
+  same([spaceDay.has(t(D, '10:00')), spaceDay.has(t(D, '10:30')), spaceDay.has(t(D, '11:00'))], [false, false, true], 'and it is blocked by the other calendar\'s busy event, as a page with no space is');
+  const spaceStamp = makeStamp(secret, '', sha256(SPACE_PAGE.token), Date.now() - 10000);
+  const spaceBooked = await book(SPACE_PAGE.token, { start: t(D, '13:00'), length: 30, name: 'Sam Visitor', email: 'sam@example.com', answers: {}, tz: 'UTC', stamp: spaceStamp, website: '' });
+  same(spaceBooked.status, 201, `a booking on the space's page: ${spaceBooked.text}`);
+  const patAll = (await call('GET', '/api/modules/calendar/bookings', people.pat.token)).json.bookings;
+  const sam = patAll.find((b) => b.name === 'Sam Visitor');
+  same([sam.space, sam.page], [space.id, SPACE_PAGE.page.id], 'the booking keeps the page\'s space');
+  const spaceOnly = (await call('GET', `/api/modules/calendar/bookings?space=${space.id}`, people.pat.token)).json.bookings;
+  same(spaceOnly.map((b) => b.name), ['Sam Visitor'], 'asked for a space, only the bookings made on its pages');
+  same((await call('GET', `/api/modules/calendar/bookings?space=${second.id}`, people.pat.token)).json, { bookings: [] }, 'a space of theirs with no bookings: none');
+  ok(patAll.length > spaceOnly.length, 'with no space asked, every booking');
+  const inRange = (await call('GET', `/api/modules/calendar/bookings?space=${space.id}&from=${D}&to=${D}`, people.pat.token)).json.bookings;
+  same(inRange.map((b) => b.name), ['Sam Visitor'], 'the space filter and the days together');
+  same((await call('GET', `/api/modules/calendar/bookings?space=${space.id}&from=${plus(D, 5)}`, people.pat.token)).json.bookings, [], 'the space filter and a later day: none');
+  for (const [label, q] of [['one they are not in', elsewhere.id], ['the Lobby', 'lobby'], ['one that does not exist', 'nosuchspace']]) {
+    const r = await call('GET', `/api/modules/calendar/bookings?space=${q}`, people.pat.token);
+    same([r.status, r.json.bookings], [400, undefined], `bookings of ${label}: 400`);
+  }
+  same((await call('GET', `/api/modules/calendar/bookings?space=${space.id}`, people.mo.token)).json.bookings.length, 0, 'another person in that space sees none of them');
   same((await call('GET', `${PAGES}`, people.pat.token)).json.pages.find((p) => p.id === A.page.id).coming, 3, 'the page counts the bookings coming');
   const notes = (await call('GET', '/api/notifications', people.pat.token)).json.notifications.map((x) => x.title);
   ok(notes.some((x) => /^New booking: Ana Visitor, /.test(x)) && notes.some((x) => /^Booking moved: Ana Visitor, /.test(x)), `the person is told in the product: ${notes.join(' | ')}`);
