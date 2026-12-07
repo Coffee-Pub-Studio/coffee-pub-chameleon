@@ -652,6 +652,51 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   assert.deepEqual(t.segments[1].dates, ['Sep 11']);
 });
 
+await test('phaseBars: the side by side bars and their words (plan-progress-tracks.md, step 3)', () => {
+  const side = (list) => ({ measure: 'parallel', phases: list });
+  const THREE = [{ id: 'design', label: 'Design', icon: 'pen-ruler' }, { id: 'dev', label: 'Development' }, { id: 'product', label: 'Product', color: '#ABCDEF' }];
+  // Three bars, in the template's order (the states may come in any), with their colours, icons and words.
+  let b = P.phaseBars(side([{ id: 'product', work: { done: 0, total: 0 } }, { id: 'design', work: { done: 4, total: 9 } }, { id: 'dev', work: { done: 2, total: 10 } }]), { phases: THREE });
+  assert.deepEqual(b.bars.map((x) => [x.id, x.label, x.done, x.total, x.words]), [['design', 'Design', 4, 9, '4 of 9'], ['dev', 'Development', 2, 10, '2 of 10'], ['product', 'Product', 0, 0, 'No work yet']]);
+  assert.deepEqual(b.bars.map((x) => x.color), [P.colorOf(THREE[0], 0), P.colorOf(THREE[1], 1), '#abcdef'], 'the phase colour (colorOf)');
+  assert.deepEqual(b.bars.map((x) => x.icon), ['pen-ruler', '', '']);
+  assert.deepEqual(b.bars.map((x) => Math.round(x.fraction * 100)), [44, 20, 0]);
+  assert.deepEqual(b.label, { of: 'Phases', name: '6 of 19 done' }, 'the label: all the work');
+  assert.deepEqual(b.close, { tally: '6 of 19 done', rule: 'Fills as work is done.' }, 'tallyWords and ruleWords');
+  assert.equal(b.close.tally, P.tallyWords(side([{ id: 'design', work: { done: 4, total: 9 } }, { id: 'dev', work: { done: 2, total: 10 } }, { id: 'product', work: { done: 0, total: 0 } }])), 'the same count as tallyWords');
+  assert.equal(b.said, 'Design, 4 of 9 done; Development, 2 of 10 done; Product, no work yet. 6 of 19 done. Fills as work is done');
+  assert.deepEqual(b.bars.map((x) => x.said), ['Design, 4 of 9 done', 'Development, 2 of 10 done', 'Product, no work yet']);
+  // An empty bar: no work, drawn empty and never done.
+  b = P.phaseBars(side([{ id: 'design', work: { done: 0, total: 0 } }, { id: 'dev', done: true, work: { done: 0, total: 0 } }]), { phases: THREE.slice(0, 2) });
+  assert.deepEqual(b.bars.map((x) => [x.words, x.fraction, x.done, x.total]), [['No work yet', 0, 0, 0], ['No work yet', 0, 0, 0]], 'never done with nothing in it');
+  assert.deepEqual(b.label, { of: 'Phases', name: 'No work yet' });
+  assert.equal(b.close.tally, '');
+  // All done: "done" on each bar, full.
+  b = P.phaseBars(side([{ id: 'design', done: true, work: { done: 9, total: 9 } }, { id: 'dev', done: true, work: { done: 10, total: 10 } }]), { phases: THREE.slice(0, 2) });
+  assert.deepEqual(b.bars.map((x) => [x.words, x.fraction, x.said]), [['done', 1, 'Design, all 9 done'], ['done', 1, 'Development, all 10 done']]);
+  assert.equal(b.label.name, '19 of 19 done');
+  // One phase: one bar with its name, the single indicator.
+  b = P.phaseBars(side([{ id: 'design', work: { done: 3, total: 4 } }]), { phases: THREE.slice(0, 1) });
+  assert.equal(b.bars.length, 1);
+  assert.deepEqual(b.label, { of: '3 of 4', name: 'Design' }, 'its words over its name');
+  assert.equal(b.said, 'Design, 3 of 4 done. Fills as work is done', 'one bar: no second count');
+  // A skipped phase is not drawn (it has no work) and counts nowhere.
+  b = P.phaseBars(side([{ id: 'design', work: { done: 1, total: 2 } }, { id: 'dev', skipped: true, done: false }, { id: 'product', work: { done: 1, total: 1 } }]), { phases: THREE });
+  assert.deepEqual(b.bars.map((x) => x.id), ['design', 'product']);
+  assert.equal(b.close.tally, '2 of 3 done');
+  // With no template list given, the states' own (as GET /api/spaces/:id/phases answers them).
+  b = P.phaseBars(side([{ id: 'design', label: 'Design', color: '#112233', icon: 'pen', work: { done: 1, total: 3 } }]));
+  assert.deepEqual([b.bars[0].label, b.bars[0].color, b.bars[0].icon, b.bars[0].words], ['Design', '#112233', 'pen', '1 of 3']);
+  // Counts that are not whole are 0, and done never passes total.
+  b = P.phaseBars(side([{ id: 'design', work: { done: 12, total: 9 } }, { id: 'dev', work: { done: 'x', total: -3 } }]), { phases: THREE.slice(0, 2) });
+  assert.deepEqual(b.bars.map((x) => [x.done, x.total, x.words]), [[9, 9, 'done'], [0, 0, 'No work yet']]);
+  // Nothing to draw: another measure, no states, every phase skipped, no phases.
+  assert.equal(P.phaseBars({ measure: 'goals', phases: [{ id: 'design', current: true }] }, { phases: THREE }), null);
+  assert.equal(P.phaseBars(null, { phases: THREE }), null);
+  assert.equal(P.phaseBars(side([{ id: 'design', skipped: true }]), { phases: THREE.slice(0, 1) }), null);
+  assert.equal(P.phaseBars(side([])), null, 'a space with no phases shows nothing');
+});
+
 await test('the SDK: host.phases() carries the side-by-side states, and host.util.phaseTimeline() is undated under parallel', async () => {
   const sdk = fs.readFileSync(path.join(ROOT, 'public/sdk/host.js'), 'utf8');
   const win = { addEventListener() {}, location: { search: '', href: 'http://x/' }, Phases: P };

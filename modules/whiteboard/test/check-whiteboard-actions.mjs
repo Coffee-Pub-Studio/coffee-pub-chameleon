@@ -55,7 +55,8 @@ await test('the manifest declares the board kind with block parts, the actions a
   assert.deepEqual(manifest.refs.produces.map((p) => [p.kind, p.key, p.parts]), [['board', 'board:{id}', ['block']]]);
   assert.equal(manifest.comments, true, 'comments are on; the board\'s block parts make a board with blocks alive');
   assert.equal(manifest.actions.server, 'src/whiteboard-lib-actions.js');
-  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['addBlock', 'updateBlock', 'connect', 'addTable', 'setCells', 'arrange', 'addBoard', 'renameBoard', 'removeBlocks']);
+  assert.deepEqual(manifest.actions.provides.map((a) => a.name), ['addBlock', 'updateBlock', 'connect', 'addTable', 'setCells', 'arrange', 'addBoard', 'renameBoard', 'removeBlocks', 'comment']);
+  assert.equal(manifest.comments, true);
   assert.ok(manifest.actions.provides.every((a) => a.effect === 'write' && a.aiChat === false), 'every action is a write, kept out of the AI chat');
   assert.deepEqual(manifest.actions.provides.filter((a) => a.ownParts).map((a) => a.name), ['removeBlocks'], 'only removeBlocks takes parts off, and only its own');
   assert.ok(!manifest.actions.provides.some((a) => /stroke|highlight|clear|purge|background|present|pointer/i.test(a.name)), 'nothing drawn by hand, no Clear or purge');
@@ -213,6 +214,51 @@ await test('removeBlocks: at most what one request may write, connectors counted
   assert.equal(ok.writes.length, 10);
   const joined = { ...rows(mine('a', { type: 'note', x: 0, y: 0 }), mine('b', { type: 'note', x: 300, y: 0 })), ...rows(...Array.from({ length: 10 }, (_, i) => mine(`c${i}`, { type: 'connector', from: { block: 'a' }, to: { block: 'b' }, style: 'elbow', head: 'end', label: '' }))) };
   assert.equal((await onServer('removeBlocks', { blocks: 'a' }, joined)).refused, refusal, 'the block and its ten connectors are eleven');
+});
+
+// comment answers one thread for the host to keep (core's `comment` effect), never a write of the board: the page's own anchors, a quote
+// as the page keeps it, every refusal in plain words. Through the runner (the effect needs the carrier of a server request).
+await test('comment: a thread on a block or a spot, as the page\'s own anchor; refusals in plain words; no write of the board', async () => {
+  const note = row('a', { type: 'note', x: 100, y: 60, w: 180, h: 180, text: 'Plan the **route**' });
+  const frame = row('f', { type: 'frame', x: 0, y: 0, w: 600, h: 400, title: 'Day one' });
+  const timer = row('t', { type: 'timer', x: 700, y: 60 });
+  const words = row('w', { type: 'text', x: 900, y: 60, text: 'A line of words' });
+  const w = world(rows(note, frame, timer, words));
+  const run = (input, world2 = w) => onRunner('whiteboard', 'comment', input, world2, { kinds: ['board'], now: NOW, carrier: 'server', comments: true });
+  const got = (r) => (r.effects ? r.effects.comment : r.comment);
+  const on = await run({ block: 'a', text: ' Is this the best route? ' });
+  assert.ok(!on.refused && !on.fault, on.refused || on.fault);
+  const c = got(on);
+  assert.ok(c, 'the effect is handed on');
+  assert.deepEqual(Object.keys(c).sort(), ['anchor', 'object', 'quote', 'text', 'where']);
+  assert.equal(c.object, 'board:main'); assert.equal(c.text, 'Is this the best route?'); assert.equal(c.where, 'Board 1');
+  assert.deepEqual(c.anchor, { block: 'a' }, 'a block\'s thread, as the page makes it');
+  assert.equal(c.quote.length > 0 && c.quote.includes('route'), true, 'the quote is the block\'s words');
+  assert.equal(on.writes && on.writes.length ? on.writes.length : 0, 0, 'the board is not written');
+  assert.deepEqual(on.ref, { module: 'whiteboard', kind: 'board', id: 'main', scope: 'space', space: 's1' });
+  // A spot: on the deepest block there (the note in the frame), a share of its box; on a frame alone, the frame; off every block, a free point.
+  const onNote = got(await run({ text: 'x', x: 190, y: 150 })).anchor;
+  assert.equal(onNote.block, 'a'); assert.deepEqual(onNote.at, { x: 190, y: 150 }); assert.equal(onNote.dx, 0.5); assert.equal(onNote.dy, 0.5);
+  const onFrame = got(await run({ text: 'x', x: 500, y: 300 })).anchor;
+  assert.equal(onFrame.block, 'f'); assert.equal(onFrame.dx, 0.833); assert.equal(onFrame.dy, 0.75);
+  const free = got(await run({ text: 'x', x: 1500, y: 900 }));
+  assert.deepEqual(free.anchor, { at: { x: 1500, y: 900 } }); assert.equal(free.quote, 'a spot on the board');
+  const named = got(await run({ text: 'x', block: 'a', x: 100, y: 60 })).anchor;
+  assert.equal(named.block, 'a'); assert.equal(named.dx, 0); assert.equal(named.dy, 0);
+  assert.ok(Buffer.byteLength(JSON.stringify(named)) <= 900, 'it fits the host\'s 1 KB');
+  const bad = async (input, words, w2) => assert.equal((await run(input, w2)).refused, words);
+  await bad({ block: 'a', text: '' }, 'Say what the comment says.');
+  await bad({ block: 'a', text: 'x'.repeat(2001) }, 'A comment is at most 2,000 characters.');
+  await bad({ text: 'x' }, 'Say where: a block, or the x and y of a spot on the board.');
+  await bad({ text: 'x', x: 10 }, 'A spot needs both x and y.');
+  await bad({ text: 'x', block: 'nope' }, 'that block is not on the board');
+  await bad({ text: 'x', block: 'a', x: 900, y: 900 }, 'that spot is not on that block');
+  await bad({ text: 'x', block: 'w', x: 900, y: 60 }, 'that block has no place of its own to point at; comment on the block itself');
+  await bad({ text: 'x', board: 'zzz9' }, 'that board is not here');
+  assert.ok(!(await run({ block: 't', text: 'x' })).refused, 'a block with no words is commented on by its name');
+  assert.equal(got(await run({ block: 't', text: 'x' })).quote, 'a timer');
+  assert.deepEqual(got(await run({ block: 'w', text: 'x' })).anchor, { block: 'w' }, 'a block whose height follows its words takes a thread on the block itself');
+  assert.equal(got(await run({ text: 'x', x: 905, y: 65 })).anchor.block, undefined, 'a spot over such a block is a free point (its box is not known here)');
 });
 
 await test('removeBlocks: the page\'s adapter refuses any delete, so it is for an agent\'s request only', async () => {

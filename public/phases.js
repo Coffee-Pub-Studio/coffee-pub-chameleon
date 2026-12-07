@@ -485,6 +485,45 @@
     return { total: M, label, segments, close: { tally, rule, next: nextWords }, next, said };
   }
 
+  // --- the side by side bars (plan-progress-tracks.md, "The strip, wider than a phone" and "The phone", step 3) -------------------
+  // Under the parallel measure the strip draws one short bar per phase instead of the track: its icon, its name, the bar in the
+  // phase's colour, and its words. `measured` is the server's phase states ({ measure: 'parallel', phases: [{ id, label, icon?, color,
+  // done, work: { done, total }, skipped? }] }); `phases` (optional) the template's list, which gives the order, the names, the colours
+  // and the icons when the page holds it (else the states' own). A skipped phase is not drawn (it has no work). The words, here once
+  // so the server checks and the page read the same: "4 of 9"; "done" for a bar whose work is all done; "No work yet" for a bar
+  // nothing names, drawn empty and never done.
+  // Answers null unless the measure is parallel, or with no bar to draw, else:
+  //   { bars: [{ id, label, color, icon, done, total, fraction: 0 to 1, words, said }],
+  //     label: { of, name }  what the strip's label says: "Phases" over all the work ("12 of 30 done", or "No work yet"); with one bar
+  //                          (the single indicator), its words over its name, as "Phase 2 of 3" sits over a phase's name
+  //     close: { tally, rule }  tallyWords' count of all the work and ruleWords' line ("Fills as work is done.")
+  //     said }               the sentence a screen reader hears: each bar with its words, then the count and the rule.
+  // A bar's `said` is its own: "Design, 4 of 9 done", "Design, all 9 done", "Design, no work yet".
+  function phaseBars(measured, { phases } = {}) {
+    if (!measured || measured.measure !== 'parallel') return null;
+    const states = Array.isArray(measured.phases) ? measured.phases.filter((p) => p && typeof p.id === 'string') : [];
+    const byId = new Map(states.map((p) => [p.id, p]));
+    const list = cleanPhases(Array.isArray(phases) && phases.length ? phases : states);
+    const whole = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
+    const bars = [];
+    for (const p of list) {
+      const s = byId.get(p.id);
+      if (s && s.skipped) continue;
+      const total = whole(s && s.work && s.work.total);
+      const done = Math.min(whole(s && s.work && s.work.done), total);
+      const all = total > 0 && done === total;
+      const words = total === 0 ? 'No work yet' : all ? 'done' : `${done} of ${total}`;
+      const said = total === 0 ? `${p.label}, no work yet` : all ? `${p.label}, all ${total} done` : `${p.label}, ${done} of ${total} done`;
+      bars.push({ id: p.id, label: p.label, color: p.color, icon: p.icon || '', done, total, fraction: total ? done / total : 0, words, said });
+    }
+    if (!bars.length) return null;
+    const tally = tallyWords({ measure: 'parallel', phases: bars.map((b) => ({ id: b.id, work: { done: b.done, total: b.total } })) });
+    const rule = ruleWords('parallel');
+    const label = bars.length === 1 ? { of: bars[0].words, name: bars[0].label } : { of: 'Phases', name: tally || 'No work yet' };
+    const said = [bars.map((b) => b.said).join('; '), bars.length > 1 ? tally : '', rule.replace(/\.$/, '')].filter(Boolean).join('. ');
+    return { bars, label, close: { tally, rule }, said };
+  }
+
   // The countdown chip at the end of the strip's track: { days, words } before the main phase ("35 days to Trip",
   // "1 day to Trip"), and "Trip starts today" on its first day (days 0). null once it is under way or over (the
   // sentence says "Trip · day 3 of 10"), and with no dated main phase or no day.
@@ -532,5 +571,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, phaseTrack, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, phaseTrack, phaseBars, countdown, whenWords, factsToday };
 }));

@@ -419,11 +419,12 @@
 
                   <fieldset class="sdk-panel hc-part" id="te-part-phases" role="tabpanel" aria-labelledby="te-tab-phases" tabindex="-1" hidden>
                     <legend class="hc-part-name">Phases</legend>
-                    <p class="sdk-hint">Up to 12. An id is lowercase letters, digits and dashes. One may be the main phase.</p>
+                    <p class="sdk-hint">Up to 12. An id is lowercase letters, digits and dashes.<span id="te-phases-main"> One may be the main phase.</span></p>
                     <div id="te-phases"></div>
                     <p class="sdk-hint" id="te-phases-none" hidden>No phases. A space of this template has no phase strip.</p>
                     <button class="btn btn-small" id="te-phase-add" type="button"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span>Add a phase</span></button>
                     <label class="tf-field" id="te-measure-field">A phase is done by<select id="te-measure"></select></label>
+                    <p class="sdk-hint" id="te-measure-side" hidden>Each phase is its own bar. Tasks and planner entries that name it fill it.</p>
                     <ul class="problems" data-problems="phases phaseMeasure"></ul>
                   </fieldset>
 
