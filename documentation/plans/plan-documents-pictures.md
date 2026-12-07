@@ -10,8 +10,7 @@ was merged on 2026-12-04 and Thomas answered the last question that day. GitHub 
 Documents module agent to plan it. He answered three questions with his clickable choices the same day (decisions 1 to
 3), four more later that day (decisions 4 to 7) and the last, on guests, after the plan was merged (decision 8).
 Built so far (Documents module agent): step 2, add and show (0.12.11); size and alignment (0.12.12, decisions 9 to 11);
-the tidy-up of unused pictures (0.12.15, decision 12); captions (0.12.16, decision 13). Still to come, on Thomas's word: a Vault pick (waits for core, issue 1600), the
-Markdown download with pictures, an agent's `addPicture`, and moving the Whiteboard and Research onto the shared
+the tidy-up of unused pictures (0.12.15, decision 12); captions (0.12.16, decision 13); the Markdown download with pictures (0.12.17, decision 14). Still to come, on Thomas's word: a Vault pick (waits for core, issue 1600), an agent's `addPicture`, and moving the Whiteboard and Research onto the shared
 preparation.
 
 **What was read.** `CLAUDE.md`; [plan-documents](plan-documents.md) (decisions 5 and 9);
@@ -114,6 +113,12 @@ Thomas, 2026-12-04, step 3 (size and alignment), answering with clickable choice
     **Remove the caption**) and shows under the picture, centred and quiet, in the reading view, the editor and print. A
     picture with a caption is a block (left unless it has a place). The Markdown download writes the caption as an italic
     line under the picture's words. Search reads the caption.
+14. **The Markdown download with pictures** (Thomas, 2026-12-07, with clickable choices): a document that holds pictures
+    downloads as `<title>.zip`: `<title>.md` and a `pictures/` folder (`pictures/1.jpg`, `2.png`, in order of first
+    appearance, one file per picture however often it is used); the Markdown points at them, so other tools open it
+    whole. A document with no pictures still downloads as a plain `.md`. The page fetches the pictures with the address
+    the `<img>` uses, four at a time; one that cannot be fetched stays `![words]()` and the person is told how many.
+    The zip is stored (not squeezed) and written by a small function in the lib; no library is added.
 
 ## The contract
 

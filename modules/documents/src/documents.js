@@ -3018,10 +3018,48 @@
       setTimeout(() => URL.revokeObjectURL(address), 60000);
       return true;
     }
+    // The pictures of a text, fetched in the page (the address the <img> uses): [{ id, type, bytes }] for those that came; one that did not stays
+    // an empty address in the text. Four at a time.
+    const PIC_EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+    async function fetchPictures(ids) {
+      const got = new Map();
+      let next = 0;
+      const worker = async () => {
+        while (next < ids.length) {
+          const id = ids[next]; next += 1;
+          try {
+            const res = await fetch(await pictureSrc(id), { credentials: 'same-origin' });
+            const type = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+            if (res.ok && PIC_EXT[type]) got.set(id, { type, bytes: new Uint8Array(await res.arrayBuffer()) });
+          } catch (err) { /* this picture stays an empty address */ }
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      return got;
+    }
     async function save() {
       const cur = await env.current();
       if (!cur) return;
       try {
+        // A document with pictures downloads as a zip: the Markdown and a pictures folder it points at. One with none is a plain .md.
+        const ids = dlExportPictureIds(cur.text);
+        const got = ids.length ? await fetchPictures(ids) : new Map();
+        if (got.size) {
+          const files = {}; const entries = [];
+          let n = 0;
+          for (const id of ids) {
+            const p = got.get(id);
+            if (!p) continue;
+            n += 1;
+            files[id] = `pictures/${n}.${PIC_EXT[p.type]}`;
+            entries.push({ name: files[id], bytes: p.bytes });
+          }
+          const md = new TextEncoder().encode(dlExportMarkdown(cur.text, files));
+          const name = dlExportName(cur.title, 'Document', 'zip');
+          await deliver(new Blob([dlZip([{ name: dlExportName(cur.title, 'Document'), bytes: md }, ...entries], new Date())], { type: 'application/zip' }), name);
+          if (got.size < ids.length) note(`${ids.length - got.size} ${ids.length - got.size === 1 ? 'picture' : 'pictures'} could not be added to the file.`);
+          return;
+        }
         await deliver(new Blob([dlExportMarkdown(cur.text)], { type: 'text/markdown;charset=utf-8' }), dlExportName(cur.title, 'Document'));
       } catch { note('This browser would not save the file.'); }
     }
