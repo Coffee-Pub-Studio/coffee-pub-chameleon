@@ -5268,13 +5268,15 @@
       // (`color` the phase's own '#rrggbb', or its place's default; words on it take host.util.readableOn(color)),
       // from host.phases() and host.space().phases, the first phase starting on the day the space was created. `o`
       // may give `dates` and `created` (another space's, on an environment page: what host.spaces() lists) and
-      // `today` (a day; today by default). [] with no phases. Throws when the rule did not load.
+      // `today` (a day; today by default). [] with no phases. Throws when the rule did not load. Under the template's `parallel`
+      // measure (host.phases().measure) the phases are bars side by side, not a timeline: every band is undated and none current.
       phaseTimeline: (o) => {
         const rule = phaseRule();
         const here = (info && info.space) || null;
         const dates = o && o.dates !== undefined ? o.dates : (here && here.phases) || {};
         const created = o && o.created !== undefined ? o.created : here ? here.createdAt : null;
-        return rule.timelineOf(host.phases(), dates, { today: (o && o.today) || host.util.ymd(new Date()), created });
+        const phases = host.phases();
+        return rule.timelineOf(phases, dates, { today: (o && o.today) || host.util.ymd(new Date()), created, measure: phases.measure });
       },
       // The words for a timeline on a day (chipWords, the bar's chip and the Planner's phase line): "Booking · day 2
       // of 3", "Planning · 12 days to go", or the label alone. '' with no bands.
@@ -6149,8 +6151,10 @@
     // The environment's template's phases, [{ id, label, main?, icon?, color }], or [] when it has none (`color` the phase's own
     // '#rrggbb', or its place's default, public/phases.js colorOf), with their state under the
     // template's measure. The list has a `measure` property: 'dates' (the default; no state), 'progress' (each phase has
-    // `done`, the owner's Done switch) or 'goals' (`done` too, and `goals: { done, total }` while planner entries name the phase: it is
-    // done when they all are; else the switch). Under progress and goals the first phase not done (and not skipped) has `current: true`.
+    // `done`, the owner's Done switch), 'goals' (`done` too, and `goals: { done, total }` while work (a goal, a planner entry, a task)
+    // names the phase: it is done when all of it is; else the switch) or 'parallel' (the phases side by side: each has `done` and
+    // `work: { done, total }`, done when total > 0 and done === total, with no Done switch and none `current`; host.util.phaseTimeline()
+    // then gives undated bands). Under progress and goals the first phase not done (and not skipped) has `current: true`.
     // A phase the owner skipped on purpose has `skipped: true` (and no dates; the timeline's band has it too). Live: a template edit is in the next hello, a switch or an entry in the next look; host.on('phaseStates', ({ phases,
     // measure })) says when it changed. Answered from the hello, so it is there once host.ready() has resolved.
     phases: () => {

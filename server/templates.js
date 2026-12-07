@@ -52,7 +52,8 @@ const MAX_PHASES = 12;
 const PHASE_KEYS = ['id', 'label', 'main', 'icon', 'color'];
 // A phase's own colour, '#rrggbb' (decision 32): kept lowercased when it is one, else dropped (the pages give it its default).
 const PHASE_COLOR_RE = /^#[0-9a-f]{6}$/i;
-const PHASE_MEASURES = ['dates', 'goals', 'progress'];
+// `parallel`: the phases read side by side, each its own bar filled by its work (plan-progress-tracks.md); `main` is kept but ignored under it.
+const PHASE_MEASURES = ['dates', 'goals', 'progress', 'parallel'];
 // Additions only (decision 12, corrected 2026-11-16): added on top of the environment's own lists, which a template
 // never sees. A repeat of an entry already in an environment's list is dropped where the lists are joined
 // (Store#lookOf, Store#allIcons), never refused here: a template does not know which environment will read it.

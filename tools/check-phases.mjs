@@ -611,16 +611,35 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   // Under goals: the goals done in the phase now.
   const goals = { measure: 'goals', phases: [{ id: 'planning', done: true, goals: { done: 2, total: 2 } }, { id: 'booking', current: true, goals: { done: 1, total: 3 } }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] };
   t = track('2026-09-12', dates, TRAVEL, goals);
-  assert.equal(t.close.tally, '1 of 3 goals done', 'goals, in words');
-  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 goals done. Set by goals: a phase is done when every goal in it is done. Buffer in 13 days');
-  assert.equal(t.close.rule, 'Set by goals: a phase is done when every goal in it is done.');
+  assert.equal(t.close.tally, '1 of 3 done', 'work done (a goal, a task), in words');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 done. Set by work: a phase is done when every goal and task in it is done. Buffer in 13 days');
+  assert.equal(t.close.rule, 'Set by work: a phase is done when every goal and task in it is done.');
   assert.equal(P.ruleWords(undefined), P.ruleWords('dates'), 'no measure is the dates');
-  assert.ok(['dates', 'progress', 'goals'].every((m) => P.ruleWords(m).length <= 70 && P.ruleWords(m).endsWith('.')), 'plain and short');
+  assert.equal(P.ruleWords('parallel'), 'Fills as work is done.');
+  assert.ok(['dates', 'progress', 'goals', 'parallel'].every((m) => P.ruleWords(m).length <= 70 && P.ruleWords(m).endsWith('.')), 'plain and short');
   // Before the states arrive (the measure is the template's, the phases are not read yet) the rule is already the measure's.
-  assert.equal(track('2026-09-12', dates, TRAVEL, { measure: 'goals', phases: [] }).close.rule, 'Set by goals: a phase is done when every goal in it is done.');
+  assert.equal(track('2026-09-12', dates, TRAVEL, { measure: 'goals', phases: [] }).close.rule, 'Set by work: a phase is done when every goal and task in it is done.');
   // Under goals, the phase now names no goals: the phases done.
   t = track('2026-09-12', dates, TRAVEL, { measure: 'goals', phases: [{ id: 'planning', done: true }, { id: 'booking', current: true }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] });
   assert.equal(t.close.tally, '1 of 6 phases done');
+  // Side by side: no current phase and no "Phase N of M", so no track; the words are ruleWords' and tallyWords'.
+  const bars = (list) => ({ measure: 'parallel', phases: list });
+  const work = [{ id: 'planning', done: false, work: { done: 4, total: 9 } }, { id: 'booking', done: true, work: { done: 8, total: 8 } }, { id: 'buffer', done: false, work: { done: 0, total: 0 } }, { id: 'pre-trip', skipped: true, done: false }, { id: 'trip', done: false, work: { done: 0, total: 13 } }];
+  assert.equal(track('2026-09-12', dates, TRAVEL, bars(work)), null, 'parallel: no track to draw');
+  assert.equal(track('2026-09-12', dates, TRAVEL, bars([])), null, 'parallel, states not in yet: still none');
+  assert.equal(P.tallyWords(bars(work)), '12 of 30 done', 'all the work across the bars; a bar with none and a skipped one add nothing');
+  assert.equal(P.tallyWords(bars([{ id: 'a', done: false, work: { done: 0, total: 0 } }, { id: 'b', done: false, work: { done: 0, total: 0 } }])), '', 'no work at all: no tally');
+  assert.equal(P.tallyWords(bars([])), '');
+  assert.equal(P.tallyWords(null), '');
+  assert.equal(P.tallyWords({ measure: 'goals', phases: goals.phases }), '1 of 3 done', 'goals: the work in the phase now');
+  assert.equal(P.tallyWords({ measure: 'progress', phases: [{ id: 'a', done: true }, { id: 'b', done: false }, { id: 's', skipped: true }] }), '1 of 2 phases done', 'a skipped phase counts nowhere');
+  // Side by side, the timeline is not a timeline: every band undated and none current (the wash, rails and bands draw nothing).
+  const sideBands = P.timelineOf(TRAVEL, dates, { today: '2026-09-12', created: CREATED, measure: 'parallel' });
+  assert.equal(sideBands.length, 6);
+  assert.ok(sideBands.every((b) => b.start === null && b.end === null && b.dated === false && b.current === false), 'undated');
+  assert.deepEqual(sideBands.map((b) => [b.id, b.label, b.main, b.color]), P.timelineOf(TRAVEL, dates, { today: '2026-09-12', created: CREATED }).map((b) => [b.id, b.label, b.main, b.color]), 'the same phases, colours and order');
+  assert.ok(P.timelineOf(TRAVEL, dates, { today: '2026-09-12', created: CREATED, measure: 'goals' }).some((b) => b.dated), 'any other measure is dated');
+  assert.deepEqual(P.timelineOf(TRAVEL, { booking: { skipped: true } }, { created: CREATED, measure: 'parallel' }).filter((b) => b.skipped).map((b) => b.id), ['booking'], 'a skipped phase is still told');
   // Every phase done under a measure: the last, done.
   t = track('2026-09-12', dates, TRAVEL, states(TRAVEL.map((p) => ({ id: p.id, done: true }))));
   assert.deepEqual([t.label.of, t.label.name, t.close.tally, t.segments.every((g) => g.state === 'past')], ['Phase 6 of 6, done', 'Post-trip', '6 of 6 phases done', true]);
@@ -631,6 +650,31 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   t = track('2026-09-04', { session: { start: '2026-09-11', end: '2026-09-11' } }, GAME);
   assert.deepEqual([t.label.of, t.label.name, t.close.next], ['Phase 1 of 2', 'Prep', 'Session in 7 days']);
   assert.deepEqual(t.segments[1].dates, ['Sep 11']);
+});
+
+await test('the SDK: host.phases() carries the side-by-side states, and host.util.phaseTimeline() is undated under parallel', async () => {
+  const sdk = fs.readFileSync(path.join(ROOT, 'public/sdk/host.js'), 'utf8');
+  const win = { addEventListener() {}, location: { search: '', href: 'http://x/' }, Phases: P };
+  win.parent = win;
+  const noop = () => {};
+  const el = () => new Proxy(function () {}, { get: (t, k) => (k === 'style' ? {} : k === 'classList' ? { add: noop, remove: noop } : noop), set: () => true });
+  const doc = { createElement: el, documentElement: el(), head: el(), body: el(), querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener: noop };
+  new Function('window', 'document', sdk)(win, doc);
+  const read = async (measure, phases) => {
+    const { host } = win.createHost({ call: async (name) => (name === 'hello' ? { phases, phaseMeasure: measure, space: { id: 's1', createdAt: CREATED, phases: { booking: { start: '2026-09-10' } } } } : {}), root: doc, rootElement: doc.documentElement, elementAt: () => null, applyTheme: noop });
+    await host.ready();
+    return host;
+  };
+  const side = [{ id: 'design', label: 'Design', done: false, work: { done: 1, total: 3 } }, { id: 'dev', label: 'Development', done: true, work: { done: 2, total: 2 } }];
+  let host = await read('parallel', side);
+  const listed = host.phases();
+  assert.equal(listed.measure, 'parallel');
+  assert.deepEqual(listed.map((p) => [p.id, p.done, p.work, p.current]), [['design', false, { done: 1, total: 3 }, undefined], ['dev', true, { done: 2, total: 2 }, undefined]]);
+  const bands = host.util.phaseTimeline({ today: '2026-09-12' });
+  assert.equal(bands.length, 2);
+  assert.ok(bands.every((b) => b.dated === false && b.start === null && b.end === null && b.current === false), 'undated bands: nothing for a wash, a rail or a band to draw');
+  host = await read('goals', side.map(({ work, ...p }) => p));
+  assert.ok(host.util.phaseTimeline({ today: '2026-09-12' })[0].dated, 'under any other measure the first phase starts the day the space was made');
 });
 
 await test('countdown: days to the main phase, "starts today", nothing once it is under way or over', () => {

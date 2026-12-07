@@ -1469,7 +1469,7 @@ export function createSpaceSetup(deps) {
     if (nothing && !firstDay.value) firstDay.value = state.today || '';
   }
   // How the template measures its phases (plan-templates-redesign.md, step 6): by dates as before, or by goals or progress, where
-  // each phase shows what the server counts (GET /api/spaces/:id/phases) and a Done switch for a phase no goal names. The switch
+  // each phase shows what the server counts (GET /api/spaces/:id/phases) and a Done switch for a phase no goal or task names. The switch
   // acts at once, as the server holds it (PUT .../done), for an owner and a moderator.
   async function loadPhaseStates() {
     const mine = state;
@@ -1489,7 +1489,7 @@ export function createSpaceSetup(deps) {
     const cue = q('[data-cue="phases"]');
     if (cue) cue.textContent = saveCue('phases', { done: !note.hidden });
     // The strip's own line (Phases.ruleWords), then what the switch is for.
-    note.textContent = `${state.rule.ruleWords(got.measure, { owner: word('owner'), moderator: word('moderator') })} ${goals ? 'A phase no goal names has a Done switch.' : 'Switch a phase to Done when it is done.'}`;
+    note.textContent = `${state.rule.ruleWords(got.measure, { owner: word('owner'), moderator: word('moderator') })} ${goals ? 'A phase no goal or task names has a Done switch.' : 'Switch a phase to Done when it is done.'}`;
     for (const p of got.phases || []) {
       const box = q(`.phase-row-done[data-done-for="${CSS.escape(p.id)}"]`);
       if (!box) continue;
@@ -1497,7 +1497,7 @@ export function createSpaceSetup(deps) {
       if (box.hidden) continue;
       const counted = p.goals && p.goals.total > 0;
       box.innerHTML = counted
-        ? `<span class="phase-row-count">${p.goals.done} of ${p.goals.total} ${p.goals.total === 1 ? 'goal' : 'goals'} done</span>${p.done ? ' <span class="sdk-chip-tag" data-tone="ok">Done</span>' : ''}`
+        ? `<span class="phase-row-count">${p.goals.done} of ${p.goals.total} done</span>${p.done ? ' <span class="sdk-chip-tag" data-tone="ok">Done</span>' : ''}`
         : `<label class="sdk-choice-row phase-row-switch"><span class="sdk-choice-text">Done</span><input type="checkbox" class="sdk-switch" role="switch" data-phase-done="${esc(p.id)}" aria-label="${esc(p.label)} is done"${p.done ? ' checked' : ''}></label>`;
       box.closest('.phase-row').classList.toggle('done', p.done === true);
     }

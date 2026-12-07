@@ -524,8 +524,13 @@ try {
     // A phase's own colour (decision 32): '#rrggbb', kept lowercased; anything else is dropped, never refused.
     assert.deepEqual(problems(minimal({ phases: [phase('a', { color: '#AbCdEf' }), phase('b', { color: 'red' })] })), [], 'a colour is never refused');
     assert.deepEqual(templates.cleanTemplate(minimal({ phases: [phase('a', { color: '#AbCdEf' }), phase('b', { color: 'red' }), phase('c', { color: '#abc' }), phase('d')] })).phases.map((p) => p.color), ['#abcdef', undefined, undefined, undefined], 'kept lowercased, else dropped');
-    for (const m of ['dates', 'goals', 'progress']) assert.deepEqual(problems(minimal({ phaseMeasure: m })), [], m);
-    assert.deepEqual(problems(minimal({ phaseMeasure: 'weeks' })), ['"phaseMeasure" must be one of dates, goals, progress.']);
+    for (const m of ['dates', 'goals', 'progress', 'parallel']) assert.deepEqual(problems(minimal({ phaseMeasure: m })), [], m);
+    assert.deepEqual(problems(minimal({ phaseMeasure: 'weeks' })), ['"phaseMeasure" must be one of dates, goals, progress, parallel.']);
+    // Side by side (plan-progress-tracks.md): no phases is valid, a saved main is kept and not refused, and the value is stored as given.
+    assert.deepEqual(problems(minimal({ phaseMeasure: 'parallel', phases: [] })), [], 'parallel with no phases');
+    assert.deepEqual(problems(minimal({ phaseMeasure: 'parallel', phases: [phase('design', { main: true }), phase('dev')] })), [], 'a main phase under parallel is not refused');
+    const side = templates.cleanTemplate(minimal({ phaseMeasure: 'parallel', phases: [phase('design', { main: true }), phase('dev')] }));
+    assert.deepEqual([side.phaseMeasure, side.phases.map((x) => [x.id, Boolean(x.main)])], ['parallel', [['design', true], ['dev', false]]], 'kept as saved');
     assert.equal(templates.cleanTemplate(minimal()).phaseMeasure, 'dates', 'dates when left out');
     assert.deepEqual(problems(minimal({ spaceDefaults: { opensWith: ['chat'] } })), ['"spaceDefaults" takes only "profile"; what a new space opens with is in "workspace".']);
     assert.deepEqual(problems(minimal({ spaceDefaults: { profile: 'x' } })), ['spaceDefaults.profile must be one of roleplaying, participants, characters.']);
