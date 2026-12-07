@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-owners.mjs -- owners on Planner - Projects' actions (addWork, updateEntry): scOwnersFor in src/schedule-lib.js
+ * check-schedule-owners.mjs -- owners on Project's actions (addWork, updateEntry): scOwnersFor in src/schedule-lib.js
  * (a key or a display name, any case, a comma-separated text or an array, each person once, the two refusal sentences), how
  * updateEntry replaces them, the wiring in src/schedule.js and the manifest's inputs and inputHints. No page, no host, no network.
  * Usage: node modules/schedule/test/check-schedule-owners.mjs. Exits 1 on any failure.

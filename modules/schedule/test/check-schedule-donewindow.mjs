@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-donewindow.mjs -- the done window in Planner - Projects (plan-done-window.md, step 4): while a plan follows GitHub, the
+ * check-schedule-donewindow.mjs -- the done window in Project (plan-done-window.md, step 4): while a plan follows GitHub, the
  * status line says "Issues closed before 29 October are on GitHub." and the Done column's menu has "Closed issues on GitHub", a link to
  * the service's own list, both read from the pull view's `keep: { days, from, url }`.
  *   - the pieces run as written: keepOf (what is kept of `keep`: a day and a web address, else nothing), keepDay (the day as a plain

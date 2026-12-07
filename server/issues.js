@@ -1,5 +1,5 @@
 // The issue pull (documentation/plans/plan-github-pull.md, step 1): a repository's issues read from an issue service (an adapter
-// in server/issue-providers/, see its index.js for the contract) and kept as Planner - Projects' work in one space, one way only:
+// in server/issue-providers/, see its index.js for the contract) and kept as Project's work in one space, one way only:
 // the service is the source of truth, and the next pull overwrites anything changed some other way. The core maps the records
 // into the plan (the plan's option a), so this file names the `schedule` module; nothing here knows which service it is.
 //
@@ -34,7 +34,7 @@ const crypto = require('crypto');
 const phaseRule = require('../public/phases.js');
 
 const FILE_NAME = 'issues.json';
-const MODULE_ID = 'schedule'; // Planner - Projects
+const MODULE_ID = 'schedule'; // Project
 const SYSTEM_BY = 'system:issues'; // the writer's fixed key: only the puller writes as it
 const FETCH_MS = 6000;
 const MAX_BODY = 2 * 1048576;

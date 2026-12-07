@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-goals-owners.mjs -- owners on Planner - Goals' addGoal: ownersFor in src/goals-lib.js (a key or a display name, any case,
+ * check-goals-owners.mjs -- owners on Goals' addGoal: ownersFor in src/goals-lib.js (a key or a display name, any case,
  * a comma-separated text or an array, each person once, the two refusal sentences), that the owners land in the stored goal
  * as the form's own list of keys, the wiring in src/goals.js and the manifest's inputs and inputHints. No page, no host, no network.
  * Usage: node modules/goals/test/check-goals-owners.mjs. Exits 1 on any failure.

@@ -442,7 +442,7 @@ try {
   }
 
   // Side by side (plan-progress-tracks.md, steps 3 and 4): a space of a template measured `parallel` with three phases, its work
-  // seeded as Planner - Goals entries naming them (4 of 9 Design, 2 of 10 Development, none for Product). The strip draws one bar per
+  // seeded as Goals entries naming them (4 of 9 Design, 2 of 10 Development, none for Product). The strip draws one bar per
   // phase (its name, its bar in the phase colour, its words), the phone's line one equal segment per bar; the sheet lists the bars,
   // read only; Set up has no dates and no Done switches, and says the rule line.
   const SIDE = [{ id: 'design', label: 'Design', icon: 'pen-ruler' }, { id: 'dev', label: 'Development', icon: 'code' }, { id: 'product', label: 'Product', main: true }];

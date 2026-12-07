@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-goals-file.mjs -- Planner - Goals' plan file (src/goals-lib-file.js, written out in src/FORMAT.md), run in Node.
+ * check-goals-file.mjs -- Goals' plan file (src/goals-lib-file.js, written out in src/FORMAT.md), run in Node.
  *   - The example in FORMAT.md, taken from its code block as it stands, is read and imported (Add and Replace), so the document and
  *     the module cannot drift apart.
  *   - Export then Import (Replace) gives the same stored entries; Add gives new ids and parents follow them.

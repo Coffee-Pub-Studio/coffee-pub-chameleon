@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-board-rows.mjs -- Planner - Projects' Board rows and filters, live (documentation/plans/plan-projects-kanban.md, step 5b).
+ * check-schedule-board-rows.mjs -- Project's Board rows and filters, live (documentation/plans/plan-projects-kanban.md, step 5b).
  *
  * A throwaway server (its own DATA_DIR and port, stopped at the end) with the `project` template, one space, an owner and a member
  * (who has `edit` but not `columns`). Then headless Chromium, at 1280 and 390 wide, light and dark:

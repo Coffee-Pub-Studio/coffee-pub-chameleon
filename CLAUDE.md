@@ -88,7 +88,7 @@ decide those.
   him anything, look there for an earlier decision, and never ask a variation of one he has made. Ask only
   when blocked; for a small choice take the planner's lean, write it down and say so (Thomas, 2026-11-19).
 - Start every GitHub issue title with its area and a colon, then the title (`Settings: Profile photo won't save`).
-  An area is a module (Chat, Call, Phases, Planner, Calendar, Places, Maps, Budget, Research, To-do, Polls, Forms,
+  An area is a module (Chat, Call, Phases, Goals, Itinerary, Project, Calendar, Places, Maps, Budget, Research, To-do, Polls, Forms,
   Whiteboard, Documents and the like), **Settings**, **Core** or **Admin**. Settings covers anything about configuring
   things: Set up, Manage, Profile, module and template settings, overridable words, permissions settings
   and the Modules page. Core is the platform: the server, the API, the SDK, layout, the design system and Home (the
@@ -113,6 +113,8 @@ nothing a person saved breaks, the migration that reads old stored keys, and com
 those. New code and new words use the new names, and nobody argues for the old ones; `check-names`
 fails on any new use. Never use room, table, stage, pane, tenant or item for these things, in code
 or in words.
+
+The three planner modules are shown as **Goals**, **Itinerary** and **Project**; "Planner" is not a word for a person to read in the product or the templates (Thomas, 2026-12-07).
 
 Identifiers (file formats and their markers, fenced blocks, stored keys, cookies, environment variables) are
 named by kind, never by the product. The product's name comes only from `PRODUCT_NAME`; the brand, Coffee Pub,

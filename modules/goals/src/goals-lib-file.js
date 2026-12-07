@@ -1,4 +1,4 @@
-// The plan as a JSON file (Planner - Goals): what Export writes and what Import reads back. Pure rules with no host and no page
+// The plan as a JSON file (Goals): what Export writes and what Import reads back. Pure rules with no host and no page
 // (goals.js draws the menu and does the writing; test/check-goals-file.mjs runs these in Node). The format a person or an AI
 // follows to make a file is written out in src/FORMAT.md; that file's example is run through the importer by the test.
 //

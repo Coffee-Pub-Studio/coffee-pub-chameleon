@@ -892,7 +892,7 @@ try {
     const mods = (await asOwner('GET', '/api/modules')).json.modules;
     const on = (id) => mods.find((m) => m.id === id)?.enabled === true;
     for (const id of ['calendar', 'polls', 'todo', 'whiteboard', 'goals', 'stream', 'weather']) assert.equal(on(id), true, `${id} on`);
-    assert.equal(on('schedule'), false, 'Planner - Projects is not one of Gaming\'s modules');
+    assert.equal(on('schedule'), false, 'Project is not one of Gaming\'s modules');
     assert.equal(on('assistant'), true, 'assistant on');
     const campaign = await asOwner('POST', '/api/spaces', { name: 'The Ashen Crown' });
     assert.equal(campaign.status, 200, campaign.text);
@@ -1000,7 +1000,7 @@ try {
     // A module that declares a workspace (the built-in Conference in code, an installed one in its manifest's surfaces.workspace) is listed with it, so the template editor can offer its tab (plan-shared-workspaces.md, step 1).
     const travelManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules', 'travel', 'module.json'), 'utf8'));
     assert.deepEqual(mods.slice(0, 2), [{ id: 'conference', name: 'Conference', icon: 'video', canvas: false, workspace: {} }, { id: 'chat', name: 'Chat', icon: 'message', canvas: false }]);
-    assert.deepEqual(mods.find((m) => m.id === 'travel'), { id: 'travel', name: 'Planner - Itinerary', icon: 'suitcase-rolling', canvas: true, workspace: travelManifest.surfaces.workspace });
+    assert.deepEqual(mods.find((m) => m.id === 'travel'), { id: 'travel', name: 'Itinerary', icon: 'suitcase-rolling', canvas: true, workspace: travelManifest.surfaces.workspace });
     assert.deepEqual((await call(server, 'admin', 'GET', '/api/host/settings')).status, 401, 'host only');
   });
   await test('hosted: the host edits a bundled template; its workspaces are offered and confirmed on the host\'s route, told as the admin; words alone offer nothing, a changed workspace is offered again', async () => {

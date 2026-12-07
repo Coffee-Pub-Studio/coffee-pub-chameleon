@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-board-editor.mjs -- Planner - Projects' column menu and editor, the parts that need no browser (plan-projects-kanban.md,
+ * check-schedule-board-editor.mjs -- Project's column menu and editor, the parts that need no browser (plan-projects-kanban.md,
  * step 4):
  *   - the rules the page runs in order (add, rename, move, flag, delete) keep ids stable, settle milestones and say the plan's
  *     refusal sentences;

@@ -17,7 +17,7 @@ const test = async (name, fn) => { try { await fn(); n += 1; } catch (e) { proce
 const byKey = (w) => [...(w || [])].sort((a, b) => a.key.localeCompare(b.key));
 // Both ways, the same answer; the page's.
 async function same(action, input, world) {
-  const r = await both('travel', action, input, world, { name: 'Planner - Itinerary', kinds: ['trip', 'plan'] });
+  const r = await both('travel', action, input, world, { name: 'Itinerary', kinds: ['trip', 'plan'] });
   assert.ok(!r.runner.fault, `${action}: the runner faulted (${r.runner.fault})`);
   if (r.page.refused !== undefined || r.runner.refused !== undefined) {
     assert.equal(r.runner.refused, r.page.refused, `${action}: the same refusal`);
@@ -184,7 +184,7 @@ await test('updatePlan: "" clears the time, minutes, cost or notes (the manifest
 await test('with phases: the main phase\'s end is answered as phaseEnd, the same on a page and on the server, and nothing waits', async () => {
   const phased = world({}, { phases: [{ id: 'trip', main: true }], bands: [{ id: 'trip', label: 'Trip', main: true, start: '2026-10-01', end: '2026-10-03', dated: true }] });
   const calls = [];
-  const page = await onPage('travel', 'addStop', { title: 'Sintra', date: '2026-10-05' }, phased, { name: 'Planner - Itinerary', calls });
+  const page = await onPage('travel', 'addStop', { title: 'Sintra', date: '2026-10-05' }, phased, { name: 'Itinerary', calls });
   assert.deepEqual(page.writes.map((w) => w.key), ['plan:n1'], 'no trip write with phases');
   assert.equal(page.data, undefined, 'nothing to say');
   assert.deepEqual(page.effects.phaseEnd, { date: '2026-10-05' });
@@ -196,18 +196,18 @@ await test('with phases: the main phase\'s end is answered as phaseEnd, the same
     assert.equal(server.data, undefined, 'no note that a person must add days');
     assert.deepEqual(server.effects.phaseEnd, page.effects.phaseEnd, 'the same answer as the page');
   }
-  const inside = await both('travel', 'addStop', { title: 'Castle', date: '2026-10-02' }, phased, { name: 'Planner - Itinerary', carrier: 'server', kinds: ['trip', 'plan'] });
+  const inside = await both('travel', 'addStop', { title: 'Castle', date: '2026-10-02' }, phased, { name: 'Itinerary', carrier: 'server', kinds: ['trip', 'plan'] });
   assert.deepEqual([inside.page.effects.phaseEnd, inside.runner.effects.phaseEnd, inside.runner.data], [undefined, undefined, undefined], 'a day on the plan: nothing moves');
   // An edit that moves an entry past the last day, and an object handed in, answer it too; a day past 60 does not.
-  const moved = await both('travel', 'updatePlan', { entry: entry('f1'), date: '2026-10-08' }, { ...phased, rows: { ...phased.rows, 'plan:f1': { ...FLIGHT } } }, { name: 'Planner - Itinerary', carrier: 'server', kinds: ['trip', 'plan'] });
+  const moved = await both('travel', 'updatePlan', { entry: entry('f1'), date: '2026-10-08' }, { ...phased, rows: { ...phased.rows, 'plan:f1': { ...FLIGHT } } }, { name: 'Itinerary', carrier: 'server', kinds: ['trip', 'plan'] });
   assert.deepEqual([moved.page.effects.phaseEnd, moved.runner.effects.phaseEnd], [{ date: '2026-10-08' }, { date: '2026-10-08' }]);
-  const handed = await both('travel', 'acceptSuggestion', { title: 'Museum', kind: 'museum', date: '2026-10-04' }, phased, { name: 'Planner - Itinerary', carrier: 'server', kinds: ['trip', 'plan'] });
+  const handed = await both('travel', 'acceptSuggestion', { title: 'Museum', kind: 'museum', date: '2026-10-04' }, phased, { name: 'Itinerary', carrier: 'server', kinds: ['trip', 'plan'] });
   assert.deepEqual([handed.page.effects.phaseEnd, handed.runner.effects.phaseEnd], [{ date: '2026-10-04' }, { date: '2026-10-04' }]);
-  const far = await both('travel', 'addStop', { title: 'Far', date: '2027-03-01' }, phased, { name: 'Planner - Itinerary', carrier: 'server', kinds: ['trip', 'plan'] });
+  const far = await both('travel', 'addStop', { title: 'Far', date: '2027-03-01' }, phased, { name: 'Itinerary', carrier: 'server', kinds: ['trip', 'plan'] });
   assert.deepEqual([far.page.effects.phaseEnd, far.runner.effects.phaseEnd], [undefined, undefined], 'past the plan\'s 60 days: the end stays');
   assert.equal(far.runner.data.note, far.page.data.note);
   // Without the right to move the space's dates the page's request stands, and its note says why (as the server's does).
-  const kept = await onPage('travel', 'addStop', { title: 'Sintra', date: '2026-10-05' }, { ...phased, refuseEffect: (kind) => kind === 'phasesCover' }, { name: 'Planner - Itinerary' });
+  const kept = await onPage('travel', 'addStop', { title: 'Sintra', date: '2026-10-05' }, { ...phased, refuseEffect: (kind) => kind === 'phasesCover' }, { name: 'Itinerary' });
   assert.deepEqual(kept.writes.map((w) => w.key), ['plan:n1'], 'the stop is kept');
   assert.equal(kept.data.note, 'The last day was not moved to 2026-10-05: you may not do this');
   // The library leaves nothing for a page, and no action that can add or move an entry lacks the manifest's word.
@@ -224,7 +224,7 @@ await test('updatePlan: a later day stretches the trip, as an add does', async (
 // --- the page adapter's own rules (public/sdk/host.js host.actions.fromLibrary) -----------------------------------------
 await test('the page adapter: one refused write puts back the ones before it, and says the server\'s sentence', async () => {
   const w = world({}, { refuseWrite: (key) => key === 'trip:main' });
-  const r = await onPage('travel', 'addStop', { title: 'Sintra', date: '2026-10-05' }, w, { name: 'Planner - Itinerary' });
+  const r = await onPage('travel', 'addStop', { title: 'Sintra', date: '2026-10-05' }, w, { name: 'Itinerary' });
   assert.equal(r.refused, 'you may not change this');
 });
 await test('the page adapter holds a handler to the runner\'s rules', async () => {
@@ -236,12 +236,12 @@ await test('the page adapter holds a handler to the runner\'s rules', async () =
     extra: () => ({ writes: [], other: 1 }),
     throws: () => { throw new Error('No.\nReally   no.'); },
   };
-  const ask = async (a) => (await onPage('travel', a, {}, world(), { handlers, name: 'Planner - Itinerary' })).refused;
-  assert.equal(await ask('many'), 'Planner - Itinerary could not carry that out: it tried to change more than 10 things at once.');
-  assert.equal(await ask('del'), 'Planner - Itinerary could not carry that out: it tried to delete something, which needs a person\'s approval.');
-  assert.equal(await ask('away'), 'Planner - Itinerary could not carry that out: it tried to write outside its own data in this space.');
-  assert.equal(await ask('notOwn'), 'Planner - Itinerary could not carry that out: it pointed at something that is not its own in this space.');
-  assert.equal(await ask('extra'), 'Planner - Itinerary could not carry that out: it answered something the server can\'t use.');
+  const ask = async (a) => (await onPage('travel', a, {}, world(), { handlers, name: 'Itinerary' })).refused;
+  assert.equal(await ask('many'), 'Itinerary could not carry that out: it tried to change more than 10 things at once.');
+  assert.equal(await ask('del'), 'Itinerary could not carry that out: it tried to delete something, which needs a person\'s approval.');
+  assert.equal(await ask('away'), 'Itinerary could not carry that out: it tried to write outside its own data in this space.');
+  assert.equal(await ask('notOwn'), 'Itinerary could not carry that out: it pointed at something that is not its own in this space.');
+  assert.equal(await ask('extra'), 'Itinerary could not carry that out: it answered something the server can\'t use.');
   assert.equal(await ask('throws'), 'No. Really no.', 'a refusal is one line');
 });
 

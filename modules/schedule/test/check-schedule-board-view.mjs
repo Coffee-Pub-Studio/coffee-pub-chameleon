@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-board-view.mjs -- Planner - Projects' Board view, the parts that need no browser (plan-projects-kanban.md, step 3):
+ * check-schedule-board-view.mjs -- Project's Board view, the parts that need no browser (plan-projects-kanban.md, step 3):
  *   - the default columns take the template's words (`board-<id>` labels) in the page and on the server alike, a blank or unknown
  *     word keeps the English one, and a stored board's own labels win;
  *   - the manifest names a label for every default column, offers Board in "Opens on", and says no more than the plan asks;
@@ -100,11 +100,11 @@ await test('setColumn gives the same answer on the page and on the server with a
   const SP = { id: 's1', name: 'Launch' };
   const world = { space: SP, rows: { 'plan:w': { kind: 'work', title: 'W', start: '2026-11-01', end: '2026-11-02', order: 'm', by: 'u', done: false } }, people: [], settings: { boardColumns: 'priority' }, phases: [] };
   const input = { ref: { module: 'schedule', kind: 'plan', id: 'w', scope: 'space', space: 's1' }, column: 'now' };
-  const a = await onPage('schedule', 'setColumn', input, world, { name: 'Planner - Projects' });
+  const a = await onPage('schedule', 'setColumn', input, world, { name: 'Project' });
   const b = await onRunner('schedule', 'setColumn', input, world, { kinds: ['plan'], carrier: 'server' });
   assert.deepEqual(a.writes, b.writes);
   assert.equal(a.writes[0].value.column, 'now');
-  const bad = await onPage('schedule', 'setColumn', { ...input, column: 'doing' }, world, { name: 'Planner - Projects' });
+  const bad = await onPage('schedule', 'setColumn', { ...input, column: 'doing' }, world, { name: 'Project' });
   assert.match(bad.refused, /There is no column called doing/, 'the priority set has no doing');
 });
 

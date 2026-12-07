@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-takes.mjs -- Planner - Projects takes the objects format's milestone, work and note whole
+ * check-schedule-takes.mjs -- Project takes the objects format's milestone, work and note whole
  * (plan-object-handoff.md; scObjectInput and scFromObject in src/schedule-lib.js): the manifest's `takes`, the title, the words
  * as notes (cut at 2000), the days, `details.under` matched to a milestone by title (ignoring case, the later of two wins, its
  * own title and no match mean the top), `details.phase` matched to a phase by name, a milestone's done becoming ticked, a

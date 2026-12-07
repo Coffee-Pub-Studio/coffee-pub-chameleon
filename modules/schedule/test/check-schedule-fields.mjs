@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-fields.mjs -- Planner - Projects' fields (plan-github-two-way.md, build order step 6): Area, Release status, Phase and
+ * check-schedule-fields.mjs -- Project's fields (plan-github-two-way.md, build order step 6): Area, Release status, Phase and
  * the like, each a `field:<id>` record with choices, each piece of work holding `fields: { fieldId: optionId }`.
  *   - the rules (src/schedule-lib.js): a field and a work's choices cleaned and stored, the limits (8 fields, 30 choices, 40 characters),
  *     adding, renaming, moving and deleting a field or a choice, a deleted choice taking its value off the work that had it and nothing
@@ -185,7 +185,7 @@ await test('the Board has a row for each choice of a field, in the field\'s orde
 // ---- the actions, on the page and on the server's runner ----
 const sorted = (writes) => (writes || []).slice().sort((a, b) => (a.key < b.key ? -1 : 1));
 async function same(action, input, world) {
-  const r = { page: await onPage('schedule', action, input, world, { name: 'Planner - Projects' }), runner: await onRunner('schedule', action, input, world, { kinds: ['plan'], carrier: 'server' }) };
+  const r = { page: await onPage('schedule', action, input, world, { name: 'Project' }), runner: await onRunner('schedule', action, input, world, { kinds: ['plan'], carrier: 'server' }) };
   assert.ok(!r.runner.fault, `${action}: the runner faulted (${r.runner.fault})`);
   if (r.page.refused !== undefined || r.runner.refused !== undefined) { assert.equal(r.runner.refused, r.page.refused, `${action}: the same refusal`); return r.page; }
   assert.deepEqual(sorted(r.runner.writes), sorted(r.page.writes), `${action}: the same writes`);

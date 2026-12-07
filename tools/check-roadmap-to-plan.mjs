@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * check-roadmap-to-plan.mjs -- tools/roadmap-to-plan.mjs against a small fixture roadmap (tools/fixtures/roadmap-to-plan), no network.
- *   - the file it writes is read by Planner - Projects' own Update by id parser (scParseUpdate, through scParseFile) with no refusal,
+ *   - the file it writes is read by Project's own Update by id parser (scParseUpdate, through scParseFile) with no refusal,
  *     in the happy case (every row matches) and with unmatched rows (one not in the space's work, one for another repository);
  *   - the three fields (Area, Release status, "Roadmap phase" with its own id), their options, and the phase numbers' order;
  *   - each entry: id gh-<Issue>, fields by choice id, start and end from Start date and Target date, an empty date writes nothing,

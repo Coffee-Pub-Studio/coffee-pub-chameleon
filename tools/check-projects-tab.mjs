@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * check-projects-tab.mjs -- the Projects tab (Thomas, 2026-11-23, over plan-workspaces.md decision 19): one more Fixed
- * Workspace, id `schedule`, that opens the Planner - Projects module (`schedule`) large, as Whiteboards and Documents open
+ * Workspace, id `schedule`, that opens the Project module (`schedule`) large, as Whiteboards and Documents open
  * theirs. In a real browser against a throwaway seeded server (tools/shots.mjs; no LiveKit):
  *   - a space made from the Projects template shows the tab third (after the Overview and the Conference), with the module's name and icon (`diagram-project`)
  *   - pressing it opens the Planner docked, alone, filling the canvas, and the tab is the current one
@@ -89,7 +89,7 @@ try {
     const wid = await wsOf(P);
     assert.deepEqual(t.map((x) => x.id).filter((id) => [wid, 'conference', 'schedule'].includes(id)), [wid, 'conference', 'schedule'], 'Projects after the shared workspace and the Conference, as the template lists it');
     const pj = t.find((x) => x.id === 'schedule');
-    assert.equal(pj.label, 'Planner - Projects', 'the module\'s own name, as the environment shows it');
+    assert.equal(pj.label, 'Project', 'the module\'s own name, as the environment shows it');
     assert.equal(pj.icon, 'fa-diagram-project', 'the module\'s own icon');
     assert.equal(pj.current, false, 'not open yet: the Workspace opens first');
     for (const mode of ['light', 'dark']) {
@@ -155,7 +155,7 @@ try {
     assert.deepEqual(before.filter((id) => ['conference', 'schedule'].includes(id)), ['conference', 'schedule'], `Projects is after the Conference (${before.join(', ')})`);
     assert.equal(before.indexOf('schedule'), PROJECT.tabs.findIndex((r) => r.id === 'schedule'), 'at the place the template gives it');
     const parts = await tab.eval(`(() => { const r = document.querySelector('#setup-layout-rows [data-layout=schedule]'); return { name: r.querySelector('.setup-layout-name').textContent, icon: Boolean(r.querySelector('.fa-diagram-project')), show: r.querySelector('[data-layout-show]')?.checked, showOff: r.querySelector('[data-layout-show]')?.disabled, up: !r.querySelector('[data-move=up]').disabled, down: !r.querySelector('[data-move=down]').disabled, first: Boolean(r.querySelector('input[name=setup-first-visit][value=schedule]')) }; })()`);
-    assert.deepEqual(parts, { name: 'Planner - Projects', icon: true, show: true, showOff: false, up: true, down: true, first: true }, 'a row like the others');
+    assert.deepEqual(parts, { name: 'Project', icon: true, show: true, showOff: false, up: true, down: true, first: true }, 'a row like the others');
     for (let i = 0; i < before.indexOf('schedule'); i += 1) { // up to the top, one row a press
       await tab.click('#setup-layout-rows [data-layout=schedule] [data-move=up]');
       await sleep(400);

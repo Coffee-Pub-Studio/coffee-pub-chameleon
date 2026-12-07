@@ -12,11 +12,11 @@
  *   --repo     the repository the space follows (default Coffee-Pub-Studio/coffee-pub-chameleon); a row for another repository is reported
  *   --out      the file to write (default project-plan-roadmap.json); nothing is written with --dry-run
  *
- * It writes a project-plan file for Planner - Projects' Update by id (modules/schedule/src/FORMAT.md): three fields, Area (id
+ * It writes a project-plan file for Project's Update by id (modules/schedule/src/FORMAT.md): three fields, Area (id
  * area), Release status (id release) and "Roadmap phase" (id roadmap-phase; named so it does not meet the template's own Phase
  * select), each with the options the CSV holds, and one entry per row: id gh-<Issue>, `fields` by option id, `start` (Start date)
  * and `end` (Target date); an empty date writes nothing. Nothing else is carried: never a title, column or note. A row that
- * matches no work is reported on the error output, never invented. In Planner - Projects: Export and import, Import, choose the
+ * matches no work is reported on the error output, never invented. In Project: Export and import, Import, choose the
  * file, Check file, then Update by id.
  */
 import fs from 'node:fs';
@@ -102,7 +102,7 @@ function main() {
   const rows = readRows(fs.readFileSync(a.csv, 'utf8'), a.repo);
   const known = a.plan ? knownFrom(fs.readFileSync(a.plan, 'utf8')) : null;
   const out = buildFile(rows, { repo: a.repo, known });
-  console.error('Roadmap import for Planner - Projects, Update by id. Fields: Area (area), Release status (release) and Roadmap phase (roadmap-phase).');
+  console.error('Roadmap import for Project, Update by id. Fields: Area (area), Release status (release) and Roadmap phase (roadmap-phase).');
   console.error('The phase field is named "Roadmap phase" so it does not meet the template\'s own Phase select.');
   if (!known) console.error('No --plan given: every row is written, and Update by id skips the ids the plan does not have.');
   for (const n of out.notes) console.error(n);
@@ -111,7 +111,7 @@ function main() {
   if (a.dry) return;
   if (!out.file.entries.length) throw new Error('No row matches any work, so there is nothing to write.');
   fs.writeFileSync(a.out, `${JSON.stringify(out.file, null, 2)}\n`);
-  console.log(`Wrote ${a.out}. In Planner - Projects, open Export and import, Import, choose it, Check file, then Update by id.`);
+  console.log(`Wrote ${a.out}. In Project, open Export and import, Import, choose it, Check file, then Update by id.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

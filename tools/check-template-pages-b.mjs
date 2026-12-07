@@ -52,13 +52,13 @@ const word = (key, o = {}) => { const w = ({ space: 'space', module: o.many ? 'm
 const catalog = [
   { id: 'chat', name: 'Chat', icon: 'message', settings: [], labels: {} },
   { id: 'marks', name: 'Marks', icon: 'star', settings: [{ key: 'unit', label: 'Counts', type: 'choice', scope: 'space', template: 'driven', default: 'money', options: [{ value: 'money', label: 'Money' }, { value: 'hours', label: 'Hours' }] }, { key: 'split', label: 'Who owes whom', type: 'boolean', scope: 'space', template: 'default', default: true }, { key: 'own', label: 'Own', type: 'boolean', scope: 'space', default: false }, { key: 'tags', label: 'Tags', type: 'list', scope: 'environment', template: 'default', fixed: ['other'], maxLength: 30, default: [{ id: 'other', label: 'Other', icon: 'flag', color: '#888888' }, { id: 'a', label: 'Alpha', icon: 'star', color: '#4f8fdd' }] }], labels: { event: { one: 'event', many: 'events' } }, starter: true },
-  { id: 'travel', name: 'Planner - Travel', icon: 'route', settings: [], labels: {} },
+  { id: 'travel', name: 'Itinerary', icon: 'route', settings: [], labels: {} },
   // The modules that declare a workspace (`workspace`, what the page's catalog carries from each manifest's surfaces.workspace): the tab list's rows.
   { id: 'calendar', name: 'Calendar', icon: 'calendar-days', settings: [], labels: {}, workspace: {} },
   { id: 'conference', name: 'Conference', icon: 'video', settings: [], labels: {}, workspace: {} },
   { id: 'documents', name: 'Documents', icon: 'file-lines', settings: [], labels: {}, workspace: {} },
   { id: 'maps', name: 'Maps', icon: 'map-location-dot', settings: [], labels: {}, workspace: {} },
-  { id: 'schedule', name: 'Planner - Projects', icon: 'diagram-project', settings: [], labels: {}, workspace: {} },
+  { id: 'schedule', name: 'Project', icon: 'diagram-project', settings: [], labels: {}, workspace: {} },
   { id: 'todo', name: 'To-do', icon: 'list-check', settings: [], labels: {}, workspace: {} },
   { id: 'whiteboard', name: 'Whiteboard', icon: 'chalkboard', settings: [], labels: {}, workspace: {} },
 ];
@@ -128,7 +128,7 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   assert.equal((ws.match(/data-tab-first/g) || []).length, 1, 'one mark');
   assert.match(ws, /data-tab-id="calendar">[^]*?data-tab-move="up" aria-label="Move Calendar up" disabled/, 'the first row cannot move up');
   assert.match(ws, /data-tab-id="whiteboard">[^]*?data-tab-move="down" aria-label="Move Whiteboard down" disabled/, 'the last row (Whiteboard) cannot move down');
-  assert.doesNotMatch(ws, /data-tab-show aria-label="Show Planner - Projects in the bar"[^>]*checked/, 'Projects, left out of the list, is not shown');
+  assert.doesNotMatch(ws, /data-tab-show aria-label="Show Project in the bar"[^>]*checked/, 'Projects, left out of the list, is not shown');
   assert.doesNotMatch(ws, /data-tab-show aria-label="Show To-do in the bar"[^>]*checked/, 'To-do, left out of the list, is not shown');
   assert.match(ws, /data-tab-show aria-label="Show Workspace in the bar" checked>/, 'the shared Workspace is shown, and may be hidden');
   assert.doesNotMatch(ws, /data-tab-show aria-label="Show Maps in the bar"[^>]*checked/, 'a row the list hides is not checked');
@@ -157,7 +157,7 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   const readOnly = P.workspaceHtml(listing, { editable: false, catalog, word });
   assert.match(readOnly, /<li>Calendar [^]*?Opens first<\/span><\/li><li>Workspace<\/li><li>Maps <span class="hint">\(hidden\)<\/span><\/li>/, 'read only: the order, a hidden one said, the first marked');
   const named = P.workspaceHtml({ ...tpl, workspace: { shared: [{ name: 'Plans', shape: 'wide-narrow', areas: ['marks', 'travel'] }] } }, { editable: false, catalog, word });
-  assert.match(named, /<p><strong>Plans<\/strong>: Timesheet opens wide, with Planner - Travel narrow beside it\.<\/p>/, 'read only, in words with the template\'s own names');
+  assert.match(named, /<p><strong>Plans<\/strong>: Timesheet opens wide, with Itinerary narrow beside it\.<\/p>/, 'read only, in words with the template\'s own names');
   // The Modules page: a module the layout uses carries the line said when it is unticked (empty until then, read with its box).
   const usesTpl = { ...tpl, workspace: { shared: [{ name: 'Workspace', shape: 'one', areas: ['marks'] }] } };
   const mh = P.modulesHtml(usesTpl, { editable: true, catalog: modulesCatalog, word });

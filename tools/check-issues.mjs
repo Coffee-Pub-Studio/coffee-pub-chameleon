@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * check-issues.mjs -- the issue pull (documentation/plans/plan-github-pull.md, step 1): a repository's issues pulled into one
- * space's Planner - Projects, one way.
+ * space's Project, one way.
  *
  * In this process, against a fake GitHub (an http server speaking the REST shape) and the test stand-in adapter
  * (server/issue-providers/test-standin.js, the GitHub adapter at another origin): GitHub's reading (pull requests skipped, no
@@ -341,7 +341,7 @@ process.env.ISSUES_TEST_STANDIN = ORIGIN;
 const I = require('../server/issues.js');
 const GITHUB = require('../server/issue-providers/github.js');
 const STANDIN = require('../server/issue-providers/test-standin.js');
-// Planner - Projects' own reading of an entry (scClean, scValue), so what the pull stores is checked to come back from a page unchanged.
+// Project's own reading of an entry (scClean, scValue), so what the pull stores is checked to come back from a page unchanged.
 const SC = new Function(`${fs.readFileSync(path.join(ROOT, 'modules', 'schedule', 'src', 'schedule-lib.js'), 'utf8')}\nreturn { scClean, scValue };`)();
 
 // --- GitHub's reading ------------------------------------------------------------------------------------------------------
@@ -1340,7 +1340,7 @@ const pullNow = async (space, token = S.admin) => {
   return call('POST', `${P(space)}/now`, { token, body: {} });
 };
 
-await live('set up: Planner - Projects on, a member, an agent and a guest link', async () => {
+await live('set up: Project on, a member, an agent and a guest link', async () => {
   S.admin = ok(await call('POST', '/api/login', { body: { login: 'admin', password: 'testpass1234' } }), 'the admin signs in').json.token;
   ok(await call('POST', '/api/modules/bundled/schedule/install', { token: S.admin, body: {} }), 'Projects installs', 201);
   ok(await call('PATCH', '/api/modules/schedule', { token: S.admin, body: { enabled: true, allSpaces: true } }), 'Projects turns on');
@@ -1397,7 +1397,7 @@ await live('the gate: only an owner turns it on, the terms first, only into an e
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'service-terms.json'), 'utf8')).services['issues-standin'].by, 'admin');
   ok(await putKey(S.bugs, 'plan:hand', { kind: 'work', title: 'By hand', start: '2026-11-01', end: '2026-11-01', done: false }, S.mia), 'work by hand');
   const full = await call('PUT', P(S.bugs), { token: S.admin, body: on });
-  assert.deepEqual([full.status, full.json.error], [409, 'Clear the plan first (in Planner - Projects, Export and import, then Clear), or use a new space.']);
+  assert.deepEqual([full.status, full.json.error], [409, 'Clear the plan first (in Project, Export and import, then Clear), or use a new space.']);
   ok(await call('DELETE', `/api/modules/schedule/data/plan%3Ahand?scope=space&space=${S.bugs}`, { token: S.mia }), 'gone again');
   assert.equal(gh.seen.length, 0);
 });

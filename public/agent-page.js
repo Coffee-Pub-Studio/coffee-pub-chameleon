@@ -399,7 +399,7 @@ function connectGuide({ word = (w) => w, token, note, agentLabel = 'Claude (agen
   const moderatorWord = word('moderator', { a: true });
   const setupIntro = `Let the agent set up ${spaceWords(2)}: make one, and change its name, description and icon. It needs only this connection, and it can't read what is inside ${a} ${spaceWord}. Adding or taking off a person, or making someone ${moderatorWord}, waits for your yes.`;
   const next = make('ul', 'agent-try');
-  const tries = setup ? [`Make ${a} ${spaceWord} for a trip to Lisbon.`, `Rename the ${spaceWord} you made.`, `Ask to add Ana to the ${spaceWord} you made.`] : [`Summarise the chat in ${spaceName || `the ${spaceWord}`}.`, 'What is due this week?', 'Ask the Planner to add a milestone.'];
+  const tries = setup ? [`Make ${a} ${spaceWord} for a trip to Lisbon.`, `Rename the ${spaceWord} you made.`, `Ask to add Ana to the ${spaceWord} you made.`] : [`Summarise the chat in ${spaceName || `the ${spaceWord}`}.`, 'What is due this week?', 'Ask Project to add a milestone.'];
   for (const line of tries) next.append(make('li', '', line));
   el.append(
     make('h3', 'agent-connect-title', 'Connect an app'),

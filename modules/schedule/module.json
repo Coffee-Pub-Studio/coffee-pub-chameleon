@@ -1,7 +1,7 @@
 {
   "id": "schedule",
-  "name": "Planner - Projects",
-  "version": "0.1.58",
+  "name": "Project",
+  "version": "0.1.59",
   "content": "flush",
   "icon": "diagram-project",
   "color": "blue",

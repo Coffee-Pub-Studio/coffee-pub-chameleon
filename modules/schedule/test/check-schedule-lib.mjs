@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-lib.mjs -- Planner - Projects' pure rules (modules/schedule/src/schedule-lib.js) and its manifest: the three
+ * check-schedule-lib.mjs -- Project's pure rules (modules/schedule/src/schedule-lib.js) and its manifest: the three
  * kinds and their fields, what is stored, the checks before a save under each `datesRequired` value, the outline's order, a
  * milestone's done and progress from what is under it, the plan's progress by milestones and by work, "waits on" loops, the
  * Timeline's weeks, bars and lines (bounded however far apart the days are), the add actions and their refusals, the
@@ -191,7 +191,7 @@ test('the add actions', () => {
 
 test('the manifest', () => {
   assert.equal(manifest.id, 'schedule');
-  assert.equal(manifest.name, 'Planner - Projects', 'decision 43');
+  assert.equal(manifest.name, 'Project', 'decision 43');
   assert.deepEqual(manifest.scope, ['environment', 'space']);
   assert.deepEqual(Object.keys(manifest.surfaces).sort(), ['canvas', 'page', 'workspace'], 'a page, a canvas and its workspace, no widget');
   assert.deepEqual(manifest.permissions.map((p) => [p.key, p.label, p.default.member, p.default.guest, p.default.moderator]), [

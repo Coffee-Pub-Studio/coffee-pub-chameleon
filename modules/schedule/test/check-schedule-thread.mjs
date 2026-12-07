@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-thread.mjs -- a pulled issue's Comments, Owners and Part of in Planner - Projects (plan-github-full-sync.md, sections 2, 3
+ * check-schedule-thread.mjs -- a pulled issue's Comments, Owners and Part of in Project (plan-github-full-sync.md, sections 2, 3
  * and 5; #1259), the module's half. The code between "the issue's description (begin)" and "the issue's comments (end)" in src/schedule.js is
  * run as written against a small fake page and a fake `host.issues` shaped as the host's SDK says (open, comment, editComment,
  * deleteComment; a comment is { id, who: { member } | { login }, at, edited, text, mine, canDelete }):

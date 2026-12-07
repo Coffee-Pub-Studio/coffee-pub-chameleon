@@ -90,9 +90,9 @@ await test('updateEvent: a new day moves the end with it; times and all day as t
 });
 await test('updateEvent: the refusals, in the form\'s words', async () => {
   const rows = { 'event:e1': TIMED, 'event:e2': ALLDAY, 'event:c1': { ...TIMED, id: 'c1', title: 'Flight to Faro' } };
-  const summaries = [{ ref: ref('c1'), title: 'Flight to Faro', kind: 'event', copy: true, twinOf: { module: 'travel', kind: 'plan', id: 'p1', scope: 'space', space: 's1' } }, { ref: { module: 'travel', kind: 'plan', id: 'p1', scope: 'space', space: 's1' }, title: 'Flight to Faro', module: { id: 'travel', name: 'Planner - Itinerary' } }];
+  const summaries = [{ ref: ref('c1'), title: 'Flight to Faro', kind: 'event', copy: true, twinOf: { module: 'travel', kind: 'plan', id: 'p1', scope: 'space', space: 's1' } }, { ref: { module: 'travel', kind: 'plan', id: 'p1', scope: 'space', space: 's1' }, title: 'Flight to Faro', module: { id: 'travel', name: 'Itinerary' } }];
   const w = world(rows, { summaries });
-  await refuses('updateEvent', { event: ref('c1'), title: 'x' }, w, 'That is a copy; change it in Planner - Itinerary.');
+  await refuses('updateEvent', { event: ref('c1'), title: 'x' }, w, 'That is a copy; change it in Itinerary.');
   await refuses('updateEvent', { event: ref('zz'), title: 'x' }, w, "That event isn't on the calendar.");
   await refuses('updateEvent', { event: { ...ref('e1'), space: 's2' }, title: 'x' }, w, "That event isn't on the calendar.");
   await refuses('updateEvent', { event: ref('e1') }, w, 'Say what to change: a title, a day, a time, an end, all day, a repeat, a reminder or the notes. Send "" to clear the end, the repeat, the reminder or the notes.');

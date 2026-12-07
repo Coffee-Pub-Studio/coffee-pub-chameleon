@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-fields.mjs -- Planner - Projects' fields, live (documentation/plans/plan-github-two-way.md, build order step 6).
+ * check-schedule-fields.mjs -- Project's fields, live (documentation/plans/plan-github-two-way.md, build order step 6).
  *
  * Two throwaway servers (their own DATA_DIR and port, stopped at the end), then headless Chromium at 1280 and 390 wide, light and dark
  * (the page's own mode switch):

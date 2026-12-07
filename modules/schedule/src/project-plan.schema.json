@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Planner - Projects plan file",
+  "title": "Project plan file",
   "description": "A project plan file, as Export writes it and Import reads it (format \"project-plan\", version 1). This schema says what a JSON Schema can say. Import also checks what it cannot: a day must be a real day from 1900 to 2200 (2026-02-30 and 2300-01-01 match the pattern but are refused); work's end is not before its start; every `parent` and `waitsOn` names an `id` in the file, no entry is part of itself, `parent` is a milestone, `waitsOn` is a milestone or work, and nothing waits on itself in a loop; each `id` is used once; when the plan's \"Dates are needed\" setting is on, a milestone needs a `start` and work a `start` and an `end`; text lengths count after trimming. Use the Check file entry in the Export and import menu for those. A file for Update by id has entries that carry only an `id` and `fields`, `start`, `end`, `owners` or `rank` (the `updateEntry` definition). A `description` is counted in characters (a schema's maxLength counts the same).",
   "$comment": "The format is written out in FORMAT.md beside this file. Fields that are not listed are ignored by Import, so additionalProperties is left open.",
   "type": "object",

@@ -134,12 +134,12 @@ try {
   assert.equal(games.json.space.name, 'Demo (Gaming): The Salt Crown');
   assert.equal(games.json.space.template, 'games', 'the games demo reads the games template in a travel environment');
   // This travel environment's template offer was never applied, so it has no modules on: each is skipped in a sentence.
-  // (Which modules a new hosted environment has on is the environment's own; Planner - Projects is never among a travel one's.)
+  // (Which modules a new hosted environment has on is the environment's own; Project is never among a travel one's.)
   assert.ok(games.json.created.chat === 17 && games.json.created.schedule === undefined, `the chat, and no Campaign: ${JSON.stringify(games.json.created)}`);
   assert.ok(games.json.skipped.every((x) => typeof x.why === 'string' && x.why.length > 8), 'each skipped entry carries a sentence the console shows as its own line');
-  assert.ok(games.json.skipped.some((x) => x.module === 'schedule' && x.why === 'Planner - Projects is off in this environment, so the 26 demo campaign entries were not made.'), JSON.stringify(games.json.skipped));
+  assert.ok(games.json.skipped.some((x) => x.module === 'schedule' && x.why === 'Project is off in this environment, so the 26 demo campaign entries were not made.'), JSON.stringify(games.json.skipped));
   const alphaMods = (await call('GET', 'alpha', '/api/modules', undefined, owner)).json.modules;
-  assert.ok(!alphaMods.some((m) => m.id === 'schedule' && m.enabled), 'Planner - Projects was not turned on');
+  assert.ok(!alphaMods.some((m) => m.id === 'schedule' && m.enabled), 'Project was not turned on');
   const gamesAgain = await call('POST', 'admin', url('alpha'), { demo: 'games' }, admin);
   assert.equal(gamesAgain.status, 409, 'the games demo is there once');
   assert.equal(gamesAgain.json.error, 'The Games demo is already there. Delete its trip, then add it again.');
@@ -157,7 +157,7 @@ try {
   assert.deepEqual(upd.json.people.map((p) => p.login).sort(), ['lee', 'mia', 'omar', 'rosa', 'sam'], 'the cast of the two demos that are there');
   assert.equal((await call('GET', 'alpha', '/api/spaces', undefined, owner)).json.spaces.length, both.length, 'and no space came or went');
   // A games environment whose owner turned on the modules it has gets its own demo with no body. Gaming uses the Goals planner, not
-  // Planner - Projects (step 5), so the demo's Projects entries, which the games demo still holds, are skipped in a sentence.
+  // Project (step 5), so the demo's Projects entries, which the games demo still holds, are skipped in a sentence.
   const deltaOwner = await ownerOf('delta');
   // The template's modules are installed one after the other after the environment is made: wait for the last one Gaming lists.
   let deltaMods = [];
@@ -165,14 +165,14 @@ try {
     deltaMods = (await call('GET', 'delta', '/api/modules', undefined, deltaOwner)).json.modules.map((m) => m.id);
     if (!deltaMods.includes('whiteboard')) await new Promise((r) => setTimeout(r, 300));
   }
-  assert.ok(deltaMods.includes('goals') && !deltaMods.includes('schedule'), `a games environment has the Goals planner, not Planner - Projects: ${deltaMods}`);
+  assert.ok(deltaMods.includes('goals') && !deltaMods.includes('schedule'), `a games environment has the Goals planner, not Project: ${deltaMods}`);
   for (const id of deltaMods) assert.equal((await call('PATCH', 'delta', `/api/modules/${id}`, { enabled: true }, deltaOwner)).status, 200, `${id} turns on`);
   const own = await call('POST', 'admin', url('delta'), undefined, admin);
   assert.equal(own.status, 200, own.text);
   assert.equal(own.json.usedTemplate, 'games');
   assert.equal(own.json.fellBack, false);
-  assert.equal(own.json.created.schedule, undefined, 'Planner - Projects is not in a games environment');
-  assert.ok(own.json.skipped.some((x) => x.module === 'schedule' && x.why === 'Planner - Projects is off in this environment, so the 26 demo campaign entries were not made.'), JSON.stringify(own.json.skipped));
+  assert.equal(own.json.created.schedule, undefined, 'Project is not in a games environment');
+  assert.ok(own.json.skipped.some((x) => x.module === 'schedule' && x.why === 'Project is off in this environment, so the 26 demo campaign entries were not made.'), JSON.stringify(own.json.skipped));
   assert.equal(own.json.created.chat, 17);
   for (const id of ['research', 'documents', 'todo', 'calendar', 'budget', 'polls']) assert.ok(own.json.created[id] > 0 || own.json.skipped.some((x) => x.module === id && / is off in this environment, so the \d+ demo /.test(x.why)), `${id} is made or skipped in a sentence`);
   assert.equal(own.json.space.template, 'games', 'a games environment\'s demo space records the environment\'s template, as every space does');

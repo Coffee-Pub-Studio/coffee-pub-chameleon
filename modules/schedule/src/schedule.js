@@ -1,4 +1,4 @@
-// Planner - Projects (the Schedule outline, documentation/plans/plan-templates-redesign.md, "The planners"): a space's plan of
+// Project (the Schedule outline, documentation/plans/plan-templates-redesign.md, "The planners"): a space's plan of
 // milestones, the work with its owners and dates, notes, and what waits on what. Two views: the Timeline (weeks across, work as
 // bars, milestones as marks, the "waits on" lines, what has no day in "Not scheduled" below) and the List (the shared outline,
 // host.ui.outline). Its entries are the `plan` kind (the planners' convention), so the Calendar shows the dated ones, To-do's

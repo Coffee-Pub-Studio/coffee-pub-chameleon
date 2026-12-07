@@ -530,7 +530,7 @@ try {
   // -- Projects (`schedule`): the Planner opened large, a Fixed Workspace like Whiteboards and Documents ---------------
   // Shown where the module is on in the space (on in the environment, offered by the space's template) and the owner has
   // not hidden it; a guest has none. A space made from the Projects template shows it, second.
-  await expect('Planner - Projects installs', 201, 'POST', '/api/modules/bundled/schedule/install', { token: admin, body: {} });
+  await expect('Project installs', 201, 'POST', '/api/modules/bundled/schedule/install', { token: admin, body: {} });
   await expect('and turns on', 200, 'PATCH', '/api/modules/schedule', { token: admin, body: { enabled: true } });
   const made = async (name, template) => {
     const id = (await expect(`space ${name}`, 200, 'POST', '/api/spaces', { token: admin, body: { name, template, starter: false } })).json.space.id;
@@ -542,7 +542,7 @@ try {
   same(got.system.filter((l) => l.shown).map((l) => l.id), shownOn('project', ['schedule', ...INSTALLED]), 'a Projects space: the tabs as its template lists them, those on here');
   const pj = got.system.find((l) => l.id === 'schedule');
   same([pj.kind, pj.icon, pj.defaultIcon, pj.tab, pj.pinned, pj.modules, pj.settings], ['system', 'diagram-project', 'diagram-project', true, true, [{ id: 'schedule', mode: 'dock' }], []], 'its own icon, docked large, nothing to configure');
-  same([pj.name, pj.defaultName], ['Planner - Projects', 'Planner - Projects'], 'its name: the module\'s, as the environment shows it (as Whiteboards and Documents are named)');
+  same([pj.name, pj.defaultName], ['Project', 'Project'], 'its name: the module\'s, as the environment shows it (as Whiteboards and Documents are named)');
   r = await expect('Projects can open first', 200, 'PATCH', P(G), { token: T.owner, body: { defaultLayout: 'schedule' } });
   same([r.json.space.defaultLayout, (await call('GET', L(G), { token: T.member })).json.firstVisit.layout], ['schedule', 'schedule'], 'Opens first may name it, and the first visit opens it');
   const gLink = (await expect('Gamma guest link', 200, 'POST', `/api/spaces/${G}/guest-link`, { token: admin, body: {} })).json.space.guestToken;
@@ -563,7 +563,7 @@ try {
   ok(!(await idsOf(G, T.owner)).includes('schedule'), 'the module off: no Projects tab, the owner included');
   ok(!(await idsOf(H, T.owner)).includes('schedule'), 'a Travel space too');
   r = await expect('Projects first where it is off', 400, 'PATCH', P(H), { token: T.owner, body: { defaultLayout: 'schedule' } });
-  same(r.json.error, "Planner - Projects is not on in this trip, so it can't be the first visit.", 'the sentence, in the Travel template\'s word');
+  same(r.json.error, "Project is not on in this trip, so it can't be the first visit.", 'the sentence, in the Travel template\'s word');
   await expect('and back on', 200, 'PATCH', '/api/modules/schedule', { token: admin, body: { enabled: true } });
   ok((await idsOf(A, T.member)).includes('schedule'), 'a space on a template that does not list it still lists it (the enabled list decides)');
 

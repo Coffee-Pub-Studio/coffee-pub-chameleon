@@ -57,7 +57,7 @@ const ALL = ['travel', 'maps', 'todo', 'polls', 'calendar', 'budget', 'research'
 const WANT = { travel: 76, maps: 37, calendar: 77, todo: 16, polls: 3, budget: 18, research: 4, whiteboard: 15, documents: 2, chat: 25, vault: 8 };
 // The other demos' counts (the Calendar's include the copies of dated planner entries, To-do tasks are not copied).
 const OTHERS = {
-  games: { want: { schedule: 26, research: 8, documents: 3, todo: 9, calendar: 13, budget: 8, polls: 2, chat: 17 }, space: 'game', planner: ['schedule', 'Planner - Projects'], names: {}, measure: 'progress', phases: [['ideation'], ['planning'], ['creation']] }, // Gaming names no module and has three phases (step 5); its demo data still fills Projects
+  games: { want: { schedule: 26, research: 8, documents: 3, todo: 9, calendar: 13, budget: 8, polls: 2, chat: 17 }, space: 'game', planner: ['schedule', 'Project'], names: {}, measure: 'progress', phases: [['ideation'], ['planning'], ['creation']] }, // Gaming names no module and has three phases (step 5); its demo data still fills Projects
   project: { want: { schedule: 21, todo: 11, calendar: 25, budget: 9, research: 6, documents: 2, polls: 1, chat: 15 }, space: 'project', planner: ['schedule', 'Project plan'], names: { budget: 'Budget' }, measure: 'dates', phases: [['plan'], ['design'], ['build'], ['test'], ['release']] },
   learning: { want: { goals: 27, todo: 10, calendar: 14, research: 6, documents: 2, chat: 14 }, space: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'learning.json'), 'utf8')).words.space.one, planner: ['goals', 'Learning Plan'], names: { todo: 'Exercises', research: 'Research', calendar: 'Calendar' }, measure: 'goals', phases: [['learn', true, 2, 2], ['practice', false, 1, 3, true], ['review', false, 0, 1]] },
   mentoring: { want: { goals: 21, todo: 8, calendar: 10, research: 4, documents: 1, chat: 13 }, space: JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'mentoring.json'), 'utf8')).words.space.one, planner: ['goals', 'Development plan'], names: { todo: 'To-do', calendar: 'Calendar' }, measure: 'goals', phases: [['developing', true, 1, 1], ['proficient', false, 1, 3, true], ['accomplished', false, 0, 1], ['mastered', false, 0, 0]] },
@@ -413,12 +413,12 @@ try {
     assert.ok(chat.some((m) => m.text.includes(`${J.base}/modules/todo?space=${id}`)), 'a chat link to Homework, with this server and space');
   });
   await step('(j) a demo whose planner is not installed: skipped in a sentence, nothing turned on', async () => {
-    const K = await travelServer(); // the travel modules only: no Planner - Projects
+    const K = await travelServer(); // the travel modules only: no Project
     const before = await snapshot(K);
     const r = await K.run({ templateId: 'games' });
     const sk = r.skipped.find((x) => x.module === 'schedule');
     assert.ok(sk, JSON.stringify(r.skipped));
-    assert.match(sk.why, /^Planner - Projects is off in this environment, so the 26 demo campaign entries were not made\.$/);
+    assert.match(sk.why, /^Project is off in this environment, so the 26 demo campaign entries were not made\.$/);
     assert.equal(r.created.schedule, undefined);
     assert.ok(r.created.todo === 9 && r.created.chat === 17, 'the rest is made');
     assert.equal(await snapshot(K), before, 'and nothing was installed or turned on');

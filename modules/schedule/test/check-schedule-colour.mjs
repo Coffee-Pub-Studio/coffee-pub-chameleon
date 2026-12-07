@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-colour.mjs -- a board column's colour in Planner - Projects (plan-board-colour.md, build order step 2):
+ * check-schedule-colour.mjs -- a board column's colour in Project (plan-board-colour.md, build order step 2):
  *   - the stored `color` on a column in `board:main`: kept only as a strict lower case #rrggbb, never on anything else, nothing stored
  *     for a column that has none;
  *   - the rule (scSetColumnColor): sets or takes off one column's colour and changes nothing else; renaming, moving, flagging as done and

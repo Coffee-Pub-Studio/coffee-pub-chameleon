@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Planner - Goals plan file",
+  "title": "Goals plan file",
   "description": "A goal plan file, as Export writes it and Import reads it (format \"goal-plan\", version 1). This schema says what a JSON Schema can say. Import also checks what it cannot: a date must be a real day from 1900 to 2200 (2026-02-30 and 2300-01-01 match the pattern but are refused); every `parent` names the `id` of a goal in the file; each `id` is used once; text lengths count after trimming. Use the Check file entry in the Export and import menu for those.",
   "$comment": "The format is written out in FORMAT.md beside this file. Fields that are not listed are ignored by Import, so additionalProperties is left open.",
   "type": "object",

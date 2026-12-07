@@ -2748,15 +2748,15 @@ test('Set up Layouts (plan-shared-workspaces.md, step 3): the owner\'s order and
   assert.equal(movedWords(moved, 'conference', 'Conference', avail), 'Conference moved to position 2.', 'the live region counts what is shown here');
   assert.deepEqual(withLayoutMoved(base, 'maps', -1, avail).tabs.order.slice(0, 3), ['maps', 'calendar', 'labc123'], 'a module\'s workspace may go before a shared one');
   // Projects (`schedule`, Thomas 2026-11-23): a row like the others where the space has it; it moves, hides and can open first.
-  const withProjects = [...system, { id: 'schedule', name: 'Planner - Projects', defaultName: 'Planner - Projects', defaultIcon: 'diagram-project' }];
+  const withProjects = [...system, { id: 'schedule', name: 'Project', defaultName: 'Project', defaultIcon: 'diagram-project' }];
   const pRows = layoutRows(null, withProjects);
   assert.deepEqual(pRows.map((r) => r.id), ['maps', 'conference', 'documents', 'schedule'], 'Projects is a row, last in the server\'s order');
-  assert.deepEqual([pRows.at(-1).name, pRows.at(-1).icon, pRows.at(-1).shown], ['Planner - Projects', 'diagram-project', true], 'its own name and icon, shown');
+  assert.deepEqual([pRows.at(-1).name, pRows.at(-1).icon, pRows.at(-1).shown], ['Project', 'diagram-project', true], 'its own name and icon, shown');
   assert.ok(!layoutRows(null, system).some((r) => r.id === 'schedule'), 'no row where the space does not have it (the module off)');
   const availP = [...avail, 'schedule'];
   assert.deepEqual(withLayoutMoved(base, 'schedule', -1, availP).tabs.order, ['labc123', 'calendar', 'maps', 'conference', 'whiteboard', 'schedule', 'documents', 'todo'], 'Projects moves up past Documents');
   assert.equal(withLayoutMoved(base, 'schedule', 1, availP), base, 'and, last, cannot go down');
-  assert.equal(movedWords(withLayoutMoved(base, 'schedule', -1, availP), 'schedule', 'Planner - Projects', availP), 'Planner - Projects moved to position 4.', 'said with its name');
+  assert.equal(movedWords(withLayoutMoved(base, 'schedule', -1, availP), 'schedule', 'Project', availP), 'Project moved to position 4.', 'said with its name');
   assert.deepEqual(withLayoutShown(base, 'schedule', false).tabs.hide, ['schedule'], 'Projects can be hidden');
   assert.equal(withOpensFirst(base, 'schedule').defaultLayout, 'schedule', 'and can open first');
   // what opens first
@@ -2883,15 +2883,15 @@ test('Set up: a budget the field cannot read is refused before anything is sent;
 });
 
 test('Set up: the Budget section shows while a module that reads the target is on, a fact asked for it, or one is set; never in the Lobby (#216)', () => {
-  const planner = { id: 'travel', name: 'Planner - Itinerary', displayName: 'Trip plan', enabled: true, scope: ['environment', 'space'], budget: true };
+  const planner = { id: 'travel', name: 'Itinerary', displayName: 'Trip plan', enabled: true, scope: ['environment', 'space'], budget: true };
   assert.deepEqual(budgetWanted({ installed: [planner] }), { show: true, name: 'Trip plan' }, 'the Planner is on: shown before anyone opened it, named after it');
   assert.deepEqual(budgetWanted({ installed: [{ ...planner, enabled: false }] }), { show: false, name: '' }, 'turned off: not offered');
   assert.deepEqual(budgetWanted({ installed: [{ ...planner, budget: false }] }), { show: false, name: '' }, 'a module without the marker');
-  assert.deepEqual(budgetWanted({ reported: { name: 'Planner - Itinerary' } }), { show: true, name: 'Planner - Itinerary' }, 'a fact marked budget');
+  assert.deepEqual(budgetWanted({ reported: { name: 'Itinerary' } }), { show: true, name: 'Itinerary' }, 'a fact marked budget');
   assert.deepEqual(budgetWanted({ stored: { amount: 4000 } }), { show: true, name: '' }, 'one is set');
   assert.deepEqual(budgetWanted({ stored: { currency: 'EUR' } }), { show: true, name: '' }, 'a currency alone counts as set');
-  const listed = { id: 'travel', name: 'Planner - Itinerary', scope: ['space'], budget: true };
-  assert.deepEqual(budgetWanted({ installed: [listed] }), { show: true, name: 'Planner - Itinerary' }, 'a moderator\'s list (for-space) carries no enabled flag: it lists enabled modules only');
+  const listed = { id: 'travel', name: 'Itinerary', scope: ['space'], budget: true };
+  assert.deepEqual(budgetWanted({ installed: [listed] }), { show: true, name: 'Itinerary' }, 'a moderator\'s list (for-space) carries no enabled flag: it lists enabled modules only');
   assert.deepEqual(budgetWanted({ lobby: true, installed: [planner], stored: { amount: 1 } }), { show: false, name: '' }, 'never the Lobby');
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'modules/travel/module.json'), 'utf8'));
   assert.equal(manifest.budget, true, 'the Planner\'s manifest says it reads the budget');
