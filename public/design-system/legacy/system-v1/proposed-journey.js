@@ -314,7 +314,7 @@ ${dim([
     ['7 Track', 'One segment per phase, 40px high, in a row; each as wide as its phase is long (<code>--x</code>, <code>--w</code>, 2px between), never under the width that lets it be read. A segment: the phase\'s name (13px), then its dates (12px, muted). Past 12% of the tint and "done"; the phase we are in the neutral selected fill with ", now" and "day 31 of 86", and a stronger fill from the left as far as today; ahead 22%. A phase with no dates: a dashed neutral hairline, "No dates". Days no phase covers: a thin dashed slice.'],
     ['8 Today line', 'A thin 2px line at the edge of the fill, inside the segment we are in, where today falls (the middle of today\'s slice), under the segment\'s words. No number: the day is said in words in the segment ("day 31 of 86"). In a gap it stands in the gap. Today before the first phase or after the last: no line. On a phone: a 7px dot on the 2px line.'],
     ['9 Segment words', 'What fits, longest first: name and dates ("Oct 21 to Nov 3, done"), the name alone, nothing. A name that is cut ends in an ellipsis. Hover, focus or a tap on any segment shows its name and dates in a tooltip.'],
-    ['10 Closing block', 'A button with two lines: what the measure counts ("1 of 3 goals done", "1 of 3 phases done"; none when the measure is the dates) and what is next ("Review in 56 days", "Review tomorrow"). The countdown stays beside it only when the main phase is further off than the next one.'],
+    ['10 Closing block', 'A button with two lines: what the measure counts ("3 of 5 done", "1 of 3 phases done"; none when the measure is the dates) and what is next ("Review in 56 days", "Review tomorrow"). The countdown stays beside it only when the main phase is further off than the next one.'],
   ])}
 
 <h4 class="ds-h4" id="journey-grid">The track</h4>
@@ -398,7 +398,7 @@ ${code(`<div class="sdk-strip" role="region" aria-label="Where we are in the jou
     <span class="sdk-gap" style="--x: 386px; --w: 30px"></span>   <!-- days no phase covers -->
     <span class="sdk-band" data-state="ahead" data-kind="off" data-tint="pink" aria-label="Buffer, no dates" tabindex="0" style="--x: 417px; --w: 52px"></span>
   </div>
-  <button class="sdk-strip-chip sdk-strip-close"><span class="sdk-strip-tally">1 of 3 goals done</span><span class="sdk-strip-next">Pre-trip in 8 days</span></button>
+  <button class="sdk-strip-chip sdk-strip-close"><span class="sdk-strip-tally">3 of 5 done</span><span class="sdk-strip-next">Pre-trip in 8 days</span></button>
   <button class="sdk-strip-chip sdk-strip-count"><span class="sdk-strip-count-n">12</span><span class="sdk-strip-count-words">days to Trip</span></button>
   <div class="sdk-strip-facts"><button class="sdk-strip-chip sdk-strip-fact" style="--p: 62%">...</button></div>
   <button class="sdk-strip-chip sdk-strip-attn" data-tone="warn"><span class="sdk-badge">3</span><span>need action</span></button>

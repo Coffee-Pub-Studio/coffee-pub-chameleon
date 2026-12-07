@@ -189,6 +189,18 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   assert.match(drawn, /<option value="goals" selected>/, 'the hidden select still holds the saved measure');
   assert.doesNotMatch(ph, /data-tp-measure-box hidden|data-tp-none>/, 'with phases: the measure is shown and the line is hidden');
   assert.match(ph, /data-tp-none hidden>/);
+  // Side by side (plan-progress-tracks.md, step 4): the choice is offered; under it the Main choice and its sentence are drawn hidden
+  // (a saved main stays checked) and the hint says what fills a bar; under any other measure Main is shown.
+  assert.match(ph, /<option value="parallel">Side by side: each fills as its work is done<\/option>/, 'the side by side choice is offered');
+  assert.doesNotMatch(ph, /class="sdk-choice-row tp-main" hidden|data-tp-main-hint hidden/, 'goals: Main is shown');
+  const sideBy = P.phasesHtml({ ...tpl, phaseMeasure: 'parallel', phases: [{ id: 'a', label: 'A', main: true }, { id: 'b', label: 'B' }] }, { editable: true, word });
+  assert.match(sideBy, /<option value="parallel" selected>/);
+  assert.equal((sideBy.match(/<label class="sdk-choice-row tp-main" hidden><input type="checkbox" data-tp-main/g) || []).length, 2, 'parallel: every Main choice drawn hidden');
+  assert.match(sideBy, /data-tp-main checked/, 'the saved main is kept');
+  assert.match(sideBy, /<span data-tp-main-hint hidden>\. The main one/, 'and its sentence hidden');
+  assert.match(sideBy, /<p class="hint" data-tp-measure-about>Each phase is its own bar\. Tasks and planner entries that name it fill it\.<\/p>/, 'the hint');
+  assert.doesNotMatch(P.phasesHtml({ ...tpl, phaseMeasure: 'parallel', phases: [{ id: 'a', label: 'A', main: true }] }, { editable: false, word }), /Main/, 'read only: no Main tag under parallel');
+  assert.match(P.phasesHtml({ ...tpl, phaseMeasure: 'parallel' }, { editable: false, word }), /Measured by[^]*Side by side/);
   const readNone = P.phasesHtml(none, { editable: false, word });
   assert.match(readNone, /No phases\./);
   assert.doesNotMatch(readNone, /Measured by|Goals/, 'no phases: the read-only view does not say how a phase is measured');
@@ -402,6 +414,33 @@ async function live() {
           assert.equal(t.phases[3].color, '#7b3fb5', 'the new fourth phase starts on the fourth default');
           assert.equal(t.phases.find((p) => p.main).id, 'build');
           await open('template/project/phases', `${count('#tpl-phases-box input')} === 0 && /Dates/.test(document.querySelector('#tpl-phases-box').textContent)`, 'the Phases of a shipped template');
+        });
+        await test(at('Phases side by side: the choice hides Main and shows its hint as it is picked, a new row too; another choice brings Main back; a save keeps the main'), async () => {
+          await open('template/mine/phases', `${count('#tpl-phases-box [data-tp-phase]')} > 0`, 'the Phases page');
+          const seen = () => tab.eval(`(() => { const box = document.querySelector('#tpl-phases-box'); const vis = (e) => Boolean(e && e.getBoundingClientRect().height > 0); return { main: [...box.querySelectorAll('.tp-main')].map(vis), hint: vis(box.querySelector('[data-tp-main-hint]')), about: box.querySelector('[data-tp-measure-about]').textContent, options: [...box.querySelectorAll('[data-tp-measure] option')].map((o) => o.textContent), sideways: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
+          const pick = (v) => tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-tp-measure]'); m.value = '${v}'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+          let s = await seen();
+          assert.ok(s.options.includes('Side by side: each fills as its work is done'), at(`the choice is offered (${s.options})`));
+          assert.ok(s.main.every(Boolean) && s.hint, at('Main shows under the dates or goals'));
+          await pick('parallel');
+          s = await seen();
+          assert.deepEqual([s.main.some(Boolean), s.hint, s.about], [false, false, 'Each phase is its own bar. Tasks and planner entries that name it fill it.'], at('side by side: Main and its sentence hidden at once, the hint shown'));
+          assert.equal(s.sideways, false);
+          await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-add]').click()`);
+          assert.equal((await seen()).main.some(Boolean), false, at('a row added under side by side has no Main either'));
+          await tab.eval(`(() => { const rows = document.querySelectorAll('#tpl-phases-box [data-tp-phase]'); rows[rows.length - 1].querySelector('[data-tp-remove]').click(); return true; })()`);
+          await shot(tab, `${size}-phases-side`);
+          await pick('dates');
+          s = await seen();
+          assert.ok(s.main.every(Boolean) && s.hint, at('another choice brings Main back'));
+          assert.equal(s.about, 'Each phase has dates, set in Set up.');
+          await pick('parallel');
+          await tab.eval(`document.querySelector('#tpl-phases-card [data-tpl-save-button]').click()`);
+          await sleep(1300);
+          const t = (await api('GET', '/api/environment/templates/mine')).json.template;
+          assert.equal(t.phaseMeasure, 'parallel', at('saved side by side'));
+          assert.ok(t.phases.some((p) => p.main), at('the saved main stays stored, hidden'));
+          assert.equal((await api('PATCH', '/api/environment/templates/mine', { phaseMeasure: 'goals' })).status, 200);
         });
         await test(at('Phases with none: the measure is hidden and a plain line says so; the first phase brings it back; the last removed hides it; a save of none removes the phases and keeps the measure'), async () => {
           const rows = `${count('#tpl-phases-box [data-tp-phase]')}`;
