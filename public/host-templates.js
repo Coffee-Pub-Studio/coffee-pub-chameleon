@@ -354,7 +354,7 @@ const iconField = (value, label, placeholder) => `<span class="icon-field"><i cl
 const CALL_POSITIONS = [['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'], ['float', 'Floating'], ['workspace', 'In the workspace'], ['window', 'In its own window']];
 const CALL_LAYOUTS = [['grid', 'Grid'], ['strip', 'Strip'], ['focus', 'Focus'], ['spotlight', 'Spotlight']];
 // `parallel` (plan-progress-tracks.md, step 4): the phases are bars side by side; the Main choice is hidden under it (a saved main stays).
-const MEASURES = [['dates', 'Its dates'], ['goals', 'Its goals'], ['progress', 'Progress'], ['parallel', 'Side by side: each fills as its work is done']];
+const MEASURES = [['dates', 'Its dates'], ['goals', 'Its goals'], ['progress', 'Progress'], ['parallel', 'Side by side']];
 const options = (list, value) => list.map(([v, l]) => `<option value="${escapeHtml(v)}"${v === value ? ' selected' : ''}>${escapeHtml(l)}</option>`).join('');
 
 async function openEditor(t, cantOpen = {}) {

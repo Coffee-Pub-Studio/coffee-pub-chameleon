@@ -191,7 +191,7 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   assert.match(ph, /data-tp-none hidden>/);
   // Side by side (plan-progress-tracks.md, step 4): the choice is offered; under it the Main choice and its sentence are drawn hidden
   // (a saved main stays checked) and the hint says what fills a bar; under any other measure Main is shown.
-  assert.match(ph, /<option value="parallel">Side by side: each fills as its work is done<\/option>/, 'the side by side choice is offered');
+  assert.match(ph, /<option value="parallel">Side by side<\/option>/, 'the side by side choice is offered');
   assert.doesNotMatch(ph, /class="sdk-choice-row tp-main" hidden|data-tp-main-hint hidden/, 'goals: Main is shown');
   const sideBy = P.phasesHtml({ ...tpl, phaseMeasure: 'parallel', phases: [{ id: 'a', label: 'A', main: true }, { id: 'b', label: 'B' }] }, { editable: true, word });
   assert.match(sideBy, /<option value="parallel" selected>/);
@@ -420,12 +420,15 @@ async function live() {
           const seen = () => tab.eval(`(() => { const box = document.querySelector('#tpl-phases-box'); const vis = (e) => Boolean(e && e.getBoundingClientRect().height > 0); return { main: [...box.querySelectorAll('.tp-main')].map(vis), hint: vis(box.querySelector('[data-tp-main-hint]')), about: box.querySelector('[data-tp-measure-about]').textContent, options: [...box.querySelectorAll('[data-tp-measure] option')].map((o) => o.textContent), sideways: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
           const pick = (v) => tab.eval(`(() => { const m = document.querySelector('#tpl-phases-box [data-tp-measure]'); m.value = '${v}'; m.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
           let s = await seen();
-          assert.ok(s.options.includes('Side by side: each fills as its work is done'), at(`the choice is offered (${s.options})`));
+          assert.ok(s.options.includes('Side by side'), at(`the choice is offered (${s.options})`));
           assert.ok(s.main.every(Boolean) && s.hint, at('Main shows under the dates or goals'));
           await pick('parallel');
           s = await seen();
           assert.deepEqual([s.main.some(Boolean), s.hint, s.about], [false, false, 'Each phase is its own bar. Tasks and planner entries that name it fill it.'], at('side by side: Main and its sentence hidden at once, the hint shown'));
           assert.equal(s.sideways, false);
+          // The picked choice's text fits inside the select, not cut off (its text measured against the width inside its padding).
+          const fit = await tab.eval(`(() => { const s = document.querySelector('#tpl-phases-box [data-tp-measure]'); const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = c.font; const text = s.options[s.selectedIndex].textContent; const inner = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); const w = ctx.measureText(text).width; return w <= inner && s.scrollWidth <= s.clientWidth ? { text, fits: true } : { text, fits: false, w: Math.round(w), inner: Math.round(inner) }; })()`);
+          assert.deepEqual(fit, { text: 'Side by side', fits: true }, at('the picked choice is not clipped in its select'));
           await tab.eval(`document.querySelector('#tpl-phases-box [data-tp-add]').click()`);
           assert.equal((await seen()).main.some(Boolean), false, at('a row added under side by side has no Main either'));
           await tab.eval(`(() => { const rows = document.querySelectorAll('#tpl-phases-box [data-tp-phase]'); rows[rows.length - 1].querySelector('[data-tp-remove]').click(); return true; })()`);
