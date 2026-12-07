@@ -52,7 +52,9 @@ await test('the manifest: the server carries it, the new and changed actions as 
   assert.deepEqual(a('unlinkTask').input, { task: 'ref:todo:task', target: 'ref' });
   assert.equal(a('setTaskDue').input.date, 'date?');
   assert.deepEqual(a('setTaskDue').clears, ['date']);
-  assert.deepEqual(a('updateTask').clears, ['notes']);
+  assert.deepEqual(a('updateTask').clears, ['notes', 'phase']);
+  assert.equal(a('createTask').input.phase, 'string?');
+  assert.equal(a('updateTask').input.phase, 'string?');
   for (const x of manifest.actions.provides.filter((p) => !p.local)) {
     assert.match(x.description, /^[^.!?]+\.$/, `${x.name}: one sentence`);
     for (const h of Object.values(x.inputHints || {})) assert.ok(h.length <= 200, `${x.name}: a hint of at most 200`);
@@ -80,7 +82,7 @@ await test('updateTask changes only the fields given; "" clears the notes', asyn
   assert.deepEqual(written(notes, 'task:a'), { ...TAPE, notes: '' });
   const off = await same('updateTask', { task: ref('a'), remind: false }, world(rows()));
   assert.deepEqual(written(off, 'task:a'), { ...TAPE, remind: false });
-  await refuses('updateTask', { task: ref('a') }, world(rows()), 'Say what to change: title, notes or remind.');
+  await refuses('updateTask', { task: ref('a') }, world(rows()), 'Say what to change: title, notes, remind or phase.');
   await refuses('updateTask', { task: ref('a'), title: ' ' }, world(rows()), 'A task needs a name.');
   await refuses('updateTask', { task: ref('a'), title: 'x'.repeat(201) }, world(rows()), 'A title can be 200 letters at most.');
   await refuses('updateTask', { task: ref('a'), notes: 'x'.repeat(1001) }, world(rows()), 'Notes can be 1000 letters at most.');
@@ -88,6 +90,42 @@ await test('updateTask changes only the fields given; "" clears the notes', asyn
   await refuses('updateTask', { task: ref('nope'), title: 'x' }, world(rows()), 'that task is not here');
   await refuses('updateTask', { task: { ...ref('a'), space: 's2' }, title: 'x' }, world(rows()), 'that task is not here');
   await refuses('updateTask', { task: ref('a'), remind: true }, world({ 'task:a': { ...TAPE, due: null, remind: false } }), 'A reminder needs a due date.');
+});
+
+const PHASES = [{ id: 'design', label: 'Design' }, { id: 'dev', label: 'Development', main: true }];
+const withPhases = (w) => ({ ...w, phases: PHASES });
+await test('a task names one of the template\'s phases: set when made, set or changed or cleared ("") when updated, kept by every other action', async () => {
+  const made = await same('createTask', { title: 'Wireframes', phase: 'design' }, withPhases(world()));
+  assert.equal(written(made, 'task:n1').phase, 'design');
+  const byName = await same('createTask', { title: 'Wireframes', phase: ' development ' }, withPhases(world()));
+  assert.equal(written(byName, 'task:n1').phase, 'dev', 'by its name too, in any case; the id is stored');
+  const plain = await same('createTask', { title: 'Wireframes', phase: '' }, withPhases(world()));
+  assert.ok(!('phase' in written(plain, 'task:n1')), 'an empty phase on a new task is none: nothing stored');
+  const set = await same('updateTask', { task: ref('a'), phase: 'dev' }, withPhases(world(rows())));
+  assert.deepEqual(written(set, 'task:a'), { ...TAPE, phase: 'dev' }, 'a phase alone is a change');
+  const phased = { ...TAPE, phase: 'design' };
+  const moved = await same('updateTask', { task: ref('a'), phase: 'Development' }, withPhases(world({ 'task:a': phased })));
+  assert.equal(written(moved, 'task:a').phase, 'dev');
+  for (const empty of ['', '  ']) {
+    const cleared = await same('updateTask', { task: ref('a'), phase: empty }, withPhases(world({ 'task:a': phased })));
+    assert.deepEqual(written(cleared, 'task:a'), TAPE, 'cleared: the key is gone, not "" or null');
+  }
+  const kept = await same('updateTask', { task: ref('a'), title: 'Other' }, withPhases(world({ 'task:a': phased })));
+  assert.equal(written(kept, 'task:a').phase, 'design', 'a change of something else keeps it');
+  assert.equal(written(await same('setTaskDone', { task: ref('a'), done: true }, withPhases(world({ 'task:a': phased }))), 'task:a').phase, 'design', 'ticking keeps it');
+  assert.equal(written(await same('setTaskDue', { task: ref('a'), date: '2099-05-05' }, withPhases(world({ 'task:a': phased }))), 'task:a').phase, 'design', 'a due date keeps it');
+  assert.equal(written(await same('linkTask', { task: ref('a'), target: PLACE }, withPhases(world({ 'task:a': phased }))), 'task:a').phase, 'design', 'a link keeps it');
+  // A phase the template does not have: one sentence, nothing written; the same on the page and by the server.
+  const NO_SUCH = 'This space has no phase called "ops" (its phases are Design, Development).';
+  await refuses('createTask', { title: 'x', phase: 'ops' }, withPhases(world()), NO_SUCH);
+  await refuses('updateTask', { task: ref('a'), phase: 'ops' }, withPhases(world(rows())), NO_SUCH);
+  await refuses('updateTask', { task: ref('a'), phase: 'ops', title: 'Other' }, withPhases(world(rows())), NO_SUCH);
+  await refuses('updateTask', { task: ref('a'), phase: 'dev' }, world(rows()), 'This space has no phases.');
+  await refuses('createTask', { title: 'x', phase: 'design' }, world(), 'This space has no phases.');
+  await refuses('updateTask', { task: ref('a'), phase: 7 }, withPhases(world(rows())), 'Say the phase by its name.');
+  // Clearing needs no phases at all (a template that dropped them still lets a task be freed of one).
+  const free = await same('updateTask', { task: ref('a'), phase: '' }, world({ 'task:a': phased }));
+  assert.deepEqual(written(free, 'task:a'), TAPE);
 });
 
 await test('setTaskDue sets the day, and clears it (left out or "") with its reminder', async () => {

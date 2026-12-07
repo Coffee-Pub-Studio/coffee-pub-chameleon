@@ -499,6 +499,44 @@ try {
     await setTemplate({ phases: PHASES, phaseMeasure: 'goals' });
   });
 
+  await test('the real To-do: its manifest\'s task summary carries phase, and a done task naming a phase moves a goals phase and a parallel bar', async () => {
+    const { onRunner } = await import('./module-actions-harness.mjs');
+    const WORK2 = [{ id: 'design', label: 'Design' }, { id: 'dev', label: 'Development' }];
+    const url = `/api/spaces/${other.id}/phases`;
+    { const r = await asAdmin('POST', '/api/modules/bundled/todo/install'); assert.ok(r.status === 201 || r.status === 200, r.text); }
+    assert.equal((await asAdmin('PATCH', '/api/modules/todo', { enabled: true, spaces: [other.id] })).status, 200);
+    // The stored tasks are what the real actions library writes (the runner agents' requests go through), so the field name is the library's.
+    const world = { space: { id: other.id, name: 'Other' }, phases: WORK2, rows: {} };
+    const ask = (action, input, rows) => onRunner('todo', action, input, { ...world, rows }, { kinds: ['task'], now: Date.now(), carrier: 'server' });
+    const putTask = async (id, value) => {
+      const r = await asAdmin('PUT', `/api/modules/todo/data/${encodeURIComponent(`task:${id}`)}?scope=space&space=${other.id}`, { value });
+      assert.equal(r.status, 200, r.text);
+    };
+    const made = await ask('createTask', { title: 'Wireframes', phase: 'design' }, {});
+    const open = made.writes[0].value;
+    assert.equal(open.phase, 'design');
+    await putTask('r1', open);
+    await putTask('r2', (await ask('createTask', { title: 'Mockups', phase: 'Design' }, {})).writes[0].value);
+    await putTask('r3', (await ask('createTask', { title: 'No phase' }, {})).writes[0].value);
+    const rows = { 'task:r1': open };
+    const done = (await ask('setTaskDone', { task: { module: 'todo', kind: 'task', id: 'r1', scope: 'space', space: other.id }, done: true }, rows)).writes[0].value;
+    assert.equal(done.phase, 'design', 'ticking keeps the phase');
+    await setTemplate({ phases: WORK2, phaseMeasure: 'goals' });
+    const read = async () => (await as(mia)('GET', url)).json;
+    assert.deepEqual((await read()).phases.map((p) => [p.id, p.goals]), [['design', { done: 0, total: 2 }], ['dev', undefined]], 'two open tasks name Design; the third names none');
+    await putTask('r1', done);
+    assert.deepEqual((await read()).phases.map((p) => [p.id, p.goals]), [['design', { done: 1, total: 2 }], ['dev', undefined]], 'a done task moves a goals phase');
+    await setTemplate({ phaseMeasure: 'parallel' });
+    assert.deepEqual((await read()).phases.map((p) => [p.id, p.work, p.done]), [['design', { done: 1, total: 2 }, false], ['dev', { done: 0, total: 0 }, false]], 'and a parallel bar');
+    // Cleared ("" on updateTask) it names no phase, so it counts for nothing.
+    const cleared = (await ask('updateTask', { task: { module: 'todo', kind: 'task', id: 'r1', scope: 'space', space: other.id }, phase: '' }, { 'task:r1': done })).writes[0].value;
+    assert.equal('phase' in cleared, false);
+    await putTask('r1', cleared);
+    assert.deepEqual((await read()).phases.map((p) => p.work), [{ done: 0, total: 1 }, { done: 0, total: 0 }], 'a cleared task leaves the bar');
+    assert.equal((await asAdmin('PATCH', '/api/modules/todo', { enabled: false })).status, 200);
+    await setTemplate({ phases: PHASES, phaseMeasure: 'goals' });
+  });
+
   await test('a stale switch stays when the template drops the phase; the owner still reads the rest', async () => {
     await setTemplate({ phaseMeasure: 'progress' });
     assert.equal((await asAdmin('PUT', `${phasesUrl}/wrap/done`, { done: true })).status, 200);

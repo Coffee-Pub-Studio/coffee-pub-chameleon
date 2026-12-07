@@ -89,8 +89,8 @@ await test('the manifest declares updateTask and createTask remind', () => {
   assert.ok(a, 'declared');
   assert.equal(a.effect, 'write');
   assert.ok(!a.local && !a.askerOnly && a.ai !== false, 'offered to agents');
-  assert.deepEqual(a.input, { task: 'ref:todo:task', title: 'string?', notes: 'text?', remind: 'boolean?' });
-  assert.equal(a.description, "Change a to-do task's title, notes or reminder.");
+  assert.deepEqual(a.input, { task: 'ref:todo:task', title: 'string?', notes: 'text?', remind: 'boolean?', phase: 'string?' });
+  assert.equal(a.description, "Change a to-do task's title, notes, reminder or phase.");
   assert.equal(manifest.actions.provides.find((x) => x.name === 'createTask').input.remind, 'boolean?');
   assert.equal(manifest.actions.provides.find((x) => x.name === 'setTaskDue').input.date, 'date?', 'setTaskDue: the date may be left out to clear it');
   assert.ok(!manifest.actions.provides.some((x) => /delete/i.test(x.name) && x.effect !== 'delete'), 'no direct delete action (the delete action only asks)');
