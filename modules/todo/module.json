@@ -1,7 +1,7 @@
 {
   "id": "todo",
   "name": "To-do",
-  "version": "1.15.41",
+  "version": "1.15.42",
   "icon": "list-check",
   "color": "green",
   "description": "A shared to-do list for the whole {environment} and for each {space}, with due dates and reminders.",
@@ -95,12 +95,14 @@
           "ref": "ref?",
           "due": "date?",
           "remind": "boolean?",
+          "phase": "string?",
           "object": "object?"
         },
         "inputHints": {
           "remind": "True reminds people at 9:00 on the due date, so it needs a due date.",
           "due": "The day it is due, as YYYY-MM-DD.",
-          "notes": "The notes. Line breaks are allowed."
+          "notes": "The notes. Line breaks are allowed.",
+          "phase": "The phase it fills, by its name; one of this {space}'s phases."
         },
         "takes": [
           { "kinds": ["task", "*", "text"], "as": "a task" }
@@ -146,20 +148,22 @@
       {
         "name": "updateTask",
         "label": "Change this task",
-        "description": "Change a to-do task's title, notes or reminder.",
+        "description": "Change a to-do task's title, notes, reminder or phase.",
         "effect": "write",
-        "clears": ["notes"],
+        "clears": ["notes", "phase"],
         "input": {
           "task": "ref:todo:task",
           "title": "string?",
           "notes": "text?",
-          "remind": "boolean?"
+          "remind": "boolean?",
+          "phase": "string?"
         },
         "inputHints": {
           "title": "The new title, up to 200 letters.",
           "notes": "The new notes, up to 1000 letters; \"\" clears them. Line breaks are allowed.",
           "remind": "True reminds at 9:00 on the due date (the task needs one); false cancels the reminder.",
-          "task": "Say at least one of title, notes or remind to change."
+          "phase": "The phase it fills, by its name, one of this {space}'s phases; \"\" takes it off.",
+          "task": "Say at least one of title, notes, remind or phase to change."
         }
       },
       {
@@ -208,7 +212,8 @@
           "title": "title",
           "subtitle": "notes",
           "when": "due",
-          "done": "done"
+          "done": "done",
+          "phase": "phase"
         },
         "dated": { "title": "title", "day": "due" },
         "marker": true

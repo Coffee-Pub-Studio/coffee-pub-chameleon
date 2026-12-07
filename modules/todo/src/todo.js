@@ -514,6 +514,7 @@
     notes: $('f-notes').value,
     due: $('f-due').value,
     remind: $('f-remind').checked,
+    phase: $('f-phase-wrap').hidden ? '' : $('f-phase').value,
     done: $('f-done').checked,
     links: editingLinks.map((r) => objectKey(r)),
     rules: editingRules,
@@ -566,6 +567,30 @@
   }
   $('f-where').addEventListener('change', () => showError(''));
 
+  // --- the phase a task fills -------------------------------------------------------
+  // Offered only in a space (not on this module's page of many spaces' tasks, where there is no one list of phases to pick from),
+  // while its template has phases and fills them from work: the measure `goals` or `parallel` (host.phases().measure). None is
+  // first, then the phases in the template's order, a skipped one left out. A task's phase that is not offered (skipped, or the
+  // template dropped it) stays as an extra choice, so a save does not drop it.
+  function phaseChoices() {
+    if (!inSpace || typeof host.phases !== 'function') return null;
+    const list = host.phases() || [];
+    if (!list.length || (list.measure !== 'goals' && list.measure !== 'parallel')) return null;
+    return list;
+  }
+  function fillPhase(t) {
+    const list = phaseChoices();
+    $('f-phase-wrap').hidden = !list;
+    if (!list) return;
+    const options = [{ id: '', label: 'None' }, ...list.filter((p) => !p.skipped)];
+    if (t.phase && !options.some((p) => p.id === t.phase)) {
+      const held = list.find((p) => p.id === t.phase);
+      options.push({ id: t.phase, label: held ? `${held.label} (skipped)` : 'A phase that is gone' });
+    }
+    $('f-phase').replaceChildren(...options.map((p) => Object.assign(document.createElement('option'), { value: p.id, textContent: p.label })));
+    $('f-phase').value = t.phase && options.some((p) => p.id === t.phase) ? t.phase : '';
+  }
+
   // What a person who may not change a task reads instead of the form: when it is due, whether it is done, the notes.
   function summaryHtml(t) {
     const lines = [`<p class="sum-when">${t.done ? 'Done' : 'Open'}${t.due ? ` &middot; Due ${esc(parseYmd(t.due).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }))}` : ''}</p>`];
@@ -599,9 +624,10 @@
     $('f-due').value = t.due || '';
     duePicker.refresh();
     $('f-remind').checked = Boolean(t.remind);
+    fillPhase(t);
     $('f-done').checked = Boolean(t.done);
     $('f-by').textContent = x && t.by ? `Added by ${t.by}` : '';
-    for (const id of ['f-title', 'f-notes', 'f-due', 'f-remind', 'f-done']) $(id).disabled = readOnly;
+    for (const id of ['f-title', 'f-notes', 'f-due', 'f-remind', 'f-phase', 'f-done']) $(id).disabled = readOnly;
     // A task the viewer may only look at: a summary, not a form of disabled fields.
     $('f-fields').hidden = readOnly;
     $('f-done-wrap').hidden = readOnly;
@@ -710,6 +736,12 @@
 
   // Cancel goes the way the SDK's own Close does (editor.cancel), so it asks "Discard your changes?" after typing.
   $('f-cancel').addEventListener('click', () => editor.cancel());
+  // The phase to write: the choice's, while it shows; else the one the task already has (a save from this module's page of many
+  // spaces' tasks, or under a measure that has no use for it, keeps it). Nothing when there is none.
+  function phaseOnSave(current) {
+    const phase = $('f-phase-wrap').hidden ? (current && current.t.phase) : $('f-phase').value;
+    return phase ? { phase } : {};
+  }
   async function save() {
     if (!editing) return;
     showError('');
@@ -731,6 +763,7 @@
       createdAt: current ? current.t.createdAt : Date.now(),
       by: current ? current.t.by : info.user.name,
       links: editingLinks.slice(0, MAX_LINKS),
+      ...phaseOnSave(current),
       rules: Object.fromEntries(Object.entries(editingRules).filter(([k, v]) => editingLinks.some((r) => objectKey(r) === k) && Object.keys(v).length)),
     };
     $('f-save').disabled = true;
