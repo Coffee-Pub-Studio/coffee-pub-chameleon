@@ -16,7 +16,10 @@
  *
  * Usage: node modules/documents/test/check-documents-pictures.mjs [path to the src folder]. Exits 1 on any failure.
  */
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { loadRich } from './support/rich-corpus.mjs';
@@ -25,7 +28,7 @@ const t0 = Date.now();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const src = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(root, 'modules/documents/src'));
 const { PM, L, lex } = loadRich(src, ['DL', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS', 'dlDescribe', 'dlDescribedText', 'dlBuild', 'dlRichSchema', 'dlRichRead', 'dlRichText', 'dlRichEditor',
-  'dlPictureAdd', 'dlPicturesAdd', 'dlPictureFiles', 'dlPictureText', 'dlPictureUnused', 'dlCleanCaption', 'dlExportMarkdown', 'DL_PICTURE']);
+  'dlPictureAdd', 'dlPicturesAdd', 'dlPictureFiles', 'dlPictureText', 'dlPictureUnused', 'dlCleanCaption', 'dlExportMarkdown', 'dlExportPictureIds', 'dlExportName', 'dlZip', 'dlCrc32', 'DL_PICTURE']);
 const N = L.dlRichSchema(PM).nodes;
 
 let passed = 0;
@@ -110,6 +113,33 @@ test('a caption: read from the title after a colon, drawn as a figure with its w
   assert.equal(L.dlCleanCaption('x'.repeat(300)).length, 200);
   const none = built(`![a](upload:${ID})`, { picture: (img) => img.setAttribute('src', 'x') });
   assert.equal(none.some((n) => n.tag === 'figure'), false, 'no caption, no figure');
+});
+test('download with pictures: the ids once in order (not in code), the files named, the empty address for the rest, a real zip', async () => {
+  const text = `a ![x](upload:${ID}) b ![y](upload:${ID2} "50%: Cap") ![x again](upload:${ID})\n\n\`\`\`\n![z](upload:${'a'.repeat(24)})\n\`\`\`\n`;
+  assert.deepEqual(L.dlExportPictureIds(text), [ID, ID2]);
+  assert.equal(L.dlExportMarkdown(`![x](upload:${ID}) ![y](upload:${ID2})`, { [ID]: 'pictures/1.jpg' }), '![x](pictures/1.jpg) ![y]()');
+  assert.equal(L.dlExportMarkdown(`![y](upload:${ID2} "50%: Cap")`, { [ID2]: 'pictures/2.png' }), '![y](pictures/2.png)\n\n*Cap*');
+  assert.equal(L.dlExportName('Plan', 'Document', 'zip'), 'Plan.zip');
+  assert.equal(L.dlExportName('Plan'), 'Plan.md');
+  const bytes = new Uint8Array([1, 2, 3, 250, 251, 252, 0, 9]);
+  const md = new TextEncoder().encode('# Café\n![x](pictures/1.jpg)\n');
+  const zip = L.dlZip([{ name: 'Café.md', bytes: md }, { name: 'pictures/1.jpg', bytes }], new Date(2026, 11, 7, 10, 30, 12));
+  assert.equal(L.dlCrc32(new TextEncoder().encode('123456789')), 0xcbf43926, 'the standard check value of CRC-32');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlzip-'));
+  try {
+    const file = path.join(dir, 'a.zip');
+    fs.writeFileSync(file, zip);
+    const have = spawnSync('unzip', ['-v'], { encoding: 'utf8' });
+    if (!have.error) {
+      const t = spawnSync('unzip', ['-t', file], { encoding: 'utf8' });
+      assert.equal(t.status, 0, `unzip -t: ${t.stdout}${t.stderr}`);
+      const back = spawnSync('unzip', ['-p', file, 'pictures/1.jpg']);
+      assert.deepEqual([...back.stdout], [...bytes], 'the picture comes back byte for byte');
+      const m = spawnSync('unzip', ['-p', file, 'Café.md'], { encoding: 'utf8' });
+      assert.equal(m.stdout, '# Café\n![x](pictures/1.jpg)\n');
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  assert.throws(() => L.dlZip(new Array(65536).fill({ name: 'a', bytes: new Uint8Array(0) })), /Too many/);
 });
 test('with the page\'s hook a picture is an <img> with its id and words, and the hook gives the address', () => {
   const seen = [];
