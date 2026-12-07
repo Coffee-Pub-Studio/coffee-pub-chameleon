@@ -1,7 +1,7 @@
 {
   "id": "whiteboard",
   "name": "Whiteboard",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "icon": "chalkboard",
   "color": "teal",
   "content": "flush",
@@ -255,6 +255,27 @@
         "inputHints": {
           "board": "the board's id; leave it out for the first board",
           "blocks": "Block ids, separated by commas. A connector someone else drew to them stays."
+        }
+      },
+      {
+        "name": "comment",
+        "label": "Comment on the board",
+        "description": "Start a comment thread on a block or on a spot of a board.",
+        "effect": "write",
+        "aiChat": false,
+        "input": {
+          "board": "string?",
+          "text": "text",
+          "block": "string?",
+          "x": "number?",
+          "y": "number?"
+        },
+        "inputHints": {
+          "board": "the board's id; leave it out for the first board",
+          "text": "The comment, up to 2,000 characters.",
+          "block": "The block it is about. Alone, the comment is on the block; with x and y, on that spot of the block.",
+          "x": "With y, a spot on the board. On a block when one is there, else a free point.",
+          "y": "See x."
         }
       }
     ]
