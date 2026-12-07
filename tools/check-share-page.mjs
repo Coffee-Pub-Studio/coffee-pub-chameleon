@@ -204,10 +204,10 @@ try {
   const streamKey = (await send(S, 'GET', '/api/me', { cookie: admin })).json.streamKey;
   for (const [label, o, status, error] of [
     ['signed out', {}, 401, 'Sign in first.'],
-    ['a guest pass', { q: `&guest=${guestToken}` }, 403, 'Guests can\'t share from Planner - Itinerary.'],
-    ['the access key', { q: `&s=${streamKey}` }, 403, 'The access key can\'t share from Planner - Itinerary.'],
+    ['a guest pass', { q: `&guest=${guestToken}` }, 403, 'Guests can\'t share from Itinerary.'],
+    ['the access key', { q: `&s=${streamKey}` }, 403, 'The access key can\'t share from Itinerary.'],
     ['someone outside the space', { cookie: people.lou.token }, 404, 'There is no such space.'],
-    ['a member without share', { cookie: people.pat.token }, 403, 'Your role can\'t do that in Planner - Itinerary.'],
+    ['a member without share', { cookie: people.pat.token }, 403, 'Your role can\'t do that in Itinerary.'],
   ]) {
     const q = o.q || '';
     const list = await send(S, 'GET', `${pages(trip.id)}${q}`, { cookie: o.cookie });

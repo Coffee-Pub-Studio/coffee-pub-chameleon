@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-actions.mjs -- Planner - Projects' actions on an entry that is there, setDone and updateEntry, and who an
+ * check-schedule-actions.mjs -- Project's actions on an entry that is there, setDone and updateEntry, and who an
  * action-added entry is recorded as added by (modules/schedule/src/schedule-lib.js: scSetDone, scUpdate, scAddedBy; the wiring in
  * src/schedule.js; the manifest's declarations). A milestone's tick and work's done, a partial patch, every refusal with the
  * editor's own sentence, the plan's "Dates are needed" on and off, the `by` key. No page, no host, no network.

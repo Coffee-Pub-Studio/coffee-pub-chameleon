@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-pulled.mjs -- what Planner - Projects keeps of work pulled from GitHub (documentation/plans/plan-github-full-sync.md,
+ * check-schedule-pulled.mjs -- what Project keeps of work pulled from GitHub (documentation/plans/plan-github-full-sync.md,
  * step 1), run in Node:
  *   - scClean and scValue keep `description` (the issue's text, at most 2000 characters counted as characters, never inside a surrogate
  *     pair), `assignees` (at most 10 GitHub logins, each once, anything that is not a login dropped), `source.cut` (only `true`) and

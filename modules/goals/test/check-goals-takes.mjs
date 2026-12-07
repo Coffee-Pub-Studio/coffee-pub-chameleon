@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-goals-takes.mjs -- Planner - Goals takes the objects format's goal, step and note whole (plan-object-handoff.md;
+ * check-goals-takes.mjs -- Goals takes the objects format's goal, step and note whole (plan-object-handoff.md;
  * fromObject, goalFor and phaseFor in src/goals-lib.js): the manifest's `takes`, a goal's why (cut at 2000), day and phase by
  * name, a step's day and done, `details.under` matched to a goal by title (ignoring case, the most recently made of two wins,
  * its own title and no match mean no goal), a hostile title. No page, no host, no network.

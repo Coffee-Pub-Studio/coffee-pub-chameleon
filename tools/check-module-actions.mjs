@@ -1176,7 +1176,7 @@ try {
     const before = JSON.stringify(await travelData());
     const ids = busIds();
     const r = await askIn('travel:updatePlan', { entry: flight, object: { kind: 'flight', details: { gate: 'Z9' } } });
-    const NONE = 'Planner - Itinerary has no actions that run on the server, so it can\'t do this for an agent.';
+    const NONE = 'Itinerary has no actions that run on the server, so it can\'t do this for an agent.';
     ok(r, 'refused at once', 409);
     assert.deepEqual(r.json, { error: NONE });
     assert.deepEqual(busIds(), ids, 'nothing queued for a page');
@@ -1250,7 +1250,7 @@ try {
     assert.equal(again.json.error, 'That task is not linked to that.');
   });
 
-  // --- Research and Planner - Projects on the server (plan-agent-server-actions.md, step 7) ----------------------------------
+  // --- Research and Project on the server (plan-agent-server-actions.md, step 7) ----------------------------------
   // Each module's own test runs every handler both ways; here one request each against a real server, as an agent.
   for (const id of ['research', 'schedule']) {
     ok(await call('POST', `/api/modules/bundled/${id}/install`, { cookie: admin, body: {} }), `${id} installs`, 201);
@@ -1279,7 +1279,7 @@ try {
     ok(u, 'updateLink');
     assert.equal(u.json.ok, true);
   });
-  await test('Planner - Projects: work done under a milestone settles the milestone in the same request; an entry from an event is linked', async () => {
+  await test('Project: work done under a milestone settles the milestone in the same request; an entry from an event is linked', async () => {
     as = agents[13];
     const m = await askIn('schedule:addMilestone', { title: 'Launch', date: '2030-12-10' });
     ok(m, 'addMilestone');

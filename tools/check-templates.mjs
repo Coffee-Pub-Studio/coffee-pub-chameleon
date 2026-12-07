@@ -294,7 +294,7 @@ try {
     assert.deepEqual([templates.get('learning').modules.calendar.labels.event.one, templates.get('learning').modules.maps.labels.place.one, templates.get('learning').phaseMeasure], ['session', 'visit', 'goals']);
     const mn = templates.get('mentoring');
     assert.deepEqual([mn.modules.calendar.labels.event.one, mn.modules.todo.name, mn.modules.calendar.name, mn.words.member, mn.home, mn.lobby.name], ['check-in', undefined, undefined, undefined, null, 'Lobby'], 'Mentoring: To-do and Calendar show as the modules themselves; the member word and the Home word stay the defaults');
-    assert.deepEqual(['maps', 'schedule', 'stream', 'travel'].filter((m) => Object.hasOwn(mn.modules, m)), [], 'Mentoring has Maps, the Planner - Projects, the Stream and the Itinerary off');
+    assert.deepEqual(['maps', 'schedule', 'stream', 'travel'].filter((m) => Object.hasOwn(mn.modules, m)), [], 'Mentoring has Maps, the Project, the Stream and the Itinerary off');
     assert.deepEqual(mn.phases.map((x) => [x.id, x.icon, x.color, Boolean(x.main)]), [['developing', 'seedling', '#1e5fd0', true], ['proficient', 'chart-line', '#2e9e3e', false], ['accomplished', 'award', '#008080', false], ['mastered', 'trophy', '#7b3fb5', false]], 'Mentoring: four coloured phases, Developing the main one');
     for (const id of ['project', 'learning', 'mentoring', 'games']) assert.equal(Object.keys(templates.get(id).modules.documents.starter).length >= 2, true, `${id} starts with a document`);
     assert.equal(Object.keys(templates.get('games').modules.documents.starter).length, 4, 'session notes and a handout, a record and its text each');

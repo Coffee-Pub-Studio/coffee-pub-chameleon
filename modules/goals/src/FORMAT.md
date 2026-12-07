@@ -1,4 +1,4 @@
-# Planner - Goals: the plan file (JSON)
+# Goals: the plan file (JSON)
 
 Export writes this file; Import reads it. A person or an AI can write one by hand. The file is read whole and checked before
 anything is written; if a problem is found, Import says the first one in one sentence and writes nothing.

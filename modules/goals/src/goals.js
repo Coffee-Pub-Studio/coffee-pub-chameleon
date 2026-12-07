@@ -1,4 +1,4 @@
-// Planner - Goals (the Goal outline, plan-templates-redesign.md step 14): a learning or mentoring plan of goals, the steps
+// Goals (the Goal outline, plan-templates-redesign.md step 14): a learning or mentoring plan of goals, the steps
 // under each and how far along each is, dates optional. One file of code for every place it shows: a space's canvas
 // (docked or floating), a window of its own, and the environment's page (which only points into a space: the plan is a
 // space's). The SDK (window.host) is injected by the host.

@@ -1,5 +1,5 @@
 
-// Planner - Goals' actions: what an agent or another module may ask of it (plan-agent-edit-delete.md, decision 4 and step 2).
+// Goals' actions: what an agent or another module may ask of it (plan-agent-edit-delete.md, decision 4 and step 2).
 // One copy of each rule, run on the page (host.actions.fromLibrary, goals.js) and by the
 // server's runner (server/module-actions.js). No page in it: each handler reads the plan through `ctx` and answers what to
 // write, the entry itself and the goal whose progress it moves (as goals.js add, update and syncEntry write them). A throw is

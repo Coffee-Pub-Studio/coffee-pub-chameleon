@@ -26,7 +26,7 @@
 // value held, and is in its request's group too. A change is kept for AGENT_UNDO_DAYS and then dropped
 // (`onDrop(change)` is told, so its hold goes with it). An edit of work pulled from an issue keeps `fields`, the names of the parts it
 // changed (server/issues.js CHANGED_PARTS), so its Undo puts back only those. `commented` is a comment the agent made on an issue
-// (Planner - Projects' addComment): the work's pointer and `comment`, the service's id for it; nothing is held, and its Undo deletes
+// (Project's addComment): the work's pointer and `comment`, the service's id for it; nothing is held, and its Undo deletes
 // the comment (plan-github-full-sync.md, section 8). Or a core comment the agent added (server/comments.js; plan-agent-documents-
 // whiteboard.md, contract 7): `thread` and `comment` are its thread's and its own ids ("t-..." and "c-..."), `object` the object
 // it is on; nothing is held, and its Undo takes the comment out.

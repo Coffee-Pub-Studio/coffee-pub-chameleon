@@ -533,7 +533,7 @@
       host.actions.provide({
         ...host.actions.fromLibrary(ACTION_HANDLERS, { after: absorb }),
         addFromText: async (input) => {
-          if (!composeFromText) throw new Error('Planner - Itinerary is not open');
+          if (!composeFromText) throw new Error('Itinerary is not open');
           composeFromText(String(input.text || ''));
           return {};
         },

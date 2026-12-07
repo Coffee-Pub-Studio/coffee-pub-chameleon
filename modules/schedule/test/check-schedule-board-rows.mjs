@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-board-rows.mjs -- Planner - Projects' Board rows and filters, the parts that need no browser (plan-projects-kanban.md,
+ * check-schedule-board-rows.mjs -- Project's Board rows and filters, the parts that need no browser (plan-projects-kanban.md,
  * step 5b):
  *   - which row a piece of work is in (by milestone: the milestone it is under; by person: its first owner), the no-row row's work,
  *     milestones in outline order and people by name, a row with no shown work left out;

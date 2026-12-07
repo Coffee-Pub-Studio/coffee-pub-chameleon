@@ -89,7 +89,7 @@ await test('manifest: guards are read, and refused with a sentence', () => {
   for (const [raw, message] of bad) assert.throws(() => clean(raw), message, JSON.stringify(raw));
 });
 
-await test('manifest: every bundled module reads, guards and all; Polls, Budget, the Planner, Planner - Projects and Research declare theirs', () => {
+await test('manifest: every bundled module reads, guards and all; Polls, Budget, the Planner, Project and Research declare theirs', () => {
   for (const id of fs.readdirSync(path.join(ROOT, 'modules'))) {
     const dir = path.join(ROOT, 'modules', id);
     if (!fs.existsSync(path.join(dir, 'module.json'))) continue;
@@ -501,14 +501,14 @@ try {
     assert.deepEqual([admin.budget, admin.polls], [true, true]);
   });
 
-  // Planner - Projects is not offered by the travel template, so its board is tried in a space made with the project template.
+  // Project is not offered by the travel template, so its board is tried in a space made with the project template.
   await test('live: the Projects board is written only by whoever has the columns right (kanban step 1)', async () => {
     const made = await call('POST', '/api/spaces', { name: 'Board check', starter: false, template: 'project', members: [ctx.sam] });
     assert.equal(made.status, 200, JSON.stringify(made.json));
     const P = made.json.space.id;
     const at = (key) => data('schedule', key, P);
     await call('POST', '/api/modules/bundled/schedule/install');
-    assert.equal((await call('PATCH', '/api/modules/schedule', { enabled: true })).status, 200, 'Planner - Projects is on');
+    assert.equal((await call('PATCH', '/api/modules/schedule', { enabled: true })).status, 200, 'Project is on');
     const board = { id: 'main', name: 'Board', field: 'column', columns: [{ id: 'todo', label: 'To do' }, { id: 'done', label: 'Done', done: true }] };
     const plan = { kind: 'work', title: 'Write', start: '2026-03-01', end: '2026-03-02', done: false, column: 'todo' };
     // A member has edit, so the plan is theirs to change, and the columns are not.

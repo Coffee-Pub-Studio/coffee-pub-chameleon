@@ -1,4 +1,4 @@
-// The Schedule outline's pure rules (Planner - Projects): an entry's shape, the milestones' done and progress, the plan's
+// The Schedule outline's pure rules (Project): an entry's shape, the milestones' done and progress, the plan's
 // progress, what may wait on what, and where each entry sits on the Timeline. No host, no page: the page script and
 // modules/schedule/test/check-schedule-lib.mjs both run these.
 //

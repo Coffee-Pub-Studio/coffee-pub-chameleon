@@ -111,7 +111,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     },
   });
   const store = new Store(dataDir);
-  // Which spaces pull a repository's issues into Planner - Projects (server/issues.js): issues.json, this environment's own.
+  // Which spaces pull a repository's issues into Project (server/issues.js): issues.json, this environment's own.
   const issuePulls = new IssuePulls(dataDir);
   const modules = new ModuleManager(dataDir);
   const moduleData = new ModuleData(modules.dir);

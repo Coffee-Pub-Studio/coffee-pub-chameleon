@@ -608,7 +608,7 @@ try {
     const forCampaign = await ctx(mia.as, campaign.id);
     assert.equal(forCampaign.status, 200, forCampaign.text);
     assert.equal(forCampaign.json.locale.words.space.one, 'game');
-    assert.equal(forCampaign.json.module.name, 'Planner - Projects', 'Gaming names no module (step 5): the manifest\'s own name, not the themed Campaign it had');
+    assert.equal(forCampaign.json.module.name, 'Project', 'Gaming names no module (step 5): the manifest\'s own name, not the themed Campaign it had');
     assert.deepEqual(forCampaign.json.phases.map((p) => p.id), ['ideation', 'planning', 'creation']);
     const forTrip = await ctx(mia.as, trip.id);
     assert.equal(forTrip.json.locale.words.space.one, 'trip');
@@ -621,7 +621,7 @@ try {
     assert.equal(outsider.status, 404);
     assert.equal(outsider.json.error, 'no such trip');
     const list = (await mia.as('GET', `/api/modules/for-space?space=${campaign.id}`)).json;
-    assert.equal(list.modules.find((m) => m.id === 'schedule')?.name, 'Planner - Projects');
+    assert.equal(list.modules.find((m) => m.id === 'schedule')?.name, 'Project');
   });
 
   await test('branding carries no switch; a space always reads the template it records', async () => {

@@ -573,7 +573,7 @@ try {
     assert.ok(doraSet.length > 0, 'a door guest sees some modules');
     const doraCamp = await forSpace(dora, camp.id);
     assert.ok([401, 403, 404].includes(doraCamp.status), `a space not open to guests: ${doraCamp.status}`);
-    assert.equal(/Planner - Projects/.test(doraCamp.text), false);
+    assert.equal(/Project/.test(doraCamp.text), false);
     assert.equal((await admin('PATCH', `/api/spaces/${bridge.id}`, { entry: 'invited' })).status, 200);
   });
 

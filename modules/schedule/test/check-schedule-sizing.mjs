@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-sizing.mjs -- Planner - Projects' size field and done day (plan-projects-sizing-burndown.md, build order step 1):
+ * check-schedule-sizing.mjs -- Project's size field and done day (plan-projects-sizing-burndown.md, build order step 1):
  *   - `doneOn`: the day work became done, stamped by every way of marking done (the tick, a move into a done column, a column's flag,
  *     deleting a column into a done one), kept while it stays done, removed when it is not, never on a milestone or a note;
  *   - the size field: a field with `size: true` and a number (`value`, 0 to 999) on each choice, one per plan, read from the `sizing`
@@ -152,7 +152,7 @@ const world = (rows, settings = {}) => ({ space: SPACE, rows, people: [], settin
 const ref = (id) => ({ module: 'schedule', kind: 'plan', id, scope: 'space', space: 's1' });
 const WK = { kind: 'work', title: 'Write docs', start: '2026-11-01', end: '2026-11-10', done: false, column: 'now', order: 'm', by: 'u-ana' };
 const both = async (action, input, w) => {
-  const page = await onPage('schedule', action, input, w, { name: 'Planner - Projects' });
+  const page = await onPage('schedule', action, input, w, { name: 'Project' });
   const run = await onRunner('schedule', action, input, w, { kinds: ['plan'], carrier: 'server' });
   assert.ok(!run.fault, `${action}: the runner faulted (${run.fault})`);
   assert.equal(run.refused, page.refused, `${action}: the same refusal`);

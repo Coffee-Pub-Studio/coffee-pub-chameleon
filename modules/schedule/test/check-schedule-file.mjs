@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-file.mjs -- Planner - Projects' plan file (src/schedule-lib-file.js, written out in src/FORMAT.md), run in Node.
+ * check-schedule-file.mjs -- Project's plan file (src/schedule-lib-file.js, written out in src/FORMAT.md), run in Node.
  *   - The example in FORMAT.md, taken from its code block as it stands, is read and imported (Add and Replace), so the document and
  *     the module cannot drift apart. Every field and limit the document names is tried.
  *   - Export then Import (Replace) gives the same entries; Add gives new ids and parent and waitsOn follow them.

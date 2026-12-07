@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-lib-actions.mjs -- Planner - Projects' actions library (src/schedule-lib-actions.js, ACTION_HANDLERS), run the two
+ * check-schedule-lib-actions.mjs -- Project's actions library (src/schedule-lib-actions.js, ACTION_HANDLERS), run the two
  * ways it is carried out (plan-agent-server-actions.md, step 7): through the server's runner (its worker process and vm, then its
  * outcomeOf check, with carrier 'server') and through the SDK's page adapter (host.actions.fromLibrary) on a stand-in host, both
  * from tools/module-actions-harness.mjs, expecting the same writes, pointer, note, links and refusals. Both give the handler the
@@ -18,7 +18,7 @@ const test = async (name, fn) => { try { await fn(); n += 1; } catch (e) { proce
 const sorted = (writes) => (writes || []).slice().sort((a, b) => (a.key < b.key ? -1 : 1));
 // Both ways, the runner as the server's own (carrier 'server'): the same answer, else the test fails.
 async function same(action, input, world) {
-  const r = { page: await onPage('schedule', action, input, world, { name: 'Planner - Projects' }), runner: await onRunner('schedule', action, input, world, { kinds: ['plan'], carrier: 'server' }) };
+  const r = { page: await onPage('schedule', action, input, world, { name: 'Project' }), runner: await onRunner('schedule', action, input, world, { kinds: ['plan'], carrier: 'server' }) };
   assert.ok(!r.runner.fault, `${action}: the runner faulted (${r.runner.fault})`);
   if (r.page.refused !== undefined || r.runner.refused !== undefined) {
     assert.equal(r.runner.refused, r.page.refused, `${action}: the same refusal`);
@@ -120,9 +120,9 @@ await test('an entry made from another object answers its link, as a diff', asyn
 await test('the template\'s words reach the sentences (ctx.util.label), on a page that renames them', async () => {
   const WORDS = { plan: 'project', milestone: 'checkpoint', work: 'job' };
   const handlers = Object.fromEntries(Object.entries(handlersOf('schedule')).map(([k, fn]) => [k, (input, ctx) => fn(input, { ...ctx, util: Object.freeze({ ...ctx.util, label: (w) => WORDS[w] || w }) })]));
-  const r = await onPage('schedule', 'addMilestone', { title: 'Beta' }, world(), { handlers, name: 'Planner - Projects' });
+  const r = await onPage('schedule', 'addMilestone', { title: 'Beta' }, world(), { handlers, name: 'Project' });
   assert.equal(r.refused, 'The checkpoint needs a day.');
-  const p = await onPage('schedule', 'setDone', { ref: ref('zz'), done: true }, world(rows()), { handlers, name: 'Planner - Projects' });
+  const p = await onPage('schedule', 'setDone', { ref: ref('zz'), done: true }, world(rows()), { handlers, name: 'Project' });
   assert.equal(p.refused, 'That is not on the project.');
 });
 
@@ -202,7 +202,7 @@ await test('addComment: checked by the handler, posted by the server only, nothi
   const w = world(ghRows());
   const r = await onRunner('schedule', 'addComment', { ref: ref('gh-7'), text: 'Seen it.' }, w, { kinds: ['plan'], carrier: 'server' });
   assert.deepEqual([r.fault, r.refused, r.writes, r.ref], [undefined, undefined, [], ref('gh-7')]);
-  const page = await onPage('schedule', 'addComment', { ref: ref('gh-7'), text: 'Seen it.' }, w, { name: 'Planner - Projects' });
+  const page = await onPage('schedule', 'addComment', { ref: ref('gh-7'), text: 'Seen it.' }, w, { name: 'Project' });
   assert.equal(page.refused, 'Add a comment in the issue view.');
   for (const [input, words] of [[{ ref: ref('wk'), text: 'x' }, 'Only an issue takes a comment.'], [{ ref: ref('gh-7'), text: '  ' }, 'Write a comment first.'], [{ ref: ref('gh-7'), text: 'c'.repeat(65537) }, 'GitHub holds at most 65,536 characters.'], [{ ref: ref('nope'), text: 'x' }, 'That is not on the plan.']]) {
     const x = await onRunner('schedule', 'addComment', input, w, { kinds: ['plan'], carrier: 'server' });

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-dialog.mjs -- Planner - Projects' "Change this piece of work" window (#1252), read as source:
+ * check-schedule-dialog.mjs -- Project's "Change this piece of work" window (#1252), read as source:
  *   - the order: Title, Notes, then the Planning section (Tags, Phase and the fields first; Owners, Part of, the days and Waits on after),
  *     then an issue's Comments, last of what it holds;
  *   - Done is a button in the foot (Thomas, 2026-11-28), on the left in .sdk-actions-start before Cancel and Save: Mark done, or Reopen once

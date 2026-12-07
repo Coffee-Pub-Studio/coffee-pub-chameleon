@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-goals-actions.mjs -- Planner - Goals' actions library (src/goals-lib-actions.js, ACTION_HANDLERS), run the two ways it is
+ * check-goals-actions.mjs -- Goals' actions library (src/goals-lib-actions.js, ACTION_HANDLERS), run the two ways it is
  * carried out (plan-agent-edit-delete.md, decision 4, step 2): through the server's runner (its worker process and vm, then its
  * outcomeOf check) and through the SDK's page adapter (host.actions.fromLibrary) on a stand-in host, both from
  * tools/module-actions-harness.mjs, expecting the same answer. Then addGoal, addStep and addNote as before (a step moves its
@@ -18,7 +18,7 @@ const test = async (name, fn) => { try { await fn(); n += 1; } catch (e) { proce
 const timeless = (writes) => (writes || []).slice().sort((a, b) => (a.key < b.key ? -1 : 1)).map((w) => ({ key: w.key, value: { ...w.value, createdAt: typeof w.value.createdAt } }));
 async function same(action, input, world) {
   // The runner as the server's own: carrier 'server', so a handler that leaves work for a page must say so (none may).
-  const r = { page: await onPage('goals', action, input, world, { name: 'Planner - Goals', kinds: ['plan'] }), runner: await onRunner('goals', action, input, world, { ...{ name: 'Planner - Goals', kinds: ['plan'] }, carrier: 'server' }) };
+  const r = { page: await onPage('goals', action, input, world, { name: 'Goals', kinds: ['plan'] }), runner: await onRunner('goals', action, input, world, { ...{ name: 'Goals', kinds: ['plan'] }, carrier: 'server' }) };
   assert.ok(!r.runner.fault, `${action}: the runner faulted (${r.runner.fault})`);
   if (r.page.refused !== undefined || r.runner.refused !== undefined) {
     assert.equal(r.runner.refused, r.page.refused, `${action}: the same refusal`);

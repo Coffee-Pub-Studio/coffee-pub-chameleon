@@ -1,4 +1,4 @@
-// Planner - Projects' actions: what an agent or another module may ask of it (plan-agent-edit-delete.md, decision 4 and step 2). One
+// Project's actions: what an agent or another module may ask of it (plan-agent-edit-delete.md, decision 4 and step 2). One
 // copy of each rule, carried out on the server (the manifest's actions.server: the runner) and on the page (host.actions.fromLibrary,
 // schedule.js), both giving the same answer. No page in it: each handler reads the plan through `ctx` and answers what to write. A
 // throw is the refusal; its message is the sentence the asker reads. It expects schedule-lib.js in scope (the build puts every

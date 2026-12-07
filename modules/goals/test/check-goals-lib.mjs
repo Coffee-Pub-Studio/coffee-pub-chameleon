@@ -188,7 +188,7 @@ test('manifest', () => {
   const files = new Set(['module.json', 'page.html', 'canvas.html']);
   const m = cleanManifest(raw, files);
   assert.equal(m.id, 'goals');
-  assert.equal(m.name, 'Planner - Goals');
+  assert.equal(m.name, 'Goals');
   const plan = m.refs.produces.find((p) => p.kind === 'plan');
   assert.ok(plan && plan.summary.phase && plan.summary.done && plan.summary.progress, 'the plan kind carries phase, done and progress');
   assert.equal(plan.key, 'plan:{id}');

@@ -6388,7 +6388,7 @@
       days: (o) => call('weather.days', { from: o && o.from, to: o && o.to }),
     },
 
-    // The space's issue pull (plan-github-pull.md): a repository's issues pulled into Planner - Projects by the server.
+    // The space's issue pull (plan-github-pull.md): a repository's issues pulled into Project by the server.
     // status() -> { on, provider, name, repo, last, next, error, counts: { total, open, done, written, removed } | null, pulling }
     // (`last` and `next` ISO times or '', `error` one sentence or '', `write` whether changes made here go to the service);
     // pullNow() -> the same after a pull, for someone with the plan's edit. Both only inside a space; they throw with the server's

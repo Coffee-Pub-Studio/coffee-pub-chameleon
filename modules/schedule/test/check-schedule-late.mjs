@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-late.mjs -- when Planner - Projects marks work "Late" (#1209): the page's pageLate (src/schedule.js) with scLate
+ * check-schedule-late.mjs -- when Project marks work "Late" (#1209): the page's pageLate (src/schedule.js) with scLate
  * (src/schedule-lib.js), run as written. Own work is late once its end day is past and it is not done. Pulled work is never late
  * while the space only follows the service; where changes go back, it is late only when its end is after its start (a target someone
  * set), never for the one day the pull gives an issue (start and end the day it was opened). No page, no host, no network.

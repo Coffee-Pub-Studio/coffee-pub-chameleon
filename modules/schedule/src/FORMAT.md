@@ -1,4 +1,4 @@
-# Planner - Projects: the plan file (JSON)
+# Project: the plan file (JSON)
 
 Export writes this file; Import reads it. A person or an AI can write one by hand. The file is read whole and checked before
 anything is written; if the first problem is found, Import says it in one sentence and writes nothing.

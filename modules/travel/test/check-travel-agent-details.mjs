@@ -46,7 +46,7 @@ function fakeHost() {
     actions: {
       // As the SDK: provide hands each handler who asked (here the page's own person) and fromLibrary is the real adapter.
       provide: (h) => { for (const [k, fn] of Object.entries(h)) provided[k] = (input, c) => fn(input, c || { from: 'test', by: 'Ann', byKey: 'u1', credit: { name: 'Ann', key: 'u1' } }); },
-      fromLibrary: (h, o) => sdkActions.fromLibrary(host, h, { ...o, module: () => ({ id: 'travel', name: 'Planner - Itinerary' }) }),
+      fromLibrary: (h, o) => sdkActions.fromLibrary(host, h, { ...o, module: () => ({ id: 'travel', name: 'Itinerary' }) }),
     },
   };
   return { host, provided };

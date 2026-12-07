@@ -15223,7 +15223,7 @@ app.delete('/api/weather/terms/:service', requireOwner, (req, res) => {
   res.json(serviceTermsView(true, req));
 });
 // --- the issue pull (documentation/plans/plan-github-pull.md, step 1) -------------------------------------------------------
-// A repository's issues pulled into one space's Planner - Projects, one way (server/issues.js; the services in
+// A repository's issues pulled into one space's Project, one way (server/issues.js; the services in
 // server/issue-providers/). An environment's owner turns it on for a space and names the repository; the timer pulls every
 // `pollMs` (GitHub: 10 minutes) with `since` and the last etag, and a full pull every `fullEveryMs` (a day) finds what is gone;
 // anyone with Projects' `edit` may ask for a pull now. Nothing is asked of the service until an administrator has accepted its
@@ -15269,7 +15269,7 @@ function pulledRefusal(ctx, key, given) {
 // The pull's writer in a space: { ctx } (moduleAccessAt's) or { error } when Projects is not there to write.
 function issuePullAt(space) {
   const found = modules.enabled(issuesLib.MODULE_ID);
-  if (!found || !space) return { error: `${found ? modules.shownName(found.manifest) : 'Planner - Projects'} is not on in this ${word('space')}.` };
+  if (!found || !space) return { error: `${found ? modules.shownName(found.manifest) : 'Project'} is not on in this ${word('space')}.` };
   const at = moduleAccessAt(found, issuePullWho, 'space', space, 'own');
   return at.error ? { error: `${modules.shownName(found.manifest)} is not on in this ${word('space')}.` } : { ctx: at.ctx };
 }
@@ -15859,7 +15859,7 @@ function issuePullPlace(req, res, need) {
   const space = store.spaceById(req.params.id);
   if (!space || closedTo(req, space)) return void res.status(entryStatus(req, space)).json(entryBody(req, space, `There is no such ${word('space')}.`));
   const found = modules.enabled(issuesLib.MODULE_ID);
-  if (!found) return void res.status(404).json({ error: `Planner - Projects is not on in this ${word('space')}.` });
+  if (!found) return void res.status(404).json({ error: `Project is not on in this ${word('space')}.` });
   const at = moduleAccessAt(found, who, 'space', space, need);
   if (at.error) return void res.status(at.status).json({ error: at.error });
   return { who, space, found, ctx: at.ctx };
@@ -15940,7 +15940,7 @@ app.put('/api/spaces/:id/issues-pull', (req, res) => {
     const src = e.value && e.value.source;
     return Boolean(src) && (src.repo !== repo || src.from !== adapter.id);
   });
-  if (others.length) return refuse(409, `Clear the plan first (in Planner - Projects, Export and import, then Clear), or use a new ${word('space')}.`);
+  if (others.length) return refuse(409, `Clear the plan first (in Project, Export and import, then Clear), or use a new ${word('space')}.`);
   const now = Date.now();
   const moved = !had || had.repo !== repo || had.provider !== adapter.id;
   const link = picked ? { via: 'app', installation: picked.pick.installation, repositoryId: picked.pick.repositoryId, writeOk: picked.pick.canWrite === true, linkBy: who.user.key, linkAt: isoAt(now) } : null;

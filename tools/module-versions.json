@@ -16,8 +16,8 @@
     "hash": "b2b215d58232cfbb"
   },
   "goals": {
-    "version": "0.1.13",
-    "hash": "faed2d3b01837c1f"
+    "version": "0.1.14",
+    "hash": "47c015dbea21f4b7"
   },
   "maps": {
     "version": "0.10.23",
@@ -32,8 +32,8 @@
     "hash": "227f6ae53e0b56ea"
   },
   "schedule": {
-    "version": "0.1.58",
-    "hash": "9f7b4fea82849882"
+    "version": "0.1.59",
+    "hash": "8a96b98b86d8c06a"
   },
   "stream": {
     "version": "0.1.16",
@@ -44,8 +44,8 @@
     "hash": "2b11d273b70eb09e"
   },
   "travel": {
-    "version": "0.16.48",
-    "hash": "bee3735d8aba3496"
+    "version": "0.16.49",
+    "hash": "d2cf3e0e1793e8df"
   },
   "vault": {
     "version": "0.4.11",

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * check-schedule-order.mjs -- Planner - Projects' order inside a board column (plan-github-two-way.md, build order step 5):
+ * check-schedule-order.mjs -- Project's order inside a board column (plan-github-two-way.md, build order step 5):
  *   - ranks: scRankBetween gives a rank strictly between two, never ends in the lowest digit, and stays short for the first moves;
  *     scSpreadRanks gives n even ranks in order;
  *   - the order of a column (scCardOrder): ranked work first by rank, then work with no rank in the plan's order before ranks (the end
@@ -120,7 +120,7 @@ await test('setColumn with before: the same on the page and the server, done wit
   const world = { space: SP, rows: { 'plan:a': row({ column: 'now', rank: 'D' }), 'plan:b': row({ column: 'now', rank: 'M' }), 'plan:c': row({ column: 'next', rank: 'M' }), 'plan:d': row({ column: 'done', done: true }) }, people: [], settings: { boardColumns: 'priority' }, phases: [] };
   const ref = (id) => ({ module: 'schedule', kind: 'plan', id, scope: 'space', space: 's1' });
   const run = async (input) => {
-    const a = await onPage('schedule', 'setColumn', input, world, { name: 'Planner - Projects' });
+    const a = await onPage('schedule', 'setColumn', input, world, { name: 'Project' });
     const b = await onRunner('schedule', 'setColumn', input, world, { kinds: ['plan'], carrier: 'server' });
     assert.ok(!b.fault, b.fault);
     assert.deepEqual(a.writes, b.writes, 'the same writes');
@@ -147,7 +147,7 @@ await test('setColumn gives unranked work above the drop a rank, written with th
   const row = (o) => ({ kind: 'work', title: 'W', start: '2026-11-01', order: 'm', by: 'u', done: false, column: 'now', ...o });
   const world = { space: SP, rows: { 'plan:a': row({ end: '2026-11-01' }), 'plan:b': row({ end: '2026-11-02' }), 'plan:c': row({ end: '2026-11-03' }), 'plan:x': row({ column: 'next', end: '2026-11-09' }) }, people: [], settings: { boardColumns: 'priority' }, phases: [] };
   const input = { ref: { module: 'schedule', kind: 'plan', id: 'x', scope: 'space', space: 's1' }, column: 'now', before: 'c' };
-  const a = await onPage('schedule', 'setColumn', input, world, { name: 'Planner - Projects' });
+  const a = await onPage('schedule', 'setColumn', input, world, { name: 'Project' });
   const b = await onRunner('schedule', 'setColumn', input, world, { kinds: ['plan'], carrier: 'server' });
   const byKey = (x) => x.slice().sort((p, q) => (p.key < q.key ? -1 : 1));
   assert.deepEqual(byKey(a.writes), byKey(b.writes));
@@ -160,7 +160,7 @@ await test('pulled work is placed one entry at a time: no before drops the rank;
   const world = { space: SP, rows: { 'plan:g1': row({ end: '2026-11-01', source: src }), 'plan:g2': row({ end: '2026-11-02', source: src }), 'plan:g3': row({ column: 'next', rank: 'M', source: src }), 'plan:r1': row({ end: '2026-11-03', rank: 'D' }), 'plan:r2': row({ end: '2026-11-04', rank: 'M' }) }, people: [], settings: { boardColumns: 'priority' }, phases: [] };
   const ref = (id) => ({ module: 'schedule', kind: 'plan', id, scope: 'space', space: 's1' });
   const run = async (input) => {
-    const a = await onPage('schedule', 'setColumn', input, world, { name: 'Planner - Projects' });
+    const a = await onPage('schedule', 'setColumn', input, world, { name: 'Project' });
     const b = await onRunner('schedule', 'setColumn', input, world, { kinds: ['plan'], carrier: 'server' });
     assert.ok(!b.fault, b.fault);
     assert.equal(a.refused, b.refused, 'the same refusal');
