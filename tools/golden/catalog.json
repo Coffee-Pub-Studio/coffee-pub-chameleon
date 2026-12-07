@@ -1055,16 +1055,18 @@
     "module": "todo",
     "action": "updateTask",
     "label": "Change this task",
-    "description": "Change a to-do task's title, notes or reminder.",
+    "description": "Change a to-do task's title, notes, reminder or phase.",
     "effect": "write",
     "input": {
       "task": "ref:todo:task",
       "title": "string?",
       "notes": "text?",
-      "remind": "boolean?"
+      "remind": "boolean?",
+      "phase": "string?"
     },
     "clears": [
-      "notes"
+      "notes",
+      "phase"
     ],
     "schema": {
       "type": "object",
@@ -1095,13 +1097,22 @@
             "boolean",
             "null"
           ]
+        },
+        "phase": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200,
+          "description": "Send \"\" to clear it."
         }
       },
       "required": [
         "task",
         "title",
         "notes",
-        "remind"
+        "remind",
+        "phase"
       ],
       "additionalProperties": false
     }

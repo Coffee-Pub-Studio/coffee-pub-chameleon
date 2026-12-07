@@ -34,6 +34,20 @@
     if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('that task is not here');
     return { ...t, id: ref.id };
   }
+  // The id of the phase `said` names (its id, or its name in any case), among the space's own phases (ctx.space.phases: the
+  // page's host.phases() and the server's facts), or the sentence. A phase the template does not have is refused. A task on the
+  // environment's own list has no space, so no phase.
+  function todoPhaseOf(said, ctx) {
+    const word = (k) => (ctx.util && typeof ctx.util.word === 'function' ? ctx.util.word(k) : k);
+    if (!ctx.space || !ctx.space.id) throw new Error(`A task on the ${word('environment')}'s own list takes no phase.`);
+    if (typeof said !== 'string') throw new Error('Say the phase by its name.');
+    const key = said.trim().toLowerCase();
+    const phases = Array.isArray(ctx.space.phases) ? ctx.space.phases : [];
+    const found = phases.find((p) => p && typeof p.id === 'string' && (p.id.toLowerCase() === key || String(p.label || '').trim().toLowerCase() === key));
+    if (found) return found.id;
+    if (!phases.length) throw new Error(`This ${word('space')} has no phases.`);
+    throw new Error(`This ${word('space')} has no phase called "${said.trim().slice(0, 40)}" (its phases are ${phases.map((p) => p.label || p.id).join(', ')}).`);
+  }
   // Midnight starting `day` ("YYYY-MM-DD") in `tz` (an IANA zone: whoever carries it out), in milliseconds; else in this
   // process's zone.
   function todoMidnight(day, tz) {
@@ -110,6 +124,8 @@
         id: ctx.util.id(), title, notes: made ? made.notes : input.notes || '', due, remind: input.remind === true, done: false, doneAt: null,
         createdAt: ctx.now, by: (ctx.credit && ctx.credit.name) || 'someone', links: todoLinkable(input.ref, ctx) ? [todoLinkOf(input.ref)] : [], autoDone: false,
       };
+      // The phase it fills, one of the template's (a "" is none, as a new task has by default).
+      if (todoGiven(input.phase)) t.phase = todoPhaseOf(input.phase, ctx);
       return todoAnswer(ctx, null, t, '');
     },
     // Link a task to another object it is about, so each shows the other. At most five links.
@@ -143,12 +159,12 @@
       if (!isTaskDay(input.date)) throw new Error('Say the due date as YYYY-MM-DD.');
       return todoAnswer(ctx, t, { ...t, due: input.date, remind: Boolean(t.remind) }, '');
     },
-    // Change a task's title, notes or reminder, with the edit form's limits (200 and 1000 letters) and its reminder rule. Notes
-    // sent as "" (the manifest's `clears`) clear them.
+    // Change a task's title, notes, reminder or phase, with the edit form's limits (200 and 1000 letters) and its reminder rule.
+    // Notes and phase sent as "" (the manifest's `clears`) clear them; a phase is one of the template's, else refused.
     updateTask(input, ctx) {
       const t = todoTask(input.task, ctx);
       const has = (k) => input[k] !== undefined && input[k] !== null;
-      if (!has('title') && !has('notes') && !has('remind')) throw new Error('Say what to change: title, notes or remind.');
+      if (!has('title') && !has('notes') && !has('remind') && !has('phase')) throw new Error('Say what to change: title, notes, remind or phase.');
       const next = { ...t };
       if (has('title')) {
         next.title = String(input.title).trim();
@@ -163,6 +179,10 @@
         if (typeof input.remind !== 'boolean') throw new Error('Say whether to remind with true or false.');
         if (input.remind && !next.due) throw new Error('A reminder needs a due date.');
         next.remind = input.remind;
+      }
+      if (has('phase')) {
+        if (typeof input.phase === 'string' && !input.phase.trim()) delete next.phase;
+        else next.phase = todoPhaseOf(input.phase, ctx);
       }
       return todoAnswer(ctx, t, next, '');
     },
