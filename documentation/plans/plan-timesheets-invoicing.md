@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides what the two modules do and who may see money; server-development, which builds the core extensions (summary fields, the search filter) and their checks; experience-design, which builds the two modules' first versions; Budget's module agent, which adds the billable mark in its own lane; and, once each module exists, its own module agent (started by Thomas). quality-assurance reads the money arithmetic and the issue step; content-manager documents once built.
 
-**Status:** Drafted 2026-12-08 by product-planner; not agreed, nothing built. Thomas, 2026-12-08: "we have budget for money. do we have any way to track time or hours? I've also been asked to add an 'invoicing' module." He then chose to plan timesheets and invoicing together, as two modules that work as a pair, and that invoicing is for a business billing its clients (decisions 1 and 2). Someone else asked him for invoicing, so the real use case is not fully known; the questions below are written so he can answer them without that person. This plan is the "later timesheets module" that [plan-projects-sizing-burndown](plan-projects-sizing-burndown.md) decision 3 left hours to.
+**Status:** Agreed 2026-12-08: Thomas answered all four questions the same day, each on the planner's recommendation (decisions 3 to 6). Nothing is built. Thomas has not yet said go or named the build kind. Drafted 2026-12-08 by product-planner. Thomas, 2026-12-08: "we have budget for money. do we have any way to track time or hours? I've also been asked to add an 'invoicing' module." He then chose to plan timesheets and invoicing together, as two modules that work as a pair, and that invoicing is for a business billing its clients (decisions 1 and 2). Someone else asked him for invoicing, so the real use case is not fully known; the questions were written so he could answer them without that person. This plan is the "later timesheets module" that [plan-projects-sizing-burndown](plan-projects-sizing-burndown.md) decision 3 left hours to.
 
 **What was read.** Nothing was run. Read from plans: [plan-projects-sizing-burndown](plan-projects-sizing-burndown.md) (decision 3), [plan-templates-redesign](plan-templates-redesign.md) (decision 21), [plan-budget-module](plan-budget-module.md), [plan-share-link](plan-share-link.md) (decision 4), [plan-attachments-vault](plan-attachments-vault.md), [plan-vault-picture-address](plan-vault-picture-address.md), [plan-object-handoff](plan-object-handoff.md), [plan-linked-objects](plan-linked-objects.md), [plan-agent-access](plan-agent-access.md), [plan-module-agents](plan-module-agents.md), and plan-phase-pace on branch `claude/plan-phase-pace` (not on `main`). Read as code, on `main` at `d758ffef`: `public/sdk/host.js` (`host.standard`, `host.share.page`, `host.files`, `host.library`, `host.uploads`, `host.objects.setLinks` and backlinks, `host.util.money`, `host.locale()`, `host.ui.currencySelect`), `public/module-actions.js` (`printFrame`), `server/module-guards.js`, `server/modules.js` (`SUMMARY_FIELDS`), the objects search in `server/index.js` (`has=amount`, `withheld`), `server/page-share.js`, `server/store.js` (the budget target and its currency), `modules/budget` (0.1.35), `modules/todo` (1.15.42), `modules/schedule` (Project, 0.1.59), `modules/goals`, `modules/calendar`, `modules/documents` (its Print and Markdown output) and `templates/*.json`. A search of GitHub issues for "invoice" and "timesheet" found none.
 
@@ -39,7 +39,7 @@ Budget counts money and only money (sizing-burndown decision 3). Projects counts
 | Numbering | Storage versions (a write with a stale version is refused) | 1, use them | A counter key written with its version gives one number per issue, never two. |
 | Tax | Nothing | 3, in Invoicing | Rates the person enters; arithmetic only. |
 | Currency | `space.budget.currency`, `host.locale()`, `host.util.money`, `currencySelect` | 1, use them | No conversion anywhere. |
-| Money arithmetic in cents | `toCents` and the settle-up rounding in `budget-lib.js` | 3 now, 2 later | Two modules would then each have cents arithmetic. File a `Core:` issue for a shared money helper when Invoicing is built, rather than copying a third time. |
+| Money arithmetic in cents | `toCents` and the settle-up rounding in `budget-lib.js` | 3 now, 2 later | Two modules would then each have cents arithmetic. Filed as #1626 ("Core: A shared money helper for whole-cent arithmetic"), rather than copying a third time. |
 | Printable page and PDF | `host.standard` Print, the browser's Save as PDF | 1, use it | A PDF file in the Vault needs core work that does not exist (question 3). |
 | Sharing with a client | `host.share.page` | 1, use it | A stored copy as of the day is what a sent invoice should be. Its rows and labelled lines carry an invoice without a new shape; a logo or a table layout on the shared page would be a core extension, not taken here. |
 | A client list | Nothing (booking pages keep visitors, not clients) | 3, in Invoicing | Only Invoicing needs it today. |
@@ -57,33 +57,42 @@ Thomas, 2026-12-08:
 1. **Timesheets and invoicing are planned together, as two modules that work as a pair.** People log hours against a task or a phase; invoicing turns hours, and Budget costs, into an invoice. Reason (the project manager's, which he chose): time stays useful to spaces that never invoice, such as School, Learning and Mentoring.
 2. **Invoicing is for a business billing its clients:** a studio or freelancer sending invoices to people outside the space, with a client name, an invoice number, a due date, tax and a printable page.
 
+Thomas, 2026-12-08, answering the plan's four questions, each on the planner's recommendation:
+
+3. **Each person logs their own hours; a moderator can fix anyone's; no timer for now.** Option 1A. Reason: logging your own work is why a team keeps timesheets, and the server's owner guard already enforces it; a timer adds a stored start, a closed page and time zones for little gain on day one.
+4. **Hourly rates are per person, and a client may have its own rate that replaces it. Rates live only in Invoices.** Option 2A. Reason: it covers a studio (a rate per person) and a freelancer (a rate per client), and keeping rates out of Timesheets keeps them from every member who can read hours.
+5. **Day one: Print (Save as PDF from the print window) and a share link a client opens with no account. No email, no saved PDF in the Vault.** Option 3A. Reason: both exist in core (`host.standard` Print, `host.share.page`); core sends no mail, and a PDF file in the Vault would be a week of new core work.
+6. **One invoice bills one space's hours and costs; clients and invoice numbers are shared across the environment.** Option 4A. Reason: a space is a job for a client, the objects search reads one space, and a business needs one client list and one number sequence.
+
 ## The options
 
-### 1. Who logs time, and how (question 1)
+Decided: 1A, 2A, 3A and 4A (decisions 3 to 6). The others are kept as the reasons.
 
-- **A. Each person types their own hours; a moderator may add or fix anyone's (lean).** A day, a duration, a note, billable or not, and optionally a task or phase. Uses the owner guard as it is. Rules out a running timer on day one.
+### 1. Who logs time, and how (decision 3)
+
+- **A. Each person types their own hours; a moderator may add or fix anyone's (decided).** A day, a duration, a note, billable or not, and optionally a task or phase. Uses the owner guard as it is. Rules out a running timer on day one.
 - **B. A, plus a start and stop timer.** Needs a stored start instant, a timer that survives a closed page and a second device, and a time zone for an entry that crosses midnight. About two more days and a new kind of bug.
 - **C. Only moderators log, for everyone.** Simplest permissions, but nobody logs their own work, which is the usual reason to have timesheets.
 
-### 2. Where rates live (question 2)
+### 2. Where rates live (decision 4)
 
 All options keep rates in Invoicing, never in Timesheets: Timesheets is readable by every member (its `view` is on for members), `guards.hidden` hides only from guests, so a rate stored in Timesheets would be read by every member.
 
-- **A. A rate per person, which a rate per client may replace (lean).** Covers a studio (each person has a rate) and a freelancer (one person, a rate per client).
+- **A. A rate per person, which a rate per client may replace (decided).** Covers a studio (each person has a rate) and a freelancer (one person, a rate per client).
 - **B. A rate per client only.** Simplest; one rate for everyone's hours for that client.
 - **C. A or B, plus a rate per kind of work** (design, meetings). Needs a work-kind field on every entry. Later, if asked.
 
-### 3. What an invoice does on day one (question 3)
+### 3. What an invoice does on day one (decision 5)
 
-- **A. A printable page and a share link (lean).** Print draws the invoice on paper; the browser's Save as PDF makes the file. Share makes a link the client opens with no account, a copy as of the day it was made. Both exist in core.
+- **A. A printable page and a share link (decided).** Print draws the invoice on paper; the browser's Save as PDF makes the file. Share makes a link the client opens with no account, a copy as of the day it was made. Both exist in core.
 - **B. A printable page only.** Least work; the person sends the PDF from their own mail.
 - **C. A or B, plus a PDF file saved in the Vault.** Needs a PDF maker (a library in the page, or one on the server) and a way for a non-library module to add a file to the Vault. Both are new core work, about a week; a separate plan.
 
 Email is not an option: core sends no mail. The person copies the link or attaches the PDF in their own mail.
 
-### 4. How far an invoice reaches (question 4)
+### 4. How far an invoice reaches (decision 6)
 
-- **A. An invoice belongs to one space; clients and numbering belong to the environment (lean).** A space is a job for a client; its invoices bill its hours and costs. One client list and one number sequence for the whole business. Simple permissions (the space's moderators).
+- **A. An invoice belongs to one space; clients and numbering belong to the environment (decided).** A space is a job for a client; its invoices bill its hours and costs. One client list and one number sequence for the whole business. Simple permissions (the space's moderators).
 - **B. An invoice may gather hours from several spaces of the same client.** Fits a freelancer with one space per project and a monthly bill per client. Needs an environment-scope invoice reading other spaces' objects, which the objects search does not do for a module today (it reads one space). Larger, and a core change.
 
 ### 5. One module or two
@@ -154,12 +163,12 @@ Small choices, written down so the build has no gaps; Thomas may overturn any.
 Each module gets its own module agent once it exists (Thomas starts it). The first version of each is built by experience-design.
 
 1. **Core: summary fields and the billable search** (server-development, core; about 1 day). Checks for each field and the filter.
-2. **Timesheets 0.1.0** (experience-design, then its module agent; about 3 to 4 days). Stored entry, the owner guard, the three views, the duration field, the actions, `modules/timesheets/test/`. Can start beside step 1; its summary needs step 1 to be useful to Invoices.
+2. **Timesheets 0.1.0** (experience-design, then its module agent; about 3 to 4 days). Stored entry, the owner guard, the three views, the duration field, the actions, `modules/timesheets/test/`. Can start beside step 1; its summary needs step 1 to be useful to Invoices. Unblocked by decision 3 (typed hours, no timer).
 3. **Budget's billable mark** (Budget's module agent; module lane; patch bump; about half a day). Needs step 1.
-4. **Invoices 0.1.0: clients, rates, drafts** (experience-design; about 3 days). Needs steps 1 to 3.
+4. **Invoices 0.1.0: clients, rates, drafts** (experience-design; about 3 days). Needs steps 1 to 3. Unblocked by decisions 4 (rates per person, replaced per client) and 6 (one space per invoice; clients and numbers per environment).
 5. **Invoices: send, numbers, payments, void** (experience-design; about 3 days; quality-assurance reads the arithmetic and the issue step). Needs 4.
-6. **Invoices: Print and Share** (experience-design; about 2 days). Needs 5.
-7. **A shared money helper** (filed as a `Core:` issue at step 4, planned separately), then Budget and Invoices move onto it.
+6. **Invoices: Print and Share** (experience-design; about 2 days). Needs 5. Unblocked by decision 5 (Print and a share link; no email, no PDF in the Vault).
+7. **A shared money helper** (#1626, "Core: A shared money helper for whole-cent arithmetic", planned separately), then Budget and Invoices move onto it.
 
 Honest scale: about two and a half to three weeks of building for the first versions, plus QA and documentation. Invoices is the larger and riskier half.
 
@@ -177,7 +186,9 @@ Honest scale: about two and a half to three weeks of building for the first vers
 2. **A sent invoice being rewritten.** If a sent invoice read its rates, hours or client from where they live, a later change would silently change a bill a client already has. Everything is frozen into the invoice at send, and the tests prove it.
 3. **Tax.** People will expect the product to know tax rules. It does not, and must not appear to. The person enters rates; the words say so.
 
-## Questions for Thomas
+## Questions for Thomas, answered
+
+All four were answered on 2026-12-08 with the recommended answer (a); see decisions 3 to 6. Kept as asked.
 
 1. **Who logs time?** (a) Each person types their own hours; a moderator can fix anyone's (recommended). (b) The same, plus a start and stop timer from day one. (c) Only moderators log, for everyone.
 2. **Where do hourly rates live?** (a) A rate per person, and a client may have its own rate that replaces it (recommended). (b) One rate per client only. (c) As (a), plus a rate per kind of work.
@@ -186,7 +197,7 @@ Honest scale: about two and a half to three weeks of building for the first vers
 
 ## What is not decided
 
-- The four questions above. Questions 1 to 3 block their own steps (2, 4, 6); question 4 blocks step 4.
+- The build kind. Thomas has not yet said go or named it.
 - How Budget leaves invoices out of its pulled-in costs (a rule in Budget, or a summary field for income). The builder settles it at step 4; neither touches Thomas's decisions.
 - Whether Learning's and Mentoring's "Time" name for Budget should change. Not this plan's to fix; flagged for Thomas.
 - Which templates turn the modules on (later).
