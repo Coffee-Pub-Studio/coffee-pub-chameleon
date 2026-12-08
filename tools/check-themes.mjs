@@ -253,9 +253,11 @@ await test('Store.importTheme: the 101st theme is refused with its sentence, and
 });
 
 // Only these parsers in the app read a body a page on another origin can send without asking first (text/plain, a
-// form, multipart): the theme import, the template and objects imports (a module's check, and Chat's), which refuse anything but their own origin. Every other body is JSON, which the browser won't send cross-origin without a
+// form, multipart): the theme import, the template and objects imports (a module's check, and Chat's), which refuse anything but their own origin,
+// and the browser's page report, which reads no session and keeps only fixed words, so it is open to any origin by design
+// (plan-server-log.md, step 7) and reads a body only after its own Content-Type check. Every other body is JSON, which the browser won't send cross-origin without a
 // preflight the server never answers. A new parser taking one of those types must be added here, with its guard.
-await test('only /api/themes/import, the two template imports and the objects checks read a body another origin can send; each is behind sameOriginOnly', () => {
+await test('only /api/themes/import, the two template imports, the objects checks and the page report read a body another origin can send; each is behind sameOriginOnly or the page report type check', () => {
   const src = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8');
   const SIMPLE = /text\/|x-www-form-urlencoded|multipart\/form-data|\*\/\*|=>/;
   const found = [];
@@ -265,7 +267,11 @@ await test('only /api/themes/import, the two template imports and the objects ch
     const takesSimple = type ? SIMPLE.test(type) : kind === 'text' || kind === 'urlencoded';
     if (takesSimple) found.push(name);
   }
-  assert.deepEqual(found.sort(), ['objectsFileText', 'templateFileText', 'themeFileText']);
+  assert.deepEqual(found.sort(), ['objectsFileText', 'pageReportBody', 'templateFileText', 'themeFileText']);
+  const reportUses = [...src.matchAll(/\bpageReportBody\b/g)].length;
+  assert.equal(reportUses, 2, 'the page report parser is declared once and used once');
+  assert.match(src, /app\.post\(pageReport\.PATH, \(req, res\) => \{[^]*?if \(!type\) return res\.status\(415\)[^\n]*\n\s*pageReportBody\(req, res,/,
+    'the page report parser runs only in its own route, after the Content-Type check');
   const uses = [...src.matchAll(/(?:app|hostRouter)\.(?:post|put|patch|delete)\(([^\n]*?\b(?:themeFileText|templateFileText|objectsFileText)\b[^\n]*)/g)].map((m) => m[1]);
   assert.equal(uses.filter((u) => u.includes('templateFileText')).length, 2, 'the template file parser is used by the two imports only');
   assert.equal(uses.filter((u) => u.includes('objectsFileText')).length, 2, 'the objects file parser is used by the module and Chat checks only');
