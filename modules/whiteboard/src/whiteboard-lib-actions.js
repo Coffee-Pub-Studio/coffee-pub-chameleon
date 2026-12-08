@@ -275,7 +275,8 @@
         if (WB_COMMENT_NOT_ON.has(on.type)) throw new Error('A comment can not be on a pen stroke or a highlighter stroke.');
         anchor = { block: on.id };
       }
-      const quote = hasSpot ? wbCommentPinQuote(on, wbFindWords) : wbCommentQuote(on, wbFindWords);
+      const words = (b) => wbCommentPlainWords(wbFindWords(b)); // no page here to read the markup
+      const quote = hasSpot ? wbCommentPinQuote(on, words) : wbCommentQuote(on, words);
       const named = (hasSpot && !anchor.block) ? 'a spot on the board' : `"${quote.length > 60 ? `${quote.slice(0, 59)}…` : quote}"`;
       return { comment: { object: `board:${board}`, text, anchor, quote, where: wbActBoardName(board, ctx) }, ref: wbActRef(board, ctx), data: { note: `Started a comment on ${named}`, board } };
     },

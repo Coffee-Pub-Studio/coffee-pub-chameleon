@@ -80,6 +80,19 @@
     const w = s.slice(a, z).replace(/^[-'’]+|[-'’]+$/g, '');
     return w.length > 80 ? `${w.slice(0, 79)}…` : w;
   }
+  // A block's words with their markup taken off, for a quote kept where there is no page to read them (an agent's request on the server):
+  // bold, italic, strike and code marks, list and heading marks at the start of a line, and a link kept as its words. One line, as the
+  // page's own plain text is.
+  function wbCommentPlainWords(text) {
+    return String(text == null ? '' : text)
+      .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+      .replace(/^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+|\d+[.)][ \t]+|>[ \t]?)/gm, '')
+      .replace(/(\*\*|__|~~|`)/g, '')
+      .replace(/(^|[\s(])[*_]+(?=\S)/g, '$1')
+      .replace(/(?<=\S)[*_]+(?=$|[\s).,;:!?])/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
   // The quote of a pin: the words of the block it is on, else the block's name, else "a spot on the board".
   const wbCommentPinQuote = (b, words) => (b ? wbCommentQuote(b, words) : 'a spot on the board');
   // Where a thread sits on the board, { x, y, pin }, or null when what it is on is not drawn: a block's thread at the block's top right
