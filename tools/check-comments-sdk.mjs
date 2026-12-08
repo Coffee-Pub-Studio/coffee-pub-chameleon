@@ -303,6 +303,12 @@ await test('the pure rules: threads cleaned, sections, summary, time, rights, ac
   assert.deepEqual(R.commentActions(theirs, { ok: true, comment: true, manage: true, key: 'k' }), { edit: false, remove: true }, 'manageComments deletes another\'s, never edits it');
   assert.deepEqual(R.commentActions(mine, { ok: true, comment: false, manage: false, key: 'k' }), { edit: false, remove: false }, 'no comment right: no write');
   assert.deepEqual(R.commentActions({ by: 'k', deleted: 5 }, { ok: true, comment: true, manage: true, key: 'k' }), { edit: false, remove: false });
+  // Moving a thread's pin (#1570): its starter, or manageComments; never another member, nor anyone without comment.
+  assert.equal(R.commentMayMove(mine, { ok: true, comment: true, manage: false, key: 'k' }), true, 'its starter');
+  assert.equal(R.commentMayMove(theirs, { ok: true, comment: true, manage: false, key: 'k' }), false, 'another member');
+  assert.equal(R.commentMayMove(theirs, { ok: true, comment: true, manage: true, key: 'k' }), true, 'manageComments');
+  assert.equal(R.commentMayMove(mine, { ok: true, comment: false, manage: true, key: 'k' }), false, 'no comment right');
+  assert.equal(R.commentMayMove(theirs, R.commentRights(null, 'sp')), false, 'a guest or nobody');
   assert.equal(R.commentSay(Object.assign(new Error('You are commenting too fast. Wait 12 seconds.'), { status: 429 })), 'You are commenting too fast. Wait 12 seconds.');
   assert.equal(R.commentSay(Object.assign(new Error("You can't comment here."), { status: 403, serverSaid: true })), "You can't comment here.", 'the server\'s sentence as sent');
   assert.equal(R.commentSay(Object.assign(new Error('HTTP 500'), { status: 500, serverSaid: false })), 'That did not work. Try again.');

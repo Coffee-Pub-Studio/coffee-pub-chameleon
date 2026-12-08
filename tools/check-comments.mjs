@@ -575,9 +575,26 @@ try {
     await expect('resolved must be true or false', 400, 'PATCH', T1, { cookie: sessions.pat, body: { resolved: 'yes' } });
     await expect('not both', 400, 'PATCH', T1, { cookie: sessions.pat, body: { resolved: true, quote: 'x' } });
     await expect('nothing', 400, 'PATCH', T1, { cookie: sessions.pat, body: {} });
-    const moved = await expect('re-anchor', 200, 'PATCH', T1, { cookie: sessions.sam, body: { anchor: { start: 40, end: 49 }, quote: 'new words' } });
+    // Moving the pin (#1570): its starter, or manageComments (a moderator, an owner, the admin); never another member, a guest or from
+    // another space, and a refusal leaves the pin where it was.
+    const moved = await expect('its starter moves the pin', 200, 'PATCH', T1, { cookie: sessions.pat, body: { anchor: { start: 40, end: 49 }, quote: 'new words' } });
     assert.deepEqual([moved.json.thread.anchor, moved.json.thread.quote], [{ start: 40, end: 49 }, 'new words']);
-    await expect('a bad anchor', 400, 'PATCH', T1, { cookie: sessions.sam, body: { anchor: { a: { b: { c: { d: { e: 1 } } } } }, quote: 'x' } });
+    const pinOf = async () => (await threads()).find((x) => x.id === t.id);
+    const notMine = await expect('another member who may comment', 403, 'PATCH', T1, { cookie: sessions.sam, body: { anchor: { start: 1, end: 2 }, quote: 'hijacked' } });
+    assert.equal(notMine.json.error, 'You can\'t move other people\'s comments.');
+    await expect('nor the quote alone', 403, 'PATCH', T1, { cookie: sessions.sam, body: { quote: 'hijacked' } });
+    assert.deepEqual([(await pinOf()).anchor, (await pinOf()).quote], [{ start: 40, end: 49 }, 'new words'], 'the refused move left the pin');
+    await expect('a guest', 403, 'PATCH', `${T1}&${guestS}`, { body: { anchor: { start: 1, end: 2 }, quote: 'guest' } });
+    const away = await call('PATCH', `/api/spaces/${T}/comments/${t.id}${Q}`, { cookie: sessions.out, body: { anchor: { start: 1, end: 2 }, quote: 'away' } });
+    assert.ok([403, 404].includes(away.status), `from another space: ${away.status} ${away.text}`);
+    const awayIn = await call('PATCH', `/api/spaces/${T}/comments/${t.id}${Q}`, { cookie: sessions.rate, body: { anchor: { start: 1, end: 2 }, quote: 'away' } });
+    assert.equal(awayIn.status, 404, `through a space the thread is not in, by someone in both: ${awayIn.status} ${awayIn.text}`);
+    assert.deepEqual((await pinOf()).anchor, { start: 40, end: 49 }, 'nobody refused moved it');
+    for (const [who, cookie, at] of [['a moderator', sessions.mo, 50], ['an owner', sessions.owner, 60], ['the admin', admin, 70]]) {
+      const r = await expect(`${who} moves another's pin`, 200, 'PATCH', T1, { cookie, body: { anchor: { start: at, end: at + 1 }, quote: who } });
+      assert.deepEqual(r.json.thread.anchor, { start: at, end: at + 1 });
+    }
+    await expect('a bad anchor', 400, 'PATCH', T1, { cookie: sessions.pat, body: { anchor: { a: { b: { c: { d: { e: 1 } } } } }, quote: 'x' } });
     // edit
     const cid = t.comments[0].id;
     const edited = await expect('its author edits', 200, 'PATCH', `${L}/${t.id}/${cid}${Q}`, { cookie: sessions.pat, body: { text: 'Rules thread, fixed', rev: 1 } });

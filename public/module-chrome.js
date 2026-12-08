@@ -630,6 +630,11 @@ export function commentActions(c, rights) {
   const own = c.by === rights.key;
   return { edit: own && rights.comment, remove: own ? rights.comment : rights.manage };
 }
+// Whether the person may move a thread's pin (a new anchor): its starter, or `manage` (the server's rule, #1570).
+export function commentMayMove(t, rights) {
+  if (!t || !rights || !rights.ok || !rights.comment) return false;
+  return t.by === rights.key || rights.manage;
+}
 // The words the column draws for a refused call: the server's sentence as it was sent (a 429 already says "Wait N seconds"), else a plain one.
 export function commentSay(err) {
   const said = err && typeof err.message === 'string' ? err.message.trim() : '';
