@@ -2268,7 +2268,7 @@ const PHASE_TALLY_TTL_MS = 5000; // a poll closing by its time makes an object d
 // The work's count for one space, { <phase id>: { done, total } }, kept per space while no counted module's data in it was written,
 // the modules on there and the phase ids are the same (ModuleData.memo, so per environment and bounded): the phases route, the
 // context and the frames' polls share one read. A write, a module switched on or off or a template change makes the next ask read again.
-// The same count serves the `goals` and the `parallel` measures.
+// The same count serves every measure.
 function phaseTallyOf(space, phases) {
   const scopeKey = scopeKeyOf('space', { spaceId: space.id });
   const counted = [];
@@ -2294,15 +2294,16 @@ function phaseTallyOf(space, phases) {
     return phaseMeasure.tallyOf(phases, out);
   });
 }
-// A space's phases with their state under its template's measure (server/phase-measure.js): { measure, phases }. The work is
-// counted only while the measure is `goals` or `parallel`.
+// A space's phases with their state under its template's measure (server/phase-measure.js): { measure, tally, phases }. The work
+// is counted under every measure while the template has phases (plan-phase-pace.md, decision 2), so each phase with work carries
+// `work: { done, total }`.
 function phaseStatesOf(spaceId) {
   const space = store.spaceById(spaceId);
   const look = store.lookOf(spaceId);
   const phases = phaseView(look.phases);
   const measure = look.phaseMeasure || 'dates';
   if (!space) return { measure, phases };
-  const tally = measure === 'goals' || measure === 'parallel' ? phaseTallyOf(space, phases) : null;
+  const tally = phases.length ? phaseTallyOf(space, phases) : null;
   return { measure, tally, phases: phaseMeasure.statesOf(phases, measure, space.phaseDone, tally, phaseMeasure.skippedOf(phases, space.phases)) };
 }
 
@@ -6278,8 +6279,9 @@ app.post('/api/spaces/:id/phases/cover', (req, res) => {
   res.json({ phases: result.phases });
 });
 // GET /api/spaces/:id/phases: { measure, phases } -- the template's phases as this space reads them, with the state the measure gives
-// (dates: none; progress: `done`; goals: `done` and `goals: { done, total }` while work names the phase; the first phase
-// not done is `current: true`; parallel: `done` and `work: { done, total }` on each, none current). For anyone who may enter the space, answered as /look answers (404 for anyone else).
+// (under every measure `work: { done, total }` on a phase that work names, counts only: the page computes the pace with
+// public/phases.js paceOf; dates: nothing more; progress: `done`; goals: `done`, decided by the work where there is some; under both
+// the first phase not done is `current: true`; parallel: `done` and `work` on each, { 0, 0 } with none, none current). For anyone who may enter the space, answered as /look answers (404 for anyone else).
 app.get('/api/spaces/:id/phases', (req, res) => {
   res.set('Cache-Control', 'no-store');
   const space = store.spaceById(req.params.id);
@@ -10487,8 +10489,8 @@ const aiContext = createContextBuilder({
   // The chat part goes only to an asker who may read this chat now (chatAccess's rule: an owner, or a member with chatRead).
   canReadChat: (who, space) => Boolean(who && who.user && (hasOwnerRights(who.user) || (userIsIn(who.user, space) && store.spacePermissions(who.user.key, space.id).chatRead))),
   serverZone: () => ics.serverZone(),
-  timelineOf: phaseRule.timelineOf,
-  templatePhases: (space) => phasesOfSpace(space && space.id),
+  phaseRule,
+  phaseStates: (space) => phaseStatesOf(space.id),
 });
 // The read tools for Chat's /ai and the Assistant view (slice 2, server/ai-tools.js): the same pool as the rollup's, read as
 // the person, every result admitted by the policy with part `lookup`.

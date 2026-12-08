@@ -2523,7 +2523,7 @@ let phaseIcons = {}; // phase id -> its icon, when the template gives one
 let envPhases = []; // the environment's phases, from /api/branding, cleaned by the rule: what Home and a space with no look of its own read
 let envPhaseIcons = {};
 // What the template's measure says of each phase of this space (GET /api/spaces/:id/phases, plan-templates-redesign.md, step 6):
-// { measure, phases: [{ id, label, done?, goals?: { done, total }, work?: { done, total }, current?, skipped? }] } while the measure is
+// { measure, phases: [{ id, label, done?, work?: { done, total }, current?, skipped? }] } while the measure is
 // goals, progress or parallel, else null.
 let phaseStates = null;
 let phaseMeasure = 'dates';

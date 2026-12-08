@@ -290,6 +290,7 @@ function world({ sees = {}, spaceSees = null, aiOff = false, noChatRead = [], ex
     return summaryOf(o, withText);
   };
   const chat = { s1: [] };
+  const phaseState = { measure: 'dates', work: {} };
   const links = [{ from: ref('research', 'note', 'n1'), to: ref('research', 'note', 'n2') }, { from: ref('research', 'note', 'n1'), to: ref('maps', 'place', 'p1') }, { from: ref('research', 'note', 'n1'), to: ref('research', 'note', 'o1', 'space', 's2') }];
   const ai = { moduleOn: () => true, ready: () => true, view: () => ({}), overCap: () => false, inFlight: () => 0, config: { sees }, key: () => 'sk-ai-key-SECRET-1234567' };
   const store = {
@@ -314,14 +315,15 @@ function world({ sees = {}, spaceSees = null, aiOff = false, noChatRead = [], ex
     guestsIn: () => ['Gus'],
     serverZone: () => 'UTC',
     now: () => Date.parse('2026-11-12T10:00:00Z'),
-    timelineOf: phaseRule.timelineOf,
-    templatePhases: () => PHASES,
+    phaseRule,
+    // The template's phases with their state (server/phase-measure.js statesOf's shape): `phaseState` sets the measure and the work.
+    phaseStates: () => ({ measure: phaseState.measure, phases: PHASES.map((p) => (phaseState.work[p.id] ? { ...p, work: phaseState.work[p.id] } : p)) }),
   });
   const who = (k) => ({ user: users[k] });
   let at = 1;
   const say = (spaceId, m) => { chat[spaceId] = chat[spaceId] || []; const msg = { id: `m${at}`, at: at++, ...m }; chat[spaceId].push(msg); return msg; };
   const turn = (spaceId, by, q, a) => { const qm = say(spaceId, { by, who: users[by].displayName, text: q, visibility: 'private', kind: 'command', command: 'ai' }); say(spaceId, { by, who: 'AI', text: a, visibility: 'private', kind: 'ai', replyTo: qm.id }); };
-  return { builder, policy, who, spaces, say, turn, chat, ref };
+  return { builder, policy, who, spaces, say, turn, chat, ref, phaseState };
 }
 const ASK = prompts.template('ask');
 const allText = (built) => JSON.stringify([built.context, built.material, built.history]);
@@ -414,6 +416,38 @@ await test('a phase the space skipped is left out of the phases the assistant is
   assert.deepEqual(names(both), ['Planning', 'The trip']);
   const unscheduled = { ...w.spaces[0], phases: { trip: { start: '2026-11-10', end: '2026-11-14' } } };
   assert.deepEqual(names(unscheduled), ['Planning', 'The trip', 'After']);
+});
+
+await test('each phase carries its work and its pace on the asker\'s today, under the template\'s measure (plan-phase-pace.md, step 3)', () => {
+  const w = world();
+  const phasesOf = (space, tz) => w.builder.build(w.who('pat'), space || w.spaces[0], { template: ASK, question: 'Are we on time?', tz }).context.phases;
+  // Today is 2026-11-12 (now, UTC): day 3 of The trip's 5 (Nov 10 to 14). Expected share 2.5 / 5; 1 of 10 done is 2 days behind.
+  w.phaseState.work = { trip: { done: 1, total: 10 }, plan: { done: 4, total: 4 }, after: { done: 0, total: 3 } };
+  assert.deepEqual(phasesOf(), [
+    { name: 'Planning', work: '4 of 4 done' }, // no dates of its own (the fixture's created day is not a day): no pace
+    { name: 'The trip', start: '2026-11-10', end: '2026-11-14', current: true, work: '1 of 10 done', pace: 'Behind by 2 days' },
+    { name: 'After', start: '2026-11-15', work: '0 of 3 done' }, // open-ended: no pace (small choice 8)
+  ]);
+  // The asker's time zone decides today: 10:00 UTC on Nov 12 is still Nov 11 in Pago Pago (UTC-11) (day 2: expected 1.5 of 5, 1 done is 1 behind: on pace).
+  assert.equal(phasesOf(null, 'Pacific/Pago_Pago')[1].pace, 'On pace');
+  // No work: no count, no pace.
+  w.phaseState.work = {};
+  assert.deepEqual(phasesOf().map((p) => [p.work, p.pace]), [[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+  // A skipped phase stays out, with its work.
+  w.phaseState.work = { after: { done: 0, total: 3 } };
+  const skipped = { ...w.spaces[0], phases: { ...DATES, after: { skipped: true } } };
+  assert.ok(!/After|0 of 3/.test(JSON.stringify(phasesOf(skipped))), 'the skipped phase and its work are not told');
+  // Under parallel: no timeline; each bar its own span (overlapping), never current, its pace from that span.
+  w.phaseState.measure = 'parallel';
+  w.phaseState.work = { plan: { done: 1, total: 4 }, trip: { done: 2, total: 2 }, after: { done: 0, total: 0 } };
+  const bars = { ...w.spaces[0], phases: { plan: { start: '2026-11-01', end: '2026-11-30' }, trip: { start: '2026-11-05', end: '2026-11-20' }, after: { start: '2026-11-01' } } };
+  assert.deepEqual(phasesOf(bars), [
+    { name: 'Planning', start: '2026-11-01', end: '2026-11-30', work: '1 of 4 done', pace: 'Behind by 4 days' }, // day 12 of 30: 11.5 - 7.5
+    { name: 'The trip', start: '2026-11-05', end: '2026-11-20', work: '2 of 2 done', pace: 'Done' },
+    { name: 'After' }, // only a start: no span, no pace; no work: no count
+  ]);
+  w.phaseState.measure = 'dates';
+  w.phaseState.work = {};
 });
 
 await test('the relevant objects: the best 15 by word match plus the next 7 days\' dated ones, and the budget cut in order', () => {

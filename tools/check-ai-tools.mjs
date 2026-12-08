@@ -215,8 +215,8 @@ function world({ sees = {}, spaceSees = null } = {}) {
     guestsIn: () => [],
     serverZone: () => 'UTC',
     now: () => Date.parse('2026-11-12T10:00:00Z'),
-    timelineOf: phaseRule.timelineOf,
-    templatePhases: () => [],
+    phaseRule,
+    phaseStates: () => ({ measure: 'dates', phases: [] }),
   });
   const tools = aiTools.createAiTools({ policy, listObjects, moduleLinks });
   const who = (k) => ({ user: users[k] });

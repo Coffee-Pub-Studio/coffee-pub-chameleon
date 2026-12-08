@@ -5,6 +5,7 @@
 //   progress -- the Done switch the owner or a moderator flips per phase (`space.phaseDone`, { <phase id>: true }).
 //   goals    -- every object that names the phase (a goal, a planner entry, a task: the `phase` of its refs summary, with a
 //               `done` beside it) is done; a phase nothing names uses the same switch.
+// That work is counted under every measure (`work: { done, total }`), so a phase with dates and work shows its pace.
 //   parallel -- the phases read side by side, each its own bar filling as its work is done (plan-progress-tracks.md): the same
 //               count as goals, but a phase is a bar of `work: { done, total }`, never the current one, and no Done switch.
 // For progress and goals the first phase that is not done is the current one.
@@ -39,33 +40,43 @@ function tallyOf(phases, summaries) {
   return out;
 }
 
-// The template's phases ([{ id, label, main?, icon? }]) with their state under `measure`:
-//   dates: the phases as they are. progress: each gains `done`. goals: each gains `done`, and `goals: { done, total }`
-//   while work names it (it is done when all of it is). Under progress and goals the first phase not done and not skipped
-//   also carries `current: true`. parallel: each gains `done` and `work: { done, total }` (a bar nothing names is { 0, 0 } and
-//   not done; a bar is done when total > 0 and done === total) and none is current. `switches` is the space's { <id>: true };
-//   `tally` is tallyOf's answer (goals and parallel); `skipped` the ids of the phases skipped on purpose (skippedOf): each
-//   carries `skipped: true`, is never done or current and counts no work, so the measure goes on to the next phase.
+// The template's phases ([{ id, label, main?, icon? }]) with their state under `measure`. Under every measure a phase that work
+// names carries `work: { done, total }` (plan-phase-pace.md, decision 2: the page reads its pace from it with public/phases.js
+// paceOf; the server sends counts, never pace):
+//   dates: the phases as they are, with `work`. progress: each gains `done` (the switch). goals: each gains `done`: it is done when
+//   all of its work is, and a phase no work names uses the switch. Under progress and goals the first phase not done and not
+//   skipped also carries `current: true`. parallel: each gains `done` and `work` (a bar nothing names is { 0, 0 } and not done; a
+//   bar is done when total > 0 and done === total) and none is current. `switches` is the space's { <id>: true }; `tally` is
+//   tallyOf's answer (null: nothing counted); `skipped` the ids of the phases skipped on purpose (skippedOf): each carries
+//   `skipped: true`, is never done or current and counts no work, so the measure goes on to the next phase.
 function statesOf(phases, measure, switches, tally, skipped) {
   const list = Array.isArray(phases) ? phases : [];
   const skips = new Set(Array.isArray(skipped) ? skipped : []);
+  const workOf = (id) => {
+    const counted = tally && Object.hasOwn(tally, id) ? tally[id] : null;
+    return counted && counted.total > 0 ? { done: counted.done, total: counted.total } : null;
+  };
   if (measure === 'parallel') {
     return list.map((p) => {
       if (skips.has(p.id)) return { ...p, skipped: true, done: false };
-      const counted = tally && Object.hasOwn(tally, p.id) ? tally[p.id] : null;
-      const work = counted && counted.total > 0 ? { done: counted.done, total: counted.total } : { done: 0, total: 0 };
+      const work = workOf(p.id) || { done: 0, total: 0 };
       return { ...p, done: work.total > 0 && work.done === work.total, work };
     });
   }
-  if (measure !== 'progress' && measure !== 'goals') return list.map((p) => ({ ...p, ...(skips.has(p.id) ? { skipped: true } : {}) }));
+  if (measure !== 'progress' && measure !== 'goals') {
+    return list.map((p) => {
+      if (skips.has(p.id)) return { ...p, skipped: true };
+      const work = workOf(p.id);
+      return { ...p, ...(work ? { work } : {}) };
+    });
+  }
   const on = cleanDone(switches);
   let current = false;
   return list.map((p) => {
     if (skips.has(p.id)) return { ...p, skipped: true, done: false };
-    const counted = measure === 'goals' && tally && Object.hasOwn(tally, p.id) ? tally[p.id] : null;
-    const t = counted && counted.total > 0 ? counted : null;
-    const done = t ? t.done === t.total : Object.hasOwn(on, p.id) && on[p.id] === true;
-    const out = { ...p, done, ...(t ? { goals: { done: t.done, total: t.total } } : {}) };
+    const work = workOf(p.id);
+    const done = measure === 'goals' && work ? work.done === work.total : Object.hasOwn(on, p.id) && on[p.id] === true;
+    const out = { ...p, done, ...(work ? { work } : {}) };
     if (!done && !current) { out.current = true; current = true; }
     return out;
   });

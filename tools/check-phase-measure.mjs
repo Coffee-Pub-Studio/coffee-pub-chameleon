@@ -69,11 +69,11 @@ await test('phase ids that are Object members are counted from entries and touch
   assert.equal(Object.prototype.total, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(t)).constructor, { done: 1, total: 2 });
   const states = M.statesOf(phases, 'goals', {}, t);
-  assert.deepEqual(states.map((p) => p.goals), ids.map(() => ({ done: 1, total: 2 })));
+  assert.deepEqual(states.map((p) => p.work), ids.map(() => ({ done: 1, total: 2 })));
   assert.equal(states.every((p) => p.done === false), true);
   // no entries and no switch: not done, and a prototype member is never mistaken for a count or a switch
   const bare = M.statesOf(phases, 'goals', {}, M.tallyOf(phases, []));
-  assert.equal(bare.every((p) => p.done === false && !p.goals), true);
+  assert.equal(bare.every((p) => p.done === false && !p.work), true);
   const all = M.tallyOf([{ id: 'constructor' }], [{ phase: 'constructor', done: true }]);
   assert.deepEqual(M.statesOf([{ id: 'constructor', label: 'c' }], 'goals', {}, all)[0].done, true);
   assert.equal(Object.total, undefined);
@@ -90,14 +90,15 @@ await test('progress: the switch decides, the first phase not done is current', 
   assert.deepEqual(M.statesOf(PHASES, 'progress', { start: true }, null).map((p) => [p.id, p.done, p.current]), [['start', true, undefined], ['build', false, true], ['wrap', false, undefined]]);
   assert.deepEqual(M.statesOf(PHASES, 'progress', { wrap: true }, null).map((p) => [p.id, p.done, p.current]), [['start', false, true], ['build', false, undefined], ['wrap', true, undefined]], 'a later one done does not move current');
   assert.deepEqual(M.statesOf(PHASES, 'progress', { start: true, build: true, wrap: true }, null).filter((p) => p.current), [], 'all done: none is current');
-  assert.deepEqual(M.statesOf(PHASES, 'progress', { start: true }, { start: { done: 0, total: 3 } })[0].goals, undefined, 'progress never counts goals');
+  const counted = M.statesOf(PHASES, 'progress', { start: true }, { start: { done: 0, total: 3 } });
+  assert.deepEqual([counted[0].done, counted[0].work, Object.hasOwn(counted[0], 'goals')], [true, { done: 0, total: 3 }, false], 'progress: the work is counted (for the pace) but the switch decides done; no goals field');
   assert.equal(M.statesOf(PHASES, 'progress', {}, null)[2].icon, 'flag', 'the rest of a phase is kept');
 });
 
 await test('a skipped phase is never done or current, under progress and goals: the measure goes on to the next one', () => {
   const skipped = ['build'];
   assert.deepEqual(M.statesOf(PHASES, 'progress', { start: true }, null, skipped).map((p) => [p.id, p.done, p.current, p.skipped]), [['start', true, undefined, undefined], ['build', false, undefined, true], ['wrap', false, true, undefined]]);
-  assert.deepEqual(M.statesOf(PHASES, 'goals', { start: true }, { build: { done: 0, total: 2 } }, skipped).map((p) => [p.id, p.done, p.current, p.goals, p.skipped]), [['start', true, undefined, undefined, undefined], ['build', false, undefined, undefined, true], ['wrap', false, true, undefined, undefined]], 'goals naming a skipped phase count for nothing');
+  assert.deepEqual(M.statesOf(PHASES, 'goals', { start: true }, { build: { done: 0, total: 2 } }, skipped).map((p) => [p.id, p.done, p.current, p.work, p.skipped]), [['start', true, undefined, undefined, undefined], ['build', false, undefined, undefined, true], ['wrap', false, true, undefined, undefined]], 'goals naming a skipped phase count for nothing');
   assert.deepEqual(M.statesOf(PHASES, 'dates', {}, null, skipped).map((p) => p.skipped), [undefined, true, undefined], 'under the dates it is only named');
   assert.deepEqual(M.statesOf(PHASES, 'progress', {}, null, undefined).map((p) => p.skipped), [undefined, undefined, undefined]);
   assert.deepEqual(M.skippedOf(PHASES, { build: { skipped: true }, start: { skipped: true }, wrap: { skipped: false }, gone: { skipped: true } }), ['build'], 'the first phase is never skipped; only true counts; an id the template lacks is not listed');
@@ -107,7 +108,7 @@ await test('a skipped phase is never done or current, under progress and goals: 
 await test('goals: done when every entry that names it is done; with none, the switch', () => {
   const tally = { build: { done: 2, total: 3 }, wrap: { done: 1, total: 1 } };
   const s = M.statesOf(PHASES, 'goals', { start: true, build: true }, tally);
-  assert.deepEqual(s.map((p) => [p.id, p.done, p.goals, p.current]), [
+  assert.deepEqual(s.map((p) => [p.id, p.done, p.work, p.current]), [
     ['start', true, undefined, undefined], // no entry names it: the switch
     ['build', false, { done: 2, total: 3 }, true], // entries decide; the switch does not
     ['wrap', true, { done: 1, total: 1 }, undefined],
@@ -120,10 +121,10 @@ await test('goals: done when every entry that names it is done; with none, the s
 await test('parallel: each phase gets its count, none is current, an empty phase is not done, the switches are not read', () => {
   const tally = { start: { done: 2, total: 2 }, build: { done: 1, total: 4 } };
   const s = M.statesOf(PHASES, 'parallel', { wrap: true }, tally);
-  assert.deepEqual(s.map((p) => [p.id, p.done, p.work, p.current, p.goals]), [
-    ['start', true, { done: 2, total: 2 }, undefined, undefined], // total > 0 and done === total
-    ['build', false, { done: 1, total: 4 }, undefined, undefined],
-    ['wrap', false, { done: 0, total: 0 }, undefined, undefined], // no work: an empty bar, not done, whatever the switch says
+  assert.deepEqual(s.map((p) => [p.id, p.done, p.work, p.current, Object.hasOwn(p, 'goals')]), [
+    ['start', true, { done: 2, total: 2 }, undefined, false], // total > 0 and done === total
+    ['build', false, { done: 1, total: 4 }, undefined, false],
+    ['wrap', false, { done: 0, total: 0 }, undefined, false], // no work: an empty bar, not done, whatever the switch says
   ]);
   assert.equal(s.some((p) => p.current), false, 'none is current');
   assert.equal(s[2].icon, 'flag', 'the rest of a phase is kept');
@@ -134,7 +135,7 @@ await test('parallel: each phase gets its count, none is current, an empty phase
   // a skipped phase: never done or current, and no bar count, under every measure that counts
   const skipped = M.statesOf(PHASES, 'parallel', {}, { build: { done: 2, total: 2 } }, ['build']);
   assert.deepEqual(skipped.map((p) => [p.id, p.done, p.work, p.skipped, p.current]), [['start', false, { done: 0, total: 0 }, undefined, undefined], ['build', false, undefined, true, undefined], ['wrap', false, { done: 0, total: 0 }, undefined, undefined]]);
-  assert.equal(M.statesOf(PHASES, 'goals', {}, { build: { done: 2, total: 2 } }, ['build'])[1].goals, undefined, 'goals: no count either');
+  assert.equal(M.statesOf(PHASES, 'goals', {}, { build: { done: 2, total: 2 } }, ['build'])[1].work, undefined, 'goals: no count either');
   // a phase called like an Object member is counted as any other
   const odd = M.tallyOf([{ id: 'constructor' }], [{ phase: 'constructor', done: true }]);
   assert.deepEqual(M.statesOf([{ id: 'constructor', label: 'c' }], 'parallel', {}, odd)[0].work, { done: 1, total: 1 });
@@ -356,7 +357,7 @@ try {
 
   await test('goals: entries decide, live; a phase no entry names uses the switch; only objects that name a known phase and have a done state count', async () => {
     await setTemplate({ phaseMeasure: 'goals' });
-    assert.deepEqual((await states(as(mia))).phases.map((p) => [p.id, p.done, p.goals, p.current]), [['start', false, undefined, true], ['build', false, undefined, undefined], ['wrap', false, undefined, undefined]], 'nothing names a phase yet: the switches');
+    assert.deepEqual((await states(as(mia))).phases.map((p) => [p.id, p.done, p.work, p.current]), [['start', false, undefined, true], ['build', false, undefined, undefined], ['wrap', false, undefined, undefined]], 'nothing names a phase yet: the switches');
     await put('plan:g1', { title: 'Ship it', phase: 'build', done: true, progress: 100 });
     await put('plan:g2', { title: 'Test it', phase: 'build', done: false, progress: 40 });
     await put('plan:g3', { title: 'Loose', done: false }); // names no phase
@@ -365,7 +366,7 @@ try {
     await put('note:n1', { title: 'A note', phase: 'build', done: false }); // a kind whose summary has no done: not counted
     await put('plan:o1', { title: 'Elsewhere', phase: 'build', done: false }, other.id); // another space
     let got = await states(as(mia));
-    assert.deepEqual(got.phases.map((p) => [p.id, p.done, p.goals, p.current]), [['start', false, undefined, true], ['build', false, { done: 1, total: 2 }, undefined], ['wrap', false, undefined, undefined]]);
+    assert.deepEqual(got.phases.map((p) => [p.id, p.done, p.work, p.current]), [['start', false, undefined, true], ['build', false, { done: 1, total: 2 }, undefined], ['wrap', false, undefined, undefined]]);
     // Decision 38, as accepted: whoever may write an entry decides the goals. A raw entry naming Build with done: false keeps it not
     // done, and the owner's switch cannot say otherwise.
     assert.deepEqual(answer(await asAdmin('PUT', `${phasesUrl}/build/done`, { done: true })), [409, { error: 'Build is done when every goal and task that names it is done, so it has no Done switch.' }]);
@@ -375,12 +376,12 @@ try {
     const link = (await asAdmin('POST', `/api/spaces/${space.id}/guest-link`, {})).json.space.guestToken;
     assert.ok(link, 'a guest link');
     const viaLink = await call(server, 'GET', `${phasesUrl}?guest=${link}`);
-    assert.deepEqual([viaLink.status, viaLink.json.measure, viaLink.json.phases[1].goals], [200, 'goals', { done: 1, total: 2 }]);
+    assert.deepEqual([viaLink.status, viaLink.json.measure, viaLink.json.phases[1].work], [200, 'goals', { done: 1, total: 2 }]);
     assert.equal((await call(server, 'GET', `/api/spaces/${other.id}/phases?guest=${link}`)).status, 404, 'that link, another space');
     assert.equal((await call(server, 'GET', phasesUrl)).status, 404, 'no sign-in and no link');
     await put('plan:g2', { title: 'Test it', phase: 'build', done: true });
     got = await states(as(mia));
-    assert.deepEqual(got.phases[1], { id: 'build', label: 'Build', main: true, done: true, goals: { done: 2, total: 2 } }, 'the entries all done');
+    assert.deepEqual(got.phases[1], { id: 'build', label: 'Build', main: true, done: true, work: { done: 2, total: 2 } }, 'the entries all done');
     const ctx = (await as(mia)('GET', `/api/modules/pm-plans/context?scope=space&space=${space.id}`)).json;
     assert.deepEqual(ctx.phases[1], got.phases[1], 'the same in the context');
     // the switch of a phase with entries is refused; of a phase with none it works and is read
@@ -390,9 +391,9 @@ try {
     assert.deepEqual(got.phases.map((p) => [p.id, p.done, p.current]), [['start', true, undefined], ['build', true, undefined], ['wrap', false, true]]);
     // a planner that is off is not read (the environment's enabled list decides what is on in a space, not the template: plan-template-modules.md, decision 3)
     assert.equal((await asAdmin('PATCH', '/api/modules/pm-plans', { enabled: false })).status, 200);
-    assert.deepEqual((await states(as(mia))).phases[1].goals, undefined, 'off: its entries name nothing');
+    assert.deepEqual((await states(as(mia))).phases[1].work, undefined, 'off: its entries name nothing');
     assert.equal((await asAdmin('PATCH', '/api/modules/pm-plans', { enabled: true })).status, 200);
-    assert.deepEqual((await states(as(mia))).phases[1].goals, { done: 2, total: 2 });
+    assert.deepEqual((await states(as(mia))).phases[1].work, { done: 2, total: 2 });
   });
 
   await test('a phase called constructor is measured by its goals and its Done switch answers 409', async () => {
@@ -400,7 +401,7 @@ try {
     await put('plan:c1', { title: 'One', phase: 'constructor', done: true });
     await put('plan:c2', { title: 'Two', phase: 'constructor', done: false });
     let got = await states(as(mia));
-    assert.deepEqual(got.phases.map((p) => [p.id, p.done, p.goals, p.current]), [['constructor', false, { done: 1, total: 2 }, true], ['wrap', false, undefined, undefined]]);
+    assert.deepEqual(got.phases.map((p) => [p.id, p.done, p.work, p.current]), [['constructor', false, { done: 1, total: 2 }, true], ['wrap', false, undefined, undefined]]);
     assert.deepEqual(answer(await asAdmin('PUT', `${phasesUrl}/constructor/done`, { done: true })), [409, { error: 'Build is done when every goal and task that names it is done, so it has no Done switch.' }]);
     assert.equal((await asAdmin('PUT', `${phasesUrl}/wrap/done`, { done: true })).status, 200, 'a phase no entry names still has the switch');
     await put('plan:c2', { title: 'Two', phase: 'constructor', done: true });
@@ -415,7 +416,7 @@ try {
     await put('plan:h2', { title: 'Odd2', phase: 'wrap', done: false, progress: -5 });
     await put('plan:h3', { title: 'Odd3', phase: 'wrap', done: false, progress: 'lots' });
     // a stored phase that is not a phase id never counts, whatever it holds
-    assert.equal((await states(as(mia))).phases[2].goals.total, 2, 'wrap counts the two with a real id');
+    assert.equal((await states(as(mia))).phases[2].work.total, 2, 'wrap counts the two with a real id');
   });
 
   // Work that fills phases, in a template of its own phases so the entries above count for nothing here (plan-progress-tracks.md, step 1).
@@ -440,7 +441,7 @@ try {
     await putEnv('task:e1', { title: 'On the environment list', phase: 'design', done: false }); // only a space's own objects count
     const got = await states(as(mia));
     assert.equal(got.measure, 'goals');
-    assert.deepEqual(got.phases.map((p) => [p.id, p.done, p.goals, p.work, p.current]), [['design', false, { done: 3, total: 5 }, undefined, true], ['dev', false, { done: 0, total: 1 }, undefined, undefined], ['product', false, undefined, undefined, undefined]]);
+    assert.deepEqual(got.phases.map((p) => [p.id, p.done, Object.hasOwn(p, 'goals'), p.work, p.current]), [['design', false, false, { done: 3, total: 5 }, true], ['dev', false, false, { done: 0, total: 1 }, undefined], ['product', false, false, undefined, undefined]]);
     assert.equal(P_RULE.tallyWords(got), '3 of 5 done', 'the strip and the sheet say "3 of 5 done", not "goals"');
     assert.equal(P_RULE.ruleWords('goals'), 'Set by work: a phase is done when every goal and task in it is done.');
     // a task counts toward the Done switch's refusal too
@@ -449,7 +450,7 @@ try {
     assert.equal((await states(as(mia))).phases[1].done, true, 'a task done finishes its phase');
     // a module that maps no phase counts for nothing: the note kind names one but has no done state
     await put('note:n2', { title: 'A note', phase: 'product', done: true });
-    assert.equal((await states(as(mia))).phases[2].goals, undefined);
+    assert.equal((await states(as(mia))).phases[2].work, undefined);
   });
 
   await test('parallel: each phase is a bar with its work; no current phase, no Done switch, a skipped phase has no bar', async () => {
@@ -457,10 +458,10 @@ try {
     const before = JSON.stringify(stored());
     const got = await states(as(mia));
     assert.equal(got.measure, 'parallel');
-    assert.deepEqual(got.phases.map((p) => [p.id, p.label, p.color, p.icon, p.done, p.work, p.current, p.goals]), [
-      ['design', 'Design', '#1e5fd0', undefined, false, { done: 3, total: 5 }, undefined, undefined],
-      ['dev', 'Development', undefined, 'code', true, { done: 1, total: 1 }, undefined, undefined],
-      ['product', 'Product', undefined, undefined, false, { done: 0, total: 0 }, undefined, undefined], // no work: an empty bar, not done
+    assert.deepEqual(got.phases.map((p) => [p.id, p.label, p.color, p.icon, p.done, p.work, p.current, Object.hasOwn(p, 'goals')]), [
+      ['design', 'Design', '#1e5fd0', undefined, false, { done: 3, total: 5 }, undefined, false],
+      ['dev', 'Development', undefined, 'code', true, { done: 1, total: 1 }, undefined, false],
+      ['product', 'Product', undefined, undefined, false, { done: 0, total: 0 }, undefined, false], // no work: an empty bar, not done
     ], 'the shape of GET /phases');
     assert.equal(P_RULE.tallyWords(got), '4 of 6 done', 'the line across all the bars');
     assert.equal(P_RULE.ruleWords(got.measure), 'Fills as work is done.');
@@ -493,9 +494,34 @@ try {
     assert.deepEqual((await states(as(mia))).phases.map((p) => [p.id, p.work]), [['design', { done: 3, total: 5 }]]);
     await setTemplate({ phases: [] });
     assert.deepEqual(answer(await as(mia)('GET', phasesUrl)), [200, { measure: 'parallel', phases: [] }]);
-    // under the other measures there is no `work`
+    // side by side bars may have their own start and end, overlapping allowed (plan-phase-pace.md, decision 4); the sequence's
+    // rules do not apply, an end before its start is refused with the rule's sentence, and nothing of a refusal is stored
+    await setTemplate({ phases: WORK, phaseMeasure: 'parallel' });
+    const bars = { design: { start: '2026-01-05', end: '2026-03-30' }, dev: { start: '2026-01-05', end: '2026-02-10' }, product: { start: '2026-02-01', end: '2026-02-28' } };
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: bars })).status, 200, 'overlapping bars, each with an end');
+    assert.deepEqual(stored().phases, bars, 'stored as sent');
+    assert.deepEqual(P_RULE.barSpansOf(WORK, stored().phases), bars, 'each bar its own span');
+    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: { dev: { start: '2026-02-10', end: '2026-02-01' } } })), [400, { error: "Development can't end before it starts, 2026-02-10." }]);
+    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: { dev: { start: 'soon' } } })), [400, { error: "Development's start must be a day written as YYYY-MM-DD." }]);
+    assert.deepEqual(stored().phases, bars, 'nothing of a refusal is stored');
+    // the same dates under a measure in order are refused: only the main and the last phase have an end there
+    await setTemplate({ phases: WORK, phaseMeasure: 'goals' });
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: bars })).status, 400, 'in order, the sequence\'s rules apply');
+    assert.equal((await asAdmin('PATCH', `/api/spaces/${space.id}`, { phases: null })).status, 200);
+    // under every other measure a phase that work names carries `work` too (for its pace); never a `goals` field
+    for (const measure of ['dates', 'progress', 'goals']) {
+      await setTemplate({ phases: WORK, phaseMeasure: measure });
+      const got2 = await states(as(mia));
+      assert.equal(got2.measure, measure);
+      assert.deepEqual(got2.phases.map((p) => [p.id, p.work, Object.hasOwn(p, 'goals')]), [['design', { done: 3, total: 5 }, false], ['dev', { done: 1, total: 1 }, false], ['product', { done: 1, total: 1 }, false]], `${measure}: work on each phase work names`);
+      const ctx2 = (await as(mia)('GET', `/api/modules/pm-plans/context?scope=space&space=${space.id}`)).json;
+      assert.deepEqual(ctx2.phases.map((p) => p.work), got2.phases.map((p) => p.work), `${measure}: the same in the context (host.phases())`);
+    }
+    // under goals the work decides done (decision 38); under progress the switch does, whatever the work says
+    await setTemplate({ phases: WORK, phaseMeasure: 'goals' });
+    assert.deepEqual((await states(as(mia))).phases.map((p) => [p.id, p.done]), [['design', false], ['dev', true], ['product', true]]);
     await setTemplate({ phases: WORK, phaseMeasure: 'progress' });
-    assert.equal((await states(as(mia))).phases.some((p) => 'work' in p), false);
+    assert.deepEqual((await states(as(mia))).phases.map((p) => [p.id, p.done]), [['design', false], ['dev', false], ['product', false]]);
     await setTemplate({ phases: PHASES, phaseMeasure: 'goals' });
   });
 
@@ -523,9 +549,9 @@ try {
     assert.equal(done.phase, 'design', 'ticking keeps the phase');
     await setTemplate({ phases: WORK2, phaseMeasure: 'goals' });
     const read = async () => (await as(mia)('GET', url)).json;
-    assert.deepEqual((await read()).phases.map((p) => [p.id, p.goals]), [['design', { done: 0, total: 2 }], ['dev', undefined]], 'two open tasks name Design; the third names none');
+    assert.deepEqual((await read()).phases.map((p) => [p.id, p.work]), [['design', { done: 0, total: 2 }], ['dev', undefined]], 'two open tasks name Design; the third names none');
     await putTask('r1', done);
-    assert.deepEqual((await read()).phases.map((p) => [p.id, p.goals]), [['design', { done: 1, total: 2 }], ['dev', undefined]], 'a done task moves a goals phase');
+    assert.deepEqual((await read()).phases.map((p) => [p.id, p.work]), [['design', { done: 1, total: 2 }], ['dev', undefined]], 'a done task moves a goals phase');
     await setTemplate({ phaseMeasure: 'parallel' });
     assert.deepEqual((await read()).phases.map((p) => [p.id, p.work, p.done]), [['design', { done: 1, total: 2 }, false], ['dev', { done: 0, total: 0 }, false]], 'and a parallel bar');
     // Cleared ("" on updateTask) it names no phase, so it counts for nothing.
@@ -560,23 +586,23 @@ try {
     const cookie = cookieOf(await call(big, 'POST', '/api/login', { body: { login: 'admin', password: 'admin-password-1' } }));
     const get = () => call(big, 'GET', phasesUrl, { cookie });
     const cold = await get();
-    assert.deepEqual(cold.json.phases[1].goals, { done: 2500, total: 5000 });
+    assert.deepEqual(cold.json.phases[1].work, { done: 2500, total: 5000 });
     const t0 = process.hrtime.bigint();
     const warm = await get();
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    assert.deepEqual(warm.json.phases[1].goals, { done: 2500, total: 5000 });
+    assert.deepEqual(warm.json.phases[1].work, { done: 2500, total: 5000 });
     assert.ok(ms < 50, `a warm ask took ${ms.toFixed(1)} ms`);
     const t1 = process.hrtime.bigint();
     const many = await Promise.all(Array.from({ length: 50 }, () => get()));
     const total = Number(process.hrtime.bigint() - t1) / 1e6;
-    assert.ok(many.every((r) => r.json.phases[1].goals.total === 5000));
+    assert.ok(many.every((r) => r.json.phases[1].work.total === 5000));
     assert.ok(total < 1000, `fifty asks took ${total.toFixed(0)} ms`);
     const w = await call(big, 'PUT', `/api/modules/pm-plans/data/plan%3Ab1?scope=space&space=${space.id}`, { cookie, body: { value: { title: 'Goal 1', phase: 'build', done: true } } });
     assert.equal(w.status, 200, w.text);
-    assert.deepEqual((await get()).json.phases[1].goals, { done: 2501, total: 5000 }, 'the next ask sees the write');
+    assert.deepEqual((await get()).json.phases[1].work, { done: 2501, total: 5000 }, 'the next ask sees the write');
     const del = await call(big, 'DELETE', `/api/modules/pm-plans/data/plan%3Ab3?scope=space&space=${space.id}`, { cookie });
     assert.equal(del.status, 200, del.text);
-    assert.deepEqual((await get()).json.phases[1].goals, { done: 2501, total: 4999 }, 'and a delete');
+    assert.deepEqual((await get()).json.phases[1].work, { done: 2501, total: 4999 }, 'and a delete');
     await stopServer();
     fs.rmSync(file);
     await startServer();

@@ -1513,9 +1513,10 @@ export function createSpaceSetup(deps) {
       if (!box) continue;
       box.hidden = note.hidden || p.skipped === true; // a skipped phase has no Done switch
       if (box.hidden) continue;
-      const counted = p.goals && p.goals.total > 0;
+      // Under goals the work decides a phase it names (no switch); under progress the switch decides, whatever work names it.
+      const counted = goals && p.work && p.work.total > 0;
       box.innerHTML = counted
-        ? `<span class="phase-row-count">${p.goals.done} of ${p.goals.total} done</span>${p.done ? ' <span class="sdk-chip-tag" data-tone="ok">Done</span>' : ''}`
+        ? `<span class="phase-row-count">${p.work.done} of ${p.work.total} done</span>${p.done ? ' <span class="sdk-chip-tag" data-tone="ok">Done</span>' : ''}`
         : `<label class="sdk-choice-row phase-row-switch"><span class="sdk-choice-text">Done</span><input type="checkbox" class="sdk-switch" role="switch" data-phase-done="${esc(p.id)}" aria-label="${esc(p.label)} is done"${p.done ? ' checked' : ''}></label>`;
       box.closest('.phase-row').classList.toggle('done', p.done === true);
     }
