@@ -1333,7 +1333,10 @@ nav.register({
     setTimeout(() => { if ($('settings').hidden || $('settings').dataset.group !== 'more') openSettings('more'); }, 50);
   },
 }).classList.add('call-settings-link');
-topbarEl.querySelector('#nav-toggle')?.addEventListener('click', () => nav.draw('primary'));
+// The phone drawer's rows are laid out from each tab's measured faces and caret (--side-w, fitTabSides), which is gone while the drawer is
+// closed (nothing is drawn to measure). Measured here, in the press that opens it, the first layout after it opens has them: a row
+// is one line from the first frame and a button under a finger does not move when the ResizeObserver above measures a frame later.
+topbarEl.querySelector('#nav-toggle')?.addEventListener('click', () => { fitTabSides(); nav.draw('primary'); });
 
 // --- the live stream (space-live.js; plan-realtime-optional-livekit.md, steps 2 and 3) ------------------------------
 // One per page. In a space (or an aside) from entering it until leaving it (step 5): entering is opening it (join() and
