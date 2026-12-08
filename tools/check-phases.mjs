@@ -548,7 +548,7 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   assert.ok(Math.abs(seg(t, 1).progress - 2.5 / 15) < 1e-9, 'how far into it: the middle of today\'s day');
   assert.equal(seg(t, 0).progress, null);
   assert.equal(seg(t, 1).days, 15);
-  assert.deepEqual(t.close, { tally: '', rule: 'Set by the dates on the timeline.', next: 'Buffer in 13 days' }, 'no tally under the dates, the rule is said; the next phase and when');
+  assert.deepEqual(t.close, { tally: '', pace: null, rule: 'Set by the dates on the timeline.', next: 'Buffer in 13 days' }, 'no tally under the dates, the rule is said; the next phase and when');
   assert.deepEqual(t.next, { label: 'Buffer', days: 13, main: false });
   assert.equal(t.said, 'Phase 2 of 6, Booking. Set by the dates on the timeline. Buffer in 13 days', 'the rule is in the words a screen reader hears (issue 1572)');
   assert.equal(track('2026-09-24').close.next, 'Buffer tomorrow', 'the day before');
@@ -609,10 +609,15 @@ await test('phaseTrack: "Phase N of M", each segment\'s words, the tally and wha
   assert.equal(seg(t, 2).progress, null);
   assert.ok(Math.abs(seg(t, 4).progress - 2.5 / 10) < 1e-9, 'the line is time: it stays where today falls');
   // Under goals: the goals done in the phase now.
-  const goals = { measure: 'goals', phases: [{ id: 'planning', done: true, goals: { done: 2, total: 2 } }, { id: 'booking', current: true, goals: { done: 1, total: 3 } }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] };
+  const goals = { measure: 'goals', phases: [{ id: 'planning', done: true, work: { done: 2, total: 2 } }, { id: 'booking', current: true, work: { done: 1, total: 3 } }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] };
   t = track('2026-09-12', dates, TRAVEL, goals);
   assert.equal(t.close.tally, '1 of 3 done', 'work done (a goal, a task), in words');
-  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 done. Set by work: a phase is done when every goal and task in it is done. Buffer in 13 days');
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 3 done. Ahead by 2 days. Set by work: a phase is done when every goal and task in it is done. Buffer in 13 days', 'the label phase\'s pace after the count');
+  assert.deepEqual([t.close.pace.state, t.close.pace.words, t.close.pace.tone], ['ahead', 'Ahead by 2 days', 'ok']);
+  assert.ok(Math.abs(seg(t, 1).fill - 1 / 3) < 1e-9, 'the fill in the phase now is the work\'s share');
+  assert.ok(Math.abs(seg(t, 1).progress - 2.5 / 15) < 1e-9, 'and the line stays at today');
+  assert.equal(seg(t, 1).tip, 'Booking, Sep 10 to 24 · day 3 of 15, now, ahead by 2 days', 'the tip says the pace');
+  assert.deepEqual([seg(t, 0).pace.state, seg(t, 0).fill], ['done', null], 'a past phase with all its work done: Done, and no fill (it is not the phase now)');
   assert.equal(t.close.rule, 'Set by work: a phase is done when every goal and task in it is done.');
   assert.equal(P.ruleWords(undefined), P.ruleWords('dates'), 'no measure is the dates');
   assert.equal(P.ruleWords('parallel'), 'Fills as work is done.');
@@ -662,7 +667,7 @@ await test('phaseBars: the side by side bars and their words (plan-progress-trac
   assert.deepEqual(b.bars.map((x) => x.icon), ['pen-ruler', '', '']);
   assert.deepEqual(b.bars.map((x) => Math.round(x.fraction * 100)), [44, 20, 0]);
   assert.deepEqual(b.label, { of: 'Phases', name: '6 of 19 done' }, 'the label: all the work');
-  assert.deepEqual(b.close, { tally: '6 of 19 done', rule: 'Fills as work is done.' }, 'tallyWords and ruleWords');
+  assert.deepEqual(b.close, { tally: '6 of 19 done', pace: null, rule: 'Fills as work is done.' }, 'tallyWords and ruleWords; no dates, no pace');
   assert.equal(b.close.tally, P.tallyWords(side([{ id: 'design', work: { done: 4, total: 9 } }, { id: 'dev', work: { done: 2, total: 10 } }, { id: 'product', work: { done: 0, total: 0 } }])), 'the same count as tallyWords');
   assert.equal(b.said, 'Design, 4 of 9 done; Development, 2 of 10 done; Product, no work yet. 6 of 19 done. Fills as work is done');
   assert.deepEqual(b.bars.map((x) => x.said), ['Design, 4 of 9 done', 'Development, 2 of 10 done', 'Product, no work yet']);
@@ -718,8 +723,178 @@ await test('the SDK: host.phases() carries the side-by-side states, and host.uti
   const bands = host.util.phaseTimeline({ today: '2026-09-12' });
   assert.equal(bands.length, 2);
   assert.ok(bands.every((b) => b.dated === false && b.start === null && b.end === null && b.current === false), 'undated bands: nothing for a wash, a rail or a band to draw');
+  assert.ok(bands.every((b) => b.pace === null), 'undated bands have no pace');
   host = await read('goals', side.map(({ work, ...p }) => p));
   assert.ok(host.util.phaseTimeline({ today: '2026-09-12' })[0].dated, 'under any other measure the first phase starts the day the space was made');
+  // Each band carries its pace (plan-phase-pace.md), from host.phases()'s work; host.util.phasePace(id) gives one phase's, under any measure.
+  // The space: created CREATED (2026-09-01), Booking from 09-10 open-ended, so Planning runs 09-01 to 09-09.
+  const TWO = [{ id: 'planning', label: 'Planning', work: { done: 1, total: 9 } }, { id: 'booking', label: 'Booking', work: { done: 0, total: 3 } }];
+  for (const measure of ['dates', 'progress', 'goals']) {
+    host = await read(measure, TWO);
+    const paced = host.util.phaseTimeline({ today: '2026-09-05' });
+    assert.deepEqual(paced.map((b) => b.pace && b.pace.words), ['Behind by 4 days', null], `${measure}: day 5 of 9, 1 of 9 done (4.5 - 1, rounded); the open-ended one is not judged`);
+    assert.deepEqual(host.util.phasePace('planning', { today: '2026-09-05' }), paced[0].pace, `${measure}: phasePace is the band's`);
+    assert.equal(host.util.phasePace('booking', { today: '2026-09-05' }), null);
+    assert.equal(host.util.phasePace('nope'), null, 'no such phase');
+    assert.deepEqual(host.util.phaseTimeline({ today: '2026-09-05', dates: { booking: { start: '2026-09-10' } } }).map((b) => b.pace), [null, null], 'another space\'s dates: no pace (the work is this space\'s)');
+  }
+  // Under parallel, the bar's own span: the space's dates give Booking a start only, so no pace; with a span, its pace.
+  host = await read('parallel', TWO.map((p) => ({ ...p, done: false })));
+  assert.equal(host.util.phasePace('booking', { today: '2026-09-12' }), null, 'a bar with only a start');
+  const { host: barHost } = win.createHost({ call: async (name) => (name === 'hello' ? { phases: TWO.map((p) => ({ ...p, done: false })), phaseMeasure: 'parallel', space: { id: 's1', createdAt: CREATED, phases: { booking: { start: '2026-09-10', end: '2026-09-19' }, planning: { skipped: true } } } } : {}), root: doc, rootElement: doc.documentElement, elementAt: () => null, applyTheme: noop });
+  await barHost.ready();
+  assert.equal(barHost.util.phasePace('booking', { today: '2026-09-12' }).words, 'Behind by 3 days', 'day 3 of 10: 2.5 - 0, rounded 3');
+  assert.ok(barHost.util.phaseTimeline({ today: '2026-09-12' }).every((b) => b.pace === null && !b.dated), 'the bands stay undated, with no pace');
+});
+
+await test('paceOf: the work against the dates (plan-phase-pace.md, "How on pace is computed")', () => {
+  // A 10-day phase, Jan 1 to 10. Day k's expected share is (k - 0.5) / 10; the gap is (expected - done / total) * 10, rounded.
+  const S = { start: '2026-01-01', end: '2026-01-10' };
+  const pace = (done, total, today, span = S) => P.paceOf(span, { done, total }, today);
+  assert.equal(pace(0, 10, '2025-12-31'), null, 'before its start: not judged');
+  assert.deepEqual(pace(0, 10, '2026-01-01'), { state: 'on', days: 0, left: 10, words: 'On pace', said: 'on pace', tone: 'ok' }, 'the first day: half a day expected, within the slack');
+  assert.deepEqual(pace(5, 10, '2026-01-05'), { state: 'on', days: 0, left: 5, words: 'On pace', said: 'on pace', tone: 'ok' }, 'mid-phase on pace');
+  assert.deepEqual(pace(1, 10, '2026-01-05'), { state: 'behind', days: 4, left: 9, words: 'Behind by 4 days', said: 'behind by 4 days', tone: 'warn' }, 'behind: 4.5 - 1 = 3.5, rounded 4');
+  assert.deepEqual(pace(2, 10, '2026-01-05').words, 'Behind by 3 days', 'behind by 3: 4.5 - 2 = 2.5, rounded 3');
+  assert.deepEqual(pace(7, 10, '2026-01-05'), { state: 'ahead', days: 2, left: 3, words: 'Ahead by 2 days', said: 'ahead by 2 days', tone: 'ok' }, 'ahead by 2: 4.5 - 7 = -2.5, rounded -2');
+  assert.deepEqual(pace(10, 10, '2026-01-03'), { state: 'done', days: 0, left: 0, words: 'Done', said: 'done', tone: 'neutral' }, 'all done early');
+  assert.deepEqual(pace(10, 10, '2025-12-01').state, 'done', 'all done: Done at any time, even before the start');
+  assert.deepEqual(pace(6, 10, '2026-01-13'), { state: 'late', days: 3, left: 4, words: 'Late: 4 left', said: 'late, 4 left', tone: 'danger' }, 'past its end with work open: Late, with what is left');
+  assert.deepEqual(pace(9, 10, '2026-01-11').words, 'Late: 1 left', 'the day after the end');
+  assert.equal(pace(0, 10, '2026-01-10').state, 'behind', 'its last day is still while it runs, never Late');
+  // The slack: one day, or a twentieth of the phase's days when that is more.
+  assert.deepEqual([pace(4, 10, '2026-01-05').state, pace(4, 10, '2026-01-05').days], ['on', 0], 'a gap of 1 day (0.5 rounded 1): on pace');
+  assert.deepEqual([pace(3, 10, '2026-01-05').state, pace(3, 10, '2026-01-05').days], ['behind', 2], 'a gap of 2 days (1.5 rounded 2): behind, past the one-day slack');
+  const LONG = { start: '2026-01-01', end: '2026-03-31' }; // 90 days: the slack is 4.5 days
+  assert.equal(P.daysBetween(LONG.start, LONG.end) + 1, 90);
+  // Day 46: expected 45.5 / 90. done / 100 * 90 gives a gap of 45.5 - 0.9 * done.
+  assert.deepEqual([P.paceOf(LONG, { done: 46, total: 100 }, '2026-02-15').state], ['on'], 'gap 4.1, rounded 4: within 4.5');
+  assert.deepEqual([P.paceOf(LONG, { done: 45, total: 100 }, '2026-02-15').state, P.paceOf(LONG, { done: 45, total: 100 }, '2026-02-15').days], ['behind', 5], 'gap 5, rounded 5: past 4.5');
+  assert.deepEqual([P.paceOf(LONG, { done: 56, total: 100 }, '2026-02-15').state, P.paceOf(LONG, { done: 56, total: 100 }, '2026-02-15').days], ['ahead', 5], 'gap -4.9, rounded -5: past 4.5');
+  assert.deepEqual([P.paceOf(LONG, { done: 55, total: 100 }, '2026-02-15').state], ['on'], 'gap -4, rounded -4: within 4.5');
+  assert.deepEqual([P.paceOf(LONG, { done: 57, total: 100 }, '2026-02-15').state, P.paceOf(LONG, { done: 57, total: 100 }, '2026-02-15').days], ['ahead', 6], 'gap -5.8, rounded -6: ahead');
+  // A one-day phase: expected 0.5; nothing done is half a day behind, within the slack.
+  const ONE = { start: '2026-01-05', end: '2026-01-05' };
+  assert.equal(P.paceOf(ONE, { done: 0, total: 4 }, '2026-01-05').state, 'on');
+  assert.equal(P.paceOf(ONE, { done: 0, total: 4 }, '2026-01-06').words, 'Late: 4 left');
+  // Not judged: no end (an open-ended phase), no start, no work, no day, nonsense.
+  assert.equal(P.paceOf({ start: '2026-01-01', end: null }, { done: 1, total: 4 }, '2026-01-05'), null, 'no end');
+  assert.equal(P.paceOf({ start: null, end: '2026-01-10' }, { done: 1, total: 4 }, '2026-01-05'), null, 'no start');
+  assert.equal(pace(0, 0, '2026-01-05'), null, 'zero total work');
+  assert.equal(P.paceOf(S, null, '2026-01-05'), null, 'no work at all');
+  assert.equal(P.paceOf(S, { done: 1, total: 4 }, null), null, 'no day');
+  assert.equal(P.paceOf(null, { done: 1, total: 4 }, '2026-01-05'), null, 'no span');
+  assert.equal(P.paceOf({ start: '2026-01-10', end: '2026-01-01' }, { done: 1, total: 4 }, '2026-01-05'), null, 'an end before its start');
+  assert.equal(pace(12, 10, '2026-01-05').state, 'done', 'done never passes total');
+  // The words a person reads, from the plan's table.
+  assert.equal(P.paceOf({ start: '2026-01-01', end: '2026-01-30' }, { done: 0, total: 30 }, '2026-01-03').words, 'Behind by 3 days');
+  assert.equal(P.paceOf({ start: '2026-01-01', end: '2026-01-10' }, { done: 0, total: 10 }, '2026-01-02').words, 'Behind by 2 days');
+  assert.equal(P.paceOf({ start: '2026-01-01', end: '2026-01-04' }, { done: 0, total: 1 }, '2026-01-02').words, 'Behind by 2 days', 'a 4-day phase, day 2, nothing done: 1.5 rounds to 2');
+});
+
+await test('pace on the track: each segment\'s pace, the fill is work, the line is today; a skipped phase has none; under dates the dates decide', () => {
+  const dates = { booking: { start: '2026-09-10' }, buffer: { start: '2026-09-25' }, 'pre-trip': { start: '2026-09-28' }, trip: { start: '2026-10-05', end: '2026-10-14' }, 'post-trip': { start: '2026-10-15' } };
+  const track = (today, measured, d = dates) => P.phaseTrack(P.timelineOf(TRAVEL, d, { today, created: CREATED }), today, measured);
+  // Under dates the states carry only the work: the dates still say which phase is now, and the count is the phase now's work.
+  const work = { measure: 'dates', phases: [{ id: 'planning', work: { done: 1, total: 4 } }, { id: 'booking', work: { done: 1, total: 15 } }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip', work: { done: 0, total: 2 } }, { id: 'post-trip' }] };
+  let t = track('2026-09-16', work); // Booking, day 7 of 15: expected 6.5, done 1 / 15 * 15 = 1: behind by 6 (slack 1)
+  assert.deepEqual([t.label.of, t.label.name], ['Phase 2 of 6', 'Booking'], 'the dates decide which is now');
+  assert.deepEqual(t.segments.map((g) => g.state), ['past', 'current', 'ahead', 'ahead', 'ahead', 'ahead'], 'and which is past');
+  assert.equal(t.close.tally, '1 of 15 done', 'the count of the phase now');
+  assert.deepEqual([t.close.pace.state, t.close.pace.days, t.close.pace.words, t.close.pace.tone], ['behind', 6, 'Behind by 6 days', 'warn']);
+  assert.equal(t.said, 'Phase 2 of 6, Booking. 1 of 15 done. Behind by 6 days. Set by the dates on the timeline. Buffer in 9 days');
+  assert.deepEqual(t.segments.map((g) => (g.pace ? g.pace.words : null)), ['Late: 3 left', 'Behind by 6 days', null, null, null, null], 'a past phase with work open is late; ahead and workless phases are not judged');
+  assert.ok(Math.abs(t.segments[1].fill - 1 / 15) < 1e-9, 'the fill is the work');
+  assert.ok(Math.abs(t.segments[1].progress - 6.5 / 15) < 1e-9, 'the line is today');
+  assert.deepEqual(t.segments.filter((g) => g.state !== 'current').map((g) => g.fill), [null, null, null, null, null], 'only the phase now has a fill');
+  // Without work in the phase now: no fill (the drawing runs it to the line, as time), no count, no pace.
+  t = track('2026-09-26', work);
+  assert.deepEqual([t.label.name, t.segments[2].fill, t.close.tally, t.close.pace], ['Buffer', null, '', null]);
+  // The open-ended last phase has no pace (small choice 8); nor does a phase with no dates.
+  t = track('2026-10-20', { measure: 'dates', phases: [{ id: 'post-trip', work: { done: 0, total: 5 } }] });
+  assert.deepEqual([t.label.name, t.segments[5].pace, t.close.tally], ['Post-trip', null, '0 of 5 done']);
+  t = track('2026-09-12', { measure: 'dates', phases: [{ id: 'buffer', work: { done: 0, total: 5 } }] }, { booking: { start: '2026-09-10' } });
+  assert.equal(t.segments[2].kind, 'off');
+  assert.equal(t.segments[2].pace, null, 'no dates: no pace');
+  // A skipped phase is not drawn, so it has no pace and never pulls anything down.
+  t = track('2026-09-16', { measure: 'dates', phases: [{ id: 'booking', skipped: true, work: { done: 0, total: 9 } }] }, { booking: { skipped: true }, buffer: { start: '2026-09-25' } });
+  assert.ok(!t.segments.some((g) => g.id === 'booking'), 'not drawn');
+  assert.ok(t.segments.every((g) => !g.pace || g.id !== 'booking'));
+  // Under progress the switch decides done; the work gives the count and the pace.
+  t = track('2026-09-16', { measure: 'progress', phases: [{ id: 'planning', done: true }, { id: 'booking', current: true, work: { done: 7, total: 15 } }, { id: 'buffer' }, { id: 'pre-trip' }, { id: 'trip' }, { id: 'post-trip' }] });
+  assert.deepEqual([t.close.tally, t.close.pace.words], ['7 of 15 done', 'On pace'], 'progress reads the phase now\'s work when it has some');
+  // No states at all (the page has not read them): as before, no pace.
+  t = track('2026-09-16', null);
+  assert.ok(t.segments.every((g) => g.pace === null && g.fill === null));
+  assert.equal(t.close.pace, null);
+  // tallyWords reads `work` only: a `goals` field is not read.
+  assert.equal(P.tallyWords({ measure: 'goals', phases: [{ id: 'a', current: true, goals: { done: 1, total: 3 } }] }), '0 of 1 phases done', 'the removed field is not read');
+  assert.equal(P.tallyWords({ measure: 'goals', phases: [{ id: 'a', current: true, work: { done: 1, total: 3 } }] }), '1 of 3 done');
+  assert.equal(P.tallyWords({ measure: 'dates', phases: [{ id: 'a', work: { done: 1, total: 3 } }] }), '', 'under dates, only the phase now (given) is counted');
+  assert.equal(P.tallyWords({ measure: 'dates', phases: [{ id: 'a', work: { done: 1, total: 3 } }] }, 'a'), '1 of 3 done');
+});
+
+await test('barSpansOf and problemOf under parallel: each bar its own span, overlapping allowed (plan-phase-pace.md, decision 4)', () => {
+  const THREE = [{ id: 'math', label: 'Math' }, { id: 'english', label: 'English' }, { id: 'chem', label: 'Chemistry' }];
+  const dates = { math: { start: '2026-09-01', end: '2026-12-18' }, english: { start: '2026-09-01', end: '2026-12-18' }, chem: { start: '2026-10-01' } };
+  assert.deepEqual(P.barSpansOf(THREE, dates), { math: { start: '2026-09-01', end: '2026-12-18' }, english: { start: '2026-09-01', end: '2026-12-18' }, chem: null }, 'overlapping bars; a bar with only a start has no span');
+  assert.deepEqual(P.barSpansOf(THREE, {}), { math: null, english: null, chem: null }, 'no fallback to the day the space was made');
+  assert.deepEqual(P.barSpansOf(THREE, { chem: { skipped: true }, english: { start: '2026-10-01', end: '2026-09-01' } }), { math: null, english: null, chem: null }, 'a skipped bar and one ending before it starts have none');
+  assert.deepEqual(P.barSpansOf(null, dates), {});
+  // problemOf under parallel: only real days, an end not before its start, no dates on a skipped bar; no sequence rules.
+  const ok = (d) => P.problemOf(THREE, d, { measure: 'parallel' });
+  assert.equal(ok(dates), null, 'overlap allowed, an end on every bar allowed, a start alone allowed');
+  assert.equal(ok({ chem: { start: '2026-09-01', end: '2026-09-30' }, math: { start: '2026-10-01', end: '2026-10-31' } }), null, 'any order');
+  assert.equal(ok({ math: { end: '2026-10-31' } }), null, 'an end alone');
+  assert.equal(ok({ english: { start: '2026-10-02', end: '2026-10-01' } }), "English can't end before it starts, 2026-10-02.");
+  assert.equal(ok({ english: { start: '2026-02-30' } }), "English's start must be a day written as YYYY-MM-DD.");
+  assert.equal(ok({ english: { start: '2026-10-01', color: 'red' } }), "English's dates are start and end.");
+  assert.equal(ok({ chem: { skipped: true, start: '2026-10-01' } }), 'Chemistry is skipped, so it has no dates.');
+  assert.equal(ok({ math: { skipped: true } }), "Math is the first phase and can't be skipped.");
+  assert.equal(ok({ physics: { start: '2026-10-01' } }), 'There is no phase called "physics".');
+  assert.equal(P.problemOf(THREE, { physics: { start: '2026-10-01' } }, { measure: 'parallel', held: ['physics'] }), null, 'a stale id the record holds is not read');
+  assert.equal(ok([]), 'Phases must be a set of dates by phase id.');
+  assert.notEqual(P.problemOf(THREE, dates), null, 'in order, the same dates break the sequence\'s rules');
+});
+
+await test('phaseBars with dates: each bar\'s pace and today line; the closing words name the worst bar (small choice 5)', () => {
+  const side = (list) => ({ measure: 'parallel', phases: list });
+  const THREE = [{ id: 'math', label: 'Math' }, { id: 'english', label: 'English' }, { id: 'chem', label: 'Chemistry' }];
+  const term = { start: '2026-09-01', end: '2026-09-10' };
+  const dates = { math: term, english: term, chem: term };
+  const bars = (work, today = '2026-09-05', d = dates) => P.phaseBars(side(THREE.map((p) => ({ id: p.id, work: work[p.id] || { done: 0, total: 0 } }))), { phases: THREE, dates: d, today });
+  // Day 5 of 10: expected 4.5 of 10.
+  let b = bars({ math: { done: 5, total: 10 }, english: { done: 2, total: 10 }, chem: { done: 4, total: 9 } });
+  assert.deepEqual(b.bars.map((x) => [x.id, x.count, x.words, x.pace && x.pace.state]), [['math', '5 of 10', 'On pace', 'on'], ['english', '2 of 10', 'Behind by 3 days', 'behind'], ['chem', '4 of 9', 'On pace', 'on']], 'the pace words replace the count when judged; the count is kept');
+  assert.deepEqual(b.bars.map((x) => [x.start, x.end]), [[term.start, term.end], [term.start, term.end], [term.start, term.end]]);
+  assert.ok(b.bars.every((x) => Math.abs(x.today - 4.5 / 10) < 1e-9), 'today line: where today falls in its span');
+  assert.equal(b.bars[1].said, 'English, 2 of 10 done, behind by 3 days', 'the screen-reader words, from the plan');
+  assert.deepEqual(b.close.pace, { state: 'behind', words: 'English behind by 3 days', tone: 'warn', id: 'english' }, 'the worst bar named');
+  assert.equal(b.said, 'Math, 5 of 10 done, on pace; English, 2 of 10 done, behind by 3 days; Chemistry, 4 of 9 done, on pace. 11 of 29 done. English behind by 3 days. Fills as work is done');
+  // Two or more behind: "2 behind".
+  b = bars({ math: { done: 0, total: 10 }, english: { done: 2, total: 10 } });
+  assert.deepEqual([b.close.pace.words, b.close.pace.id, b.close.pace.tone], ['2 behind', null, 'warn']);
+  assert.equal(b.bars[2].words, 'No work yet', 'no work: not judged');
+  // Behind outranks late; else late; else on pace.
+  b = bars({ math: { done: 0, total: 10 }, english: { done: 2, total: 10 } }, '2026-09-12', { math: term, english: { start: '2026-09-05', end: '2026-09-20' } });
+  assert.deepEqual([b.bars[0].words, b.bars[1].words, b.close.pace.words], ['Late: 10 left', 'Behind by 4 days', 'English behind by 4 days'], 'the one behind, though another is late (day 8 of 16: 7.5 - 3.2)');
+  b = bars({ math: { done: 3, total: 10 } }, '2026-09-12');
+  assert.deepEqual([b.close.pace.words, b.close.pace.tone], ['Math late, 7 left', 'danger']);
+  b = bars({ math: { done: 5, total: 10 }, english: { done: 10, total: 10 } });
+  assert.deepEqual([b.bars[1].words, b.close.pace.words, b.close.pace.tone], ['done', 'On pace', 'ok'], 'a done bar keeps "done"; the rest on pace');
+  b = bars({ math: { done: 10, total: 10 } });
+  assert.equal(b.close.pace, null, 'every judged bar done: nothing more to say');
+  // Without a span: no pace and no today line; outside its span: no line.
+  b = bars({ math: { done: 1, total: 10 } }, '2026-09-05', { math: { start: '2026-09-01' } });
+  assert.deepEqual([b.bars[0].pace, b.bars[0].today, b.bars[0].start, b.bars[0].words], [null, null, null, '1 of 10']);
+  b = bars({ math: { done: 1, total: 10 } }, '2026-08-20');
+  assert.deepEqual([b.bars[0].pace, b.bars[0].today], [null, null], 'before its start');
+  // A skipped bar is not drawn and has no pace.
+  b = P.phaseBars(side([{ id: 'math', work: { done: 0, total: 10 } }, { id: 'english', skipped: true, done: false }]), { phases: THREE.slice(0, 2), dates: { math: term, english: { skipped: true } }, today: '2026-09-05' });
+  assert.deepEqual(b.bars.map((x) => x.id), ['math']);
+  assert.deepEqual(b.close.pace.words, 'Math behind by 5 days', 'one bar behind: its name (4.5 rounded 5)');
+  // One bar: the label reads its pace words.
+  assert.deepEqual(P.phaseBars(side([{ id: 'math', work: { done: 2, total: 10 } }]), { phases: THREE.slice(0, 1), dates, today: '2026-09-05' }).label, { of: 'Behind by 3 days', name: 'Math' });
 });
 
 await test('countdown: days to the main phase, "starts today", nothing once it is under way or over', () => {

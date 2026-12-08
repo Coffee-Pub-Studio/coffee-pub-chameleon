@@ -378,7 +378,8 @@ try {
         if (o.measure === 'progress') { assert.equal(got.done, false, `${pid}: the switch, not flipped`); continue; }
         if (o.measure !== 'goals') { assert.equal(got.done, undefined); continue; }
         assert.equal(got.done, done, `${pid} done is ${done}`);
-        assert.deepEqual(got.goals, t ? { done: d, total: t } : undefined, `${pid} counts ${d} of ${t} goals (a phase no goal names has no count)`);
+        assert.deepEqual(got.work, t ? { done: d, total: t } : undefined, `${pid} counts ${d} of ${t} goals (a phase no goal names has no count)`);
+        assert.equal(Object.hasOwn(got, 'goals'), false, `${pid}: the count is \`work\`, never \`goals\``);
         assert.equal(Boolean(got.current), Boolean(current), `${pid} is ${current ? '' : 'not '}the current phase`);
       }
       if (o.measure === 'dates' && o.phases.length) assert.ok(space.phases.build && space.phases.build.start, 'the phases have their dates');

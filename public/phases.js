@@ -90,9 +90,14 @@
   // `held`: the ids the space's record already holds (stale ids are kept: the phase dates rule). One of those the template no
   // longer has is not read and not refused, so the other dates can still be saved; an id the template lacks that is not in
   // `held` is still refused.
-  function problemOf(phases, dates, { created, moved, held } = {}) {
+  // `measure: 'parallel'` (the template's phaseMeasure): the phases are bars side by side, each with its own start and end
+  // (plan-phase-pace.md, decision 4), so only a real day for each, an end not before its start and no dates on a skipped bar
+  // are asked; bars may overlap, and the sequence's rules (one end only on the main and the last phase, each start after the
+  // last) do not apply.
+  function problemOf(phases, dates, { created, moved, held, measure } = {}) {
     const list = cleanPhases(phases);
     if (!dates || typeof dates !== 'object' || Array.isArray(dates)) return 'Phases must be a set of dates by phase id.';
+    if (measure === 'parallel') return barProblemOf(list, dates, held);
     const main = list.find((p) => p.main) || null;
     const byId = Object.fromEntries(list.map((p) => [p.id, p]));
     const keep = new Set(Array.isArray(held) ? held : []);
@@ -138,6 +143,75 @@
       }
     }
     return null;
+  }
+
+  // problemOf under the parallel measure: each bar's own dates, checked one bar at a time.
+  function barProblemOf(list, dates, held) {
+    const byId = Object.fromEntries(list.map((p) => [p.id, p]));
+    const keep = new Set(Array.isArray(held) ? held : []);
+    for (const [id, span] of Object.entries(dates)) {
+      const phase = Object.hasOwn(byId, id) ? byId[id] : null;
+      if (!phase && keep.has(id)) continue;
+      if (!phase) return `There is no phase called "${id}".`;
+      if (!span || typeof span !== 'object' || Array.isArray(span)) return `${phase.label}'s dates are start and end.`;
+      for (const key of Object.keys(span)) if (key !== 'start' && key !== 'end' && key !== 'skipped') return `${phase.label}'s dates are start and end.`;
+      for (const key of ['start', 'end']) {
+        const v = span[key];
+        if (v !== undefined && v !== null && v !== '' && !isDay(v)) return `${phase.label}'s ${key} must be a day written as YYYY-MM-DD.`;
+      }
+      if (span.skipped === true) {
+        if (list.indexOf(phase) === 0) return `${phase.label} is the first phase and can't be skipped.`;
+        if (span.start || span.end) return `${phase.label} is skipped, so it has no dates.`;
+      }
+      if (isDay(span.start) && isDay(span.end) && span.end < span.start) return `${phase.label} can't end before it starts, ${span.start}.`;
+    }
+    return null;
+  }
+
+  // Each side by side bar's own span (the parallel measure, plan-phase-pace.md decision 4), from the space's stored dates:
+  // { <phase id>: { start, end } } with both days, or null for a bar without both (or skipped, or ending before it starts). No
+  // contiguity and no fallback to the day the space was made: bars may overlap. Kept apart from timelineOf, so the modules
+  // that draw bands keep drawing nothing under parallel.
+  function barSpansOf(phases, dates) {
+    const list = cleanPhases(phases);
+    const clean = cleanDates(dates);
+    const out = {};
+    list.forEach((phase, i) => {
+      const span = clean[phase.id];
+      out[phase.id] = !skippedAt(list, clean, i) && span && span.start && span.end && span.end >= span.start ? { start: span.start, end: span.end } : null;
+    });
+    return out;
+  }
+
+  // --- pace: the work against the dates (plan-phase-pace.md, "How on pace is computed") -----------------------------------
+  // paceOf(span, work, today): `span` { start, end } (a band, or a bar's span), `work` { done, total }, `today` a day. Null when
+  // not judged: no start or no end (an open-ended phase), no work (total 0), no day, or before the start (unless all the work
+  // is done). Else { state, days, left, words, said, tone }:
+  //   done   every object done, at any time: "Done", tone neutral;
+  //   late   past the end with work open: "Late: 4 left", tone danger, `days` the days past the end;
+  //   on, behind, ahead   while it runs: the share of the work done set against the share of its days gone, said in whole days.
+  //     On day k of D (k 1 on the first day) the expected share is (k - 0.5) / D (where the strip's today line is); the gap is
+  //     (expected - done / total) * D, rounded. Within the slack, one day or a twentieth of D when that is more, it is "On pace"
+  //     (days 0, tone ok); above it "Behind by N days" (warn); below it "Ahead by N days" (ok).
+  // `left` is the work not done; `said` the words for a screen reader, mid-sentence ("behind by 3 days").
+  const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
+  function paceOf(span, work, today) {
+    if (!span || !isDay(span.start) || !isDay(span.end) || span.end < span.start || !isDay(today)) return null;
+    const total = work && Number.isFinite(Number(work.total)) && Number(work.total) > 0 ? Math.floor(Number(work.total)) : 0;
+    if (!total) return null;
+    const done = Math.min(total, Math.max(0, Math.floor(Number(work.done) || 0)));
+    const left = total - done;
+    const answer = (state, days, words, tone) => ({ state, days, left, words, said: words.charAt(0).toLowerCase() + words.slice(1).replace(':', ','), tone });
+    if (!left) return answer('done', 0, 'Done', 'neutral');
+    if (today < span.start) return null;
+    if (today > span.end) return answer('late', daysBetween(span.end, today), `Late: ${left} left`, 'danger');
+    const D = daysBetween(span.start, span.end) + 1;
+    const k = daysBetween(span.start, today) + 1;
+    const gap = Math.round(((k - 0.5) / D - done / total) * D);
+    const slack = Math.max(1, D / 20);
+    if (Math.abs(gap) <= slack) return answer('on', 0, 'On pace', 'ok');
+    if (gap > 0) return answer('behind', gap, `Behind by ${plural(gap, 'day')}`, 'warn');
+    return answer('ahead', -gap, `Ahead by ${plural(-gap, 'day')}`, 'ok');
   }
 
   // The bands, one per phase in order: { id, label, main, color, start, end, dated, current, skipped? }.
@@ -375,12 +449,16 @@
   // next (the closing block: "1 of 3 done" under a measure, and "Review in 56 days"). Time and goals are said apart: the
   // segments and the line are time; the tally is the measure's, outside the track.
   //   bands: timelineOf's; today: a day; icons: { <phase id>: a Font Awesome solid name } when the template gives some (a segment's `icon`); measured: the server's phase states (GET /api/spaces/:id/phases: { measure, phases:
-  //   [{ id, done?, current?, goals?: { done, total }, work?: { done, total } }] }) while the measure is goals or progress, else null (parallel: no track, see below). Under a measure a
-  //   phase is done or now as the measure says; the dates only place the segments and the line.
+  //   [{ id, done?, current?, work?: { done, total } }] }) under any measure but parallel (no track, see below), else null. Under goals and
+  //   progress a phase is done or now as the measure says, and the dates only place the segments and the line; under dates the dates say,
+  //   and the states give only the work (each phase with work has `work`, under every measure: plan-phase-pace.md).
+  //   A segment's `pace` is paceOf's answer for its phase (its band and its work, with `today`), null when not judged; in the phase now
+  //   `fill` is the work's share (null without work: the fill runs to the line, as time) and `progress` stays where today is.
   //   A phase with no dates is a segment of its own ("no dates"), so "Phase N of M" is its place in the template's list.
   // Answers null with no phases, else:
   //   { total: M, label: { of, name, color }, segments: [{ id, kind: 'phase' | 'gap' | 'off', state: 'past' | 'current' | 'ahead',
-  //     color, icon, days, names: [longest first], dates: [longest first], progress: 0 to 1 | null, tip }], close: { tally, rule, next },
+  //     color, icon, days, names: [longest first], dates: [longest first], progress: 0 to 1 | null, fill: 0 to 1 | null, pace, tip }],
+  //     close: { tally, pace, rule, next }  (`pace` the label phase's, or null; its words are said after the count),
   //     next: { label, days, main } | null, said }
   //   `rule` is ruleWords' line for the measure (`measured.measure`; none given is the dates), said beside the tally and in `said`.
   // The label by where today is: in a phase "Phase 2 of 3"; before the first or in a gap "Up next, phase 2 of 3" (the next
@@ -407,21 +485,23 @@
     return 'Set by the dates on the timeline.';
   }
   // What the measure counts, in words, outside the track ('' when it counts nothing): `measured` is the server's phase states
-  // ({ measure, phases }). goals: the work done in the phase now ("3 of 5 done"), else the phases done ("1 of 3 phases done");
-  // progress: the phases done; parallel: all the work across the bars ("12 of 30 done"), '' while no bar has any. A skipped phase
-  // counts nowhere.
-  function tallyWords(measured) {
+  // ({ measure, phases }, each phase with work carrying `work: { done, total }` under every measure). Phases in order: the work in
+  // the phase now ("3 of 5 done": the measure's current phase, or under dates the one `current` names, the band today is in),
+  // else under goals and progress the phases done ("1 of 3 phases done"), under dates ''. parallel: all the work across the bars
+  // ("12 of 30 done"), '' while no bar has any. A skipped phase counts nowhere.
+  function tallyWords(measured, current) {
     if (!measured || !Array.isArray(measured.phases) || !measured.phases.length) return '';
-    const counted = measured.phases.filter((p) => !p.skipped);
+    const counted = measured.phases.filter((p) => p && !p.skipped);
     if (measured.measure === 'parallel') {
       let done = 0;
       let total = 0;
       for (const p of counted) if (p.work && p.work.total > 0) { done += p.work.done; total += p.work.total; }
       return total > 0 ? `${done} of ${total} done` : '';
     }
-    const here = counted.find((p) => p.current) || null;
-    if (measured.measure === 'goals' && here && here.goals && here.goals.total > 0) return `${here.goals.done} of ${here.goals.total} done`;
-    return `${counted.filter((p) => p.done).length} of ${counted.length} phases done`;
+    const ruled = measured.measure === 'goals' || measured.measure === 'progress';
+    const here = counted.find((p) => (ruled ? p.current : p.id === current)) || null;
+    if (here && here.work && here.work.total > 0) return `${here.work.done} of ${here.work.total} done`;
+    return ruled ? `${counted.filter((p) => p.done).length} of ${counted.length} phases done` : '';
   }
   // A phase skipped on purpose (`skipped` on its band) is not drawn and does not count in "Phase N of M" or the tally.
   // Answers null under the parallel measure: its phases are bars side by side, with no current phase and no "Phase N of M", so
@@ -432,7 +512,11 @@
     if (!list.length) return null;
     const day = isDay(today) ? today : null;
     const M = list.length;
-    const byId = measured && Array.isArray(measured.phases) && measured.phases.length ? new Map(measured.phases.map((p) => [p.id, p])) : null;
+    const states0 = measured && Array.isArray(measured.phases) && measured.phases.length ? new Map(measured.phases.filter(Boolean).map((p) => [p.id, p])) : null;
+    // Under goals and progress the measure says which phase is done and which is now; under dates the dates do, and the states
+    // only carry the work (plan-phase-pace.md, decision 2).
+    const byId = states0 && (measured.measure === 'goals' || measured.measure === 'progress') ? states0 : null;
+    const workOf = (b) => { const m = states0 && states0.get(b.id); return m && m.work && m.work.total > 0 ? m.work : null; };
     const holds = (b) => Boolean(b.dated && (b.current || (day && day >= b.start && (!b.end || day <= b.end))));
     const stateOf = (b) => {
       const m = byId && byId.get(b.id);
@@ -447,7 +531,7 @@
       const now = state === 'current';
       const names = now ? [`${b.label}, now`, b.label] : [b.label];
       if (!b.dated) {
-        segments.push({ id: b.id, kind: 'off', state, color: b.color, icon: (icons && icons[b.id]) || '', days: 0, names, dates: [state === 'past' ? 'No dates, done' : 'No dates'], progress: null, tip: `${b.label}, no dates${now ? ', now' : ''}` });
+        segments.push({ id: b.id, kind: 'off', state, color: b.color, icon: (icons && icons[b.id]) || '', days: 0, names, dates: [state === 'past' ? 'No dates, done' : 'No dates'], progress: null, fill: null, pace: null, tip: `${b.label}, no dates${now ? ', now' : ''}` });
         return;
       }
       const stop = b.end || addDays(day && day > b.start ? day : b.start, OPEN_DAYS_PAST_TODAY);
@@ -456,13 +540,17 @@
       const inside = holds(b) && day;
       const k = inside ? daysBetween(b.start, day) + 1 : 0;
       const dates = state === 'past' ? [`${span}, done`, span] : now && inside ? [`${span} · day ${k}${b.end ? ` of ${daysBetween(b.start, b.end) + 1}` : ''}`, span] : [span];
-      segments.push({ id: b.id, kind: 'phase', state, color: b.color, icon: (icons && icons[b.id]) || '', days, names, dates, progress: inside ? (k - 0.5) / days : null, tip: `${b.label}, ${dates[0]}${now ? ', now' : ''}` });
+      // `progress` is where today is (the thin line); `fill` the work's share in the phase now when it has work (else null: the
+      // fill runs to the line, as time), never both (small choice 3). `pace` is paceOf's answer, or null when not judged.
+      const work = workOf(b);
+      const pace = work ? paceOf(b, work, day) : null;
+      segments.push({ id: b.id, kind: 'phase', state, color: b.color, icon: (icons && icons[b.id]) || '', days, names, dates, progress: inside ? (k - 0.5) / days : null, fill: now && work ? work.done / work.total : null, pace, tip: `${b.label}, ${dates[0]}${now ? ', now' : ''}${pace ? `, ${pace.said}` : ''}` });
       // The days no phase covers (the main phase ends before the next dated phase starts): an empty slice.
       const after = b.end ? list.find((c, j) => j > i && c.dated) : null;
       if (after && after.start > addDays(b.end, 1)) {
         const gap = daysBetween(b.end, after.start) - 1;
         const here = day && day > b.end && day < after.start;
-        segments.push({ id: `${b.id}-gap`, kind: 'gap', state: 'ahead', color: '', icon: '', days: gap, names: [], dates: [], progress: here ? (daysBetween(b.end, day) - 0.5) / gap : null, tip: '' });
+        segments.push({ id: `${b.id}-gap`, kind: 'gap', state: 'ahead', color: '', icon: '', days: gap, names: [], dates: [], progress: here ? (daysBetween(b.end, day) - 0.5) / gap : null, fill: null, pace: null, tip: '' });
       }
     });
     const at = states.indexOf('current');
@@ -476,34 +564,44 @@
     label.name = list[label.at].label;
     label.color = list[label.at].color;
     // What the measure counts, outside the track: the work done in the phase now, else the phases done.
-    const tally = byId ? tallyWords(measured) : '';
+    const tally = states0 ? tallyWords(measured, at >= 0 ? list[at].id : null) : '';
+    // The label phase's pace (paceOf's answer, or null), said after the count.
+    const labelSegment = segments.find((g) => g.id === list[label.at].id);
+    const pace = (labelSegment && labelSegment.pace) || null;
     const nextBand = upNext >= 0 ? list[upNext] : null;
     const next = nextBand ? { label: nextBand.label, days: daysBetween(day, nextBand.start), main: Boolean(nextBand.main) } : null;
     const nextWords = next ? `${next.label} ${inDays(next.days)}` : finishedWord(list, day);
     const rule = ruleWords(measured && measured.measure, words);
-    const said = [`${label.of}, ${label.name}`, tally, rule.replace(/\.$/, ''), nextWords].filter(Boolean).join('. ');
-    return { total: M, label, segments, close: { tally, rule, next: nextWords }, next, said };
+    const said = [`${label.of}, ${label.name}`, tally, pace ? pace.words : '', rule.replace(/\.$/, ''), nextWords].filter(Boolean).join('. ');
+    return { total: M, label, segments, close: { tally, pace, rule, next: nextWords }, next, said };
   }
 
   // --- the side by side bars (plan-progress-tracks.md, "The strip, wider than a phone" and "The phone", step 3) -------------------
   // Under the parallel measure the strip draws one short bar per phase instead of the track: its icon, its name, the bar in the
   // phase's colour, and its words. `measured` is the server's phase states ({ measure: 'parallel', phases: [{ id, label, icon?, color,
   // done, work: { done, total }, skipped? }] }); `phases` (optional) the template's list, which gives the order, the names, the colours
-  // and the icons when the page holds it (else the states' own). A skipped phase is not drawn (it has no work). The words, here once
-  // so the server checks and the page read the same: "4 of 9"; "done" for a bar whose work is all done; "No work yet" for a bar
-  // nothing names, drawn empty and never done.
+  // and the icons when the page holds it (else the states' own); `dates` (optional) the space's stored dates, which give each bar its
+  // own span (barSpansOf), and `today` (a day) where today is, for the pace (plan-phase-pace.md). A skipped phase is not drawn (it has
+  // no work). The words, here once so the server checks and the page read the same: the pace's words when the bar is judged and not
+  // all done ("Behind by 3 days", "On pace", "Late: 4 left"), else "4 of 9"; "done" for a bar whose work is all done; "No work yet" for
+  // a bar nothing names, drawn empty and never done.
   // Answers null unless the measure is parallel, or with no bar to draw, else:
-  //   { bars: [{ id, label, color, icon, done, total, fraction: 0 to 1, words, said }],
+  //   { bars: [{ id, label, color, icon, done, total, fraction: 0 to 1, count, words, said, start, end, today: 0 to 1 | null, pace }],
   //     label: { of, name }  what the strip's label says: "Phases" over all the work ("12 of 30 done", or "No work yet"); with one bar
   //                          (the single indicator), its words over its name, as "Phase 2 of 3" sits over a phase's name
-  //     close: { tally, rule }  tallyWords' count of all the work and ruleWords' line ("Fills as work is done.")
-  //     said }               the sentence a screen reader hears: each bar with its words, then the count and the rule.
-  // A bar's `said` is its own: "Design, 4 of 9 done", "Design, all 9 done", "Design, no work yet".
-  function phaseBars(measured, { phases } = {}) {
+  //     close: { tally, pace, rule }  tallyWords' count of all the work; the worst bar (worstOf: { state, words, tone, id } or null);
+  //                          ruleWords' line ("Fills as work is done.")
+  //     said }               the sentence a screen reader hears: each bar with its words, then the count, the worst bar and the rule.
+  // A bar's `count` is "4 of 9" ("done", "No work yet"); `start` and `end` its span (null without one); `today` where today falls in it
+  // ((k - 0.5) / D on day k of D, as the track's line), null without a span or outside it; `pace` paceOf's answer or null. Its `said` is
+  // its own: "Design, 4 of 9 done", "Design, 4 of 9 done, behind by 3 days", "Design, all 9 done", "Design, no work yet".
+  function phaseBars(measured, { phases, dates, today } = {}) {
     if (!measured || measured.measure !== 'parallel') return null;
     const states = Array.isArray(measured.phases) ? measured.phases.filter((p) => p && typeof p.id === 'string') : [];
     const byId = new Map(states.map((p) => [p.id, p]));
     const list = cleanPhases(Array.isArray(phases) && phases.length ? phases : states);
+    const spans = barSpansOf(list, dates);
+    const day = isDay(today) ? today : null;
     const whole = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
     const bars = [];
     for (const p of list) {
@@ -512,16 +610,38 @@
       const total = whole(s && s.work && s.work.total);
       const done = Math.min(whole(s && s.work && s.work.done), total);
       const all = total > 0 && done === total;
-      const words = total === 0 ? 'No work yet' : all ? 'done' : `${done} of ${total}`;
-      const said = total === 0 ? `${p.label}, no work yet` : all ? `${p.label}, all ${total} done` : `${p.label}, ${done} of ${total} done`;
-      bars.push({ id: p.id, label: p.label, color: p.color, icon: p.icon || '', done, total, fraction: total ? done / total : 0, words, said });
+      const span = spans[p.id] || null;
+      const pace = span ? paceOf(span, { done, total }, day) : null;
+      const count = total === 0 ? 'No work yet' : all ? 'done' : `${done} of ${total}`;
+      const words = pace && pace.state !== 'done' ? pace.words : count;
+      const base = total === 0 ? `${p.label}, no work yet` : all ? `${p.label}, all ${total} done` : `${p.label}, ${done} of ${total} done`;
+      const said = pace && pace.state !== 'done' ? `${base}, ${pace.said}` : base;
+      const inside = span && day && day >= span.start && day <= span.end;
+      const at = inside ? (daysBetween(span.start, day) + 0.5) / (daysBetween(span.start, span.end) + 1) : null;
+      bars.push({ id: p.id, label: p.label, color: p.color, icon: p.icon || '', done, total, fraction: total ? done / total : 0, count, words, said, start: span ? span.start : null, end: span ? span.end : null, today: at, pace });
     }
     if (!bars.length) return null;
     const tally = tallyWords({ measure: 'parallel', phases: bars.map((b) => ({ id: b.id, work: { done: b.done, total: b.total } })) });
     const rule = ruleWords('parallel');
+    const pace = worstOf(bars);
     const label = bars.length === 1 ? { of: bars[0].words, name: bars[0].label } : { of: 'Phases', name: tally || 'No work yet' };
-    const said = [bars.map((b) => b.said).join('; '), bars.length > 1 ? tally : '', rule.replace(/\.$/, '')].filter(Boolean).join('. ');
-    return { bars, label, close: { tally, rule }, said };
+    const said = [bars.map((b) => b.said).join('; '), bars.length > 1 ? tally : '', bars.length > 1 && pace ? pace.words : '', rule.replace(/\.$/, '')].filter(Boolean).join('. ');
+    return { bars, label, close: { tally, pace, rule }, said };
+  }
+  // The worst of the bars' paces, for the strip's closing words (plan-phase-pace.md, small choice 5): the one furthest behind
+  // ("Chemistry behind by 3 days"), two or more behind "2 behind"; else late ("Chemistry late, 4 left", "2 late"); else, with any
+  // bar judged and running, "On pace". Null when no bar is judged or every judged bar is done. { state, words, tone, id } (`id` the
+  // bar named, null for a count).
+  function worstOf(bars) {
+    const judged = bars.filter((b) => b.pace && b.pace.state !== 'done');
+    const pick = (state, word) => {
+      const these = judged.filter((b) => b.pace.state === state);
+      if (!these.length) return null;
+      if (these.length > 1) return { state, words: `${these.length} ${word}`, tone: these[0].pace.tone, id: null };
+      return { state, words: `${these[0].label} ${these[0].pace.said}`, tone: these[0].pace.tone, id: these[0].id };
+    };
+    if (!judged.length) return null;
+    return pick('behind', 'behind') || pick('late', 'late') || { state: 'on', words: 'On pace', tone: 'ok', id: null };
   }
 
   // The countdown chip at the end of the strip's track: { days, words } before the main phase ("35 days to Trip",
@@ -571,5 +691,5 @@
     return out;
   }
 
-  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, phaseTrack, phaseBars, countdown, whenWords, factsToday };
+  return { COLORS, colorOf, isDay, addDays, daysBetween, dayOf, cleanPhases, cleanDates, problemOf, timelineOf, moveBoundary, setPhaseDate, addDatesFor, skipPhase, unskipPhase, coverMain, chipWords, spanWords, ruleWords, tallyWords, paceOf, barSpansOf, phaseTrack, phaseBars, countdown, whenWords, factsToday };
 }));

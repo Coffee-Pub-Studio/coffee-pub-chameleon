@@ -67,9 +67,10 @@ function rollupObject(n, s, extra = {}) {
 }
 
 // deps: { store, chatHistory, moduleLinks, policy, word, listObjects(who, { scope, space }) -> summaries, roleWordOf(user, space),
-// guestsIn(space) -> [names], serverZone() -> zone, now() -> ms, templatePhases() -> phases, timelineOf (public/phases.js) }.
+// guestsIn(space) -> [names], serverZone() -> zone, now() -> ms, phaseStates(space) -> { measure, phases } (the template's phases with
+// their state and `work`, server/phase-measure.js statesOf), phaseRule (public/phases.js: timelineOf, barSpansOf, paceOf) }.
 function createContextBuilder(deps) {
-  const { chatHistory, moduleLinks, policy, word, listObjects, roleWordOf, guestsIn, serverZone, timelineOf, templatePhases } = deps;
+  const { chatHistory, moduleLinks, policy, word, listObjects, roleWordOf, guestsIn, serverZone, phaseRule, phaseStates } = deps;
   // Whether the asker may read this space's chat now (an owner may; otherwise a member whose rights here have chatRead).
   const canReadChat = deps.canReadChat || (() => false);
   const now = deps.now || Date.now;
@@ -135,8 +136,18 @@ function createContextBuilder(deps) {
     context.today = today;
     if (space) {
       // A phase the space skipped on purpose (`skipped` on its band, public/phases.js) is not a phase with no date: it is left out.
-      const bands = timelineOf(templatePhases(space), space.phases, { today: today.date, created: space.createdAt }).filter((b) => !b.skipped).slice(0, MAX_PHASES);
-      context.phases = bands.map((b) => ({ name: b.label, ...(b.start ? { start: b.start } : {}), ...(b.end ? { end: b.end } : {}), ...(b.current ? { current: true } : {}) }));
+      // The timeline under the template's measure; under parallel the phases are bars side by side, each with its own span
+      // (barSpansOf). Each phase with work says it ("3 of 9 done") and its pace on the asker's today (paceOf's words), when judged.
+      const { measure, phases } = phaseStates(space);
+      const work = new Map(phases.map((p) => [p.id, p.work]));
+      const spans = measure === 'parallel' ? phaseRule.barSpansOf(phases, space.phases) : null;
+      const bands = phaseRule.timelineOf(phases, space.phases, { today: today.date, created: space.createdAt, measure }).filter((b) => !b.skipped).slice(0, MAX_PHASES);
+      context.phases = bands.map((b) => {
+        const span = spans ? spans[b.id] : b.dated ? b : null;
+        const w = work.get(b.id);
+        const pace = span ? phaseRule.paceOf(span, w, today.date) : null;
+        return { name: b.label, ...(span && span.start ? { start: span.start } : {}), ...(span && span.end ? { end: span.end } : {}), ...(b.current ? { current: true } : {}), ...(w && w.total > 0 ? { work: `${w.done} of ${w.total} done` } : {}), ...(pace ? { pace: pace.words } : {}) };
+      });
     }
     context.asker = { name: who.user.displayName, role: roleWordOf(who.user, space) };
 

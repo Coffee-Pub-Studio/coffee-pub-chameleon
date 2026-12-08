@@ -5350,13 +5350,38 @@
       // may give `dates` and `created` (another space's, on an environment page: what host.spaces() lists) and
       // `today` (a day; today by default). [] with no phases. Throws when the rule did not load. Under the template's `parallel`
       // measure (host.phases().measure) the phases are bars side by side, not a timeline: every band is undated and none current.
+      // Each band carries `pace` (public/phases.js paceOf, plan-phase-pace.md): { state: 'ahead' | 'on' | 'behind' | 'late' | 'done',
+      // days, left, words, said, tone: 'ok' | 'warn' | 'danger' | 'neutral' } for a phase with a start, an end and work
+      // (host.phases()'s `work`), on `today`; null when not judged. Under parallel the bands are undated, so it is null on each:
+      // a bar's pace is host.util.phasePace(id)'s. Another space's bands (`o.dates`) have no pace: host.phases() is this space's work.
       phaseTimeline: (o) => {
         const rule = phaseRule();
         const here = (info && info.space) || null;
         const dates = o && o.dates !== undefined ? o.dates : (here && here.phases) || {};
         const created = o && o.created !== undefined ? o.created : here ? here.createdAt : null;
         const phases = host.phases();
-        return rule.timelineOf(phases, dates, { today: (o && o.today) || host.util.ymd(new Date()), created, measure: phases.measure });
+        const today = (o && o.today) || host.util.ymd(new Date());
+        const own = !(o && o.dates !== undefined);
+        const work = new Map(phases.map((p) => [p.id, p.work]));
+        return rule.timelineOf(phases, dates, { today, created, measure: phases.measure })
+          .map((b) => ({ ...b, pace: own && b.dated ? rule.paceOf(b, work.get(b.id), today) : null }));
+      },
+      // The pace of one phase of this space (public/phases.js paceOf, the one rule; plan-phase-pace.md), under any measure: its
+      // band's start and end (under parallel, the bar's own span), its work (host.phases()'s `work`) and `today` (a day; today by
+      // default). paceOf's answer ({ state, days, left, words, said, tone }), or null when it is not judged: no such phase, skipped,
+      // no start or no end, no work, or before its start. Throws when the rule did not load.
+      phasePace: (id, o) => {
+        const rule = phaseRule();
+        const here = (info && info.space) || null;
+        const phases = host.phases();
+        const phase = phases.find((p) => p.id === id);
+        if (!phase || phase.skipped) return null;
+        const today = (o && o.today) || host.util.ymd(new Date());
+        const dates = (here && here.phases) || {};
+        const span = phases.measure === 'parallel'
+          ? rule.barSpansOf(phases, dates)[id]
+          : rule.timelineOf(phases, dates, { today, created: here ? here.createdAt : null }).find((b) => b.id === id);
+        return span && span.start ? rule.paceOf(span, phase.work, today) : null;
       },
       // The words for a timeline on a day (chipWords, the bar's chip and the Planner's phase line): "Booking · day 2
       // of 3", "Planning · 12 days to go", or the label alone. '' with no bands.
@@ -6230,10 +6255,12 @@
     get environment() { return { pictureMap: (info && info.environment && info.environment.pictureMap) || null }; },
     // The environment's template's phases, [{ id, label, main?, icon?, color }], or [] when it has none (`color` the phase's own
     // '#rrggbb', or its place's default, public/phases.js colorOf), with their state under the
-    // template's measure. The list has a `measure` property: 'dates' (the default; no state), 'progress' (each phase has
-    // `done`, the owner's Done switch), 'goals' (`done` too, and `goals: { done, total }` while work (a goal, a planner entry, a task)
-    // names the phase: it is done when all of it is; else the switch) or 'parallel' (the phases side by side: each has `done` and
-    // `work: { done, total }`, done when total > 0 and done === total, with no Done switch and none `current`; host.util.phaseTimeline()
+    // template's measure. Under every measure a phase that work names (a goal, a planner entry, a task: an object whose refs summary
+    // gives `phase` and `done`) has `work: { done, total }` (plan-phase-pace.md); host.util.phasePace(id) reads its pace from it. The
+    // list has a `measure` property: 'dates' (the default; no other state), 'progress' (each phase has `done`, the owner's Done
+    // switch), 'goals' (`done` too: a phase with work is done when all of it is; else the switch) or 'parallel' (the phases side by
+    // side: each has `done` and `work` ({ done: 0, total: 0 } with none), done when total > 0 and done === total, with no Done switch
+    // and none `current`; host.util.phaseTimeline()
     // then gives undated bands). Under progress and goals the first phase not done (and not skipped) has `current: true`.
     // A phase the owner skipped on purpose has `skipped: true` (and no dates; the timeline's band has it too). Live: a template edit is in the next hello, a switch or an entry in the next look; host.on('phaseStates', ({ phases,
     // measure })) says when it changed. Answered from the hello, so it is there once host.ready() has resolved.
