@@ -502,7 +502,8 @@ class Comments extends EventEmitter {
 // Signed in only, never a guest, never the access key. `:id` is the space; `module` names the module (in the body to start a
 // thread, as ?module= everywhere else), so a person who may not read that module is refused before anything is said of a
 // thread. Each needs the module to say `"comments"`, to be on in the space for this person, and its `read` right; writes need
-// the Roles permission `comment` too. Deleting someone else's comment, or a whole thread, takes `manageComments`.
+// the Roles permission `comment` too. Deleting someone else's comment, or a whole thread, or moving the pin of a thread someone
+// else started, takes `manageComments`.
 //
 // An agent's token reaches only the read, the reply, the resolve and the edit (server/agent-routes.js, each needing the Agent
 // column's `comment` row), with the agent's own checks here: it starts no thread by a route, re-anchors nothing, resolves or
@@ -694,6 +695,8 @@ function mountComments(app, deps) {
     const agent = isAgent(ctx);
     if (agent && moving) return res.status(403).json({ error: AGENT_SAY.anchor });
     if (agent && t.by !== ctx.user.key) return res.status(403).json({ error: AGENT_SAY.resolve });
+    // A pin is what the thread is about: only its starter moves it, or someone with `manageComments` (#1570).
+    if (moving && t.by !== ctx.user.key && !ctx.perms.manageComments) return res.status(403).json({ error: 'You can\'t move other people\'s comments.' });
     if (resolving === moving || (resolving && typeof b.resolved !== 'boolean')) return res.status(400).json({ error: 'Send resolved as true or false, or a new anchor and quote.' });
     let anchor = null;
     if (moving) {

@@ -19,7 +19,7 @@ import { openHostMenu } from '/host-menu.js';
 import { confirmDialog } from '/confirm.js';
 import { makePortrait } from '/space-people.js';
 import {
-  cleanCommentThread, commentMarks, commentSections, commentSummary, commentAgo, commentRights, commentActions, commentSay, commentNewer,
+  cleanCommentThread, commentMarks, commentSections, commentSummary, commentAgo, commentRights, commentActions, commentMayMove, commentSay, commentNewer,
   cleanCommentTarget, mentionAt, mentionOptions, mentionInsert, mentionKeys, commentCount, COMMENT_LIMITS,
 } from '/module-chrome.js';
 
@@ -168,7 +168,8 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
   });
   const removeThread = (t) => write(`d:${t.id}`, async () => { await api('DELETE', `${base}/${enc(t.id)}${q}`); drop(t.id); return null; });
 
-  // A fresher anchor the module found, kept once things are quiet. Never for someone who may not comment (the server would refuse).
+  // A fresher anchor the module found, kept once things are quiet. Never for someone who may not move that thread's pin (the server
+  // would refuse): its starter, or someone with manageComments.
   function reanchor(items) {
     if (!rights.comment) return;
     for (const it of items) if (it && typeof it.id === 'string') reanchorQueue.set(it.id, it);
@@ -179,7 +180,7 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
       for (const it of todo) {
         const t = threads.get(it.id);
         const target = cleanCommentTarget({ anchor: it.anchor, quote: it.quote });
-        if (!t || !target) continue;
+        if (!t || !target || !commentMayMove(t, rights)) continue;
         try { put((await api('PATCH', `${base}/${enc(t.id)}${q}`, { anchor: target.anchor, quote: target.quote })).thread); } catch (err) { if (err && err.status === 429) break; }
       }
     }, REANCHOR_WAIT);
