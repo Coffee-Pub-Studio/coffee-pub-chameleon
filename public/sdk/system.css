@@ -3349,6 +3349,8 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   --jr-now: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-bar));
   --jr-muted: color-mix(in srgb, var(--text-bar) 78%, var(--surface-bar-top));
   --jr-pin-fill: color-mix(in srgb, var(--accent-fill) 88%, var(--text-primary)); /* the micro count's fill */
+  --jr-pace-h: 20px; /* the pace's status label in the closing block (18px on the phone's slim line) */
+  --jr-pace-h-slim: 18px;
   --jr-phase-h: 58px; /* the phases sheet's band; 52px on a phone */
   --jr-phase-h-phone: 52px;
   --jr-phase-label-h: 16px;
@@ -3431,6 +3433,15 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-strip-tally { max-width: 100%; overflow: hidden; font-size: var(--text-13); font-weight: var(--weight-strong); line-height: var(--jr-seg-line); text-overflow: ellipsis; }
 .sdk-strip-tally + .sdk-strip-next { margin-top: 0; }
 .sdk-strip-next:only-child { color: var(--text-bar); font-size: var(--text-13); font-weight: var(--weight-strong); line-height: var(--jr-seg-line); }
+/* The pace (Phases.paceOf, plan-phase-pace.md): a status label after the count ("4 of 9 done", then "Behind by 3 days"), in its tone, on the
+   bar's own surface; side by side the worst bar's words over the rule. Words always beside the tone. In the label block it shows only on a
+   phone, in place of "Phase 2 of 3" (the slim line has no closing block). */
+.sdk-strip-pace-row { display: flex; align-items: center; gap: var(--space-1); max-width: 100%; min-width: 0; }
+.sdk-strip-pace-row > .sdk-strip-tally { flex: 0 1 auto; min-width: 0; }
+.sdk-strip .sdk-status.sdk-strip-pace { --chip-h: var(--jr-pace-h); --chip-surface: var(--surface-bar-top); flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }
+.sdk-strip .sdk-status.sdk-strip-pace[data-tone] { color: color-mix(in srgb, var(--chip-tone, var(--text-muted)) 45%, var(--text-bar)); }
+.sdk-strip-phase > .sdk-strip-pace { display: none; }
+.sdk-strip-close:has(.sdk-strip-pace) { max-width: 300px; }
 
 /* The countdown: a 22% accent fill; the number 16px weight 600, the words 13px, on one baseline. */
 .sdk-strip-count { align-items: baseline; background: color-mix(in srgb, var(--fill-chosen) var(--jr-count), transparent); }
@@ -3518,6 +3529,10 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-band-progress { position: absolute; top: 0; bottom: 0; left: 0; width: max(0px, var(--p)); pointer-events: none; }
 .sdk-band[data-state="current"] > .sdk-band-progress { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 38%, transparent); }
 .sdk-band-progress::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: var(--jr-line); background: var(--jr-pin-fill); }
+/* A phase with work (plan-phase-pace.md, small choice 3): the fill is the work's share (.sdk-band-work, --f) in its tint, and the thin line
+   stays at today with no fill of its own; a fill short of the line reads as behind. */
+.sdk-band-work { position: absolute; top: 0; bottom: 0; left: 0; width: max(0px, var(--f)); background: color-mix(in srgb, var(--tint, var(--accent-fill)) 38%, transparent); pointer-events: none; }
+.sdk-band[data-work] > .sdk-band-progress { background: none; }
 
 /* Days no phase covers: a thin empty slice, a dashed neutral hairline (today's line stands in it when today falls there). */
 .sdk-gap { position: absolute; top: var(--jr-seg-top); left: var(--x); box-sizing: border-box; width: var(--w); height: var(--jr-seg-h); border: 1px dashed var(--edge-hairline); border-radius: var(--radius-medium); overflow: hidden; pointer-events: none; }
@@ -3617,15 +3632,22 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   .sdk-strip .sdk-strip-name { order: 1; flex: 0 1 auto; font-size: var(--text-12); }
   .sdk-strip .sdk-strip-of { order: 2; flex: none; width: auto; font-size: var(--text-11); line-height: var(--jr-seg-line-2); }
   .sdk-strip .sdk-strip-dot { width: 8px; height: 8px; }
+  /* The pace in place of "Phase 2 of 3": "Build · Behind by 3 days" (side by side, the worst bar's words). */
+  .sdk-strip .sdk-strip-phase > .sdk-strip-pace { --chip-h: var(--jr-pace-h-slim); order: 2; display: inline-flex; font-size: var(--text-11); }
+  .sdk-strip .sdk-strip-phase > .sdk-strip-pace[hidden] { display: none; }
+  .sdk-strip .sdk-strip-phase:has(> .sdk-strip-pace:not([hidden])) > .sdk-strip-of { display: none; }
   .sdk-strip .sdk-strip-attn { padding: 0 var(--jr-chip-gap) 0 var(--space-1); font-size: var(--text-11); }
   .sdk-strip .sdk-journey { position: absolute; z-index: 2; left: 0; right: 0; bottom: var(--jr-line-foot); flex: none; min-width: 0; max-width: none; height: var(--jr-line); cursor: default; } /* over the chip: its segments' tap areas take the line's foot */
   .sdk-strip .sdk-band { top: 0; height: var(--jr-line); padding: 0; border: 0; border-radius: var(--radius-min); background: color-mix(in srgb, var(--tint, var(--accent-fill)) 55%, transparent); overflow: visible; }
-  .sdk-strip .sdk-band > :not(.sdk-band-progress) { display: none; }
+  .sdk-strip .sdk-band > :not(.sdk-band-progress, .sdk-band-work) { display: none; }
   /* Today on the line: a 7px dot at the fill's edge, no fill. */
   .sdk-strip .sdk-band > .sdk-band-progress { top: 0; bottom: auto; height: var(--jr-line); background: none; }
   .sdk-strip .sdk-band > .sdk-band-progress::after { top: var(--jr-dot-top); bottom: auto; width: var(--jr-dot); height: var(--jr-dot); margin-right: calc(var(--jr-dot) / -2); border-radius: var(--radius-round); }
   .sdk-strip .sdk-band[data-state="past"] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 28%, transparent); }
   .sdk-strip .sdk-band[data-state="current"] { background: var(--jr-now); }
+  /* With work: the line's track is the tint, the work's share the strong fill; the dot stays at today. */
+  .sdk-strip .sdk-band[data-state="current"][data-work] { background: color-mix(in srgb, var(--tint, var(--accent-fill)) 40%, transparent); }
+  .sdk-strip .sdk-band > .sdk-band-work { height: var(--jr-line); background: var(--jr-now); border-radius: var(--radius-min); }
   .sdk-strip .sdk-band[data-kind="off"] { background: color-mix(in srgb, var(--text-bar) 22%, transparent); }
   /* A segment is reached by a taller invisible area; a long press shows its name and dates (the shared tooltip). */
   .sdk-strip .sdk-band::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -3px; } /* under the chip's middle: a tap there is the chip's */
@@ -3638,6 +3660,7 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   .sdk-strip .sdk-strip-bar > .sdk-progress-line { flex: 1 1 auto; gap: 0; min-width: 0; height: var(--jr-line); }
   .sdk-strip .sdk-strip-bar .sdk-progress { --pg-h: var(--jr-line); flex: 1 1 auto; min-width: 0; max-width: none; border-radius: var(--radius-min); }
   .sdk-strip .sdk-strip-bar .sdk-progress-words { display: none; }
+  .sdk-strip .sdk-strip-bar .sdk-progress-today { display: none; } /* too thin to hold it: the label says the worst bar's pace */
   .sdk-strip .sdk-strip-bar::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -3px; }
   /* The phases sheet's band: 52px, the names only (the dates are in the rows). */
   .sdk-phase-bands { height: var(--jr-phase-h-phone); }
@@ -5575,6 +5598,8 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
   --pg-behind: color-mix(in srgb, var(--accent-fill) 24%, transparent);
   --pg-over: var(--status-danger-fill);
   --pg-shine: color-mix(in srgb, var(--accent-fill) 40%, var(--surface-card));
+  --pg-today: var(--jr-pin-fill); /* the today line: the Journey bar's */
+  --pg-today-w: 2px;
 }
 
 @keyframes sdk-progress-shimmer {
@@ -5622,6 +5647,20 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
   background: var(--pg-planned);
   transition: width var(--motion-base) var(--ease-out);
 }
+
+/* Today in a span of days (host.ui.progress's `today`): a thin line across the bar, the Journey bar's today line (--jr-pin-fill), over the
+   fill; a fill short of it reads as behind. Not read out: the words say the pace. */
+.sdk-progress-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--at, 0%);
+  width: var(--pg-today-w);
+  margin-left: calc(var(--pg-today-w) / -2);
+  background: var(--pg-today);
+  pointer-events: none;
+}
+.sdk-progress-today[hidden] { display: none; }
 
 /* Over budget: the danger status fill (a solid fill, not an edge), the whole track, and the words say "Over". */
 .sdk-progress.over :is(.sdk-progress-fill, .sdk-progress-planned) {

@@ -8354,6 +8354,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .phase-row-name {
   grid-area: name;
   display: flex;
+  flex-wrap: wrap; /* the tags and the pace go under the name before the name is cut short */
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -8420,6 +8421,12 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   font-size: var(--text-13);
   color: var(--text-dim);
   white-space: nowrap;
+}
+
+/* A phase's pace (Phases.paceOf, plan-phase-pace.md "The sheet"): a status label in its tone beside a row's name (the date columns keep
+   their place), or after a bar's count. */
+.phase-pace {
+  flex: none;
 }
 
 .phase-row-tools {
@@ -8531,6 +8538,18 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 .phase-bar .sdk-progress-words {
   min-width: 6em;
   text-align: right;
+}
+
+.phase-bar-line {
+  flex-wrap: wrap;
+}
+
+/* A bar's own dates, after its name. */
+.phase-bar-dates {
+  flex: none;
+  color: var(--text-dim);
+  font-size: var(--text-13);
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {
@@ -9196,11 +9215,20 @@ h4.setup-subheading {
   padding: 8px 2px;
 }
 
-/* Side by side (the parallel measure, space-setup.js): one line per phase, its name, what its bar says and Skip; no dates. */
+/* Side by side (the parallel measure, space-setup.js): each phase its name and Skip, its own start and end (bars may overlap), then what
+   its bar says (its pace when judged) and its length. A skipped phase has no dates. */
 .space-setup .phase-list[data-side] .phase-row {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "name done tools" "problem problem problem";
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "name tools" "start end" "done days" "problem problem";
   min-height: 44px;
+}
+
+.space-setup .phase-list[data-side] .phase-row.skipped {
+  grid-template-areas: "name tools" "problem problem";
+}
+
+.space-setup .phase-row-field[hidden] {
+  display: none;
 }
 
 .space-setup .phase-list[data-side] .phase-row-done {

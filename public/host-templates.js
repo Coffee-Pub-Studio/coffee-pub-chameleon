@@ -437,6 +437,7 @@ function showMeasure() {
   $('te-measure-field').hidden = none;
   const side = $('te-measure').value === 'parallel';
   $('te-measure-side').hidden = none || !side;
+  $('te-measure-pace').hidden = none || side; // dates, goals and progress: work that names a phase shows its pace (plan-phase-pace.md)
   $('te-phases-main').hidden = side;
   for (const main of $('te-phases').querySelectorAll('.te-phase-main')) main.hidden = side;
 }
