@@ -12328,7 +12328,8 @@ function objectValue(at, id) {
 const FILE_ICONS = { image: 'file-image', audio: 'file-audio', video: 'file-video', document: 'file-lines' };
 const FILE_WORDS = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/gif': 'GIF', 'audio/mpeg': 'MP3', 'audio/ogg': 'OGG', 'audio/wav': 'WAV', 'audio/mp4': 'M4A', 'video/mp4': 'MP4', 'video/webm': 'WebM', 'video/quicktime': 'MOV', 'application/pdf': 'PDF', 'text/markdown': 'Markdown' };
 // What a file's summary adds to the usual: its icon and size, `missing` when the record is there and its bytes are not (a
-// restore without VAULT_DIR: "File missing"), `viewable: false` for a PDF kept as download only.
+// restore without VAULT_DIR: "File missing"), `viewable: false` for a PDF kept as download only, `hasThumb` when it has a
+// small picture. A file hidden from the viewer never gets here (objectValue refuses it first), so its answer says none of it.
 function fileSummaryExtras(summary, value, ref) {
   const type = typeof value?.type === 'string' ? value.type : '';
   const size = Number.isFinite(value?.size) ? value.size : 0;
@@ -12338,6 +12339,8 @@ function fileSummaryExtras(summary, value, ref) {
   summary.size = size;
   summary.type = type;
   if (value?.viewable === false) summary.viewable = false;
+  // `hasThumb`: the page that added it made a small picture (host.files.src asks for it with `thumb`).
+  if (value?.thumb) summary.hasThumb = true;
   let there = true;
   try { const f = ref.space && vault.filePath(ref.space, value.id); there = Boolean(f) && fs.existsSync(f); } catch { there = false; }
   if (!there) summary.missing = true;
@@ -12617,6 +12620,10 @@ function resolveRef(who, ref, from, opts = {}) {
   const value = objectValue(at, ref.id);
   if (!value) throw refError(404, isFileKind(at.manifest, at.produce) ? 'that file is no longer there' : `that ${word('object')} is no longer there`);
   const summary = markPair(objectSummary(at, String(ref.id), value, opts.withText === true), moduleLinks.pairIndex());
+  // A library file asked about by a module (`from`): `linked` when that module links to it from one of its own objects in the
+  // file's space (plan-vault-picture-address.md, decision 2; host.files.src shows only a linked file). Only for a file this
+  // viewer may see: a hidden one was refused above.
+  if (from && isFileKind(at.manifest, at.produce) && ref.scope === 'space' && moduleLinks.to(plainRef(ref)).some((f) => f.module === from && f.scope === 'space' && f.space === ref.space)) summary.linked = true;
   // A copy this person may see but not change says so (`readOnly`), so the page that shows it offers no edit.
   return sight && summary.copy && sight.changeRefusal(plainRef(ref)) ? { ...summary, readOnly: true } : summary;
 }

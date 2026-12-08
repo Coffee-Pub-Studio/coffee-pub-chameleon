@@ -87,6 +87,82 @@
     return ok ? { module: ref.module, kind: ref.kind, id: ref.id, scope: ref.scope, ...(ref.scope === 'space' ? { space: ref.space } : {}) } : null;
   }
 
+  // host.files.src, the SDK's half (plan-vault-picture-address.md): the host hands a picture of the Vault over as a Blob, and this
+  // makes its blob: address in the module's own document and keeps it, keyed by the pointer and `thumb`: at most FILE_SRC_MOST
+  // pictures or FILE_SRC_BYTES, each for FILE_SRC_TTL at most; the oldest goes first, and every address let go is revoked.
+  // `heard` is the 'library' event: a file removed or shown to other people is dropped at once (all its sizes), a new
+  // thumbnail drops its small picture, so the next call asks the server again; a call already on its way for that file asks
+  // again too, so it never keeps what was fetched before the change. `call`, `urls` (createObjectURL, revokeObjectURL), `now`
+  // and `later` are handed in (a check hands in its own).
+  const FILE_SRC_MOST = 100;
+  const FILE_SRC_BYTES = 150 * 1024 * 1024;
+  const FILE_SRC_TTL = 10 * 60 * 1000;
+  function fileSrcCache({ call, urls, now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms), most = FILE_SRC_MOST, bytes: mostBytes = FILE_SRC_BYTES, ttl = FILE_SRC_TTL }) {
+    const held = new Map(); // key -> { url, size, at, file } in the order they were made
+    const asking = new Map(); // key -> the promise on its way
+    const changed = new Map(); // file -> how many times it changed (a call on its way when it changes asks again)
+    let bytes = 0;
+    let timer = null;
+    const fileOf = (r) => `${r.module}|${r.space}|${r.id}`;
+    function drop(key) {
+      const h = held.get(key);
+      if (!h) return;
+      held.delete(key);
+      bytes -= h.size;
+      try { urls.revokeObjectURL(h.url); } catch { /* already gone */ }
+    }
+    function sweep() {
+      const t = now();
+      for (const [key, h] of held) if (t - h.at >= ttl) drop(key);
+    }
+    function tick() {
+      timer = null;
+      sweep();
+      const first = held.values().next().value;
+      if (first) timer = later(tick, Math.max(1000, first.at + ttl - now()));
+    }
+    function keep(key, file, blob) {
+      const url = urls.createObjectURL(blob);
+      held.set(key, { url, size: Number(blob.size) || 0, at: now(), file });
+      bytes += Number(blob.size) || 0;
+      for (const k of held.keys()) {
+        if (held.size <= 1 || (held.size <= most && bytes <= mostBytes)) break;
+        if (k !== key) drop(k);
+      }
+      if (!timer) timer = later(tick, ttl);
+      return url;
+    }
+    function src(pointer, o) {
+      const ref = cleanRef(pointer);
+      if (!ref || ref.kind !== 'file' || ref.scope !== 'space') return Promise.reject(Object.assign(new Error('That is not a file.'), { status: 400 }));
+      const thumb = Boolean(o && o.thumb);
+      const file = fileOf(ref);
+      const key = `${file}|${thumb ? 'thumb' : 'whole'}`;
+      sweep();
+      const h = held.get(key);
+      if (h) return Promise.resolve(h.url);
+      if (asking.has(key)) return asking.get(key);
+      const stamp = changed.get(file) || 0;
+      const p = call('files.src', { ref, thumb }).then((blob) => {
+        if (!blob || typeof blob.size !== 'number' || typeof blob.type !== 'string') throw Object.assign(new Error('The picture could not be loaded.'), { status: 500 });
+        if ((changed.get(file) || 0) !== stamp) { asking.delete(key); return src(ref, { thumb }); }
+        return keep(key, file, blob);
+      });
+      const settled = () => { if (asking.get(key) === p) asking.delete(key); };
+      p.then(settled, settled);
+      asking.set(key, p);
+      return p;
+    }
+    function heard(d) {
+      if (!d || typeof d !== 'object' || !['removed', 'visibility', 'thumb'].includes(d.op)) return;
+      const file = `${d.module}|${d.spaceId}|${d.id}`;
+      changed.set(file, (changed.get(file) || 0) + 1);
+      for (const [key, h] of [...held]) if (h.file === file && (d.op !== 'thumb' || key.endsWith('|thumb'))) drop(key);
+      for (const key of [...asking.keys()]) if (key.startsWith(`${file}|`)) asking.delete(key);
+    }
+    return { src, heard, size: () => ({ pictures: held.size, bytes }) };
+  }
+
   // What a drag carries, as one shape: { ref, summary }. Takes what dropTarget hands a module, or a bare pointer.
   function normalizeDragged(dragged) {
     if (!dragged) return { ref: null, summary: null };
@@ -3757,6 +3833,8 @@
   const listeners = new Map();
   let info = null;
   const call = env.call;
+  // host.files.src's pictures, held for this module (fileSrcCache above).
+  const fileSrc = fileSrcCache({ call, urls: { createObjectURL: (b) => URL.createObjectURL(b), revokeObjectURL: (u) => URL.revokeObjectURL(u) } });
   ensureTooltips();
   // The one toolbar row: its view switches and toolbar buttons (host.ui.viewSwitch, host.ui.toolbarButton) in the order
   // they were made lead it, then the module's own items (host.toolbar.set), so a switch never moves when the module's
@@ -3809,6 +3887,8 @@
     // before anyone listening hears it.
     if (event === 'environment' && info && data && typeof data === 'object') info.environment = { ...(info.environment || {}), pictureMap: data.pictureMap && typeof data.pictureMap === 'object' ? data.pictureMap : null };
     if (event === 'objectopen' && !(listeners.get(event) && listeners.get(event).size)) pendingOpen = data;
+    // A library file changed: host.files.src lets go of what it held of it before the module hears, so a redraw asks again.
+    if (event === 'library') fileSrc.heard(data);
     // Many keys at once (a Clear, its Undo): a module listening for 'changes' hears it once, to draw once; any other
     // hears each key as its own 'change'.
     // The replay is one pass, and each 'change' of it carries `batch` ({ count, last }) so a module that draws on each one can
@@ -6231,6 +6311,16 @@
       link: (object, pointers) => fileLinks(object, pointers, 'add'),
       unlink: (object, pointers) => fileLinks(object, pointers, 'remove'),
       resolve: (pointers) => resolveFiles(pointers),
+      //   src(pointer, { thumb }) -> a blob: address for an <img>, made in this module's own document, in the page and in a frame
+      //                            alike (plan-vault-picture-address.md). Only a picture (JPEG, PNG, WebP, GIF) of this space's Vault
+      //                            that this module links from one of its objects (link it first). `thumb: true` asks for the small
+      //                            picture, and gives the whole one when there is none. Call it each time you draw: the answer is
+      //                            kept (100 pictures or 150 MB, ten minutes each) and let go when the file is removed or shown to
+      //                            other people, so do not keep the string. Rejects with err.status and a sentence: 400 "That is not
+      //                            a file.", 403 "That file is not in this {space}.", 403 "This {module} may not open files.", 403
+      //                            "Link the file first.", 404 with err.state 'removed', 'missing' or 'hidden' (as resolve), 415 "That
+      //                            file is not a picture.", 429 with err.retryAfter (after one wait). Never pass its bytes on.
+      src: (pointer, o) => fileSrc.src(pointer, o),
     },
 
     // AI, asked of the server (declare the `ai` hook; the admin approves it like the others). The admin chooses the service and
@@ -8403,6 +8493,7 @@
       pending.set(id, { resolve, reject });
       global.parent.postMessage({ host: 1, tk: secret, id, method, params }, '*');
       if (method === 'ui.confirm' || method === 'ui.prompt' || method === 'objects.pick') return; // a question waits as long as the person takes
+      if (method === 'files.src') return; // a picture waits its turn behind others (four at a time) and may be large; the host always answers
       setTimeout(() => {
         if (!pending.delete(id)) return;
         reject(new Error('the host did not answer'));
@@ -8442,6 +8533,7 @@
           err.status = m.error.status;
           err.current = m.error.current;
           if (m.error.retryAfter) err.retryAfter = m.error.retryAfter; // a 429's Retry-After, in seconds
+          if (['removed', 'missing', 'hidden'].includes(m.error.state)) err.state = m.error.state; // host.files.src's 404: what became of the file
           if (typeof m.error.description === 'string') { err.description = m.error.description; err.base = m.error.base; } // host.issues.describe's 409: the service's text and its base
           if (typeof m.error.ref === 'string' && /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(m.error.ref)) err.ref = m.error.ref; // the server's reference for a 500 (the message already ends with it)
           if (Array.isArray(m.error.unread)) err.unread = m.error.unread; // host.ai.extract's 422: the sentences it could not read

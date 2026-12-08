@@ -187,7 +187,8 @@ try {
   const mods = path.join(base, 'mods');
   // A row may hold a spot (`target`): when that spot is deleted, the holding row goes with its links (the drop path).
   const holderDir = writeModule(mods, 'holder', { refs: { produces: [{ kind: 'row', name: 'Row', key: 'row:{id}', summary: { title: 'title' }, backlinks: true, holds: { field: 'target', onDelete: 'remove' } }], consumes: ['vault:file', 'spot:spot'] } });
-  const spotDir = writeModule(mods, 'spot', { refs: { produces: [{ kind: 'spot', name: 'Spot', key: 'spot:{id}', summary: { title: 'title' } }], consumes: [] } });
+  // The spot module may link Vault files too, and links none: `linked` is said only to the module that links (step 1 below).
+  const spotDir = writeModule(mods, 'spot', { refs: { produces: [{ kind: 'spot', name: 'Spot', key: 'spot:{id}', summary: { title: 'title' } }], consumes: ['vault:file'] } });
   server = await startServer(path.join(base, 'data'), path.join(base, 'vault'));
   const login = async (who, password) => cookieOf(await call(server, 'POST', '/api/login', { body: { login: who, password } }));
   const admin = await login('admin', 'admin-password-1');
@@ -403,6 +404,13 @@ try {
       if (!signedIn(name)) { expect(r.status === 401, `${name}: ${label} answered ${r.status}`); continue; }
       Object.keys(files).forEach((k, i) => {
         const s = r.json?.summaries?.[i] || {};
+        // hasThumb and linked (plan-vault-picture-address.md, step 1): every file here has a small picture, and the holder links
+        // all five (row r1), so a file they see says both on resolve (asked from the holder) and only hasThumb on citations (no
+        // module asks). A file hidden from them says neither: only its ref and its state (with the one refusal and its status).
+        if (sees.includes(k)) {
+          expect(s.hasThumb === true, `${name}: ${label} of the ${k} file has no hasThumb`);
+          expect(label === 'resolve' ? s.linked === true : !('linked' in s), `${name}: ${label} of the ${k} file says linked ${s.linked}`);
+        } else expect(!('hasThumb' in s) && !('linked' in s) && Object.keys(s).every((f) => ['ref', 'state', 'error', 'status'].includes(f)), `${name}: ${label} of the hidden ${k} file says more than ref and state: ${Object.keys(s).join(', ')}`);
         if (sees.includes(k)) expect(s.title === files[k].name, `${name}: ${label} of the ${k} file: ${JSON.stringify(s).slice(0, 160)}`);
         else if (name === 'an outsider') expect(s.state === 'gone' && s.status === 404 && !s.title, `${name}: ${label} of the ${k} file is ${s.state}/${s.status}, wanted gone/404 (a space they may not enter is an unknown id)`);
         else expect(s.state === 'hidden' && s.status === 403 && !s.title, `${name}: ${label} of the hidden ${k} file is ${s.state}/${s.status}, wanted hidden/403`);
@@ -483,6 +491,35 @@ try {
     expect(other.state === 'gone', `a pointer to the file in the space they are in now finds nothing (${other.state})`);
     const owner = (await as(people.ola.cookie, 'GET', lib())).json.files.find((f) => f.id === files['adder-left'].id);
     expect(owner && owner.by === K('tmp') && owner.visibility === 'people' && JSON.stringify(owner.people) === JSON.stringify([K('lis')]), `the file stays, its adder and list as they were: ${JSON.stringify(owner)}`);
+  }
+  // hasThumb and linked (plan-vault-picture-address.md, step 1): a file with no small picture says no hasThumb; a file no
+  // object links says no linked; once the holder links it from a row in its space, the holder is told linked and the spot
+  // module (approved for files too, linking none) is not; a row of the holder in another space links nothing here.
+  {
+    // Only me from the start, so the activity lines checked below stay those of the five files.
+    const bare = must(await add(people.ada.cookie, 'lantern-bare.jpg', '&visibility=only-me'), 201, 'add a file with no small picture').json.file;
+    const one = async (cookie, from, id = bare.id) => (await as(cookie, 'POST', '/api/objects/resolve', { from, refs: [ref(id)] })).json.summaries[0];
+    let s = await one(admin, 'holder');
+    expect(s.title === bare.name && !('hasThumb' in s), `a file with no small picture says hasThumb: ${JSON.stringify(s).slice(0, 200)}`);
+    expect(!('linked' in s), 'a file nothing links says linked');
+    must(await as(admin, 'PUT', `/api/modules/holder/data/row:far?scope=space&space=${B.id}`, { value: { title: 'Far' } }), 200, 'row far in B');
+    await as(admin, 'POST', '/api/objects/links', { module: 'holder', from: { ...row, id: 'far', space: B.id }, to: [ref(bare.id)], kind: 'file', op: 'add' });
+    s = await one(admin, 'holder');
+    expect(!('linked' in s), 'a link from a row of another space counts as linked here');
+    must(await as(admin, 'PUT', `/api/modules/holder/data/row:near?scope=space&space=${A.id}`, { value: { title: 'Near' } }), 200, 'row near');
+    must(await as(admin, 'POST', '/api/objects/links', { module: 'holder', from: { ...row, id: 'near' }, to: [ref(bare.id)], kind: 'file', op: 'add' }), 200, 'near links the bare file');
+    s = await one(admin, 'holder');
+    expect(s.linked === true && !('hasThumb' in s), `the linking module is not told linked: ${JSON.stringify(s).slice(0, 200)}`);
+    s = await one(admin, 'spot');
+    expect(s.title === bare.name && !('linked' in s), `a module that links nothing is told linked: ${JSON.stringify(s).slice(0, 200)}`);
+    // Hidden from someone, linked or not: only ref and state (and the one refusal), never linked or hasThumb.
+    for (const who of ['nol', 'lis', 'mod']) {
+      s = await one(people[who].cookie, 'holder');
+      expect(s.state === 'hidden' && Object.keys(s).every((f) => ['ref', 'state', 'error', 'status'].includes(f)), `${who}: a hidden linked file says ${Object.keys(s).join(', ')}`);
+    }
+    s = await one(people.ada.cookie, 'holder');
+    expect(s.linked === true, 'the adder of an only-me linked file is not told linked');
+    must(await as(admin, 'DELETE', `/api/modules/vault/library/${bare.id}?space=${A.id}`), 200, 'remove the bare file');
   }
   // Change requests checked.
   {

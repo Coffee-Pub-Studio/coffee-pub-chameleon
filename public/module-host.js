@@ -454,6 +454,98 @@ const REF_SHAPE = (r) => r && typeof r.module === 'string' && typeof r.kind === 
   && (r.scope === 'environment' || r.scope === 'person' || (r.scope === 'space' && typeof r.space === 'string' && r.space.length <= 64));
 // A pointer that passed REF_SHAPE, with only its own fields.
 const cleanPointer = (r) => ({ module: r.module, kind: r.kind, id: r.id, scope: r.scope, ...(r.scope === 'space' ? { space: r.space } : {}) });
+
+// host.files.src, the host's half (plan-vault-picture-address.md, decisions 1 and 2): a picture of the Vault this module links,
+// fetched here with the person's session and handed to the module as a Blob (the SDK makes the blob: address in the module's own
+// document). One per mount. Every refusal comes before any fetch: the pointer's shape, another space, the module not approved
+// for files (the server's resolve, then its kinds), the file's state, a file this module does not link, anything but a picture.
+// Resolves asked within FILE_SRC_GATHER ms go to the server as one batch of up to 50; at most FILE_SRC_AT_ONCE fetches run at
+// once for the mount, and one 429 is waited out by its Retry-After. A body whose type is not a picture's (and, for the whole
+// picture, not the file's own stored type) is refused. Nothing here logs a file's name or bytes.
+// `resolve(refs)` -> summaries, `kinds()` -> the kinds this module may link to, `fetchFile(url)` -> a Response; `wait` and
+// `later` are timers (a check hands in its own).
+const FILE_SRC_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const FILE_SRC_AT_ONCE = 4;
+const FILE_SRC_GATHER = 15;
+const FILE_SRC_LONGEST_WAIT = 60;
+const FILE_SRC_STATES = { removed: 'File removed.', missing: 'File missing.', hidden: 'Not available to you.' };
+export function fileSrcLoader({ moduleId, spaceId, resolve, kinds, fetchFile, word = (w) => w, wait = (ms) => new Promise((r) => setTimeout(r, ms)), later = (fn, ms) => setTimeout(fn, ms) }) {
+  const refusal = (message, status, extra = {}) => Object.assign(new Error(message), { status, ...extra });
+  const stateRefusal = (state) => refusal(FILE_SRC_STATES[state], 404, { state });
+  // The batch of resolves.
+  let gathered = [];
+  let gathering = false;
+  function flush() {
+    gathering = false;
+    const batch = gathered.splice(0, 50);
+    if (gathered.length) { gathering = true; later(flush, 0); }
+    let approved = null; // asked once per batch, and only when the server refused something with 403
+    const mayLink = (ref) => {
+      if (!approved) approved = Promise.resolve().then(() => kinds()).then((list) => (Array.isArray(list) ? list : []), () => []);
+      return approved.then((list) => list.some((k) => k && k.module === ref.module && k.kind === 'file'));
+    };
+    Promise.resolve().then(() => resolve(batch.map((b) => b.ref))).then((summaries) => {
+      batch.forEach((b, i) => b.done({ summary: Array.isArray(summaries) ? summaries[i] : null, mayLink }));
+    }, (err) => batch.forEach((b) => b.fail(err)));
+  }
+  const ask = (ref) => new Promise((done, fail) => {
+    gathered.push({ ref, done, fail });
+    if (gathered.length >= 50) flush();
+    else if (!gathering) { gathering = true; later(flush, FILE_SRC_GATHER); }
+  });
+  // At most FILE_SRC_AT_ONCE fetches at once for this mount; the rest wait their turn.
+  let running = 0;
+  const queue = [];
+  const turn = () => new Promise((go) => { if (running < FILE_SRC_AT_ONCE) { running += 1; go(); } else queue.push(go); });
+  const done = () => { const next = queue.shift(); if (next) next(); else running -= 1; };
+  async function fetchOnce(url) {
+    let res = await fetchFile(url);
+    if (res.status === 429) {
+      const seconds = Math.max(1, Number(res.headers.get('Retry-After')) || 1);
+      if (seconds <= FILE_SRC_LONGEST_WAIT) { await wait(seconds * 1000); res = await fetchFile(url); }
+      if (res.status === 429) throw refusal('Too many files are open at once. Try again in a moment.', 429, { retryAfter: Math.max(1, Number(res.headers.get('Retry-After')) || 1) });
+    }
+    return res;
+  }
+  // What one summary says: the summary itself, or a refusal (thrown).
+  async function checked(ref, { summary: s, mayLink }) {
+    if (!s || s.status === 400) throw refusal('That is not a file.', 400);
+    if (s.error) {
+      if (s.status === 403 && !(await mayLink(ref))) throw refusal(`This ${word('module')} may not open files.`, 403);
+      if (s.status === 404 || s.status === 403) throw stateRefusal(s.state === 'gone' ? 'removed' : 'hidden');
+      throw refusal(String(s.error), s.status || 400);
+    }
+    if (s.missing) throw stateRefusal('missing');
+    if (s.linked !== true) throw refusal('Link the file first.', 403);
+    if (s.group !== 'image' || !FILE_SRC_TYPES.includes(s.type)) throw refusal('That file is not a picture.', 415);
+    return s;
+  }
+  return async function load(pointer, thumb) {
+    const ref = pointer && typeof pointer === 'object' && REF_SHAPE(pointer) && pointer.kind === 'file' && pointer.scope === 'space' ? cleanPointer(pointer) : null;
+    if (!ref) throw refusal('That is not a file.', 400);
+    if (!spaceId || ref.space !== spaceId) throw refusal(`That file is not in this ${word('space')}.`, 403);
+    const s = await checked(ref, await ask(ref));
+    const small = thumb === true && s.hasThumb === true;
+    const url = `/api/modules/${encodeURIComponent(ref.module)}/library/${encodeURIComponent(ref.id)}/${small ? 'thumb' : 'content'}?${new URLSearchParams({ space: spaceId })}`;
+    await turn();
+    try {
+      const res = await fetchOnce(url);
+      if (res.status === 404) {
+        // Gone, or hidden, since the resolve (the bytes route answers both alike): ask once more which.
+        const again = await checked(ref, await ask(ref));
+        throw refusal(again.missing ? FILE_SRC_STATES.missing : 'There is no such file.', 404);
+      }
+      if (!res.ok) throw refusal(res.status === 403 ? FILE_SRC_STATES.hidden : 'The picture could not be loaded.', res.status);
+      const type = String(res.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+      if (!FILE_SRC_TYPES.includes(type) || (!small && type !== s.type)) throw refusal('That file is not a picture.', 415);
+      const blob = await res.blob();
+      if (blob.type && blob.type.split(';')[0].trim().toLowerCase() !== type) throw refusal('That file is not a picture.', 415);
+      return blob.type ? blob : new Blob([blob], { type });
+    } finally {
+      done();
+    }
+  };
+}
 // What host.chat.attach takes (plan-ai-pictures.md, step 1): words up to what an attached object's text is cut to, a short label,
 // both plain text with control and direction characters taken out (the server cleans them again). Never HTML anywhere.
 export const ATTACH_TEXT_MAX = 8000;
@@ -1477,6 +1569,16 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     return `${base}/library${path}?${p}`;
   };
 
+  // host.files.src (fileSrcLoader above): pictures of the Vault on this mount's space, fetched with the person's session.
+  const fileSrc = fileSrcLoader({
+    moduleId: module.id,
+    spaceId: scope === 'space' ? spaceId : null,
+    resolve: (refs) => handlers['objects.resolve']({ refs }),
+    kinds: () => handlers['objects.kinds'](),
+    fetchFile: (at) => fetch(at, { credentials: 'same-origin' }),
+    word: (w) => word(w),
+  });
+
   const bookingSpace = (space) => bookingSpaceQuery(space, { scope, spaceId, moduleScopes: module.scope });
   // The place this module is in, for the bus routes: on a space's canvas it is in that space, a page in the environment.
   const busPlaceBody = () => (scope === 'space' ? { scope: 'space', space: spaceId } : { scope: 'environment' });
@@ -2307,6 +2409,10 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
         join: (fn) => joinStream(spaceId, guestToken, fn),
       });
     },
+    // A picture of the Vault this module links, as a Blob for the module's own blob: address (host.files.src; fileSrcLoader).
+    async 'files.src'({ ref, thumb }) {
+      return fileSrc(ref, thumb === true);
+    },
     // Share links (public/share-sheet.js): the sheet and the list are drawn in this page, so Copy works; the module hears 'sharechanged'
     // when a link is made, changed or turned off. The server checks the `share` permission on every call.
     async 'library.share'({ ids }) {
@@ -2855,7 +2961,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     try {
       reply(m.id, { result: await handler(m.params || {}) });
     } catch (err) {
-      reply(m.id, { error: { message: err.message, status: err.status, current: err.current, retryAfter: err.retryAfter, unread: err.unread, description: err.description, base: err.base, ref: err.ref } });
+      reply(m.id, { error: { message: err.message, status: err.status, current: err.current, retryAfter: err.retryAfter, unread: err.unread, description: err.description, base: err.base, ref: err.ref, state: err.state } });
     }
   }
   // A frame's messages arrive in the window it lives in, which is not this one
