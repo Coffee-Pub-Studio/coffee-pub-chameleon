@@ -167,6 +167,13 @@ cross-module question, plans that cover more than one module, release prep and t
 - **Other modules.** Another module's folder is not yours. If your idea touches a neighbour, say so and ask. If two modules
   would need the same thing, that is a `Core:` issue, not two copies. Never edit another module, and never reach into its
   data; use the SDK's calls.
+- **A testing list in Bug Squash (Thomas, 2026-12-08).** Each module agent writes a simple list of what needs to be tested
+  for its module, as its own Documents document in the **Bug Squash** space, one document per module, named for the
+  module (for example "Goals: what to test"). Plain short lines, one thing to try each, in the order a person would try
+  them; no code. Tag the document **testing** and **module** (Documents puts on only tags the space already has, so if
+  either tag is missing from Bug Squash's list, say so on the issue and ask Thomas; do not work around it). Keep it
+  current when the module changes: a line for each thing a change makes worth trying again. Write it through the
+  Chameleon connection if your session has one, or hand Thomas the text to paste if it does not.
 - **Issues.** A title starts with its area and a colon: a module, Settings, Core or Admin. The kind (`idea`, `verify`,
   `documentation`) is a label, not a prefix (Thomas, 2026-11-30).
 
