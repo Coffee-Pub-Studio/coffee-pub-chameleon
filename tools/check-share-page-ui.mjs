@@ -171,7 +171,7 @@ async function main() {
       });
       return seen;
     };
-    const publicTab = async (url, size, mode) => {
+    const publicTab = async (url, size, mode, seed = true) => {
       const { cdp } = browser;
       const t = new Tab(cdp, S.ctx);
       const { browserContextId } = await cdp.send('Target.createBrowserContext');
@@ -184,7 +184,7 @@ async function main() {
       const phone = size < 600;
       await sx('Emulation.setDeviceMetricsOverride', { width: size, height: phone ? 800 : 900, deviceScaleFactor: phone ? 2 : 1, mobile: phone });
       await sx('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: mode }] });
-      await sx('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('app.themeMode', ${JSON.stringify(mode)}); } catch (e) {}` });
+      if (seed) await sx('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('app.themeMode', ${JSON.stringify(mode)}); } catch (e) {}` });
       const seen = watch(t);
       await sx('Page.navigate', { url });
       return { t, seen };
@@ -218,6 +218,8 @@ async function main() {
           if (!small) fail('390: something runs past the right edge');
           const tap = await t.eval(`document.querySelector('.sh-print').getBoundingClientRect().height`);
           if (tap < 43) fail(`390: Print is ${tap}px tall`);
+          const sw = await t.eval(`(() => { const r = document.querySelector('.sh-theme').getBoundingClientRect(); return { h: r.height, w: r.width, right: r.right }; })()`);
+          if (sw.h < 43 || sw.w < 43 || sw.right > 390) fail(`390: the light or dark switch is ${sw.w}x${sw.h}px, right edge ${sw.right}`);
         }
         await shot(t, `public-${size}-${mode}`);
         if (size === 1280 && mode === 'dark') {
@@ -229,6 +231,61 @@ async function main() {
       } finally { await t.close(); }
       clean(`the public page at ${size}/${mode}`, seen);
     }
+    // ---- the light or dark switch on the public page (GitHub #1547) ----
+    {
+      const { t, seen } = await publicTab(madeAddress, 1280, 'light', false); // a visitor who has picked nothing
+      try {
+        await t.waitFor('.sd-doc');
+        await sleep(300);
+        const bg = () => t.eval(`getComputedStyle(document.body).backgroundColor`);
+        const modeNow = () => t.eval(`document.documentElement.dataset.themeMode`);
+        const sw = '.sh-theme[role=switch]';
+        const first = await t.eval(`(() => { const b = document.querySelector('${sw}'); return b ? { name: b.getAttribute('aria-label'), on: b.getAttribute('aria-checked'), tip: b.dataset.tip, h: b.getBoundingClientRect().height } : null; })()`);
+        if (!first) fail('the public page has no light or dark switch');
+        else {
+          if (!first.name) fail('the light or dark switch has no name');
+          if ((await modeNow()) !== 'light' || first.on !== 'false') fail(`nothing picked and the browser asks for light: the page shows ${await modeNow()}, switch on is ${first.on}`);
+          const light = await bg();
+          await t.eval(`document.querySelector('${sw}').focus()`);
+          await t.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, t.sid);
+          await t.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, t.sid);
+          await sleep(300);
+          const dark = await bg();
+          if ((await modeNow()) !== 'dark' || dark === light) fail(`the switch (by keyboard) did not turn the page dark: mode ${await modeNow()}, background ${light} then ${dark}`);
+          if ((await t.eval(`document.querySelector('${sw}').getAttribute('aria-checked')`)) !== 'true') fail('the switch does not say it is on in dark');
+          if ((await t.eval(`localStorage.getItem('app.themeMode')`)) !== 'dark') fail('the pick is not kept in this browser');
+          // Print stays on white paper in dark (GitHub #1546): the browser says it is about to print, the page goes light on white, then back.
+          await t.cdp.send('Emulation.setEmulatedMedia', { media: 'print', features: [{ name: 'prefers-color-scheme', value: 'light' }] }, t.sid);
+          await t.eval(`window.dispatchEvent(new Event('beforeprint'))`);
+          const paper = await t.eval(`({ html: getComputedStyle(document.documentElement).backgroundColor, body: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.querySelector('.sd-doc')).color, sw: getComputedStyle(document.querySelector('${sw}')).display })`);
+          if (paper.html !== 'rgb(255, 255, 255)' || paper.body !== 'rgb(255, 255, 255)') fail(`dark page on paper is ${paper.html} / ${paper.body}, not white`);
+          if (paper.sw !== 'none') fail('the light or dark switch shows on paper');
+          await shot(t, 'public-print-from-dark');
+          await t.eval(`window.dispatchEvent(new Event('afterprint'))`);
+          await t.cdp.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: 'light' }] }, t.sid);
+          await sleep(200);
+          if ((await modeNow()) !== 'dark') fail(`after printing the page shows ${await modeNow()}, not the dark the visitor picked`);
+          // The pick is remembered on reload, and a click turns it back.
+          await t.cdp.send('Page.reload', {}, t.sid);
+          await t.waitFor('.sd-doc');
+          await sleep(300);
+          if ((await modeNow()) !== 'dark' || (await bg()) !== dark) fail('the pick was not remembered on reload');
+          await t.click(sw);
+          await sleep(300);
+          if ((await modeNow()) !== 'light' || (await bg()) !== light) fail('a second press did not turn the page light again');
+        }
+      } finally { await t.close(); }
+      clean('the light or dark switch', seen);
+    }
+    // Nothing picked and the visitor's browser asks for dark: the page opens dark.
+    {
+      const { t } = await publicTab(madeAddress, 1280, 'dark', false);
+      try {
+        await t.waitFor('.sd-doc');
+        if ((await t.eval(`document.documentElement.dataset.themeMode`)) !== 'dark') fail('with nothing picked the page does not follow a dark browser');
+      } finally { await t.close(); }
+    }
+    say('the light or dark switch: by keyboard, kept in this browser, white on paper, follows the visitor\'s browser until picked');
     say('the public page: title, who shared it, the copy\'s day, the end, plain text, no sideways scroll, clean console, 1280 and 390, light and dark');
     {
       const info = await api('GET', `/api/shared/${madeAddress.split('/').pop()}`, undefined, 'none');

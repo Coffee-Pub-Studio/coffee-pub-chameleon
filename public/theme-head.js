@@ -7,12 +7,27 @@
 // decision 5), so the remembered one is not read there.
 // A booking page on a person's own website (/embed/<token>, plan-booking-pages.md step 8) follows the visitor's browser,
 // light or dark, and reads no storage.
+// The public page of a share link (/shared/<token>) has no one signed in: the light or dark this browser picked with the page's own
+// switch, else the visitor's browser (prefers-color-scheme), and it follows that while nothing is picked (GitHub #1547). The visitor's
+// pick stays in this browser; nothing is sent to the server.
 try {
   if (location.pathname.startsWith('/embed/')) {
     const dark = window.matchMedia('(prefers-color-scheme: dark)');
     const mark = () => { document.documentElement.dataset.themeMode = dark.matches ? 'dark' : 'light'; };
     mark();
     dark.addEventListener('change', mark);
+  } else if (location.pathname.startsWith('/shared/')) {
+    const dark = window.matchMedia('(prefers-color-scheme: dark)');
+    const root = document.documentElement;
+    let auto = null; // what this script last set; a pick the switch made is left alone
+    const pick = () => { try { const m = localStorage.getItem('app.themeMode'); return m === 'light' || m === 'dark' ? m : null; } catch { return null; } };
+    const mark = () => {
+      if (auto !== null && root.dataset.themeMode !== auto) return;
+      auto = pick() || (dark.matches ? 'dark' : 'light');
+      root.dataset.themeMode = auto;
+    };
+    mark();
+    dark.addEventListener('change', () => { if (!pick()) mark(); });
   } else {
     const guest = location.pathname.startsWith('/guest/') || new URLSearchParams(location.search).has('guest');
     const mode = guest ? null : localStorage.getItem('app.themeMode');
