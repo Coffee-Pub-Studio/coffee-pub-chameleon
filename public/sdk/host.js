@@ -1712,8 +1712,10 @@
     return api;
   }
 
-  // host.ui.progress(el, { done, total, label?, words?(done, total) }) -> { set({ done, total }), destroy() }: a small bar and the words
-  // "2 of 4". Numbers that are not whole counts read as 0; done never passes total.
+  // host.ui.progress(el, { done, total, label?, words?(done, total), today? }) -> { set({ done, total, today? }), destroy() }: a small bar and
+  // the words "2 of 4". Numbers that are not whole counts read as 0; done never passes total. `today` (0 to 1, or null) draws a thin line
+  // across the bar where today falls in a span of days (a phase's pace, plan-phase-pace.md: a fill short of the line reads as behind); it
+  // is not read out, the words say the pace.
   function createProgress(el, o) {
     if (!el || el.nodeType !== 1) throw new Error('host.ui.progress needs an element');
     const options = o || {};
@@ -1727,7 +1729,11 @@
     bar.setAttribute('aria-valuemin', '0');
     const fill = doc.createElement('span');
     fill.className = 'sdk-progress-fill';
-    bar.append(fill);
+    const mark = doc.createElement('span');
+    mark.className = 'sdk-progress-today';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.hidden = true;
+    bar.append(fill, mark);
     const text = doc.createElement('span');
     text.className = 'sdk-progress-words';
     el.append(bar, text);
@@ -1743,6 +1749,9 @@
         bar.setAttribute('aria-valuenow', String(done));
         bar.setAttribute('aria-valuetext', said);
         text.textContent = said;
+        const at = next && next.today !== null && next.today !== undefined && Number.isFinite(Number(next.today)) ? Math.min(1, Math.max(0, Number(next.today))) : null;
+        mark.hidden = at === null;
+        if (at !== null) mark.style.setProperty('--at', `${Math.round(at * 1000) / 10}%`);
       },
       destroy() { el.replaceChildren(); el.classList.remove('sdk-progress-line'); },
     };

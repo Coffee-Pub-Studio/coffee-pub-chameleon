@@ -436,7 +436,7 @@ async function live() {
           await pick('dates');
           s = await seen();
           assert.ok(s.main.every(Boolean) && s.hint, at('another choice brings Main back'));
-          assert.equal(s.about, 'Each phase has dates, set in Set up.');
+          assert.equal(s.about, 'Each phase has dates, set in Set up. Work that names a phase shows whether it is on pace for its dates.');
           await pick('parallel');
           await tab.eval(`document.querySelector('#tpl-phases-card [data-tpl-save-button]').click()`);
           await sleep(1300);

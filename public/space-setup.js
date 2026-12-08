@@ -679,7 +679,7 @@ export function createSpaceSetup(deps) {
           <button type="button" class="btn btn-small" id="setup-phase-first-go">Start</button>
         </div>
         <ol class="phase-list setup-phase-list" id="setup-phase-list" aria-labelledby="setup-phases-heading"${state.measure === 'parallel' ? ' data-side' : ''}>${rows}</ol>
-        <p class="hint" id="setup-phases-hint">${state.measure === 'parallel' ? 'Skip a phase to leave it out of the bars.' : 'Each phase starts the day after the one before ends. Skip a phase to leave it out of the bar.'}</p>
+        <p class="hint" id="setup-phases-hint">${state.measure === 'parallel' ? 'Give a phase dates to see if it is on pace. Skip a phase to leave it out of the bars.' : 'Each phase starts the day after the one before ends. Skip a phase to leave it out of the bar.'}</p>
         <p class="setup-phases-status" id="setup-phases-status" role="status" aria-live="polite"></p></section>`;
   }
 
@@ -1435,9 +1435,11 @@ export function createSpaceSetup(deps) {
     const R = state.rule;
     const bands = phaseTimeline();
     const rows = rowsOf(bands, { rule: R });
-    // Side by side (the parallel measure, plan-progress-tracks.md step 4): no dates, no Main and no Done switches (what is stored
-    // stays); a row is its name and, for the owner, Skip or Unskip (a skipped phase leaves the bars). The rule line says what fills them.
+    // Side by side (the parallel measure, plan-progress-tracks.md step 4; plan-phase-pace.md decision 4): no Main and no Done switches
+    // (what is stored stays); a row is its name, its own start and end (bars may overlap: Phases.barSpansOf, checked by problemOf under
+    // parallel), what its bar says and, for the owner, Skip or Unskip (a skipped phase leaves the bars and has no dates).
     const side = state.measure === 'parallel';
+    const own = side ? R.cleanDates(state.draft.phases) : null;
     q('#setup-phases-now').textContent = side ? '' : state.today ? `Today, ${fmtDay(state.today)}: ${R.chipWords(bands, state.today)}` : R.chipWords(bands, state.today);
     for (const r of rows) {
       const row = phaseRow(r.id);
@@ -1447,8 +1449,20 @@ export function createSpaceSetup(deps) {
         row.classList.toggle('skipped', r.skipped);
         row.querySelector('[data-phase-tag="now"]').hidden = true;
         row.querySelector('[data-phase-tag="main"]').hidden = true;
-        for (const sel of ['.phase-row-start', '.phase-row-end', '.phase-row-tools', '.phase-add']) row.querySelector(sel).hidden = true;
-        row.querySelector('.phase-row-days').textContent = '';
+        for (const sel of ['.phase-row-tools', '.phase-add']) row.querySelector(sel).hidden = true;
+        const span = own[r.id] && !own[r.id].skipped ? own[r.id] : {};
+        const start = row.querySelector('input[data-edge="start"]');
+        const end = row.querySelector('input[data-edge="end"]');
+        row.querySelector('.phase-row-start').hidden = r.skipped;
+        row.querySelector('.phase-row-end').hidden = r.skipped;
+        start.disabled = r.skipped;
+        end.disabled = r.skipped;
+        start.value = span.start || '';
+        end.value = span.end || '';
+        if (span.end) start.max = span.end; else start.removeAttribute('max');
+        if (span.start) end.min = span.start; else end.removeAttribute('min');
+        start.removeAttribute('min');
+        row.querySelector('.phase-row-days').textContent = span.start && span.end && span.end >= span.start ? daysWord(R.daysBetween(span.start, span.end) + 1) : '';
         row.querySelector('.phase-row-off').hidden = false;
         row.querySelector('.phase-row-off .phase-skip').hidden = !r.canSkip;
         row.querySelector('.phase-unskip').hidden = !r.skipped;
@@ -1528,7 +1542,8 @@ export function createSpaceSetup(deps) {
     note.textContent = state.rule.ruleWords('parallel');
     const cue = q('[data-cue="phases"]');
     if (cue) cue.textContent = saveCue('phases');
-    const bars = got ? state.rule.phaseBars(got, { phases: state.phaseList }) : null;
+    // The bars read against the dates as edited (the draft) and today, so a bar's words say its pace as Save would make it.
+    const bars = got ? state.rule.phaseBars(got, { phases: state.phaseList, dates: state.draft.phases, today: state.today }) : null;
     for (const box of el.querySelectorAll('#setup-phase-list .phase-row-done')) {
       const bar = bars ? bars.bars.find((b) => b.id === box.dataset.doneFor) : null;
       box.hidden = !bar || box.closest('.phase-row').classList.contains('skipped');
@@ -1579,7 +1594,24 @@ export function createSpaceSetup(deps) {
     return true;
   }
   const labelOf = (id) => (state.phaseList.find((p) => p.id === id) || { label: id }).label;
+  // Side by side: one bar's own start or end set (or cleared with ''), nothing else moved; refused with problemOf's sentence under
+  // parallel (an end before its start). The same PATCH saves it with Save.
+  function barSet(id, edge, day) {
+    const R = state.rule;
+    const next = R.cleanDates(state.draft.phases);
+    const span = { ...(next[id] || {}) };
+    delete span.skipped;
+    if (day) span[edge] = day; else delete span[edge];
+    if (span.start || span.end) next[id] = span; else delete next[id];
+    const problem = R.problemOf(state.phaseList, next, { measure: 'parallel', held: Object.keys(R.cleanDates(state.draft.phases)).filter((k) => k !== id) });
+    return phaseAnswer(id, problem ? { ok: false, problem } : { ok: true, dates: next }, () => {
+      const kept = next[id] || {};
+      if (!day) return `${labelOf(id)} has no ${edge} now.`;
+      return kept.start && kept.end ? `${labelOf(id)} runs ${fmtDay(kept.start)} to ${fmtDay(kept.end)}.` : `${labelOf(id)} ${edge === 'end' ? 'ends' : 'starts'} ${fmtDay(day)}.`;
+    });
+  }
   function phaseSet(id, edge, day) {
+    if (state.measure === 'parallel') return barSet(id, edge, day);
     const created = state.space.createdAt;
     return phaseAnswer(id, state.rule.setPhaseDate(state.phaseList, state.draft.phases, id, edge, day, { created }), (bands) => {
       const me = bands.find((b) => b.id === id);
@@ -1612,6 +1644,7 @@ export function createSpaceSetup(deps) {
   // every keystroke in the year: those wait for the fourth digit, Enter or leaving), as the sheet's do.
   function wirePhaseInput(input) {
     const current = () => {
+      if (state.measure === 'parallel') { const span = state.rule.cleanDates(state.draft.phases)[input.dataset.id]; return (span && span[input.dataset.edge]) || ''; }
       const me = phaseTimeline().find((b) => b.id === input.dataset.id);
       return me && me.dated ? (input.dataset.edge === 'end' ? me.end || '' : me.start) : '';
     };
@@ -1619,7 +1652,7 @@ export function createSpaceSetup(deps) {
       const v = input.value;
       if (!state.rule.isDay(v)) {
         // An emptied end gives the end up (open-ended again), on leaving or Enter only, as the sheet does.
-        if (!typing && v === '' && input.dataset.edge === 'end' && current() !== '') phaseSet(input.dataset.id, 'end', '');
+        if (!typing && v === '' && (input.dataset.edge === 'end' || state.measure === 'parallel') && current() !== '') phaseSet(input.dataset.id, input.dataset.edge, '');
         else if (!typing) paintPhases();
         return;
       }

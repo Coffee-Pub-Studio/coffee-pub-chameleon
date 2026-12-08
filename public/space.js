@@ -2476,7 +2476,8 @@ phaseChip.type = 'button';
 phaseChip.id = 'phase-chip'; // keeps its own id (the registry only names the elements it draws)
 phaseChip.className = 'sdk-strip-chip sdk-strip-phase'; // a header chip (system.css, journey block)
 phaseChip.setAttribute('aria-haspopup', 'dialog');
-phaseChip.innerHTML = '<span class="sdk-strip-of"></span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"></span><span class="sdk-strip-sentence"></span></span>';
+// On a phone the pace's status label stands in place of "Phase 2 of 3" (system.css; wider than a phone it is in the closing block).
+phaseChip.innerHTML = '<span class="sdk-strip-of"></span><span class="sdk-strip-name"><span class="sdk-strip-dot" aria-hidden="true"></span><span class="sdk-strip-sentence"></span></span><span class="sdk-status sdk-strip-pace" hidden></span>';
 // The track (journeyLayout, public/journey-layout.js). Each segment is reached by the keyboard and shows its name and dates in a
 // tooltip on hover, focus or a tap.
 const statusTrack = document.createElement('div');
@@ -2523,8 +2524,8 @@ let phaseIcons = {}; // phase id -> its icon, when the template gives one
 let envPhases = []; // the environment's phases, from /api/branding, cleaned by the rule: what Home and a space with no look of its own read
 let envPhaseIcons = {};
 // What the template's measure says of each phase of this space (GET /api/spaces/:id/phases, plan-templates-redesign.md, step 6):
-// { measure, phases: [{ id, label, done?, work?: { done, total }, current?, skipped? }] } while the measure is
-// goals, progress or parallel, else null.
+// { measure, phases: [{ id, label, done?, work?: { done, total }, current?, skipped? }] } under every measure while the space has phases
+// (each phase with work carries `work`, so the strip and the sheet say its pace: plan-phase-pace.md), else null.
 let phaseStates = null;
 let phaseMeasure = 'dates';
 // The look (words, verbs, phases) of the space I am in, as the server sent it for that space (plan-space-templates.md, step 2):
@@ -2560,7 +2561,7 @@ function adoptLook(id, look) {
   phaseIcons = iconsOf(look.phases);
   phaseMeasure = ['goals', 'progress', 'parallel'].includes(look.phaseMeasure) ? look.phaseMeasure : 'dates';
   phaseStates = null;
-  if (phaseMeasure !== 'dates') loadPhaseStates();
+  loadPhaseStates(); // under every measure: the work is counted wherever a phase has some (plan-phase-pace.md, decision 2)
   setSpaceLook(look);
   if (Array.isArray(look.reactions)) renderReactionTray(look.reactions); // the space's own resolved list: the environment's, then its template's additions
   paintLook();
@@ -2628,18 +2629,29 @@ function drawStatusTrack(track, bands, today) {
   const R = phaseRule();
   journeySpec = { track };
   layoutJourney();
-  // The closing block: the tally over what is next; gone when it has neither.
-  const words = [track.close.tally, track.close.next].filter(Boolean);
+  // The closing block: the tally and the pace's status label ("4 of 9 done", "Behind by 3 days") over what is next; gone when it has none.
+  const pace = track.close.pace;
+  const words = [track.close.tally, pace ? pace.words : '', track.close.next].filter(Boolean);
   statusClose.hidden = !words.length;
   const closeKey = JSON.stringify(track.close);
   if (statusClose.dataset.key !== closeKey) {
     statusClose.dataset.key = closeKey;
     const doc = statusClose.ownerDocument;
-    statusClose.replaceChildren(...[['sdk-strip-tally', track.close.tally], ['sdk-strip-next', track.close.next]].filter((w) => w[1]).map(([cls, text]) => { const span = doc.createElement('span'); span.className = cls; span.textContent = text; return span; }));
+    const span = (cls, text) => { const el = doc.createElement('span'); el.className = cls; el.textContent = text; return el; };
+    const parts = [];
+    if (pace) {
+      const row = doc.createElement('span');
+      row.className = 'sdk-strip-pace-row';
+      if (track.close.tally) row.appendChild(span('sdk-strip-tally', track.close.tally));
+      row.appendChild(paceLabel(doc, pace));
+      parts.push(row);
+    } else if (track.close.tally) parts.push(span('sdk-strip-tally', track.close.tally));
+    if (track.close.next) parts.push(span('sdk-strip-next', track.close.next));
+    statusClose.replaceChildren(...parts);
     // The rule is read beside the tally (the label, the title), not drawn: the strip has no room for it. The sheet it opens draws it.
-    const said = [track.close.tally, track.close.rule.replace(/\.$/, ''), track.close.next].filter(Boolean).join('. ');
+    const said = [track.close.tally, pace ? pace.words : '', track.close.rule.replace(/\.$/, ''), track.close.next].filter(Boolean).join('. ');
     statusClose.setAttribute('aria-label', `${said}. Phases`);
-    statusClose.title = [track.close.tally, track.close.rule].filter(Boolean).join('. ');
+    statusClose.title = [track.close.tally, pace ? pace.words : '', track.close.rule].filter(Boolean).join('. ');
   }
   // The days to go to the main phase, when the closing block does not already say it (the next phase is not the main one).
   const togo = R.countdown(bands, today);
@@ -2710,6 +2722,15 @@ function layoutJourney() {
     band.tabIndex = 0;
     band.style.setProperty('--x', px(g.x));
     band.style.setProperty('--w', px(g.w));
+    // The phase now with work: its fill is the work's share (seg.fill), the line stays at today (plan-phase-pace.md, small choice 3).
+    if (typeof seg.fill === 'number') {
+      band.dataset.work = '';
+      const work = doc.createElement('span');
+      work.className = 'sdk-band-work';
+      work.setAttribute('aria-hidden', 'true');
+      work.style.setProperty('--f', px(Math.min(1, Math.max(0, seg.fill)) * g.w));
+      band.appendChild(work);
+    }
     if (g.fill != null) band.appendChild(line());
     if (g.label.mode !== 'none') {
       const name = doc.createElement('span');
@@ -2750,18 +2771,26 @@ function drawStatusBars(spec) {
   statusTrack.dataset.bars = '';
   statusToGo.hidden = true;
   statusToGo.replaceChildren();
-  // The closing block: the rule ("Fills as work is done"); the label says the count. Its label and title say both.
+  // The closing block: the worst bar's pace ("Chemistry behind by 3 days", a status label in its tone) over the rule ("Fills as work is
+  // done"); the label says the count. Its label and title say all three.
   const closeKey = JSON.stringify(['bars', spec.close]);
+  const worst = spec.close.pace;
   statusClose.hidden = false;
   if (statusClose.dataset.key !== closeKey) {
     statusClose.dataset.key = closeKey;
-    const rule = statusClose.ownerDocument.createElement('span');
+    const doc = statusClose.ownerDocument;
+    const rule = doc.createElement('span');
     rule.className = 'sdk-strip-next';
     rule.textContent = spec.close.rule.replace(/\.$/, '');
-    statusClose.replaceChildren(rule);
-    const said = [spec.close.tally, spec.close.rule.replace(/\.$/, '')].filter(Boolean).join('. ');
+    if (worst) {
+      const row = doc.createElement('span');
+      row.className = 'sdk-strip-pace-row';
+      row.appendChild(paceLabel(doc, worst));
+      statusClose.replaceChildren(row, rule);
+    } else statusClose.replaceChildren(rule);
+    const said = [spec.close.tally, worst ? worst.words : '', spec.close.rule.replace(/\.$/, '')].filter(Boolean).join('. ');
     statusClose.setAttribute('aria-label', `${said}. Phases`);
-    statusClose.title = [spec.close.tally, spec.close.rule].filter(Boolean).join('. ');
+    statusClose.title = [spec.close.tally, worst ? worst.words : '', spec.close.rule].filter(Boolean).join('. ');
   }
   if (key !== barsDrawn) {
     barsDrawn = key;
@@ -2786,7 +2815,7 @@ function drawStatusBars(spec) {
       const line = doc.createElement('span');
       bar.append(name, line);
       if (window.hostProgress) {
-        window.hostProgress(line, { done: b.done, total: b.total, label: b.label, words: () => b.words });
+        window.hostProgress(line, { done: b.done, total: b.total, label: b.label, words: () => b.words, today: b.today }); // a thin line at today in its span
         line.querySelector('.sdk-progress').setAttribute('aria-hidden', 'true'); // the bar's own label says it
       }
       return bar;
@@ -2841,10 +2870,24 @@ const barBand = (event) => (event.target && event.target.closest ? event.target.
 statusTrack.addEventListener('keydown', (event) => {
   if ((event.key === 'Enter' || event.key === ' ') && barBand(event) && !journeyPhone()) { event.preventDefault(); openPhaseSheetFrom(phaseChip); }
 });
-// The label's words: "Phase 2 of 3" and the phase's name, with the phase's colour on its dot.
-function writeLabel(label) {
+// The label's words: "Phase 2 of 3" and the phase's name, with the phase's colour on its dot. `pace` ({ words, tone }, Phases.paceOf's or
+// the worst bar's; null when not judged) is the status label a phone shows in place of "Phase 2 of 3".
+function writeLabel(label, pace = null) {
   phaseChip.querySelector('.sdk-strip-of').textContent = label.of;
   phaseChip.querySelector('.sdk-strip-sentence').textContent = label.name;
+  paintPace(phaseChip.querySelector('.sdk-strip-pace'), pace);
+}
+// A pace's status label (.sdk-status with its tone, words always beside it), or hidden when there is none.
+function paintPace(el, pace) {
+  el.hidden = !pace;
+  el.textContent = pace ? pace.words : '';
+  if (pace) el.dataset.tone = pace.tone; else delete el.dataset.tone;
+}
+function paceLabel(doc, pace) {
+  const el = doc.createElement('span');
+  el.className = 'sdk-status sdk-strip-pace';
+  paintPace(el, pace);
+  return el;
 }
 // --- what needs my action (host.attention): read when the space loads, when a module reports, on focus and slowly ---
 // The strip is for this space and this person; entering another space starts a new visit (the count, and whether the
@@ -2865,7 +2908,7 @@ async function loadAttention() {
     const answer = await api('GET', `/api/spaces/${encodeURIComponent(id)}/attention`);
     if (ticket !== attentionAsked || attention.spaceId !== id) return; // a newer read, or another space, took over
     attention = { spaceId: id, modules: Array.isArray(answer.modules) ? answer.modules : [], total: Number(answer.total) || 0 };
-    if (phaseMeasure !== 'dates') loadPhaseStates(); // a goal done in a planner moves the count
+    loadPhaseStates(); // a goal or a task done moves the count, and the pace
     if (attention.total > 0) attentionSeen = true;
     updatePhaseChip();
   } catch (err) {
@@ -3148,12 +3191,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && cu
 let phaseStatesAsked = 0;
 async function loadPhaseStates() {
   const id = currentSpace && !currentSpace.isAside && !guestToken && me && me.role !== 'guest' ? currentSpace.id : null;
-  if (!id || phaseMeasure === 'dates') return;
+  if (!id || !templatePhases.length) return;
   const ticket = ++phaseStatesAsked;
   try {
     const answer = await api('GET', `/api/spaces/${encodeURIComponent(id)}/phases`);
     if (ticket !== phaseStatesAsked || !currentSpace || currentSpace.id !== id) return;
-    phaseStates = answer && answer.measure !== 'dates' ? answer : null;
+    phaseStates = answer && Array.isArray(answer.phases) ? answer : null;
     updatePhaseChip();
   } catch { /* the chip keeps what it had */ }
 }
@@ -3178,7 +3221,7 @@ function updatePhaseChip() {
   // Written only when the words change: the status is polite, and the presence poll runs this every few seconds.
   if (phaseChip.dataset.said !== track.said) {
     phaseChip.dataset.said = track.said;
-    writeLabel(track.label);
+    writeLabel(track.label, track.close.pace);
     phaseChip.title = `${track.said}. Phases`;
     phaseChip.setAttribute('aria-label', `${track.said}. Phases`);
   }
@@ -3192,7 +3235,7 @@ function updatePhaseChip() {
 // name), with no dot (no one phase is "now"); the track is the bars. Nothing is drawn until the states arrive (a bar's words are
 // the server's count, and "No work yet" before it would be wrong).
 function drawBarsChip(R) {
-  const spec = phaseStates ? R.phaseBars(phaseStates, { phases: templatePhases }) : null;
+  const spec = phaseStates ? R.phaseBars(phaseStates, barsContext()) : null;
   if (!spec) {
     leaveStatusBars();
     statusClose.hidden = true;
@@ -3202,12 +3245,17 @@ function drawBarsChip(R) {
   }
   if (phaseChip.dataset.said !== spec.said) {
     phaseChip.dataset.said = spec.said;
-    writeLabel(spec.label);
+    writeLabel(spec.label, spec.close.pace);
     phaseChip.title = `${spec.said}. Phases`;
     phaseChip.setAttribute('aria-label', `${spec.said}. Phases`);
   }
   phaseChip.querySelector('.sdk-strip-dot').hidden = true;
   drawStatusBars(spec);
+}
+// What the side by side bars read beside the states: the template's phases, each bar's own dates (the space's) and today, for the pace.
+function barsContext() {
+  const space = phaseSpaceRecord();
+  return { phases: templatePhases, dates: (space && space.phases) || {}, today: phaseToday() };
 }
 async function savePhases(dates) {
   // Only the phases this space shows: dates held for a phase its template no longer has are not sent (the server keeps them).
@@ -3229,7 +3277,7 @@ function openPhaseSheetFrom(opener) {
   const space = phaseSpaceRecord();
   if (!space || !phaseRule()) return;
   // Side by side: the sheet lists the bars, read only (Phases.phaseBars); else the timeline's rows.
-  const bars = phaseMeasure === 'parallel' && phaseStates ? phaseRule().phaseBars(phaseStates, { phases: templatePhases }) : null;
+  const bars = phaseMeasure === 'parallel' && phaseStates ? phaseRule().phaseBars(phaseStates, barsContext()) : null;
   if (phaseMeasure === 'parallel' && !bars) return; // the strip draws nothing either until the count is in
   const here = bars ? null : phaseRule().phaseTrack(phaseTimeline(), phaseToday(), phaseStates || { measure: phaseMeasure, phases: [] }, phaseIcons, phaseRoleWords());
   openPhaseSheet({
@@ -3239,6 +3287,7 @@ function openPhaseSheetFrom(opener) {
     dates: space.phases || {},
     created: space.createdAt,
     today: phaseToday(),
+    states: phaseStates, // each phase's work, so a row says its pace against the dates shown (plan-phase-pace.md, "The sheet")
     canEdit: canEditPhases(),
     save: savePhases,
     rule: phaseRule(),

@@ -130,10 +130,14 @@ export const factsInSheet = (width) => Number(width) <= FACT_CHIPS_HIDDEN_AT;
 // `bars` (the parallel measure, plan-progress-tracks.md step 3) is Phases.phaseBars' answer: the sheet then lists each bar, its
 // name, its bar in the phase's colour (host.ui.progress, window.hostProgress) and its words, under the count and the rule; no
 // timeline, no dates and no Done switches, read only for everyone (Close alone).
+// `states` (the server's phase states, GET /api/spaces/:id/phases: { measure, phases: [{ id, work?: { done, total } }] }) gives each
+// phase's work: a row whose phase has dates and work says its pace beside its name (Phases.paceOf against the dates shown, so an edit
+// moves it at once; plan-phase-pace.md, "The sheet"); a phase not judged says nothing more. Side by side, a bar says its count and,
+// when judged, its pace after it, its own dates beside its name.
 // `facts` (where the strip shows no chips, factsInSheet, or cannot fit them all) is the space's facts, [{ icon, text,
 // value?, progress?, name, open() }], listed at its head; pressing one closes the sheet and opens its module (with dates edited, it asks first).
 // Returns { el, close, cancel, bar }: `close` closes it at once, `cancel` as Escape does (asking when dirty).
-export function openPhaseSheet({ phases, dates, created, today, canEdit = false, save, onChange, rule, doc = document, opener = null, words = {}, facts = [], measureWords = '', bars = null } = {}) {
+export function openPhaseSheet({ phases, dates, created, today, canEdit = false, save, onChange, rule, doc = document, opener = null, words = {}, facts = [], measureWords = '', bars = null, states = null } = {}) {
   const R = rule || globalThis.Phases;
   const side = Boolean(bars && Array.isArray(bars.bars));
   if (side) canEdit = false; // the bars fill from their work: nothing here to change
@@ -143,6 +147,17 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
   let kept = R.cleanDates(dates); // the dates the server has
   let draft = R.cleanDates(dates); // the dates shown, ahead of a save
   const fmt = (d) => dayWords(d, { today });
+  // Each phase's work ({ done, total }, total above 0), from the states; skipped phases count none.
+  const workById = new Map((states && Array.isArray(states.phases) ? states.phases : []).filter((p) => p && !p.skipped && p.work && p.work.total > 0).map((p) => [p.id, p.work]));
+  // A pace's status label (.sdk-status in its tone, the words beside it), or null when there is none.
+  const paceEl = (pace) => {
+    if (!pace) return null;
+    const el = doc.createElement('span');
+    el.className = 'sdk-status phase-pace';
+    el.dataset.tone = pace.tone;
+    el.textContent = pace.words;
+    return el;
+  };
 
   const dlg = doc.createElement('dialog');
   dlg.className = 'phase-sheet';
@@ -200,11 +215,17 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       li.className = 'phase-bar';
       li.dataset.id = b.id;
       li.style.setProperty('--tint', b.color);
-      li.innerHTML = `<span class="phase-bar-name"><span class="phase-swatch" aria-hidden="true"></span>${rowIconHtml(b)}<span class="phase-row-label"></span></span><span class="phase-bar-line"></span>`;
+      li.innerHTML = `<span class="phase-bar-name"><span class="phase-swatch" aria-hidden="true"></span>${rowIconHtml(b)}<span class="phase-row-label"></span><span class="phase-bar-dates"></span></span><span class="phase-bar-line"></span>`;
       li.querySelector('.phase-row-label').textContent = b.label;
+      const span = li.querySelector('.phase-bar-dates');
+      if (b.start && b.end) span.textContent = b.start === b.end ? fmt(b.start) : `${fmt(b.start)} to ${fmt(b.end)}`;
+      else span.remove();
       const line = li.querySelector('.phase-bar-line');
-      if (typeof progress === 'function') progress(line, { done: b.done, total: b.total, label: b.label, words: () => b.words });
-      else line.textContent = b.words;
+      // The count here ("4 of 9", "done"), its pace after it: the strip's bar says the pace in the count's place.
+      if (typeof progress === 'function') progress(line, { done: b.done, total: b.total, label: `${b.label}${b.pace && b.pace.state !== 'done' ? `, ${b.pace.said}` : ''}`, words: () => b.count, today: b.today });
+      else line.textContent = b.count;
+      const pace = b.pace && b.pace.state !== 'done' ? paceEl(b.pace) : null;
+      if (pace) line.appendChild(pace);
       listOfBars.appendChild(li);
     }
     hintEl.before(listOfBars);
@@ -264,6 +285,7 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
         ${rowIconHtml(p)}<span class="phase-row-label"></span>
         <span class="sdk-chip-tag" data-phase-tag="now" data-tone="info" hidden>now</span>
         <span class="sdk-chip-tag" data-phase-tag="main" hidden>main</span>
+        <span class="sdk-status phase-pace" hidden></span>
       </div>
       <label class="phase-row-field phase-row-start"><span class="phase-row-word">Start</span><input type="date" class="phase-date" data-edge="start"></label>
       <label class="phase-row-field phase-row-end"><span class="phase-row-word">End</span><input type="date" class="phase-date" data-edge="end"></label>
@@ -365,6 +387,15 @@ export function openPhaseSheet({ phases, dates, created, today, canEdit = false,
       if (r.minEnd) end.min = r.minEnd; else end.removeAttribute('min');
       end.placeholder = r.open ? 'no end yet' : '';
       row.querySelector('.phase-row-days').textContent = !r.dated ? '' : r.days !== null ? daysWord(r.days) : 'no end yet';
+      // Its pace against the dates shown (an edit moves it), in the name's cell so the date columns keep their place; nothing when it is
+      // not judged.
+      const band = bands.find((b) => b.id === r.id);
+      const work = workById.get(r.id);
+      const pace = band && band.dated && !band.skipped && work ? R.paceOf(band, work, today) : null;
+      const chip = row.querySelector('.phase-pace');
+      chip.hidden = !pace;
+      chip.textContent = pace ? pace.words : '';
+      if (pace) chip.dataset.tone = pace.tone; else delete chip.dataset.tone;
       row.querySelector('.phase-row-tools').hidden = !canEdit || !r.canSkip || !r.dated;
       row.querySelector('.phase-row-off').hidden = r.dated;
       row.querySelector('.phase-add').hidden = !canEdit || r.skipped;
