@@ -13,6 +13,8 @@
 import '/agreement-redirect.js';
 import { withRef } from '/error-ref.js';
 import { putOnPaper } from '/print-paper.js';
+import { themeSwitch, setAccountMode } from '/theme-mode.js';
+import '/tooltip.js';
 import { drawDocument } from '/shared-document.js';
 import { bookingPage, visitorBooking } from '/booking-page.js';
 import { fileView, viewState, stopMedia, KINDS, kindOf, size, h, fa, btn, iconBtn, DOWNLOAD_ONLY } from '/file-viewer-views.js';
@@ -35,11 +37,18 @@ let at = null; // the id of the file open in the viewer, else null
 let view = null;
 let back = null; // the card to focus when the viewer closes
 
+// Light or dark (GitHub #1547): the header's switch, theme-mode.js's, first in every state of the page. No one is signed in here, so
+// the pick is kept in this browser only (setAccountMode(null)); theme-head.js starts from the visitor's own light or dark.
+setAccountMode(null);
+const modeSwitch = themeSwitch();
+modeSwitch.classList.add('sh-theme');
+modeSwitch.removeAttribute('id');
+
 function show(...nodes) {
   root.classList.remove('is-doc', 'is-booking');
   if (view) { view.destroy(); view = null; }
   stopMedia(root);
-  root.replaceChildren(...nodes);
+  root.replaceChildren(modeSwitch, ...nodes);
 }
 function gate(...nodes) {
   const g = h('div', 'sh-gate');
@@ -264,7 +273,7 @@ function open(id, opener) {
   holder.v = v;
   if (view) view.destroy();
   stopMedia(root);
-  root.replaceChildren(wrap);
+  root.replaceChildren(modeSwitch, wrap);
   body.append(v.el);
   view = v;
   wrap.append(bar, body);

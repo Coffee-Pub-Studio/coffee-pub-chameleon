@@ -5392,6 +5392,8 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
 @media (prefers-reduced-motion: reduce) {
   .sdk-tooltip { transition: none; }
 }
+/* Not on paper: a label left showing by the focused control (GitHub #1547). */
+@media print { .sdk-tooltip { display: none; } }
 /* tooltips:end */
 
 /* ================= Empty, loading and error states (design system step 22) =================

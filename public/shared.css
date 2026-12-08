@@ -34,6 +34,14 @@
 .sh-gate .sdk-empty { margin: 0; }
 .sh-gate .btn { align-self: flex-start; }
 
+/* The light or dark switch (theme-mode.js's, the header's): first in the page, at its right. Not on paper. */
+.sh-theme { align-self: flex-end; flex: none; margin-bottom: calc(var(--space-3) * -1); border-radius: var(--radius-small); color: var(--text-muted); }
+.sh-theme:hover { color: var(--text-primary); }
+.sh-theme .theme-mode-track { border-color: var(--edge-hairline); background: var(--surface-card); }
+@media (pointer: coarse), (max-width: 640px) {
+  .sh-theme { min-width: 44px; min-height: 44px; justify-content: center; }
+}
+
 @media (max-width: 640px) {
   .sh-page { padding: var(--space-4) var(--space-3); gap: var(--space-4); }
   .sh-title { font-size: var(--text-22); }
@@ -60,5 +68,5 @@
 @media print {
   .sh-body, .sh-page { min-height: 0; background: none; }
   .sh-page.is-doc { width: 100%; padding: 0; }
-  .sh-print { display: none; }
+  .sh-print, .sh-theme { display: none; }
 }
