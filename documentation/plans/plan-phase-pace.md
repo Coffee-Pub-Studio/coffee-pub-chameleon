@@ -2,7 +2,10 @@
 
 **Audience:** Thomas, who decides how a space tells whether its work is on pace for its dates; server-development (the count, the shared rule, the route, the AI context and the checks), experience-design (the strip, the phone line, the sheet, Set up and the Phases pages) and the module agents of To-do, Goals and Project (each its own lane, filed as issues). The rule, the route and the template's reading are core, so the core steps are not module-lane work.
 
-**Status:** Drafted 2026-12-08 by product-planner. Not decided beyond decision 1; nothing built. Nothing in this plan was run: every fact below was read as code on `main` at `bbd8262d` or read in the documents named, and none was tried live. It comes from GitHub issue #1572, question 3 ("Should one space be able to mix rules?"). Thomas's answer, 2026-12-08: "i think it has to be a combo. how can you know if you are going to miss a date unless you track work against the dates?"
+**Status:** Drafted 2026-12-08 by product-planner. Decided the same day: Thomas made decision 1, then answered the plan's three questions on the planner's recommendation (decisions 2 to 4). Nothing is built. Thomas has not yet said go or named the build kind. Nothing in this plan was run: every fact below was read as code on `main` at `bbd8262d` or read in the documents named, and none was tried live. It comes from GitHub issue #1572, question 3 ("Should one space be able to mix rules?"). Thomas's answer, 2026-12-08: "i think it has to be a combo. how can you know if you are going to miss a date unless you track work against the dates?"
+2. **Pace shows wherever a phase has dates and work, under any measure, with no new setting** (question 1, option A). The measure still decides done and current; pace is a reading beside it. Reason: no new setting and no rename of the measure, and every template with dates gets it, Projects included.
+3. **The strip says "Behind by N days" while a phase runs and "Late" after its end; no forecast for now** (question 2, option (a)). Reason: it is steady from a phase's first day and needs no guess about speed.
+4. **Side by side bars may have their own start and end, overlapping allowed** (question 3, option (a)). Their spans come from a separate `barSpansOf()` and are kept out of `timelineOf()`, so the modules that draw bands keep drawing nothing under `parallel`.
 
 ## The idea
 
@@ -46,7 +49,7 @@ A phase has dates and also fills from the work done against it, and the space sa
 
 ## Decisions
 
-Thomas, 2026-12-08, on #1572 question 3.
+Thomas, 2026-12-08. Decision 1 on #1572 question 3; decisions 2 to 4 chosen from the plan's questions, each the recommended option.
 
 1. **Dates and work together.** A phase can have dates and also fill from the work done against it, and the space tells whether the work is on pace for the dates. Reason, in his words: "how can you know if you are going to miss a date unless you track work against the dates?"
 
@@ -59,7 +62,7 @@ Thomas, 2026-12-08, on #1572 question 3.
 - **C. A fifth measure, `pace`.** Phases in order, done by work, judged against the dates. Costs: one value, but it nearly copies `goals`, and side by side bars still cannot have dates. Rules out: pace on bars.
 - **D. Two settings.** `phaseMeasure` split into "what makes a phase done" (dates, hand, work) and "dates on or off", with the order (in turn or side by side) as a third. Costs: the most: a stored key renamed in every template, two editors, more combinations to check. Rules out nothing.
 
-Lean: **A**. It needs no setting and no rename of the measure, and it answers Thomas's point for every template that has dates, Projects included.
+Lean: **A**; Thomas chose A (decision 2). It needs no setting and no rename of the measure, and it answers Thomas's point for every template that has dates, Projects included.
 
 ### How "on pace" is computed (question 2)
 
@@ -86,7 +89,7 @@ Two ways to say "will miss the date":
 
 Not asked: taken as small choices 3 to 5, on the lean.
 
-## The contract (option A, question 2 (a), question 3 (a))
+## The contract (decisions 2 to 4)
 
 ### The shared rule, `public/phases.js`
 
@@ -166,7 +169,7 @@ All placeholders for Thomas to change; plain and short.
 | 5 | **Set up and the Phases pages.** Bar dates under `parallel`; the hints | experience-design (core) | S |
 | 6 | **Module issues.** To-do (needed), Goals and Project (optional) | each module agent | S each |
 
-Step 1 first. Steps 2 and 3 after 1. Step 4 after 1 and 2. Step 5 after 2. Step 6 after step 4 (Goals and Project need `phasePace`); To-do's can go after step 2.
+Step 1 first, with `barSpansOf()` (decision 4). Steps 2 and 3 after 1. Step 4 after 1 and 2. Step 5 after 2 (unblocked by decision 4). Step 6 after step 4 (Goals and Project need `phasePace`); To-do's issue can go after step 2 (unblocked by decision 2). Nothing waits on Thomas but go and the build kind.
 
 ## Verify
 
@@ -191,12 +194,16 @@ Thomas may reverse any.
 
 ## Questions for Thomas
 
+All three answered 2026-12-08 on the recommendation (decisions 2 to 4); kept as the record.
+
+
 1. **Where does pace show?** (a) Wherever a phase has dates and work, under any measure, with no new setting. (b) Only under the measures that fill from work (`goals`, side by side). (c) A fifth measure, "Pace". (d) Two settings: how a phase is done, and dates on or off. **Recommended: (a).**
 2. **How does the strip warn that a date will be missed?** (a) "Behind by 3 days" while the phase runs, "Late" after its end. (b) Also a forecast from the work done so far: "At this rate, done Mar 14, 5 days late". **Recommended: (a).**
 3. **Can side by side bars have dates?** (a) Yes, each bar its own start and end, overlapping allowed. (b) Not now: pace only for phases in order. **Recommended: (a).**
 
 ## What is not decided
 
-- The three questions above. Question 1 blocks the build (it sets step 2's count and To-do's issue); question 3 blocks step 5 and `barSpansOf()`; question 2 changes only words and one rule branch, and step 1 can start on the lean.
+- Nothing blocks the build. Go and the build kind are Thomas's to give.
+- A forecast ("At this rate, done Mar 14") is left for later (decision 3).
 - Whether "done early" or "done late" should be said: the summaries carry no day an object was done, so it cannot be told today.
 - Weighting work by size or a goal's own progress stays off, as plan-progress-tracks small choice 2.
