@@ -593,22 +593,24 @@ await atest('host.objects.billable asks for billable work in this space only, li
   assert.ok(read('public/sdk/host.js').includes("billable: () => call('objects.billable', {}),"), 'the SDK carries host.objects.billable');
 });
 
-await atest('host.billable.readers lists the other modules with the billable flag that for-space offers this person, never the caller', async () => {
+await atest('host.billable.readers lists the other modules that read billable work on in the space (the server\'s readers answer), never the caller', async () => {
   const src = hostText;
   const a = src.indexOf("async 'billable.readers'(");
   const b = src.indexOf('    // Each space with its', a);
   assert.ok(a > 0 && b > a, 'billable.readers is in public/module-host.js');
   const build = (api, ctx) => new Function('api', 'ctx', `const { module, scope, spaceId, keyed, guestToken } = ctx;\nreturn { ${src.slice(a, b)} };`)(api, ctx);
   const urls = [];
-  // for-space lists only the modules on in this space and open to this person (the server's filter): one that is off here, or
-  // off for this person, is simply not in its answer, so it is never among the readers.
-  const api = async (method, url) => { urls.push(url); return { modules: [{ id: 'invoices', billable: true }, { id: 'timesheets', billable: true }, { id: 'budget', billable: false }, { id: 'aaa', billable: true }, { id: 'odd', billable: 'true' }] }; };
+  // for-space?readers=billable answers the modules with the flag on in this space, whatever the person's role may read (the
+  // server's filter): Invoices with view off for members is still among them, so a member sees the Billable switch.
+  const api = async (method, url) => { urls.push(url); return { readers: ['invoices', 'timesheets', 'aaa', 7, null] }; };
   const ctx = { module: { id: 'timesheets' }, scope: 'space', spaceId: 'S1', keyed: false, guestToken: '' };
-  assert.deepEqual(await build(api, ctx)['billable.readers'](), ['aaa', 'invoices'], 'sorted, the caller left out, only a true flag');
-  assert.equal(urls[0], '/api/modules/for-space?space=S1');
+  assert.deepEqual(await build(api, ctx)['billable.readers'](), ['aaa', 'invoices'], 'sorted, the caller left out, ids only');
+  assert.equal(urls[0], '/api/modules/for-space?space=S1&readers=billable');
   await build(api, { ...ctx, guestToken: 'tok' })['billable.readers']();
-  assert.equal(urls[1], '/api/modules/for-space?space=S1&guest=tok', 'a guest asks with the guest link');
-  assert.deepEqual(await build(async () => ({ modules: [{ id: 'timesheets', billable: true }] }), ctx)['billable.readers'](), [], 'itself does not count');
+  assert.equal(urls[1], '/api/modules/for-space?space=S1&readers=billable&guest=tok', 'a guest asks with the guest link (and the server answers none)');
+  assert.deepEqual(await build(async () => ({ readers: ['timesheets'] }), ctx)['billable.readers'](), [], 'itself does not count');
+  assert.deepEqual(await build(async () => ({ readers: [] }), ctx)['billable.readers'](), [], 'none on: none');
+  assert.deepEqual(await build(async () => ({ modules: [{ id: 'invoices', billable: true }] }), ctx)['billable.readers'](), [], 'the plain module list is not read');
   assert.deepEqual(await build(async () => { throw Object.assign(new Error('no'), { status: 403 }); }, ctx)['billable.readers'](), [], 'a refusal reads as none');
   const none = [];
   assert.deepEqual(await build(async (m, u) => { none.push(u); return {}; }, { ...ctx, scope: 'environment', spaceId: '' })['billable.readers'](), [], 'outside a space: none');

@@ -2127,14 +2127,16 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
         return false;
       }
     },
-    // The ids of the other modules that read billable work (the `billable` flag; plan-timesheets-invoicing.md) on in this space
-    // and open to this person, sorted; never the asking module, never one this person can't use. [] outside a space.
+    // The ids of the other modules that read billable work (the `billable` flag; plan-timesheets-invoicing.md) on in this space,
+    // whatever this person's role may read (a member sees the Billable switch though Invoices is closed to them), sorted; never
+    // the asking module. [] outside a space, on a keyed page, for a guest and on a refusal (GET /api/modules/for-space?readers=billable).
     async 'billable.readers'() {
       if (scope !== 'space' || !spaceId || keyed) return [];
-      const q = new URLSearchParams({ space: spaceId });
+      const q = new URLSearchParams({ space: spaceId, readers: 'billable' });
       if (guestToken) q.set('guest', guestToken);
       try {
-        return ((await api('GET', `/api/modules/for-space?${q}`)).modules || []).filter((m) => m.billable === true && m.id !== module.id).map((m) => m.id).sort();
+        const ids = (await api('GET', `/api/modules/for-space?${q}`)).readers;
+        return (Array.isArray(ids) ? ids : []).filter((id) => typeof id === 'string' && id !== module.id).sort();
       } catch (err) {
         return [];
       }
