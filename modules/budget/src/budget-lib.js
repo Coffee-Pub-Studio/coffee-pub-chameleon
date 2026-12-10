@@ -1,10 +1,12 @@
   // The Budget module's model: no page in it, so the page and tools/check-budget.mjs can both use it. A cost is one stored
   // value (`cost:<id>`): { title, category, categoryName, planned?, actual?, amount?, done, paidBy?, sharedBy?, date?, notes,
-  // by, ref? }. `planned` is the amount expected and `actual` the amount paid, either may be left out. `amount` (the amount
+  // billable?, by, ref? }. `planned` is the amount expected and `actual` the amount paid, either may be left out. `amount` (the amount
   // to show: what was paid, else what is planned), `done` (it has been paid) and `categoryName` (the category's words when
   // it was saved) are kept as fields of their own so the cost's summary can name them for other modules. `paidBy` is a
   // person's key; `sharedBy` the keys of the people it is shared by (none: everyone in the space). Amounts are in the
-  // space's one currency, positive, at most 12 digits, rounded to cents. The page defines `word` (host.util.word) ahead of this
+  // space's one currency, positive, at most 12 digits, rounded to cents. `billable: true` marks a cost a client can be billed
+  // for (plan-timesheets-invoicing.md, Budget): a mark for a module that bills, never money, so no total or settle-up reads it;
+  // a cost without it is not billable. The page defines `word` (host.util.word) ahead of this
   // code, as the check does. Money is worked out in whole cents so the
   // totals and the settle-up never drift.
   // `bgSearch` is the SDK's search matcher (host.util.text): the page defines `searchText` ahead of this code, as the check does.
@@ -75,6 +77,7 @@
       sharedBy: Array.isArray(v.sharedBy) ? [...new Set(v.sharedBy.filter((k) => typeof k === 'string' && k && k.length <= 64))].slice(0, 50) : [],
       date: isDay(v.date) ? v.date : '',
       notes: String(v.notes == null ? '' : v.notes).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').slice(0, 1000),
+      billable: v.billable === true,
       by: typeof v.by === 'string' ? v.by.slice(0, 64) : '',
       ref: cleanRef(v.ref),
     };
@@ -95,6 +98,7 @@
       ...(c.sharedBy && c.sharedBy.length ? { sharedBy: c.sharedBy } : {}),
       ...(c.date ? { date: c.date } : {}),
       notes: c.notes || '',
+      ...(c.billable === true ? { billable: true } : {}),
       by: c.by || '',
       ...(c.ref ? { ref: c.ref } : {}),
     };
