@@ -541,7 +541,7 @@
   // --- the cost, in the editor window ---------------------------------------------------------------------------------------
   const editorError = (text) => { $('f-error').textContent = text; $('f-error').hidden = !text; };
   const sharedChosen = () => [...$('f-shared').querySelectorAll('input:checked')].map((i) => i.value);
-  const formSnapshot = () => JSON.stringify([$('f-title').value, $('f-planned').value, $('f-actual').value, $('f-category').value, $('f-date').value, $('f-payer').value, sharedChosen(), $('f-notes').value]);
+  const formSnapshot = () => JSON.stringify([$('f-title').value, $('f-planned').value, $('f-actual').value, $('f-category').value, $('f-date').value, $('f-payer').value, sharedChosen(), $('f-billable').checked, $('f-notes').value]);
   const formDirty = () => Boolean(state.editing && state.editing.opened !== undefined && !state.editing.readOnly && state.editing.opened !== formSnapshot());
   const dates = { current: null };
   const editor = host.ui.editor($('editor'), { size: 'medium', isDirty: formDirty, onClose: () => { state.editing = null; if (dates.current) { dates.current.destroy(); dates.current = null; } } });
@@ -551,7 +551,7 @@
     const found = id ? state.costs.get(id) : null;
     if (id && !found) return;
     if (!id && !canEdit) return;
-    const shown = found ? found.cost : { id: '', title: (seed && seed.title) || '', category: 'other', planned: null, actual: null, paidBy: '', sharedBy: [], date: '', notes: '', by: '', ref: null };
+    const shown = found ? found.cost : { id: '', title: (seed && seed.title) || '', category: 'other', planned: null, actual: null, paidBy: '', sharedBy: [], date: '', notes: '', billable: false, by: '', ref: null };
     const readOnly = !canEdit;
     state.editing = { id: id || null, version: found ? found.version : undefined, readOnly };
     $('editor-title').textContent = id ? (readOnly ? shown.title : 'Change this cost') : 'Add a cost';
@@ -578,6 +578,7 @@
       fill(el, { name: p.name });
       return el;
     }));
+    $('f-billable').checked = shown.billable === true;
     $('f-by').textContent = shown.by ? `Added by ${nameOf(shown.by) || 'someone'}` : '';
     state.editing.ref = shown.ref;
     editorError('');
@@ -618,6 +619,7 @@
       sharedBy: sharedChosen(),
       date,
       notes: $('f-notes').value,
+      billable: $('f-billable').checked,
       by: was ? was.by : info.user.key,
       ref: ed.ref || null,
     };
