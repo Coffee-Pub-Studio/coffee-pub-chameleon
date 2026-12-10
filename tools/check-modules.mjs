@@ -884,6 +884,18 @@ test('the manifest field content is padded or flush, and nothing else', () => {
   for (const bad of ['full', '', true, 1, null]) assert.throws(() => cleanManifest({ ...base(), content: bad }, files), /content must be "padded" or "flush"/);
 });
 
+test('the billable flag reads as budget does: true only when it says true, false when absent, false, or not a boolean', () => {
+  assert.equal(cleanManifest(base(), files).billable, false, 'absent: false');
+  assert.equal(cleanManifest({ ...base(), billable: true }, files).billable, true);
+  assert.equal(cleanManifest({ ...base(), billable: false }, files).billable, false);
+  for (const odd of ['true', 1, {}, [], null]) {
+    assert.equal(cleanManifest({ ...base(), billable: odd }, files).billable, false, `${JSON.stringify(odd)}: false`);
+    assert.equal(cleanManifest({ ...base(), budget: odd }, files).budget, false, `budget ${JSON.stringify(odd)}: false, the same rule`);
+  }
+  // The flags are apart: one never sets the other.
+  assert.deepEqual([cleanManifest({ ...base(), billable: true }, files).budget, cleanManifest({ ...base(), budget: true }, files).billable], [false, false]);
+});
+
 // The module check on install (server/module-check.js; plan-agent-server-actions.md, section 9): a `refuse` finding refuses with its
 // sentence, carries every finding and installs nothing; an `advise` finding never refuses, and an uploaded module keeps the
 // findings with its version (at most 50, each at most 200 characters); a bundled module keeps none.

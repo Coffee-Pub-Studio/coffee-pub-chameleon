@@ -1335,6 +1335,9 @@ function cleanManifest(raw, files) {
   // `"budget": true`: the module reads the space's budget target (host.space().budget; #216), so Set up offers the
   // target in every space while the module is on. Absent or anything else: false.
   const budget = raw.budget === true;
+  // `"billable": true`: the module reads billable work (time entries and costs marked billable; Invoices sets it), so Budget and
+  // Timesheets offer their Billable switch while it is on in the space (host.billable.readers). Absent or anything else: false.
+  const billable = raw.billable === true;
   // `"tags": true`: the module tags its objects from the space's shared tags (server/tags.js), and may create them. Absent or
   // anything else: false.
   const tags = raw.tags === true;
@@ -1349,7 +1352,7 @@ function cleanManifest(raw, files) {
   if (raw.content !== undefined && raw.content !== 'padded' && raw.content !== 'flush') throw new ModuleError('module.json: content must be "padded" or "flush"');
   const content = raw.content === 'flush' ? 'flush' : 'padded';
 
-  return { id, name, version, description: text(raw.description, 200), author: text(raw.author, 60), icon, color, scope, surfaces, permissions, hooks, refs, storage, guards, events, actions, commands, access, settings, requires, geocoder, weather, uploads, library, share, booking, regionSource, pictureMap, lookups, budget, tags, comments, content, install, live, labels, starter };
+  return { id, name, version, description: text(raw.description, 200), author: text(raw.author, 60), icon, color, scope, surfaces, permissions, hooks, refs, storage, guards, events, actions, commands, access, settings, requires, geocoder, weather, uploads, library, share, booking, regionSource, pictureMap, lookups, budget, billable, tags, comments, content, install, live, labels, starter };
 }
 
 // --- the registry ---------------------------------------------------------
@@ -1547,6 +1550,7 @@ class ModuleManager {
       try { manifest.booking = cleanBooking(manifest.booking, manifest.scope || [], manifest.permissions, manifest.hooks); } catch { manifest.booking = false; }
       try { manifest.lookups = cleanLookups(manifest.lookups); } catch { manifest.lookups = []; }
       manifest.budget = manifest.budget === true;
+      manifest.billable = manifest.billable === true;
       manifest.tags = manifest.tags === true;
       manifest.comments = cleanComments(manifest.comments, manifest.scope || []).value || false;
       // A `live` that no longer reads gives no live messages (it only ever adds them).

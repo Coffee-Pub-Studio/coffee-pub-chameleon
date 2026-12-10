@@ -2118,6 +2118,18 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
         return false;
       }
     },
+    // The ids of the other modules that read billable work (the `billable` flag; plan-timesheets-invoicing.md) on in this space
+    // and open to this person, sorted; never the asking module, never one this person can't use. [] outside a space.
+    async 'billable.readers'() {
+      if (scope !== 'space' || !spaceId || keyed) return [];
+      const q = new URLSearchParams({ space: spaceId });
+      if (guestToken) q.set('guest', guestToken);
+      try {
+        return ((await api('GET', `/api/modules/for-space?${q}`)).modules || []).filter((m) => m.billable === true && m.id !== module.id).map((m) => m.id).sort();
+      } catch (err) {
+        return [];
+      }
+    },
     // Each space with its `createdAt` and `phases` (the dates on its timeline) from the spaces list when the viewer may
     // read it, so a module's environment page can run host.util.phaseTimeline for each (plan-one-bar.md step 2).
     async spaces() {

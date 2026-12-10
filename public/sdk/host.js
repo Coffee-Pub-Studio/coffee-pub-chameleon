@@ -6309,6 +6309,13 @@
       },
     },
 
+    // The modules that read billable work (time entries and costs marked billable; they say `"billable": true`), for a module
+    // that offers a Billable switch: `readers()` resolves with the ids of the OTHER modules with the flag that are on in this
+    // space and open to this person, sorted ([] when none, and outside a space). A module never sees one it can't use.
+    billable: {
+      readers: async () => { const ids = await call('billable.readers'); return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []; },
+    },
+
     // Files an admin placed for this module (a `file` setting names one). `url(name)` is the address to read it from,
     // range requests included, for a module running in the page (a frame cannot fetch).
     // `url(name, { folder })`: pass the setting's folder too when two of the module's folders could hold the same name

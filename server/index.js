@@ -13058,22 +13058,43 @@ app.get('/api/objects/links', (req, res) => {
     return res.status(err.status).json({ error: err.message });
   }
   const summaries = [];
+  let withheld = 0;
   for (const other of dir === 'to' ? moduleLinks.to(ref) : moduleLinks.from(ref)) {
     try {
       summaries.push(dir === 'to' ? resolveRef(who, other, null, { skipConsumer: true }) : resolveRef(who, other, asker));
     } catch (err) {
       if (!err.status) throw err; // gone, or not for this viewer
+      if (dir === 'to' && withheldLink(req, who, other, err)) withheld += 1;
       // A link to a file that was removed is kept and said: the object it was on shows "File removed" (never for one this
       // person could not have seen: those are left out, as above).
       if (dir === 'from' && err.status === 404 && other.kind === 'file' && modules.enabled(other.module)?.manifest.library && !err.unseen) summaries.push({ ref: other, kind: 'file', title: 'File removed', removed: true, state: 'gone', icon: 'file-circle-xmark' });
     }
   }
   // An agent reads space data only, in its own spaces (plan-agent-access.md, decision 3): a link out of them is left out.
-  res.json({ summaries: req.agent ? summaries.filter((sm) => agentSeesRef(req.agent.user, sm.ref)) : summaries });
+  // `withheld` (dir=to only): how many backlinks were left out because this person may not view the module that holds them.
+  res.json({ summaries: req.agent ? summaries.filter((sm) => agentSeesRef(req.agent.user, sm.ref)) : summaries, ...(dir === 'to' ? { withheld } : {}) });
 });
 
+// A backlink kept from this person because they may not view the module that holds it (refScope's `unseen`; a copy whose
+// original they may not see counts too): counted, a number alone, so a module can say "on an invoice you can't see", as
+// `withheld` in GET /api/objects/search?has=amount. Never for a guest; in a space only for its members; for an agent only in
+// its own spaces; never a library file hidden from them; and only for an object that is there (a link to one gone is not counted).
+function withheldLink(req, who, other, err) {
+  if (!err.unseen || err.hiddenFile || !who.user || !refShape(other)) return false;
+  if (req.agent && !agentSeesRef(req.agent.user, other)) return false;
+  if (other.scope === 'space') {
+    const r = store.spaceById(String(other.space || ''));
+    if (!r || !userIsIn(who.user, r)) return false;
+  } else if (other.scope !== 'environment') return false;
+  const found = modules.enabled(other.module);
+  const produce = found?.manifest.refs.produces.find((p) => p.kind === other.kind);
+  if (!produce || isFileKind(found.manifest, produce)) return false;
+  return Boolean(moduleData.get(other.module, refScopeKey(other), produce.key.replace('{id}', String(other.id)))?.value);
+}
+
 // What points at several of a module's items in one request (the list of places asks once, not once per place): the same
-// answer as GET /api/objects/links with dir=to for each, for what the viewer may see. An item that cannot be asked about
+// answer as GET /api/objects/links with dir=to for each, for what the viewer may see, as [{ ref, summaries, withheld }] for each
+// item something points at (seen or withheld). An item that cannot be asked about
 // (not the module's own, not visible, a kind that shows no backlinks) is left out of the answer. Read only.
 app.post('/api/objects/links/batch', (req, res) => {
   const who = moduleViewer(req);
@@ -13093,14 +13114,17 @@ app.post('/api/objects/links/batch', (req, res) => {
       continue;
     }
     const summaries = [];
+    let withheld = 0;
     for (const other of moduleLinks.to(ref)) {
       try {
         summaries.push(resolveRef(who, other, null, { skipConsumer: true }));
       } catch (err) {
         if (!err.status) throw err;
+        if (withheldLink(req, who, other, err)) withheld += 1;
       }
     }
-    if (summaries.length) out.push({ ref, summaries });
+    // `withheld`: how many links to it were left out because this person may not view the module that holds them (0 for a guest).
+    if (summaries.length || withheld) out.push({ ref, summaries, withheld });
   }
   res.json({ links: out });
 });
@@ -17265,7 +17289,7 @@ app.get('/api/modules/for-space', (req, res) => {
   res.json({
     modules: modules.enabledAll()
       .filter(({ manifest, entry }) => manifest.scope.includes('space') && manifest.surfaces.canvas && moduleSpaceAccess(entry, who, space) && moduleCan(manifest, perms, 'read'))
-      .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest, space.id), color: manifest.color || null, ...(manifest.description ? { description: manifest.description } : {}), version: manifest.version, budget: manifest.budget === true, tags: manifest.tags === true, scope: manifest.scope, runMode: modules.runModeOf(entry), canvas: manifest.surfaces.canvas, commands: manifest.commands || [], permissions: manifest.permissions.map((p) => `module.${manifest.id}.${p.key}`).filter((k) => perms[k]), clear: mayClearHere(manifest, who, perms, space.id), undoSeconds: moduleHolds.seconds, comments: Boolean(manifest.comments) })),
+      .map(({ manifest, entry }) => ({ id: manifest.id, ...shownModule(manifest, space.id), color: manifest.color || null, ...(manifest.description ? { description: manifest.description } : {}), version: manifest.version, budget: manifest.budget === true, billable: manifest.billable === true, tags: manifest.tags === true, scope: manifest.scope, runMode: modules.runModeOf(entry), canvas: manifest.surfaces.canvas, commands: manifest.commands || [], permissions: manifest.permissions.map((p) => `module.${manifest.id}.${p.key}`).filter((k) => perms[k]), clear: mayClearHere(manifest, who, perms, space.id), undoSeconds: moduleHolds.seconds, comments: Boolean(manifest.comments) })),
     // The built-in modules' names and icons as this environment shows them (the canvas's Conference and Chat switches).
     builtin: BUILTIN_MODULES.map((b) => ({ id: b.id, ...shownModule(b, space.id), ...(b.description ? { description: fillWords(b.description) } : {}) })),
     // The space's default layout, whole (as GET /api/spaces/:id/layouts lists it), or null: what a first visit opens,
