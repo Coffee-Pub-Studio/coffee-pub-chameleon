@@ -1,0 +1,166 @@
+{
+  "id": "timesheets",
+  "name": "Timesheets",
+  "version": "0.1.0",
+  "icon": "clock",
+  "color": "teal",
+  "description": "Hours spent in your {space}: each person logs their own, by day, by task or by phase.",
+  "author": "Coffee Pub",
+  "scope": [
+    "space"
+  ],
+  "surfaces": {
+    "workspace": {},
+    "canvas": {
+      "entry": "canvas.html",
+      "width": 440,
+      "height": 600,
+      "mode": [
+        "dock",
+        "float"
+      ]
+    }
+  },
+  "permissions": [
+    {
+      "key": "view",
+      "label": "See hours",
+      "default": {
+        "member": true,
+        "guest": false,
+        "moderator": true
+      }
+    },
+    {
+      "key": "edit",
+      "label": "Log your own hours",
+      "default": {
+        "member": true,
+        "guest": false,
+        "moderator": true
+      }
+    },
+    {
+      "key": "manage_any",
+      "label": "Change anyone's hours",
+      "default": {
+        "member": false,
+        "guest": false,
+        "moderator": true
+      }
+    }
+  ],
+  "access": {
+    "read": "view",
+    "write": "edit"
+  },
+  "guards": {
+    "clear": "owner",
+    "keys": [
+      {
+        "key": "time:{id}",
+        "owner": "byKey",
+        "ownerName": "by",
+        "need": "edit",
+        "others": {
+          "change": "manage_any",
+          "delete": "manage_any"
+        },
+        "fields": {
+          "day": { "type": "string", "required": true },
+          "minutes": { "type": "number", "required": true, "min": 1, "max": 1440 },
+          "billable": { "type": "boolean", "null": true }
+        }
+      }
+    ]
+  },
+  "actions": {
+    "server": "src/timesheets-lib-actions.js",
+    "provides": [
+      {
+        "name": "addTime",
+        "label": "Log time",
+        "description": "Log time spent on a day, in the name of whoever asks.",
+        "effect": "write",
+        "input": {
+          "day": "date?",
+          "minutes": "number?",
+          "hours": "number?",
+          "note": "text?",
+          "billable": "boolean?",
+          "ref": "ref?",
+          "phase": "string?"
+        },
+        "inputHints": {
+          "day": "The day it was worked as YYYY-MM-DD, such as 2026-10-14. Leave out for today.",
+          "minutes": "How long in whole minutes, 1 to 1440, such as 90. Give minutes or hours, not both.",
+          "hours": "How long in hours, such as 1.5. At most 24. Give minutes or hours, not both.",
+          "note": "What was done. Line breaks are allowed.",
+          "billable": "true when the time may be billed. Leave out for false.",
+          "ref": "The task or plan the time was spent on, as a pointer.",
+          "phase": "The phase it was spent in, by its name; one of this {space}'s phases."
+        }
+      },
+      {
+        "name": "updateTime",
+        "label": "Change a time entry",
+        "description": "Change a time entry, keeping what is not given.",
+        "effect": "write",
+        "input": {
+          "time": "ref:timesheets:time",
+          "day": "date?",
+          "minutes": "number?",
+          "hours": "number?",
+          "note": "text?",
+          "billable": "boolean?",
+          "ref": "ref?",
+          "phase": "string?"
+        },
+        "clears": ["note", "phase"],
+        "inputHints": {
+          "time": "The time entry to change, as a pointer.",
+          "day": "The day it was worked as YYYY-MM-DD.",
+          "minutes": "How long in whole minutes, 1 to 1440. Give minutes or hours, not both.",
+          "hours": "How long in hours, such as 1.5. At most 24. Give minutes or hours, not both.",
+          "note": "What was done. Send \"\" to clear it.",
+          "billable": "true or false.",
+          "ref": "The task or plan the time was spent on, as a pointer.",
+          "phase": "The phase it was spent in, by its name. Send \"\" for none."
+        }
+      },
+      {
+        "name": "deleteTime",
+        "label": "Delete a time entry",
+        "description": "Delete one time entry.",
+        "effect": "delete",
+        "input": {
+          "time": "ref:timesheets:time"
+        }
+      }
+    ],
+    "uses": []
+  },
+  "refs": {
+    "produces": [
+      {
+        "kind": "time",
+        "name": "Time entry",
+        "open": true,
+        "backlinks": true,
+        "key": "time:{id}",
+        "summary": {
+          "title": "title",
+          "when": "day",
+          "minutes": "minutes",
+          "billable": "billable",
+          "person": "byKey",
+          "phase": "phase"
+        }
+      }
+    ],
+    "consumes": [
+      "*"
+    ]
+  },
+  "labels": { "time": { "one": "time entry", "many": "time entries" } }
+}

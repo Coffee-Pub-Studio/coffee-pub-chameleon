@@ -916,6 +916,99 @@
     }
   },
   {
+    "name": "timesheets__updateTime",
+    "module": "timesheets",
+    "action": "updateTime",
+    "label": "Change a time entry",
+    "description": "Change a time entry, keeping what is not given.",
+    "effect": "write",
+    "input": {
+      "time": "ref:timesheets:time",
+      "day": "date?",
+      "minutes": "number?",
+      "hours": "number?",
+      "note": "text?",
+      "billable": "boolean?",
+      "ref": "ref?",
+      "phase": "string?"
+    },
+    "clears": [
+      "note",
+      "phase"
+    ],
+    "schema": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The number n of a time shown in this question."
+        },
+        "day": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "A date, YYYY-MM-DD."
+        },
+        "minutes": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "hours": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 8000,
+          "description": "Send \"\" to clear it."
+        },
+        "billable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ref": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "The number n of an object shown in this question."
+        },
+        "phase": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200,
+          "description": "Send \"\" to clear it."
+        }
+      },
+      "required": [
+        "time",
+        "day",
+        "minutes",
+        "hours",
+        "note",
+        "billable",
+        "ref",
+        "phase"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "todo__linkTask",
     "module": "todo",
     "action": "linkTask",

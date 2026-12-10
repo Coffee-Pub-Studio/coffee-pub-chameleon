@@ -1,0 +1,601 @@
+// The Timesheets module: the hours people spend in a space. Each person logs their own time entries (a day, how long, a note,
+// optionally the task or plan and the phase it was spent on); someone with "Change anyone's hours" may add or fix anyone's. Three
+// views: Week (this person's days, the default), Everyone (by person and day, with totals) and By task or phase. The entries live
+// in the module's store (see timesheets-lib.js); the server keeps whose hours they are (guards.keys[].owner). This page draws into
+// the markup in timesheets.html by cloning its templates and filling their [data-slot] and [data-icon] hooks. Nothing here names
+// another module, money or clients: the Billable switch shows only while another module that reads billable time is on in the
+// space, and an entry shows "Invoiced" when such a module links to it.
+(async () => {
+  'use strict';
+
+  const host = (document.currentScript && document.currentScript.host) || window.host;
+  const root = host.root;
+  const word = host.util.word;
+  const $ = (id) => root.getElementById(id);
+  function showMsg(title, text, retry) {
+    $('loading').hidden = true;
+    const m = $('msg');
+    const icon = document.createElement('span');
+    icon.className = 'ic';
+    host.ui.icon(retry ? 'triangle-exclamation' : 'circle-info').then((svg) => { icon.innerHTML = svg; }).catch(() => {});
+    const head = document.createElement('h2');
+    head.className = 'sdk-empty-title';
+    head.textContent = title;
+    const parts = [icon, head];
+    if (text) {
+      const line = document.createElement('p');
+      line.className = 'sdk-empty-text';
+      line.textContent = text;
+      parts.push(line);
+    }
+    if (retry) {
+      const actions = document.createElement('div');
+      actions.className = 'sdk-empty-actions';
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'btn';
+      again.textContent = 'Retry';
+      again.addEventListener('click', () => { m.hidden = true; $('loading').hidden = false; retry(); });
+      actions.append(again);
+      parts.push(actions);
+    }
+    m.replaceChildren(...parts);
+    if (retry) m.dataset.kind = 'error'; else delete m.dataset.kind;
+    m.hidden = false;
+  }
+
+  let info;
+  try {
+    info = await host.ready();
+  } catch (err) {
+    showMsg('Timesheets could not start', err.message, () => location.reload());
+    return;
+  }
+  if (info.context.scope !== 'space') {
+    showMsg(`${info.module.name} opens in ${word('space', { a: true })}.`);
+    return;
+  }
+  /*__LIB__*/
+
+  const canEdit = host.can('edit');
+  const canManage = canEdit && host.can('manage_any');
+  const me = info.user.key;
+
+  // --- state ---------------------------------------------------------------------------------------------------------
+  const today = () => host.util.ymd(new Date());
+  const state = {
+    entries: new Map(), // id -> { entry, version }
+    people: [], // [{ key, name }]
+    view: 'week',
+    week: weekStart(today()), // the Monday of the week shown in Week and Everyone
+    whose: 'all', // By task or phase: 'all' or 'mine'
+    readers: [], // the ids of other modules on in this space that read billable time
+    links: new Map(), // entry id -> the summaries that point at it
+    hiddenLinks: new Map(), // entry id -> how many links point at it from what this person can't see
+    titles: new Map(), // objectKey -> the linked task's title now ('' while gone or hidden)
+    loaded: false,
+    editing: null,
+  };
+  const nameOf = (key) => (state.people.find((p) => p.key === key) || {}).name || '';
+  const personWords = (e) => nameOf(e.byKey) || e.by || 'Someone who left';
+  const all = () => [...state.entries.values()].map((x) => x.entry);
+  const billableOn = () => state.readers.length > 0;
+  const phaseList = () => (typeof host.phases === 'function' ? (host.phases() || []) : []);
+  const phaseLabel = (id) => { const p = phaseList().find((x) => x.id === id); return p ? p.label : id ? 'A phase that is gone' : ''; };
+  const mayChange = (e) => canEdit && (e.byKey === me || canManage);
+
+  // --- small helpers ---------------------------------------------------------------------------------------------------
+  const clone = (id) => $(id).content.firstElementChild.cloneNode(true);
+  const hide = (node, yes) => { if (node) node.hidden = Boolean(yes); };
+  const slot = (el, name) => (el.dataset.slot === name ? el : el.querySelector(`[data-slot="${name}"]`));
+  function fill(el, values) {
+    for (const [name, value] of Object.entries(values)) {
+      const s = slot(el, name);
+      if (!s) continue;
+      s.textContent = value == null ? '' : String(value);
+      s.hidden = value === '' || value == null;
+    }
+  }
+  const iconSvg = new Map();
+  const iconWait = new Map();
+  function wantIcon(name) {
+    if (iconSvg.has(name)) return Promise.resolve(iconSvg.get(name));
+    if (!iconWait.has(name)) iconWait.set(name, host.ui.icon(name).then((svg) => { iconSvg.set(name, svg); return svg; }).catch(() => { iconSvg.set(name, ''); return ''; }));
+    return iconWait.get(name);
+  }
+  function hydrate(scope) {
+    const pending = new Set();
+    for (const el of scope.querySelectorAll('[data-icon]')) {
+      const name = el.dataset.icon;
+      if (!name || el.dataset.shown === name) continue;
+      if (iconSvg.has(name)) { el.innerHTML = iconSvg.get(name); el.dataset.shown = name; } else pending.add(name);
+    }
+    if (pending.size) Promise.all([...pending].map(wantIcon)).then(() => hydrate(scope));
+  }
+  const setIcon = (node, name) => { if (node) { node.dataset.icon = name || ''; delete node.dataset.shown; node.textContent = ''; } };
+  const say = (text, kind) => { if (text && host.ui && host.ui.toast) host.ui.toast(String(text), kind ? { kind } : undefined).catch(() => {}); };
+
+  // Days in words: "Mon, Dec 7"; the year only when it is not this one.
+  const thisYear = new Date().getFullYear();
+  const dayDate = (d) => host.util.parseYmd(d);
+  const yearIf = (x) => (x.getFullYear() !== thisYear ? { year: 'numeric' } : {});
+  const dayShort = (d) => { const x = dayDate(d); return x.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...yearIf(x) }); };
+  const dayLong = (d) => { const x = dayDate(d); return x.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...yearIf(x) }); };
+  const weekday = (d) => dayDate(d).toLocaleDateString(undefined, { weekday: 'short' });
+  const rangeWords = (start) => `${dayShort(start)} to ${dayShort(addDays(start, 6))}`;
+  const isThisWeek = () => state.week === weekStart(today());
+
+  // --- the entry store ---------------------------------------------------------------------------------------------------
+  const remember = (id, value, version) => {
+    const e = value ? cleanEntry(id, value) : null;
+    if (e) state.entries.set(id, { entry: e, version }); else state.entries.delete(id);
+  };
+  async function loadEntries() {
+    state.entries.clear();
+    for (const it of await host.storage.list(TIME_PREFIX)) remember(it.key.slice(TIME_PREFIX.length), it.value, it.version);
+  }
+  host.on('change', (e) => {
+    if (!String(e.key).startsWith(TIME_PREFIX) || e.scope === 'spaces' || e.scope === 'person' || e.scope === 'environment') return;
+    remember(String(e.key).slice(TIME_PREFIX.length), e.deleted ? null : e.value, e.version);
+    if (state.loaded) { render(); lookTitles(); }
+  });
+  host.on('changes', (e) => {
+    if (e.scope === 'spaces' || e.scope === 'person' || e.scope === 'environment') return;
+    const list = (Array.isArray(e.changes) ? e.changes : []).filter((c) => String(c.key).startsWith(TIME_PREFIX));
+    if (!list.length) return;
+    if (list.some((c) => !c.deleted && c.value === undefined)) { if (state.loaded) loadEntries().then(render).catch(() => {}); return; }
+    for (const c of list) remember(String(c.key).slice(TIME_PREFIX.length), c.deleted ? null : c.value, c.version);
+    if (state.loaded) render();
+  });
+  const pointer = (id) => host.objects.make('time', id);
+  async function saveEntry(e, version) {
+    const id = e.id || host.util.id();
+    const value = entryValue(e);
+    const saved = await host.storage.set(TIME_PREFIX + id, value, version === undefined ? {} : { version });
+    const stored = cleanEntry(id, (saved && saved.value) || value);
+    state.entries.set(id, { entry: stored, version: saved && saved.version });
+    host.objects.setLinks(pointer(id), stored.ref ? [stored.ref] : []).catch(() => {});
+    render();
+    return stored;
+  }
+  async function removeEntry(id) {
+    const had = state.entries.get(id);
+    await host.storage.delete(TIME_PREFIX + id, had ? { version: had.version } : {});
+    state.entries.delete(id);
+    host.objects.setLinks(pointer(id), []).catch(() => {});
+    render();
+  }
+
+  // --- what points at the entries: an invoice marks one "Invoiced" ----------------------------------------------------------
+  // A link from a module that reads billable time (state.readers) is an invoice. When the host also says how many links point at
+  // an entry from what this person can't see (`withheld` on its row), that is "On an invoice you can't see".
+  let linksAsked = 0;
+  async function loadLinks() {
+    if (!host.objects || !host.objects.linksToAll || !billableOn()) { if (state.links.size || state.hiddenLinks.size) { state.links = new Map(); state.hiddenLinks = new Map(); render(); } return; }
+    const ids = [...state.entries.keys()];
+    const ask = ++linksAsked;
+    const next = new Map();
+    const hidden = new Map();
+    for (let i = 0; i < ids.length; i += 200) {
+      let answer = [];
+      try { answer = await host.objects.linksToAll(ids.slice(i, i + 200).map(pointer)); } catch (err) { return; }
+      for (const row of Array.isArray(answer) ? answer : []) {
+        if (!row || !row.ref) continue;
+        if (Array.isArray(row.summaries)) next.set(row.ref.id, row.summaries);
+        if (Number(row.withheld) > 0) hidden.set(row.ref.id, Number(row.withheld));
+      }
+    }
+    if (ask !== linksAsked) return;
+    state.links = next;
+    state.hiddenLinks = hidden;
+    if (state.loaded) render();
+  }
+  host.on('links', () => { loadLinks().catch(() => {}); });
+  // 'shown' (on an invoice this person sees), 'hidden' (on one they can't see) or ''.
+  function invoicedOf(id) {
+    if (!billableOn()) return '';
+    const list = state.links.get(id) || [];
+    if (list.some((s) => s && s.ref && state.readers.includes(s.ref.module))) return 'shown';
+    return state.hiddenLinks.get(id) ? 'hidden' : '';
+  }
+  const INVOICED_WORDS = { shown: 'Invoiced', hidden: 'On an invoice you can\'t see' };
+
+  // Which other modules on in this space read billable time: found by their manifest (the host's answer), never by name. Asked on
+  // load, on focus and every 30 seconds, as the Itinerary asks whether Budget is on.
+  async function lookReaders() {
+    if (!host.billable || typeof host.billable.readers !== 'function') return;
+    let ids;
+    try { ids = await host.billable.readers(); } catch (err) { return; }
+    const next = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && x !== info.module.id).sort();
+    if (next.join('\n') === state.readers.join('\n')) return;
+    state.readers = next;
+    if (state.loaded) { render(); loadLinks().catch(() => {}); }
+  }
+
+  // The titles of the tasks the entries point at, as this person may see them now (for By task or phase, and the rows).
+  let titlesAsked = 0;
+  async function lookTitles() {
+    const refs = new Map();
+    for (const e of all()) if (e.ref) refs.set(host.util.objectKey(e.ref), e.ref);
+    const missing = [...refs.entries()].filter(([k]) => !state.titles.has(k));
+    if (!missing.length) return;
+    const ask = ++titlesAsked;
+    let answer = [];
+    try { answer = await host.objects.resolve(missing.map(([, r]) => r)); } catch (err) { return; }
+    if (ask !== titlesAsked) return;
+    missing.forEach(([k], i) => { const s = answer[i]; state.titles.set(k, s && !s.error && typeof s.title === 'string' ? s.title : ''); });
+    if (state.loaded) render();
+  }
+  host.objects.onChange(({ ref }) => { if (ref) { state.titles.delete(host.util.objectKey(ref)); lookTitles(); } });
+  const taskTitle = (ref) => (ref ? state.titles.get(host.util.objectKey(ref)) || '' : '');
+
+  // --- the pieces of the page ---------------------------------------------------------------------------------------------
+  const fit = () => {
+    const w = host.rootElement.clientWidth;
+    if (!w) return;
+    const narrow = w < 520;
+    if ($('app').classList.contains('narrow') !== narrow) $('app').classList.toggle('narrow', narrow);
+  };
+
+  const views = { week: 'view-week', everyone: 'view-everyone', work: 'view-work' };
+  const VIEW_OPTIONS = [
+    { id: 'week', label: 'Week', icon: 'calendar-week' },
+    { id: 'everyone', label: 'Everyone', icon: 'users' },
+    { id: 'work', label: 'By task or phase', icon: 'list-check' },
+  ];
+  let viewSwitch = null;
+  function showView(next) {
+    state.view = next;
+    try { localStorage.setItem('timesheets-view', next); } catch (err) { /* not remembered */ }
+    host.menu.close();
+    render();
+  }
+
+  function render() {
+    if (!state.loaded) return;
+    viewSwitch.set(state.view, VIEW_OPTIONS);
+    for (const [id, el] of Object.entries(views)) hide($(el), id !== state.view);
+    if (state.view === 'week') renderWeek();
+    else if (state.view === 'everyone') renderEveryone();
+    else renderWork();
+    syncToolbar();
+    hydrate(root);
+    chrome();
+  }
+
+  function entryRow(e, o = {}) {
+    const el = clone('tpl-entry');
+    el.dataset.id = e.id;
+    const task = taskTitle(e.ref);
+    const phase = e.phase ? phaseLabel(e.phase) : '';
+    const sub = [o.person ? personWords(e) : '', o.day ? dayShort(e.day) : '', o.task !== false && e.note && task && task !== e.title ? task : '', o.phase === false ? '' : phase].filter(Boolean).join(' · ');
+    const invoiced = invoicedOf(e.id);
+    fill(el, {
+      title: e.note ? e.title : task || e.title,
+      sub,
+      length: durationWords(e.minutes),
+      billable: billableOn() && e.billable ? 'Billable' : '',
+      invoiced: invoiced ? INVOICED_WORDS[invoiced] : '',
+    });
+    const words = [e.note ? e.title : task || e.title, sub, durationWords(e.minutes), billableOn() && e.billable ? 'Billable' : '', invoiced ? INVOICED_WORDS[invoiced] : ''].filter(Boolean).join(', ');
+    el.querySelector('.entry-main').setAttribute('aria-label', `${words}. ${mayChange(e) ? 'Change it' : 'Open it'}`);
+    return el;
+  }
+  function emptyState(title, text, add) {
+    const el = clone('tpl-state');
+    fill(el, { title, text });
+    const btn = el.querySelector('[data-action="add"]');
+    hide(btn, !add || !canEdit);
+    btn.addEventListener('click', () => openEditor(null));
+    return el;
+  }
+
+  // --- Week ----------------------------------------------------------------------------------------------------------------
+  function renderWeek() {
+    const w = weekOf(all(), state.week, me);
+    fill($('view-week'), { 'week-total': `${durationWords(w.minutes)} ${isThisWeek() ? 'this week' : 'that week'}`, 'week-range': rangeWords(state.week) });
+    const now = today();
+    if (!w.minutes) {
+      $('week-days').replaceChildren(emptyState(isThisWeek() ? 'No time logged this week.' : 'No time logged that week.', canEdit ? 'Log what you worked on, a day at a time. Each entry can say the task and the phase.' : '', true));
+      return;
+    }
+    $('week-days').replaceChildren(...w.days.filter((d) => d.entries.length || d.day === now).map((d) => {
+      const g = clone('tpl-group');
+      setIcon(g.querySelector('[data-icon]'), 'calendar-day');
+      fill(g, { title: d.day === now ? `Today, ${dayShort(d.day)}` : dayLong(d.day), total: d.minutes ? durationWords(d.minutes) : '' });
+      const rows = g.querySelector('.rows');
+      if (d.entries.length) rows.replaceChildren(...d.entries.map((e) => entryRow(e)));
+      else { const n = clone('tpl-none'); fill(n, { text: 'Nothing logged yet today.' }); rows.replaceWith(n); }
+      return g;
+    }));
+  }
+
+  // --- Everyone --------------------------------------------------------------------------------------------------------------
+  function renderEveryone() {
+    const w = everyoneOf(all(), state.week, state.people);
+    fill($('view-everyone'), { 'all-total': `${durationWords(w.minutes)} ${isThisWeek() ? 'this week' : 'that week'}`, 'all-range': rangeWords(state.week) });
+    const box = $('everyone-grid');
+    if (!w.rows.length) {
+      box.replaceChildren(emptyState(isThisWeek() ? 'No time logged this week.' : 'No time logged that week.', 'Hours anyone logs show here, by person and day.', true));
+      return;
+    }
+    const t = clone('tpl-grid');
+    t.setAttribute('aria-label', `Hours by person and day, ${rangeWords(state.week)}`);
+    const cell = (tag, text, cls, scope) => { const c = document.createElement(tag); c.textContent = text; if (cls) c.className = cls; if (scope) c.scope = scope; return c; };
+    const now = today();
+    t.querySelector('thead tr').append(cell('th', 'Person', '', 'col'), ...w.days.map((d) => { const c = cell('th', weekday(d), `num${d === now ? ' today' : ''}`, 'col'); c.title = dayLong(d); return c; }), cell('th', 'Total', 'num', 'col'));
+    t.querySelector('tbody').append(...w.rows.map((r) => {
+      const tr = document.createElement('tr');
+      tr.append(cell('th', nameOf(r.key) || (all().find((e) => e.byKey === r.key) || {}).by || 'Someone who left', '', 'row'), ...r.days.map((m) => cell('td', m ? durationWords(m) : '–', m ? 'num' : 'num empty')), cell('td', durationWords(r.minutes), 'num total'));
+      return tr;
+    }));
+    t.querySelector('tfoot tr').append(cell('th', 'Total', '', 'row'), ...w.dayTotals.map((m) => cell('td', m ? durationWords(m) : '–', m ? 'num' : 'num empty')), cell('td', durationWords(w.minutes), 'num total'));
+    box.replaceChildren(t);
+  }
+
+  // --- By task or phase ----------------------------------------------------------------------------------------------------
+  function renderWork() {
+    const list = all().filter((e) => state.whose === 'all' || e.byKey === me);
+    const box = $('work-groups');
+    if (!list.length) {
+      box.replaceChildren(emptyState(state.whose === 'mine' ? 'You have logged no time yet.' : 'No time logged yet.', 'Point an entry at a task or a phase to see the hours spent on it.', true));
+      return;
+    }
+    box.replaceChildren(...byWork(list, host.util.objectKey).map((g) => {
+      const el = clone('tpl-group');
+      setIcon(el.querySelector('[data-icon]'), g.ref ? 'list-check' : g.phase ? 'flag' : 'circle-question');
+      const title = g.ref ? (taskTitle(g.ref) || 'A task you can\'t see') : g.phase ? phaseLabel(g.phase) : 'No task or phase';
+      fill(el, { title, total: durationWords(g.minutes) });
+      el.querySelector('.rows').replaceChildren(...g.entries.map((e) => entryRow(e, { person: true, day: true, task: g.ref ? false : undefined, phase: g.ref ? undefined : false })));
+      return el;
+    }));
+  }
+  // Rows: a press opens the entry.
+  for (const id of ['week-days', 'work-groups']) {
+    $(id).addEventListener('click', (e) => {
+      const row = e.target.closest('.entry-row');
+      if (row && e.target.closest('[data-action="open"]')) openEditor(row.dataset.id);
+    });
+  }
+
+  // The toolbar row: on Week and Everyone, the week before, this week and the week after; on By task or phase, whose hours.
+  function syncToolbar() {
+    if (state.view === 'work') {
+      host.toolbar.set([
+        { type: 'chips', id: 'whose', label: 'Whose hours', single: true, value: state.whose, options: [{ id: 'all', label: 'Everyone' }, { id: 'mine', label: 'Only mine' }] },
+      ]).catch(() => {});
+      return;
+    }
+    host.toolbar.set([
+      { type: 'button', id: 'prev', label: 'Week before', icon: 'chevron-left' },
+      { type: 'button', id: 'now', label: isThisWeek() ? 'This week' : 'Back to this week', icon: 'calendar-check' },
+      { type: 'button', id: 'next', label: 'Week after', icon: 'chevron-right' },
+    ]).catch(() => {});
+  }
+  host.on('toolbar', (e) => {
+    if (e.id === 'prev') { state.week = addDays(state.week, -7); render(); }
+    else if (e.id === 'next') { state.week = addDays(state.week, 7); render(); }
+    else if (e.id === 'now') { state.week = weekStart(today()); render(); }
+    else if (e.id === 'whose' && typeof e.value === 'string') { state.whose = e.value === 'mine' ? 'mine' : 'all'; render(); }
+  });
+
+  // --- the window around it: add, status line ----------------------------------------------------------------------------------
+  const ADD_TIME = { id: 'time', label: 'Log time', icon: 'plus' };
+  function chrome() {
+    host.add.set(canEdit ? [ADD_TIME] : []).catch(() => {});
+    host.status.set([{ text: statusWords(all(), me, today()), icon: 'clock' }]).catch(() => {});
+  }
+  host.on('add', (e) => { if (e.id === 'time' && canEdit) openEditor(null); });
+
+  // --- the entry, in the editor window ---------------------------------------------------------------------------------------
+  const editorError = (text) => { $('f-error').textContent = text; $('f-error').hidden = !text; };
+  const formSnapshot = () => JSON.stringify([$('f-person').value, $('f-day').value, $('f-minutes').value, $('f-note').value, state.editing && state.editing.ref ? host.util.objectKey(state.editing.ref) : '', $('f-phase').value, $('f-billable').checked]);
+  const formDirty = () => Boolean(state.editing && state.editing.opened !== undefined && !state.editing.readOnly && state.editing.opened !== formSnapshot());
+  const dates = { current: null };
+  const editor = host.ui.editor($('editor'), { size: 'medium', isDirty: formDirty, onClose: () => { state.editing = null; if (dates.current) { dates.current.destroy(); dates.current = null; } } });
+
+  // What the How long field reads as, under it, as the person types: "Reads as 1 h 30 m", or the sentence saying what is wrong.
+  const MINUTES_HINT = 'Such as 1:30, 1.5 or 90m.';
+  function readMinutes() {
+    const text = $('f-minutes').value;
+    const hint = $('f-minutes-hint');
+    if (!text.trim()) { hint.textContent = MINUTES_HINT; return null; }
+    const got = parseDuration(text);
+    hint.textContent = got.error ? got.error : `Reads as ${durationWords(got.minutes)}.`;
+    return got;
+  }
+  $('f-minutes').addEventListener('input', readMinutes);
+
+  function showTask() {
+    const ref = state.editing && state.editing.ref;
+    const name = $('f-task-name');
+    name.textContent = ref ? (taskTitle(ref) || state.editing.refTitle || 'A task you can\'t see') : 'None';
+    name.classList.toggle('unset', !ref);
+    fill($('f-task-pick'), { label: ref ? 'Change' : 'Pick a task' });
+    hide($('f-task-clear'), !ref || state.editing.readOnly);
+    hide($('f-task-pick'), state.editing.readOnly);
+  }
+  $('f-task-pick').addEventListener('click', async () => {
+    const ed = state.editing;
+    if (!ed || ed.readOnly) return;
+    let ref = null;
+    try { ref = await host.objects.pick({ kinds: ['task', 'plan'], title: 'Pick a task' }); } catch (err) { say(err && err.message ? err.message : 'Tasks could not be listed.', 'danger'); return; }
+    if (!ref || state.editing !== ed) return;
+    ed.ref = cleanTimeRef(ref);
+    try { const s = await host.objects.resolve(ed.ref); ed.refTitle = s && !s.error ? s.title || '' : ''; if (ed.refTitle) state.titles.set(host.util.objectKey(ed.ref), ed.refTitle); } catch (err) { ed.refTitle = ''; }
+    if (state.editing === ed) showTask();
+  });
+  $('f-task-clear').addEventListener('click', () => { if (state.editing && !state.editing.readOnly) { state.editing.ref = null; state.editing.refTitle = ''; showTask(); $('f-task-pick').focus(); } });
+
+  function fillPhase(e) {
+    const list = phaseList();
+    $('f-phase-wrap').hidden = !list.length;
+    if (!list.length) return;
+    const options = [{ id: '', label: 'None' }, ...list.filter((p) => !p.skipped)];
+    if (e.phase && !options.some((p) => p.id === e.phase)) options.push({ id: e.phase, label: phaseLabel(e.phase) });
+    $('f-phase').replaceChildren(...options.map((p) => Object.assign(document.createElement('option'), { value: p.id, textContent: p.label })));
+    $('f-phase').value = e.phase || '';
+  }
+  function fillPeople(shown, isNew) {
+    const offer = isNew && canManage;
+    hide($('f-person-wrap'), !offer);
+    if (!offer) return;
+    const people = state.people.some((p) => p.key === me) ? state.people : [{ key: me, name: info.user.name || 'You' }, ...state.people];
+    $('f-person').replaceChildren(...people.map((p) => Object.assign(document.createElement('option'), { value: p.key, textContent: p.key === me ? `${p.name} (you)` : p.name })));
+    $('f-person').value = shown.byKey || me;
+  }
+
+  function openEditor(id, seed) {
+    const found = id ? state.entries.get(id) : null;
+    if (id && !found) return;
+    if (!id && !canEdit) return;
+    const shown = found ? found.entry : { id: '', day: (seed && seed.day) || (isThisWeek() ? today() : state.week), minutes: 0, note: '', billable: false, ref: null, phase: '', byKey: me, by: '' };
+    const readOnly = id ? !mayChange(shown) : false;
+    state.editing = { id: id || null, version: found ? found.version : undefined, readOnly, ref: shown.ref, refTitle: taskTitle(shown.ref) };
+    $('editor-title').textContent = id ? (readOnly ? 'Time entry' : 'Change this time entry') : 'Log time';
+    $('f-readonly').textContent = readOnly ? (canEdit ? 'You can look at someone else\'s time entry but not change it.' : 'You can look at the hours but not change them.') : '';
+    hide($('f-readonly'), !readOnly);
+    const invoiced = id ? invoicedOf(id) : '';
+    $('f-invoiced').textContent = invoiced && !readOnly ? 'This time entry is on an invoice. The invoice keeps the hours it was sent with.' : '';
+    hide($('f-invoiced'), !invoiced || readOnly);
+    fillPeople(shown, !id);
+    $('f-day').value = shown.day;
+    $('f-minutes').value = shown.minutes ? durationField(shown.minutes) : '';
+    readMinutes();
+    $('f-note').value = shown.note;
+    fillPhase(shown);
+    hide($('f-billable-wrap'), !billableOn());
+    $('f-billable').checked = shown.billable;
+    const who = id ? personWords(shown) : '';
+    $('f-by').textContent = id ? (shown.byKey === me ? 'Your hours' : `${who}'s hours`) : '';
+    editorError('');
+    for (const el of $('form').querySelectorAll('input, select, textarea')) el.disabled = readOnly;
+    hide($('f-actions'), readOnly);
+    hide($('f-delete'), readOnly || !id);
+    $('f-delete').textContent = 'Delete';
+    state.editing.armed = false;
+    showTask();
+    state.editing.opened = formSnapshot();
+    dates.current = host.ui.datePicker($('f-day'), { clearable: false });
+    editor.open({ focus: readOnly ? editor.element : $('f-minutes'), returnTo: () => (state.editing && state.editing.id && root.querySelector(`.entry-row[data-id="${state.editing.id}"] .entry-main`)) || null });
+    dates.current.refresh();
+  }
+  $('f-cancel').addEventListener('click', () => editor.cancel());
+  $('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const ed = state.editing;
+    if (!ed || ed.readOnly) return;
+    const day = $('f-day').value;
+    if (!isTimeDay(day)) { editorError('The day is a date, such as 2026-10-14.'); $('f-day').focus(); return; }
+    const got = parseDuration($('f-minutes').value);
+    if (got.error) { editorError(got.error); $('f-minutes').focus(); return; }
+    const was = ed.id ? (state.entries.get(ed.id) || {}).entry : null;
+    const note = cleanNote($('f-note').value);
+    const byKey = was ? was.byKey : (canManage && $('f-person').value) || me;
+    const draft = {
+      id: ed.id || '',
+      day,
+      minutes: got.minutes,
+      note,
+      billable: billableOn() ? $('f-billable').checked : Boolean(was && was.billable),
+      title: entryTitle(note, ed.ref ? (taskTitle(ed.ref) || ed.refTitle) : '', got.minutes),
+      ref: ed.ref || null,
+      phase: $('f-phase-wrap').hidden ? (was ? was.phase : '') : $('f-phase').value,
+      byKey,
+      by: was ? was.by : (byKey === me ? info.user.name || '' : nameOf(byKey)),
+    };
+    $('f-save').disabled = true;
+    try {
+      await saveEntry(draft, ed.version);
+      editor.close();
+      // Saved on a day outside the week shown: show that week, so the entry is where the person looks.
+      if (draft.day < state.week || draft.day > addDays(state.week, 6)) { state.week = weekStart(draft.day); render(); }
+    } catch (err) {
+      if (err && err.status === 409) {
+        if (err.current && state.editing) state.editing.version = err.current.version;
+        editorError('Someone else changed this time entry while you had it open. Save again to keep your changes.');
+      } else editorError(err && err.message ? err.message : 'The time entry could not be saved.');
+    } finally {
+      $('f-save').disabled = false;
+    }
+  });
+  $('f-delete').addEventListener('click', async () => {
+    const ed = state.editing;
+    if (!ed || !ed.id || ed.readOnly) return;
+    if (!ed.armed) { ed.armed = true; $('f-delete').textContent = 'Really delete?'; return; }
+    try {
+      await removeEntry(ed.id);
+      editor.close();
+    } catch (err) {
+      editorError(err && err.message ? err.message : 'The time entry could not be deleted.');
+    }
+  });
+
+  // --- what other modules may ask of this one ----------------------------------------------------------------------------------
+  // The actions library's handlers (ACTION_HANDLERS in timesheets-lib-actions.js: addTime and updateTime), carried out here by the
+  // SDK (host.actions.fromLibrary). Only someone who may log hours does; the server holds the rest (whose entry it is).
+  const REFUSED = { addTime: 'you may not log hours here', updateTime: 'you may not change hours here' };
+  const withPage = (name, fn) => (input, ctx) => {
+    if (!canEdit) throw new Error(REFUSED[name]);
+    return fn(input, ctx);
+  };
+  function afterAction({ writes }) {
+    for (const w of writes) {
+      const id = w.key.slice(TIME_PREFIX.length);
+      const e = cleanEntry(id, w.value);
+      if (e) state.entries.set(id, { entry: e, version: w.version });
+    }
+    render();
+    lookTitles();
+  }
+  if (host.actions && host.actions.provide) {
+    host.actions.provide(host.actions.fromLibrary(Object.fromEntries(Object.entries(ACTION_HANDLERS).map(([name, fn]) => [name, withPage(name, fn)])), { after: afterAction }));
+  }
+  if (host.objects && host.objects.onOpen) {
+    host.objects.onOpen((ref) => {
+      if (ref.module !== info.module.id || ref.kind !== 'time') return;
+      const show = () => {
+        const found = state.entries.get(ref.id);
+        if (found) { state.week = weekStart(found.entry.day); if (state.view === 'work' || (found.entry.byKey !== me && state.view === 'week')) state.view = found.entry.byKey === me ? 'week' : 'everyone'; render(); }
+        openEditor(ref.id);
+      };
+      if (state.loaded) show(); else state.openWanted = show;
+    });
+  }
+
+  // --- start -----------------------------------------------------------------------------------------------------------------
+  fit();
+  new ResizeObserver(fit).observe(host.rootElement);
+  try {
+    const last = localStorage.getItem('timesheets-view');
+    if (views[last]) state.view = last;
+  } catch (err) { /* the default */ }
+  viewSwitch = host.ui.viewSwitch({ id: 'view', label: 'View', options: VIEW_OPTIONS, value: state.view, onChange: showView });
+  let wired = false;
+  async function load() {
+    $('msg').hidden = true;
+    $('loading').hidden = true;
+    $('app').hidden = false;
+    try {
+      const [people] = await Promise.all([host.people().catch(() => []), loadEntries(), lookReaders()]);
+      state.people = people;
+      await Promise.all(['plus', 'clock', 'calendar-day', 'calendar-week', 'list-check', 'flag', 'circle-question', 'link', 'users', 'chevron-left', 'chevron-right', 'calendar-check'].map(wantIcon));
+      state.loaded = true;
+      render();
+      lookTitles();
+      loadLinks().catch(() => {});
+      if (!wired) {
+        wired = true;
+        const timer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(timer); else if (!document.hidden) lookReaders(); }, 30000);
+        window.addEventListener('focus', lookReaders);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) lookReaders(); });
+        host.on('space', () => { if (state.loaded) render(); });
+      }
+      if (state.openWanted) { const f = state.openWanted; state.openWanted = null; f(); }
+    } catch (err) {
+      $('app').hidden = true;
+      showMsg('The hours could not load', err.message, load);
+    }
+  }
+  await load();
+})();
