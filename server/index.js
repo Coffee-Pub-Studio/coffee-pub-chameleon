@@ -12353,6 +12353,8 @@ function fileSummaryExtras(summary, value, ref) {
 const VISIT_STATES = ['want', 'booked', 'visited', 'favorite'];
 const SUMMARY_TINTS = ['blue', 'green', 'teal', 'purple', 'orange', 'pink', 'gold', 'red'];
 const isPriced = (summary) => summary.amount !== undefined || summary.planned !== undefined;
+// Billable: marked `billable: true` (plan-timesheets-invoicing.md, step 1: time entries and costs an invoice may bill).
+const isBillable = (summary) => summary.billable === true;
 function objectSummary({ manifest, produce, ref, hide }, id, value, withText = false) {
   if (hide && hide.length) value = moduleGuards.hide(value, hide);
   const text = (v) => (typeof v === 'string' ? v.slice(0, 200) : typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -12371,7 +12373,7 @@ function objectSummary({ manifest, produce, ref, hide }, id, value, withText = f
     const v = text(field(name));
     if (v !== undefined && v !== '') summary[name] = v;
   }
-  for (const name of ['allDay', 'done']) if (typeof field(name) === 'boolean') summary[name] = field(name);
+  for (const name of ['allDay', 'done', 'billable']) if (typeof field(name) === 'boolean') summary[name] = field(name);
   // `doneAt` (a time in milliseconds): done once it has passed, whatever the stored flag says (a poll closed by its time).
   const doneAt = field('doneAt');
   if (typeof doneAt === 'number' && Number.isFinite(doneAt) && Date.now() >= doneAt) summary.done = true;
@@ -12400,6 +12402,12 @@ function objectSummary({ manifest, produce, ref, hide }, id, value, withText = f
   }
   const paidBy = field('paidBy');
   if (typeof paidBy === 'string' && paidBy && paidBy.length <= 64) summary.paidBy = paidBy;
+  // Time (plan-timesheets-invoicing.md, step 1): `minutes` a whole number from 1 to 1440 (one day), never rounded, since an
+  // invoice bills it; `person` the key of the person it belongs to, the shape of `paidBy`. `billable` is a boolean, above.
+  const minutes = field('minutes');
+  if (Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440) summary.minutes = minutes;
+  const person = field('person');
+  if (typeof person === 'string' && person && person.length <= 64) summary.person = person;
   const sharedBy = field('sharedBy');
   if (Array.isArray(sharedBy)) {
     const keys = [...new Set(sharedBy.filter((k) => typeof k === 'string' && k && k.length <= 64))].slice(0, 50);
@@ -12696,10 +12704,13 @@ app.get('/api/objects/search', (req, res) => {
   if (!scope) return;
   if (scope === 'spaces' && !who.user) return res.status(403).json({ error: `${word('guest', { many: true })} can only search one ${word('space')}` });
   const has = req.query.has === undefined || req.query.has === '' ? null : String(req.query.has);
-  if (has !== null && has !== 'place' && has !== 'amount') return res.status(400).json({ error: 'has must be place or amount' });
-  // Costs are kept from guests (a module's guards.hidden) unless an owner opened them in that space.
-  if (has === 'amount' && !who.user && !(scope === 'space' && store.spaceById(String(req.query.space || ''))?.guestsSeeHidden === true)) {
-    return res.status(403).json({ error: `${word('guest', { many: true, cap: true })} can't see costs in this ${word('space')}.` });
+  if (has !== null && has !== 'place' && has !== 'amount' && has !== 'billable') return res.status(400).json({ error: 'has must be place, amount or billable' });
+  // Costs and billable work are kept from guests (a module's guards.hidden) unless an owner opened them in that space.
+  const counted = has === 'amount' ? isPriced : has === 'billable' ? isBillable : null;
+  if (counted && !who.user && !(scope === 'space' && store.spaceById(String(req.query.space || ''))?.guestsSeeHidden === true)) {
+    return res.status(403).json({ error: has === 'amount'
+      ? `${word('guest', { many: true, cap: true })} can't see costs in this ${word('space')}.`
+      : `${word('guest', { many: true, cap: true })} can't see billable work in this ${word('space')}.` });
   }
   // `kind=poll` (a kind name): only that kind, and up to 1,000 of them, like `has`: a module asking for one kind wants all of it.
   const onlyKind = typeof req.query.kind === 'string' && /^[a-z][a-z0-9_-]{0,31}$/i.test(req.query.kind) ? req.query.kind : null;
@@ -12728,8 +12739,9 @@ app.get('/api/objects/search', (req, res) => {
   const pool = [];
   const pairs = moduleLinks.pairIndex();
   const copies = copySight(who); // a copy whose original this person may not see is not offered (GitHub #857)
-  // has=amount only: how many priced objects the viewer was kept from because they may not view the module that holds
-  // them (a number alone, never for a guest, and in a space only for its members), so Budget can say some are left out.
+  // has=amount or has=billable only: how many priced (or billable) objects the viewer was kept from because they may not view
+  // the module that holds them (a number alone, never for a guest, and in a space only for its members), so Budget or
+  // Invoices can say some are left out.
   let withheld = 0;
   const countWithheld = (k, where) => {
     if (!who.user) return;
@@ -12746,7 +12758,7 @@ app.get('/api/objects/search', (req, res) => {
     const prefix = produce.key.replace('{id}', '');
     for (const item of moduleData.list(k.module, scopeKey, prefix)) {
       if (!item.value || !REF_ID_RE.test(item.key.slice(prefix.length))) continue;
-      if (isPriced(objectSummary({ manifest: found.manifest, produce, ref: {} }, item.key.slice(prefix.length), item.value))) withheld += 1;
+      if (counted(objectSummary({ manifest: found.manifest, produce, ref: {} }, item.key.slice(prefix.length), item.value))) withheld += 1;
     }
   };
   for (const where of places) {
@@ -12756,7 +12768,7 @@ app.get('/api/objects/search', (req, res) => {
       try {
         at = refScope(who, { provider: k.module, kind: k.kind, scope: where.scope, space: where.space, from, skipConsumer: k.own === true });
       } catch (err) {
-        if (has === 'amount' && err.unseen) countWithheld(k, where);
+        if (counted && err.unseen) countWithheld(k, where);
         continue; // not on for this scope, or not for this viewer
       }
       const prefix = at.produce.key.replace('{id}', '');
@@ -12768,7 +12780,7 @@ app.get('/api/objects/search', (req, res) => {
           && !(where.markedFor && !(summary.spaces || []).includes(where.markedFor))
           && !(onlyKind && summary.ref.kind !== onlyKind)
           && !(has === 'place' && !summary.place)
-          && !(has === 'amount' && !isPriced(summary))
+          && !(counted && !counted(summary))
           && !(q && !`${summary.title} ${summary.subtitle || ''}`.toLowerCase().includes(q));
         pool.push({ summary, fits });
       }
@@ -12784,7 +12796,7 @@ app.get('/api/objects/search', (req, res) => {
   }
   // Newest dates first, undated last.
   summaries.sort((a, b) => String(b.when ?? '').localeCompare(String(a.when ?? '')) || a.title.localeCompare(b.title));
-  res.json({ summaries: summaries.slice(0, cap), ...(has === 'amount' ? { withheld } : {}) });
+  res.json({ summaries: summaries.slice(0, cap), ...(counted ? { withheld } : {}) });
 });
 
 // The kinds the objects prompt lists here: those the environment's enabled modules take (plan-object-handoff.md, "The prompt").
