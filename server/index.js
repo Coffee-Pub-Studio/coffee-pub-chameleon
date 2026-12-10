@@ -2525,7 +2525,7 @@ const MODULE_FILE_UPLOAD = /^\/api\/modules\/[^/]+\/files\/[^/]+$/;
 // A module's library routes (a space's files) decide who may before any of the body is read, so this parser leaves
 // them alone; the one that takes JSON (a rename) parses its own small body after that.
 const LIBRARY_ROUTE = /^\/api\/modules\/[^/]+\/library(?:\/|$)/i; // routes match whatever the case, so this does too
-// A module's shared pages (server/page-share.js) decide who may first too, then read their own body, up to 256 KB.
+// A module's shared pages (server/page-share.js) decide who may first too, then read their own body, up to 1 MB.
 const SHARED_PAGES_ROUTE = /^\/api\/modules\/[^/]+\/shared-pages(?:\/|$)/i;
 // A template (plan-templates-redesign.md) may be up to 128 KB, its starter content included: its routes read their own
 // bodies (templateJson, templateFileText) with that limit, so this parser leaves them alone.

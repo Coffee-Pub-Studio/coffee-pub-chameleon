@@ -161,7 +161,7 @@ async function main() {
     // A module's shared page and a Vault files link.
     same((await send(S, 'POST', '/api/modules/bundled/travel/install', { cookie: admin, body: {} })).status < 300, true, 'the Itinerary installs');
     same((await send(S, 'PATCH', '/api/modules/travel', { cookie: admin, body: { enabled: true } })).status, 200, 'and turns on');
-    const doc = { title: 'Rome', when: 'May', sections: [{ heading: 'Day 1', rows: [{ id: 'plan:1', title: 'Fly', lines: [{ kind: 'plan', text: 'Oslo' }] }] }] };
+    const doc = { title: 'Rome', when: 'May', sections: [{ heading: 'Day 1', rows: [{ id: 'plan:1', title: 'Fly', blocks: [{ type: 'field', kind: 'plan', text: 'Oslo' }] }] }] };
     const shared = await send(S, 'POST', `/api/modules/travel/shared-pages?space=${space.id}`, { cookie: admin, body: { name: 'Family', included: ['plan'], leftOut: [], document: doc } });
     same(shared.status, 201, `a shared page's link: ${shared.text}`);
     const vault = await send(S, 'POST', '/api/modules/bundled/vault/install', { cookie: admin, body: {} });
