@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides what the two modules do and who may see money; server-development, which builds the core extensions (summary fields, the search filter) and their checks; experience-design, which builds the two modules' first versions; Budget's module agent, which adds the billable mark in its own lane; and, once each module exists, its own module agent (started by Thomas). quality-assurance reads the money arithmetic and the issue step; content-manager documents once built.
 
-**Status:** Agreed 2026-12-08: Thomas answered all four questions the same day, each on the planner's recommendation (decisions 3 to 6). Nothing is built. Thomas has not yet said go or named the build kind. Drafted 2026-12-08 by product-planner. Thomas, 2026-12-08: "we have budget for money. do we have any way to track time or hours? I've also been asked to add an 'invoicing' module." He then chose to plan timesheets and invoicing together, as two modules that work as a pair, and that invoicing is for a business billing its clients (decisions 1 and 2). Someone else asked him for invoicing, so the real use case is not fully known; the questions were written so he could answer them without that person. This plan is the "later timesheets module" that [plan-projects-sizing-burndown](plan-projects-sizing-burndown.md) decision 3 left hours to.
+**Status:** Agreed 2026-12-08: Thomas answered all four questions the same day, each on the planner's recommendation (decisions 3 to 6). Thomas said go on 2026-12-10, as a try build (one builder, one pass, its own checks, no QA, docs or CHANGELOG). Built and merged on `main` so far: step 1 (the core summary fields `minutes`, `billable` and `person` and the `has=billable` filter, PR #1636; guests are refused `has=billable` as they are `has=amount`, a choice beyond the plan), step 2 (Timesheets 0.1.0, PR #1642, not turned on in any template) and step 3 (Budget 0.1.36, the Billable switch, PR #1638). Being built: a core step so a module can learn whether another module reads billable work (a manifest flag `"billable": true`, `GET /api/modules/for-space` carrying it, `host.billable.readers()`, a per-ref `withheld` count on backlinks, then Budget's and Timesheets' switches follow it), tracked in issue #1640. Not built: Invoices (steps 4 to 6). Drafted 2026-12-08 by product-planner. Thomas, 2026-12-08: "we have budget for money. do we have any way to track time or hours? I've also been asked to add an 'invoicing' module." He then chose to plan timesheets and invoicing together, as two modules that work as a pair, and that invoicing is for a business billing its clients (decisions 1 and 2). Someone else asked him for invoicing, so the real use case is not fully known; the questions were written so he could answer them without that person. This plan is the "later timesheets module" that [plan-projects-sizing-burndown](plan-projects-sizing-burndown.md) decision 3 left hours to.
 
 **What was read.** Nothing was run. Read from plans: [plan-projects-sizing-burndown](plan-projects-sizing-burndown.md) (decision 3), [plan-templates-redesign](plan-templates-redesign.md) (decision 21), [plan-budget-module](plan-budget-module.md), [plan-share-link](plan-share-link.md) (decision 4), [plan-attachments-vault](plan-attachments-vault.md), [plan-vault-picture-address](plan-vault-picture-address.md), [plan-object-handoff](plan-object-handoff.md), [plan-linked-objects](plan-linked-objects.md), [plan-agent-access](plan-agent-access.md), [plan-module-agents](plan-module-agents.md), and plan-phase-pace on branch `claude/plan-phase-pace` (not on `main`). Read as code, on `main` at `d758ffef`: `public/sdk/host.js` (`host.standard`, `host.share.page`, `host.files`, `host.library`, `host.uploads`, `host.objects.setLinks` and backlinks, `host.util.money`, `host.locale()`, `host.ui.currencySelect`), `public/module-actions.js` (`printFrame`), `server/module-guards.js`, `server/modules.js` (`SUMMARY_FIELDS`), the objects search in `server/index.js` (`has=amount`, `withheld`), `server/page-share.js`, `server/store.js` (the budget target and its currency), `modules/budget` (0.1.35), `modules/todo` (1.15.42), `modules/schedule` (Project, 0.1.59), `modules/goals`, `modules/calendar`, `modules/documents` (its Print and Markdown output) and `templates/*.json`. A search of GitHub issues for "invoice" and "timesheet" found none.
 
@@ -32,7 +32,7 @@ Budget counts money and only money (sizing-burndown decision 3). Projects counts
 | A duration field ("1:30", "1.5", "90m") | Nothing; Calendar uses start and end | 3, in Timesheets | Only Timesheets needs typed durations today. If a second module wants one, it moves to `host.ui`. |
 | Own entries only | `guards.keys[].owner` and `others.change` | 1, use it | The server already enforces it. |
 | Linking time to a task or phase | Refs (`consumes: ["*"]`), `host.objects.pick`, phases | 1, use them | An entry holds a pointer, never a copy of the task. |
-| Invoicing reading hours and costs | Summaries and `objects/search` (`has=amount`, `withheld`) | 2, extend core once | Add `minutes`, `billable` and `person` to `SUMMARY_FIELDS`, and a `has=billable` filter. Budget's billable costs and Timesheets' entries then reach Invoicing the way the Itinerary's costs reach Budget. |
+| Invoicing reading hours and costs | Summaries and `objects/search` (`has=amount`, `withheld`) | 2, extend core once | Add `minutes`, `billable` and `person` to `SUMMARY_FIELDS`, and a `has=billable` filter. Budget's billable costs and Timesheets' entries then reach Invoicing the way the Itinerary's costs reach Budget. Built (step 1, PR #1636). |
 | "Already invoiced" shown on an entry | `setLinks` and backlinks | 1, use them | The invoice links to what it billed; Timesheets asks its backlinks. Nothing is written into Timesheets. |
 | Rates | Nothing | 3, in Invoicing | Only Invoicing needs them, and keeping them there keeps them out of Timesheets' readers (below). |
 | Line items | Nothing | 3, in Invoicing | Stored inside the invoice, not objects of their own. |
@@ -158,6 +158,19 @@ Small choices, written down so the build has no gaps; Thomas may overturn any.
 7. No template turns either module on yet; that is a later template step.
 8. Hours do not feed phase pace; a time entry is not work with a done state. Hours as a measure of a phase's work is a later idea, not in this plan.
 
+The builder's small choices for Timesheets (2026-12-10, try build):
+
+9. A plain number of 24 or less is hours and above 24 is minutes: "2" is 2 h and "90" is 90 m. The field also reads "1h 30m", "1h30", "1.5h", "45 min" and a decimal comma ("1,5"). Part minutes are rounded to the nearest minute. The field says what it reads the text as while you type.
+10. The refusals read: "Say how long. Write it as 1:30, 1.5 or 90m."; "A time entry is at least 1 minute."; "A time entry can't be less than zero."; "A time entry is at most 24 hours on one day."; "That isn't a length of time. Write it as 1:30, 1.5 or 90m."
+11. Weeks run Monday to Sunday.
+12. Someone with `manage_any` gets a "Whose hours" choice when adding an entry. An entry's owner never changes afterwards.
+13. The task picker takes the kinds `task` and `plan`.
+14. The phase choice shows whenever the space has phases.
+15. The stored title is the note's first line, else the task's title, else the length.
+16. An action's entry with no day is logged for today.
+17. `updateTime` clears `note` and `phase` when given "".
+18. The reader of billable work is found by a manifest flag `"billable": true`, as Budget's `"budget": true` is, and not by module id. This is the planner's lean; Thomas was not asked. Filed as #1640.
+
 ## Left to build, in order
 
 Each module gets its own module agent once it exists (Thomas starts it). The first version of each is built by experience-design.
@@ -197,7 +210,7 @@ All four were answered on 2026-12-08 with the recommended answer (a); see decisi
 
 ## What is not decided
 
-- The build kind. Thomas has not yet said go or named it.
+- The build kind: a try build (Thomas, 2026-12-10).
 - How Budget leaves invoices out of its pulled-in costs (a rule in Budget, or a summary field for income). The builder settles it at step 4; neither touches Thomas's decisions.
 - Whether Learning's and Mentoring's "Time" name for Budget should change. Not this plan's to fix; flagged for Thomas.
 - Which templates turn the modules on (later).
