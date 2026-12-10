@@ -231,7 +231,8 @@ test('the dialogs and templates the script uses are in the page, and it builds n
 test('the phone: rows and buttons are 44px, and the dialogs are the SDK\'s editor window (a sheet on a phone)', () => {
   const css = read('travel-lib-airlines.css');
   assert.ok(/\.airline-pick \{[^}]*min-height: 44px/.test(css));
-  assert.ok(/\.airlines-bar > \.btn[^{]*\{[^}]*min-height: 44px/.test(css));
+  assert.ok(/\.airlines-bar > \.btn \{[^}]*--btn-h: 44px/.test(css)); // the button height is the Buttons block's --btn-h (check-buttons)
+  assert.ok(/\.airlines-bar > \.menu-btn \{[^}]*min-height: 44px/.test(css));
   assert.ok(/@media \(max-width: 640px\)/.test(css));
   assert.ok(!/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i.test(css), 'theme tokens only');
 });
