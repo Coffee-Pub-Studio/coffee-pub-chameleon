@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * check-budget-billable.mjs -- a cost's billable mark (plan-timesheets-invoicing.md, "Budget", step 3). The form's switch
- * (#f-billable, a .sdk-switch in the cost form) is stored on the cost as `billable: true` and read back; a cost without the field
+ * (#f-billable, a .sdk-switch in the cost form, shown while host.billable.readers() names a module or the cost is already billable) is stored on the cost as `billable: true` and read back; a cost without the field
  * reads as not billable and stores no field; the manifest's cost summary maps `billable` (so `has=billable` finds it); updateCost keeps the mark; totals and settle-up do not read it. Exits 1 on failure.
  */
 import assert from 'node:assert/strict';
@@ -32,8 +32,18 @@ await test('the form has the switch, labelled and with its hint, and the page st
   assert.match(row, />A client can be billed for this\.</);
   const js = read('modules/budget/src/budget.js');
   assert.match(js, /\$\('f-billable'\)\.checked = shown\.billable === true/, 'the editor shows the stored mark');
-  assert.match(js, /billable: \$\('f-billable'\)\.checked/, 'saving takes the switch');
+  assert.match(js, /billable: billableShown\(\) \? \$\('f-billable'\)\.checked : Boolean\(was && was\.billable\)/, 'saving takes the switch while it shows, else keeps the stored mark');
   assert.match(js, /formSnapshot = [^\n]*\$\('f-billable'\)\.checked/, 'changing the switch makes the form dirty');
+});
+
+await test('the switch shows only while another module reads billable work, and always for a cost already billable', () => {
+  const html = read('modules/budget/src/budget.html');
+  assert.match(html, /<div class="sdk-choice-list" id="f-billable-wrap" hidden><label[^>]*>[^\n]*id="f-billable"/, 'the switch sits in #f-billable-wrap, hidden at first');
+  const js = read('modules/budget/src/budget.js');
+  assert.match(js, /const billableShown = \(\) => state\.readers\.length > 0 \|\| Boolean\(state\.editing && state\.editing\.billable\);/);
+  assert.match(js, /await host\.billable\.readers\(\)/, 'the readers come from the host (the manifest flag), never by name');
+  assert.match(js, /state\.editing\.billable = shown\.billable === true;\n\s*showBillable\(\);/, 'the editor decides when it opens');
+  assert.ok(!/['"](invoices|timesheets)['"]/.test(js), 'no other module named');
 });
 
 await test('stored and read back: on is `billable: true`, off or missing is not billable and stores no field', () => {

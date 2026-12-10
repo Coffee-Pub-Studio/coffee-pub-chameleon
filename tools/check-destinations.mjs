@@ -312,6 +312,17 @@ const pinsZip = writeModule('dest-pins', [{ id: 'map', part: 'panel', entry: 'de
   geocoder: { provider: 'searchProvider', address: 'search' },
 });
 
+// plan-timesheets-invoicing.md (#1640): a module of hours whose entries show what points at them, and one that reads billable
+// work (`"billable": true`) and links its bills to the entries.
+const hoursZip = writeModule('dest-hours', undefined, {
+  tile: false,
+  refs: { produces: [{ kind: 'entry', name: 'Entry', key: 'entry:{id}', backlinks: true, summary: { title: 'title' } }] },
+});
+const billsZip = writeModule('dest-bills', undefined, {
+  tile: false,
+  billable: true,
+  refs: { produces: [{ kind: 'bill', name: 'Bill', key: 'bill:{id}', summary: { title: 'title' } }], consumes: ['dest-hours:entry'] },
+});
 
 let server = null;
 try {
@@ -969,6 +980,90 @@ try {
     assert.equal('withheld' in refusedGuest.json, false, 'and is told of none');
     assert.equal((await call('GET', `/api/objects/search?from=dest-globe&scope=space&space=${keep}&has=billable`)).status, 401, 'nobody signed in');
     for (const id of ['t-ok', 't-day', 't-one', 't-over', 't-zero', 't-part', 't-text', 't-none']) await call('DELETE', `/api/modules/dest-pins/data/pin:${id}?scope=space&space=${keep}`, { token: aliceT });
+  });
+
+  // plan-timesheets-invoicing.md (#1640): for-space carries each module's billable flag, only for a module on in the space and
+  // open to this person (what host.billable.readers reads), and a backlink kept from someone who may not view the module that
+  // holds it is counted (`withheld`), a number alone, never for a guest.
+  await test('billable: for-space carries the flag; a backlink this person may not see is counted as withheld', async () => {
+    for (const zip of [hoursZip, billsZip]) {
+      const up = await call('POST', '/api/modules', { token: admin, body: zip, type: 'application/zip' });
+      assert.equal(up.status, 201, up.text);
+    }
+    await turn('dest-hours', true);
+    await turn('dest-bills', true);
+    const forSpace = async (token, space = keep, q = '') => {
+      const r = await call('GET', `/api/modules/for-space?space=${space}${q}`, { token });
+      assert.equal(r.status, 200, r.text);
+      return Object.fromEntries(r.json.modules.map((m) => [m.id, m.billable]));
+    };
+    const listed = await forSpace(aliceT);
+    for (const [id, flag] of Object.entries(listed)) assert.equal(typeof flag, 'boolean', `${id}: billable is a boolean`);
+    assert.deepEqual([listed['dest-bills'], listed['dest-hours'], listed['dest-tasks']], [true, false, false], 'true only where the manifest says so');
+    // Not on in the space (a module is on in every space while it is enabled): not offered there, so no reader there.
+    await turn('dest-bills', false);
+    assert.equal('dest-bills' in (await forSpace(aliceT)), false, 'off: not listed');
+    await turn('dest-bills', true);
+    // Off for this person (the role may not view it): not listed.
+    await role({ 'module.dest-bills.view': false });
+    try {
+      assert.equal('dest-bills' in (await forSpace(aliceT)), false, 'a person who may not view it is not told of it');
+    } finally {
+      await role({ 'module.dest-bills.view': true });
+    }
+
+    const entry = (id) => ({ module: 'dest-hours', kind: 'entry', id, scope: 'space', space: keep });
+    const bill = (id) => ({ module: 'dest-bills', kind: 'bill', id, scope: 'space', space: keep });
+    for (const [mod, key, title] of [['dest-hours', 'entry:e1', 'Monday'], ['dest-hours', 'entry:e2', 'Tuesday'], ['dest-bills', 'bill:b1', 'Invoice 1'], ['dest-bills', 'bill:b2', 'Invoice 2']]) {
+      const r = await call('PUT', `/api/modules/${mod}/data/${key}?scope=space&space=${keep}`, { token: aliceT, body: { value: { title } } });
+      assert.equal(r.status, 200, r.text);
+    }
+    for (const b of ['b1', 'b2']) {
+      const r = await call('POST', '/api/objects/links', { token: aliceT, body: { module: 'dest-bills', from: bill(b), to: [entry('e1')] } });
+      assert.equal(r.status, 200, r.text);
+    }
+    const links = (token, ref, q = '') => call('GET', `/api/objects/links?from=dest-hours&dir=to&ref=${encodeURIComponent(JSON.stringify(ref))}${q}`, { token });
+    const batch = (token, q = '') => call('POST', `/api/objects/links/batch${q}`, { token, body: { module: 'dest-hours', refs: [entry('e1'), entry('e2')] } });
+    const seen = await links(aliceT, entry('e1'));
+    assert.equal(seen.status, 200, seen.text);
+    assert.deepEqual([seen.json.summaries.map((x) => x.ref.id).sort(), seen.json.withheld], [['b1', 'b2'], 0], 'both bills seen, none withheld');
+    assert.deepEqual((await links(aliceT, entry('e2'))).json, { summaries: [], withheld: 0 }, 'nothing points at it');
+    assert.equal('withheld' in (await call('GET', `/api/objects/links?from=dest-bills&dir=from&ref=${encodeURIComponent(JSON.stringify(bill('b1')))}`, { token: aliceT })).json, false, 'dir=from carries no count');
+    const b0 = await batch(aliceT);
+    assert.deepEqual(b0.json.links.map((r) => [r.ref.id, r.summaries.length, r.withheld]), [['e1', 2, 0]], 'the batch: a row only for what something points at');
+
+    await role({ 'module.dest-bills.view': false });
+    try {
+      assert.deepEqual((await links(aliceT, entry('e1'))).json, { summaries: [], withheld: 2 }, 'a person who may not view the bills: a count only, no titles');
+      assert.deepEqual((await batch(aliceT)).json.links, [{ ref: entry('e1'), summaries: [], withheld: 2 }], 'the batch keeps the row, with the count');
+    } finally {
+      await role({ 'module.dest-bills.view': true });
+    }
+    // A bill that is gone is not counted, though a link to it may still be held.
+    assert.equal((await call('DELETE', `/api/modules/dest-bills/data/bill:b2?scope=space&space=${keep}`, { token: aliceT })).status < 300, true);
+    await role({ 'module.dest-bills.view': false });
+    try {
+      assert.equal((await links(aliceT, entry('e1'))).json.withheld, 1, 'a bill that was deleted is not counted');
+    } finally {
+      await role({ 'module.dest-bills.view': true });
+    }
+
+    // A guest who may see the hours but not the bills is told of none.
+    const guestRole = async (patch) => assert.equal((await call('PATCH', '/api/roles/guest', { token: admin, body: patch })).status, 200);
+    await guestRole({ 'module.dest-hours.view': true, 'module.dest-bills.view': false });
+    try {
+      const g = await links(undefined, entry('e1'), `&guest=${encodeURIComponent(guest)}`);
+      assert.equal(g.status, 200, g.text);
+      assert.deepEqual(g.json, { summaries: [], withheld: 0 }, 'a guest: never a count');
+      assert.deepEqual((await batch(undefined, `?guest=${encodeURIComponent(guest)}`)).json.links, [], 'nor a row in the batch');
+      assert.equal('dest-bills' in (await forSpace(undefined, keep, `&guest=${encodeURIComponent(guest)}`)), false, 'nor is the bills module offered to the guest');
+    } finally {
+      await guestRole({ 'module.dest-hours.view': true, 'module.dest-bills.view': true });
+    }
+    // Someone outside the space cannot ask about the entry at all.
+    assert.equal((await links(carolT, entry('e1'))).status >= 400, true, 'a person outside the space is refused');
+    await turn('dest-bills', false);
+    await turn('dest-hours', false);
   });
 
   // plan-places-library.md, step 1: a summary may carry icon, visit and spaces, the category id may run to 30 characters,

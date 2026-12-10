@@ -71,6 +71,7 @@
     cats: DEFAULT_CATS,
     target: host.space() && host.space().budget ? host.space().budget : null, // { amount?, currency? } or null
     canTarget: false, // may this person change the target (owner, admin, a moderator of this space)
+    readers: [], // the ids of the other modules on in this space that read billable work (host.billable.readers)
     view: 'overview',
     groupBy: 'day',
     sort: 'date-asc',
@@ -579,6 +580,8 @@
       return el;
     }));
     $('f-billable').checked = shown.billable === true;
+    state.editing.billable = shown.billable === true;
+    showBillable();
     $('f-by').textContent = shown.by ? `Added by ${nameOf(shown.by) || 'someone'}` : '';
     state.editing.ref = shown.ref;
     editorError('');
@@ -595,6 +598,20 @@
     dates.current.refresh();
   }
   $('f-cancel').addEventListener('click', () => editor.cancel());
+
+  // The Billable switch shows only while another module that reads billable work is on in this space (found by its manifest, the
+  // host's answer, never by name), and always for a cost already marked billable, so the mark is never hidden from whoever edits it.
+  const billableShown = () => state.readers.length > 0 || Boolean(state.editing && state.editing.billable);
+  const showBillable = () => hide($('f-billable-wrap'), !billableShown());
+  async function lookReaders() {
+    if (!host.billable || typeof host.billable.readers !== 'function') return;
+    let ids;
+    try { ids = await host.billable.readers(); } catch (err) { return; }
+    const next = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && x !== info.module.id).sort();
+    if (next.join('\n') === state.readers.join('\n')) return;
+    state.readers = next;
+    if (state.editing) showBillable();
+  }
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const ed = state.editing;
@@ -619,7 +636,7 @@
       sharedBy: sharedChosen(),
       date,
       notes: $('f-notes').value,
-      billable: $('f-billable').checked,
+      billable: billableShown() ? $('f-billable').checked : Boolean(was && was.billable),
       by: was ? was.by : info.user.key,
       ref: ed.ref || null,
     };
@@ -744,6 +761,7 @@
         host.budget ? host.budget.can().catch(() => false) : false,
         loadCosts(),
         refreshPulled(),
+        lookReaders(),
       ]);
       state.people = people;
       state.cats = cleanCategories(settings && settings.categories);
@@ -755,9 +773,9 @@
       if (!wired) {
         wired = true;
         host.settings.onChange((v) => { state.cats = cleanCategories(v && v.categories); if (state.loaded) render(); });
-        const pullTimer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(pullTimer); else if (!document.hidden) refreshPulled(); }, 30000);
-        window.addEventListener('focus', refreshPulled);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPulled(); });
+        const pullTimer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(pullTimer); else if (!document.hidden) { refreshPulled(); lookReaders(); } }, 30000);
+        window.addEventListener('focus', () => { refreshPulled(); lookReaders(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshPulled(); lookReaders(); } });
       }
       if (state.openWanted) { const f = state.openWanted; state.openWanted = null; f(); }
     } catch (err) {
