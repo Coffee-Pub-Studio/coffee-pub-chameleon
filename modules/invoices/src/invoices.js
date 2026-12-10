@@ -4,8 +4,9 @@
 // rates are the environment's, one list for the business (decision 6); invoices are the space's. What there is to bill is read from
 // other modules' summaries marked billable (host.objects.billable), never copied: a draft follows its sources until it is sent.
 // Send freezes a draft into a numbered invoice (the number from the environment's counter:invoice, taken with a version-checked
-// write); after that only its payments, its notes and its state change, and Void keeps its number and frees what it billed. Print
-// and Share come later. Every amount is whole cents (invoices-lib-money.js). This page draws into the markup in invoices.html by
+// write); after that only its payments, its notes and its state change, and Void keeps its number and frees what it billed. An
+// open invoice offers Print (its own printed page, invoices-lib-print.js, with the business's logo) and, for a sent or paid one,
+// Share (host.share.page). The logo is set on the module's own page (Logo). Every amount is whole cents (invoices-lib-money.js). This page draws into the markup in invoices.html by
 // cloning its templates and filling their [data-slot] and [data-icon] hooks.
 (async () => {
   'use strict';
@@ -82,6 +83,7 @@
     billable: { summaries: [], withheld: 0 },
     people: [], // [{ key, name }] of this space
     view: inSpace ? 'invoices' : 'clients',
+    logo: null, // the business's logo on the module's own page: { file, url } or null
     draft: null, // the id of the draft shown, or null
     loaded: false,
   };
@@ -246,7 +248,7 @@
   };
   const VIEWS = inSpace
     ? [{ id: 'invoices', label: 'Invoices', icon: 'file-invoice-dollar' }, { id: 'clients', label: 'Clients', icon: 'address-book' }, { id: 'rates', label: 'Rates', icon: 'user-tie' }]
-    : [{ id: 'clients', label: 'Clients', icon: 'address-book' }, { id: 'rates', label: 'Rates', icon: 'user-tie' }];
+    : [{ id: 'clients', label: 'Clients', icon: 'address-book' }, { id: 'rates', label: 'Rates', icon: 'user-tie' }, { id: 'logo', label: 'Logo', icon: 'image' }];
   let viewSwitch = null;
   function showView(next) {
     state.view = next;
@@ -261,13 +263,14 @@
     if (state.draft && !state.invoices.has(state.draft)) state.draft = null;
     viewSwitch.set(state.view, VIEWS);
     const shown = state.draft ? 'draft' : state.view;
-    for (const id of ['invoices', 'draft', 'clients', 'rates']) hide($(`view-${id}`), id !== shown);
+    for (const id of ['invoices', 'draft', 'clients', 'rates', 'logo']) hide($(`view-${id}`), id !== shown);
     const note = $('env-note');
     note.textContent = state.envRead ? '' : `Only ${word('owner', { a: true })} can see the clients and rates. A new invoice needs them, so ask ${word('owner', { a: true })} to make it.`;
-    hide(note, state.envRead || shown === 'clients' || shown === 'rates');
+    hide(note, state.envRead || shown === 'clients' || shown === 'rates' || shown === 'logo');
     if (shown === 'invoices') renderInvoices();
     else if (shown === 'draft') renderDraft();
     else if (shown === 'clients') renderClients();
+    else if (shown === 'logo') renderLogo();
     else renderRates();
     chrome();
     hydrate(root);
@@ -698,6 +701,7 @@
     const items = state.draft ? [{ id: 'back', title: 'Back to invoices', icon: 'arrow-left', zone: 'start' }] : [];
     const key = JSON.stringify(items);
     if (key !== headerKey && host.header) { headerKey = key; host.header.set(items).catch(() => {}); }
+    standardActions();
   }
   host.on('add', (e) => {
     if (e.id === 'invoice') openNew();
@@ -928,6 +932,120 @@
     } finally { $('r-save').disabled = false; }
   });
 
+  // --- Print and Share (plan-timesheets-invoicing.md step 6) -----------------------------------------------------------------------
+  // Both are the host's standard entries, offered while an invoice is open: Print for any invoice, Share for a sent or paid one and
+  // only for people with the `share` permission (the server holds that rule too, server/page-share.js). Both read only the invoice
+  // (invoices-lib-print.js); a draft prints as it stands now, with "Draft" across it.
+  const longDay = (d) => host.util.parseYmd(d).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  const fmt = { money, day: longDay, hours: hoursWords };
+  const openInvoice = () => { const found = state.draft ? state.invoices.get(state.draft) : null; return found ? found.invoice : null; };
+  let standardKey = null;
+  function standardActions() {
+    if (!host.standard) return;
+    const inv = openInvoice();
+    const key = inv ? `${inv.id}:${inv.state}` : '';
+    if (key === standardKey) return;
+    standardKey = key;
+    const share = inv && mayShare(inv) && host.share ? { share: { run: openShare, permission: 'share' } } : {};
+    host.standard.set(inv ? { print: { run: preparePrint }, ...share } : {}).catch(() => {});
+  }
+  const endPrint = () => {
+    $('app').classList.remove('inv-printing');
+    const sheet = $('inv-print');
+    if (sheet) sheet.remove();
+  };
+  // The business's logo, read from the module's environment uploads when the page is printed (never kept in the invoice): the newest
+  // picture there, or null (none, or this person may not read the environment's files).
+  async function logoFile() {
+    try { const files = await host.uploads.list(ENV); return files.length ? files[files.length - 1] : null; } catch (err) { return null; }
+  }
+  async function preparePrint() {
+    let inv = openInvoice();
+    if (!inv) return false;
+    if (inv.state === 'draft') {
+      const settings = await host.settings.get().catch(() => ({}));
+      inv = draftForPrint(inv, current(inv), clientOf(inv.client), settings || {});
+    }
+    endPrint();
+    const sheet = document.createElement('div');
+    sheet.id = 'inv-print';
+    sheet.className = 'inv-print';
+    sheet.innerHTML = printHtml(inv, fmt); // every word escaped by printHtml
+    $('app').append(sheet);
+    const logo = await logoFile();
+    if (logo) {
+      const img = sheet.querySelector('.ip-logo');
+      const src = await host.uploads.url(logo.id, ENV).catch(() => '');
+      if (src) {
+        await new Promise((done) => { img.onload = done; img.onerror = done; setTimeout(done, 4000); img.src = src; });
+        img.hidden = !img.naturalWidth;
+      }
+    }
+    $('app').classList.add('inv-printing');
+    return true;
+  }
+  if (host.standard) host.on('printed', endPrint);
+  async function openShare() {
+    const inv = openInvoice();
+    if (!inv || !mayShare(inv)) return;
+    // The copy is the invoice as it is when the link is made; a payment recorded later shows only once the maker updates it.
+    await host.share.page({ title: 'Share this invoice', list: SHARE_KINDS, words: { section: 'part', row: 'row' }, build: ({ leftOut }) => shareDocument(inv, fmt, leftOut) });
+  }
+
+  // --- Logo (the module's own page) ----------------------------------------------------------------------------------------------
+  // One picture, the environment's, which an owner adds, changes or removes here. It prints at the top of every invoice, sent ones
+  // too, because it is read when the page is printed. A shared link carries no pictures.
+  const LOGO_BYTES = 2 * 1024 * 1024; // the manifest's uploads.maxBytes
+  const canLogo = !inSpace && isOwner;
+  async function loadLogo() {
+    if (inSpace) return;
+    const file = await logoFile();
+    const url = file ? await host.uploads.url(file.id, ENV).catch(() => '') : '';
+    state.logo = file && url ? { file, url } : null;
+  }
+  function renderLogo() {
+    const box = $('logo-box');
+    const parts = [];
+    if (state.logo) {
+      const pic = document.createElement('img');
+      pic.className = 'logo-pic';
+      pic.alt = 'Your logo';
+      pic.src = state.logo.url;
+      parts.push(pic);
+    } else {
+      parts.push(emptyState('image', 'No logo yet.', canLogo ? 'Add one and it prints at the top of your invoices.' : `${word('owner', { a: true, cap: true })} adds the logo.`, canLogo ? { label: 'Add a logo', run: () => $('logo-file').click() } : null));
+    }
+    box.replaceChildren(...parts);
+    hide($('logo-actions'), !canLogo || !state.logo);
+  }
+  $('logo-file').accept = host.uploads.accept;
+  $('logo-change').addEventListener('click', () => $('logo-file').click());
+  $('logo-file').addEventListener('change', async () => {
+    const f = $('logo-file').files && $('logo-file').files[0];
+    $('logo-file').value = '';
+    if (!f || !canLogo) return;
+    try {
+      const ready = await host.uploads.prepare(f, { long: 1200, maxBytes: LOGO_BYTES });
+      const old = await host.uploads.list(ENV).catch(() => []);
+      const file = await host.uploads.retry(() => host.uploads.put(ready.main, { name: 'logo', scope: 'environment' }));
+      for (const o of old) if (o.id !== file.id) await host.uploads.remove(o.id, ENV).catch(() => {});
+      await loadLogo();
+      render();
+      say('Logo saved.');
+    } catch (err) { say(errText(err, 'The logo could not be saved.'), 'danger'); }
+  });
+  $('logo-remove').addEventListener('click', async () => {
+    if (!canLogo || !state.logo) return;
+    let yes = false;
+    try { yes = await host.ui.confirm({ title: 'Remove the logo?', message: 'Invoices print without a logo until you add one again.', action: 'Remove', kind: 'destructive' }); } catch (err) { return; }
+    if (!yes) return;
+    try {
+      for (const o of await host.uploads.list(ENV)) await host.uploads.remove(o.id, ENV);
+      await loadLogo();
+      render();
+    } catch (err) { say(errText(err, 'The logo could not be removed.'), 'danger'); }
+  });
+
   // --- an invoice opened from elsewhere ------------------------------------------------------------------------------------------------
   if (host.objects && host.objects.onOpen) {
     host.objects.onOpen((ref) => {
@@ -951,9 +1069,9 @@
     $('loading').hidden = true;
     $('app').hidden = false;
     try {
-      const [people] = await Promise.all([host.people().catch(() => []), loadEnv(), loadInvoices(), loadBillable()]);
+      const [people] = await Promise.all([host.people().catch(() => []), loadEnv(), loadInvoices(), loadBillable(), loadLogo()]);
       state.people = Array.isArray(people) ? people : [];
-      await Promise.all(['plus', 'file-invoice-dollar', 'address-book', 'user-tie', 'clock', 'list', 'percent', 'arrow-left', 'money-bill', 'paper-plane'].map(wantIcon));
+      await Promise.all(['plus', 'file-invoice-dollar', 'address-book', 'user-tie', 'clock', 'list', 'percent', 'arrow-left', 'money-bill', 'paper-plane', 'image'].map(wantIcon));
       state.loaded = true;
       render();
       if (!wired) {

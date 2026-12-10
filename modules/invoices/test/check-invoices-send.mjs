@@ -251,7 +251,7 @@ test('the manifest: the summary still maps no amount; the counter\'s shape is gu
   const s = lib.invoiceValue(send(draft(), 3));
   assert.ok(put('invoice:i1', s).value, 'a sent invoice passes the invoice guards');
   assert.equal(put('invoice:i1', { ...s, number: 'x'.repeat(41) }).status, 400);
-  assert.equal(raw.version, '0.1.1');
+  assert.ok(raw.version.split('.').map(Number).reduce((n, x) => n * 1000 + x, 0) >= 1001, 'at least 0.1.1, the version Send came in');
 });
 
 for (const [name, fn] of tests) {
