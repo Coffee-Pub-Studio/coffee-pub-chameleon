@@ -983,9 +983,10 @@ try {
   });
 
   // plan-timesheets-invoicing.md (#1640): for-space carries each module's billable flag, only for a module on in the space and
-  // open to this person (what host.billable.readers reads), and a backlink kept from someone who may not view the module that
+  // open to this person; for-space?readers=billable (what host.billable.readers reads) names the ones on in the space whatever
+  // the person's role may read, never to a guest or someone outside it; and a backlink kept from someone who may not view the module that
   // holds it is counted (`withheld`), a number alone, never for a guest.
-  await test('billable: for-space carries the flag; a backlink this person may not see is counted as withheld', async () => {
+  await test('billable: for-space carries the flag; readers=billable names the readers on whatever the role reads; a backlink this person may not see is counted as withheld', async () => {
     for (const zip of [hoursZip, billsZip]) {
       const up = await call('POST', '/api/modules', { token: admin, body: zip, type: 'application/zip' });
       assert.equal(up.status, 201, up.text);
@@ -1000,17 +1001,37 @@ try {
     const listed = await forSpace(aliceT);
     for (const [id, flag] of Object.entries(listed)) assert.equal(typeof flag, 'boolean', `${id}: billable is a boolean`);
     assert.deepEqual([listed['dest-bills'], listed['dest-hours'], listed['dest-tasks']], [true, false, false], 'true only where the manifest says so');
+    // host.billable.readers asks for-space?readers=billable: the modules with the flag on in the space, whatever this person's
+    // role may read; the plain list above is not widened.
+    const readers = async (token, space = keep, q = '') => {
+      const r = await call('GET', `/api/modules/for-space?space=${space}&readers=billable${q}`, { token });
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(Object.keys(r.json), ['readers'], 'the readers answer carries the ids alone');
+      return r.json.readers;
+    };
+    assert.deepEqual(await readers(aliceT), ['dest-bills'], 'a member of the space: the module that reads billable work');
+    const bad = await call('GET', `/api/modules/for-space?space=${keep}&readers=money`, { token: aliceT });
+    assert.deepEqual([bad.status, bad.json.error], [400, 'readers must be billable.'], 'an unknown readers value is refused');
     // Not on in the space (a module is on in every space while it is enabled): not offered there, so no reader there.
     await turn('dest-bills', false);
     assert.equal('dest-bills' in (await forSpace(aliceT)), false, 'off: not listed');
+    assert.deepEqual(await readers(aliceT), [], 'off: not a reader');
     await turn('dest-bills', true);
-    // Off for this person (the role may not view it): not listed.
+    // Off for this person (the role may not view it, as Invoices is for members by default): not in the module list, but still
+    // a reader, so a member sees the Billable switch.
     await role({ 'module.dest-bills.view': false });
     try {
-      assert.equal('dest-bills' in (await forSpace(aliceT)), false, 'a person who may not view it is not told of it');
+      assert.equal('dest-bills' in (await forSpace(aliceT)), false, 'a person who may not view it is not offered it in the list');
+      assert.deepEqual(await readers(aliceT), ['dest-bills'], 'a member who may not view it still learns a reader is on');
+      const open = await call('GET', `/api/modules/dest-bills/data/bill:none?scope=space&space=${keep}`, { token: aliceT });
+      assert.equal(open.status, 403, 'and still may not read it');
     } finally {
       await role({ 'module.dest-bills.view': true });
     }
+    // Someone outside the space, and a guest, are told of none.
+    const outside = await call('GET', `/api/modules/for-space?space=${keep}&readers=billable`, { token: carolT });
+    assert.deepEqual([outside.status, outside.json.readers], [404, undefined], 'someone outside the space is refused, as for-space refuses them (the host reads it as none)');
+    assert.deepEqual(await readers(undefined, keep, `&guest=${encodeURIComponent(guest)}`), [], 'a guest: none, even where guests may view it');
 
     const entry = (id) => ({ module: 'dest-hours', kind: 'entry', id, scope: 'space', space: keep });
     const bill = (id) => ({ module: 'dest-bills', kind: 'bill', id, scope: 'space', space: keep });
@@ -1057,6 +1078,7 @@ try {
       assert.deepEqual(g.json, { summaries: [], withheld: 0 }, 'a guest: never a count');
       assert.deepEqual((await batch(undefined, `?guest=${encodeURIComponent(guest)}`)).json.links, [], 'nor a row in the batch');
       assert.equal('dest-bills' in (await forSpace(undefined, keep, `&guest=${encodeURIComponent(guest)}`)), false, 'nor is the bills module offered to the guest');
+      assert.deepEqual(await readers(undefined, keep, `&guest=${encodeURIComponent(guest)}`), [], 'nor named as a reader');
     } finally {
       await guestRole({ 'module.dest-hours.view': true, 'module.dest-bills.view': true });
     }

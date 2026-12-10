@@ -17285,6 +17285,19 @@ app.get('/api/modules/for-space', (req, res) => {
   // gives, what it opens with) is told to someone who may not enter it.
   const otherSpace = space && !who.user && (!who.guestSpace || who.guestSpace.id !== space.id);
   if (!space || otherSpace || closedTo(req, space)) return res.status(entryStatus(req, otherSpace ? null : space)).json(entryBody(req, otherSpace ? null : space, `no such ${word('space')}`));
+  // ?readers=billable (host.billable.readers, plan-timesheets-invoicing.md): only { readers }, the sorted ids of the modules that
+  // read billable work (`"billable": true`) on in this space, whatever this person's role may read: a module with a Billable
+  // switch shows it while one is on, even to a member who may not open it. The ids alone; titles, data and pages keep their own
+  // permission checks. Same on/off rules as the list below (scope, canvas, on in the space, in it); a guest is told of none.
+  if (req.query.readers !== undefined) {
+    if (req.query.readers !== 'billable') return res.status(400).json({ error: 'readers must be billable.' });
+    if (!who.user) return res.json({ readers: [] });
+    return res.json({
+      readers: modules.enabledAll()
+        .filter(({ manifest, entry }) => manifest.billable === true && manifest.scope.includes('space') && manifest.surfaces.canvas && moduleSpaceAccess(entry, who, space))
+        .map(({ manifest }) => manifest.id).sort(),
+    });
+  }
   const perms = modulePerms(who, space.id);
   res.json({
     modules: modules.enabledAll()

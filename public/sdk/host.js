@@ -6311,7 +6311,8 @@
 
     // The modules that read billable work (time entries and costs marked billable; they say `"billable": true`), for a module
     // that offers a Billable switch: `readers()` resolves with the ids of the OTHER modules with the flag that are on in this
-    // space and open to this person, sorted ([] when none, and outside a space). A module never sees one it can't use.
+    // space, whatever this person's role may read, sorted ([] when none, outside a space and for a guest). The ids alone: a
+    // module this person may not view still won't open for them.
     billable: {
       readers: async () => { const ids = await call('billable.readers'); return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []; },
     },
