@@ -303,7 +303,7 @@ const globeZip = writeModule('dest-globe', [{ id: 'map', part: 'main', entry: 'd
 });
 const pinsZip = writeModule('dest-pins', [{ id: 'map', part: 'panel', entry: 'dest-pins.html', label: 'Places' }], {
   scope: ['environment', 'space', 'person'],
-  refs: { produces: [{ kind: 'pin', name: 'Pin', key: 'pin:{id}', summary: { title: 'title', place: 'point', category: 'cat', icon: 'icon', visit: 'visit', color: 'tint', spaces: 'marks', amount: 'cost', planned: 'estimate', paidBy: 'payer', sharedBy: 'sharers' } }] },
+  refs: { produces: [{ kind: 'pin', name: 'Pin', key: 'pin:{id}', summary: { title: 'title', place: 'point', category: 'cat', icon: 'icon', visit: 'visit', color: 'tint', spaces: 'marks', amount: 'cost', planned: 'estimate', paidBy: 'payer', sharedBy: 'sharers', minutes: 'mins', billable: 'bill', person: 'who' } }] },
   // A place search, as Places has, for marking a result used.
   settings: [
     { key: 'searchProvider', label: 'Place search', type: 'choice', scope: 'environment', default: 'none', options: [{ value: 'none', label: 'None' }, { value: 'custom', label: 'Mine' }] },
@@ -867,7 +867,7 @@ try {
     const g = await call('GET', `/api/objects/search?from=dest-globe&scope=spaces&has=place&guest=${encodeURIComponent(guest)}`);
     assert.deepEqual([g.status, g.json.error], [403, 'guests can only search one space']);
     const bad = await call('GET', '/api/objects/search?from=dest-globe&scope=spaces&has=date', { token: aliceT });
-    assert.deepEqual([bad.status, bad.json.error], [400, 'has must be place or amount']);
+    assert.deepEqual([bad.status, bad.json.error], [400, 'has must be place, amount or billable']);
   });
 
   // plan-budget-module.md, step 3: a summary may carry amount, paidBy and sharedBy, and has=amount lists only priced objects.
@@ -920,6 +920,55 @@ try {
     const anon = await call('GET', `/api/objects/search?from=dest-globe&scope=space&space=${keep}&has=amount`);
     assert.equal(anon.status, 401, 'nobody signed in');
     for (const id of ['c-ok', 'c-big', 'c-zero', 'c-neg', 'c-text', 'c-long', 'c-none']) await call('DELETE', `/api/modules/dest-pins/data/pin:${id}?scope=space&space=${keep}`, { token: aliceT });
+  });
+
+  // plan-timesheets-invoicing.md, step 1: a summary may carry minutes, billable and person, and has=billable lists only
+  // billable objects, with the withheld count and the guest refusal as for has=amount.
+  await test('search: minutes, billable and person kept when valid, left out when not; has=billable lists only billable objects', async () => {
+    const put = async (id, value) => {
+      const r = await call('PUT', `/api/modules/dest-pins/data/pin:${id}?scope=space&space=${keep}`, { token: aliceT, body: { value: { title: `Time ${id}`, ...value } } });
+      assert.equal(r.status, 200, r.text);
+    };
+    await put('t-ok', { mins: 90, bill: true, who: 'alice-key' });
+    await put('t-day', { mins: 1440, bill: true });
+    await put('t-one', { mins: 1, bill: false, who: 'bob-key' });
+    await put('t-over', { mins: 1441, bill: 'true', who: 'x'.repeat(65) });
+    await put('t-zero', { mins: 0, bill: 1, who: '' });
+    await put('t-part', { mins: 30.5, who: 7 });
+    await put('t-text', { mins: '60', bill: 'yes' });
+    await put('t-none', {});
+    const search = async (token, query) => {
+      const res = await call('GET', `/api/objects/search?from=dest-globe&scope=space&space=${keep}&${query}`, { token });
+      assert.equal(res.status, 200, res.text);
+      return res.json.summaries;
+    };
+    const all = Object.fromEntries((await search(aliceT, 'q=time%20t-')).map((s) => [s.ref.id, s]));
+    assert.deepEqual([all['t-ok'].minutes, all['t-ok'].billable, all['t-ok'].person], [90, true, 'alice-key'], 'valid ones kept');
+    assert.deepEqual([all['t-day'].minutes, all['t-one'].minutes, all['t-one'].billable, all['t-one'].person], [1440, 1, false, 'bob-key'], 'the limits 1 and 1440, and false kept');
+    for (const id of ['t-over', 't-zero', 't-part', 't-text', 't-none']) {
+      assert.deepEqual(['minutes', 'billable', 'person'].filter((f) => f in all[id]), [], `${id}: none of minutes, billable, person`);
+    }
+    assert.deepEqual((await search(aliceT, 'has=billable')).map((s) => s.ref.id).sort(), ['t-day', 't-ok'], 'only billable: true');
+    assert.deepEqual((await search(aliceT, 'has=billable&q=time%20t-ok')).map((s) => s.ref.id), ['t-ok'], 'q still filters');
+    const counted = async (token, query = 'has=billable') => (await call('GET', `/api/objects/search?from=dest-globe&scope=space&space=${keep}&${query}`, { token })).json;
+    assert.equal((await counted(aliceT)).withheld, 0, 'a person who may view it: nothing withheld');
+    assert.equal('withheld' in (await counted(aliceT, 'has=place')), false, 'the count comes only with has=amount or has=billable');
+    assert.deepEqual(await search(carolT, 'has=billable'), [], 'a person outside the space gets none');
+    assert.equal((await counted(carolT)).withheld, 0, 'and is told of none: it is not their space');
+    const guestSearch = (query) => call('GET', `/api/objects/search?from=dest-globe&${query}&guest=${encodeURIComponent(guest)}`);
+    await role({ 'module.dest-pins.view': false });
+    try {
+      assert.deepEqual(await search(aliceT, 'has=billable'), [], 'a person who may not view the module gets none');
+      assert.deepEqual(await counted(aliceT), { summaries: [], withheld: 2 }, 'only a count of the billable objects held back, no titles or figures');
+    } finally {
+      await role({ 'module.dest-pins.view': true });
+    }
+    const refusedGuest = await guestSearch(`scope=space&space=${keep}&has=billable`);
+    assert.equal(refusedGuest.status, 403, 'a guest is refused has=billable');
+    assert.match(refusedGuest.json.error, /^Guests can't see billable work in this \w+\.$/);
+    assert.equal('withheld' in refusedGuest.json, false, 'and is told of none');
+    assert.equal((await call('GET', `/api/objects/search?from=dest-globe&scope=space&space=${keep}&has=billable`)).status, 401, 'nobody signed in');
+    for (const id of ['t-ok', 't-day', 't-one', 't-over', 't-zero', 't-part', 't-text', 't-none']) await call('DELETE', `/api/modules/dest-pins/data/pin:${id}?scope=space&space=${keep}`, { token: aliceT });
   });
 
   // plan-places-library.md, step 1: a summary may carry icon, visit and spaces, the category id may run to 30 characters,

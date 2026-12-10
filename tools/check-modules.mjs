@@ -135,6 +135,16 @@ test('a summary may name icon, visit and spaces (plan-places-library, step 1)', 
   assert.deepEqual(kind.summary, { title: 'title', icon: 'icon', visit: 'status', spaces: 'spaces' });
 });
 
+test('a summary may name minutes, billable and person, and each must name a stored field (plan-timesheets-invoicing, step 1)', () => {
+  const produces = (summary) => cleanManifest({ ...base(), refs: { produces: [{ kind: 'time', key: 'time:{id}', summary }] } }, files).refs.produces[0];
+  assert.deepEqual(produces({ title: 'note', minutes: 'minutes', billable: 'billable', person: 'byKey' }).summary, { title: 'note', minutes: 'minutes', billable: 'billable', person: 'byKey' });
+  for (const field of ['minutes', 'billable', 'person']) {
+    for (const bad of [90, true, ['byKey'], 'not a field', '']) {
+      assert.throws(() => produces({ title: 'note', [field]: bad }), (err) => err instanceof ModuleError && err.message === `module.json: refs "time" summary.${field} must name a stored field`, `${field}: ${JSON.stringify(bad)}`);
+    }
+  }
+});
+
 test('the module build inlines a library JSON file as LIB_<NAME> before the library code, and refuses bad JSON', () => {
   const { buildModule } = createRequire(import.meta.url)('../server/module-build.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-lib-'));
