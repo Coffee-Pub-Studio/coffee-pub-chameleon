@@ -6756,6 +6756,12 @@
       // priced objects were left out because the person may not read their module (a number, never a title or figure). Read
       // only; never copy them into storage. Open one with open(summary.ref). Empty outside a space.
       priced: () => call('objects.priced', {}),
+      // The billable work other modules hold in this space, for a module that bills it (it says `"billable": true`): the summaries
+      // marked `billable: true` (a time entry's title, when, minutes and person; a cost's title, when, amount and done), as the
+      // person may read them: { summaries, withheld }, `withheld` how many billable objects were left out because the person may not
+      // read their module (a number, never a title). Only the kinds the module consumes. Read only; open one with open(summary.ref).
+      // Empty outside a space; a guest is refused unless the space's owner opened costs to guests.
+      billable: () => call('objects.billable', {}),
       // The published objects format (instructions in this environment's words, and the schema).
       format: () => call('objects.format', {}),
       // Whether this person may bring objects into this place with this module.

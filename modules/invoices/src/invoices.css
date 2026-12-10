@@ -1,0 +1,48 @@
+/*
+ * The Invoices module's look. Colours come only from the theme tokens (see public/sdk/host.css), spacing from the scale. Nothing
+ * has a fixed pixel height: the module fills its window and scrolls inside it. The rows, groups, cards, chips and the form are the
+ * SDK's shared pieces; this file only places them.
+ */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.ic { display: inline-flex; align-items: center; flex: none; }
+.ic svg { width: 1em; height: 1em; fill: currentColor; }
+.msg { padding: var(--space-4); color: var(--text-muted); }
+.hint { margin: 0; color: var(--text-muted); font-size: var(--text-12); }
+/* #app is the content slot (.sdk-slot, system.css): the host fills the frame with it and pads it. */
+.app { background: var(--surface-page); }
+.body { flex: 1; min-height: 0; overflow: auto; display: grid; gap: var(--space-2); align-content: start; }
+.view { display: grid; gap: var(--space-3); align-content: start; }
+.note { padding: 0 var(--space-1); }
+
+/* ---- a row: words on the left, the amount on the right ---- */
+.row-main { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.row-main .main { display: grid; min-width: 0; gap: var(--space-0); }
+.row-main .title { font-size: var(--text-14); font-weight: var(--weight-strong); line-height: var(--leading-section); overflow-wrap: anywhere; }
+.sub { color: var(--text-muted); font-size: var(--text-12); overflow-wrap: anywhere; }
+.marks { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.marks:not(:has(:not([hidden]))) { display: none; }
+.amount { font-size: var(--text-14); font-weight: var(--weight-strong); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.offer-row { align-items: center; gap: var(--space-2); }
+.offer-row .row-main { padding: var(--space-1) var(--space-2); }
+.none { padding: var(--space-1) var(--space-2); }
+.group-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-top: var(--space-1); }
+.group-actions.end { justify-content: flex-end; }
+.group-actions:not(:has(:not([hidden]))) { display: none; }
+
+/* ---- the draft's head ---- */
+.draft-head { display: grid; gap: var(--space-1); }
+
+/* ---- the totals ---- */
+.sums { display: grid; gap: var(--space-1); margin: 0; }
+.sum { display: flex; justify-content: space-between; gap: var(--space-3); }
+.sum dt { color: var(--text-muted); font-size: var(--text-12); overflow-wrap: anywhere; }
+.sum dd { margin: 0; font-size: var(--text-14); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sum.total dt, .sum.total dd { color: var(--text-primary); font-size: var(--text-16); font-weight: var(--weight-strong); }
+
+/* A narrow window (a phone, a thin dock): the amount goes under the words, so the words keep the row's width. */
+.narrow .row-main { grid-template-columns: minmax(0, 1fr); gap: var(--space-0); }
+.narrow .offer-row { flex-wrap: wrap; }
+
+/* ---- states ---- */
+.sdk-empty { max-width: 420px; margin: 8vh auto; }

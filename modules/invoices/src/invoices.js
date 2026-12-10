@@ -1,0 +1,786 @@
+// The Invoices module: a business billing its clients for the hours and costs in a space (plan-timesheets-invoicing.md, Invoices).
+// In a space: Invoices (this space's invoices), a draft's own view (the client, the dates, what there is to bill, the lines, the
+// taxes, the notes and the totals), Clients and Rates. On the module's own page (the environment): Clients and Rates. Clients and
+// rates are the environment's, one list for the business (decision 6); invoices are the space's. What there is to bill is read from
+// other modules' summaries marked billable (host.objects.billable), never copied: a draft follows its sources until it is sent.
+// Only drafts are made in this version; sending, numbers, payments, voiding, Print and Share come later. Every amount is whole cents
+// (invoices-lib-money.js). This page draws into the markup in invoices.html by cloning its templates and filling their [data-slot]
+// and [data-icon] hooks.
+(async () => {
+  'use strict';
+
+  const host = (document.currentScript && document.currentScript.host) || window.host;
+  const root = host.root;
+  const word = host.util.word;
+  const $ = (id) => root.getElementById(id);
+  function showMsg(title, text, retry) {
+    $('loading').hidden = true;
+    const m = $('msg');
+    const icon = document.createElement('span');
+    icon.className = 'ic';
+    host.ui.icon(retry ? 'triangle-exclamation' : 'circle-info').then((svg) => { icon.innerHTML = svg; }).catch(() => {});
+    const head = document.createElement('h2');
+    head.className = 'sdk-empty-title';
+    head.textContent = title;
+    const parts = [icon, head];
+    if (text) {
+      const line = document.createElement('p');
+      line.className = 'sdk-empty-text';
+      line.textContent = text;
+      parts.push(line);
+    }
+    if (retry) {
+      const actions = document.createElement('div');
+      actions.className = 'sdk-empty-actions';
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'btn';
+      again.textContent = 'Retry';
+      again.addEventListener('click', () => { m.hidden = true; $('loading').hidden = false; retry(); });
+      actions.append(again);
+      parts.push(actions);
+    }
+    m.replaceChildren(...parts);
+    if (retry) m.dataset.kind = 'error'; else delete m.dataset.kind;
+    m.hidden = false;
+  }
+
+  let info;
+  try {
+    info = await host.ready();
+  } catch (err) {
+    showMsg('Invoices could not start', err.message, () => location.reload());
+    return;
+  }
+  const inSpace = info.context.scope === 'space';
+  if (!inSpace && info.context.scope !== 'environment') {
+    showMsg(`${info.module.name} opens in ${word('space', { a: true })}.`);
+    return;
+  }
+  /*__LIB__*/
+
+  const ENV = { scope: 'environment' };
+  const me = info.user || {};
+  const isOwner = me.role === 'owner' || me.role === 'admin';
+  const canEdit = inSpace && host.can('edit'); // make and change drafts in this space
+  // Clients and rates are the environment's: an owner changes them (or, on the module's own page, whoever has "Make draft invoices"
+  // there). The server holds the rule; this only decides what is offered.
+  const envWrite = isOwner || (!inSpace && host.can('edit'));
+  const moduleName = info.module.name || 'Invoices';
+
+  // --- state ---------------------------------------------------------------------------------------------------------
+  const today = () => host.util.ymd(new Date());
+  const state = {
+    clients: new Map(), // id -> { client, version }
+    rates: new Map(), // person key -> { rate, version }
+    invoices: new Map(), // id -> { invoice, version }
+    envRead: true, // false when this person may not read the environment's clients and rates (a moderator, with the defaults)
+    billable: { summaries: [], withheld: 0 },
+    people: [], // [{ key, name }] of this space
+    view: inSpace ? 'invoices' : 'clients',
+    draft: null, // the id of the draft shown, or null
+    loaded: false,
+  };
+  const locale = () => (host.locale && host.locale()) || {};
+  const envCurrency = () => locale().currency || 'USD';
+  const spaceCurrency = () => { const s = host.space && host.space(); return (s && s.budget && s.budget.currency) || envCurrency(); };
+  const rateMap = () => new Map([...state.rates.entries()].map(([k, x]) => [k, x.rate]));
+  const allInvoices = () => [...state.invoices.values()].map((x) => x.invoice);
+  const clientOf = (id) => (state.clients.get(id) || {}).client || null;
+  const nameOf = (key) => (state.people.find((p) => p.key === key) || {}).name || ((state.rates.get(key) || {}).rate || {}).name || 'Someone who left';
+  const money = (cents, currency) => host.util.money(unitsOfCents(cents), currency);
+
+  // --- small helpers ---------------------------------------------------------------------------------------------------
+  const clone = (id) => $(id).content.firstElementChild.cloneNode(true);
+  const hide = (node, yes) => { if (node) node.hidden = Boolean(yes); };
+  const slot = (el, name) => (el.dataset.slot === name ? el : el.querySelector(`[data-slot="${name}"]`));
+  function fill(el, values) {
+    for (const [name, value] of Object.entries(values)) {
+      const s = slot(el, name);
+      if (!s) continue;
+      s.textContent = value == null ? '' : String(value);
+      s.hidden = value === '' || value == null;
+    }
+  }
+  const iconSvg = new Map();
+  const iconWait = new Map();
+  function wantIcon(name) {
+    if (iconSvg.has(name)) return Promise.resolve(iconSvg.get(name));
+    if (!iconWait.has(name)) iconWait.set(name, host.ui.icon(name).then((svg) => { iconSvg.set(name, svg); return svg; }).catch(() => { iconSvg.set(name, ''); return ''; }));
+    return iconWait.get(name);
+  }
+  function hydrate(scope) {
+    const pending = new Set();
+    for (const el of scope.querySelectorAll('[data-icon]')) {
+      const name = el.dataset.icon;
+      if (!name || el.dataset.shown === name) continue;
+      if (iconSvg.has(name)) { el.innerHTML = iconSvg.get(name); el.dataset.shown = name; } else pending.add(name);
+    }
+    if (pending.size) Promise.all([...pending].map(wantIcon)).then(() => hydrate(scope));
+  }
+  const say = (text, kind) => { if (text && host.ui && host.ui.toast) host.ui.toast(String(text), kind ? { kind } : undefined).catch(() => {}); };
+  const errText = (err, fallback) => (err && err.message ? err.message : fallback);
+
+  // Days in words: "Dec 7"; the year only when it is not this one.
+  const thisYear = new Date().getFullYear();
+  const dayShort = (d) => { const x = host.util.parseYmd(d); return x.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(x.getFullYear() !== thisYear ? { year: 'numeric' } : {}) }); };
+  const rangeWords = (from, to) => (from && to ? `${dayShort(from)} to ${dayShort(to)}` : from ? `From ${dayShort(from)}` : to ? `Up to ${dayShort(to)}` : '');
+  const monthStart = () => `${today().slice(0, 8)}01`;
+
+  // --- storage -----------------------------------------------------------------------------------------------------------
+  function remember(key, value, version) {
+    if (key.startsWith(CLIENT_PREFIX)) {
+      const id = key.slice(CLIENT_PREFIX.length);
+      const c = value ? cleanClient(id, value) : null;
+      if (c) state.clients.set(id, { client: c, version }); else state.clients.delete(id);
+    } else if (key.startsWith(RATE_PREFIX)) {
+      const id = key.slice(RATE_PREFIX.length);
+      const r = value ? cleanRate(id, value) : null;
+      if (r) state.rates.set(id, { rate: r, version }); else state.rates.delete(id);
+    } else if (key.startsWith(INVOICE_PREFIX) && inSpace) {
+      const id = key.slice(INVOICE_PREFIX.length);
+      const inv = value ? cleanInvoice(id, value) : null;
+      if (inv) state.invoices.set(id, { invoice: inv, version }); else state.invoices.delete(id);
+    } else return false;
+    return true;
+  }
+  async function loadEnv() {
+    state.clients.clear();
+    state.rates.clear();
+    try {
+      const [clients, rates] = await Promise.all([host.storage.list(CLIENT_PREFIX, ENV), host.storage.list(RATE_PREFIX, ENV)]);
+      for (const it of clients) remember(it.key, it.value, it.version);
+      for (const it of rates) remember(it.key, it.value, it.version);
+      state.envRead = true;
+    } catch (err) {
+      if (err && err.status === 403) { state.envRead = false; return; }
+      throw err;
+    }
+  }
+  async function loadInvoices() {
+    state.invoices.clear();
+    if (!inSpace) return;
+    for (const it of await host.storage.list(INVOICE_PREFIX)) remember(it.key, it.value, it.version);
+  }
+  // The billable work of the other modules here, as this person may read it. Asked on load, when a draft opens, on focus and every
+  // 30 seconds while a draft is shown, since nothing tells this module when a time entry changes.
+  let billableAsked = 0;
+  async function loadBillable() {
+    if (!inSpace || !host.objects || typeof host.objects.billable !== 'function') return;
+    const ask = ++billableAsked;
+    let got;
+    try { got = await host.objects.billable(); } catch (err) { return; }
+    if (ask !== billableAsked) return;
+    const next = { summaries: Array.isArray(got && got.summaries) ? got.summaries : [], withheld: Number(got && got.withheld) > 0 ? Math.floor(got.withheld) : 0 };
+    if (JSON.stringify(next) === JSON.stringify(state.billable)) return;
+    state.billable = next;
+    if (state.loaded) render();
+  }
+  const changed = (e) => {
+    if (e.scope === 'spaces' || e.scope === 'person') return false;
+    return remember(String(e.key), e.deleted ? null : e.value, e.version);
+  };
+  host.on('change', (e) => { if (changed(e) && state.loaded) render(); });
+  host.on('changes', (e) => {
+    if (e.scope === 'spaces' || e.scope === 'person') return;
+    const list = Array.isArray(e.changes) ? e.changes : [];
+    if (list.some((c) => !c.deleted && c.value === undefined)) { if (state.loaded) Promise.all([loadEnv(), loadInvoices()]).then(render).catch(() => {}); return; }
+    let any = false;
+    for (const c of list) any = changed({ ...c, scope: e.scope }) || any;
+    if (any && state.loaded) render();
+  });
+
+  // Save an invoice; on a conflict, show what is stored now and say so.
+  async function saveInvoice(inv) {
+    const had = state.invoices.get(inv.id);
+    const value = invoiceValue(inv);
+    try {
+      const saved = await host.storage.set(INVOICE_PREFIX + inv.id, value, { version: had ? had.version : 0 });
+      remember(INVOICE_PREFIX + inv.id, (saved && saved.value) || value, saved && saved.version);
+      render();
+      return true;
+    } catch (err) {
+      if (err && err.status === 409) {
+        if (err.current) remember(INVOICE_PREFIX + inv.id, err.current.value, err.current.version);
+        render();
+        say('Someone else changed this draft just now. It shows their changes; make yours again.', 'warning');
+      } else say(errText(err, 'The draft could not be saved.'), 'danger');
+      return false;
+    }
+  }
+  async function saveEnv(key, value, version) {
+    const saved = await host.storage.set(key, value, { ...ENV, version: version === undefined ? 0 : version });
+    remember(key, (saved && saved.value) || value, saved && saved.version);
+    render();
+  }
+  async function deleteEnv(key, version) {
+    await host.storage.delete(key, { ...ENV, ...(version !== undefined ? { version } : {}) });
+    remember(key, null);
+    render();
+  }
+
+  // --- a draft worked out from its sources -----------------------------------------------------------------------------------
+  function pricing(inv) {
+    return { client: clientOf(inv.client), rates: rateMap(), currency: inv.currency, envCurrency: envCurrency(), spaceCurrency: spaceCurrency(), from: inv.from, to: inv.to, billed: billedRefs(allInvoices(), inv.id) };
+  }
+  // A draft as it stands now: its lines worked out again (state.envRead: a person who can't read the rates sees the stored lines),
+  // their totals, and the lines kept as they were (`stale`). A sent invoice is never worked out again.
+  function current(inv) {
+    if (inv.state !== 'draft' || !state.envRead) return { lines: inv.lines, stale: new Map(), totals: totalsOf(inv.lines, inv.taxes) };
+    const r = refreshLines(inv.lines, state.billable.summaries, pricing(inv));
+    return { lines: r.lines, stale: r.stale, totals: totalsOf(r.lines, inv.taxes) };
+  }
+
+  // --- the views ---------------------------------------------------------------------------------------------------------------
+  const fit = () => {
+    const w = host.rootElement.clientWidth;
+    if (!w) return;
+    const narrow = w < 520;
+    if ($('app').classList.contains('narrow') !== narrow) $('app').classList.toggle('narrow', narrow);
+  };
+  const VIEWS = inSpace
+    ? [{ id: 'invoices', label: 'Invoices', icon: 'file-invoice-dollar' }, { id: 'clients', label: 'Clients', icon: 'address-book' }, { id: 'rates', label: 'Rates', icon: 'user-tie' }]
+    : [{ id: 'clients', label: 'Clients', icon: 'address-book' }, { id: 'rates', label: 'Rates', icon: 'user-tie' }];
+  let viewSwitch = null;
+  function showView(next) {
+    state.view = next;
+    state.draft = null;
+    try { localStorage.setItem(`invoices-view-${inSpace ? 'space' : 'env'}`, next); } catch (err) { /* not remembered */ }
+    host.menu.close();
+    render();
+  }
+
+  function render() {
+    if (!state.loaded) return;
+    if (state.draft && !state.invoices.has(state.draft)) state.draft = null;
+    viewSwitch.set(state.view, VIEWS);
+    const shown = state.draft ? 'draft' : state.view;
+    for (const id of ['invoices', 'draft', 'clients', 'rates']) hide($(`view-${id}`), id !== shown);
+    const note = $('env-note');
+    note.textContent = state.envRead ? '' : `Only ${word('owner', { a: true })} can see the clients and rates. A new invoice needs them, so ask ${word('owner', { a: true })} to make it.`;
+    hide(note, state.envRead || shown === 'clients' || shown === 'rates');
+    if (shown === 'invoices') renderInvoices();
+    else if (shown === 'draft') renderDraft();
+    else if (shown === 'clients') renderClients();
+    else renderRates();
+    chrome();
+    hydrate(root);
+  }
+  function emptyState(icon, title, text, add) {
+    const el = clone('tpl-state');
+    el.querySelector('[data-icon]').dataset.icon = icon;
+    fill(el, { title, text });
+    const btn = el.querySelector('[data-action="add"]');
+    hide(btn, !add);
+    if (add) { fill(btn, { label: add.label }); btn.addEventListener('click', add.run); }
+    return el;
+  }
+  function row(id, values, open) {
+    const el = clone('tpl-row');
+    el.dataset.id = id;
+    fill(el, values);
+    const main = el.querySelector('.row-main');
+    main.setAttribute('aria-label', [values.title, values.sub, values.state, values.warn, values.amount].filter(Boolean).join(', '));
+    if (open) main.addEventListener('click', open);
+    else { main.disabled = true; main.removeAttribute('data-action'); }
+    return el;
+  }
+  const none = (text) => { const n = clone('tpl-none'); fill(n, { text }); return n; };
+  const STATE_WORDS = { draft: 'Draft', sent: 'Sent', paid: 'Paid', void: 'Void' };
+
+  // --- Invoices --------------------------------------------------------------------------------------------------------------
+  function renderInvoices() {
+    const list = allInvoices().sort((a, b) => (b.from || '').localeCompare(a.from || '') || a.clientName.localeCompare(b.clientName) || a.id.localeCompare(b.id));
+    const box = $('invoice-rows');
+    if (!list.length) {
+      box.replaceChildren(emptyState('file-invoice-dollar', 'No invoices yet.', canEdit ? `Bill a client for the hours and costs in this ${word('space')}.` : 'Invoices made here show in this list.', canEdit && state.envRead ? { label: 'New invoice', run: () => openNew() } : null));
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'sdk-list';
+    wrap.append(...list.map((inv) => {
+      const now = current(inv);
+      return row(inv.id, {
+        title: invoiceTitle(inv),
+        sub: [inv.clientName, rangeWords(inv.from, inv.to)].filter(Boolean).join(' · '),
+        state: STATE_WORDS[inv.state],
+        amount: money(now.totals.total, inv.currency),
+      }, () => openDraft(inv.id));
+    }));
+    box.replaceChildren(wrap);
+  }
+
+  // --- a draft -----------------------------------------------------------------------------------------------------------------
+  const datePickers = { from: null, to: null };
+  let autoSaving = '';
+  function renderDraft() {
+    const found = state.invoices.get(state.draft);
+    const inv = found.invoice;
+    const draft = inv.state === 'draft';
+    const editable = draft && canEdit;
+    const now = current(inv);
+    const client = clientOf(inv.client);
+    const view = $('view-draft');
+    fill(view, {
+      'draft-title': invoiceTitle(inv),
+      'draft-state': STATE_WORDS[inv.state],
+      'draft-client': client ? [`For ${client.name}`, client.contact].filter(Boolean).join(' · ') : `For ${inv.clientName || 'a client that was removed'}`,
+      'draft-currency': `In ${inv.currency}`,
+    });
+    // The dates: what the draft offers to bill.
+    for (const k of ['from', 'to']) {
+      const input = $(`d-${k}`);
+      if (root.activeElement !== input && input.value !== inv[k]) input.value = inv[k] || '';
+      input.disabled = !editable;
+      if (!datePickers[k]) datePickers[k] = host.ui.datePicker(input, { clearable: true });
+      datePickers[k].refresh();
+    }
+    // What there is to bill (only for someone who may change the draft).
+    const offers = editable && state.envRead ? offersFor(state.billable.summaries, { ...pricing(inv), lines: now.lines }) : [];
+    const offerGroup = $('offer-rows').closest('.sdk-list-group');
+    hide(offerGroup, !editable || !state.envRead);
+    const addable = offers.filter((o) => !o.error);
+    fill(view, { 'offer-count': offers.length ? String(offers.length) : '' });
+    const withheld = state.billable.withheld;
+    fill(view, { 'withheld-note': withheld ? `${withheld} billable ${withheld === 1 ? 'thing' : 'things'} you can't see ${withheld === 1 ? 'is' : 'are'} left out.` : '' });
+    $('offer-rows').replaceChildren(...(offers.length ? offers.map((o) => offerRow(o, inv)) : [none('Nothing to bill in these dates.')]));
+    hide($('offer-all'), addable.length < 2);
+    fill($('offer-all'), { label: `Add all ${addable.length}` });
+    // The lines.
+    fill(view, { 'line-count': now.lines.length ? String(now.lines.length) : '' });
+    $('line-rows').replaceChildren(...(now.lines.length ? now.lines.map((l) => lineRow(l, inv, now.stale.get(l.id), editable)) : [none(editable ? 'No lines yet. Add what there is to bill, or add a line by hand.' : 'No lines.')]));
+    hide($('line-add'), !editable);
+    // The taxes and the totals.
+    $('tax-rows').replaceChildren(...(inv.taxes.length ? inv.taxes.map((t, i) => row(String(i), { title: t.label, sub: `${t.percent}%`, amount: money(now.totals.taxes[i].amount, inv.currency) }, editable ? () => openTax(i) : null)) : [none('No tax.')]));
+    hide($('tax-add'), !editable || inv.taxes.length >= MAX_TAXES);
+    const sum = (label, value, total) => { const el = clone('tpl-sum'); fill(el, { label, value }); if (total) el.classList.add('total'); return el; };
+    $('sums').replaceChildren(sum('Subtotal', money(now.totals.subtotal, inv.currency)), ...now.totals.taxes.map((t) => sum(`${t.label} (${t.percent}%)`, money(t.amount, inv.currency))), sum('Total', money(now.totals.total, inv.currency), true));
+    const notes = $('d-notes');
+    if (root.activeElement !== notes && notes.value !== inv.notes) notes.value = inv.notes;
+    notes.disabled = !editable;
+    hide($('draft-delete'), !editable);
+    // A draft follows its sources: when they moved, the stored lines and totals catch up (once per change).
+    if (editable && state.envRead) {
+      const next = JSON.stringify(now.lines);
+      if (next !== JSON.stringify(inv.lines) && autoSaving !== `${inv.id}:${next}`) {
+        autoSaving = `${inv.id}:${next}`;
+        Promise.resolve().then(() => saveInvoice({ ...inv, lines: now.lines }));
+      }
+    }
+  }
+  const timeWords = (minutes, rate, currency) => `${hoursWords(minutes)} at ${money(rate, currency)} an hour`;
+  const WARN = { none: 'No rate', currency: 'Other currency', unpaid: 'Not paid yet' };
+  function offerRow(o, inv) {
+    const el = clone('tpl-offer');
+    el.dataset.key = pointerKey(o.ref);
+    const what = o.kind === 'time'
+      ? [o.when ? dayShort(o.when) : '', nameOf(o.person), o.error ? hoursWords(o.minutes) : timeWords(o.minutes, o.rate, inv.currency)]
+      : [o.when ? dayShort(o.when) : 'No date', 'Cost'];
+    const why = o.error === 'currency' ? currencyRefusal(inv.currency, moduleName)
+      : o.error === 'none' ? (envWrite ? 'Set a rate under Rates, or give the client a rate.' : 'Nobody has set a rate for this person or this client.')
+        : o.error === 'unpaid' ? 'Only costs that are paid can be billed.' : '';
+    fill(el, { title: o.title || (o.kind === 'time' ? 'Time' : 'Cost'), sub: [...what, why].filter(Boolean).join(' · '), warn: o.error ? WARN[o.error] : '', amount: o.error ? '' : money(o.amount, inv.currency) });
+    const btn = el.querySelector('[data-action="add"]');
+    btn.disabled = Boolean(o.error);
+    btn.setAttribute('aria-label', `Add ${o.title || 'this'} to the invoice`);
+    btn.addEventListener('click', () => addOffers([o]));
+    return el;
+  }
+  function lineRow(l, inv, stale, editable) {
+    const STALE = { gone: 'Gone from where it came from, or no longer billable: kept as it was.', none: 'No rate now: kept as it was.', currency: `${currencyRefusal(inv.currency, moduleName)} Kept as it was.`, unpaid: 'Not paid now: kept as it was.' };
+    return row(l.id, {
+      title: l.text,
+      sub: [l.minutes && l.rate ? timeWords(l.minutes, l.rate, inv.currency) : '', l.ref ? '' : 'Added by hand', stale ? STALE[stale] : ''].filter(Boolean).join(' · '),
+      warn: stale ? 'Kept as it was' : '',
+      amount: money(l.amount, inv.currency),
+    }, editable ? () => openLine(l.id) : null);
+  }
+  async function addOffers(list) {
+    const found = state.invoices.get(state.draft);
+    if (!found || !canEdit) return;
+    const inv = found.invoice;
+    const now = current(inv);
+    const left = MAX_LINES - now.lines.length;
+    const take = list.filter((o) => !o.error).slice(0, Math.max(0, left));
+    if (!take.length) { if (left <= 0) say(`An invoice holds at most ${MAX_LINES} lines.`, 'warning'); return; }
+    const lines = [...now.lines, ...take.map((o) => lineOf(o, host.util.id(), o.kind === 'time' ? `${o.title || 'Time'} (${nameOf(o.person)})` : o.title))];
+    await saveInvoice({ ...inv, lines });
+  }
+  $('offer-all').addEventListener('click', () => {
+    const found = state.invoices.get(state.draft);
+    if (!found) return;
+    addOffers(offersFor(state.billable.summaries, { ...pricing(found.invoice), lines: current(found.invoice).lines }));
+  });
+  for (const k of ['from', 'to']) {
+    $(`d-${k}`).addEventListener('change', () => {
+      const found = state.invoices.get(state.draft);
+      if (!found || !canEdit) return;
+      const v = $(`d-${k}`).value;
+      if (v && !isInvDay(v)) return;
+      const next = { ...found.invoice, [k]: v };
+      if (next.from && next.to && next.from > next.to) { say('The first day is on or before the last.', 'warning'); render(); return; }
+      if (v !== found.invoice[k]) saveInvoice(next);
+    });
+  }
+  $('d-notes').addEventListener('change', () => {
+    const found = state.invoices.get(state.draft);
+    if (!found || !canEdit) return;
+    if ($('d-notes').value !== found.invoice.notes) saveInvoice({ ...found.invoice, notes: $('d-notes').value });
+  });
+  $('draft-delete').addEventListener('click', async () => {
+    const found = state.invoices.get(state.draft);
+    if (!found || !canEdit) return;
+    let yes = false;
+    try { yes = await host.ui.confirm({ title: 'Delete this draft?', message: 'What it billed goes back to the list of things to bill.', action: 'Delete', kind: 'destructive' }); } catch (err) { return; }
+    if (!yes) return;
+    try {
+      await host.storage.delete(INVOICE_PREFIX + found.invoice.id, { version: found.version });
+      remember(INVOICE_PREFIX + found.invoice.id, null);
+      // A draft links to nothing yet (an invoice links to what it billed when it is sent, a later step); a deleted one is told to
+      // link to nothing, so it never leaves a link behind once sending links.
+      host.objects.setLinks(host.objects.make('invoice', found.invoice.id), []).catch(() => {});
+      state.draft = null;
+      render();
+    } catch (err) { say(errText(err, 'The draft could not be deleted.'), 'danger'); }
+  });
+  function openDraft(id) {
+    if (!state.invoices.has(id)) return;
+    state.draft = id;
+    state.view = 'invoices';
+    render();
+    loadBillable();
+    const head = $('view-draft').querySelector('.sdk-card-title');
+    if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); }
+  }
+  function closeDraft() {
+    const id = state.draft;
+    state.draft = null;
+    render();
+    const back = id && root.querySelector(`#invoice-rows .inv-row[data-id="${id}"] .row-main`);
+    if (back) back.focus();
+  }
+  host.on('header', (e) => { if (e.id === 'back') closeDraft(); });
+
+  // --- Clients -----------------------------------------------------------------------------------------------------------------
+  function renderClients() {
+    const box = $('client-rows');
+    if (!state.envRead) { box.replaceChildren(emptyState('address-book', `Only ${word('owner', { a: true })} can see the clients.`, '', null)); return; }
+    const list = [...state.clients.values()].map((x) => x.client).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    if (!list.length) {
+      box.replaceChildren(emptyState('address-book', 'No clients yet.', envWrite ? 'Add the people and businesses you bill. One list for every invoice.' : `${word('owner', { a: true, cap: true })} adds the clients.`, envWrite ? { label: 'New client', run: () => openClient(null) } : null));
+      return;
+    }
+    box.replaceChildren(...list.map((c) => row(c.id, {
+      title: c.name,
+      sub: [c.contact, c.email, c.currency || '', c.rate ? `${money(c.rate, c.currency || envCurrency())} an hour` : ''].filter(Boolean).join(' · '),
+    }, () => openClient(c.id))));
+  }
+
+  // --- Rates -------------------------------------------------------------------------------------------------------------------
+  function renderRates() {
+    const box = $('rate-rows');
+    if (!state.envRead) { box.replaceChildren(emptyState('user-tie', `Only ${word('owner', { a: true })} can see the rates.`, '', null)); return; }
+    const keys = [...new Set([...state.people.map((p) => p.key), ...state.rates.keys()])];
+    keys.sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || a.localeCompare(b));
+    if (!keys.length) {
+      box.replaceChildren(emptyState('user-tie', 'No rates yet.', inSpace ? '' : `Set each person's rate in a ${word('space')}'s Invoices, where its people are listed.`, null));
+      return;
+    }
+    box.replaceChildren(...keys.map((k) => {
+      const r = (state.rates.get(k) || {}).rate;
+      const here = state.people.some((p) => p.key === k);
+      return row(k, {
+        title: nameOf(k),
+        sub: [r ? '' : 'No rate', inSpace && !here ? `Not in this ${word('space')}` : ''].filter(Boolean).join(' · '),
+        amount: r ? `${money(r.amount, r.currency || envCurrency())} an hour` : '',
+      }, envWrite ? () => openRate(k) : null);
+    }));
+  }
+
+  // --- the window around it: add, status line, Back ------------------------------------------------------------------------------
+  let headerKey = '';
+  function chrome() {
+    const add = [];
+    if (state.draft) { if (canEdit && (state.invoices.get(state.draft) || {}).invoice.state === 'draft') add.push({ id: 'line', label: 'Add a line', icon: 'plus' }); }
+    else if (state.view === 'invoices' && canEdit && state.envRead) add.push({ id: 'invoice', label: 'New invoice', icon: 'plus' });
+    else if (state.view === 'clients' && envWrite && state.envRead) add.push({ id: 'client', label: 'New client', icon: 'plus' });
+    host.add.set(add).catch(() => {});
+    const drafts = allInvoices().filter((i) => i.state === 'draft').length;
+    const text = inSpace ? (drafts ? `${drafts} ${drafts === 1 ? 'draft' : 'drafts'}` : 'No invoices yet.') : `${state.clients.size} ${state.clients.size === 1 ? 'client' : 'clients'}`;
+    host.status.set([{ text, icon: 'file-invoice-dollar' }]).catch(() => {});
+    const items = state.draft ? [{ id: 'back', title: 'Back to invoices', icon: 'arrow-left', zone: 'start' }] : [];
+    const key = JSON.stringify(items);
+    if (key !== headerKey && host.header) { headerKey = key; host.header.set(items).catch(() => {}); }
+  }
+  host.on('add', (e) => {
+    if (e.id === 'invoice') openNew();
+    else if (e.id === 'client') openClient(null);
+    else if (e.id === 'line') openLine(null);
+  });
+
+  // --- New invoice ---------------------------------------------------------------------------------------------------------------
+  const newDates = { from: null, to: null };
+  const newEditor = host.ui.editor($('new-editor'), { size: 'small', onClose: () => { for (const k of ['from', 'to']) if (newDates[k]) { newDates[k].destroy(); newDates[k] = null; } } });
+  const formError = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
+  function openNew() {
+    if (!canEdit || !state.envRead) return;
+    const clients = [...state.clients.values()].map((x) => x.client).sort((a, b) => a.name.localeCompare(b.name));
+    const sel = $('n-client');
+    sel.replaceChildren(...clients.map((c) => Object.assign(document.createElement('option'), { value: c.id, textContent: c.name })));
+    sel.disabled = !clients.length;
+    $('n-client-hint').textContent = clients.length ? '' : (envWrite ? 'Add a client first, under Clients.' : `There are no clients yet. ${word('owner', { a: true, cap: true })} adds them.`);
+    $('n-save').disabled = !clients.length;
+    $('n-from').value = monthStart();
+    $('n-to').value = today();
+    formError('n-error', '');
+    for (const k of ['from', 'to']) newDates[k] = host.ui.datePicker($(`n-${k}`), { clearable: false });
+    newEditor.open({ focus: clients.length ? sel : $('n-cancel') });
+    for (const k of ['from', 'to']) newDates[k].refresh();
+  }
+  $('n-cancel').addEventListener('click', () => newEditor.cancel());
+  $('new-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const client = clientOf($('n-client').value);
+    if (!client) { formError('n-error', 'Pick a client.'); return; }
+    const from = $('n-from').value;
+    const to = $('n-to').value;
+    if (!isInvDay(from) || !isInvDay(to)) { formError('n-error', 'Give both days, such as 2026-10-14.'); return; }
+    if (from > to) { formError('n-error', 'The first day is on or before the last.'); return; }
+    const id = host.util.id();
+    const inv = { id, state: 'draft', client: client.id, clientName: client.name, currency: invoiceCurrency(client, spaceCurrency(), envCurrency()), from, to, lines: [], taxes: [], payments: [], notes: '' };
+    $('n-save').disabled = true;
+    const ok = await saveInvoice(inv);
+    $('n-save').disabled = false;
+    if (!ok) return;
+    newEditor.close();
+    openDraft(id);
+  });
+
+  // --- a line ----------------------------------------------------------------------------------------------------------------------
+  const lineEditor = host.ui.editor($('line-editor'), { size: 'medium' });
+  let lineEditing = null;
+  function openLine(id) {
+    const found = state.invoices.get(state.draft);
+    if (!found || !canEdit) return;
+    const inv = found.invoice;
+    const l = id ? current(inv).lines.find((x) => x.id === id) : null;
+    if (id && !l) return;
+    lineEditing = { id: id || null, sourced: Boolean(l && l.ref) };
+    $('line-title').textContent = id ? 'Change this line' : 'Add a line';
+    $('l-text').value = l ? l.text : '';
+    $('l-hours').value = l && !l.ref ? hoursField(l.minutes) : '';
+    $('l-rate').value = l && !l.ref && l.rate ? textOfCents(l.rate) : '';
+    $('l-amount').value = l && !l.ref && !(l.minutes && l.rate) ? textOfCents(l.amount) : '';
+    for (const u of $('line-form').querySelectorAll('[data-slot="unit"]')) u.textContent = inv.currency;
+    hide($('l-hand'), lineEditing.sourced);
+    hide($('l-hint'), lineEditing.sourced);
+    $('l-source').textContent = lineEditing.sourced ? `Worked out from where it came from: ${l.minutes && l.rate ? `${timeWords(l.minutes, l.rate, inv.currency)}, ` : ''}${money(l.amount, inv.currency)}. Change the hours or the cost there.` : '';
+    hide($('l-source'), !lineEditing.sourced);
+    hide($('l-delete'), !id);
+    formError('l-error', '');
+    lineEditor.open({ focus: $('l-text') });
+  }
+  $('line-add').addEventListener('click', () => openLine(null));
+  $('l-cancel').addEventListener('click', () => lineEditor.cancel());
+  $('line-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const found = state.invoices.get(state.draft);
+    if (!found || !lineEditing) return;
+    const inv = found.invoice;
+    const lines = current(inv).lines.slice();
+    let line;
+    if (lineEditing.sourced) {
+      const text = invLine($('l-text').value, 200);
+      if (!text) { formError('l-error', 'Say what the line is for.'); $('l-text').focus(); return; }
+      const i = lines.findIndex((x) => x.id === lineEditing.id);
+      if (i < 0) return;
+      lines[i] = { ...lines[i], text };
+    } else {
+      const got = handLine({ id: lineEditing.id || host.util.id(), text: $('l-text').value, hours: $('l-hours').value, rate: $('l-rate').value, amount: $('l-amount').value });
+      if (got.error) { formError('l-error', got.error); $(`l-${got.field}`).focus(); return; }
+      line = got.line;
+      const i = lines.findIndex((x) => x.id === line.id);
+      if (i >= 0) lines[i] = line;
+      else if (lines.length >= MAX_LINES) { formError('l-error', `An invoice holds at most ${MAX_LINES} lines.`); return; } else lines.push(line);
+    }
+    if (await saveInvoice({ ...inv, lines })) lineEditor.close();
+  });
+  $('l-delete').addEventListener('click', async () => {
+    const found = state.invoices.get(state.draft);
+    if (!found || !lineEditing || !lineEditing.id) return;
+    const lines = current(found.invoice).lines.filter((x) => x.id !== lineEditing.id);
+    if (await saveInvoice({ ...found.invoice, lines })) lineEditor.close();
+  });
+
+  // --- a tax ---------------------------------------------------------------------------------------------------------------------------
+  const taxEditor = host.ui.editor($('tax-editor'), { size: 'small' });
+  let taxEditing = null;
+  function openTax(index) {
+    const found = state.invoices.get(state.draft);
+    if (!found || !canEdit) return;
+    const t = index === null ? null : found.invoice.taxes[index];
+    taxEditing = { index: t ? index : null };
+    $('tax-title').textContent = t ? 'Change this tax' : 'Add a tax';
+    $('x-label').value = t ? t.label : '';
+    $('x-percent').value = t ? String(t.percent) : '';
+    hide($('x-delete'), !t);
+    formError('x-error', '');
+    taxEditor.open({ focus: $('x-label') });
+  }
+  $('tax-add').addEventListener('click', () => openTax(null));
+  $('x-cancel').addEventListener('click', () => taxEditor.cancel());
+  $('tax-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const found = state.invoices.get(state.draft);
+    if (!found || !taxEditing) return;
+    const label = invLine($('x-label').value, 40);
+    if (!label) { formError('x-error', 'Name the tax, such as VAT.'); $('x-label').focus(); return; }
+    const p = percentOfText($('x-percent').value);
+    if (p.error) { formError('x-error', p.error); $('x-percent').focus(); return; }
+    const taxes = found.invoice.taxes.slice();
+    const tax = { label, percent: percentOfMilli(p.milli) };
+    if (taxEditing.index === null) taxes.push(tax); else taxes[taxEditing.index] = tax;
+    if (await saveInvoice({ ...found.invoice, lines: current(found.invoice).lines, taxes })) taxEditor.close();
+  });
+  $('x-delete').addEventListener('click', async () => {
+    const found = state.invoices.get(state.draft);
+    if (!found || !taxEditing || taxEditing.index === null) return;
+    const taxes = found.invoice.taxes.filter((_, i) => i !== taxEditing.index);
+    if (await saveInvoice({ ...found.invoice, lines: current(found.invoice).lines, taxes })) taxEditor.close();
+  });
+
+  // --- a client ------------------------------------------------------------------------------------------------------------------------
+  let clientCurrency = null;
+  const clientEditor = host.ui.editor($('client-editor'), { size: 'medium', onClose: () => { if (clientCurrency) { clientCurrency.destroy(); clientCurrency = null; } } });
+  let clientEditing = null;
+  function openClient(id) {
+    const found = id ? state.clients.get(id) : null;
+    if (id && !found) return;
+    if (!id && !envWrite) return;
+    const c = found ? found.client : { name: '', contact: '', email: '', address: '', taxId: '', currency: '', rate: null };
+    const readOnly = !envWrite;
+    clientEditing = { id: id || null, version: found ? found.version : undefined, readOnly };
+    $('client-title').textContent = id ? (readOnly ? c.name : 'Change this client') : 'New client';
+    $('c-readonly').textContent = readOnly ? `Only ${word('owner', { a: true })} can change a client.` : '';
+    hide($('c-readonly'), !readOnly);
+    $('c-name').value = c.name;
+    $('c-contact').value = c.contact;
+    $('c-email').value = c.email;
+    $('c-address').value = c.address;
+    $('c-taxid').value = c.taxId;
+    $('c-rate').value = c.rate ? textOfCents(c.rate) : '';
+    clientCurrency = host.ui.currencySelect($('c-currency'), { value: c.currency || '', empty: true, onChange: (code) => { $('client-form').querySelector('[data-slot="unit"]').textContent = code || envCurrency(); } });
+    $('client-form').querySelector('[data-slot="unit"]').textContent = c.currency || envCurrency();
+    for (const el of $('client-form').querySelectorAll('input, select, textarea')) el.disabled = readOnly;
+    hide($('c-actions'), readOnly);
+    hide($('c-delete'), readOnly || !id);
+    formError('c-error', '');
+    clientEditor.open({ focus: readOnly ? clientEditor.element : $('c-name') });
+  }
+  $('c-cancel').addEventListener('click', () => clientEditor.cancel());
+  $('client-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const ed = clientEditing;
+    if (!ed || ed.readOnly) return;
+    const name = invLine($('c-name').value, 120);
+    if (!name) { formError('c-error', 'Give the client a name.'); $('c-name').focus(); return; }
+    const email = cleanEmail($('c-email').value);
+    if (email === undefined) { formError('c-error', 'That isn\'t an email address.'); $('c-email').focus(); return; }
+    const rateText = $('c-rate').value.trim();
+    const rate = rateText ? centsOfText(rateText) : { cents: null };
+    if (rate.error) { formError('c-error', rate.error); $('c-rate').focus(); return; }
+    const value = clientValue({ name, contact: invLine($('c-contact').value, 120), email, address: invText($('c-address').value, 500), taxId: invLine($('c-taxid').value, 60), currency: $('c-currency').value, rate: rate.cents });
+    $('c-save').disabled = true;
+    try {
+      await saveEnv(CLIENT_PREFIX + (ed.id || host.util.id()), value, ed.version);
+      clientEditor.close();
+    } catch (err) {
+      formError('c-error', err && err.status === 409 ? 'Someone else changed this client while you had it open. Close it and open it again.' : errText(err, 'The client could not be saved.'));
+    } finally { $('c-save').disabled = false; }
+  });
+  $('c-delete').addEventListener('click', async () => {
+    const ed = clientEditing;
+    if (!ed || !ed.id || ed.readOnly) return;
+    let yes = false;
+    try { yes = await host.ui.confirm({ title: 'Delete this client?', message: 'Invoices already made for it keep its name.', action: 'Delete', kind: 'destructive' }); } catch (err) { return; }
+    if (!yes) return;
+    try { await deleteEnv(CLIENT_PREFIX + ed.id, ed.version); clientEditor.close(); } catch (err) { formError('c-error', errText(err, 'The client could not be deleted.')); }
+  });
+
+  // --- a person's rate -----------------------------------------------------------------------------------------------------------------
+  let rateCurrency = null;
+  const rateEditor = host.ui.editor($('rate-editor'), { size: 'small', onClose: () => { if (rateCurrency) { rateCurrency.destroy(); rateCurrency = null; } } });
+  let rateEditing = null;
+  function openRate(key) {
+    if (!envWrite) return;
+    const found = state.rates.get(key);
+    const r = found ? found.rate : null;
+    rateEditing = { key, version: found ? found.version : undefined };
+    $('rate-title').textContent = `${nameOf(key)}'s rate`;
+    $('r-amount').value = r ? textOfCents(r.amount) : '';
+    rateCurrency = host.ui.currencySelect($('r-currency'), { value: (r && r.currency) || '', empty: true, onChange: (code) => { $('rate-form').querySelector('[data-slot="unit"]').textContent = code || envCurrency(); } });
+    $('rate-form').querySelector('[data-slot="unit"]').textContent = (r && r.currency) || envCurrency();
+    formError('r-error', '');
+    rateEditor.open({ focus: $('r-amount') });
+  }
+  $('r-cancel').addEventListener('click', () => rateEditor.cancel());
+  $('rate-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const ed = rateEditing;
+    if (!ed) return;
+    const text = $('r-amount').value.trim();
+    $('r-save').disabled = true;
+    try {
+      if (!text) { if (ed.version !== undefined) await deleteEnv(RATE_PREFIX + ed.key, ed.version); rateEditor.close(); return; }
+      const got = centsOfText(text);
+      if (got.error) { formError('r-error', got.error); $('r-amount').focus(); return; }
+      await saveEnv(RATE_PREFIX + ed.key, rateValue({ amount: got.cents, currency: $('r-currency').value, name: nameOf(ed.key) === 'Someone who left' ? '' : nameOf(ed.key) }), ed.version);
+      rateEditor.close();
+    } catch (err) {
+      formError('r-error', err && err.status === 409 ? 'Someone else changed this rate while you had it open. Close it and open it again.' : errText(err, 'The rate could not be saved.'));
+    } finally { $('r-save').disabled = false; }
+  });
+
+  // --- an invoice opened from elsewhere ------------------------------------------------------------------------------------------------
+  if (host.objects && host.objects.onOpen) {
+    host.objects.onOpen((ref) => {
+      if (ref.module !== info.module.id || ref.kind !== 'invoice') return;
+      const show = () => openDraft(ref.id);
+      if (state.loaded) show(); else state.openWanted = show;
+    });
+  }
+
+  // --- start -----------------------------------------------------------------------------------------------------------------------------
+  fit();
+  new ResizeObserver(fit).observe(host.rootElement);
+  try {
+    const last = localStorage.getItem(`invoices-view-${inSpace ? 'space' : 'env'}`);
+    if (VIEWS.some((v) => v.id === last)) state.view = last;
+  } catch (err) { /* the default */ }
+  viewSwitch = host.ui.viewSwitch({ id: 'view', label: 'View', options: VIEWS, value: state.view, onChange: showView });
+  let wired = false;
+  async function load() {
+    $('msg').hidden = true;
+    $('loading').hidden = true;
+    $('app').hidden = false;
+    try {
+      const [people] = await Promise.all([host.people().catch(() => []), loadEnv(), loadInvoices(), loadBillable()]);
+      state.people = Array.isArray(people) ? people : [];
+      await Promise.all(['plus', 'file-invoice-dollar', 'address-book', 'user-tie', 'clock', 'list', 'percent', 'arrow-left'].map(wantIcon));
+      state.loaded = true;
+      render();
+      if (!wired) {
+        wired = true;
+        const timer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(timer); else if (state.draft && !document.hidden) loadBillable(); }, 30000);
+        window.addEventListener('focus', () => { if (state.draft) loadBillable(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && state.draft) loadBillable(); });
+        host.on('space', () => { if (state.loaded) render(); });
+      }
+      if (state.openWanted) { const f = state.openWanted; state.openWanted = null; f(); }
+    } catch (err) {
+      $('app').hidden = true;
+      showMsg('Invoices could not load', err.message, load);
+    }
+  }
+  await load();
+})();

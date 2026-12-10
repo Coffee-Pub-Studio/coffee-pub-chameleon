@@ -569,6 +569,30 @@ await atest('host.objects.priced asks for amounts in this space only; host.budge
   assert.ok(read('public/sdk/host.js').includes("priced: () => call('objects.priced', {}),") && read('public/sdk/host.js').includes("elsewhere: async () => (await call('budget.elsewhere')) === true"));
 });
 
+await atest('host.objects.billable asks for billable work in this space only, like host.objects.priced; the search takes has=billable', async () => {
+  const src = hostText;
+  const a = src.indexOf("async 'objects.billable'(");
+  const b = src.indexOf('    // Whether another module', a);
+  assert.ok(a > 0 && b > a, 'objects.billable is in public/module-host.js');
+  const searchSrc = src.slice(src.indexOf('function objectSearchParams('), src.indexOf('// --- end of the search'));
+  const placeSrc = src.slice(src.indexOf('const SPACE_ID'), src.indexOf("\n  return { scope: 'space', space };\n}\n") + "\n  return { scope: 'space', space };\n}\n".length);
+  const build = (api, ctx) => new Function('api', 'ctx', `const { module, scope, spaceId, keyed, guestToken } = ctx;\n${placeSrc}\n${searchSrc}\nreturn { ${src.slice(a, b)} };`)(api, ctx);
+  const urls = [];
+  const api = async (method, url) => { urls.push(url); return { summaries: [{ title: 'Sketches', minutes: 90, billable: true }], withheld: 3.7 }; };
+  const ctx = { module: { id: 'invoices', scope: ['environment', 'space'] }, scope: 'space', spaceId: 'S1', keyed: false, guestToken: '' };
+  assert.deepEqual(await build(api, ctx)['objects.billable'](), { summaries: [{ title: 'Sketches', minutes: 90, billable: true }], withheld: 3 });
+  const q = new URL(urls[0], 'http://x').searchParams;
+  assert.deepEqual([q.get('from'), q.get('scope'), q.get('space'), q.get('has')], ['invoices', 'space', 'S1', 'billable']);
+  await build(api, { ...ctx, guestToken: 'tok' })['objects.billable']();
+  assert.equal(new URL(urls[1], 'http://x').searchParams.get('guest'), 'tok', 'a guest asks with the guest link (the server refuses unless opened)');
+  assert.deepEqual(await build(async () => ({ summaries: [] }), ctx)['objects.billable'](), { summaries: [], withheld: 0 });
+  const none = [];
+  assert.deepEqual(await build(async (m, u) => { none.push(u); return {}; }, { ...ctx, scope: 'environment', spaceId: '' })['objects.billable'](), { summaries: [], withheld: 0 }, 'outside a space: none');
+  assert.deepEqual(none, [], 'outside a space the server is not asked');
+  assert.ok(searchSrc.includes("has === 'billable'"), 'objectSearchParams passes has=billable on');
+  assert.ok(read('public/sdk/host.js').includes("billable: () => call('objects.billable', {}),"), 'the SDK carries host.objects.billable');
+});
+
 await atest('host.billable.readers lists the other modules with the billable flag that for-space offers this person, never the caller', async () => {
   const src = hostText;
   const a = src.indexOf("async 'billable.readers'(");
