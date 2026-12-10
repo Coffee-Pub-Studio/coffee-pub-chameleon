@@ -643,10 +643,10 @@ function objectSearchParams(moduleId, { q, scope: s, space, has, kind, in: marke
     if (space !== undefined && space !== null && space !== '') fail('a space goes with scope "space", not "spaces"');
     sc = { scope: 'spaces', space: null };
   } else sc = placeOf(s, space, mount);
-  if (has !== undefined && has !== null && has !== '' && has !== 'place' && has !== 'amount') fail('has is "place", "amount" or nothing');
+  if (has !== undefined && has !== null && has !== '' && has !== 'place' && has !== 'amount' && has !== 'billable') fail('has is "place", "amount", "billable" or nothing');
   const p = new URLSearchParams({ from: moduleId, q: String(q || '').slice(0, 100), scope: sc.scope });
   if (sc.scope === 'space') p.set('space', sc.space);
-  if (has === 'place' || has === 'amount') p.set('has', has);
+  if (has === 'place' || has === 'amount' || has === 'billable') p.set('has', has);
   // `kind`: one kind of object only (all of them, up to 1,000), so a module need not page the newest 50 for the few it wants.
   if (typeof kind === 'string' && kind) p.set('kind', kind.slice(0, 32));
   // `in`: a space's id, with scope 'environment': the environment's objects marked for that space (the server checks the rest).
@@ -2102,6 +2102,15 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     async 'objects.priced'() {
       if (scope !== 'space' || !spaceId) return { summaries: [], withheld: 0 };
       const p = objectSearchParams(module.id, { scope: 'space', space: spaceId, has: 'amount' }, { scope, spaceId, moduleScopes: module.scope, keyed: Boolean(keyed) });
+      if (guestToken) p.set('guest', guestToken);
+      const answer = await api('GET', `/api/objects/search?${p}`);
+      return { summaries: answer.summaries || [], withheld: Number(answer.withheld) > 0 ? Math.floor(Number(answer.withheld)) : 0 };
+    },
+    // The billable work of the other modules in this space (host.objects.billable; plan-timesheets-invoicing.md): the summaries
+    // marked `billable: true` (time entries, costs), and `withheld`, how many the viewer may not read (a number, no titles).
+    async 'objects.billable'() {
+      if (scope !== 'space' || !spaceId) return { summaries: [], withheld: 0 };
+      const p = objectSearchParams(module.id, { scope: 'space', space: spaceId, has: 'billable' }, { scope, spaceId, moduleScopes: module.scope, keyed: Boolean(keyed) });
       if (guestToken) p.set('guest', guestToken);
       const answer = await api('GET', `/api/objects/search?${p}`);
       return { summaries: answer.summaries || [], withheld: Number(answer.withheld) > 0 ? Math.floor(Number(answer.withheld)) : 0 };

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoices</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<!--
+  The page and every piece of markup the script clones. The script fills a clone by hooks only:
+    [data-slot=name]   set its textContent (or hide it when there is no value)
+    [data-icon=name]   replace its content with host.ui.icon(name)
+  The host draws the title (and Back while a draft is open), the toolbar row (the views), the "+" and the status line; #app is the
+  content slot. In a space: Invoices, Clients and Rates. On the module's own page (the environment): Clients and Rates.
+-->
+<div id="app" class="app sdk-slot" hidden>
+  <main id="body" class="body">
+    <p class="sdk-hint note" id="env-note" hidden></p>
+
+    <!-- Invoices: this space's invoices, newest first -->
+    <section id="view-invoices" class="view" aria-label="Invoices" hidden>
+      <div id="invoice-rows"></div>
+    </section>
+
+    <!-- A draft: the client, the dates, what there is to bill, the lines, the taxes, the notes and the totals -->
+    <section id="view-draft" class="view" aria-label="Draft invoice" hidden>
+      <div class="sdk-card draft-head">
+        <header class="sdk-card-head">
+          <div class="sdk-card-main"><h2 class="sdk-card-title" data-slot="draft-title"></h2></div>
+          <span class="sdk-chip-tag" data-tone="neutral" data-slot="draft-state"></span>
+        </header>
+        <p class="hint" data-slot="draft-client"></p>
+        <p class="hint" data-slot="draft-currency"></p>
+        <form id="dates-form" class="sdk-form" novalidate>
+          <div class="sdk-form-row">
+            <div class="sdk-field sdk-m" role="group" aria-labelledby="d-from-label"><span class="sdk-label" id="d-from-label">From</span><input id="d-from" name="from" type="date" aria-labelledby="d-from-label"><span class="sdk-hint"></span></div>
+            <div class="sdk-field sdk-m" role="group" aria-labelledby="d-to-label"><span class="sdk-label" id="d-to-label">To</span><input id="d-to" name="to" type="date" aria-labelledby="d-to-label"><span class="sdk-hint"></span></div>
+          </div>
+        </form>
+      </div>
+
+      <section class="sdk-list-group" aria-labelledby="offer-head">
+        <h2 class="sdk-group-head" id="offer-head"><span class="ic" data-icon="clock"></span><span>To bill</span><span class="sdk-group-count" data-slot="offer-count"></span></h2>
+        <p class="hint note" data-slot="withheld-note" hidden></p>
+        <div class="sdk-list" id="offer-rows"></div>
+        <div class="group-actions"><button class="btn btn-small" type="button" id="offer-all" hidden><span class="ic" data-icon="plus"></span> <span data-slot="label">Add all</span></button></div>
+      </section>
+
+      <section class="sdk-list-group" aria-labelledby="lines-head">
+        <h2 class="sdk-group-head" id="lines-head"><span class="ic" data-icon="list"></span><span>Lines</span><span class="sdk-group-count" data-slot="line-count"></span></h2>
+        <div class="sdk-list" id="line-rows"></div>
+        <div class="group-actions"><button class="btn btn-small" type="button" id="line-add"><span class="ic" data-icon="plus"></span> Add a line</button></div>
+      </section>
+
+      <section class="sdk-list-group" aria-labelledby="tax-head">
+        <h2 class="sdk-group-head" id="tax-head"><span class="ic" data-icon="percent"></span><span>Tax</span></h2>
+        <div class="sdk-list" id="tax-rows"></div>
+        <p class="hint">Tax is worked out from the rates you enter. Check what your business must charge.</p>
+        <div class="group-actions"><button class="btn btn-small" type="button" id="tax-add"><span class="ic" data-icon="plus"></span> Add a tax</button></div>
+      </section>
+
+      <div class="sdk-card">
+        <dl class="sums" id="sums"></dl>
+      </div>
+
+      <form id="notes-form" class="sdk-form" novalidate>
+        <label class="sdk-field"><span class="sdk-label">Notes</span><textarea id="d-notes" name="notes" rows="3" maxlength="2000" placeholder="Printed under the lines, such as how to pay"></textarea><span class="sdk-hint"></span></label>
+      </form>
+
+      <div class="group-actions end"><button class="btn btn-danger" type="button" id="draft-delete">Delete this draft</button></div>
+    </section>
+
+    <!-- Clients: the business's clients, one list for the whole environment -->
+    <section id="view-clients" class="view" aria-label="Clients" hidden>
+      <div class="sdk-list" id="client-rows"></div>
+    </section>
+
+    <!-- Rates: a rate per person; a client's own rate replaces it -->
+    <section id="view-rates" class="view" aria-label="Rates" hidden>
+      <p class="hint">A rate per hour for each person. A client with its own rate replaces these for its invoices.</p>
+      <div class="sdk-list" id="rate-rows"></div>
+    </section>
+  </main>
+
+  <!-- New invoice: who it is for and the dates -->
+  <dialog id="new-editor" class="sdk-editor">
+    <form id="new-form" class="sdk-form" novalidate>
+      <h3>New invoice</h3>
+      <label class="sdk-field"><span class="sdk-label">Client</span><select id="n-client" name="client"></select><span class="sdk-hint" id="n-client-hint"></span></label>
+      <div class="sdk-form-row">
+        <div class="sdk-field sdk-m" role="group" aria-labelledby="n-from-label"><span class="sdk-label" id="n-from-label">From</span><input id="n-from" name="from" type="date" aria-labelledby="n-from-label"><span class="sdk-hint"></span></div>
+        <div class="sdk-field sdk-m" role="group" aria-labelledby="n-to-label"><span class="sdk-label" id="n-to-label">To</span><input id="n-to" name="to" type="date" aria-labelledby="n-to-label"><span class="sdk-hint"></span></div>
+      </div>
+      <div class="sdk-hint">The draft lists the billable hours and costs in these dates.</div>
+      <div class="sdk-form-error" id="n-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions">
+        <button class="btn btn-quiet" type="button" id="n-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="n-save">Make draft</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A line of a draft: a hand line's words, hours, rate and amount; a line from a time entry or cost: its words only -->
+  <dialog id="line-editor" class="sdk-editor">
+    <form id="line-form" class="sdk-form" novalidate>
+      <h3 id="line-title">Add a line</h3>
+      <label class="sdk-field"><span class="sdk-label">What it is for</span><input id="l-text" name="text" type="text" maxlength="200" autocomplete="off" required><span class="sdk-hint"></span></label>
+      <div class="sdk-hint" id="l-source" hidden></div>
+      <div class="sdk-form-row" id="l-hand">
+        <label class="sdk-field sdk-s"><span class="sdk-label">Hours</span><input id="l-hours" name="hours" type="text" inputmode="decimal" autocomplete="off" placeholder="1:30"><span class="sdk-hint"></span></label>
+        <div class="sdk-field sdk-s" role="group" aria-labelledby="l-rate-label"><span class="sdk-label" id="l-rate-label">Rate per hour</span><span class="sdk-group sdk-money"><input id="l-rate" name="rate" type="text" inputmode="decimal" autocomplete="off" aria-labelledby="l-rate-label"><span class="sdk-unit" data-slot="unit"></span></span><span class="sdk-hint"></span></div>
+        <div class="sdk-field sdk-s" role="group" aria-labelledby="l-amount-label"><span class="sdk-label" id="l-amount-label">Amount</span><span class="sdk-group sdk-money"><input id="l-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" aria-labelledby="l-amount-label"><span class="sdk-unit" data-slot="unit"></span></span><span class="sdk-hint"></span></div>
+      </div>
+      <div class="sdk-hint" id="l-hint">Give hours and a rate, or just the amount.</div>
+      <div class="sdk-form-error" id="l-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions">
+        <button class="btn btn-danger" type="button" id="l-delete" hidden>Remove</button>
+        <button class="btn btn-quiet" type="button" id="l-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="l-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A tax: its name and percentage -->
+  <dialog id="tax-editor" class="sdk-editor">
+    <form id="tax-form" class="sdk-form" novalidate>
+      <h3 id="tax-title">Add a tax</h3>
+      <div class="sdk-form-row">
+        <label class="sdk-field sdk-m"><span class="sdk-label">Name</span><input id="x-label" name="label" type="text" maxlength="40" autocomplete="off" placeholder="VAT" required><span class="sdk-hint"></span></label>
+        <label class="sdk-field sdk-s"><span class="sdk-label">Percent</span><input id="x-percent" name="percent" type="text" inputmode="decimal" autocomplete="off" placeholder="20" required><span class="sdk-hint"></span></label>
+      </div>
+      <div class="sdk-hint">Tax is worked out from the rates you enter. Check what your business must charge.</div>
+      <div class="sdk-form-error" id="x-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions">
+        <button class="btn btn-danger" type="button" id="x-delete" hidden>Remove</button>
+        <button class="btn btn-quiet" type="button" id="x-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="x-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A client -->
+  <dialog id="client-editor" class="sdk-editor">
+    <form id="client-form" class="sdk-form" novalidate>
+      <h3 id="client-title">New client</h3>
+      <div class="sdk-hint" id="c-readonly" hidden></div>
+      <label class="sdk-field"><span class="sdk-label">Name</span><input id="c-name" name="name" type="text" maxlength="120" autocomplete="off" required><span class="sdk-hint"></span></label>
+      <div class="sdk-form-row">
+        <label class="sdk-field sdk-m"><span class="sdk-label">Contact</span><input id="c-contact" name="contact" type="text" maxlength="120" autocomplete="off" placeholder="Who to address"><span class="sdk-hint"></span></label>
+        <label class="sdk-field sdk-m"><span class="sdk-label">Email</span><input id="c-email" name="email" type="email" maxlength="200" autocomplete="off"><span class="sdk-hint">Shown on the invoice. Nothing is emailed.</span></label>
+      </div>
+      <label class="sdk-field"><span class="sdk-label">Address</span><textarea id="c-address" name="address" rows="3" maxlength="500"></textarea><span class="sdk-hint"></span></label>
+      <label class="sdk-field"><span class="sdk-label">Tax number</span><input id="c-taxid" name="taxId" type="text" maxlength="60" autocomplete="off"><span class="sdk-hint"></span></label>
+      <div class="sdk-form-row">
+        <label class="sdk-field sdk-m"><span class="sdk-label">Currency</span><select id="c-currency" name="currency"></select><span class="sdk-hint"></span></label>
+        <div class="sdk-field sdk-m" role="group" aria-labelledby="c-rate-label"><span class="sdk-label" id="c-rate-label">Rate per hour</span><span class="sdk-group sdk-money"><input id="c-rate" name="rate" type="text" inputmode="decimal" autocomplete="off" placeholder="Each person's" aria-labelledby="c-rate-label"><span class="sdk-unit" data-slot="unit"></span></span><span class="sdk-hint">Leave empty to bill each person's own rate.</span></div>
+      </div>
+      <div class="sdk-form-error" id="c-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions" id="c-actions">
+        <button class="btn btn-danger" type="button" id="c-delete" hidden>Delete</button>
+        <button class="btn btn-quiet" type="button" id="c-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="c-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A person's rate -->
+  <dialog id="rate-editor" class="sdk-editor">
+    <form id="rate-form" class="sdk-form" novalidate>
+      <h3 id="rate-title">Rate</h3>
+      <div class="sdk-form-row">
+        <div class="sdk-field sdk-m" role="group" aria-labelledby="r-amount-label"><span class="sdk-label" id="r-amount-label">Rate per hour</span><span class="sdk-group sdk-money"><input id="r-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="No rate" aria-labelledby="r-amount-label"><span class="sdk-unit" data-slot="unit"></span></span><span class="sdk-hint"></span></div>
+        <label class="sdk-field sdk-m"><span class="sdk-label">Currency</span><select id="r-currency" name="currency"></select><span class="sdk-hint"></span></label>
+      </div>
+      <div class="sdk-hint">Leave the rate empty to have none.</div>
+      <div class="sdk-form-error" id="r-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions">
+        <button class="btn btn-quiet" type="button" id="r-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="r-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<div id="loading" class="msg" aria-busy="true"><div class="sdk-skel-list"><div class="sdk-skel sdk-skel-block"></div><div class="sdk-skel sdk-skel-block"></div><div class="sdk-skel sdk-skel-block"></div></div></div>
+<div id="msg" class="sdk-empty" hidden></div>
+
+<!-- ============================ templates ============================ -->
+
+<!-- a row: an invoice, a client, a person's rate, a line, a tax or something to bill. The element gets data-id. -->
+<template id="tpl-row">
+  <article class="sdk-row inv-row">
+    <button class="sdk-open row-main" type="button" data-action="open">
+      <span class="main">
+        <span class="title" data-slot="title"></span>
+        <span class="sub" data-slot="sub"></span>
+        <span class="marks"><span class="sdk-chip-tag" data-tone="neutral" data-slot="state" hidden></span><span class="sdk-chip-tag" data-tone="warn" data-slot="warn" hidden></span></span>
+      </span>
+      <span class="amount" data-slot="amount"></span>
+    </button>
+  </article>
+</template>
+
+<!-- something to bill: its words, and Add (or why it can't be added yet) -->
+<template id="tpl-offer">
+  <article class="sdk-row inv-row offer-row">
+    <div class="row-main">
+      <span class="main">
+        <span class="title" data-slot="title"></span>
+        <span class="sub" data-slot="sub"></span>
+        <span class="marks"><span class="sdk-chip-tag" data-tone="warn" data-slot="warn" hidden></span></span>
+      </span>
+      <span class="amount" data-slot="amount"></span>
+    </div>
+    <button class="btn btn-small" type="button" data-action="add"><span class="ic" data-icon="plus"></span> Add</button>
+  </article>
+</template>
+
+<template id="tpl-sum"><div class="sum"><dt data-slot="label"></dt><dd data-slot="value"></dd></div></template>
+
+<template id="tpl-none"><p class="hint none" data-slot="text"></p></template>
+
+<template id="tpl-state"><div class="sdk-empty"><span class="ic" data-icon=""></span><h2 class="sdk-empty-title" data-slot="title"></h2><p class="sdk-empty-text" data-slot="text"></p><div class="sdk-empty-actions"><button class="btn btn-primary" type="button" data-action="add" hidden><span class="ic" data-icon="plus"></span> <span data-slot="label"></span></button></div></div></template>
+
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

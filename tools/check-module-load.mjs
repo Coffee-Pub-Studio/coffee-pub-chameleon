@@ -42,6 +42,7 @@ const EXPECT = {
   calendar: { page: CALENDAR, canvas: CALENDAR, widget: /Coming up.*October 2026/ },
   documents: { canvas: /Search documents.*No documents yet/ },
   goals: { page: /Goals live in each/, canvas: /No goals yet/ }, // not in the Travel template: opened in any space, since the enabled list decides; its page is listed on Home since one gate (plan-template-modules.md)
+  invoices: { page: /(Clients|No clients yet)/, canvas: /(New invoice|No invoices yet)/ }, // in no template yet (plan-timesheets-invoicing.md, small choice 7): opened in any space, since the enabled list decides
   maps: { page: /Add a place.*(No map yet|Places)/, canvas: /Add a place.*(Filter places|Find a place)/ }, // the search says Find a place while a place search is on, Filter places while not
   polls: { page: /New poll.*Where do we eat on the first night/, canvas: /New poll.*Where do we eat on the first night/, widget: /Need your vote.*Where do we eat on the first night/ },
   research: { canvas: /Search research/ },

@@ -1,0 +1,170 @@
+{
+  "id": "invoices",
+  "name": "Invoices",
+  "version": "0.1.0",
+  "icon": "file-invoice-dollar",
+  "color": "gold",
+  "description": "Bill your clients for the hours and costs in a {space}: clients, rates and draft invoices.",
+  "author": "Coffee Pub",
+  "scope": [
+    "environment",
+    "space"
+  ],
+  "billable": true,
+  "surfaces": {
+    "workspace": {},
+    "page": {
+      "entry": "page.html"
+    },
+    "canvas": {
+      "entry": "canvas.html",
+      "width": 480,
+      "height": 640,
+      "mode": [
+        "dock",
+        "float"
+      ]
+    }
+  },
+  "permissions": [
+    {
+      "key": "view",
+      "label": "See invoices and rates",
+      "default": {
+        "member": false,
+        "guest": false,
+        "moderator": true
+      }
+    },
+    {
+      "key": "edit",
+      "label": "Make draft invoices",
+      "default": {
+        "member": false,
+        "guest": false,
+        "moderator": true
+      }
+    },
+    {
+      "key": "issue",
+      "label": "Send and void invoices",
+      "default": {
+        "member": false,
+        "guest": false,
+        "moderator": true
+      }
+    },
+    {
+      "key": "share",
+      "label": "Share invoices by link",
+      "default": {
+        "member": false,
+        "guest": false,
+        "moderator": true
+      }
+    }
+  ],
+  "access": {
+    "read": "view",
+    "write": "edit"
+  },
+  "guards": {
+    "clear": "owner",
+    "keys": [
+      {
+        "key": "invoice:{id}",
+        "fields": {
+          "state": { "type": "string", "required": true },
+          "currency": { "type": "string", "required": true },
+          "lines": { "type": "array", "maxLength": 200 },
+          "taxes": { "type": "array", "maxLength": 10 },
+          "totals": { "type": "object", "required": true }
+        }
+      },
+      {
+        "key": "client:{id}",
+        "fields": {
+          "name": { "type": "string", "required": true, "maxLength": 120 },
+          "rate": { "type": "number", "null": true, "min": 1, "max": 99999999999999 }
+        }
+      },
+      {
+        "key": "rate:{id}",
+        "fields": {
+          "amount": { "type": "number", "required": true, "min": 1, "max": 99999999999999 }
+        }
+      }
+    ]
+  },
+  "settings": [
+    {
+      "key": "businessName",
+      "label": "Your business's name",
+      "type": "text",
+      "scope": "environment",
+      "maxLength": 120,
+      "default": "",
+      "help": "The name invoices are sent from."
+    },
+    {
+      "key": "businessAddress",
+      "label": "Your business's address",
+      "type": "text",
+      "scope": "environment",
+      "maxLength": 200,
+      "default": "",
+      "help": "Printed on invoices, under your business's name."
+    },
+    {
+      "key": "businessTaxId",
+      "label": "Your tax number",
+      "type": "text",
+      "scope": "environment",
+      "maxLength": 60,
+      "default": "",
+      "help": "Printed on invoices when you give one, such as a VAT number."
+    },
+    {
+      "key": "numberPrefix",
+      "label": "Invoice numbers start with",
+      "type": "text",
+      "scope": "environment",
+      "maxLength": 12,
+      "default": "INV-",
+      "help": "Then the year and a running number, such as INV-2026-0014."
+    },
+    {
+      "key": "daysToPay",
+      "label": "Days to pay",
+      "type": "number",
+      "scope": "environment",
+      "min": 0,
+      "max": 365,
+      "default": 30,
+      "help": "How many days after an invoice is sent it is due."
+    }
+  ],
+  "refs": {
+    "produces": [
+      {
+        "kind": "invoice",
+        "name": "Invoice",
+        "open": true,
+        "key": "invoice:{id}",
+        "summary": {
+          "title": "title",
+          "when": "issued",
+          "done": "paid"
+        }
+      }
+    ],
+    "consumes": [
+      "timesheets:time",
+      "budget:cost"
+    ]
+  },
+  "labels": {
+    "invoice": { "one": "invoice", "many": "invoices" },
+    "client": { "one": "client", "many": "clients" }
+  }
+}

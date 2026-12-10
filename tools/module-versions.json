@@ -19,6 +19,10 @@
     "version": "0.1.14",
     "hash": "47c015dbea21f4b7"
   },
+  "invoices": {
+    "version": "0.1.0",
+    "hash": "4d4183e091c13c33"
+  },
   "maps": {
     "version": "0.10.23",
     "hash": "f3960ca819324096"
