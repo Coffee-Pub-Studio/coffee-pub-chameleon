@@ -53,13 +53,11 @@ The one-bar work, in main. Each plan has its own status line.
 
 ## Next
 
-The open issues labelled `priority: now` or `priority: next`:
+The order lives on the board, not here: the **Now** and **Next** columns of the Bug Squash plan (and the issues
+labelled `priority: now` or `priority: next` on GitHub) are the list. This page no longer copies it, because a copy
+goes stale. Two long-running checks are still open:
 
-- #283 A phase-change event for modules (`host.on('phases')`), so the Calendar stops polling every 30 seconds and a non-member admin sees phase edits.
 - #290 Home: finish the Lobby wording and the narrow-layout tabs.
-- #286 `/api/bus/actions` should tell each action's `may`.
-- #216 Trip Budget in the titlebar with a burndown overlay: the facts, the target and the burndown (in Budget's Overview) are built; Thomas to close it, or say what is still missing.
-- #288 The call pop-out when the browser blocks the pop-up: a message and a retry, never an empty call area.
 - #29 and #30 Walk the canvas, layouts and modules in a real call, with two people (see "Verify in a real call"); the second person is Spud.
 
 ## In progress
