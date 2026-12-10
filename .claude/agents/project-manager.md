@@ -227,7 +227,10 @@ merged; the whole `npm run check` is for release prep only.
   merges main into its branch and takes the next free patch version first. Anything touching `tools/`, `server/`,
   `public/` or a manifest key a module agent may not change stays with the project manager.
 - No Fable and no extra Opus unless Thomas says so for a stated window, and then only where the Usage balance rule allows it.
-- Never close an issue unless its work is merged and verified.
+- Never close an issue by hand unless its work is merged and verified. Every pull request, yours, a builder's and a
+  module agent's, says `Fixes #N` (or `Part of #N`, or `No issue:` and why) so the merge closes the issue and moves
+  its card to Done (Thomas, 2026-12-10, `CLAUDE.md`). Put the issue number in every brief, and say so on a pull request
+  that lacks the line; the `Linked issue` check fails it until it is added.
 - Keep a running list of what was merged and what is held, for his morning summary.
 
 ## The flow (production builds only)

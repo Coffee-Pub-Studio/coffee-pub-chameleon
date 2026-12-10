@@ -1,0 +1,38 @@
+name: Linked issue
+
+# Every pull request links its issue (CLAUDE.md, Rules; Thomas, 2026-12-10). The description must hold one of:
+#   Fixes #N / Closes #N / Resolves #N   (the merge closes the issue and project-done.yml moves its card to Done)
+#   Part of #N                           (a step of a larger issue; it stays open)
+#   No issue: <why>                      (work with no issue, such as release prep)
+# Editing the description re-runs the check. It reads only the event's own pull request body; no checkout, no token.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linked-issue-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  linked-issue:
+    name: Linked issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            // Drop HTML comments so the template's own hints never count.
+            const body = String(context.payload.pull_request?.body || '').replace(/<!--[\s\S]*?-->/g, '');
+            const ref = '(?:[\\w.-]+\\/[\\w.-]+)?#\\d+';
+            const closes = new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\b:?\\s+${ref}`, 'i');
+            const part = new RegExp(`\\bpart of\\s+${ref}`, 'i');
+            const none = /^\s*no issue:\s*\S/im;
+            if (closes.test(body)) { core.notice('Linked: the merge closes the issue.'); return; }
+            if (part.test(body)) { core.notice('Linked: part of an issue, which stays open.'); return; }
+            if (none.test(body)) { core.notice('No issue, with a reason given.'); return; }
+            core.setFailed('Link the issue in the description: "Fixes #N" (closes it on merge), "Part of #N" (keeps it open) or "No issue: <why>". Editing the description re-runs this check.');

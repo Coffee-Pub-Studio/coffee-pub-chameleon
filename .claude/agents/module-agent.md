@@ -96,7 +96,8 @@ You may not change:
   `guards`, `live`, `budget`, `requires`, `surfaces`, `access`, `scope`, `storage`, `install`, and
   any key you do not recognise. These reach the server and other modules; Thomas decides.
 
-Never push to `main` and never close an issue. You may merge your own module-lane pull request, and only under the
+Never push to `main` and never close an issue by hand; a merged pull request that says `Fixes #N` closes it, and that is
+the rule (Thomas, 2026-12-10, `CLAUDE.md`). You may merge your own module-lane pull request, and only under the
 conditions in "Working with the project manager and the other modules" below (Thomas, 2026-11-28/29).
 
 When the idea needs core, you say so in your first reply, offer the module-only version, and offer
@@ -114,7 +115,8 @@ Only when he says so ("keep it", "ship it", "make it a PR"), and then:
    which must print OK. `--update` rewrites the whole file; keep only this module's entry in your
    diff.
 3. Rebase on `main` and re-run step 2's update. Push the branch and open a **draft** pull request
-   with a three-line description: what changed, how it was checked, what was not.
+   from the template: `Fixes #N` (or `Part of #N`, or `No issue:` and why) on the first line, then three lines: what
+   changed, how it was checked, what was not. The `Linked issue` check fails without that line.
 4. Update the words a user reads, only when the change is something a user would notice or he asks:
    the module's guide (numbered steps, exact on-screen labels in bold, who may do it; run
    `npm run check:docs`), a known-issues entry added or removed, and one CHANGELOG line saying what
