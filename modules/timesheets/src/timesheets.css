@@ -1,0 +1,47 @@
+/*
+ * The Timesheets module's look. Colours come only from the theme tokens (see public/sdk/host.css), spacing from the scale. Nothing
+ * has a fixed pixel height: the module fills its window and scrolls inside it. The rows, groups, cards, table, chips and the form
+ * are the SDK's shared pieces; this file only places them.
+ */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.ic { display: inline-flex; align-items: center; flex: none; }
+.ic svg { width: 1em; height: 1em; fill: currentColor; }
+.msg { padding: var(--space-4); color: var(--text-muted); }
+.hint { margin: 0; color: var(--text-muted); font-size: var(--text-12); }
+/* #app is the content slot (.sdk-slot, system.css): the host fills the frame with it and pads it. */
+.app { background: var(--surface-page); }
+.body { flex: 1; min-height: 0; overflow: auto; }
+.view { display: grid; gap: var(--space-2); align-content: start; }
+
+/* ---- the week's total ---- */
+.total-card { display: grid; gap: var(--space-1); }
+.big { margin: 0; font-size: var(--text-22); font-weight: var(--weight-strong); line-height: var(--leading-title); overflow-wrap: anywhere; }
+
+/* A group's total keeps its own case ("3 h 30 m"), not the head's capitals. */
+.total-words { text-transform: none; letter-spacing: normal; }
+
+/* ---- an entry ---- */
+.entry-main { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.entry-main .main { display: grid; min-width: 0; gap: var(--space-0); }
+.entry-main .title { font-size: var(--text-14); font-weight: var(--weight-strong); line-height: var(--leading-section); overflow-wrap: anywhere; }
+.sub { color: var(--text-muted); font-size: var(--text-12); overflow-wrap: anywhere; }
+.marks { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.marks:not(:has(:not([hidden]))) { display: none; }
+.length { font-size: var(--text-14); font-weight: var(--weight-strong); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.none { padding: var(--space-1) var(--space-2); }
+
+/* ---- Everyone: the shared table; the numbers right-aligned, the totals strong ---- */
+.grid .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid th.today { color: var(--text-primary); }
+.grid tfoot :is(th, td), .grid .total { font-weight: var(--weight-strong); }
+.grid .empty { color: var(--text-muted); }
+
+/* ---- the form: the task the entry points at ---- */
+.task-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.task-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.task-name.unset { color: var(--text-muted); }
+#f-delete { margin-left: auto; }
+
+/* ---- states ---- */
+.sdk-empty { max-width: 420px; margin: 8vh auto; }

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timesheets</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<!--
+  The page and every piece of markup the script clones. The script fills a clone by hooks only:
+    [data-slot=name]   set its textContent (or hide it when there is no value)
+    [data-icon=name]   replace its content with host.ui.icon(name)
+  The host draws the title, the toolbar row (the views, the week's buttons, the filters), the "+" and the status line; #app is the
+  content slot.
+-->
+<div id="app" class="app sdk-slot" hidden>
+  <main id="body" class="body">
+    <!-- Week: this person's days -->
+    <section id="view-week" class="view" aria-label="Week" hidden>
+      <div class="sdk-card total-card">
+        <p class="big" data-slot="week-total"></p>
+        <p class="hint" data-slot="week-range"></p>
+      </div>
+      <div id="week-days"></div>
+    </section>
+
+    <!-- Everyone: by person and day, with totals -->
+    <section id="view-everyone" class="view" aria-label="Everyone" hidden>
+      <div class="sdk-card total-card">
+        <p class="big" data-slot="all-total"></p>
+        <p class="hint" data-slot="all-range"></p>
+      </div>
+      <div class="sdk-table-wrap" id="everyone-grid"></div>
+    </section>
+
+    <!-- By task or phase: every entry, by what it was spent on -->
+    <section id="view-work" class="view" aria-label="By task or phase" hidden>
+      <div id="work-groups"></div>
+    </section>
+  </main>
+
+  <!-- a time entry, in the editor window (host.ui.editor): a form for someone who may change it, read-only for anyone else. The
+       form standard (.sdk-form in the SDK) draws every field; this markup only says which fields there are and how wide. -->
+  <dialog id="editor" class="sdk-editor">
+    <form id="form" class="sdk-form" novalidate>
+      <h3 id="editor-title">Log time</h3>
+      <div class="sdk-hint" id="f-readonly" hidden></div>
+      <div class="sdk-hint" id="f-invoiced" hidden></div>
+      <label class="sdk-field" id="f-person-wrap" hidden><span class="sdk-label">Whose hours</span><select id="f-person" name="person"></select><span class="sdk-hint"></span></label>
+      <div class="sdk-form-row">
+        <div class="sdk-field sdk-m" role="group" aria-labelledby="f-day-label"><span class="sdk-label" id="f-day-label">Day</span><input id="f-day" name="day" type="date" required aria-labelledby="f-day-label"><span class="sdk-hint"></span></div>
+        <label class="sdk-field sdk-m"><span class="sdk-label">How long</span><input id="f-minutes" name="minutes" type="text" inputmode="decimal" autocomplete="off" placeholder="1:30" required aria-describedby="f-minutes-hint"><span class="sdk-hint" id="f-minutes-hint">Such as 1:30, 1.5 or 90m.</span></label>
+      </div>
+      <label class="sdk-field"><span class="sdk-label">Note</span><textarea id="f-note" name="note" rows="3" maxlength="1000" placeholder="What you did"></textarea><span class="sdk-hint"></span></label>
+      <div class="sdk-field" role="group" aria-labelledby="f-task-label">
+        <span class="sdk-label" id="f-task-label">Task</span>
+        <div class="task-line">
+          <span class="task-name" id="f-task-name">None</span>
+          <button class="btn btn-small btn-quiet" type="button" id="f-task-pick"><span class="ic" data-icon="link"></span> <span data-slot="label">Pick a task</span></button>
+          <button class="btn btn-small btn-quiet" type="button" id="f-task-clear" hidden>Remove</button>
+        </div>
+        <span class="sdk-hint"></span>
+      </div>
+      <label class="sdk-field" id="f-phase-wrap" hidden><span class="sdk-label">Phase</span><select id="f-phase" name="phase"></select><span class="sdk-hint"></span></label>
+      <div class="sdk-choice-list" id="f-billable-wrap" hidden><label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Billable</span></span><input id="f-billable" name="billable" type="checkbox" class="sdk-switch" role="switch"></label></div>
+      <div class="sdk-hint" id="f-by"></div>
+      <div class="sdk-form-error" id="f-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions" id="f-actions">
+        <button class="btn btn-danger" type="button" id="f-delete" hidden>Delete</button>
+        <button class="btn btn-quiet" type="button" id="f-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="f-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<div id="loading" class="msg" aria-busy="true"><div class="sdk-skel-list"><div class="sdk-skel sdk-skel-block"></div><div class="sdk-skel sdk-skel-block"></div><div class="sdk-skel sdk-skel-block"></div></div></div>
+<div id="msg" class="sdk-empty" hidden></div>
+
+<!-- ============================ templates ============================ -->
+
+<template id="tpl-group"><section class="sdk-list-group"><h2 class="sdk-group-head"><span class="ic" data-icon=""></span><span data-slot="title"></span><span class="sdk-group-count"><span class="total-words" data-slot="total"></span></span></h2><div class="sdk-list rows"></div></section></template>
+
+<!-- a time entry. The element gets data-id. -->
+<template id="tpl-entry">
+  <article class="sdk-row entry-row">
+    <button class="sdk-open entry-main" type="button" data-action="open">
+      <span class="main">
+        <span class="title" data-slot="title"></span>
+        <span class="sub" data-slot="sub"></span>
+        <span class="marks"><span class="sdk-chip-tag" data-tone="neutral" data-slot="billable" hidden></span><span class="sdk-chip-tag" data-tone="info" data-slot="invoiced" hidden></span></span>
+      </span>
+      <span class="length" data-slot="length"></span>
+    </button>
+  </article>
+</template>
+
+<template id="tpl-none"><p class="hint none" data-slot="text"></p></template>
+
+<!-- Everyone: the shared table (.sdk-table), people by day; it scrolls sideways in a narrow window and the names stay -->
+<template id="tpl-grid"><table class="sdk-table grid"><thead><tr></tr></thead><tbody></tbody><tfoot><tr></tr></tfoot></table></template>
+
+<template id="tpl-state"><div class="sdk-empty"><span class="ic" data-icon="clock"></span><h2 class="sdk-empty-title" data-slot="title"></h2><p class="sdk-empty-text" data-slot="text"></p><div class="sdk-empty-actions"><button class="btn btn-primary" type="button" data-action="add" hidden><span class="ic" data-icon="plus"></span> Log time</button></div></div></template>
+
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

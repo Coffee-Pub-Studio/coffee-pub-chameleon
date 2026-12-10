@@ -39,6 +39,10 @@
     "version": "0.1.16",
     "hash": "0f03de5a254fe51d"
   },
+  "timesheets": {
+    "version": "0.1.0",
+    "hash": "557b7763f5a2962f"
+  },
   "todo": {
     "version": "1.15.42",
     "hash": "2b11d273b70eb09e"
