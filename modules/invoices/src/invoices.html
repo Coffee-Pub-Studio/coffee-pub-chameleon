@@ -13,7 +13,7 @@
   The page and every piece of markup the script clones. The script fills a clone by hooks only:
     [data-slot=name]   set its textContent (or hide it when there is no value)
     [data-icon=name]   replace its content with host.ui.icon(name)
-  The host draws the title (and Back while a draft is open), the toolbar row (the views), the "+" and the status line; #app is the
+  The host draws the title (and Back while an invoice is open), the toolbar row (the views), the "+" and the status line; #app is the
   content slot. In a space: Invoices, Clients and Rates. On the module's own page (the environment): Clients and Rates.
 -->
 <div id="app" class="app sdk-slot" hidden>
@@ -25,8 +25,11 @@
       <div id="invoice-rows"></div>
     </section>
 
-    <!-- A draft: the client, the dates, what there is to bill, the lines, the taxes, the notes and the totals -->
-    <section id="view-draft" class="view" aria-label="Draft invoice" hidden>
+    <!-- One invoice. A draft: the client, the dates, what there is to bill, the lines, the taxes, the notes, the totals and Send.
+         A sent, paid or void one, as it was sent: the number and days, who it is billed to and from, the lines, the taxes, the
+         totals, the payments (Record a payment) and the notes; "Void" across a void one. -->
+    <section id="view-draft" class="view" aria-label="Invoice" hidden>
+      <p class="void-mark" id="void-mark" hidden>Void</p>
       <div class="sdk-card draft-head">
         <header class="sdk-card-head">
           <div class="sdk-card-main"><h2 class="sdk-card-title" data-slot="draft-title"></h2></div>
@@ -34,6 +37,7 @@
         </header>
         <p class="hint" data-slot="draft-client"></p>
         <p class="hint" data-slot="draft-currency"></p>
+        <dl class="sums facts" id="facts" hidden></dl>
         <form id="dates-form" class="sdk-form" novalidate>
           <div class="sdk-form-row">
             <div class="sdk-field sdk-m" role="group" aria-labelledby="d-from-label"><span class="sdk-label" id="d-from-label">From</span><input id="d-from" name="from" type="date" aria-labelledby="d-from-label"><span class="sdk-hint"></span></div>
@@ -66,11 +70,23 @@
         <dl class="sums" id="sums"></dl>
       </div>
 
+      <section class="sdk-list-group" id="pay-group" aria-labelledby="pay-head" hidden>
+        <h2 class="sdk-group-head" id="pay-head"><span class="ic" data-icon="money-bill"></span><span>Payments</span><span class="sdk-group-count" data-slot="pay-count"></span></h2>
+        <p class="hint" data-slot="paid-words"></p>
+        <div class="sdk-list" id="pay-rows"></div>
+        <div class="group-actions"><button class="btn btn-small" type="button" id="pay-add"><span class="ic" data-icon="plus"></span> Record a payment</button></div>
+      </section>
+
       <form id="notes-form" class="sdk-form" novalidate>
         <label class="sdk-field"><span class="sdk-label">Notes</span><textarea id="d-notes" name="notes" rows="3" maxlength="2000" placeholder="Printed under the lines, such as how to pay"></textarea><span class="sdk-hint"></span></label>
       </form>
 
-      <div class="group-actions end"><button class="btn btn-danger" type="button" id="draft-delete">Delete this draft</button></div>
+      <p class="hint" id="send-why" hidden></p>
+      <div class="group-actions end">
+        <button class="btn btn-danger" type="button" id="draft-delete">Delete this draft</button>
+        <button class="btn btn-danger" type="button" id="invoice-void" hidden>Void this invoice</button>
+        <button class="btn btn-primary" type="button" id="draft-send" hidden><span class="ic" data-icon="paper-plane"></span> Send</button>
+      </div>
     </section>
 
     <!-- Clients: the business's clients, one list for the whole environment -->
@@ -138,6 +154,23 @@
         <button class="btn btn-danger" type="button" id="x-delete" hidden>Remove</button>
         <button class="btn btn-quiet" type="button" id="x-cancel">Cancel</button>
         <button class="btn btn-primary" type="submit" id="x-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A payment on a sent invoice: the day, the amount and a note -->
+  <dialog id="pay-editor" class="sdk-editor">
+    <form id="pay-form" class="sdk-form" novalidate>
+      <h3>Record a payment</h3>
+      <div class="sdk-form-row">
+        <div class="sdk-field sdk-m" role="group" aria-labelledby="p-day-label"><span class="sdk-label" id="p-day-label">Day paid</span><input id="p-day" name="day" type="date" aria-labelledby="p-day-label"><span class="sdk-hint"></span></div>
+        <div class="sdk-field sdk-m" role="group" aria-labelledby="p-amount-label"><span class="sdk-label" id="p-amount-label">Amount</span><span class="sdk-group sdk-money"><input id="p-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" aria-labelledby="p-amount-label"><span class="sdk-unit" data-slot="unit"></span></span><span class="sdk-hint" id="p-left"></span></div>
+      </div>
+      <label class="sdk-field"><span class="sdk-label">Note</span><input id="p-note" name="note" type="text" maxlength="200" autocomplete="off" placeholder="Such as a bank transfer"><span class="sdk-hint"></span></label>
+      <div class="sdk-form-error" id="p-error" role="alert" hidden></div>
+      <div class="sdk-editor-actions">
+        <button class="btn btn-quiet" type="button" id="p-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="p-save">Record</button>
       </div>
     </form>
   </dialog>

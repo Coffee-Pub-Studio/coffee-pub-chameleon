@@ -108,7 +108,7 @@ await test('manifest: every bundled module reads, guards and all; Polls, Budget,
     }
     else if (id === 'invoices') {
       assert.equal(m.guards.clear, 'owner');
-      assert.deepEqual(m.guards.keys.map((r) => [r.key, r.owner || null, Object.keys(r.fields)]), [['invoice:{id}', null, ['state', 'currency', 'lines', 'taxes', 'totals']], ['client:{id}', null, ['name', 'rate']], ['rate:{id}', null, ['amount']]], 'invoices: the shape of an invoice, a client and a rate');
+      assert.deepEqual(m.guards.keys.map((r) => [r.key, r.owner || null, Object.keys(r.fields)]), [['invoice:{id}', null, ['state', 'currency', 'lines', 'taxes', 'totals', 'number', 'payments', 'notes']], ['counter:{id}', null, ['next']], ['client:{id}', null, ['name', 'rate']], ['rate:{id}', null, ['amount']]], 'invoices: the shape of an invoice, the number counter, a client and a rate');
     }
     else if (id !== 'travel') assert.equal(m.guards, null, `${id} declares none`);
     if (id === 'travel') assert.deepEqual(m.guards.hidden, ['cost', 'estimate', 'confirm', 'paidBy']);

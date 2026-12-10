@@ -23,6 +23,7 @@
 .marks { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .marks:not(:has(:not([hidden]))) { display: none; }
 .amount { font-size: var(--text-14); font-weight: var(--weight-strong); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.is-void .amount { color: var(--text-muted); text-decoration: line-through; }
 .offer-row { align-items: center; gap: var(--space-2); }
 .offer-row .row-main { padding: var(--space-1) var(--space-2); }
 .none { padding: var(--space-1) var(--space-2); }
@@ -39,6 +40,11 @@
 .sum dt { color: var(--text-muted); font-size: var(--text-12); overflow-wrap: anywhere; }
 .sum dd { margin: 0; font-size: var(--text-14); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sum.total dt, .sum.total dd { color: var(--text-primary); font-size: var(--text-16); font-weight: var(--weight-strong); }
+/* A sent invoice's number, days and who it is billed to and from: the words may run to several lines (an address). */
+.facts dd { white-space: pre-line; text-align: end; overflow-wrap: anywhere; min-width: 0; }
+
+/* ---- a void invoice: "Void" across the top; the record stays readable under it ---- */
+.void-mark { margin: 0; padding: var(--space-2); border: 2px solid var(--danger); border-radius: var(--radius-medium); color: var(--danger); text-align: center; font-size: var(--text-16); font-weight: var(--weight-strong); text-transform: uppercase; }
 
 /* A narrow window (a phone, a thin dock): the amount goes under the words, so the words keep the row's width. */
 .narrow .row-main { grid-template-columns: minmax(0, 1fr); gap: var(--space-0); }

@@ -1,10 +1,10 @@
 {
   "id": "invoices",
   "name": "Invoices",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "file-invoice-dollar",
   "color": "gold",
-  "description": "Bill your clients for the hours and costs in a {space}: clients, rates and draft invoices.",
+  "description": "Bill your clients for the hours and costs in a {space}: clients, rates, invoices with numbers, and the payments on them.",
   "author": "Coffee Pub",
   "scope": [
     "environment",
@@ -78,7 +78,16 @@
           "currency": { "type": "string", "required": true },
           "lines": { "type": "array", "maxLength": 200 },
           "taxes": { "type": "array", "maxLength": 10 },
-          "totals": { "type": "object", "required": true }
+          "totals": { "type": "object", "required": true },
+          "number": { "type": "string", "maxLength": 40 },
+          "payments": { "type": "array", "maxLength": 100 },
+          "notes": { "type": "string", "maxLength": 2000 }
+        }
+      },
+      {
+        "key": "counter:{id}",
+        "fields": {
+          "next": { "type": "number", "required": true, "min": 1, "max": 999999999 }
         }
       },
       {
