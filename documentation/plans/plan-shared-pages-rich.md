@@ -1,18 +1,20 @@
 # Rich Shared Pages Plan
 
-**Audience:** Thomas decides every question under "Questions for Thomas". server-development builds the document's new
+**Audience:** Thomas decided questions 1, 4, 8 and 10 on 2026-12-10; the rest are small choices he can change (see "Questions for Thomas"). server-development builds the document's new
 shape, its check on the server, the picture copies, the picture route and the checks; experience-design builds the
 drawing piece for the shared page, the share sheet's preview and the core Markdown helper, and moves the Itinerary and
 Invoices onto the new shape; each module agent then adds its own **Share** entry; quality-assurance reads the server
 steps as a security change; content-manager documents.
 
-**Status:** draft, 2026-12-10, nothing decided beyond what #1654 records and nothing built. Drafted by product-planner
+**Status:** agreed in shape 2026-12-10; a try build; steps 1 to 3 are starting, nothing is built yet. Steps 4 onward wait
+on steps 1 to 3 being on `main`. Thomas answered questions 1, 4, 8 and 10 that day, in the project manager session (decisions
+3 to 6); the other questions are small choices taken on the planner's lean, each still open to him. Drafted by product-planner
 from GitHub #1654 ("Core: A shared page can carry formatted text and pictures"), where Thomas's words are recorded:
 "this is critical for every module, not only Documents. Sharing by link must work for all of them." The issue's scope:
 "the shared page must fit every module's content (rich text, pictures, tables, lists), not one module at a time; each
 module then adds its own Share entry and its 'what is included' list." It also folds in #1652 ("Core: a shared page can
 mark rows that cannot be left out"). It touches #1600 ([plan-vault-picture-address](plan-vault-picture-address.md))
-only at the question of Vault pictures (question 4). #1650 (guards) is not part of this plan. It is not in
+only at the question of Vault pictures (question 4, now decision 4). #1650 (guards) is not part of this plan. It is not in
 [TODO](../TODO.md) yet.
 
 **What was read.** `CLAUDE.md`; issues #1654, #1600 and #1652; [plan-share-link](plan-share-link.md) in full;
@@ -91,6 +93,22 @@ Recorded on #1654, Thomas, 2026-12-10:
    module's content ... not one module at a time; each module then adds its own Share entry and its 'what is
    included' list").
 
+Thomas, 2026-12-10, answering questions 1, 4, 8 and 10 in the project manager session:
+
+3. **The shape is the block model (option 1A), and it must scale to visually complex pages such as an invoice and an
+   itinerary.** In his words: "I assume this will scale for more visually complex things like invoicing and itineraries,
+   right? (we already share itineraries)". Reason: the Itinerary and Invoices already share and must not look worse
+   after the move. The block list therefore carries the visual structure those two need (see "The contract", "What
+   invoices and itineraries need"), as a requirement of steps 1 and 2.
+4. **Pictures: a module's own uploads only, at first.** Vault pictures are a later decision (question 4, option a).
+   Reason: the Vault's own links are made only by an owner or moderator, and a module never passes a Vault picture's
+   bytes on ([plan-vault-picture-address](plan-vault-picture-address.md), decision 3).
+5. **A module's Share entry is module-lane work once core steps 1 to 5 are on `main`** (question 8, option b). At that
+   time the project manager adds one line to `CLAUDE.md`: a manifest `share` addition for sharing is module-lane.
+   Reason: the server checks and filters everything on the page whatever the module sends.
+6. **The build kind is a try build; steps 1 to 3 start now** (question 10). Steps 4 onward wait until steps 1 to 3 are
+   on `main`.
+
 Carried from [plan-share-link](plan-share-link.md) and not changed by this plan: the link serves a stored copy its
 maker updates (decision 3); the `share` permission (decision 4); the ends (decision 5); each module's defaults; the
 maker's rule; the limits; the public page's headers.
@@ -144,7 +162,7 @@ maker's rule; the limits; the public page's headers.
 
 ## The contract
 
-Written for option 1A and option 2A. Words a person reads are placeholders where marked.
+Written for option 1A (decision 3) and option 2A. Words a person reads are placeholders where marked.
 
 ### The document, as the server accepts it
 
@@ -178,6 +196,8 @@ Written for option 1A and option 2A. Words a person reads are placeholders where
   - `quote` `{ blocks: [paragraph | list] }`, one level.
   - `code` `{ text }`, a plain string shown as written, in monospace.
   - `divider` `{}`.
+  - The blocks below, and the changes to `table` and `picture`, come from decision 3: see "What invoices and
+    itineraries need".
 - **Limits** (all placeholders for server-development to settle, except where a question asks Thomas): 2000
   characters a run and 10,000 a block; 200 runs a block; 100 blocks a row; 20 columns and 1000 rows a table; 500 list
   items a list; the existing section and row counts; the request at most 1 MB (question 9).
@@ -185,11 +205,41 @@ Written for option 1A and option 2A. Words a person reads are placeholders where
   reads as an HTML tag is still refused is question 2.
 - Anything else in the body is refused, not ignored, as today.
 
+### What invoices and itineraries need
+
+Decision 3 (Thomas, 2026-12-10): the block model must scale to visually complex pages such as an invoice and an
+itinerary. The list above is not enough for them, so the following is a requirement of **step 1** (the server accepts and
+checks each field and each limit) and **step 2** (the drawing piece draws each one, on the page, in the preview and in
+print). Shapes are placeholders for server-development and experience-design to settle with the same checks as the
+other blocks; every field is checked, nothing is free-form.
+
+- **a. `columns`** `{ columns: [[block]] }`: two or three columns of blocks, side by side on a wide screen and stacked on
+  a phone. For parts that sit beside each other, such as an invoice's business and billed-to. One level only; a column
+  holds no `columns`.
+- **b. Tables for money and totals.** `table` keeps its per-column `align` and gains an optional emphasised footer row or
+  `totals` rows (a final total drawn heavier) and a `compact` density (`compact?: true`). Money is aligned right by the
+  module's `align`; the table never guesses.
+- **c. `stamp`** `{ text, tone: 'neutral' | 'ok' | 'warn' | 'danger' }`, as a block or as an inline mark, for Paid,
+  Draft, Void and an itinerary's status words. It is always drawn with the words, never with colour alone; the tone only
+  adds an outline and a theme colour.
+- **d. A picture block at the top of a section or column** (a logo) with a small fixed width: the `picture` block's
+  `width` already allows it, and a column or a section's first block may be one. The logo comes from the module's own
+  uploads (decision 4), so it lands with step 4 and step 5.
+- **e. `field` groups.** When several `field` blocks follow each other, the page draws them as a two-column label and
+  value grid, with the label first; the server needs no new shape for it.
+- **f. Print.** A page break is avoided inside a table row; a total is kept with its table; a `columns` block that fits
+  a page is not split.
+
+What blocks do not give, said plainly: pixel-exact layout, custom fonts or brand colours, and free positioning of
+anything. The shared page stays one consistent look, drawn from the theme tokens, and the same for every module. A
+module's richer look beyond that (an invoice in a company's own colours and typeface, say) is out of scope here and would
+be a separate decision for Thomas.
+
 ### Pictures
 
 - `pictures` lists `{ id, from }`: `id` the document's own short name for it (`p1`), `from` `upload:<upload id>`, an
   upload of this module in this space's scope (or the environment's scope for a module that keeps uploads there). A
-  `vault:<file id>` is question 4.
+  `vault:<file id>` is not allowed (decision 4).
 - **On Make link and Update the shared copy**, the server, for each picture a kept block still names (one whose kind is
   on and whose row is not left out): checks the upload exists and that the maker may read the module there; copies its
   bytes; runs `cleanImage` again with the position always taken out; refuses anything that is not JPEG, PNG or WebP;
@@ -253,7 +303,7 @@ Written for option 1A and option 2A. Words a person reads are placeholders where
 The product is not released, so the old shape is replaced, not kept beside the new one (`CLAUDE.md`, Rules). In the
 same change as the server's new check: the Itinerary's and Invoices' `shareDocument` build `blocks` of `field` (and,
 for the Itinerary's notes, the core helper's blocks); Invoices marks its totals section `required` and drops its "Some
-lines are left out" note; both drop the `‹` swap if question 2 is answered b; both get a patch version bump. Links made
+lines are left out" note; both drop the `‹` swap (question 2, taken as b); both get a patch version bump. Links made
 before the change hold the old shape: the server answers them as ended, and test data is reset. Nothing reads the old
 shape after the change.
 
@@ -280,13 +330,14 @@ Steps 1 to 3 merge as one pull request, so `main` never has a shape the two modu
 stability). Each other step can be built and checked by itself.
 
 1. **The block model on the server** (server-development; core, security; M). `cleanDocument` for the new shape,
-   `required`, `about`, the limits, the drop rules for kinds and left-out rows; `tools/check-share-page.mjs` grows to
-   cover them.
+   `required`, `about`, the limits, the drop rules for kinds and left-out rows, and the visual structure of decision 3
+   (`columns`, table totals and `compact`, `stamp`, `field` groups); `tools/check-share-page.mjs` grows to cover them.
 2. **The drawing piece, the preview and the core Markdown helper** (experience-design; core; M). Every block in
    `shared-document.js` and its stylesheet, print rules, required rows in the sheet, `about` in the SDK and the sheet,
-   the helper; `tools/check-share-page-ui.mjs` grows.
+   the helper, and the drawing of decision 3's structure (columns, totals, stamps, field grid, print rules);
+   `tools/check-share-page-ui.mjs` grows.
 3. **The Itinerary and Invoices moved across** (experience-design in the same pull request; S each; patch version
-   bumps). As "Moving the two users across".
+   bumps). As "Moving the two users across", using decision 3's structure so neither looks worse than today.
 4. **Pictures on the server** (server-development; core, security; M to L). `pictures`, the copy and its cleaning, the
    folder, the limits, the picture route and its headers, the removal and the sweep; a new
    `tools/check-share-page-pictures.mjs` [placeholder name].
@@ -315,12 +366,16 @@ stability). Each other step can be built and checked by itself.
   px and 320 px, light and dark: every block, a wide table scrolling sideways, and the print preview.
 - **Step 3, checked by a tool:** `npm run check:module -- travel` and `-- invoices`; **by looking:** each module's
   sheet and public page show what they show today.
+- **Step 3, decision 3, by looking:** the Itinerary's and Invoices' current shared documents render at least as well as
+  today after step 3. The invoice shows its logo block (once pictures land, steps 4 and 5), a two-column header, aligned
+  money and an emphasised total; the itinerary keeps its days, times and status words. Checked in a dev browser at
+  desktop width, 390 px and 320 px, light and dark, and in print.
 - **Step 4, checked by a tool:** a picture opens with the token and not without; a password link's picture needs the
   cookie; a turned off, ended or erased link's picture answers as ended and its folder is gone; an upload of another
   module or space is refused; a picture that is not JPEG, PNG or WebP is refused; a JPEG with a position in its EXIF
   comes out with none; the answer holds no upload id or file name; the headers are as listed; the limits answer 413
   and the stream limit 429.
-- **Step 5 to 7, by looking**, as step 2, with pictures; and each module's own checks.
+- **Step 5 to 7, by looking**, as step 2, with pictures; and each module's own checks. Under decision 6 these are try builds, with no independent review.
 - **Not checked here:** a hosted install behind a real proxy; what a real chat app's link preview fetches; a real
   screen reader; a real phone. **Not checkable without a real LiveKit call:** nothing here touches a call.
 
@@ -343,48 +398,66 @@ stability). Each other step can be built and checked by itself.
 
 ## Questions for Thomas
 
+Questions 1, 4, 8 and 10 are answered (Thomas, 2026-12-10, decisions 3 to 6). The others are small choices, taken on the
+planner's lean by the rule in `CLAUDE.md` ("Decisions stick"), and each is still open to Thomas to change.
+
 1. **What shape does a shared page take?** a) A small block model the server checks field by field (headings, text
    with bold and links, lists, task lists, tables, pictures with captions, quotes, code, dividers); no HTML. b)
    Cleaned HTML, which needs a new library on the server and is a known source of security faults. c) A finished
    page, PDF or picture made by the module, which the server cannot check and a screen reader cannot read. d) Add a
    picture line and a table line to today's rows and stop there. **Recommend a.** **Blocks** every step.
+   **Answered 2026-12-10, option a** (decision 3), with the requirement that it scales to invoices and itineraries.
 2. **May shared text hold a `<` as written?** Today the server refuses anything that looks like an HTML tag, so the
    Itinerary and Invoices change "a <b" into "a ‹b". a) Keep refusing; modules keep changing the character. b) Stop
    refusing, because the page draws every word as plain text, and add a tool check that the drawing piece never treats
    text as HTML. c) Keep refusing, but core changes the character for the modules. **Recommend b:** a person's words
    stay exact, and the safety lives in one place that is checked. **Blocks** step 1.
+   **Taken on the planner's lean (Thomas not asked, 2026-12-10): b.** The server stops refusing `<`, and a tool check
+   proves the drawing piece never treats text as HTML. Steps 1 and 3 drop the `‹` swap.
 3. **Who turns a module's Markdown into blocks?** a) Each module, its own converter. b) Core, for the small Markdown
    most modules write (bold, italic, links, lists, quotes, code); Documents turns only its own extras (tables, task
    lists, its pictures) into blocks itself. c) Core, for all of Documents' Markdown too. **Recommend b:** Research,
    the Itinerary, the Whiteboard and To-do write the same small Markdown, so a third copy is not built; Documents'
    dialect is only Documents'. **Blocks** step 2.
+   **Taken on the planner's lean (Thomas not asked, 2026-12-10): b.** Core does the small Markdown `host.util.markdown`
+   handles; Documents turns its own extras itself.
 4. **May a picture from the Vault go on a shared page?** The Vault's own links are made only by an owner or moderator
    and end within 30 days, and the Vault picture plan says a module never passes a Vault picture's bytes on. a) Not
    at first: only a module's own uploaded pictures; Vault pictures are left out and the sheet says so. b) Yes, under
    the page link's rules (anyone with `share`, Never allowed). c) Yes, but only for someone who could make a Vault
    link, and the link then ends within 30 days. **Recommend a,** with b or c planned once Documents' Vault pick
    exists. **Blocks** step 4 only.
+   **Answered 2026-12-10, option a** (decision 4).
 5. **How large may a shared page's pictures be?** a) 10 MB a picture, 50 pictures and 50 MB a link [placeholders].
    b) Smaller: each picture shown at a reading size only (the small copy, at most 400 KB). c) No picture limit beyond
    the module's own upload limits. **Recommend a:** the same picture a person sees, with a cap that keeps one link
    from filling the disk. **Blocks** step 4.
+   **Taken on the planner's lean (Thomas not asked, 2026-12-10): a.** 10 MB a picture, 50 pictures and 50 MB a link, as
+   placeholders; over a limit answers 413.
 6. **When a person deletes an object that has share links (a document, an invoice):** a) the links keep working until
    they end or are turned off, as today. b) The links are turned off with it, and the delete question says so ("Its 2
    share links stop working." [placeholder]). c) The delete question asks whether to turn them off. **Recommend b:** a
    deleted thing stops being public, and the person is told. **Blocks** step 8 only.
+   **Taken on the planner's lean (Thomas not asked, 2026-12-10): b.** Links are turned off with their object, and the
+   delete question says so.
 7. **Which modules come after Documents?** a) Each on your word, one at a time. b) Research, To-do and Goals next, as
    one batch. c) Every module in the list above, as soon as each agent is free. **Recommend a,** after Documents.
    **Blocks** step 7.
+   **Taken on the planner's lean (Thomas not asked, 2026-12-10): a.** One module at a time, on Thomas's word, after
+   Documents.
 8. **Is a module's Share entry module-lane work?** It adds `share` to the manifest's permissions, which `CLAUDE.md`
    counts as core. a) Keep it core: each Share entry is reviewed as a core change. b) Make adding `"share": { "page":
    true }` and the `share` permission module-lane work once steps 1 to 5 are on `main`, because the server checks and
    filters everything on the page whatever the module sends. c) The project manager adds the manifest lines in a small
    core change; the module agent does the rest in its own lane. **Recommend b.** **Blocks** step 6 and on, as a process
    rule.
+   **Answered 2026-12-10, option b** (decision 5): once steps 1 to 5 are on `main`.
 9. **How large may a shared page's text be?** a) 1 MB a request, so a long document fits. b) Keep 256 KB. c) 4 MB.
    **Recommend a.** **Blocks** step 1.
+   **Taken on the planner's lean (Thomas not asked, 2026-12-10): a.** 1 MB a request.
 10. **The build kind** for steps 1, 4 and 9, which change a public route and what it serves. Nothing is built until you
     say "go" and name it. **Blocks** every step.
+    **Answered 2026-12-10: a try build** (decision 6); steps 1 to 3 start now.
 
 ## Where this meets earlier plans
 
@@ -394,17 +467,20 @@ stability). Each other step can be built and checked by itself.
   checked links on the page. Once agreed, plan-share-link's lines need a note pointing here (content-manager).
 - **[plan-attachments-vault](plan-attachments-vault.md), section 12:** "the only way in from outside is a share link"
   for files. A picture on a page link is a second way a file's bytes leave. Kept to the module's own uploads by
-  question 4's recommendation; the Vault's files are untouched.
+  decision 4; the Vault's files are untouched.
 - **[plan-vault-picture-address](plan-vault-picture-address.md), decision 3** and its rule that a module never passes
-  a Vault picture's bytes on: question 4.
+  a Vault picture's bytes on: kept as decision 4 says.
 - **[plan-documents-pictures](plan-documents-pictures.md), decision 8:** a guest sees a document's pictures when they
   can read it. Not changed; a guest never shares (plan-share-link decision 4).
 - **`CLAUDE.md`, the module lane:** the request says each module adds its Share entry as a module-lane change; a
-  manifest's permissions are core. Question 8.
+  manifest's permissions are core. Decision 5 settles it: module-lane once steps 1 to 5 are on `main`.
 
 ## What is not decided
 
-- Everything under "Questions for Thomas".
+- The small choices under "Questions for Thomas" (2, 3, 5, 6, 7 and 9), taken on the planner's lean and open to Thomas.
+- The exact shapes of decision 3's added blocks, which server-development and experience-design settle against the
+  checks.
+- Whether a module's richer look beyond the one shared look is ever wanted (decision 3 puts it out of scope).
 - The exact limits marked as placeholders, and the helper's name.
 - How Documents splits a document into rows (one row, or one row a heading's part so a part can be left out): the
   Documents agent's, in its own plan.
