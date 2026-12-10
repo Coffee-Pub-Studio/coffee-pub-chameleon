@@ -1,7 +1,7 @@
 {
   "id": "invoices",
   "name": "Invoices",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "icon": "file-invoice-dollar",
   "color": "gold",
   "description": "Bill your clients for the hours and costs in a {space}: clients, rates, invoices with numbers, and the payments on them.",
@@ -64,6 +64,14 @@
       }
     }
   ],
+  "share": {
+    "page": true
+  },
+  "uploads": {
+    "types": ["image/jpeg", "image/png", "image/webp"],
+    "maxBytes": 2097152,
+    "maxFiles": 5
+  },
   "access": {
     "read": "view",
     "write": "edit"
@@ -132,6 +140,12 @@
       "maxLength": 60,
       "default": "",
       "help": "Printed on invoices when you give one, such as a VAT number."
+    },
+    {
+      "key": "logoNote",
+      "label": "Your logo",
+      "type": "note",
+      "help": "Add your logo on the Invoices page, under Logo. It prints at the top of every invoice."
     },
     {
       "key": "numberPrefix",

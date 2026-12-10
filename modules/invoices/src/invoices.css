@@ -46,6 +46,50 @@
 /* ---- a void invoice: "Void" across the top; the record stays readable under it ---- */
 .void-mark { margin: 0; padding: var(--space-2); border: 2px solid var(--danger); border-radius: var(--radius-medium); color: var(--danger); text-align: center; font-size: var(--text-16); font-weight: var(--weight-strong); text-transform: uppercase; }
 
+/* ---- Logo (the module's own page) ---- */
+.logo-box { display: grid; justify-items: start; }
+.logo-pic { display: block; max-width: min(100%, 320px); max-height: 160px; object-fit: contain; border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); padding: var(--space-2); background: var(--surface-card); }
+
+/* ---- the printed page (invoices-lib-print.js, printHtml): on screen it is never shown; while it prints it is all that is. The host
+   prints in the theme's light colours on white paper (public/print-paper.js), so the tokens below are the light ink. ---- */
+.inv-print { display: none; }
+@media print {
+  .app.inv-printing { display: block; height: auto; overflow: visible; background: none; padding: 0; }
+  .app.inv-printing > :not(#inv-print) { display: none !important; }
+  .app.inv-printing > #inv-print { display: block; }
+}
+.ip-sheet { position: relative; display: grid; gap: var(--space-5); color: var(--text-primary); font-size: var(--text-12); line-height: 1.4; }
+.ip-sheet p { margin: 0; }
+.ip-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-5); }
+.ip-from { display: grid; gap: var(--space-0); max-width: 60%; }
+.ip-logo { display: block; max-width: 220px; max-height: 96px; object-fit: contain; margin-bottom: var(--space-2); }
+.ip-name { font-size: var(--text-16); font-weight: var(--weight-strong); }
+.ip-addr { white-space: pre-line; overflow-wrap: anywhere; }
+.ip-what { display: grid; gap: var(--space-2); justify-items: end; text-align: end; }
+.ip-title { margin: 0; font-size: var(--text-28); font-weight: var(--weight-strong); line-height: 1.1; }
+.ip-facts, .ip-sums { margin: 0; display: grid; gap: var(--space-1); }
+.ip-fact, .ip-sum { display: flex; justify-content: space-between; gap: var(--space-4); }
+.ip-fact dt, .ip-sum dt { color: var(--text-muted); }
+.ip-fact dd, .ip-sum dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ip-to { display: grid; gap: var(--space-0); }
+.ip-label { margin: 0 0 var(--space-1); font-size: var(--text-11); font-weight: var(--weight-strong); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ip-lines { width: 100%; border-collapse: collapse; }
+.ip-lines th { font-size: var(--text-11); font-weight: var(--weight-strong); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--text-primary); }
+.ip-lines th, .ip-lines td { padding: var(--space-1) var(--space-2); vertical-align: top; }
+.ip-lines th:first-child, .ip-lines td:first-child { padding-left: 0; }
+.ip-lines th:last-child, .ip-lines td:last-child { padding-right: 0; }
+.ip-lines td { border-bottom: 1px solid var(--edge-hairline); }
+.ip-lines tr { break-inside: avoid; }
+.ip-text { text-align: start; overflow-wrap: anywhere; }
+.ip-num { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ip-sums { justify-self: end; min-width: min(100%, 280px); break-inside: avoid; }
+.ip-sum.ip-total { border-top: 1px solid var(--text-primary); padding-top: var(--space-1); font-size: var(--text-14); font-weight: var(--weight-strong); }
+.ip-sum.ip-total dt { color: var(--text-primary); }
+.ip-notes { break-inside: avoid; }
+/* "Draft" or "Void" across the page, behind the words. */
+.ip-stamp { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; pointer-events: none; font-size: calc(var(--text-40) * 3); font-weight: var(--weight-strong); text-transform: uppercase; letter-spacing: 0.1em; transform: rotate(-24deg); opacity: 0.14; color: var(--text-primary); }
+.is-void .ip-stamp { color: var(--danger); opacity: 0.22; }
+
 /* A narrow window (a phone, a thin dock): the amount goes under the words, so the words keep the row's width. */
 .narrow .row-main { grid-template-columns: minmax(0, 1fr); gap: var(--space-0); }
 .narrow .offer-row { flex-wrap: wrap; }

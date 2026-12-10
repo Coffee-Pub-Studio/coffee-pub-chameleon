@@ -14,7 +14,8 @@
     [data-slot=name]   set its textContent (or hide it when there is no value)
     [data-icon=name]   replace its content with host.ui.icon(name)
   The host draws the title (and Back while an invoice is open), the toolbar row (the views), the "+" and the status line; #app is the
-  content slot. In a space: Invoices, Clients and Rates. On the module's own page (the environment): Clients and Rates.
+  content slot. In a space: Invoices, Clients and Rates. On the module's own page (the environment): Clients, Rates and Logo.
+  Print adds #inv-print (invoices-lib-print.js, printHtml) to #app while it prints; nothing else of #app is printed.
 -->
 <div id="app" class="app sdk-slot" hidden>
   <main id="body" class="body">
@@ -98,6 +99,17 @@
     <section id="view-rates" class="view" aria-label="Rates" hidden>
       <p class="hint">A rate per hour for each person. A client with its own rate replaces these for its invoices.</p>
       <div class="sdk-list" id="rate-rows"></div>
+    </section>
+
+    <!-- Logo: the business's logo, one picture for the whole environment, printed at the top of every invoice -->
+    <section id="view-logo" class="view" aria-label="Logo" hidden>
+      <p class="hint">Printed at the top of every invoice, sent ones too. A shared link shows no pictures.</p>
+      <div id="logo-box" class="logo-box"></div>
+      <div class="group-actions" id="logo-actions" hidden>
+        <button class="btn btn-danger" type="button" id="logo-remove">Remove</button>
+        <button class="btn" type="button" id="logo-change"><span class="ic" data-icon="image"></span> Change the logo</button>
+      </div>
+      <input type="file" id="logo-file" hidden aria-label="Choose a logo">
     </section>
   </main>
 
