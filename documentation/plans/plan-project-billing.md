@@ -2,7 +2,7 @@
 
 **Audience:** Thomas, who decides whether Project work can be billed; the Project module agent, Timesheets' module agent and Invoices' module agent, who would each build their part in their own lane once he decides; server-development, only if a core piece is chosen (options C and D).
 
-**Status:** Draft for Thomas, 2026-12-11. Nothing is decided and nothing is built. Thomas asked, "Yes, plan it": whether Project work (the Project module, id `schedule`, with its Board and sizes) can become billable on Invoices and Timesheets. The Invoices module agent has answered on issue #1643 that Invoices needs nothing from Project and will not guess a design until Thomas says what he wants. This plan therefore stays short: what already works, the smallest things that could be added, and what each would cost. Read for it: [plan-timesheets-invoicing](plan-timesheets-invoicing.md), [plan-projects-kanban](plan-projects-kanban.md), [plan-projects-sizing-burndown](plan-projects-sizing-burndown.md), `modules/schedule`, `modules/timesheets` (0.1.0), `modules/invoices` (0.1.4), and issue #1643 with its comments. Nothing was run.
+**Status:** Decided 2026-12-11: option A, nothing new to build. Thomas asked, "Yes, plan it": whether Project work (the Project module, id `schedule`, with its Board and sizes) can become billable on Invoices and Timesheets. He chose to add nothing: hours logged against a Project card already bill through Timesheets and Invoices, and a fixed fee is a hand line on an invoice. The Invoices module agent had answered on issue #1643 that Invoices needs nothing from Project. Options B to D are kept below as considered and not wanted now. Read for it: [plan-timesheets-invoicing](plan-timesheets-invoicing.md), [plan-projects-kanban](plan-projects-kanban.md), [plan-projects-sizing-burndown](plan-projects-sizing-burndown.md), `modules/schedule`, `modules/timesheets` (0.1.0), `modules/invoices` (0.1.4), and issue #1643 with its comments. Nothing was run.
 
 ## What it is today
 
@@ -13,6 +13,12 @@
 - **Hours do not feed phase pace or the burndown** (plan-timesheets-invoicing, small choice 8; sizing decision 3). That stays.
 
 So, today, work done on a Project card is already billable by the hours spent on it: log the time against the card, mark it billable, and bill it from Invoices. What is not possible is a fixed price for a card, a card that says "this is billable work", or an hours estimate.
+
+## Decisions
+
+Thomas, 2026-12-11:
+
+1. **Project work bills through Timesheets, as it does today; nothing is added.** Log time against the card in Timesheets, mark it billable and bill it from Invoices. A fixed fee is a hand line on the invoice. Reason: it already works, and no case needs a billable mark, an estimate or a priced card yet. Nothing to build; the Project, Timesheets and Invoices module agents change nothing.
 
 ## Reuse check
 
@@ -25,13 +31,13 @@ So, today, work done on a Project card is already billable by the hours spent on
 | Who may read a price | `guards.hidden` (guests only) | 2, extend core, if a price is chosen | A price on a card is read by every member who sees Project; keeping it to owners and moderators needs a new guard. |
 | A fixed price in the invoice | `lines[]` with `amount` and a `ref` | 1, use it | An invoice line already holds an amount and a pointer; a hand line already works today for a fixed fee. |
 
-## Options
+## Considered, not wanted now
 
-All options keep Invoices and Timesheets working alone, and Project working without them. Each says what would have to be added and by whom.
+A is decided (decision 1). B to D are kept as the reasons and as a start if a real need comes. All options keep Invoices and Timesheets working alone, and Project working without them. Each says what would have to be added and by whom.
 
-### A. Nothing: bill the hours spent on a card (the planner's lean)
+### A. Nothing: bill the hours spent on a card (decided)
 
-Log time against the card in Timesheets and bill it from Invoices, as today. A fixed fee is a hand line on the invoice. Costs nothing and rules out nothing; the user guides say it. Owner: nobody builds; content-manager adds a line to the Project and Timesheets guides if Thomas wants it said. Rules out: a card that carries its own billable mark, a price or an estimate.
+Log time against the card in Timesheets and bill it from Invoices, as today. A fixed fee is a hand line on the invoice. Costs nothing. Owner: nobody builds. Rules out: a card that carries its own billable mark, a price or an estimate.
 
 ### B. A "billable" mark on a card that Timesheets reads
 
@@ -57,36 +63,14 @@ A card gets a price; when it is done and billable, Invoices offers it as a line,
 
 The largest option: three modules and a core step. It fits fixed-price work (a milestone for a fee). It is the only option that bills something other than hours or a Budget cost.
 
-## Taken on the planner's lean
-
-Small choices, so the build has no gaps; Thomas may overturn any.
-
-- Whatever is chosen, hours stay out of phase pace and out of the burndown.
-- No option changes Timesheets' stored entry or an Invoices sent invoice.
-- Billing stays one space per invoice; a card's work is billed on the space's invoice (plan-timesheets-invoicing, decision 6).
-- Currency follows the invoice's: a price in another currency is refused, as for a cost.
-
 ## Left to build, in order
 
-Nothing, if Thomas chooses A. If he chooses another:
-
-1. **B:** the Project key and switch (Project module agent, module lane), the summary mapping (server-development, core review), then Timesheets' prefill (Timesheets' module agent, module lane).
-2. **D:** the core summary field and, if wanted, the member guard (server-development); Project's price and switch (Project module agent); Invoices' source (Invoices module agent). Core first, then the two modules in either order.
-3. **C:** Project's estimate, then Timesheets' prefill (both module lane).
+Nothing.
 
 ## Verify
 
-- A: nothing to check; read as plan only. A live pass can log time against a card and bill it on a local server.
-- B and C: `npm run check:module -- schedule` and `npm run check:module -- timesheets`, with cases for the stored key, the summary, the prefill, and `host.objects.billable()` still offering only time entries and costs to Invoices.
-- D: also `npm run check:module -- invoices` (a priced done card is offered, a draft or sent invoice takes it off the next offer, a void frees it, a card with a price is not listed by Budget's `has=amount`), and the core check for the new summary field and guard.
-- Not checkable here: the modules inside a space's canvas during a call (no LiveKit server locally; read as code only).
+Nothing to check. A live pass can log time against a card and bill it on a local server. Not checkable here: the modules inside a space's canvas during a call (no LiveKit server locally; read as code only).
 
 ## What is not decided
 
-Everything: the choice below. If B, C or D is chosen, the build kind is Thomas's to name.
-
-## Questions for Thomas
-
-1. **What should Project work do for billing?** (a) Nothing new: log time against the card and bill the hours, as today (the planner's lean). (b) A billable mark on a card that starts a new time entry as billable. (c) An hours estimate on a card that prefills a time entry. (d) A price on a card, offered as an invoice line when it is done.
-2. **If (d): where does the price live?** (a) On a card. (b) On a milestone only, billing its whole piece of work.
-3. **If (d): who may see a card's price?** (a) Anyone who sees Project, as every field today. (b) Owners and moderators only (needs a new core guard).
+Nothing. If a real case comes (a fixed price per milestone, a card marked billable), options B to D above are where to start, and the build kind is Thomas's to name.
