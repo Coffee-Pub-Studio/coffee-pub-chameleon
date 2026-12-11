@@ -4,7 +4,7 @@
 settings place and moves each level onto it; server-development extends the form check; each module's agent is told
 when its settings move; content-manager documents once Thomas calls for it.
 
-**Status:** decided 2026-12-11; steps 1 to 4 merged, and two decisions changed after Thomas used them live (7 and 9, the same day). From Thomas, 2026-12-11, with a screenshot of the
+**Status:** decided 2026-12-11; steps 1 to 4 merged, and three decisions changed after Thomas used them live (7, 9 and 10, the same day). From Thomas, 2026-12-11, with a screenshot of the
 space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of them) up", then the
 same day: "the details page is just part of the issue. I want the whole thing reorganized." He settled the organising
 principle after seeing a mockup (the Space, Environment and Host places at 420 px, wide and phone; the panel is now about 640 px, decision 9). Builds on
@@ -63,8 +63,8 @@ All Thomas, 2026-12-11.
 2. **The space's own sections:** Basics, People, Phases, Layout, Tags and AI.
    - Phases holds names and dates only; how a phase is measured is a setting of the module that measures it.
    - Layout keeps that name (not Tabs). AI is its own section.
-   - Delete is not a section: it is a button in the locked bar, beside Cancel and Save, with its own confirmation, on
-     every settings place where deleting exists.
+   - Delete is not a section: it is a button in the locked bar, at the left end, with Cancel and
+     Save at the right, with its own confirmation, on every settings place where deleting exists (see decision 10).
    - The call settings go under Conference; Budget's target and currency under Budget; the published-calendar switch
      under Calendar; Project's, Goals' and Polls' settings under their own modules.
    - Calendar's and Goals' "Open on" stay under their modules, headed "Just for you", not under You.
@@ -87,6 +87,10 @@ All Thomas, 2026-12-11.
 9. **The places are roomier (2026-12-11).** The space Configuration panel is about 640 px wide on a desktop window,
    not 420 px, with a wider list column, and no section name in the list is cut off with an ellipsis. Thomas: "there
    is no reason to '...' on Conference and also to have the settings panel so slim. it feels claustrophobic."
+10. **The Delete button names the thing and sits at the left (2026-12-11).** In the space Configuration panel's locked
+    bar it says "Delete" plus the template's word for a space (default "Delete space"; the travel template "Delete
+    trip"), at the left end of the bar, with Cancel and Save at the right. Thomas: "the delete button should say
+    'Delete Space' and be left justified".
 
 Taken on the planner's lean (Thomas can change any of them):
 
@@ -123,7 +127,7 @@ Taken on the planner's lean (Thomas can change any of them):
 | YOU          |                                      |
 |  Your tabs   |                                      |
 +--------------+--------------------------------------+
-|                          Delete   Cancel   Save     |
+| Delete space             Cancel   Save              |
 +-----------------------------------------------------+
 ```
 
@@ -165,7 +169,7 @@ More. Words follow CLAUDE.md, "Words a person reads".
 | Field, label, helper, group | `.sdk-field`, `.sdk-label`, `.sdk-hint`, `.sdk-section` | 1, use it | Built for the form standard |
 | Choice of a few, switches | `.mf-switch`, `.sdk-choice-row`, `.sdk-switch` | 1, use it | Already the standard pieces |
 | Module settings drawn from a manifest | `renderModuleSettings` in `public/module-settings.js` | 1, use it | It already draws each module's settings by scope; it is called per module place |
-| Locked bar | `public/action-bar.js` | 2, extend it once | It has Save, Cancel and Discard; it gains the Delete slot and hiding when nothing can be saved |
+| Locked bar | `public/action-bar.js` | 2, extend it once | It has Save, Cancel and Discard; it gains the Delete slot (at the left, named for the thing) and hiding when nothing can be saved |
 | Side list of sections | Tabs in each panel (`space-setup.js`, `manage-tabs.js`, the console's own) | 2, extend core once | Three copies of section switching become one piece |
 | "More" disclosure | Six local copies (`style.css:4748`, `5149`, `5356`; `module-settings.js:106`, `:141`; `host.html:391`) | 2, extend core once | Every place needs it; the copies move onto it |
 | Preview button | `public/welcome-note.js` shows the welcome dialog from the saved note and marks it seen | 2, extend core once | It gains a way to show the dialog from given draft text without marking it seen; the two welcome notes (space and environment) use it |
