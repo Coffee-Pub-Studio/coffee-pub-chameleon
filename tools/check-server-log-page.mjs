@@ -7,7 +7,7 @@
  *     ServerLog.say), word for word, for lines with and without each field, and for a line that carries a repeat count;
  *   - Copy for support's text: a first line with the product, the version and the filter in words, then each line as its time and
  *     the console's line, at most 500; "Reference: K7Q2MX" searches for K7Q2MX; the page's areas are the server's;
- *   - the console has the sixth section: the Log button in the navigation, #section-log, 'log' among the sections.
+ *   - the console has the Log section: a section of the settings place's Lists (#hc-content-log), 'log' among its list sections.
  * Live, against a throwaway host (BASE_DOMAIN=localhost, tools/host-console-seed.mjs) with two environments, 130 host lines
  * written into today's file before the start, an owner's refused GitHub link (409) and an unknown back address on the product
  * host (a refusal page with "Reference: XXXXXX"), in headless Chromium (tools/shots.mjs):
@@ -95,11 +95,11 @@ await test('Copy for support\'s text, the search, the areas', () => {
 await test('the console has the Log section', () => {
   const html = fs.readFileSync(path.join(ROOT, 'public', 'host.html'), 'utf8');
   const js = fs.readFileSync(path.join(ROOT, 'public', 'host.js'), 'utf8');
-  assert.match(html, /<button class="subtab" type="button" data-section="log">.*<span>Log<\/span><\/button>/);
-  assert.match(html, /<section class="hc-section" id="section-log" data-section="log"/);
-  assert.match(html, /<h1 class="hc-title" id="log-title" tabindex="-1">Server log<\/h1>/);
+  // The console is a settings place (plan-settings-cleanup.md, step 4): Log is a section of its Lists, titled Server log.
+  assert.match(html, /<div data-part="log">/);
   assert.match(html, /account keys and roles, never names/, 'the console says what of an environment it reads');
-  assert.match(js, /const SECTIONS = \[[^\]]*'log'\]/);
+  assert.match(js, /const LIST_SECTIONS = \[[^\]]*'log'\]/);
+  assert.match(js, /log: \['Log', 'list-ul', '[^']+', 'Server log'\]/);
   assert.match(js, /from '\/server-log-view\.js'/);
 });
 
@@ -164,12 +164,12 @@ async function openTab(port, { width = 1280, mode = 'dark', cookie = '' } = {}) 
     const out = [];
     const doc = document.documentElement;
     if (doc.scrollWidth > doc.clientWidth + 1) out.push('sideways scroll: ' + doc.scrollWidth + ' > ' + doc.clientWidth);
-    for (const t of document.querySelectorAll('#section-log table')) {
+    for (const t of document.querySelectorAll('#hc-content-log table')) {
       const wrap = t.closest('.sdk-table-wrap');
       if (!wrap || getComputedStyle(wrap).overflowX !== 'auto') out.push('a table outside a scrolling box');
     }
     if (innerWidth <= 640) {
-      for (const el of document.querySelectorAll('#section-log button, #section-log input, #section-log select, #hc-nav button')) {
+      for (const el of document.querySelectorAll('#hc-content-log button, #hc-content-log input, #hc-content-log select, #hc-pick, #hc-tabs button')) {
         if (el.closest('[hidden]') || !el.getClientRects().length || el.disabled) continue;
         const r = el.getBoundingClientRect();
         if (r.top < 22 || r.bottom > innerHeight - 22 || r.right < 0 || r.left > innerWidth) continue;
@@ -242,8 +242,8 @@ try {
         try {
           await tab.go('#log');
           await tab.waitFor("document.querySelectorAll('#log-rows tr[data-ref]').length === 100", 'the newest 100');
-          assert.equal(await tab.evaluate("document.querySelector('#hc-nav [aria-current=page]').dataset.section"), 'log');
-          assert.equal(await tab.evaluate("document.getElementById('log-title').textContent"), 'Server log');
+          assert.equal(await tab.evaluate("document.querySelector('#hc-tabs [aria-selected=true]').dataset.tab"), 'log');
+          assert.equal(await tab.evaluate("document.querySelector('#hc-content-log .sdk-place-title').textContent"), 'Server log');
           assert.equal(await countOf(tab), '100 lines, more to load');
           assert.equal(await tab.evaluate("document.documentElement.dataset.themeMode"), mode);
           await sleep(300);

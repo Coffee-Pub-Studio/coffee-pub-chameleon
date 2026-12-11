@@ -12,6 +12,7 @@ import { initTemplates, showTemplatesView } from '/host-templates.js';
 import { wireFlightSchedule } from '/flight-schedule.js';
 import { wireServiceTerms } from '/service-terms.js';
 import { mountServerLog } from '/server-log-view.js';
+import { createSettingsPlace } from '/settings-place.js';
 
 const $ = (id) => document.getElementById(id);
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -25,6 +26,78 @@ let environments = [];
 let loaded = false; // the list has come at least once
 let demos = []; // GET /api/host/demos: [{ id, label, name, modules: [{ id, name, on? }] }]
 let templates = []; // every template (GET /api/host/templates): [{ id, name, description, source, version, hidden, usedBy }]
+
+// --- the settings place (plan-settings-cleanup.md, step 4) ------------------------------------------------------------------
+// The console is a settings place (public/settings-place.js): a side list of sections in four groups, one section shown at a
+// time; on a phone the list is a selector at the top.
+//   Host     Host (this server's facts), Host admins, AI, Service terms;
+//   Lists    Environments (the table, New environment and one environment's page), Templates, Plans, Log;
+//   Modules  Installed (the modules this host ships, read only), then a place per module with something set for the whole
+//            host: a shared folder its manifest names (Maps' files, GET /api/host/shared) and Itinerary's flight schedule;
+//   You      the host admin's own account: their two-step sign-in, and Sign out.
+// Each section's markup is in host.html (#hc-parts, one [data-part] per section), moved into its section once, so every element
+// keeps its id and its listeners. Saving is each part's own, as before: only where things are drawn moved. The address names the
+// section: #host, #host-admins, #ai, #terms, #environments (/new, /<slug>/<tab>), #templates (/<id>/<part>), #plans, #log, #modules,
+// #modules/<id> and #you. Anything else falls back to Environments, being what a host admin comes for.
+const OWN_SECTIONS = ['host', 'host-admins', 'ai', 'terms'];
+const LIST_SECTIONS = ['environments', 'templates', 'plans', 'log'];
+const SECTIONS = [...OWN_SECTIONS, ...LIST_SECTIONS, 'modules', 'you'];
+const SECTION_WORDS = {
+  host: ['Host', 'server', 'This server and how it is set up.'],
+  'host-admins': ['Host admins', 'user-shield', 'Who can sign in to this console.'],
+  ai: ['AI', 'wand-magic-sparkles', 'The AI services every environment may use.'],
+  terms: ['Service terms', 'file-signature', 'The outside services and their terms.'],
+  environments: ['Environments', 'layer-group', 'Every environment on this host.'],
+  templates: ['Templates', 'clone', 'What a new environment can be made from.'],
+  plans: ['Plans', 'tags', 'What an environment may use, by plan.'],
+  log: ['Log', 'list-ul', 'What went wrong on this server.', 'Server log'],
+  modules: ['Installed', 'puzzle-piece', 'The modules this host ships.'],
+  you: ['Your account', 'user', 'You, signed in to this console.'],
+};
+const placeItem = (id) => { const [label, icon, lede, title] = SECTION_WORDS[id]; return { id, label, title: title || label, icon, lede }; };
+// A module's place: `module-<id>`; its address `modules/<id>`.
+const moduleSection = (id) => `module-${id}`;
+const moduleOfSection = (id) => (typeof id === 'string' && id.startsWith('module-') ? id.slice('module-'.length) : '');
+const place = createSettingsPlace({
+  idPrefix: 'hc',
+  label: 'Host console',
+  groups: [
+    { id: 'own', heading: 'Host', items: OWN_SECTIONS.map(placeItem) },
+    { id: 'lists', heading: 'Lists', items: LIST_SECTIONS.map(placeItem) },
+    { id: 'modules', heading: 'Modules', items: [placeItem('modules')] },
+    { id: 'you', heading: 'You', items: [placeItem('you')] },
+  ],
+  onSelect: (id) => onSection(id),
+});
+// Each part's markup into its section, once: the elements move, so their ids and listeners stay.
+function fillSection(id, part = id) {
+  const from = document.querySelector(`#hc-parts > [data-part="${part}"]`);
+  const section = place.section(id);
+  if (from && section) { section.append(...from.childNodes); from.remove(); }
+  return section;
+}
+$('host-main').prepend(place.el);
+for (const id of SECTIONS) fillSection(id);
+// The side list stays in view under the top bar as the page scrolls: the bar's height, as it changes.
+const topbarEl = document.querySelector('.topbar');
+if (topbarEl && 'ResizeObserver' in window) new ResizeObserver(() => $('host-main').style.setProperty('--hc-top', `${topbarEl.offsetHeight}px`)).observe(topbarEl);
+// A module's place, added once the console knows the module has something set for the whole host, in name order after
+// Installed, with the part that draws it. Answers its section.
+const moduleOf = (id) => (settings.modules || []).find((m) => m.id === id) || null;
+function addModulePlace(id, part, fallbackName = id) {
+  const m = moduleOf(id) || {};
+  const name = m.name || fallbackName;
+  const sid = moduleSection(id);
+  let section = place.section(sid);
+  if (!section) {
+    const later = place.ids().filter((x) => moduleOfSection(x) && x !== sid).find((x) => $(`hc-tab-${x}`).textContent.localeCompare(name) > 0);
+    section = place.add('modules', { id: sid, label: name, title: name, icon: /^[a-z0-9-]{1,40}$/.test(m.icon || '') ? m.icon : 'puzzle-piece', lede: `What ${name} uses on every environment.` }, { before: later || null });
+    fillSection(sid, part);
+  }
+  place.setShown(sid, true);
+  return section;
+}
+function hideModulePlace(id) { if (place.section(moduleSection(id))) place.setShown(moduleSection(id), false); }
 
 const environmentUrl = (slug) => `${location.protocol}//${slug}.${settings.baseDomain}${location.port ? `:${location.port}` : ''}`; // the port only in development
 
@@ -41,9 +114,9 @@ async function load() {
     return;
   }
   renderHostMfa();
+  $('you-login').textContent = hostMe.admin && hostMe.admin.login ? `As ${hostMe.admin.login}.` : '';
   $('host-login').hidden = true;
   $('host-main').hidden = false;
-  stripToCurrent();
   try {
     settings = await api('GET', '/api/host/settings');
     environments = (await api('GET', '/api/host/environments')).environments;
@@ -69,9 +142,16 @@ async function load() {
   await loadAiServices();
   await loadShared();
   await flightSchedule.load();
+  // Itinerary's place holds the flight schedule; the schedule hides itself where the host has none.
+  if ($('flight-schedule-section').hidden) hideModulePlace('travel'); else addModulePlace('travel', 'module-travel', 'Itinerary');
   await weatherTerms.load();
+  place.setShown('terms', !$('weather-terms-section').hidden);
+  modulesKnown = true;
+  // An address that named a module's place before the console knew it opens it now, unless the person has gone elsewhere.
+  if (wantedModule && location.hash === `#modules/${wantedModule}`) showAddress();
+  wantedModule = '';
 }
-// The flight schedule every environment shares (plan-flight-lookup.md, step 5), in the Server section.
+// The flight schedule every environment shares (plan-flight-lookup.md, step 5), in Itinerary's place.
 const flightSchedule = wireFlightSchedule('/api/host/flight-schedule');
 // The weather services' terms, accepted once for the whole host (plan-weather-part.md, step 2).
 const weatherTerms = wireServiceTerms('/api/host/weather/terms', 'host');
@@ -109,6 +189,7 @@ async function loadAiServices() {
     services = (await api('GET', '/api/host/ai')).services || [];
   } catch (err) {
     $('ai-panel').hidden = true;
+    place.setShown('ai', false);
     return;
   }
   const box = $('ai-services');
@@ -142,7 +223,7 @@ function aiServiceRow(c, s) {
     keyInput.hidden = keyMode !== 'replace';
     replaceBtn.textContent = keyMode === 'replace' ? 'Cancel' : s.keySet ? 'Replace the key' : 'Set a key';
     clearBtn.hidden = !s.keySet || keyMode === 'clear';
-    slot(form, 'key-help').textContent = c.id === 'compatible' ? 'Optional for a model on your own network. Kept on the host and never shown again.' : 'Kept on the host and never shown again.';
+    slot(form, 'key-help').textContent = c.id === 'compatible' ? 'Optional on your own network; never shown again.' : 'Kept on the host and never shown again.';
   };
   replaceBtn.addEventListener('click', () => { keyMode = keyMode === 'replace' ? 'keep' : 'replace'; keyInput.value = ''; syncKey(); if (keyMode === 'replace') keyInput.focus(); else loadModels(); });
   clearBtn.addEventListener('click', () => { keyMode = 'clear'; syncKey(); });
@@ -202,8 +283,9 @@ function aiServiceRow(c, s) {
 }
 
 // --- the host's shared files (the map every environment shows) -------------------------------------------------
-// GET /api/host/shared lists every bundled module's shared folder; phase 1 has one (Maps' map-tiles), so the panel
-// is that one folder: its files, the world address regions are cut from, and the region cut itself.
+// GET /api/host/shared lists every bundled module's shared folder (a setting its manifest marks "shared": "host"); phase 1
+// has one (Maps' map-tiles), so the part is that one folder: its files, the world address regions are cut from, and the region
+// cut itself, in that module's place under Modules.
 let shared = null;
 let regionWired = false;
 const size = (b) => (b === undefined || b === null ? '' : b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
@@ -213,12 +295,14 @@ async function loadShared() {
     folders = (await api('GET', '/api/host/shared')).folders || [];
   } catch (err) {
     $('shared-panel').hidden = true;
+    if (shared) hideModulePlace(shared.module);
     return;
   }
+  const was = shared;
   shared = folders[0] || null;
   $('shared-panel').hidden = !shared;
-  if (!shared) return;
-  $('shared-title').textContent = shared.name || shared.module;
+  if (!shared) { if (was) hideModulePlace(was.module); return; }
+  addModulePlace(shared.module, 'module-shared', shared.name || shared.module);
   $('shared-folder').textContent = `DATA_DIR/shared/${shared.module}/${shared.folder}/${shared.exists === false ? ' (not there yet: it is made on the first cut, or make it and copy a file in)' : ''}`;
   $('shared-address').value = shared.address || '';
   const files = shared.files || [];
@@ -227,7 +311,7 @@ async function loadShared() {
   const hasKinds = files.some((f) => f.kind);
   $('shared-files').innerHTML = files.length
     ? `<div class="sdk-table-wrap"><table class="sdk-table" aria-label="Map files"><thead><tr><th scope="col">File</th>${hasKinds ? '<th scope="col">Type</th>' : ''}${hasZooms ? '<th scope="col">Zoom</th>' : ''}<th scope="col" class="num">Size</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead><tbody>${files.map((f) => `<tr><th scope="row">${escapeHtml(f.name)}</th>${hasKinds ? `<td class="sdk-table-dim">${KIND_WORDS[f.kind] || ''}</td>` : ''}${hasZooms ? `<td class="sdk-table-dim">${f.zoom ? (f.zoom.minZoom === f.zoom.maxZoom ? f.zoom.maxZoom : `${f.zoom.minZoom}–${f.zoom.maxZoom}`) : ''}</td>` : ''}<td class="num sdk-table-dim">${size(f.size)}</td><td><button type="button" class="btn btn-small btn-danger" data-delete-file="${escapeHtml(f.name)}" data-tip="Delete ${escapeHtml(f.name)}" aria-label="Delete ${escapeHtml(f.name)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></td></tr>`).join('')}</tbody></table></div>`
-    : '<p class="hint">No map files yet. Every environment shows an empty map until one is here.</p>';
+    : '<p class="sdk-hint">No map files yet; every map is empty until one is here.</p>';
   if (!regionWired) {
     regionWired = true;
     wireRegionCut({ base: `/api/host/shared/${encodeURIComponent(shared.module)}/${encodeURIComponent(shared.folder)}/region-cut`, onDone: loadShared });
@@ -700,7 +784,7 @@ function renderSkipped(box, template) {
   const skipped = (template && template.skipped) || [];
   box.hidden = !skipped.length;
   if (!skipped.length) { box.replaceChildren(); return; }
-  box.innerHTML = `<p class="hint">Left out of the ${escapeHtml(template.name || template.id)} template:</p><ul>${skipped.map((x) => `<li><strong>${escapeHtml(x.name || x.id)}</strong>: ${leftOut(x.why) ? escapeHtml(x.why) : `not on yet. ${escapeHtml(/[.!?]$/.test(x.why || '') ? x.why : `${x.why}.`)}`}</li>`).join('')}</ul>`;
+  box.innerHTML = `<p class="sdk-hint">Left out of the ${escapeHtml(template.name || template.id)} template:</p><ul>${skipped.map((x) => `<li><strong>${escapeHtml(x.name || x.id)}</strong>: ${leftOut(x.why) ? escapeHtml(x.why) : `not on yet. ${escapeHtml(/[.!?]$/.test(x.why || '') ? x.why : `${x.why}.`)}`}</li>`).join('')}</ul>`;
 }
 function renderTemplateTab(t) {
   const tp = t.template;
@@ -832,7 +916,7 @@ function renderFirstPassword(card, logins) {
     const row = document.createElement('div');
     row.className = 'row';
     const hint = document.createElement('span');
-    hint.className = 'hint';
+    hint.className = 'sdk-hint';
     hint.textContent = `${login} has no password yet.`;
     const button = document.createElement('button');
     button.className = 'btn btn-small';
@@ -1117,10 +1201,12 @@ $('create-form').addEventListener('submit', async (e) => {
 });
 
 // --- the sections and the address ------------------------------------------------------------------------------------
-// The left navigation's six sections (plan-host-console.md, "Navigation"; Log from plan-server-log.md): one shows at a time,
-// named after the # so a reload and the Back button come back to it. Environments is the default, being what a host admin comes for.
-const SECTIONS = ['environments', 'templates', 'modules', 'plans', 'server', 'log'];
-// A hash that is not valid percent-encoding (#environments/%E0) is treated as no hash: Environments, and the address says so.
+// One section shows at a time, named after the # so a reload and the Back button come back to it (the place's list and its
+// phone selector set the address; the address opens the section). Environments is the default, being what a host admin comes
+// for: a hash that is not valid percent-encoding (#environments/%E0), or names no section, opens it, and the address says so.
+let addressing = false; // the address is opening a section (not a row or the selector)
+let modulesKnown = false; // the module places are drawn (load), so an address naming one that is not there falls back
+let wantedModule = ''; // a module's place an address named before the console knew it
 function readAddress() {
   let parts;
   try { parts = decodeURIComponent(location.hash.slice(1)).split('/'); } catch {
@@ -1128,30 +1214,36 @@ function readAddress() {
     return { section: 'environments', rest: [] };
   }
   const [section, ...rest] = parts;
-  return SECTIONS.includes(section) ? { section, rest } : { section: 'environments', rest: [] };
+  if (SECTIONS.includes(section)) return { section, rest };
+  if (location.hash.slice(1)) history.replaceState(null, '', '#environments');
+  return { section: 'environments', rest: [] };
 }
+const sectionHash = (id) => (moduleOfSection(id) ? `modules/${encodeURIComponent(moduleOfSection(id))}` : id);
 function go(address) { if (location.hash !== `#${address}`) location.hash = address; else showAddress(); }
-function showAddress({ focus = false } = {}) {
+function showAddress() {
   const { section, rest } = readAddress();
-  for (const el of document.querySelectorAll('.hc-section[data-section]')) el.hidden = el.dataset.section !== section;
-  for (const b of $('hc-nav').querySelectorAll('[data-section]')) {
-    if (b.dataset.section === section) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  let id = section;
+  if (section === 'modules' && rest[0]) {
+    const want = moduleSection(rest[0]);
+    if (place.shownIds().includes(want)) id = want;
+    else if (!modulesKnown) wantedModule = rest[0];
+    else history.replaceState(null, '', '#modules'); // no such place: Installed, and the address says so
   }
-  stripToCurrent();
-  showView(section, rest);
-  if (focus) document.querySelector(`.hc-section[data-section="${section}"]:not([hidden]) .hc-view:not([hidden]) .hc-title, .hc-section[data-section="${section}"]:not([hidden]) > .hc-head .hc-title`)?.focus({ preventScroll: true });
+  addressing = true;
+  try {
+    if (!place.select(id)) place.select('environments');
+  } finally { addressing = false; }
 }
-// On a phone the navigation is a strip wider than the page: bring the current one into it, the page left as it is. Asked again
-// once the console shows after signing in (a strip that was hidden has no width to scroll).
-function stripToCurrent() {
-  const strip = $('hc-nav');
-  const on = strip.querySelector('[aria-current="page"]');
-  if (on && strip.scrollWidth > strip.clientWidth) {
-    const t = on.getBoundingClientRect();
-    const sb = strip.getBoundingClientRect();
-    if (t.left < sb.left) strip.scrollLeft += t.left - sb.left;
-    else if (t.right > sb.right) strip.scrollLeft += t.right - sb.right;
+// What showing a section does (the place's onSelect): from a row or the selector, the address follows (and opens it); from the
+// address, the section draws the view it names.
+function onSection(id) {
+  if (!addressing) {
+    const hash = sectionHash(id);
+    if (location.hash !== `#${hash}`) { location.hash = hash; return; }
   }
+  const mod = moduleOfSection(id);
+  const { section, rest } = addressing ? readAddress() : { section: id, rest: [] };
+  showView(mod ? 'modules' : section, mod ? [] : rest);
 }
 // Within a section, which view: filled in by the sections that have more than one.
 function showView(section, rest) {
@@ -1170,27 +1262,15 @@ function showView(section, rest) {
   if (view === 'one') showEnvironment(first, rest[1]);
   if (view === 'list') swipeCue();
 }
-// A Back to Environments button (any [data-go]).
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { go(b.dataset.go); document.querySelector('.hc-section:not([hidden]) .hc-view:not([hidden]) .hc-title')?.focus({ preventScroll: true }); } });
-$('hc-nav').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-section]');
+// A Back to Environments (or Templates) button (any [data-go]): the list, and the keyboard on its section.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-go]');
   if (!b) return;
-  go(b.dataset.section);
-  document.querySelector(`.hc-section[data-section="${b.dataset.section}"] .hc-title`)?.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  go(b.dataset.go);
+  place.section(b.dataset.go)?.focus({ preventScroll: true });
 });
 window.addEventListener('hashchange', () => showAddress());
-if (location.hash.slice(1) && !SECTIONS.includes(location.hash.slice(1).split('/')[0])) history.replaceState(null, '', '#environments');
 showAddress();
-
-// A jump list (the Server's parts): the part comes into view and takes the keyboard focus.
-function jumpTo(id) {
-  const part = $(id);
-  if (!part || part.hidden) return;
-  part.scrollIntoView({ block: 'start' });
-  part.focus({ preventScroll: true });
-}
-$('server-jump').addEventListener('click', (e) => { const b = e.target.closest('[data-part]'); if (b) jumpTo(b.dataset.part); });
 
 // --- Modules: the modules this host ships, read only (installing and updating come later) ----------------------------
 function renderModules() {
@@ -1290,7 +1370,7 @@ function renderHostMfa() {
     b.dataset.mfaBypass = '1';
     b.setAttribute('role', 'status');
     b.innerHTML = '<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-triangle-exclamation"></i></span><span class="sdk-banner-text"></span>';
-    b.querySelector('.sdk-banner-text').textContent = 'The admin lockout bypass is on: host admins are not asked for their two-step code. Reset your factor under Server if you need to, then turn ADMIN_MFA_LOCKOUT_BYPASS off on the server.';
+    b.querySelector('.sdk-banner-text').textContent = 'The admin lockout bypass is on: host admins are not asked for their two-step code. Reset your factor under Your account if you need to, then turn ADMIN_MFA_LOCKOUT_BYPASS off on the server.';
     const topbar = document.querySelector('.topbar');
     if (topbar) topbar.after(b); else document.body.prepend(b);
   }
