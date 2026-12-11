@@ -216,8 +216,8 @@ try {
       assert.ok(head.lede && head.lede.length <= 80 && !/\.\s+\S/.test(head.lede), `${id}: one short line: "${head.lede}"`);
       assert.equal(head.saved, 0, `${id}: no save cue (the bar says it)`);
     }
-    // Delete is the bar's, beside Cancel and Save; no Delete section.
-    const bar = await tab.eval(`[...document.querySelectorAll('#space-setup .action-bar-buttons > button')].filter((b) => !b.hidden).map((b) => b.id)`);
+    // Delete is the bar's, at its left end, apart from Cancel and Save at the right; no Delete section.
+    const bar = await tab.eval(`[...document.querySelectorAll('#space-setup .action-bar > button, #space-setup .action-bar-buttons > button')].filter((b) => !b.hidden).map((b) => b.id)`);
     assert.deepEqual(bar, ['setup-delete', 'setup-cancel-button', 'setup-save'], 'Delete, Cancel, Save');
     assert.equal(await tab.eval(`Boolean(document.querySelector('#space-setup [data-section=danger], #space-setup [data-tab=danger]'))`), false, 'no Delete section');
     // Nothing is where it was: no personal controls and no Settings tab of everything.

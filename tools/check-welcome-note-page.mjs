@@ -84,6 +84,24 @@ async function main() {
       expect(/^5 of 4000 characters$/.test(await tab.eval(`document.getElementById('welcome-count').textContent`)), `${size}: the count is not "5 of 4000 characters"`);
       await tab.eval(`(() => { const t = document.getElementById('set-welcome'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       await tab.eval(`(() => { const t = document.getElementById('set-welcome'); t.value = ${JSON.stringify(NOTE)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      // Preview opens the real dialog for the draft as it stands (unsaved), says "Close", marks nothing seen, asks the server for nothing.
+      expect(await tab.eval(`!document.querySelector('#set-welcome-mode') && document.getElementById('set-welcome-preview').textContent.trim() === 'Preview' && !document.getElementById('set-welcome').hidden`), `${size}: Preview is not a plain button (the Write | Preview switch is gone) beside the text area`);
+      await tab.eval(`(() => { window.__sent = []; const f = window.fetch; window.fetch = (...a) => { window.__sent.push(String(a[0]) + ' ' + ((a[1] && a[1].method) || 'GET')); return f(...a); }; })()`);
+      await tab.click('#set-welcome-preview');
+      expect(await waitDialog(tab, true), `${size}: Preview did not open the welcome dialog`);
+      const pv = await tab.eval(`(() => { const dlg = document.querySelector('dialog.sdk-dialog-confirm[open]'); return { title: dlg.querySelector('.sdk-dialog-title').textContent, ok: dlg.querySelector('[data-ok]').textContent, cancel: !!dlg.querySelector('.sdk-dialog-foot .btn:not([data-ok])'), strong: dlg.querySelectorAll('strong').length, items: dlg.querySelectorAll('li').length, scripts: dlg.querySelectorAll('script').length }; })()`);
+      expect(pv.title === 'Welcome' && pv.ok === 'Close' && !pv.cancel && pv.strong === 1 && pv.items === 2 && pv.scripts === 0, `${size}: the Preview dialog is not the welcome dialog with "Close" (${JSON.stringify(pv)})`);
+      await shot(tab, `manage-welcome-preview-${size}-dark`);
+      await tab.click('[data-ok]');
+      expect(await waitDialog(tab, false), `${size}: Close did not close the Preview`);
+      expect(await tab.eval(`window.__sent.length`) === 0, `${size}: Preview asked the server for something: ${await tab.eval('JSON.stringify(window.__sent)')}`);
+      expect((await call('admin', 'GET', '/api/environment/welcome')).json.seen === false, `${size}: Preview marked the note seen`);
+      // With no text nothing opens, and the page says so.
+      await tab.eval(`(() => { const t = document.getElementById('set-welcome'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await tab.click('#set-welcome-preview');
+      await sleep(300);
+      expect(!(await dialogOpen(tab)) && await tab.eval(`document.getElementById('set-welcome-preview-note').textContent`) === 'No note yet.', `${size}: Preview with no text did not say "No note yet."`);
+      await tab.eval(`(() => { const t = document.getElementById('set-welcome'); t.value = ${JSON.stringify(NOTE)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       await tab.click('#save-welcome');
       await tab.waitFor('#remove-welcome:not([hidden])');
       const kept = await tab.eval(`document.getElementById('set-welcome').value`);

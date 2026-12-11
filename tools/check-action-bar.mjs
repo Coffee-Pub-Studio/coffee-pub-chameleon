@@ -57,8 +57,15 @@ test('the shared piece: Save and Cancel, Save off while clean, "Saved", the disc
 
 test('the Delete slot: a surface that deletes gives onDelete; its own question in the bar, Keep first, Escape and Cancel keep', () => {
   assert.match(bar, /onDelete = null,/, 'no Delete unless the surface gives one');
-  assert.match(bar, /deleteButton\.hidden = typeof onDelete !== 'function' \|\| readOnly;/);
-  assert.match(bar, /class="btn btn-small btn-danger action-bar-delete"/, 'a danger button, first in the row');
+  assert.match(bar, /const mayDelete = typeof onDelete === 'function' && !readOnly;\s*\n\s*deleteButton\.hidden = !mayDelete;/);
+  assert.match(bar, /class="btn btn-small btn-danger action-bar-delete"/, 'a danger button');
+  assert.match(bar, /<button type="button" class="btn btn-small btn-danger action-bar-delete"[^>]*><\/button>\s*\n\s*<p class="action-bar-status"[\s\S]*<div class="action-bar-buttons">/, 'Delete is first in the bar, at its left end, outside the Cancel and Save group (Thomas, 2026-12-11)');
+  assert.ok(!/action-bar-buttons">\s*\n\s*<button[^>]*action-bar-delete"/.test(bar), 'and not in the group at the right');
+  assert.match(bar, /const showButtons = \(on\) => \{ buttons\.hidden = !on; deleteButton\.hidden = !on \|\| !mayDelete; \};/, 'Delete hides with Cancel and Save while a question shows');
+  assert.ok(!/buttons\.hidden = (true|false)/.test(bar), 'every show and hide goes through showButtons');
+  const css = read('public/style.css');
+  assert.match(css, /\.action-bar-buttons \{\s*display: flex;\s*gap: 8px;\s*margin-left: auto;/, 'Cancel and Save stay at the right');
+  assert.match(css, /\.action-bar\.has-delete \.action-bar-buttons \{\s*display: contents;/, 'on a phone Delete, Cancel and Save share one row');
   assert.match(bar, /class="action-bar-ask action-bar-delete-ask" role="alertdialog" hidden/, 'its question is announced');
   assert.match(bar, /deleteKeep\.focus\(\);/, 'the keyboard on Keep, the safe answer');
   assert.match(bar, /function requestCancel\(\) \{\s*\n\s*if \(keepFromDelete\(\)\) return;/, 'Escape and Cancel answer Keep first');
@@ -132,6 +139,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.match(setup, /ids: \{ save: 'setup-save', cancel: 'setup-cancel-button', delete: 'setup-delete', deleteYes: 'setup-delete-yes', deleteKeep: 'setup-delete-keep' \}/);
   // Delete is the bar's slot (plan-settings-cleanup.md, decision 2), given only to an owner outside the Lobby; no Delete section.
   assert.match(setup, /const mayDelete = state\.owner && !space\.isLobby;/);
+  assert.match(setup, /deleteLabel: `Delete \$\{spaceWord\(\)\}`/, 'the button says what it deletes, in the template\'s word: "Delete trip", "Delete space"');
   assert.match(setup, /\.\.\.\(mayDelete \? \{ onDelete: \(\) => deleteSpace\(\),/);
   assert.ok(!/dangerSectionHtml|setup-delete-confirm/.test(setup), 'no Delete section or its own confirm');
   // The phase dates are drawn in the panel and saved with its Save (plan-setup-panel.md, step 4); the chip's sheet keeps its own.

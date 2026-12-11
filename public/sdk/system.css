@@ -3198,7 +3198,7 @@ input[type="checkbox"].sdk-switch:checked::before {
    Colours, sizes and corners from the tokens only. */
 /* settings:start */
 :root {
-  --place-list-w: clamp(132px, 30%, 200px);
+  --place-list-w: clamp(168px, 30%, 200px); /* no section name is cut at desktop widths (Thomas, 2026-12-11) */
   --place-label-w: 160px;
   --place-row-h: 36px; /* a row of the side list; 44px on a phone */
 }

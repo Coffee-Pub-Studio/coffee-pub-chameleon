@@ -56,7 +56,7 @@ const SCREENS = [
   // At 390 the settings place's list is a selector at the top (plan-settings-cleanup.md, step 1): each section opens by address.
   { id: 'Set up, Basics', as: 'admin', url: '/?setup={trip}#details', wait: '#setup-content-details:not([hidden])', space: true,
     steps: [{ sleep: 800 }],
-    specs: [['#setup-welcome-how [role=radio]', 'h'], ['#setup-welcome-mode [role=radio]', 'h'], ['#setup-welcome-field .sdk-more > summary', 'h']] },
+    specs: [['#setup-welcome-how [role=radio]', 'h'], ['#setup-welcome-preview', 'h'], ['#setup-welcome-field .sdk-more > summary', 'h']] },
   { id: 'Set up, Layout', as: 'admin', url: '/?setup={trip}#layout', wait: '#setup-layout-rows .setup-layout-row', space: true,
     steps: [{ sleep: 800 }],
     specs: [['#setup-layout-rows input.sdk-switch', 'h', 'w'], ['#setup-layout-rows .btn', 'h']] },

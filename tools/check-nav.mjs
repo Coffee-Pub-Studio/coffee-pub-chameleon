@@ -3352,7 +3352,7 @@ test('the nav\'s foot and the Configuration panel (Thomas, 2026-12-04): the fold
   const panel = rule('.space-setup');
   assert.match(panel, /left: var\(--setup-left, 0px\);/, 'anchored to --setup-left');
   assert.ok(!/\n\s*right: 0;/.test(panel), 'not anchored to the window\'s right edge');
-  assert.match(panel, /width: min\(420px, calc\(100vw - var\(--setup-left, 0px\)\)\);/, '420px (plan-settings-cleanup.md), never past the window');
+  assert.match(panel, /width: min\(640px, calc\(100vw - var\(--setup-left, 0px\)\)\);/, '640px (roomier, Thomas 2026-12-11; plan-settings-cleanup.md said 420), never past the window');
   assert.match(space, /const left = navEl\.ownerDocument === document && navEl\.parentNode === spaceBodyEl && navEl\.getClientRects\(\)\.length \? navEl\.getBoundingClientRect\(\)\.right : 0;\n\s*spaceSetup\.el\.style\.setProperty\('--setup-left', /, 'placeSetupSide sets it from the nav\'s right edge');
   assert.match(space, /setupHeaderWatch\.observe\(spaceNav\.el\);/, 'and follows a fold');
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\) and \(min-width: 641px\) \{\n\s*\.space-setup:not\(\[hidden\]\) \{\n\s*animation: space-setup-in/, 'it slides in from the nav only when motion is welcome, never on a phone');

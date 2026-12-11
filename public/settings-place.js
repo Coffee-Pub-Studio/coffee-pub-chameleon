@@ -34,7 +34,7 @@
 //   moreHtml(inner)              the "More" disclosure (.sdk-more): long help, opened by a tap or the keyboard (a <details>)
 //   segmentedHtml({ ... })       a segmented switch (.mf-switch, a radio group of .mf-switch-btn) for two to four short choices
 //   pickSegment(group, value)    show which part is chosen (aria-checked, one Tab stop)
-//   writePreview(field, opts)    Write | Preview on a text area whose text renders (the welcome note)
+//   writePreview(field, opts)    a Preview button on a text area whose text renders (the welcome note), or Write | Preview
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ICON = /^[a-z0-9-]{1,40}$/;
@@ -231,12 +231,37 @@ export function pickSegment(group, value) {
   }
 }
 
-// Write | Preview (decision 7) on a text area whose text renders: `field` is the .sdk-field holding the text area; the switch
-// goes in its label row and the preview takes the text area's place, rendered by `render(text)` (HTML the renderer has made
-// safe, such as window.hostText.markdown). `empty` is said when there is nothing to show. Returns { show(which), now() }.
-export function writePreview(field, { textarea, render, empty = 'Nothing to preview yet.', idPrefix = 'wp' } = {}) {
+// Preview on a text area whose text renders (the welcome note): `field` is the .sdk-field holding the text area.
+//   launch(text)  a Preview button goes in the label row; pressing it calls launch with the text as it stands now, saved or not
+//                 (the welcome note opens the real dialog, previewWelcome in public/welcome-note.js). launch answers false when
+//                 nothing opened (no text): `empty` is said beside the button, until the next edit. Returns { button, say(words) }.
+//   no launch     (the older way) Write | Preview, a switch in the label row, and the preview takes the text area's place,
+//                 rendered by `render(text)` (HTML the renderer has made safe, such as window.hostText.markdown). `empty` is said
+//                 when there is nothing to show. Returns { show(which), now(), group, view }.
+export function writePreview(field, { textarea, render, launch = null, empty = 'Nothing to preview yet.', idPrefix = 'wp' } = {}) {
   const doc = field.ownerDocument;
   const head = field.querySelector('.sdk-field-head') || field;
+  if (typeof launch === 'function') {
+    head.insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-small sdk-preview-button" id="${esc(idPrefix)}-preview"><i class="fa-solid fa-eye fa-fw" aria-hidden="true"></i> Preview</button>`);
+    const button = head.querySelector(`#${esc(idPrefix)}-preview`);
+    const note = doc.createElement('p');
+    note.className = 'sdk-hint sdk-write-empty';
+    note.id = `${idPrefix}-preview-note`;
+    note.setAttribute('role', 'status');
+    note.hidden = true;
+    textarea.after(note);
+    const say = (words) => { note.textContent = words || ''; note.hidden = !words; };
+    button.addEventListener('click', async () => {
+      say('');
+      const text = textarea.value.trim();
+      if (!text) { say(empty); return; }
+      let opened = true;
+      try { opened = await launch(textarea.value); } catch { opened = false; }
+      if (opened === false) say(empty);
+    });
+    textarea.addEventListener('input', () => say(''));
+    return { button, say, note, show: () => {}, now: () => 'write', group: null, view: null };
+  }
   head.insertAdjacentHTML('beforeend', segmentedHtml({ id: `${idPrefix}-mode`, label: 'Write or preview', choices: [['write', 'Write'], ['preview', 'Preview']], value: 'write' }));
   const group = head.querySelector(`#${idPrefix}-mode`);
   const view = doc.createElement('div');
