@@ -2231,6 +2231,7 @@
       onClose: () => { if (!linking) back(); }, // Edit link has its question open by now: the answer puts the selection back
       items: [
         { heading: dlLinkShown(link.href) },
+        { id: 'open', label: 'Open link', icon: 'arrow-up-right-from-square', onClick: () => { back(); openLink(link.href); } },
         { id: 'edit', label: 'Edit link', icon: 'pen', onClick: () => { ask({ title: 'Edit link', action: 'Save link', value: link.href }); } },
         { id: 'remove', label: 'Remove link', icon: 'link-slash', onClick: () => { back(); if (live()) editor.removeLink(); } },
       ],
@@ -2683,6 +2684,24 @@
     commentTimer = setTimeout(() => { commentTimer = 0; commenter.refresh(); }, 200);
   }
   doc.addEventListener('selectionchange', () => { if (commenter && commentsOk && commentObject()) commentSoon(); });
+  // A link in the rich editor: the text is editable, so the browser never follows it. Ctrl or Cmd with a click opens it; a plain click
+  // shows the link's menu (Open link, Edit link, Remove link). The reading view's links are real links and need none of this.
+  function openLink(href) {
+    const a = doc.createElement('a');
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.hidden = true;
+    $('app').append(a);
+    a.click();
+    a.remove();
+  }
+  $('edit-rich').addEventListener('click', (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || !ed || ed.lost || !rich) return;
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); openLink(a.getAttribute('href')); return; }
+    if (e.button === 0 && e.detail === 1) setTimeout(() => { if (ed && !ed.lost && ed.editor.linkAt && ed.editor.linkAt()) linkWith(null); }, 120); // the editor moves its caret to the click a moment after it
+  });
   // A click on a commented place opens its thread (the reading view and the rich editor).
   for (const id of ['page', 'edit-rich']) {
     const root = $(id);
