@@ -3631,7 +3631,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && en
 // share (the owner, the admin and the space's moderators), Edit layout, Rename, Change icon and Delete; on one the person
 // added, Edit layout, Rename and Delete. On a tab that is not shown the menu has the page's entries only (no Arrange). New workspace and, for those who may share, New workspace for everyone are
 // in the tabs' "...". The server keeps the limits and says what it refuses; its sentence is shown as it is.
-const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, rememberLast: false, last: null, canShare: false, canSetDefault: false, tabsBehind: false });
+const emptyLayoutList = (spaceId = null) => ({ spaceId, shared: [], system: [], bar: [], own: [], ownLimit: 0, cantOpen: null, firstVisit: null, rememberLast: false, rememberShown: false, last: null, canShare: false, canSetDefault: false, tabsBehind: false });
 let layoutList = emptyLayoutList();
 let layoutAsk = 0; // the latest request for the list; an older answer arriving late is dropped
 const layoutSpaceId = () => (currentSpace && !currentSpace.isAside ? currentSpace.id : null); // an aside has no workspaces
@@ -3718,7 +3718,7 @@ async function refreshLayouts() {
     if (ask !== layoutAsk || layoutSpaceId() !== id) return;
     const added = (own && Array.isArray(own.workspaces) ? own.workspaces : []).filter((w) => w && typeof w.id === 'string' && typeof w.name === 'string')
       .map((w) => ({ id: w.id, name: w.name, shape: w.shape || null }));
-    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, rememberLast: got.rememberLast === true, last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault), tabsBehind: got.tabsBehind === true };
+    layoutList = { spaceId: id, own: added, ownLimit: Number(own?.limits?.added) || 0, shared: got.shared || [], system: Array.isArray(got.system) ? got.system : [], bar: Array.isArray(got.bar) ? got.bar.filter((x) => typeof x === 'string') : [], cantOpen: got.cantOpen && typeof got.cantOpen === 'object' && !Array.isArray(got.cantOpen) ? got.cantOpen : null, names: got.cantOpen && got.names && typeof got.names === 'object' && !Array.isArray(got.names) ? got.names : null, firstVisit: got.firstVisit && typeof got.firstVisit.layout === 'string' ? got.firstVisit : null, rememberLast: got.rememberLast === true, rememberShown: typeof got.rememberLast === 'boolean', last: typeof got.last === 'string' && got.last ? got.last : null, canShare: Boolean(got.canShare), canSetDefault: Boolean(got.canSetDefault), tabsBehind: got.tabsBehind === true };
   } catch {
     if (ask !== layoutAsk) return;
     layoutList = emptyLayoutList(id);
@@ -4027,6 +4027,11 @@ function manageTabs() {
     opener: menuOpener(),
     // After a failed Save, the list as the server has it now (onSave's finally has read it again).
     reload: async () => layoutList.own,
+    // Remember the last tab I used, once the layouts answer carried it (not for a guest); acts at once, the page then reads it again.
+    remember: layoutList.spaceId === id && layoutList.rememberShown ? layoutList.rememberLast : null,
+    request: layoutRequest,
+    spaceId: id,
+    onRemembered: () => refreshLayouts(),
     onSave: async ({ order, removed }) => {
       try {
         for (const gone of removed) {

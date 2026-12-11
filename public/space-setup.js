@@ -64,7 +64,7 @@ import { createSettingsPlace, moreHtml, segmentedHtml, pickSegment, writePreview
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
-import { pinButtonHtml, moveButtonsHtml, isPinned } from './tab-row.js';
+import { pinButtonHtml, moveButtonsHtml, isPinned, rememberHtml, wireRemember } from './tab-row.js';
 
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
 // One constant, so the two say the same.
@@ -787,38 +787,7 @@ export function createSpaceSetup(deps) {
       ? `<p class="setup-you-action"><button type="button" class="btn btn-small" id="setup-manage-tabs" aria-describedby="setup-manage-tabs-hint"><i class="fa-solid fa-sliders fa-fw" aria-hidden="true"></i> Manage tabs</button></p>
         ${hintHtml('Put your own tabs in order, or remove them.', 'setup-manage-tabs-hint')}`
       : '';
-    return groupHtml('you-tabs', `In this ${esc(spaceWord())}`, `<div id="setup-remember-box" hidden>${switchRow('setup-remember-last', 'Remember the last tab I used')}
-        <p class="setup-links-status" id="setup-remember-status" role="status" aria-live="polite"></p></div>${sheet}`);
-  }
-  // The switch from what the server said (state.remember: true, false, or null while unknown or for a guest).
-  function paintRemember() {
-    const box = q('#setup-remember-box');
-    if (!box) return;
-    box.hidden = typeof state.remember !== 'boolean';
-    const sw = q('#setup-remember-last');
-    if (sw && typeof state.remember === 'boolean') sw.checked = state.remember;
-  }
-  // A flip of the switch: sent at once; the answer is what it shows. A refusal puts it back and says why. The page is told,
-  // so it starts or stops writing the last tab (space.js, while rememberLast is on).
-  async function saveRemember(sw) {
-    if (!state) return;
-    const { space } = state;
-    const want = sw.checked;
-    const status = q('#setup-remember-status');
-    if (status) status.textContent = '';
-    sw.disabled = true;
-    try {
-      const answer = await api('PUT', `/api/spaces/${encodeURIComponent(space.id)}/remember-last`, { remember: want });
-      if (!state || state.space.id !== space.id) return;
-      state.remember = answer && typeof answer.remember === 'boolean' ? answer.remember : want;
-      if (typeof deps.onLayouts === 'function') deps.onLayouts(space.id);
-    } catch (err) {
-      if (!state || state.space.id !== space.id) return;
-      if (status) status.textContent = (err && err.message) || 'That did not save. Try again.';
-    } finally {
-      sw.disabled = false;
-      if (state && state.space.id === space.id) paintRemember();
-    }
+    return groupHtml('you-tabs', `In this ${esc(spaceWord())}`, `${rememberHtml('setup-remember')}${sheet}`);
   }
   function youCallHtml() {
     const row = (id, label) => `<div class="sdk-field" role="group" aria-labelledby="${id}-label"><span class="sdk-label" id="${id}-label">${label}</span><p class="setup-you-value" id="${id}"></p></div>`;
@@ -1921,8 +1890,15 @@ export function createSpaceSetup(deps) {
     // Tabs: the page's Manage tabs sheet (public/manage-tabs.js), over the panel; it saves on its own.
     const sheet = q('#setup-manage-tabs');
     if (sheet) sheet.addEventListener('click', () => { if (typeof state.opts.manageTabs === 'function') state.opts.manageTabs(); });
-    const remember = q('#setup-remember-last');
-    if (remember) remember.addEventListener('change', () => saveRemember(remember));
+    // Remember the last tab I used: the shared switch (tab-row.js), the one the Manage tabs sheet draws too.
+    const rememberFor = state.space.id;
+    state.paintRemember = wireRemember({
+      root: el, prefix: 'setup-remember', spaceId: rememberFor, request: api,
+      current: () => Boolean(state) && state.space.id === rememberFor,
+      onValue: (v) => { state.remember = v; },
+      onSaved: () => { if (typeof deps.onLayouts === 'function') deps.onLayouts(rememberFor); },
+    });
+    state.paintRemember(state.remember);
     const copy = q('#setup-copy-mine');
     if (copy) copy.addEventListener('click', () => copyMine(copy));
     const reset = q('#setup-reset-tabs');
@@ -2220,7 +2196,7 @@ export function createSpaceSetup(deps) {
     };
     // This person's own Remember the last tab I used (left out for a guest).
     state.remember = typeof layouts.rememberLast === 'boolean' ? layouts.rememberLast : null;
-    paintRemember();
+    if (state.paintRemember) state.paintRemember(state.remember);
     // The server's own view is the freshest: the presence record may lag a save by someone else. The owner's tabs as the server holds them, whole; a draft the person already changed is left alone.
     if (layouts.tabs && sameValue(state.draft.tabs, state.before.tabs)) {
       state.before.tabs = tabsWhole(layouts.tabs);

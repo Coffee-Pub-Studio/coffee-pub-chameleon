@@ -64,6 +64,10 @@ const SCREENS = [
   { id: 'Set up, Tabs', as: 'admin', url: '/?setup={trip}#you-tabs', wait: '#setup-remember-box:not([hidden]) #setup-remember-last', space: true,
     steps: [{ sleep: 800 }],
     specs: [['#setup-remember-last', 'h', 'w'], ['#setup-manage-tabs', 'h']] },
+  // The Manage tabs sheet (plan-settings-cleanup.md, decision 15): a member's Remember the last tab I used, the same switch as Set up's.
+  { id: 'Manage tabs', as: 'sam', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Overview,"]', space: true,
+    steps: [{ click: '#nav-toggle' }, { wait: '#space-nav-leave' }, { sleep: 400 }, { click: '#space-nav-add' }, { sleep: 300 }, { click: '.host-menu [role="menuitem"]', text: 'Manage tabs' }, { wait: '#manage-tabs-remember-box:not([hidden]) #manage-tabs-remember-last' }, { sleep: 400 }],
+    specs: [['#manage-tabs-remember-last', 'h', 'w']] },
   { id: 'Set up, Conference', as: 'admin', url: '/?setup={trip}#module-conference', wait: '#setup-content-module-conference:not([hidden]) #setup-call-join', space: true,
     steps: [{ sleep: 1500 }],
     specs: [['#setup-content-module-conference select', 'h']] },

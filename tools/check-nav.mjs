@@ -2637,6 +2637,9 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   for (const id of ['setup-picture-file', 'setup-name', 'setup-description', 'setup-welcome', 'setup-welcome-every', 'setup-profile', 'setup-link', 'setup-link-icon', 'setup-members', 'setup-make-invite', 'setup-guest-link-on', 'setup-guest-link-new', 'setup-guest-link-off', 'setup-guest-link-copy']) {
     assert.match(setup, idRe(id), `the panel has #${id}`);
   }
+  // Remember the last tab I used: the shared switch (tab-row.js) draws #setup-remember-box and #setup-remember-last from its prefix.
+  assert.match(setup, /rememberHtml\('setup-remember'\)/, 'the panel draws the shared switch');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/tab-row.js'), 'utf8'), /id="\$\{prefix\}-box" hidden>[\s\S]*id="\$\{prefix\}-last"/, 'with a box and a switch named from the prefix');
   for (const id of ['setup-open', 'setup-entry-accounts', 'setup-allow-guests', 'setup-entry-guests', 'setup-publish-calendar']) assert.match(setup, new RegExp(`switchRow\\('${id}'`), `the panel has the switch #${id}`);
   // Delete is the bar's (plan-settings-cleanup.md, decision 2): no Delete section, no question of the panel's own.
   assert.match(setup, /const mayDelete = state\.owner && !space\.isLobby;/, 'an owner\'s, never the Lobby\'s');
@@ -2683,7 +2686,7 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.ok(!/conference character/i.test(setup), 'the panel never says "conference character"');
   assert.ok(!/switchRowHtml\([^)]*'module'\)|data-module-switch|\{ spaces \}/.test(setup), 'no module switches: availability per space was removed (an enabled module is on in every space)');
   // Phases inline (step 4): the sheet's rows, every edit through the rule, a draft in the one PATCH.
-  for (const id of ['setup-phase-list', 'setup-phase-first', 'setup-phase-first-day', 'setup-phase-first-go', 'setup-phases-status', 'setup-layouts-keep', 'setup-remember-last', 'setup-remember-box', 'setup-ai-off', 'setup-parked']) {
+  for (const id of ['setup-phase-list', 'setup-phase-first', 'setup-phase-first-day', 'setup-phase-first-go', 'setup-phases-status', 'setup-layouts-keep', 'setup-ai-off', 'setup-parked']) {
     assert.match(setup, idRe(id), `the panel has #${id}`);
   }
   assert.match(setup, /state\.rule\.setPhaseDate\(state\.phaseList, state\.draft\.phases, id, edge, day, \{ created \}\)/);
