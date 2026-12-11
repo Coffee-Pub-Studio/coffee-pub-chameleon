@@ -243,7 +243,7 @@ try {
           await tab.go('#log');
           await tab.waitFor("document.querySelectorAll('#log-rows tr[data-ref]').length === 100", 'the newest 100');
           assert.equal(await tab.evaluate("document.querySelector('#hc-tabs [aria-selected=true]').dataset.tab"), 'log');
-          assert.equal(await tab.evaluate("document.getElementById('log-title').textContent"), 'Server log');
+          assert.equal(await tab.evaluate("document.querySelector('#hc-content-log .sdk-place-title').textContent"), 'Server log');
           assert.equal(await countOf(tab), '100 lines, more to load');
           assert.equal(await tab.evaluate("document.documentElement.dataset.themeMode"), mode);
           await sleep(300);
