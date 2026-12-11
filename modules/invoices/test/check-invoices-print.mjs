@@ -219,6 +219,17 @@ test('the manifest: the share page and the logo\'s uploads; the page wires Print
   assert.match(page, /host\.uploads\.list\(ENV\)/, 'the logo is read from the environment\'s uploads when printed');
   assert.ok(raw.settings.some((x) => x.type === 'note' && /Logo/.test(x.help)), 'the settings say where the logo is set');
 });
+test('the sheet takes up the page on screen too while it prints, so the host measures it and not the editor (blank pages at the end)', () => {
+  const css = read('../src/invoices.css');
+  const at = css.indexOf('@media print');
+  assert.ok(at > 0, 'there is a print block');
+  const screen = css.slice(0, at);
+  const print = css.slice(at);
+  assert.match(screen, /\.app\.inv-printing > :not\(#inv-print\) \{ display: none !important; \}/, 'on screen the rest of the page is left out, as on paper');
+  assert.match(screen, /\.app\.inv-printing > #inv-print \{ display: block; visibility: hidden; width: min\(100%, 680px\); \}/, 'on screen the sheet is laid out, not drawn, a little narrower than paper');
+  assert.match(print, /\.app\.inv-printing > #inv-print \{ visibility: visible; width: auto; \}/, 'on paper it is drawn and takes the paper\'s width');
+  assert.match(page, /\$\('app'\)\.classList\.add\('inv-printing'\);\s*return true;/, 'the sheet is on the page before Print says it is ready, which is when the host measures');
+});
 
 for (const [name, fn] of tests) {
   try { await fn(); n += 1; } catch (e) { process.exitCode = 1; console.error(`FAIL ${name}\n${e.stack || e}`); }
