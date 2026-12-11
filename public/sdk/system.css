@@ -7044,6 +7044,8 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
    on over the pages. A module in a frame is as tall as its own page (--mf-print-h, which its SDK measured). */
 @media print {
   :root[data-mf-printing], :root[data-mf-printing] > body { height: auto; min-height: 0; overflow: visible; background: var(--surface-panel); }
+  /* A space's page is pinned to the screen (public/style.css, body.in-space: position: fixed); on paper it must run on, or only the first sheet prints. */
+  :root[data-mf-printing] > body { position: static; }
   :root[data-mf-printing] [data-mf-print-hide] { display: none !important; }
   :root[data-mf-printing] .mf-print-path {
     position: static !important; display: block !important; inset: auto !important; transform: none !important;
@@ -7055,7 +7057,9 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
   :root[data-mf-printing] .mf.mf-printing > .mf-main { display: block; height: auto; overflow: visible; }
   :root[data-mf-printing] .mf.mf-printing > .mf-main > :not(.mf-content) { display: none; }
   :root[data-mf-printing] .mf.mf-printing > .mf-main > .mf-content { height: auto; overflow: visible; }
-  :root[data-mf-printing] .mf.mf-printing iframe { display: block; width: 100%; height: var(--mf-print-h) !important; }
+  /* flex: none, or the frame keeps the browser's 150 px: it is a flex item (.module-holder, flex: 1 with a 0 basis) of a column box
+     whose height is auto, where the basis wins over the height (GitHub issue 1657). */
+  :root[data-mf-printing] .mf.mf-printing iframe { display: block; flex: none; width: 100%; height: var(--mf-print-h) !important; }
 }
 /* The Share dialog (module-actions.js, shareDialog): the confirm's dialog with the link in a field across it. */
 .mf-share .mf-share-link { width: 100%; }
