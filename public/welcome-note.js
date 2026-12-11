@@ -75,7 +75,7 @@ export function welcomeOnArrival(link = null) {
 //   spaceWelcomeOnEnter(space, { link, stillIn })   called by space.js each time a space is entered; one entry is one visit.
 //                        `space`: { id, name }; `stillIn()`: whether the person is still in that space (they may have left
 //                        while a note was open).
-//   previewSpaceWelcome(name, text)   Set up's Preview: the same dialog, marking and counting nothing, whatever the choice.
+//   welcomeHtml(text)                 Set up's Write | Preview: the note as the dialog renders it, marking and counting nothing.
 // GET /api/spaces/:id/welcome?visit=1 counts the visit and answers { note, seen, guest, show, how, every, version, maxLength };
 // for an account `show` is the verdict. Closing the dialog posts .../welcome/seen (the person has read this text). A guest has
 // nothing stored: the page keeps { v: the text's version, n: visits } per space in sessionStorage and applies the same rule.
@@ -130,7 +130,7 @@ export function spaceWelcomeOnEnter(space, { link = null, stillIn = () => true }
   return spaceShowing;
 }
 
-export async function previewSpaceWelcome(name, text) {
-  if (!text || !window.hostText || typeof window.hostText.markdown !== 'function') return;
-  try { await drawSpaceNote(name, text); } catch { /* nothing to mark */ }
+export function welcomeHtml(text) {
+  if (!text || !window.hostText || typeof window.hostText.markdown !== 'function') return '';
+  return `<div class="sdk-welcome">${window.hostText.markdown(text)}</div>`;
 }

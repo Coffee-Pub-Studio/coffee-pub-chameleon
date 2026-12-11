@@ -7639,6 +7639,11 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   cursor: progress;
 }
 
+/* A settings place hides the bar on a section with nothing to save (action-bar.js setShown). */
+.action-bar[hidden] {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .action-bar-buttons {
     flex: 1 1 100%;
@@ -8619,12 +8624,13 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 }
 /* phase-sheet:end */
 
-/* space-setup:start -- Set up (plan-one-bar.md, decision 5, step 4; plan-setup-panel.md; public/space-setup.js,
-   space.js): the space's name as an input in the switcher's place, the side panel under the header beside the left nav,
-   its left edge on the nav's right edge (--setup-left, space.js placeSetupSide; the folded strip's edge when folded), over
-   the canvas and the chat column, sliding in from the nav (a full-screen sheet at 640 px and below), with a row of tabs
-   in its head (one row that scrolls sideways on a phone, a dot on a tab with unsaved changes), its Save and Cancel in the action bar locked to its bottom (action-bar:start
-   above; the tab's sections scroll above it), and the one line said after Save. Colours from the tokens only. */
+/* space-setup:start -- Set up (plan-one-bar.md, decision 5, step 4; plan-setup-panel.md; plan-settings-cleanup.md, step 1;
+   public/space-setup.js, space.js): the space's name as an input in the switcher's place, the side panel under the header
+   beside the left nav, its left edge on the nav's right edge (--setup-left, space.js placeSetupSide; the folded strip's edge
+   when folded), over the canvas and the chat column, sliding in from the nav (a full-screen sheet at 640 px and below). Inside
+   it the settings place (system.css, settings:start: the side list of sections, a selector at the top when narrow, one
+   section at a time), its Save, Cancel and Delete in the action bar locked to its bottom (action-bar:start above), and the one
+   line said after Save. This block holds only what is the panel's own. Colours from the tokens only. */
 /* The input shrinks with the switcher (which gives way before the chip), never past 5em. */
 :is(.topbar, .space-nav) .setup-bar-name {
   box-sizing: border-box;
@@ -8658,7 +8664,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: min(460px, calc(100vw - var(--setup-left, 0px))); /* wide enough for all five tabs with a long word (Campaign, Party Members); narrower windows use the "..." */
+  width: min(560px, calc(100vw - var(--setup-left, 0px))); /* the side list and a field beside it; a narrower window narrows it, and under 400px the list is a selector */
   border-right: 1px solid var(--edge-hairline);
   background: var(--surface-panel);
   color: var(--text-primary);
@@ -8712,41 +8718,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   white-space: nowrap;
 }
 
-/* The tabs: one row under the title (the Tabs component, public/sdk/system.css), sitting on the head's bottom edge; it scrolls
-   sideways when it does not fit. */
-.setup-tabs {
-  flex: 1 1 100%;
-  margin: 0 -16px -10px;
-  padding: 0 var(--space-3) var(--space-1);
-}
-
-/* The tabs fit the panel: small, close together, and the ones that do not fit go into a "..." (space-setup.js fitTabs,
-   the layout tabs' rule). Not a scrolling strip; a long word is cut short with dots. */
-.setup-tabs.setup-tabs-fit {
-  display: flex;
-  overflow: visible;
-}
-
-.setup-tabs-fit > .setup-tab {
-  max-width: 12em;
-  min-width: 0;
-}
-
-.setup-tabs-fit > .setup-tab .setup-tab-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.setup-tabs-fit > .layout-tabs-more {
-  flex: none;
-  padding: 0 var(--space-2);
-}
-
-.setup-tabs-fit > .layout-tabs-more[aria-expanded="true"] {
-  background: color-mix(in srgb, var(--tab-ink) 10%, transparent);
-  color: var(--tab-ink);
-}
-
 /* While Set up is open (wider than a phone) the toast stack holding an undo note sits under it, so the panel is
    what is on top where they meet (the panel stays under the popovers and sheets opened from it). */
 @media (min-width: 641px) {
@@ -8767,48 +8738,29 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   overflow: visible;
 }
 
-/* Unsaved changes on this tab: the tab's dot (public/sdk/system.css), said to a screen reader by the hidden words beside it. */
-
-.setup-tab-content[hidden] {
-  display: none;
-}
-
-.setup-tab-content:focus {
-  outline: none;
-}
-
-.setup-body {
+/* The settings place fills the panel between its head and its bar. */
+.space-setup > .sdk-place {
   flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 8px 16px 16px;
 }
 
-.setup-section {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+/* A paragraph in a group (a button's line, a status) is spaced by the group's gap, not its own margins. */
+.space-setup .sdk-section > p {
+  margin: 0;
 }
 
-.setup-section:last-of-type {
-  border-bottom: 0;
+/* How often: the segmented switch, then the count of visits, wrapping under it when the section is narrow. */
+.setup-how {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
-.setup-heading {
-  margin: 0 0 6px;
-  color: var(--text-dim);
-  font-size: var(--text-12);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-}
-
-.setup-section .hint {
-  margin-top: 6px;
-}
-
-.setup-field {
-  display: block;
+.setup-how-every {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* The budget (#216): the amount and its currency side by side, the currency under it when the panel is narrow. */
@@ -8820,6 +8772,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
 .setup-budget-amount {
   flex: 1 1 140px;
+  min-width: 0;
 }
 
 .setup-budget-currency {
@@ -8827,40 +8780,10 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   min-width: 0;
 }
 
-.setup-call {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.setup-call-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.setup-call-label {
-  color: var(--text);
-  font-size: var(--text-14);
-  font-weight: var(--weight-strong);
-}
-
-.setup-call-select {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px; /* a thumb's size on a phone, and no harm on a desktop */
-}
-
-.setup-call-field .hint {
-  margin: 0;
-}
-
 .setup-tags {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: var(--space-3); /* room between the section's hint and the first row */
 }
 
 .setup-tag-row {
@@ -8975,15 +8898,6 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   box-sizing: border-box;
 }
 
-h4.setup-subheading {
-  margin-top: 12px;
-}
-
-/* Each tab's one line at its top: what waits for Save and what happens at once (space-setup.js saveCue). */
-.setup-cue {
-  margin: 0 0 var(--space-2);
-}
-
 .setup-links-status {
   margin: 6px 0 0;
   color: var(--text-dim);
@@ -8991,48 +8905,6 @@ h4.setup-subheading {
 }
 
 .setup-links-status:empty {
-  display: none;
-}
-
-/* Delete: its own question in the panel, with Delete and Keep. */
-.setup-danger .setup-heading {
-  color: var(--danger-text);
-}
-
-.setup-confirm {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-medium);
-  background: var(--bg-card);
-}
-
-.setup-confirm[hidden] {
-  display: none;
-}
-
-.setup-confirm-words {
-  margin: 0 0 8px;
-  font-weight: var(--weight-strong);
-}
-
-.setup-confirm-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.setup-confirm-problem {
-  margin: 6px 0 0;
-  color: var(--danger-text);
-  font-size: var(--text-13);
-}
-
-.setup-confirm-problem:empty {
-  display: none;
-}
-
-.setup-section[hidden] {
   display: none;
 }
 
@@ -9052,26 +8924,16 @@ h4.setup-subheading {
 /* First visit (plan-layout-views.md, step 5): one choice, radios of one name; the line saying the template's layout sits
    directly under the Workspace, indented, then Calendar, Map and the shared layouts. */
 .setup-first-visit {
-  margin: 6px 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
-}
-
-.setup-welcome-legend {
-  padding: 0;
-  color: var(--text-muted);
-  font-size: var(--text-14);
 }
 
 .setup-welcome-every {
   flex: none;
   width: 4.5rem;
   min-width: 0;
-}
-
-.setup-first-visit-hint {
-  margin: 0 0 4px;
 }
 
 .setup-choice {
@@ -9133,7 +8995,7 @@ h4.setup-subheading {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -9362,10 +9224,6 @@ h4.setup-subheading {
   .setup-icon-grid button {
     width: 44px;
     height: 44px;
-  }
-
-  #setup-delete {
-    min-height: 44px;
   }
 
   .setup-picture-pick,

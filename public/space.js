@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNav, closeNavMenu, openSwitcher as openSpaceSwitcher, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook } from '/brand.js';
-import { anchorSegments, layoutTabs, tabOverflow, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
+import { anchorSegments, layoutTabs, layoutIconChoices, iconMatches, gridStep, pageOpens, isHere, hereCount, asidePlaceholder, whereWords, offStream, mayMakeSpace } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { openPhaseSheet, FACT_CHIPS_HIDDEN_AT } from '/phase-sheet.js';
 import { createSpaceSetup, setupAddress, CONFIGURATION_LABEL, resetTabsWords, resetTabsDone } from '/space-setup.js';
@@ -3378,13 +3378,13 @@ nav.register({ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside'
 // right zone before the bell and your picture (step 7), for owners, the admin and this space's moderators (GET /api/me:
 // hasOwnerRights, or user.spaces[<id>].permissions.moderator). Pressing it puts `body.setting-up` on, shows the tool
 // pressed, turns the space's name in the bar into an input (in the switcher's place, placeSetupName below) and opens
-// the side panel with its tabs (a full-screen sheet on a phone); pressing it again is Cancel. The address fragment
-// picks the tab (#details, #members, #phases, #call, #layout, #modules; plan-workspaces.md, decision 38) and follows it while the panel is open. The panel's
-// Save and Cancel are an action bar locked to its bottom (action-bar.js; not in the top bar): Save sends what changed,
+// the side panel with its sections (a full-screen sheet on a phone); pressing it again is Cancel. The address fragment
+// picks the section (#details, #members, #phases, #layout, #tags, #ai, #modules; plan-settings-cleanup.md, step 1) and follows
+// it while the panel is open. The panel's Save, Cancel and Delete are an action bar locked to its bottom (action-bar.js; not in the top bar): Save sends what changed,
 // in order, and leaves the mode; Cancel and Escape leave it and drop the edits, asking "Discard your changes?" first
 // when something was edited; a click outside does nothing. A member has no Set up. /?setup=<id>#<tab> opens it from an
 // address (openSetupFor, step 6), as do the space card's Set up link on Home and Manage's Edit link.
-const spaceSetup = createSpaceSetup({ tabOverflow, openMenu: openHostMenu, api, word, verb, icons: getIcons, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
+const spaceSetup = createSpaceSetup({ openMenu: openHostMenu, api, word, verb, icons: getIcons, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
 let settingUp = false;
 const setupNameInput = document.createElement('input');
 setupNameInput.type = 'text';
@@ -3396,8 +3396,8 @@ setupNameInput.setAttribute('aria-label', 'Name');
 const isModeratorHere = () => Boolean(currentSpace && me?.spaces?.[currentSpace.id]?.permissions?.moderator);
 const canSetUp = () => Boolean(currentSpace) && !inAside() && !viewingHome && !guestToken && Boolean(me) && me.role !== 'guest' && (hasOwnerRights(me) || isModeratorHere());
 const setupShown = () => canSetUp(); // shown while open too, pressed (nav.setActive in enterSetup and leaveSetup); a member has none
-// The panel's tabs in the address: the fragment it opened with, and the tab shown while it is open; gone with it.
-const SETUP_TAB_HASH = /^#(details|members|phases|call|layout|modules)$/;
+// The panel's sections in the address: the fragment it opened with, and the section shown while it is open; gone with it.
+const SETUP_TAB_HASH = /^#(details|members|phases|layout|tags|ai|modules)$/;
 function setupTabInAddress(tab) {
   const keep = location.pathname + location.search;
   if (tab) history.replaceState(history.state, '', `${keep}#${tab}`);
@@ -3438,8 +3438,8 @@ function enterSetup({ tab = location.hash } = {}) {
     space,
     owner: hasOwnerRights(me),
     moderator: isModeratorHere(),
-    onFixedSaved: () => refreshLayouts(), // a Fixed Workspace's switch was saved (Modules tab): the values the page holds follow
-    phases: templatePhases, // drawn inline in the phases tab, a draft saved with Save (the chip's sheet is its own)
+    onFixedSaved: () => refreshLayouts(), // a Fixed Workspace's switch was saved (All modules): the values the page holds follow
+    phases: templatePhases, // drawn inline in the Phases section, a draft saved with Save (the chip's sheet is its own)
     measure: phaseMeasure, // the template's: under parallel the tab has no dates and no Done switches (plan-progress-tracks.md)
     rule: phaseRule(),
     today: phaseToday(),

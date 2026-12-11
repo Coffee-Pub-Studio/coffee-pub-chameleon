@@ -3182,6 +3182,370 @@ input[type="checkbox"].sdk-switch:checked::before {
 }
 /* fields:end */
 
+/* ================= Settings place (plan-settings-cleanup.md, step 1) =================
+   The one skeleton every settings surface is drawn on (public/settings-place.js, createSettingsPlace): a side list of sections
+   in headed groups, one section shown at a time, the locked bar under both (public/action-bar.js, with its Delete slot).
+   - .sdk-place          the place; a size container, so the list becomes .sdk-place-pick (a selector at the top) when the
+                         place itself is under 400px wide (a phone, a narrow module), whatever the page's width.
+   - .sdk-place-nav      the list: .sdk-place-group (role none) with .sdk-place-group-head (caps, like a section's title) and
+                         .sdk-place-item rows (role tab; an icon, .sdk-place-label, .sdk-place-dot for unsaved changes).
+                         Selected is the Tabs block's selected fill, never an accent solid.
+   - .sdk-place-section  one section: .sdk-place-head (.sdk-place-title and one line, .sdk-place-lede), then .sdk-section
+                         groups of .sdk-field rows. From 560px of the body's width a field's label sits left of its control
+                         (.sdk-field-wide keeps a field stacked: a text area with a switch in its head, a list of rows).
+   - .sdk-field-head     a label with something at its end (Write | Preview), on one line.
+   - .sdk-more           "More": long help behind a <details>; it opens on a tap and on the keyboard (not a tooltip).
+   - .sdk-segmented      a segmented switch in a field (.mf-switch): wraps on a narrow place, never scrolls sideways.
+   - .sdk-write-preview  the rendered text in Write | Preview's place, the text area's size.
+   Colours, sizes and corners from the tokens only. */
+/* settings:start */
+:root {
+  --place-list-w: clamp(132px, 30%, 200px);
+  --place-label-w: 160px;
+  --place-row-h: 36px; /* a row of the side list; 44px on a phone */
+}
+
+@media (max-width: 640px) {
+  :root { --place-row-h: 44px; }
+}
+
+.sdk-place {
+  container: sdk-place / inline-size;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sdk-place-frame {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: var(--place-list-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.sdk-place-pick {
+  display: none;
+}
+
+.sdk-place-nav {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-2);
+  border-right: 1px solid var(--edge-hairline);
+}
+
+.sdk-place-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sdk-place-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+
+.sdk-place-group-head {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-11);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-caps);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sdk-place-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--place-row-h);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-14);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sdk-place-item[hidden] {
+  display: none;
+}
+
+.sdk-place-item > i {
+  flex: none;
+  font-size: var(--icon-14);
+}
+
+.sdk-place-item:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.sdk-place-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.sdk-place-item[aria-selected="true"] {
+  background: var(--fill-selected);
+  color: var(--text-selected);
+  font-weight: var(--weight-medium);
+}
+
+.sdk-place-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sdk-place-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  background: var(--accent-fill);
+}
+
+.sdk-place-item[aria-selected="true"] > .sdk-place-dot {
+  background: currentColor;
+}
+
+.sdk-place-dot[hidden] {
+  display: none;
+}
+
+.sdk-place-body {
+  container: sdk-place-body / inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sdk-place-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-6);
+}
+
+.sdk-place-section[hidden] {
+  display: none;
+}
+
+.sdk-place-section:focus {
+  outline: none;
+}
+
+.sdk-place-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sdk-place-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-16);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-title);
+}
+
+.sdk-place-lede {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-13);
+  line-height: var(--leading-body);
+}
+
+/* Anything a section hides with the hidden attribute takes no room, whatever its display. */
+.sdk-place-section :is(.sdk-section, .sdk-field, .sdk-hint, .sdk-error, .sdk-more, .sdk-choice-row)[hidden] {
+  display: none;
+}
+
+/* A section's groups: the form standard's .sdk-section, tighter under the lede. */
+.sdk-place-section > .sdk-section {
+  margin: 0;
+}
+
+/* The phone's selector, and the section under it, when the place is narrow. */
+@container sdk-place (max-width: 399px) {
+  .sdk-place-frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .sdk-place-pick {
+    display: block;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--edge-hairline);
+  }
+
+  .sdk-place-nav {
+    display: none;
+  }
+}
+
+/* Wide: a field's label to the left of its control, the hint and More under the control. */
+@container sdk-place-body (min-width: 560px) {
+  .sdk-place-section .sdk-field:not(.sdk-field-wide) {
+    display: grid;
+    grid-template-columns: var(--place-label-w) minmax(0, 1fr);
+    column-gap: var(--space-4);
+    align-items: start;
+  }
+
+  .sdk-place-section .sdk-field:not(.sdk-field-wide) > * {
+    grid-column: 2;
+  }
+
+  .sdk-place-section .sdk-field:not(.sdk-field-wide) > .sdk-label {
+    grid-row: 1 / span 4;
+    grid-column: 1;
+    padding-top: var(--space-3);
+  }
+}
+
+.sdk-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  padding-bottom: var(--label-gap);
+}
+
+.sdk-field-head > .sdk-label {
+  padding-bottom: 0;
+}
+
+.sdk-field .sdk-field-head > .mf-switch {
+  height: auto;
+}
+
+.sdk-field-head > .mf-switch > .mf-switch-btn {
+  min-height: 28px;
+}
+
+/* More: the word is a link-like button; the body opens under it. */
+.sdk-more {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--label-size);
+  line-height: 16px;
+}
+
+.sdk-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) 0;
+  border-radius: var(--radius-min);
+  color: var(--text-link);
+  cursor: pointer;
+  list-style: none;
+}
+
+.sdk-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sdk-more > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: var(--space-1);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.sdk-more[open] > summary::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+.sdk-more > summary:hover {
+  text-decoration: underline;
+}
+
+.sdk-more > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sdk-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.sdk-more-body > p {
+  margin: 0;
+}
+
+/* A segmented switch in a field wraps when the place is narrow; its parts keep the field's height. */
+.sdk-field .mf-switch.sdk-segmented {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--field-h);
+  max-width: 100%;
+}
+
+.sdk-field .mf-switch.sdk-segmented > .mf-switch-btn {
+  min-height: calc(var(--field-h) - 2 * var(--space-0) - 2px);
+}
+
+/* Write | Preview: the rendered text where the text area was, the same size. */
+.sdk-write-preview {
+  box-sizing: border-box;
+  min-height: calc(var(--field-font) * 1.4 * 3 + 18px);
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: var(--space-2) var(--field-pad-x);
+  border: 1px solid var(--edge-field);
+  border-radius: var(--radius-small);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: var(--text-14);
+  line-height: var(--leading-body);
+}
+
+.sdk-write-preview[hidden] {
+  display: none;
+}
+
+.sdk-write-preview > :first-child {
+  margin-top: 0;
+}
+
+.sdk-write-preview > :last-child {
+  margin-bottom: 0;
+}
+
+.sdk-write-empty {
+  color: var(--text-muted);
+}
+/* settings:end */
+
 /* confirm:start */
 /* The styled confirm (Dialogs and sheets, approved 2026-10-21): the question dialog public/confirm.js draws in place of window.confirm.
    360px, the panel with a hairline, --radius-large, --shadow-3 and the scrim. Title, a plain message, Cancel and the action; the action is the
