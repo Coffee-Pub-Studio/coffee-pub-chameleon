@@ -2,11 +2,12 @@
 /*
  * check-restore-layout.mjs -- Workspaces, step 6 (documentation/plans/plan-workspaces.md, "First visit and restore"), in a
  * real browser against a throwaway seeded server (tools/shots.mjs; no LiveKit). Covers what a space opens on:
- *   - a first visit with no remembered layout opens the owner's default layout, and writes nothing
- *   - a change of layout is written (PUT .../last-layout); a reload opens it, and the restore writes nothing
- *   - the person's own last layout wins over the owner's default; someone with none still gets the default
- *   - a last layout the owner hid, or a saved layout that was deleted, falls back quietly to the default
- *   - a guest has no tabs: the owner's default when it is a shared workspace, else the first shared one; nothing written
+ *   - a first visit with no remembered layout opens the first tab in the bar, and writes nothing (plan-settings-cleanup.md, decision 12)
+ *   - remembering is off by default (decision 13): a change writes nothing and a reload opens the first tab again; once the
+ *     person turns it on (PUT .../remember-last), a change is written (PUT .../last-layout), a reload opens it, and the restore writes nothing
+ *   - the person's own last layout wins over the first tab; someone with none still gets the first tab
+ *   - a last layout the owner hid, or a saved layout that was deleted, falls back quietly to the first tab
+ *   - a guest has no tabs and no remembered tab: the first shared workspace shown; nothing written
  *   - nothing chosen is nothing remembered (Thomas, 2026-11-19): a workspace of one's own with an empty area shows it with
  *     the chooser on every visit until the person puts a module in; then their own arrangement wins, even after they close it
  *     (a blank canvas, not the area again). A shared workspace (a template's Workspace) is locked
@@ -133,9 +134,15 @@ try {
   const shown = (tab) => tab.eval(`document.querySelector('#layout-tabs [aria-current=page]')?.dataset.layoutTab || null`);
   const puts = (tab) => tab.eval(`window.__puts.length`);
   const asAdmin = (body) => api('admin', 'PATCH', `/api/spaces/${ctx.trip}`, body);
+  // The owner's order with the Conference first (it opens first, decision 12) and `hide` as given (the Conference never hidden).
+  const conferenceFirst = async (hide) => {
+    const t = (await layoutsAs('admin')).tabs;
+    return asAdmin({ tabs: { order: ['conference', ...t.order.filter((x) => x !== 'conference')], hide: (hide ?? t.hide ?? []).filter((x) => x !== 'conference') } });
+  };
 
-  await test('first visit: the owner\'s default opens, and nothing is written', async () => {
-    assert.equal((await asAdmin({ defaultLayout: 'conference' })).status, 200);
+  await test('first visit: the first tab in the bar opens, and nothing is written', async () => {
+    assert.equal((await conferenceFirst()).status, 200);
+    assert.equal((await layoutsAs('mia')).rememberLast, false, 'remembering is off by default');
     assert.equal((await layoutsAs('mia')).last, undefined, 'mia has no last layout yet');
     const tab = await enter('mia');
     assert.equal(await shown(tab), 'conference');
@@ -143,7 +150,19 @@ try {
     assert.equal((await layoutsAs('mia')).last, undefined, 'still none on the server');
   });
 
+  await test('remembering off: a change writes nothing, and a reload opens the first tab again', async () => {
+    const tab = await enter('mia');
+    await tab.click('#layout-tab-calendar, [data-layout-tab=calendar]');
+    await sleep(800);
+    assert.equal(await shown(tab), 'calendar');
+    assert.equal(await puts(tab), 0, 'no write while remembering is off');
+    assert.equal((await layoutsAs('mia')).last, undefined, 'nothing on the server');
+    await reload(tab);
+    assert.equal(await shown(tab), 'conference', 'the first tab again');
+  });
+
   await test('a change is written; a reload opens it and the restore writes nothing', async () => {
+    assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/remember-last`, { remember: true })).status, 200, 'mia turns remembering on');
     const tab = await enter('mia');
     await tab.click('#layout-tab-calendar, [data-layout-tab=calendar]');
     await sleep(800);
@@ -151,37 +170,38 @@ try {
     assert.equal(await puts(tab), 1, 'one write for the press');
     assert.equal((await layoutsAs('mia')).last, 'calendar');
     await reload(tab);
-    assert.equal(await shown(tab), 'calendar', 'the last layout, over the owner\'s default (conference)');
+    assert.equal(await shown(tab), 'calendar', 'the last layout, over the first tab (conference)');
     assert.equal(await puts(tab), 0, 'no write on restore');
     const ws = (await layoutsAs('mia')).shared.find((l) => l.name === 'Overview').id;
     await tab.click(`[data-layout-tab=${ws}]`);
     await sleep(600);
     assert.equal((await layoutsAs('mia')).last, ws, 'to the shared Workspace is a change too');
     await reload(tab);
-    assert.equal(await shown(tab), ws, 'a last shared workspace is not pushed to the default');
+    assert.equal(await shown(tab), ws, 'a last shared workspace is not pushed to the first tab');
     assert.equal(await puts(tab), 0);
   });
 
-  await test('owner default: someone with no last layout still gets it; another person\'s last does not reach them', async () => {
+  await test('the first tab: someone with no last layout still gets it; another person\'s last does not reach them', async () => {
     assert.equal((await layoutsAs('sam')).last, undefined);
     const tab = await enter('sam');
     assert.equal(await shown(tab), 'conference');
     assert.equal(await puts(tab), 0);
   });
 
-  await test('a last layout the owner hid falls back quietly to the default', async () => {
+  await test('a last layout the owner hid falls back quietly to the first tab', async () => {
     assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/last-layout`, { layout: 'calendar' })).status, 200);
-    assert.equal((await asAdmin({ tabs: { hide: ['calendar'] } })).status, 200);
+    const hideBefore = (await layoutsAs('admin')).tabs.hide || [];
+    assert.equal((await conferenceFirst([...hideBefore, 'calendar'])).status, 200);
     assert.equal((await layoutsAs('mia')).last, undefined, 'the server no longer answers it');
     const tab = await enter('mia');
-    assert.equal(await shown(tab), 'conference', 'the default');
+    assert.equal(await shown(tab), 'conference', 'the first tab');
     assert.equal(await puts(tab), 0);
     const error = await tab.eval(`!document.getElementById('join-error')?.hidden`);
     assert.equal(error, false, 'no error said');
-    assert.equal((await asAdmin({ tabs: { hide: [] } })).status, 200);
+    assert.equal((await conferenceFirst(hideBefore)).status, 200);
   });
 
-  await test('a workspace of her own (plan-workspaces.md, decisions 39 and 49) opens as last, with its own arrangement; deleted, the default comes back quietly', async () => {
+  await test('a workspace of her own (plan-workspaces.md, decisions 39 and 49) opens as last, with its own arrangement; deleted, the first tab comes back quietly', async () => {
     const made = await api('mia', 'POST', `/api/spaces/${ctx.trip}/workspaces`, { name: 'Mine' });
     assert.equal(made.status, 201, JSON.stringify(made.json));
     const id = made.json.workspace.id;
@@ -194,7 +214,7 @@ try {
     assert.equal((await api('mia', 'DELETE', `/api/spaces/${ctx.trip}/workspaces/${id}`)).status, 204, 'deleted');
     assert.equal((await layoutsAs('mia')).last, undefined, 'the server passes it over');
     const again = await enter('mia');
-    assert.equal(await shown(again), 'conference', 'the default');
+    assert.equal(await shown(again), 'conference', 'the first tab');
     assert.equal(await puts(again), 0);
   });
 
@@ -271,7 +291,8 @@ try {
       await noModuleRows(tab, 'at 1280, the Calendar (one module) shown');
       // A press on a row not shown: that workspace is shown, marked, and written as the last layout, once.
       const now = await shown(tab);
-      const target = rows.find((id) => id !== now);
+      // Not the Conference (the first tab here): it holds no canvas, and the fold check below measures the canvas of what opens.
+      const target = rows.find((id) => id !== now && id !== 'conference');
       const before = await puts(tab);
       await tab.click(`#space-nav [data-layout-tab="${target}"]`);
       await sleep(800);
@@ -499,7 +520,7 @@ try {
     await sits(tab, 'in the drawer at 390');
   });
 
-  await test('a guest has no tabs: a module\'s workspace as the owner\'s default gives the first shared workspace; nothing written', async () => {
+  await test('a guest has no tabs: a module\'s workspace as the first tab gives the first shared workspace; nothing written', async () => {
     const link = await api('admin', 'POST', `/api/spaces/${ctx.trip}/guest-link`, {});
     assert.equal(link.status, 200);
     const url = new URL(link.json.guestUrl);
@@ -513,10 +534,10 @@ try {
     assert.deepEqual(await tab.eval(`[...document.querySelectorAll('#layout-tabs [data-layout-tab]')].map((b) => b.dataset.layoutTab)`), [], 'a guest has no tabs');
     assert.equal(await tab.eval(`Boolean(document.getElementById('space-nav')?.getClientRects().length)`), false, 'and no left nav (plan-left-nav-layout.md, step 4)');
     assert.equal(await tab.eval(`document.body.classList.contains('in-space')`), true, 'in the space');
-    assert.equal(await tab.eval(`document.querySelector('body.view-conference') === null`), true, 'the default (Conference) is a module\'s workspace a guest cannot have: not the Conference layout');
+    assert.equal(await tab.eval(`document.querySelector('body.view-conference') === null`), true, 'the first tab (Conference) is a module\'s workspace a guest cannot have: not the Conference layout');
     assert.equal(await tab.eval(`document.getElementById('canvas-empty-none')?.hidden !== false`), true, 'a shared workspace opens: not "Nothing is set up here yet."');
     assert.equal(await puts(tab), 0, 'nothing written for a guest');
-    assert.equal((await api('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { defaultLayout: null })).status, 200);
+    assert.equal((await api('mia', 'PUT', `/api/spaces/${ctx.trip}/remember-last`, { remember: false })).status, 200, 'mia turns remembering off again');
   });
 } finally {
   for (const t of tabs) await t.close().catch(() => {});
