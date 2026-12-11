@@ -2562,33 +2562,14 @@ button.whoami:focus-visible {
 }
 
 /* Manage and Profile are settings places that fill the page (plan-settings-cleanup.md, steps 3 and 5; public/settings-place.js,
-   the Settings place block of public/sdk/system.css): the page scrolls, and the side list stays in view under the top bar
-   (--manage-top, the bar's height, set by admin.js and profile.js). Their parts keep their own markup: lists of cards
+   the Settings place block of public/sdk/system.css, .sdk-place-page): the page scrolls, and the side list stays in view under
+   the top bar (--place-top, the bar's height, set by admin.js and profile.js). Their parts keep their own markup: lists of cards
    (.manage-list) and the form standard's groups. */
 .admin:is(.manage, .profile-page) {
-  max-width: 1120px;
+  max-width: none;
+  margin: 0;
   padding: 0;
   gap: 0;
-}
-
-:is(.manage, .profile-page) > .sdk-place {
-  min-height: calc(100dvh - var(--manage-top, 44px));
-}
-
-:is(.manage, .profile-page) .sdk-place-frame {
-  flex: 1 1 auto;
-}
-
-:is(.manage, .profile-page) .sdk-place-nav {
-  position: sticky;
-  top: var(--manage-top, 44px);
-  align-self: start;
-  box-sizing: border-box;
-  height: calc(100dvh - var(--manage-top, 44px));
-}
-
-:is(.manage, .profile-page) .sdk-place-body {
-  overflow: visible;
 }
 
 .manage .sdk-place-item > .badge {

@@ -16,7 +16,7 @@
 //
 //   const place = createSettingsPlace({ doc, idPrefix: 'setup', label: 'Configuration', groups: [
 //     { heading: 'Bug Squash', items: [{ id: 'details', label: 'Basics', icon: 'circle-info', lede: 'What this space is.', html }] },
-//   ], onSelect: (id) => {} });
+//   ], onSelect: (id) => {}, page: false });   // page: true when the place IS the page (Manage, Profile, the host console)
 //   surface.append(place.el, bar.el); place.setBar(bar); place.select('details');
 //   place.paint({ dirty: new Set(['details']), anyDirty: true });   // the dots, and the bar on an instant section
 //
@@ -39,12 +39,12 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ICON = /^[a-z0-9-]{1,40}$/;
 
-export function createSettingsPlace({ doc = document, idPrefix = 'place', label = 'Settings', groups = [], onSelect = null } = {}) {
+export function createSettingsPlace({ doc = document, idPrefix = 'place', label = 'Settings', groups = [], onSelect = null, page = false } = {}) {
   const p = idPrefix;
   const items = [];
   for (const g of groups) for (const it of g.items || []) items.push({ ...it, group: g });
   const el = doc.createElement('div');
-  el.className = 'sdk-place';
+  el.className = page ? 'sdk-place sdk-place-page' : 'sdk-place';
   const rowHtml = (it) => `<button type="button" role="tab" class="sdk-place-item" id="${p}-tab-${esc(it.id)}" data-tab="${esc(it.id)}" aria-controls="${p}-content-${esc(it.id)}" aria-selected="false" tabindex="-1"${it.hidden ? ' hidden' : ''}>${ICON.test(it.icon || '') ? `<i class="fa-solid fa-${it.icon} fa-fw" aria-hidden="true"></i>` : ''}<span class="sdk-place-label">${esc(it.label)}</span><span class="sdk-place-dot" aria-hidden="true" hidden></span><span class="visually-hidden sdk-place-unsaved"></span></button>`;
   const groupHtml = (g) => `<div class="sdk-place-group" role="none"${g.id ? ` data-group="${esc(g.id)}"` : ''}>${g.heading ? `<p class="sdk-place-group-head" aria-hidden="true">${esc(g.heading)}</p>` : ''}${(g.items || []).map(rowHtml).join('')}</div>`;
   const sectionHtml = (it) => `<section role="tabpanel" class="sdk-place-section" id="${p}-content-${esc(it.id)}" data-tab="${esc(it.id)}" aria-labelledby="${p}-title-${esc(it.id)}" tabindex="-1" hidden>

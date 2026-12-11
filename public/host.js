@@ -60,6 +60,7 @@ const moduleSection = (id) => `module-${id}`;
 const moduleOfSection = (id) => (typeof id === 'string' && id.startsWith('module-') ? id.slice('module-'.length) : '');
 const place = createSettingsPlace({
   idPrefix: 'hc',
+  page: true,
   label: 'Host console',
   groups: [
     { id: 'own', heading: 'Host', items: OWN_SECTIONS.map(placeItem) },
@@ -80,7 +81,7 @@ $('host-main').prepend(place.el);
 for (const id of SECTIONS) fillSection(id);
 // The side list stays in view under the top bar as the page scrolls: the bar's height, as it changes.
 const topbarEl = document.querySelector('.topbar');
-if (topbarEl && 'ResizeObserver' in window) new ResizeObserver(() => $('host-main').style.setProperty('--hc-top', `${topbarEl.offsetHeight}px`)).observe(topbarEl);
+if (topbarEl && 'ResizeObserver' in window) new ResizeObserver(() => $('host-main').style.setProperty('--place-top', `${topbarEl.offsetHeight}px`)).observe(topbarEl);
 // A module's place, added once the console knows the module has something set for the whole host, in name order after
 // Installed, with the part that draws it. Answers its section.
 const moduleOf = (id) => (settings.modules || []).find((m) => m.id === id) || null;

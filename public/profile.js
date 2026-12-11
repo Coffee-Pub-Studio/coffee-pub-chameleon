@@ -1260,6 +1260,7 @@ const labelOf = (id) => (typeof SECTIONS[id].label === 'function' ? SECTIONS[id]
 const itemOf = (id, extra = {}) => ({ id, label: labelOf(id), icon: SECTIONS[id].icon, lede: SECTIONS[id].lede(), ...extra });
 const place = createSettingsPlace({
   idPrefix: 'profile',
+  page: true,
   label: 'Profile',
   groups: [
     { id: 'own', heading: 'Profile', items: ['account', 'signin', 'look', 'pictures', 'spaces'].map((id) => itemOf(id, { hidden: id === 'look' || id === 'spaces' })) },
@@ -1275,7 +1276,7 @@ $('profile-parts').remove();
 $('profile').prepend(place.el);
 // The side list stays in view under the top bar as the page scrolls (as Manage's): the bar's height, as it changes.
 const topbar = document.querySelector('.topbar');
-if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('profile').style.setProperty('--manage-top', `${topbar.offsetHeight}px`)).observe(topbar);
+if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('profile').style.setProperty('--place-top', `${topbar.offsetHeight}px`)).observe(topbar);
 
 // The words of the labels and ledes follow the environment's words and whose profile it is: drawn again once they are in.
 function paintPlaceWords() {
