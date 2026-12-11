@@ -1748,7 +1748,7 @@
    "tier": "state"
   },
   {
-   "id": "space-setup-modules",
+   "id": "space-setup-conference",
    "family": "Profile and Set up tabs",
    "as": "admin",
    "url": "/#join={trip}",
@@ -1761,7 +1761,7 @@
      "sleep": 2000
     },
     {
-     "click": "#setup-tab-modules"
+     "click": "#setup-tab-module-conference"
     }
    ],
    "space": true,
@@ -1771,11 +1771,11 @@
    "tier": "state"
   },
   {
-   "id": "space-setup-modules-phone",
+   "id": "space-setup-conference-phone",
    "family": "Profile and Set up tabs",
    "as": "admin",
-   "url": "/?setup={trip}#modules",
-   "wait": "#space-setup",
+   "url": "/?setup={trip}#module-conference",
+   "wait": "#setup-content-module-conference:not([hidden]) #setup-call-join",
    "space": true,
    "sizes": [
     390

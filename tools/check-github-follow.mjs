@@ -6,7 +6,7 @@
  * Throwaway servers (their own DATA_DIR and port, stopped at the end) and headless Chromium. No request is made to GitHub: the
  * stand-in is a local server (tools/lib/github-link-fake.mjs, ISSUES_TEST_STANDIN). The page sends no provider, so the check puts the
  * stand-in's name on the two calls that carry one (a fetch wrapper added to the page; nothing in the product does this).
- *   Server A has the app. At 1280 wide, light, in the Set up panel's Modules tab: not following (one line, Connect to GitHub, the
+ *   Server A has the app. At 1280 wide, light, in the Set up panel's Project place: not following (one line, Connect to GitHub, the
  *   public box folded); Connect goes to the stand-in's authorize page and back; the page takes `space`, `link` and `done` off the
  *   address and keeps `done` nowhere (no storage, no cookie), and shows the list (a private repository with its label, one the
  *   person cannot write to with its note, the install help); Follow; the state line, Stop following and the switch (its words name
@@ -146,7 +146,7 @@ try {
   };
 
   // ======== server A, 1280 light ========
-  tab = await open(serverA, A, 1280, 'light', `/?setup=${SA}#modules`);
+  tab = await open(serverA, A, 1280, 'light', `/?setup=${SA}#module-schedule`);
   await waitFor(tab, '[data-follows-connect]', 'not following: Connect to GitHub');
   let text = await body(tab);
   ok(/Follow a GitHub repository: its issues become this plan\./.test(text), `the one line: ${text}`);
@@ -197,7 +197,7 @@ try {
   ok(seen.some((r) => r.method === 'POST' && /\/issues$/.test(r.url) && r.auth === `Bearer ${INSTALLATION_TOKEN}`), 'the stand-in saw the change, with the installation token');
   ok(!seen.some((r) => /ghu_|followsecret/.test(r.auth)), 'no user token or secret went with an issue call');
 
-  await tab.cdp.send('Page.navigate', { url: `${serverA.base}/?setup=${SA}#modules` }, tab.sid);
+  await tab.cdp.send('Page.navigate', { url: `${serverA.base}/?setup=${SA}#module-schedule` }, tab.sid);
   await tab.settle();
   await waitFor(tab, '[data-follows-stop]', 'a reload keeps following');
   same(await tab.eval(`__all('[data-follows-write-input]')[0].checked`), true, 'a reload keeps the switch on');
@@ -249,7 +249,7 @@ try {
   tab = null;
 
   // ======== server A, 390, light and dark ========
-  tab = await open(serverA, A, 390, 'light', `/?setup=${SA}#modules`);
+  tab = await open(serverA, A, 390, 'light', `/?setup=${SA}#module-schedule`);
   await waitFor(tab, '[data-follows-connect]', '390: Connect to GitHub');
   await tab.eval(`__all('[data-follows-public] summary')[0].click()`);
   await fit(tab, '390 light idle');
@@ -297,7 +297,7 @@ try {
   // The pull says appState 'off', so the first draw has no Connect: nothing is pressed.
   same((await B.call('GET', `/api/spaces/${SN}/issues-pull`)).json.appState, 'off', 'the pull says the app is off');
   for (const [width, mode] of [[1280, 'light'], [390, 'dark'], [390, 'light'], [1280, 'dark']]) {
-    tab = await open(serverB, B, width, mode, `/?setup=${SN}#modules`);
+    tab = await open(serverB, B, width, mode, `/?setup=${SN}#module-schedule`);
     await waitFor(tab, '[data-follows-public][open]', `no app ${width} ${mode}: the public box is open from the first draw`);
     text = await body(tab);
     ok(/This server has no GitHub app\./.test(text) && /administrator/.test(text), `no app ${width} ${mode}, in plain words: ${text}`);
@@ -308,7 +308,7 @@ try {
     tab = null;
   }
   // Following a public repository on a server with no app: the sentence sits under the state line and Stop following stays.
-  tab = await open(serverB, B, 1280, 'light', `/?setup=${SN}#modules`);
+  tab = await open(serverB, B, 1280, 'light', `/?setup=${SN}#module-schedule`);
   await waitFor(tab, '[data-follows-public]', 'no app: the box');
   await tab.eval(`__all('[data-follows-input]')[0].scrollIntoView({ block: 'center' })`);
   await sleep(300);
@@ -326,7 +326,7 @@ try {
   // ======== server C: the app is set up wrongly (no client secret), so it is broken ========
   same((await C.call('GET', `/api/spaces/${SC}/issues-pull`)).json.appState, 'broken', 'the pull says the app is broken');
   for (const [width, mode] of [[1280, 'dark'], [390, 'light']]) {
-    tab = await open(serverC, C, width, mode, `/?setup=${SC}#modules`);
+    tab = await open(serverC, C, width, mode, `/?setup=${SC}#module-schedule`);
     await waitFor(tab, '[data-follows-public][open]', `broken app ${width} ${mode}: the public box is open from the first draw`);
     text = await body(tab);
     ok(/GitHub app on this server is not working/.test(text) && /administrator/.test(text), `broken app, in plain words: ${text}`);

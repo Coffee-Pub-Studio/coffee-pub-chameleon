@@ -3379,7 +3379,8 @@ nav.register({ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside'
 // hasOwnerRights, or user.spaces[<id>].permissions.moderator). Pressing it puts `body.setting-up` on, shows the tool
 // pressed, turns the space's name in the bar into an input (in the switcher's place, placeSetupName below) and opens
 // the side panel with its sections (a full-screen sheet on a phone); pressing it again is Cancel. The address fragment
-// picks the section (#details, #members, #phases, #layout, #tags, #ai, #modules; plan-settings-cleanup.md, step 1) and follows
+// picks the section (#details, #members, #phases, #layout, #tags, #ai, a module's place #module-<id>, #modules for the first
+// of them, #you-tabs, #you-call, #you-profile; plan-settings-cleanup.md, steps 1 and 2) and follows
 // it while the panel is open. The panel's Save, Cancel and Delete are an action bar locked to its bottom (action-bar.js; not in the top bar): Save sends what changed,
 // in order, and leaves the mode; Cancel and Escape leave it and drop the edits, asking "Discard your changes?" first
 // when something was edited; a click outside does nothing. A member has no Set up. /?setup=<id>#<tab> opens it from an
@@ -3397,7 +3398,7 @@ const isModeratorHere = () => Boolean(currentSpace && me?.spaces?.[currentSpace.
 const canSetUp = () => Boolean(currentSpace) && !inAside() && !viewingHome && !guestToken && Boolean(me) && me.role !== 'guest' && (hasOwnerRights(me) || isModeratorHere());
 const setupShown = () => canSetUp(); // shown while open too, pressed (nav.setActive in enterSetup and leaveSetup); a member has none
 // The panel's sections in the address: the fragment it opened with, and the section shown while it is open; gone with it.
-const SETUP_TAB_HASH = /^#(details|members|phases|layout|tags|ai|modules)$/;
+const SETUP_TAB_HASH = /^#(details|members|phases|layout|tags|ai|modules|module-[a-z0-9_-]+|you-(?:tabs|call|profile))$/i;
 function setupTabInAddress(tab) {
   const keep = location.pathname + location.search;
   if (tab) history.replaceState(history.state, '', `${keep}#${tab}`);
@@ -3438,7 +3439,11 @@ function enterSetup({ tab = location.hash } = {}) {
     space,
     owner: hasOwnerRights(me),
     moderator: isModeratorHere(),
-    onFixedSaved: () => refreshLayouts(), // a Fixed Workspace's switch was saved (All modules): the values the page holds follow
+    onFixedSaved: () => refreshLayouts(), // a Fixed Workspace's switch was saved (its module's place): the values the page holds follow
+    // The You group: the Manage tabs sheet (for someone who may keep tabs of their own), and what they picked for the call
+    // here (the browser's record, startCallFromTemplate): null for a choice left to the space.
+    manageTabs: mayOwn() ? () => manageTabs() : null,
+    ownCall: () => ({ position: callPicked ? (columnPref.callFloat ? 'float' : columnPref.callPosition) : null, layout: ownCallLayout }),
     phases: templatePhases, // drawn inline in the Phases section, a draft saved with Save (the chip's sheet is its own)
     measure: phaseMeasure, // the template's: under parallel the tab has no dates and no Done switches (plan-progress-tracks.md)
     rule: phaseRule(),
@@ -9704,8 +9709,8 @@ async function init() {
   // does not open it again.
   const setupAsked = setupAddress(location.search, location.hash);
   // Back from GitHub after Connect to GitHub (plan-github-app.md, section 6): "/?space=<id>&link=<id>&done=<secret>". The three leave the
-  // address at once; `done` is held in memory only (module-settings.js), never stored or logged. Set up opens on Modules, at the
-  // follow control, which asks for the list.
+  // address at once; `done` is held in memory only (module-settings.js), never stored or logged. Set up opens on the place of the
+  // module whose follow control it is (the `follows` ask, space-setup.js), which asks for the list.
   const linkBack = setupAsked ? null : linkReturnAddress(location.search);
   const reviewAsked = setupAsked || linkBack ? null : reviewAddress(location.search, location.hash);
   const invited = /^#join=([a-z0-9]{4,16})$/.exec(location.hash);
@@ -9714,7 +9719,7 @@ async function init() {
     const rest = new URLSearchParams(location.search);
     for (const k of ['space', 'link', 'done']) rest.delete(k);
     history.replaceState(null, '', `${location.pathname}${rest.toString() ? `?${rest}` : ''}`);
-    entering = holdLinkReturn(linkBack) ? openSetupFor(linkBack.space, 'modules') : null;
+    entering = holdLinkReturn(linkBack) ? openSetupFor(linkBack.space, 'follows') : null;
   } else if (setupAsked) {
     const rest = new URLSearchParams(location.search);
     rest.delete('setup');

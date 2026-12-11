@@ -336,12 +336,13 @@ await test('pages: Profile\'s Calendar feed section and the owner\'s row, Manage
   assert.doesNotMatch(configJs, /(localStorage|sessionStorage)[^\n]*publishedUrl/, 'the address is not kept beyond the page');
   assert.ok(configJs.includes("if (!on) { publishedUrl = ''; $('published-url').textContent = ''; $('published-made').hidden = true; return; }"), 'no address left on the page once the switch is off');
   assert.ok(configHtml.includes("or one {space}'s,"), 'the Private addresses line names a space\'s address again');
-  // The space's Set up panel: In the published calendar, shown only while publishing is on (it was space-settings.html).
+  // The space's Set up panel: In the published calendar, in the place of the module that carries it (plan-settings-cleanup.md,
+  // step 2), shown only while publishing is on (it was space-settings.html).
   const setupJs = read('public/space-setup.js');
-  assert.ok(setupJs.includes("sectionHtml('calendar', "), 'the panel has a calendar section');
-  assert.ok(setupJs.includes('<span class="sdk-choice-label">In the published calendar</span></span><input type="checkbox" class="sdk-switch" role="switch" id="setup-publish-calendar">'), 'with the In the published calendar switch');
+  assert.ok(setupJs.includes(`<div class="setup-module-field" data-section="calendar" hidden>\${switchRow('setup-publish-calendar', 'In the published calendar', `), 'the panel has the In the published calendar switch');
   assert.ok(setupJs.includes("patch.publishCalendar = after.publishCalendar;"), 'saves publishCalendar');
-  assert.ok(setupJs.includes("section.hidden = settings.publishedCalendar !== true || !(m && m.enabled);"), 'the section needs publishing on and the module on (no per-space test)');
+  assert.ok(setupJs.includes("if (!group || settings.publishedCalendar !== true || !(m && m.enabled)) return;"), 'the switch needs publishing on and the module on (no per-space test)');
+  assert.ok(setupJs.includes("const m = mods.find((x) => x.sharing === true && x.sharingReasons && 'publishedCalendar' in x.sharingReasons);"), 'in the place of the module whose events it carries');
   assert.doesNotMatch(setupJs, /allSpaces|m\.spaces/, 'Set up no longer reads the per-space availability');
   assert.ok(configJs.includes("api('PATCH', '/api/settings', { [key]: input.checked })"), 'each switch saves as it is flipped');
   assert.ok(adminJs.includes('api(\'DELETE\', `/api/users/${user.key}/feed`)'), 'the user list turns someone\'s feed off');

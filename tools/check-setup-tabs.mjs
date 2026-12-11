@@ -10,6 +10,10 @@
  *     Shared workspaces' Copy one of mine (nothing to copy said plainly, a workspace with a shape copied, one without disabled)
  *   - the Layout button for a member and a moderator: a popover with Open for you, Arrange and Layouts, each acting at once
  *   - addresses /?setup=<id>#<tab> open that tab; a refused field opens the tab that holds it, the keyboard on it
+ *   - the Modules group (plan-settings-cleanup.md, step 2): one place per module with settings here, Conference first, then by
+ *     name, each holding its module's settings (the call in Conference, the budget in Budget, the person's Open on in
+ *     Calendar under Just for you, a Fixed Workspace's switch in To-do, Polls' link one level up); a change there marks only
+ *     its place and Save sends it by the module's own route; the You group (Your tabs, Your call, Profile)
  *   - Manage is a gear button in the top bar for the admin, not in the profile menu, and not there for a member
  *   - Set up's tooltip and name: "Configuration", for every space word
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
@@ -60,9 +64,11 @@ try {
     await sleep(600);
     return tab;
   };
-  const openSetup = async (tab) => {
+  // The module places come as the server answers (the module settings, the layouts, the budget): waited for, in the trip.
+  const openSetup = async (tab, { places = true } = {}) => {
     await tab.click('#setup');
     await tab.waitFor('#space-setup .sdk-place-item');
+    if (places) for (const id of MODULE_PLACES) await tab.waitFor(`#setup-tab-${id}`, '', 15000);
     await sleep(900);
   };
   // The sections the list shows (a row hidden is a section this person may not see here, such as AI with no AI service).
@@ -90,19 +96,24 @@ try {
   };
   const dotOn = (tab, id) => tab.eval(`!document.querySelector('#setup-tab-${id} .sdk-place-dot').hidden`);
 
-  // The travel seed has an AI service, so the owner has AI (with none it is not shown).
-  const OWNER = ['details', 'members', 'phases', 'layout', 'tags', 'ai', 'modules'];
-  const MODERATOR = ['phases', 'layout', 'tags', 'modules'];
+  // The travel seed has an AI service, so the owner has AI (with none it is not shown). Its modules with settings in the trip:
+  // Conference (the call), Budget (the target), Calendar (the person's Open on), Polls (its space setting) and To-do (a Fixed
+  // Workspace's switch): Conference first, then by name.
+  const OWN = ['details', 'members', 'phases', 'layout', 'tags', 'ai'];
+  const MODULE_PLACES = ['module-conference', 'module-budget', 'module-calendar', 'module-polls', 'module-todo'];
+  const YOU = ['you-tabs', 'you-call', 'you-profile'];
+  const OWNER = [...OWN, ...MODULE_PLACES, ...YOU];
+  const MODERATOR = ['phases', 'layout', 'tags', ...MODULE_PLACES, ...YOU];
 
   for (const width of [1280, 1024]) {
-    await test(`the list at ${width}: Basics, People, Phases, Layout, Tags, AI under the space's name, then All <modules>; one section shown`, async () => {
+    await test(`the list at ${width}: Basics, People, Phases, Layout, Tags, AI under the space's name, then a place per module, then You; one section shown`, async () => {
       const tab = await inSpace('admin', width);
       await openSetup(tab);
       const s = await placeOf(tab);
       assert.deepEqual(s.ids, OWNER);
-      assert.deepEqual(s.labels.slice(0, 6), ['Basics', 'People', 'Phases', 'Layout', 'Tags', 'AI']);
-      assert.match(s.labels[6], /^All /, 'the transitional section names every module');
-      assert.equal(s.groups.length, 2, `two headed groups: ${JSON.stringify(s.groups)}`);
+      assert.deepEqual(s.labels, ['Basics', 'People', 'Phases', 'Layout', 'Tags', 'AI', 'Conference', 'Budget', 'Calendar', 'Polls', 'To-do', 'Your tabs', 'Your call', 'Profile'], 'each module place named after its module');
+      assert.equal(s.groups.length, 3, `three headed groups: ${JSON.stringify(s.groups)}`);
+      assert.deepEqual(s.groups.slice(1), ['Modules', 'You']);
       assert.equal(s.list, true, 'the side list shows');
       assert.equal(s.pick, false, 'no selector wider than a phone');
       assert.ok(s.boxWidth <= s.vw, 'the panel is not wider than the window');
@@ -110,7 +121,7 @@ try {
       assert.deepEqual(shown, ['details'], 'one section at a time, the first');
       assert.equal(await tab.eval(`document.getElementById('setup-tabs').scrollWidth <= document.getElementById('setup-tabs').clientWidth + 1`), true, 'never a sideways scroll');
       // A long template word still fits: the row wraps or clips inside the list, never pushes the panel wider.
-      await tab.eval(`(() => { document.querySelector('#setup-tab-members .sdk-place-label').textContent = 'Party Members'; document.querySelector('#setup-tab-modules .sdk-place-label').textContent = 'All Campaign Tools'; return true; })()`);
+      await tab.eval(`(() => { document.querySelector('#setup-tab-members .sdk-place-label').textContent = 'Party Members'; document.querySelector('#setup-tab-module-conference .sdk-place-label').textContent = 'Campaign Conference Calls'; return true; })()`);
       await sleep(300);
       assert.equal(await tab.eval(`document.documentElement.scrollWidth <= innerWidth`), true, 'no sideways scroll on the page with long words');
       await tab.close();
@@ -121,6 +132,7 @@ try {
     const tab = await inSpace('admin', 390);
     await tab.eval(`document.querySelector('#setup').click()`);
     await tab.waitFor('#space-setup .sdk-place-item');
+    for (const id of MODULE_PLACES) await tab.waitFor(`#setup-tab-${id}`, '', 15000);
     await sleep(900);
     const s = await placeOf(tab);
     assert.deepEqual(s.ids, OWNER);
@@ -163,7 +175,12 @@ try {
     assert.deepEqual(await on(), { row: 'members', sel: 'members', shown: 'members', hash: '#members' });
     await tab.key('End');
     await sleep(300);
-    assert.deepEqual(await on(), { row: 'modules', sel: 'modules', shown: 'modules', hash: '#modules' });
+    assert.deepEqual(await on(), { row: 'you-profile', sel: 'you-profile', shown: 'you-profile', hash: '#you-profile' });
+    await tab.key('ArrowUp');
+    await tab.key('ArrowUp');
+    await tab.key('ArrowUp');
+    await sleep(300);
+    assert.deepEqual(await on(), { row: 'module-todo', sel: 'module-todo', shown: 'module-todo', hash: '#module-todo' }, 'a module\'s place is in the list as any other');
     await tab.key('Home');
     await sleep(300);
     assert.deepEqual(await on(), { row: 'details', sel: 'details', shown: 'details', hash: '#details' });
@@ -179,7 +196,14 @@ try {
     layout: ['#setup-layout-rows', '#setup-first-visit'],
     tags: ['#setup-tags'],
     ai: ['#setup-ai-off', '#setup-ai-sees-follow'],
-    modules: ['#setup-call-join', '#setup-call-position', '#setup-call-layout', '#setup-profile', '#setup-budget-amount', '#setup-publish-calendar', '#setup-module-settings', '#setup-fixed-modules'],
+    'module-conference': ['#setup-call-join', '#setup-call-position', '#setup-call-layout', '#setup-profile'],
+    'module-budget': ['#setup-budget-amount', '#setup-budget-currency'],
+    'module-calendar': ['[data-person-of="calendar"] [data-key="defaultView"]'],
+    'module-polls': ['[data-settings-of="polls"] [data-key="addableByDefault"]', '[data-section="module-up"] a[href="/admin#modules/polls"]'],
+    'module-todo': ['[data-fixed="todo:inCalendar"]'],
+    'you-tabs': ['#setup-manage-tabs'],
+    'you-call': ['#setup-you-call-position', '#setup-you-call-layout'],
+    'you-profile': ['#setup-you-pictures', '#setup-you-profile'],
   };
   await test('an owner: each setting is in its section, each section opens with its title and one short line, and Delete is in the bar', async () => {
     const tab = await inSpace('admin', 1280);
@@ -199,6 +223,36 @@ try {
     // Nothing is where it was: no personal controls and no Settings tab of everything.
     assert.equal(await tab.eval(`Boolean(document.querySelector('#space-setup .host-menu, #setup-show, #setup-tab-show, #setup-tab-space, #setup-tab-call, #setup-tabs-more'))`), false, 'no Open for you, Arrange or layout picker in Set up; no old ids');
     assert.equal(await tab.eval(`/Open for you|Panel Mode|Window Mode|New layout for everyone$|There is nothing to configure/.test(document.getElementById('space-setup').innerText)`), false, 'none of their words either');
+    await tab.close();
+  });
+
+  await test('a module place: a change marks only its place, Save sends it by the module\'s own route (space, person, Fixed Workspace), and You hides the bar', async () => {
+    const tab = await inSpace('admin', 1280);
+    await openSetup(tab);
+    const bar = () => tab.eval(`!document.querySelector('#space-setup .action-bar').hidden`);
+    await showTab(tab, 'you-tabs');
+    assert.equal(await bar(), false, 'Your tabs acts at once: no bar with nothing to save');
+    await showTab(tab, 'module-polls');
+    await tab.eval(`document.querySelector('[data-settings-of="polls"] [data-key="addableByDefault"]').click()`);
+    await showTab(tab, 'module-calendar');
+    await tab.eval(`(() => { const s = document.querySelector('[data-person-of="calendar"] [data-key="defaultView"]'); s.value = 'week'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+    await sleep(300);
+    const dots = await tab.eval(`[...document.querySelectorAll('#setup-tabs .sdk-place-item')].filter((b) => !b.querySelector('.sdk-place-dot').hidden).map((b) => b.dataset.tab)`);
+    assert.deepEqual(dots, ['module-calendar', 'module-polls'], 'only the two places show unsaved changes');
+    await showTab(tab, 'you-call');
+    assert.equal(await bar(), true, 'with a change waiting, the bar stays on You');
+    const sent = [];
+    await tab.eval(`(() => { window.__puts = []; const f = window.fetch; window.fetch = function (url, init) { if (init && init.method === 'PUT' && /\\/settings\\//.test(String(url))) window.__puts.push({ url: String(url), body: JSON.parse(init.body) }); return f.apply(this, arguments); }; return true; })()`);
+    await tab.click('#setup-save');
+    await sleep(1800);
+    sent.push(...await tab.eval('window.__puts'));
+    assert.equal(await tab.eval(`document.getElementById('space-setup').hidden`), true, 'a full save closes the panel');
+    const polls = sent.find((x) => /\/api\/modules\/polls\/settings\/space$/.test(x.url));
+    const cal = sent.find((x) => /\/api\/modules\/calendar\/settings\/person$/.test(x.url));
+    assert.ok(polls && polls.body.space === ctx.trip && 'addableByDefault' in polls.body.values, `Polls by its space route: ${JSON.stringify(sent)}`);
+    assert.ok(cal && cal.body.values.defaultView === 'week' && !('space' in cal.body), `Calendar's Open on by the person route Profile uses: ${JSON.stringify(sent)}`);
+    const mine = await (await fetch(`${server.base}/api/module-settings/person`, { headers: { cookie: cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ') } })).json();
+    assert.equal(mine.modules.find((m) => m.id === 'calendar').settings.find((d) => d.key === 'defaultView').value, 'week', 'stored');
     await tab.close();
   });
 
@@ -268,13 +322,14 @@ try {
     await tab.close();
   });
 
-  await test('the address picks the section: /?setup=<id>#<section> for each; #show, #space and #call are none (the first one)', async () => {
-    for (const id of [...OWNER, 'show', 'space', 'call']) {
+  await test('the address picks the section: /?setup=<id>#<section> for each (a module\'s place once it comes); #modules the first module place; #show, #space and #call are none (the first one)', async () => {
+    for (const id of [...OWNER, 'modules', 'show', 'space', 'call', 'module-nonesuch']) {
       const tab = await open(`/?setup=${ctx.trip}#${id}`, 'admin', 1280);
       await tab.waitFor('#space-setup .sdk-place-item[aria-selected="true"]', '', 20000);
-      await sleep(500);
+      if (id.startsWith('module-') && id !== 'module-nonesuch') await tab.waitFor(`#setup-tab-${id}[aria-selected="true"]`, '', 15000);
+      await sleep(id === 'module-nonesuch' ? 3000 : 500);
       const on = await tab.eval(`document.querySelector('#space-setup .sdk-place-item[aria-selected="true"]').dataset.tab`);
-      assert.equal(on, OWNER.includes(id) ? id : 'details', `#${id}`);
+      assert.equal(on, OWNER.includes(id) ? id : id === 'modules' ? 'module-conference' : 'details', `#${id}`);
       if (OWNER.includes(id)) assert.equal(await tab.eval(`location.hash`), `#${id}`, 'the address follows the section');
       await tab.close();
     }
@@ -284,7 +339,7 @@ try {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
     await tab.typeInto('#setup-link', 'ftp://not-a-web-link');
-    await tab.click('#setup-tab-modules');
+    await tab.click('#setup-tab-module-conference');
     await sleep(300);
     assert.equal(await dotOn(tab, 'details'), true, 'Basics has the unsaved dot');
     await tab.click('#setup-save');
@@ -512,23 +567,26 @@ try {
     });
   }
 
-  await test('roles: a moderator has Phases, Layout, Tags and All modules; a member who made a space is its moderator and sees the same; a member elsewhere and a guest have no Set up', async () => {
+  await test('roles: a moderator has Phases, Layout, Tags, the module places and You; a member who made a space is its moderator and sees the same; a member elsewhere and a guest have no Set up', async () => {
     const mod = await inSpace('mia', 1280);
     await openSetup(mod);
     assert.deepEqual(await tabsOf(mod), MODERATOR);
-    for (const [id, sels] of Object.entries({ layout: ['#setup-layout-rows', '#setup-first-visit', '#setup-open'], tags: ['#setup-tags'], modules: ['#setup-call-join', '#setup-module-settings', '#setup-template-seen'] })) {
+    for (const [id, sels] of Object.entries({ layout: ['#setup-layout-rows', '#setup-first-visit', '#setup-open', '#setup-template-seen'], tags: ['#setup-tags'], 'module-conference': ['#setup-call-join'], 'module-budget': ['#setup-budget-amount'], 'module-polls': ['[data-settings-of="polls"] [data-key="addableByDefault"]'] })) {
       for (const sel of sels) assert.equal(await mod.eval(`Boolean(document.querySelector('#setup-content-${id} ${sel}'))`), true, `a moderator's ${sel} is in ${id}`);
     }
     assert.equal(await mod.eval(`Boolean(document.querySelector('#space-setup #setup-profile, #space-setup #setup-name, #space-setup #setup-members'))`), false, 'no owner\'s field: Faces, the name, the members');
+    assert.equal(await mod.eval(`Boolean(document.querySelector('#space-setup #setup-publish-calendar:not([hidden]), #space-setup [data-section="module-up"]:not([hidden])'))`), false, 'no owner\'s calendar switch, and no link to Manage, which a moderator cannot open');
     // A member makes a space (decision 36): its moderator, so the moderator's sections.
     const made = await fetch(`${server.base}/api/spaces`, { method: 'POST', headers: { cookie: cookieOf('sam'), 'content-type': 'application/json', origin: server.base }, body: JSON.stringify({ name: 'Sam trip' }) }).then((r) => r.json());
     assert.ok(made.space && made.space.id, `Sam made a space: ${JSON.stringify(made)}`);
     const sam = await open(`/#join=${made.space.id}`, 'sam', 1280);
     await sam.waitFor('#layout-tabs [aria-current="page"]');
     await sleep(900);
-    await openSetup(sam);
+    await openSetup(sam, { places: false });
+    await sleep(2000);
     const samTabs = await tabsOf(sam);
-    assert.deepEqual(samTabs.filter((t) => t !== 'phases'), MODERATOR.filter((t) => t !== 'phases'), `the maker's sections: ${JSON.stringify(samTabs)}`);
+    const own = (list) => list.filter((t) => t !== 'phases' && !t.startsWith('module-'));
+    assert.deepEqual(own(samTabs), own(MODERATOR), `the maker's sections: ${JSON.stringify(samTabs)}`);
     // A guest: no Set up.
     const link = await fetch(`${server.base}/api/spaces/${ctx.trip}/guest-link`, { method: 'POST', headers: { cookie: cookieOf('admin'), 'content-type': 'application/json', origin: server.base }, body: '{}' }).then((r) => r.json());
     const token = link.space && link.space.guestToken;
@@ -590,7 +648,7 @@ try {
     const mod = await inSpace('mia', 1280);
     await openSetup(mod);
     const m = await mod.eval(`({ spaceTab: Boolean(document.getElementById('setup-tab-details')), spaceContent: Boolean(document.getElementById('setup-content-details')), del: Boolean(document.getElementById('setup-delete')?.getClientRects().length), tabs: [...document.querySelectorAll('#setup-tabs .sdk-place-item')].filter((t) => !t.hidden).map((t) => t.dataset.tab) })`);
-    assert.deepEqual(m.tabs, MODERATOR, 'a moderator: Phases, Layout, Tags, All modules');
+    assert.deepEqual(m.tabs, MODERATOR, 'a moderator: Phases, Layout, Tags, the module places, You');
     assert.deepEqual([m.spaceTab, m.spaceContent, m.del], [false, false, false], 'a moderator has no Delete');
   });
 

@@ -25,6 +25,10 @@
 //      the markup writes it (class="sdk-hint" ...>words<) and where the file's helper functions are called: hintHtml(words, ...)
 //      and switchRow(id, label, words). Words a script sets at run time (textContent) are not read.
 //  12. No old settings class is left: .hint, .setup-heading, .setup-field.
+//  13. A module's own words drawn in the Space's module places (plan-settings-cleanup.md, step 2; the Configuration panel draws
+//      each module's settings of scope space and person from its module.json): each such setting's help follows rule 11, a
+//      template word ({space}, {owner}) counting as its default. A module whose words its module agent has not fixed yet is on
+//      MODULE_HELP_NOT_YET, and is skipped; a module on that list whose words now pass fails too, so the list only shrinks.
 //      A later step adds its file to SETTINGS_PLACES when its panel moves (Manage: public/admin.js and public/admin.html;
 //      the host console: public/host.js and public/host.html; Profile, the module and template settings pages after them).
 // The self-tests plant each violation in a fixture and require it to fail, and a clean fixture to pass.
@@ -202,6 +206,10 @@ export function checkModuleCss(css, names, allow = [], file = 'css') {
 
 // ---- the settings place's helper rule ----
 export const SETTINGS_PLACES = ['public/space-setup.js'];
+// The modules whose space or person setting help is longer than the helper rule allows (rule 13): until their own agents
+// shorten it, the Configuration panel draws that help behind More (public/module-settings.js, its draft mode).
+export const MODULE_HELP_NOT_YET = ['goals', 'polls', 'schedule'];
+const PLACE_SCOPES = ['space', 'person'];
 export const HINT_MAX = 60;
 const OLD_SETTINGS_CLASSES = ['hint', 'setup-heading', 'setup-field'];
 // The JavaScript expression starting at `at` (a string, a template literal or anything up to the next , or ) at depth 0):
@@ -293,6 +301,18 @@ export function checkSettingsPlace(src, where = 'place') {
   return out;
 }
 
+// Rule 13: the help of a module's settings drawn in a Space's module place, against the helper rule.
+export function checkModuleHelp(manifest, where = 'module.json') {
+  const out = [];
+  for (const d of Array.isArray(manifest && manifest.settings) ? manifest.settings : []) {
+    if (!PLACE_SCOPES.includes(d.scope) || typeof d.help !== 'string' || !d.help) continue;
+    const words = plainWords(d.help.replace(/\{(\w+)\}/g, '$1'));
+    const p = helperProblem(words);
+    if (p) out.push(`${where}: the help of ${d.key} ${p}`);
+  }
+  return out;
+}
+
 // ---- the self-tests ----
 function selfTest() {
   const fails = [];
@@ -347,6 +367,10 @@ function selfTest() {
   expect('the old .hint', place('x = `<p class="hint">Hi</p>`;'), true);
   expect('the old .hint set by a script', place("p.className = 'hint';"), true);
   expect('the old .setup-heading', place('x = `<h3 class="setup-heading">A</h3>`;'), true);
+  expect('a module\'s short space help', checkModuleHelp({ settings: [{ key: 'a', scope: 'space', help: 'New polls in this {space} start open.' }] }), false);
+  expect('a module\'s long space help', checkModuleHelp({ settings: [{ key: 'a', scope: 'space', help: 'Whether goals and steps show a date at all. Dates are never required.' }] }), true);
+  expect('a module\'s long person help', checkModuleHelp({ settings: [{ key: 'a', scope: 'person', help: 'One sentence here, and then a great deal more words than sixty.' }] }), true);
+  expect('an environment help is Manage\'s, not yet read', checkModuleHelp({ settings: [{ key: 'a', scope: 'environment', help: 'One. Two.' }] }), false);
   return fails;
 }
 
@@ -357,6 +381,16 @@ export function runAll() {
   problems.push(...checkBlocks(hostCss, read('public/style.css'), read('public/sdk/system.css')));
   problems.push(...checkPickerCss(read('public/sdk/host.js'), hostCss));
   for (const f of SETTINGS_PLACES) problems.push(...checkSettingsPlace(read(f), f));
+  for (const m of fs.readdirSync(path.join(root, 'modules'))) {
+    const file = path.join(root, 'modules', m, 'module.json');
+    if (!fs.existsSync(file)) continue;
+    let manifest;
+    try { manifest = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { continue; }
+    const found = checkModuleHelp(manifest, `modules/${m}/module.json`);
+    if (!MODULE_HELP_NOT_YET.includes(m)) problems.push(...found);
+    else if (!found.length) problems.push(`modules/${m}/module.json: its setting help now meets the helper rule; take ${m} off MODULE_HELP_NOT_YET in tools/check-forms.mjs`);
+  }
+  for (const m of MODULE_HELP_NOT_YET) if (!fs.existsSync(path.join(root, 'modules', m, 'module.json'))) problems.push(`MODULE_HELP_NOT_YET names ${m}, which is no module`);
   let allow = [];
   try { allow = JSON.parse(read('tools/check-forms-allow.json')).allow || []; } catch { /* no allow-list yet */ }
   let moved = 0;
@@ -390,5 +424,5 @@ if (self.length) { console.error('check-forms: self-test failed\n  ' + self.join
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { problems, moved } = runAll();
   if (problems.length) { console.error('check-forms: FAIL\n  ' + problems.join('\n  ')); process.exit(1); }
-  console.log(`check-forms: ok (the form block is the same in host.css and style.css, ${moved} moved form${moved === 1 ? '' : 's'} checked, ${SETTINGS_PLACES.length} settings place${SETTINGS_PLACES.length === 1 ? '' : 's'} held to the helper rule)`);
+  console.log(`check-forms: ok (the form block is the same in host.css and style.css, ${moved} moved form${moved === 1 ? '' : 's'} checked, ${SETTINGS_PLACES.length} settings place${SETTINGS_PLACES.length === 1 ? '' : 's'} and the modules' space and person help held to the helper rule, ${MODULE_HELP_NOT_YET.length} module${MODULE_HELP_NOT_YET.length === 1 ? '' : 's'} not yet: ${MODULE_HELP_NOT_YET.join(', ')})`);
 }

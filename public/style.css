@@ -9141,10 +9141,58 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: none;
 }
 
-/* The Settings tab: the First visit section, then each module's settings (module-settings.js, its draft mode). */
+/* A module's place in Set up (plan-settings-cleanup.md, step 2): the space's fields that name the module, then For everyone
+   here (the module's settings, module-settings.js in its draft mode, and its Fixed Workspace switches), Just for you, and
+   the link one level up. One module per place, so a card has no line of its own above it and no heading of its own. */
+.setup-parked[hidden] {
+  display: none;
+}
+
+.setup-module-place,
+.setup-module-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.setup-module-place > .sdk-section {
+  margin: 0;
+}
+
+.setup-module-fields:empty,
+.setup-module-place .setup-module-settings:empty,
+.setup-module-place .setup-fixed-modules:empty,
+.setup-module-place .setup-module-settings[hidden],
+.setup-module-field[hidden] {
+  display: none;
+}
+
 .space-setup .module-settings-card {
-  gap: 8px;
-  padding: 10px 0;
+  gap: var(--space-2);
+  padding: 0;
+  border-top: 0;
+}
+
+.space-setup .module-setting .sdk-more,
+.space-setup .module-setting > .sdk-hint {
+  margin-top: var(--space-1);
+}
+
+.setup-module-up {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.setup-you-action {
+  margin: 0;
+}
+
+.setup-you-value {
+  margin: 0;
+  font-size: var(--text-14);
 }
 
 .module-settings-name {

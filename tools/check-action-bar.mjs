@@ -140,7 +140,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.ok(!/save as you set them|The dates have their own Save in the sheet/.test(setup), 'the old lines are gone');
   assert.ok(!/openPhases/.test(setup), 'the panel no longer opens the sheet');
   // The module settings are drawn without their own Saves (module-settings.js, draft mode); the panel's Save sends them.
-  assert.match(setup, /deps\.renderModuleSettings\(box, \{ scope: 'space', space: space\.id, draft: true, onChange: \(\) => refresh\(\) \}\)/);
+  assert.match(setup, /deps\.renderModuleSettings\(box, \{ scope, space: space\.id, draft: true, heading: false, modules: \[m\], onChange: \(\) => refresh\(\) \}\)/, 'each module\'s settings (the space\'s and the person\'s own) in its place, drafts saved with Save');
   const ms = read('public/module-settings.js');
   assert.match(ms, /\$\{draft \? '' : '<div class="row"><button class="btn btn-primary btn-small" data-save type="button">Save<\/button>/, 'no Save on a card in the draft mode');
   assert.match(ms, /if \(draft\) \{ if \(event\.target\.closest\('\[data-list\], \[data-icon-choice\]'\)\) told\(\); return; \}/, 'a press in the draft mode sends nothing');
@@ -161,6 +161,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
     'POST /api/spaces/${encodeURIComponent(space.id)}/layouts',
     'POST /api/spaces/${encodeURIComponent(space.id)}/reset-tabs',
     'PUT /api/modules/${encodeURIComponent(change.id)}/settings/space',
+    'PUT /api/modules/${encodeURIComponent(change.id)}/settings/person',
     'PUT /api/modules/${encodeURIComponent(row.module)}/settings/${row.scope}',
     'PUT /api/spaces/${encodeURIComponent(space.id)}/image',
     'PUT /api/spaces/${encodeURIComponent(state.space.id)}/phases/${encodeURIComponent(box.dataset.phaseDone)}/done',
@@ -169,6 +170,8 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.ok(save.indexOf("api('PATCH'") < save.indexOf("api('PUT', `/api/spaces/") && save.indexOf("api('PUT', `/api/spaces/") < save.indexOf("api('PUT', `/api/modules/"), 'in order: the space, the picture, the module settings');
   assert.match(save, /\} catch \(err\) \{\n\s*if \(saved\.length && typeof opts\.onSaved === 'function'\) opts\.onSaved\(answered, saved\);\n\s*return refused\(saved, `module:\$\{change\.id\}`, err\.message\);/, 'a refused module stops the save and says what did save');
   assert.match(save, /\} catch \(err\) \{\n\s*if \(saved\.length && typeof opts\.onSaved === 'function'\) opts\.onSaved\(answered, saved\);\n\s*return refused\(saved, `fixed:\$\{id\}`, err\.message\);/, 'and so does a refused Fixed Workspace switch');
+  assert.match(save, /\} catch \(err\) \{\n\s*if \(saved\.length && typeof opts\.onSaved === 'function'\) opts\.onSaved\(answered, saved\);\n\s*return refused\(saved, `person:\$\{change\.id\}`, err\.message\);/, 'and a refused setting of the person\'s own (Just for you)');
+  assert.ok(save.indexOf('settings/space`') < save.indexOf('settings/person`') && save.indexOf('settings/person`') < save.indexOf('settings/${row.scope}`'), 'the space\'s module settings, then the person\'s own, then the Fixed Workspace switches');
   assert.ok(save.indexOf('settings/space`') < save.indexOf('settings/${row.scope}`'), 'the Fixed Workspace switches go last');
   assert.equal((setup.match(/api\('PATCH', `/g) || []).length, 2, 'two PATCHes, both from Save: the space, then the call');
   // The one other thing that goes at once: a space's shared tags, renamed, recoloured and deleted by the people the Roles grid lets (the

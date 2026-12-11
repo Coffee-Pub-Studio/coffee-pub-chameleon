@@ -3,7 +3,7 @@
  * check-call-setup.mjs -- the page half of the core call settings (documentation/plans/plan-templates-redesign.md, step 4;
  * decisions 16 and 37), in a real browser against a throwaway seeded server (Lisbon: Mia moderates it; Kyoto reads an owner's own
  * template that sets the call's position, layout and joining on entry). Covers, at 1280 and 390 px:
- *   - Set up shows Join on entry, Position and Layout (each with "Same as the template") in its All modules section (plan-settings-cleanup.md, step 1), to the admin and to a
+ *   - Set up shows Join on entry, Position and Layout (each with "Same as the template") in Conference's place (plan-settings-cleanup.md, step 2), to the admin and to a
  *     moderator alike (plan-workspaces.md, decision 38), and a plain member has no Set up; each control is 44 px tall on a phone; no sideways scroll
  *   - Save sends the call as its own PATCH holding only `call` (a changed name goes in another request); "Same as the template"
  *     sends null for that key; the stored space follows
@@ -100,8 +100,8 @@ try {
   const pick = (tab, id, value) => tab.eval(`(() => { const s = document.getElementById('setup-call-${id}'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()`);
 
   for (const width of [1280, 390]) {
-    await test(`the admin in Lisbon at ${width}: the call settings (in All modules) have Join on entry, Position and Layout; Save sends the call as its own PATCH`, async () => {
-      const tab = await open(`/?setup=${ctx.trip}#modules`, 'admin', width);
+    await test(`the admin in Lisbon at ${width}: the call settings (in Conference's place) have Join on entry, Position and Layout; Save sends the call as its own PATCH`, async () => {
+      const tab = await open(`/?setup=${ctx.trip}#module-conference`, 'admin', width);
       await tab.waitFor('#setup-call-join');
       await sleep(1200);
       const c = await callControls(tab);
@@ -109,9 +109,9 @@ try {
       assert.equal(c.position.options.length, 8, '"Same as the template" and the seven');
       assert.equal(c.layout.options.length, 5, '"Same as the template" and the four');
       assert.deepEqual([c.join.value, c.position.value, c.layout.value], ['', '', ''], 'nothing set: all follow the template');
-      assert.ok(await tab.eval(`document.getElementById('setup-content-modules').contains(document.getElementById('setup-call-join'))`), 'in the All modules section');
-      assert.ok(await tab.eval(`document.getElementById('setup-content-modules').contains(document.getElementById('setup-profile'))`), 'with Faces in the call, an owner\'s');
-      assert.equal(await tab.eval(`document.querySelector('#space-setup .sdk-place-item[aria-selected="true"]').dataset.tab`), 'modules', '#modules opens the section that holds the call');
+      assert.ok(await tab.eval(`document.getElementById('setup-content-module-conference').contains(document.getElementById('setup-call-join'))`), 'in Conference\'s place');
+      assert.ok(await tab.eval(`document.getElementById('setup-content-module-conference').contains(document.getElementById('setup-profile'))`), 'with Faces in the call, an owner\'s');
+      assert.equal(await tab.eval(`document.querySelector('#space-setup .sdk-place-item[aria-selected="true"]').dataset.tab`), 'module-conference', '#module-conference opens the place that holds the call');
       if (width === 390) for (const k of ['join', 'position', 'layout']) assert.ok(c[k].height >= 44, `${k} is ${c[k].height}px tall`);
       assert.equal(await overflow(tab), false, 'no sideways scroll');
       assert.match(await tab.eval(`document.querySelector('[data-section="call"]').textContent`), /Now: .*(Top of the column|Grid|does not join)/, 'what the template gives, said');
@@ -130,7 +130,7 @@ try {
       assert.deepEqual(stored(ctx.trip).call, { joinOnEntry: true, position: 'bottom' });
       await tab.close();
       // And back to the template's, one key at a time: null for that key.
-      const again = await open(`/?setup=${ctx.trip}#modules`, 'admin', width);
+      const again = await open(`/?setup=${ctx.trip}#module-conference`, 'admin', width);
       await again.waitFor('#setup-call-join');
       await sleep(1200);
       const c2 = await callControls(again);
@@ -146,13 +146,13 @@ try {
       assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { name: 'Lisbon', call: null })).status, 200);
     });
 
-    await test(`a moderator (Mia, Lisbon) at ${width}: the call settings are in All modules; Save sends the call only`, async () => {
-      const tab = await open(`/?setup=${ctx.trip}#modules`, 'mia', width);
+    await test(`a moderator (Mia, Lisbon) at ${width}: the call settings are in Conference's place; Save sends the call only`, async () => {
+      const tab = await open(`/?setup=${ctx.trip}#module-conference`, 'mia', width);
       await tab.waitFor('#setup-call-layout');
       await sleep(1200);
       const c = await callControls(tab);
       assert.equal(c.layout.options.length, 5);
-      assert.ok(await tab.eval(`document.getElementById('setup-content-modules').contains(document.getElementById('setup-call-layout'))`), 'a moderator has the call settings too');
+      assert.ok(await tab.eval(`document.getElementById('setup-content-module-conference').contains(document.getElementById('setup-call-layout'))`), 'a moderator has the call settings too');
       assert.equal(await tab.eval(`!!document.getElementById('setup-tab-details')`), false, 'and no Basics');
       assert.equal(await tab.eval(`!!document.getElementById('setup-profile')`), false, 'Faces in the call is an owner\'s');
       if (width === 390) for (const k of ['join', 'position', 'layout']) assert.ok(c[k].height >= 44, `${k} is ${c[k].height}px tall`);

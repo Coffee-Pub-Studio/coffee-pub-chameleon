@@ -151,9 +151,9 @@ try {
   });
 
   for (const width of [1280, 390]) {
-    await test(`moderator at ${width}: the template is named in All modules, with no choice; a member has no Set up and reads the space's words`, async () => {
+    await test(`moderator at ${width}: the template is named in Layout, with no choice; a member has no Set up and reads the space's words`, async () => {
       assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { template: 'games' })).status, 200);
-      const mod = await setupOpen('mia', width, ctx.trip, '#modules');
+      const mod = await setupOpen('mia', width, ctx.trip, '#layout');
       const seen = await mod.eval(`(() => {
         const s = document.querySelector('#space-setup [data-section="template-seen"]');
         return { text: s && !s.hidden ? s.textContent.replace(/\\s+/g, ' ').trim() : null, control: Boolean(document.getElementById('setup-template')) };
