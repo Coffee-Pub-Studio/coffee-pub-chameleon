@@ -500,8 +500,11 @@ await test("the admin's Flight schedule section: the same parts on the host cons
       assert.equal(html.split(`id="${id}"`).length - 1, 1, `${page} has #${id} once`);
     }
     assert.ok(/id="flight-schedule-section" hidden>/.test(html), `${page}: hidden until the route answers`);
-    assert.ok(html.includes('<h2>Flight schedule</h2>') && html.includes('>Forget a flight</button>') && html.includes('>Clear all</button>'), `${page}: the plan's labels`);
-    assert.ok(html.includes('<label class="field-label" for="flight-forget-number">'), `${page}: the number field has a label`);
+    // Manage is on the settings place (plan-settings-cleanup.md, step 3): a section title and the form standard's label there;
+    // the host console keeps its own until its step.
+    const placed = page === 'admin.html';
+    assert.ok(html.includes(placed ? 'id="flight-schedule-title">Flight schedule</h4>' : '<h2>Flight schedule</h2>') && html.includes('>Forget a flight</button>') && html.includes('>Clear all</button>'), `${page}: the plan's labels`);
+    assert.ok(html.includes(`<label class="${placed ? 'sdk-label' : 'field-label'}" for="flight-forget-number">`), `${page}: the number field has a label`);
   }
   const host = read('host.js');
   const admin = read('admin.js');

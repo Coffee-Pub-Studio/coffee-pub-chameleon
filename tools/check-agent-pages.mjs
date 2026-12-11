@@ -55,7 +55,7 @@ const shotsArg = process.argv.find((a) => a.startsWith('--shots='));
 const SHOTS = shotsArg ? path.resolve(shotsArg.slice('--shots='.length)) : '';
 const HOSTILE = '<img src=x onerror=window.__pwn=1>';
 const WARNING = 'This is shown once. If you lose it, make a new one; the old one then stops working.';
-const NEVER_NOTE = 'A token that never expires works until you revoke it. Keep it private, and revoke it if it leaks.';
+const NEVER_NOTE = 'Keep a lasting token secret, and revoke it if it leaks.'; // a helper: one sentence, 60 characters at most (check-forms)
 const SPACE_NAME = 'Paris <b>trip</b>';
 
 const jarOf = (res) => res.headers.getSetCookie().map((c) => { const [nv] = c.split(';'); const i = nv.indexOf('='); return { name: nv.slice(0, i), value: nv.slice(i + 1) }; });
@@ -168,10 +168,11 @@ async function main() {
     // ---- the server's variable off: the section says so, nothing to switch or add ----
     {
       const tab = await open(1280, 'dark', 'admin', plain);
-      await go(tab, '/admin#users');
+      await go(tab, '/admin#agents'); // the switches are in Manage's Agents section (plan-settings-cleanup.md, step 3)
       await tab.waitFor('#agents-off-server:not([hidden])').catch(() => {});
       expect(!(await hiddenOf(tab, '#agents-off-server')), 'the server variable is off and the page does not say so');
-      expect((await text(tab, '#agents-off-server')) === 'Agents are off on this server. The person who runs the server sets AGENT_TOKENS=true and restarts it.', `the off-server sentence is "${await text(tab, '#agents-off-server')}"`);
+      const offSays = `${(await text(tab, '#agents-off-server .sdk-hint')).trim()} | ${(await text(tab, '#agents-off-server .sdk-more-body')).trim()}`;
+      expect(offSays === 'Agents are off on this server. | The person who runs the server sets AGENT_TOKENS=true and restarts it.', `the off-server sentence is "${offSays}"`);
       expect(await hiddenOf(tab, '#agents-on-server') && await hiddenOf(tab, '#add-agent-toggle'), 'the server variable is off and the page still offers the switch or "Add an agent"');
       expect(tab.problems.length === 0, `server variable off: ${tab.problems.join('; ')}`);
       await tab.close();
@@ -356,11 +357,13 @@ async function main() {
 
     // ---- the owner: the switch, add an agent, the row ----
     const tab = await open(1280, 'dark', 'admin');
-    await go(tab, '/admin#users');
+    await go(tab, '/admin#agents');
     await tab.waitFor('#agents-on-server:not([hidden])');
-    expect(await tab.eval(`!document.getElementById('set-agents').checked`) && await hiddenOf(tab, '#add-agent-toggle'), 'before the switch is on, the page offers "Add an agent"');
-    if (SHOTS) await shot(tab, 'users-before-switch-1280-dark');
+    expect(await tab.eval(`!document.getElementById('set-agents').checked && document.getElementById('add-agent-toggle').hidden`), 'before the switch is on, the page offers "Add an agent"');
+    if (SHOTS) await shot(tab, 'agents-before-switch-1280-dark');
     await tab.click('#set-agents');
+    await sleep(600);
+    await tab.click('#manage-tab-users'); // "Add an agent" is in Users, beside the people
     await tab.waitFor('#add-agent-toggle:not([hidden])');
     await sleep(300);
     expect((await call('admin', 'GET', '/api/settings')).json.settings.agents === true, 'the switch did not turn Agents on on the server');
@@ -550,7 +553,7 @@ async function main() {
     // Post in Chat is gone (plan-agent-matrix.md): Send chat messages is a row of the Roles grid's Agent column, and the page says so.
     {
       expect(!(await tab.eval(`!!document.querySelector('[data-agent-chat-post]')`)), 'the Post in Chat switch is still on the agent page');
-      expect((await tab.eval(`document.querySelector('#agent-page').textContent`)).includes('What agents may do is set on Roles.'), 'the agent page does not say what agents may do is set on Roles');
+      expect((await tab.eval(`document.querySelector('#agent-page').textContent`)).includes('What agents may do is set in Roles.'), 'the agent page does not say what agents may do is set in Roles');
     }
     // The Roles grid (plan-agent-matrix.md, step 2): its columns are the server's, the Agent column only when it names one, a
     // cell an agent can never have shows no box, the Agents row has a box only under Agent, the sentence under the grid, a tick
@@ -561,7 +564,7 @@ async function main() {
         const rows = [...document.querySelectorAll('#roles-table tbody tr:not(.sdk-table-group)')].map((tr) => ({ cells: tr.children.length, perm: (tr.querySelector('input') || {}).dataset ? tr.querySelector('input').dataset.perm : null, label: tr.children[0].textContent, boxes: [...tr.querySelectorAll('td')].map((td) => !!td.querySelector('input')) }));
         const groups = [...document.querySelectorAll('#roles-table .sdk-table-group')].map((g) => g.textContent.trim());
         const s = document.getElementById('roles-agent-never');
-        return { heads, rows, groups, sentence: s.textContent, sentenceShown: !s.hidden && s.getClientRects().length > 0 };
+        return { heads, rows, groups, summary: s.querySelector('summary').textContent.trim(), sentence: [...s.querySelectorAll('.sdk-more-body p')].map((p) => p.textContent).join(' '), sentenceShown: !s.hidden && s.getClientRects().length > 0 }; // under the grid, behind its own disclosure
       })()`);
       // Without the Agent column: four columns, no Agents group, no sentence.
       {
@@ -603,11 +606,11 @@ async function main() {
           const row = g.rows.find((r) => r.perm === p.key);
           expect(row && row.boxes.join() === 'false,false,false,false,true', `at ${width}: the "${p.label}" row's boxes are ${row && row.boxes} (only the Agent column has one)`);
         }
-        expect(g.sentenceShown && g.sentence.trim() === SENTENCE, `at ${width}: the sentence under the grid reads "${g.sentence.trim()}"`);
-        expect(await t.eval(`(() => { const s = document.getElementById('roles-agent-never'); const w = document.querySelector('.sdk-table-wrap'); return !!(w.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) && s.closest('#tab-roles') !== null; })()`), `at ${width}: the sentence is not under the grid`);
+        expect(g.sentenceShown && g.summary === 'What an agent never does' && g.sentence.trim() === SENTENCE, `at ${width}: the sentence under the grid reads "${g.sentence.trim()}"`);
+        expect(await t.eval(`(() => { const s = document.getElementById('roles-agent-never'); const w = document.querySelector('.sdk-table-wrap'); return !!(w.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) && s.closest('#manage-content-roles') !== null; })()`), `at ${width}: the sentence is not under the grid`);
         expect(!/\b(items?|rooms?|tables?|stages?|panes?|tenants?)\b/i.test(g.sentence), `at ${width}: the sentence uses an old word`);
         expect(await wide(t) <= 0, `at ${width}: the Roles page scrolls sideways`);
-        if (width === 390) expect(await t.eval(`(() => { const w = document.querySelector('#tab-roles .sdk-table-wrap'); return w.scrollWidth >= w.clientWidth && w.clientWidth <= window.innerWidth; })()`), 'at 390: the grid does not stay inside its own box');
+        if (width === 390) expect(await t.eval(`(() => { const w = document.querySelector('#manage-content-roles .sdk-table-wrap'); return w.scrollWidth >= w.clientWidth && w.clientWidth <= window.innerWidth; })()`), 'at 390: the grid does not stay inside its own box');
         await shot(t, `roles-agent-${width}-${mode}`);
         if (width === 1280) {
           // A tick saves as it is clicked, and is kept after a reload.
@@ -631,16 +634,16 @@ async function main() {
         await go(t, `/admin#agent/${agent.key}`);
         await t.waitFor('#agent-page:not([hidden])');
         const href = await t.eval(`(document.querySelector('#agent-page [data-agent-roles-link]') || {}).getAttribute ? document.querySelector('#agent-page [data-agent-roles-link]').getAttribute('href') : null`);
-        expect(href === '#roles' && (await text(t, '#agent-page')).includes('What agents may do is set on Roles.'), `the Chat panel's Roles link is ${href}`);
+        expect(href === '#roles' && (await text(t, '#agent-page')).includes('What agents may do is set in Roles.'), `the Chat panel's Roles link is ${href}`);
         await press(t, '#agent-page [data-agent-roles-link]');
-        await t.waitFor('#tab-roles:not([hidden])').catch(() => {});
-        expect(await t.eval(`location.hash`) === '#roles' && !(await hiddenOf(t, '#tab-roles')) && await hiddenOf(t, '#agent-page'), 'the Chat panel link does not open Manage > Roles');
+        await t.waitFor('#manage-content-roles:not([hidden])').catch(() => {});
+        expect(await t.eval(`location.hash`) === '#roles' && !(await hiddenOf(t, '#manage-content-roles')) && await hiddenOf(t, '#agent-page'), 'the Chat panel link does not open Manage > Roles');
         await go(t, `/admin#agent/${agent.key}`);
         await t.waitFor('[data-agent-connect] a');
         const guideLink = await t.eval(`(() => { const a = [...document.querySelectorAll('#agent-page [data-agent-connect] a')].find((x) => x.textContent === 'Roles'); return a ? { href: a.getAttribute('href'), target: a.target, rel: a.rel } : null; })()`);
         expect(guideLink && guideLink.href === '/admin#roles' && guideLink.target === '_blank' && /noopener/.test(guideLink.rel), `the guide's Roles link is ${JSON.stringify(guideLink)}`);
         const page = await fetch(server.base + '/admin', { headers: { cookie: jars[`${server.base}|admin`].map((c) => `${c.name}=${c.value}`).join('; ') } });
-        expect(page.status === 200 && (await page.text()).includes('data-tab="roles"'), 'the address /admin#roles has no Roles tab to open');
+        expect(page.status === 200 && (await page.text()).includes('data-part="roles"'), 'the address /admin#roles has no Roles section to open');
         expect(t.problems.length === 0, `Roles links: ${t.problems.join('; ')}`);
         await t.close();
       }
@@ -795,7 +798,7 @@ async function main() {
     // decision 3): headed in plain words, its two rows boxed only there, every other cell of it boxless.
     {
       const t0 = await open(1280, 'dark', 'admin');
-      await go(t0, '/admin#users');
+      await go(t0, '/admin#agents');
       await t0.waitFor('#agents-on-server:not([hidden])');
       expect(await hiddenOf(t0, '#setup-agents-on-server'), 'without AGENT_SETUP the Set-up agents switch shows');
       expect(t0.problems.length === 0, `users, no AGENT_SETUP: ${t0.problems.join('; ')}`);
@@ -806,11 +809,15 @@ async function main() {
       expect((await call('admin', 'PATCH', '/api/settings', { agents: true }, setup)).status === 200, 'could not turn Agents on for the set-up block');
       const t = await open(1280, 'dark', 'admin', setup);
       await go(t, '/admin#users');
-      await t.waitFor('#setup-agents-on-server:not([hidden])');
+      await t.waitFor('#add-agent-toggle:not([hidden])');
       expect(!(await t.eval(`document.getElementById('set-setup-agents').checked`)), 'Set-up agents start on');
       await press(t, '#add-agent-toggle');
       expect(await hiddenOf(t, '#new-agent-kind-field'), 'the kind shows while Set-up agents are off');
+      await t.eval(`location.hash = 'agents'`);
+      await t.waitFor('#setup-agents-on-server:not([hidden])');
       await press(t, '#set-setup-agents');
+      await sleep(600);
+      await t.eval(`location.hash = 'users'`); // back to the add form, still open
       await sleep(600);
       expect((await call('admin', 'GET', '/api/settings', undefined, setup)).json.settings.setupAgents === true, 'the switch did not save');
       expect(!(await hiddenOf(t, '#new-agent-kind-field')), 'the kind does not show once Set-up agents are on');
@@ -1302,7 +1309,7 @@ async function main() {
             await t.waitFor('#roles-table tbody tr');
             expect(await t.eval(`document.querySelector('#roles-table input[data-perm="module.todo.agentDeleteDirect"]').checked`), 'direct: the tick is not kept after a reload');
           }
-          await t.eval(`(() => { document.querySelector('#roles-table input[data-perm="module.todo.agentDeleteDirect"]').scrollIntoView({ block: 'center' }); document.querySelector('#tab-roles .sdk-table-wrap').scrollLeft = 0; })()`);
+          await t.eval(`(() => { document.querySelector('#roles-table input[data-perm="module.todo.agentDeleteDirect"]').scrollIntoView({ block: 'center' }); document.querySelector('#manage-content-roles .sdk-table-wrap').scrollLeft = 0; })()`);
           await shot(t, `direct-roles-${width}-${mode}`, false);
           expect(await wide(t) <= 0, `direct ${width}: the Roles page scrolls sideways`);
           expect(t.problems.length === 0, `direct roles ${width}: ${t.problems.join('; ')}`);

@@ -109,13 +109,13 @@ export function checkCredits(root, credits) {
     if (!bgCredits.includes(path.basename(f))) out.push(`${r} is not listed in public/assets/images/backgrounds/CREDITS.md`);
   }
 
-  // the About tab draws it
+  // Manage's About section draws it (its part, moved into the settings place's About section)
   const html = fs.existsSync(path.join(pub, 'admin.html')) ? fs.readFileSync(path.join(pub, 'admin.html'), 'utf8') : '';
   const js = fs.existsSync(path.join(pub, 'admin.js')) ? fs.readFileSync(path.join(pub, 'admin.js'), 'utf8') : '';
-  const aboutTab = html.match(/id="tab-about"[\s\S]*?<\/section>/)?.[0] || '';
-  if (!/id="credits-list"/.test(aboutTab)) out.push('public/admin.html: the About tab has no #credits-list');
-  if (!/Open-source software/.test(aboutTab)) out.push('public/admin.html: the About tab has no "Open-source software" heading');
-  if (!/fetch\('\/credits\.json'\)/.test(js) || !/credits-list/.test(js) || !/if \(tab === 'about'\) showCredits\(\)/.test(js)) out.push('public/admin.js does not read /credits.json and draw it into #credits-list when the About tab opens');
+  const aboutTab = html.match(/<div data-part="about">[\s\S]*?<div data-part="/)?.[0] || '';
+  if (!/id="credits-list"/.test(aboutTab)) out.push('public/admin.html: the About section has no #credits-list');
+  if (!/Open-source software/.test(aboutTab)) out.push('public/admin.html: the About section has no "Open-source software" heading');
+  if (!/fetch\('\/credits\.json'\)/.test(js) || !/credits-list/.test(js) || !/if \(id === 'about'\) showCredits\(\)/.test(js)) out.push('public/admin.js does not read /credits.json and draw it into #credits-list when the About section opens');
   return out;
 }
 

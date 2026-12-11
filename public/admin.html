@@ -19,241 +19,182 @@
 <body>
   <header class="topbar"></header>
 
-  <main class="admin">
-    <!-- Manage's tabs: admin.js marks them data-top-bar, so renderPageBar() puts them in the top bar (page-tabs.js, #262).
-         data-icon is each tab's icon in the header's menu on a phone. -->
-    <nav class="subtabs" id="subtabs">
-      <button class="subtab active" data-tab="environment" type="button" data-icon="sliders" data-fill>{Environment}</button>
-      <button class="subtab" data-tab="template" type="button" id="template-tab" data-icon="shapes">Template</button>
-      <button class="subtab" data-tab="theme" type="button" data-icon="palette">Theme</button>
-      <button class="subtab" data-tab="spaces" type="button" data-icon="door-open" data-fill>{Spaces}</button>
-      <button class="subtab" data-tab="roles" type="button" data-icon="user-shield">Roles</button>
-      <button class="subtab" data-tab="users" type="button" data-icon="users">Users</button>
-      <button class="subtab" data-tab="modules" type="button" data-icon="puzzle-piece" data-fill>{Modules}</button>
-      <button class="subtab" data-tab="about" type="button" data-icon="circle-info">About</button>
-      <button class="subtab" data-tab="log" type="button" data-icon="list-ul">Log</button>
-    </nav>
+  <!-- Manage is a settings place (plan-settings-cleanup.md, step 3; public/settings-place.js): a side list of sections in four
+       groups (the environment's own, Lists, Modules, You), one section shown at a time. admin.js makes the place in #manage and
+       moves each part below (data-part, the section's id) into its section, so every element keeps its id. The address names
+       the section: #basics, #roles, #users, #agent/<key>, #modules (Turn on), #modules/<id> (a module's place), #template/... -->
+  <main class="admin manage" id="manage">
+    <div class="manage-parts" id="manage-parts" hidden>
 
-    <section class="tab-stack" id="tab-users" hidden>
-      <!-- An agent's page (agent-page.js, #agent/<key>): shown in place of the list while one is open. -->
-      <div class="tab-stack" id="agent-page" hidden>
-        <div class="panel">
-          <p class="hint"><a href="#users" data-agent="back">&larr; Users</a></p>
+      <!-- Basics: the plan (on a host with several), the name and icon, the welcome note. -->
+      <div data-part="basics">
+        <section class="sdk-section" id="env-panel" aria-labelledby="env-plan-title" hidden>
           <div class="section-head">
-            <h1 data-agent-title></h1>
-            <span class="sdk-status" data-agent-state></span>
+            <h4 class="sdk-section-title" id="env-plan-title">Plan and use</h4>
+          </div>
+          <div class="row"><span class="sdk-status" id="env-plan-pill"></span><span class="status" id="env-status"></span></div>
+          <div class="sdk-banner" data-kind="danger" role="status" id="env-banner" hidden><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-exclamation"></i></span><span class="sdk-banner-text" id="env-banner-text"></span></div>
+          <p class="sdk-hint" id="env-hint"></p>
+          <dl class="env-caps" id="env-caps"></dl>
+          <div class="row">
+            <a class="btn btn-primary" id="env-upgrade" target="_blank" rel="noopener" hidden>Upgrade</a>
+            <button class="btn" id="env-export" type="button">Download a copy</button>
+            <button class="btn btn-danger" id="env-delete" type="button">Ask for deletion</button>
+            <button class="btn" id="env-delete-cancel" type="button" hidden>Withdraw the deletion request</button>
+          </div>
+          <form class="row" id="env-delete-form" hidden>
+            <input id="env-delete-reason" type="text" maxlength="200" placeholder="Why, in a few words (optional)" aria-label="Why">
+            <button class="btn btn-danger btn-small" type="submit">Send the request</button>
+            <button class="btn btn-small" type="button" id="env-delete-back">Never mind</button>
+          </form>
+        </section>
+
+        <section class="sdk-section" aria-labelledby="name-icon-title">
+          <h4 class="sdk-section-title" id="name-icon-title">Name and icon</h4>
+          <div class="brand-row">
+            <div class="site-images">
+              <div class="slot" data-site="icon" data-slot-name="{Environment} icon">
+                <div class="slot-pick-wrap">
+                  <label class="slot-pick icon-size" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
+                  <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
+                </div>
+              </div>
+            </div>
+            <label class="sdk-field grow"><span class="sdk-label">Name</span><input id="set-environment-name" type="text" maxlength="60"><span class="sdk-hint">Shown in the header, the browser tab and at sign-in.</span></label>
+          </div>
+          <p class="sdk-hint">The home icon and the words are on <a href="#template">Template</a>.</p>
+          <div class="row">
+            <button class="btn btn-primary" id="save-settings" type="button">Save</button>
+            <span class="status" id="settings-status"></span>
+          </div>
+        </section>
+
+        <section class="sdk-section" aria-labelledby="welcome-title">
+          <h4 class="sdk-section-title" id="welcome-title">Welcome note</h4>
+          <div class="sdk-field sdk-field-wide" id="set-welcome-field">
+            <div class="sdk-field-head"><label class="sdk-label" for="set-welcome">Note <span class="sdk-optional">(optional)</span></label></div>
+            <textarea id="set-welcome" rows="8" aria-describedby="welcome-count" placeholder="A few lines to greet people"></textarea>
+            <span class="sdk-hint" id="welcome-count" aria-live="polite"></span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Shown once at a person's first sign-in, then from Welcome in the account menu.</p><p>Plain text, with <code>**bold**</code>, <code>*italic*</code>, lines that start with <code>- </code> for a list, and <code>[words](https://address)</code> for a link.</p></div></details>
           </div>
           <div class="row">
-            <label class="agent-name-field">Name<input type="text" data-agent-name maxlength="40" autocomplete="off"></label>
-            <button class="btn btn-small" type="button" data-agent="rename">Save name</button>
+            <button class="btn btn-primary" id="save-welcome" type="button">Save</button>
+            <button class="btn btn-danger" id="remove-welcome" type="button" hidden>Remove</button>
+            <span class="status" id="welcome-status"></span>
           </div>
-          <p class="status" data-agent-status role="status"></p>
-        </div>
-        <div class="panel" data-agent-asks-section>
-          <h2>Waiting for you</h2>
-          <p class="hint" data-agent-asks-empty hidden>Nothing is waiting for you.</p>
-          <ul class="agent-asks" data-agent-asks aria-label="Waiting for you"></ul>
-          <p class="status" data-agent-asks-status role="status"></p>
-        </div>
-        <div class="panel">
-          <h2>Token</h2>
-          <p data-agent-token-state></p>
-          <p class="hint" data-agent-connection-life hidden></p>
-          <p class="hint" data-agent-used></p>
-          <p class="status error" data-agent-ending hidden></p>
-          <div class="fields">
-            <label>How long should it work?<select data-agent-lifetime><option value="30d" selected>30 days (recommended)</option><option value="60d">60 days</option><option value="90d">90 days</option><option value="1y">1 year</option><option value="never">Never expires</option></select></label>
-          </div>
-          <p class="hint" data-agent-never hidden>A token that never expires works until you revoke it. Keep it private, and revoke it if it leaks.</p>
-          <div class="row">
-            <button class="btn btn-primary btn-small" type="button" data-agent="make">Make token</button>
-            <button class="btn btn-danger btn-small" type="button" data-agent="revoke" hidden>Revoke</button>
-          </div>
-          <p class="hint" data-agent-make-hint></p>
-        </div>
-        <div class="panel">
-          <div data-agent-connect></div>
-        </div>
-        <div class="panel" data-agent-own-limits hidden>
-          <h2>Limits</h2>
-          <ul class="agent-limits" data-agent-left aria-label="What it has left today"></ul>
-          <div class="fields">
-            <label>Reads a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perMinute"><span class="hint" data-agent-held hidden></span></label>
-            <label>Reads a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perDay"><span class="hint" data-agent-held hidden></span></label>
-            <label>Writes a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perMinute"><span class="hint" data-agent-held hidden></span></label>
-            <label>Writes a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perDay"><span class="hint" data-agent-held hidden></span></label>
-          </div>
-          <p class="hint" data-agent-limits-hint></p>
-          <div class="row">
-            <button class="btn btn-small" type="button" data-agent="limits-save">Save limits</button>
-            <button class="btn btn-small" type="button" data-agent="limits-clear" hidden>Use the server's numbers</button>
-          </div>
-          <p class="status" data-agent-limits-status role="status"></p>
-        </div>
-        <div class="panel" data-agent-ordinary>
-          <h2>Chat</h2>
-          <p class="hint">What agents may do is set on <a href="#roles" data-agent-roles-link>Roles</a>.</p>
-        </div>
-        <div class="panel" data-agent-setup hidden>
-          <h2>What it can do</h2>
-          <p class="hint" data-fill>It makes {spaces}, and renames them, changes their description and their icon. It reads nothing inside {a space}. Adding or taking off a person, or making someone {a moderator}, waits for your yes. What it may do is set on <a href="#roles" data-agent-roles-link>Roles</a>.</p>
-          <ul class="agent-limits" data-agent-limits aria-label="What it has left today"></ul>
-        </div>
-        <div class="panel" data-agent-changes-section>
-          <h2>What it changed</h2>
-          <p class="hint" data-agent-changes-hint></p>
-          <p class="hint" data-agent-changes-empty hidden>It has changed nothing yet.</p>
-          <ul class="agent-changes" data-agent-changes aria-label="What it changed, newest first"></ul>
-          <p class="status" data-agent-changes-status role="status"></p>
-        </div>
-        <div class="panel">
-          <h2>Turn off or delete</h2>
-          <div class="row">
-            <button class="btn btn-small" type="button" data-agent="off">Turn off</button>
-            <button class="btn btn-danger btn-small" type="button" data-agent="delete">Delete</button>
-          </div>
-          <p class="hint" data-agent-off-hint></p>
-        </div>
-        <div class="panel">
-          <h2>What it did</h2>
-          <p class="hint" data-agent-log-empty hidden>Nothing yet.</p>
-          <ul class="agent-log" data-agent-log aria-label="What it did, newest first"></ul>
-          <p class="status error" data-agent-log-status role="status"></p>
-          <div class="row"><button class="btn btn-small" type="button" data-agent="older" hidden>Show older</button></div>
-        </div>
+        </section>
       </div>
 
-      <div class="tab-stack" id="users-main">
-      <div class="panel">
-        <div class="section-head">
-          <h1>Users</h1>
-          <span class="status" id="party-status"></span>
-          <button class="btn btn-small" id="add-agent-toggle" type="button" hidden>Add an agent</button>
-          <button class="btn btn-primary btn-small" id="add-toggle" type="button">Add user</button>
-        </div>
-      </div>
-
-      <form class="panel add-user" id="add-agent" hidden>
-        <h2>New agent</h2>
-        <div class="fields">
-          <label>Name<input id="new-agent-name" type="text" maxlength="40" value="Claude" autocomplete="off"></label>
-          <!-- The kind (plan-admin-agent.md): shown only while Set-up agents are on here. -->
-          <label id="new-agent-kind-field" data-fill hidden>What it does<select id="new-agent-kind"><option value="" selected>Works in {spaces}</option><option value="setup">Sets up {spaces}</option></select></label>
-        </div>
-        <p class="hint" data-fill>An agent is not a person. It can't sign in; it works through a token you make for it, in the {spaces} you add it to.</p>
+      <!-- Sign-in: the picture and note on the sign-in page, and two-step sign-in. -->
+      <div data-part="signin">
+        <section class="sdk-section" aria-labelledby="signin-page-title">
+          <h4 class="sdk-section-title" id="signin-page-title">Sign-in page</h4>
+          <div class="brand-row stretch">
+            <div class="site-images">
+              <div class="slot" data-site="background" data-slot-name="Sign-in background">
+                <div class="slot-pick-wrap">
+                  <label class="slot-pick wide" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
+                  <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
+                </div>
+                <button class="btn btn-small slot-library" type="button" data-action="site-library">Choose from the library</button>
+              </div>
+            </div>
+            <label class="sdk-field grow"><span class="sdk-label">Note <span class="sdk-optional">(optional)</span></span><textarea id="set-login-text" rows="3" maxlength="1000" placeholder="A note under the password field"></textarea><span class="sdk-hint">Shown under the password field.</span></label>
+          </div>
+        </section>
+        <section class="sdk-section" id="set-mfa-row" aria-labelledby="mfa-title">
+          <h4 class="sdk-section-title" id="mfa-title">Two-step sign-in</h4>
+          <label class="sdk-choice-row"><input type="checkbox" id="set-mfa-required"><span class="sdk-choice-text"><span class="sdk-choice-label">Require two-step sign-in for everyone</span><span class="sdk-choice-desc">Off, each person may turn it on for themselves.</span></span></label>
+        </section>
         <div class="row">
-          <button class="btn btn-primary" type="submit">Add</button>
-          <button class="btn btn-quiet" id="add-agent-cancel" type="button">Cancel</button>
-          <span class="status error" id="add-agent-error" hidden></span>
-        </div>
-      </form>
-
-      <form class="panel add-user" id="add-user" hidden>
-        <h2>New user</h2>
-        <div class="fields">
-          <label>Username<input id="new-login" type="text" maxlength="40" required autocapitalize="off" autocomplete="off"></label>
-          <label>Display name <span class="sdk-optional">(optional)</span><input id="new-name" type="text" maxlength="40" autocomplete="off"></label>
-          <label>Role<select id="new-role" data-fill><option value="member">{Member}</option><option value="owner">{Owner}</option></select></label>
-          <label>Password <span class="sdk-optional">(optional)</span><span class="row reveal-row"><input id="new-password" aria-label="Password" type="password" maxlength="200" autocomplete="new-password" placeholder="leave empty for link only"><button class="btn btn-small" type="button" data-reveal="new-password" aria-pressed="false">Show</button></span></label>
-          <label class="sdk-choice-row"><input id="new-link" type="checkbox" checked><span class="sdk-choice-text"><span class="sdk-choice-label">Personal link (no password needed)</span></span></label>
-        </div>
-        <div class="row">
-          <button class="btn btn-primary" type="submit">Add</button>
-          <button class="btn btn-quiet" id="add-cancel" type="button">Cancel</button>
-          <span class="status error" id="add-error" hidden></span>
-        </div>
-      </form>
-
-      <div id="users" class="users"></div>
-
-      <!-- Agents (plan-agent-access.md): the server's variable AGENT_TOKENS makes them available; this switch is each environment's own. -->
-      <div class="panel" id="agents-section">
-        <h2>Agents</h2>
-        <p class="hint" id="agents-off-server" hidden>Agents are off on this server. The person who runs the server sets AGENT_TOKENS=true and restarts it.</p>
-        <div id="agents-on-server" hidden>
-          <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have agents</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-agents"></label>
-          <p class="hint" data-fill>An agent is an AI assistant that works in your {spaces} through a token. Turn this off and every agent's token stops working. Saved as you switch.</p>
-          <span class="status" id="agents-status" role="status"></span>
-          <!-- Set-up agents (plan-admin-agent.md, decision 7): only while the server's AGENT_SETUP is on too. -->
-          <div id="setup-agents-on-server" hidden>
-            <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have set-up agents</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-setup-agents"></label>
-            <p class="hint" data-fill>A set-up agent makes {spaces} from a template and names them. It reads nothing in a {space}, and changes only the {spaces} it made. Turn this off and every set-up agent's token stops working. Saved as you switch.</p>
-            <span class="status" id="setup-agents-status" role="status"></span>
-          </div>
+          <button class="btn btn-primary" id="save-login" type="button">Save</button>
+          <span class="status" id="login-status"></span>
         </div>
       </div>
 
-      <!-- Sign-up and invites (moved from the Environment tab, #261). -->
-      <div class="panel" id="signup-section">
-      <h2>Sign-up</h2>
-      <div class="row">
-        <label class="sdk-choice-row"><input type="checkbox" id="set-allow-registration"><span class="sdk-choice-text">Let anyone at /register sign themselves up (they land in the Lobby, same as everyone)</span></label>
-      </div>
-      <div class="row">
-        <button class="btn btn-primary" id="save-registration" type="button">Save</button>
-        <span class="status" id="registration-status"></span>
-      </div>
-      </div>
-
-      <!-- The invite link for specific spaces: its own block (it is not part of sign-up). -->
-      <div class="panel" id="invite-section">
-      <h2>Invite link</h2>
-      <p class="hint" data-fill>Invite someone straight into specific {spaces} without opening sign-up to everyone:</p>
-      <div class="row">
-        <span class="field-label" data-fill>{Spaces}</span>
-        <div class="member-checks" id="invite-spaces"></div>
-      </div>
-      <div class="row">
-        <button class="btn btn-primary" id="make-invite" type="button">Generate invite link</button>
-        <span class="status" id="invite-status"></span>
-      </div>
-      <div class="row" id="invite-link-row" hidden>
-        <code class="key link" id="invite-link"></code>
-        <button class="btn btn-small" id="invite-copy" type="button">Copy</button>
-        <span class="hint">Expires in 7 days, works once.</span>
-      </div>
-      </div>
-
-      <!-- The guest door (plan-access-bundle.md, step 4): the host's switch makes it available; each space is opened in its own
-           Who can enter. There is no owner switch. -->
-      <div class="panel" id="guest-door-section">
-        <h2 data-fill>{Guests}</h2>
-        <p class="hint" id="guest-door-off" hidden></p>
-        <div id="guest-door-on" hidden>
-          <p class="hint" id="guest-door-line"></p>
-          <p class="hint" id="guest-door-next"></p>
+      <!-- Joining: sign-up, the invite link for specific spaces, and the guest door. -->
+      <div data-part="joining">
+        <section class="sdk-section" id="signup-section" aria-labelledby="signup-title">
+          <h4 class="sdk-section-title" id="signup-title">Sign-up</h4>
+          <label class="sdk-choice-row"><input type="checkbox" id="set-allow-registration"><span class="sdk-choice-text"><span class="sdk-choice-label">Let anyone sign up at /register</span><span class="sdk-choice-desc">They land in the Lobby, like everyone.</span></span></label>
           <div class="row">
-            <button class="btn" id="end-guest-sessions" type="button" data-fill>End all {guest} sessions now</button>
-            <span class="status" id="guest-door-status"></span>
+            <button class="btn btn-primary" id="save-registration" type="button">Save</button>
+            <span class="status" id="registration-status"></span>
           </div>
-        </div>
-      </div>
-      </div>
-    </section>
+        </section>
 
-    <section class="tab-stack" id="tab-theme" hidden>
-      <div class="panel sdk-groups">
-      <div class="sdk-stack">
-      <h2>Theme</h2>
-      <p class="hint">Recolor the app to match your own branding -- this is colors only, nothing about layout changes. Every theme has a light and a dark version. The switch here picks the default: what everyone sees until they pick their own with the light or dark switch at the top of any page. Apply puts the theme and the default live on every open page.</p>
-      <div class="row">
-        <select id="theme-select" aria-label="Theme"></select>
-        <a class="btn" id="theme-export" href="/api/themes/default/export" download title="Download the theme in the chooser as a file"><i class="fa-solid fa-file-export fa-fw" aria-hidden="true"></i> Export</a>
-        <button class="btn" id="theme-import" type="button" title="Add a theme from a file"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i> Import…</button>
-        <input id="theme-import-file" type="file" accept=".json,application/json" hidden>
-        <button class="theme-mode" id="theme-mode" type="button" role="switch" aria-checked="true" aria-label="Dark by default" data-tip="The default: light or dark"><i class="fa-solid fa-sun fa-fw" aria-hidden="true"></i><span class="theme-mode-track" aria-hidden="true"><span class="theme-mode-knob"></span></span><i class="fa-solid fa-moon fa-fw" aria-hidden="true"></i></button>
-        <button class="btn btn-primary" id="theme-apply" type="button">Apply</button>
-        <span class="status" id="theme-status"></span>
+        <section class="sdk-section" id="invite-section" aria-labelledby="invite-title">
+          <h4 class="sdk-section-title" id="invite-title">Invite link</h4>
+          <div class="sdk-field" role="group" aria-labelledby="invite-spaces-label">
+            <span class="sdk-label" id="invite-spaces-label" data-fill>{Spaces}</span>
+            <div class="member-checks" id="invite-spaces"></div>
+            <span class="sdk-hint" data-fill>Straight into the {spaces} you tick, without sign-up.</span>
+          </div>
+          <div class="row">
+            <button class="btn btn-primary" id="make-invite" type="button">Generate invite link</button>
+            <span class="status" id="invite-status"></span>
+          </div>
+          <div class="row" id="invite-link-row" hidden>
+            <code class="key link" id="invite-link"></code>
+            <button class="btn btn-small" id="invite-copy" type="button">Copy</button>
+            <span class="sdk-card-sub">Expires in 7 days, works once.</span>
+          </div>
+        </section>
+
+        <!-- The guest door (plan-access-bundle.md, step 4): the host's switch makes it available; each space is opened in its own
+             Who can enter. There is no owner switch. -->
+        <section class="sdk-section" id="guest-door-section" aria-labelledby="guest-door-title">
+          <h4 class="sdk-section-title" id="guest-door-title" data-fill>{Guests}</h4>
+          <p class="sdk-hint" id="guest-door-off" hidden></p>
+          <div id="guest-door-on" hidden>
+            <p class="sdk-hint" id="guest-door-line"></p>
+            <p class="sdk-hint" id="guest-door-next"></p>
+            <div class="row">
+              <button class="btn" id="end-guest-sessions" type="button" data-fill>End all {guest} sessions now</button>
+              <span class="status" id="guest-door-status"></span>
+            </div>
+          </div>
+        </section>
       </div>
-      <p class="hint theme-author" id="theme-author" hidden></p>
-      <p class="status theme-import-status" id="theme-import-status" role="status" hidden></p>
+
+      <!-- Language: language, clock and currency. -->
+      <div data-part="language">
+        <section class="sdk-section" aria-labelledby="locale-title">
+          <h4 class="sdk-section-title" id="locale-title">Language, time and money</h4>
+          <label class="sdk-field"><span class="sdk-label">Language</span><select id="set-language"><option value="en">English</option></select><span class="sdk-hint">More come with translations.</span></label>
+          <label class="sdk-field"><span class="sdk-label">Clock</span><select id="set-clock"><option value="12">12-hour (10:30 PM)</option><option value="24">24-hour (22:30)</option></select></label>
+          <label class="sdk-field"><span class="sdk-label">Currency</span><select id="set-currency"></select><span class="sdk-hint">Used unless a trip names its own.</span></label>
+          <div class="row">
+            <button class="btn btn-primary" id="save-locale" type="button">Save</button>
+            <span class="status" id="locale-status"></span>
+          </div>
+        </section>
+      </div>
+
+      <!-- Look: the theme, the reactions and icons, and the pictures people show as. -->
+      <div data-part="look">
+        <section class="sdk-section" aria-labelledby="theme-title">
+          <h4 class="sdk-section-title" id="theme-title">Theme</h4>
+          <span class="sdk-hint">Colours only; every theme has a light and a dark version.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The switch picks the default: what everyone sees until they pick their own at the top of any page. Apply puts the theme and the default live on every open page.</p><p>Border reaches further than its name: it is mixed into the toolbar and header shading and into recessed fields, not just outlines.</p></div></details>
+          <div class="row">
+            <select id="theme-select" aria-label="Theme"></select>
+            <a class="btn" id="theme-export" href="/api/themes/default/export" download title="Download the theme in the chooser as a file"><i class="fa-solid fa-file-export fa-fw" aria-hidden="true"></i> Export</a>
+            <button class="btn" id="theme-import" type="button" title="Add a theme from a file"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i> Import…</button>
+            <input id="theme-import-file" type="file" accept=".json,application/json" hidden>
+            <button class="theme-mode" id="theme-mode" type="button" role="switch" aria-checked="true" aria-label="Dark by default" data-tip="The default: light or dark"><i class="fa-solid fa-sun fa-fw" aria-hidden="true"></i><span class="theme-mode-track" aria-hidden="true"><span class="theme-mode-knob"></span></span><i class="fa-solid fa-moon fa-fw" aria-hidden="true"></i></button>
+            <button class="btn btn-primary" id="theme-apply" type="button">Apply</button>
+            <span class="status" id="theme-status"></span>
+          </div>
+          <p class="sdk-hint theme-author" id="theme-author" hidden></p>
+          <p class="status theme-import-status" id="theme-import-status" role="status" hidden></p>
       <div class="theme-preview" id="theme-preview">
         <div class="theme-preview-header topbar-sample">
           <span class="theme-preview-brand" data-fill><i class="fa-solid fa-couch fa-fw" aria-hidden="true"></i> {Environment} name</span>
           <span><a class="icon-link" href="#" title="Sample icon"><i class="fa-solid fa-gear fa-fw" aria-hidden="true"></i></a><a class="icon-link" href="#" title="Sample icon"><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i></a></span>
         </div>
         <div class="theme-preview-main">
-        <p>Body text, a <a href="#">link</a>, and <span class="hint">dim text</span>.</p>
+        <p>Body text, a <a href="#">link</a>, and <span class="theme-preview-dim">dim text</span>.</p>
         <div class="row">
           <button class="btn btn-primary" type="button">Primary</button>
           <button class="btn" type="button">Secondary</button>
@@ -273,20 +214,19 @@
           </div>
         </div>
       </div>
-      <p class="hint">Border reaches further than its name suggests: it's mixed into the toolbar and header shading and into recessed fields, not just outlines.</p>
-      <div class="fields">
-        <label>Page background<input id="theme-bg" type="text"></label>
-        <label>Section background<input id="theme-bg-section" type="text"></label>
-        <label>Border<input id="theme-border" type="text"></label>
-        <label>Text<input id="theme-text" type="text"></label>
-        <label>Dim text<input id="theme-text-dim" type="text"></label>
-        <label>Primary accent<input id="theme-accent" type="text"></label>
-        <label>Text on accent<input id="theme-on-accent" type="text"></label>
-      </div>
-      </div>
-      <div class="sdk-stack">
-      <h3>Header, surfaces, buttons and icons</h3>
-      <p class="hint">Each of these follows the colors above until you set it: leave <strong>Auto</strong> ticked to keep it derived, or untick it to choose the color yourself.</p>
+          <div class="fields">
+            <label>Page background<input id="theme-bg" type="text"></label>
+            <label>Section background<input id="theme-bg-section" type="text"></label>
+            <label>Border<input id="theme-border" type="text"></label>
+            <label>Text<input id="theme-text" type="text"></label>
+            <label>Dim text<input id="theme-text-dim" type="text"></label>
+            <label>Primary accent<input id="theme-accent" type="text"></label>
+            <label>Text on accent<input id="theme-on-accent" type="text"></label>
+          </div>
+        </section>
+        <section class="sdk-section" aria-labelledby="theme-more-title">
+          <h4 class="sdk-section-title" id="theme-more-title">Header, surfaces, buttons and icons</h4>
+          <span class="sdk-hint">Each follows the colours above while Auto is ticked.</span>
       <div class="fields theme-optional">
         <div class="theme-opt"><label>Card background<input id="theme-card" type="text"></label><label class="sdk-choice-row"><input type="checkbox" data-auto-for="theme-card"><span class="sdk-choice-text">Auto</span></label></div>
         <div class="theme-opt"><label>Header background<input id="theme-header-bg" type="text"></label><label class="sdk-choice-row"><input type="checkbox" data-auto-for="theme-header-bg"><span class="sdk-choice-text">Auto</span></label></div>
@@ -326,34 +266,74 @@
         <div class="theme-opt"><label>Tone: orange<input id="theme-tone-orange" type="text"></label><label class="sdk-choice-row"><input type="checkbox" data-auto-for="theme-tone-orange"><span class="sdk-choice-text">Auto</span></label></div>
         <div class="theme-opt"><label>Tone: pink<input id="theme-tone-pink" type="text"></label><label class="sdk-choice-row"><input type="checkbox" data-auto-for="theme-tone-pink"><span class="sdk-choice-text">Auto</span></label></div>
       </div>
-      </div>
-      <div class="sdk-stack">
-      <h3>Status colors</h3>
-      <p class="hint">The colors of an error, a success, a warning and a notice. Leave <strong>Auto</strong> ticked for the standard ones. The text drawn on each, and each one used as text, are picked for you so they read.</p>
+        </section>
+        <section class="sdk-section" aria-labelledby="theme-status-title">
+          <h4 class="sdk-section-title" id="theme-status-title">Status colours</h4>
+          <span class="sdk-hint">Leave Auto ticked for the standard ones.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The colours of an error, a success, a warning and a notice. The text drawn on each, and each one used as text, are picked for you so they read.</p></div></details>
       <div class="fields theme-optional">
         <div class="theme-opt"><label>Danger<input id="theme-status-danger" type="text"></label><label class="sdk-choice-row"><input type="checkbox" data-auto-for="theme-status-danger"><span class="sdk-choice-text">Auto</span></label></div>
         <div class="theme-opt"><label>OK<input id="theme-status-ok" type="text"></label><label class="sdk-choice-row"><input type="checkbox" data-auto-for="theme-status-ok"><span class="sdk-choice-text">Auto</span></label></div>
         <div class="theme-opt"><label>Warning<input id="theme-status-warn" type="text"></label><label class="sdk-choice-row"><input type="checkbox" data-auto-for="theme-status-warn"><span class="sdk-choice-text">Auto</span></label></div>
         <div class="theme-opt"><label>Info<input id="theme-status-info" type="text"></label><label class="sdk-choice-row"><input type="checkbox" data-auto-for="theme-status-info"><span class="sdk-choice-text">Auto</span></label></div>
       </div>
-      </div>
-      <div class="sdk-stack">
-      <h3>Contrast</h3>
-      <p class="hint">How the colors read together, for the theme and mode being edited, as they change. Text needs 4.5 : 1 to be easy to read; a mark (a bar, a ring, a dot) needs 3 : 1 to be seen.</p>
-      <div class="theme-contrast" id="theme-contrast" role="status" aria-live="polite"></div>
-      <p class="hint">Adjusting the colors above previews live but doesn't save anything until you pick one of the buttons below.</p>
-      </div>
-      <div class="row">
-        <button class="btn btn-primary" id="theme-save-new" type="button">Save as new theme</button>
-        <button class="btn" id="theme-update" type="button">Update "<span id="theme-update-name"></span>"</button>
-        <button class="btn btn-danger" id="theme-delete" type="button">Delete this theme</button>
-      </div>
-      </div>
+        </section>
+        <section class="sdk-section" aria-labelledby="theme-contrast-title">
+          <h4 class="sdk-section-title" id="theme-contrast-title">Contrast</h4>
+          <span class="sdk-hint">Text needs 4.5 : 1 to read; a mark needs 3 : 1.</span>
+          <div class="theme-contrast" id="theme-contrast" role="status" aria-live="polite"></div>
+          <span class="sdk-hint">Changes preview at once and save only with these buttons.</span>
+          <div class="row">
+            <button class="btn btn-primary" id="theme-save-new" type="button">Save as new theme</button>
+            <button class="btn" id="theme-update" type="button">Update "<span id="theme-update-name"></span>"</button>
+            <button class="btn btn-danger" id="theme-delete" type="button">Delete this theme</button>
+          </div>
+        </section>
 
+        <section class="sdk-section" id="env-reactions-card" aria-labelledby="reactions-title">
+          <h4 class="sdk-section-title" id="reactions-title">Reactions and icons</h4>
+          <span class="sdk-hint">Yours for every template; a template can only add more.</span>
+          <div id="lists-reset-section">
+            <div class="row">
+              <button class="btn btn-small btn-danger" id="lists-reset" type="button">Start again from the built-in set</button>
+              <span class="status" id="lists-status" role="status"></span>
+            </div>
+            <span class="sdk-hint">Puts both lists back; your changes to them are lost.</span>
+          </div>
 
-      <div class="panel">
-      <h2>Default Images</h2>
-      <p class="hint" data-fill>The Participant box {a member} shows once neither they nor the {space} they're in has set their own picture for a slot -- the last fallback before the box just goes transparent. {Aside} shows while they're online but pulled into {an aside} elsewhere (on top of any Dim/Tint set under Settings); Private the same, for a Private Conversation specifically.</p>
+          <div id="reactions-section">
+          <details class="tp-builtin tp-fold" id="reactions-fold" open>
+            <summary><span id="reactions-count">Reactions</span></summary>
+            <span class="sdk-hint">In a call, keys 1 to 6 follow the first six.</span>
+            <p class="sdk-hint" id="reactions-none" hidden>None yet: add one, or start from the built-in set.</p>
+            <div class="reactions-list fold-list" id="reactions-list"></div>
+            <div class="row"><button class="btn btn-small" id="reaction-add" type="button">Add reaction</button></div>
+          </details>
+          </div>
+
+          <div id="icons-section">
+          <details class="tp-builtin tp-fold" id="icons-fold">
+            <summary><span id="icons-count">Icons</span></summary>
+            <span class="sdk-hint">Paste an icon's HTML from fontawesome.com.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>On fontawesome.com, copy an icon's HTML (like <code>&lt;i class="fa-solid fa-dice"&gt;&lt;/i&gt;</code>) and paste it here; the preview shows what it draws. Only the Free icons that ship with this server show.</p></div></details>
+            <p class="sdk-hint" id="icons-none" hidden>None yet: add one, or start from the built-in set.</p>
+            <div class="reactions-list fold-list" id="icons-list"></div>
+            <div class="row"><button class="btn btn-small" id="icon-add" type="button">Add icon</button></div>
+          </details>
+          </div>
+
+          <div class="save-bar" id="lists-save-bar">
+            <button class="btn btn-primary" id="save-reactions" type="button">Save reactions</button>
+            <button class="btn btn-primary" id="save-icons" type="button">Save icons</button>
+            <span class="status" id="reactions-status" role="status"></span>
+            <span class="status" id="icons-status" role="status"></span>
+          </div>
+        </section>
+
+        <section class="sdk-section" aria-labelledby="default-images-title">
+          <h4 class="sdk-section-title" id="default-images-title">Default pictures</h4>
+          <span class="sdk-hint">Shown for someone with no picture of their own.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>The Participant box shows these once neither the person nor the {space} they are in has set their own picture for a slot; after them the box goes transparent.</p><p data-fill>{Aside} shows while they are online but in {an aside} elsewhere; Private the same, for a private call.</p></div></details>
       <div class="slots" id="default-images" data-slot-group="Default">
         <div class="slot" data-default-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
         <div class="slot" data-default-slot="player"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
@@ -362,12 +342,12 @@
         <div class="slot" data-default-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
         <div class="slot" data-default-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="default-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
       </div>
-      </div>
+        </section>
 
-
-      <div class="panel">
-      <h2 data-fill>{Guest} images</h2>
-      <p class="hint" data-fill>The Participant box {a guest} shows in place of a real {member}'s own pictures -- anyone can hand out {a space}'s {guest} link from inside it (Settings, in the {space} itself); no account behind them to hang per-{guest} images off of, so this one set stands in for all of them. Online falls back to a generic icon when unset; the others just stay off.</p>
+        <section class="sdk-section" aria-labelledby="guest-images-title">
+          <h4 class="sdk-section-title" id="guest-images-title" data-fill>{Guest} pictures</h4>
+          <span class="sdk-hint" data-fill>The one set every {guest} shows in the call.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>{A guest} has no account to hold pictures of their own, so this set stands in for all of them. Online falls back to a plain icon when it is not set; the others stay off.</p></div></details>
       <div class="slots" id="guest-images" data-slot-group="{Guest}">
         <div class="slot" data-guest-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
         <div class="slot" data-guest-slot="player"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
@@ -376,578 +356,601 @@
         <div class="slot" data-guest-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
         <div class="slot" data-guest-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="guest-image-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
       </div>
+        </section>
       </div>
-    </section>
 
-    <section class="tab-spaces" id="tab-spaces" hidden>
-      <div class="panel">
-        <div class="section-head">
-          <h1 data-fill>{Spaces}</h1>
-          <span class="status" id="spaces-status"></span>
-          <button class="btn btn-primary btn-small" id="add-space" type="button" data-fill>Add {space}</button>
-        </div>
-        <p class="hint" data-fill>Everyone belongs to the Lobby. Each {space} is its own conversation for the users you pick; players see their {spaces} after signing in and choose one. Coffee Pub Studio shows one {space} at a time.</p>
+      <!-- Roles: what each kind of person can do. -->
+      <div data-part="roles">
+        <section class="sdk-section" aria-labelledby="roles-title">
+          <h4 class="sdk-section-title" id="roles-title">What each can do</h4>
+          <span class="sdk-hint">Changes save as you click.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>{Owners} and the admin can do everything, and that can't be turned down. {Moderator} is what someone gets in any {space} where they are marked {Moderator} on their profile. {Guest} is everyone who comes in from {a space}'s {guest} link.</p><p data-fill>Kicking, muting, {guest} links and {asides} are enforced by the server. Chat, pictures, reactions and screen sharing are enforced by the page itself, so they hold for honest use, not for someone set on getting around them.</p></div></details>
+          <div class="sdk-table-wrap"><table class="sdk-table" id="roles-table" aria-label="What each kind of person can do"></table></div>
+          <div id="roles-waiting" hidden></div>
+          <details class="sdk-more" id="roles-agent-never" hidden><summary>What an agent never does</summary><div class="sdk-more-body"><p data-fill>An agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until {an owner}, the admin or that {space}'s {moderator} approves each one.</p><p data-fill>It never clears {a module}, changes roles, makes tokens or other agents, changes this {environment}'s settings or billing, uses the host console, works outside its own {spaces}, or becomes a {moderator}, {owner} or admin.</p></div></details>
+          <p class="status" id="roles-status"></p>
+        </section>
       </div>
-      <div id="spaces" class="users"></div>
-    </section>
 
-    <section class="tab-stack" id="tab-roles" hidden>
-      <div class="panel">
-        <h2>Roles</h2>
-        <p class="hint" data-fill>What each kind of person can do. {Owners} and the admin can do everything, and that can't be turned down. {Moderator} is what someone gets in any {space} where they're marked {Moderator} on their profile's {Spaces} tab. {Guest} is everyone who comes in from {a space}'s {guest} link. Changes save as you click.</p>
-        <div class="sdk-table-wrap"><table class="sdk-table" id="roles-table" aria-label="What each kind of person can do"></table></div>
-        <div id="roles-waiting" hidden></div>
-        <p class="hint" id="roles-agent-never" data-fill hidden>An agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until {an owner}, the admin or that {space}'s {moderator} approves each one. It never clears {a module}, changes roles, makes tokens or other agents, changes this {environment}'s settings or billing, uses the host console, works outside its own {spaces}, or becomes a {moderator}, {owner} or admin.</p>
-        <p class="status" id="roles-status"></p>
-        <p class="hint" data-fill>Kicking, muting, {guest} links and {asides} are enforced by the server. Chat, pictures, reactions and screen sharing are enforced by the page itself (they travel between browsers, not through the server), so they hold for honest use, not for someone determined to get around them.</p>
-      </div>
-    </section>
-
-    <section class="tab-stack" id="tab-modules" hidden>
-      <!-- The Modules tab's parts (#264), chosen in the page bar's row (the navigation inside a tab, page-tabs.js rowTabs):
-           Configuration, then one tab per module that is on (and Conference while it is on), drawn by admin.js.
-           #modules opens Configuration; #modules/<id> a module's tab (#modules/conference, #modules/assistant). -->
-      <nav class="subtabs" id="module-subtabs">
-        <button class="subtab active" type="button" data-module-part="config">Configuration</button>
-      </nav>
-      <div class="tab-stack" id="module-part-config" data-module-part="config">
-      <div class="panel sdk-groups">
-        <div class="sdk-stack">
-        <h2 data-fill>{Modules}</h2>
-        <p class="hint" data-fill>Add features by uploading {a module} zip. {A module} runs in the browser, in a sandbox, and only reaches the server through what it asks for. Upload it, look over what it asks for, then turn it on. Each {module} that is on has its own tab above, with its settings.</p>
-        <div class="row">
-          <span data-host-only><input type="file" id="module-file" accept=".zip,application/zip">
-          <button class="btn btn-primary" id="module-install" type="button">Install</button></span>
-          <span class="status" id="modules-status" role="status"></span>
-        </div>
-        </div>
-        <!-- what modules have done lately: newest first, in a box that scrolls -->
-        <div class="sdk-stack">
-        <div class="activity-head"><h3>Recent activity</h3><span class="hint" data-fill>What {modules} have done lately</span></div>
-        <div class="activity-log-box" id="activity-box" tabindex="0" role="log" aria-label="Recent {module} activity" data-fill>
-          <ul class="activity-log" id="module-activity"></ul>
-          <p class="sdk-empty-line" id="module-activity-empty">No activity yet.</p>
-        </div>
-        </div>
-      </div>
-      <!-- The filters, between the activity and the list (#264). -->
-      <p class="hint module-newer" id="modules-newer" role="status" hidden></p>
-      <div class="module-filters" id="module-filters" role="group" aria-label="Show">
-        <button class="sdk-chip on" type="button" data-module-filter="all" aria-pressed="true">All <span class="sdk-badge" data-count="all"></span></button>
-        <button class="sdk-chip" type="button" data-module-filter="updates" aria-pressed="false">Updates available <span class="sdk-badge" data-count="updates"></span></button>
-        <button class="sdk-chip" type="button" data-module-filter="configurable" aria-pressed="false">Configurable <span class="sdk-badge" data-count="configurable"></span></button>
-        <button class="sdk-chip" type="button" data-module-filter="available" aria-pressed="false">Available <span class="sdk-badge" data-count="available"></span></button>
-      </div>
-      <div id="modules-list" class="stack"></div>
-      <!-- The flight schedule (plan-flight-lookup.md, step 5), on a single install only: on a hosted server it is the host console's. Drawn by /flight-schedule.js on /api/flight-schedule. -->
-      <section class="panel flight-schedule sdk-groups" id="flight-schedule-section" hidden>
-        <div class="sdk-stack">
-        <div class="section-head">
-          <h2>Flight schedule</h2>
-          <span class="status" id="flight-schedule-status" role="status" aria-live="polite"></span>
-        </div>
-        <p id="flight-schedule-count">This server has learned 0 flights from saved trips.</p>
-        <p class="hint">Flights people save in their trips teach this server when each flight number usually flies, so a later lookup can fill it in. It keeps the airline, the airports, the times and the terminal, never who flew.</p>
-        </div>
-        <form class="flight-forget" id="flight-forget-form" autocomplete="off">
-          <label class="field-label" for="flight-forget-number">Flight number</label>
-          <div class="row">
-            <input id="flight-forget-number" type="text" maxlength="20" placeholder="WN 2483" autocapitalize="characters" spellcheck="false">
-            <button class="btn" type="submit">Forget a flight</button>
+      <!-- Agents (plan-agent-access.md): the server's variable AGENT_TOKENS makes them available; this switch is each environment's own. -->
+      <div data-part="agents">
+        <section class="sdk-section" id="agents-section" aria-labelledby="agents-title">
+          <h4 class="sdk-section-title" id="agents-title">Agents</h4>
+          <div id="agents-off-server" hidden>
+            <p class="sdk-hint">Agents are off on this server.</p>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The person who runs the server sets AGENT_TOKENS=true and restarts it.</p></div></details>
           </div>
-        </form>
-        <div class="row danger-row"><button class="btn btn-small btn-danger" id="flight-clear" type="button">Clear all</button></div>
-      </section>
-      <!-- The service terms (plan-weather-part.md, step 2; plan-github-pull.md, step 3): drawn by /service-terms.js on /api/weather/terms. An owner sees the status; the administrator accepts. -->
-      <section class="panel sdk-groups" id="weather-terms-section" hidden>
-        <div class="sdk-stack">
-        <div class="section-head">
-          <h2>Service terms</h2>
-          <span class="status" id="weather-terms-status" role="status" aria-live="polite"></span>
-        </div>
-        <p class="hint">The terms of an outside service, a weather service or GitHub, are accepted once, by the administrator, for the whole server. Until they are, nothing is asked of that service.</p>
-        <p class="hint" id="weather-terms-note" hidden></p>
-        <ul class="weather-terms-list" id="weather-terms-list"></ul>
-        </div>
-      </section>
-      </div>
-
-      <!-- Conference's tab, while it is on (#modules/conference): its entry and its call features, the environment's own
-           (the personal ones are on Profile > Conference). -->
-      <div class="tab-stack" id="module-part-conference" data-module-part="conference" hidden>
-        <div id="conference-card"></div>
-        <div class="panel">
-        <h2>Call features</h2>
-        <p class="hint" data-fill>Turn any of these off for the whole {environment}. All on by default. Portrait size is how large a picture sits in the conference tile when the camera is off. 100 is as tall as the tile. Coffee Pub Studio's participant box uses this same size.</p>
-        <div class="fields">
-          <label>Maximum call quality<select id="set-max-quality"><option value="360">360p (Weak network)</option><option value="540">540p (Slow network)</option><option value="720">720p (Normal network - Recommended)</option><option value="1080">1080p (Fast network)</option></select></label>
-          <label>Portrait size (%)<input id="set-picture-scale" type="number" min="20" max="100" step="1"></label>
-        </div>
-        <div class="checks">
-          <label class="sdk-choice-row"><input id="set-allow-screen-share" type="checkbox"><span class="sdk-choice-text">Allow desktop sharing</span></label>
-          <label class="sdk-choice-row" data-fill><input id="set-allow-asides" type="checkbox"><span class="sdk-choice-text">Allow {asides}</span></label>
-          <label class="sdk-choice-row"><input id="set-allow-private" type="checkbox"><span class="sdk-choice-text">Allow private calls</span></label>
-          <label class="sdk-choice-row"><input id="set-allow-reactions" type="checkbox"><span class="sdk-choice-text">Allow reactions</span></label>
-        </div>
-        <div class="row">
-          <button class="btn btn-primary" id="save-features" type="button">Save</button>
-          <span class="status" id="features-status"></span>
-        </div>
-        </div>
-      </div>
-
-      <!-- An installed module's tab, while it is on: its card, its settings (module-config.html's markup, drawn by
-           module-config.js's drawModuleConfig()), then what it is approved to do, its versions and Uninstall. -->
-      <div class="tab-stack" id="module-part-module" data-module-part="module" hidden>
-        <div id="module-tab-card"></div>
-        <!-- AI Assistant's own setup (#modules/assistant), shown on that module's tab under its card: the company, model and
-             key (drawn by /ai-form.js on /api/ai), the month's use and what AI may see. The key is write-only: this page is
-             never given it, only whether one is set. -->
-        <div class="tab-stack" id="module-part-ai" hidden>
-          <section class="panel" id="ai-panel">
-            <h2>Setup</h2>
-            <p class="status error" id="ai-module-off" role="status" hidden>AI Assistant is not turned on. Turn it on with the switch at the top of this tab to use this setup.</p>
-            <p class="status" id="ai-problem" role="status" hidden></p>
-            <p class="hint" data-fill><strong>Managed</strong> uses the service the host runs, with its key; <strong>Custom</strong> is a service and key of this {environment}'s own. Setting a service up does not turn the AI on: use the switch above, then give a role <strong>Use AI</strong> on the Roles tab. Using AI, in Chat or in a {module}, needs that permission and the {space}'s own AI switch on ({guests} never can).</p>
-            <div class="ai-fields">
-              <label>Source
-                <select id="ai-source" data-fill>
-                  <option value="custom">Custom: this {environment}'s own service and key</option>
-                </select>
-              </label>
-              <div class="sdk-banner" data-kind="info" id="ai-managed-note" hidden><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span><span class="sdk-banner-text" id="ai-managed-note-text"></span></div>
-              <label data-ai-custom>Service
-                <select id="ai-provider">
-                  <option value="none">None (AI is off)</option>
-                  <option value="openai">OpenAI</option>
-                  <option value="anthropic">Anthropic</option>
-                  <option value="compatible">Other (OpenAI-compatible)</option>
-                </select>
-              </label>
-              <div class="sdk-banner" data-kind="info" id="ai-notice" data-ai-custom hidden><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span><span class="sdk-banner-text" id="ai-notice-text"></span></div>
-              <label data-ai-for="compatible">Address <span class="hint">Your own server's address (for example http://localhost:11434 for Ollama), or another company's service that speaks the OpenAI interface. It should be the server's root or end in /v1.</span>
-                <input id="ai-address" type="url" maxlength="300" placeholder="https://" autocomplete="off">
-              </label>
-              <label data-ai-for="anthropic">Workspace id <span class="hint">Only for a key made at the organisation level, which Anthropic then asks to name a workspace: the id from the Anthropic console. A key made inside a workspace needs nothing here.</span>
-                <input id="ai-workspace" type="text" maxlength="100" placeholder="wrkspc_..." autocomplete="off" spellcheck="false">
-              </label>
-              <div class="ai-key" data-ai-for="openai anthropic compatible">
-                <div class="ai-label">Key <span class="hint" id="ai-key-optional" hidden>(optional for a model on your own network)</span></div>
-                <div class="ai-key-row">
-                  <span class="sdk-status" id="ai-key-state">not set</span>
-                  <input id="ai-key" type="password" maxlength="300" placeholder="paste a new key" name="ai-key-new" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" aria-label="New key" aria-describedby="ai-key-help" hidden>
-                  <button class="btn btn-small" type="button" id="ai-key-replace">Set a key</button>
-                  <button class="btn btn-small btn-danger" type="button" id="ai-key-clear" hidden>Remove the key</button>
-                </div>
-                <p class="hint" id="ai-key-help">The key is kept on the server and is never shown again.</p>
-              </div>
-              <div class="ai-model" data-ai-for="openai anthropic compatible">
-                <div class="ai-label">Model</div>
-                <div class="ai-model-row">
-                  <select id="ai-model-select" aria-label="Model"></select>
-                  <input id="ai-model" type="text" maxlength="100" placeholder="the model's name" autocomplete="off" aria-label="Model" hidden>
-                  <button class="btn btn-small" type="button" id="ai-models-refresh" title="Load the list of models again"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
-                </div>
-                <p class="hint" id="ai-models-hint"></p>
-                <button class="linklike" type="button" id="ai-model-manual" hidden>Type a model name instead</button>
-              </div>
-              <label>Monthly allowance <span class="hint">(tokens; 0 for no limit)</span>
-                <input id="ai-cap" type="number" min="0" step="1000" value="0">
-              </label>
+          <div id="agents-on-server" hidden>
+            <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have agents</span><span class="sdk-choice-desc">Off stops every agent's token; saved as you switch.</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-agents"></label>
+            <span class="status" id="agents-status" role="status"></span>
+            <!-- Set-up agents (plan-admin-agent.md, decision 7): only while the server's AGENT_SETUP is on too. -->
+            <div id="setup-agents-on-server" hidden>
+              <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Let this {environment} have set-up agents</span><span class="sdk-choice-desc" data-fill>One makes {spaces} from a template and names them.</span></span><input type="checkbox" class="sdk-switch" role="switch" id="set-setup-agents"></label>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>A set-up agent reads nothing in a {space}, and changes only the {spaces} it made. Turn this off and every set-up agent's token stops working. Saved as you switch.</p></div></details>
+              <span class="status" id="setup-agents-status" role="status"></span>
             </div>
-            <div class="row"><button class="btn btn-primary" type="button" id="ai-save">Save</button><span class="status" id="ai-status" role="status"></span></div>
-          </section>
-          <section class="panel" id="ai-use-block" aria-labelledby="ai-use-title">
-            <h2 id="ai-use-title">AI use this month</h2>
-            <div class="ai-usage" id="ai-usage" hidden>
-              <div class="sdk-progress" role="progressbar" aria-label="Monthly allowance used" aria-valuemin="0" aria-valuemax="100" id="ai-meter"><span class="sdk-progress-fill" id="ai-meter-fill"></span></div>
-              <p class="hint" id="ai-usage-text"></p>
+          </div>
+          <p class="sdk-hint" id="agents-users-line" hidden>Add one, and open its page, in <a href="#users">Users</a>.</p>
+        </section>
+      </div>
+
+      <!-- Template (plan-templates-redesign.md, step 11a): short pages, one per setting, chosen in the page bar's row (#tpl-subtabs)
+           while this section is shown: the short Template page (the environment's template and the switch), Environment Basics
+           and Experience Labels (of the template chosen at the top of each), the list of templates, the Default Workspace,
+           Phases, Additional Reactions and Icons and Modules. Each opens by its own address: #template, #template/<id>/basics,
+           #template/<id>/labels, #template/list ... Drawn by admin.js with /template-fields.js and /template-offer.js. -->
+      <div data-part="template">
+        <nav class="subtabs" id="tpl-subtabs">
+          <button class="subtab active" type="button" data-tpl-part="main">Template</button>
+          <button class="subtab" type="button" data-tpl-part="basics" data-fill>{Environment} basics</button>
+          <button class="subtab" type="button" data-tpl-part="labels">Experience labels</button>
+          <button class="subtab" type="button" data-tpl-part="workspace">Default workspace</button>
+          <button class="subtab" type="button" data-tpl-part="phases">Phases</button>
+          <button class="subtab" type="button" data-tpl-part="reactions">Reactions and icons</button>
+          <button class="subtab" type="button" data-tpl-part="modules" data-fill>{Modules}</button>
+          <button class="subtab" type="button" data-tpl-part="list">Templates</button>
+        </nav>
+
+        <div class="tab-stack" id="tpl-part-main" data-tpl-part="main">
+          <section class="sdk-section template-note" id="template-panel" aria-labelledby="template-title">
+            <h4 class="sdk-section-title" id="template-title">Template</h4>
+            <p id="template-made"></p>
+            <p class="sdk-hint" id="template-about" hidden></p>
+            <p class="sdk-hint" id="template-hint" data-fill hidden>It sets the words, the home icon and some {module} names.</p>
+            <div class="template-switch row" id="template-switch-row">
+              <label class="template-switch-pick">Template<select id="template-select"></select></label>
+              <button class="btn" id="template-switch" type="button" disabled>Switch</button>
+              <span class="status" id="template-status" role="status"></span>
             </div>
-            <div id="ai-use-box"><p class="hint">Loading...</p></div>
+            <p class="sdk-hint" id="template-choice-about" hidden></p>
+            <div class="row template-offer-note" id="template-offer-note" hidden>
+              <span class="sdk-card-sub" id="template-offer-note-text"></span>
+              <button class="btn btn-small btn-primary" id="template-offer-open" type="button">Review</button>
+            </div>
+            <div id="template-offer" hidden></div>
+            <div class="template-skipped" id="template-skipped" hidden></div>
           </section>
-          <section class="panel" id="ai-sees-block" aria-labelledby="ai-sees-title">
-            <h2 id="ai-sees-title">What AI may see</h2>
-            <p class="hint" data-fill>What goes to the AI with a question. This only narrows it: the AI never sees what the person asking could not open. A {space} can set its own on its Set up.</p>
-            <div id="ai-sees-box"></div>
-            <div class="row"><button class="btn btn-primary" type="button" id="ai-sees-save">Save</button><button class="btn" type="button" id="ai-sees-reset">Back to the usual</button><span class="status" id="ai-sees-status" role="status"></span></div>
+        </div>
+
+        <!-- Environment Basics and Experience Labels: the fields of one template, chosen at the top of each page. -->
+        <div class="tab-stack" id="tpl-part-basics" data-tpl-part="basics" hidden>
+          <section class="sdk-section" id="tpl-basics-card" aria-labelledby="tpl-basics-title">
+            <div class="tpl-head" data-tpl-head></div>
+            <h4 class="sdk-section-title" id="tpl-basics-title" data-fill>{Environment} basics</h4>
+            <div id="tpl-basics-box"></div>
+            <div class="tpl-own-words" id="tpl-own-icon" hidden></div>
+            <div class="row tpl-save" data-tpl-save hidden>
+              <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
+              <span class="status" role="status" data-tpl-status></span>
+            </div>
           </section>
         </div>
-        <div id="module-tab-settings"></div>
-        <div id="module-tab-more"></div>
-      </div>
-    </section>
 
-    <section class="tab-stack" id="tab-about" hidden>
-      <div class="panel about">
-        <h2 data-brand="productName"></h2>
-        <p class="hint"><span data-brand="version"></span></p>
-        <p>Voice and video for a group, such as a tabletop game or a trip. It runs on your own server; nothing about your calls is sent to anyone else.</p>
-        <p data-fill>Beside the call, on the {canvas}, you open tools called {modules}. {An environment} is made from a template. The travel template gives you trips with phases, an Itinerary, a Calendar, Maps and Places, and a Budget. Every player can also be an OBS source.</p>
-        <p>It is still in development and is not live yet. Calls and phones have not been tested end to end.</p>
-        <p>Proprietary software. All rights reserved.</p>
-      </div>
-      <div class="panel about studio-card" id="about-studio" hidden>
-        <img class="studio-logo" id="about-studio-logo" alt="" hidden>
-        <p id="about-studio-name"></p>
-        <p class="studio-links" id="about-studio-links"></p>
-      </div>
-      <div class="panel about">
-        <h2>Troubleshooting</h2>
-        <p><a href="/diag.html" target="_top">Layout diagnostics</a> -- shows what this device and browser report about the screen: viewport heights, safe areas and where fixed bars land. Open it in the browser and from the home screen app, and send screenshots when the layout is wrong on a phone.</p>
-        <p data-fill><a href="/?layout=1" target="_top">Call layout readout</a> -- opens the {spaces} page with a live readout of the call's real sizes over it. Join {a space}, and send a screenshot of the readout in the Conference view and in the Chat view.</p>
-        <p><a href="/diag.html?fit=auto" target="_top">Layout diagnostics, edge-to-edge off</a> -- the same page with the page kept inside the safe area, to compare.</p>
-      </div>
-      <!-- Open-source software (#773): the list is public/credits.json, drawn by admin.js's showCredits() the first time this tab
-           opens; tools/check-credits.mjs keeps the file complete. -->
-      <div class="panel about credits" id="credits-section">
-        <h2>Open-source software</h2>
-        <p>This product is built on open-source software and open data, each under its own licence. Here is what it uses, what for, and who made it. Open "Licence text" on a line to read its notice.</p>
-        <p>Calls run on <a href="https://livekit.io" target="_blank" rel="noopener">LiveKit</a>, an open-source server that runs beside this one, and this server runs on <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>. Each also has its own licence.</p>
-        <div id="credits-list"></div>
-        <p class="status" id="credits-status" role="status"></p>
-      </div>
-    </section>
+        <div class="tab-stack" id="tpl-part-labels" data-tpl-part="labels" hidden>
+          <section class="sdk-section" id="words-panel" aria-labelledby="tpl-labels-title">
+            <div class="tpl-head" data-tpl-head></div>
+            <h4 class="sdk-section-title" id="tpl-labels-title">Experience labels</h4>
+            <span class="sdk-hint" data-fill>The words people read for {a space}, {a member} and Home.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>And what the Lobby is called. A {space}'s own template can change the first two for that {space}. Each {module}'s own words are below.</p></div></details>
+            <div id="tpl-labels-box"></div>
+            <div class="row tpl-save" data-tpl-save hidden>
+              <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
+              <span class="status" role="status" data-tpl-status></span>
+            </div>
+            <div class="tpl-own-words" id="tpl-own-words" hidden></div>
+          </section>
+        </div>
 
-    <!-- The Log tab (plan-server-log.md, section 9; step 4): this environment's own server log, drawn by /server-log-view.js (the
-         same list the host console's Log section draws), the first time the tab opens. People by their name, with the account key. -->
-    <section class="tab-stack" id="tab-log" hidden>
-      <div class="panel">
-        <h2 id="log-title">Log</h2>
-        <p class="hint" id="log-hint" data-fill>What went wrong on this server for your {environment}: refusals, failures, and each step of a GitHub link. Lines are kept 30 days. If someone quotes a reference from an error page, search for it to find its line.</p>
-        <div id="server-log"></div>
-      </div>
-    </section>
+        <!-- The templates this environment may use: the shipped ones, then its own. -->
+        <div class="tab-stack" id="tpl-part-list" data-tpl-part="list" hidden>
+          <section class="sdk-section" id="tpl-list-card" aria-labelledby="tpl-list-title">
+            <h4 class="sdk-section-title" id="tpl-list-title">Templates</h4>
+            <span class="sdk-hint">Copy a shipped template to change it.</span>
+            <ul class="list-rows tpl-list" id="tpl-list"></ul>
+            <form class="tpl-copy" id="tpl-copy-form" hidden novalidate>
+              <h3 id="tpl-copy-title">Copy a template</h3>
+              <div class="tf-form">
+                <label class="tf-field"><span class="sdk-label">Template name</span><input type="text" id="tpl-copy-name" maxlength="40" autocomplete="off"></label>
+                <label class="tf-field"><span class="sdk-label">Id</span><input type="text" id="tpl-copy-id" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[a-z][a-z0-9\-]*"></label>
+              </div>
+              <div class="row">
+                <button class="btn btn-primary" type="submit" id="tpl-copy-go">Make the copy</button>
+                <button class="btn" type="button" id="tpl-copy-cancel">Cancel</button>
+                <span class="status" id="tpl-copy-status" role="status"></span>
+              </div>
+            </form>
+            <!-- Import of a template file as one of your own; each row has its own Export. -->
+            <div class="template-files" id="template-files">
+              <div class="row">
+                <button class="btn" id="template-import" type="button" title="Add a template from a file"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i> Import a file</button>
+                <input id="template-import-file" type="file" accept=".json,application/json" hidden>
+                <span class="status" id="template-files-status" role="status"></span>
+              </div>
+            </div>
+          </section>
+        </div>
 
-    <!-- The Template tab (plan-templates-redesign.md, step 11a): short pages, one per setting, chosen in the page bar's row
-         (#tpl-subtabs): the short Template page (the environment's template and the switch), Environment Basics and Experience
-         Labels (of the template chosen at the top of each), the list of templates, and, until their own pages come, the module
-         names, reactions and icons. Each opens by its own address: #template, #template/<id>/basics, #template/<id>/labels,
-         #template/list, #template/more. Drawn by admin.js with /template-fields.js and /template-offer.js. -->
-    <section class="tab-stack" id="tab-template" hidden>
-      <nav class="subtabs" id="tpl-subtabs">
-        <button class="subtab active" type="button" data-tpl-part="main">Template</button>
-        <button class="subtab" type="button" data-tpl-part="basics" data-fill>{Environment} Basics</button>
-        <button class="subtab" type="button" data-tpl-part="labels">Experience Labels</button>
-        <button class="subtab" type="button" data-tpl-part="workspace">Default Workspace</button>
-        <button class="subtab" type="button" data-tpl-part="phases">Phases</button>
-        <button class="subtab" type="button" data-tpl-part="reactions">Additional Reactions and Icons</button>
-        <button class="subtab" type="button" data-tpl-part="modules" data-fill>{Modules}</button>
-        <button class="subtab" type="button" data-tpl-part="list">Templates</button>
-      </nav>
+        <!-- Default Workspace, Phases, Additional Reactions and Icons and Modules (step 11b): each the fields of one template, chosen
+             at the top of each page, drawn by admin.js with /template-pages.js. -->
+        <div class="tab-stack" id="tpl-part-workspace" data-tpl-part="workspace" hidden>
+          <section class="sdk-section" id="tpl-workspace-card" aria-labelledby="tpl-workspace-title">
+            <div class="tpl-head" data-tpl-head></div>
+            <h4 class="sdk-section-title" id="tpl-workspace-title">Default workspace</h4>
+            <div id="tpl-workspace-box"></div>
+            <div class="row tpl-save" data-tpl-save hidden>
+              <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
+              <span class="status" role="status" data-tpl-status></span>
+            </div>
+          </section>
+        </div>
 
-      <div class="tab-stack" id="tpl-part-main" data-tpl-part="main">
-        <div class="panel template-note" id="template-panel">
-          <h2>Template</h2>
-          <p id="template-made"></p>
-          <p class="hint" id="template-about" hidden></p>
-          <p class="hint" id="template-hint" data-fill hidden>It sets this {environment}'s words, its home icon and some {module} names. Change them on the Experience Labels and {Environment} Basics pages.</p>
-          <div class="template-switch row" id="template-switch-row">
-            <label class="template-switch-pick">Template<select id="template-select"></select></label>
-            <button class="btn" id="template-switch" type="button" disabled>Switch</button>
-            <span class="status" id="template-status" role="status"></span>
-          </div>
-          <p class="hint" id="template-choice-about" hidden></p>
-          <div class="row template-offer-note" id="template-offer-note" hidden>
-            <span class="hint" id="template-offer-note-text"></span>
-            <button class="btn btn-small btn-primary" id="template-offer-open" type="button">Review</button>
-          </div>
-          <div id="template-offer" hidden></div>
-          <div class="template-skipped" id="template-skipped" hidden></div>
+        <div class="tab-stack" id="tpl-part-phases" data-tpl-part="phases" hidden>
+          <section class="sdk-section" id="tpl-phases-card" aria-labelledby="tpl-phases-title">
+            <div class="tpl-head" data-tpl-head></div>
+            <h4 class="sdk-section-title" id="tpl-phases-title">Phases</h4>
+            <div id="tpl-phases-box"></div>
+            <div class="row tpl-save" data-tpl-save hidden>
+              <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
+              <span class="status" role="status" data-tpl-status></span>
+            </div>
+          </section>
+        </div>
+
+        <div class="tab-stack" id="tpl-part-reactions" data-tpl-part="reactions" hidden>
+          <section class="sdk-section" id="tpl-reactions-card" aria-labelledby="tpl-reactions-title">
+            <div class="tpl-head" data-tpl-head></div>
+            <h4 class="sdk-section-title" id="tpl-reactions-title">Reactions and icons</h4>
+            <span class="sdk-hint">What this template adds to the call's emoji tray and icons.</span>
+            <p class="sdk-hint">Your own, for every template, are in <a href="#look">Look</a>.</p>
+            <div id="tpl-reactions-box"></div>
+            <div class="row tpl-save" data-tpl-save hidden>
+              <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
+              <span class="status" role="status" data-tpl-status></span>
+            </div>
+          </section>
+        </div>
+
+        <div class="tab-stack" id="tpl-part-modules" data-tpl-part="modules" hidden>
+          <section class="sdk-section" id="tpl-modules-card" aria-labelledby="tpl-modules-title">
+            <div class="tpl-head" data-tpl-head></div>
+            <h4 class="sdk-section-title" id="tpl-modules-title" data-fill>{Modules}</h4>
+            <span class="sdk-hint" data-fill>Which {modules} this template offers, and how they work.</span>
+            <div id="tpl-modules-box"></div>
+            <div class="row tpl-save" data-tpl-save hidden>
+              <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
+              <span class="status" role="status" data-tpl-status></span>
+            </div>
+          </section>
+          <!-- What this environment calls each module and the icon it wears: one row per module, drawn by admin.js. -->
+          <section class="sdk-section" id="module-names-section" aria-labelledby="module-names-title" hidden>
+            <h4 class="sdk-section-title" id="module-names-title" data-fill>{Module} names and icons</h4>
+            <span class="sdk-hint">Leave a name blank for its own.</span>
+            <div class="module-names" id="module-names"></div>
+          </section>
         </div>
       </div>
 
-      <!-- Environment Basics and Experience Labels: the fields of one template, chosen at the top of each page. -->
-      <div class="tab-stack" id="tpl-part-basics" data-tpl-part="basics" hidden>
-        <div class="panel" id="tpl-basics-card">
-          <div class="tpl-head" data-tpl-head></div>
-          <h2 data-fill>{Environment} Basics</h2>
-          <div id="tpl-basics-box"></div>
-          <div class="tpl-own-words" id="tpl-own-icon" hidden></div>
-          <div class="row tpl-save" data-tpl-save hidden>
-            <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
-            <span class="status" role="status" data-tpl-status></span>
+      <!-- AI: the service, its key and model, the month's use and what AI may see (drawn by /ai-form.js on /api/ai). The key is
+           write-only: this page is never given it, only whether one is set. AI Assistant turns it on, in its row under Modules. -->
+      <div data-part="ai">
+        <section class="sdk-section" id="ai-panel" aria-labelledby="ai-service-title">
+          <h4 class="sdk-section-title" id="ai-service-title">Service</h4>
+          <p class="status error" id="ai-module-off" role="status" hidden>AI Assistant is not turned on. <a href="#modules/assistant">Turn it on</a></p>
+          <p class="status" id="ai-problem" role="status" hidden></p>
+          <span class="sdk-hint">Managed is the host's service; Custom is your own key.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>Setting a service up does not turn AI on: turn on AI Assistant, then give a role Use AI in Roles. Using AI, in Chat or in {a module}, needs that permission and the {space}'s own AI switch on ({guests} never can).</p></div></details>
+          <div class="ai-fields">
+            <label>Source
+              <select id="ai-source" data-fill>
+                <option value="custom">Custom: this {environment}'s own service and key</option>
+              </select>
+            </label>
+            <div class="sdk-banner" data-kind="info" id="ai-managed-note" hidden><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span><span class="sdk-banner-text" id="ai-managed-note-text"></span></div>
+            <label data-ai-custom>Service
+              <select id="ai-provider">
+                <option value="none">None (AI is off)</option>
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="compatible">Other (OpenAI-compatible)</option>
+              </select>
+            </label>
+            <div class="sdk-banner" data-kind="info" id="ai-notice" data-ai-custom hidden><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span><span class="sdk-banner-text" id="ai-notice-text"></span></div>
+            <label data-ai-for="compatible">Address
+              <input id="ai-address" type="url" maxlength="300" placeholder="https://" autocomplete="off">
+              <span class="sdk-hint">The server's root, or an address that ends in /v1.</span>
+            </label>
+            <label data-ai-for="anthropic">Workspace id <span class="sdk-optional">(optional)</span>
+              <input id="ai-workspace" type="text" maxlength="100" placeholder="wrkspc_..." autocomplete="off" spellcheck="false">
+              <span class="sdk-hint">Only for a key made for the whole organisation.</span>
+            </label>
+            <div class="ai-key" data-ai-for="openai anthropic compatible">
+              <div class="ai-label">Key <span class="sdk-optional" id="ai-key-optional" hidden>(optional on your own network)</span></div>
+              <div class="ai-key-row">
+                <span class="sdk-status" id="ai-key-state">not set</span>
+                <input id="ai-key" type="password" maxlength="300" placeholder="paste a new key" name="ai-key-new" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" aria-label="New key" aria-describedby="ai-key-help" hidden>
+                <button class="btn btn-small" type="button" id="ai-key-replace">Set a key</button>
+                <button class="btn btn-small btn-danger" type="button" id="ai-key-clear" hidden>Remove the key</button>
+              </div>
+              <p class="sdk-hint" id="ai-key-help">Kept on the server and never shown again.</p>
+            </div>
+            <div class="ai-model" data-ai-for="openai anthropic compatible">
+              <div class="ai-label">Model</div>
+              <div class="ai-model-row">
+                <select id="ai-model-select" aria-label="Model"></select>
+                <input id="ai-model" type="text" maxlength="100" placeholder="the model's name" autocomplete="off" aria-label="Model" hidden>
+                <button class="btn btn-small" type="button" id="ai-models-refresh" title="Load the list of models again"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
+              </div>
+              <p class="sdk-hint" id="ai-models-hint"></p>
+              <button class="linklike" type="button" id="ai-model-manual" hidden>Type a model name instead</button>
+            </div>
+            <label>Monthly allowance
+              <input id="ai-cap" type="number" min="0" step="1000" value="0">
+              <span class="sdk-hint">In tokens; 0 for no limit.</span>
+            </label>
           </div>
-        </div>
+          <div class="row"><button class="btn btn-primary" type="button" id="ai-save">Save</button><span class="status" id="ai-status" role="status"></span></div>
+        </section>
+        <section class="sdk-section" id="ai-use-block" aria-labelledby="ai-use-title">
+          <h4 class="sdk-section-title" id="ai-use-title">Use this month</h4>
+          <div class="ai-usage" id="ai-usage" hidden>
+            <div class="sdk-progress" role="progressbar" aria-label="Monthly allowance used" aria-valuemin="0" aria-valuemax="100" id="ai-meter"><span class="sdk-progress-fill" id="ai-meter-fill"></span></div>
+            <p class="sdk-hint" id="ai-usage-text"></p>
+          </div>
+          <div id="ai-use-box"><p class="sdk-hint">Loading...</p></div>
+        </section>
+        <section class="sdk-section" id="ai-sees-block" aria-labelledby="ai-sees-title">
+          <h4 class="sdk-section-title" id="ai-sees-title">What AI may see</h4>
+          <span class="sdk-hint">This only narrows what goes to the AI with a question.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>The AI never sees what the person asking could not open. A {space} can set its own in its Set up.</p></div></details>
+          <div id="ai-sees-box"></div>
+          <div class="row"><button class="btn btn-primary" type="button" id="ai-sees-save">Save</button><button class="btn" type="button" id="ai-sees-reset">Back to the usual</button><span class="status" id="ai-sees-status" role="status"></span></div>
+        </section>
       </div>
 
-      <div class="tab-stack" id="tpl-part-labels" data-tpl-part="labels" hidden>
-        <div class="panel" id="words-panel">
-          <div class="tpl-head" data-tpl-head></div>
-          <h2>Experience Labels</h2>
-          <p class="hint" data-fill>What people read for {a space}, a {member} and the home page, and what the Lobby is called. A {space}'s own template can change the first two for that {space}. Each {module}'s own words are below.</p>
-          <div id="tpl-labels-box"></div>
-          <div class="row tpl-save" data-tpl-save hidden>
-            <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
-            <span class="status" role="status" data-tpl-status></span>
-          </div>
-          <div class="tpl-own-words" id="tpl-own-words" hidden></div>
-        </div>
-      </div>
-
-      <!-- The templates this environment may use: the shipped ones, then its own. -->
-      <div class="tab-stack" id="tpl-part-list" data-tpl-part="list" hidden>
-        <div class="panel" id="tpl-list-card">
-          <h2>Templates</h2>
-          <p class="hint">The shipped templates stay as they are: copy one to change it. A template of your own can be edited and deleted.</p>
-          <ul class="list-rows tpl-list" id="tpl-list"></ul>
-          <form class="tpl-copy" id="tpl-copy-form" hidden novalidate>
-            <h3 id="tpl-copy-title">Copy a template</h3>
-            <div class="tf-form">
-              <label class="tf-field"><span class="field-label">Template Name</span><input type="text" id="tpl-copy-name" maxlength="40" autocomplete="off"></label>
-              <label class="tf-field"><span class="field-label">Id</span><input type="text" id="tpl-copy-id" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[a-z][a-z0-9\-]*"></label>
+      <!-- Users: everyone who signs in here, and the agents; an agent's page (agent-page.js, #agent/<key>) shows in place of the list
+           while one is open. -->
+      <div data-part="users">
+        <div class="manage-list" id="agent-page" hidden>
+          <div class="panel">
+            <p class="manage-back"><a href="#users" data-agent="back">&larr; Users</a></p>
+            <div class="section-head">
+              <h1 data-agent-title></h1>
+              <span class="sdk-status" data-agent-state></span>
             </div>
             <div class="row">
-              <button class="btn btn-primary" type="submit" id="tpl-copy-go">Make the copy</button>
-              <button class="btn" type="button" id="tpl-copy-cancel">Cancel</button>
-              <span class="status" id="tpl-copy-status" role="status"></span>
+              <label class="agent-name-field">Name<input type="text" data-agent-name maxlength="40" autocomplete="off"></label>
+              <button class="btn btn-small" type="button" data-agent="rename">Save name</button>
             </div>
-          </form>
-          <!-- Import of a template file as one of your own; each row has its own Export. -->
-          <div class="template-files" id="template-files">
+            <p class="status" data-agent-status role="status"></p>
+          </div>
+          <div class="panel" data-agent-asks-section>
+            <h2>Waiting for you</h2>
+            <p class="sdk-hint" data-agent-asks-empty hidden>Nothing is waiting for you.</p>
+            <ul class="agent-asks" data-agent-asks aria-label="Waiting for you"></ul>
+            <p class="status" data-agent-asks-status role="status"></p>
+          </div>
+          <div class="panel">
+            <h2>Token</h2>
+            <p data-agent-token-state></p>
+            <p class="sdk-hint" data-agent-connection-life hidden></p>
+            <p class="sdk-hint" data-agent-used></p>
+            <p class="status error" data-agent-ending hidden></p>
+            <div class="fields">
+              <label>How long should it work?<select data-agent-lifetime><option value="30d" selected>30 days (recommended)</option><option value="60d">60 days</option><option value="90d">90 days</option><option value="1y">1 year</option><option value="never">Never expires</option></select></label>
+            </div>
+            <p class="sdk-hint" data-agent-never hidden>Keep a lasting token secret, and revoke it if it leaks.</p>
             <div class="row">
-              <button class="btn" id="template-import" type="button" title="Add a template from a file"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i> Import a file</button>
-              <input id="template-import-file" type="file" accept=".json,application/json" hidden>
-              <span class="status" id="template-files-status" role="status"></span>
+              <button class="btn btn-primary btn-small" type="button" data-agent="make">Make token</button>
+              <button class="btn btn-danger btn-small" type="button" data-agent="revoke" hidden>Revoke</button>
             </div>
+            <p class="sdk-hint" data-agent-make-hint></p>
+          </div>
+          <div class="panel">
+            <div data-agent-connect></div>
+          </div>
+          <div class="panel" data-agent-own-limits hidden>
+            <h2>Limits</h2>
+            <ul class="agent-limits" data-agent-left aria-label="What it has left today"></ul>
+            <div class="fields">
+              <label>Reads a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perMinute"><span class="sdk-hint" data-agent-held hidden></span></label>
+              <label>Reads a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="reads.perDay"><span class="sdk-hint" data-agent-held hidden></span></label>
+              <label>Writes a minute <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perMinute"><span class="sdk-hint" data-agent-held hidden></span></label>
+              <label>Writes a day <span class="sdk-optional">(optional)</span><input type="number" min="1" step="1" inputmode="numeric" data-agent-limit="writes.perDay"><span class="sdk-hint" data-agent-held hidden></span></label>
+            </div>
+            <p class="sdk-hint" data-agent-limits-hint></p>
+            <div class="row">
+              <button class="btn btn-small" type="button" data-agent="limits-save">Save limits</button>
+              <button class="btn btn-small" type="button" data-agent="limits-clear" hidden>Use the server's numbers</button>
+            </div>
+            <p class="status" data-agent-limits-status role="status"></p>
+          </div>
+          <div class="panel" data-agent-ordinary>
+            <h2>Chat</h2>
+            <p class="sdk-hint">What agents may do is set in <a href="#roles" data-agent-roles-link>Roles</a>.</p>
+          </div>
+          <div class="panel" data-agent-setup hidden>
+            <h2>What it can do</h2>
+            <p class="sdk-hint" data-fill>It makes {spaces} and sets their name, text and icon.</p>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>It reads nothing inside {a space}. Adding or taking off a person, or making someone {a moderator}, waits for your yes. What it may do is set in <a href="#roles" data-agent-roles-link>Roles</a>.</p></div></details>
+            <ul class="agent-limits" data-agent-limits aria-label="What it has left today"></ul>
+          </div>
+          <div class="panel" data-agent-changes-section>
+            <h2>What it changed</h2>
+            <p class="sdk-hint" data-agent-changes-hint></p>
+            <p class="sdk-hint" data-agent-changes-empty hidden>It has changed nothing yet.</p>
+            <ul class="agent-changes" data-agent-changes aria-label="What it changed, newest first"></ul>
+            <p class="status" data-agent-changes-status role="status"></p>
+          </div>
+          <div class="panel">
+            <h2>Turn off or delete</h2>
+            <div class="row">
+              <button class="btn btn-small" type="button" data-agent="off">Turn off</button>
+              <button class="btn btn-danger btn-small" type="button" data-agent="delete">Delete</button>
+            </div>
+            <p class="sdk-hint" data-agent-off-hint></p>
+          </div>
+          <div class="panel">
+            <h2>What it did</h2>
+            <p class="sdk-hint" data-agent-log-empty hidden>Nothing yet.</p>
+            <ul class="agent-log" data-agent-log aria-label="What it did, newest first"></ul>
+            <p class="status error" data-agent-log-status role="status"></p>
+            <div class="row"><button class="btn btn-small" type="button" data-agent="older" hidden>Show older</button></div>
           </div>
         </div>
-      </div>
 
-      <!-- Default Workspace, Phases, Additional Reactions and Icons and Modules (step 11b): each the fields of one template, chosen
-           at the top of each page, drawn by admin.js with /template-pages.js. -->
-      <div class="tab-stack" id="tpl-part-workspace" data-tpl-part="workspace" hidden>
-        <div class="panel" id="tpl-workspace-card">
-          <div class="tpl-head" data-tpl-head></div>
-          <h2>Default Workspace</h2>
-          <div id="tpl-workspace-box"></div>
-          <div class="row tpl-save" data-tpl-save hidden>
-            <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
-            <span class="status" role="status" data-tpl-status></span>
+        <div class="manage-list" id="users-main">
+          <div class="section-head manage-list-head">
+            <span class="status" id="party-status"></span>
+            <button class="btn btn-small" id="add-agent-toggle" type="button" hidden>Add an agent</button>
+            <button class="btn btn-primary btn-small" id="add-toggle" type="button">Add user</button>
           </div>
-        </div>
-      </div>
 
-      <div class="tab-stack" id="tpl-part-phases" data-tpl-part="phases" hidden>
-        <div class="panel" id="tpl-phases-card">
-          <div class="tpl-head" data-tpl-head></div>
-          <h2>Phases</h2>
-          <div id="tpl-phases-box"></div>
-          <div class="row tpl-save" data-tpl-save hidden>
-            <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
-            <span class="status" role="status" data-tpl-status></span>
-          </div>
-        </div>
-      </div>
-
-      <div class="tab-stack" id="tpl-part-reactions" data-tpl-part="reactions" hidden>
-        <div class="panel" id="tpl-reactions-card">
-          <div class="tpl-head" data-tpl-head></div>
-          <h2>Additional Reactions and Icons</h2>
-          <p class="hint">The emoji tray in the call, and on stream. The first six are also reachable with keys 1 to 6.</p>
-          <p class="hint" data-fill>What this template adds. The {environment}'s own reactions and icons, for every template, are on the {Environment} tab, under <a href="#reactions">Reactions and Icons</a>.</p>
-          <div id="tpl-reactions-box"></div>
-          <div class="row tpl-save" data-tpl-save hidden>
-            <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
-            <span class="status" role="status" data-tpl-status></span>
-          </div>
-        </div>
-      </div>
-
-      <div class="tab-stack" id="tpl-part-modules" data-tpl-part="modules" hidden>
-        <div class="panel" id="tpl-modules-card">
-          <div class="tpl-head" data-tpl-head></div>
-          <h2 data-fill>{Modules}</h2>
-          <p class="hint" data-fill>Which {modules} this template offers, what they are called, and how they work. The words they let a template rename are on Experience Labels. Open one to see.</p>
-          <div id="tpl-modules-box"></div>
-          <div class="row tpl-save" data-tpl-save hidden>
-            <button class="btn btn-primary" type="button" data-tpl-save-button>Save</button>
-            <span class="status" role="status" data-tpl-status></span>
-          </div>
-        </div>
-      <!-- What this environment calls each module and the icon it wears: one row per module, drawn by admin.js. -->
-      <div class="panel" id="module-names-section" hidden>
-        <h2 data-fill>{Module} names and icons</h2>
-        <p class="hint" data-fill>What each {module} is called here, and its icon. Leave a name blank for its own.</p>
-        <div class="module-names" id="module-names"></div>
-      </div>
-
-      </div>
-    </section>
-
-    <section class="tab-stack" id="tab-environment">
-      <!-- The Environment tab's parts (#261): General, Localization and Stream, each its own stack; the strip goes in the
-           page bar's row, the navigation inside this tab (admin.js, page-tabs.js rowTabs). Each opens by its own hash:
-           #general, #localization, #stream. -->
-      <nav class="subtabs" id="env-subtabs">
-        <button class="subtab active" type="button" data-env-part="general">General</button>
-        <button class="subtab" type="button" data-env-part="localization">Localization</button>
-        <button class="subtab" type="button" data-env-part="reactions">Reactions and Icons</button>
-        <button class="subtab" type="button" data-env-part="welcome">Welcome note</button>
-        <button class="subtab" type="button" data-env-part="stream">Stream</button>
-      </nav>
-      <div class="tab-stack" id="env-part-general" data-env-part="general">
-        <!-- The environment on a host with several: its plan, what it has used, and the two things an owner may ask of the host. -->
-        <div class="panel" id="env-panel" hidden>
-          <div class="section-head">
-            <h2 data-fill>{Environment}</h2>
-            <span class="sdk-status" id="env-plan-pill"></span>
-            <span class="status" id="env-status"></span>
-          </div>
-          <div class="sdk-banner" data-kind="danger" role="status" id="env-banner" hidden><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-exclamation"></i></span><span class="sdk-banner-text" id="env-banner-text"></span></div>
-          <p class="hint" id="env-hint"></p>
-          <dl class="env-caps" id="env-caps"></dl>
-          <div class="row">
-            <a class="btn btn-primary" id="env-upgrade" target="_blank" rel="noopener" hidden>Upgrade</a>
-            <button class="btn" id="env-export" type="button">Download a copy</button>
-            <button class="btn btn-danger" id="env-delete" type="button">Ask for deletion</button>
-            <button class="btn" id="env-delete-cancel" type="button" hidden>Withdraw the deletion request</button>
-          </div>
-          <form class="row" id="env-delete-form" hidden>
-            <input id="env-delete-reason" type="text" maxlength="200" placeholder="Why, in a few words (optional)">
-            <button class="btn btn-danger btn-small" type="submit">Send the request</button>
-            <button class="btn btn-small" type="button" id="env-delete-back">Never mind</button>
+          <form class="panel add-user" id="add-agent" hidden>
+            <h2>New agent</h2>
+            <div class="fields">
+              <label>Name<input id="new-agent-name" type="text" maxlength="40" value="Claude" autocomplete="off"></label>
+              <!-- The kind (plan-admin-agent.md): shown only while Set-up agents are on here. -->
+              <label id="new-agent-kind-field" data-fill hidden>What it does<select id="new-agent-kind"><option value="" selected>Works in {spaces}</option><option value="setup">Sets up {spaces}</option></select></label>
+            </div>
+            <p class="sdk-hint">It can't sign in; it works through a token you make for it.</p>
+            <div class="row">
+              <button class="btn btn-primary" type="submit">Add</button>
+              <button class="btn btn-quiet" id="add-agent-cancel" type="button">Cancel</button>
+              <span class="status error" id="add-agent-error" hidden></span>
+            </div>
           </form>
+
+          <form class="panel add-user" id="add-user" hidden>
+            <h2>New user</h2>
+            <div class="fields">
+              <label>Username<input id="new-login" type="text" maxlength="40" required autocapitalize="off" autocomplete="off"></label>
+              <label>Display name <span class="sdk-optional">(optional)</span><input id="new-name" type="text" maxlength="40" autocomplete="off"></label>
+              <label>Role<select id="new-role" data-fill><option value="member">{Member}</option><option value="owner">{Owner}</option></select></label>
+              <label>Password <span class="sdk-optional">(optional)</span><span class="row reveal-row"><input id="new-password" aria-label="Password" type="password" maxlength="200" autocomplete="new-password" placeholder="leave empty for link only"><button class="btn btn-small" type="button" data-reveal="new-password" aria-pressed="false">Show</button></span></label>
+              <label class="sdk-choice-row"><input id="new-link" type="checkbox" checked><span class="sdk-choice-text"><span class="sdk-choice-label">Personal link (no password needed)</span></span></label>
+            </div>
+            <div class="row">
+              <button class="btn btn-primary" type="submit">Add</button>
+              <button class="btn btn-quiet" id="add-cancel" type="button">Cancel</button>
+              <span class="status error" id="add-error" hidden></span>
+            </div>
+          </form>
+
+          <div id="users" class="users"></div>
         </div>
-        <div class="panel">
-        <h2>Name and icon</h2>
-        <p class="hint">The icon and name show in the header, the browser tab and on the sign-in page.</p>
-        <div class="brand-row">
-          <div class="site-images">
-            <div class="slot" data-site="icon" data-slot-name="{Environment} icon">
-              <div class="slot-pick-wrap">
-                <label class="slot-pick icon-size" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
-                <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
+      </div>
+
+      <!-- Spaces: the environment's spaces, in their order. -->
+      <div data-part="spaces">
+        <div class="manage-list">
+          <div class="section-head manage-list-head">
+            <span class="status" id="spaces-status"></span>
+            <button class="btn btn-primary btn-small" id="add-space" type="button" data-fill>Add {space}</button>
+          </div>
+          <span class="sdk-hint" data-fill>Everyone is in the Lobby; each {space} has its own people.</span>
+          <div id="spaces" class="users"></div>
+        </div>
+      </div>
+
+      <!-- About: the product, troubleshooting, and the open-source software it uses. -->
+      <div data-part="about">
+        <div class="manage-list">
+          <div class="panel about">
+            <h2 data-brand="productName"></h2>
+            <p class="sdk-card-sub"><span data-brand="version"></span></p>
+            <p>Voice and video for a group, such as a tabletop game or a trip. It runs on your own server; nothing about your calls is sent to anyone else.</p>
+            <p data-fill>Beside the call, on the {canvas}, you open tools called {modules}. {An environment} is made from a template. The travel template gives you trips with phases, an Itinerary, a Calendar, Maps and Places, and a Budget. Every player can also be an OBS source.</p>
+            <p>It is still in development and is not live yet. Calls and phones have not been tested end to end.</p>
+            <p>Proprietary software. All rights reserved.</p>
+          </div>
+          <div class="panel about studio-card" id="about-studio" hidden>
+            <img class="studio-logo" id="about-studio-logo" alt="" hidden>
+            <p id="about-studio-name"></p>
+            <p class="studio-links" id="about-studio-links"></p>
+          </div>
+          <div class="panel about">
+            <h2>Troubleshooting</h2>
+            <p><a href="/diag.html" target="_top">Layout diagnostics</a> -- shows what this device and browser report about the screen: viewport heights, safe areas and where fixed bars land. Open it in the browser and from the home screen app, and send screenshots when the layout is wrong on a phone.</p>
+            <p data-fill><a href="/?layout=1" target="_top">Call layout readout</a> -- opens the {spaces} page with a live readout of the call's real sizes over it. Join {a space}, and send a screenshot of the readout in the Conference view and in the Chat view.</p>
+            <p><a href="/diag.html?fit=auto" target="_top">Layout diagnostics, edge-to-edge off</a> -- the same page with the page kept inside the safe area, to compare.</p>
+          </div>
+          <!-- Open-source software (#773): the list is public/credits.json, drawn by admin.js's showCredits() the first time this section
+               opens; tools/check-credits.mjs keeps the file complete. -->
+          <div class="panel about credits" id="credits-section">
+            <h2>Open-source software</h2>
+            <p>This product is built on open-source software and open data, each under its own licence. Here is what it uses, what for, and who made it. Open "Licence text" on a line to read its notice.</p>
+            <p>Calls run on <a href="https://livekit.io" target="_blank" rel="noopener">LiveKit</a>, an open-source server that runs beside this one, and this server runs on <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>. Each also has its own licence.</p>
+            <div id="credits-list"></div>
+            <p class="status" id="credits-status" role="status"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log (plan-server-log.md, section 9; step 4): this environment's own server log, drawn by /server-log-view.js (the same
+           list the host console's Log section draws), the first time the section opens. People by their name, with the account key. -->
+      <div data-part="log">
+        <div class="manage-list">
+          <span class="sdk-hint" id="log-hint">Refusals, failures and GitHub link steps, kept 30 days.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>What went wrong on this server for your {environment}. If someone quotes a reference from an error page, search for it to find its line.</p></div></details>
+          <div id="server-log"></div>
+        </div>
+      </div>
+
+      <!-- Turn on (#264): which modules are on, the ones to add, what modules did lately; on a single install the flight
+           schedule and the service terms too. Each module that is on and has settings here has its own place under it. -->
+      <div data-part="modules">
+        <div class="manage-list" id="module-part-config">
+          <section class="sdk-section" aria-labelledby="modules-add-title">
+            <h4 class="sdk-section-title" id="modules-add-title" data-fill>Add {a module}</h4>
+            <span class="sdk-hint">Upload a zip, look over what it asks for, then turn it on.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>{A module} runs in the browser, in a sandbox, and only reaches the server through what it asks for. Each {module} that is on and has settings here has its own place in this list.</p></div></details>
+            <div class="row">
+              <span data-host-only><input type="file" id="module-file" accept=".zip,application/zip" aria-label="Zip file">
+              <button class="btn btn-primary" id="module-install" type="button">Install</button></span>
+              <span class="status" id="modules-status" role="status"></span>
+            </div>
+          </section>
+          <!-- what modules have done lately: newest first, in a box that scrolls -->
+          <section class="sdk-section" aria-labelledby="activity-title">
+            <h4 class="sdk-section-title" id="activity-title">Recent activity</h4>
+            <div class="activity-log-box" id="activity-box" tabindex="0" role="log" aria-label="Recent {module} activity" data-fill>
+              <ul class="activity-log" id="module-activity"></ul>
+              <p class="sdk-empty-line" id="module-activity-empty">No activity yet.</p>
+            </div>
+          </section>
+          <!-- The filters, between the activity and the list (#264). -->
+          <section class="sdk-section" aria-labelledby="modules-list-title">
+            <h4 class="sdk-section-title" id="modules-list-title" data-fill>{Modules}</h4>
+            <p class="sdk-hint module-newer" id="modules-newer" role="status" hidden></p>
+            <div class="module-filters" id="module-filters" role="group" aria-label="Show">
+              <button class="sdk-chip on" type="button" data-module-filter="all" aria-pressed="true">All <span class="sdk-badge" data-count="all"></span></button>
+              <button class="sdk-chip" type="button" data-module-filter="updates" aria-pressed="false">Updates available <span class="sdk-badge" data-count="updates"></span></button>
+              <button class="sdk-chip" type="button" data-module-filter="configurable" aria-pressed="false">Configurable <span class="sdk-badge" data-count="configurable"></span></button>
+              <button class="sdk-chip" type="button" data-module-filter="available" aria-pressed="false">Available <span class="sdk-badge" data-count="available"></span></button>
+            </div>
+            <div id="modules-list" class="stack"></div>
+          </section>
+          <!-- The flight schedule (plan-flight-lookup.md, step 5), on a single install only: on a hosted server it is the host console's. Drawn by /flight-schedule.js on /api/flight-schedule. -->
+          <section class="sdk-section flight-schedule" aria-labelledby="flight-schedule-title" id="flight-schedule-section" hidden>
+            <div class="section-head">
+              <h4 class="sdk-section-title" id="flight-schedule-title">Flight schedule</h4>
+            </div>
+            <span class="status" id="flight-schedule-status" role="status" aria-live="polite"></span>
+            <p id="flight-schedule-count">This server has learned 0 flights from saved trips.</p>
+            <span class="sdk-hint">Learned from flights people save; never who flew.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Flights people save in their trips teach this server when each flight number usually flies, so a later lookup can fill it in. It keeps the airline, the airports, the times and the terminal.</p></div></details>
+            <form class="flight-forget" id="flight-forget-form" autocomplete="off">
+              <label class="sdk-label" for="flight-forget-number">Flight number</label>
+              <div class="row">
+                <input id="flight-forget-number" type="text" maxlength="20" placeholder="WN 2483" autocapitalize="characters" spellcheck="false">
+                <button class="btn" type="submit">Forget a flight</button>
               </div>
+            </form>
+            <div class="row danger-row"><button class="btn btn-small btn-danger" id="flight-clear" type="button">Clear all</button></div>
+          </section>
+          <!-- The service terms (plan-weather-part.md, step 2; plan-github-pull.md, step 3): drawn by /service-terms.js on /api/weather/terms. An owner sees the status; the administrator accepts. -->
+          <section class="sdk-section" id="weather-terms-section" aria-labelledby="weather-terms-title" hidden>
+            <div class="section-head">
+              <h4 class="sdk-section-title" id="weather-terms-title">Service terms</h4>
             </div>
-          </div>
-          <div class="fields grow">
-            <label>Name<input id="set-environment-name" type="text" maxlength="60"></label>
-          </div>
+            <span class="status" id="weather-terms-status" role="status" aria-live="polite"></span>
+            <span class="sdk-hint">Accepted once, by the administrator, for the whole server.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The terms of an outside service, a weather service or GitHub. Until they are accepted, nothing is asked of that service.</p></div></details>
+            <p class="sdk-hint" id="weather-terms-note" hidden></p>
+            <ul class="weather-terms-list" id="weather-terms-list"></ul>
+          </section>
         </div>
-        <p class="hint">The home icon, the words and the <span data-word="module"></span> names are on the <a href="#template">Template</a> tab.</p>
-        <div class="row">
-          <button class="btn btn-primary" id="save-settings" type="button">Save</button>
-          <span class="status" id="settings-status"></span>
-        </div>
-        </div>
+      </div>
 
-        <div class="panel">
-        <h2>Sign-in page</h2>
-        <p class="hint">A picture behind the sign-in box, and a note under the password field.</p>
-        <div class="brand-row stretch">
-          <div class="site-images">
-            <div class="slot" data-site="background" data-slot-name="Sign-in background">
-              <div class="slot-pick-wrap">
-                <label class="slot-pick wide" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label>
-                <button class="slot-remove" data-action="site-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button>
-              </div>
-              <button class="btn btn-small slot-library" type="button" data-action="site-library">Choose from the library</button>
+      <!-- Conference's place, while it is on (#modules/conference): its card and its call features, the environment's own (the
+           personal ones are on Profile > Conference). -->
+      <div data-part="module-conference">
+        <div class="manage-list" id="module-part-conference">
+          <div id="conference-card"></div>
+          <section class="sdk-section" aria-labelledby="call-features-title">
+            <h4 class="sdk-section-title" id="call-features-title">Call features</h4>
+            <span class="sdk-hint" data-fill>Turn any of these off for the whole {environment}.</span>
+            <label class="sdk-field"><span class="sdk-label">Call quality</span><select id="set-max-quality"><option value="360">360p (Weak network)</option><option value="540">540p (Slow network)</option><option value="720">720p (Normal network - Recommended)</option><option value="1080">1080p (Fast network)</option></select><span class="sdk-hint">The most any call here sends.</span></label>
+            <label class="sdk-field"><span class="sdk-label">Portrait size (%)</span><input id="set-picture-scale" type="number" min="20" max="100" step="1"><span class="sdk-hint">A picture's size when the camera is off; 100 fills the tile.</span></label>
+            <div class="checks">
+              <label class="sdk-choice-row"><input id="set-allow-screen-share" type="checkbox"><span class="sdk-choice-text">Allow desktop sharing</span></label>
+              <label class="sdk-choice-row" data-fill><input id="set-allow-asides" type="checkbox"><span class="sdk-choice-text">Allow {asides}</span></label>
+              <label class="sdk-choice-row"><input id="set-allow-private" type="checkbox"><span class="sdk-choice-text">Allow private calls</span></label>
+              <label class="sdk-choice-row"><input id="set-allow-reactions" type="checkbox"><span class="sdk-choice-text">Allow reactions</span></label>
             </div>
-          </div>
-          <div class="fields grow">
-            <label class="wide"><textarea id="set-login-text" rows="3" maxlength="1000" aria-label="Text on the sign-in page" placeholder="A note under the password field"></textarea></label>
-            <div class="wide" id="set-mfa-row">
-              <label class="sdk-choice-row"><input type="checkbox" id="set-mfa-required"><span class="sdk-choice-text">Require two-step sign-in for everyone</span></label>
-              <p class="hint">Off: anyone may set up an authenticator app on their profile, and is then asked for its code. On: everyone must, from their next sign-in.</p>
+            <div class="row">
+              <button class="btn btn-primary" id="save-features" type="button">Save</button>
+              <span class="status" id="features-status"></span>
             </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- A module's place, while it is on and has settings here: its card, its settings (module-config.html's markup, drawn by
+           module-config.js's drawModuleConfig() from the one list of environment settings), then what it is approved to do,
+           its versions and Uninstall. One copy, moved into the module's section as it is shown (its ids are the copy's). -->
+      <div data-part="module-place">
+        <div class="manage-list" id="module-part-module">
+          <div id="module-tab-card"></div>
+          <div id="module-tab-settings"></div>
+          <!-- Stream's own: the access key OBS views and Coffee Pub Studio use. -->
+          <section class="sdk-section" id="stream-key-section" aria-labelledby="stream-key-title" hidden>
+            <h4 class="sdk-section-title" id="stream-key-title">Access key</h4>
+            <span class="sdk-hint">Only for showing people in OBS or Coffee Pub Studio.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>A page opened without a sign-in (the Stream {module}'s views for OBS) carries this access key in its link instead, and Coffee Pub Studio fetches it by itself when you sign in there. The Stream {module}'s own page builds the links.</p><p>Regenerating it makes every existing link stop working; Studio re-points its sources on its next sync.</p></div></details>
+            <div class="row">
+              <code class="key" id="stream-key">••••••••</code>
+              <button class="btn" id="stream-show" type="button">Show</button>
+              <button class="btn" id="stream-copy" type="button">Copy</button>
+              <button class="btn btn-danger" id="stream-regen" type="button">Regenerate</button>
+              <span class="status" id="stream-status" role="status"></span>
+            </div>
+          </section>
+          <div id="module-tab-more"></div>
+        </div>
+      </div>
+
+      <!-- Others: each module that is on but has no settings here, with what it is approved to do, its versions and Uninstall. -->
+      <div data-part="others">
+        <div class="manage-list">
+          <span class="sdk-hint" data-fill>{Modules} that are on and have nothing to set here.</span>
+          <div id="others-list" class="stack"></div>
+        </div>
+      </div>
+
+      <!-- You: the person's own, here; their settings for everywhere stay on Profile. -->
+      <div data-part="you">
+        <section class="sdk-section" aria-labelledby="you-title">
+          <h4 class="sdk-section-title" id="you-title">You here</h4>
+          <div class="manage-you">
+            <img class="manage-you-pic" id="you-pic" alt="" hidden>
+            <div class="manage-you-text"><strong id="you-name"></strong><span class="sdk-card-sub" id="you-role"></span></div>
           </div>
-        </div>
-        <div class="row">
-          <button class="btn btn-primary" id="save-login" type="button">Save</button>
-          <span class="status" id="login-status"></span>
-        </div>
-        </div>
+          <span class="sdk-hint">Your picture, sign-in and look are on your profile.</span>
+          <div class="row"><a class="btn" id="you-profile" href="/profile"><i class="fa-solid fa-user fa-fw" aria-hidden="true"></i> Open your profile</a></div>
+        </section>
       </div>
-
-      <div class="tab-stack" id="env-part-localization" data-env-part="localization" hidden>
-        <div class="panel">
-        <h2>Language, time and money</h2>
-        <p class="hint" data-fill>How this {environment} and every {module} show these. Times are on a 12-hour clock unless you choose 24-hour; amounts are shown in this currency unless a trip names its own.</p>
-        <div class="fields">
-          <label>Language<select id="set-language"><option value="en">English</option></select></label>
-          <label>Clock<select id="set-clock"><option value="12">12-hour (10:30 PM)</option><option value="24">24-hour (22:30)</option></select></label>
-          <label>Currency<select id="set-currency"></select></label>
-        </div>
-        <p class="hint">More languages come with translations. Showing a trip's own currency with a conversion beside it needs a source of exchange rates, which is not set up yet.</p>
-        <div class="row">
-          <button class="btn btn-primary" id="save-locale" type="button">Save</button>
-          <span class="status" id="locale-status"></span>
-        </div>
-        </div>
-      </div>
-
-      <div class="tab-stack" id="env-part-reactions" data-env-part="reactions" hidden>
-        <div class="panel" id="env-reactions-card">
-          <h2>Reactions and Icons</h2>
-          <p class="hint" data-fill>Yours, for this whole {environment} and every template. A template can add to them, never take one away. The first six reactions are keys 1 to 6 in a call.</p>
-      <div id="lists-reset-section">
-      <div class="row">
-        <button class="btn btn-small btn-danger" id="lists-reset" type="button">Start again from the built-in set</button>
-        <span class="status" id="lists-status" role="status"></span>
-      </div>
-      <p class="hint">Puts both lists back to the built-in set. Your changes to them are lost.</p>
-      </div>
-
-      <div id="reactions-section">
-      <details class="tp-builtin tp-fold" id="reactions-fold" open>
-        <summary><span id="reactions-count">Reactions</span></summary>
-        <p class="hint">Remove any, change them, or move them with the arrows. Keys 1 to 6 in a call follow the first six.</p>
-        <p class="hint" id="reactions-none" hidden>None. Add one, or start again from the built-in set.</p>
-        <div class="reactions-list fold-list" id="reactions-list"></div>
-        <div class="row"><button class="btn btn-small" id="reaction-add" type="button">Add reaction</button></div>
-      </details>
-      </div>
-
-      <div id="icons-section">
-      <details class="tp-builtin tp-fold" id="icons-fold">
-        <summary><span id="icons-count">Icons</span></summary>
-        <p class="hint">Icons you want available. On fontawesome.com, copy an icon's HTML (like <code>&lt;i class="fa-solid fa-dice"&gt;&lt;/i&gt;</code>) and paste it here; the preview shows what it draws. Only the Free icons that ship with this server will show. Remove any, or move them with the arrows.</p>
-        <p class="hint" id="icons-none" hidden>None. Add one, or start again from the built-in set.</p>
-        <div class="reactions-list fold-list" id="icons-list"></div>
-        <div class="row"><button class="btn btn-small" id="icon-add" type="button">Add icon</button></div>
-      </details>
-      </div>
-
-      <div class="save-bar" id="lists-save-bar">
-        <button class="btn btn-primary" id="save-reactions" type="button">Save reactions</button>
-        <button class="btn btn-primary" id="save-icons" type="button">Save icons</button>
-        <span class="status" id="reactions-status" role="status"></span>
-        <span class="status" id="icons-status" role="status"></span>
-      </div>
-        </div>
-      </div>
-
-      <div class="tab-stack" id="env-part-welcome" data-env-part="welcome" hidden>
-        <div class="panel">
-          <h2>Welcome note</h2>
-          <p class="hint">Shown once at first sign-in, then from the Welcome entry in the account menu. Plain text, with <code>**bold**</code>, <code>*italic*</code>, lines that start with <code>- </code> for a list, and <code>[words](https://address)</code> for a link.</p>
-          <div class="fields">
-            <label class="wide"><textarea id="set-welcome" rows="8" aria-label="Welcome note" aria-describedby="welcome-count" placeholder="A few lines to greet people"></textarea></label>
-          </div>
-          <p class="hint" id="welcome-count" aria-live="polite"></p>
-          <div class="row">
-            <button class="btn btn-primary" id="save-welcome" type="button">Save</button>
-            <button class="btn btn-danger" id="remove-welcome" type="button" hidden>Remove</button>
-            <span class="status" id="welcome-status"></span>
-          </div>
-        </div>
-      </div>
-
-      <div class="tab-stack" id="env-part-stream" data-env-part="stream" hidden>
-        <div class="panel">
-        <h2>Access key</h2>
-        <p class="hint"><strong>Optional.</strong> Only needed to show people in OBS or in Coffee Pub Studio; nothing else uses it.</p>
-        <p class="hint" data-fill>A page opened without a sign-in (the Stream {module}'s views for OBS) carries this <strong>access key</strong> in its link instead, and Coffee Pub Studio fetches it by itself when you sign in there. The Stream {module}'s own page builds the links. Regenerating it makes every existing link stop working; Studio re-points its sources on its next sync.</p>
-        <div class="row">
-          <code class="key" id="stream-key">••••••••</code>
-          <button class="btn" id="stream-show" type="button">Show</button>
-          <button class="btn" id="stream-copy" type="button">Copy</button>
-          <button class="btn btn-danger" id="stream-regen" type="button">Regenerate</button>
-        </div>
-        </div>
-      </div>
-
-    </section>
+    </div>
   </main>
 
   <template id="icon-row">
@@ -1002,7 +1005,7 @@
       <div class="user-link-row" data-link-row hidden>
         <code class="key link" data-link></code>
         <button class="btn btn-small" data-action="link-copy" type="button">Copy</button>
-        <span class="hint" data-link-hint></span>
+        <span class="sdk-card-sub" data-link-hint></span>
       </div>
     </article>
   </template>

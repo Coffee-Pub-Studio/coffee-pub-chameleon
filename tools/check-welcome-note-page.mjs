@@ -72,12 +72,12 @@ async function main() {
     const dialogOpen = (tab) => tab.eval(`!!document.querySelector('dialog.sdk-dialog-confirm[open]')`);
     const waitDialog = (tab, on, ms) => waitForPage(tab, async () => (await dialogOpen(tab)) === on, { timeoutMs: ms, soft: true }).then(Boolean); // tools/lib/page-wait.mjs, 30 s
 
-    // The owner, before any note: Manage > Environment > Welcome note.
+    // The owner, before any note: Manage > Basics > Welcome note (plan-settings-cleanup.md, step 3: Welcome joins Basics).
     for (const size of [1280, 390]) {
       const tab = await open(size, 'dark', 'admin');
-      await go(tab, '/admin#welcome');
+      await go(tab, '/admin#basics');
       await tab.waitFor('#set-welcome').catch(async (e) => { throw new Error(e.message + ' at ' + await tab.eval('location.href + " " + document.title + " " + document.body.innerText.slice(0,200) + " " + document.querySelectorAll("textarea").length') + ' ' + tab.problems.join(';')); });
-      expect(await tab.eval(`!document.getElementById('env-part-welcome').hidden && document.querySelector('#env-subtabs .subtab.active').dataset.envPart === 'welcome'`), `${size}: the Welcome note part did not open by its address`);
+      expect(await tab.eval(`!document.getElementById('manage-content-basics').hidden && !!document.querySelector('#manage-content-basics #set-welcome') && document.getElementById('manage-tab-basics').getAttribute('aria-selected') === 'true'`), `${size}: Basics, with the Welcome note, did not open by its address`);
       expect(await tab.eval(`document.getElementById('remove-welcome').hidden`), `${size}: Remove shows with no note`);
       if (size === 1280) await shot(tab, 'manage-welcome-empty-1280-dark');
       await tab.typeInto('#set-welcome', 'Hello');
@@ -149,7 +149,7 @@ async function main() {
       // A member has no Manage.
       await go(tab, '/admin');
       await sleep(800);
-      expect(await tab.eval(`!document.getElementById('set-welcome') && !document.getElementById('env-subtabs')`), `${size}: a member is given the Manage page`);
+      expect(await tab.eval(`!document.getElementById('set-welcome') && !document.getElementById('manage-tabs')`), `${size}: a member is given the Manage page`);
       expect(tab.problems.length === 0, `${size}: ${tab.problems.join('; ')}`);
       await tab.close();
     }

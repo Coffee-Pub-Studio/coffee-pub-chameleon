@@ -204,7 +204,7 @@ async function main() {
     }
 
     // Six page hops in this tab, then Manage > Users.
-    const hops = ['/', '/profile.html', '/admin#environment', '/', '/admin#spaces', '/profile.html'];
+    const hops = ['/', '/profile.html', '/admin#basics', '/', '/admin#spaces', '/profile.html'];
     for (const h of hops) { await go(h); await sleep(300); }
     await tab.cdp.send('Page.navigate', { url: server.base + '/admin#users' }, tab.sid);
     const t0 = Date.now();

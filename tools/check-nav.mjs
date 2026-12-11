@@ -696,7 +696,7 @@ test('the first visit (plan-shared-workspaces.md, step 3): the workspace a visit
   // no per-module switches in space settings' Modules tab, and the Lobby note beside Enable.
   const adminSrc = fs.readFileSync(path.join(ROOT, 'public/admin.js'), 'utf8');
   assert.doesNotMatch(adminSrc, /data-module-all-spaces|Available in every|allSpaces/, 'Manage > Modules has no availability checkbox');
-  assert.match(adminSrc, /m\.lobby === false \? `<span class="hint">\$\{escapeHtml\(notInLobby\(\)\)\}<\/span>`/, 'the not-in-Lobby note stays, beside Enable');
+  assert.match(adminSrc, /m\.lobby === false \? `<span class="sdk-card-sub">\$\{escapeHtml\(notInLobby\(\)\)\}<\/span>`/, 'the not-in-Lobby note stays, beside Enable');
   assert.doesNotMatch(settings, /allSpaces|\.spaces\b|on for every|data-module|switchRowHtml/, 'the Set up panel has no availability switches ("off in this" left out: Turn AI off in this space is the panel\'s own AI switch)');
   assert.doesNotMatch(settings, /setup-module-list|paintModuleList|keeps only chat, the call/, 'the Settings tab has no read-only module list (Thomas): not the list, its loading state, nor the Lobby hint');
   assert.doesNotMatch(settings, /Turn one on or off on the/, 'the old line under the list is gone from Settings');
@@ -2114,13 +2114,15 @@ test('the page bar: one shared builder, its name first, a Manage link for owners
   assert.match(bar, /zone: 'left', group: 'page', order: 2 \+ i, fold: false, element: c/, 'the page\'s controls after the name, never folding');
   assert.match(brand, /nav\.draw\(\); \/\/ both bars/, 'the Manage link appears once the role is known');
   // Each page in the plan's table.
-  assert.match(read('admin.js'), /renderPageBar\(\{ name: 'Manage', icon: 'gear', controls: \[\$\('subtabs'\)\] \}\)/);
+  // Manage's sections are a settings place (plan-settings-cleanup.md, step 3): the bar names the page and holds no row of tabs.
+  assert.match(read('admin.js'), /renderPageBar\(\{ name: 'Manage', icon: 'gear' \}\)/);
+  assert.match(read('admin.js'), /createSettingsPlace\(\{\s*\n?\s*idPrefix: 'manage'/, 'Manage is drawn on the settings place');
   assert.match(read('profile.js'), /renderPageBar\(\{ name: editingKey \? '' : 'Profile', icon: 'user', manage: editingKey \? '\/admin#users' : '', controls: \[\$\('subtabs'\)\] \}\)/);
   assert.match(read('profile.js'), /if \(editingKey\) renderPageBar\(\{ name: user\.displayName/);
   // The space-settings page bar is gone on purpose: the Set up panel opens inside the space page, under its bar, so it
   // draws no page bar and no #subtabs of its own (its sections are a settings place, public/settings-place.js).
   assert.ok(!/renderPageBar|id="subtabs"/.test(read('space-setup.js')), 'the Set up panel draws no page bar');
-  assert.ok(!fs.existsSync(path.join(ROOT, 'public', 'ai-config.js')), 'the AI service is set up on its tab on Manage > Modules, not a page of its own');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'public', 'ai-config.js')), 'the AI service is set up in Manage\'s AI section, not a page of its own');
   assert.match(read('module-config.js'), /renderPageBar\(\{ manage: '\/admin#modules' \}\)/);
   // A module's own page and a destination's page are one module frame (public/module-frame.js) under the top bar: the frame's
   // title bar names the page and holds its "+" and icons, so neither draws a page bar.
@@ -2134,7 +2136,8 @@ test('the page bar: one shared builder, its name first, a Manage link for owners
   assert.ok(!/bar\.className = 'subnav dest-bar'/.test(dest), 'no copy of the bar in destination.js');
   assert.ok(!/renderPageBar/.test(read('host.js')), 'the host console has no page bar');
   // The tabs keep their ids; the page bar's look.
-  for (const f of ['admin.html', 'profile.html']) assert.match(read(f), /<nav class="subtabs" id="subtabs">/, `${f} keeps #subtabs`);
+  assert.match(read('profile.html'), /<nav class="subtabs" id="subtabs">/, 'profile.html keeps #subtabs');
+  assert.ok(!/id="subtabs"|id="env-subtabs"|id="module-subtabs"/.test(read('admin.html')), 'Manage has no row of tabs: its sections are the settings place\'s list');
   assert.doesNotMatch(read('admin.html'), /MIT licen[sc]e/i, 'About does not call the product MIT-licensed');
   assert.match(read('admin.html'), /<p>Proprietary software\. All rights reserved\.<\/p>/, 'About says the product is proprietary');
   const css = read('style.css');

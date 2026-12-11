@@ -879,7 +879,7 @@ await test('pages: Profile\'s Other calendars section, wired to the routes; the 
   const onFail = refreshCode.slice(refreshCode.indexOf('(err) => {'));
   assert.ok(onFail.includes('const said = rowStatus(id);') && onFail.includes('sayField(said, failure(err), true)'), 'a failed Refresh (a 429 too) is said on its own row');
   assert.doesNotMatch(refreshCode, /external-status/, 'never in the section\'s line under Add');
-  assert.match(read('public/admin.js'), /m\.hooks\.external \? \[`<li><strong>See each person's own other calendars<\/strong> <span class="hint">only to them<\/span>\$\{newTag\(isNew\('hooks', 'external'\)\)\}<\/li>`\]/, 'the admin approves the hook by name, marked new while its update waits');
+  assert.match(read('public/admin.js'), /m\.hooks\.external \? \[`<li><strong>See each person's own other calendars<\/strong> <span class="sdk-card-sub">only to them<\/span>\$\{newTag\(isNew\('hooks', 'external'\)\)\}<\/li>`\]/, 'the admin approves the hook by name, marked new while its update waits');
 });
 
 // Profile's section run as code with a stand-in page and server (GitHub #179, step 0): the form follows the server's

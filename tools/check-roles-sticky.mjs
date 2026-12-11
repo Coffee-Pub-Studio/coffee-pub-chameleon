@@ -43,7 +43,7 @@ try {
       await tab.waitFor('#roles-table tbody tr');
       await sleep(500);
       const m = await tab.eval(`(() => {
-        const w = document.querySelector('#tab-roles .sdk-table-wrap');
+        const w = document.querySelector('#manage-content-roles .sdk-table-wrap');
         const wr = () => w.getBoundingClientRect();
         w.scrollLeft = w.scrollWidth;
         const corner = w.querySelector('thead th:first-child');

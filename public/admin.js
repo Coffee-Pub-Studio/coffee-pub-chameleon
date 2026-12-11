@@ -13,6 +13,8 @@ import { openSpaceAdd } from '/space-add.js';
 import { confirmDialog } from '/confirm.js';
 import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
+import { createSettingsPlace, writePreview } from '/settings-place.js';
+import { welcomeHtml } from '/welcome-note.js';
 import { mountAgentPage, agentName } from '/agent-page.js';
 import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig } from '/module-config.js';
@@ -24,7 +26,6 @@ import { mountSees } from '/ai-sees.js';
 import { drawAiUse } from '/ai-use.js';
 
 const $ = (id) => document.getElementById(id);
-let aiFormLoaded = false; // read by the first tab switch, so it is declared before any code runs (a let read earlier throws and stops the page)
 const userCards = new Map(); // key -> the user's card element
 let me = null;
 let streamKey = '';
@@ -44,7 +45,7 @@ let ownWords = {};
 let ownHomeIcon = null;
 // The Template tab's parts (plan-templates-redesign.md, step 11a), chosen in the page bar's row (#tpl-subtabs). The address names
 // the part: #template, #template/list, and #template/<id>/basics, /labels, /workspace, /phases, /reactions or /modules for one
-// template's pages (`tplId`, '' for the environment's own). Declared here: selectTab runs before the rest of the page has loaded.
+// template's pages (`tplId`, '' for the environment's own). Declared here: the first section is shown before the rest of the page has loaded.
 const TPL_PARTS = ['main', 'basics', 'labels', 'workspace', 'phases', 'reactions', 'modules', 'list'];
 let tplPart = 'main';
 let tplId = '';
@@ -79,41 +80,108 @@ function imgUrl(key, slot) {
   return `/img/${encodeURIComponent(key)}/${slot}?v=${Date.now()}`;
 }
 
-// Environment / Template / Theme / Spaces / Roles / Users / Modules / About / Log tabs, remembered in the address
-const TABS = ['environment', 'template', 'theme', 'spaces', 'roles', 'users', 'modules', 'about', 'log'];
-// The Environment tab's parts (#261): General (the plan, the name and icon, the sign-in page), Localization and Stream,
-// each a stack of its own, chosen in the page bar's row (#env-subtabs). The address names the part shown: #general,
-// #localization, #stream (#environment, the tab's own name, opens General).
-const ENV_PARTS = ['general', 'localization', 'reactions', 'welcome', 'stream'];
-let envPart = 'general';
-function showEnvPart(part) {
-  envPart = ENV_PARTS.includes(part) ? part : 'general';
-  for (const el of document.querySelectorAll('#tab-environment > [data-env-part]')) el.hidden = el.dataset.envPart !== envPart;
-  for (const b of $('env-subtabs').querySelectorAll('.subtab')) b.classList.toggle('active', b.dataset.envPart === envPart);
+// --- the settings place (plan-settings-cleanup.md, step 3) ------------------------------------------------------------------
+// Manage is a settings place (public/settings-place.js): a side list of sections in four groups, one section shown at a time.
+//   the environment's own  Basics, Sign-in, Joining, Language, Look (theme, reactions and icons, the pictures), Roles, Agents,
+//                          Template and AI (shown while AI Assistant is installed);
+//   Lists                  Users (an agent's page in place of the list while one is open), the spaces, About, Log;
+//   Modules                Turn on (which modules are on, the ones to add), then a place per module that is on and has settings
+//                          here (Conference's call features; each module's settings, drawn by core from its manifest), then
+//                          Others (the modules that are on with nothing to set here);
+//   You                    the person's own here, and the way to their profile.
+// Each section's markup is in admin.html (#manage-parts, one [data-part] per section), moved into its section once, so every
+// element keeps its id and its listeners. Saving is each part's own, as before: only where things are drawn moved.
+// The address names the section: #basics, #signin, ..., #users, #agent/<key>, #modules (Turn on), #modules/<id> (a module's
+// place, or its card under Others or Turn on when it has none), #others, #you, #template and #template/<id>/<part>.
+const OWN_SECTIONS = ['basics', 'signin', 'joining', 'language', 'look', 'roles', 'agents', 'template', 'ai'];
+const LIST_SECTIONS = ['users', 'spaces', 'about', 'log'];
+const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', language: 'language', look: 'palette', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', others: 'puzzle-piece', you: 'user' };
+const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', language: 'Language', look: 'Look', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', others: 'Others', you: 'Your account' })[id] || id;
+const sectionLede = (id) => ({
+  basics: 'Its name and icon, and the note people see first.',
+  signin: 'What people see when they sign in.',
+  joining: 'How new people get in.',
+  language: 'Language, time and money for everyone here.',
+  look: 'Colours, reactions, and the pictures people show as.',
+  roles: 'What each kind of person can do.',
+  agents: 'AI helpers that work here through a token.',
+  template: `What this ${word('environment')} starts from: its words, tabs and ${word('module', { many: true })}.`,
+  ai: 'The AI service, its key, and what AI may see.',
+  users: 'Everyone who can sign in here.',
+  spaces: `The ${word('space', { many: true })} here, in their order.`,
+  about: 'This product, help, and the software it is built on.',
+  log: `What went wrong here for this ${word('environment')}.`,
+  modules: `Which ${word('module', { many: true })} are on, and new ones to add.`,
+  others: `${word('module', { many: true, cap: true })} that are on, with nothing to set here.`,
+  you: `You in this ${word('environment')}.`,
+})[id] || '';
+const moduleLede = (name) => `How ${name} works here.`;
+const placeItem = (id, extra = {}) => ({ id, label: sectionLabel(id), title: sectionLabel(id), icon: SECTION_ICON[id], lede: sectionLede(id), ...extra });
+// A module's section: `module-<id>`; its address `modules/<id>`.
+const moduleSection = (id) => `module-${id}`;
+const moduleOfSection = (id) => (typeof id === 'string' && id.startsWith('module-') ? id.slice('module-'.length) : '');
+const place = createSettingsPlace({
+  idPrefix: 'manage',
+  label: 'Manage',
+  groups: [
+    { id: 'own', heading: word('environment', { cap: true }), items: OWN_SECTIONS.map((id) => placeItem(id, { hidden: id === 'ai' })) },
+    { id: 'lists', heading: 'Lists', items: LIST_SECTIONS.map((id) => placeItem(id)) },
+    { id: 'modules', heading: word('module', { many: true, cap: true }), items: [placeItem('modules'), placeItem('others', { hidden: true })] },
+    { id: 'you', heading: 'You', items: [placeItem('you')] },
+  ],
+  onSelect: (id) => onSection(id),
+});
+// Each part's markup into its section, once: the elements move, so their ids and listeners stay.
+function fillSection(id, part = id) {
+  const from = document.querySelector(`#manage-parts > [data-part="${part}"]`);
+  const section = place.section(id);
+  if (from && section) section.append(...from.childNodes);
+  if (from) from.remove();
+  return section;
 }
-// The Modules tab's parts (#264), in the page bar's row (#module-subtabs): Configuration (the list, the filters, the
-// activity), then a tab for each module that is on, Conference's while it is on. A tab that is not there (a module that
-// is off, or was just turned off or uninstalled) opens Configuration, once the list has loaded.
-let modulePart = 'config';
-const AI_MODULE = 'assistant'; // the module whose tab holds the AI setup
-let modulesLoaded = false;
-function showModulePart(part) {
-  const known = modulesLoaded ? moduleTabIds() : null;
-  modulePart = !known || known.includes(part) ? part : 'config';
-  $('module-part-config').hidden = modulePart !== 'config';
-  $('module-part-conference').hidden = modulePart !== 'conference';
-  $('module-part-ai').hidden = modulePart !== AI_MODULE; // AI Assistant's own setup sits on its module tab
-  // Leaving that tab clears the typed key, and the setup is asked for again each time the tab opens (the module may have
-  // been turned on or off meanwhile).
-  if (modulePart !== AI_MODULE) leaveAiTab();
-  $('module-part-module').hidden = ['config', 'conference'].includes(modulePart);
-  for (const b of $('module-subtabs').querySelectorAll('.subtab')) {
-    const on = b.dataset.modulePart === modulePart;
-    b.classList.toggle('active', on);
-    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+$('manage').prepend(place.el);
+// The side list stays in view under the top bar as the page scrolls: the bar's height, as it changes (its row, a banner).
+const topbar = document.querySelector('.topbar');
+if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('manage').style.setProperty('--manage-top', `${topbar.offsetHeight}px`)).observe(topbar);
+for (const id of [...OWN_SECTIONS, ...LIST_SECTIONS, 'modules', 'others', 'you']) fillSection(id);
+// The words of a label or a lede may follow the environment's words (loadBranding): drawn again once they are in.
+function paintPlaceWords(envName = '') {
+  for (const id of place.ids()) {
+    if (moduleOfSection(id)) continue;
+    place.setLabel(id, sectionLabel(id));
+    const section = place.section(id);
+    section.querySelector('.sdk-place-title').textContent = sectionLabel(id);
+    const lede = section.querySelector('.sdk-place-lede');
+    if (lede) lede.textContent = sectionLede(id);
   }
-  if (modulesLoaded) drawModuleTab();
+  place.setHeading('own', envName || word('environment', { cap: true }));
+  place.setHeading('modules', word('module', { many: true, cap: true }));
 }
+// A count on a row of the list (the Modules group's Turn on while updates wait; Template while an offer waits).
+function rowBadge(id, count, label) {
+  const row = $(`manage-tab-${id}`);
+  if (!row) return;
+  row.querySelector('.badge')?.remove();
+  row.title = count ? label : '';
+  if (!count) return;
+  const badge = document.createElement('span');
+  badge.className = 'badge update-badge badge-ok';
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', label);
+  badge.textContent = count > 9 ? '9+' : String(count);
+  row.querySelector('.sdk-place-dot').before(badge);
+}
+
+let aiFormLoaded = false; // read by the first section shown, so it is declared before any code runs (a let read earlier throws and stops the page)
+// The Template section's pages (plan-templates-redesign.md, step 11a), chosen in the page bar's row (#tpl-subtabs) while the
+// section is shown.
+let current = '';
+// What an address asked of the section it opens (onSection reads it once): an agent's page, a template's page, a part to
+// scroll to.
+let asked = null;
+let modulePart = ''; // the module whose place is shown ('conference' for Conference's)
+const AI_MODULE = 'assistant'; // the module that turns AI on; the AI section is shown while it is installed
+let modulesLoaded = false;
 // A strip wider than the page scrolls inside itself (style.css): bring the chosen tab into it, the page left as it is.
 function scrollToChosen(strip) {
   const on = strip.querySelector('.subtab.active');
@@ -124,21 +192,20 @@ function scrollToChosen(strip) {
     else if (t.right > s.right) strip.scrollLeft += t.right - s.right;
   }
 }
-let tabNow = 'environment';
-// An agent's page (agent-page.js) is open on the Users tab while the address is #agent/<key>. Declared here: selectTab runs before
-// the rest of the page has loaded.
+// An agent's page (agent-page.js) is open in Users while the address is #agent/<key>. Declared here: the first section is shown
+// before the rest of the page has loaded.
 let agentKey = '';
 let agentShown = ''; // the agent the page was last opened for
 let agentPage = null;
 let agentsServer = false; // settings.agentTokens: the server's variable AGENT_TOKENS
 let agentsOn = false; // settings.agents: this environment's own switch
 let hour12 = true;
-// The Template tab's address (without the #): its part, and for a template's own pages the template.
+// The Template section's address (without the #): its page, and for a template's own pages the template.
 const tplHash = () => (tplPart === 'main' ? 'template' : tplPart === 'list' ? `template/${tplPart}` : `template/${tplId || (madeFrom && madeFrom.id) || ''}/${tplPart}`);
 function showTplPart(part, id = '') {
   tplPart = TPL_PARTS.includes(part) ? part : 'main';
   tplId = id;
-  for (const el of document.querySelectorAll('#tab-template > [data-tpl-part]')) el.hidden = el.dataset.tplPart !== tplPart;
+  for (const el of place.section('template').querySelectorAll(':scope > [data-tpl-part]')) el.hidden = el.dataset.tplPart !== tplPart;
   for (const b of $('tpl-subtabs').querySelectorAll('.subtab')) {
     const on = b.dataset.tplPart === tplPart;
     b.classList.toggle('active', on);
@@ -146,62 +213,86 @@ function showTplPart(part, id = '') {
   }
   renderTplPart();
 }
-function selectTab(name) {
-  // The Template tab's parts: #template/<id>/<part> (basics, labels, workspace, phases, reactions, modules) and #template/list.
-  let tpl = null;
-  const tm = name && /^template\/(?:([a-z][a-z0-9-]{0,31})\/)?(basics|labels|workspace|phases|reactions|modules|list)$/.exec(name);
-  if (tm) { tpl = { part: tm[2], id: tm[1] || '' }; name = 'template'; }
-  // An agent's page: #agent/<key>, on the Users tab.
-  let agentAt = '';
-  const am = name && /^agent\/([A-Za-z0-9_-]{1,40})$/.exec(name);
-  if (am) { agentAt = am[1]; name = 'users'; }
-  let part = 'general';
-  if (ENV_PARTS.includes(name)) {
-    part = name;
-    name = 'environment';
+// The section a module's address opens: its place; else, while the list is in, the card under Others (on) or Turn on (off).
+function sectionOfModule(id) {
+  if (place.section(moduleSection(id)) && place.shownIds().includes(moduleSection(id))) return moduleSection(id);
+  if (!modulesLoaded) return '';
+  return place.shownIds().includes('others') && [...installedModules].some((m) => m.id === id && moduleHasTab(m)) ? 'others' : 'modules';
+}
+// Open what an address names (the hash without its #). A module's address that the list must answer first waits for it
+// (loadModules opens it again).
+let wantedModule = '';
+function openAddress(hash) {
+  let name = String(hash || '');
+  const want = { agent: '', tpl: null, scrollTo: null, module: '' };
+  const tm = /^template\/(?:([a-z][a-z0-9-]{0,31})\/)?(basics|labels|workspace|phases|reactions|modules|list)$/.exec(name);
+  if (tm) { want.tpl = { part: tm[2], id: tm[1] || '' }; name = 'template'; }
+  else if (name === 'template') want.tpl = { part: 'main', id: '' }; // the address of Template's own page
+  const am = /^agent\/([A-Za-z0-9_-]{1,40})$/.exec(name);
+  if (am) { want.agent = am[1]; name = 'users'; }
+  if (name.startsWith('modules/')) {
+    const id = decodeURIComponent(name.slice('modules/'.length));
+    if (id === 'conference') name = moduleSection('conference');
+    else {
+      want.module = id;
+      name = sectionOfModule(id) || 'modules';
+      wantedModule = modulesLoaded ? '' : id;
+    }
+    if (name === 'modules' || name === 'others') want.scrollTo = () => place.section(name).querySelector(`.module-card[data-id="${CSS.escape(id)}"]`);
   }
-  // The Modules tab's parts (#264): #modules/<id> a module's tab (Conference's too); #modules is
-  // Configuration.
-  let modPart = 'config';
-  if (name && name.startsWith('modules/')) {
-    modPart = decodeURIComponent(name.slice('modules/'.length)) || 'config';
-    name = 'modules';
+  let section = place.ids().includes(name) && !moduleOfSection(name) ? name : moduleOfSection(name) && place.section(name) ? name : '';
+  // A link to an element (#words-panel, #add-space, a module's row on the Template pages) opens its section at it.
+  if (!section && name) {
+    const at = document.getElementById(name);
+    const host = at && at.closest('.sdk-place-section');
+    if (host) {
+      section = host.dataset.tab;
+      const inTpl = at.closest('[data-tpl-part]');
+      if (section === 'template' && inTpl) want.tpl = { part: inTpl.dataset.tplPart, id: '' };
+      want.scrollTo = () => at;
+      want.focus = true;
+    }
   }
-  // A link to a section (an element's id, such as #words-panel or a module's row on the Template tab) opens its tab at it.
-  const at = !TABS.includes(name) && name ? $(name) : null;
-  const inTab = at && at.closest('section[id^="tab-"]');
-  if (inTab) name = inTab.id.slice(4);
-  const inPart = at && at.closest('#tab-environment > [data-env-part]');
-  if (inPart) part = inPart.dataset.envPart;
-  const inTpl = at && at.closest('#tab-template > [data-tpl-part]');
-  if (inTpl) tpl = { part: inTpl.dataset.tplPart, id: '' };
-  const tab = TABS.includes(name) ? name : 'environment';
-  tabNow = tab;
-  agentKey = tab === 'users' ? agentAt : '';
+  if (!section || !place.shownIds().includes(section)) section = place.shownIds().includes(section) ? section : 'basics';
+  asked = want;
+  place.select(section);
+}
+// What showing a section does (the place's onSelect): the address follows; the section draws what it needs.
+function onSection(id) {
+  const was = current;
+  current = id;
+  const want = asked || { agent: '', tpl: null, scrollTo: null };
+  asked = null;
+  agentKey = id === 'users' ? want.agent : '';
   showAgent();
-  for (const t of TABS) $(`tab-${t}`).hidden = tab !== t;
-  for (const b of $('subtabs').querySelectorAll('.subtab')) b.classList.toggle('active', b.dataset.tab === tab);
-  if (tab === 'environment') showEnvPart(part);
-  if (tab === 'template') showTplPart(tpl ? tpl.part : 'main', tpl ? tpl.id : '');
-  if (tab === 'modules') showModulePart(modPart); else leaveAiTab();
-  if (tab === 'about') showCredits();
-  if (tab === 'log') showLog();
-  nav.draw('secondary'); // the page bar's row holds the Environment tab's parts, or the Modules tab's, only while it is shown
-  if (tab === 'environment') requestAnimationFrame(() => scrollToChosen($('env-subtabs')));
-  if (tab === 'modules') requestAnimationFrame(() => scrollToChosen($('module-subtabs')));
-  if (tab === 'template') requestAnimationFrame(() => scrollToChosen($('tpl-subtabs')));
-  scrollToChosen($('subtabs'));
-  const hash = tab === 'environment' ? envPart : tab === 'template' ? tplHash() : tab === 'modules' && modulePart !== 'config' ? `modules/${encodeURIComponent(modulePart)}` : agentKey ? `agent/${encodeURIComponent(agentKey)}` : tab;
+  if (was === 'ai' && id !== 'ai') leaveAiTab();
+  if (id === 'ai') showAi();
+  if (id === 'template') showTplPart(want.tpl ? want.tpl.part : tplPart, want.tpl ? want.tpl.id : tplId);
+  if (id === 'about') showCredits();
+  if (id === 'log') showLog();
+  const mod = moduleOfSection(id);
+  modulePart = mod;
+  if (mod && mod !== 'conference') place.section(id).append($('module-part-module')); // the one copy, in the place shown
+  if (mod && modulesLoaded) drawModuleTab();
+  nav.draw('secondary'); // the page bar's row holds the Template section's pages only while it is shown
+  if (id === 'template') requestAnimationFrame(() => scrollToChosen($('tpl-subtabs')));
+  const hash = sectionHash(id);
   if (location.hash !== `#${hash}`) history.replaceState(null, '', `#${hash}`);
-  // Who has a calendar feed changes on their own Profile, so the Users tab asks again each time it opens.
-  if (tab === 'users' && users.length) loadFeeds().then(renderUsers);
-  if (inTab) {
-    at.scrollIntoView({ block: 'start' });
-    // The section's first field, or the control itself (#add-space).
-    const field = at.matches('input, select, button, summary') ? at : at.querySelector('input[type="text"]') || at.querySelector('input, select, button, summary');
-    if (field) field.focus({ preventScroll: true });
+  // Who has a calendar feed changes on their own Profile, so Users asks again each time it opens.
+  if (id === 'users' && users.length) loadFeeds().then(renderUsers);
+  if (want.scrollTo) {
+    requestAnimationFrame(() => {
+      const at = want.scrollTo();
+      if (!at) return;
+      at.scrollIntoView({ block: 'start' });
+      if (!want.focus) return;
+      // The section's first field, or the control itself (#add-space).
+      const field = at.matches('input, select, button, summary') ? at : at.querySelector('input[type="text"]') || at.querySelector('input, select, button, summary');
+      if (field) field.focus({ preventScroll: true });
+    });
   }
 }
+const sectionHash = (id) => (id === 'template' ? tplHash() : id === 'users' && agentKey ? `agent/${encodeURIComponent(agentKey)}` : moduleOfSection(id) ? `modules/${encodeURIComponent(moduleOfSection(id))}` : id);
 // The About tab's Open-source software list (#773): public/credits.json, drawn once, as text and never as markup. A group
 // is a heading and a list; each line is the name, what it is for, its licence and link, and a "Licence text" disclosure
 // (a native <details>, so the keyboard and screen readers have it) with the notice the licence asks us to show. An entry of
@@ -226,8 +317,8 @@ async function showCredits() {
         const li = make('li', '', 'credit');
         const head = make('div', '', 'credit-head');
         head.append(make('strong', c.name));
-        if (c.version) head.append(make('span', c.version, 'hint'));
-        li.append(head, make('div', c.use, 'hint'));
+        if (c.version) head.append(make('span', c.version, 'sdk-card-sub'));
+        li.append(head, make('div', c.use, 'sdk-card-sub'));
         if (c.kind === 'own') {
           // Our own work: said in plain words, with no licence, link or licence text.
           li.append(make('div', c.notice || 'Made by Coffee Pub.', 'credit-meta'));
@@ -247,7 +338,7 @@ async function showCredits() {
         li.append(meta);
         const more = make('details', '', 'credit-text');
         more.append(make('summary', 'Licence text'));
-        more.append(make('p', [c.notice, `Licence: ${c.licence}. The full text is kept in the source, at ${c.licenceFile}.`].filter(Boolean).join('\n'), 'hint'));
+        more.append(make('p', [c.notice, `Licence: ${c.licence}. The full text is kept in the source, at ${c.licenceFile}.`].filter(Boolean).join('\n'), 'sdk-card-sub credit-notice'));
         li.append(more);
         ul.append(li);
       }
@@ -282,34 +373,21 @@ function showLog() {
   }
   serverLog.show();
 }
-$('subtabs').addEventListener('click', (event) => {
-  const b = event.target.closest('.subtab');
-  if (b) selectTab(b.dataset.tab);
-});
-$('env-subtabs').addEventListener('click', (event) => {
-  const b = event.target.closest('.subtab');
-  if (b) selectTab(b.dataset.envPart);
-});
 $('tpl-subtabs').addEventListener('click', (event) => {
   const b = event.target.closest('.subtab');
   if (!b) return;
   const part = b.dataset.tplPart;
   const was = tplPart;
   // Basics and Labels keep the template being worked on; the others have none.
-  selectTab(part === 'main' ? 'template' : part === 'list' ? `template/${part}` : `template/${tplId || (madeFrom && madeFrom.id) || ''}/${part}`);
-  if (tplPart !== was) window.scrollTo(0, 0);
+  openAddress(part === 'main' ? 'template' : part === 'list' ? `template/${part}` : `template/${tplId || (madeFrom && madeFrom.id) || ''}/${part}`);
+  if (tplPart !== was) place.el.querySelector('.sdk-place-body').scrollTop = 0;
 });
-$('module-subtabs').addEventListener('click', (event) => {
-  const b = event.target.closest('.subtab');
-  if (!b) return;
-  const was = modulePart;
-  selectTab(b.dataset.modulePart === 'config' ? 'modules' : `modules/${b.dataset.modulePart}`);
-  if (modulePart !== was) window.scrollTo(0, 0); // a new part starts at its top
-});
-window.addEventListener('hashchange', () => selectTab(location.hash.slice(1)));
-// A section drawn later (a module's row on the Template tab) is opened again once the page has drawn it (init).
+window.addEventListener('hashchange', () => openAddress(location.hash.slice(1)));
+// A section shown or drawn later (AI, a module's place, a module's row on the Template pages) is opened again once the page has
+// drawn it (init), unless the person has gone elsewhere meanwhile.
 const firstHash = location.hash.slice(1);
-selectTab(firstHash);
+openAddress(firstHash);
+const openedAs = location.hash;
 
 $('add-toggle').addEventListener('click', () => {
   $('add-user').hidden = !$('add-user').hidden;
@@ -321,7 +399,7 @@ $('add-cancel').addEventListener('click', () => {
   $('new-link').checked = true;
 });
 
-// The agent's page, or the list. Called by selectTab, and again once the users are in (init) when the address named an agent.
+// The agent's page, or the list. Called as Users is shown, and again once the users are in (init) when the address named an agent.
 function showAgent() {
   $('users-main').hidden = Boolean(agentKey);
   if (!agentKey) {
@@ -543,7 +621,7 @@ function renderRolesWaiting() {
   el.replaceChildren();
   for (const m of waiting) {
     const line = document.createElement('p');
-    line.className = 'hint';
+    line.className = 'sdk-hint';
     line.append(`Approve the update to ${shownName(m)} in Manage > `);
     const link = document.createElement('a');
     link.href = '#modules';
@@ -721,6 +799,7 @@ function paintAgents(settings) {
   $('agents-on-server').hidden = !agentsServer;
   $('set-agents').checked = agentsOn;
   $('add-agent-toggle').hidden = !agentsOn;
+  $('agents-users-line').hidden = !agentsOn; // the way to add one, only while agents are on
   if (!agentsOn) $('add-agent').hidden = true;
   // Set-up agents (plan-admin-agent.md): the switch while the server has them; the kind to choose while they are on here.
   $('setup-agents-on-server').hidden = !setupServer;
@@ -856,6 +935,8 @@ async function saveWelcome(text, statusText) {
   } catch (err) { say(status, err.message, true); }
 }
 $('set-welcome').addEventListener('input', countWelcome);
+// Write | Preview (plan-settings-cleanup.md, decision 7): the note as people will see it, drawn as the welcome dialog draws it.
+writePreview($('set-welcome-field'), { textarea: $('set-welcome'), render: welcomeHtml, empty: 'No note yet.', idPrefix: 'set-welcome' });
 $('save-welcome').addEventListener('click', () => saveWelcome($('set-welcome').value, 'saved'));
 $('remove-welcome').addEventListener('click', () => saveWelcome('', 'removed'));
 api('GET', '/api/environment/welcome').then(paintWelcome).catch(() => {});
@@ -1117,7 +1198,7 @@ function renderThemeContrast() {
   }
   const pairs = mk('table', 'theme-contrast-pairs');
   const theme = selectedTheme() || defaultTheme;
-  pairs.append(mk('caption', 'hint', `${theme.name}, ${selectedMode}`));
+  pairs.append(mk('caption', 'sdk-card-sub', `${theme.name}, ${selectedMode}`));
   const head = mk('tr');
   for (const name of ['Pair', 'Looks like', 'Reads at', 'Needs', '']) head.append(mk('th', '', name));
   const thead = mk('thead');
@@ -1502,16 +1583,17 @@ async function loadModules() {
   builtinModules = data.builtin || [];
   bundledModules = data.bundled || [];
   modulesLoaded = true;
-  renderModuleTabs();
+  envModules = await api('GET', '/api/module-settings/environment').then((r) => r.modules || []).catch(() => []);
+  renderModulePlaces();
   renderModules();
-  // The tab shown again from the list as it is now; a module's tab that has gone (turned off or uninstalled) leaves
-  // Configuration shown, and the address says so.
-  showModulePart(modulePart);
-  if (tabNow === 'modules') {
-    const hash = modulePart === 'config' ? 'modules' : `modules/${encodeURIComponent(modulePart)}`;
-    if (location.hash !== `#${hash}`) history.replaceState(null, '', `#${hash}`);
-    nav.draw('secondary');
-  }
+  renderOthers();
+  // AI is set up while AI Assistant is installed (it turns AI on); its section comes and goes with it.
+  place.setShown('ai', installedModules.some((m) => m.id === AI_MODULE));
+  if (current === 'ai') showAi();
+  // The place shown again from the list as it is now; a module's place that has gone (turned off or uninstalled) leaves
+  // Turn on shown, and the address says so. An address that named a module before the list was in is opened now.
+  if (wantedModule) { const id = wantedModule; wantedModule = ''; if (location.hash === `#modules/${encodeURIComponent(id)}`) openAddress(`modules/${id}`); }
+  else if (moduleOfSection(current)) drawModuleTab();
   renderModuleNames();
   renderTemplateNote();
   loadActivity();
@@ -1522,21 +1604,8 @@ async function loadModules() {
   setUpdateBadge(updates);
   setManageBadge(updates, fresh, approvals);
   renderRolesWaiting();
-  // The same count badge as on the header's gear (see setUpdateBadge in brand.js).
-  const tab = document.querySelector('[data-tab="modules"]');
-  if (tab) {
-    tab.textContent = word('module', { many: true, cap: true });
-    tab.title = '';
-    if (updates + fresh + approvals) {
-      const badge = document.createElement('span');
-      badge.className = 'badge update-badge badge-ok';
-      badge.setAttribute('role', 'img');
-      badge.setAttribute('aria-label', manageBadgeLabel(updates, fresh, 0, approvals));
-      badge.textContent = updates + fresh + approvals > 9 ? '9+' : String(updates + fresh + approvals);
-      tab.append(badge);
-      tab.title = manageBadgeLabel(updates, fresh, 0, approvals);
-    }
-  }
+  // The same count as on the header's gear (see setUpdateBadge in brand.js), on Turn on.
+  rowBadge('modules', updates + fresh + approvals, manageBadgeLabel(updates, fresh, 0, approvals));
 }
 
 // What a module needs turned on first, as HTML.
@@ -1548,7 +1617,7 @@ function bundledNeeds(b) {
   const waiting = (b.requires || []).filter((r) => !installedModules.some((m) => m.id === r && m.enabled));
   if (!waiting.length) return '';
   const name = shownNameOf;
-  return `<div class="hint module-needs"><i class="fa-solid fa-circle-info fa-fw" aria-hidden="true"></i> Needs ${waiting.map((r) => `<strong>${escapeHtml(name(r))}</strong>`).join(' and ')} installed and turned on first.</div>`;
+  return `<div class="sdk-card-sub module-needs"><i class="fa-solid fa-circle-info fa-fw" aria-hidden="true"></i> Needs ${waiting.map((r) => `<strong>${escapeHtml(name(r))}</strong>`).join(' and ')} installed and turned on first.</div>`;
 }
 
 // The switch that turns a module, or a built-in one on and off (#264): one control in place of the
@@ -1568,7 +1637,7 @@ function findingGroups(list) {
     if (!groups.has(f.check)) groups.set(f.check, []);
     groups.get(f.check).push(f);
   }
-  return [...groups].map(([check, items]) => `<div class="module-finding-group"><strong>${escapeHtml(check)}</strong><ul>${items.map((f) => `<li>${escapeHtml(f.text)}${f.file ? ` <span class="hint">${escapeHtml(f.file)}${f.line ? `:${escapeHtml(String(f.line))}` : ''}</span>` : ''}</li>`).join('')}</ul></div>`).join('');
+  return [...groups].map(([check, items]) => `<div class="module-finding-group"><strong>${escapeHtml(check)}</strong><ul>${items.map((f) => `<li>${escapeHtml(f.text)}${f.file ? ` <span class="sdk-card-sub">${escapeHtml(f.file)}${f.line ? `:${escapeHtml(String(f.line))}` : ''}</span>` : ''}</li>`).join('')}</ul></div>`).join('');
 }
 function uploadedChecks(m) {
   if (m.source === 'bundled') return '';
@@ -1576,25 +1645,25 @@ function uploadedChecks(m) {
   const parts = [];
   if (list.length) {
     const rest = list.slice(FINDINGS_SHOWN);
-    parts.push(`<div class="module-findings"><p class="hint"><strong>The check found ${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at.</strong> It is advice only; ${escapeHtml(word('module', { a: true }))} with findings still installs.</p>${findingGroups(list.slice(0, FINDINGS_SHOWN))}${rest.length ? `<details class="module-findings-more"><summary>Show all ${list.length}</summary>${findingGroups(rest)}</details>` : ''}</div>`);
+    parts.push(`<div class="module-findings"><p class="sdk-card-sub"><strong>The check found ${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at.</strong> It is advice only; ${escapeHtml(word('module', { a: true }))} with findings still installs.</p>${findingGroups(list.slice(0, FINDINGS_SHOWN))}${rest.length ? `<details class="module-findings-more"><summary>Show all ${list.length}</summary>${findingGroups(rest)}</details>` : ''}</div>`);
   }
   const run = m.serverRun;
   if (run) {
     const admin = mayApproveServerRun();
     const hash = run.sha256 ? run.sha256.slice(0, 12) : null;
-    const lines = [`<p class="hint"><strong>Actions for agents on the server</strong></p>`];
-    if (hash) lines.push(`<p class="hint">Library hash <code class="module-hash">${escapeHtml(hash)}</code>, version ${escapeHtml(m.version)}.</p>`);
-    else lines.push('<p class="hint">The server could not read this version\'s library, so it can\'t be approved.</p>');
+    const lines = [`<p class="sdk-card-sub"><strong>Actions for agents on the server</strong></p>`];
+    if (hash) lines.push(`<p class="sdk-card-sub">Library hash <code class="module-hash">${escapeHtml(hash)}</code>, version ${escapeHtml(m.version)}.</p>`);
+    else lines.push('<p class="sdk-card-sub">The server could not read this version\'s library, so it can\'t be approved.</p>');
     if (run.approved) {
-      lines.push(`<p><span class="sdk-status" data-tone="ok">Approved to run on the server</span> <span class="hint">by ${escapeHtml(run.by || 'the admin')}${run.at ? `, ${escapeHtml(new Date(run.at).toLocaleDateString())}` : ''}</span></p>`);
+      lines.push(`<p><span class="sdk-status" data-tone="ok">Approved to run on the server</span> <span class="sdk-card-sub">by ${escapeHtml(run.by || 'the admin')}${run.at ? `, ${escapeHtml(new Date(run.at).toLocaleDateString())}` : ''}</span></p>`);
       if (!run.wall && run.why) lines.push(`<p class="module-why" role="note">${escapeHtml(run.why)}</p>`);
       if (admin) lines.push('<div class="row"><button class="btn" data-module-action="server-run-withdraw" type="button">Withdraw</button></div>');
     } else {
       if (!run.wall && run.why) lines.push(`<p class="module-why" role="note">${escapeHtml(run.why)}</p>`);
       if (admin) {
-        lines.push(`<p class="hint module-warning">This runs the uploaded code on the server, inside the sandbox: a process with no network, files or settings. You approve this version, ${escapeHtml(m.version)}, and this library hash${hash ? `, ${escapeHtml(hash)}` : ''}. A new version needs approving again. Approve only code you trust.</p>`);
+        lines.push(`<p class="sdk-card-sub module-warning">This runs the uploaded code on the server, inside the sandbox: a process with no network, files or settings. You approve this version, ${escapeHtml(m.version)}, and this library hash${hash ? `, ${escapeHtml(hash)}` : ''}. A new version needs approving again. Approve only code you trust.</p>`);
         lines.push(`<div class="row"><button class="btn btn-primary" data-module-action="server-run-approve"${hash ? '' : ' disabled'} type="button">Let agents run this ${escapeHtml(word('module'))}'s actions on the server</button></div>`);
-      } else lines.push('<p class="hint module-waiting">Waiting for the admin to approve running it on the server.</p>');
+      } else lines.push('<p class="sdk-card-sub module-waiting">Waiting for the admin to approve running it on the server.</p>');
     }
     parts.push(`<div class="module-serverrun" data-hash="${escapeHtml(run.sha256 || '')}">${lines.join('')}</div>`);
   }
@@ -1624,15 +1693,15 @@ function moduleCard(m, shape = 'full') {
   const anyNew = (list, keys) => onWaiting && keys.some((k) => (pending[list] || []).includes(k));
   const newTag = (yes) => (yes ? ' <span class="sdk-status" data-tone="warn">New, not approved yet</span>' : '');
   const asks = [
-    ...m.permissions.map((p) => `<li><strong>${escapeHtml(p.label)}</strong> <span class="hint">permission, appears in Roles</span>${newTag(isNew('permissions', p.key))}</li>`),
-    ...(m.hooks.schedule ? [`<li><strong>Run things on a schedule</strong> <span class="hint">reminders and timed events</span>${newTag(isNew('hooks', 'schedule'))}</li>`] : []),
-    ...(m.hooks.notify ? [`<li><strong>Send notifications</strong> <span class="hint">to people using it</span>${newTag(isNew('hooks', 'notify'))}</li>`] : []),
-    ...(m.hooks.weather ? [`<li><strong>Use a weather service</strong> <span class="hint">the ${escapeHtml(word('module'))} asks for weather where its days are; the service is chosen in Weather</span>${newTag(isNew('hooks', 'weather'))}</li>`] : []),
-    ...(m.hooks.external ? [`<li><strong>See each person's own other calendars</strong> <span class="hint">only to them</span>${newTag(isNew('hooks', 'external'))}</li>`] : []),
-    ...(m.hooks.booking ? [`<li><strong>Let people publish booking pages</strong> <span class="hint">strangers see when they are free, never what they are doing</span>${newTag(isNew('hooks', 'booking'))}</li>`] : []),
-    ...(m.events && m.events.subscribes.length ? [`<li><strong>Hear what happens in other ${escapeHtml(word('module', { many: true }))}</strong> <span class="hint">${escapeHtml(m.events.subscribes.map((c) => c === '*' ? `any ${word('module')}` : c.replace(':', ' ')).join(', '))}: their events, only for people who can see them</span>${newTag(anyNew('events', m.events.subscribes))}</li>`] : []),
-    ...(m.actions && m.actions.uses.length ? [`<li><strong>Ask other ${escapeHtml(word('module', { many: true }))} to do things</strong> <span class="hint">${escapeHtml(m.actions.uses.map((c) => c === '*' ? `any ${word('module')}` : c.replace(':', ' ')).join(', '))}: each request is carried out by the ${escapeHtml(word('module'))} that owns the action</span>${newTag(anyNew('actions', m.actions.uses))}</li>`] : []),
-    ...(m.refs && m.refs.consumes.length ? [`<li><strong>Link to other ${escapeHtml(word('module', { many: true }))}' ${escapeHtml(word('object', { many: true }))}</strong> <span class="hint">${escapeHtml(m.refs.consumes.map((c) => c.replace(':', ' ')).join(', '))}, shown only to people who can already see them</span>${newTag(anyNew('refs', m.refs.consumes))}</li>`] : []),
+    ...m.permissions.map((p) => `<li><strong>${escapeHtml(p.label)}</strong> <span class="sdk-card-sub">permission, appears in Roles</span>${newTag(isNew('permissions', p.key))}</li>`),
+    ...(m.hooks.schedule ? [`<li><strong>Run things on a schedule</strong> <span class="sdk-card-sub">reminders and timed events</span>${newTag(isNew('hooks', 'schedule'))}</li>`] : []),
+    ...(m.hooks.notify ? [`<li><strong>Send notifications</strong> <span class="sdk-card-sub">to people using it</span>${newTag(isNew('hooks', 'notify'))}</li>`] : []),
+    ...(m.hooks.weather ? [`<li><strong>Use a weather service</strong> <span class="sdk-card-sub">the ${escapeHtml(word('module'))} asks for weather where its days are; the service is chosen in Weather</span>${newTag(isNew('hooks', 'weather'))}</li>`] : []),
+    ...(m.hooks.external ? [`<li><strong>See each person's own other calendars</strong> <span class="sdk-card-sub">only to them</span>${newTag(isNew('hooks', 'external'))}</li>`] : []),
+    ...(m.hooks.booking ? [`<li><strong>Let people publish booking pages</strong> <span class="sdk-card-sub">strangers see when they are free, never what they are doing</span>${newTag(isNew('hooks', 'booking'))}</li>`] : []),
+    ...(m.events && m.events.subscribes.length ? [`<li><strong>Hear what happens in other ${escapeHtml(word('module', { many: true }))}</strong> <span class="sdk-card-sub">${escapeHtml(m.events.subscribes.map((c) => c === '*' ? `any ${word('module')}` : c.replace(':', ' ')).join(', '))}: their events, only for people who can see them</span>${newTag(anyNew('events', m.events.subscribes))}</li>`] : []),
+    ...(m.actions && m.actions.uses.length ? [`<li><strong>Ask other ${escapeHtml(word('module', { many: true }))} to do things</strong> <span class="sdk-card-sub">${escapeHtml(m.actions.uses.map((c) => c === '*' ? `any ${word('module')}` : c.replace(':', ' ')).join(', '))}: each request is carried out by the ${escapeHtml(word('module'))} that owns the action</span>${newTag(anyNew('actions', m.actions.uses))}</li>`] : []),
+    ...(m.refs && m.refs.consumes.length ? [`<li><strong>Link to other ${escapeHtml(word('module', { many: true }))}' ${escapeHtml(word('object', { many: true }))}</strong> <span class="sdk-card-sub">${escapeHtml(m.refs.consumes.map((c) => c.replace(':', ' ')).join(', '))}, shown only to people who can already see them</span>${newTag(anyNew('refs', m.refs.consumes))}</li>`] : []),
   ];
   const modeTag = m.runMode === 'page' ? '<span class="sdk-status" data-tone="warn">In the page</span>' : '<span class="sdk-status">Sandboxed</span>';
   // The state: one switch (#264); a module built for an older version of the product can't be turned on, so it says so.
@@ -1642,23 +1711,23 @@ function moduleCard(m, shape = 'full') {
   const head = `
     <div class="module-head">
       <i class="fa-solid fa-${escapeHtml(shownIcon(m))} fa-fw module-icon" aria-hidden="true"></i>
-      <div class="grow"><h2>${shape === 'row' ? `<a href="#modules/${escapeHtml(encodeURIComponent(m.id))}" title="Open ${name}'s tab">${name}</a>` : name} <span class="hint">${m.displayName ? `${escapeHtml(m.name)} ` : ''}v${escapeHtml(m.version)}${m.author ? ' by ' + escapeHtml(m.author) : ''}</span></h2>
-        <div class="hint">${escapeHtml(scopes)}</div></div>
+      <div class="grow"><h2>${shape === 'row' ? `<a href="#modules/${escapeHtml(encodeURIComponent(m.id))}" title="Open ${name}">${name}</a>` : name} <span class="sdk-card-sub">${m.displayName ? `${escapeHtml(m.name)} ` : ''}v${escapeHtml(m.version)}${m.author ? ' by ' + escapeHtml(m.author) : ''}</span></h2>
+        <div class="sdk-card-sub">${escapeHtml(scopes)}</div></div>
       ${modeTag} ${control}
     </div>`;
-  const about = `${m.description ? `<p>${escapeHtml(m.description)}</p>` : ''}${m.hooks?.ai === 'optional' && m.id !== AI_MODULE ? `<p class="hint">Can use <a href="#modules/${AI_MODULE}">${escapeHtml(shownNameOf(AI_MODULE))}</a>.</p>` : ''}`;
+  const about = `${m.description ? `<p>${escapeHtml(m.description)}</p>` : ''}${m.hooks?.ai === 'optional' && m.id !== AI_MODULE ? `<p class="sdk-card-sub">Can use <a href="#modules/${AI_MODULE}">${escapeHtml(shownNameOf(AI_MODULE))}</a>.</p>` : ''}`;
   const approvals = `
-    <p class="hint">${asks.length ? (onWaiting ? 'Approved to these, except the ones marked new. It runs without those until you approve them:' : m.needsApproval ? 'Asks for these -- enabling approves them:' : 'Approved to:') : 'Asks for nothing beyond showing itself.'}</p>
+    <p class="sdk-card-sub">${asks.length ? (onWaiting ? 'Approved to these, except the ones marked new. It runs without those until you approve them:' : m.needsApproval ? 'Asks for these -- enabling approves them:' : 'Approved to:') : 'Asks for nothing beyond showing itself.'}</p>
     ${asks.length ? `<ul class="module-asks">${asks.join('')}</ul>` : ''}
     <div class="module-runmode">
-      <p class="hint"><strong>${m.runMode === 'page' ? 'Runs in the page' : 'Runs sandboxed'}</strong>${m.source === 'bundled' ? ', ships with this server' : ', uploaded'}. ${m.runMode === 'page' ? `It can read and change anything on the page, including what you can see and do. Only allow that for ${escapeHtml(word('module', { a: true }))} you trust.` : `It is walled off in its own frame and can only reach the host through its approved permissions. ${escapeHtml(word('module', { a: true, cap: true }))} in a frame cannot take part in drag and drop between ${escapeHtml(word('module', { many: true }))}.`}</p>
+      <p class="sdk-card-sub"><strong>${m.runMode === 'page' ? 'Runs in the page' : 'Runs sandboxed'}</strong>${m.source === 'bundled' ? ', ships with this server' : ', uploaded'}. ${m.runMode === 'page' ? `It can read and change anything on the page, including what you can see and do. Only allow that for ${escapeHtml(word('module', { a: true }))} you trust.` : `It is walled off in its own frame and can only reach the host through its approved permissions. ${escapeHtml(word('module', { a: true, cap: true }))} in a frame cannot take part in drag and drop between ${escapeHtml(word('module', { many: true }))}.`}</p>
       ${m.source === 'bundled' || m.outdated || hostOnlyHidden() ? '' : `<button class="btn" data-module-runmode="${m.runMode === 'page' ? 'sandbox' : 'page'}" type="button">${m.runMode === 'page' ? 'Switch back to sandboxed' : 'Run in the page...'}</button>`}
     </div>${uploadedChecks(m)}`;
   const actions = `
     <div class="row">
-      ${m.scope.includes('space') && !m.outdated && m.lobby === false ? `<span class="hint">${escapeHtml(notInLobby())}</span>` : ''}
-      ${!m.outdated && !m.enabled && m.missing?.length ? `<span class="hint">Needs ${m.missing.map(needsText).join(', and ')} first.</span>` : ''}
-      ${!m.outdated && m.needsUpdate?.length ? `<span class="hint">Needs ${m.needsUpdate.map(nameOf).join(' and ')}, which ${m.needsUpdate.length === 1 ? 'needs' : 'need'} an update from ${m.needsUpdate.length === 1 ? 'its author' : 'their authors'}.</span>` : ''}
+      ${m.scope.includes('space') && !m.outdated && m.lobby === false ? `<span class="sdk-card-sub">${escapeHtml(notInLobby())}</span>` : ''}
+      ${!m.outdated && !m.enabled && m.missing?.length ? `<span class="sdk-card-sub">Needs ${m.missing.map(needsText).join(', and ')} first.</span>` : ''}
+      ${!m.outdated && m.needsUpdate?.length ? `<span class="sdk-card-sub">Needs ${m.needsUpdate.map(nameOf).join(' and ')}, which ${m.needsUpdate.length === 1 ? 'needs' : 'need'} an update from ${m.needsUpdate.length === 1 ? 'its author' : 'their authors'}.</span>` : ''}
       ${several ? `<select data-module-version aria-label="Version">${m.versions.map((v) => `<option value="${escapeHtml(v)}"${v === m.version ? ' selected' : ''}${staleVersions.has(v) && v !== m.version ? ' disabled' : ''}>${escapeHtml(v)}${v === m.version ? ' (current)' : ''}${staleVersions.has(v) ? ' (needs an update)' : ''}</option>`).join('')}</select><button class="btn" data-module-action="rollback" type="button" disabled>Switch to this version</button>` : ''}
       <button class="btn btn-danger" data-module-action="uninstall" type="button">Uninstall</button>
     </div>`;
@@ -1678,7 +1747,7 @@ function moduleCard(m, shape = 'full') {
     const why = document.createElement('div');
     why.className = 'module-outdated';
     why.setAttribute('role', 'note');
-    why.innerHTML = `<i class="fa-solid fa-triangle-exclamation fa-fw" aria-hidden="true"></i> <div><strong>${escapeHtml(m.outdated)}</strong>${m.outdatedWhy ? `<div class="hint">${escapeHtml(m.outdatedWhy)}</div>` : ''}</div>`;
+    why.innerHTML = `<i class="fa-solid fa-triangle-exclamation fa-fw" aria-hidden="true"></i> <div><strong>${escapeHtml(m.outdated)}</strong>${m.outdatedWhy ? `<div class="sdk-card-sub">${escapeHtml(m.outdatedWhy)}</div>` : ''}</div>`;
     el.querySelector('.module-head').after(why);
   }
   // A newer version ships with this server: offer it, no zip to upload.
@@ -1686,7 +1755,7 @@ function moduleCard(m, shape = 'full') {
   if (newer) {
     const note = document.createElement('div');
     note.className = 'module-update';
-    note.innerHTML = `<span class="sdk-status" data-tone="warn">Newer version available: ${escapeHtml(newer.version)}. You have ${escapeHtml(m.version)}.</span> <button class="btn btn-primary btn-small" data-bundled-action="install" data-bundled-id="${escapeHtml(newer.id)}" type="button">Update</button> <span class="hint">Your data stays as it is, it stays on if it is on, and you can switch back${shape === 'full' ? ' below' : ` on its tab`}. If it asks for anything new, it runs without that until you approve it.</span>`;
+    note.innerHTML = `<span class="sdk-status" data-tone="warn">Newer version available: ${escapeHtml(newer.version)}. You have ${escapeHtml(m.version)}.</span> <button class="btn btn-primary btn-small" data-bundled-action="install" data-bundled-id="${escapeHtml(newer.id)}" type="button">Update</button> <span class="sdk-card-sub">Your data stays as it is, it stays on if it is on, and you can switch back${shape === 'full' ? ' below' : ' in its place'}. If it asks for anything new, it runs without that until you approve it.</span>`;
     (el.querySelector('.module-outdated') || el.querySelector('.module-head')).after(note);
   }
   return el;
@@ -1704,14 +1773,14 @@ function builtinCard(b, { link = false } = {}) {
   el.innerHTML = `
     <div class="module-head">
       <i class="fa-solid fa-${escapeHtml(shownIcon(b))} fa-fw module-icon" aria-hidden="true"></i>
-      <div class="grow"><h2>${link && builtinHasTab(b) ? `<a href="#modules/${escapeHtml(encodeURIComponent(b.id))}" title="Open ${name}'s tab">${name}</a>` : name} <span class="hint">${b.displayName ? `${escapeHtml(b.name)}, ` : ''}built in</span></h2>
-        <div class="hint">On ${escapeHtml(word('space', { a: true }))}'s ${escapeHtml(word('canvas'))}</div></div>
+      <div class="grow"><h2>${link && builtinHasTab(b) ? `<a href="#modules/${escapeHtml(encodeURIComponent(b.id))}" title="Open ${name}">${name}</a>` : name} <span class="sdk-card-sub">${b.displayName ? `${escapeHtml(b.name)}, ` : ''}built in</span></h2>
+        <div class="sdk-card-sub">On ${escapeHtml(word('space', { a: true }))}'s ${escapeHtml(word('canvas'))}</div></div>
       ${control}
     </div>
     <p>${escapeHtml(b.description)}</p>
     ${b.unavailable ? `<p><span class="sdk-status" data-tone="warn">${escapeHtml(b.unavailable)}</span></p>` : ''}
     ${shownAsLink(b)}
-    <p class="hint">It comes with the server and can't be removed. Its permissions are on the Roles tab: ${escapeHtml(b.permissions)}.${b.switchable && b.needs && !b.unavailable ? ` ${escapeHtml(b.needs)}` : ''}</p>`;
+    <p class="sdk-card-sub">It comes with the server and can't be removed. Its permissions are in Roles: ${escapeHtml(b.permissions)}.${b.switchable && b.needs && !b.unavailable ? ` ${escapeHtml(b.needs)}` : ''}</p>`;
   return el;
 }
 
@@ -1767,7 +1836,7 @@ function shownAsLink(m) {
 // editor. Each row's id is what the Modules cards link to.
 function renderModuleNames() {
   const list = $('module-names');
-  const row = (m, about) => `<div class="module-name-row" id="template-module-${escapeHtml(m.id)}"><div class="module-name-head"><i class="fa-solid fa-${escapeHtml(shownIcon(m))} fa-fw module-icon" aria-hidden="true"></i> <strong>${escapeHtml(shownName(m))}</strong> <span class="hint">${escapeHtml(about)}</span></div>${displayEditor(m)}</div>`;
+  const row = (m, about) => `<div class="module-name-row" id="template-module-${escapeHtml(m.id)}"><div class="module-name-head"><i class="fa-solid fa-${escapeHtml(shownIcon(m))} fa-fw module-icon" aria-hidden="true"></i> <strong>${escapeHtml(shownName(m))}</strong> <span class="sdk-card-sub">${escapeHtml(about)}</span></div>${displayEditor(m)}</div>`;
   list.innerHTML = [
     ...builtinModules.map((b) => row(b, `${b.name}, built in`)),
     ...installedModules.map((m) => row(m, `${m.name} v${m.version}`)),
@@ -1860,7 +1929,7 @@ const activityLevel = (what) => (/slowed|too many|over the limit|refused|denied|
 // that has no askerName.
 function activityBy(a) {
   const box = document.createElement('span');
-  box.className = 'hint activity-by';
+  box.className = 'sdk-card-sub activity-by';
   const asker = typeof a.askerName === 'string' && a.askerName ? a.askerName : '';
   if (!asker) {
     if (a.byName) box.textContent = ` by ${a.byName}`;
@@ -1906,13 +1975,20 @@ async function loadActivity() {
   $('module-activity-empty').hidden = items.length > 0;
   box.scrollTop = top;
 }
-setInterval(() => { if (!document.hidden && !$('tab-modules').hidden) loadActivity(); }, 15000);
+setInterval(() => { if (!document.hidden && current === 'modules') loadActivity(); }, 15000);
 
-// AI Assistant's setup (the company, model, key, allowance, use and what AI may see) is on that module's own tab
-// (#modules/assistant), under its card. It is the module's: its switch is the module's switch, and the key is write-only.
-// Its setup, loaded the first time its tab opens; a save draws the list again.
+// The AI section (the company, model, key, allowance, use and what AI may see): AI Assistant turns AI on (its switch is in its
+// card, under Modules), and the key is write-only. Its setup, loaded as the section opens; a save draws the list again.
 const aiForm = mountAiForm({ get: '/api/ai', put: '/api/ai', models: '/api/ai/models', source: true, cap: true, usage: true, onSave: () => loadModules() });
 function leaveAiTab() { if (aiFormLoaded) { aiForm.leave(); aiFormLoaded = false; } }
+// The AI section shown: its setup is asked for each time (AI Assistant may have been turned on or off meanwhile), with the use and
+// what AI may see. Leaving it clears a typed key (leaveAiTab).
+function showAi() {
+  if (!modulesLoaded) return;
+  if (!aiFormLoaded) { aiFormLoaded = true; aiForm.load(); }
+  loadAiSees();
+  loadAiUse();
+}
 // What AI may see, and this month's use, on the same tab (the owner's; ai-sees.js, ai-use.js).
 const aiSees = mountSees($('ai-sees-box'), { word, idPrefix: 'ai-sees' });
 async function loadAiSees() {
@@ -1933,7 +2009,7 @@ $('ai-sees-reset').addEventListener('click', async () => {
   try { await api('PUT', '/api/ai', { sees: null }); await loadAiSees(); say($('ai-sees-status'), 'back to the usual'); } catch (err) { say($('ai-sees-status'), err.message, true); }
 });
 async function loadAiUse() {
-  try { drawAiUse($('ai-use-box'), await api('GET', '/api/ai/usage'), { people: users, spaces }); } catch (err) { $('ai-use-box').innerHTML = `<p class="hint">${escapeHtml(err.message || 'The use could not be loaded.')}</p>`; }
+  try { drawAiUse($('ai-use-box'), await api('GET', '/api/ai/usage'), { people: users, spaces }); } catch (err) { $('ai-use-box').innerHTML = `<p class="sdk-hint">${escapeHtml(err.message || 'The use could not be loaded.')}</p>`; }
 }
 // Which modules the Configuration tab lists: all of them, those with an update waiting, those with settings, or those
 // that could be turned on (#264: installed and off, and the ones that ship with this server and are not installed yet).
@@ -1998,7 +2074,7 @@ function renderModules() {
   if (moduleFilter !== 'available' && !shown.length) {
     const none = document.createElement('div');
     none.className = 'panel';
-    none.innerHTML = moduleFilter === 'updates' ? '<p class="hint">Everything is up to date.</p>' : moduleFilter === 'configurable' ? `<p class="hint">No installed ${escapeHtml(word('module'))} has settings.</p>` : `<p class="hint">No other ${escapeHtml(word('module', { many: true }))} installed yet.</p>`;
+    none.innerHTML = moduleFilter === 'updates' ? '<p class="sdk-card-sub">Everything is up to date.</p>' : moduleFilter === 'configurable' ? `<p class="sdk-card-sub">No installed ${escapeHtml(word('module'))} has settings.</p>` : `<p class="sdk-card-sub">No other ${escapeHtml(word('module', { many: true }))} installed yet.</p>`;
     list.appendChild(none);
   }
   for (const m of shown) list.appendChild(moduleCard(m, moduleHasTab(m) ? 'row' : 'full'));
@@ -2007,30 +2083,30 @@ function renderModules() {
   if (available.length) {
     const box = document.createElement('div');
     box.className = 'panel';
-    box.innerHTML = `<h2>Available with this server</h2><p class="hint">These come with the server, so there is nothing to upload.</p>${available.map((b) => `
+    box.innerHTML = `<h2>Available with this server</h2><p class="sdk-card-sub">These come with the server, so there is nothing to upload.</p>${available.map((b) => `
       <div class="row module-available">
         <i class="fa-solid fa-${escapeHtml(shownIcon(b))} fa-fw module-icon" aria-hidden="true"></i>
-        <div class="grow"><strong>${escapeHtml(shownName(b))}</strong> <span class="hint">${b.displayName ? `${escapeHtml(b.name)} ` : ''}v${escapeHtml(b.version)}</span><div class="hint">${escapeHtml(b.description || '')}</div>${b.notInPlan ? '<div class="hint module-needs"><i class="fa-solid fa-circle-info fa-fw" aria-hidden="true"></i> Not in your plan.</div>' : bundledNeeds(b)}</div>
+        <div class="grow"><strong>${escapeHtml(shownName(b))}</strong> <span class="sdk-card-sub">${b.displayName ? `${escapeHtml(b.name)} ` : ''}v${escapeHtml(b.version)}</span><div class="sdk-card-sub">${escapeHtml(b.description || '')}</div>${b.notInPlan ? '<div class="sdk-card-sub module-needs"><i class="fa-solid fa-circle-info fa-fw" aria-hidden="true"></i> Not in your plan.</div>' : bundledNeeds(b)}</div>
         <button class="btn btn-primary" data-bundled-action="install" data-bundled-id="${escapeHtml(b.id)}" type="button" ${b.notInPlan ? `disabled title="Your plan does not include this ${escapeHtml(word('module'))}"` : ''}>Install</button>
       </div>`).join('')}`;
     list.appendChild(box);
   } else if (moduleFilter === 'available' && !shown.length && !builtins.length) {
     const none = document.createElement('div');
     none.className = 'panel';
-    none.innerHTML = '<p class="hint">Nothing new to install or turn on right now.</p>';
+    none.innerHTML = '<p class="sdk-card-sub">Nothing new to install or turn on right now.</p>';
     list.appendChild(none);
   }
 }
 
-// What happened, said on the Configuration tab and on the module's tab while it is shown.
+// What happened, said in Turn on and in the module's place while it is shown.
 function sayModules(text, error = false) {
   say($('modules-status'), text, error);
   const here = $('module-tab-status');
-  if (here && !$('module-part-module').hidden) say(here, text, error);
+  if (here && moduleOfSection(current) && modulePart !== 'conference') say(here, text, error);
 }
 
 // A built-in module's switch (the conference): it goes through the same enable step as a module.
-$('tab-modules').addEventListener('change', async (event) => {
+$('manage').addEventListener('change', async (event) => {
   const input = event.target.closest('[data-builtin-toggle]');
   if (!input) return;
   const b = builtinModules.find((x) => x.id === input.dataset.builtinToggle);
@@ -2052,7 +2128,7 @@ $('tab-modules').addEventListener('change', async (event) => {
 
 // An installed module's switch (#264): on approves what it asks for (said first when it waits for approval); off asks
 // first when other modules need it, and turns them off too.
-$('tab-modules').addEventListener('change', async (event) => {
+$('manage').addEventListener('change', async (event) => {
   const input = event.target.closest('[data-module-enabled]');
   if (!input) return;
   const m = installedModules.find((x) => x.id === input.dataset.moduleEnabled);
@@ -2079,7 +2155,7 @@ $('tab-modules').addEventListener('change', async (event) => {
 });
 
 // Install or update a module that ships with this server, by building it here.
-$('tab-modules').addEventListener('click', async (event) => {
+$('manage').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-bundled-action]');
   if (!button) return;
   button.disabled = true;
@@ -2110,7 +2186,7 @@ $('module-install').addEventListener('click', async () => {
   }
 });
 
-$('tab-modules').addEventListener('click', async (event) => {
+$('manage').addEventListener('click', async (event) => {
   const mode = event.target.closest('[data-module-runmode]');
   if (!mode) return;
   const m = installedModules.find((x) => x.id === mode.closest('.module-card').dataset.id);
@@ -2125,7 +2201,7 @@ $('tab-modules').addEventListener('click', async (event) => {
   }
 });
 
-$('tab-modules').addEventListener('click', async (event) => {
+$('manage').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-module-action]');
   if (!button) return;
   const card = button.closest('.module-card');
@@ -2164,7 +2240,7 @@ $('tab-modules').addEventListener('click', async (event) => {
   }
 });
 
-$('tab-modules').addEventListener('change', async (event) => {
+$('manage').addEventListener('change', async (event) => {
   if (event.target.matches('[data-module-version]')) {
     // Switching is only offered for a version that is not the running one.
     const card = event.target.closest('.module-card');
@@ -2173,38 +2249,59 @@ $('tab-modules').addEventListener('change', async (event) => {
   }
 });
 
-// The Modules tab's row (#264): Configuration, Conference while it is on (its settings are its call features), then each installed module that is on, by the name it is shown as. Drawn again only when the list changes.
+// The Modules group's places (plan-settings-cleanup.md, step 3; the name test): Conference while it is on (its call features),
+// then each installed module that is on and has settings here (its manifest's environment settings, calendar sharing or Show
+// in the menu: isConfigurable), by the name it is shown as. A module that is on with nothing to set here is under Others. A
+// place whose module goes (turned off, uninstalled) is hidden, never left empty; it comes back with its module.
 const builtinHasTab = (b) => b.id === 'conference' && b.switchable && b.enabled;
 const moduleHasTab = (m) => m.enabled && !m.outdated;
-function moduleTabIds() {
-  return ['config', ...builtinModules.filter(builtinHasTab).map((b) => b.id), ...installedModules.filter(moduleHasTab).map((m) => m.id)];
-}
-let moduleTabsDrawn = '';
-function renderModuleTabs() {
-  const strip = $('module-subtabs');
-  const named = (m) => [m.id, shownName(m)];
-  const want = [...builtinModules.filter(builtinHasTab).map(named), ...installedModules.filter(moduleHasTab).map(named)];
-  const key = JSON.stringify(want);
-  if (key === moduleTabsDrawn) return;
-  moduleTabsDrawn = key;
-  for (const b of [...strip.querySelectorAll('.subtab')]) if (b.dataset.modulePart !== 'config') b.remove();
-  for (const [id, name] of want) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'subtab';
-    b.dataset.modulePart = id;
-    b.textContent = name;
-    strip.append(b);
+const moduleHasPlace = (m) => moduleHasTab(m) && isConfigurable(m);
+let envModules = []; // GET /api/module-settings/environment: the modules' settings for everywhere, read once per list
+function renderModulePlaces() {
+  const want = [...builtinModules.filter(builtinHasTab), ...installedModules.filter(moduleHasPlace)];
+  const named = new Map(want.map((m) => [m.id, shownName(m)]));
+  for (const m of want) {
+    const id = moduleSection(m.id);
+    let section = place.section(id);
+    if (!section) {
+      // In order: Conference first, then by name, Others last.
+      const name = shownName(m);
+      const later = m.id === 'conference' ? null : place.ids().map(moduleOfSection).filter((x) => x && x !== 'conference' && named.has(x) && named.get(x).localeCompare(name) > 0)[0];
+      const first = place.ids().map(moduleOfSection).find((x) => x && x !== 'conference');
+      const before = m.id === 'conference' ? (first ? moduleSection(first) : 'others') : later ? moduleSection(later) : 'others';
+      section = place.add('modules', { id, label: name, title: name, icon: shownIcon(m), lede: moduleLede(name) }, { before });
+      if (m.id === 'conference') section.append(...$('module-part-conference').parentElement.childNodes);
+    }
+    place.setLabel(id, named.get(m.id));
+    section.querySelector('.sdk-place-title').textContent = named.get(m.id);
+    section.querySelector('.sdk-place-lede').textContent = moduleLede(named.get(m.id));
+    place.setShown(id, true);
+  }
+  for (const id of place.ids()) {
+    const mod = moduleOfSection(id);
+    if (!mod || named.has(mod)) continue;
+    if (current === id) place.select('modules'); // its module went: Turn on, where it was
+    place.setShown(id, false);
   }
 }
+// Others: a card for each module that is on and has no place of its own, everything on it (what it asks for, its versions and
+// Uninstall), as Turn on shows a module that is off.
+function renderOthers() {
+  const others = installedModules.filter((m) => moduleHasTab(m) && !moduleHasPlace(m));
+  $('others-list').replaceChildren(...others.map((m) => moduleCard(m, 'full')));
+  if (!others.length && current === 'others') place.select('modules');
+  place.setShown('others', others.length > 0);
+}
+// The link from a module's card to where the rest of it is: its place, else its card under Others.
+const moduleHref = (m) => `#modules/${encodeURIComponent(m.id)}`;
 
-// The tab shown, drawn from the list as it is now: Conference's card, or an installed module's card, its settings and
+// The place shown, drawn from the list as it is now: Conference's card, or an installed module's card, its settings and
 // the rest. The settings (module-config.html's markup) are drawn again only for another module, version or state, so
 // a refresh of the list never drops what someone is typing in them.
 let moduleConfigKey = '';
 let moduleConfigSeq = 0;
 function drawModuleTab() {
-  if (modulePart === 'config') return;
+  if (!modulePart) return;
   if (modulePart === 'conference') {
     const b = builtinModules.find((x) => x.id === 'conference');
     if (b) $('conference-card').replaceChildren(builtinCard(b));
@@ -2212,13 +2309,9 @@ function drawModuleTab() {
   }
   const m = installedModules.find((x) => x.id === modulePart);
   if (!m) return;
-  if (m.id === AI_MODULE) {
-    if (!aiFormLoaded) { aiFormLoaded = true; aiForm.load(); }
-    loadAiSees();
-    loadAiUse();
-  }
   $('module-tab-card').replaceChildren(moduleCard(m, 'tab'));
   $('module-tab-more').replaceChildren(moduleCard(m, 'more'));
+  $('stream-key-section').hidden = m.id !== 'stream'; // the access key OBS views and Coffee Pub Studio use: Stream's
   const key = `${m.id}:${m.version}:${m.enabled}`;
   if (key !== moduleConfigKey) drawModuleSettings(m, key);
 }
@@ -2234,20 +2327,26 @@ async function drawModuleSettings(m, key) {
   } catch (err) {
     if (!live()) return;
     moduleConfigKey = '';
-    box.innerHTML = `<div class="panel"><p class="status error">The settings could not be read (${escapeHtml(err.message)}). Reload the page to try again.</p></div>`;
+    box.innerHTML = `<p class="status error">The settings could not be read (${escapeHtml(err.message)}). Reload the page to try again.</p>`;
     return;
   }
   if (!live()) return;
-  // The card above already names the module and says what it does: the copy keeps only its settings, under a heading.
+  // The card above already names the module and says what it does: the copy keeps only its settings, under a heading, flat in
+  // the place (not a card of its own).
+  section.classList.remove('panel');
+  section.classList.add('sdk-section');
   section.querySelector('.module-head').hidden = true;
   section.querySelector('#cfg-desc').hidden = true;
-  const heading = document.createElement('h2');
+  const heading = document.createElement('h4');
+  heading.className = 'sdk-section-title';
   heading.textContent = 'Settings';
   section.prepend(heading);
   box.append(section);
   applyWords(section);
   try {
-    await drawModuleConfig(m, { live });
+    // The one list of environment settings, read with the module list (renderModuleSettings' `modules`); help over a line
+    // goes behind More, as in every settings place.
+    await drawModuleConfig(m, { live, modules: envModules, place: true });
   } catch (err) {
     if (live()) sayModules(err.message, true);
   }
@@ -2321,7 +2420,7 @@ $('save-icons').addEventListener('click', async () => {
 // Site images (icon, sign-in background): click the picture to change it,
 // Remove to clear it. The icon falls back to the built-in one when unset.
 function renderSiteImages(b) {
-  for (const slot of document.querySelectorAll('#tab-environment [data-site]')) {
+  for (const slot of document.querySelectorAll('#manage [data-site]')) {
     const name = slot.dataset.site;
     const has = name === 'icon' ? b.hasIcon : b.hasBackground;
     const img = slot.querySelector('img');
@@ -2340,12 +2439,14 @@ async function saveSiteImage(name, file) {
   try {
     await api('PUT', `/api/settings/${name}`, file, file.type);
     renderSiteImages(await loadBranding());
-    say($('settings-status'), `${name} saved`);
+    say(siteStatus(name), `${name} saved`);
   } catch (err) {
-    say($('settings-status'), err.message, true);
+    say(siteStatus(name), err.message, true);
   }
 }
-$('tab-environment').addEventListener('change', async (event) => {
+// Each picture's status line is its section's: the icon's in Basics, the sign-in background's in Sign-in.
+const siteStatus = (name) => $(name === 'icon' ? 'settings-status' : 'login-status');
+$('manage').addEventListener('change', async (event) => {
   const input = event.target;
   if (input.type !== 'file' || !input.closest('[data-site]')) return;
   const file = input.files[0];
@@ -2353,23 +2454,23 @@ $('tab-environment').addEventListener('change', async (event) => {
   await saveSiteImage(input.closest('[data-site]').dataset.site, file);
   input.value = '';
 });
-$('tab-environment').addEventListener('click', async (event) => {
+$('manage').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-action="site-library"]');
   if (!button) return;
   const file = await pickBackground({ title: 'Choose the sign-in background' });
   if (file) await saveSiteImage(button.closest('[data-site]').dataset.site, file);
 });
 
-$('tab-environment').addEventListener('click', async (event) => {
+$('manage').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-action="site-clear"]');
   if (!button) return;
   const name = button.closest('[data-site]').dataset.site;
   try {
     await api('DELETE', `/api/settings/${name}`);
     renderSiteImages(await loadBranding());
-    say($('settings-status'), `${name} removed`);
+    say(siteStatus(name), `${name} removed`);
   } catch (err) {
-    say($('settings-status'), err.message, true);
+    say(siteStatus(name), err.message, true);
   }
 });
 
@@ -2466,16 +2567,16 @@ $('stream-show').addEventListener('click', () => {
   streamShown = !streamShown;
   showStreamKey();
 });
-$('stream-copy').addEventListener('click', () => copy(streamKey, $('settings-status')));
+$('stream-copy').addEventListener('click', () => copy(streamKey, $('stream-status')));
 $('stream-regen').addEventListener('click', async () => {
   if (!await confirmDialog({ title: 'Regenerate the access key?', message: 'Every link made with it and the Studio app need the new one.', action: 'Regenerate', kind: 'destructive' })) return;
   try {
     ({ streamKey } = await api('POST', '/api/stream-key/regenerate'));
     showStreamKey();
     for (const user of users) fill(cardFor(user), user);
-    say($('settings-status'), 'new access key');
+    say($('stream-status'), 'new access key');
   } catch (err) {
-    say($('settings-status'), err.message, true);
+    say($('stream-status'), err.message, true);
   }
 });
 
@@ -2491,6 +2592,15 @@ function mfaBypassBanner() {
   b.querySelector('.sdk-banner-text').textContent = `The lockout bypass is on: ${word('owner', { many: true })} and the admin are not asked for their two-step code. Reset your factor on your profile if you need to, then turn ADMIN_MFA_LOCKOUT_BYPASS off on the server.`;
   const topbar = document.querySelector('.topbar');
   if (topbar) topbar.after(b); else document.body.prepend(b);
+}
+
+// You: the person's own here (their role in this environment), and their profile for everywhere.
+function paintYou() {
+  if (!me) return;
+  $('you-name').textContent = me.displayName || me.login || '';
+  $('you-role').textContent = `${roleLabel(me)} of this ${word('environment')}`;
+  $('you-pic').src = imgUrl(me.key, 'profile');
+  $('you-pic').hidden = false;
 }
 
 // --- the environment on a hosted server -----------------------------------------------------------------------------
@@ -2535,7 +2645,7 @@ async function loadTemplate() {
 // The banner's Review: Manage's Template tab at the offer's panel, brought back if "Not now" put it away.
 function reviewTemplateOffer() {
   offerPutAway = false;
-  if (tabNow === 'template' && !$('tab-template').hidden) renderTemplateOffer(); else selectTab('template');
+  if (current === 'template' && tplPart === 'main') renderTemplateOffer(); else openAddress('template');
   renderTemplateOffer();
   const box = $('template-offer');
   box.scrollIntoView({ block: 'start' });
@@ -2543,17 +2653,8 @@ function reviewTemplateOffer() {
 }
 // The Template tab's own badge while the offer is open: it waits for the owner's Apply, even after "Not now".
 function renderTemplateBadge() {
-  const tab = $('template-tab');
   const open = Boolean(madeFrom && madeFrom.offerOpen);
-  tab.textContent = 'Template';
-  tab.title = open ? offerNote(madeFrom) : '';
-  if (open) {
-    const badge = document.createElement('span');
-    badge.className = 'badge update-badge';
-    badge.setAttribute('aria-hidden', 'true');
-    badge.textContent = '1';
-    tab.append(badge);
-  }
+  rowBadge('template', open ? 1 : 0, open ? offerNote(madeFrom) : '');
 }
 // The chooser: every template this environment may use. Every environment has one, so there is no "none" choice. Switch only once
 // another is chosen. When its template is gone (this server no longer has it, or none is recorded) nothing is selected: it starts on
@@ -2687,10 +2788,10 @@ function renderTemplateNote() {
     $('template-skipped').hidden = true;
     return;
   }
-  $('template-made').innerHTML = `<strong>Uses the ${escapeHtml(templateName(madeFrom))} template.</strong>${madeFrom.version ? ` <span class="hint">Version ${escapeHtml(String(madeFrom.version))}${templateUpdated(madeFrom) ? `, updated: review what's new` : ''}</span>` : ''}`;
+  $('template-made').innerHTML = `<strong>Uses the ${escapeHtml(templateName(madeFrom))} template.</strong>${madeFrom.version ? ` <span class="sdk-card-sub">Version ${escapeHtml(String(madeFrom.version))}${templateUpdated(madeFrom) ? `, updated: review what's new` : ''}</span>` : ''}`;
   const modulesTab = '#modules'; // the Modules tab's address
   const modulesLink = `<a href="${modulesTab}">${escapeHtml(word('module', { many: true, cap: true }))}</a>`;
-  const item = (icon, title, detail) => `<li><i class="fa-solid fa-${icon} fa-fw" aria-hidden="true"></i><div><strong>${title}</strong>${detail ? `<div class="hint">${detail}</div>` : ''}</div></li>`;
+  const item = (icon, title, detail) => `<li><i class="fa-solid fa-${icon} fa-fw" aria-hidden="true"></i><div><strong>${title}</strong>${detail ? `<div class="sdk-card-sub">${detail}</div>` : ''}</div></li>`;
   const items = (madeFrom.skipped || []).map((x) => {
     const installed = installedModules.find((m) => m.id === x.id);
     if (installed && installed.enabled) return ''; // turned on since: nothing left to do
@@ -2711,7 +2812,7 @@ function renderTemplateNote() {
   }).filter(Boolean);
   const box = $('template-skipped');
   box.hidden = !items.length;
-  box.innerHTML = items.length ? `<p class="hint">Left out:</p><ul>${items.join('')}</ul>` : '';
+  box.innerHTML = items.length ? `<p class="sdk-card-sub">Left out:</p><ul>${items.join('')}</ul>` : '';
 }
 
 // --- the pages of one template: Environment Basics and Experience Labels ---------------------------------------------------
@@ -2786,7 +2887,7 @@ async function drawTplPage(kind) {
     await loadCatalog();
     if (mine !== tplDrawing || tplPart !== kind) return;
     box.innerHTML = labelsHtml(t, { editable, environmentParts: forEnvironment, extra: moduleLabelsHtml(t, { editable, catalog: templateCatalog(true), word }) })
-      + (forEnvironment ? '' : `<p class="hint">The home page's name and the Lobby come from the ${escapeHtml(templateName(tplList.find((c) => c.id === madeFrom?.id) || madeFrom))} template, this ${escapeHtml(word('environment'))}'s own.</p>`);
+      + (forEnvironment ? '' : `<p class="sdk-hint">Home's name and the Lobby come from the ${escapeHtml(templateName(tplList.find((c) => c.id === madeFrom?.id) || madeFrom))} template.</p>`);
     drawOwnWords(forEnvironment);
   }
   panel.querySelector('[data-tpl-save]').hidden = !editable;
@@ -2844,13 +2945,13 @@ function drawOwnWords(forEnvironment) {
   const keys = Object.keys(ownWords || {});
   box.hidden = !forEnvironment || !keys.length;
   if (box.hidden) return;
-  box.innerHTML = `<p class="hint">You set your own ${keys.map((k) => escapeHtml(word(k))).join(' and ')} word before: ${keys.map((k) => `${escapeHtml(ownWords[k].one)} / ${escapeHtml(ownWords[k].many)}`).join(', ')}. It reads instead of the template's.</p><button class="btn btn-small" type="button" data-own-words-reset>Use the template's</button>`;
+  box.innerHTML = `<p class="sdk-card-sub">You set your own ${keys.map((k) => escapeHtml(word(k))).join(' and ')} word before: ${keys.map((k) => `${escapeHtml(ownWords[k].one)} / ${escapeHtml(ownWords[k].many)}`).join(', ')}. It reads instead of the template's.</p><button class="btn btn-small" type="button" data-own-words-reset>Use the template's</button>`;
 }
 function drawOwnIcon(forEnvironment) {
   const box = $('tpl-own-icon');
   box.hidden = !forEnvironment || !ownHomeIcon;
   if (box.hidden) return;
-  box.innerHTML = `<p class="hint"><i class="fa-solid fa-${escapeHtml(ownHomeIcon)} fa-fw" aria-hidden="true"></i> You set your own home icon before. It shows instead of the template's.</p><button class="btn btn-small" type="button" data-own-icon-reset>Use the template's</button>`;
+  box.innerHTML = `<p class="sdk-card-sub"><i class="fa-solid fa-${escapeHtml(ownHomeIcon)} fa-fw" aria-hidden="true"></i> Your own home icon, set before, shows instead of the template's.</p><button class="btn btn-small" type="button" data-own-icon-reset>Use the template's</button>`;
 }
 for (const id of ['tpl-basics-card', 'words-panel', 'tpl-workspace-card', 'tpl-phases-card', 'tpl-reactions-card', 'tpl-modules-card']) {
   const panel = $(id);
@@ -2904,8 +3005,8 @@ function renderTplList() {
     const id = escapeHtml(t.id);
     const used = [t.environment ? `Used by this ${escapeHtml(word('environment'))}` : '', t.spaces ? `${t.spaces} ${escapeHtml(word('space', { many: t.spaces !== 1 }))}` : ''].filter(Boolean).join(', ');
     const own = t.source === 'own';
-    return `<li class="sdk-row list-row tpl-row" data-tpl="${id}"><div class="tpl-row-text"><strong>${escapeHtml(t.name || t.id)}</strong> <span class="sdk-status" data-tone="neutral">${escapeHtml(kindOf(t))}</span> <span class="hint">Version ${escapeHtml(String(t.version || 1))}${used ? `. ${used}` : ''}</span>`
-      + `<div class="hint">${escapeHtml(t.description || '')}${t.copiedFrom ? ` Copied from ${escapeHtml(templateName(tplList.find((x) => x.id === t.copiedFrom.id) || t.copiedFrom))}.` : ''}</div></div>`
+    return `<li class="sdk-row list-row tpl-row" data-tpl="${id}"><div class="tpl-row-text"><strong>${escapeHtml(t.name || t.id)}</strong> <span class="sdk-status" data-tone="neutral">${escapeHtml(kindOf(t))}</span> <span class="sdk-card-sub">Version ${escapeHtml(String(t.version || 1))}${used ? `. ${used}` : ''}</span>`
+      + `<div class="sdk-card-sub">${escapeHtml(t.description || '')}${t.copiedFrom ? ` Copied from ${escapeHtml(templateName(tplList.find((x) => x.id === t.copiedFrom.id) || t.copiedFrom))}.` : ''}</div></div>`
       + `<div class="tpl-row-actions"><a class="btn btn-small" href="#template/${id}/basics">${own ? 'Edit' : 'Open'}</a>`
       + `<button class="btn btn-small" type="button" data-tpl-action="copy">Copy</button>`
       + `<a class="btn btn-small" href="/api/templates/${encodeURIComponent(t.id)}/export" download>Export</a>`
@@ -3030,7 +3131,7 @@ function renderEnvironment() {
   const plan = e.plan || {};
   const use = e.usage || {};
   $('env-plan-pill').textContent = plan.name ? `${plan.name} plan` : 'no plan';
-  $('env-hint').textContent = `${e.name || environment.name} is at ${environment.slug}: its people, ${word('space', { many: true })}, settings and ${word('module', { many: true })} are its own. What the plan allows, and what is used:`;
+  $('env-hint').textContent = `${e.name || environment.name}, at ${environment.slug}: what the plan allows, and what is used.`;
   const rows = [
     [word('member', { many: true, cap: true }), use.members ?? 0, plan.members, (n) => `${n}`],
     ['Storage', use.storageBytes ?? 0, plan.storageBytes, gb],
@@ -3100,15 +3201,10 @@ let weatherTerms = null; // the Weather terms section, wired once the environmen
 
 async function init() {
   renderTopbar();
-  // The tabs in the top bar (#262), as a space's layout tabs are; the page bar's row is left for navigation inside a tab.
-  $('subtabs').toggleAttribute('data-top-bar', true);
-  renderPageBar({ name: 'Manage', icon: 'gear', controls: [$('subtabs')] }); // the page bar (plan-two-zone-nav.md), its tabs in the top bar
-  // The page bar's row: the Environment tab's parts, while that tab is shown (#261).
-  rowTabs({ strip: $('env-subtabs'), label: `${word('environment', { cap: true })} settings`, visible: () => tabNow === 'environment' });
-  // And the Modules tab's: Configuration and a tab per module that is on (#264), while that tab is shown.
-  rowTabs({ strip: $('tpl-subtabs'), label: 'Template', visible: () => tabNow === 'template' });
-  rowTabs({ strip: $('module-subtabs'), label: word('module', { many: true, cap: true }), visible: () => tabNow === 'modules' });
-  requestAnimationFrame(() => { for (const id of ['env-subtabs', 'tpl-subtabs', 'module-subtabs']) scrollToChosen($(id)); }); // a link to a part: its tab in view in the row
+  renderPageBar({ name: 'Manage', icon: 'gear' }); // the page bar (plan-two-zone-nav.md); its sections are the settings place's list
+  // The page bar's row: the Template section's pages, while that section is shown.
+  rowTabs({ strip: $('tpl-subtabs'), label: 'Template', visible: () => current === 'template' });
+  requestAnimationFrame(() => scrollToChosen($('tpl-subtabs'))); // a link to a page: its tab in view in the row
   await loadBranding();
   wireOverlayBack(word('space', { many: true, cap: true }));
   try {
@@ -3133,6 +3229,8 @@ async function init() {
     fillCurrencies(settings.currency || 'USD');
     useOwnerSettings(settings);
     setWords(settings.words);
+    paintPlaceWords(settings.environmentName);
+    paintYou();
     renderTemplateNote();
     await loadThemes();
     await loadRoles();
@@ -3158,14 +3256,14 @@ async function init() {
     await loadUsers();
     showAgent(); // an address that names an agent, now the users are in
     logReady = true;
-    if (tabNow === 'log') showLog(); // an address that opened the Log tab, now the words and the people are in
+    if (current === 'log') showLog(); // an address that opened Log, now the words and the people are in
     await loadEnvironment();
     tplReady = true;
     await loadTemplate();
     if (!environment.hosted) await flightSchedule.load(); // a hosted server's is the host console's: no section here
     weatherTerms = wireServiceTerms('/api/weather/terms', environment.hosted ? 'hosted' : 'single'); // an owner sees the status; only a single install's administrator accepts
     await weatherTerms.load();
-    if (firstHash && !TABS.includes(firstHash) && !ENV_PARTS.includes(firstHash)) selectTab(firstHash); // a section drawn just now
+    if (firstHash && location.hash === openedAs) openAddress(firstHash); // a section shown or drawn just now (AI, a module's place)
     setInterval(refreshLive, 5000);
   } catch (err) {
     location.href = '/login?next=/admin';

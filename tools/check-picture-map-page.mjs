@@ -37,7 +37,7 @@ test('the upload is an XHR PUT of the file, as octet-stream, with progress and t
   assert.match(ms, /accessKeyHeaders/);
 });
 test('after an upload or a Clear the settings are read again; Clear and delete name the folder', () => {
-  assert.equal((ms.match(/await renderModuleSettings\(container, \{ scope, space, only, heading \}\);\n\s+sayUpload/g) || []).length, 2);
+  assert.equal((ms.match(/await renderModuleSettings\(container, \{ scope, space, only, heading, place \}\);\n\s+sayUpload/g) || []).length, 2);
   assert.match(ms, /files\/\$\{encodeURIComponent\(name\)\}\?folder=\$\{encodeURIComponent\(row\.dataset\.folder\)\}/);
   assert.match(ms, /\$\{folder \? `\?folder=\$\{encodeURIComponent\(folder\)\}` : ''\}/);
 });

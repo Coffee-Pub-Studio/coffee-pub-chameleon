@@ -407,10 +407,12 @@ function readCard(card, module) {
 //     Save sends them: { modules, changes(), saved(id), sectionOf(id) }. `changes()` is [{ id, name, values }] for each
 //     module whose values differ from what was drawn; `saved(id)` makes the values now shown the ones to compare with;
 //     `sectionOf(id)` is the module's section (its element). `onChange()` is told after any edit (and after a file is deleted).
+// `place: true` (Manage's module places, plan-settings-cleanup.md, step 3): the cards keep their Saves, and each setting's help is
+// drawn as in the draft mode (a helper line, or behind More).
 // The answer is null when there is nothing to set (or the person may not set it). `modules`, when given, is the list
 // GET /api/module-settings/<scope> answered already (the Set up panel reads it once and draws each module in its own place),
 // so it is not asked again.
-export async function renderModuleSettings(container, { scope, space = null, only = '', heading = true, draft = false, onChange = null, modules: given = null }) {
+export async function renderModuleSettings(container, { scope, space = null, only = '', heading = true, draft = false, place = false, onChange = null, modules: given = null }) {
   container.hidden = true;
   let modules;
   if (Array.isArray(given)) modules = given;
@@ -431,7 +433,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
   container.innerHTML = modules.map((m) => `
     <div class="module-settings-card${draft ? ' module-settings-draft' : ''}" data-module="${escapeHtml(m.id)}"${draft && heading ? ` role="group" aria-labelledby="module-settings-name-${escapeHtml(m.id)}"` : ''}>
       ${heading ? headingHtml(m) : ''}
-      <div class="module-settings-fields">${m.settings.map((d) => `<div class="module-setting"${d.locked ? ' data-locked' : ''}${d.showWhen ? ` data-when-key="${escapeHtml(d.showWhen.key)}" ${d.showWhen.not !== undefined ? `data-when-not="${escapeHtml(d.showWhen.not)}"` : `data-when-value="${escapeHtml(d.showWhen.value)}"`}` : ''}>${control(d, draft)}${helpHtml(d.help, draft)}${markLine(d, draft)}</div>`).join('')}</div>
+      <div class="module-settings-fields">${m.settings.map((d) => `<div class="module-setting"${d.locked ? ' data-locked' : ''}${d.showWhen ? ` data-when-key="${escapeHtml(d.showWhen.key)}" ${d.showWhen.not !== undefined ? `data-when-not="${escapeHtml(d.showWhen.not)}"` : `data-when-value="${escapeHtml(d.showWhen.value)}"`}` : ''}>${control(d, draft)}${helpHtml(d.help, draft || place)}${markLine(d, draft)}</div>`).join('')}</div>
       ${draft ? '' : '<div class="row"><button class="btn btn-primary btn-small" data-save type="button">Save</button><span class="status" data-status></span></div>'}
     </div>`).join('');
   // What the chosen option says (its own help, more than a line can hold), and the settings that only apply to a choice.
@@ -475,7 +477,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
       useBtn.disabled = true;
       try {
         const answer = await api('PUT', `/api/modules/${encodeURIComponent(module.id)}/settings/${scope}`, { values: { [def.key]: null }, ...(space ? { space } : {}) });
-        if (!draft) { await renderModuleSettings(container, { scope, space, only, heading }); return; }
+        if (!draft) { await renderModuleSettings(container, { scope, space, only, heading, place }); return; }
         const fresh = (answer.settings || []).find((d) => d.key === def.key);
         if (fresh) Object.assign(def, fresh);
         const el = card.querySelector(`[data-key="${CSS.escape(def.key)}"]`);
@@ -504,7 +506,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
       try {
         await api('DELETE', `/api/modules/${encodeURIComponent(module.id)}/files/${encodeURIComponent(name)}${folder ? `?folder=${encodeURIComponent(folder)}` : ''}`);
         if (!draft) {
-          await renderModuleSettings(container, { scope, space, only, heading });
+          await renderModuleSettings(container, { scope, space, only, heading, place });
           return;
         }
         // In the draft mode the other edits stay: the file's row goes, and the baseline forgets it too, so a file that
@@ -534,7 +536,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
       const line = row.querySelector('[data-upload-status]');
       try {
         await api('DELETE', `/api/modules/${encodeURIComponent(module.id)}/files/${encodeURIComponent(name)}?folder=${encodeURIComponent(row.dataset.folder)}`);
-        await renderModuleSettings(container, { scope, space, only, heading });
+        await renderModuleSettings(container, { scope, space, only, heading, place });
         sayUpload(container, row.dataset.upload, `${name} cleared.`);
       } catch (err) {
         clearBtn.disabled = false;
@@ -614,7 +616,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
     clear.disabled = true;
     try {
       await sendFile(module.id, row.dataset.folder, file, (text) => { line.textContent = text; });
-      await renderModuleSettings(container, { scope, space, only, heading });
+      await renderModuleSettings(container, { scope, space, only, heading, place });
       sayUpload(container, row.dataset.upload, `${file.name} uploaded.`);
     } catch (err) {
       input.disabled = false;
