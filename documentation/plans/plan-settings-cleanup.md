@@ -125,7 +125,8 @@ Taken on the planner's lean (Thomas can change any of them):
 - Tags and Service terms stay with the thing overall: tags are shared by every module, and the terms cover several.
 - No personal settings are invented for a space (notifications, "where I open first"): the code has none today.
 - A module setting stored one level up (Budget's categories, when polls close) shows in the space's module place as
-  a link to its place one level up, never as a copy.
+  a link to its place one level up, never as a copy. Only owners and the admin are shown that link; a moderator is not
+  (Thomas, 2026-12-11).
 - The bar hides on a section with nothing to save (only actions that happen at once, such as an invite link).
 - The note at the top of each tab ("Saved with Save") goes; an action that happens at once says so on itself.
 - "(optional)" stays on labels for now (the form standard left it as an assumption).
@@ -324,6 +325,5 @@ words) is not in decisions 11 to 14 and is left as it is.
 
 Nothing blocks the build. For later, and not part of these steps:
 
-- **The moderator's view:** a moderator sees only Phases, Layout, Modules and the one Close switch; how that looks in
-  the side list is not drawn yet.
+- **The moderator's view:** decided and drawn. Thomas, 2026-12-11 (recorded in [plan-timesheets-invoicing](plan-timesheets-invoicing.md), decision 7): a moderator cannot read environment-level data, owner and admin only. A moderator's module places show space and person settings only, never environment ones, and the "For the whole environment" link is for owners and the admin. The view shipped: Phases, Layout, Tags, the module places and You; no Basics, People, AI or Delete. Still open: whether the server, and not only the page, refuses a moderator an environment-scope key of a module (today it counts a moderator as a member there), and what a moderator can then do in a module whose work needs environment data (Invoices, see its plan).
 - **Template editors** that span Manage and the host console.
