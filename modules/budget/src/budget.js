@@ -72,6 +72,8 @@
     target: host.space() && host.space().budget ? host.space().budget : null, // { amount?, currency? } or null
     canTarget: false, // may this person change the target (owner, admin, a moderator of this space)
     readers: [], // the ids of the other modules on in this space that read billable work (host.billable.readers)
+    links: new Map(), // cost id -> the summaries of what points at it (an invoice marks a cost Invoiced); see loadLinks
+    hiddenLinks: new Map(), // cost id -> how many of those this person can't see
     view: 'overview',
     groupBy: 'day',
     sort: 'date-asc',
@@ -160,6 +162,41 @@
     if (state.loaded) render();
   });
   const pointer = (id) => host.objects.make('cost', id);
+
+  // --- what points at the costs: an invoice marks one "Invoiced" -------------------------------------------------------------
+  // A link from a module that reads billable work (state.readers) is an invoice. When the host also says how many links point at a
+  // cost from what this person can't see (`withheld` on its row), that is "On an invoice you can't see". Only Budget's own costs
+  // are asked about (a pulled-in cost belongs to the module it came from).
+  let linksAsked = 0;
+  async function loadLinks() {
+    if (!host.objects || !host.objects.linksToAll || !state.readers.length) { if (state.links.size || state.hiddenLinks.size) { state.links = new Map(); state.hiddenLinks = new Map(); if (state.loaded) render(); } return; }
+    const ids = [...state.costs.keys()];
+    const ask = ++linksAsked;
+    const next = new Map();
+    const hidden = new Map();
+    for (let i = 0; i < ids.length; i += 200) {
+      let answer = [];
+      try { answer = await host.objects.linksToAll(ids.slice(i, i + 200).map(pointer)); } catch (err) { return; }
+      for (const row of Array.isArray(answer) ? answer : []) {
+        if (!row || !row.ref) continue;
+        if (Array.isArray(row.summaries)) next.set(row.ref.id, row.summaries);
+        if (Number(row.withheld) > 0) hidden.set(row.ref.id, Number(row.withheld));
+      }
+    }
+    if (ask !== linksAsked) return;
+    state.links = next;
+    state.hiddenLinks = hidden;
+    if (state.loaded) render();
+  }
+  host.on('links', () => { loadLinks().catch(() => {}); });
+  // 'shown' (on an invoice this person sees), 'hidden' (on one they can't see) or ''.
+  function invoicedOf(id) {
+    if (!state.readers.length) return '';
+    const list = state.links.get(id) || [];
+    if (list.some((x) => x && x.ref && state.readers.includes(x.ref.module))) return 'shown';
+    return state.hiddenLinks.get(id) ? 'hidden' : '';
+  }
+  const INVOICED_WORDS = { shown: 'Invoiced', hidden: 'On an invoice you can\'t see' };
   async function saveCost(c, version) {
     const id = c.id && c.id !== 'new' ? c.id : host.util.id();
     const value = costValue(c, catRow(state.cats, c.category).label);
@@ -392,6 +429,7 @@
     setIcon(el.querySelector('.mark [data-icon]'), r.icon);
     const sub = [r.label, c.date ? dayShort(c.date) : '', c.paidBy ? `Paid by ${nameOrLeft(c.paidBy)}` : ''].filter(Boolean).join(' · ');
     const paid = c.actual ? money(c.actual) : '';
+    const invoiced = c.pulled ? '' : invoicedOf(c.id);
     fill(el, {
       title: c.title,
       sub,
@@ -400,8 +438,9 @@
         ? (c.actual ? (c.estimate ? `estimated ${money(c.estimate)}` : '') : c.planned ? 'estimated' : '')
         : c.actual ? (c.planned ? `of ${money(c.planned)} planned` : '') : c.planned ? 'planned' : '',
       source: c.pulled ? `From ${c.source.name}` : '',
+      invoiced: invoiced ? INVOICED_WORDS[invoiced] : '',
     });
-    el.querySelector('.cost-main').setAttribute('aria-label', `${c.title}, ${sub}, ${paid ? `${paid} paid` : c.planned ? `${money(c.planned)} ${c.pulled ? 'estimated' : 'planned'}` : 'no amount'}.${c.pulled ? ` From ${c.source.name}. Open in ${c.source.name}` : ` ${canEdit ? 'Change it' : 'Open it'}`}`);
+    el.querySelector('.cost-main').setAttribute('aria-label', `${c.title}, ${sub}, ${paid ? `${paid} paid` : c.planned ? `${money(c.planned)} ${c.pulled ? 'estimated' : 'planned'}` : 'no amount'}.${invoiced ? ` ${INVOICED_WORDS[invoiced]}.` : ''}${c.pulled ? ` From ${c.source.name}. Open in ${c.source.name}` : ` ${canEdit ? 'Change it' : 'Open it'}`}`);
     return el;
   }
   function renderCosts() {
@@ -558,6 +597,9 @@
     $('editor-title').textContent = id ? (readOnly ? shown.title : 'Change this cost') : 'Add a cost';
     $('f-readonly').textContent = readOnly ? `You can look at the costs but not change them.` : '';
     hide($('f-readonly'), !readOnly);
+    const invoiced = id ? invoicedOf(id) : '';
+    $('f-invoiced').textContent = invoiced && !readOnly ? 'This cost is on an invoice. The invoice keeps the amount it was sent with.' : '';
+    hide($('f-invoiced'), !invoiced || readOnly);
     $('f-title').value = shown.title;
     for (const u of $('form').querySelectorAll('[data-slot="unit"]')) u.textContent = currencyCode();
     $('f-planned').value = amountText(shown.planned);
@@ -611,6 +653,7 @@
     if (next.join('\n') === state.readers.join('\n')) return;
     state.readers = next;
     if (state.editing) showBillable();
+    loadLinks().catch(() => {});
   }
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -763,6 +806,7 @@
         refreshPulled(),
         lookReaders(),
       ]);
+      loadLinks().catch(() => {});
       state.people = people;
       state.cats = cleanCategories(settings && settings.categories);
       state.canTarget = canTarget === true;
