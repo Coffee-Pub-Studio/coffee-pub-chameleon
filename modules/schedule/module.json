@@ -1,7 +1,7 @@
 {
   "id": "schedule",
   "name": "Project",
-  "version": "0.1.59",
+  "version": "0.1.60",
   "content": "flush",
   "icon": "diagram-project",
   "color": "blue",
@@ -306,7 +306,7 @@
       "scope": "space",
       "template": "driven",
       "default": true,
-      "help": "On: every milestone needs a date, and all work a start and an end. Off: dates are optional, and the Timeline shows only what has one."
+      "help": "Ask for a date on every milestone and piece of work."
     },
     {
       "key": "dependencies",
@@ -315,7 +315,7 @@
       "scope": "space",
       "template": "driven",
       "default": true,
-      "help": "Let a milestone or work wait on others, and draw the lines between them on the Timeline."
+      "help": "Let work wait on other work, with lines on the Timeline."
     },
     {
       "key": "progressBy",
@@ -342,7 +342,7 @@
         { "value": "list", "label": "List" },
         { "value": "board", "label": "Board" }
       ],
-      "help": "The view a person sees first. Their own choice wins once they pick one, and a phone opens on the List."
+      "help": "The view a person sees first; a phone opens on the List."
     },
     {
       "key": "boardColumns",
@@ -355,7 +355,7 @@
         { "value": "stages", "label": "To do, Doing, Done" },
         { "value": "priority", "label": "Inbox, Now, Next, Later, Done" }
       ],
-      "help": "The board's columns until someone edits them. Once the columns are edited, the board keeps its own."
+      "help": "The board's columns until someone edits them."
     },
     {
       "key": "sizing",
@@ -369,7 +369,7 @@
         { "value": "points", "label": "Points" },
         { "value": "tshirt", "label": "T-shirt sizes" }
       ],
-      "help": "Not used yet. Sizes will be counted by the Burndown, which is not built; until then nothing shows a size."
+      "help": "Not used yet: sizes wait for a Burndown that is not built."
     },
     {
       "key": "tags",
@@ -379,7 +379,7 @@
       "template": "default",
       "maxLength": 30,
       "default": [],
-      "help": "Tags a milestone, work or note may carry, such as a story thread or a team."
+      "help": "Tags that milestones, work and notes may carry."
     },
     {
       "key": "githubRepo",
@@ -389,7 +389,7 @@
       "follows": "issues",
       "maxLength": 200,
       "default": "",
-      "help": "A GitHub repository whose issues this plan shows as work. An {owner} presses Connect to GitHub, picks a repository and follows it, with no Save needed; a public repository can also be followed read only with no app. Anything already in the plan must be cleared first. Pulled work can be changed here only when Changes here go to GitHub is on. The administrator accepts GitHub's terms first, under Service terms in Manage, {Modules}."
+      "help": "Follow a GitHub repository's issues as this plan's work."
     }
   ]
 }
