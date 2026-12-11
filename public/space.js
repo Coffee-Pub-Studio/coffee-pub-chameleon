@@ -5117,7 +5117,7 @@ function bringNudge(data) {
 // --- end Bring everyone here ---
 
 // --- The notice (plan-shared-workspaces.md, decision 6, "The notice") ------------------------------------------------------
-// A shared workspace saved, added or removed, or the tabs or the first visit changed, applies at once for everyone. The others
+// A shared workspace saved, added or removed, or the tabs changed, applies at once for everyone. The others
 // with the page open get `workspace-changed` on the live stream (never held; the server leaves out the editor, a guest and an
 // agent): the layouts are read again, the workspace that was saved is placed again for a person on it (their own resize of it
 // dropped; one they are not on is forgotten here, so it opens from the saved version), one that was removed while they were on
