@@ -211,7 +211,7 @@ export function checkModuleCss(css, names, allow = [], file = 'css') {
 export const SETTINGS_PLACES = ['public/space-setup.js', 'public/admin.js', 'public/admin.html', 'public/host.js', 'public/host.html', 'public/module-config.html', 'public/module-config.js', 'public/module-settings.js', 'public/template-pages.js', 'public/template-fields.js', 'public/profile.html', 'public/profile.js'];
 // The modules whose space or person setting help is longer than the helper rule allows (rule 13): until their own agents
 // shorten it, every form draws that help behind More (public/module-settings.js, helpHtml).
-export const MODULE_HELP_NOT_YET = ['goals', 'polls', 'schedule'];
+export const MODULE_HELP_NOT_YET = ['goals', 'polls'];
 const PLACE_SCOPES = ['space', 'person'];
 export const HINT_MAX = 60;
 const OLD_SETTINGS_CLASSES = ['hint', 'setup-heading', 'setup-field'];

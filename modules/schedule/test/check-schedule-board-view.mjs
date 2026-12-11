@@ -4,7 +4,7 @@
  *   - the default columns take the template's words (`board-<id>` labels) in the page and on the server alike, a blank or unknown
  *     word keeps the English one, and a stored board's own labels win;
  *   - the manifest names a label for every default column, offers Board in "Opens on", and says no more than the plan asks;
- *   - the Gaming template sets boardColumns: priority;
+ *   - no template sets boardColumns (the Games template no longer carries this module);
  *   - the page: the view switch, the Board section, the card inside as text (no innerHTML from a person's words), the tick and the
  *     editor's Done box go through scSetDone with the board, a move runs the setColumn handler, the import writes the file's board
  *     and hands it to scImportEntries, and the column "..." menu is given to the board (its items are check-schedule-board-editor.mjs, step 4).
@@ -54,10 +54,8 @@ await test('the manifest: a label for every default column, Board in "Opens on",
   assert.equal(view.options[2].label, 'Board');
   assert.equal(manifest.settings.find((s) => s.key === 'boardColumns').default, 'stages');
 });
-await test('the Gaming template sets boardColumns: priority, the others leave it', () => {
-  const games = JSON.parse(read(root, 'templates', 'games.json'));
-  assert.equal(games.modules.schedule.settings.boardColumns, 'priority');
-  for (const f of fs.readdirSync(path.join(root, 'templates')).filter((x) => x.endsWith('.json') && x !== 'games.json')) {
+await test('no template sets boardColumns: the Games template stopped carrying this module (#1554), the rest leave it to the default', () => {
+  for (const f of fs.readdirSync(path.join(root, 'templates')).filter((x) => x.endsWith('.json'))) {
     const t = JSON.parse(read(root, 'templates', f));
     const s = t.modules && t.modules.schedule && t.modules.schedule.settings;
     assert.ok(!s || s.boardColumns === undefined, `${f} leaves boardColumns to the default`);
