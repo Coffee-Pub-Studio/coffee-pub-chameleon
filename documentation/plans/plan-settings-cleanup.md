@@ -1,19 +1,18 @@
 # Settings Cleanup Plan
 
-**Audience:** Thomas, who decided the three questions on 2026-12-11. experience-design builds the shared pieces and moves
-each panel onto them; server-development extends the form check; content-manager documents once Thomas calls for it.
+**Audience:** Thomas, who decided how settings are organised on 2026-12-11. experience-design builds the shared
+settings place and moves each level onto it; server-development extends the form check; each module's agent is told
+when its settings move; content-manager documents once Thomas calls for it.
 
-**Status:** decided 2026-12-11 (Thomas took the planner's lean on all three questions); nothing built. Widened
-the same day to the whole settings system (see Scope); the build waits for Thomas's reaction to the mockup. From Thomas, 2026-12-11, with a
-screenshot of the space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of
-them) up". He asked for it simple and fast: one small design, built once in shared pieces, then panel by panel. Builds
-on [plan-form-standard](plan-form-standard.md) (the field pieces, step 1 built) and
-[plan-setup-panel](plan-setup-panel.md) (tabs and the locked Save bar, built).
+**Status:** decided 2026-12-11; nothing built, step 1 is unblocked. From Thomas, 2026-12-11, with a screenshot of the
+space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of them) up", then the
+same day: "the details page is just part of the issue. I want the whole thing reorganized." He settled the organising
+principle after seeing a mockup (the Space, Environment and Host places at 420 px, wide and phone). Builds on
+[plan-form-standard](plan-form-standard.md) (the field pieces, its step 1 built) and replaces the tabs of
+[plan-setup-panel](plan-setup-panel.md) (the locked Save bar stays).
 
-**Scope:** widened by Thomas on 2026-12-11: "the details page is just part of the issue. I want the whole thing
-reorganized." The plan now covers the whole settings system by level (decisions 4 to 6), not only the Details tab. The
-audit and the design below were written for the panels; the build order and the step list will be rewritten after
-Thomas reacts to the mockup.
+**Scope:** the whole settings system: the space's Configuration panel, Manage (the environment), the host console,
+and the Profile, module and template settings pages brought onto the same skeleton.
 
 ## What it is today
 
@@ -52,138 +51,160 @@ The problems, seen in the Details tab:
 
 ## Decisions
 
-Thomas, 2026-12-11, each taking the planner's lean:
+All Thomas, 2026-12-11.
 
-1. **Long help goes behind a shared "More" disclosure** (`.sdk-more`), not a tooltip and not cut. Reason: it opens on
-   tap and keyboard, so it works on a phone and with a screen reader, and nothing is lost.
-2. **A tool checks the helper rule:** one sentence of at most 60 characters (`tools/check-forms.mjs`). Reason: without
-   a check, the paragraphs come back.
-3. **This plan takes over [plan-form-standard](plan-form-standard.md)'s steps 10 and 12 for the settings panels** (Set
-   up; Manage, the profile, the host console, module settings and the AI settings), so they are not built twice. The
-   Phases sheet stays that plan's step 11.
+1. **Three kinds of settings, the same three at every level** (Space, Environment, Host): the thing overall; each
+   module in it, with one place per module holding that module's settings, wherever they are stored; and the person,
+   in it ("You"). Module and Me are not levels; they are kinds inside each level. **The name test:** a person looks
+   for a setting under the name of the thing it belongs to, so a setting with a module's name in it lives under that
+   module. Reason, in Thomas's words: nobody thinks "I need a Calendar setting, I'll look in Phases". A person's
+   settings for everywhere (picture, sign-in, look, pictures in the call, their own calendars) stay on the Profile
+   page, linked from the You group.
+2. **The space's own sections:** Basics, People, Phases, Layout, Tags and AI.
+   - Phases holds names and dates only; how a phase is measured is a setting of the module that measures it.
+   - Layout keeps that name (not Tabs). AI is its own section.
+   - Delete is not a section: it is a button in the locked bar, beside Cancel and Save, with its own confirmation, on
+     every settings place where deleting exists.
+   - The call settings go under Conference; Budget's target and currency under Budget; the published-calendar switch
+     under Calendar; Project's, Goals' and Polls' settings under their own modules.
+   - Calendar's and Goals' "Open on" stay under their modules, headed "Just for you", not under You.
+3. **The layout:** a side list of sections, one section shown at a time, the locked bar at the bottom; on a phone the
+   list becomes a selector at the top. It replaces the tabs. The list has headed groups: the thing's own sections;
+   "Lists" (Environment and Host only); "Modules" (one row per module that has settings); "You".
+4. **The first view shows everything, tidier, with no "Advanced" hiding.**
+5. **Long help goes behind a shared "More" disclosure**, not a tooltip and not cut. Reason: it opens on tap and
+   keyboard, so it works on a phone and with a screen reader.
+6. **A helper is one sentence of at most 60 characters, and a tool checks it** (`tools/check-forms.mjs`). Reason:
+   without a check, the paragraphs come back.
+7. **Field labels are sentence case; How often is a segmented switch; the welcome note has Write | Preview.**
+8. **This plan takes over [plan-form-standard](plan-form-standard.md)'s steps 10 and 12** (Set up; Manage, the
+   profile, the host console, module settings and the AI settings), so they are not built twice. The Phases sheet
+   stays that plan's step 11.
 
-Thomas, 2026-12-11, widening the plan ("I want the whole thing reorganized"):
+Taken on the planner's lean (Thomas can change any of them):
 
-4. **Settings are organised by level.** Settings live where the thing lives: Host, Environment, Space, Module and Me.
-   Each level has one settings place, and every one has the same skeleton. Reason: a person finds a setting by
-   asking what it belongs to, and one skeleton is learned once.
-5. **The layout: a side list of sections, one section shown at a time, the locked Save bar at the bottom.** On a
-   phone the side list becomes a selector at the top. This replaces the tabs.
-6. **The first view shows everything, tidier, with no "Advanced" hiding.** Decisions 1 to 3 and the small choices
-   below stand: long help behind "More", a helper of one line of at most 60 characters, sentence-case labels, How
-   often as a segmented switch, Write | Preview.
-
-Taken on the planner's lean (small; Thomas can change any of them):
-
-- The note at the top of each tab goes.
-- Field labels are sentence case; only section titles stay in capitals.
-- How often is a segmented switch, with the number shown only for "Every".
-- The preview is a Write | Preview switch on the field, not a button under it.
+- Tags and Service terms stay with the thing overall: tags are shared by every module, and the terms cover several.
+- No personal settings are invented for a space (notifications, "where I open first"): the code has none today.
+- A module setting stored one level up (Budget's categories, when polls close) shows in the space's module place as
+  a link to its place one level up, never as a copy.
+- The bar hides on a section with nothing to save (only actions that happen at once, such as an invite link).
+- The note at the top of each tab ("Saved with Save") goes; an action that happens at once says so on itself.
 - "(optional)" stays on labels for now (the form standard left it as an assumption).
+- **The Environment's list** (24 rows in the mockup) is shortened three ways: **Turn on** moves to the top of the
+  Modules group, since it is about modules (the name test); **Welcome** joins Basics, as in the space; **Theme** and
+  **Reactions** become one **Look** section. Its own group is then Basics, Sign-in, Joining, Language, Look, Roles,
+  Agents, Template and AI; modules without a place of their own stay under **Others**.
 
 ## The design
 
-One look for every settings panel, made of pieces that mostly exist.
-
-- **Field:** `.sdk-field` with a sentence-case `.sdk-label`. No capitals per field.
-- **Section:** `.sdk-section` with its capital title groups related fields. A tab has two to four sections, not one
-  section per field.
-- **Helper:** `.sdk-hint` only; `.hint` leaves the settings panels. The helper rule is below.
-- **More:** one shared disclosure, `.sdk-more`, a quiet "More" link under a helper that opens the longer words in
-  place. It works by tap and keyboard, so it suits a phone, which a tooltip does not. The six disclosures above move
-  onto it.
-- **Choice of a few:** `.mf-switch` (segmented) for two to four short choices; `.sdk-choice-row` for switches.
-- **Write and Preview:** a text field that can be previewed carries a Write | Preview `.mf-switch` on its label line;
-  the preview replaces the field in place.
-- **Save bar:** `action-bar.js` as it is. The note at the top of each tab goes. Anything that happens at once says so
-  on its own control.
-
-**The helper rule:** a helper is one sentence of at most 60 characters (about one line in a 420 px panel). There is no
-helper where the label already says enough. Never repeat the label, and never say where something shows unless people
-couldn't guess it. Longer words go behind More. Words follow CLAUDE.md, "Words a person reads".
-
-**On a phone:** the panel is already a full-screen sheet. The pieces keep their phone sizes from the form standard
-(44 px fields); a four-way `.mf-switch` that doesn't fit wraps to two lines and never scrolls sideways.
-
-### The Details tab, before and after
-
-Before: ten slices, one per field. Each has a capital label, a helper under it, and a line under that. The welcome
-note has two paragraphs of help and a Preview button. How often is five rows and a paragraph.
-
-After:
+**One settings place, the same skeleton at every level:**
 
 ```
-ABOUT
-  [picture]  Choose a picture   Remove
-  Name          [Bug Squash                    ]
-  Description   [                              ]
-WELCOME NOTE                         Write | Preview
-  [ text ...                                   ]
-  599 of 4000. Bold, italic, lists and links.  More
-  How often   Off | Once | Every visit | Every [5]
-TEMPLATE
-  Template      [Projects                    v ]
-  Its words, phases and module names.          More
-LAUNCH LINK
-  Link          [https://...                   ]
-  Icon          [] [] [] [] [] [] []
----------------------------------------------------
-                                  Cancel   Save
++--------------+--------------------------------------+
+| BUG SQUASH   | Basics                               |
+|  Basics      | What this space is, and what people  |
+|  People      | see first.                           |
+|  Phases      |                                      |
+|  Layout      | ABOUT                                |
+|  Tags        |   Picture  [img] Choose   Remove     |
+|  AI          |   Name     [Bug Squash          ]    |
+| MODULES      | WELCOME NOTE          Write|Preview   |
+|  Conference  |   [text ...                     ]    |
+|  Calendar    |   599 of 4000. Bold, italic... More  |
+|  Budget      |   How often Off|Once|Every visit|... |
+|  Project ... | TEMPLATE ...   LAUNCH LINK ...       |
+| YOU          |                                      |
+|  Your tabs   |                                      |
++--------------+--------------------------------------+
+|                          Delete   Cancel   Save     |
++-----------------------------------------------------+
 ```
 
-The number box shows only when "Every" is chosen. The markup guide and the How often details sit behind More. The
-picture, name and description lose their helpers.
+- **The places:** the Space (the Configuration panel, 420 px, and a wide page), the Environment (Manage) and the Host
+  (the console). Each level's three kinds are the list's groups. Profile and the module and template settings pages
+  use the same section skeleton without a list of levels.
+- **A section:** its name, a one-line lede, then `.sdk-section` groups of `.sdk-field` rows.
+- **A module place:** that module's settings for this level; a "Just for you" group for the person's own choice; a
+  link to the same module one level up when part of it is set there.
+- **Pieces:** `.sdk-hint` for helpers (`.hint` leaves settings); `.sdk-more` for long help; `.mf-switch` for two to
+  four short choices; `.sdk-choice-row` and `.sdk-switch` for switches; Write | Preview on a text field that renders.
+- **On a phone:** the list is a selector at the top, the section below, the bar at the bottom; fields keep the form
+  standard's 44 px; a segmented switch that doesn't fit wraps and never scrolls sideways.
+
+**The helper rule:** one sentence, at most 60 characters (one line at 420 px). None where the label says enough.
+Never repeat the label, and never say where something shows unless people couldn't guess it. Longer words go behind
+More. Words follow CLAUDE.md, "Words a person reads".
 
 ## The contract
 
-- **Shared pieces** (`public/sdk/system.css`, the form block in `public/style.css` and `public/sdk/host.css`):
-  `.sdk-more` added (a styled native `<details>`); the Write | Preview pattern drawn from `.mf-switch` and the welcome
-  note's renderer (`public/welcome-note.js`); nothing else new. They go on the Design System page beside Forms.
-- **Each panel:** `.sdk-section` and `.sdk-field` in place of its own classes; `.hint` becomes `.sdk-hint` that keeps
-  to the rule, or goes; long words move behind `.sdk-more`; ids, routes, API fields and stored keys stay as they are.
-- **The server:** nothing changes. No route, field or status code moves.
-- **The check:** `tools/check-forms.mjs` gets two rules for a panel that has moved (its markup says `sdk-form`): a
-  `.sdk-hint` holds at most 60 characters of fixed text (a word from the template counts as its default), and no
-  `.hint` or `.setup-heading` is left.
+- **The settings place** (`public/sdk/system.css`, the form block in `public/style.css` and `public/sdk/host.css`, and
+  one shared script in `public/`): the side list with its headed groups and the phone selector; the section skeleton
+  (name, lede, groups); `.sdk-more`; Write | Preview; the locked bar from `public/action-bar.js` with a Delete slot.
+  It goes on the Design System page beside Forms.
+- **Where a setting is stored does not change.** Space fields stay on `PATCH /api/spaces/:id`, module settings keep
+  their scope (`space`, `environment`, `person`) in each module's `module.json`, and Manage and the host console keep
+  their routes. Only where a setting is drawn moves. No route, field or status code changes.
+- **Who sees what does not change:** a moderator still sees only what the server lets them change today.
+- **The check:** `tools/check-forms.mjs` gets two rules for a place that has moved: a helper holds at most 60
+  characters of fixed text (a template word counts as its default), and no `.hint`, `.setup-heading` or `.setup-field`
+  is left. A module's own setting hints in `module.json` join the rule when that module has been fixed (a "not yet"
+  list, as the check has for forms).
 
 ### Reuse check
 
 | Piece | Core has | Which | Why |
 |---|---|---|---|
-| Field, label, helper, section | `.sdk-field`, `.sdk-label`, `.sdk-hint`, `.sdk-section` | 1, use it | Built for the form standard; the panels only need to move onto it |
+| Field, label, helper, group | `.sdk-field`, `.sdk-label`, `.sdk-hint`, `.sdk-section` | 1, use it | Built for the form standard |
 | Choice of a few, switches | `.mf-switch`, `.sdk-choice-row`, `.sdk-switch` | 1, use it | Already the standard pieces |
-| Locked Save bar | `public/action-bar.js` | 1, use it | Already on every settings surface |
-| Disclosure ("More") | Six local copies, no shared piece | 2, extend core once | Every panel needs it; the six copies move onto `.sdk-more` |
-| Write and Preview | `public/welcome-note.js` renders; no shared switch-to-preview | 2, extend core once | The welcome note first; template words and module settings with text fields would use it too |
-| Helper length check | `tools/check-forms.mjs` | 2, extend it | The form check already reads moved forms; a new check would read the same files |
-| Tooltip for help | `public/tooltip.js` | Not used for help | It is for control labels and doesn't open on tap; help on a phone needs a tap |
+| Module settings drawn from a manifest | `renderModuleSettings` in `public/module-settings.js` | 1, use it | It already draws each module's settings by scope; it is called per module place |
+| Locked bar | `public/action-bar.js` | 2, extend it once | It has Save, Cancel and Discard; it gains the Delete slot and hiding when nothing can be saved |
+| Side list of sections | Tabs in each panel (`space-setup.js`, `manage-tabs.js`, the console's own) | 2, extend core once | Three copies of section switching become one piece |
+| "More" disclosure | Six local copies (`style.css:4748`, `5149`, `5356`; `module-settings.js:106`, `:141`; `host.html:391`) | 2, extend core once | Every place needs it; the copies move onto it |
+| Write and Preview | `public/welcome-note.js` renders; no shared switch | 2, extend core once | Two welcome notes (space and environment) use it |
+| Helper length check | `tools/check-forms.mjs` | 2, extend it | It already reads moved forms |
+| Tooltip for help | `public/tooltip.js` | Not used for help | It labels controls and doesn't open on tap |
 
 ## Left to build, in order
 
-Each step is a try build: one builder, one pass, its scoped checks, no module version changes (all core).
+Each step is a try build of its own pull request, all core, with the scoped checks named.
 
-1. **The pieces and the Details tab.** Add `.sdk-more` and the Write | Preview pattern; extend `check-forms.mjs` with
-   the two rules; move the Configuration Details tab as above and drop the tab notes. experience-design, then
-   server-development for the check.
-2. **The rest of Configuration:** Members, Phases, Call, Layout, Modules. experience-design.
-3. **Manage, Profile, the AI settings and the host console.** experience-design.
-4. **Module settings, template settings, overridable words, permissions, the Modules page**; the six local disclosures
-   go. experience-design.
+1. **The settings place and the Space's own sections.** The shared piece (side list with groups and the phone
+   selector, section skeleton, field row, More, Write | Preview, segmented switch, the bar with its Delete slot), its
+   Design System page, and the helper rule in `check-forms.mjs`. The Configuration panel moves onto it with Basics,
+   People, Phases, Layout, Tags and AI, and Delete in the bar. experience-design; server-development for the check.
+2. **The Space's module places and You.** Conference (the call settings), Calendar (the published calendar, Open on),
+   Budget (target and currency), Project, Goals, Polls and the others with settings move off the old tabs; links one
+   level up where part is set there; the phase measure moves to the measuring module. The forms are drawn by core from
+   the manifests, so no module code changes; a module whose setting words break the helper rule is told through its
+   module agent and fixes them in its own lane with a patch bump. You: your tabs, your pictures and your call in this
+   space, and the link to Profile. experience-design.
+3. **The Environment (Manage)** on the same piece: its own sections (grouped as above), Lists, Modules (with Turn on,
+   Stream's access key moving to Stream) and You. experience-design.
+4. **The Host console** on the same piece: Host, Host admins, AI, Service terms; Lists; Modules (Maps files, the flight
+   schedule under Itinerary); You. experience-design.
+5. **Profile, and the module and template settings pages** brought onto the section skeleton; the old classes and the
+   local disclosures go. experience-design.
 
 ## Verify
 
-- Each step: `node tools/check-forms.mjs`, `node tools/check-spacing.mjs`, `node tools/check-type-scale.mjs`,
-  `node tools/check-no-raw-colours.mjs` and `npm run check:forms` (measured, where Chromium is present). Step 1 also runs
-  `node tools/check-design-system.mjs --scenario=1280:light`, `node tools/check-welcome-note-page.mjs` and
-  `node tools/check-setup-tabs.mjs`. Steps 3 and 4 also run `node tools/check-host-console.mjs` and
-  `node tools/check-template-pages-b.mjs`.
-- Seen in a browser on the local server at 1280 px and 390 px, light and dark: the Details tab against the sketch.
-- Nothing here needs a LiveKit call.
+- Every step: `node tools/check-forms.mjs`, `node tools/check-spacing.mjs`, `node tools/check-type-scale.mjs`,
+  `node tools/check-no-raw-colours.mjs`, `node tools/check-action-bar.mjs`, and `npm run check:forms` where Chromium is
+  present.
+- Step 1 also: `node tools/check-design-system.mjs --scenario=1280:light`, `node tools/check-setup-tabs.mjs`,
+  `node tools/check-setup-links.mjs`, `node tools/check-welcome-note-page.mjs`, `node tools/check-phases.mjs`,
+  `node tools/check-layout-tabs.mjs`, `node tools/check-tags.mjs`, `node tools/check-space-erase.mjs`.
+- Step 2 also: `node tools/check-call-setup.mjs`, `node tools/check-call-settings.mjs`, `node tools/check-budget.mjs`,
+  `node tools/check-phase-measure.mjs`, and `npm run check:module -- <id>` for any module told to change.
+- Steps 3 and 4 also: `node tools/check-admin-load.mjs`, `node tools/check-ai-manage-tab.mjs`,
+  `node tools/check-host-console.mjs`, `node tools/check-template-pages-b.mjs`.
+- Step 5 also: `node tools/check-person-theme.mjs`, `node tools/check-secret-setting.mjs`.
+- Seen in a browser on the local server at 420 px, wide and 390 px, light and dark, against the mockup.
+- Nothing here needs a LiveKit call. Conference's settings are checked as settings, not in a real call.
 
 ## What is not decided
 
-- **The sections of each level, starting with Space**, come from a mockup being made for Thomas now.
-- **The build order and the step list** under "Left to build, in order" are from before the plan was widened. They
-  will be rewritten once Thomas reacts to the mockup; until then they are not the order to build in.
+Nothing blocks the build. For later, and not part of these steps:
 
-The small choices under Decisions stand until Thomas changes one.
+- **The moderator's view:** a moderator sees only Phases, Layout, Modules and the one Close switch; how that looks in
+  the side list is not drawn yet.
+- **Template editors** that span Manage and the host console.

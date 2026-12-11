@@ -230,7 +230,7 @@ Each step is a try build: one builder, one pass, its own checks (and `npm run ch
 | 9 | Budget (the cost and the target) | experience-design | Budget, next patch |
 | 10 | Set up panel. Taken over by [plan-settings-cleanup](plan-settings-cleanup.md), steps 1 and 2 (Thomas, 2026-12-11) | experience-design | none |
 | 11 | Phases sheet | experience-design | none |
-| 12 | Manage, the profile, the host console, module settings and the AI settings (decided: they join). Their panels are taken over by [plan-settings-cleanup](plan-settings-cleanup.md), steps 3 and 4 (Thomas, 2026-12-11); then the "not yet" list is empty and the old classes are gone; content-manager writes "Forms" in the design and SDK pages, the modules' `CONTRACT.md` and the CHANGELOG | experience-design, content-manager | none |
+| 12 | Manage, the profile, the host console, module settings and the AI settings (decided: they join). Their panels are taken over by [plan-settings-cleanup](plan-settings-cleanup.md), steps 3 to 5 (Thomas, 2026-12-11); then the "not yet" list is empty and the old classes are gone; content-manager writes "Forms" in the design and SDK pages, the modules' `CONTRACT.md` and the CHANGELOG | experience-design, content-manager | none |
 
 Steps 4 to 9 do not depend on each other and can be built in any order after the pilot. Step 10 and 11 share the phase rows (Set up uses the sheet's date fields), so they go in that order.
 
