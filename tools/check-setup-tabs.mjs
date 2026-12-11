@@ -501,6 +501,66 @@ try {
     const ws = member.shared.find((l) => l.name === 'Overview').id;
     assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu="${ws}"]')?.getClientRects().length)`), true, 'and has the shared Workspace tab\'s menu');
   });
+  await test('Remember the last tab I used is also in the Manage tabs sheet: off by default, a member (not the owner) has it, a flip sends the PUT, the sheet and Set up agree, a guest never has it', async () => {
+    const ownerAsked = await layoutsAs('admin');
+    assert.equal(ownerAsked.rememberLast, false);
+    assert.equal((await layoutsAs('sam')).rememberLast, false, 'off by default for the member');
+    const sheetOf = async (page, narrow = false) => {
+      if (narrow) { await page.click('#nav-toggle'); await page.waitFor('#space-nav-leave'); await sleep(400); } // a phone: the nav is the drawer
+      await page.click('#space-nav-add');
+      await sleep(300);
+      await page.click('.host-menu [role="menuitem"]', 'Manage tabs');
+      await page.waitFor('#manage-tabs-remember-box:not([hidden]) #manage-tabs-remember-last', '', 15000);
+      return page.eval(`(() => { const s = document.getElementById('manage-tabs-remember-last'); const b = document.getElementById('manage-tabs-remember-box'); return { checked: s.checked, role: s.getAttribute('role'), label: s.closest('label').innerText.trim(), hint: b.querySelectorAll('.sdk-hint, .hint').length, bar: !document.querySelector('.manage-tabs-sheet .action-bar')?.hidden }; })()`);
+    };
+    const page = await inSpace('sam', 1280);
+    assert.equal(await page.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'the member has no Configuration panel');
+    const first = await sheetOf(page);
+    assert.deepEqual([first.checked, first.role, first.label, first.hint], [false, 'switch', 'Remember the last tab I used', 0], 'in the sheet: off, a switch, its words');
+    const puts = [];
+    await page.eval(`(() => { window.__rememberPuts = []; const f = window.fetch; window.fetch = (u, o) => { if (/remember-last$/.test(String(u))) window.__rememberPuts.push(String(o && o.body)); return f(u, o); }; return true; })()`);
+    await page.click('#manage-tabs-remember-last');
+    await sleep(900);
+    puts.push(...await page.eval(`window.__rememberPuts`));
+    assert.deepEqual(puts, ['{"remember":true}'], 'the flip sends the PUT');
+    assert.equal((await layoutsAs('sam')).rememberLast, true, 'the server holds it');
+    assert.equal(await page.eval(`document.getElementById('manage-tabs-remember-last').checked`), true);
+    await page.key('Escape');
+    await sleep(500);
+    // Reload: the sheet shows what the server holds.
+    const again = await inSpace('sam', 390);
+    assert.equal((await sheetOf(again, true)).checked, true, 'after a reload the sheet says on');
+    if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'remember-sheet-390.png'), await again.shoot(false)); }
+    await again.click('#manage-tabs-remember-last');
+    await sleep(900);
+    assert.equal((await layoutsAs('sam')).rememberLast, false, 'off again (left off for the tests after this one)');
+    // The same switch in Set up (a moderator): what one says the other shows.
+    const mod = await inSpace('mia', 1280);
+    assert.equal((await sheetOf(mod)).checked, false);
+    await mod.click('#manage-tabs-remember-last');
+    await sleep(900);
+    await mod.key('Escape');
+    await sleep(500);
+    await openSetup(mod);
+    await showTab(mod, 'you-tabs');
+    await mod.waitFor('#setup-remember-box:not([hidden]) #setup-remember-last', '', 15000);
+    assert.equal(await mod.eval(`document.getElementById('setup-remember-last').checked`), true, 'Set up agrees with the sheet');
+    await mod.click('#setup-remember-last');
+    await sleep(900);
+    assert.equal((await layoutsAs('mia')).rememberLast, false, 'off from Set up');
+    await mod.key('Escape');
+    await sleep(500);
+    assert.equal((await sheetOf(mod)).checked, false, 'and the sheet agrees with Set up');
+    // A guest never has it.
+    const link = await fetch(`${server.base}/api/spaces/${ctx.trip}/guest-link`, { method: 'POST', headers: { cookie: cookieOf('admin'), 'content-type': 'application/json', origin: server.base }, body: '{}' }).then((r) => r.json());
+    const token = link.space && link.space.guestToken;
+    if (token) {
+      const guest = await open(`/guest/${token}`, 'none', 1280);
+      await sleep(3000);
+      const g = await guest.eval(`({ add: Boolean(document.getElementById('space-nav-add')?.getClientRects().length), switch: Boolean(document.querySelector('#manage-tabs-remember-last, #setup-remember-last')) })`);
+      assert.deepEqual(g, { add: false, switch: false }, 'a guest has no Manage tabs, so no switch');
+    }
+  });
   await test('Layouts: a moderator has the section and the same save; the Layout menu row of a hidden layout says why and its Favorite is off', async () => {
     const tab = await inSpace('mia', 1280);
     await openSetup(tab);

@@ -10,10 +10,13 @@
 // The page does the work: `onSave({ order, removed })` gets the ids kept, in their new order, and the ids removed; it
 // throws (an Error with the server's sentence) when it did not go through. After a failure the sheet asks `reload()` for
 // this person's workspaces as the server has them now ([{ id, name }]), so one Save removed before failing is not listed
-// again: what is left of the draft stays as the person left it, against the fresh list. Nothing here talks to the server.
+// again: what is left of the draft stays as the person left it, against the fresh list. Nothing here talks to the server itself.
+// The one thing that acts at once, not with Save, is Remember the last tab I used (tab-row.js, the switch Set up's Tabs draws too):
+// `remember` is what the layouts answer said (true, false, or null for a guest, whose sheet then has no switch), `request` the
+// page's own request function, `spaceId` the space it is for, and `onRemembered()` tells the page it changed.
 import { escapeHtml } from '/brand.js';
 import { actionBar } from '/action-bar.js';
-import { moveButtonsHtml } from '/tab-row.js';
+import { moveButtonsHtml, rememberHtml, wireRemember } from '/tab-row.js';
 
 const ICON = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const glyph = (icon, fallback) => `<i class="fa-solid fa-${ICON.test(icon || '') ? escapeHtml(icon) : fallback} fa-fw" aria-hidden="true"></i>`;
@@ -21,7 +24,7 @@ const glyph = (icon, fallback) => `<i class="fa-solid fa-${ICON.test(icon || '')
 // `owners`: [{ icon, label }], the owner's tabs as the bar shows them. `own`: [{ id, name }], this person's, in their
 // order. `ownerWord` and `spaceWord`: the environment's words. `canSetUp`: the person may change the owner's tabs in Set up.
 // `opener`: the control the keyboard goes back to when the sheet closes. `reload`: see above.
-export function openManageTabs({ doc = document, owners = [], own = [], ownerWord = 'owner', spaceWord = 'space', canSetUp = false, opener = null, onSave, reload = null }) {
+export function openManageTabs({ doc = document, owners = [], own = [], ownerWord = 'owner', spaceWord = 'space', canSetUp = false, opener = null, onSave, reload = null, remember = null, request = null, spaceId = '', onRemembered = null }) {
   let kept = own.map((w) => ({ id: w.id, name: w.name }));
   let draft = kept.slice();
   const dlg = doc.createElement('dialog');
@@ -41,6 +44,7 @@ export function openManageTabs({ doc = document, owners = [], own = [], ownerWor
           <p class="manage-tabs-line" id="manage-tabs-yours-line"></p>
           <ul class="setup-layout-rows" id="manage-tabs-rows"></ul>
         </section>
+        ${rememberHtml('manage-tabs-remember')}
         <p class="manage-tabs-live" id="manage-tabs-live" role="status" aria-live="polite"></p>
         <p class="layout-form-error" id="manage-tabs-error" role="alert" hidden></p>
       </div>
@@ -49,6 +53,9 @@ export function openManageTabs({ doc = document, owners = [], own = [], ownerWor
   const rowsEl = dlg.querySelector('#manage-tabs-rows');
   const live = dlg.querySelector('#manage-tabs-live');
   const errorEl = dlg.querySelector('#manage-tabs-error');
+  if (typeof request === 'function' && spaceId) {
+    wireRemember({ root: dlg, prefix: 'manage-tabs-remember', spaceId, request, current: () => dlg.isConnected, onSaved: onRemembered })(remember);
+  }
   const removed = () => kept.filter((w) => !draft.some((d) => d.id === w.id));
   const changed = () => draft.length !== kept.length || draft.some((w, i) => w.id !== kept[i].id);
 
