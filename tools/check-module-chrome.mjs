@@ -729,6 +729,10 @@ test('Settings, Share and Print: drawn by the host for the handlers a module gav
   const sys = read('public/sdk/system.css');
   const block = sys.slice(sys.indexOf('/* moduleframe:start */'), sys.indexOf('/* moduleframe:end */'));
   assert.match(block, /@media print \{[\s\S]*?\.mf\.mf-printing > :not\(\.mf-main\) \{ display: none; \}[\s\S]*?\.mf\.mf-printing > \.mf-main > :not\(\.mf-content\) \{ display: none; \}/, 'printed: the content area alone (not the comments column)');
+  // GitHub issue 1657: the frame is a flex item with a 0 basis (.module-holder), so without flex: none it kept the browser's 150 px;
+  // and a space's page is position: fixed (body.in-space), so without position: static only the first sheet printed.
+  assert.match(block, /@media print \{[\s\S]*?:root\[data-mf-printing\] \.mf\.mf-printing iframe \{[^}]*\bflex: none;[^}]*height: var\(--mf-print-h\) !important;/, 'printed: the frame is as tall as its page (flex: none beside the height)');
+  assert.match(block, /@media print \{[\s\S]*?:root\[data-mf-printing\] > body \{ position: static; \}/, 'printed: a space\'s pinned page runs on over the sheets');
   // No bundled module had a Settings, Share or Print of its own to move onto the engine (checked 2026-10-29), so none
   // registers one yet; the Prototype shows all three.
   assert.match(read('public/design-system/prototype.js'), /moduleStandard: \{ settings: true, share: true, print: true, onPick:/, 'the Prototype shows all three');
