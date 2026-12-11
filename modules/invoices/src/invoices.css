@@ -53,10 +53,16 @@
 /* ---- the printed page (invoices-lib-print.js, printHtml): on screen it is never shown; while it prints it is all that is. The host
    prints in the theme's light colours on white paper (public/print-paper.js), so the tokens below are the light ink. ---- */
 .inv-print { display: none; }
+/* While the page is on paper (.inv-printing, from Print until the host says "printed") the sheet is the page, on screen too. The
+   host measures the page on screen to make its frame that tall, so a sheet shown only in the print rules was never measured: the
+   frame took the height of the editor behind it and a long invoice ended in blank pages. On screen the sheet is laid out but not
+   drawn (visibility), at a width a little under a sheet of paper's text (A4 and Letter with their usual margins), so it is never
+   measured shorter than it prints. */
+.app.inv-printing { display: block; height: auto; overflow: visible; background: none; padding: 0; }
+.app.inv-printing > :not(#inv-print) { display: none !important; }
+.app.inv-printing > #inv-print { display: block; visibility: hidden; width: min(100%, 680px); }
 @media print {
-  .app.inv-printing { display: block; height: auto; overflow: visible; background: none; padding: 0; }
-  .app.inv-printing > :not(#inv-print) { display: none !important; }
-  .app.inv-printing > #inv-print { display: block; }
+  .app.inv-printing > #inv-print { visibility: visible; width: auto; }
 }
 .ip-sheet { position: relative; display: grid; gap: var(--space-5); color: var(--text-primary); font-size: var(--text-12); line-height: 1.4; }
 .ip-sheet p { margin: 0; }
