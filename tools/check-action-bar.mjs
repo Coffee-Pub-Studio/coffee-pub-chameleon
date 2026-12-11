@@ -173,7 +173,8 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
     'PUT /api/modules/${encodeURIComponent(row.module)}/settings/${row.scope}',
     'PUT /api/spaces/${encodeURIComponent(space.id)}/image',
     'PUT /api/spaces/${encodeURIComponent(state.space.id)}/phases/${encodeURIComponent(box.dataset.phaseDone)}/done',
-  ].sort(), 'the requests: Save\'s two PATCHes (the space, then the call), picture, module settings and a Fixed Workspace switch (a draft, sent by Save through its module\'s own route), a phase\'s Done switch (at once), Delete, the guest link, an answer to a request to come in, Copy one of mine (at once)');
+    'PUT /api/spaces/${encodeURIComponent(space.id)}/remember-last',
+  ].sort(), 'the requests: Save\'s two PATCHes (the space, then the call), picture, module settings and a Fixed Workspace switch (a draft, sent by Save through its module\'s own route), a phase\'s Done switch (at once), Delete, the guest link, an answer to a request to come in, Copy one of mine (at once), Remember the last tab I used (at once, the person\'s own)');
   const save = between(setup, '  async function done() {', '  return { el, open');
   assert.ok(save.indexOf("api('PATCH'") < save.indexOf("api('PUT', `/api/spaces/") && save.indexOf("api('PUT', `/api/spaces/") < save.indexOf("api('PUT', `/api/modules/"), 'in order: the space, the picture, the module settings');
   assert.match(save, /\} catch \(err\) \{\n\s*if \(saved\.length && typeof opts\.onSaved === 'function'\) opts\.onSaved\(answered, saved\);\n\s*return refused\(saved, `module:\$\{change\.id\}`, err\.message\);/, 'a refused module stops the save and says what did save');
