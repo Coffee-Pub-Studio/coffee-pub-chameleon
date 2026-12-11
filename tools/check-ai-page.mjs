@@ -390,7 +390,7 @@ async function manageChecks(open, S, admin) {
 // A space's Set up: What AI may see follows the environment, until its switch is turned off.
 async function setupChecks(open, S, admin) {
   const seesShown = async (tab) => { for (let i = 0; i < 40; i += 1) { if (await tab.eval(`document.querySelector('[data-section="ai-sees"]')?.getClientRects().length > 0`)) return; await sleep(250); } };
-  const t = await open({ as: 'admin', url: `/?setup=${S.ctx.trip}#modules`, wait: '#setup-ai-sees-box' });
+  const t = await open({ as: 'admin', url: `/?setup=${S.ctx.trip}#ai`, wait: '#setup-ai-sees-box' });
   try {
     await sleep(1500);
     await seesShown(t);
@@ -413,13 +413,13 @@ async function setupChecks(open, S, admin) {
     expect(env.chat === false, "the space's choice changed the environment's");
   } finally { await t.close(); }
   // A member sees no What AI may see in Set up.
-  const sam = await open({ as: 'sam', url: `/?setup=${S.ctx.trip}#modules`, wait: 'body' });
+  const sam = await open({ as: 'sam', url: `/?setup=${S.ctx.trip}#ai`, wait: 'body' });
   try {
     await sleep(2500);
     expect(await sam.eval(`document.querySelectorAll('[data-section="ai-sees"]').length`) === 0, 'a member is shown What AI may see');
   } finally { await sam.close(); }
   // Opened again: the space's own choice shows, and its switch gives it back to the environment.
-  const t2 = await open({ as: 'admin', url: `/?setup=${S.ctx.trip}#modules`, wait: '#setup-ai-sees-box' });
+  const t2 = await open({ as: 'admin', url: `/?setup=${S.ctx.trip}#ai`, wait: '#setup-ai-sees-box' });
   try {
     await sleep(1500);
     await seesShown(t2);
@@ -435,7 +435,7 @@ async function setupChecks(open, S, admin) {
   // With look-ups off for the whole environment, the space's switch is shown off and locked, with the reason, even on its own.
   const jsonPut = (url, method, body) => fetch(`${S.base}${url}`, { method, headers: { cookie: admin, 'content-type': 'application/json', origin: S.base }, body: JSON.stringify(body) });
   assert.equal((await jsonPut('/api/ai', 'PUT', { sees: { lookup: false } })).status, 200);
-  const t3 = await open({ as: 'admin', url: `/?setup=${S.ctx.trip}#modules`, wait: '#setup-ai-sees-box' });
+  const t3 = await open({ as: 'admin', url: `/?setup=${S.ctx.trip}#ai`, wait: '#setup-ai-sees-box' });
   try {
     await sleep(1500);
     await seesShown(t3);
