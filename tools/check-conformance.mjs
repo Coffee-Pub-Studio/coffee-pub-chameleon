@@ -217,6 +217,9 @@ async function arrangeAs(S, open, as = 'mia') {
   const id = (await made.json()).workspace.id;
   const r = await send('PUT', `/workspaces/${id}/arrangement`, { arrangement: { open } });
   if (!r.ok) throw new Error(`${as}'s arrangement was refused: ${r.status} ${await r.text()}`);
+  // The trip opens on the last tab only while the person remembers it (plan-settings-cleanup.md, decision 13).
+  const remember = await send('PUT', '/remember-last', { remember: true });
+  if (!remember.ok) throw new Error(`${as}'s remember-last was refused: ${remember.status} ${await remember.text()}`);
   const last = await send('PUT', '/last-layout', { layout: id });
   if (!last.ok) throw new Error(`${as}'s last tab was refused: ${last.status} ${await last.text()}`);
 }
