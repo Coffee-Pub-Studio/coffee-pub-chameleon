@@ -7043,6 +7043,9 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
    the title bar, the toolbar, the status bar and the rest of the page are left out, and every box around the module lets it run
    on over the pages. A module in a frame is as tall as its own page (--mf-print-h, which its SDK measured). */
 @media print {
+  /* Core's default margin on every sheet (GitHub issue 1657): a module's own @page replaces it, in a frame (its styles come after these)
+     and in the page (printFrame puts its @page rules in the head after every other style). No default size: the printer's. */
+  @page { margin: 12mm; }
   :root[data-mf-printing], :root[data-mf-printing] > body { height: auto; min-height: 0; overflow: visible; background: var(--surface-panel); }
   /* A space's page is pinned to the screen (public/style.css, body.in-space: position: fixed); on paper it must run on, or only the first sheet prints. */
   :root[data-mf-printing] > body { position: static; }

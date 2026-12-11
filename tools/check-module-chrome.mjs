@@ -716,7 +716,7 @@ test('Settings, Share and Print: drawn by the host for the handlers a module gav
   assert.match(host, /standard\(spec\) \{\n\s+const clean = cleanStandardActions\(spec\);\n\s+frame\.setTitlebar\(\{ moduleStandard: \{ \.\.\.clean, onPick: \(id, el\) => \{ asked = \{ id, at: Date\.now\(\), el \}; send\('standard', \{ id \}\); \} \} \}\);/, 'createFrameBands draws them and sends the pick');
   assert.match(host, /const answering = \(id\) => \{\n\s+if \(!asked \|\| asked\.id !== id\) return false;\n\s+const age = Date\.now\(\) - asked\.at;\n\s+return age < 60000 \|\| \(id === 'print' && age < 600000 && Boolean\(win\.navigator && win\.navigator\.userActivation && win\.navigator\.userActivation\.isActive\)\);/, 'never unasked; Print alone runs on for ten minutes while the person has just clicked');
   assert.match(host, /shareDialog\(frame\.el\.ownerDocument, clean\);/, 'one Share dialog, the host\'s');
-  assert.match(host, /return printFrame\(frame\.el, \{ iframe, height \}\);/, 'Print prints the frame\'s content area');
+  assert.match(host, /return printFrame\(frame\.el, \{ iframe, height, pageRules \}\);/, 'Print prints the frame\'s content area');
   assert.match(host, /async 'standard\.set'\(\{ actions \}\) \{\n\s+if \(!standardOut\) return false;/, 'false on a destination\'s part and a widget');
   const sdk = read('public/sdk/host.js');
   assert.match(sdk, /standard: \{\n\s+set: \(spec\) => setStandard\(spec\),\n\s+\},/, 'host.standard.set');

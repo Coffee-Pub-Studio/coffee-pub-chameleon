@@ -12,7 +12,7 @@ import { pickObjects } from '/object-pick.js';
 import { nav as navBar } from '/nav-bar.js';
 import { openHostMenu, closeHostMenu } from '/host-menu.js';
 import { cleanAddEntries, foldBarItems, cleanStatusItems, statusKey, statusSpoken, statusFrame, createAnnouncer, topmostAt, cleanToolbarItems, cleanHeaderItems, titlebarActions, frameToolbar, frameAdd, cleanStandardActions, cleanShareResult } from '/module-chrome.js';
-import { shareDialog, printFrame } from '/module-actions.js';
+import { shareDialog, printFrame, pageRulesOf } from '/module-actions.js';
 import { createStreamHub, createStreamRelay, createStreamRelayClient, createReconnectWatch } from '/module-stream.js';
 import { createLiveBridge } from '/module-live.js';
 import { createCommentsColumn } from '/module-comments.js';
@@ -1420,10 +1420,10 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
       return true;
     },
     // The module is ready to print: the host prints its content area. Resolves once the page is put back; false when not asked.
-    print({ iframe = null, height = 0 } = {}) {
+    print({ iframe = null, height = 0, pageRules = '' } = {}) {
       if (!answering('print')) return false;
       asked = null;
-      return printFrame(frame.el, { iframe, height });
+      return printFrame(frame.el, { iframe, height, pageRules });
     },
     add(entries) { frame.setTitlebar({ add: frameAdd(cleanAddEntries(entries), (id) => send('add', { id })) }); },
     header(items) { header = cleanHeaderItems(items); drawActions(); },
@@ -2813,7 +2813,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     // area and tells the module 'printed' once the page is back.
     async 'print.run'({ height } = {}) {
       if (!standardOut) return false;
-      const done = standardOut.print({ iframe: pageMode ? null : frame, height: Number(height) || 0 });
+      const done = standardOut.print(pageMode ? { pageRules: pageRulesOf(moduleSheets()) } : { iframe: frame, height: Number(height) || 0 });
       if (!done) return false;
       done.then(() => send('printed', {}));
       return true;
@@ -3169,6 +3169,13 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     guard.run();
   }
 
+  // A module in the page's own style sheets: every sheet in its shadow root but the base styles (startInPage), and any it adopted.
+  const moduleSheets = () => {
+    const root = pageMode && container.shadowRoot;
+    if (!root) return [];
+    return [...root.styleSheets].filter((s) => !(s.ownerNode && s.ownerNode.hasAttribute && s.ownerNode.hasAttribute('data-sdk-base'))).concat([...(root.adoptedStyleSheets || [])]);
+  };
+
   // A module running in the page: its styles, markup and script come from the server in parts, into a
   // shadow root on the container. Its page-wide selectors (html, body) mean the container, the theme
   // reaches it because CSS variables inherit into a shadow root, and it gets its own SDK, whose calls
@@ -3186,10 +3193,14 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     if (destroyed) return; // closed while its parts loaded: nothing to start
     const root = container.shadowRoot || container.attachShadow({ mode: 'open' }); // a start again keeps the root it made and fills it afresh
     root.replaceChildren();
-    const style = document.createElement('style');
     // system.css after host.css, as the app's pages load it (the design system's tokens and roles; their :root is dropped here, so the module reads the page's, inherited).
-    style.textContent = scopeCss(sdkCss) + '\n' + scopeCss(systemCss) + '\n' + scopeCss(css);
-    root.appendChild(style);
+    // The base styles and the module's own each in a <style> of their own: Print lifts the module's @page rules, never the base's (moduleSheets).
+    const baseStyle = document.createElement('style');
+    baseStyle.setAttribute('data-sdk-base', '');
+    baseStyle.textContent = scopeCss(sdkCss) + '\n' + scopeCss(systemCss);
+    const style = document.createElement('style');
+    style.textContent = scopeCss(css);
+    root.append(baseStyle, style);
     const tpl = document.createElement('template');
     tpl.innerHTML = body;
     root.appendChild(tpl.content);
