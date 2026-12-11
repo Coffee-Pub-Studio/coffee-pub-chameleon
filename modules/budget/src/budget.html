@@ -74,6 +74,7 @@
     <form id="form" class="sdk-form" novalidate>
       <h3 id="editor-title">Add a cost</h3>
       <div class="sdk-hint" id="f-readonly" hidden></div>
+      <div class="sdk-hint" id="f-invoiced" hidden></div>
       <label class="sdk-field"><span class="sdk-label">What is it for</span><input id="f-title" name="title" type="text" maxlength="120" required autocomplete="off"><span class="sdk-hint"></span></label>
       <div class="sdk-form-row">
         <div class="sdk-field sdk-m" role="group" aria-labelledby="f-planned-label"><span class="sdk-label" id="f-planned-label">Planned</span><span class="sdk-group sdk-money"><input id="f-planned" name="planned" type="text" inputmode="decimal" autocomplete="off" placeholder="Not yet" aria-labelledby="f-planned-label"><span class="sdk-unit" data-slot="unit"></span></span><span class="sdk-hint"></span></div>
@@ -134,6 +135,7 @@
         <span class="title" data-slot="title"></span>
         <span class="sub" data-slot="sub"></span>
         <span class="src" data-slot="source" hidden></span>
+        <span class="sdk-chip-tag cost-invoiced" data-tone="info" data-slot="invoiced" hidden></span>
       </span>
       <span class="amounts">
         <span class="amount" data-slot="amount"></span>
