@@ -245,6 +245,7 @@
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id/comments/:thread","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/spaces/:id/layouts","name":null,"part":null},
   {"kind":"route","method":"PUT","path":"/api/spaces/:id/last-layout","name":null,"part":null},
+  {"kind":"route","method":"PUT","path":"/api/spaces/:id/remember-last","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/spaces/:id/layouts","name":null,"part":null},
   {"kind":"route","method":"PUT","path":"/api/spaces/:id/layouts/:layoutId","name":null,"part":null},
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id/layouts/:layoutId","name":null,"part":null},
