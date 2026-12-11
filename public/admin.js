@@ -122,6 +122,7 @@ const moduleSection = (id) => `module-${id}`;
 const moduleOfSection = (id) => (typeof id === 'string' && id.startsWith('module-') ? id.slice('module-'.length) : '');
 const place = createSettingsPlace({
   idPrefix: 'manage',
+  page: true,
   label: 'Manage',
   groups: [
     { id: 'own', heading: word('environment', { cap: true }), items: OWN_SECTIONS.map((id) => placeItem(id, { hidden: id === 'ai' })) },
@@ -142,7 +143,7 @@ function fillSection(id, part = id) {
 $('manage').prepend(place.el);
 // The side list stays in view under the top bar as the page scrolls: the bar's height, as it changes (its row, a banner).
 const topbar = document.querySelector('.topbar');
-if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('manage').style.setProperty('--manage-top', `${topbar.offsetHeight}px`)).observe(topbar);
+if (topbar && 'ResizeObserver' in window) new ResizeObserver(() => $('manage').style.setProperty('--place-top', `${topbar.offsetHeight}px`)).observe(topbar);
 for (const id of [...OWN_SECTIONS, ...LIST_SECTIONS, 'modules', 'others', 'you']) fillSection(id);
 // The words of a label or a lede may follow the environment's words (loadBranding): drawn again once they are in.
 function paintPlaceWords(envName = '') {

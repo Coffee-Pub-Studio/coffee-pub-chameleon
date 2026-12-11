@@ -7,13 +7,9 @@
 .hc-page { display: flex; flex-direction: column; min-width: 0; }
 .hc-login { margin: 12vh auto; }
 
-/* The page scrolls, and the side list stays in view under the top bar (--hc-top, the bar's height, set by host.js), as in Manage. */
-.hc-body { display: flex; flex-direction: column; width: 100%; max-width: 1440px; margin: 0 auto; min-width: 0; }
+/* The page scrolls, and the side list stays in view under the top bar (--place-top, the bar's height, set by host.js), as in Manage: the shared .sdk-place-page rules. */
+.hc-body { display: flex; flex-direction: column; width: 100%; min-width: 0; }
 .hc-body[hidden] { display: none; }
-.hc-body > .sdk-place { min-height: calc(100dvh - var(--hc-top, 44px)); }
-.hc-body .sdk-place-frame { flex: 1 1 auto; }
-.hc-body .sdk-place-nav { position: sticky; top: var(--hc-top, 44px); align-self: start; box-sizing: border-box; height: calc(100dvh - var(--hc-top, 44px)); }
-.hc-body .sdk-place-body { overflow: visible; }
 .hc-view, .hc-column { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .hc-view[hidden], .hc-column[hidden] { display: none; }
 .hc-you { margin: 0; }

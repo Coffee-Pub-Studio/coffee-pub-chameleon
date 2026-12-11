@@ -3201,6 +3201,8 @@ input[type="checkbox"].sdk-switch:checked::before {
   --place-list-w: clamp(168px, 30%, 200px); /* no section name is cut at desktop widths (Thomas, 2026-12-11) */
   --place-label-w: 160px;
   --place-row-h: 36px; /* a row of the side list; 44px on a phone */
+  --place-top: var(--topbar-h); /* the top bar's height; a page that is a place sets it (admin.js, profile.js, host.js) as the bar changes */
+  --place-body-max: 880px; /* a page's section keeps a readable width, left next to the list (the journey bar's own measure) */
 }
 
 @media (max-width: 640px) {
@@ -3383,6 +3385,31 @@ input[type="checkbox"].sdk-switch:checked::before {
 /* A section's groups: the form standard's .sdk-section, tighter under the lede. */
 .sdk-place-section > .sdk-section {
   margin: 0;
+}
+
+/* A place that is the page (.sdk-place-page: Manage, Profile, the host console; createSettingsPlace({ page: true })) fills the window
+   like the Design System page: the list flush at the left edge under the top bar (--place-top, the bar's height, set by the page),
+   sticky as the page scrolls, with its hairline at its right; the section takes the rest, its content capped at --place-body-max and
+   left-aligned beside the list, never centred in what is left. The page scrolls; the Configuration panel is not a page and is not capped. */
+.sdk-place-page {
+  min-height: calc(100dvh - var(--place-top));
+}
+
+.sdk-place-page .sdk-place-nav {
+  position: sticky;
+  top: var(--place-top);
+  align-self: start;
+  box-sizing: border-box;
+  height: calc(100dvh - var(--place-top));
+}
+
+.sdk-place-page .sdk-place-body {
+  overflow: visible;
+}
+
+.sdk-place-page .sdk-place-section {
+  box-sizing: border-box;
+  max-width: var(--place-body-max);
 }
 
 /* The phone's selector, and the section under it, when the place is narrow. */
