@@ -146,9 +146,9 @@ try {
   await test('Set up lists it with Show, Move up, Move down and Opens first; Move up moves it, and the save keeps it', async () => {
     const tab = await enter(P, 'admin');
     await tab.click('#setup');
-    await tab.waitFor('.setup-tab');
+    await tab.waitFor('.sdk-place-item');
     await sleep(900);
-    await tab.click('#setup-tab-layout'); // Tabs in the bar, on the Layout tab (plan-workspaces.md, decision 38)
+    await tab.click('#setup-tab-layout'); // Tabs in the bar, in the Layout section (plan-settings-cleanup.md, step 1)
     await sleep(1200);
     const rows = () => tab.eval(`[...document.querySelectorAll('#setup-layout-rows .setup-layout-row')].map((r) => r.dataset.layout)`);
     const before = await rows();

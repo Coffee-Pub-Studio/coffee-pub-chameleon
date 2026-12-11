@@ -93,8 +93,9 @@ const ROUND_SKIP = {
 const ROUND_SKIP_DIRS = ['public/design-system/legacy/']; // the archived first proposals, kept as they were
 const ROUND_OK = [
   // public/sdk/system.css
-  { file: 'public/sdk/system.css', sel: ':is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-dot, .setup-tab-dot)', why: 'a 7px dot on a tab' },
+  { file: 'public/sdk/system.css', sel: ':is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-dot)', why: 'a 7px dot on a tab' },
   { file: 'public/sdk/system.css', sel: '.sdk-chip-dot', why: 'a 7px dot in a chip' },
+  { file: 'public/sdk/system.css', sel: '.sdk-place-dot', why: 'the 8px unsaved dot on a settings place\'s section row' },
   { file: 'public/sdk/system.css', sel: '.sdk-board-dot', why: 'the 8px dot on a coloured board column heading' },
   { file: 'public/sdk/system.css', sel: '.sdk-badge-micro', why: 'the corner count: the count\'s 14px circle on an icon' },
   { file: 'public/sdk/system.css', sel: '.sdk-dot', why: 'a 7px dot' },

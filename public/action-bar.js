@@ -13,8 +13,15 @@
 //
 // `onSave()` does the save and returns false (or throws) when it did not go through; anything else is a save, and the
 // bar says "Saved" and stays clean. `onCancel()` closes the surface, edits dropped. `dirty()` says whether something
-// would be lost. `readOnly` shows no Save, only Close. Returns { el, refresh, save, requestCancel, bindEscape, say,
-// setBusy, saved, isAsking, saveButton, cancelButton }.
+// would be lost. `readOnly` shows no Save, only Close.
+//
+// The Delete slot (plan-settings-cleanup.md, decision 2): a settings place where deleting exists gives `onDelete`, and the bar
+// draws a Delete button before Cancel and Save. Delete asks its own question in the bar ("Delete Lisbon?", `deleteAsk()` the
+// words, read when it is pressed) with Keep and Delete; it does not wait for Save and never mixes with the draft. `onDelete()`
+// returns false (or throws, its message said in the bar) when it did not go through. `deleteLabel` is the button's word.
+// `setShown(on)` hides the whole bar (a section with nothing to save, plan-settings-cleanup.md).
+// Returns { el, refresh, save, requestCancel, bindEscape, say, setBusy, saved, isAsking, setShown, askDelete, saveButton,
+// cancelButton, deleteButton }.
 
 export const DISCARD_WORDS = 'Discard changes?';
 
@@ -29,7 +36,10 @@ export function actionBar({
   discardWords = DISCARD_WORDS, // the question on Cancel and Escape while dirty (the Set up panel asks host.ui.editor's "Discard your changes?")
   readOnly = false,
   submit = false, // Save is a form's submit button (the surface is a <form>)
-  ids = {}, // { save, cancel }: element ids the surface keeps
+  ids = {}, // { save, cancel, delete, deleteYes, deleteKeep }: element ids the surface keeps
+  onDelete = null, // a Delete button in the bar, with its own question (above)
+  deleteLabel = 'Delete',
+  deleteAsk = () => 'Delete this?',
   label = 'Actions',
   doc = document,
 } = {}) {
@@ -40,6 +50,7 @@ export function actionBar({
   el.innerHTML = `
     <p class="action-bar-status" role="status" aria-live="polite"></p>
     <div class="action-bar-buttons">
+      <button type="button" class="btn btn-small btn-danger action-bar-delete" aria-haspopup="true" aria-expanded="false" hidden></button>
       <button type="button" class="btn btn-small action-bar-cancel"></button>
       <button type="${submit ? 'submit' : 'button'}" class="btn btn-small btn-primary action-bar-save"></button>
     </div>
@@ -47,6 +58,11 @@ export function actionBar({
       <span class="action-bar-ask-text"></span>
       <button type="button" class="btn btn-small action-bar-keep">Keep editing</button>
       <button type="button" class="btn btn-small btn-danger action-bar-discard">Discard</button>
+    </div>
+    <div class="action-bar-ask action-bar-delete-ask" role="alertdialog" hidden>
+      <span class="action-bar-ask-text action-bar-delete-text"></span>
+      <button type="button" class="btn btn-small action-bar-delete-keep">Keep</button>
+      <button type="button" class="btn btn-small btn-danger action-bar-delete-yes">Delete</button>
     </div>`;
   const statusEl = el.querySelector('.action-bar-status');
   const buttons = el.querySelector('.action-bar-buttons');
@@ -56,9 +72,21 @@ export function actionBar({
   const cancelButton = el.querySelector('.action-bar-cancel');
   const keepButton = el.querySelector('.action-bar-keep');
   const discardButton = el.querySelector('.action-bar-discard');
+  const deleteButton = el.querySelector('.action-bar-delete');
+  const deleteAskEl = el.querySelector('.action-bar-delete-ask');
+  const deleteText = el.querySelector('.action-bar-delete-text');
+  const deleteKeep = el.querySelector('.action-bar-delete-keep');
+  const deleteYes = el.querySelector('.action-bar-delete-yes');
   askText.id = `action-bar-ask-${Math.random().toString(36).slice(2, 8)}`;
   askEl.setAttribute('aria-labelledby', askText.id);
   askText.textContent = discardWords;
+  deleteText.id = `action-bar-delete-${Math.random().toString(36).slice(2, 8)}`;
+  deleteAskEl.setAttribute('aria-labelledby', deleteText.id);
+  deleteButton.textContent = deleteLabel;
+  deleteButton.hidden = typeof onDelete !== 'function' || readOnly;
+  if (ids.delete) deleteButton.id = ids.delete;
+  if (ids.deleteYes) deleteYes.id = ids.deleteYes;
+  if (ids.deleteKeep) deleteKeep.id = ids.deleteKeep;
   saveButton.textContent = saveLabel;
   cancelButton.textContent = readOnly ? closeLabel : cancelLabel;
   if (ids.save) saveButton.id = ids.save;
@@ -68,6 +96,7 @@ export function actionBar({
   let busy = false;
   let justSaved = false; // saved and not edited since: the Cancel button reads Close
   let asking = null; // while the question shows: { focus }
+  let deleting = false; // while Delete's own question shows
 
   const isDirty = () => { try { return Boolean(dirty()); } catch (err) { console.error(err); return false; } };
   const say = (text) => { statusEl.textContent = ''; statusEl.textContent = text || ''; };
@@ -78,6 +107,8 @@ export function actionBar({
     saveButton.disabled = readOnly || busy || !d;
     saveButton.setAttribute('aria-disabled', saveButton.disabled ? 'true' : 'false');
     cancelButton.disabled = busy;
+    deleteButton.disabled = busy;
+    deleteYes.disabled = busy;
     cancelButton.textContent = readOnly || justSaved ? closeLabel : cancelLabel;
     el.classList.toggle('dirty', d);
   }
@@ -120,8 +151,51 @@ export function actionBar({
     say('');
   }
 
+  // Delete's own question, in the bar: Keep puts the buttons back, Delete runs onDelete. Not part of the draft.
+  function askDelete() {
+    if (deleteButton.hidden || busy) return;
+    if (asking) keep();
+    deleting = true;
+    deleteText.textContent = String(deleteAsk() || '');
+    buttons.hidden = true;
+    deleteAskEl.hidden = false;
+    deleteButton.setAttribute('aria-expanded', 'true');
+    say('');
+    deleteKeep.focus();
+  }
+  function keepFromDelete({ focus = true } = {}) {
+    if (!deleting) return false;
+    deleting = false;
+    deleteAskEl.hidden = true;
+    buttons.hidden = false;
+    deleteButton.setAttribute('aria-expanded', 'false');
+    if (focus) deleteButton.focus();
+    return true;
+  }
+  async function runDelete() {
+    if (!deleting || busy) return;
+    busy = true;
+    el.classList.add('busy');
+    refresh();
+    let result;
+    try {
+      result = await onDelete();
+    } catch (err) {
+      say((err && err.message) || 'It was not deleted.');
+      result = false;
+    } finally {
+      busy = false;
+      el.classList.remove('busy');
+    }
+    if (!el.isConnected) return; // the surface closed: the thing is gone
+    if (result === false) { refresh(); deleteYes.focus(); return; }
+    keepFromDelete({ focus: false });
+    refresh();
+  }
+
   // Cancel, Escape and the surface's own close button come here: the question first when something would be lost.
   function requestCancel() {
+    if (keepFromDelete()) return;
     if (asking) { keep(); return; }
     if (busy) return;
     if (isDirty()) ask();
@@ -139,6 +213,9 @@ export function actionBar({
   cancelButton.addEventListener('click', () => requestCancel());
   keepButton.addEventListener('click', () => keep());
   discardButton.addEventListener('click', () => leave());
+  deleteButton.addEventListener('click', () => askDelete());
+  deleteKeep.addEventListener('click', () => keepFromDelete());
+  deleteYes.addEventListener('click', () => runDelete());
 
   // Escape on a surface is Cancel. Stopped here so nothing behind it sees the key; a menu or list open inside has
   // stopped it already and closed only itself.
@@ -161,8 +238,11 @@ export function actionBar({
     say,
     setBusy: (b) => { busy = Boolean(b); refresh(); },
     saved: (text) => { justSaved = !isDirty(); say(text || savedWord); refresh(); },
-    isAsking: () => Boolean(asking),
+    isAsking: () => Boolean(asking) || deleting,
+    setShown: (on) => { el.hidden = !on; },
+    askDelete,
     saveButton,
     cancelButton,
+    deleteButton,
   };
 }

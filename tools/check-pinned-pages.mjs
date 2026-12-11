@@ -99,13 +99,13 @@ try {
     return tab;
   };
   const shot = async (tab, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), await tab.shoot(false)); } };
-  // Set up's Layout tab, by its address (at 390 the six tabs fold some into the "...").
+  // Set up's Layout section, by its address (at 390 the list is a selector).
   const settingsTab = async (tab) => {
     await tab.cdp.send('Page.navigate', { url: `${server.base}/?setup=${ctx.trip}#layout` }, tab.sid);
     await tab.waitFor('#setup-content-layout:not([hidden]) #setup-layout-rows');
     await sleep(1500);
   };
-  const readFirst = (tab) => tab.eval(`({ heading: document.getElementById('setup-first-visit-heading')?.textContent || '', none: Boolean(document.getElementById('setup-first-none')), picked: document.querySelector('input[name="setup-first-visit"]:checked')?.value ?? null, hint: document.getElementById('setup-first-visit-hint')?.textContent || '', oldLine: Boolean(document.getElementById('setup-opens-with')), noSideways: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 })`);
+  const readFirst = (tab) => tab.eval(`({ heading: document.getElementById('setup-first-visit-heading')?.textContent || '', none: Boolean(document.getElementById('setup-first-none')), picked: document.querySelector('input[name="setup-first-visit"]:checked')?.value ?? null, hint: document.getElementById('setup-first-visit-hint')?.textContent || '', more: document.querySelector('#setup-first-visit-hint ~ .sdk-more .sdk-more-body')?.textContent || '', oldLine: Boolean(document.getElementById('setup-opens-with')), noSideways: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 })`);
 
   for (const [who, label] of [['admin', 'the owner'], ['mia', 'a moderator']]) {
     for (const width of [1280, 390]) {
@@ -116,7 +116,8 @@ try {
         assert.equal(l.heading, 'First visit');
         assert.equal(l.none, true, 'None, beside the rows\' Opens first');
         assert.equal(l.picked, 'documents', 'the space\'s Opens first is picked');
-        assert.match(l.hint, /^What someone sees the first time they enter this /, 'what it is for');
+        assert.equal(l.hint, 'Opens first, above, picks the tab a new person sees.', 'what it is for, in one short line');
+        assert.match(l.more, /^What someone sees the first time they enter this /, 'the rest behind More');
         assert.equal(l.oldLine, false, 'no read-only line from the template');
         assert.equal(l.noSideways, true, 'the page does not scroll sideways');
         if (width === 1280) { await tab.eval(`document.getElementById('setup-first-visit').scrollIntoView({ block: 'center' })`); await sleep(300); }

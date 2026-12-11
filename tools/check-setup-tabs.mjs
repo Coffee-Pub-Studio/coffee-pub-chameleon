@@ -62,111 +62,190 @@ try {
   };
   const openSetup = async (tab) => {
     await tab.click('#setup');
-    await tab.waitFor('#space-setup .setup-tab');
+    await tab.waitFor('#space-setup .sdk-place-item');
     await sleep(900);
   };
-  const strip = (tab) => tab.eval(`(() => {
-    const ts = [...document.querySelectorAll('#setup-tabs > .setup-tab')];
-    const strip = document.getElementById('setup-tabs').getBoundingClientRect();
-    return { labels: ts.map((t) => t.querySelector('.setup-tab-label').textContent), ids: ts.map((t) => t.dataset.tab), out: ts.filter((t) => t.classList.contains('layout-tab-out')).length, more: !document.getElementById('setup-tabs-more').hidden, boxWidth: document.getElementById('space-setup').getBoundingClientRect().width, strip: strip.width, vw: innerWidth };
+  // The sections the list shows (a row hidden is a section this person may not see here, such as AI with no AI service).
+  const tabsOf = (tab) => tab.eval(`[...document.querySelectorAll('#setup-tabs .sdk-place-item')].filter((t) => !t.hidden).map((t) => t.dataset.tab)`);
+  const placeOf = (tab) => tab.eval(`(() => {
+    const rows = [...document.querySelectorAll('#setup-tabs .sdk-place-item')].filter((t) => !t.hidden);
+    const pick = document.getElementById('setup-pick');
+    return {
+      labels: rows.map((t) => t.querySelector('.sdk-place-label').textContent),
+      ids: rows.map((t) => t.dataset.tab),
+      groups: [...document.querySelectorAll('#setup-tabs .sdk-place-group-head')].map((h) => h.textContent),
+      list: Boolean(document.getElementById('setup-tabs').getClientRects().length),
+      pick: Boolean(pick.getClientRects().length),
+      options: [...pick.options].map((o) => o.value),
+      boxWidth: document.getElementById('space-setup').getBoundingClientRect().width,
+      vw: innerWidth,
+    };
   })()`);
-
-  const OWNER = ['details', 'members', 'phases', 'call', 'layout', 'modules'];
-  const MODERATOR = ['phases', 'call', 'layout', 'modules'];
-  const tabsOf = (tab) => tab.eval(`[...document.querySelectorAll('#setup-tabs > .setup-tab')].map((t) => t.dataset.tab)`);
-  // A tab shown by its button, or through the "..." when it is folded there.
+  // A section shown by its row in the list, or, on a phone, by the selector at the top.
   const showTab = async (tab, id) => {
-    const out = await tab.eval(`document.getElementById('setup-tab-${id}').classList.contains('layout-tab-out')`);
-    if (!out) { await tab.click(`#setup-tab-${id}`); await sleep(500); return; }
-    await tab.click('#setup-tabs-more');
-    await sleep(300);
-    const label = await tab.eval(`document.querySelector('#setup-tab-${id} .setup-tab-label').textContent`);
-    await tab.click('.host-menu .host-menu-item', label);
+    const inList = await tab.eval(`Boolean(document.getElementById('setup-tab-${id}').getClientRects().length)`);
+    if (inList) { await tab.click(`#setup-tab-${id}`); await sleep(500); return; }
+    await tab.eval(`(() => { const s = document.getElementById('setup-pick'); s.value = '${id}'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
     await sleep(500);
   };
+  const dotOn = (tab, id) => tab.eval(`!document.querySelector('#setup-tab-${id} .sdk-place-dot').hidden`);
+
+  // The travel seed has an AI service, so the owner has AI (with none it is not shown).
+  const OWNER = ['details', 'members', 'phases', 'layout', 'tags', 'ai', 'modules'];
+  const MODERATOR = ['phases', 'layout', 'tags', 'modules'];
 
   for (const width of [1280, 1024]) {
-    await test(`tabs at ${width}: Details, Members, Phases, Call, Layout, Modules, all showing; no show tab`, async () => {
+    await test(`the list at ${width}: Basics, People, Phases, Layout, Tags, AI under the space's name, then All <modules>; one section shown`, async () => {
       const tab = await inSpace('admin', width);
       await openSetup(tab);
-      const s = await strip(tab);
-      assert.deepEqual(s.labels, ['Details', 'Members', 'Phases', 'Call', 'Layout', 'Modules']);
+      const s = await placeOf(tab);
       assert.deepEqual(s.ids, OWNER);
-      assert.equal(s.out, 0, 'every tab shows');
-      assert.equal(s.more, false, 'no "..." when they all fit');
+      assert.deepEqual(s.labels.slice(0, 6), ['Basics', 'People', 'Phases', 'Layout', 'Tags', 'AI']);
+      assert.match(s.labels[6], /^All /, 'the transitional section names every module');
+      assert.equal(s.groups.length, 2, `two headed groups: ${JSON.stringify(s.groups)}`);
+      assert.equal(s.list, true, 'the side list shows');
+      assert.equal(s.pick, false, 'no selector wider than a phone');
       assert.ok(s.boxWidth <= s.vw, 'the panel is not wider than the window');
-      // A long template word still fits at the default width: the widest realistic tab words are measured, not guessed.
-      await tab.eval(`(() => { document.querySelector('#setup-tab-members .setup-tab-label').textContent = 'Party Members'; document.querySelector('#setup-tab-modules .setup-tab-label').textContent = 'Campaign Tools'; const p = document.getElementById('space-setup'); p.style.width = (p.getBoundingClientRect().width - 1) + 'px'; return true; })()`);
-      await sleep(500);
-      const wide = await strip(tab);
-      const need = await tab.eval(`(() => { const ts = [...document.querySelectorAll('#setup-tabs > .setup-tab')]; const gap = parseFloat(getComputedStyle(document.getElementById('setup-tabs')).columnGap) || 0; return ts.reduce((a, t) => a + t.getBoundingClientRect().width, 0) + gap * (ts.length - 1); })()`);
-      if (SHOTS) console.log(`width ${width}: panel ${wide.boxWidth}px, strip ${Math.round(wide.strip)}px, six tabs with Party Members and Campaign Tools need ${Math.round(need)}px, ${wide.out} in the "..."`);
-      assert.ok(need <= wide.strip || (wide.more && wide.out > 0), `the six tabs fit (${Math.round(need)}px of ${Math.round(wide.strip)}px) or the rest is in the "..."`);
+      const shown = await tab.eval(`[...document.querySelectorAll('#space-setup .sdk-place-section')].filter((x) => !x.hidden).map((x) => x.dataset.tab)`);
+      assert.deepEqual(shown, ['details'], 'one section at a time, the first');
       assert.equal(await tab.eval(`document.getElementById('setup-tabs').scrollWidth <= document.getElementById('setup-tabs').clientWidth + 1`), true, 'never a sideways scroll');
+      // A long template word still fits: the row wraps or clips inside the list, never pushes the panel wider.
+      await tab.eval(`(() => { document.querySelector('#setup-tab-members .sdk-place-label').textContent = 'Party Members'; document.querySelector('#setup-tab-modules .sdk-place-label').textContent = 'All Campaign Tools'; return true; })()`);
+      await sleep(300);
+      assert.equal(await tab.eval(`document.documentElement.scrollWidth <= innerWidth`), true, 'no sideways scroll on the page with long words');
+      await tab.close();
     });
   }
 
-  await test('at 390 (a phone): Set up is a full-screen sheet; the six tabs fit without sideways scroll, the rest in the "...", each one reachable', async () => {
+  await test('at 390 (a phone): Set up is a full-screen sheet; the list is a selector at the top, every section reachable', async () => {
     const tab = await inSpace('admin', 390);
     await tab.eval(`document.querySelector('#setup').click()`);
-    await tab.waitFor('#space-setup .setup-tab');
+    await tab.waitFor('#space-setup .sdk-place-item');
     await sleep(900);
-    const s = await strip(tab);
+    const s = await placeOf(tab);
     assert.deepEqual(s.ids, OWNER);
-    const fit = await tab.eval(`(() => { const st = document.getElementById('setup-tabs'); const p = document.getElementById('space-setup').getBoundingClientRect(); return { page: document.documentElement.scrollWidth <= innerWidth, strip: st.scrollWidth <= st.clientWidth + 1, panel: Math.round(p.width), vw: innerWidth, shown: [...st.querySelectorAll(':scope > .setup-tab, :scope > .layout-tabs-more')].filter((t) => !t.hidden && !t.classList.contains('layout-tab-out')).every((t) => t.getBoundingClientRect().right <= st.getBoundingClientRect().right + 1) }; })()`);
+    assert.equal(s.list, false, 'no side list on a phone');
+    assert.equal(s.pick, true, 'the selector is shown');
+    assert.deepEqual(s.options, OWNER, 'the selector offers every section');
+    const fit = await tab.eval(`(() => { const p = document.getElementById('space-setup').getBoundingClientRect(); return { page: document.documentElement.scrollWidth <= innerWidth, panel: Math.round(p.width), vw: innerWidth }; })()`);
     assert.equal(fit.page, true, 'no sideways scroll on the page');
-    assert.equal(fit.strip, true, 'the tab row does not scroll sideways');
-    assert.equal(fit.shown, true, 'every tab shown (and the "...") is inside the row');
     assert.ok(fit.panel >= fit.vw - 1, `a full-screen sheet (${fit.panel} of ${fit.vw})`);
     for (const id of OWNER) {
       await showTab(tab, id);
       assert.equal(await tab.eval(`document.getElementById('setup-content-${id}').hidden`), false, `${id} is reachable at 390`);
+      assert.equal(await tab.eval(`document.documentElement.scrollWidth <= innerWidth`), true, `${id}: no sideways scroll`);
     }
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'setup-390.png'), await tab.shoot(false)); }
+    await tab.close();
   });
 
-  await test('the "..." appears when the panel is narrowed, and holds the tabs that do not fit', async () => {
+  await test('the list becomes the selector when the panel is narrowed, and back', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
-    await tab.eval(`document.getElementById('space-setup').style.width = '250px'`);
+    await tab.eval(`document.getElementById('space-setup').style.width = '320px'`);
     await sleep(500);
-    const s = await strip(tab);
-    assert.equal(s.more, true);
-    assert.ok(s.out > 0);
+    let s = await placeOf(tab);
+    assert.deepEqual([s.list, s.pick], [false, true], 'narrow: the selector');
+    await tab.eval(`document.getElementById('space-setup').style.width = ''`);
+    await sleep(500);
+    s = await placeOf(tab);
+    assert.deepEqual([s.list, s.pick], [true, false], 'wide again: the list');
+    await tab.close();
   });
 
-  // Each setting on its tab (the item -> tab table of decision 38), and the one save cue at the top of each tab.
+  await test('the list by keyboard: arrows, Home and End move and show the section; the address follows', async () => {
+    const tab = await inSpace('admin', 1280);
+    await openSetup(tab);
+    await tab.eval(`document.getElementById('setup-tab-details').focus()`);
+    const on = () => tab.eval(`({ row: document.activeElement.dataset.tab, sel: document.querySelector('#setup-tabs [aria-selected="true"]').dataset.tab, shown: [...document.querySelectorAll('#space-setup .sdk-place-section')].find((x) => !x.hidden).dataset.tab, hash: location.hash })`);
+    await tab.key('ArrowDown');
+    await sleep(300);
+    assert.deepEqual(await on(), { row: 'members', sel: 'members', shown: 'members', hash: '#members' });
+    await tab.key('End');
+    await sleep(300);
+    assert.deepEqual(await on(), { row: 'modules', sel: 'modules', shown: 'modules', hash: '#modules' });
+    await tab.key('Home');
+    await sleep(300);
+    assert.deepEqual(await on(), { row: 'details', sel: 'details', shown: 'details', hash: '#details' });
+    assert.equal(await tab.eval(`document.querySelectorAll('#setup-tabs .sdk-place-item[tabindex="0"]').length`), 1, 'one Tab stop in the list');
+    await tab.close();
+  });
+
+  // Each setting in its section (plan-settings-cleanup.md, step 1), and each section's title and short line at its top.
   const WHERE = {
-    details: ['#setup-picture-file', '#setup-name', '#setup-description', '#setup-template', '#setup-link', '#setup-link-icon', '#setup-publish-calendar', '#setup-delete'],
+    details: ['#setup-picture-file', '#setup-name', '#setup-description', '#setup-welcome', '#setup-welcome-how', '#setup-template', '#setup-link', '#setup-link-icon'],
     members: ['#setup-members', '#setup-open', '#setup-entry-accounts', '#setup-allow-guests', '#setup-entry-guests', '#setup-request-access', '#setup-waiting', '#setup-guests-see-hidden', '#setup-make-invite', '#setup-guest-link-value'],
-    phases: ['#setup-phase-list', '#setup-budget-amount'],
-    call: ['#setup-call-join', '#setup-call-position', '#setup-call-layout', '#setup-profile'],
+    phases: ['#setup-phase-list'],
     layout: ['#setup-layout-rows', '#setup-first-visit'],
-    modules: ['#setup-ai-off', '#setup-ai-sees-follow', '#setup-tags', '#setup-module-settings', '#setup-fixed-modules'],
+    tags: ['#setup-tags'],
+    ai: ['#setup-ai-off', '#setup-ai-sees-follow'],
+    modules: ['#setup-call-join', '#setup-call-position', '#setup-call-layout', '#setup-profile', '#setup-budget-amount', '#setup-publish-calendar', '#setup-module-settings', '#setup-fixed-modules'],
   };
-  const CUES = { details: 'Saved with Save. Delete happens at once.', members: 'Saved with Save. Waiting to come in and Links happen at once.', phases: /^Saved with Save\./, call: 'Saved with Save.', layout: 'Saved with Save. Copy one of mine happens at once.', modules: 'Saved with Save. Tags and deleting a file happen at once.' };
-  await test('an owner: each setting is on its tab, and each tab says its save cue once at its top', async () => {
+  await test('an owner: each setting is in its section, each section opens with its title and one short line, and Delete is in the bar', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
     for (const [id, sels] of Object.entries(WHERE)) {
-      for (const sel of sels) assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-content-${id} ${sel}'))`), true, `${sel} is on ${id}`);
-      const cue = await tab.eval(`(() => { const c = document.getElementById('setup-content-${id}'); const first = c.firstElementChild; return { first: first.classList.contains('setup-cue') && first.classList.contains('hint'), text: first.textContent, count: c.querySelectorAll('.setup-cue').length, saved: (c.textContent.match(/Saved with Save/g) || []).length }; })()`);
-      assert.equal(cue.first, true, `${id}: the cue is the tab's first line, in the hint style`);
-      if (CUES[id] instanceof RegExp) assert.match(cue.text, CUES[id]); else assert.equal(cue.text, CUES[id], `${id}'s cue`);
-      assert.equal(cue.count, 1, `${id}: said once`);
-      assert.equal(cue.saved, 1, `${id}: "Saved with Save" once, not under each section`);
+      for (const sel of sels) assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-content-${id} ${sel}'))`), true, `${sel} is in ${id}`);
+      const head = await tab.eval(`(() => { const c = document.getElementById('setup-content-${id}'); const h = c.firstElementChild; return { head: h.classList.contains('sdk-place-head'), title: h.querySelector('.sdk-place-title')?.textContent, lede: h.querySelector('.sdk-place-lede')?.textContent || '', label: document.querySelector('#setup-tab-${id} .sdk-place-label').textContent, saved: (c.textContent.match(/Saved with Save/g) || []).length }; })()`);
+      assert.equal(head.head, true, `${id}: the head is first`);
+      assert.equal(head.title, head.label, `${id}: the title is the row's word`);
+      assert.ok(head.lede && head.lede.length <= 80 && !/\.\s+\S/.test(head.lede), `${id}: one short line: "${head.lede}"`);
+      assert.equal(head.saved, 0, `${id}: no save cue (the bar says it)`);
     }
+    // Delete is the bar's, beside Cancel and Save; no Delete section.
+    const bar = await tab.eval(`[...document.querySelectorAll('#space-setup .action-bar-buttons > button')].filter((b) => !b.hidden).map((b) => b.id)`);
+    assert.deepEqual(bar, ['setup-delete', 'setup-cancel-button', 'setup-save'], 'Delete, Cancel, Save');
+    assert.equal(await tab.eval(`Boolean(document.querySelector('#space-setup [data-section=danger], #space-setup [data-tab=danger]'))`), false, 'no Delete section');
     // Nothing is where it was: no personal controls and no Settings tab of everything.
-    assert.equal(await tab.eval(`Boolean(document.querySelector('#space-setup .host-menu, #setup-show, #setup-tab-show, #setup-tab-space'))`), false, 'no Open for you, Arrange or layout picker in Set up; no old ids');
+    assert.equal(await tab.eval(`Boolean(document.querySelector('#space-setup .host-menu, #setup-show, #setup-tab-show, #setup-tab-space, #setup-tab-call, #setup-tabs-more'))`), false, 'no Open for you, Arrange or layout picker in Set up; no old ids');
     assert.equal(await tab.eval(`/Open for you|Panel Mode|Window Mode|New layout for everyone$|There is nothing to configure/.test(document.getElementById('space-setup').innerText)`), false, 'none of their words either');
+    await tab.close();
   });
 
-  await test('Layout tab: Tabs in the bar, Shared workspaces, then First visit with None; no Opens with line; changing First visit marks Layout unsaved', async () => {
+  await test('Delete in the bar: its own question, Keep and Escape change nothing, the keyboard back on Delete', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
-    await tab.click('#setup-tab-layout');
-    await sleep(900);
-    const s = await tab.eval(`({ heads: [...document.querySelectorAll('#setup-content-layout .setup-heading')].map((h) => h.textContent), dot: !document.querySelector('#setup-tab-layout .setup-tab-dot').hidden })`);
+    await tab.click('#setup-delete');
+    await sleep(300);
+    const ask = await tab.eval(`(() => { const a = document.querySelector('#space-setup .action-bar-delete-ask'); return { shown: Boolean(a && !a.hidden && a.getClientRects().length), text: a?.querySelector('.action-bar-delete-text')?.textContent, focus: document.activeElement.id }; })()`);
+    assert.equal(ask.shown, true, 'the question shows in the bar');
+    assert.match(ask.text, /^Delete .+\? Its .+ stay in the Lobby\.$/);
+    assert.equal(ask.focus, 'setup-delete-keep', 'the keyboard on Keep, the safe answer');
+    await tab.key('Escape');
+    await sleep(300);
+    assert.equal(await tab.eval(`document.activeElement.id`), 'setup-delete', 'Escape: back on Delete');
+    assert.equal(await tab.eval(`document.getElementById('space-setup').hidden`), false, 'the panel stays');
+    await tab.click('#setup-delete');
+    await sleep(300);
+    await tab.click('#setup-delete-keep');
+    await sleep(300);
+    assert.equal(await tab.eval(`document.querySelector('#space-setup .action-bar-delete-ask').hidden`), true, 'Keep closes the question');
+    await tab.close();
+  });
+
+  await test('the bar: hidden on Tags with nothing to save, shown with an unsaved change anywhere; the dot marks the changed section', async () => {
+    const tab = await inSpace('admin', 1280);
+    await openSetup(tab);
+    const bar = () => tab.eval(`!document.querySelector('#space-setup .action-bar').hidden`);
+    assert.equal(await bar(), true, 'Basics: the bar');
+    await showTab(tab, 'tags');
+    assert.equal(await bar(), false, 'Tags happen at once: no bar with nothing to save');
+    await showTab(tab, 'details');
+    await tab.typeInto('#setup-description', 'A changed line');
+    await sleep(300);
+    assert.equal(await dotOn(tab, 'details'), true, 'Basics has the dot');
+    assert.equal(await dotOn(tab, 'members'), false, 'People has none');
+    await showTab(tab, 'tags');
+    assert.equal(await bar(), true, 'Tags, with a change waiting elsewhere: the bar stays');
+    await tab.close();
+  });
+
+  await test('Layout: Tabs in the bar, Shared workspaces, then First visit with None; no Opens with line; changing First visit marks Layout unsaved', async () => {
+    const tab = await inSpace('admin', 1280);
+    await openSetup(tab);
+    await showTab(tab, 'layout');
+    await sleep(400);
+    const s = await tab.eval(`({ heads: [...document.querySelectorAll('#setup-content-layout .sdk-section-title')].filter((h) => !h.closest('[hidden]')).map((h) => h.textContent), dot: !document.querySelector('#setup-tab-layout .sdk-place-dot').hidden })`);
     assert.deepEqual(s.heads.slice(0, 3), ['Tabs in the bar', 'Shared workspaces', 'First visit']);
     assert.equal(s.dot, false, 'nothing changed yet');
     // No Opens with line (plan-shared-workspaces.md, step 3): each workspace's own layout is what opens. First visit is None.
@@ -178,42 +257,44 @@ try {
     const other = await tab.eval(`(() => { const r = [...document.querySelectorAll('input[name="setup-first-visit"]')].find((x) => !x.checked && !x.disabled); if (!r) return null; r.click(); return r.value; })()`);
     if (other) {
       await sleep(300);
-      assert.equal(await tab.eval(`!document.querySelector('#setup-tab-layout .setup-tab-dot').hidden`), true, 'Layout shows the unsaved dot');
+      assert.equal(await dotOn(tab, 'layout'), true, 'Layout shows the unsaved dot');
       await tab.eval(`document.querySelector('input[name="setup-first-visit"][value="${started}"]').click()`);
       await sleep(300);
-      assert.equal(await tab.eval(`!document.querySelector('#setup-tab-layout .setup-tab-dot').hidden`), false, 'put back: nothing to save');
+      assert.equal(await dotOn(tab, 'layout'), false, 'put back: nothing to save');
     }
     const r = await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ') } });
     const space = await r.json();
     assert.ok(!('opensWith' in (space.space || space)), 'the space keeps no Opens with of its own');
+    await tab.close();
   });
 
-  await test('the address picks the tab: /?setup=<id>#<tab> for each tab; #show and #space are no tab (the first one)', async () => {
-    for (const id of [...OWNER, 'show', 'space']) {
+  await test('the address picks the section: /?setup=<id>#<section> for each; #show, #space and #call are none (the first one)', async () => {
+    for (const id of [...OWNER, 'show', 'space', 'call']) {
       const tab = await open(`/?setup=${ctx.trip}#${id}`, 'admin', 1280);
-      await tab.waitFor('#space-setup .setup-tab[aria-selected="true"]', '', 20000);
+      await tab.waitFor('#space-setup .sdk-place-item[aria-selected="true"]', '', 20000);
       await sleep(500);
-      const on = await tab.eval(`document.querySelector('#space-setup .setup-tab[aria-selected="true"]').dataset.tab`);
+      const on = await tab.eval(`document.querySelector('#space-setup .sdk-place-item[aria-selected="true"]').dataset.tab`);
       assert.equal(on, OWNER.includes(id) ? id : 'details', `#${id}`);
-      if (OWNER.includes(id)) assert.equal(await tab.eval(`location.hash`), `#${id}`, 'the address follows the tab');
+      if (OWNER.includes(id)) assert.equal(await tab.eval(`location.hash`), `#${id}`, 'the address follows the section');
       await tab.close();
     }
   });
 
-  await test('a refusal opens the tab that holds the field, with the server\'s sentence and the keyboard on it', async () => {
+  await test('a refusal opens the section that holds the field, with the server\'s sentence and the keyboard on it', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
     await tab.typeInto('#setup-link', 'ftp://not-a-web-link');
     await tab.click('#setup-tab-modules');
     await sleep(300);
-    assert.equal(await tab.eval(`!document.querySelector('#setup-tab-details .setup-tab-dot').hidden`), true, 'Details has the unsaved dot');
+    assert.equal(await dotOn(tab, 'details'), true, 'Basics has the unsaved dot');
     await tab.click('#setup-save');
     await sleep(1500);
-    const r = await tab.eval(`({ on: document.querySelector('#space-setup .setup-tab[aria-selected="true"]').dataset.tab, focus: document.activeElement.id, said: document.getElementById('space-setup-status').textContent, open: !document.getElementById('space-setup').hidden })`);
+    const r = await tab.eval(`({ on: document.querySelector('#space-setup .sdk-place-item[aria-selected="true"]').dataset.tab, focus: document.activeElement.id, said: document.getElementById('space-setup-status').textContent, open: !document.getElementById('space-setup').hidden })`);
     assert.equal(r.open, true, 'the panel stays');
-    assert.equal(r.on, 'details', 'on the tab that holds the launch link');
+    assert.equal(r.on, 'details', 'on the section that holds the launch link');
     assert.equal(r.focus, 'setup-link', 'the keyboard on the field');
     assert.match(r.said, /^The launch link was not saved\./);
+    await tab.close();
   });
 
   // Layouts (plan-workspaces.md, step 3): the owner's Tabs in the bar, on the Layout tab, used with the keyboard; a member's bar follows it.
@@ -224,7 +305,7 @@ try {
   await test('Layouts: an owner sees a row per workspace (shared and module) with Show in the bar, Move up, Move down and Opens first; none locked; one radio group with First visit', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
-    await tab.click('#setup-tab-layout');
+    await showTab(tab, 'layout');
     await sleep(900);
     const rows = await rowsOf(tab);
     layoutsBefore = rows.map((r) => r.id);
@@ -234,7 +315,7 @@ try {
     assert.equal(rows[0].shown, true, 'the Workspace is shown');
     assert.ok(rows.every((r) => !r.showDisabled), 'every one can be turned off (while another stays on)');
     assert.ok(rows.filter((r) => r.first).length <= 1, 'at most one row opens first (else None)');
-    const heads = await tab.eval(`[...document.querySelectorAll('#setup-content-layout .setup-heading')].map((h) => h.textContent)`);
+    const heads = await tab.eval(`[...document.querySelectorAll('#setup-content-layout .sdk-section-title')].filter((h) => !h.closest('[hidden]')).map((h) => h.textContent)`);
     assert.equal(heads[0], 'Tabs in the bar');
     assert.equal(heads[1], 'Shared workspaces');
     assert.equal(heads[2], 'First visit');
@@ -248,7 +329,7 @@ try {
   await test('Layouts: Move down by keyboard keeps the focus on the button and says where it went; hide the last one; Opens first on another; Save sends only tabs and defaultLayout', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
-    await tab.click('#setup-tab-layout');
+    await showTab(tab, 'layout');
     await sleep(900);
     const [, second, third] = await rowsOf(tab);
     // Tab to the second row's Move down and press Enter on it (a real key press, as a keyboard user would).
@@ -262,7 +343,7 @@ try {
     assert.equal(focus.row, second.id, 'the keyboard stays on the layout moved');
     assert.ok(focus.move, 'on one of its Move buttons');
     assert.equal(focus.live, `${second.name} moved to position 3.`);
-    assert.equal(await tab.eval(`!document.querySelector('#setup-tab-layout .setup-tab-dot').hidden`), true, 'Layout shows the unsaved dot');
+    assert.equal(await tab.eval(`!document.querySelector('#setup-tab-layout .sdk-place-dot').hidden`), true, 'Layout shows the unsaved dot');
     // Hide the last layout; make the first of the others open first.
     // The last one shown (To-do, last in the list, is hidden in a shipped template: clicking its switch would show it).
     const last = [...after].reverse().find((r) => r.shown);
@@ -312,7 +393,7 @@ try {
   await test('Layouts: a moderator has the section and the same save; the Layout menu row of a hidden layout says why and its Favorite is off', async () => {
     const tab = await inSpace('mia', 1280);
     await openSetup(tab);
-    await tab.click('#setup-tab-layout');
+    await showTab(tab, 'layout');
     await sleep(900);
     const rows = await rowsOf(tab);
     assert.equal(rows[0].name, 'Overview');
@@ -431,15 +512,15 @@ try {
     });
   }
 
-  await test('roles: a moderator has Phases, Call, Layout and Modules; a member who made a space is its moderator and sees the same; a member elsewhere and a guest have no Set up', async () => {
+  await test('roles: a moderator has Phases, Layout, Tags and All modules; a member who made a space is its moderator and sees the same; a member elsewhere and a guest have no Set up', async () => {
     const mod = await inSpace('mia', 1280);
     await openSetup(mod);
     assert.deepEqual(await tabsOf(mod), MODERATOR);
-    for (const [id, sels] of Object.entries({ call: ['#setup-call-join'], layout: ['#setup-layout-rows', '#setup-first-visit', '#setup-open'], modules: ['#setup-tags', '#setup-module-settings', '#setup-template-seen'] })) {
-      for (const sel of sels) assert.equal(await mod.eval(`Boolean(document.querySelector('#setup-content-${id} ${sel}'))`), true, `a moderator's ${sel} is on ${id}`);
+    for (const [id, sels] of Object.entries({ layout: ['#setup-layout-rows', '#setup-first-visit', '#setup-open'], tags: ['#setup-tags'], modules: ['#setup-call-join', '#setup-module-settings', '#setup-template-seen'] })) {
+      for (const sel of sels) assert.equal(await mod.eval(`Boolean(document.querySelector('#setup-content-${id} ${sel}'))`), true, `a moderator's ${sel} is in ${id}`);
     }
     assert.equal(await mod.eval(`Boolean(document.querySelector('#space-setup #setup-profile, #space-setup #setup-name, #space-setup #setup-members'))`), false, 'no owner\'s field: Faces, the name, the members');
-    // A member makes a space (decision 36): its moderator, so the moderator's tabs.
+    // A member makes a space (decision 36): its moderator, so the moderator's sections.
     const made = await fetch(`${server.base}/api/spaces`, { method: 'POST', headers: { cookie: cookieOf('sam'), 'content-type': 'application/json', origin: server.base }, body: JSON.stringify({ name: 'Sam trip' }) }).then((r) => r.json());
     assert.ok(made.space && made.space.id, `Sam made a space: ${JSON.stringify(made)}`);
     const sam = await open(`/#join=${made.space.id}`, 'sam', 1280);
@@ -447,7 +528,7 @@ try {
     await sleep(900);
     await openSetup(sam);
     const samTabs = await tabsOf(sam);
-    assert.deepEqual(samTabs.filter((t) => t !== 'phases'), MODERATOR.filter((t) => t !== 'phases'), `the maker's tabs: ${JSON.stringify(samTabs)}`);
+    assert.deepEqual(samTabs.filter((t) => t !== 'phases'), MODERATOR.filter((t) => t !== 'phases'), `the maker's sections: ${JSON.stringify(samTabs)}`);
     // A guest: no Set up.
     const link = await fetch(`${server.base}/api/spaces/${ctx.trip}/guest-link`, { method: 'POST', headers: { cookie: cookieOf('admin'), 'content-type': 'application/json', origin: server.base }, body: '{}' }).then((r) => r.json());
     const token = link.space && link.space.guestToken;
@@ -473,10 +554,10 @@ try {
     assert.equal(b.setupInNav, true, 'Set up is at the left nav\'s foot');
     assert.equal(b.setupText, 'Configuration', 'its name on the row');
     await tab.click('#setup');
-    await tab.waitFor('#space-setup .setup-tab');
+    await tab.waitFor('#space-setup .sdk-place-item');
     const title = await tab.eval(`({ h: document.getElementById('space-setup-title').textContent, row: document.getElementById('setup-tabs').getAttribute('aria-label'), labelled: document.getElementById('space-setup').getAttribute('aria-labelledby') })`);
     assert.equal(title.h, b.setupLabel, 'the panel title and the button say the same words');
-    assert.equal(title.row, b.setupLabel, 'and so does the tab row\'s name');
+    assert.equal(title.row, b.setupLabel, 'and so does the list\'s name');
     assert.equal(title.labelled, 'space-setup-title');
     // It opens beside the left nav (Thomas, 2026-12-04): its left edge on the nav's right edge, not at the window's right.
     const at = await tab.eval(`(() => { const p = document.getElementById('space-setup').getBoundingClientRect(); const n = document.getElementById('space-nav').getBoundingClientRect(); const f = [...document.querySelectorAll('#space-nav > .space-nav-foot > button')].filter((e) => e.getClientRects().length).map((e) => e.id); return { left: Math.round(p.left), navRight: Math.round(n.right), right: Math.round(p.right), vw: innerWidth, foot: f }; })()`);
@@ -498,49 +579,19 @@ try {
     assert.equal(await home.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length)`), false, 'Home has no Set up button');
   });
 
-  // Delete is the last thing on Details (Thomas, 2026-11): after Budget and every other section, just before the footer.
-  const spaceTabEnd = (tab) => tab.eval(`(() => {
-    const panel = document.getElementById('space-setup');
-    const content = document.getElementById('setup-content-details');
-    const shown = (e) => e.getClientRects().length > 0 && !e.closest('[hidden]');
-    const sections = [...content.querySelectorAll(':scope > .setup-section')].filter(shown).map((e) => ({ id: e.dataset.section, heading: e.querySelector('.setup-heading')?.textContent.trim() }));
-    const all = [...document.querySelectorAll('#space-setup a[href], #space-setup button, #space-setup input, #space-setup select, #space-setup textarea, #space-setup [tabindex]')].filter((e) => !e.disabled && e.tabIndex >= 0 && shown(e) && !e.classList.contains('visually-hidden'));
-    const inTab = all.filter((e) => content.contains(e));
-    const last = inTab[inTab.length - 1];
-    const after = last ? all[all.indexOf(last) + 1] : null;
-    return { sections, delete: Boolean(document.getElementById('setup-delete')), lastControl: last ? last.id : null, nextControl: after ? (after.className + ' ' + after.id) : null, allIds: content.querySelectorAll('[data-section]').length, budgetSection: Boolean(content.querySelector('[data-section=budget]')), rawOrder: [...content.querySelectorAll(':scope > [data-section]')].map((e) => e.dataset.section), footer: Boolean(panel.querySelector('.action-bar-save')) };
-  })()`);
-
-  await test('Details: for an owner the Delete section is last (after Budget) and its button is the last control before the footer', async () => {
-    const tab = await inSpace('admin', 1280);
-    await openSetup(tab);
-    await tab.click('#setup-tab-details');
-    await sleep(700);
-    const r = await spaceTabEnd(tab);
-    assert.ok(r.delete, 'an owner/admin has Delete');
-    assert.equal(r.sections[r.sections.length - 1].id, 'danger', `Delete is the last section shown: ${JSON.stringify(r.sections.map((x) => x.id))}`);
-    assert.match(r.sections[r.sections.length - 1].heading, /^Delete this /);
-    assert.equal(r.rawOrder[r.rawOrder.length - 1], 'danger', `last in the markup: ${JSON.stringify(r.rawOrder)}`);
-    const b = r.rawOrder.indexOf('budget');
-    if (b >= 0) assert.ok(b < r.rawOrder.indexOf('danger'), 'Budget comes before Delete');
-    assert.equal(r.lastControl, 'setup-delete', 'the Delete button is the last control on the tab');
-    assert.ok(/action-bar/.test(r.nextControl || ''), `the next control in tab order is in the footer: ${r.nextControl}`);
-  });
-
-  await test('Details: the Lobby has no Delete, and a moderator has none', async () => {
+  await test('Delete: the Lobby has none, and a moderator has none', async () => {
     // The Lobby is Home and has no Set up panel to open (plan-home-lobby.md, step 2): no Set up button, no Delete anywhere.
-    // The panel's own Lobby guard is read as code: Delete is drawn only for `id === 'details' && !space.isLobby`.
+    // The panel's own guard is read as code: the bar is given Delete only for an owner outside the Lobby.
     const lobby = await open('/#join=lobby', 'admin', 1280);
     await lobby.waitFor('#whoami-link');
     await sleep(1200);
-    assert.equal(await lobby.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length) || Boolean(document.getElementById('setup-delete'))`), false, 'the Lobby has no Set up and no Delete');
-    assert.match(fs.readFileSync(new URL('../public/space-setup.js', import.meta.url), 'utf8'), /id === 'details' && !space\.isLobby \? dangerSectionHtml\(\)/, 'the panel draws no Delete for the Lobby');
+    assert.equal(await lobby.eval(`Boolean(document.querySelector('#setup')?.getClientRects().length) || Boolean(document.getElementById('setup-delete')?.getClientRects().length)`), false, 'the Lobby has no Set up and no Delete');
+    assert.match(fs.readFileSync(new URL('../public/space-setup.js', import.meta.url), 'utf8'), /const mayDelete = state\.owner && !space\.isLobby;/, 'the panel gives the bar no Delete in the Lobby or for a moderator');
     const mod = await inSpace('mia', 1280);
     await openSetup(mod);
-    // A moderator has Phases, Call, Layout and Modules (MODERATOR_TABS): no Details, so no Delete anywhere in the panel.
-    const m = await mod.eval(`({ spaceTab: Boolean(document.getElementById('setup-tab-details')), spaceContent: Boolean(document.getElementById('setup-content-details')), del: Boolean(document.getElementById('setup-delete')), danger: Boolean(document.querySelector('#space-setup [data-section=danger]')), tabs: [...document.querySelectorAll('#setup-tabs > .setup-tab')].map((t) => t.dataset.tab) })`);
-    assert.deepEqual(m.tabs, MODERATOR, 'a moderator: Phases, Call, Layout, Modules');
-    assert.deepEqual([m.spaceTab, m.spaceContent, m.del, m.danger], [false, false, false, false], 'a moderator has no Delete');
+    const m = await mod.eval(`({ spaceTab: Boolean(document.getElementById('setup-tab-details')), spaceContent: Boolean(document.getElementById('setup-content-details')), del: Boolean(document.getElementById('setup-delete')?.getClientRects().length), tabs: [...document.querySelectorAll('#setup-tabs .sdk-place-item')].filter((t) => !t.hidden).map((t) => t.dataset.tab) })`);
+    assert.deepEqual(m.tabs, MODERATOR, 'a moderator: Phases, Layout, Tags, All modules');
+    assert.deepEqual([m.spaceTab, m.spaceContent, m.del], [false, false, false], 'a moderator has no Delete');
   });
 
   for (const [width, mode] of [[1280, 'dark'], [1280, 'light'], [390, 'dark']]) {
@@ -552,8 +603,8 @@ try {
       await tab.eval('location.reload()');
       await tab.waitFor('#layout-tabs [aria-current="page"]'); // the space has loaded and a tab is shown
       await sleep(600);
-      if (width < 600) { await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .setup-tab'); await sleep(900); } else await openSetup(tab);
-      await showTab(tab, 'modules');
+      if (width < 600) { await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .sdk-place-item'); await sleep(900); } else await openSetup(tab);
+      await showTab(tab, 'ai');
       await sleep(600);
       assert.equal(await tab.eval(`document.getElementById('setup-ai-sees-follow').click() || document.getElementById('setup-ai-sees-follow').checked`), false, 'its own choice, not the environment\'s');
       await sleep(300);
@@ -588,7 +639,7 @@ try {
   await test('Layout tab: Copy one of mine refuses plainly with nothing to copy, copies a workspace with a shape as a layout for everyone, and offers one with no shape disabled', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
-    await tab.click('#setup-tab-layout');
+    await showTab(tab, 'layout');
     await sleep(700);
     assert.equal(await tab.eval(`document.getElementById('setup-shared-section').hidden`), false, 'the admin may make a workspace for everyone');
     await tab.click('#setup-copy-mine');
@@ -610,7 +661,7 @@ try {
     const shared = (await (await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookies.mia.map((c) => `${c.name}=${c.value}`).join('; ') } })).json()).shared;
     const got = shared.find((l) => l.name === 'Copy desk');
     assert.ok(got && got.shape === 'two-equal' && JSON.stringify(got.areas) === JSON.stringify(['travel', 'maps']), `the layout for everyone has the workspace's shape: ${JSON.stringify(got)}`);
-    assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.setup-tab-dot').hidden`), true, 'it happened at once: nothing to save');
+    assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.sdk-place-dot').hidden`), true, 'it happened at once: nothing to save');
     await tab.close();
   });
 
@@ -623,7 +674,7 @@ try {
   for (const [width, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
     await test(`Reset tabs to the template at ${width} ${mode}: the button, the question (with the unsaved line only when there are unsaved rows), Cancel changes nothing, Reset tabs does it`, async () => {
       const tab = await inSpace('admin', width, mode);
-      if (width <= 600) { await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .setup-tab'); await sleep(900); } else await openSetup(tab);
+      if (width <= 600) { await tab.eval(`document.querySelector('#setup').click()`); await tab.waitFor('#space-setup .sdk-place-item'); await sleep(900); } else await openSetup(tab);
       await showTab(tab, 'layout');
       await sleep(700);
       assert.equal(await tab.eval(`document.getElementById('setup-reset-tabs-box').hidden`), false, 'the owner may set the tabs, and the template has workspaces: the button shows');
@@ -670,7 +721,7 @@ try {
       assert.equal(await tab.eval(`document.getElementById('setup-layouts-live').textContent`), 'Tabs reset to the template.');
       assert.equal(await tab.eval(`document.activeElement && document.activeElement.id`), 'setup-reset-tabs', 'the keyboard is back on the button');
       assert.equal(await tab.eval(`(() => { const s = document.getElementById('setup-reset-tabs-status').getBoundingClientRect(); return s.bottom <= document.getElementById('setup-save').getBoundingClientRect().top + 1; })()`), true, 'the line under the button is in view, not behind the footer');
-      assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.setup-tab-dot').hidden`), true, 'the rows are the server\'s now: nothing to save');
+      assert.equal(await tab.eval(`document.getElementById('setup-tab-layout').querySelector('.sdk-place-dot').hidden`), true, 'the rows are the server\'s now: nothing to save');
       const now = await layoutsNow();
       const rows = await tab.eval(`[...document.querySelectorAll('#setup-layout-rows [data-layout]')].map((r) => r.dataset.layout)`);
       assert.deepEqual(rows.filter((id) => now.tabs.order.includes(id)), now.tabs.order.filter((id) => rows.includes(id)), 'the rows follow the template\'s order');
@@ -709,7 +760,7 @@ try {
     const closed = await tab.eval(look);
     assert.deepEqual([closed.hidden, closed.saving], [true, false], `Delete closed the panel and left no saving class: ${JSON.stringify(closed)}`);
     await tab.eval(`document.dispatchEvent(new CustomEvent('app:enter-space', { detail: { id: '${ctx.trip}', action: 'setup' } }))`);
-    await tab.waitFor('#space-setup .setup-tab');
+    await tab.waitFor('#space-setup .sdk-place-item');
     await sleep(600);
     const again = await tab.eval(look);
     assert.deepEqual([again.hidden, again.saving, again.opacity, again.events], [false, false, '1', 'auto'], `the next Set up is whole: ${JSON.stringify(again)}`);
@@ -733,7 +784,7 @@ try {
     assert.ok(STALE.every((id) => record.order.includes(id)), `the record the page reads still echoes the stale ids: ${JSON.stringify(record.order)}`);
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
-    await tab.click('#setup-tab-layout');
+    await showTab(tab, 'layout');
     await sleep(700);
     const rows = await rowsOf(tab);
     assert.ok(rows.every((r) => !STALE.includes(r.id)), 'no row is drawn for a stale id');
@@ -756,10 +807,10 @@ try {
       const tab = await inSpace('admin', width, mode);
       await openSetup(tab);
       for (const id of OWNER) {
-        await tab.click(`#setup-tab-${id}`);
+        await showTab(tab, id);
         await sleep(700);
         fs.writeFileSync(path.join(SHOTS, `${id}-${width}-${mode}.png`), await tab.shoot(false));
-        await tab.eval(`document.querySelector('#space-setup .setup-body').scrollTop = 99999`);
+        await tab.eval(`document.querySelector('#space-setup .sdk-place-body').scrollTop = 99999`);
         await sleep(300);
         fs.writeFileSync(path.join(SHOTS, `${id}-bottom-${width}-${mode}.png`), await tab.shoot(false));
       }

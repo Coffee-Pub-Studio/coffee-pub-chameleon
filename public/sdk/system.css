@@ -524,8 +524,8 @@
    (the Planner's "How you get there"). Source: public/design-system/proposed-tabs.css, without the .ds-proposed prefix.
    Wrappers: .sdk-tabs (a strip; scrolls sideways), + .sdk-tabs-bar (on the header bar: never scrolls, folds into the bar's
    "..."), + .sdk-tabs-small (30px). The product's own wrapper names are the same component: .tb-tabs (joined, small: the
-   Design System page's own switches), .layout-tabs (bar, small), .subtabs (a strip; small in a page bar) and .setup-tabs (a strip).
-   Tabs: .sdk-tab, or the product's .tb-tab .subtab .setup-tab and, in a wrapper only, .core-link; parts .sdk-tab-glyph, .sdk-tab-word,
+   Design System page's own switches), .layout-tabs (bar, small) and .subtabs (a strip; small in a page bar).
+   Tabs: .sdk-tab, or the product's .tb-tab .subtab and, in a wrapper only, .core-link; parts .sdk-tab-glyph, .sdk-tab-word,
    .sdk-tab-badge, .sdk-tab-dot; .sdk-tab-icon is an icon-only square.
    Selected: aria-selected (a tab list), aria-pressed (a switch), aria-current="page" (a place), or .on / .active.
    Rest: no fill, no edge. Selected: --fill-selected with --text-selected. No accent solid, no underline, no coloured edge.
@@ -537,7 +537,7 @@
   --tab-h-small: 30px; /* also a top bar place outside a strip (.core-link in public/style.css) */
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) {
   --tab-h: var(--tab-h-default);
   --tab-pad-x: var(--space-3);
   --tab-font: var(--text-14);
@@ -553,19 +553,19 @@
 }
 
 @media (max-width: 640px) {
-  :is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) { --tab-h: var(--tab-h-tap); --tab-icon-dy: 0px; }
+  :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) { --tab-h: var(--tab-h-tap); --tab-icon-dy: 0px; }
 }
 
 /* On the header bar (the top bar, a page bar) the tabs wear the bar's text colours. */
-:is(.sdk-tabs-bar, .topbar, .subnav) :is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs),
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs):is(.sdk-tabs-bar, .layout-tabs) {
+:is(.sdk-tabs-bar, .topbar, .subnav) :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs),
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs):is(.sdk-tabs-bar, .layout-tabs) {
   --tab-ink: var(--text-bar);
   --tab-fg: var(--icon-bar);
   --tab-sel: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-bar));
 }
 
 /* Small tabs: 30px, a little tighter. */
-:is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .setup-tabs-fit, .page-bar .subtabs):is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) {
+:is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .page-bar .subtabs):is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) {
   --tab-h: var(--tab-h-small);
   --tab-font: var(--text-13);
   --tab-icon: var(--icon-14);
@@ -575,13 +575,11 @@
 }
 
 /* The Set up panel's strip: small and close, the ones that do not fit going into a "..." (space-setup.js). Tap height on a phone. */
-.setup-tabs.setup-tabs-fit { --tab-pad-x: var(--space-2); }
-@media (max-width: 640px) { .setup-tabs.setup-tabs-fit { --tab-h: var(--tab-h-tap); } }
 
 /* A strip in a band (a toolbar row): the band is the module frame's toolbar (moduleframe) and the tabs
    are the frame's controls' height (--mf-ctl-h), the same on every width. No page sets its own. (Named twice, so it outranks
    the small strip's rule above, whose .page-bar .subtabs weighs three classes.) */
-:is(.mf-toolbar, .mf-titlebar) :is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs):is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs) {
+:is(.mf-toolbar, .mf-titlebar) :is(.sdk-tabs, .tb-tabs, .subtabs):is(.sdk-tabs, .tb-tabs, .subtabs) {
   --tab-h: var(--mf-ctl-h);
   --tab-font: var(--text-13);
   --tab-icon: var(--icon-14);
@@ -591,7 +589,7 @@
 }
 
 /* The wrapper. A strip scrolls sideways; the script that selects a tab scrolls it into view. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) {
   display: flex;
   align-items: center;
   gap: var(--tabs-gap);
@@ -609,10 +607,10 @@
   scroll-padding-inline: var(--space-5);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs)::-webkit-scrollbar { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs)::-webkit-scrollbar { display: none; }
 
 /* The joined .tb-tabs and the bar's tabs do not scroll: the joined one goes to icons, the bar folds into "...". */
-:is(.tb-tabs, .sdk-tabs-bar, .layout-tabs):is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) {
+:is(.tb-tabs, .sdk-tabs-bar, .layout-tabs):is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) {
   display: inline-flex;
   flex: none;
   overflow: visible;
@@ -621,10 +619,10 @@
 /* The joined .tb-tabs is tighter: 2px between tabs and 8px each side of a word, so it keeps its words longer when narrow. */
 .tb-tabs { --tabs-gap: var(--space-0); --tab-pad-x: var(--space-2); }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs)[hidden] { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs)[hidden] { display: none; }
 
 /* The tab. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) {
   position: relative;
   flex: none;
   display: inline-flex;
@@ -657,45 +655,45 @@
 }
 
 /* The bar keeps the nav type (--nav-font-*), as the buttons in it do. */
-:is(.sdk-tabs-bar, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link),
+:is(.sdk-tabs-bar, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link),
 .page-bar :is(.sdk-tabs, .subtabs) > :is(.sdk-tab, .subtab) {
   font-size: var(--nav-font-size, var(--text-13));
   font-weight: var(--nav-font-weight, var(--weight-strong));
   letter-spacing: var(--nav-letter-spacing, normal);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([hidden], .layout-tab-out) { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([hidden], .layout-tab-out) { display: none; }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):hover {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):hover {
   background: color-mix(in srgb, var(--tab-ink) 10%, transparent);
   color: var(--tab-ink);
   text-decoration: none;
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):active {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):active {
   background: color-mix(in srgb, var(--tab-ink) 16%, transparent);
   color: var(--tab-ink);
 }
 
 /* Focus: 2px accent over the 1px edge, inside the box (a strip scrolls and so cuts anything outside it). */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):focus-visible {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):focus-visible {
   outline: 2px solid var(--tab-focus, var(--focus-ring));
   outline-offset: -2px;
 }
 
 /* Selected: the selected fill, the readable accent mix for the text. Never an edge, a bar or an underline. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current) {
   background: var(--fill-selected);
   color: var(--tab-sel);  /* On the selected fill the plain accent is under 3 to 1 in light mode, so the focus outline takes the text's mix. */
   --tab-focus: var(--tab-sel);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current):hover {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current):hover {
   background: color-mix(in srgb, var(--fill-chosen) 38%, transparent);
   color: var(--tab-sel);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current):active {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current):active {
   background: color-mix(in srgb, var(--fill-chosen) 46%, transparent);
 }
 
@@ -705,7 +703,7 @@
   color: var(--tab-ink);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is(:disabled, [aria-disabled="true"]) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is(:disabled, [aria-disabled="true"]) {
   opacity: 0.5;
   cursor: default;
   pointer-events: none;
@@ -715,7 +713,7 @@
 :is(.sdk-tabs, .layout-tabs) > .layout-tabs-more { padding: 0 var(--space-2); }
 
 /* Parts: icon, word, count, dot. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-glyph, .tb-tab-glyph) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-glyph, .tb-tab-glyph) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -729,7 +727,7 @@
   line-height: var(--leading-ui);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-glyph, .tb-tab-glyph) svg {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-glyph, .tb-tab-glyph) svg {
   display: block;
   width: 1em;
   height: 1em;
@@ -737,7 +735,7 @@
 }
 
 /* Icon only: a square, the same height. A tab with a glyph in a compact switch is icon only. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon),
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon),
 .tb-tabs-compact > :is(.sdk-tab, .tb-tab):has(> :is(.sdk-tab-glyph, .tb-tab-glyph)) {
   width: var(--tab-h);
   padding: 0;
@@ -749,7 +747,7 @@
 
 
 /* The count after the label: a small neutral box with the small corner (no pills). */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-badge, .badge) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-badge, .badge) {
   position: static;
   display: inline-flex;
   align-items: center;
@@ -771,16 +769,16 @@
   text-align: center;
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-badge, .badge)[hidden] { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-badge, .badge)[hidden] { display: none; }
 
 /* Green count: something to act on (a module update). */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > .badge.badge-ok {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > .badge.badge-ok {
   background: var(--status-ok-fill);
   color: var(--status-ok-on-fill);
 }
 
 /* A change not saved yet (Set up) or news (Chat's Assistant): a 7px dot after the label. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-dot, .setup-tab-dot) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-dot) {
   flex: none;
   width: 7px;
   height: 7px;
@@ -790,15 +788,15 @@
   background: var(--accent-fill);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-dot, .setup-tab-dot)[hidden] { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-dot)[hidden] { display: none; }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active) > :is(.sdk-tab-dot, .setup-tab-dot) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active) > :is(.sdk-tab-dot) {
   background: var(--tab-sel);
 }
 
 /* On an icon-only tab the count and the dot sit on the icon's corner, so the tab stays square. The count is the micro count
    (14px, 9px numbers, 3px in, the accent fill). */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon) > :is(.sdk-tab-badge, .badge),
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon) > :is(.sdk-tab-badge, .badge),
 .tb-tabs-compact > :is(.sdk-tab, .tb-tab):has(> :is(.sdk-tab-glyph, .tb-tab-glyph)) > :is(.sdk-tab-badge, .badge) {
   position: absolute;
   top: var(--tab-micro-inset);
@@ -811,8 +809,8 @@
   color: var(--text-on-accent);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon) > :is(.sdk-tab-dot, .setup-tab-dot),
-.tb-tabs-compact > :is(.sdk-tab, .tb-tab):has(> :is(.sdk-tab-glyph, .tb-tab-glyph)) > :is(.sdk-tab-dot, .setup-tab-dot) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon) > :is(.sdk-tab-dot),
+.tb-tabs-compact > :is(.sdk-tab, .tb-tab):has(> :is(.sdk-tab-glyph, .tb-tab-glyph)) > :is(.sdk-tab-dot) {
   position: absolute;
   top: 4px;
   right: 4px;
@@ -821,7 +819,7 @@
 /* On a phone a small tab keeps its 30px look and gets a 44px target: a strip of them is 44px high and the hit area fills it. */
 @media (max-width: 640px) {
   :is(.sdk-tabs-small, .page-bar .subtabs):not(.sdk-tabs-bar, .tb-tabs, .layout-tabs) { padding-block: var(--tab-phone-pad); }
-  :is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .setup-tabs, .page-bar .subtabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link)::after { content: ""; position: absolute; inset: -8px 0; }
+  :is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .page-bar .subtabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link)::after { content: ""; position: absolute; inset: -8px 0; }
 }
 
 /* On a phone, three small things keep their look and get a 44px target (--mf-hit): a switch, the paste button on an image slot,
@@ -847,7 +845,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) { transition: none; }
+  :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) { transition: none; }
 }
 
 /* The segmented switch: one choice of a few, two to six short ones (Thomas, 2026-10-29). One joined, sunk track the field's
@@ -3181,6 +3179,379 @@ input[type="checkbox"].sdk-switch:checked::before {
   input::before { transition: none; }
 }
 /* fields:end */
+
+/* ================= Settings place (plan-settings-cleanup.md, step 1) =================
+   The one skeleton every settings surface is drawn on (public/settings-place.js, createSettingsPlace): a side list of sections
+   in headed groups, one section shown at a time, the locked bar under both (public/action-bar.js, with its Delete slot).
+   - .sdk-place          the place; a size container, so the list becomes .sdk-place-pick (a selector at the top) when the
+                         place itself is under 400px wide (a phone, a narrow module), whatever the page's width.
+   - .sdk-place-nav      the list: .sdk-place-group (role none) with .sdk-place-group-head (caps, like a section's title) and
+                         .sdk-place-item rows (role tab; an icon, .sdk-place-label, .sdk-place-dot for unsaved changes).
+                         Selected is the Tabs block's selected fill, never an accent solid.
+   - .sdk-place-section  one section: .sdk-place-head (.sdk-place-title and one line, .sdk-place-lede), then .sdk-section
+                         groups of .sdk-field rows. From 560px of the body's width a field's label sits left of its control
+                         (.sdk-field-wide keeps a field stacked: a text area with a switch in its head, a list of rows).
+   - .sdk-field-head     a label with something at its end (Write | Preview), on one line.
+   - .sdk-more           "More": long help behind a <details>; it opens on a tap and on the keyboard (not a tooltip).
+   - .sdk-segmented      a segmented switch in a field (.mf-switch): wraps on a narrow place, never scrolls sideways.
+   - .sdk-write-preview  the rendered text in Write | Preview's place, the text area's size.
+   Colours, sizes and corners from the tokens only. */
+/* settings:start */
+:root {
+  --place-list-w: clamp(132px, 30%, 200px);
+  --place-label-w: 160px;
+  --place-row-h: 36px; /* a row of the side list; 44px on a phone */
+}
+
+@media (max-width: 640px) {
+  :root { --place-row-h: 44px; }
+}
+
+.sdk-place {
+  container: sdk-place / inline-size;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sdk-place-frame {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: var(--place-list-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.sdk-place-pick {
+  display: none;
+}
+
+.sdk-place-nav {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-2);
+  border-right: 1px solid var(--edge-hairline);
+}
+
+.sdk-place-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sdk-place-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+}
+
+.sdk-place-group-head {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1);
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-11);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-caps);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sdk-place-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--place-row-h);
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-14);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sdk-place-item[hidden] {
+  display: none;
+}
+
+.sdk-place-item > i {
+  flex: none;
+  font-size: var(--icon-14);
+}
+
+.sdk-place-item:hover {
+  background: var(--fill-hover);
+  color: var(--text-primary);
+}
+
+.sdk-place-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.sdk-place-item[aria-selected="true"] {
+  background: var(--fill-selected);
+  color: var(--text-selected);
+  font-weight: var(--weight-medium);
+}
+
+.sdk-place-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sdk-place-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-round);
+  background: var(--accent-fill);
+}
+
+.sdk-place-item[aria-selected="true"] > .sdk-place-dot {
+  background: currentColor;
+}
+
+.sdk-place-dot[hidden] {
+  display: none;
+}
+
+.sdk-place-body {
+  container: sdk-place-body / inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sdk-place-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-6);
+}
+
+.sdk-place-section[hidden] {
+  display: none;
+}
+
+.sdk-place-section:focus {
+  outline: none;
+}
+
+.sdk-place-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sdk-place-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--text-16);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-title);
+}
+
+.sdk-place-lede {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-13);
+  line-height: var(--leading-body);
+}
+
+/* Anything a section hides with the hidden attribute takes no room, whatever its display. */
+.sdk-place-section :is(.sdk-section, .sdk-field, .sdk-hint, .sdk-error, .sdk-more, .sdk-choice-row)[hidden] {
+  display: none;
+}
+
+/* A section's groups: the form standard's .sdk-section, tighter under the lede. */
+.sdk-place-section > .sdk-section {
+  margin: 0;
+}
+
+/* The phone's selector, and the section under it, when the place is narrow. */
+@container sdk-place (max-width: 399px) {
+  .sdk-place-frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .sdk-place-pick {
+    display: block;
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--edge-hairline);
+  }
+
+  .sdk-place-nav {
+    display: none;
+  }
+}
+
+/* Wide: a field's label to the left of its control, the hint and More under the control. */
+@container sdk-place-body (min-width: 560px) {
+  .sdk-place-section .sdk-field:not(.sdk-field-wide) {
+    display: grid;
+    grid-template-columns: var(--place-label-w) minmax(0, 1fr);
+    column-gap: var(--space-4);
+    align-items: start;
+  }
+
+  .sdk-place-section .sdk-field:not(.sdk-field-wide) > * {
+    grid-column: 2;
+  }
+
+  .sdk-place-section .sdk-field:not(.sdk-field-wide) > .sdk-label {
+    grid-row: 1 / span 4;
+    grid-column: 1;
+    padding-top: var(--space-3);
+  }
+}
+
+.sdk-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  padding-bottom: var(--label-gap);
+}
+
+.sdk-field-head > .sdk-label {
+  padding-bottom: 0;
+}
+
+.sdk-field .sdk-field-head > .mf-switch {
+  height: auto;
+}
+
+.sdk-field-head > .mf-switch > .mf-switch-btn {
+  min-height: 28px;
+}
+
+/* More: the word is a link-like button; the body opens under it. */
+.sdk-more {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--label-size);
+  line-height: 16px;
+}
+
+.sdk-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) 0;
+  border-radius: var(--radius-min);
+  color: var(--text-link);
+  cursor: pointer;
+  list-style: none;
+}
+
+.sdk-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sdk-more > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: var(--space-1);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.sdk-more[open] > summary::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+.sdk-more > summary:hover {
+  text-decoration: underline;
+}
+
+.sdk-more > summary:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sdk-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+.sdk-more-body > p {
+  margin: 0;
+}
+
+/* A segmented switch in a field wraps when the place is narrow; its parts keep the field's height. */
+.sdk-field .mf-switch.sdk-segmented {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--field-h);
+  max-width: 100%;
+}
+
+.sdk-field .mf-switch.sdk-segmented > .mf-switch-btn {
+  min-height: calc(var(--field-h) - 2 * var(--space-0) - 2px);
+}
+
+/* On a phone every part of a segmented switch, Write | Preview's too, and More's word are 44 px targets (--field-h is 44 px there). */
+@media (max-width: 640px) {
+  .sdk-field .mf-switch.sdk-segmented > .mf-switch-btn,
+  .sdk-field-head > .mf-switch > .mf-switch-btn,
+  .sdk-more > summary {
+    min-height: var(--field-h);
+  }
+}
+
+/* Write | Preview: the rendered text where the text area was, the same size. */
+.sdk-write-preview {
+  box-sizing: border-box;
+  min-height: calc(var(--field-font) * 1.4 * 3 + 18px);
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: var(--space-2) var(--field-pad-x);
+  border: 1px solid var(--edge-field);
+  border-radius: var(--radius-small);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-size: var(--text-14);
+  line-height: var(--leading-body);
+}
+
+.sdk-write-preview[hidden] {
+  display: none;
+}
+
+.sdk-write-preview > :first-child {
+  margin-top: 0;
+}
+
+.sdk-write-preview > :last-child {
+  margin-bottom: 0;
+}
+
+.sdk-write-empty {
+  color: var(--text-muted);
+}
+/* settings:end */
 
 /* confirm:start */
 /* The styled confirm (Dialogs and sheets, approved 2026-10-21): the question dialog public/confirm.js draws in place of window.confirm.

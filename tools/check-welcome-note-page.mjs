@@ -185,7 +185,7 @@ async function main() {
       expect(guest.status === 401, `a signed-out caller was answered ${guest.status}`);
     }
 
-    // A space's own note and how often it shows (Set up > Details > Welcome note > How often): the choice drawn and saved at 1280 and
+    // A space's own note and how often it shows (Configuration > Basics > Welcome note > How often): the choice drawn and saved at 1280 and
     // 390, light and dark, and a member entering the space by the rule: once (again when the text changes), every visit, off, every 3rd.
     {
       await call('admin', 'PUT', '/api/environment/welcome', { text: '' }); // the environment's note is its own; none, so only this one can show
@@ -202,14 +202,14 @@ async function main() {
         await tab.waitFor('#setup-welcome-how');
         await waitForPage(tab, async () => (await tab.eval(`document.getElementById('setup-welcome').value`)) !== '', { timeoutMs: 15000, soft: true }); // the panel has filled its fields
         const first = size === 1280 && mode === 'light';
-        const state = await tab.eval(`({ how: document.querySelector('input[name="setup-welcome-how"]:checked')?.value, every: document.getElementById('setup-welcome-every').value, labels: [...document.querySelectorAll('#setup-welcome-how .setup-choice-name')].map((e) => e.textContent.trim()).join('|'), scroll: document.documentElement.scrollWidth > innerWidth + 1, tall: [...document.querySelectorAll('#setup-welcome-how .setup-choice')].every((e) => e.getBoundingClientRect().height >= ${size < 600 ? 43 : 20}), fits: document.getElementById('setup-welcome-every').getBoundingClientRect().right <= innerWidth })`);
-        expect(state.labels === 'Off|Every visit|Once|Every|visits', `${size} ${mode}: the choices read "${state.labels}"`);
+        const state = await tab.eval(`({ how: document.querySelector('#setup-welcome-how [aria-checked="true"]')?.dataset.value, every: document.getElementById('setup-welcome-every').value, labels: [...document.querySelectorAll('#setup-welcome-how [role=radio]')].map((e) => e.textContent.trim()).join('|'), unit: document.querySelector('#setup-welcome-every ~ .sdk-unit, .setup-how-every .sdk-unit')?.textContent.trim(), scroll: document.documentElement.scrollWidth > innerWidth + 1, tall: [...document.querySelectorAll('#setup-welcome-how [role=radio]')].every((e) => e.getBoundingClientRect().height >= ${size < 600 ? 43 : 20}), fits: document.getElementById('setup-welcome-every').getBoundingClientRect().right <= innerWidth })`);
+        expect(state.labels === 'Off|Once|Every visit|Every' && state.unit === 'visits', `${size} ${mode}: the choices read "${state.labels}" then "${state.unit}"`);
         expect(!state.scroll && state.tall && state.fits, `${size} ${mode}: the choice overflows or its targets are small: ${JSON.stringify(state)}`);
         if (first) {
           expect(state.how === 'once' && state.every === '5', `the choice starts as ${state.how} ${state.every}`);
           const typeCount = async (v) => { await tab.eval(`(() => { const e = document.getElementById('setup-welcome-every'); e.focus(); e.select(); })()`); await tab.cdp.send('Input.insertText', { text: v }, tab.sid); };
           await typeCount('3'); // typing a count picks "Every N visits"
-          expect(await tab.eval(`document.querySelector('input[name="setup-welcome-how"]:checked').value`) === 'every', 'typing a count did not pick Every');
+          expect(await tab.eval(`document.querySelector('#setup-welcome-how [aria-checked="true"]')?.dataset.value`) === 'every', 'typing a count did not pick Every');
           await tab.eval(`document.getElementById('setup-welcome-how').scrollIntoView({ block: 'center' })`);
           await shot(tab, 'space-how-often-1280-light');
           await typeCount('1');

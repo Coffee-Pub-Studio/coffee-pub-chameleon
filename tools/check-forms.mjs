@@ -18,6 +18,15 @@
 //  10. The module's stylesheet has no rule reaching into the form (.sdk-form, a .sdk-form class, a field element, a field's own
 //      id) that declares anything but display, order, visibility or grid-column. Exceptions live in tools/check-forms-allow.json,
 //      each with its reason, and Thomas decides each one.
+// In a settings surface that has moved onto the settings place (plan-settings-cleanup.md, decision 6; SETTINGS_PLACES below):
+//  11. A helper (.sdk-hint, or a switch row's .sdk-choice-desc) is one sentence of at most 60 characters of fixed text. A
+//      template word counts as its default (word('owner', { many: true }) is "owners", spaceWord() is "space"); a value filled
+//      in at run time counts as nothing. Longer help goes behind More (.sdk-more), which is not read. A helper is read where
+//      the markup writes it (class="sdk-hint" ...>words<) and where the file's helper functions are called: hintHtml(words, ...)
+//      and switchRow(id, label, words). Words a script sets at run time (textContent) are not read.
+//  12. No old settings class is left: .hint, .setup-heading, .setup-field.
+//      A later step adds its file to SETTINGS_PLACES when its panel moves (Manage: public/admin.js and public/admin.html;
+//      the host console: public/host.js and public/host.html; Profile, the module and template settings pages after them).
 // The self-tests plant each violation in a fixture and require it to fail, and a clean fixture to pass.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -191,6 +200,99 @@ export function checkModuleCss(css, names, allow = [], file = 'css') {
   return out;
 }
 
+// ---- the settings place's helper rule ----
+export const SETTINGS_PLACES = ['public/space-setup.js'];
+export const HINT_MAX = 60;
+const OLD_SETTINGS_CLASSES = ['hint', 'setup-heading', 'setup-field'];
+// The JavaScript expression starting at `at` (a string, a template literal or anything up to the next , or ) at depth 0):
+// [text, end].
+function readArg(src, at) {
+  let i = at;
+  while (/\s/.test(src[i])) i++;
+  const start = i;
+  let depth = 0;
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\'' || c === '"') { const q = c; i++; while (i < src.length && src[i] !== q) { if (src[i] === '\\') i++; i++; } continue; }
+    if (c === '`') { i = skipTemplate(src, i); continue; }
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) { if (depth === 0) break; depth--; }
+    else if (c === ',' && depth === 0) break;
+  }
+  return [src.slice(start, i).trim(), i];
+}
+function skipTemplate(src, i) {
+  for (i++; i < src.length; i++) {
+    if (src[i] === '\\') { i++; continue; }
+    if (src[i] === '`') return i;
+    if (src[i] === '$' && src[i + 1] === '{') {
+      let depth = 1;
+      for (i += 2; i < src.length && depth; i++) {
+        if (src[i] === '`') i = skipTemplate(src, i);
+        else if (src[i] === '{') depth++;
+        else if (src[i] === '}') depth--;
+      }
+      i--;
+    }
+  }
+  return i;
+}
+// The fixed words of an expression: a string's text, a template's text with each ${...} as its default word, else ''.
+function wordOf(expr) {
+  const e = expr.trim();
+  const call = e.match(/^esc\(([\s\S]*)\)$/);
+  if (call) return wordOf(call[1]);
+  const w = e.match(/^word\(\s*'(\w+)'\s*(?:,\s*\{([^}]*)\})?\s*\)$/);
+  if (w) { let t = w[1] + (/many:\s*true/.test(w[2] || '') ? 's' : ''); if (/cap:\s*true/.test(w[2] || '')) t = t[0].toUpperCase() + t.slice(1); return t; }
+  const own = e.match(/^(space|members|modules)Word\(\s*(true)?\s*\)$/);
+  if (own) return own[2] ? own[1][0].toUpperCase() + own[1].slice(1) : own[1];
+  if (/^'[\s\S]*'$|^"[\s\S]*"$/.test(e)) return e.slice(1, -1).replace(/\\(.)/g, '$1');
+  if (e.startsWith('`') && e.endsWith('`')) {
+    let out = '';
+    const body = e.slice(1, -1);
+    for (let i = 0; i < body.length; i++) {
+      if (body[i] === '$' && body[i + 1] === '{') {
+        let depth = 1, j = i + 2;
+        for (; j < body.length && depth; j++) { if (body[j] === '{') depth++; else if (body[j] === '}') depth--; }
+        out += wordOf(body.slice(i + 2, j - 1));
+        i = j - 1;
+      } else out += body[i];
+    }
+    return out;
+  }
+  return '';
+}
+const plainWords = (html) => html.replace(/<[^>]*>/g, '').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+// Every helper's fixed words in a settings place's source.
+export function helpersOf(src) {
+  const out = [];
+  const text = src.replace(/<details class="sdk-more"[\s\S]*?<\/details>/g, '');
+  for (const m of text.matchAll(/class="(?:sdk-hint|sdk-choice-desc)"[^>]*>([^<`]*(?:<code>[^<]*<\/code>[^<`]*)*)</g)) out.push(plainWords(wordOf('`' + m[1] + '`')));
+  for (const [name, index] of [['hintHtml', 0], ['switchRow', 2]]) {
+    for (const m of src.matchAll(new RegExp(`(?<![\\w.])${name}\\(`, 'g'))) {
+      if (/(const|function)\s+$/.test(src.slice(Math.max(0, m.index - 12), m.index))) continue; // the definition
+      let at = m.index + m[0].length;
+      let arg = '';
+      for (let k = 0; k <= index; k++) { [arg, at] = readArg(src, at); if (src[at] !== ',' && k < index) { arg = ''; break; } at++; }
+      if (arg) out.push(plainWords(wordOf(arg)));
+    }
+  }
+  return out.filter(Boolean);
+}
+export function helperProblem(words) {
+  if (words.length > HINT_MAX) return `"${words}" is ${words.length} characters (the most is ${HINT_MAX}; put the rest behind More)`;
+  if (/[.!?](?=\s+\S)/.test(words)) return `"${words}" is more than one sentence (put the rest behind More)`;
+  return null;
+}
+export function checkSettingsPlace(src, where = 'place') {
+  const out = [];
+  for (const h of helpersOf(src)) { const p = helperProblem(h); if (p) out.push(`${where}: a helper ${p}`); }
+  for (const m of src.matchAll(/class(?:Name)?\s*=\s*["'`]([^"'`$]*)["'`]|classList\.(?:add|toggle)\(\s*'([^']*)'/g)) {
+    for (const c of (m[1] || m[2] || '').split(/\s+/)) if (OLD_SETTINGS_CLASSES.includes(c)) out.push(`${where}: the old class .${c} is left (use .sdk-hint, .sdk-section-title and .sdk-field)`);
+  }
+  return out;
+}
+
 // ---- the self-tests ----
 function selfTest() {
   const fails = [];
@@ -233,6 +335,18 @@ function selfTest() {
   expect('numeric radius in the block', checkBlocks(block.replace('var(--radius-small)', '4px'), block.replace('var(--radius-small)', '4px')), true);
   expect('picker rules in host.js', checkPickerCss('const C = `\n.sdk-dp-day { color: red }\n`;', '.sdk-dp { a: b }'), true);
   expect('picker rules in host.css', checkPickerCss("pop.className = 'sdk-dp'; q('.sdk-dp-day')", '.sdk-dp { a: b }'), false);
+  const place = (body) => checkSettingsPlace(`const hintHtml = (words, id = '') => \`<span class="sdk-hint">\${words}</span>\`;\n${body}`);
+  expect('a short helper', place("x = `${hintHtml('Leave it empty for no budget.')}`;"), false);
+  expect('a helper with a template word', place("x = `${hintHtml(`Only the ${esc(word('owner'))} can change it.`)}`;"), false);
+  expect('a helper over 60 characters', place("x = `${hintHtml('This helper says far more than a person needs to read under a field.')}`;"), true);
+  expect('a template word counts as its default', place("x = `${hintHtml(`Only ${esc(word('owner', { many: true }))}, ${esc(word('moderator', { many: true }))} and the ${esc(word('admin'))} can enter this one right now.`)}`;"), true);
+  expect('two sentences', place("x = `${hintHtml('Saved with Save. Delete happens at once.')}`;"), true);
+  expect('a helper in markup', place('x = `<span class="sdk-hint">One. Two.</span>`;'), true);
+  expect('a switch row\'s helper', place("x = switchRow('a', 'A', 'One sentence here. And a second one that should be in More.');"), true);
+  expect('long help behind More', place('x = `<details class="sdk-more"><summary>More</summary><p>One. Two. Three sentences of long help, as long as it needs to be.</p></details>`;'), false);
+  expect('the old .hint', place('x = `<p class="hint">Hi</p>`;'), true);
+  expect('the old .hint set by a script', place("p.className = 'hint';"), true);
+  expect('the old .setup-heading', place('x = `<h3 class="setup-heading">A</h3>`;'), true);
   return fails;
 }
 
@@ -242,6 +356,7 @@ export function runAll() {
   const hostCss = read('public/sdk/host.css');
   problems.push(...checkBlocks(hostCss, read('public/style.css'), read('public/sdk/system.css')));
   problems.push(...checkPickerCss(read('public/sdk/host.js'), hostCss));
+  for (const f of SETTINGS_PLACES) problems.push(...checkSettingsPlace(read(f), f));
   let allow = [];
   try { allow = JSON.parse(read('tools/check-forms-allow.json')).allow || []; } catch { /* no allow-list yet */ }
   let moved = 0;
@@ -275,5 +390,5 @@ if (self.length) { console.error('check-forms: self-test failed\n  ' + self.join
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { problems, moved } = runAll();
   if (problems.length) { console.error('check-forms: FAIL\n  ' + problems.join('\n  ')); process.exit(1); }
-  console.log(`check-forms: ok (the form block is the same in host.css and style.css, ${moved} moved form${moved === 1 ? '' : 's'} checked)`);
+  console.log(`check-forms: ok (the form block is the same in host.css and style.css, ${moved} moved form${moved === 1 ? '' : 's'} checked, ${SETTINGS_PLACES.length} settings place${SETTINGS_PLACES.length === 1 ? '' : 's'} held to the helper rule)`);
 }
