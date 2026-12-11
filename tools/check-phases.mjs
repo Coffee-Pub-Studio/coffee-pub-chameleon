@@ -4,8 +4,8 @@
  * public/phases.js run in node (contiguity refusals, a skipped undated phase, coverMain shifting later boundaries by
  * the same days and never moving an earlier one, chipWords before, during and after the main phase, no phases at
  * all, the status strip's phaseTrack words (plan-left-nav-layout.md, decision 7) under the dates, goals and progress, and countdown), then the routes on a throwaway server (PORT=0, DATA_DIR under the system tmpdir, stopped by its pid): a space
- * carries `phases`, PATCH /api/spaces/:id { phases } for the admin and a moderator (and, for Set up, step 4, a
- * moderator's `defaultLayout` and nothing else), refused for a member, each refusal
+ * carries `phases`, PATCH /api/spaces/:id { phases } for the admin and a moderator (a moderator's `tabs` too; a
+ * `defaultLayout` is no field of theirs any more, plan-settings-cleanup.md decision 12), refused for a member, each refusal
  * with its sentence, POST /api/spaces/:id/phases/cover for a member who can write in a module on in the space, and
  * the stored key.
  */
@@ -1133,33 +1133,30 @@ try {
     assert.deepEqual(stored().phases, moved);
   });
 
-  await test('PATCH defaultLayout (Set up, step 4): a moderator may, with the same rules as an owner; nothing else; a member may not; a layout is the template\'s', async () => {
+  await test('PATCH defaultLayout is gone (plan-settings-cleanup.md, decision 12): a moderator is refused it, alone or beside their fields; the admin\'s is ignored; a member may not; a layout is the template\'s', async () => {
     const url = `/api/spaces/${trip.id}`;
     assert.deepEqual(answer(await asModerator('PATCH', url, { layout: { shape: 'one', areas: [null] } })), [403, ownersOnly], 'a moderator may not send a layout: the template\'s');
     assert.equal('layout' in stored(), false, 'nothing stored');
-    // A shared layout, made by the moderator (they may), then set as the default.
+    // A shared layout, made by the moderator (they may); they may not name it as a default any more.
     const made = await asModerator('POST', `${url}/layouts`, { name: 'Planning', shared: true, shape: 'two-equal', areas: [null, null] });
     assert.equal(made.status, 201, made.text);
     const layout = made.json.layout;
-    const set = await asModerator('PATCH', url, { defaultLayout: layout.id });
-    assert.deepEqual([set.status, set.json.space.defaultLayout, set.json.space.opensWith], [200, layout.id, undefined], set.text);
-    assert.equal('layout' in set.json.space, false, 'the space answers no layout of its own');
-    assert.equal(stored().defaultLayout, layout.id);
-    assert.deepEqual(answer(await asModerator('PATCH', url, { defaultLayout: 'lnope00' })), [404, { error: 'This trip has no shared layout with that id.' }]);
-    assert.deepEqual(answer(await asModerator('PATCH', url, { defaultLayout: layout.id, layout: { shape: 'one', areas: [null] } })), [403, ownersOnly], 'with a layout the whole body is refused');
-    assert.deepEqual((await asModerator('PATCH', url, { defaultLayout: null })).json.space.defaultLayout, undefined, 'null stops using it');
-    assert.equal('defaultLayout' in stored(), false);
-    // Together with phases, fine; anything else beside them, or alone, is the owners'.
-    const both = await asModerator('PATCH', url, { phases: stored().phases, defaultLayout: layout.id });
+    for (const body of [{ defaultLayout: layout.id }, { defaultLayout: null }, { phases: stored().phases, defaultLayout: layout.id }, { defaultLayout: layout.id, layout: { shape: 'one', areas: [null] } }]) {
+      assert.deepEqual(answer(await asModerator('PATCH', url, body)), [403, ownersOnly], `a moderator: ${JSON.stringify(body)}`);
+    }
+    // Their own fields alone, fine; anything else beside them, or alone, is the owners'.
+    const both = await asModerator('PATCH', url, { phases: stored().phases });
     assert.equal(both.status, 200, both.text);
-    await asModerator('PATCH', url, { defaultLayout: null });
-    for (const body of [{ name: 'Porto' }, { name: 'Porto', layout: { shape: 'one', areas: [null] } }, { description: 'x', defaultLayout: layout.id }, { allowGuests: true }, { profile: 'characters' }, { members: [mo.key] }]) {
+    for (const body of [{ name: 'Porto' }, { name: 'Porto', layout: { shape: 'one', areas: [null] } }, { description: 'x', tabs: null }, { allowGuests: true }, { profile: 'characters' }, { members: [mo.key] }]) {
       assert.deepEqual(answer(await asModerator('PATCH', url, body)), [403, ownersOnly], JSON.stringify(body));
     }
     assert.deepEqual(answer(await asMember('PATCH', url, { layout: { shape: 'one', areas: [null] } })), [403, ownersOnly], 'a member: a layout');
-    assert.deepEqual(answer(await asMember('PATCH', url, { defaultLayout: layout.id })), [403, ownersOnly], 'a member: the default layout');
+    assert.deepEqual(answer(await asMember('PATCH', url, { defaultLayout: layout.id })), [403, ownersOnly], 'a member: a default layout');
     assert.deepEqual(answer(await call(server, 'PATCH', url, { cookie: outsider.cookie, body: { layout: { shape: 'one', areas: [null] } } })), [404, { error: 'no such trip' }], 'someone not in the space');
-    assert.deepEqual([stored().name, 'opensWith' in stored(), 'defaultLayout' in stored()], ['Lisbon', false, false], 'the refusals changed nothing');
+    // The admin's defaultLayout is ignored: 200, nothing stored.
+    const ignored = await asAdmin('PATCH', url, { defaultLayout: layout.id });
+    assert.deepEqual([ignored.status, 'defaultLayout' in ignored.json.space], [200, false], ignored.text);
+    assert.deepEqual([stored().name, 'opensWith' in stored(), 'defaultLayout' in stored()], ['Lisbon', false, false], 'the refusals changed nothing, and nothing was stored');
     // The admin, unchanged: anything at once.
     const own = await asAdmin('PATCH', url, { description: 'May' });
     assert.deepEqual([own.status, own.json.space.description], [200, 'May'], own.text);
