@@ -6,11 +6,10 @@
 //                                               message, in the shared dialog look (the Dialogs and confirm blocks of
 //                                               /sdk/system.css). Resolves when it closes. Anything with a link to hand
 //                                               out (the Vault's links later) opens this.
-//   printFrame(frameEl, { iframe, height, pageRules })
-//                                               prints the module's content area alone through the print rules of the
-//                                               moduleframe block: the chrome and the rest of the page left out, the
-//                                               page in its light colours, on white, while it prints (print-paper.js). `iframe` and `height`: a
-//                                               module in a frame, made as tall as its own page (the SDK measured it).
+//   printFrame(frameEl, { pageRules })          prints a module in the page: its content area alone through the print rules
+//                                               of the moduleframe block, the chrome and the rest of the page left out, the
+//                                               page in its light colours, on white, while it prints (print-paper.js). A
+//                                               module in a frame prints its own page instead (the SDK, host.standard).
 //                                               `pageRules`: a module in the page's own @page rules (pageRulesOf), put in
 //                                               the document's head while it prints, since a shadow root's @page reaches
 //                                               no paper. Resolves once the page is put back.
@@ -139,7 +138,7 @@ export function pageRulesOf(sheets) {
 // their light mode (print-paper.js), which module-host.js passes on to the modules' frames (the 'app:theme' event). All of it is put
 // back after. A module in the page's own @page rules go in the head meanwhile (`pageRules`), after every other style, so they
 // win over core's default margin (system.css, the print block).
-export function printFrame(frameEl, { iframe = null, height = 0, pageRules = '' } = {}) {
+export function printFrame(frameEl, { pageRules = '' } = {}) {
   const doc = frameEl.ownerDocument;
   const win = doc.defaultView || window;
   const docs = [...new Set([doc, document])];
@@ -153,7 +152,6 @@ export function printFrame(frameEl, { iframe = null, height = 0, pageRules = '' 
   const paper = putOnPaper(docs);
   const { light, modes } = paper;
   if (light) document.dispatchEvent(new CustomEvent('app:theme', { detail: { mode: 'light' } }));
-  if (iframe && height > 0) iframe.style.setProperty('--mf-print-h', `${Math.ceil(height)}px`);
   let pageStyle = null;
   if (pageRules) {
     pageStyle = doc.createElement('style');
@@ -175,7 +173,6 @@ export function printFrame(frameEl, { iframe = null, height = 0, pageRules = '' 
       for (const el of marked) el.classList.remove('mf-print-path');
       for (const el of hidden) el.removeAttribute('data-mf-print-hide');
       frameEl.classList.remove('mf-printing');
-      if (iframe) iframe.style.removeProperty('--mf-print-h');
       if (pageStyle) pageStyle.remove();
       paper.off();
       if (light) document.dispatchEvent(new CustomEvent('app:theme', { detail: { mode: modes[0].mode || modes[0].shown } }));

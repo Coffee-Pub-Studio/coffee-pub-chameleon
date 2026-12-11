@@ -6987,7 +6987,6 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
 :root {
   --mf-hit: 44px; /* a button's tap area on a phone, top to bottom */
   --mf-hit-w: 36px; /* the least a tap area is wide on a phone */
-  --mf-print-h: 100vh; /* a module's frame on paper: set on the frame while it prints, to its own page's height */
 }
 /* On a phone (640 px and narrower) the buttons are also DRAWN 44 px (Thomas, 2026-11-04; <html data-phone> is set by theme-head.js from the top page's width, so a page in a frame follows it): a control in a band is 44 px
    tall (and an icon button 44 wide), the bands grow to hold it (8 px above and below in the title bar, 6 in the toolbar, as on a
@@ -7041,7 +7040,8 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
 /* The module's content area alone, on the paper's width, in the light colours (the page shows its light mode while it prints, and its page
    and panel roles read --surface-paper, white in every theme: public/style.css, the print block; GitHub issue 1546):
    the title bar, the toolbar, the status bar and the rest of the page are left out, and every box around the module lets it run
-   on over the pages. A module in a frame is as tall as its own page (--mf-print-h, which its SDK measured). */
+   on over the pages. That is a module in the page; a module in a frame prints its own page (public/sdk/host.js, host.standard), laid
+   out as pages by the browser, with .sdk-printing below. */
 @media print {
   /* Core's default margin on every sheet (GitHub issue 1657): a module's own @page replaces it, in a frame (its styles come after these)
      and in the page (printFrame puts its @page rules in the head after every other style). No default size: the printer's. */
@@ -7060,13 +7060,11 @@ body:has(> .sdk-slot) { height: 100dvh; margin: 0; display: flex; flex-direction
   :root[data-mf-printing] .mf.mf-printing > .mf-main { display: block; height: auto; overflow: visible; }
   :root[data-mf-printing] .mf.mf-printing > .mf-main > :not(.mf-content) { display: none; }
   :root[data-mf-printing] .mf.mf-printing > .mf-main > .mf-content { height: auto; overflow: visible; }
-  /* flex: none, or the frame keeps the browser's 150 px: it is a flex item (.module-holder, flex: 1 with a 0 basis) of a column box
-     whose height is auto, where the basis wins over the height (GitHub issue 1657). */
-  :root[data-mf-printing] .mf.mf-printing iframe { display: block; flex: none; width: 100%; height: var(--mf-print-h) !important; }
+  /* A module's own page, in its frame, while it prints itself: it runs on over the sheets rather than scroll inside a body the
+     frame's height. */
+  :root.sdk-printing, :root.sdk-printing > body { height: auto !important; overflow: visible !important; }
+  :root.sdk-printing .sdk-slot { flex: none; }
 }
 /* The Share dialog (module-actions.js, shareDialog): the confirm's dialog with the link in a field across it. */
 .mf-share .mf-share-link { width: 100%; }
-/* Inside a module's frame while it prints: its page runs on at its full height, so the host can make the frame that tall. */
-:root.sdk-printing, :root.sdk-printing > body { height: auto !important; overflow: visible !important; }
-:root.sdk-printing .sdk-slot { flex: none; }
 /* moduleframe:end */
