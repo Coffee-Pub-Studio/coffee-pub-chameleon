@@ -7564,8 +7564,10 @@
     //   share: run() answers what to share, { url, title?, message? } (or a promise of it): `url` an https address or a path
     //     on this server, `title` the dialog's heading (else "Share"), `message` one plain line. The host shows its one
     //     Share dialog: the link, a Copy link button and your message. Answer null to share nothing.
-    //   print: run() gets your page ready (or answers false to stop); the host then prints your content area alone, with
-    //     no title bar, toolbar or status bar, in the light colours, and you hear 'printed' when the page is back.
+    //   print: run() gets your page ready (or answers false to stop); your page then prints alone, with no title bar,
+    //     toolbar or status bar, on white in the light colours, laid out as pages by the browser: your @media print, @page
+    //     (else a 12 mm margin), break-inside, break-before and repeated <thead> work, in the page and in a frame (where
+    //     your own page prints itself). You hear 'printed' when the page is back.
     // Resolves true wherever the module has a frame (a window, popped out, its own page); false on a destination's part
     // and a dashboard widget.
     standard: {
@@ -8298,8 +8300,8 @@
   });
   host.on('moved', () => { for (const e of openEditors.values()) e.reopen(); });
   // The standard actions (host.standard.set): the handlers stay here, the host hears which there are. A pick arrives as
-  // 'standard' { id }; Share answers with what to share, Print says it is ready (its page measured at its full height in
-  // a frame, which the stylesheet's .sdk-printing lets run on) and puts the page back on 'printed'.
+  // 'standard' { id }; Share answers with what to share. Print, once the module's handler has drawn its print page: a module in
+  // the page is printed by the host (print.run); a module in a frame prints its own page (printOwn, below).
   const STANDARD_IDS = ['settings', 'share', 'print'];
   let standardRun = {};
   function setStandard(spec) {
@@ -8350,19 +8352,69 @@
       }
       if (id === 'print') {
         if ((await fn()) === false) return;
-        // In a frame (env.root is the frame's document) the page runs on at its full height while it prints; a module in
-        // the page (env.root a shadow root) prints with it as it is.
-        const doc = env.root && env.root.documentElement ? env.root : null;
-        if (doc) doc.documentElement.classList.add('sdk-printing');
-        const height = doc ? doc.documentElement.scrollHeight : 0;
-        const ok = await call('print.run', { height });
-        if (!ok && doc) doc.documentElement.classList.remove('sdk-printing');
+        // In a frame env.root is the frame's document; in the page it is a shadow root, which the host prints with its page.
+        if (env.root && env.root.documentElement) await printOwn(env.root);
+        else await call('print.run');
       }
     } catch (err) {
       console.error(err);
     }
   });
-  host.on('printed', () => { if (env.root && env.root.documentElement) env.root.documentElement.classList.remove('sdk-printing'); });
+  // A module in a frame prints its own page (plan-print-own-page.md, decision 1): the host says yes only when the person asked
+  // (print.begin, the same gate as Share) and answers the colours for paper; the page goes on paper (.sdk-printing, and the
+  // attributes the host's print-paper.js sets: data-mf-printing, the light mode), and after two frames the frame calls its own
+  // print(), so the browser lays this document out as pages: its @page, break-inside and repeated table heads work. Put back on
+  // afterprint, on the next pointer or key here, or when the host says 'printed' (the person did something in the host page); the
+  // module hears 'printed' once and the host print.end.
+  let paperBack = null; // puts the page back while it is on paper
+  async function printOwn(doc) {
+    if (paperBack) return;
+    const answer = await call('print.begin');
+    if (!answer || paperBack) return;
+    const win = doc.defaultView || window;
+    const html = doc.documentElement;
+    const was = { mode: html.dataset.themeMode, shown: html.dataset.modeShown };
+    const theme = answer.theme && typeof answer.theme === 'object' ? answer.theme : null;
+    const before = {};
+    if (theme) for (const name of Object.keys(theme)) { before[name] = html.style.getPropertyValue(name); html.style.setProperty(name, theme[name]); }
+    html.classList.add('sdk-printing');
+    html.dataset.mfPrinting = '';
+    html.dataset.themeMode = 'light';
+    html.dataset.modeShown = 'light';
+    let heard = null; // a theme the host sent while on paper: the one to go back to
+    const onTheme = (t) => { heard = t; };
+    const offTheme = host.on('theme', onTheme);
+    const later = () => back(true);
+    const afterprint = () => back(true);
+    const back = (tell) => {
+      if (paperBack !== back) return;
+      paperBack = null;
+      win.removeEventListener('afterprint', afterprint);
+      doc.removeEventListener('pointerdown', later, true);
+      doc.removeEventListener('keydown', later, true);
+      offTheme();
+      html.classList.remove('sdk-printing');
+      delete html.dataset.mfPrinting;
+      if (was.mode) html.dataset.themeMode = was.mode; else delete html.dataset.themeMode;
+      if (was.shown) html.dataset.modeShown = was.shown; else delete html.dataset.modeShown;
+      if (heard && env.applyTheme) env.applyTheme(heard);
+      else for (const [name, value] of Object.entries(before)) { if (value) html.style.setProperty(name, value); else html.style.removeProperty(name); }
+      if (tell) emit('printed', {});
+      call('print.end').catch(() => {});
+    };
+    paperBack = back;
+    win.addEventListener('afterprint', afterprint);
+    win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+      if (paperBack !== back) return;
+      try { win.print(); } catch (err) { back(true); return; }
+      if (paperBack !== back) return;
+      doc.addEventListener('pointerdown', later, true);
+      doc.addEventListener('keydown', later, true);
+    }));
+  }
+  // The host says the page is back: a module in the page was printed, or the person did something in the host page while a frame
+  // was on paper. Registered first, so the page is back before the module hears it.
+  host.on('printed', () => { if (paperBack) paperBack(false); });
   // The host put a lifted frame back itself: the topmost open editor closes as Escape does.
   host.on('editordismiss', () => { const top = [...openEditors.entries()].filter(([d]) => d.open).pop(); if (top) top[1].dismiss(); });
   // The viewport crossed the phone line while lifted: the dialog's rules follow.

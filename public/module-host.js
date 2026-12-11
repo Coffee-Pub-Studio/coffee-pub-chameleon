@@ -12,13 +12,20 @@ import { pickObjects } from '/object-pick.js';
 import { nav as navBar } from '/nav-bar.js';
 import { openHostMenu, closeHostMenu } from '/host-menu.js';
 import { cleanAddEntries, foldBarItems, cleanStatusItems, statusKey, statusSpoken, statusFrame, createAnnouncer, topmostAt, cleanToolbarItems, cleanHeaderItems, titlebarActions, frameToolbar, frameAdd, cleanStandardActions, cleanShareResult } from '/module-chrome.js';
-import { shareDialog, printFrame } from '/module-actions.js';
+import { shareDialog, printFrame, pageRulesOf } from '/module-actions.js';
+import { putOnPaper } from '/print-paper.js';
 import { createStreamHub, createStreamRelay, createStreamRelayClient, createReconnectWatch } from '/module-stream.js';
 import { createLiveBridge } from '/module-live.js';
 import { createCommentsColumn } from '/module-comments.js';
 import { guardStart, startError, drawStartNote, STALE_HEADER } from '/start-note.js';
 
 // The design tokens a module's frame receives (see design-theme.md).
+// A module's frame: no same-origin (an opaque origin, no cookies, no host DOM). allow-forms lets a module's own <form> fire its
+// submit event (a sandboxed frame without it swallows the submit, so a Save button appears to do nothing); the frame's policy sets
+// form-action 'none', so nothing can actually be submitted anywhere. allow-modals lets the module print its own page with its own
+// print() (plan-print-own-page.md, decision 2), and so also show alert, confirm, prompt and "Leave site?". The module file route's
+// Content-Security-Policy (server/index.js) names the same flags; a flag is lifted only when both allow it.
+const FRAME_SANDBOX = 'allow-scripts allow-forms allow-modals';
 const THEME_TOKENS = [
   '--bg', '--bg-section', '--bg-card', '--bg-input', '--border', '--text', '--text-dim', '--accent', '--on-accent',
   '--accent-hover', '--primary-hover', '--secondary', '--secondary-text', '--secondary-hover', '--header-bg',
@@ -136,6 +143,23 @@ async function writeColourRecent(colors) {
   const kept = cleanColourRecent(answer && answer.colors) || list;
   colourRecent = Promise.resolve({ colors: kept, editable: true });
   return kept.map((c) => ({ ...c }));
+}
+
+// The colours a module's frame prints in (print.begin): the page's light mode with the paper rule of style.css on it (the page and
+// panel roles read --surface-paper, and so does every role drawn from them), read without drawing it: the attributes and the two
+// roles are set and taken off again in one go, so nothing on screen changes.
+const PAPER_ROLES = ['--surface-page', '--surface-panel'];
+export function paperTheme() {
+  const root = document.documentElement.style;
+  const had = PAPER_ROLES.map((name) => [name, root.getPropertyValue(name), root.getPropertyPriority(name)]);
+  const paper = putOnPaper([document]);
+  try {
+    for (const name of PAPER_ROLES) root.setProperty(name, 'var(--surface-paper)');
+    return readTheme();
+  } finally {
+    for (const [name, value, priority] of had) { if (value) root.setProperty(name, value, priority); else root.removeProperty(name); }
+    paper.off();
+  }
 }
 
 export function readTheme() {
@@ -1378,7 +1402,7 @@ export function createFrameLift(frame, { mount, tell, onLift = null, takeOpener 
 // share (share) or that it is ready (print) within a minute of the pick, never unasked.
 // Used by mountModule, by canvas.js for a composite and by destination.js for its page.
 // Returns { add(entries), header(items), toolbar(items) -> the cleaned items, status(items) -> true, standard(spec),
-// share(result) -> true, print({ iframe, height }) -> a promise, findOffer, findOpen, findState, findClose (the find bar),
+// share(result) -> true, print({ pageRules }) -> a promise, printOwn() -> true or false, findOffer, findOpen, findState, findClose (the find bar),
 // event(e), destroy() }.
 export function createFrameBands(frame, { send, box = null, statusLimit = undefined }) {
   const win = frame.el.ownerDocument.defaultView || window;
@@ -1419,11 +1443,18 @@ export function createFrameBands(frame, { send, box = null, statusLimit = undefi
       shareDialog(frame.el.ownerDocument, clean);
       return true;
     },
-    // The module is ready to print: the host prints its content area. Resolves once the page is put back; false when not asked.
-    print({ iframe = null, height = 0 } = {}) {
+    // A module in the page is ready to print: the host prints its content area. Resolves once the page is put back; false when
+    // not asked.
+    print({ pageRules = '' } = {}) {
       if (!answering('print')) return false;
       asked = null;
-      return printFrame(frame.el, { iframe, height });
+      return printFrame(frame.el, { pageRules });
+    },
+    // A module in a frame asks to print its own page (it calls its own print()): true when it was asked, false when not.
+    printOwn() {
+      if (!answering('print')) return false;
+      asked = null;
+      return true;
     },
     add(entries) { frame.setTitlebar({ add: frameAdd(cleanAddEntries(entries), (id) => send('add', { id })) }); },
     header(items) { header = cleanHeaderItems(items); drawActions(); },
@@ -1635,6 +1666,17 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   const pageMode = Boolean(container);
   // `frame` in the drag brokering below is whichever element holds the module: its frame, or its container.
   const mine = { frame: pageMode ? container : frame, module, send: (event, data) => send(event, data) };
+
+  // A frame printing its own page (print.begin): what stops listening for the person's next pointer or key in the host page.
+  let printOwnWatch = null;
+  const printOwnEnd = () => { if (printOwnWatch) { printOwnWatch(); printOwnWatch = null; } };
+
+  // A module in the page's own style sheets: every sheet in its shadow root but the base styles (startInPage), and any it adopted.
+  const moduleSheets = () => {
+    const root = pageMode && container.shadowRoot;
+    if (!root) return [];
+    return [...root.styleSheets].filter((s) => !(s.ownerNode && s.ownerNode.hasAttribute && s.ownerNode.hasAttribute('data-sdk-base'))).concat([...(root.adoptedStyleSheets || [])]);
+  };
 
   // The nav-bar tools this mount registered (their namespaced ids), so destroy() takes exactly those out.
   const navIds = new Set();
@@ -2809,13 +2851,31 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (!standardOut) return false;
       return standardOut.share(result);
     },
-    // Print: the module is ready (its handler ran; in a frame, its page measured at `height`). The host prints the content
-    // area and tells the module 'printed' once the page is back.
-    async 'print.run'({ height } = {}) {
-      if (!standardOut) return false;
-      const done = standardOut.print({ iframe: pageMode ? null : frame, height: Number(height) || 0 });
+    // Print, a module in the page: it is ready (its handler ran). The host prints the content area, the module's own @page rules
+    // in the head, and tells the module 'printed' once the page is back.
+    async 'print.run'() {
+      if (!standardOut || !pageMode) return false;
+      const done = standardOut.print({ pageRules: pageRulesOf(moduleSheets()) });
       if (!done) return false;
       done.then(() => send('printed', {}));
+      return true;
+    },
+    // Print, a module in a frame (plan-print-own-page.md): it is ready and asks to print its own page, laid out as pages by the
+    // browser. Nothing on the host page changes. The answer is the colours for paper ({ theme }: the light mode, the page and panel
+    // on the paper's white), or false when the person did not ask. If the person does something in the host page before the frame
+    // says print.end (a phone's print sheet returns at once), the frame hears 'printed' and puts its page back.
+    async 'print.begin'() {
+      if (!standardOut || pageMode || !standardOut.printOwn()) return false;
+      printOwnEnd();
+      const doc = frame.ownerDocument;
+      const later = () => { printOwnEnd(); send('printed', {}); };
+      doc.addEventListener('pointerdown', later, true);
+      doc.addEventListener('keydown', later, true);
+      printOwnWatch = () => { doc.removeEventListener('pointerdown', later, true); doc.removeEventListener('keydown', later, true); };
+      return { theme: paperTheme() };
+    },
+    async 'print.end'() {
+      printOwnEnd();
       return true;
     },
     // The find bar (host.ui.findBar): find.offer says the module has a find (and whether it can replace), so Ctrl+F in its
@@ -3126,14 +3186,11 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   const releaseLift = () => { if (frameLift) frameLift.release(); };
   const liftFrame = (open, size, height) => (frameLift ? frameLift.lift(open, size, height) : false);
 
-  // No same-origin: an opaque origin, no cookies, no host DOM. allow-forms lets a
-  // module's own <form> fire its submit event (a sandboxed frame without it
-  // swallows the submit, so a Save button appears to do nothing); the frame's
-  // policy sets form-action 'none', so nothing can actually be submitted anywhere.
+  // The frame's sandbox flags: FRAME_SANDBOX, above.
   if (!pageMode) {
     frame.addEventListener('load', () => releaseLift()); // the module started over: no editor is open in it
     frame.addEventListener('load', () => { if (findOut) findOut.findClose(); }); // nor is its find bar
-    frame.setAttribute('sandbox', 'allow-scripts allow-forms');
+    frame.setAttribute('sandbox', FRAME_SANDBOX);
     frame.setAttribute('referrerpolicy', 'no-referrer');
     // A frame shows a refused file as a blank page the page cannot read, so the file is asked for once beside it (a HEAD): a
     // version the server has moved past starts the frame again with the current one, and a refusal is said on a note beside the frame.
@@ -3186,10 +3243,14 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     if (destroyed) return; // closed while its parts loaded: nothing to start
     const root = container.shadowRoot || container.attachShadow({ mode: 'open' }); // a start again keeps the root it made and fills it afresh
     root.replaceChildren();
-    const style = document.createElement('style');
     // system.css after host.css, as the app's pages load it (the design system's tokens and roles; their :root is dropped here, so the module reads the page's, inherited).
-    style.textContent = scopeCss(sdkCss) + '\n' + scopeCss(systemCss) + '\n' + scopeCss(css);
-    root.appendChild(style);
+    // The base styles and the module's own each in a <style> of their own: Print lifts the module's @page rules, never the base's (moduleSheets).
+    const baseStyle = document.createElement('style');
+    baseStyle.setAttribute('data-sdk-base', '');
+    baseStyle.textContent = scopeCss(sdkCss) + '\n' + scopeCss(systemCss);
+    const style = document.createElement('style');
+    style.textContent = scopeCss(css);
+    root.append(baseStyle, style);
     const tpl = document.createElement('template');
     tpl.innerHTML = body;
     root.appendChild(tpl.content);
@@ -3242,6 +3303,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     lift: (open, size) => (!pageMode ? liftFrame(Boolean(open), size === 'large' ? 'large' : 'medium') : false),
     destroy() {
       if (!pageMode) releaseLift();
+      printOwnEnd();
       if (!pageMode) hostWin.removeEventListener('message', onMessage);
       sdkEmit = null;
       mounted.delete(mine);

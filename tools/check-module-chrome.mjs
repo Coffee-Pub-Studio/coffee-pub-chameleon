@@ -716,7 +716,8 @@ test('Settings, Share and Print: drawn by the host for the handlers a module gav
   assert.match(host, /standard\(spec\) \{\n\s+const clean = cleanStandardActions\(spec\);\n\s+frame\.setTitlebar\(\{ moduleStandard: \{ \.\.\.clean, onPick: \(id, el\) => \{ asked = \{ id, at: Date\.now\(\), el \}; send\('standard', \{ id \}\); \} \} \}\);/, 'createFrameBands draws them and sends the pick');
   assert.match(host, /const answering = \(id\) => \{\n\s+if \(!asked \|\| asked\.id !== id\) return false;\n\s+const age = Date\.now\(\) - asked\.at;\n\s+return age < 60000 \|\| \(id === 'print' && age < 600000 && Boolean\(win\.navigator && win\.navigator\.userActivation && win\.navigator\.userActivation\.isActive\)\);/, 'never unasked; Print alone runs on for ten minutes while the person has just clicked');
   assert.match(host, /shareDialog\(frame\.el\.ownerDocument, clean\);/, 'one Share dialog, the host\'s');
-  assert.match(host, /return printFrame\(frame\.el, \{ iframe, height \}\);/, 'Print prints the frame\'s content area');
+  assert.match(host, /return printFrame\(frame\.el, \{ pageRules \}\);/, 'Print prints the content area of a module in the page');
+  assert.match(host, /printOwn\(\) \{\n\s+if \(!answering\('print'\)\) return false;\n\s+asked = null;\n\s+return true;/, 'a module in a frame prints its own page only when asked, through the same gate');
   assert.match(host, /async 'standard\.set'\(\{ actions \}\) \{\n\s+if \(!standardOut\) return false;/, 'false on a destination\'s part and a widget');
   const sdk = read('public/sdk/host.js');
   assert.match(sdk, /standard: \{\n\s+set: \(spec\) => setStandard\(spec\),\n\s+\},/, 'host.standard.set');
@@ -729,9 +730,10 @@ test('Settings, Share and Print: drawn by the host for the handlers a module gav
   const sys = read('public/sdk/system.css');
   const block = sys.slice(sys.indexOf('/* moduleframe:start */'), sys.indexOf('/* moduleframe:end */'));
   assert.match(block, /@media print \{[\s\S]*?\.mf\.mf-printing > :not\(\.mf-main\) \{ display: none; \}[\s\S]*?\.mf\.mf-printing > \.mf-main > :not\(\.mf-content\) \{ display: none; \}/, 'printed: the content area alone (not the comments column)');
-  // GitHub issue 1657: the frame is a flex item with a 0 basis (.module-holder), so without flex: none it kept the browser's 150 px;
-  // and a space's page is position: fixed (body.in-space), so without position: static only the first sheet printed.
-  assert.match(block, /@media print \{[\s\S]*?:root\[data-mf-printing\] \.mf\.mf-printing iframe \{[^}]*\bflex: none;[^}]*height: var\(--mf-print-h\) !important;/, 'printed: the frame is as tall as its page (flex: none beside the height)');
+  // GitHub issue 1657: a space's page is position: fixed (body.in-space), so without position: static only the first sheet printed. A
+  // module in a frame prints its own page (plan-print-own-page.md): the host no longer sizes the frame on its page.
+  assert.ok(!/--mf-print-h\b|\.mf-printing iframe/.test(block), 'printed: no frame height on the host page (the frame prints itself)');
+  assert.match(block, /@media print \{[\s\S]*?:root\.sdk-printing, :root\.sdk-printing > body \{ height: auto !important; overflow: visible !important; \}/, 'printed: a frame\'s own page runs on over the sheets');
   assert.match(block, /@media print \{[\s\S]*?:root\[data-mf-printing\] > body \{ position: static; \}/, 'printed: a space\'s pinned page runs on over the sheets');
   // No bundled module had a Settings, Share or Print of its own to move onto the engine (checked 2026-10-29), so none
   // registers one yet; the Prototype shows all three.

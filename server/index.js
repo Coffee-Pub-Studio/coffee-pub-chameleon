@@ -17406,8 +17406,10 @@ app.get('/m/:id/:version/*path', (req, res) => {
     const body = /<body\b[^>]*>([\s\S]*)<\/body>/i.exec(html);
     return res.type('text/html').send((body ? body[1] : html).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, ''));
   }
+  // The sandbox flags are the frame's own (public/module-host.js, FRAME_SANDBOX): allow-modals lets a module print its own page with
+  // its own print() (documentation/plans/plan-print-own-page.md, decision 2).
   res.set({
-    'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+    'Content-Security-Policy': "sandbox allow-scripts allow-forms allow-modals; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
     'X-Content-Type-Options': 'nosniff',
     // A sandboxed frame has an opaque origin, so its own scripts and fonts load as cross-origin.
     'Access-Control-Allow-Origin': '*',
