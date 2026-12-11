@@ -2,12 +2,12 @@
 /*
  * check-pinned-pages.mjs -- Workspaces, the page half (documentation/plans/plan-templates-redesign.md, step 8; decisions 9,
  * 35 and 36), in a real browser against a throwaway seeded server (tools/shots.mjs; no LiveKit):
- *   - Set up's Layout tab has a First visit section (plan-shared-workspaces.md, decisions 5 and 18): the tab that opens first,
- *     picked among the rows, with None beside it, for an owner (the admin) and a moderator, at 1280 and 390
- *   - Set up's Tabs in the bar section marks every shown workspace as pinned, a shared one too (a hidden one carries no mark)
+ *   - Set up's Layout tab has no First visit and no Opens first (plan-settings-cleanup.md, decision 12): the first tab in the bar
+ *     opens first, for an owner (the admin) and a moderator, at 1280 and 390
+ *   - Set up's Tabs in the bar rows: one pin each, pinned (shown in the bar for everyone) or not (decision 11), a shared one too
  *   - a member's tab bar: a pinned tab wears the pin and has the owner's sentence in its title; the page offers no hide for
  *     it (there are no favorites, plan-workspaces.md decision 44), and the server has no route for one (issue #1091)
- *   - a first visit opens the space's Opens first: that workspace is the tab shown
+ *   - a first visit opens the first tab in the bar
  *   - a phone (390): the Layouts rows keep 44 px targets and the panel does not scroll sideways
  * Run it under the shared browser lock. With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
  *   - (the Layout menu is gone, plan-workspaces.md decision 44: its pinned row with it)
@@ -80,7 +80,7 @@ try {
   // owner sets the bar here.
   const WS = (await call('admin', 'GET', `/api/spaces/${ctx.trip}/layouts`)).json.shared.find((l) => l.name === 'Overview')?.id;
   assert.ok(WS, 'the trip\'s shared Workspace');
-  const set = await call('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { tabs: { order: [WS, 'calendar', 'documents', 'maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'], hide: ['maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'] }, defaultLayout: 'documents' });
+  const set = await call('admin', 'PATCH', `/api/spaces/${ctx.trip}`, { tabs: { order: [WS, 'calendar', 'documents', 'maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'], hide: ['maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'] } });
   assert.equal(set.status, 200, `the owner sets the bar (${JSON.stringify(set.json)})`);
 
   browser = await launch(bin);
@@ -105,43 +105,47 @@ try {
     await tab.waitFor('#setup-content-layout:not([hidden]) #setup-layout-rows');
     await sleep(1500);
   };
-  const readFirst = (tab) => tab.eval(`({ heading: document.getElementById('setup-first-visit-heading')?.textContent || '', none: Boolean(document.getElementById('setup-first-none')), picked: document.querySelector('input[name="setup-first-visit"]:checked')?.value ?? null, hint: document.getElementById('setup-first-visit-hint')?.textContent || '', more: document.querySelector('#setup-first-visit-hint ~ .sdk-more .sdk-more-body')?.textContent || '', oldLine: Boolean(document.getElementById('setup-opens-with')), noSideways: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 })`);
+  const readLayout = (tab) => tab.eval(`({ heads: [...document.querySelectorAll('#setup-content-layout .sdk-section-title')].filter((h) => !h.closest('[hidden]')).map((h) => h.textContent), radios: document.querySelectorAll('#setup-content-layout input[type=radio]').length, words: /Opens first|First visit/.test(document.getElementById('setup-content-layout').innerText), more: document.querySelector('#setup-layouts-hint ~ .sdk-more .sdk-more-body')?.textContent || '', oldLine: Boolean(document.getElementById('setup-opens-with')), noSideways: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 })`);
 
   for (const [who, label] of [['admin', 'the owner'], ['mia', 'a moderator']]) {
     for (const width of [1280, 390]) {
-      await test(`Set up's First visit section for ${label} at ${width}`, async () => {
+      await test(`Set up's Layout for ${label} at ${width}: no First visit, no Opens first`, async () => {
         const tab = await inSpace(who, width);
         await settingsTab(tab);
-        const l = await readFirst(tab);
-        assert.equal(l.heading, 'First visit');
-        assert.equal(l.none, true, 'None, beside the rows\' Opens first');
-        assert.equal(l.picked, 'documents', 'the space\'s Opens first is picked');
-        assert.equal(l.hint, 'Opens first, above, picks the tab a new person sees.', 'what it is for, in one short line');
-        assert.match(l.more, /^What someone sees the first time they enter this /, 'the rest behind More');
+        const l = await readLayout(tab);
+        assert.ok(!l.heads.includes('First visit'), `no First visit: ${JSON.stringify(l.heads)}`);
+        assert.equal(l.radios, 0, 'no Opens first radios, no None');
+        assert.equal(l.words, false, 'none of their words');
+        assert.match(l.more, /The first one opens first\./, 'the More says the first tab opens first');
+        assert.match(l.more, /Nobody can hide a pinned tab for themselves\./, 'and that a pinned tab stays for everyone');
         assert.equal(l.oldLine, false, 'no read-only line from the template');
         assert.equal(l.noSideways, true, 'the page does not scroll sideways');
-        if (width === 1280) { await tab.eval(`document.getElementById('setup-first-visit').scrollIntoView({ block: 'center' })`); await sleep(300); }
-        if (width === 1280) await shot(tab, `set-up-first-visit-${who}-1280.png`);
-        if (who === 'admin' && width === 390) await shot(tab, 'set-up-first-visit-390.png');
+        if (width === 1280) await shot(tab, `set-up-layout-${who}-1280.png`);
+        if (who === 'admin' && width === 390) await shot(tab, 'set-up-layout-390.png');
       });
     }
   }
 
-  await test('the Layouts section marks a shown workspace as pinned, 1280', async () => {
+  await test('the Layouts section: one pin a row, pinned for a shown workspace and not pinned for a hidden one, 1280', async () => {
     const tab = await inSpace('admin', 1280);
     await settingsTab(tab);
-    const rows = await tab.eval(`[...document.querySelectorAll('#setup-layout-rows .setup-layout-row')].map((r) => ({ id: r.dataset.layout, pin: Boolean(r.querySelector('[data-pinned]')), shown: r.querySelector('[data-layout-show]').checked, desc: r.querySelector('.setup-layout-show .sdk-choice-desc')?.textContent || '' }))`);
+    const rows = await tab.eval(`[...document.querySelectorAll('#setup-layout-rows .setup-layout-row')].map((r) => ({ id: r.dataset.layout, pins: r.querySelectorAll('[data-layout-show]').length, pressed: r.querySelector('[data-layout-show]').getAttribute('aria-pressed'), tip: r.querySelector('[data-layout-show]').dataset.tip, switches: r.querySelectorAll('input').length, text: r.innerText.trim() }))`);
+    const hidden = ['maps', 'conference', 'whiteboard', 'todo', 'budget', 'polls', 'research', 'travel'];
     for (const r of rows) {
-      if (r.shown) { assert.equal(r.pin, true, `${r.id} is shown: pinned`); assert.equal(r.desc, 'Pinned: kept in the bar for everyone.'); }
-      else assert.equal(r.pin, false, `${r.id} is hidden: no pin`);
+      assert.equal(r.pins, 1, `${r.id}: one pin`);
+      assert.equal(r.switches, 0, `${r.id}: no switch beside it`);
+      const pinned = !hidden.includes(r.id);
+      assert.equal(r.pressed, pinned ? 'true' : 'false', `${r.id}: ${pinned ? 'pinned' : 'not pinned'}`);
+      assert.equal(r.tip, pinned ? 'Pinned: shown in the bar for everyone' : 'Not pinned', `${r.id}: the tooltip says it`);
+      assert.ok(!/Pinned|Show in the bar|Move up|Move down/.test(r.text), `${r.id}: no words beside the name: "${r.text}"`);
     }
-    assert.ok(rows.some((r) => r.pin), 'at least one pinned row');
-    assert.equal(rows.find((r) => r.id === WS)?.pin, true, 'the shared Workspace, shown, is pinned too');
-    // Hiding one takes the pin off at once, in the draft.
-    const id = rows.find((r) => r.pin).id;
+    assert.ok(rows.some((r) => r.pressed === 'false'), 'at least one row not pinned');
+    assert.equal(rows.find((r) => r.id === WS)?.pressed, 'true', 'the shared Workspace, shown, is pinned too');
+    // Pressing one unpins it at once, in the draft.
+    const id = rows.find((r) => r.pressed === 'true').id;
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${id}"] [data-layout-show]').click()`);
     await sleep(200);
-    assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-layout-rows [data-layout="${id}"] [data-pinned]'))`), false, 'turned off: the pin goes');
+    assert.equal(await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${id}"] [data-layout-show]').getAttribute('aria-pressed')`), 'false', 'pressed: not pinned');
     await shot(tab, 'set-up-layouts-1280.png');
   });
   await test('the Layouts section at 390: the pin shows, rows keep 44 px targets, nothing scrolls sideways', async () => {
@@ -149,18 +153,18 @@ try {
     await settingsTab(tab);
     const m = await tab.eval(`(() => {
       const rows = [...document.querySelectorAll('#setup-layout-rows .setup-layout-row')];
-      const small = [...document.querySelectorAll('#setup-layout-rows button, #setup-layout-rows label, #setup-layout-rows input[type=radio]')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 43 && !e.closest('label:not(.setup-layout-show)') && e.tagName !== 'INPUT').map((e) => e.className + ':' + Math.round(e.getBoundingClientRect().height));
-      return { pins: rows.filter((r) => r.querySelector('[data-pinned]')).length, small, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 };
+      const small = [...document.querySelectorAll('#setup-layout-rows button')].filter((e) => e.getClientRects().length && (e.getBoundingClientRect().height < 43 || e.getBoundingClientRect().width < 43)).map((e) => e.className + ':' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height));
+      return { pins: rows.filter((r) => r.querySelector('[data-layout-show][aria-pressed="true"]')).length, small, sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 };
     })()`);
     assert.ok(m.pins > 0, 'pinned rows are marked');
-    assert.deepEqual(m.small, [], 'every button and switch row is 44 px or taller');
+    assert.deepEqual(m.small, [], 'every pin and arrow is a 44 px target');
     assert.equal(m.sideways, false);
     await tab.eval(`document.getElementById('setup-layout-rows').scrollIntoView()`);
     await sleep(300);
     await shot(tab, 'set-up-layouts-390.png');
   });
 
-  await test('a member: the first visit opens the space\'s Opens first, the pinned tabs wear the pin, and no route hides one', async () => {
+  await test('a member: the first visit opens the first tab in the bar, the pinned tabs wear the pin, and no route hides one', async () => {
     const tab = await inSpace('sam', 1280);
     const bar = await tab.eval(`(() => ({
       tabs: [...document.querySelectorAll('.layout-tabs > [data-layout-tab]')].map((b) => ({ id: b.dataset.layoutTab, pin: /Kept in the bar/.test(b.title), title: b.title, current: b.getAttribute('aria-current') === 'page' })),
@@ -170,7 +174,7 @@ try {
     assert.deepEqual(bar.tabs.map((t) => t.pin), [true, true, true], 'every tab in the bar is kept there by the owner (by title; no pin is drawn)');
     assert.equal(bar.tabs[1].title, 'Calendar. Kept in the bar by the owner.', 'the tab says why it stays');
     assert.equal(bar.pinButtons, 0, 'no hide control on a tab');
-    assert.equal(bar.tabs.find((t) => t.current)?.id, 'documents', 'a first visit opens the space\'s Opens first');
+    assert.equal(bar.tabs.find((t) => t.current)?.id, WS, 'a first visit opens the first tab in the bar (decision 12)');
     // The server side of the same rule: there is no route that hides a tab for oneself (issue #1091).
     for (const who of ['sam', 'mia']) assert.equal((await call(who, 'PATCH', `/api/spaces/${ctx.trip}/layouts/system/calendar`, { tab: false })).status, 404, `${who}: no per-person tab route`);
     const fav = await call('sam', 'DELETE', `/api/spaces/${ctx.trip}/layouts/calendar/favorite`);
@@ -178,7 +182,7 @@ try {
     const seen = (await call('sam', 'GET', `/api/spaces/${ctx.trip}/layouts`)).json;
     assert.deepEqual(seen.system.filter((l) => l.pinned).map((l) => l.id).sort(), ['calendar', 'documents']);
     assert.deepEqual(seen.shared.filter((l) => l.pinned).map((l) => l.id), [WS], 'the shared Workspace is pinned too');
-    assert.deepEqual(seen.firstVisit, { layout: 'documents' }, 'the first visit is the space\'s Opens first');
+    assert.deepEqual(seen.firstVisit, { layout: WS }, 'the first visit is the first tab in the bar');
     await shot(tab, 'tab-bar-1280.png');
   });
   await test('a member on a phone: the page does not scroll sideways', async () => {
