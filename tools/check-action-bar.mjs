@@ -55,6 +55,19 @@ test('the shared piece: Save and Cancel, Save off while clean, "Saved", the disc
   assert.ok(/readOnly/.test(bar) && /closeLabel/.test(bar), 'a reader sees Close, no Save');
 });
 
+test('the Delete slot: a surface that deletes gives onDelete; its own question in the bar, Keep first, Escape and Cancel keep', () => {
+  assert.match(bar, /onDelete = null,/, 'no Delete unless the surface gives one');
+  assert.match(bar, /deleteButton\.hidden = typeof onDelete !== 'function' \|\| readOnly;/);
+  assert.match(bar, /class="btn btn-small btn-danger action-bar-delete"/, 'a danger button, first in the row');
+  assert.match(bar, /class="action-bar-ask action-bar-delete-ask" role="alertdialog" hidden/, 'its question is announced');
+  assert.match(bar, /deleteKeep\.focus\(\);/, 'the keyboard on Keep, the safe answer');
+  assert.match(bar, /function requestCancel\(\) \{\s*\n\s*if \(keepFromDelete\(\)\) return;/, 'Escape and Cancel answer Keep first');
+  assert.match(bar, /if \(result === false\) \{ refresh\(\); deleteYes\.focus\(\); return; \}/, 'a refusal keeps the question open');
+  assert.match(bar, /say\(\(err && err\.message\) \|\| 'It was not deleted\.'\);/, 'and says why');
+  assert.match(bar, /isAsking: \(\) => Boolean\(asking\) \|\| deleting,/);
+  assert.match(bar, /setShown: \(on\) => \{ el\.hidden = !on; \},/, 'a settings place hides the bar where nothing is saved');
+});
+
 test('the styles: locked to the bottom, the safe area, tokens only, 44 px on a phone', () => {
   const block = between(css, '/* action-bar:start', '/* action-bar:end */');
   assert.match(block, /\.action-bar \{[^}]*position: sticky;[^}]*bottom: 0;/, 'locked to the bottom');
@@ -116,10 +129,14 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.ok(!/id: 'setup-done'|id: 'setup-cancel'/.test(space), 'no Done or Cancel tool in the top bar');
   assert.ok(!/setup-row-done|setup-row-cancel|<button[^>]*>\s*(Done|Cancel)\s*<\/button>/.test(setup), 'no row-edit Done or Cancel button (the phases\' Done is a switch, not a button)');
   assert.match(setup, /<input type="checkbox" class="sdk-switch" role="switch" data-phase-done=/, 'the phases\' Done is a switch');
-  assert.match(setup, /ids: \{ save: 'setup-save', cancel: 'setup-cancel-button' \}/);
+  assert.match(setup, /ids: \{ save: 'setup-save', cancel: 'setup-cancel-button', delete: 'setup-delete', deleteYes: 'setup-delete-yes', deleteKeep: 'setup-delete-keep' \}/);
+  // Delete is the bar's slot (plan-settings-cleanup.md, decision 2), given only to an owner outside the Lobby; no Delete section.
+  assert.match(setup, /const mayDelete = state\.owner && !space\.isLobby;/);
+  assert.match(setup, /\.\.\.\(mayDelete \? \{ onDelete: \(\) => deleteSpace\(\),/);
+  assert.ok(!/dangerSectionHtml|setup-delete-confirm/.test(setup), 'no Delete section or its own confirm');
   // The phase dates are drawn in the panel and saved with its Save (plan-setup-panel.md, step 4); the chip's sheet keeps its own.
-  assert.match(setup, /Skip a phase to leave it out of the bar\.<\/p>/);
-  assert.match(setup, /phases: done \? 'Saved with Save\. A phase\\'s Done switch happens at once\.' : 'Saved with Save\.',/, 'the Phases tab says Saved with Save once, at its top (saveCue)');
+  assert.match(setup, /hintHtml\('Skip a phase to leave it out of the bar\.', 'setup-phases-hint'\)/);
+  assert.ok(!/saveCue|Saved with Save/.test(setup), 'no save cue in a section: the bar is the cue (plan-settings-cleanup.md)');
   assert.ok(!/save as you set them|The dates have their own Save in the sheet/.test(setup), 'the old lines are gone');
   assert.ok(!/openPhases/.test(setup), 'the panel no longer opens the sheet');
   // The module settings are drawn without their own Saves (module-settings.js, draft mode); the panel's Save sends them.
@@ -129,7 +146,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.match(ms, /if \(draft\) \{ if \(event\.target\.closest\('\[data-list\], \[data-icon-choice\]'\)\) told\(\); return; \}/, 'a press in the draft mode sends nothing');
   assert.match(setup, /dirty: isDirty,/);
   assert.match(setup, /discardWords: 'Discard your changes\?',/, 'the panel asks host.ui.editor\'s question');
-  assert.match(setup, /if \(hideDeleteConfirm\(\{ focus: true \}\)\) return;\n\s*state\.bar\.requestCancel\(\);/, 'Escape: Keep on the Delete question first, else Cancel (which asks when dirty)');
+  assert.match(setup, /if \(event\.key !== 'Escape' \|\| event\.defaultPrevented \|\| !state\) return;\n\s*event\.preventDefault\(\);\n\s*event\.stopPropagation\(\);\n\s*state\.bar\.requestCancel\(\);/, 'Escape: the bar answers (Keep on the Delete question first, else Cancel, which asks when dirty)');
   assert.match(space, /setupTool\.addEventListener\('click', \(\) => \(settingUp \? spaceSetup\.cancel\(\) : enterSetup\(\{ tab: '' \}\)\)\);/, 'the pressed Set up button is Cancel too, asking when dirty');
   // Every field is a draft: the panel sends nothing but from Save, Delete, and the invite, guest link, Approve or Deny and Copy one of mine actions.
   const sends = [...setup.matchAll(/api\('(PATCH|PUT|POST|DELETE)', `([^`]*)`/g)].map((m) => `${m[1]} ${m[2]}`);
@@ -142,6 +159,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
     'POST /api/spaces/${id}/guest-link',
     'POST /api/spaces/${encodeURIComponent(space.id)}/access-requests/${encodeURIComponent(r.id)}',
     'POST /api/spaces/${encodeURIComponent(space.id)}/layouts',
+    'POST /api/spaces/${encodeURIComponent(space.id)}/reset-tabs',
     'PUT /api/modules/${encodeURIComponent(change.id)}/settings/space',
     'PUT /api/modules/${encodeURIComponent(row.module)}/settings/${row.scope}',
     'PUT /api/spaces/${encodeURIComponent(space.id)}/image',

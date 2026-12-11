@@ -59,7 +59,7 @@ async function round(door) {
       await tab.waitFor('[data-layout-tab][aria-label^="Overview,"]');
       await sleep(600);
       await tab.click('#setup');
-      await tab.waitFor('#space-setup .setup-tab');
+      await tab.waitFor('#space-setup .sdk-place-item');
       await sleep(700);
       await tab.click('#setup-tab-members');
       await tab.waitFor('#setup-open');
@@ -162,14 +162,14 @@ async function round(door) {
     });
 
     if (!door) {
-      await test('a moderator closes and reopens from the Layout tab and sees no other entry switch', async () => {
+      await test('a moderator closes and reopens from the Layout section and sees no other entry switch', async () => {
         const tab = await open(`/#join=${ctx.trip}`, 'mia');
         await tab.waitFor('[data-layout-tab][aria-label^="Overview,"]');
         await sleep(700);
         await tab.click('#setup');
-        await tab.waitFor('#space-setup .setup-tab');
+        await tab.waitFor('#space-setup .sdk-place-item');
         await sleep(700);
-        assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-tab-members'))`), false, 'no Members tab');
+        assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-tab-members'))`), false, 'no People section');
         await tab.click('#setup-tab-layout');
         await tab.waitFor('#setup-content-layout #setup-open');
         assert.equal(await tab.eval(`['#setup-entry-accounts', '#setup-allow-guests', '#setup-entry-guests'].some((id) => document.querySelector(id))`), false, 'only the first switch');

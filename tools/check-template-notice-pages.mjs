@@ -291,11 +291,11 @@ async function scenario(size) {
         await shot(admin.tab, 'space-banner');
         // Set up: the line beside the Reset button says the same.
         await admin.ev("document.getElementById('setup').click()");
-        await admin.waitFor("Boolean(document.querySelector('#space-setup .setup-tab'))", 'Set up');
+        await admin.waitFor("Boolean(document.querySelector('#space-setup .sdk-place-item'))", 'Set up');
         await admin.ev("document.getElementById('setup-tab-layout').click()");
         await admin.waitFor("!document.getElementById('setup-reset-tabs-box').hidden", 'the reset box');
         assert.equal(await admin.ev("document.getElementById('setup-tabs-behind').hidden"), false, 'the hint shows while the tabs are behind');
-        assert.equal(await admin.ev("document.getElementById('setup-tabs-behind').textContent"), "This trip's tabs are from an older version of its template.");
+        assert.equal(await admin.ev("document.getElementById('setup-tabs-behind').textContent"), 'These tabs are from an older version of the template.');
         await admin.ev("document.getElementById('setup-tabs-behind').scrollIntoView({ block: 'center' })");
         await shot(admin.tab, 'setup-hint');
       } finally { await admin.tab.close(); }

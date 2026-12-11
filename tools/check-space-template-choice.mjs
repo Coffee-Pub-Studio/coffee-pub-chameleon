@@ -72,7 +72,7 @@ try {
   // Set up, opened by its address on the Details tab, with the choices read.
   const setupOpen = async (as, width, id = ctx.trip, tab = '#details') => {
     const t = await open(`/?setup=${id}${tab}`, as, width);
-    await t.waitFor('#space-setup .setup-tab');
+    await t.waitFor('#space-setup .sdk-place-item');
     await sleep(1200);
     return t;
   };
@@ -145,13 +145,13 @@ try {
 
   await test('keyboard: the Template choice is a labelled select, reached by Tab from the description', async () => {
     const tab = await setupOpen('admin', 1280);
-    const r = await tab.eval(`(() => { const s = document.getElementById('setup-template'); return { tag: s.tagName, label: s.closest('label') ? s.closest('label').querySelector('.visually-hidden').textContent.trim() : '', tabbable: s.tabIndex >= 0 && !s.disabled }; })()`);
+    const r = await tab.eval(`(() => { const s = document.getElementById('setup-template'); return { tag: s.tagName, label: s.closest('label') ? s.closest('label').querySelector('.sdk-label').textContent.trim() : '', tabbable: s.tabIndex >= 0 && !s.disabled }; })()`);
     assert.deepEqual(r, { tag: 'SELECT', label: 'Template', tabbable: true });
     await tab.close();
   });
 
   for (const width of [1280, 390]) {
-    await test(`moderator at ${width}: the template is named on the Modules tab, with no choice; a member has no Set up and reads the space's words`, async () => {
+    await test(`moderator at ${width}: the template is named in All modules, with no choice; a member has no Set up and reads the space's words`, async () => {
       assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { template: 'games' })).status, 200);
       const mod = await setupOpen('mia', width, ctx.trip, '#modules');
       const seen = await mod.eval(`(() => {

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * The Fixed Workspaces' switches in Set up (plan-workspaces.md, decisions 35 and 38): the module settings a Fixed Workspace offers
- * (server/fixed-workspaces.js, answered as `settings` in GET /api/spaces/:id/layouts) are on the Modules tab, under their module's
+ * (server/fixed-workspaces.js, answered as `settings` in GET /api/spaces/:id/layouts) are on the All modules section, under their module's
  * section, whatever workspace is shown; the question is no longer asked per workspace, so there is no "nothing to configure".
  *   - pure helpers (no browser): fixedRows, fixedSwitchReason
- *   - live: the owner finds the To-do switch under To-do on the Modules tab, its change is a draft (the tab's dot) that Save
+ *   - live: the owner finds the To-do switch under To-do on the All modules section, its change is a draft (the tab's dot) that Save
  *     writes (read back from the server); a moderator sees it disabled with the reason; the panel has no `show` tab and no
  *     canvas menu, in the Workspace or in Calendar
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass. Run it under the browser lock when machines share.
@@ -86,11 +86,11 @@ try {
   };
   const openSetup = async (tab) => {
     await tab.click('#setup');
-    await tab.waitFor('#space-setup .setup-tab');
+    await tab.waitFor('#space-setup .sdk-place-item');
     await sleep(900);
   };
 
-  // --- the Fixed Workspaces' switches on the Modules tab ---
+  // --- the Fixed Workspaces' switches on the All modules section ---
   const cookieOf = (as) => cookies[as].map((c) => `${c.name}=${c.value}`).join('; ');
   const layoutsAs = async (as) => (await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookieOf(as) } })).json();
   const pressTab = async (tab, id) => {
@@ -106,7 +106,7 @@ try {
       const row = box.closest('.sdk-choice-row');
       const block = box.closest('[data-fixed-block]');
       return {
-        tabs: [...document.querySelectorAll('#space-setup .setup-tab')].map((b) => b.dataset.tab),
+        tabs: [...document.querySelectorAll('#space-setup .sdk-place-item')].map((b) => b.dataset.tab),
         label: row.querySelector('.sdk-choice-label').textContent,
         note: row.querySelector('.sdk-choice-desc')?.textContent || '',
         where: block.querySelector('.setup-subheading')?.textContent || '',
@@ -118,7 +118,7 @@ try {
     })()`);
   };
   for (const where of ['shared', 'calendar']) {
-    await test(`${where}: the owner finds the To-do switch under To-do on the Modules tab; no show tab, no canvas menu, no "nothing to configure"`, async () => {
+    await test(`${where}: the owner finds the To-do switch under To-do on the All modules section; no show tab, no canvas menu, no "nothing to configure"`, async () => {
       const tab = await inSpace('admin', 1280);
       // The shared workspace the template seeds ("Workspace", plan-shared-workspaces.md step 6), or Calendar's own.
       await pressTab(tab, where === 'shared' ? (await layoutsAs('admin')).shared.find((l) => l.name === 'Overview').id : where);
@@ -133,13 +133,13 @@ try {
       assert.equal(m.empty, false);
     });
   }
-  await test('the switch is a draft: the Modules tab\'s dot, then Save writes inCalendar; Cancel would drop it', async () => {
+  await test('the switch is a draft: the All modules section\'s dot, then Save writes inCalendar; Cancel would drop it', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
     await modulesTab(tab);
     await tab.eval(`document.querySelector('[data-fixed="todo:inCalendar"]').click()`);
     await sleep(300);
-    assert.equal(await tab.eval(`!document.querySelector('#setup-tab-modules .setup-tab-dot').hidden`), true, 'the Modules tab shows unsaved changes');
+    assert.equal(await tab.eval(`!document.querySelector('#setup-tab-modules .sdk-place-dot').hidden`), true, 'the All modules section shows unsaved changes');
     assert.equal((await layoutsAs('admin')).system.find((l) => l.id === 'calendar').settings[0].value, true, 'nothing is written before Save');
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'fixed-modules-owner.png'), await tab.shoot(false)); }
     await tab.click('#setup-save');
@@ -158,7 +158,7 @@ try {
     const tab = await inSpace('mia', 1280);
     await openSetup(tab);
     const m = await modulesTab(tab);
-    assert.deepEqual(m.tabs, ['phases', 'call', 'layout', 'modules'], 'a moderator\'s tabs');
+    assert.deepEqual(m.tabs, ['phases', 'layout', 'tags', 'modules'], 'a moderator\'s sections');
     assert.equal(m.disabled, true);
     assert.ok(m.note.endsWith('Only the owner can change this.'), m.note);
     if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'fixed-modules-moderator.png'), await tab.shoot(false));

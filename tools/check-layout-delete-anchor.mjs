@@ -64,7 +64,7 @@ try {
     await tab.click('#nav-toggle');
     await sleep(300);
     await tab.click('#setup');
-    await tab.waitFor('#space-setup .setup-tab');
+    await tab.waitFor('#space-setup .sdk-place-item');
     await sleep(900);
     assert.equal(await tab.eval(`document.querySelectorAll('#space-setup .host-menu-more').length`), 0, 'no layout rows in Set up');
     assert.equal(await tab.eval(`Boolean(document.querySelector('[data-tab-menu][aria-label="Overview menu"]')?.getClientRects().length)`), false, 'no tab menu on a phone');

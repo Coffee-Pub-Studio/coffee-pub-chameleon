@@ -700,7 +700,7 @@ test('the first visit (plan-shared-workspaces.md, step 3): the workspace a visit
   assert.doesNotMatch(settings, /allSpaces|\.spaces\b|on for every|data-module|switchRowHtml/, 'the Set up panel has no availability switches ("off in this" left out: Turn AI off in this space is the panel\'s own AI switch)');
   assert.doesNotMatch(settings, /setup-module-list|paintModuleList|keeps only chat, the call/, 'the Settings tab has no read-only module list (Thomas): not the list, its loading state, nor the Lobby hint');
   assert.doesNotMatch(settings, /Turn one on or off on the/, 'the old line under the list is gone from Settings');
-  assert.match(settings, /\$\{state\.owner \? ` <span id="setup-modules-note">\$\{esc\(modulesWord\(true\)\)\} are turned on for the whole \$\{esc\(word\('environment'\)\)\} in Manage\.<\/span>` : ''\}/, 'the Modules tab says, by the module settings and only to owners and the admin, where modules are turned on');
+  assert.match(settings, /\$\{state\.owner \? hintHtml\(`\$\{esc\(modulesWord\(true\)\)\} are turned on for the whole \$\{esc\(word\('environment'\)\)\} in Manage\.`, 'setup-modules-note'\) : ''\}/, 'All modules says, by the module settings and only to owners and the admin, where modules are turned on');
   assert.doesNotMatch(settingsHtml, /Switch one on|marked on for every/, 'the Modules hint no longer offers a switch');
   // #237, then issue #1091 item 4 (the tab menu was long): the tab menu's Open for you rows show names only, and a module's
   // one-line description is the row's tooltip (tip); the composite keeps it. (The Set up panel's own read-only list is gone.)
@@ -2117,7 +2117,7 @@ test('the page bar: one shared builder, its name first, a Manage link for owners
   assert.match(read('profile.js'), /renderPageBar\(\{ name: editingKey \? '' : 'Profile', icon: 'user', manage: editingKey \? '\/admin#users' : '', controls: \[\$\('subtabs'\)\] \}\)/);
   assert.match(read('profile.js'), /if \(editingKey\) renderPageBar\(\{ name: user\.displayName/);
   // The space-settings page bar is gone on purpose: the Set up panel opens inside the space page, under its bar, so it
-  // draws no page bar and no #subtabs of its own (its tabs are .setup-tab).
+  // draws no page bar and no #subtabs of its own (its sections are a settings place, public/settings-place.js).
   assert.ok(!/renderPageBar|id="subtabs"/.test(read('space-setup.js')), 'the Set up panel draws no page bar');
   assert.ok(!fs.existsSync(path.join(ROOT, 'public', 'ai-config.js')), 'the AI service is set up on its tab on Manage > Modules, not a page of its own');
   assert.match(read('module-config.js'), /renderPageBar\(\{ manage: '\/admin#modules' \}\)/);
@@ -2516,62 +2516,59 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.ok(!/data-edit/.test(html) && !/data-edit/.test(space), 'the card has no Set up button (Thomas, 2026-10-14); Set up is the top bar tool inside the space, or /?setup=<id>');
   assert.ok(!/data-module-settings|title="Full settings"/.test(html), 'the moderators\' sliders link and Full settings are gone');
   assert.ok(!/module-settings\?space=|`\/spaces\/\$\{/.test(space), 'space.js links to neither old page');
-  // Six tabs, one job each (plan-workspaces.md, decision 38): Details | Members | Phases | Call | Layout | Modules; each id is its word.
-  assert.deepEqual([...OWNER_TABS], ['details', 'members', 'phases', 'call', 'layout', 'modules'], 'the order');
-  assert.deepEqual([...MODERATOR_TABS], ['phases', 'call', 'layout', 'modules'], 'a moderator: Phases, Call, Layout and Modules');
-  assert.deepEqual(setupTabs({ owner: true }), ['details', 'members', 'phases', 'call', 'layout', 'modules'], 'an owner and the admin: all six');
-  assert.deepEqual(setupTabs({ owner: true, moderator: true }), ['details', 'members', 'phases', 'call', 'layout', 'modules'], 'an owner who is also ticked moderator sees everything');
-  assert.deepEqual(setupTabs({ moderator: true }), ['phases', 'call', 'layout', 'modules'], 'what the server lets a moderator PATCH (phases, defaultLayout, tabs, closed, budget, the call) and the module settings');
-  assert.deepEqual(setupTabs({ owner: true, phases: false }), ['details', 'members', 'call', 'layout', 'modules'], 'no phases in the template: no Phases tab, the only one that comes and goes');
-  assert.deepEqual(setupTabs({ moderator: true, phases: false }), ['call', 'layout', 'modules']);
+  // The settings place (plan-settings-cleanup.md, step 1): Basics | People | Phases | Layout | Tags | AI under the space's name, then
+  // the transitional All modules; each id is kept (details is Basics, members is People) so addresses and links still land.
+  assert.deepEqual([...OWNER_TABS], ['details', 'members', 'phases', 'layout', 'tags', 'ai', 'modules'], 'the order');
+  assert.deepEqual([...MODERATOR_TABS], ['phases', 'layout', 'tags', 'modules'], 'a moderator: Phases, Layout, Tags and All modules');
+  assert.deepEqual(setupTabs({ owner: true }), ['details', 'members', 'phases', 'layout', 'tags', 'ai', 'modules'], 'an owner and the admin: every section');
+  assert.deepEqual(setupTabs({ owner: true, moderator: true }), setupTabs({ owner: true }), 'an owner who is also ticked moderator sees everything');
+  assert.deepEqual(setupTabs({ moderator: true }), ['phases', 'layout', 'tags', 'modules'], 'what the server lets a moderator PATCH (phases, defaultLayout, tabs, closed, budget, the call), the tags and the module settings');
+  assert.deepEqual(setupTabs({ owner: true, phases: false }), ['details', 'members', 'layout', 'tags', 'ai', 'modules'], 'no phases in the template: no Phases');
+  assert.deepEqual(setupTabs({ moderator: true, phases: false }), ['layout', 'tags', 'modules']);
+  assert.deepEqual(setupTabs({ owner: true, lobby: true }), ['details', 'members', 'phases', 'layout', 'ai', 'modules'], 'the Lobby has no tags');
   assert.deepEqual(setupTabs({}), [], 'a member (and a guest) has no panel');
-  assert.deepEqual(setupTabs({ owner: true, show: true }), setupTabs({ owner: true }), 'no Modules tab of personal controls (the old `show`): it is the Layout menu now');
-  for (const t of [...OWNER_TABS]) assert.ok(!['show', 'space', 'settings'].includes(t), `no old tab id: ${t}`);
+  assert.deepEqual(setupTabs({ owner: true, show: true }), setupTabs({ owner: true }), 'no section of personal controls (the old `show`): it is the Layout menu now');
+  for (const t of [...OWNER_TABS]) assert.ok(!['show', 'space', 'settings', 'call'].includes(t), `no old tab id: ${t}`);
   const words = (k, o = {}) => ({ member: o.many ? 'Travellers' : 'Traveller', module: o.many ? 'Tools' : 'Tool' })[k] || k;
-  assert.deepEqual(setupTabs({ owner: true }).map((t) => tabLabelOf(t, words)), ['Details', 'Travellers', 'Phases', 'Call', 'Layout', 'Tools'], 'the labels: Members and Modules in the template\'s words');
-  assert.equal(tabOfField('aiOff'), 'modules');
-  assert.equal(tabOfField('aiSees'), 'modules');
-  assert.equal(tabOfField('module:todo'), 'modules', 'a module\'s settings live on the Modules tab');
+  assert.deepEqual(setupTabs({ owner: true }).map((t) => tabLabelOf(t, words)), ['Basics', 'People', 'Phases', 'Layout', 'Tags', 'AI', 'All Tools'], 'the labels: All modules in the template\'s word');
+  assert.equal(tabOfField('aiOff'), 'ai');
+  assert.equal(tabOfField('aiSees'), 'ai');
+  assert.equal(tabOfField('module:todo'), 'modules', 'a module\'s settings live in All modules (until step 2)');
   assert.equal(tabOfField('fixed:todo:inCalendar'), 'modules', 'so do a Fixed Workspace\'s switches');
   assert.equal(tabOfField('opensWith'), null, 'Opens with is not a field of Set up any more');
   assert.equal(tabOfField('defaultLayout'), 'layout');
   assert.equal(tabOfField('tabs'), 'layout');
   assert.equal(tabOfField('phases'), 'phases');
-  assert.equal(tabOfField('call'), 'call');
-  assert.equal(tabOfField('profile'), 'call', 'Faces in the call is on the Call tab');
-  for (const f of ['name', 'description', 'template', 'link', 'linkIcon', 'publishCalendar', 'image', 'imageRemoved']) assert.equal(tabOfField(f), 'details', `${f} is on Details`);
-  for (const f of ['members', 'allowGuests', 'entry', 'requestAccess', 'guestsSeeHidden', 'closed']) assert.equal(tabOfField(f, setupTabs({ owner: true })), 'members', `${f} is on Members`);
-  assert.equal(tabOfField('closed', setupTabs({ moderator: true })), 'layout', 'a moderator closes the space on Layout (no Members tab)');
-  assert.equal(closedTabOf(['phases', 'call', 'layout', 'modules']), 'layout');
+  for (const f of ['call', 'profile', 'budget', 'publishCalendar']) assert.equal(tabOfField(f), 'modules', `${f} is in All modules (until step 2)`);
+  for (const f of ['name', 'description', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'template', 'link', 'linkIcon', 'image', 'imageRemoved']) assert.equal(tabOfField(f), 'details', `${f} is in Basics`);
+  for (const f of ['members', 'allowGuests', 'entry', 'requestAccess', 'guestsSeeHidden', 'closed']) assert.equal(tabOfField(f, setupTabs({ owner: true })), 'members', `${f} is in People`);
+  assert.equal(tabOfField('closed', setupTabs({ moderator: true })), 'layout', 'a moderator closes the space in Layout (no People)');
+  assert.equal(closedTabOf(['phases', 'layout', 'tags', 'modules']), 'layout');
   assert.deepEqual([...MODERATOR_FIELDS], ['phases', 'defaultLayout', 'tabs', 'budget', 'closed'], 'the server\'s MODERATOR_SPACE_FIELDS');
-  for (const f of MODERATOR_FIELDS) assert.ok(setupTabs({ moderator: true }).includes(tabOfField(f, setupTabs({ moderator: true }))), `a moderator's field ${f} is on a tab they have`);
-  for (const f of Object.keys(FIELD_TAB)) assert.ok(setupTabs({ owner: true }).includes(tabOfField(f, setupTabs({ owner: true }))), `every field (${f}) is on a tab an owner has`);
-  // The save cue: each tab says once at its top what waits for Save and what happens at once.
-  for (const t of OWNER_TABS) assert.match(saveCue(t), /^Saved with Save\./, `${t}: Saved with Save`);
-  assert.match(saveCue('details'), /Delete happens at once\./);
-  assert.match(saveCue('members'), /Waiting to come in and Links happen at once\./);
-  assert.match(saveCue('modules'), /Tags and deleting a file happen at once\./);
-  assert.match(saveCue('phases', { done: true }), /Done switch happens at once\./, 'a Done switch, where the phases have them');
+  for (const f of MODERATOR_FIELDS) assert.ok(setupTabs({ moderator: true }).includes(tabOfField(f, setupTabs({ moderator: true }))), `a moderator's field ${f} is in a section they have`);
+  for (const f of Object.keys(FIELD_TAB)) assert.ok(setupTabs({ owner: true }).includes(tabOfField(f, setupTabs({ owner: true }))), `every field (${f}) is in a section an owner has`);
+  assert.equal(saveCue, undefined, 'no save cue: the bar is it');
   const owner = setupTabs({ owner: true });
-  assert.equal(pickTab(owner, '#members'), 'members', 'the fragment picks the tab');
+  assert.equal(pickTab(owner, '#members'), 'members', 'the fragment picks the section (the server\'s #members links land on People)');
   for (const t of owner) assert.equal(pickTab(owner, `#${t}`), t, `#${t} opens ${t}`);
-  assert.equal(pickTab(owner, '#modules'), 'modules', 'the old page\'s #modules (and /module-settings?space=) lands on the Modules tab, with the module settings');
-  assert.equal(pickTab(owner, '#show'), 'details', 'the old #show is no tab: the first tab, no alias');
+  assert.equal(pickTab(owner, '#modules'), 'modules', 'the old page\'s #modules (and /module-settings?space=) lands on All modules, with the module settings');
+  assert.equal(pickTab(owner, '#show'), 'details', 'the old #show is no section: the first, no alias');
   assert.equal(pickTab(owner, '#space'), 'details', 'nor the old #space');
-  assert.equal(pickTab(setupTabs({ owner: true, phases: false }), '#phases'), 'details', 'a tab left out: the first tab');
-  assert.equal(pickTab(owner, '#join=abcd'), 'details', 'an unknown fragment: the first tab, never an error');
+  assert.equal(pickTab(owner, '#call'), 'details', 'nor the old #call: the call is in All modules');
+  assert.equal(pickTab(setupTabs({ owner: true, phases: false }), '#phases'), 'details', 'a section left out: the first');
+  assert.equal(pickTab(owner, '#join=abcd'), 'details', 'an unknown fragment: the first, never an error');
   assert.equal(pickTab(owner, ''), 'details');
-  assert.equal(pickTab(setupTabs({ moderator: true }), '#members'), 'phases', 'a tab the person may not see: their first');
+  assert.equal(pickTab(setupTabs({ moderator: true }), '#members'), 'phases', 'a section the person may not see: their first');
   assert.equal(pickTab(setupTabs({ moderator: true }), '#layout'), 'layout');
-  assert.match(space, /const SETUP_TAB_HASH = \/\^#\(details\|members\|phases\|call\|layout\|modules\)\$\/;/, 'the address follows the six tabs and no other');
-  // Opening by address (step 6): /?setup=<id>#<tab>.
+  assert.match(space, /const SETUP_TAB_HASH = \/\^#\(details\|members\|phases\|layout\|tags\|ai\|modules\)\$\/;/, 'the address follows the sections and no other');
+  // Opening by address (step 6): /?setup=<id>#<section>.
   assert.deepEqual(setupAddress('?setup=abcd1234', '#members'), { id: 'abcd1234', tab: 'members' });
   assert.deepEqual(setupAddress('?setup=lobby', ''), { id: 'lobby', tab: '' });
   assert.deepEqual(setupAddress('?from=space&setup=abcd1234', '#nonsense'), { id: 'abcd1234', tab: 'nonsense' }, 'an unknown fragment is pickTab\'s to fall back from');
   assert.equal(setupAddress('', '#members'), null, 'no ?setup: nothing to open');
   assert.equal(setupAddress('?setup=', ''), null);
   assert.equal(setupAddress('?setup=../x', ''), null, 'only an id');
-  assert.equal(pickTab(owner, `#${setupAddress('?setup=abcd1234', '#nonsense').tab}`), 'details', 'an unknown fragment: the first tab');
+  assert.equal(pickTab(owner, `#${setupAddress('?setup=abcd1234', '#nonsense').tab}`), 'details', 'an unknown fragment: the first');
   const initFn = space.slice(space.indexOf('async function init() {'));
   assert.match(initFn, /const setupAsked = setupAddress\(location\.search, location\.hash\);[\s\S]*?if \(setupAsked\) \{\n\s*const rest = new URLSearchParams\(location\.search\);\n\s*rest\.delete\('setup'\);[^\n]*\n[^\n]*\n\s*entering = openSetupFor\(setupAsked\.id, setupAsked\.tab\);\n\s*} else if \(invited\) \{/, 'the address opens it once; a reload does not, and the remembered space is not entered instead');
   const openFor = space.slice(space.indexOf('async function openSetupFor('), space.indexOf('// After Save:'));
@@ -2583,56 +2580,60 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(adminJs, /openSetup\(space\.id\); \/\/ into the new space with Set up open/, 'and its jump after making a space');
   assert.ok(!/`\/spaces\/\$\{/.test(adminJs), 'Manage no longer links to the old page');
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
-  // The tab row and the panels: role="tablist", a tab per id with aria-controls, the dot and its words for a reader.
-  assert.match(setup, /class="setup-tabs setup-tabs-fit" id="setup-tabs" role="tablist"/);
-  assert.match(setup, /id="setup-tabs-more" data-tip="More tabs" aria-label="More tabs" aria-haspopup="menu" aria-expanded="false" hidden/, "tabs that do not fit go into a ... (More) menu");
-  assert.match(setup, /fitTabs\(\); \/\/ the tab shown never stays in the "..."/);
-  assert.match(setup, /const TAB_HTML = \{ details: detailsTabHtml, members: membersTabHtml, phases: phasesTabHtml, call: callTabHtml, layout: layoutTabHtml, modules: modulesTabHtml \};/, 'six tabs, each drawn by its own function');
+  // An element the panel draws: in its markup, or by its switchRow and hintHtml helpers.
+  const idRe = (id) => new RegExp(`id="${id}"|switchRow\\('${id}'|hintHtml\\([^\n]*, '${id}'`);
+  // The settings place (public/settings-place.js): a vertical tab list in headed groups, one section shown, the dot and its
+  // words for a reader, the selector on a phone; the panel builds on it and draws no tab row of its own.
+  const place = fs.readFileSync(path.join(ROOT, 'public/settings-place.js'), 'utf8');
+  assert.match(setup, /import \{ createSettingsPlace, moreHtml, segmentedHtml, pickSegment, writePreview \} from '\.\/settings-place\.js';/);
+  assert.match(setup, /state\.place = createSettingsPlace\(\{\n\s*doc,\n\s*idPrefix: 'setup',\n\s*label: CONFIGURATION_LABEL,/, 'the panel is a settings place named Configuration');
+  assert.match(setup, /\{ heading: space\.name \|\| spaceWord\(\), items: tabs\.filter\(\(id\) => OWN_GROUP\.includes\(id\)\)\.map\(item\) \},\n\s*\{ heading: modulesWord\(true\), items: tabs\.filter\(\(id\) => !OWN_GROUP\.includes\(id\)\)\.map\(item\) \},/, 'the space\'s own sections under its name, then the Modules group');
+  assert.ok(!/setup-tabs-more|fitTabs|tabOverflow|setup-tab-dot|setup-cue|saveCue/.test(setup), 'no tab row, no "...", no save cue');
+  assert.match(place, /class="sdk-place-list" id="\$\{p\}-tabs" role="tablist" aria-orientation="vertical" aria-label="\$\{esc\(label\)\}"/);
+  assert.match(place, /role="tab" class="sdk-place-item" id="\$\{p\}-tab-\$\{esc\(it\.id\)\}" data-tab="\$\{esc\(it\.id\)\}" aria-controls="\$\{p\}-content-\$\{esc\(it\.id\)\}"/);
+  assert.match(place, /<section role="tabpanel" class="sdk-place-section" id="\$\{p\}-content-\$\{esc\(it\.id\)\}"/);
+  assert.match(place, /<span class="sdk-place-dot" aria-hidden="true" hidden><\/span><span class="visually-hidden sdk-place-unsaved"><\/span>/);
+  assert.match(place, /textContent = on \? ', unsaved changes' : '';/, 'the dot is said to a screen reader');
+  assert.match(place, /ArrowDown: at \+ 1, ArrowRight: at \+ 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: all\.length - 1/, 'the arrows move between sections');
+  assert.match(place, /<select id="\$\{p\}-pick" class="sdk-place-select"><\/select>/, 'the selector a phone shows');
+  assert.match(setup, /const TAB_HTML = \{ details: detailsTabHtml, members: membersTabHtml, phases: phasesTabHtml, layout: layoutTabHtml, tags: tagsSectionHtml, ai: aiTabHtml, modules: modulesTabHtml \};/, 'each section drawn by its own function');
   assert.ok(!/mountShow|drawFixedModules|modulesTabView|NOTHING_TO_CONFIGURE|setup-show|There is nothing to configure/.test(setup), 'the old Modules tab (id show) and its Fixed Workspace view are gone');
-  assert.match(setup, /<p class="hint setup-cue" data-cue="\$\{id\}">\$\{esc\(saveCue\(id\)\)\}<\/p>/, 'each tab says the save cue once, at its top, in the hint style');
-  assert.match(setup, /role="tab" class="setup-tab" id="setup-tab-\$\{id\}" data-tab="\$\{id\}" aria-controls="setup-content-\$\{id\}"/);
-  assert.match(setup, /role="tabpanel" class="setup-tab-content" id="setup-content-\$\{id\}"/);
-  assert.match(setup, /<span class="setup-tab-dot" aria-hidden="true" hidden><\/span><span class="visually-hidden setup-tab-unsaved"><\/span>/);
-  assert.match(setup, /textContent = on \? ', unsaved changes' : '';/, 'the dot is said to a screen reader');
-  assert.match(setup, /ArrowRight: at \+ 1, ArrowLeft: at - 1, Home: 0, End: all\.length - 1/, 'the arrows move between tabs');
   assert.equal(CONFIGURATION_LABEL, 'Configuration', 'one word for every space word (Trip, Campaign, Project) and an aside: no space word in it');
   assert.ok(!/configurationLabel|configLabel\(/.test(setup), 'no space-word label helper left');
   assert.match(setup, /<h2 id="space-setup-title">\$\{esc\(one \? tabLabel\(tabs\[0\]\) : CONFIGURATION_LABEL\)\}<\/h2>/, 'the panel\'s title is the button\'s name');
-  assert.match(setup, /aria-label="\$\{esc\(CONFIGURATION_LABEL\)\}"/, 'the tab row is named the same');
-  assert.match(setup, /const tabLabel = \(id\) => tabLabelOf\(id, word\);/, 'tab labels: tabLabelOf, Members and Modules in the environment\'s words');
+  assert.match(setup, /const tabLabel = \(id\) => tabLabelOf\(id, word\);/, 'section labels: tabLabelOf, All modules in the environment\'s word');
   assert.ok(!/setup-full|Full settings/.test(setup), 'the panel\'s Full settings link is gone (step 6)');
   assert.match(setup, /discardWords: 'Discard your changes\?',/, 'Escape and Cancel ask host.ui.editor\'s question');
-  // Details (step 2), Members (step 3) and the Call's Faces.
-  for (const id of ['setup-picture-file', 'setup-name', 'setup-description', 'setup-profile', 'setup-link', 'setup-link-icon', 'setup-publish-calendar', 'setup-delete', 'setup-delete-confirm', 'setup-members', 'setup-make-invite', 'setup-guest-link-on', 'setup-guest-link-new', 'setup-guest-link-off', 'setup-guest-link-copy']) {
-    assert.match(setup, new RegExp(`id="${id}"`), `the panel has #${id}`);
+  // Basics, People and All modules (with the call's Faces).
+  for (const id of ['setup-picture-file', 'setup-name', 'setup-description', 'setup-welcome', 'setup-welcome-every', 'setup-profile', 'setup-link', 'setup-link-icon', 'setup-members', 'setup-make-invite', 'setup-guest-link-on', 'setup-guest-link-new', 'setup-guest-link-off', 'setup-guest-link-copy']) {
+    assert.match(setup, idRe(id), `the panel has #${id}`);
   }
-  for (const id of ['setup-open', 'setup-entry-accounts', 'setup-allow-guests', 'setup-entry-guests']) assert.match(setup, new RegExp(`switchRow\\('${id}'`), `the panel has the Who can enter switch #${id}`);
-  assert.match(setup, /if \(!space\.isLobby\) \{\n\s*parts\.push\(sectionHtml\('calendar'/, 'the Lobby has no calendar switch and no Delete');
-  assert.match(setup, /\$\{id === 'details' && !space\.isLobby \? dangerSectionHtml\(\) : ''\}<\/div>`/, 'Delete is drawn last on Details, after the budget section, and not on the Lobby');
-  assert.ok(setup.indexOf("${id === budgetTabOf(tabs) && !space.isLobby ? budgetSectionHtml() : ''}${id === 'details'") > 0, 'Budget before Delete');
-  assert.ok(!/parts\.push\(sectionHtml\('danger'/.test(setup), 'detailsTabHtml never puts Delete in the middle');
-  const callTab = setup.slice(setup.indexOf('  function callTabHtml() {'), setup.indexOf('  const callAsked = '));
-  assert.match(callTab, /callAsked\(\) \? callSectionHtml\(\) : ''/, 'the Call tab holds the call\'s three');
-  assert.match(callTab, /if \(state\.owner\) parts\.push\(sectionHtml\('faces', 'Faces in the call'/, 'and Faces in the call, an owner\'s');
-  const detailsTab = setup.slice(setup.indexOf('  function detailsTabHtml() {'), setup.indexOf('  // The Delete section'));
-  for (const id of ['setup-picture-file', 'setup-name', 'setup-description', 'setup-template', 'setup-link', 'setup-link-icon', 'setup-publish-calendar']) assert.match(detailsTab, new RegExp(`id="${id}"`), `#${id} is on Details`);
-  assert.ok(!/setup-profile/.test(detailsTab), 'Faces left Details');
-  const membersTab = setup.slice(setup.indexOf('  function membersTabHtml() {'), setup.indexOf('  // Phases (plan-setup-panel.md, step 4)'));
-  for (const id of ['setup-members', 'setup-entry', 'setup-request-access', 'setup-waiting', 'setup-guests-see-hidden', 'setup-make-invite', 'setup-guest-link-value']) assert.match(membersTab, new RegExp(`id="${id}"`), `#${id} is on Members`);
-  const layoutTab = setup.slice(setup.indexOf('  function layoutTabHtml() {'), setup.indexOf('  // The Modules tab (id `modules`'));
-  assert.match(layoutTab, /const parts = \[layoutsSectionHtml\(\), sharedSectionHtml\(\), firstVisitHtml\(\)\];/, 'Layout: Tabs in the bar, Layouts for everyone (Copy one of mine), then First visit');
-  assert.match(layoutTab, /if \(!state\.owner && !state\.space\.isLobby\) \{\n\s*parts\.push\(sectionHtml\('open'/, 'and a moderator\'s open and close switch');
-  assert.match(setup, /id="setup-layouts-heading">Tabs in the bar<\/h3>/, 'the heading reads Tabs in the bar, not Layouts');
+  for (const id of ['setup-open', 'setup-entry-accounts', 'setup-allow-guests', 'setup-entry-guests', 'setup-publish-calendar']) assert.match(setup, new RegExp(`switchRow\\('${id}'`), `the panel has the switch #${id}`);
+  // Delete is the bar's (plan-settings-cleanup.md, decision 2): no Delete section, no question of the panel's own.
+  assert.match(setup, /const mayDelete = state\.owner && !space\.isLobby;/, 'an owner\'s, never the Lobby\'s');
+  assert.match(setup, /ids: \{ save: 'setup-save', cancel: 'setup-cancel-button', delete: 'setup-delete', deleteYes: 'setup-delete-yes', deleteKeep: 'setup-delete-keep' \}/);
+  assert.match(setup, /deleteAsk: \(\) => `Delete \$\{state \? state\.space\.name : ''\}\? Its \$\{membersWord\(\)\} stay in the Lobby\.`/, 'Delete\'s question names the space');
+  assert.ok(!/dangerSectionHtml|setup-delete-confirm|data-section="danger"|Happens at once; it does not wait for Save/.test(setup), 'no Delete section');
   const modulesTab = setup.slice(setup.indexOf('  function modulesTabHtml() {'), setup.indexOf('  // Tags (plan-tags.md'));
-  for (const id of ['setup-ai-off', 'setup-ai-sees-follow', 'setup-module-settings', 'setup-fixed-modules', 'setup-template-seen']) assert.match(modulesTab, new RegExp(`id="${id}"`), `#${id} is on Modules`);
-  assert.match(modulesTab, /tagsSectionHtml\(\)/, 'and Tags');
-  assert.match(setup, /space\.isLobby\n\s*\? `<p class="hint">Everyone belongs to the/, 'the Lobby has no member switches');
-  assert.match(setup, /Delete \$\{state\.space\.name\}\? Its \$\{membersWord\(\)\} stay in the Lobby\./, 'Delete\'s question names the space');
-  assert.match(setup, />Delete<\/button>\n\s*<button type="button" class="btn btn-small" id="setup-delete-keep">Keep<\/button>/);
-  assert.match(setup, /Happens at once; it does not wait for Save\./);
-  assert.ok(!/Saved with Save\.<\/p>|Saved with Save\. /.test(setup.replace(/export function saveCue[\s\S]*?\n\}\n/, '')), 'Saved with Save is said once per tab, in the cue, not under each section');
+  assert.match(modulesTab, /if \(callAsked\(\)\) parts\.push\(callSectionHtml\(\)\);\n\s*if \(state\.owner\) parts\.push\(facesHtml\(\)\);\n\s*if \(!space\.isLobby\) parts\.push\(budgetSectionHtml\(\)\);\n\s*if \(state\.owner && !space\.isLobby\) \{\n\s*parts\.push\(groupHtml\('calendar'/, 'All modules: the call, Faces (an owner\'s), the budget, the published calendar (an owner\'s, not the Lobby)');
+  for (const id of ['setup-module-settings', 'setup-fixed-modules', 'setup-template-seen']) assert.match(modulesTab, idRe(id), `#${id} is in All modules`);
+  const detailsTab = setup.slice(setup.indexOf('  function detailsTabHtml() {'), setup.indexOf('  // The budget (#216)'));
+  for (const id of ['setup-picture-file', 'setup-name', 'setup-description', 'setup-template', 'setup-welcome', 'setup-link', 'setup-link-icon']) assert.match(detailsTab, idRe(id), `#${id} is in Basics`);
+  assert.match(detailsTab, /segmentedHtml\(\{ id: 'setup-welcome-how', labelledBy: 'setup-welcome-how-label', choices: WELCOME_HOW \}\)/, 'How often is the segmented switch');
+  assert.ok(!/setup-profile|setup-publish-calendar/.test(detailsTab), 'Faces and the calendar switch are not in Basics');
+  const membersTab = setup.slice(setup.indexOf('  function membersTabHtml() {'), setup.indexOf('  // Phases (plan-setup-panel.md, step 4)'));
+  for (const id of ['setup-members', 'setup-entry', 'setup-request-access', 'setup-waiting', 'setup-guests-see-hidden', 'setup-make-invite', 'setup-guest-link-value']) assert.match(membersTab, idRe(id), `#${id} is in People`);
+  const layoutTab = setup.slice(setup.indexOf('  function layoutTabHtml() {'), setup.indexOf('  // AI (an owner\'s'));
+  assert.match(layoutTab, /const parts = \[layoutsSectionHtml\(\), sharedSectionHtml\(\), firstVisitHtml\(\)\];/, 'Layout: Tabs in the bar, Shared workspaces (Copy one of mine), then First visit');
+  assert.match(layoutTab, /if \(!state\.owner && !state\.space\.isLobby\) \{\n\s*parts\.push\(groupHtml\('open'/, 'and a moderator\'s open and close switch');
+  assert.match(setup, /return groupHtml\('layouts', 'Tabs in the bar', `/, 'the group reads Tabs in the bar, not Layouts');
+  const aiTab = setup.slice(setup.indexOf('  function aiTabHtml() {'), setup.indexOf('  // All modules (id `modules`'));
+  for (const id of ['setup-ai-off', 'setup-ai-sees-follow']) assert.match(aiTab, idRe(id), `#${id} is in AI`);
+  assert.match(setup, /tags: tagsSectionHtml/, 'Tags is a section of its own');
+  assert.match(setup, /space\.isLobby\n\s*\? hintHtml\(`Everyone belongs to the/, 'the Lobby has no member switches');
+  assert.ok(!/Saved with Save/.test(setup), 'no save cue: the bar says what is saved');
   assert.ok(!/setup-people|#\$\{PEOPLE_TAB\}|PEOPLE_TAB/.test(setup), 'the link to the page\'s Members tab is gone');
-  // The one exception is a phase's Done switch (plan-templates-redesign.md, step 6): an action at once, like Delete, said on its row.
+  // The one exception is a phase's Done switch (plan-templates-redesign.md, step 6): an action at once, said on its row.
   const saving = setup.match(/addEventListener\('change', async \(event\) => \{\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\/phases\//g) || [];
   assert.equal((setup.match(/addEventListener\('change', async/g) || []).length, saving.length, 'nothing in the panel saves as it is clicked but a phase\'s Done switch');
   assert.ok(saving.length <= 1);
@@ -2643,7 +2644,7 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.ok(!/switchRowHtml\([^)]*'module'\)|data-module-switch|\{ spaces \}/.test(setup), 'no module switches: availability per space was removed (an enabled module is on in every space)');
   // Phases inline (step 4): the sheet's rows, every edit through the rule, a draft in the one PATCH.
   for (const id of ['setup-phase-list', 'setup-phase-first', 'setup-phase-first-day', 'setup-phase-first-go', 'setup-phases-status', 'setup-first-none', 'setup-layouts-keep', 'setup-ai-off', 'setup-module-settings']) {
-    assert.match(setup, new RegExp(`id="${id}"`), `the panel has #${id}`);
+    assert.match(setup, idRe(id), `the panel has #${id}`);
   }
   assert.match(setup, /state\.rule\.setPhaseDate\(state\.phaseList, state\.draft\.phases, id, edge, day, \{ created \}\)/);
   assert.match(setup, /state\.rule\.skipPhase\(state\.phaseList, state\.draft\.phases, id,/);
@@ -2655,14 +2656,16 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(space, /phaseChip\.addEventListener\('click', \(\) => openPhaseSheetFrom\(phaseChip\)\);/, 'the chip\'s sheet is unchanged');
   // First visit (plan-shared-workspaces.md, step 3): no Opens with line and no Stop using it; None is a radio of Opens first.
   assert.ok(!/Opens with the layout|function stopUsingLayout\(/.test(setup), 'no Opens with line');
-  // The modules tab (step 5): what is on, Turn AI off (an owner's space field), the module settings in the draft mode.
-  assert.ok(!/dropTab/.test(setup), 'no tab is dropped but Phases');
-  assert.match(setup, /aiSection\.hidden = !ai \|\| ai\.moduleOn === false \|\| !ai\.active \|\| ai\.active\.provider === 'none';/, 'Turn AI off only while the AI Assistant module is on and set up');
-  assert.match(setup, /seesSection\.hidden = !ai \|\| ai\.moduleOn === false \|\| !ai\.active \|\| ai\.active\.provider === 'none';/, 'What AI may see hides the same way');
-  // First visit: one choice, radios of one name in a fieldset named by the heading: each row's Opens first on the Layout tab,
+  // AI (step 5): Turn AI off (an owner's space field) and What AI may see, shown only while AI is on and set up.
+  assert.ok(!/dropTab/.test(setup), 'no section is dropped but Phases and the Lobby\'s Tags');
+  assert.match(setup, /const aiOn = Boolean\(ai\) && ai\.moduleOn !== false && Boolean\(ai\.active\) && ai\.active\.provider !== 'none';/, 'AI only while the AI Assistant module is on and set up');
+  assert.match(setup, /if \(aiSection\) aiSection\.hidden = !aiOn;\n\s*const seesSection = q\('\[data-section="ai-sees"\]'\);\n\s*if \(seesSection\) seesSection\.hidden = !aiOn;/, 'Turn AI off and What AI may see hide together');
+  assert.match(setup, /state\.place\.setShown\('ai', aiOn\);/, 'and so does the AI row in the list');
+  // First visit: one choice, radios of one name in a radio group named by the group's title: each row's Opens first in Layout,
   // and None here (the first tab shown opens first). No Opens with: each workspace's own layout is what opens.
-  assert.match(setup, /<h3 class="setup-heading" id="setup-first-visit-heading">First visit<\/h3>/);
-  assert.match(setup, /<fieldset class="setup-first-visit" id="setup-first-visit" aria-labelledby="setup-first-visit-heading"/);
+  assert.match(setup, /return groupHtml\('first-visit', 'First visit', `/);
+  assert.match(setup, /\{ titleId: 'setup-first-visit-heading' \}\);/);
+  assert.match(setup, /<div class="setup-first-visit" id="setup-first-visit" role="radiogroup" aria-labelledby="setup-first-visit-heading"/);
   assert.match(setup, /<input type="radio" name="setup-first-visit" value="" id="setup-first-none"><span class="setup-choice-name">None: the first tab opens first<\/span>/);
   assert.match(setup, /layoutRows\(state\.draft\.tabs, state\.layouts\.system, state\.layouts\.shared\)/, 'the rows are the module workspaces and the shared ones the payload lists');
   assert.match(setup, /state\.draft = withOpensFirst\(state\.draft, t\.value\);/, 'Opens first is one group of radios');
@@ -2675,19 +2678,21 @@ test('Set up: a right-zone tool after your picture, before the window controls, 
   assert.match(css, /@media \(max-width: 640px\) \{[\s\S]*?\.setup-layout-move \.btn \{\n\s*--btn-h: 44px;/, 'and the layout move buttons are 44px through --btn-h (buttons size through it)');
   assert.match(css, /\.space-setup \.phase-row \{\n\s*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);\n\s*grid-template-areas: "name name" "start end" "days tools" "problem problem";/, 'the rows as cards in the narrow panel');
   assert.match(css, /\.setup-status \{\n\s*margin: 8px 0 0;/, 'the refusal line stands clear of the last hint');
+  const sys = fs.readFileSync(path.join(ROOT, 'public/sdk/system.css'), 'utf8');
+  assert.match(sys, /@container sdk-place \(max-width: 399px\)/, 'the list becomes the selector when the place is narrow (a phone, a narrow panel)');
 });
 
 
-test('Set up\'s call: its own body, only what changed, null for the template\'s; on the Call tab for an owner and a moderator', () => {
+test('Set up\'s call: its own body, only what changed, null for the template\'s; in All modules for an owner and a moderator', () => {
   assert.deepEqual(callPatch({ call: {} }, { call: {} }), {});
   assert.deepEqual(callPatch({}, { call: { position: 'left' } }), { call: { position: 'left' } });
   assert.deepEqual(callPatch({ call: { position: 'left', layout: 'strip' } }, { call: { position: null, layout: 'strip', joinOnEntry: true } }), { call: { joinOnEntry: true, position: null } }, 'null follows the template again');
   assert.deepEqual(callPatch({ call: { joinOnEntry: false } }, { call: { joinOnEntry: false } }), {}, 'false is a value, not none');
   assert.deepEqual(callPatch({ call: { position: 'sideways' } }, { call: {} }), {}, 'a value the page cannot use reads as none');
   assert.deepEqual(setupPatch({ name: 'A' }, { name: 'A', call: { position: 'left' } }), {}, 'the call is never in the body of the rest');
-  assert.equal(tabOfField('call', setupTabs({ owner: true })), 'call');
-  assert.equal(tabOfField('call', setupTabs({ moderator: true })), 'call', 'a moderator has the Call tab too');
-  assert.deepEqual([...dirtyTabs({ call: { layout: 'grid' } }, { tabs: setupTabs({ owner: true }) })], ['call']);
+  assert.equal(tabOfField('call', setupTabs({ owner: true })), 'modules');
+  assert.equal(tabOfField('call', setupTabs({ moderator: true })), 'modules', 'a moderator has the call settings too');
+  assert.deepEqual([...dirtyTabs({ call: { layout: 'grid' } }, { tabs: setupTabs({ owner: true }) })], ['modules']);
 });
 test('Set up: one PATCH of what changed; Opens with is never sent (the template\'s)', () => {
   const before = { name: 'Lisbon', profile: 'participants', opensWith: ['chat', 'todo'], defaultLayout: null };
@@ -2778,7 +2783,7 @@ test('Set up Layouts (plan-shared-workspaces.md, step 3): the owner\'s order and
   assert.deepEqual(setupPatch(hidFirst, { ...hidFirst, ...withLayoutShown(hidFirst, 'documents', true) }), { tabs: { order: ALL, hide: [] } }, 'shown again: the whole list');
   // who sends it, which tab it is on, what is said
   assert.ok(MODERATOR_FIELDS.includes('tabs') && MODERATOR_FIELDS.includes('defaultLayout'), 'a moderator may send both (decision 22)');
-  assert.equal(tabOfField('tabs'), 'layout', 'on the Layout tab, with First visit');
+  assert.equal(tabOfField('tabs'), 'layout', 'in Layout, with First visit');
   assert.deepEqual([...dirtyTabs({ tabs: { order: ALL, hide: [] } })], ['layout']);
   assert.equal(problemField({ tabs: {}, defaultLayout: 'x' }, 'Keep at least one workspace on.'), 'tabs', 'the at-least-one refusal is about the tabs');
   assert.equal(problemField({ tabs: {}, defaultLayout: 'x' }, 'There is no such layout here.'), 'defaultLayout', 'one sentence for both: the default is the one a person can point at');
@@ -2788,16 +2793,16 @@ test('Set up Layouts (plan-shared-workspaces.md, step 3): the owner\'s order and
   assert.deepEqual(takeSaved({ tabs: moved.tabs }, { tabs: moved.tabs }, ['tabs'], {}).draft.tabs, tabsWhole(null), 'an answer with no tabs is the defaults (the server lists them)');
   // the panel's markup and code
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
-  assert.match(setup, /<h3 class="setup-heading" id="setup-layouts-heading">Tabs in the bar<\/h3>/);
-  assert.match(setup, /const parts = \[layoutsSectionHtml\(\), sharedSectionHtml\(\), firstVisitHtml\(\)\];/, 'on the Layout tab, which a moderator has too');
+  assert.match(setup, /return groupHtml\('layouts', 'Tabs in the bar', `/);
+  assert.match(setup, /const parts = \[layoutsSectionHtml\(\), sharedSectionHtml\(\), firstVisitHtml\(\)\];/, 'in Layout, which a moderator has too');
   // At least one stays on: the hint says so, the last switch on stays on and says why, in the server's words.
-  assert.match(setup, /Keep at least one on\.<\/p>/);
+  assert.match(setup, /hintHtml\('Everyone here sees these tabs; keep at least one on\.', 'setup-layouts-hint'\)/);
   assert.match(setup, /const KEEP_ONE = 'Keep at least one workspace on\.';/);
   assert.match(setup, /if \(!t\.checked && !rowsNow\(\)\.some\(\(r\) => r\.shown && r\.id !== t\.dataset\.layoutShow\)\) \{\n\s*t\.checked = true;\n\s*if \(keep\) keep\.hidden = false;/);
   // Copy one of mine (plan-workspaces.md, decisions 39 and 49): only for those who may make a workspace for everyone, the
   // person's own workspaces in the page's shared menu, one with a shape POSTed as a shared workspace under its name; one
   // with no shape or a taken name is offered disabled with why; none at all says so plainly.
-  assert.match(setup, /<h3 class="setup-heading" id="setup-shared-heading">Shared workspaces<\/h3>/);
+  assert.match(setup, /<legend class="sdk-section-title" id="setup-shared-heading">Shared workspaces<\/legend>/);
   assert.match(setup, /id="setup-copy-mine" aria-haspopup="menu"[^>]*><i class="fa-solid fa-copy" aria-hidden="true"><\/i> Copy one of mine<\/button>/);
   assert.match(setup, /box\.hidden = !state\.layouts\.canShare;/, 'only for those who may make a workspace for everyone');
   const copyCode = setup.slice(setup.indexOf('  async function copyMine(button) {'), setup.indexOf('  function layoutsEvent(event) {'));
@@ -2806,7 +2811,7 @@ test('Set up Layouts (plan-shared-workspaces.md, step 3): the owner\'s order and
   assert.match(copyCode, /openHostMenu\(button, items\);/, 'the page\'s shared menu');
   assert.match(copyCode, /api\('POST', `\/api\/spaces\/\$\{encodeURIComponent\(space\.id\)\}\/layouts`, \{ shared: true, name: w\.name, shape: w\.shape\.shape, areas: w\.shape\.areas \}\)/);
   assert.match(copyCode, /disabled: true, hint: 'It has no layout yet\. Pick one with Edit layout\.'/);
-  assert.match(saveCue('layout'), /Copy one of mine happens at once\./);
+  assert.match(setup, /hintHtml\('Copies one of yours as a tab for everyone, at once\.', 'setup-shared-hint'\)/, 'it says it happens at once');
   for (const words of ['Show in the bar', 'Opens first', 'Move up', 'Move down']) assert.ok(setup.includes(words), words);
   assert.ok(!/The Workspace is always shown\./.test(setup), 'no workspace is always shown');
   assert.match(setup, /data-move="up" aria-label="Move \$\{name\} up"/, 'real buttons with names that say which');
@@ -2820,7 +2825,7 @@ test('Set up Layouts (plan-shared-workspaces.md, step 3): the owner\'s order and
   assert.match(spacejs, /saved\.includes\('defaultLayout'\) \|\| saved\.includes\('tabs'\)\) refreshLayouts\(\)/, 'a save of the owner\'s tabs draws the bar again');
 });
 
-test('Set up: the budget (#216) goes in the one PATCH only when it changed, as null, { currency } or { amount, currency? }; on the phases tab (the moderator too); a refusal names it', () => {
+test('Set up: the budget (#216) goes in the one PATCH only when it changed, as null, { currency } or { amount, currency? }; in All modules (the moderator too) until Budget has its place; a refusal names it', () => {
   const none = { name: 'Lisbon', budget: { amount: '', currency: '' } };
   assert.deepEqual(setupPatch(none, { ...none }), {}, 'none before, none now');
   assert.deepEqual(setupPatch(none, { ...none, budget: { amount: '4000', currency: '' } }), { budget: { amount: 4000 } }, 'an amount: no currency is the module\'s own');
@@ -2836,24 +2841,22 @@ test('Set up: the budget (#216) goes in the one PATCH only when it changed, as n
   assert.deepEqual(setupPatch(onlyCurrency, { ...onlyCurrency, budget: { amount: '5', currency: 'EUR' } }), { budget: { amount: 5, currency: 'EUR' } });
   assert.deepEqual(setupPatch(set, { ...set, budget: { amount: 'lots', currency: '' } }), { budget: { amount: null } }, 'not a number: sent so the server says why');
   assert.deepEqual(setupPatch({ name: 'Lisbon' }, { name: 'Lisbon' }), {}, 'a draft without the field is no change');
-  assert.deepEqual([...dirtyTabs({ budget: null })], ['phases'], 'the phases tab\'s');
-  assert.deepEqual([...dirtyTabs({ budget: null }, { tabs: setupTabs({ moderator: true }) })], ['phases']);
-  assert.deepEqual([...dirtyTabs({ budget: null }, { tabs: setupTabs({ owner: true, phases: false }) })], ['details'], 'no phases in the template: an owner\'s Details tab');
-  assert.deepEqual([...dirtyTabs({ budget: null }, { tabs: setupTabs({ moderator: true, phases: false }) })], ['modules'], 'and a moderator\'s Modules tab, beside the module settings that read it');
-  assert.equal(budgetTabOf(setupTabs({ owner: true, phases: false })), 'details');
-  assert.equal(tabOfField('budget'), 'phases');
-  assert.equal(tabOfField('budget', setupTabs({ moderator: true, phases: false })), 'modules');
-  assert.ok(setupTabs({ moderator: true }).includes(tabOfField('budget', setupTabs({ moderator: true }))), 'a tab a moderator has');
+  assert.deepEqual([...dirtyTabs({ budget: null })], ['modules'], 'All modules (plan-settings-cleanup.md, step 1: Phases holds names and dates only)');
+  for (const tabs of [setupTabs({ moderator: true }), setupTabs({ owner: true, phases: false }), setupTabs({ moderator: true, phases: false })]) {
+    assert.deepEqual([...dirtyTabs({ budget: null }, { tabs })], ['modules'], `the same with no Phases or for a moderator: ${tabs}`);
+    assert.ok(tabs.includes(tabOfField('budget', tabs)), 'a section they have');
+  }
+  assert.equal(budgetTabOf, undefined, 'no section to work out: the budget is always in All modules');
   assert.equal(problemField({ name: 'P', budget: { amount: 0 } }, 'The budget must be an amount above zero.'), 'budget');
   assert.equal(problemField({ link: 'x', budget: { amount: 5, currency: 'QQQ' } }, 'QQQ is not a currency this server knows. Choose one from the list, such as USD.'), 'budget');
   assert.ok(MODERATOR_FIELDS.includes('budget'), 'a moderator\'s field (plan-budget-module.md, decision 5)');
   assert.equal(setupSaidWords({ saved: ['budget'] }), 'Saved the budget. Everyone sees it now; press Set up to change more.');
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
-  assert.match(setup, /return sectionHtml\('budget', [^\n]*\n(?:[^\n]*\n){4}\s*<p class="hint" id="setup-budget-hint"><\/p>`, \{ hidden: true \}\);/, 'drawn hidden, shown once it is known a module reads it or one is set');
+  assert.match(setup, /return groupHtml\('budget', 'Budget', `[\s\S]*?hintHtml\('Leave it empty for no budget\.', 'setup-budget-hint'\)[\s\S]*?<\/div>`, \{ hidden: true \}\);/, 'drawn hidden, shown once it is known a module reads it or one is set');
   assert.match(setup, /if \(show && state\.ownerPartsIn\) section\.hidden = false;/, 'shown only after the space\'s own record (the stored budget) has come');
   assert.match(setup, /<input type="number" id="setup-budget-amount"/, 'a number field');
   assert.match(setup, /<select id="setup-budget-currency"><\/select>/, 'and the currency');
-  assert.match(setup, /id === budgetTabOf\(tabs\) && !space\.isLobby \? budgetSectionHtml\(\)/, 'drawn on the tab budgetTabOf names');
+  assert.match(setup, /if \(!space\.isLobby\) parts\.push\(budgetSectionHtml\(\)\);/, 'drawn in All modules, never in the Lobby');
   assert.match(setup, /else if \(opts\.moderator && !space\.isLobby\) loadModeratorParts\(space\);/, 'a moderator reads the stored target from their own answer');
   assert.ok(!/const entry = state\.owner/.test(setup), 'a moderator\'s unreadable entry is refused too');
   const page = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
@@ -2873,7 +2876,7 @@ test('Set up: a budget the field cannot read is refused before anything is sent;
   assert.deepEqual(setupPatch(set, { ...set, budget: { amount: '', currency: '', bad: true } }), { budget: { amount: null } }, 'were it ever sent, a bad entry goes as no amount (refused by the server), never as null (which clears)');
   assert.notDeepEqual(setupPatch(set, { ...set, budget: { amount: '', currency: '', bad: true } }), { budget: null });
   assert.deepEqual(setupPatch(set, { ...set, budget: { amount: '', currency: '' } }), { budget: null }, 'only a truly empty field clears');
-  assert.deepEqual([...dirtyTabs(setupPatch({ name: 'L', budget: { amount: '', currency: '' } }, { name: 'L', budget: { amount: '', currency: '', bad: true } }))], ['phases'], 'a bad entry is a change, so Save is offered and refuses it');
+  assert.deepEqual([...dirtyTabs(setupPatch({ name: 'L', budget: { amount: '', currency: '' } }, { name: 'L', budget: { amount: '', currency: '', bad: true } }))], ['modules'], 'a bad entry is a change, so Save is offered and refuses it');
   const setup = fs.readFileSync(path.join(ROOT, 'public/space-setup.js'), 'utf8');
   assert.match(setup, /const bad = Boolean\(budgetAmount\.validity && budgetAmount\.validity\.badInput\);/, 'the field\'s badInput is read on each edit');
   const done = setup.slice(setup.indexOf('async function done()'), setup.indexOf('const patch = patchNow();', setup.indexOf('async function done()')));
@@ -2898,7 +2901,7 @@ test('Set up: the Budget section shows while a module that reads the target is o
   assert.match(fs.readFileSync(path.join(ROOT, 'server/modules.js'), 'utf8'), /const budget = raw\.budget === true;/, 'and the manifest keeps the mark');
 });
 
-test('Set up: the new fields go in the one PATCH only when changed; the dots name the tabs; a refusal names its field', () => {
+test('Set up: the new fields go in the one PATCH only when changed; the dots name the sections; a refusal names its field', () => {
   const before = { name: 'Lisbon', description: 'Sun', profile: 'participants', link: '', linkIcon: 'link', publishCalendar: true, members: ['a', 'b'], allowGuests: true, opensWith: null, defaultLayout: null };
   assert.deepEqual(setupPatch(before, { ...before, members: ['b', 'a'] }), {}, 'the members are a set');
   assert.deepEqual(setupPatch(before, { ...before, members: ['a'] }), { members: ['a'] });
@@ -2910,13 +2913,13 @@ test('Set up: the new fields go in the one PATCH only when changed; the dots nam
   assert.deepEqual(setupPatch(before, { ...before, publishCalendar: false }), { publishCalendar: false });
   assert.deepEqual(setupPatch({ ...before, publishCalendar: undefined }, { ...before, publishCalendar: true }), {}, 'in the calendar unless false');
   assert.deepEqual(setupPatch(before, { ...before, allowGuests: false }), { allowGuests: false });
-  assert.deepEqual([...dirtyTabs(setupPatch(before, { ...before, name: 'Porto', allowGuests: false }))].sort(), ['details', 'members'], 'two tabs, two dots');
-  assert.deepEqual([...dirtyTabs({ defaultLayout: 'l1' })], ['layout'], 'First visit changes mark the Layout tab');
+  assert.deepEqual([...dirtyTabs(setupPatch(before, { ...before, name: 'Porto', allowGuests: false }))].sort(), ['details', 'members'], 'two sections, two dots');
+  assert.deepEqual([...dirtyTabs({ defaultLayout: 'l1' })], ['layout'], 'First visit changes mark Layout');
   assert.deepEqual([...dirtyTabs({ defaultLayout: 'map' })], ['layout']);
-  assert.deepEqual([...dirtyTabs({ guestsSeeHidden: true })], ['members'], 'Guests can see costs marks Members');
-  assert.deepEqual([...dirtyTabs({ profile: 'characters' })], ['call'], 'Faces in the call marks Call');
-  assert.deepEqual([...dirtyTabs({}, { modules: true })], ['modules'], 'a module setting or a Fixed Workspace switch marks Modules');
-  assert.deepEqual([...dirtyTabs({}, { image: true })], ['details'], 'a picture chosen is Details\'');
+  assert.deepEqual([...dirtyTabs({ guestsSeeHidden: true })], ['members'], 'Guests can see costs marks People');
+  assert.deepEqual([...dirtyTabs({ profile: 'characters' })], ['modules'], 'Faces in the call marks All modules (until Conference has its place)');
+  assert.deepEqual([...dirtyTabs({}, { modules: true })], ['modules'], 'a module setting or a Fixed Workspace switch marks All modules');
+  assert.deepEqual([...dirtyTabs({}, { image: true })], ['details'], 'a picture chosen is Basics\'');
   assert.deepEqual([...dirtyTabs({})], []);
   assert.equal(problemField({ name: 'P', link: 'ftp://x' }, 'link must be a valid http(s) URL'), 'link');
   assert.equal(problemField({ linkIcon: 'x', link: 'https://x' }, 'That icon is not one this environment offers.'), 'linkIcon', 'the icon before the link');
@@ -2930,7 +2933,8 @@ test('Set up: the new fields go in the one PATCH only when changed; the dots nam
   assert.deepEqual(setupPatch(before, { ...before, aiOff: true }), { aiOff: true });
   assert.deepEqual(setupPatch({ ...before, aiOff: true }, { ...before, aiOff: true }), {});
   assert.deepEqual([...dirtyTabs({ phases: {} })], ['phases']);
-  assert.deepEqual([...dirtyTabs({ aiOff: true })], ['modules']);
+  assert.deepEqual([...dirtyTabs({ aiOff: true })], ['ai']);
+  assert.deepEqual([...dirtyTabs({ welcomeNote: 'Hi', welcomeShow: 'always' })], ['details'], 'the welcome note marks Basics');
   // A partial save: the PATCH went through with a link the server normalized, then the picture was refused. The draft
   // takes the server's answer for what the PATCH sent, so only the refused step stays dirty and the next Save does
   // not send the link again; a full save leaves nothing dirty.
@@ -3309,7 +3313,7 @@ test('the nav\'s foot and the Configuration panel (Thomas, 2026-12-04): the fold
   const panel = rule('.space-setup');
   assert.match(panel, /left: var\(--setup-left, 0px\);/, 'anchored to --setup-left');
   assert.ok(!/\n\s*right: 0;/.test(panel), 'not anchored to the window\'s right edge');
-  assert.match(panel, /width: min\(460px, calc\(100vw - var\(--setup-left, 0px\)\)\);/, '460px, never past the window');
+  assert.match(panel, /width: min\(420px, calc\(100vw - var\(--setup-left, 0px\)\)\);/, '420px (plan-settings-cleanup.md), never past the window');
   assert.match(space, /const left = navEl\.ownerDocument === document && navEl\.parentNode === spaceBodyEl && navEl\.getClientRects\(\)\.length \? navEl\.getBoundingClientRect\(\)\.right : 0;\n\s*spaceSetup\.el\.style\.setProperty\('--setup-left', /, 'placeSetupSide sets it from the nav\'s right edge');
   assert.match(space, /setupHeaderWatch\.observe\(spaceNav\.el\);/, 'and follows a fold');
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\) and \(min-width: 641px\) \{\n\s*\.space-setup:not\(\[hidden\]\) \{\n\s*animation: space-setup-in/, 'it slides in from the nav only when motion is welcome, never on a phone');

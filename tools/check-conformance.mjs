@@ -91,8 +91,8 @@ const COLLECT = String.raw`(() => {
   const shown = (e) => { if (!e || !e.getClientRects().length) return false; const r = R(e); if (r.width < 1 || r.height < 1) return false; const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none'; };
   const kids = (band) => [...band.children].filter((k) => shown(k) && !k.classList.contains('visually-hidden') && !['absolute', 'fixed'].includes(getComputedStyle(k).position));
   const px = (v) => Math.round(v * 2) / 2;
-  const STRIPS = '.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .mf-switch, .mf-tabs';
-  const TABS = '.sdk-tab, .tb-tab, .subtab, .setup-tab, .mf-switch-btn, .mf-tab';
+  const STRIPS = '.sdk-tabs, .tb-tabs, .subtabs, .mf-switch, .mf-tabs';
+  const TABS = '.sdk-tab, .tb-tab, .subtab, .mf-switch-btn, .mf-tab';
   // The controls of a band: the frame's (its buttons, its switch whole, its tabs, its search's magnifier, its Filters) and any
   // shared button a band holds (the Chat's and the call's). A chip-sized control is the Filters button or a filter chip.
   const CONTROLS = '.mf-btn, .mf-icon-btn, .mf-switch, .mf-tab, .mf-tabs-menu, .mf-chip, .mf-chips-menu, .btn, .sdk-icon-btn, .tb-tab';
@@ -367,8 +367,8 @@ const SCREENS = [
   ['manage-environment', BOTH], ['manage-users', BOTH], ['manage-modules', BOTH], ['manage-spaces', [1280]], ['manage-roles', [1280]],
   ['manage-template', [1280]], ['manage-theme', [1280]], ['manage-about', [390]], ['manage-module-config', [1280]],
   ['profile-profile', BOTH], ['profile-spaces', [1280]], ['profile-background-picker', [1280]],
-  ['space-setup-details', [1280]], ['space-setup-members', [1280]], ['space-setup-phases', [1280]], ['space-setup-call', [1280]], ['space-setup-layout', [1280]], ['space-setup-modules', [1280]],
-  ['space-setup-details-phone', [390]], ['space-setup-members-phone', [390]], ['space-setup-phases-phone', [390]], ['space-setup-call-phone', [390]], ['space-setup-layout-phone', [390]], ['space-setup-modules-phone', [390]],
+  ['space-setup-details', [1280]], ['space-setup-members', [1280]], ['space-setup-phases', [1280]], ['space-setup-tags', [1280]], ['space-setup-ai', [1280]], ['space-setup-layout', [1280]], ['space-setup-modules', [1280]],
+  ['space-setup-details-phone', [390]], ['space-setup-members-phone', [390]], ['space-setup-phases-phone', [390]], ['space-setup-tags-phone', [390]], ['space-setup-ai-phone', [390]], ['space-setup-layout-phone', [390]], ['space-setup-modules-phone', [390]],
   ['space-phase-sheet', BOTH], ['space-layout-save-sheet', [1280]],
   ['planner-form-note', BOTH], ['budget-form-target', [390]], ['polls-form-new', [1280]],
   ['space-menu-layout', [1280]], ['space-menu-user', [390]], ['space-menu-who-here', [1280]], ['planner-day-menu', [1280]],
