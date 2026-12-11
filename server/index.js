@@ -17286,6 +17286,11 @@ app.get('/api/modules/:id/context', (req, res) => {
     // Facts about the environment every module may need. `pictureMap`: { file, minZoom, maxZoom, tileType } while the
     // environment's map is a picture of an invented world (a module that declares `pictureMap` names the file), else null.
     environment: { pictureMap: pictureMapOf() },
+    // `tags`, for an agent only (read_context), in a space, for a module that says `"tags": true`: the names of the space's tags, in
+    // the space's own spelling and name order, [] while it has none. Names only (no id, colour, count or maker): an agent may use
+    // an existing tag by name and never makes one, so this tells it which names there are (plan-agent-documents-whiteboard.md).
+    // moduleAccess has already let this agent read this module here. Any other module, and a person's read, carry no `tags`.
+    ...(req.agent && here && manifest.tags === true ? { tags: tags.list(here.id).map((t) => t.name) } : {}),
   });
 });
 
