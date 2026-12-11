@@ -4,10 +4,10 @@
 settings place and moves each level onto it; server-development extends the form check; each module's agent is told
 when its settings move; content-manager documents once Thomas calls for it.
 
-**Status:** decided 2026-12-11; nothing built, step 1 is unblocked. From Thomas, 2026-12-11, with a screenshot of the
+**Status:** decided 2026-12-11; steps 1 to 4 merged, and two decisions changed after Thomas used them live (7 and 9, the same day). From Thomas, 2026-12-11, with a screenshot of the
 space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of them) up", then the
 same day: "the details page is just part of the issue. I want the whole thing reorganized." He settled the organising
-principle after seeing a mockup (the Space, Environment and Host places at 420 px, wide and phone). Builds on
+principle after seeing a mockup (the Space, Environment and Host places at 420 px, wide and phone; the panel is now about 640 px, decision 9). Builds on
 [plan-form-standard](plan-form-standard.md) (the field pieces, its step 1 built) and replaces the tabs of
 [plan-setup-panel](plan-setup-panel.md) (the locked Save bar stays).
 
@@ -76,10 +76,17 @@ All Thomas, 2026-12-11.
    keyboard, so it works on a phone and with a screen reader.
 6. **A helper is one sentence of at most 60 characters, and a tool checks it** (`tools/check-forms.mjs`). Reason:
    without a check, the paragraphs come back.
-7. **Field labels are sentence case; How often is a segmented switch; the welcome note has Write | Preview.**
+7. **Field labels are sentence case; How often is a segmented switch; the welcome note has a Preview button.** The
+   button opens the real welcome dialog, as a member sees it, from the current draft text (unsaved included), and
+   closing it does not mark it seen. Changed 2026-12-11 from Write | Preview, which only flipped the note to read-only.
+   Thomas: "preview used to actually launch it and show it in the system... that was great... now it just flips the
+   note to read only... that is useless."
 8. **This plan takes over [plan-form-standard](plan-form-standard.md)'s steps 10 and 12** (Set up; Manage, the
    profile, the host console, module settings and the AI settings), so they are not built twice. The Phases sheet
    stays that plan's step 11.
+9. **The places are roomier (2026-12-11).** The space Configuration panel is about 640 px wide on a desktop window,
+   not 420 px, with a wider list column, and no section name in the list is cut off with an ellipsis. Thomas: "there
+   is no reason to '...' on Conference and also to have the settings panel so slim. it feels claustrophobic."
 
 Taken on the planner's lean (Thomas can change any of them):
 
@@ -108,7 +115,7 @@ Taken on the planner's lean (Thomas can change any of them):
 |  Layout      | ABOUT                                |
 |  Tags        |   Picture  [img] Choose   Remove     |
 |  AI          |   Name     [Bug Squash          ]    |
-| MODULES      | WELCOME NOTE          Write|Preview   |
+| MODULES      | WELCOME NOTE          [Preview]       |
 |  Conference  |   [text ...                     ]    |
 |  Calendar    |   599 of 4000. Bold, italic... More  |
 |  Budget      |   How often Off|Once|Every visit|... |
@@ -120,18 +127,18 @@ Taken on the planner's lean (Thomas can change any of them):
 +-----------------------------------------------------+
 ```
 
-- **The places:** the Space (the Configuration panel, 420 px, and a wide page), the Environment (Manage) and the Host
+- **The places:** the Space (the Configuration panel, about 640 px, and a wide page), the Environment (Manage) and the Host
   (the console). Each level's three kinds are the list's groups. Profile and the module and template settings pages
   use the same section skeleton without a list of levels.
 - **A section:** its name, a one-line lede, then `.sdk-section` groups of `.sdk-field` rows.
 - **A module place:** that module's settings for this level; a "Just for you" group for the person's own choice; a
   link to the same module one level up when part of it is set there.
 - **Pieces:** `.sdk-hint` for helpers (`.hint` leaves settings); `.sdk-more` for long help; `.mf-switch` for two to
-  four short choices; `.sdk-choice-row` and `.sdk-switch` for switches; Write | Preview on a text field that renders.
+  four short choices; `.sdk-choice-row` and `.sdk-switch` for switches; a Preview button on the welcome note.
 - **On a phone:** the list is a selector at the top, the section below, the bar at the bottom; fields keep the form
   standard's 44 px; a segmented switch that doesn't fit wraps and never scrolls sideways.
 
-**The helper rule:** one sentence, at most 60 characters (one line at 420 px). None where the label says enough.
+**The helper rule:** one sentence, at most 60 characters (one line in the section's column). None where the label says enough.
 Never repeat the label, and never say where something shows unless people couldn't guess it. Longer words go behind
 More. Words follow CLAUDE.md, "Words a person reads".
 
@@ -139,7 +146,8 @@ More. Words follow CLAUDE.md, "Words a person reads".
 
 - **The settings place** (`public/sdk/system.css`, the form block in `public/style.css` and `public/sdk/host.css`, and
   one shared script in `public/`): the side list with its headed groups and the phone selector; the section skeleton
-  (name, lede, groups); `.sdk-more`; Write | Preview; the locked bar from `public/action-bar.js` with a Delete slot.
+  (name, lede, groups); `.sdk-more`; the Preview button (all that is left of Write | Preview); the locked bar from
+  `public/action-bar.js` with a Delete slot.
   It goes on the Design System page beside Forms.
 - **Where a setting is stored does not change.** Space fields stay on `PATCH /api/spaces/:id`, module settings keep
   their scope (`space`, `environment`, `person`) in each module's `module.json`, and Manage and the host console keep
@@ -160,7 +168,7 @@ More. Words follow CLAUDE.md, "Words a person reads".
 | Locked bar | `public/action-bar.js` | 2, extend it once | It has Save, Cancel and Discard; it gains the Delete slot and hiding when nothing can be saved |
 | Side list of sections | Tabs in each panel (`space-setup.js`, `manage-tabs.js`, the console's own) | 2, extend core once | Three copies of section switching become one piece |
 | "More" disclosure | Six local copies (`style.css:4748`, `5149`, `5356`; `module-settings.js:106`, `:141`; `host.html:391`) | 2, extend core once | Every place needs it; the copies move onto it |
-| Write and Preview | `public/welcome-note.js` renders; no shared switch | 2, extend core once | Two welcome notes (space and environment) use it |
+| Preview button | `public/welcome-note.js` shows the welcome dialog from the saved note and marks it seen | 2, extend core once | It gains a way to show the dialog from given draft text without marking it seen; the two welcome notes (space and environment) use it |
 | Helper length check | `tools/check-forms.mjs` | 2, extend it | It already reads moved forms |
 | Tooltip for help | `public/tooltip.js` | Not used for help | It labels controls and doesn't open on tap |
 
@@ -169,7 +177,7 @@ More. Words follow CLAUDE.md, "Words a person reads".
 Each step is a try build of its own pull request, all core, with the scoped checks named.
 
 1. **The settings place and the Space's own sections.** The shared piece (side list with groups and the phone
-   selector, section skeleton, field row, More, Write | Preview, segmented switch, the bar with its Delete slot), its
+   selector, section skeleton, field row, More, the welcome Preview button, segmented switch, the bar with its Delete slot), its
    Design System page, and the helper rule in `check-forms.mjs`. The Configuration panel moves onto it with Basics,
    People, Phases, Layout, Tags and AI, and Delete in the bar. experience-design; server-development for the check.
 2. **The Space's module places and You.** Conference (the call settings), Calendar (the published calendar, Open on),
@@ -198,7 +206,10 @@ Each step is a try build of its own pull request, all core, with the scoped chec
 - Steps 3 and 4 also: `node tools/check-admin-load.mjs`, `node tools/check-ai-manage-tab.mjs`,
   `node tools/check-host-console.mjs`, `node tools/check-template-pages-b.mjs`.
 - Step 5 also: `node tools/check-person-theme.mjs`, `node tools/check-secret-setting.mjs`.
-- Seen in a browser on the local server at 420 px, wide and 390 px, light and dark, against the mockup.
+- The welcome Preview button opens the real dialog from unsaved text, and closing it does not mark the note seen
+  (`node tools/check-welcome-note-page.mjs`, then seen in a browser).
+- Seen in a browser on the local server at a desktop width (the Configuration panel about 640 px, no section name cut
+  off in the list), wide and 390 px, light and dark, against the mockup.
 - Nothing here needs a LiveKit call. Conference's settings are checked as settings, not in a real call.
 
 ## What is not decided
