@@ -4,7 +4,7 @@
 settings place and moves each level onto it; server-development extends the form check; each module's agent is told
 when its settings move; content-manager documents once Thomas calls for it.
 
-**Status:** decided 2026-12-11; steps 1 to 4 merged, and three decisions changed after Thomas used them live (7, 9 and 10, the same day). Decisions 11 to 15 (the Layout section, Opens first, remembering the last tab, "Your" in titles, the setting also in the tabs sheet) were added the same day after he used the live Configuration panel; they are one try build, in "Build: Layout and You", not yet built. From Thomas, 2026-12-11, with a screenshot of the
+**Status:** decided 2026-12-11; steps 1 to 4 merged, and three decisions changed after Thomas used them live (7, 9 and 10, the same day). Decisions 11 to 15 (the Layout section, Opens first, remembering the last tab, "Your" in titles, the setting also in the tabs sheet) were added the same day after he used the live Configuration panel; they are one try build, in "Build: Layout and You", not yet built. Decision 16 (Manage, Profile and the host console fill the page, not a centred column) was added the same day after he saw Manage at 2000 px; it is one try build, in "Build: pages fill the width", not yet built. From Thomas, 2026-12-11, with a screenshot of the
 space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of them) up", then the
 same day: "the details page is just part of the issue. I want the whole thing reorganized." He settled the organising
 principle after seeing a mockup (the Space, Environment and Host places at 420 px, wide and phone; the panel is now about 640 px, decision 9). Builds on
@@ -126,6 +126,13 @@ All Thomas, 2026-12-11.
     tabs sheet (`public/manage-tabs.js`, where a person arranges their own tabs): the same switch, drawn from one
     shared piece in both places, and saved at once through `PUT /api/spaces/:id/remember-last`. Thomas picked "Also in
     the tabs sheet" over the Profile page or leaving it as it was.
+16. **Manage, Profile and the host console fill the page (2026-12-11).** The section list sits flush at the left edge
+    of the window under the top bar, sticky; the section area takes the rest of the width; and a section's own content
+    keeps a readable width, left-aligned beside the list. They are not a centred column. At 2000 px wide the 1120 px
+    centred column left empty bands on both sides. It is one rule in the shared place CSS (`public/sdk/system.css`,
+    with the `.admin:is(.manage, .profile-page)` block in `public/style.css`), not one per page. The space
+    Configuration panel does not change: it is a dialog that fills its own frame. Thomas: "this layout makes zero
+    sense. Why is it not like the rest of the site?" and "a centered left rail is odd".
 
 Taken on the planner's lean (Thomas can change any of them):
 
@@ -307,6 +314,21 @@ One try build, two lanes built at once from the contract below. Core, so no modu
 icon-only with accessible names, like the Layout section's (decision 11; the pages lane has already done this), and it
 gains the remember switch (decision 15). Nothing else in it changes.
 
+## Build: pages fill the width (decision 16)
+
+One try build, experience-design, core (`public/`), no server change and no independent review. The rule goes in the
+shared place CSS once, so Manage, Profile and the host console all get it.
+
+- The 1120 px cap on `.admin:is(.manage, .profile-page)` (`public/style.css`) goes. The page does not centre a column.
+- The list (`.sdk-place-nav`) sits flush at the left edge of the window under the top bar, sticky, at its own width;
+  the section area (`.sdk-place-body`) takes the rest of the width. The page scrolls, as now.
+- A section's own content keeps a readable width (a maximum on the section, in the shared place CSS) and is left-aligned
+  beside the list, so a wide window leaves empty space at the right and not in two bands.
+- The host console (`public/host.html`, `public/host.js`) gets the same rule through the shared place; nothing is set
+  per page.
+- The space Configuration panel and the Design System example of it do not change.
+- A phone keeps the selector at the top, as decision 3.
+
 ## Verify
 
 - Every step: `node tools/check-forms.mjs`, `node tools/check-spacing.mjs`, `node tools/check-type-scale.mjs`,
@@ -331,6 +353,11 @@ gains the remember switch (decision 15). Nothing else in it changes.
   (`node tools/check-welcome-note-page.mjs`, then seen in a browser).
 - Seen in a browser on the local server at a desktop width (the Configuration panel about 640 px, no section name cut
   off in the list), wide and 390 px, light and dark, against the mockup.
+- Decision 16: `node tools/check-forms.mjs`, `node tools/check-spacing.mjs`, `node tools/check-admin-load.mjs`,
+  `node tools/check-host-console.mjs`, `node tools/check-design-system.mjs --scenario=1280:light` and
+  `npm run check:docs`. Seen in a browser on the local server at 2000 px, 1280 px and 390 px, light and dark, on Manage,
+  Profile and the host console: the list flush at the left edge and sticky, the section content left-aligned at a
+  readable width, no centred column.
 - Nothing here needs a LiveKit call. Conference's settings are checked as settings, not in a real call.
 
 ## What is not decided
