@@ -1002,11 +1002,11 @@
         <span class="bk-tags">${bkEmbedTag(p.origins) ? `<span class="sdk-chip-tag" data-tone="custom">${esc(bkEmbedTag(p.origins))}</span>` : ''}<span class="sdk-chip-tag" data-tone="${p.on ? 'ok' : 'warn'}">${p.on ? 'On' : 'Paused'}</span></span></div>
       <div class="sdk-card-body"><p class="sdk-hint">${esc(coming)}${p.opened ? `, opened ${p.opened} ${p.opened === 1 ? 'time' : 'times'}` : ''}</p>
         ${url ? `<label class="sdk-field"><span class="sdk-label">Address</span><input type="text" class="bk-url" readonly value="${esc(url)}" data-url="${esc(p.id)}"><span class="sdk-hint">${p.on ? 'Give this link to anyone you want to book with you.' : 'It is paused: anyone who opens it is told it has ended.'}</span></label>` : ''}
-        <p class="sdk-hint">The address is a link to share. Copy embed code puts the page on your own website, and only on the websites you list.</p>
+        <p class="sdk-hint">The address is a link to share. To put the page on your own website you must first list that website under Edit, Your website; on any website not listed the page shows as a box that says it refused to connect.</p>
         ${bookingEmbed.has(p.id) ? `<label class="sdk-field"><span class="sdk-label">Embed code</span><textarea class="bk-url" rows="4" readonly data-embed="${esc(p.id)}">${esc(bookingEmbed.get(p.id))}</textarea></label>` : ''}</div>
       <div class="sdk-card-foot bk-actions">
         <button type="button" class="btn btn-small" data-bk="copy">Copy address</button>
-        ${(p.origins || []).length ? '<button type="button" class="btn btn-small" data-bk="embed">Copy embed code</button>' : '<button type="button" class="btn btn-small" data-bk="embed" disabled aria-describedby="bk-nosite-' + esc(p.id) + '">Copy embed code</button><span class="sdk-hint bk-nosite" id="bk-nosite-' + esc(p.id) + '">Add your website first</span>'}
+        ${(p.origins || []).length ? '<button type="button" class="btn btn-small" data-bk="embed">Copy embed code</button>' : '<button type="button" class="btn btn-small" data-bk="embed" disabled aria-describedby="bk-nosite-' + esc(p.id) + '">Copy embed code</button><span class="sdk-hint bk-nosite" id="bk-nosite-' + esc(p.id) + '">Add your website first: it is required to embed</span>'}
         <button type="button" class="btn btn-small btn-quiet" data-bk="${url ? 'hide' : 'show'}">${url ? 'Hide address' : 'Show again'}</button>
         <button type="button" class="btn btn-small btn-quiet" data-bk="edit">Edit</button>
         <button type="button" class="btn btn-small btn-quiet" data-bk="toggle">${p.on ? 'Pause' : 'Resume'}</button>
@@ -1053,7 +1053,7 @@
     if (!p) return;
     try {
       if (act === 'copy') return await copyAddress(p);
-      if (act === 'embed') return (p.origins || []).length ? await copyEmbed(p) : note('Add your website first.', true);
+      if (act === 'embed') return (p.origins || []).length ? await copyEmbed(p) : note('Add your website first: it is required to embed.', true);
       if (act === 'show') { bookingAddress.set(id, (await host.booking.remember(id)).url); return render(); }
       if (act === 'hide') { bookingAddress.delete(id); return render(); }
       if (act === 'edit') return openPageForm(p);
@@ -1160,7 +1160,7 @@
       <h4 class="bk-h">Place</h4>
       <label class="sdk-field" data-field="place"><span class="sdk-label">Place or call link <span class="sdk-optional">(optional)</span></span><textarea id="bk-place" rows="2" maxlength="${BK_LIMITS.place}">${esc(p.place)}</textarea><span class="sdk-hint">Visitors see it only after they book.</span>${errSlot('place')}</label>
       <h4 class="bk-h">Your website</h4>
-      <label class="sdk-field" data-field="origins"><span class="sdk-label">Your website <span class="sdk-optional">(optional)</span></span><textarea id="bk-origins" rows="2" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="https://example.com">${esc(bkOriginsText(p.origins))}</textarea><span class="sdk-hint">Websites that may show this booking page. Leave it empty to share only the link. One per line, up to ${BK_ORIGINS_MAX}, each like https://example.com.</span>${errSlot('origins')}</label>
+      <label class="sdk-field" data-field="origins"><span class="sdk-label">Your website <span class="sdk-optional">(required to embed)</span></span><textarea id="bk-origins" rows="2" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="https://example.com">${esc(bkOriginsText(p.origins))}</textarea><span class="sdk-hint">Required to put this page on a website you already have: list the website here, written as it opens in the browser (with or without www). Without it the page shows as a box that says it refused to connect. Leave it empty to share only the link. One per line, up to ${BK_ORIGINS_MAX}, each like https://example.com.</span>${errSlot('origins')}</label>
       <h4 class="bk-h">Questions</h4>
       <div class="sdk-field" data-field="questions" role="group" aria-labelledby="bk-q-l"><span class="sdk-label" id="bk-q-l">Ask visitors up to 5 questions</span><div id="bk-questions" class="bk-questions"></div>${errSlot('questions')}</div>`;
   }

@@ -115,9 +115,9 @@ test('websites: the shape the server keeps, one per line, a refusal at the field
 
 test('the list: Copy embed code is disabled with its plain line when no website is listed, and copies the embedCode it is given', () => {
   const js = read('calendar.js');
-  assert.match(js, /Add your website first/); assert.match(js, /Embed code copied\./); assert.match(js, /\.embedCode/);
+  assert.match(js, /Add your website first: it is required to embed/); assert.match(js, /Embed code copied\./); assert.match(js, /\.embedCode/);
   assert.match(js, /host\.booking\.remember\(p\.id\)\)\.embedCode/);
-  assert.match(js, /Websites that may show this booking page\. Leave it empty to share only the link\./);
+  assert.match(js, /Required to put this page on a website you already have/); assert.match(js, /Leave it empty to share only the link\./); assert.match(js, /\(required to embed\)/);
 });
 
 test('the days asked for are whole days, the last one included', () => {
