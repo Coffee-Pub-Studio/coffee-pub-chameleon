@@ -1,6 +1,6 @@
 # Print Own Page Plan
 
-**Audience:** Thomas decided the approach on 2026-12-11 (decision 1) and decides question 1, the one security call. The
+**Audience:** Thomas decided the approach and the sandbox on 2026-12-11 (decisions 1 and 2). The
 builders: experience-design builds the print flow in `public/sdk/host.js`, `public/module-host.js`,
 `public/module-actions.js` and `public/sdk/system.css`; server-development changes the module frame's
 `Content-Security-Policy` in `server/index.js` and writes the check in `tools/`; each module's own agent (Invoices
@@ -11,8 +11,8 @@ breaks; blank trailing pages"). Thomas reported that Documents prints cut "mid-s
 and the bottom half on the next", and Invoices stopped after the "Billed to" label. PR #1658 (merged) fixed the
 150 px frame and the space page that printed only its first sheet. Two things stay open on #1657: a row cut across a
 page break in a module that runs in a frame, and blank pages at the end of a long invoice. Thomas chose option (a) on
-2026-12-11: the module prints its own page. Drafted by product-planner the same day. Not in [TODO](../TODO.md) yet;
-it goes there once question 1 is answered.
+2026-12-11: the module prints its own page. The same day he allowed the browser's own dialogs in a sandboxed frame
+(decision 2), so no step is blocked. Drafted by product-planner the same day. In [TODO](../TODO.md) under Planned.
 
 **What was read.** `CLAUDE.md`; issue #1657 and its three comments; PR #1658 and PR #1659 (Invoices 0.1.3, open on
 2026-12-11); [plan-timesheets-invoicing](plan-timesheets-invoicing.md) (decision 5, step 6);
@@ -84,6 +84,12 @@ Nothing here is module-only: Invoices' own work is its print page's CSS, not pri
    breaks natively, and the module's `@page`, `break-inside: avoid`, `break-before` and repeated table heads work.
    Nothing is measured. Rejected: (b) Invoices alone fixes its blank pages (the stopgap in PR #1659), which leaves rows
    cut; (c) core pads to page boundaries itself, which is fragile.
+2. **A module in a sandboxed frame may show the browser's own dialogs** (Thomas, 2026-12-11, way A under "The sandbox
+   decision"). `allow-modals` goes on the frame's `sandbox` attribute and on the `sandbox` directive of the module file
+   route's `Content-Security-Policy`, so the frame can call its own `print()`. Reason: it is decision 1 as Thomas put
+   it, it prints exactly what the module drew, and the modules it affects are ones the admin installed, which can
+   already draw any lookalike inside their frame. Accepted with it: such a module can also show `alert`, `confirm`,
+   `prompt` and a "Leave site?" prompt. Not chosen: way B, the host printing a copy in a hidden frame of its own.
 
 ## The contract
 
@@ -127,7 +133,7 @@ The module's document is the host page, so the host prints it as today: `run()`,
 - **A module in the page.** `printFrame(frameEl)` as today, without `iframe` and `height`. Added: while it prints, the
   host copies the `@page` rules of the module's own stylesheet into a `<style>` in the document's head and removes it
   afterwards (step 1). The chrome, the rest of the page and its colours are handled as today.
-- **The sandbox.** As question 1 settles. On the lean, `allow-modals` is added to the frame's `sandbox` attribute in
+- **The sandbox.** Decision 2: `allow-modals` is added to the frame's `sandbox` attribute in
   `module-host.js` and to the `sandbox` directive of the module file route's `Content-Security-Policy` in
   `server/index.js`. Without it the browser ignores `window.print()` in the frame (the HTML Standard: `print()` returns
   at once when the document's sandboxed modals flag is set; Chrome logs "Ignored call to 'print()'"). The host cannot
@@ -182,7 +188,7 @@ document and can get the originals back.
 
 Ways to build decision 1, weighed:
 
-- **A. `allow-modals` on the module's frame (the lean).** The frame calls its own `print()`. Faithful: exactly the
+- **A. `allow-modals` on the module's frame (decided, decision 2).** The frame calls its own `print()`. Faithful: exactly the
   module's document, its fonts, its pictures (including `blob:` addresses the frame made), its canvas, its form values.
   Smallest code: one word in two places, plus the SDK flow. Cost: the dialogs above.
 - **B. A copy printed by the host in a hidden helper frame.** The SDK sends the host the print page's markup (with its
@@ -206,8 +212,8 @@ Each step is sized for a try build and leaves `main` green.
    `tools/check-module-print.mjs`, new: the static cases and a page-mode fixture with a long table, printed by
    `page.pdf()`.
 2. **A frame prints its own page** (experience-design for `public/`, server-development for the
-   `Content-Security-Policy` line; core; about a day). **Blocked by question 1.** The SDK flow, `print.begin` and
-   `print.end`, the host's frame path, `allow-modals` in both places (on the lean), the default `@page` margin in the
+   `Content-Security-Policy` line; core; about a day). Not blocked (decision 2). The SDK flow, `print.begin` and
+   `print.end`, the host's frame path, `allow-modals` in both places, the default `@page` margin in the
    frame's base styles, and every piece listed under "What is removed". The check gains the frame cases.
 3. **Invoices prints by pages** (Invoices' module agent; module lane; a patch bump). Needs 2. `break-inside: avoid` on
    lines and the stamp, a `<thead>`, its `@page` if any; the PR #1659 stopgap removed if it was merged.
@@ -221,7 +227,7 @@ Each step is sized for a try build and leaves `main` green.
 
 - **`tools/check-module-print.mjs`** (steps 1 and 2), static, no browser: `--mf-print-h` appears nowhere in `public/`;
   `printFrame` has no `iframe` or `height` parameter; the frame's `sandbox` attribute and the module file route's
-  `sandbox` directive carry the same flags (and, on the lean, `allow-modals`); the print block of `system.css` holds
+  `sandbox` directive carry the same flags, `allow-modals` among them; the print block of `system.css` holds
   no colour (as `check-print-paper` already asks).
 - **The same check, live** (headless Chromium, a throwaway server, the harness of `check-print-paper.mjs`):
   - Page mode: a fixture module with an 80-row table whose rows are `break-inside: avoid`, printed by `page.pdf()` on
@@ -256,19 +262,9 @@ Taken on the planner's lean, recorded here, each open to Thomas.
    colours; it borrows that check's live harness.
 8. **Documents' blank sandboxed frame** is filed as its own `Documents:` issue, not built here.
 
-## Questions for Thomas
-
-1. **May a module in a sandboxed frame show the browser's own dialogs?** Printing its own page needs `allow-modals`,
-   which also lets an uploaded module show `alert`, `confirm`, `prompt` and a "Leave site?" prompt whenever it likes
-   (A above). The narrower way is B: the host prints a copy of the module's print page in a hidden frame of its own,
-   no module code runs with dialogs, but it is more code and drops what does not copy (a canvas, form values, fonts the
-   frame loaded). **Lean: A**, because it is the decision as Thomas put it, it prints exactly what the module drew, the
-   modules it affects are ones the admin installed, and those can already draw any lookalike they want inside their
-   frame. **Blocks step 2 only;** step 1 can be built now.
-
 ## What is not decided
 
-- Whether the uploaded-module validator warns about `alert`, `confirm` and `prompt` in a module's code, if A is chosen.
+- Whether the uploaded-module validator warns about `alert`, `confirm` and `prompt` in a module's code.
   Not needed for this plan.
 - A Print button or key of a module's own (Whiteboard notes it): only the menu starts Print today, and this plan keeps
   that.
