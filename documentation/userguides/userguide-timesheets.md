@@ -93,4 +93,7 @@ may not see says "On an invoice you can't see". With no such module on in the sp
 
 ## Agents
 
-An agent, such as Claude, may log and change hours, and the entry names the person who asked. An agent never deletes an entry. See [Agents](userguide-agents.md).
+An agent, such as Claude, may log hours and change the entries it logged. The entry is in the agent's own name, not in the
+name of the person who asked it. An agent gives either a number of minutes or a number of hours, never both, and the same
+limits apply: at least 1 minute and at most 24 hours. It deletes an entry it made only if the owner has let it delete in
+Timesheets; otherwise it asks, and a person approves. See [Agents](userguide-agents.md).
