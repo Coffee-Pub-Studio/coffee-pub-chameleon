@@ -3,7 +3,7 @@
 //   From the owner  every tab the owner gives the space, in the owner's order, each locked ("Set by the owner"). A person
 //                   can't move, hide, rename or re-icon these (decision 43); the owner changes them in Set up.
 //   Yours           the workspaces this person added, after the owner's tabs in the bar, each with the two arrows (icon only,
-//                   drawn by tab-list.js as every tab row's are) and Remove. Buttons, not dragging, so the keyboard and a
+//                   drawn by tab-row.js as every tab row's are) and Remove. Buttons, not dragging, so the keyboard and a
 //                   narrow sheet reorder the same way.
 // It is an edit surface, so it follows the action-bar rule (public/action-bar.js): the moves and removals are a draft, Save
 // sends them, Cancel and Escape drop them (asking first when something changed), and a click outside does nothing.
@@ -13,7 +13,7 @@
 // again: what is left of the draft stays as the person left it, against the fresh list. Nothing here talks to the server.
 import { escapeHtml } from '/brand.js';
 import { actionBar } from '/action-bar.js';
-import { moveButtonsHtml } from '/tab-list.js';
+import { moveButtonsHtml } from '/tab-row.js';
 
 const ICON = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const glyph = (icon, fallback) => `<i class="fa-solid fa-${ICON.test(icon || '') ? escapeHtml(icon) : fallback} fa-fw" aria-hidden="true"></i>`;

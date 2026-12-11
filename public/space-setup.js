@@ -64,7 +64,7 @@ import { createSettingsPlace, moreHtml, segmentedHtml, pickSegment, writePreview
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-sheet.js';
-import { pinButtonHtml, moveButtonsHtml, isPinned } from './tab-list.js';
+import { pinButtonHtml, moveButtonsHtml, isPinned } from './tab-row.js';
 
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
 // One constant, so the two say the same.

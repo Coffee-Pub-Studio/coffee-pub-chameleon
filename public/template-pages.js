@@ -34,7 +34,7 @@ const entryOf = (t, id) => (t && isObject(t.modules) && isObject(t.modules[id]) 
 // --- Default Workspace ----------------------------------------------------------------------------------------------------
 // The template's first version of its shared workspaces (plan-shared-workspaces.md, decision 13 and step 6): `workspace.shared`,
 // each a name, a shape and its modules, which a new space gets as tabs for everyone; and the tab list: which workspaces a new
-// space shows and in what order, the first shown one opening first (/tab-list.js), its shared ones among the modules' own.
+// space shows and in what order, the first pinned one opening first (/tab-list.js), its shared ones among the modules' own.
 // A workspace shown here is shown for everyone: nobody can hide it (decision 9). The shared workspaces are drawn here in plain
 // words as a place (`data-tw-shared`, the list as JSON) for the page to mount the cards with the layout picker in
 // (template-layout.js mountTemplateWorkspaces), which keep their own markup: a save reads what they hold (readWorkspace).
