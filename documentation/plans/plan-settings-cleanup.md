@@ -4,7 +4,7 @@
 settings place and moves each level onto it; server-development extends the form check; each module's agent is told
 when its settings move; content-manager documents once Thomas calls for it.
 
-**Status:** decided 2026-12-11; steps 1 to 4 merged, and three decisions changed after Thomas used them live (7, 9 and 10, the same day). From Thomas, 2026-12-11, with a screenshot of the
+**Status:** decided 2026-12-11; steps 1 to 4 merged, and three decisions changed after Thomas used them live (7, 9 and 10, the same day). Decisions 11 to 14 (the Layout section, Opens first, remembering the last tab, "Your" in titles) were added the same day after he used the live Configuration panel; they are one try build, in "Build: Layout and You", not yet built. From Thomas, 2026-12-11, with a screenshot of the
 space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of them) up", then the
 same day: "the details page is just part of the issue. I want the whole thing reorganized." He settled the organising
 principle after seeing a mockup (the Space, Environment and Host places at 420 px, wide and phone; the panel is now about 640 px, decision 9). Builds on
@@ -62,7 +62,8 @@ All Thomas, 2026-12-11.
    page, linked from the You group.
 2. **The space's own sections:** Basics, People, Phases, Layout, Tags and AI.
    - Phases holds names and dates only; how a phase is measured is a setting of the module that measures it.
-   - Layout keeps that name (not Tabs). AI is its own section.
+   - Layout keeps that name (not Tabs). AI is its own section. Layout lists the tabs, each with its pin (decision 11);
+     it has no Opens first and no First visit part (decision 12).
    - Delete is not a section: it is a button in the locked bar, at the left end, with Cancel and
      Save at the right, with its own confirmation, on every settings place where deleting exists (see decision 10).
    - The call settings go under Conference; Budget's target and currency under Budget; the published-calendar switch
@@ -91,6 +92,33 @@ All Thomas, 2026-12-11.
     bar it says "Delete" plus the template's word for a space (default "Delete space"; the travel template "Delete
     trip"), at the left end of the bar, with Cancel and Save at the right. Thomas: "the delete button should say
     'Delete Space' and be left justified".
+
+11. **Layout section, one control per tab (2026-12-11).** A tab row in Layout has its name, a pin icon button and
+    the two arrows. The arrows lose the words "Move up" and "Move down" (they stay icon buttons, with an accessible
+    name). The "Show in the bar" switch and the sentence "Pinned: kept in the bar for everyone" go. "Show in the bar"
+    and "pinned" were the same thing (a tab the owner shows is pinned for everyone), so the pin icon is the one
+    control, with two states: pinned (shown in the bar for everyone) and not pinned. Thomas: "the modules page looks
+    a little chaotic. i do not think we need the words 'move up/down'. also, we have the pin icon... just give it two
+    states and lose the sentence below and the switch -- having both is odd."
+12. **Opens first goes away (2026-12-11).** The first tab in the bar opens first. The per-tab "Opens first" radio, the
+    "None: the first tab opens first" row and the whole "First visit" part of Layout are removed, and with them the
+    space's stored `defaultLayout`. A template's order of tabs decides what opens first (`workspace.tabs`; Gaming
+    already lists the Conference first). Thomas: "Opens first... is confusing. is that literally just the very first
+    time someone joins? then after we remember their last view? That is a lot of code and UI for little value...
+    Instead: first position opens first."
+13. **Remembering the last tab is a person's setting, off by default, in the You group (2026-12-11).** In the space
+    panel's You group, under Tabs: "Remember the last tab I used", one line, long help behind More if any. Off: every
+    entry opens the first tab in the bar. On: entry opens the tab the person last used in that space (today's
+    behaviour, which is always on for a signed-in person). A guest has no remembered tab and always opens the first.
+    It is stored per person per space, not on the global Profile page. Thomas first said "profile setting", then
+    corrected: "sorry, not profile, i meant the 'you' section." No migration (the product is not released): old
+    stored `defaultLayout` values are dropped on load. A template's `workspace.opensFirst` is already refused today
+    (`workspace takes only shared and tabs.`, `server/templates.js:344`, after
+    [plan-template-tab-list](plan-template-tab-list.md)), so templates need no change.
+14. **"Your" is dropped from the You group's titles (2026-12-11).** It is implied. In the space panel "Your tabs"
+    becomes "Tabs" and "Your call" becomes "Call" (Profile stays "Profile"); in Manage and the host console "Your
+    account" becomes "Account". A lede or helper may still say "your" where a sentence reads naturally; only titles and
+    list labels change. Thomas: "we can lose the 'your' in the titles... it is implied".
 
 Taken on the planner's lean (Thomas can change any of them):
 
@@ -125,7 +153,7 @@ Taken on the planner's lean (Thomas can change any of them):
 |  Budget      |   How often Off|Once|Every visit|... |
 |  Project ... | TEMPLATE ...   LAUNCH LINK ...       |
 | YOU          |                                      |
-|  Your tabs   |                                      |
+|  Tabs        |                                      |
 +--------------+--------------------------------------+
 | Delete space             Cancel   Save              |
 +-----------------------------------------------------+
@@ -174,6 +202,7 @@ More. Words follow CLAUDE.md, "Words a person reads".
 | "More" disclosure | Six local copies (`style.css:4748`, `5149`, `5356`; `module-settings.js:106`, `:141`; `host.html:391`) | 2, extend core once | Every place needs it; the copies move onto it |
 | Preview button | `public/welcome-note.js` shows the welcome dialog from the saved note and marks it seen | 2, extend core once | It gains a way to show the dialog from given draft text without marking it seen; the two welcome notes (space and environment) use it |
 | Helper length check | `tools/check-forms.mjs` | 2, extend it | It already reads moved forms |
+| One pin control for a tab, a remembered tab | `tabs.hide`, `store.layouts` (`last`), `PUT .../last-layout`, the `.sdk-switch` | 1, use it | The pin is the same write as Show in the bar; the flag sits beside `last` in `layouts.json` and a switch in the You group; nothing new is drawn |
 | Tooltip for help | `public/tooltip.js` | Not used for help | It labels controls and doesn't open on tap |
 
 ## Left to build, in order
@@ -188,14 +217,84 @@ Each step is a try build of its own pull request, all core, with the scoped chec
    Budget (target and currency), Project, Goals, Polls and the others with settings move off the old tabs; links one
    level up where part is set there; the phase measure moves to the measuring module. The forms are drawn by core from
    the manifests, so no module code changes; a module whose setting words break the helper rule is told through its
-   module agent and fixes them in its own lane with a patch bump. You: your tabs, your pictures and your call in this
-   space, and the link to Profile. experience-design.
+   module agent and fixes them in its own lane with a patch bump. You: Tabs, Call (your pictures and call in this
+   space) and the link to Profile (titles as decision 14). experience-design.
 3. **The Environment (Manage)** on the same piece: its own sections (grouped as above), Lists, Modules (with Turn on,
    Stream's access key moving to Stream) and You. experience-design.
 4. **The Host console** on the same piece: Host, Host admins, AI, Service terms; Lists; Modules (Maps files, the flight
    schedule under Itinerary); You. experience-design.
 5. **Profile, and the module and template settings pages** brought onto the section skeleton; the old classes and the
    local disclosures go. experience-design.
+
+## Build: Layout and You (decisions 11 to 14)
+
+One try build, two lanes built at once from the contract below. Core, so no module changes and no independent review.
+
+**The contract between the lanes**
+
+- **The setting.** A boolean, `rememberLast`, per person per space, default `false`. Only the signed-in person sets
+  it, for themselves; the person comes from the session, never from the request.
+- **Where it is stored.** In `layouts.json` (`server/layouts.js`), beside the person's `last`, which it governs:
+  `spaces[<space id>].remember[<user key>] = true`, written only while true. Reason: `last`, `lastLayoutFor` and the
+  route that writes it already live there, and `forgetPerson`, `forgetSpace`, `remove` and `exportLayouts` already clean
+  or leave out `last`; `remember` joins each of them (personal state, so it stays out of an environment's copy). The
+  other place a per-space preference lives, `user.spaces[<id>]` (`setSpacePrefs`), is for pictures and permissions, and
+  its route is gated on picture rights.
+- **`PUT /api/spaces/:id/remember-last` `{ remember: boolean }`** answers `200 { remember }`. A guest gets `403`; a
+  non-boolean gets `400`; an Aside, a missing space and a space the person is not in answer as the other layouts routes
+  do. Turning it off also deletes the person's stored `last` for that space. No DELETE and no way to read anyone else's.
+- **`GET /api/spaces/:id/layouts`** gains `rememberLast: boolean` (left out for a guest), answers `last` only while it
+  is true, and loses `defaultLayout`. `firstVisit: { layout }` stays and now means "the first tab in this viewer's
+  bar" (for a guest, the first shared workspace shown), the same as `layout` for `GET /api/modules/for-space`, which
+  also loses `defaultLayout`.
+- **`PUT /api/spaces/:id/last-layout`** while the setting is off writes nothing and answers `409`
+  (`Remembering the last tab is off.`); the page does not send it while off, and drops a refusal quietly as today.
+- **`PATCH /api/spaces/:id`** no longer takes `defaultLayout`; `tabs` stays. A body with `defaultLayout` is
+  ignored for an owner and `403` for a moderator (it leaves `MODERATOR_SPACE_FIELDS`).
+- **The page's order of what opens** (`firstVisitLayout()` in `public/opens-with.js`) does not change: the person's
+  `last` wins, else `firstVisit.layout`. It works because the server now sends `last` only while the setting is on.
+
+**(A) server-development, `server/`, the shipped templates and their checks**
+
+- Remove `defaultLayout`: its handling in `Store#updateSpace`, the stored key and its load (`store.js`, the
+  `defaultLayoutOf` helper), `workspaceSeed()` and the template reset (`templates.js` `resetTabs`) returning it, the
+  deletion of a default in `DELETE .../layouts/:id`, the `'default'` kind of workspace notice, `MODERATOR_SPACE_FIELDS`,
+  and the `SPACE_FIELDS` list in `server/environment-export.js`. Old stored values are simply not read.
+- `firstVisitFor()` (`server/index.js`) answers the first tab in the viewer's bar.
+- Add `remember` to `server/layouts.js` (load, `tidy`, `forgetPerson`, `forgetSpace`, `remove`, the export), the
+  `remember-last` route, and `rememberLast` / the gated `last` in `GET .../layouts`.
+- `workspace.opensFirst` is already refused (`WORKSPACE_KEYS`); no template data changes. The seven shipped templates
+  already list their first tab first (Gaming, Mentoring and Social the Conference; Education, Projects, Travel and School
+  their shared workspace), and the seed gave that tab as the default, so the order stays as it is. The seven demo
+  templates have no `workspace`.
+- The checks that read the old fields: `check-layouts`, `check-layout-tabs`, `check-pinned-workspaces`,
+  `check-reset-tabs`, `check-template-seed`, `check-template-switch`, `check-templates`, `check-workspace-notice`,
+  `check-environment-export`, `check-restore-layout`, `check-space-erase`, `check-space-templates`, and any other
+  `tools/check-*.mjs` that names `defaultLayout` (found with `grep`). New cases: the flag's route, its default, the
+  guest `403`, `last` hidden while off, the first tab in the bar as the first visit.
+
+**(B) experience-design, `public/`**
+
+- `public/space-setup.js`: the Layout section's rows become name, pin icon button (two states, `aria-pressed`, a
+  tooltip "Pinned: shown in the bar for everyone" / "Not pinned") and two arrow icon buttons with accessible names;
+  the "Show in the bar" switch, the "Pinned: kept..." sentence, the "Move up" and "Move down" words, the Opens first
+  radios, the None row and the First visit group go, with `defaultLayout` in the draft, the patch, the moderator field
+  list and the field map. The pin writes `tabs.hide` as the switch did.
+- The You group: "Tabs" gets the "Remember the last tab I used" switch (`.sdk-switch`, saved at once through
+  `PUT .../remember-last`, not by the locked bar, since a person's own choice is not the space's draft); "Your call"
+  becomes "Call"; the Manage and host console list labels "Your account" become "Account" (`public/host.js`,
+  `public/admin.js`).
+- `public/space.js`: read `rememberLast` from `GET .../layouts`; send `PUT .../last-layout` only while it is true; drop
+  `defaultLayout` from the list and from the refresh after a save. `public/opens-with.js`, `public/canvas.js`,
+  `public/composites.js` and `public/tab-list.js` lose their comments and fields about Opens first.
+- `public/host-templates.js` and Manage's template editor (`public/template-pages.js`) lose any Opens first words
+  (their tab list already decides the order). The Design System page example of a tab row follows the new row.
+- The checks that read the old interface: `check-setup-tabs`, `check-layout-tabs`, `check-nav`, `check-canvas`,
+  `check-restore-layout`, `check-projects-tab`, `check-template-pages-b`, `check-facts`, plus `check-forms.mjs` and the
+  design-system scenario.
+
+**The manage-tabs sheet** (`public/manage-tabs.js`, the person's own added tabs, with its own Move up and Move down
+words) is not in decisions 11 to 14 and is left as it is.
 
 ## Verify
 
@@ -210,6 +309,11 @@ Each step is a try build of its own pull request, all core, with the scoped chec
 - Steps 3 and 4 also: `node tools/check-admin-load.mjs`, `node tools/check-ai-manage-tab.mjs`,
   `node tools/check-host-console.mjs`, `node tools/check-template-pages-b.mjs`.
 - Step 5 also: `node tools/check-person-theme.mjs`, `node tools/check-secret-setting.mjs`.
+- Decisions 11 to 14 (the try build): the checks named in lanes A and B, then `node tools/check-forms.mjs`, `node
+  tools/check-design-system.mjs --scenario=1280:light` and `npm run check:docs`. Seen in a browser on the local server:
+  the pin toggles and saves with Save; with the setting off a return visit opens the first tab, with it on the last
+  one; a guest opens the first. Two browsers are needed to see the setting follow a person, and a real call is not
+  needed.
 - The welcome Preview button opens the real dialog from unsaved text, and closing it does not mark the note seen
   (`node tools/check-welcome-note-page.mjs`, then seen in a browser).
 - Seen in a browser on the local server at a desktop width (the Configuration panel about 640 px, no section name cut

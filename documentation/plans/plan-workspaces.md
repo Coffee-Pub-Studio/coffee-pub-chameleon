@@ -55,7 +55,7 @@ Each line says how it was checked: "read in code" or "read in the guide only".
 - **The Workspace arrangement is each person's own**, remembered per space. Read in the guide (`userguide-spaces.md:321`, `userguide-call.md`, "What opens when you enter"); the server keeps it as the last layout (this plan, decision 20, built in steps 6 and 11).
 - **Shared saved layouts exist.** An owner, the admin or a moderator saves one with "For everyone in this space", up to 10 per space (`server/layouts.js:40`, `shared: 10`). Read in code: `layoutSpaceFor()` at `server/index.js:6360` and `canShare` at line 6367 (owner rights or the space's moderator flag); a guest reads shared layouts only (comment at `server/index.js:6355-6359`). A member or guest can load one. After a member moves things, the guide says a row "Modified" appears and, where the person may not change that layout, "it is only the word, and the layout is left as it was" (`documentation/userguides/userguide-call.md:287`); the page decides this in `mayChangeLayout` at `public/space.js:3317`. So a shared layout is not locked: the member keeps working in a changed copy and can save only their own copy. Read in code and the guide.
 - **Which layouts show in the bar, and which opens first,** is set by an owner, the admin or a moderator for everyone (`userguide-spaces.md:384-385`; decision 22 in this plan). Read in the guide; the `PATCH /api/spaces/:id` rule is quoted in "Bring Everyone Here" below and was read in code for that section.
-- **A guest always gets the owner's "Opens first"**, falling back to the Workspace when that layout is one a guest cannot use (`userguide-spaces.md:319`; decision 27). Read in the guide only. The call guide also says tabs are not shown to a guest (`userguide-call.md:324`).
+- **A guest always gets the owner's "Opens first"**, falling back to the Workspace when that layout is one a guest cannot use (`userguide-spaces.md:319`; decision 27). Read in the guide only. The call guide also says tabs are not shown to a guest (`userguide-call.md:324`). *Changed by [plan-settings-cleanup](plan-settings-cleanup.md) decision 12 and 13: no Opens first; a guest opens the first tab in the bar.*
 - **A template can set only `workspace.opensWith`, `show` and `opensFirst`.** Read in code: `WORKSPACE_KEYS` at `server/templates.js:61`, and the check at line 313 rejects any other key. A template cannot define a workspace. Read in `templates/games.json:199-209` (all three keys), `templates/travel.json:36-41` (`opensWith` only). Not as you might expect: no template has a `layouts` key at all, null or otherwise (searched `templates/*.json`).
 - **"Bring Everyone Here" is a proposal.** Decision 36 (this plan, line 203) records only Thomas's request in #829. The section "Bring Everyone Here" (line 450) says "Nothing here is built", and step 13 (line 557) is not built.
 - **Cursors, a "follow me" view and shared layouts changing for everyone in real time** are listed under "Not in version 1" (this plan, line 596).
@@ -396,11 +396,11 @@ In Set up, where **Opens with** and the default layout already are (`public/spac
 
 - a **Show in the bar** switch (the favorites pattern; the heart is for people, the switch for owners);
 - **Move up** and **Move down** buttons (keyboard-first; dragging is optional and not needed);
-- an **Opens first** choice, one radio across the rows (this is the default). The existing **Opens with** list stays for what the Workspace holds.
+- an **Opens first** choice, one radio across the rows (this is the default). The existing **Opens with** list stays for what the Workspace holds. *Changed by [plan-settings-cleanup](plan-settings-cleanup.md) decision 12: there is no Opens first radio.*
 
 This section is unchanged by decisions 33 to 35. It is the owner's control over the bar, and it stays for Fixed Workspaces. What the owner does not get is a way to arrange modules in one; a Fixed Workspace's own Modules tab is described under "The contract" (the schema) and in step 12.
 
-Words (plain): "Layouts", "Show in the bar", "Opens first", "Move up", "Move down". The Workspace's switch is on and disabled ("The Workspace is always shown.").
+Words (plain): "Layouts", "Show in the bar", "Opens first", "Move up", "Move down". The Workspace's switch is on and disabled ("The Workspace is always shown."). *Changed by [plan-settings-cleanup](plan-settings-cleanup.md) decision 11 and 12: no "Opens first", "Move up", "Move down" or "Show in the bar" words; the pin icon replaces Show in the bar.*
 
 ## The contract
 
@@ -556,7 +556,7 @@ Today: request, then remembered arrangement, then `opensWith`, then environment,
 
 1. A fresh request to open one object (wins, as now).
 2. The person's own last layout for this space (`last`, stored on the server, decision 20), if they have one, are not a guest, and it is still available and not hidden by the owner. This **reverses** line 5837 ("entering a space opens on the Workspace tab", plan-layout-views) and Thomas's decision 15 note that the current tab is not remembered across visits, for the person's choice only.
-3. The owner's `defaultLayout`, on a first visit, and for a guest every time (decision 21). A default the person cannot use falls to step 4; for a guest too, the Workspace (decision 27).
+3. The owner's `defaultLayout`, on a first visit, and for a guest every time (decision 21). A default the person cannot use falls to step 4; for a guest too, the Workspace (decision 27). *Changed by [plan-settings-cleanup](plan-settings-cleanup.md) decision 12 and 13: no `defaultLayout`; step 2 applies only while the person's "Remember the last tab I used" is on, and step 3 is the first tab in the bar for everyone and for a guest.*
 4. The Workspace with the remembered arrangement or `opensWith`, as now.
 
 A first visit to `conference` opens the Conference layout with the call out of the call (nobody joins by itself unless the environment's auto-join switch is on; `shouldAutoJoin()` is unchanged). The Workspace behind it opens as step 4, so a tap on its tab shows it.
