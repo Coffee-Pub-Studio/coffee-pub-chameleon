@@ -23,7 +23,7 @@
 // Ids, for a page and its checks: the list `${idPrefix}-tabs`, each row `${idPrefix}-tab-<id>`, each section
 // `${idPrefix}-content-<id>`, the phone selector `${idPrefix}-pick`. Each row and section carries data-tab="<id>".
 // Returns { el, select(id, { focus }), current(), ids(), shownIds(), section(id), setShown(id, on), setLabel(id, words),
-// add(groupId, item, { before }), setBar(bar), paint({ dirty, anyDirty }) }.
+// setHeading(groupId, words), add(groupId, item, { before }), setBar(bar), paint({ dirty, anyDirty }) }.
 //
 // A group may have an `id`, so a page can add a section to it later with add(groupId, item, { before }): a section whose
 // existence is known only once an answer comes (a module's place in the Modules group, once the module's settings are read).
@@ -159,6 +159,16 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
     fillPick();
     return section;
   }
+  // A group's heading, once the page knows its words (the environment's name, a template's word for modules).
+  function setHeading(groupId, words) {
+    const g = groups.find((x) => x.id === groupId);
+    const box = g ? [...list.querySelectorAll('.sdk-place-group')].find((x) => x.dataset.group === groupId) : null;
+    if (!g || !box) return;
+    g.heading = String(words || '');
+    const head = box.querySelector('.sdk-place-group-head');
+    if (head) head.textContent = g.heading;
+    fillPick();
+  }
   function setLabel(id, words) {
     const row = rowOf(id);
     if (!row) return;
@@ -192,6 +202,7 @@ export function createSettingsPlace({ doc = document, idPrefix = 'place', label 
     section: sectionOf,
     setShown,
     setLabel,
+    setHeading,
     add,
     setBar: (b) => { bar = b; paintBar(); },
     paint,

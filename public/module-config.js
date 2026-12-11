@@ -110,10 +110,12 @@ export async function moduleConfigMarkup() {
   return document.importNode(markup, true);
 }
 
-// One module's configuration, drawn into the #config markup in the document (this page's, or the copy in a module's tab
+// One module's configuration, drawn into the #config markup in the document (this page's, or the copy in a module's place
 // on Manage). `live()` says whether that copy is still the one shown: a draw that waited on the server and was replaced
-// in the meantime stops there, so it never fills the next module's copy.
-export async function drawModuleConfig(m, { live = () => true } = {}) {
+// in the meantime stops there, so it never fills the next module's copy. Manage passes `modules`, the environment settings
+// list (GET /api/module-settings/environment) it read once, so it is not asked again for each module, and `place: true`, so
+// the settings' help follows the settings place's helper rule (renderModuleSettings).
+export async function drawModuleConfig(m, { live = () => true, modules = null, place = false } = {}) {
   const name = m.displayName || m.name;
   $('config').hidden = false;
   $('cfg-icon').classList.add(`fa-${m.displayIcon || m.icon}`);
@@ -127,12 +129,14 @@ export async function drawModuleConfig(m, { live = () => true } = {}) {
   // judge, so a module whose only settings wait on another module reads as having none.
   if (m.enabled && (m.settings || []).some((d) => d.scope === 'environment' && d.needsModule)) {
     try {
-      const offered = (await api('GET', '/api/module-settings/environment')).modules.find((x) => x.id === m.id)?.settings.length || 0;
+      const offered = (Array.isArray(modules) ? modules : (await api('GET', '/api/module-settings/environment')).modules).find((x) => x.id === m.id)?.settings.length || 0;
       const all = mine;
       mine = (scope) => (scope === 'environment' ? offered : all(scope));
     } catch { /* the form below says what went wrong */ }
   }
-  const showSettings = () => renderModuleSettings($('settings'), { scope: 'environment', only: m.id, heading: false });
+  // The first draw from the list given; a redraw (a region cut in) asks the server again.
+  let given = Array.isArray(modules) ? modules.filter((x) => x.id === m.id) : null;
+  const showSettings = () => { const list = given; given = null; return renderModuleSettings($('settings'), { scope: 'environment', only: m.id, heading: false, place, ...(list ? { modules: list } : {}) }); };
   const hostSections = await wireHostSections(m, name, live);
   if (!live()) return;
   if (!mine('environment')) {
