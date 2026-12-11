@@ -128,7 +128,7 @@ function margins(name, starts, cases) {
   }
 }
 const ROWS = 80;
-const TABLE = `<table class="lines"><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>${Array.from({ length: ROWS }, (_, i) => `<tr><td>Row ${i + 1} top<br>a second line<br>Row ${i + 1} end</td><td>${(i + 1) * 10}.00</td></tr>`).join('')}</tbody></table>`;
+const GRID = `<table class="lines"><thead><tr><th>Item</th><th>Amount</th></tr></thead><tbody>${Array.from({ length: ROWS }, (_, i) => `<tr><td>Row ${i + 1} top<br>a second line<br>Row ${i + 1} end</td><td>${(i + 1) * 10}.00</td></tr>`).join('')}</tbody></table>`;
 const MODULE_CSS = (page) => `${page}\n.lines { width: 100%; border-collapse: collapse; font: 14px/1.6 sans-serif; }\n.lines td, .lines th { padding: 6px 0; text-align: left; }\n.lines tr { break-inside: avoid; }\n:host { display: block; }`;
 
 // A frame's own document: a sandboxed frame runs in a process of its own, so the browser attaches it as a target of its own
@@ -291,7 +291,7 @@ async function main() {
           const root = holder.attachShadow({ mode: 'open' });
           const base = document.createElement('style'); base.setAttribute('data-sdk-base', ''); base.textContent = await (await fetch('/sdk/system.css')).text();
           const own = document.createElement('style'); own.textContent = ${JSON.stringify(MODULE_CSS(page))};
-          const body = document.createElement('div'); body.innerHTML = ${JSON.stringify(TABLE)};
+          const body = document.createElement('div'); body.innerHTML = ${JSON.stringify(GRID)};
           root.append(base, own, body);
           window.print = () => { window.__printed = (window.__printed || 0) + 1; };
           const A = await import('/module-actions.js');
@@ -319,7 +319,7 @@ async function main() {
       const fstarts = {};
       for (const [label, page] of CASES) {
         const own = MODULE_CSS(page).replace(':host', 'body') + '\nhtml, body { height: 100%; overflow: hidden; margin: 0; }';
-        await t.eval(`(() => { document.documentElement.innerHTML = ${JSON.stringify(`<head><style id="sdk-base">${sdkBase.replace(/<\/style/gi, '')}</style><style>${own}</style></head><body>${TABLE}</body>`)}; const h = document.documentElement; h.className = 'sdk-printing'; h.dataset.mfPrinting = ''; h.dataset.themeMode = 'light'; h.dataset.modeShown = 'light'; return true; })()`);
+        await t.eval(`(() => { document.documentElement.innerHTML = ${JSON.stringify(`<head><style id="sdk-base">${sdkBase.replace(/<\/style/gi, '')}</style><style>${own}</style></head><body>${GRID}</body>`)}; const h = document.documentElement; h.className = 'sdk-printing'; h.dataset.mfPrinting = ''; h.dataset.themeMode = 'light'; h.dataset.modeShown = 'light'; return true; })()`);
         fstarts[label] = judge(`frame/${label}`, await pdfText(await pdf(t, `frame-${label}`)), ROWS);
       }
       margins('frame', fstarts, CASES);
