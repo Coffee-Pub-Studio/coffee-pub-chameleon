@@ -852,8 +852,8 @@ await test('pages: Profile\'s Other calendars section, wired to the routes; the 
   for (const id of ['section-external', 'external-list', 'external-add', 'external-name', 'external-url', 'external-add-btn', 'external-status', 'external-full', 'external-off']) assert.ok(looked.includes(id), `profile.js looks up #${id}`);
   const onPage = ids(html);
   for (const id of looked) assert.ok(onPage.has(id), `public/profile.html has #${id}`);
-  assert.match(html, /<section class="[^"]+" id="section-external" hidden>\s*<h2>Your calendars, coming in<\/h2>/, 'called Your calendars, coming in (plan-space-calendars.md, section 4), hidden until the server allows it');
-  assert.ok(html.indexOf('id="tab-calendars"') < html.indexOf('id="section-external"') && html.indexOf('id="section-external"') < html.indexOf('id="section-feed"'), 'first on the Calendars tab, above Addresses, going out');
+  assert.match(html, /<section class="[^"]+" id="section-external" hidden>\s*<h4 class="sdk-section-title">Your calendars, coming in<\/h4>/, 'called Your calendars, coming in (plan-space-calendars.md, section 4), hidden until the server allows it');
+  assert.ok(html.indexOf('data-part="calendars"') < html.indexOf('id="section-external"') && html.indexOf('id="section-external"') < html.indexOf('id="section-feed"'), 'in the Calendar section, above Addresses, going out');
   assert.ok(html.includes('Secret address in iCal format'), 'the how-to names Google\'s Secret address in iCal format');
   // Never its title alone: shown while the server says why it can't be used, and that reason drawn in #external-off.
   const render = js.slice(js.indexOf('function renderExternal('), js.indexOf('async function loadExternal('));
@@ -862,11 +862,11 @@ await test('pages: Profile\'s Other calendars section, wired to the routes; the 
   assert.match(render, /\$\('external-off'\)\.textContent = external\.allowed \? ''\s*: \[external\.why \|\| `Other calendars are off in \$\{place\} for now\.`/, 'the server\'s reason, else a plain one: never empty');
   assert.match(render, /\$\('external-add'\)\.hidden = !external\.allowed/, 'no form unless allowed');
   // The Calendar feed section says how long Google takes, in the plan's words (plan-space-calendars.md, section 4).
-  const feed = html.slice(html.indexOf('id="section-feed"'), html.indexOf('id="tab-spaces"'));
+  const feed = html.slice(html.indexOf('id="section-feed"'), html.indexOf('data-part="spaces"'));
   const made = feed.slice(feed.indexOf('id="feed-made"'), feed.indexOf('</div>', feed.lastIndexOf('id="feed-timing"')));
-  assert.match(made, /<p class="hint" id="feed-timing">Google can take 8 to 24 hours to show a change\.<\/p>\s*$/, 'the steps for the address just made end with how long Google takes, as the plan words it');
+  assert.match(made, /<p class="sdk-card-sub" id="feed-timing">Google can take 8 to 24 hours to show a change\.<\/p>\s*$/, 'the steps for the address just made end with how long Google takes, as the plan words it');
   assert.doesNotMatch(feed, /once a day|every 8 to 24 hours/, 'no other wording of it');
-  assert.ok(!/<p class="hint" id="feed-timing" hidden/.test(feed), 'shown whenever the address is');
+  assert.ok(!/id="feed-timing" hidden/.test(feed), 'shown whenever the address is');
   for (const [method, route] of [['GET', "'/api/me/external-calendars'"], ['POST', "'/api/me/external-calendars'"], ['POST', '`/api/me/external-calendars/${encodeURIComponent(id)}/refresh`'], ['DELETE', '`/api/me/external-calendars/${encodeURIComponent(id)}`']]) {
     assert.ok(js.includes(`api('${method}', ${route}`), `profile.js: ${method} ${route}`);
   }

@@ -2117,7 +2117,9 @@ test('the page bar: one shared builder, its name first, a Manage link for owners
   // Manage's sections are a settings place (plan-settings-cleanup.md, step 3): the bar names the page and holds no row of tabs.
   assert.match(read('admin.js'), /renderPageBar\(\{ name: 'Manage', icon: 'gear' \}\)/);
   assert.match(read('admin.js'), /createSettingsPlace\(\{\s*\n?\s*idPrefix: 'manage'/, 'Manage is drawn on the settings place');
-  assert.match(read('profile.js'), /renderPageBar\(\{ name: editingKey \? '' : 'Profile', icon: 'user', manage: editingKey \? '\/admin#users' : '', controls: \[\$\('subtabs'\)\] \}\)/);
+  // Profile's sections are a settings place too (plan-settings-cleanup.md, step 5): the bar names the page and holds no tabs.
+  assert.match(read('profile.js'), /renderPageBar\(\{ name: editingKey \? '' : 'Profile', icon: 'user', manage: editingKey \? '\/admin#users' : '' \}\)/);
+  assert.match(read('profile.js'), /createSettingsPlace\(\{\s*\n?\s*idPrefix: 'profile'/, 'Profile is drawn on the settings place');
   assert.match(read('profile.js'), /if \(editingKey\) renderPageBar\(\{ name: user\.displayName/);
   // The space-settings page bar is gone on purpose: the Set up panel opens inside the space page, under its bar, so it
   // draws no page bar and no #subtabs of its own (its sections are a settings place, public/settings-place.js).
@@ -2136,7 +2138,7 @@ test('the page bar: one shared builder, its name first, a Manage link for owners
   assert.ok(!/bar\.className = 'subnav dest-bar'/.test(dest), 'no copy of the bar in destination.js');
   assert.ok(!/renderPageBar/.test(read('host.js')), 'the host console has no page bar');
   // The tabs keep their ids; the page bar's look.
-  assert.match(read('profile.html'), /<nav class="subtabs" id="subtabs">/, 'profile.html keeps #subtabs');
+  assert.ok(!/id="subtabs"/.test(read('profile.html')), 'Profile has no row of tabs: its sections are the settings place\'s list');
   assert.ok(!/id="subtabs"|id="env-subtabs"|id="module-subtabs"/.test(read('admin.html')), 'Manage has no row of tabs: its sections are the settings place\'s list');
   assert.doesNotMatch(read('admin.html'), /MIT licen[sc]e/i, 'About does not call the product MIT-licensed');
   assert.match(read('admin.html'), /<p>Proprietary software\. All rights reserved\.<\/p>/, 'About says the product is proprietary');

@@ -455,10 +455,12 @@
                     <div class="template-modules" id="te-modules"></div>
                     <p class="tp-layout-missing" id="te-modules-layout" role="status"></p>
                     <ul class="problems" data-problems="modules"></ul>
-                    <details class="te-module-display">
+                    <details class="sdk-more">
                       <summary>Module names and icons</summary>
-                      <p class="sdk-hint">Blank for the module's own.</p>
-                      <div id="te-module-display"></div>
+                      <div class="sdk-more-body">
+                        <p>Blank for the module's own.</p>
+                        <div id="te-module-display"></div>
+                      </div>
                     </details>
                   </fieldset>
 
@@ -493,7 +495,7 @@
                     <div id="te-phases"></div>
                     <p class="sdk-empty-line" id="te-phases-none" hidden>No phases. A space of this template has no phase strip.</p>
                     <button class="btn btn-small" id="te-phase-add" type="button"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span>Add a phase</span></button>
-                    <label class="tf-field" id="te-measure-field">A phase is done by<select id="te-measure"></select></label>
+                    <label class="sdk-field" id="te-measure-field"><span class="sdk-label">A phase is done by</span><select id="te-measure"></select></label>
                     <p class="sdk-hint" id="te-measure-side" hidden>Each phase is its own bar, filled by work that names it.</p>
                     <p class="sdk-hint" id="te-measure-pace" hidden>Work that names a phase shows if it is on pace.</p>
                     <ul class="problems" data-problems="phases phaseMeasure"></ul>
@@ -616,12 +618,10 @@
             </form>
             <div class="region-confirm" id="region-confirm" hidden>
               <p id="region-confirm-name"></p>
-              <div class="row">
-                <label>Minimum zoom <input type="number" id="region-min-zoom" min="0" max="15" value="0" step="1"></label>
-                <label>Maximum zoom <input type="number" id="region-zoom" min="0" max="15" value="14" step="1"></label>
-                <label>File name <input type="text" id="region-filename" maxlength="100"></label>
-                <label class="sdk-choice-row"><input type="checkbox" id="region-replace"><span class="sdk-choice-text">Replace a file already there with that name</span></label>
-              </div>
+              <label class="sdk-field"><span class="sdk-label">Minimum zoom</span><input type="number" id="region-min-zoom" min="0" max="15" value="0" step="1"></label>
+              <label class="sdk-field"><span class="sdk-label">Maximum zoom</span><input type="number" id="region-zoom" min="0" max="15" value="14" step="1"></label>
+              <label class="sdk-field"><span class="sdk-label">File name</span><input type="text" id="region-filename" maxlength="100"></label>
+              <label class="sdk-choice-row"><input type="checkbox" id="region-replace"><span class="sdk-choice-text">Replace a file already there with that name</span></label>
               <span class="sdk-hint">Higher zoom keeps more detail and makes a far bigger file.</span>
               <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Maximum zoom is how much detail the cut keeps, not how far it covers. 10 or below shows towns and the roads between them, not individual streets; 14, the default, shows streets and buildings; 15 is the most detail this can offer.</p><p>Minimum zoom trims the shallow end: leave it at 0 for a file meant to stand alone, or raise it when a wider, lower-zoom file already covers those zooms. Check size shows the real cost before anything downloads.</p></div></details>
               <div class="row">

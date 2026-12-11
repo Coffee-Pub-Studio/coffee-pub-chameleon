@@ -46,7 +46,8 @@ fs.writeFileSync(path.join(tmp, 'list-rows.mjs'), read('public/list-rows.js').re
 fs.writeFileSync(path.join(tmp, 'opens-with.mjs'), read('public/opens-with.js'));
 fs.writeFileSync(path.join(tmp, 'layout-ids.js'), read('public/layout-ids.js')); // the one list of fixed layouts, imported by opens-with.js and tab-list.js
 fs.writeFileSync(path.join(tmp, 'tab-list.mjs'), read('public/tab-list.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand));
-fs.writeFileSync(stand, read('public/template-pages.js').replace("from '/opens-with.js'", "from './opens-with.mjs'").replace("from '/tab-list.js'", "from './tab-list.mjs'").replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields \} from '\/colour-field\.js';/m, 'const colourFields = () => {};').replace("from '/list-rows.js'", "from './list-rows.mjs'"));
+fs.writeFileSync(path.join(tmp, 'settings-place.mjs'), read('public/settings-place.js')); // moreHtml, the shared More (it imports nothing)
+fs.writeFileSync(stand, read('public/template-pages.js').replace("from '/settings-place.js'", "from './settings-place.mjs'").replace("from '/opens-with.js'", "from './opens-with.mjs'").replace("from '/tab-list.js'", "from './tab-list.mjs'").replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields \} from '\/colour-field\.js';/m, 'const colourFields = () => {};').replace("from '/list-rows.js'", "from './list-rows.mjs'"));
 const P = await import(pathToFileURL(stand).href);
 const word = (key, o = {}) => { const w = ({ space: 'space', module: o.many ? 'modules' : 'module', environment: 'environment' }[key] || key); return o.a ? `${o.cap ? 'A' : 'a'} ${w}` : w; };
 const catalog = [
@@ -97,7 +98,7 @@ await test('Modules: read only draws lines, no fields, and a template that lists
   assert.doesNotMatch(html, /<input|<select|<textarea/);
   assert.doesNotMatch(html, /offers every module/, 'no template offers every module: a template lists the modules it sets up');
   const editable = P.modulesHtml(tpl, { editable: true, catalog: modulesCatalog, word });
-  assert.match(editable, /Tick the modules this template sets up\. Which modules are on is set for the environment, not by the template\./, 'the hint says what is true: the enabled list decides');
+  assert.match(editable, /<span class="sdk-hint">Tick the modules this template sets up\.<\/span><details class="sdk-more"><summary>More<\/summary><div class="sdk-more-body"><p>Which modules are on is set for the environment, not by the template\.<\/p>/, 'the hint says what is true: the enabled list decides (the rest behind More)');
   assert.doesNotMatch(editable, /cannot turn one off|picks another template/, 'no word of a template that decides a space\'s modules');
   assert.match(html, /Offered/);
   assert.match(html, /Not offered/);
@@ -136,7 +137,7 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   assert.match(ws, /nobody can hide it/);
   assert.doesNotMatch(ws, /data-tw-show|data-tw-first|data-tw-open|Opens with/, 'no old checkboxes, Opens first list or Opens with list');
   // The shared workspaces (decision 13): a place for the cards, holding the list as JSON, and each in plain words until mounted.
-  assert.match(ws, /<h3>Shared workspaces<\/h3>[^]*?<div class="tp-shared-box" data-tw-shared="\[\{&quot;name&quot;:&quot;Workspace&quot;,&quot;shape&quot;:&quot;one&quot;,&quot;areas&quot;:\[null\]\}\]"><p><strong>Workspace<\/strong>: One empty area opens\. Each person chooses what goes in it\.<\/p><\/div>/);
+  assert.match(ws, /<h4 class="sdk-section-title">Shared workspaces<\/h4>[^]*?<div class="tp-shared-box" data-tw-shared="\[\{&quot;name&quot;:&quot;Workspace&quot;,&quot;shape&quot;:&quot;one&quot;,&quot;areas&quot;:\[null\]\}\]"><p><strong>Workspace<\/strong>: One empty area opens\. Each person chooses what goes in it\.<\/p><\/div>/);
   // A page as the cards draw it: a card per shared workspace (its key, Name, and the record its picker holds), then the list.
   const rowsOf = (html) => html.split('<li class="setup-layout-row"').slice(1).map((li) => ({ dataset: { tabId: /data-tab-id="([a-z0-9:]+)"/.exec(li)[1] }, querySelector: (q) => (q === '[data-tab-show]' ? { checked: /data-tab-show[^>]*checked/.test(li) } : q === '[data-tab-name]' ? { textContent: /data-tab-name>([^<]*)</.exec(li)[1] } : null) }));
   const cardOf = (s, i) => ({ dataset: { twKey: `k${i}`, ...(s.icon ? { twIcon: s.icon } : {}) }, querySelector: (q) => (q === '[data-tw-layout]' ? { dataset: { twLayout: JSON.stringify({ shape: s.shape, areas: s.areas }) } } : q === '[data-tw-name]' ? { value: s.name } : null) });
@@ -184,8 +185,8 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   // the read-only view says "No phases." and no "Measured by"; the saved measure still reads back from the hidden select.
   const none = { ...tpl, phases: [] };
   const drawn = P.phasesHtml(none, { editable: true, word });
-  assert.match(drawn, /<div data-tp-measure-box hidden>[^]*data-tp-measure[^]*<\/div>/, 'no phases: the measure is drawn hidden');
-  assert.match(drawn, /<p class="hint" data-tp-none>No phases\. A space of this template has no phase strip\.<\/p>/, 'no phases: the plain line is shown');
+  assert.match(drawn, /<section class="sdk-section" data-tp-measure-box hidden>[^]*data-tp-measure[^]*<\/section>/, 'no phases: the measure is drawn hidden');
+  assert.match(drawn, /<span class="sdk-hint" data-tp-none>No phases, so an? \w+ of this template has no phase strip\.<\/span>/, 'no phases: the plain line is shown');
   assert.match(drawn, /<option value="goals" selected>/, 'the hidden select still holds the saved measure');
   assert.doesNotMatch(ph, /data-tp-measure-box hidden|data-tp-none>/, 'with phases: the measure is shown and the line is hidden');
   assert.match(ph, /data-tp-none hidden>/);
@@ -197,8 +198,8 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   assert.match(sideBy, /<option value="parallel" selected>/);
   assert.equal((sideBy.match(/<label class="sdk-choice-row tp-main" hidden><input type="checkbox" data-tp-main/g) || []).length, 2, 'parallel: every Main choice drawn hidden');
   assert.match(sideBy, /data-tp-main checked/, 'the saved main is kept');
-  assert.match(sideBy, /<span data-tp-main-hint hidden>\. The main one/, 'and its sentence hidden');
-  assert.match(sideBy, /<p class="hint" data-tp-measure-about>Each phase is its own bar\. Tasks and planner entries that name it fill it\.<\/p>/, 'the hint');
+  assert.match(sideBy, /<span class="sdk-hint" data-tp-main-hint hidden>The main one/, 'and its sentence hidden');
+  assert.match(sideBy, /<details class="sdk-more">[^]*?<p data-tp-measure-about>Each phase is its own bar\. Tasks and planner entries that name it fill it\.<\/p>/, 'the hint, behind More');
   assert.doesNotMatch(P.phasesHtml({ ...tpl, phaseMeasure: 'parallel', phases: [{ id: 'a', label: 'A', main: true }] }, { editable: false, word }), /Main/, 'read only: no Main tag under parallel');
   assert.match(P.phasesHtml({ ...tpl, phaseMeasure: 'parallel' }, { editable: false, word }), /Measured by[^]*Side by side/);
   const readNone = P.phasesHtml(none, { editable: false, word });
@@ -448,8 +449,8 @@ async function live() {
         await test(at('Phases with none: the measure is hidden and a plain line says so; the first phase brings it back; the last removed hides it; a save of none removes the phases and keeps the measure'), async () => {
           const rows = `${count('#tpl-phases-box [data-tp-phase]')}`;
           // What a person sees: the measure's box and the line are drawn (a height) or not, and the Add button always is.
-          const state = () => tab.eval(`({ measure: document.querySelector('#tpl-phases-box [data-tp-measure-box]').getBoundingClientRect().height > 0, select: document.querySelector('#tpl-phases-box [data-tp-measure]').getBoundingClientRect().height > 0, about: document.querySelector('#tpl-phases-box [data-tp-measure-about]').getBoundingClientRect().height > 0, line: document.querySelector('#tpl-phases-box [data-tp-none]').getBoundingClientRect().height > 0, text: document.querySelector('#tpl-phases-box [data-tp-none]').textContent, rows: ${rows}, add: document.querySelector('#tpl-phases-box [data-tp-add]').getBoundingClientRect().height > 0 })`);
-          const LINE = 'No phases. A game of this template has no phase strip.'; // this environment's word for a space is "game"
+          const state = () => tab.eval(`({ measure: document.querySelector('#tpl-phases-box [data-tp-measure-box]').getBoundingClientRect().height > 0, select: document.querySelector('#tpl-phases-box [data-tp-measure]').getBoundingClientRect().height > 0, about: document.querySelector('#tpl-phases-box [data-tp-measure-about]').closest('.sdk-more').querySelector('summary').getBoundingClientRect().height > 0, line: document.querySelector('#tpl-phases-box [data-tp-none]').getBoundingClientRect().height > 0, text: document.querySelector('#tpl-phases-box [data-tp-none]').textContent, rows: ${rows}, add: document.querySelector('#tpl-phases-box [data-tp-add]').getBoundingClientRect().height > 0 })`);
+          const LINE = 'No phases, so a game of this template has no phase strip.'; // this environment's word for a space is "game"
           const shots = async (name) => { await shot(tab, `${size}-${name}-dark`); await tab.switchMode('light'); await shot(tab, `${size}-${name}-light`); await tab.switchMode('dark'); };
           await open('template/mine/phases', `${rows} > 0`, 'the Phases page with phases');
           assert.deepEqual(await state(), { measure: true, select: true, about: true, line: false, text: LINE, rows: 4, add: true }, at('with phases: the measure shows, the line does not'));
@@ -586,7 +587,7 @@ async function live() {
         await test(at('Modules: marks, words, the starter, Plans; an edit saves'), async () => {
           await open('template/mine/modules', `${count('#tpl-modules-box .tp-module')} >= 4 && !!document.querySelector('#tpl-modules-box [data-tm="marks"]') && !document.getElementById('module-names-section').hidden`, 'the Modules page');
           await tab.eval(`document.querySelector('#tpl-modules-box [data-tm="marks"]').open = true`);
-          const row = await tab.eval(`(() => { const r = document.querySelector('#tpl-modules-box [data-tm="marks"]'); return { driven: r.querySelectorAll('[data-mark="driven"]').length, def: r.querySelectorAll('[data-mark="default"]').length, own: !!r.querySelector('[data-ts="own"]'), label: !!r.querySelector('[data-tm-label]'), lists: r.querySelectorAll('[data-list-setting]').length, starter: !!r.querySelector('[data-tm-starter]:checked'), plans: [...document.querySelectorAll('#tpl-modules-box h3')].map((h) => h.textContent) }; })()`);
+          const row = await tab.eval(`(() => { const r = document.querySelector('#tpl-modules-box [data-tm="marks"]'); return { driven: r.querySelectorAll('[data-mark="driven"]').length, def: r.querySelectorAll('[data-mark="default"]').length, own: !!r.querySelector('[data-ts="own"]'), label: !!r.querySelector('[data-tm-label]'), lists: r.querySelectorAll('[data-list-setting]').length, starter: !!r.querySelector('[data-tm-starter]:checked'), plans: [...document.querySelectorAll('#tpl-modules-box .sdk-section-title')].map((h) => h.textContent) }; })()`);
           assert.deepEqual([row.driven, row.def, row.own, row.label, row.lists, row.starter], [3, 3, false, false, 2, true], JSON.stringify(row));
           assert.ok(row.plans.includes('Plans'), `the planners sit under Plans (${row.plans})`);
           await shot(tab, `${size}-modules`);
@@ -721,7 +722,8 @@ async function live() {
       await prof.open(size, 'dark', false);
       const pp = problemsOf(prof);
       try {
-        await driveScreen(prof, { as: 'admin', url: '/profile', wait: '#name' }, S.base, S.cookies, S.ctx);
+        // The theme choice is in Profile's Look section (a settings place, plan-settings-cleanup.md, step 5).
+        await driveScreen(prof, { as: 'admin', url: '/profile#look', wait: '#profile-content-look:not([hidden])' }, S.base, S.cookies, S.ctx);
         await sleep(1500);
         await test(at('Profile: the theme choice saves and clears'), async () => {
           const themes = (await api('GET', '/api/me/themes')).json.themes;

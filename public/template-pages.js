@@ -3,6 +3,7 @@
 // drawn into a box as markup, read back as template fields, and wired once; a template that is not editable draws plain
 // lines instead of fields. Nothing here talks to the server: the page decides where the fields go.
 import { escapeHtml } from '/brand.js';
+import { moreHtml } from '/settings-place.js';
 import { listControl, readList, listClick, listWords } from '/list-rows.js';
 import { colourFields } from '/colour-field.js';
 import { layoutLine } from '/opens-with.js';
@@ -49,11 +50,12 @@ export function workspaceHtml(t, { editable, catalog, word }) {
   // The template's own name for a module, as the Modules page shows it, else the catalog's.
   const nameOf = (id) => entryOf(t, id).name || (catalog.find((x) => x.id === id) || { name: id }).name;
   const words = shared.length ? shared.map((s) => `<p><strong>${e(s.name)}</strong>: ${e(layoutWords(s, { nameOf, word }))}</p>`).join('') : `<p>${e(layoutWords(null, { nameOf, word }))}</p>`;
-  const sharedAbout = `The workspaces a new ${e(word('space'))} starts with, the same for everyone. A ${e(word('moderator'))} can change them in the ${e(word('space'))} later. Each person's own arrangement of one is kept once they change it.`;
+  // Each helper one short line (plan-settings-cleanup.md, decision 6), the rest behind More.
+  const sharedMore = moreHtml(`<p>They are the same for everyone. A ${e(word('moderator'))} can change them in the ${e(word('space'))} later. Each person's own arrangement of one is kept once they change it.</p>`);
   const sharedBox = `<div class="tp-shared-box" data-tw-shared="${e(JSON.stringify(shared))}">${words}</div>`;
-  const tabsAbout = `The tabs of a new ${e(word('space'))}, first to last. The first one shown opens first. A workspace shown here is shown for everyone; nobody can hide it.`;
-  const tabs = `<h3>Tabs</h3><p class="hint">${tabsAbout}</p><div data-tw-tabs>${tabListHtml(w.tabs, { editable, workspaces: workspacesOf(catalog), shared: sharedCards(shared), listed: t && t.modules })}</div>`;
-  return `<div class="tf-labels"><h3>Shared workspaces</h3><p class="hint">${sharedAbout}</p>${sharedBox}${tabs}</div>`;
+  const tabsMore = moreHtml('<p>The first one shown opens first. A workspace shown here is shown for everyone; nobody can hide it.</p>');
+  const tabs = `<section class="sdk-section"><h4 class="sdk-section-title">Tabs</h4><span class="sdk-hint">The tabs of a new ${e(word('space'))}, first to last.</span>${tabsMore}<div data-tw-tabs>${tabListHtml(w.tabs, { editable, workspaces: workspacesOf(catalog), shared: sharedCards(shared), listed: t && t.modules })}</div></section>`;
+  return `<section class="sdk-section"><h4 class="sdk-section-title">Shared workspaces</h4><span class="sdk-hint">The workspaces a new ${e(word('space'))} starts with.</span>${sharedMore}${sharedBox}</section>${tabs}`;
 }
 // The Default Workspace's fields: the shared workspaces the cards hold (each with a name and a whole shape; template-layout.js
 // draws them) and the tab list.
@@ -92,9 +94,9 @@ export function problemPlaces(problems, fields = [], marks = []) {
 // A phase's colour (decision 32): its own, else its place's default (Phases.colorOf), so a new row starts on its default and a save stores it.
 const phaseColour = (p, i) => (globalThis.Phases ? globalThis.Phases.colorOf(p, i) : (/^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color.toLowerCase() : ''));
 const phaseRow = (p, i, measure) => `<div class="tp-phase" data-tp-phase="${e(p.id || '')}">`
-  + `<label class="tf-field"><span class="field-label">Name</span><input type="text" data-tp-label maxlength="40" autocomplete="off" value="${e(p.label || '')}"></label>`
-  + `<div class="tf-field tp-phase-colour"><span class="field-label">Colour</span><input type="text" data-colour-field data-tp-color aria-label="Colour" value="${e(phaseColour(p, i))}"></div>`
-  + `<label class="tf-field"><span class="field-label">Icon</span><input type="text" data-tp-icon maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" value="${e(p.icon || '')}" placeholder="Font Awesome name"></label>`
+  + `<label class="sdk-field sdk-field-wide"><span class="sdk-label">Name</span><input type="text" data-tp-label maxlength="40" autocomplete="off" value="${e(p.label || '')}"></label>`
+  + `<div class="sdk-field sdk-field-wide tp-phase-colour"><span class="sdk-label">Colour</span><input type="text" data-colour-field data-tp-color aria-label="Colour" value="${e(phaseColour(p, i))}"></div>`
+  + `<label class="sdk-field sdk-field-wide"><span class="sdk-label">Icon</span><input type="text" data-tp-icon maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" value="${e(p.icon || '')}" placeholder="Font Awesome name"></label>`
   + `<label class="sdk-choice-row tp-main"${measure === 'parallel' ? ' hidden' : ''}><input type="checkbox" data-tp-main${p.main ? ' checked' : ''}><span class="sdk-choice-text">Main</span></label>`
   + `<span class="tp-actions"><button class="btn btn-small" type="button" data-tp-up aria-label="Move earlier" data-tip="Move earlier">&uarr;</button><button class="btn btn-small" type="button" data-tp-down aria-label="Move later" data-tip="Move later">&darr;</button><button class="btn btn-small btn-danger" type="button" data-tp-remove>Remove</button></span></div>`;
 export function phasesHtml(t, { editable, word }) {
@@ -102,16 +104,18 @@ export function phasesHtml(t, { editable, word }) {
   const measure = (t && t.phaseMeasure) || 'dates';
   const about = (MEASURES.find(([v]) => v === measure) || MEASURES[0])[2];
   if (!editable) {
-    const list = phases.length ? `<ol class="tp-phase-list">${phases.map((p, i) => `<li><span class="tp-phase-swatch" style="--tint: ${e(phaseColour(p, i))}" aria-hidden="true"></span>${p.icon ? `${iconTag(p.icon)} ` : ''}${e(p.label)}${p.main && measure !== 'parallel' ? ' <span class="sdk-status" data-tone="neutral">Main</span>' : ''}</li>`).join('')}</ol>` : '<p class="hint">No phases.</p>';
+    const list = phases.length ? `<ol class="tp-phase-list">${phases.map((p, i) => `<li><span class="tp-phase-swatch" style="--tint: ${e(phaseColour(p, i))}" aria-hidden="true"></span>${p.icon ? `${iconTag(p.icon)} ` : ''}${e(p.label)}${p.main && measure !== 'parallel' ? ' <span class="sdk-status" data-tone="neutral">Main</span>' : ''}</li>`).join('')}</ol>` : '<p class="sdk-card-sub">No phases.</p>';
     // With no phases there is nothing to measure, so the page says only that (the saved measure stays).
-    return `${phases.length ? `<dl class="tf-read">${line('Measured by', `${e(measureName(measure))}. <span class="hint">${e(about)}</span>`)}</dl>` : ''}<h3>Phases</h3>${list}`;
+    return `${phases.length ? `<dl class="tf-read">${line('Measured by', `${e(measureName(measure))}. <span class="sdk-card-sub">${e(about)}</span>`)}</dl>` : ''}<section class="sdk-section"><h4 class="sdk-section-title">Phases</h4>${list}</section>`;
   }
   const options = MEASURES.map(([v, l]) => `<option value="${v}"${v === measure ? ' selected' : ''}>${e(l)}</option>`).join('');
-  return `<div class="tf-labels"><div data-tp-measure-box${phases.length ? '' : ' hidden'}><h3>Measured by</h3><label class="tf-field"><span class="field-label">What tells a phase is done</span><select data-tp-measure>${options}</select></label>`
-    + `<p class="hint" data-tp-measure-about>${e(about)}</p></div>`
-    + `<h3>Phases</h3><p class="hint">In order<span data-tp-main-hint${measure === 'parallel' ? ' hidden' : ''}>. The main one is the one the ${e(word('space'))} is about</span> (up to 12 phases).</p><div class="tp-phases" data-tp-list>${phases.map((p, i) => phaseRow(p, i, measure)).join('')}</div>`
-    + `<p class="hint" data-tp-none${phases.length ? ' hidden' : ''}>No phases. ${e(word('space', { a: true, cap: true }))} of this template has no phase strip.</p>`
-    + `<div class="row"><button class="btn btn-small" type="button" data-tp-add>Add a phase</button></div></div>`;
+  // What the chosen measure means is long help, behind More beside the choice; the list's helper is one line, and the main
+  // phase's sentence (hidden side by side) is its own line under it.
+  return `<section class="sdk-section" data-tp-measure-box${phases.length ? '' : ' hidden'}><h4 class="sdk-section-title">Measured by</h4><div class="sdk-field"><span class="sdk-label" aria-hidden="true">What tells a phase is done</span><select data-tp-measure aria-label="What tells a phase is done">${options}</select>`
+    + `${moreHtml(`<p data-tp-measure-about>${e(about)}</p>`)}</div></section>`
+    + `<section class="sdk-section"><h4 class="sdk-section-title">Phases</h4><span class="sdk-hint">In order, up to 12 phases.</span><span class="sdk-hint" data-tp-main-hint${measure === 'parallel' ? ' hidden' : ''}>The main one is what the ${e(word('space'))} is about.</span><div class="tp-phases" data-tp-list>${phases.map((p, i) => phaseRow(p, i, measure)).join('')}</div>`
+    + `<span class="sdk-hint" data-tp-none${phases.length ? ' hidden' : ''}>No phases, so ${e(word('space', { a: true }))} of this template has no phase strip.</span>`
+    + `<div class="row"><button class="btn btn-small" type="button" data-tp-add>Add a phase</button></div></section>`;
 }
 // With no phase rows there is no strip to measure, so the measure is hidden (its saved value stays) and a plain line says so.
 // The same line and rule as the host console's template editor (host-templates.js, showMeasure).
@@ -149,16 +153,17 @@ export function readPhases(root, { editing = true } = {}) {
 // words ("the Trip group"; on the console, which has no environment, "an environment").
 // The note for an addition the environment's set already has lives inside its row, so Remove takes it away, and a screen reader
 // hears which row it is (the hidden name in front). It is shown or hidden as the row is typed (markDup, from the list's data).
-const dupSlot = '<p class="hint tp-dropped" data-tp-dropped hidden></p>';
+const dupSlot = '<p class="sdk-hint tp-dropped" data-tp-dropped hidden></p>';
 const reactionRow = (r) => `<div class="reaction-row tp-reaction" data-tr-id="${e(r.id || '')}"><input class="reaction-glyph" type="text" maxlength="8" value="${e(r.glyph || '')}" placeholder="🙂" aria-label="Emoji"><input class="reaction-label" type="text" maxlength="40" value="${e(r.label && r.label !== r.glyph ? r.label : '')}" placeholder="Label" aria-label="Label"><button class="btn btn-small btn-danger" type="button" data-tr-remove>Remove</button>${dupSlot}</div>`;
 const iconRow = (name) => `<div class="reaction-row tp-icon" data-ti-row><span class="icon-preview" aria-hidden="true">${name ? iconTag(name) : ''}</span><input class="reaction-label" type="text" data-ti-name maxlength="40" value="${e(name || '')}" placeholder="Font Awesome name, such as dice" aria-label="Icon, a Font Awesome name" autocapitalize="off" spellcheck="false"><button class="btn btn-small btn-danger" type="button" data-ti-remove>Remove</button>${dupSlot}</div>`;
-const chipsOf = (list, draw) => `<div class="tp-chips">${list.length ? list.map(draw).join('') : '<span class="hint">None</span>'}</div>`;
+const chipsOf = (list, draw) => `<div class="tp-chips">${list.length ? list.map(draw).join('') : '<span class="sdk-card-sub">None</span>'}</div>`;
 export const setReactionChips = (list) => chipsOf(list, (r) => `<span class="tp-chip" title="${e(r.label || '')}">${e(r.glyph)}</span>`);
 export const setIconChips = (list) => chipsOf(list, (i) => `<span class="tp-chip" title="${e(i.label || i.id)}"><i class="${e(i.classes)} fa-fw" aria-hidden="true"></i></span>`);
 // What the sentence under each list says, and the fold's heading.
 export const addedOnTop = (whose) => `Added on top of ${whose}'s set.`;
 // `starts`: the built-in lists an environment's set starts as (the console), not a set that is read now.
-export const setFoldHtml = (whose, n, chips, { starts = false } = {}) => `<details class="tp-builtin"><summary>${e(starts ? `${cap(whose)}'s set starts as these (${n})` : `${cap(whose)}'s set (${n})`)}</summary>${chips}</details>`;
+// On the shared More disclosure (.sdk-more), worded with the set's name and count.
+export const setFoldHtml = (whose, n, chips, { starts = false } = {}) => moreHtml(chips, { label: starts ? `${cap(whose)}'s set starts as these (${n})` : `${cap(whose)}'s set (${n})` });
 export function additionsHtml(t, { editable, set, whose }) {
   const reactions = Array.isArray(t && t.reactions) ? t.reactions : [];
   const icons = Array.isArray(t && t.iconSet) ? t.iconSet : [];
@@ -170,18 +175,16 @@ export function additionsHtml(t, { editable, set, whose }) {
   const hasR = (r) => Boolean(set) && setReactions.some((x) => x.id === r.id || x.glyph === r.glyph);
   const hasI = (name) => Boolean(set) && setIcons.some((x) => x.id === name);
   const dupData = (pairs) => (set ? ` data-dup="${e(JSON.stringify(pairs))}" data-dup-note="${e(dupNote)}"` : '');
-  const noteLine = (text) => `<p class="hint tp-dropped">${text ? `${e(text)} ` : ''}${e(dupNote)}</p>`;
-  const said = `<p class="hint">${e(addedOnTop(whose))}${editable ? ' Up to 40 reactions and 60 icons.' : ''}</p>`;
+  const noteLine = (text) => `<p class="sdk-card-sub tp-dropped">${text ? `${e(text)} ` : ''}${e(dupNote)}</p>`;
+  const said = `<span class="sdk-hint">${e(addedOnTop(whose))}</span>${editable ? '<span class="sdk-hint">Up to 40 reactions and 60 icons.</span>' : ''}`;
   const reactionSet = fold(setReactions, setReactionChips(setReactions));
   const iconSet = fold(setIcons, setIconChips(setIcons));
   if (!editable) {
-    return `<div class="tf-labels"><h3>This template adds</h3>`
-      + `<h4>Reactions</h4>${said}${chipsOf(reactions, (r) => `<span class="tp-chip" title="${e(r.label || '')}">${e(r.glyph)}</span>`)}${reactions.filter(hasR).map((r) => noteLine(r.glyph)).join('')}${reactionSet}`
-      + `<h4>Icons</h4><p class="hint">${e(addedOnTop(whose))}</p>${chipsOf(icons, (n) => `<span class="tp-chip" title="${e(n)}">${iconTag(n)}</span>`)}${icons.filter(hasI).map((n) => noteLine(n)).join('')}${iconSet}</div>`;
+    return `<section class="sdk-section"><h4 class="sdk-section-title">Reactions this template adds</h4>${said}${chipsOf(reactions, (r) => `<span class="tp-chip" title="${e(r.label || '')}">${e(r.glyph)}</span>`)}${reactions.filter(hasR).map((r) => noteLine(r.glyph)).join('')}${reactionSet}</section>`
+      + `<section class="sdk-section"><h4 class="sdk-section-title">Icons this template adds</h4><span class="sdk-hint">${e(addedOnTop(whose))}</span>${chipsOf(icons, (n) => `<span class="tp-chip" title="${e(n)}">${iconTag(n)}</span>`)}${icons.filter(hasI).map((n) => noteLine(n)).join('')}${iconSet}</section>`;
   }
-  return `<div class="tf-labels"><h3>This template adds</h3>`
-    + `<h4>Reactions</h4>${said}<div class="reactions-list" data-tr-list${dupData(setReactions.map((x) => [x.id, x.glyph]))}>${reactions.map(reactionRow).join('')}</div><div class="row"><button class="btn btn-small" type="button" data-tr-add>Add a reaction</button></div>${reactionSet}`
-    + `<h4>Icons</h4><p class="hint">${e(addedOnTop(whose))}</p><div class="reactions-list" data-ti-list${dupData(setIcons.map((x) => [x.id]))}>${icons.map(iconRow).join('')}</div><div class="row"><button class="btn btn-small" type="button" data-ti-add>Add an icon</button></div>${iconSet}</div>`;
+  return `<section class="sdk-section"><h4 class="sdk-section-title">Reactions this template adds</h4>${said}<div class="reactions-list" data-tr-list${dupData(setReactions.map((x) => [x.id, x.glyph]))}>${reactions.map(reactionRow).join('')}</div><div class="row"><button class="btn btn-small" type="button" data-tr-add>Add a reaction</button></div>${reactionSet}</section>`
+    + `<section class="sdk-section"><h4 class="sdk-section-title">Icons this template adds</h4><span class="sdk-hint">${e(addedOnTop(whose))}</span><div class="reactions-list" data-ti-list${dupData(setIcons.map((x) => [x.id]))}>${icons.map(iconRow).join('')}</div><div class="row"><button class="btn btn-small" type="button" data-ti-add>Add an icon</button></div>${iconSet}</section>`;
 }
 // Show or hide a row's note, and name the row in it. A reaction repeats the set's by id or by emoji; an icon by name.
 export function markDup(row) {
@@ -230,7 +233,7 @@ const scopeName = (scope, word) => (scope === 'space' ? `In each ${word('space')
 const settingsOf = (m) => (Array.isArray(m.settings) ? m.settings.filter((d) => d && (d.template === 'driven' || d.template === 'default')) : []);
 const optionLabel = (def, v) => ((def.options || []).find((o) => o.value === v) || {}).label || String(v);
 function valueText(def, v) {
-  if (v === undefined) return '<span class="hint">Its own</span>';
+  if (v === undefined) return '<span class="sdk-card-sub">Its own</span>';
   if (def.type === 'boolean') return v ? 'On' : 'Off';
   if (def.type === 'choice') return e(optionLabel(def, v));
   if (def.type === 'list') return e(listWords(v));
@@ -265,29 +268,29 @@ function moduleRow(t, m, { editable, word }) {
     ? `<label class="tp-offer sdk-choice-row"><input type="checkbox" data-tm-offer${on ? ' checked' : ''}${m.id === 'chat' ? ' disabled' : ''} aria-label="${e(`Offer ${m.name}`)}"${used ? ` aria-describedby="${noteId}"` : ''}><span class="sdk-choice-text"><strong>${iconTag(entry.icon || m.icon || 'puzzle-piece')} ${e(shown)}</strong></span></label>`
     : `<span class="tp-offer"><strong>${iconTag(entry.icon || m.icon || 'puzzle-piece')} ${e(shown)}</strong> <span class="sdk-status" data-tone="${on ? 'ok' : 'neutral'}">${on ? 'Offered' : 'Not offered'}</span></span>`;
   const nameFields = editable
-    ? `<div class="tf-form"><label class="tf-field"><span class="field-label">Shown as</span><input type="text" data-tm-name maxlength="40" autocomplete="off" value="${e(entry.name || '')}" placeholder="${e(m.name)}"></label>`
-      + `<label class="tf-field"><span class="field-label">Icon</span><span class="icon-field"><i class="fa-solid fa-${e(entry.icon || m.icon || 'puzzle-piece')} fa-fw" data-tm-preview aria-hidden="true"></i><input type="text" data-tm-icon maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" value="${e(entry.icon || '')}" placeholder="${e(m.icon || 'puzzle-piece')}" aria-label="${e(`${m.name}: icon, a Font Awesome name`)}"></span></label></div>`
-    : `<dl class="tf-read">${line('Shown as', e(shown))}${line('Icon', `${iconTag(entry.icon || m.icon || 'puzzle-piece')} ${entry.icon ? e(entry.icon) : '<span class="hint">Its own</span>'}`)}</dl>`;
+    ? `<div class="sdk-section"><label class="sdk-field"><span class="sdk-label">Shown as</span><input type="text" data-tm-name maxlength="40" autocomplete="off" value="${e(entry.name || '')}" placeholder="${e(m.name)}"></label>`
+      + `<label class="sdk-field"><span class="sdk-label">Icon</span><span class="icon-field"><i class="fa-solid fa-${e(entry.icon || m.icon || 'puzzle-piece')} fa-fw" data-tm-preview aria-hidden="true"></i><input type="text" data-tm-icon maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" value="${e(entry.icon || '')}" placeholder="${e(m.icon || 'puzzle-piece')}" aria-label="${e(`${m.name}: icon, a Font Awesome name`)}"></span></label></div>`
+    : `<dl class="tf-read">${line('Shown as', e(shown))}${line('Icon', `${iconTag(entry.icon || m.icon || 'puzzle-piece')} ${entry.icon ? e(entry.icon) : '<span class="sdk-card-sub">Its own</span>'}`)}</dl>`;
   const settingBlock = settings.length ? `<h4>Settings</h4><div class="tp-settings">${settings.map((def) => {
     const given = entry.settings && Object.hasOwn(entry.settings, def.key);
     const v = given ? entry.settings[def.key] : undefined;
     const tail = `<span class="sdk-status" data-tone="${def.template === 'driven' ? 'warn' : 'neutral'}">${markName(def.template)}</span>`;
     const about = `${markAbout(def.template, word)} ${scopeName(def.scope, word)}.`;
-    if (!editable) return `<div class="tp-setting" data-mark="${def.template}"><span class="tp-setting-name">${e(def.label)} ${tail}</span><span class="tp-setting-value">${valueText(def, v)}</span><span class="hint tp-setting-about">${e(about)}</span></div>`;
-    return `<div class="tp-setting${def.type === 'list' ? ' tp-setting-list' : ''}" data-mark="${def.template}" data-ts="${e(def.key)}"><label class="sdk-choice-row tp-setting-set"><input type="checkbox" data-ts-set aria-label="${e(`This template sets ${def.label}`)}"${given ? ' checked' : ''}><span class="sdk-choice-text">${e(def.label)} ${tail}</span></label><span class="tp-setting-value">${settingControl(def, v, given)}</span><span class="hint tp-setting-about">${e(about)}</span></div>`;
+    if (!editable) return `<div class="tp-setting" data-mark="${def.template}"><span class="tp-setting-name">${e(def.label)} ${tail}</span><span class="tp-setting-value">${valueText(def, v)}</span><span class="sdk-card-sub tp-setting-about">${e(about)}</span></div>`;
+    return `<div class="tp-setting${def.type === 'list' ? ' tp-setting-list' : ''}" data-mark="${def.template}" data-ts="${e(def.key)}"><label class="sdk-choice-row tp-setting-set"><input type="checkbox" data-ts-set aria-label="${e(`This template sets ${def.label}`)}"${given ? ' checked' : ''}><span class="sdk-choice-text">${e(def.label)} ${tail}</span></label><span class="tp-setting-value">${settingControl(def, v, given)}</span><span class="sdk-card-sub tp-setting-about">${e(about)}</span></div>`;
   }).join('')}</div>` : '';
   const starterBlock = starterCount ? `<h4>Starter content</h4>${editable
     ? `<label class="sdk-choice-row"><input type="checkbox" data-tm-starter checked><span class="sdk-choice-text">Keep the starter content (${starterCount} ${starterCount === 1 ? 'object' : 'objects'}, made once when a ${e(word('space'))} is made)</span></label>`
-    : `<p class="hint">${starterCount} ${starterCount === 1 ? 'object' : 'objects'}, made once when a ${e(word('space'))} is made.</p>`}` : '';
+    : `<p class="sdk-card-sub">${starterCount} ${starterCount === 1 ? 'object' : 'objects'}, made once when a ${e(word('space'))} is made.</p>`}` : '';
   const more = nameFields + settingBlock + starterBlock;
-  return `<details class="tp-module" data-tm="${e(m.id)}"><summary class="tp-module-head">${head}<span class="hint tp-module-sum">${e(pieces.join(', '))}</span>${used ? `<span class="tp-layout-missing tp-uses" id="${noteId}" data-tm-uses role="status"></span>` : ''}</summary><div class="tp-module-body">${more}</div></details>`;
+  return `<details class="tp-module" data-tm="${e(m.id)}"><summary class="tp-module-head">${head}<span class="sdk-card-sub tp-module-sum">${e(pieces.join(', '))}</span>${used ? `<span class="tp-layout-missing tp-uses" id="${noteId}" data-tm-uses role="status"></span>` : ''}</summary><div class="tp-module-body">${more}</div></details>`;
 }
 export function modulesHtml(t, { editable, catalog, word }) {
   const plain = catalog.filter((m) => !PLANNER_IDS.includes(m.id));
   const plans = catalog.filter((m) => PLANNER_IDS.includes(m.id));
-  const group = (title, hint, list) => (list.length ? `<h3>${e(title)}</h3>${hint ? `<p class="hint">${hint}</p>` : ''}<div class="tp-modules">${list.map((m) => moduleRow(t, m, { editable, word })).join('')}</div>` : '');
-  return group(word('module', { many: true, cap: true }), editable ? `Tick the ${e(word('module', { many: true }))} this template sets up. Which ${e(word('module', { many: true }))} are on is set for the ${e(word('environment'))}, not by the template.` : '', plain)
-    + group('Plans', `Alternatives: a template offers the planner that fits.`, plans);
+  const group = (title, hint, more, list) => (list.length ? `<section class="sdk-section"><h4 class="sdk-section-title">${e(title)}</h4>${hint ? `<span class="sdk-hint">${hint}</span>` : ''}${more ? moreHtml(`<p>${more}</p>`) : ''}<div class="tp-modules">${list.map((m) => moduleRow(t, m, { editable, word })).join('')}</div></section>` : '');
+  return group(word('module', { many: true, cap: true }), editable ? `Tick the ${e(word('module', { many: true }))} this template sets up.` : '', editable ? `Which ${e(word('module', { many: true }))} are on is set for the ${e(word('environment'))}, not by the template.` : '', plain)
+    + group('Plans', 'Alternatives: a template offers the planner that fits.', '', plans);
 }
 export function readModules(root, t, { editing = true } = {}) {
   const modules = {};
@@ -326,10 +329,10 @@ function labelRows(m, entry, editable) {
   return Object.entries(m.labels).map(([key, own]) => {
     const w = (entry.labels && entry.labels[key]) || null;
     const name = cap(key);
-    if (!editable) return line(name, w ? `${e(w.one)} / ${e(w.many)}` : `<span class="hint">${e(own.one)} / ${e(own.many)}, the usual</span>`);
+    if (!editable) return line(name, w ? `${e(w.one)} / ${e(w.many)}` : `<span class="sdk-card-sub">${e(own.one)} / ${e(own.many)}, the usual</span>`);
     return `<div class="tf-word" data-tm-label="${e(key)}" role="group" aria-label="${e(`${m.name}: ${name}`)}"><strong class="tf-word-name">${e(name)}</strong>`
-      + `<label><span class="field-label">Singular</span><input type="text" data-tm-part="one" maxlength="30" autocomplete="off" spellcheck="false" value="${e(w ? w.one : '')}" placeholder="${e(own.one)}" aria-label="${e(`${m.name}: ${name}, singular`)}"></label>`
-      + `<label><span class="field-label">Plural</span><input type="text" data-tm-part="many" maxlength="30" autocomplete="off" spellcheck="false" value="${e(w ? w.many : '')}" placeholder="${e(own.many)}" aria-label="${e(`${m.name}: ${name}, plural`)}"></label><span></span></div>`;
+      + `<label><span class="sdk-label">Singular</span><input type="text" data-tm-part="one" maxlength="30" autocomplete="off" spellcheck="false" value="${e(w ? w.one : '')}" placeholder="${e(own.one)}" aria-label="${e(`${m.name}: ${name}, singular`)}"></label>`
+      + `<label><span class="sdk-label">Plural</span><input type="text" data-tm-part="many" maxlength="30" autocomplete="off" spellcheck="false" value="${e(w ? w.many : '')}" placeholder="${e(own.many)}" aria-label="${e(`${m.name}: ${name}, plural`)}"></label><span></span></div>`;
   }).join('');
 }
 export function moduleLabelsHtml(t, { editable, catalog, word }) {
@@ -340,7 +343,7 @@ export function moduleLabelsHtml(t, { editable, catalog, word }) {
     const rows = labelRows(m, entry, editable);
     return `<section class="tp-label-group" data-tml="${e(m.id)}" aria-label="${e(entry.name || m.name)}"><h4>${iconTag(entry.icon || m.icon || 'puzzle-piece')} ${e(entry.name || m.name)}</h4>${editable ? `<div class="tf-words">${rows}</div>` : `<dl class="tf-read">${rows}</dl>`}</section>`;
   }).join('');
-  return `<div class="tf-labels tp-module-labels"><h3>${e(word('module', { cap: true }))} words</h3><p class="hint">The words each ${e(word('module'))} uses for the things it holds, such as an event or a task. ${editable ? 'Leave a word blank for the usual one. Give both the singular and the plural.' : ''}</p>${groups}</div>`;
+  return `<section class="sdk-section tp-module-labels"><h4 class="sdk-section-title">${e(word('module', { cap: true }))} words</h4><span class="sdk-hint">What each ${e(word('module'))} calls the things it holds.</span>${moreHtml(`<p>Such as an event or a task.${editable ? ' Leave a word blank for the usual one. Give both the singular and the plural.' : ''}</p>`)}${groups}</section>`;
 }
 // The template's `modules` with each module's words as the fields say: `{ modules }`, or {} when the page drew none of them (no module
 // the template lists has words). A module the page did not draw is kept as it is.

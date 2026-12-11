@@ -24,9 +24,9 @@ function say(el, text, error = false) {
 // The top bar's destinations the host knows (server/destinations.js), each with the setting that shows it and the line
 // under its switch. A module offers one by declaring its main part (surfaces.destination).
 const DESTINATIONS = [
-  { id: 'calendar', key: 'showCalendar', hint: () => fill('events and tasks from every {space} in one place.') },
-  { id: 'map', key: 'showMap', hint: () => fill('places from every {space} on one map.') },
-  { id: 'todo', key: 'showTodo', hint: () => fill('tasks from every {space} in one list.') },
+  { id: 'calendar', key: 'showCalendar', hint: () => fill('Events and tasks from every {space} in one place.') },
+  { id: 'map', key: 'showMap', hint: () => fill('Places from every {space} on one map.') },
+  { id: 'todo', key: 'showTodo', hint: () => fill('Tasks from every {space} in one list.') },
 ];
 const SHARING = [
   { key: 'calendarFeeds', input: 'set-calendar-feeds', hint: 'calendar-feeds-hint' },
@@ -113,9 +113,8 @@ export async function moduleConfigMarkup() {
 // One module's configuration, drawn into the #config markup in the document (this page's, or the copy in a module's place
 // on Manage). `live()` says whether that copy is still the one shown: a draw that waited on the server and was replaced
 // in the meantime stops there, so it never fills the next module's copy. Manage passes `modules`, the environment settings
-// list (GET /api/module-settings/environment) it read once, so it is not asked again for each module, and `place: true`, so
-// the settings' help follows the settings place's helper rule (renderModuleSettings).
-export async function drawModuleConfig(m, { live = () => true, modules = null, place = false } = {}) {
+// list (GET /api/module-settings/environment) it read once, so it is not asked again for each module.
+export async function drawModuleConfig(m, { live = () => true, modules = null } = {}) {
   const name = m.displayName || m.name;
   $('config').hidden = false;
   $('cfg-icon').classList.add(`fa-${m.displayIcon || m.icon}`);
@@ -136,24 +135,25 @@ export async function drawModuleConfig(m, { live = () => true, modules = null, p
   }
   // The first draw from the list given; a redraw (a region cut in) asks the server again.
   let given = Array.isArray(modules) ? modules.filter((x) => x.id === m.id) : null;
-  const showSettings = () => { const list = given; given = null; return renderModuleSettings($('settings'), { scope: 'environment', only: m.id, heading: false, place, ...(list ? { modules: list } : {}) }); };
+  const showSettings = () => { const list = given; given = null; return renderModuleSettings($('settings'), { scope: 'environment', only: m.id, heading: false, ...(list ? { modules: list } : {}) }); };
   const hostSections = await wireHostSections(m, name, live);
   if (!live()) return;
   if (!mine('environment')) {
     $('cfg-none').hidden = hostSections;
   } else if (!m.enabled) {
     $('cfg-off').hidden = false;
-    $('cfg-off').textContent = `Turn ${name} on (Manage > ${word('module', { many: true, cap: true })}) to change its settings.`;
+    $('cfg-off').textContent = `Turn ${name} on to change its settings.`;
   } else {
     await showSettings();
   }
   if (!live()) return;
   if (m.geocoder && m.enabled) wireCache(m.id);
   if (m.regionSource && m.enabled) wireRegion(m, showSettings);
-  const others = [mine('space') && `each ${word('space')}'s ${word('moderator', { many: true })} choose some in the ${word('space')}'s ${word('module')} settings`, mine('person') && 'each person chooses some in their own profile'].filter(Boolean);
+  // Where its other settings are, one short line each (the helper rule).
+  const others = [mine('space') && `More in each ${word('space')}'s configuration.`, mine('person') && 'More in each person\'s profile.'].filter(Boolean);
   if (others.length) {
     $('cfg-other').hidden = false;
-    $('cfg-other').textContent = `Also: ${others.join('; ')}.`;
+    $('cfg-other').textContent = others.join(' ');
   }
 }
 
@@ -209,7 +209,7 @@ async function wireHostSections(m, name, live = () => true) {
       const input = $(s.input);
       const shown = s.key in reasons; // a module takes part in the switches it has a use for
       input.closest('label').hidden = !shown;
-      $(s.hint).hidden = !shown;
+      $(s.hint).hidden = !shown; // inside the row, so it goes with it
       // Whatever the server says: { reason } as it answers now, or a plain sentence.
       const why = reasons[s.key];
       if (shown) drawSwitch(input, $(s.hint), settings[s.key] === true, typeof why === 'string' ? why : why?.reason || '', approver);
@@ -247,7 +247,7 @@ async function wireHostSections(m, name, live = () => true) {
     $('cfg-sharing').hidden = false;
     if (!m.enabled) {
       $('sharing-off').hidden = false;
-      $('sharing-off').textContent = `${name} is off, so none of these work until it is on.`;
+      $('sharing-off').textContent = `${name} is off, so none of these work yet.`;
     }
     for (const s of SHARING) $(s.input).addEventListener('change', (event) => save(event.target, s.key, $('calendar-feeds-status')));
     const makePublished = async () => {
@@ -284,16 +284,23 @@ async function wireHostSections(m, name, live = () => true) {
     for (const d of mains) {
       const label = document.createElement('label');
       label.className = 'sdk-choice-row';
+      // A switch row as the settings place draws one: its words, then the switch (public/space-setup.js, switchRow).
+      const text = document.createElement('span');
+      text.className = 'sdk-choice-text';
+      const words = document.createElement('span');
+      words.className = 'sdk-choice-label';
+      words.textContent = 'Show in the menu';
+      const hint = document.createElement('span');
+      hint.className = 'sdk-choice-desc';
+      hint.id = `show-${d.id}-hint`;
+      hint.textContent = d.hint();
+      text.append(words, hint);
       const input = document.createElement('input');
       Object.assign(input, { id: `set-show-${d.id}`, type: 'checkbox', className: 'sdk-switch' });
       input.setAttribute('role', 'switch');
       input.setAttribute('aria-describedby', `show-${d.id}-hint`);
-      label.append(input, ' Show in the menu');
-      const hint = document.createElement('p');
-      hint.className = 'hint';
-      hint.id = `show-${d.id}-hint`;
-      hint.textContent = `Adds ${name} to the menu: ${d.hint()}`;
-      $('top-bar-checks').append(label, hint);
+      label.append(text, input);
+      $('top-bar-checks').append(label);
       input.addEventListener('change', (event) => save(event.target, d.key, $('top-bar-status'), () => {
         refreshDestinations(); // the bar's entry comes or goes on this page too
       }));

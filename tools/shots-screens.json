@@ -253,8 +253,8 @@
    "id": "profile-profile",
    "family": "Profile tabs",
    "as": "mia",
-   "url": "/profile#profile",
-   "wait": ".subtab",
+   "url": "/profile#account",
+   "wait": "#profile-content-account:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -263,7 +263,7 @@
    "family": "Profile tabs",
    "as": "mia",
    "url": "/profile#spaces",
-   "wait": ".subtab",
+   "wait": "#profile-content-spaces:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -1878,7 +1878,7 @@
    "id": "profile-background-picker",
    "family": "Dialogs and sheets",
    "as": "mia",
-   "url": "/profile#profile",
+   "url": "/profile#pictures",
    "wait": "#background-library",
    "steps": [
     {

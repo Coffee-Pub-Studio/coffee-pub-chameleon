@@ -289,11 +289,13 @@ await test('pages: Profile\'s Calendar feed section and the owner\'s row, Manage
   for (const id of feedIds) assert.ok(onProfile.has(id), `public/profile.html has #${id}`);
   // Step 5 of plan-space-calendars.md: the section is Addresses, going out, on the Calendars tab, after Your calendars,
   // coming in; Everything first, then one row per space from the template.
-  assert.match(profileHtml, /<section class="[^"]+" id="section-feed" hidden>\s*<h2>Addresses, going out<\/h2>/, 'the section is called Addresses, going out and starts hidden');
-  const calendarsTab = profileHtml.slice(profileHtml.indexOf('id="tab-calendars"'), profileHtml.indexOf('id="tab-spaces"'));
-  assert.ok(calendarsTab.includes('id="section-external"') && calendarsTab.includes('id="section-feed"'), 'both sections are on the Calendars tab');
+  assert.match(profileHtml, /<section class="[^"]+" id="section-feed" hidden>\s*<h4 class="sdk-section-title">Addresses, going out<\/h4>/, 'the section is called Addresses, going out and starts hidden');
+  const calendarsTab = profileHtml.slice(profileHtml.indexOf('data-part="calendars"'), profileHtml.indexOf('data-part="spaces"'));
+  assert.ok(calendarsTab.includes('id="section-external"') && calendarsTab.includes('id="section-feed"'), 'both sections are in the Calendar section');
   assert.ok(calendarsTab.indexOf('id="section-external"') < calendarsTab.indexOf('id="section-feed"'), 'coming in, then going out');
-  assert.match(profileHtml, /<button class="subtab" data-tab="calendars" type="button" hidden>Calendars<\/button>/, 'the tab is Calendars, hidden until there is something to show');
+  // Profile is a settings place (plan-settings-cleanup.md, step 5): Calendars sits under Modules, hidden until there is something to show.
+  assert.match(profileJs, /\{ id: 'modules', heading: 'Modules', items: \[[^\n]*itemOf\('calendars', \{ hidden: true \}\)/, 'the section is under Modules and starts hidden');
+  assert.match(profileJs, /place\.setShown\('calendars', shown\);/, 'shown once there is something to show');
   assert.match(calendarsTab, /<li class="address-row" id="feed-row">[\s\S]*?<strong class="address-name">Everything<\/strong>\s*<span class="sdk-status" id="feed-row-state">/, 'Everything is the first row, with the owner\'s pill');
   assert.match(profileHtml, /<template id="address-row-template">\s*<li class="address-row" data-space>/, 'a space row comes from the template');
   assert.ok(profileHtml.includes('Copy it now. It will not be shown again.'), 'the address is said to be shown once');
@@ -324,7 +326,7 @@ await test('pages: Profile\'s Calendar feed section and the owner\'s row, Manage
   // The switch moved to Calendar's Configure page, with its id (plan-space-calendars.md, section 4); Manage keeps a pointer.
   const configHtml = read('public/module-config.html');
   const configJs = read('public/module-config.js');
-  assert.match(configHtml, /<input id="set-calendar-feeds" type="checkbox" class="sdk-switch" role="switch" aria-describedby="calendar-feeds-hint"><span class="sdk-choice-text">Private addresses<\/span><\/label>/, 'the Configure page has the Private addresses switch');
+  assert.match(configHtml, /<label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">Private addresses<\/span><span class="sdk-choice-desc" id="calendar-feeds-hint" data-fill>[^<]+<\/span><\/span><input id="set-calendar-feeds" type="checkbox" class="sdk-switch" role="switch" aria-describedby="calendar-feeds-hint"><\/label>/, 'the Configure page has the Private addresses switch, its line in its row');
   assert.ok(ids(configHtml).has('calendar-feeds-hint') && ids(configHtml).has('calendar-feeds-status'));
   assert.ok(!ids(adminHtml).has('set-calendar-feeds') && !ids(adminHtml).has('calendar-feeds-settings'), 'Manage no longer has the switch or its panel');
   assert.ok(!ids(adminHtml).has('calendar-sharing-pointer') && !adminJs.includes('renderSharingPointer'), 'Manage\'s one-release pointer to where it went is gone');
@@ -361,7 +363,7 @@ await test('pages: the Configure page stops for a member and links owners to Mod
   assert.match(onFail, /if \(err\.status === 401\) location\.href = `\/login\?next=/, 'only a 401 goes to sign-in');
   assert.match(onFail, /err\.status === 403 \? `Only \$\{word\('owner', \{ many: true \}\)\} can change this\.`/, 'a 403 says who can');
   assert.equal((configJs.match(/location\.href = `\/login/g) || []).length, 1, 'no other way to sign-in');
-  assert.match(configHtml, /<p class="hint" id="cfg-denied" role="status" hidden><\/p>/);
+  assert.match(configHtml, /<p class="sdk-card-sub" id="cfg-denied" role="status" hidden><\/p>/);
   assert.match(configJs, /api\('GET', '\/api\/me'\)\.then\(\(r\) => hasOwnerRights\(r\.user\)\)/, 'owners and the admin get the link to Modules');
   assert.match(configJs, /typeof why === 'string' \? why : why\?\.reason \|\| ''/, 'whatever reason the server sends is drawn');
   const profileJs = read('public/profile.js');

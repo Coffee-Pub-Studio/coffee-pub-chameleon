@@ -13,7 +13,7 @@ import { openSpaceAdd } from '/space-add.js';
 import { confirmDialog } from '/confirm.js';
 import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
-import { createSettingsPlace, writePreview } from '/settings-place.js';
+import { createSettingsPlace, writePreview, moreHtml } from '/settings-place.js';
 import { welcomeHtml } from '/welcome-note.js';
 import { mountAgentPage, agentName } from '/agent-page.js';
 import { drawMadeMark } from '/made-mark.js';
@@ -336,9 +336,12 @@ async function showCredits() {
           meta.append(a);
         }
         li.append(meta);
-        const more = make('details', '', 'credit-text');
+        // The shared More disclosure (.sdk-more, public/settings-place.js), worded "Licence text".
+        const more = make('details', '', 'sdk-more');
         more.append(make('summary', 'Licence text'));
-        more.append(make('p', [c.notice, `Licence: ${c.licence}. The full text is kept in the source, at ${c.licenceFile}.`].filter(Boolean).join('\n'), 'sdk-card-sub credit-notice'));
+        const moreBody = make('div', '', 'sdk-more-body');
+        moreBody.append(make('p', [c.notice, `Licence: ${c.licence}. The full text is kept in the source, at ${c.licenceFile}.`].filter(Boolean).join('\n'), 'credit-notice'));
+        more.append(moreBody);
         li.append(more);
         ul.append(li);
       }
@@ -1645,7 +1648,7 @@ function uploadedChecks(m) {
   const parts = [];
   if (list.length) {
     const rest = list.slice(FINDINGS_SHOWN);
-    parts.push(`<div class="module-findings"><p class="sdk-card-sub"><strong>The check found ${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at.</strong> It is advice only; ${escapeHtml(word('module', { a: true }))} with findings still installs.</p>${findingGroups(list.slice(0, FINDINGS_SHOWN))}${rest.length ? `<details class="module-findings-more"><summary>Show all ${list.length}</summary>${findingGroups(rest)}</details>` : ''}</div>`);
+    parts.push(`<div class="module-findings"><p class="sdk-card-sub"><strong>The check found ${list.length} ${list.length === 1 ? 'thing' : 'things'} to look at.</strong> It is advice only; ${escapeHtml(word('module', { a: true }))} with findings still installs.</p>${findingGroups(list.slice(0, FINDINGS_SHOWN))}${rest.length ? moreHtml(findingGroups(rest), { label: `Show all ${list.length}` }) : ''}</div>`);
   }
   const run = m.serverRun;
   if (run) {
@@ -2346,7 +2349,7 @@ async function drawModuleSettings(m, key) {
   try {
     // The one list of environment settings, read with the module list (renderModuleSettings' `modules`); help over a line
     // goes behind More, as in every settings place.
-    await drawModuleConfig(m, { live, modules: envModules, place: true });
+    await drawModuleConfig(m, { live, modules: envModules });
   } catch (err) {
     if (live()) sayModules(err.message, true);
   }

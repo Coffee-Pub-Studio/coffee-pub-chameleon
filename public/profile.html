@@ -19,292 +19,295 @@
 <body>
   <header class="topbar"></header>
 
-  <main class="admin">
-    <!-- Profile's tabs: profile.js marks them data-top-bar, so renderPageBar() puts them in the top bar (page-tabs.js, #262,
-         #263); the page bar's row is left for navigation inside a tab. data-icon is each tab's icon in the header's menu on
-         a phone. Calendars is the Calendar module's tab, named and given its icon by profile.js as the environment shows the
-         module; any other module with personal settings gets a tab of its own after it (profile.js, buildModuleTabs()), and a
-         module's tab shows only while the module is on. -->
-    <nav class="subtabs" id="subtabs">
-      <button class="subtab active" data-tab="profile" type="button" data-icon="user">Profile</button>
-      <button class="subtab" data-tab="conference" type="button" data-icon="video" hidden>Conference</button>
-      <button class="subtab" data-tab="spaces" type="button" data-icon="door-open" data-fill>{Spaces}</button>
-      <button class="subtab" data-tab="calendars" type="button" hidden>Calendars</button>
-    </nav>
-
-    <section class="tab-stack" id="tab-profile">
-      <section class="panel" id="section-account">
-        <div class="profile-head">
-          <div class="slot" id="portrait-slot" data-slot-name="Profile picture"><div class="slot-pick-wrap"><label class="slot-pick big" title="Click to change your image"><img id="portrait" alt=""><span class="unset">not set</span><input type="file" id="portrait-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" id="portrait-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button></div></div>
-          <div class="profile-title">
-            <h1 id="name"></h1>
-            <p class="hint" id="portrait-hint"></p>
-            <p class="status" id="status"></p>
+  <!-- Profile is on the settings place (plan-settings-cleanup.md, step 5; public/settings-place.js): a side list of sections in
+       two groups, one section shown at a time, and on a phone a selector at the top.
+         the person's own   Account (picture, name, role, GitHub), Sign-in (two-step, personal link), Look (theme),
+                            Pictures (background, default profile images) and the {spaces} (pictures and role in each);
+         Modules            Conference (the call settings), Calendars (the Calendar's settings and calendars), then one
+                            section per other module with settings of your own while it is on (profile.js, buildModuleTabs()).
+       Each part's markup is below (#profile-parts, one [data-part] per section) and is moved into its section once, so every
+       element keeps its id and its listeners. Saving is each part's own, as before: things save as they change; an owner
+       editing someone saves the account with its own Save. -->
+  <main class="admin profile-page" id="profile">
+    <div id="profile-parts" hidden>
+      <div data-part="account">
+        <section class="sdk-section" aria-labelledby="account-picture-title">
+          <h4 class="sdk-section-title" id="account-picture-title">Picture</h4>
+          <div class="profile-head">
+            <div class="slot" id="portrait-slot" data-slot-name="Profile picture"><div class="slot-pick-wrap"><label class="slot-pick big" title="Click to change your image"><img id="portrait" alt=""><span class="unset">not set</span><input type="file" id="portrait-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" id="portrait-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button></div></div>
+            <div class="profile-title">
+              <strong class="profile-name" id="name"></strong>
+              <span class="sdk-hint" id="portrait-hint"></span>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>It shows next to the name in the header and on the tile in the call. Square pictures look best. It is not a picture the recording uses: those are under Pictures.</p></div></details>
+              <p class="status" id="status" role="status"></p>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <p class="hint" id="account-hint">Set in Manage. Ask whoever runs this server to change any of these.</p>
-        <div class="facts" id="account-facts">
-          <div class="fact"><span class="fact-key">Display name</span><span class="fact-value" id="f-name"></span></div>
-          <div class="fact"><span class="fact-key">Username</span><span class="fact-value" id="f-login"></span></div>
-          <div class="fact"><span class="fact-key">Role</span><span class="fact-value" id="f-role"></span></div>
-          <div class="fact"><span class="fact-key">Password</span><span class="fact-value" id="f-password"></span></div>
-        </div>
-        <div class="facts" id="account-fields" hidden>
-          <label class="sdk-field"><span class="sdk-label">Display name</span><input id="e-name" type="text" maxlength="40"></label>
-          <label class="sdk-field"><span class="sdk-label">Username</span><input id="e-login" type="text" maxlength="40" autocapitalize="off"></label>
-          <label class="sdk-field"><span class="sdk-label">Role</span><select id="e-role" data-fill><option value="member">{Member}</option><option value="owner">{Owner}</option></select><span class="sdk-hint" id="e-role-note" hidden></span></label>
-          <label class="sdk-field"><span class="sdk-label">New password <span class="sdk-optional">(optional)</span></span><span class="row reveal-row"><input id="e-password" aria-label="New password" type="password" maxlength="200" placeholder="leave empty to keep" autocomplete="new-password"><button class="btn btn-small" type="button" data-reveal="e-password" aria-pressed="false">Show</button></span></label>
-        </div>
-        <div class="row" id="account-save-row" hidden>
-          <button class="btn btn-primary btn-small" id="account-save" type="button">Save</button>
-          <button class="btn btn-small" id="account-clear-password" type="button">Remove password</button>
-          <span class="status" id="account-status"></span>
-        </div>
-        <!-- Two-step sign-in: a code from an authenticator app after the password (plans/plan-mfa.md). Your own to turn on
-             and off; an admin editing someone can only reset theirs; an admin under the server's lockout bypass can reset
-             their own with the password. The whole row is hidden when the server does not offer it. -->
-        <div class="row" id="mfa-row" hidden>
-          <span class="field-label">Two-step sign-in</span>
-          <span class="sdk-status" id="mfa-state">off</span>
-          <button class="btn btn-small btn-primary" id="mfa-on" type="button" hidden>Turn on</button>
-          <button class="btn btn-small" id="mfa-off" type="button" hidden>Turn off</button>
-          <button class="btn btn-small btn-danger" id="mfa-reset" type="button" hidden>Reset their second factor</button>
-          <button class="btn btn-small btn-danger" id="mfa-self-reset" type="button" hidden>Reset my second factor</button>
-          <span class="hint" id="mfa-hint"></span>
-        </div>
-        <div class="mfa-block" id="mfa-block" hidden></div>
-        <div class="row" id="link-row">
-          <span class="field-label">Personal link</span>
-          <code class="key link" id="link-value">off</code>
-          <button class="btn btn-small" id="link-copy" type="button">Copy</button>
-          <span id="link-edit-actions" hidden>
-            <button class="btn btn-small" id="link-new" type="button">Create</button>
-            <button class="btn btn-small btn-danger" id="link-off" type="button">Turn off</button>
-          </span>
-        </div>
+        <section class="sdk-section" aria-labelledby="account-title">
+          <h4 class="sdk-section-title" id="account-title">Account</h4>
+          <span class="sdk-hint" id="account-hint">Ask whoever runs this server to change these.</span>
+          <div class="profile-facts" id="account-facts">
+            <div class="sdk-field"><span class="sdk-label">Display name</span><span class="fact-value" id="f-name"></span></div>
+            <div class="sdk-field"><span class="sdk-label">Username</span><span class="fact-value" id="f-login"></span></div>
+            <div class="sdk-field"><span class="sdk-label">Role</span><span class="fact-value" id="f-role"></span></div>
+            <div class="sdk-field"><span class="sdk-label">Password</span><span class="fact-value" id="f-password"></span></div>
+          </div>
+          <div class="profile-facts" id="account-fields" hidden>
+            <label class="sdk-field"><span class="sdk-label">Display name</span><input id="e-name" type="text" maxlength="40"></label>
+            <label class="sdk-field"><span class="sdk-label">Username</span><input id="e-login" type="text" maxlength="40" autocapitalize="off"></label>
+            <label class="sdk-field"><span class="sdk-label">Role</span><select id="e-role" data-fill><option value="member">{Member}</option><option value="owner">{Owner}</option></select><span class="sdk-hint" id="e-role-note" hidden></span></label>
+            <label class="sdk-field"><span class="sdk-label">New password <span class="sdk-optional">(optional)</span></span><span class="row reveal-row"><input id="e-password" aria-label="New password" type="password" maxlength="200" placeholder="leave empty to keep" autocomplete="new-password"><button class="btn btn-small" type="button" data-reveal="e-password" aria-pressed="false">Show</button></span></label>
+          </div>
+          <div class="row" id="account-save-row" hidden>
+            <button class="btn btn-primary btn-small" id="account-save" type="button">Save</button>
+            <button class="btn btn-small" id="account-clear-password" type="button">Remove password</button>
+            <span class="status" id="account-status" role="status"></span>
+          </div>
+        </section>
 
         <!-- GitHub (plan-github-full-sync.md, section 4): your own GitHub account, linked by signing in to GitHub through the
              server's GitHub app, so your GitHub assignments show as you in plans that follow GitHub. Your own profile only. -->
-        <div class="row" id="github-row" hidden>
-          <span class="field-label">GitHub</span>
-          <span class="sdk-status" id="github-state">not linked</span>
-          <button class="btn btn-small btn-primary" id="github-link" type="button" hidden>Link your GitHub account</button>
-          <button class="btn btn-small" id="github-unlink" type="button" hidden>Unlink</button>
-          <span class="hint" id="github-hint"></span>
-          <span class="status" id="github-status" role="status"></span>
-        </div>
+        <section class="sdk-section" id="github-row" aria-labelledby="github-title" hidden>
+          <h4 class="sdk-section-title" id="github-title">GitHub</h4>
+          <div class="row">
+            <span class="sdk-status" id="github-state">not linked</span>
+            <button class="btn btn-small btn-primary" id="github-link" type="button" hidden>Link your GitHub account</button>
+            <button class="btn btn-small" id="github-unlink" type="button" hidden>Unlink</button>
+            <span class="status" id="github-status" role="status"></span>
+          </div>
+          <span class="sdk-hint" id="github-hint"></span>
+        </section>
 
-        <div class="row danger-row" id="danger-row" hidden>
-          <button class="btn btn-small" id="mute-btn" type="button">Mute mic</button>
-          <button class="btn btn-small" id="kick-btn" type="button">Kick</button>
-          <button class="btn btn-small btn-danger" id="delete-btn" type="button">Delete user</button>
-        </div>
-      </section>
+        <!-- An owner editing someone: their call and their account, each at once. -->
+        <section class="sdk-section" id="danger-row" aria-labelledby="danger-title" hidden>
+          <h4 class="sdk-section-title" id="danger-title">Call and account</h4>
+          <div class="row">
+            <button class="btn btn-small" id="mute-btn" type="button">Mute mic</button>
+            <button class="btn btn-small" id="kick-btn" type="button">Kick</button>
+            <button class="btn btn-small btn-danger" id="delete-btn" type="button">Delete user</button>
+          </div>
+        </section>
+      </div>
 
-      <section class="panel" id="section-background">
-        <h2>Background</h2>
-        <p class="hint" id="background-hint"></p>
-        <div class="row">
-          <div class="slot" id="background-slot" data-slot-name="Background picture"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img id="background" alt=""><span class="unset">not set</span><input type="file" id="background-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" id="background-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button></div><button class="btn btn-small slot-library" id="background-library" type="button">Choose from the library</button></div>
-        </div>
-      </section>
+      <div data-part="signin">
+        <!-- Two-step sign-in: a code from an authenticator app after the password (plans/plan-mfa.md). Your own to turn on
+             and off; an admin editing someone can only reset theirs; an admin under the server's lockout bypass can reset
+             their own with the password. The whole group is hidden when the server does not offer it. -->
+        <section class="sdk-section" id="mfa-row" aria-labelledby="mfa-title" hidden>
+          <h4 class="sdk-section-title" id="mfa-title">Two-step sign-in</h4>
+          <div class="row">
+            <span class="sdk-status" id="mfa-state">off</span>
+            <button class="btn btn-small btn-primary" id="mfa-on" type="button" hidden>Turn on</button>
+            <button class="btn btn-small" id="mfa-off" type="button" hidden>Turn off</button>
+            <button class="btn btn-small btn-danger" id="mfa-reset" type="button" hidden>Reset their second factor</button>
+            <button class="btn btn-small btn-danger" id="mfa-self-reset" type="button" hidden>Reset my second factor</button>
+          </div>
+          <span class="sdk-hint" id="mfa-hint"></span>
+          <div class="mfa-block" id="mfa-block" hidden></div>
+        </section>
+        <section class="sdk-section" id="link-row" aria-labelledby="link-title">
+          <h4 class="sdk-section-title" id="link-title">Personal link</h4>
+          <div class="row">
+            <code class="key link" id="link-value">off</code>
+            <button class="btn btn-small" id="link-copy" type="button">Copy</button>
+            <span id="link-edit-actions" hidden>
+              <button class="btn btn-small" id="link-new" type="button">Create</button>
+              <button class="btn btn-small btn-danger" id="link-off" type="button">Turn off</button>
+            </span>
+          </div>
+          <span class="sdk-hint">It signs in without a password, so keep it private.</span>
+        </section>
+      </div>
 
       <!-- Your own theme (plan-templates-redesign.md, decision 13): one of this environment's themes, or the environment's own.
            Light or dark is the switch in the menu. Shown on your own profile only. -->
-      <section class="panel" id="section-theme" hidden>
-        <h2>Theme</h2>
-        <p class="hint" data-fill>The colours you see. Your choice is yours alone; everyone else keeps the {environment}'s.</p>
-        <div class="row">
-          <label class="sdk-field"><span class="sdk-label">Theme</span><select id="theme-pick"></select></label>
+      <div data-part="look">
+        <section class="sdk-section" id="section-theme" aria-labelledby="theme-title" hidden>
+          <h4 class="sdk-section-title" id="theme-title">Theme</h4>
+          <label class="sdk-field"><span class="sdk-label">Theme</span><select id="theme-pick"></select><span class="sdk-hint" data-fill>Only you see it; others keep the {environment}'s.</span></label>
           <span class="status" id="theme-status" role="status"></span>
-        </div>
-      </section>
+        </section>
+      </div>
 
-      <section class="panel" id="section-images">
-        <h2 id="images-heading">Default Profile Images</h2>
-        <p class="hint" data-fill>The pictures OBS shows when nothing more specific applies. Once {a space} has its own set, that {space}'s pictures take over there instead of these.</p>
-        <div id="other-images">
-          <h3>Participant</h3>
-          <p class="hint" id="player-images-hint">The participant's video box. Offline shows the Offline picture (or nothing). Online shows the camera, or the Online picture when the camera is off. Talking and muted lay their pictures on top, and draw the borders set under Settings.</p>
-          <div class="slots" data-slot-group="Participant">
-            <div class="slot" data-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
-            <div class="slot" data-slot="player"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
-            <div class="slot" data-slot="playerTalking"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
-            <div class="slot" data-slot="playerMuted"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
-            <div class="slot" data-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
-            <div class="slot" data-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
+      <div data-part="pictures">
+        <section class="sdk-section" id="section-background" aria-labelledby="background-title">
+          <h4 class="sdk-section-title" id="background-title">Background</h4>
+          <div class="slot" id="background-slot" data-slot-name="Background picture"><div class="slot-pick-wrap"><label class="slot-pick" title="Click to change"><img id="background" alt=""><span class="unset">not set</span><input type="file" id="background-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" id="background-clear" type="button" data-tip="Remove" aria-label="Remove">&times;</button></div><button class="btn btn-small slot-library" id="background-library" type="button">Choose from the library</button></div>
+          <span class="sdk-hint" id="background-hint"></span>
+          <details class="sdk-more" id="background-more"><summary>More</summary><div class="sdk-more-body"><p id="background-more-text"></p></div></details>
+        </section>
+
+        <section class="sdk-section" id="section-images" aria-labelledby="images-heading">
+          <h4 class="sdk-section-title" id="images-heading">Default profile images</h4>
+          <span class="sdk-hint">OBS shows these when nothing more specific applies.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>Once {a space} has its own set, that {space}'s pictures take over there instead of these.</p></div></details>
+          <div class="profile-image-groups" id="other-images">
+            <div class="sdk-field sdk-field-wide">
+              <span class="sdk-label">Participant</span>
+              <div class="slots" data-slot-group="Participant">
+                <div class="slot" data-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
+                <div class="slot" data-slot="player"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
+                <div class="slot" data-slot="playerTalking"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
+                <div class="slot" data-slot="playerMuted"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
+                <div class="slot" data-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
+                <div class="slot" data-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
+              </div>
+              <span class="sdk-hint" id="player-images-hint"></span>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Offline shows the Offline picture (or nothing). Online shows the camera, or the Online picture when the camera is off. Talking and muted lay their pictures on top, and draw the borders set in Manage.</p></div></details>
+            </div>
+            <div class="sdk-field sdk-field-wide">
+              <span class="sdk-label">Character</span>
+              <div class="slots" data-slot-group="Character">
+                <div class="slot" data-slot="characterOffline"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
+                <div class="slot" data-slot="character"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
+                <div class="slot" data-slot="talking"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
+                <div class="slot" data-slot="muted"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
+                <div class="slot" data-slot="characterAside"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
+                <div class="slot" data-slot="characterPrivate"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
+              </div>
+              <span class="sdk-hint" id="character-images-hint">A second box for OBS, drawn over a character bar.</span>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>Offline shows the Offline picture, Online the character picture, with Talking, Muted, {Aside} and Private laid on top for those states. Any picture left unset is transparent, so with no Online picture the box can sit over a character bar.</p></div></details>
+            </div>
           </div>
+        </section>
+      </div>
 
-          <h3>Character</h3>
-          <p class="hint" id="character-images-hint" data-fill>A second box for OBS. Offline shows the Offline picture, Online the character picture, with Talking, Muted, {Aside} and Private laid on top for those states. Any picture left unset is transparent, so with no Online picture the box can sit over a character bar.</p>
-          <div class="slots" data-slot-group="Character">
-            <div class="slot" data-slot="characterOffline"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
-            <div class="slot" data-slot="character"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
-            <div class="slot" data-slot="talking"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
-            <div class="slot" data-slot="muted"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
-            <div class="slot" data-slot="characterAside"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
-            <div class="slot" data-slot="characterPrivate"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
-          </div>
-        </div>
-
-      </section>
-    </section>
-
-    <!-- Conference (#263): the personal call settings, the personal counterpart of Manage > Modules > Conference. Shown
-         while the conference is on in this environment. An owner opening someone's profile sees only Background Style
-         (their own mic and camera setup is theirs). Each control saves as it changes, as before. -->
-    <section class="tab-stack" id="tab-conference" hidden>
-      <section class="panel" id="section-call">
-        <h2>Call Settings</h2>
-        <p class="hint" id="call-prefs-hint"></p>
-        <h3>Background</h3>
-        <div class="fields">
-          <label class="wide">Background Style<select id="cp-background">
-            <option value="none">Off (real background)</option>
-            <option value="blur">Blur</option>
-            <option value="image">Image Background</option>
-          </select></label>
-        </div>
-        <p class="hint" id="call-background-hint">Image Background uses the picture under Background on the Profile tab.</p>
+      <!-- Conference (#263): the personal call settings, the personal counterpart of Manage's Conference. Shown while the
+           conference is on in this environment. An owner opening someone's profile sees only Background style (their own
+           mic and camera setup is theirs). Each control saves as it changes, as before. -->
+      <div data-part="conference">
+        <span class="sdk-hint" id="call-prefs-hint"></span>
+        <section class="sdk-section" id="section-call" aria-labelledby="call-background-title">
+          <h4 class="sdk-section-title" id="call-background-title">Background</h4>
+          <div class="sdk-field"><span class="sdk-label" id="cp-background-label">Background style</span><div class="mf-switch sdk-segmented" id="cp-background" role="radiogroup" aria-labelledby="cp-background-label"><button type="button" class="mf-switch-btn" role="radio" data-value="none" aria-checked="true" tabindex="0">Off</button><button type="button" class="mf-switch-btn" role="radio" data-value="blur" aria-checked="false" tabindex="-1">Blur</button><button type="button" class="mf-switch-btn" role="radio" data-value="image" aria-checked="false" tabindex="-1">Image</button></div><span class="sdk-hint" id="call-background-hint">Image uses your background, under Pictures.</span></div>
+        </section>
         <div id="call-prefs-fields">
-          <h3>Microphone</h3>
-          <div class="fields">
-            <label>Talking<select id="cp-talk-mode"><option value="open">Open mic</option><option value="ptt">Push to talk</option></select></label>
-            <label>Mute / unmute key<button type="button" class="hotkey-input" id="cp-mute-key" title="Click, then press a key"></button></label>
-            <label>Push-to-talk key<button type="button" class="hotkey-input" id="cp-ptt-key" title="Click, then press a key"></button></label>
-            <label class="wide">Mic level <span class="hint" id="cp-gain-value">100%</span><input type="range" id="cp-gain" min="0" max="300" step="5"></label>
-            <label class="wide">Noise gate <span class="hint" id="cp-gate-value">off</span><input type="range" id="cp-gate" min="0" max="60" step="1"></label>
-            <div class="check-group wide">
-              <label class="sdk-choice-row"><input type="checkbox" id="cp-noise"><span class="sdk-choice-text">Noise suppression</span></label>
-              <label class="sdk-choice-row"><input type="checkbox" id="cp-echo"><span class="sdk-choice-text">Echo cancellation</span></label>
-              <label class="sdk-choice-row"><input type="checkbox" id="cp-agc"><span class="sdk-choice-text">Auto gain</span></label>
-            </div>
-          </div>
+          <section class="sdk-section" aria-labelledby="call-mic-title">
+            <h4 class="sdk-section-title" id="call-mic-title">Microphone</h4>
+            <div class="sdk-field"><span class="sdk-label" id="cp-talk-mode-label">Talking</span><div class="mf-switch sdk-segmented" id="cp-talk-mode" role="radiogroup" aria-labelledby="cp-talk-mode-label"><button type="button" class="mf-switch-btn" role="radio" data-value="open" aria-checked="true" tabindex="0">Open mic</button><button type="button" class="mf-switch-btn" role="radio" data-value="ptt" aria-checked="false" tabindex="-1">Push to talk</button></div></div>
+            <div class="sdk-field"><span class="sdk-label" id="cp-mute-key-label">Mute and unmute key</span><button type="button" class="hotkey-input" id="cp-mute-key" aria-labelledby="cp-mute-key-label cp-mute-key" title="Click, then press a key"></button></div>
+            <div class="sdk-field"><span class="sdk-label" id="cp-ptt-key-label">Push-to-talk key</span><button type="button" class="hotkey-input" id="cp-ptt-key" aria-labelledby="cp-ptt-key-label cp-ptt-key" title="Click, then press a key"></button></div>
+            <label class="sdk-field"><span class="sdk-label">Mic level <span class="sdk-unit" id="cp-gain-value">100%</span></span><input type="range" id="cp-gain" min="0" max="300" step="5"></label>
+            <label class="sdk-field"><span class="sdk-label">Noise gate <span class="sdk-unit" id="cp-gate-value">off</span></span><input type="range" id="cp-gate" min="0" max="60" step="1"></label>
+            <label class="sdk-choice-row"><input type="checkbox" id="cp-noise"><span class="sdk-choice-text">Noise suppression</span></label>
+            <label class="sdk-choice-row"><input type="checkbox" id="cp-echo"><span class="sdk-choice-text">Echo cancellation</span></label>
+            <label class="sdk-choice-row"><input type="checkbox" id="cp-agc"><span class="sdk-choice-text">Auto gain</span></label>
+          </section>
 
-          <h3>Video</h3>
-          <div class="fields">
-            <label>Toggle video key<button type="button" class="hotkey-input" id="cp-cam-key" title="Click, then press a key"></button></label>
-            <label>Quality<select id="cp-quality"><option value="360">360p (Weak network)</option><option value="540">540p (Slow network)</option><option value="720">720p (Normal network - Recommended)</option><option value="1080">1080p (Fast network)</option></select></label>
-            <label>Screen share quality<select id="cp-screen-quality"><option value="720p5">720p, 5 fps (Weak network)</option><option value="720p15">720p, 15 fps (Slow network)</option><option value="1080p15">1080p, 15 fps (Normal network - Recommended)</option><option value="1080p30">1080p, 30 fps (Fast network)</option></select></label>
-            <span class="hint">Text and documents need few frames; moving video needs more.</span>
-            <div class="check-group wide">
-              <label class="sdk-choice-row"><input type="checkbox" id="cp-mirror"><span class="sdk-choice-text">Mirror my own preview</span></label>
-            </div>
-          </div>
+          <section class="sdk-section" aria-labelledby="call-video-title">
+            <h4 class="sdk-section-title" id="call-video-title">Video</h4>
+            <div class="sdk-field"><span class="sdk-label" id="cp-cam-key-label">Video on and off key</span><button type="button" class="hotkey-input" id="cp-cam-key" aria-labelledby="cp-cam-key-label cp-cam-key" title="Click, then press a key"></button></div>
+            <label class="sdk-field"><span class="sdk-label">Quality</span><select id="cp-quality"><option value="360">360p (Weak network)</option><option value="540">540p (Slow network)</option><option value="720">720p (Normal network - Recommended)</option><option value="1080">1080p (Fast network)</option></select></label>
+            <label class="sdk-field"><span class="sdk-label">Screen share quality</span><select id="cp-screen-quality"><option value="720p5">720p, 5 fps (Weak network)</option><option value="720p15">720p, 15 fps (Slow network)</option><option value="1080p15">1080p, 15 fps (Normal network - Recommended)</option><option value="1080p30">1080p, 30 fps (Fast network)</option></select><span class="sdk-hint">Text needs few frames; moving video needs more.</span></label>
+            <label class="sdk-choice-row"><input type="checkbox" id="cp-mirror"><span class="sdk-choice-text">Mirror my own preview</span></label>
+          </section>
 
-          <h3>Speaker</h3>
-          <div class="fields">
-            <label class="wide" aria-label="Speaker volume"><span class="hint" id="cp-volume-value">100%</span><input type="range" id="cp-master-volume" min="0" max="100" step="5"></label>
-          </div>
+          <section class="sdk-section" aria-labelledby="call-speaker-title">
+            <h4 class="sdk-section-title" id="call-speaker-title">Speaker</h4>
+            <label class="sdk-field"><span class="sdk-label">Volume <span class="sdk-unit" id="cp-volume-value">100%</span></span><input type="range" id="cp-master-volume" min="0" max="100" step="5" aria-label="Speaker volume"></label>
+          </section>
         </div>
-        <div class="row">
-          <span class="status" id="call-prefs-status"></span>
-        </div>
-      </section>
-    </section>
+        <p class="status" id="call-prefs-status" role="status"></p>
+      </div>
 
-    <!-- Calendars (plan-space-calendars.md, section 4): everything about a person's calendars in one place. Your own
-         profile: shown when the Calendar is on and an owner has turned on a switch, or while you still hold an address
-         or an other calendar. An owner opening someone's profile sees each address on or off, with Turn off, never the
-         address. Every section that cannot be used says why, in place. -->
-    <section class="tab-stack" id="tab-calendars" hidden>
-      <!-- The Calendar's own settings for you (#263: they were Profile's {Module} settings section), shown while it has some. -->
-      <section class="panel module-own-settings" id="section-module-calendar" hidden>
-        <h2>Settings</h2>
-        <p class="hint" data-module-hint></p>
-        <div data-module-settings></div>
-      </section>
-      <p class="hint calendars-intro" id="calendars-intro">Calendars coming in are only for you. Addresses going out let your calendar app show events from here.</p>
+      <!-- Calendars (plan-space-calendars.md, section 4): everything about a person's calendars in one place. Your own
+           profile: shown when the Calendar is on and an owner has turned on a switch, or while you still hold an address
+           or an other calendar. An owner opening someone's profile sees each address on or off, with Turn off, never the
+           address. Every group that cannot be used says why, in place. -->
+      <div data-part="calendars">
+        <span class="sdk-hint calendars-intro" id="calendars-intro">Coming in is only for you; going out feeds your calendar app.</span>
+        <!-- The Calendar's own settings for you (#263: they were Profile's {Module} settings section), shown while it has some. -->
+        <section class="sdk-section module-own-settings" id="section-module-calendar" aria-labelledby="module-calendar-title" hidden>
+          <h4 class="sdk-section-title" id="module-calendar-title">Just for you</h4>
+          <div data-module-settings></div>
+        </section>
 
-      <!-- 1. Your other calendars (plan-google-calendar.md, Part 2): their events show in the calendar, only to you. Each
-           is added by its private address, which is never shown again: a row shows its name and the address's host only. -->
-      <section class="panel" id="section-external" hidden>
-        <h2>Your calendars, coming in</h2>
-        <p class="hint" id="external-hint"></p>
-        <p class="hint" id="external-off" hidden></p>
-        <ul class="external-list" id="external-list" hidden></ul>
-        <form class="external-add" id="external-add" novalidate>
-          <h3>Add a calendar</h3>
-          <div class="external-fields">
-            <label class="fact">Name<input id="external-name" type="text" maxlength="40" placeholder="Work" autocomplete="off"></label>
-            <label class="fact external-address">Address<input id="external-url" type="url" maxlength="2000" placeholder="https:// or webcal://" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          </div>
-          <p class="hint">In Google Calendar, open Settings, pick the calendar, choose Integrate calendar, and copy the Secret address in iCal format.</p>
-          <div class="row">
-            <button class="btn btn-primary btn-small" id="external-add-btn" type="submit">Add</button>
-            <span class="status" id="external-status" role="status"></span>
-          </div>
-        </form>
-        <p class="hint" id="external-full" hidden>You have added five calendars, the most there can be. Remove one to add another.</p>
-      </section>
-
-      <!-- 2. Addresses going out (plan-google-calendar.md, Part 1; plan-space-calendars.md, section 1): private addresses a
-           calendar app reads. Everything first (every event this person can see), then one row per space they are in.
-           The server keeps only a hash, so an address is answered once, when it is made, and shown (in its row, in
-           #feed-made) only until the page is left. -->
-      <section class="panel" id="section-feed" hidden>
-        <h2>Addresses, going out</h2>
-        <p class="hint" id="feed-hint"></p>
-        <p class="hint" id="feed-why" hidden></p>
-        <ul class="address-list" id="address-list">
-          <li class="address-row" id="feed-row">
-            <div class="address-what">
-              <i class="fa-solid fa-layer-group fa-fw address-icon" aria-hidden="true"></i>
-              <strong class="address-name">Everything</strong>
-              <span class="sdk-status" id="feed-row-state">off</span>
-              <span class="hint" id="feed-row-read"></span>
+        <!-- 1. Your other calendars (plan-google-calendar.md, Part 2): their events show in the calendar, only to you. Each
+             is added by its private address, which is never shown again: a row shows its name and the address's host only. -->
+        <section class="sdk-section" id="section-external" hidden>
+          <h4 class="sdk-section-title">Your calendars, coming in</h4>
+          <span class="sdk-hint" id="external-hint"></span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p data-fill>In {a space}, you can share when you are busy, never what you are doing.</p></div></details>
+          <p class="sdk-card-sub" id="external-off" hidden></p>
+          <ul class="external-list" id="external-list" hidden></ul>
+          <form class="external-add" id="external-add" novalidate>
+            <label class="sdk-field"><span class="sdk-label">Name</span><input id="external-name" type="text" maxlength="40" placeholder="Work" autocomplete="off"></label>
+            <label class="sdk-field"><span class="sdk-label">Address</span><input id="external-url" type="url" maxlength="2000" placeholder="https:// or webcal://" autocomplete="off" autocapitalize="off" spellcheck="false"><span class="sdk-hint">Google calls it the Secret address in iCal format.</span></label>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>In Google Calendar, open Settings, pick the calendar, choose Integrate calendar, and copy the Secret address in iCal format.</p></div></details>
+            <div class="row">
+              <button class="btn btn-primary btn-small" id="external-add-btn" type="submit">Add</button>
+              <span class="status" id="external-status" role="status"></span>
             </div>
-            <p class="hint address-hint" id="feed-everything-hint"></p>
-            <p class="hint address-reason" id="feed-state" hidden></p>
-            <div class="row address-actions">
-              <button class="btn btn-primary btn-small" id="feed-make" type="button" aria-label="Make an address for everything" hidden>Make an address</button>
-              <button class="btn btn-small" id="feed-new" type="button" aria-label="New address for everything" hidden>New address</button>
-              <button class="btn btn-small btn-danger" id="feed-off" type="button" aria-label="Turn off the address for everything" hidden>Turn off</button>
-              <button class="btn btn-small btn-danger" id="feed-row-off" type="button" aria-label="Turn off the address for everything" hidden>Turn off</button>
-              <span class="status" id="feed-status" role="status"></span>
+          </form>
+          <p class="sdk-card-sub" id="external-full" hidden>You have added five calendars, the most there can be. Remove one to add another.</p>
+        </section>
+
+        <!-- 2. Addresses going out (plan-google-calendar.md, Part 1; plan-space-calendars.md, section 1): private addresses a
+             calendar app reads. Everything first (every event this person can see), then one row per space they are in.
+             The server keeps only a hash, so an address is answered once, when it is made, and shown (in its row, in
+             #feed-made) only until the page is left. -->
+        <section class="sdk-section" id="section-feed" hidden>
+          <h4 class="sdk-section-title">Addresses, going out</h4>
+          <span class="sdk-hint" id="feed-hint"></span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Anyone with an address can see its events, so keep each private.</p></div></details>
+          <p class="sdk-card-sub" id="feed-why" hidden></p>
+          <ul class="address-list" id="address-list">
+            <li class="address-row" id="feed-row">
+              <div class="address-what">
+                <i class="fa-solid fa-layer-group fa-fw address-icon" aria-hidden="true"></i>
+                <strong class="address-name">Everything</strong>
+                <span class="sdk-status" id="feed-row-state">off</span>
+                <span class="sdk-card-sub" id="feed-row-read"></span>
+              </div>
+              <p class="sdk-card-sub address-hint" id="feed-everything-hint"></p>
+              <p class="sdk-card-sub address-reason" id="feed-state" hidden></p>
+              <div class="row address-actions">
+                <button class="btn btn-primary btn-small" id="feed-make" type="button" aria-label="Make an address for everything" hidden>Make an address</button>
+                <button class="btn btn-small" id="feed-new" type="button" aria-label="New address for everything" hidden>New address</button>
+                <button class="btn btn-small btn-danger" id="feed-off" type="button" aria-label="Turn off the address for everything" hidden>Turn off</button>
+                <button class="btn btn-small btn-danger" id="feed-row-off" type="button" aria-label="Turn off the address for everything" hidden>Turn off</button>
+                <span class="status" id="feed-status" role="status"></span>
+              </div>
+            </li>
+          </ul>
+          <!-- The address just made, moved into its row by profile.js: one at a time, since the server answers it once. -->
+          <div class="feed-made" id="feed-made" hidden>
+            <div class="row">
+              <code class="key link" id="feed-url"></code>
+              <button class="btn btn-small" id="feed-copy" type="button">Copy</button>
             </div>
-          </li>
-        </ul>
-        <!-- The address just made, moved into its row by profile.js: one at a time, since the server answers it once. -->
-        <div class="feed-made" id="feed-made" hidden>
-          <div class="row">
-            <code class="key link" id="feed-url"></code>
-            <button class="btn btn-small" id="feed-copy" type="button">Copy</button>
+            <p class="sdk-card-sub"><strong>Copy it now. It will not be shown again.</strong></p>
+            <h5 class="feed-step-title">Google Calendar</h5>
+            <ol class="sdk-card-sub feed-steps">
+              <li>In Google Calendar, choose Other calendars, then From URL.</li>
+              <li>Paste the address.</li>
+            </ol>
+            <h5 class="feed-step-title">Apple Calendar</h5>
+            <ol class="sdk-card-sub feed-steps">
+              <li>On a Mac, choose File, then New Calendar Subscription. On an iPhone, go to Settings, Calendar, Accounts, Add Account, Other, Add Subscribed Calendar.</li>
+              <li>Paste the address.</li>
+            </ol>
+            <p class="sdk-card-sub" id="feed-timing">Google can take 8 to 24 hours to show a change.</p>
           </div>
-          <p class="hint"><strong>Copy it now. It will not be shown again.</strong></p>
-          <h3>Google Calendar</h3>
-          <ol class="hint feed-steps">
-            <li>In Google Calendar, choose Other calendars, then From URL.</li>
-            <li>Paste the address.</li>
-          </ol>
-          <h3>Apple Calendar</h3>
-          <ol class="hint feed-steps">
-            <li>On a Mac, choose File, then New Calendar Subscription. On an iPhone, go to Settings, Calendar, Accounts, Add Account, Other, Add Subscribed Calendar.</li>
-            <li>Paste the address.</li>
-          </ol>
-          <p class="hint" id="feed-timing">Google can take 8 to 24 hours to show a change.</p>
-        </div>
-      </section>
+        </section>
 
-      <!-- 3. Busy times in your spaces (plan-space-calendars.md, section 3): built in step 7, with the busy hook. One row
-           per space the person is in where the Calendar is on, with their other calendars to tick. -->
-    </section>
+        <!-- 3. Busy times in your spaces (plan-space-calendars.md, section 3): built in step 7, with the busy hook. One row
+             per space the person is in where the Calendar is on, with their other calendars to tick. -->
+      </div>
 
-    <section class="tab-stack" id="tab-spaces" hidden>
-      <div id="space-sections"></div>
-    </section>
+      <div data-part="spaces">
+        <div id="space-sections"></div>
+      </div>
+    </div>
   </main>
 
-  <!-- A module's tab (#263): one per module with settings of your own while it is on, other than the Calendar (whose
-       settings are on its Calendars tab). profile.js gives it the id tab-<its tab> and the module's name. -->
+  <!-- A module's section (#263): one per module with settings of your own while it is on, other than the Calendar (whose
+       settings are in Calendars). profile.js adds it to the Modules group, named as this environment shows the module. -->
   <template id="module-tab-template">
-    <section class="tab-stack" hidden>
-      <section class="panel module-own-settings">
-        <h2>Settings</h2>
-        <p class="hint" data-module-hint></p>
-        <div data-module-settings></div>
-      </section>
+    <section class="sdk-section module-own-settings">
+      <h4 class="sdk-section-title">Just for you</h4>
+      <div data-module-settings></div>
     </section>
   </template>
 
@@ -316,10 +319,10 @@
         <i class="fa-solid fa-fw address-icon" aria-hidden="true"></i>
         <strong class="address-name"></strong>
         <span class="sdk-status" data-state>off</span>
-        <span class="hint" data-read></span>
+        <span class="sdk-card-sub" data-read></span>
       </div>
-      <p class="hint address-hint" data-hint hidden></p>
-      <p class="hint address-reason" data-reason hidden></p>
+      <p class="sdk-card-sub address-hint" data-hint hidden></p>
+      <p class="sdk-card-sub address-reason" data-reason hidden></p>
       <div class="row address-actions">
         <button class="btn btn-primary btn-small" type="button" data-action="make" hidden>Make an address</button>
         <button class="btn btn-small" type="button" data-action="new" hidden>New address</button>
@@ -329,53 +332,49 @@
     </li>
   </template>
 
+  <!-- One {space} in the {Spaces} section: its name, the {moderator} tick, and its own pictures. -->
   <template id="space-section-template">
-    <section class="panel space-section sdk-groups" data-slot-group>
-      <div class="sdk-stack">
-      <div class="section-head">
+    <section class="sdk-section space-section" data-slot-group>
+      <div class="space-section-head">
         <div class="space-section-heading">
           <img class="space-token" alt="" hidden>
-          <h2 class="space-section-title"></h2>
+          <h4 class="sdk-section-title space-section-title"></h4>
         </div>
         <button class="btn btn-small btn-danger" data-action="space-remove" type="button" data-fill hidden>Remove from {space}</button>
       </div>
-      <p class="hint space-section-hint"></p>
-      </div>
-
-      <div class="sdk-stack">
-      <h3>Permissions</h3>
-      <div class="checks">
+      <div class="sdk-field sdk-field-wide">
+        <span class="sdk-label">Permissions</span>
         <label class="sdk-choice-row" data-fill><input type="checkbox" data-permission="moderator"><span class="sdk-choice-text">{Moderator}</span></label>
+        <span class="sdk-hint" data-permissions-hint></span>
       </div>
-      <p class="hint" data-permissions-hint></p>
-      </div>
-
-      <div class="sdk-stack">
-      <label class="sdk-choice-row"><input type="checkbox" data-use-default><span class="sdk-choice-text">Use Default Profile Images</span></label>
-      <div data-space-images hidden>
-      <div class="group" data-group="participant" data-slot-group hidden>
-        <h3>Participant</h3>
-        <div class="slots">
-          <div class="slot" data-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
-          <div class="slot" data-slot="player"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
-          <div class="slot" data-slot="playerTalking"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
-          <div class="slot" data-slot="playerMuted"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
-          <div class="slot" data-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
-          <div class="slot" data-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
+      <div class="sdk-field sdk-field-wide">
+        <span class="sdk-label">Pictures</span>
+        <label class="sdk-choice-row"><input type="checkbox" data-use-default><span class="sdk-choice-text">Use default profile images</span></label>
+        <span class="sdk-hint space-section-hint"></span>
+        <div class="profile-image-groups" data-space-images hidden>
+          <div class="group" data-group="participant" data-slot-group hidden>
+            <span class="sdk-label">Participant</span>
+            <div class="slots">
+              <div class="slot" data-slot="playerOffline"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
+              <div class="slot" data-slot="player"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
+              <div class="slot" data-slot="playerTalking"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
+              <div class="slot" data-slot="playerMuted"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
+              <div class="slot" data-slot="playerAside"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
+              <div class="slot" data-slot="playerPrivate"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
+            </div>
+          </div>
+          <div class="group" data-group="character" data-slot-group hidden>
+            <span class="sdk-label">Character</span>
+            <div class="slots">
+              <div class="slot" data-slot="characterOffline"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
+              <div class="slot" data-slot="character"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
+              <div class="slot" data-slot="talking"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
+              <div class="slot" data-slot="muted"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
+              <div class="slot" data-slot="characterAside"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
+              <div class="slot" data-slot="characterPrivate"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="group" data-group="character" data-slot-group hidden>
-        <h3>Character</h3>
-        <div class="slots">
-          <div class="slot" data-slot="characterOffline"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Offline</span></div>
-          <div class="slot" data-slot="character"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Online</span></div>
-          <div class="slot" data-slot="talking"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Talking</span></div>
-          <div class="slot" data-slot="muted"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Muted</span></div>
-          <div class="slot" data-slot="characterAside"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span data-fill>{Aside}</span></div>
-          <div class="slot" data-slot="characterPrivate"><div class="slot-pick-wrap"><label class="slot-pick still" title="Click to change"><img alt=""><span class="unset">not set</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden></label><button class="slot-remove" data-action="slot-clear" type="button" data-tip="Remove" aria-label="Remove" hidden>&times;</button></div><span>Private</span></div>
-        </div>
-      </div>
-      </div>
       </div>
     </section>
   </template>

@@ -351,8 +351,8 @@ export function mountTemplateWorkspaces(holder, {
       el.append(h);
     } else {
       const field = doc.createElement('label');
-      field.className = 'tf-field';
-      field.innerHTML = '<span class="field-label">Name</span><input type="text" data-tw-name maxlength="40" autocomplete="off" spellcheck="false">';
+      field.className = 'sdk-field';
+      field.innerHTML = '<span class="sdk-label">Name</span><input type="text" data-tw-name maxlength="40" autocomplete="off" spellcheck="false">';
       card.input = field.querySelector('input');
       card.input.value = name;
       card.input.addEventListener('input', () => {

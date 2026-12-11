@@ -1,6 +1,6 @@
 // The forms for the settings modules declare (module.json `settings`): one card per module that has settings of
-// a scope, one control per setting, a Save on each card. Used on the Modules tab (the server's), a space's page (the
-// space's), the page a space's moderators use (module-settings.html) and the profile page (a person's own); and,
+// a scope, one control per setting, a Save on each card. Used in Manage's module places and on a module's own page (the
+// environment's) and on Profile (a person's own); and,
 // without the cards' Saves (`draft: true`), in the Set up panel's module places (one module each), whose own Save sends them. The
 // server decides who may change what; this only draws what it is given.
 import { api, escapeHtml, word, accessKeyHeaders, hasOwnerRights } from '/brand.js';
@@ -10,14 +10,14 @@ import { colourFields } from '/colour-field.js';
 import { listControl, readList, wireList, listWords } from '/list-rows.js';
 import { moreHtml } from '/settings-place.js';
 
-// A setting's help in the draft mode (the settings place, plan-settings-cleanup.md, decision 6): one sentence of at most 60
-// characters is a helper line (.sdk-hint); longer help goes behind More (.sdk-more), so a module whose words are long still
-// draws tidily until its agent shortens them (tools/check-forms.mjs lists those modules). Elsewhere it stays the old line.
+// A setting's help (the settings place, plan-settings-cleanup.md, decision 6): one sentence of at most 60 characters is a
+// helper line (.sdk-hint); longer help goes behind More (.sdk-more), so a module whose words are long still draws tidily until
+// its agent shortens them (tools/check-forms.mjs lists those modules). Every form is drawn on a settings place or the section
+// skeleton now (Set up, Manage, the module's page, Profile), so this is the one way help is drawn.
 export const HELP_MAX = 60;
 export const shortHelp = (text) => String(text).length <= HELP_MAX && (String(text).match(/[.!?](?=\s|$)/g) || []).length <= 1;
-function helpHtml(text, draft) {
+function helpHtml(text) {
   if (!text) return '';
-  if (!draft) return `<p class="hint">${escapeHtml(text)}</p>`;
   return shortHelp(text) ? `<span class="sdk-hint">${escapeHtml(text)}</span>` : moreHtml(`<p>${escapeHtml(text)}</p>`);
 }
 
@@ -28,7 +28,7 @@ function secretControl(def, id) {
   const set = Boolean(def.value && def.value.set);
   const state = set ? 'Set' : def.value && def.value.unreadable ? 'Not set: the saved key cannot be read, enter it again' : 'Not set';
   return `<div class="secret-setting" data-key="${escapeHtml(def.key)}" data-secret-setting>
-    <div class="hint" id="${id}-label">${escapeHtml(def.label)} <span class="sdk-status" data-secret-state role="status">${escapeHtml(state)}</span></div>
+    <div class="sdk-label" id="${id}-label">${escapeHtml(def.label)} <span class="sdk-status" data-secret-state role="status">${escapeHtml(state)}</span></div>
     <div class="row"><input id="${id}" type="password" data-secret-input autocomplete="new-password" autocapitalize="off" spellcheck="false" value="" maxlength="${Number(def.maxLength) || 200}" aria-labelledby="${id}-label" ${set ? 'hidden' : ''}>
     <button type="button" class="btn btn-small" data-secret-replace ${set ? '' : 'hidden'}>Replace</button>
     <button type="button" class="btn btn-small btn-danger" data-secret-clear ${set ? '' : 'hidden'}>Clear</button></div>
@@ -50,14 +50,14 @@ function control(def, draft = false) {
   const id = `ms-${def.key}`;
   if (def.type === 'boolean') return `<label class="sdk-choice-row"><input type="checkbox" data-key="${escapeHtml(def.key)}" ${def.value ? 'checked' : ''}><span class="sdk-choice-text">${escapeHtml(def.label)}</span></label>`;
   // A note has no control and no value: a label (its help under it), for a module to say where something is set up.
-  if (def.type === 'note') return `<span class="field-label">${escapeHtml(def.label)}</span>`; // its help follows, as every setting's does
-  const head = `<label>${escapeHtml(def.label)}`;
+  if (def.type === 'note') return `<span class="sdk-label">${escapeHtml(def.label)}</span>`; // its help follows, as every setting's does
+  const head = `<label class="sdk-field"><span class="sdk-label">${escapeHtml(def.label)}</span>`;
   if (def.type === 'choice') return `${head}<select data-key="${escapeHtml(def.key)}">${def.options.map((o) => `<option value="${escapeHtml(o.value)}" ${o.value === def.value ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select></label>${def.options.some((o) => o.help) ? '<div class="option-help" data-option-help></div>' : ''}`;
   // A setting the host keeps for every environment (a shared folder, or the address regions are cut from): shown, never set here.
   if (def.shared === true) { // true only when the host really keeps it: the listing also carries the manifest's own "host" flag on a single install
     const files = def.type === 'files' ? (def.available || []) : [];
-    const list = files.length ? `<ul class="shared-files">${files.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : def.type === 'files' ? '<p class="hint">The host has no files here yet.</p>' : '';
-    return `<div data-shared><div class="hint">${escapeHtml(def.label)} <span class="sdk-status">Provided by the host</span></div>${list}${def.type !== 'files' && def.value ? `<p class="hint">${escapeHtml(String(def.value))}</p>` : ''}</div>`;
+    const list = files.length ? `<ul class="shared-files">${files.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : def.type === 'files' ? '<p class="sdk-card-sub">The host has no files here yet.</p>' : '';
+    return `<div data-shared><div class="sdk-label">${escapeHtml(def.label)} <span class="sdk-status">Provided by the host</span></div>${list}${def.type !== 'files' && def.value ? `<p class="sdk-card-sub">${escapeHtml(String(def.value))}</p>` : ''}</div>`;
   }
   if (def.type === 'files') {
     const chosen = new Set(Array.isArray(def.value) ? def.value : def.value ? [def.value] : []);
@@ -69,16 +69,16 @@ function control(def, draft = false) {
     const kind = (n) => KIND_WORDS[(def.kinds || {})[n]] || '';
     const hasKinds = Object.keys(def.kinds || {}).length > 0;
     const rows = (def.available || []).map((n) => `<tr><td class="sdk-table-check"><input type="checkbox" value="${escapeHtml(n)}" ${chosen.has(n) ? 'checked' : ''} aria-label="Use ${escapeHtml(n)}"></td><th scope="row">${escapeHtml(n)}</th>${hasKinds ? `<td class="sdk-table-dim">${kind(n)}</td>` : ''}${hasZooms ? `<td class="sdk-table-dim">${zoom(n)}</td>` : ''}<td class="num sdk-table-dim">${size(n)}</td><td><button type="button" class="btn btn-small btn-danger" data-delete-file="${escapeHtml(n)}" data-tip="Delete ${escapeHtml(n)}" aria-label="Delete ${escapeHtml(n)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></td></tr>`).join('');
-    return `<div data-key="${escapeHtml(def.key)}" data-files data-folder="${escapeHtml(folderName(def))}"><div class="hint">${escapeHtml(def.label)}</div>${rows ? `<div class="sdk-table-wrap"><table class="sdk-table" aria-label="${escapeHtml(def.label)}"><thead><tr><th scope="col" class="sdk-table-check">Use</th><th scope="col">File</th>${hasKinds ? '<th scope="col">Type</th>' : ''}${hasZooms ? '<th scope="col">Zoom</th>' : ''}<th scope="col" class="num">Size</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}${(def.available || []).length && !(def.skipped || []).length ? '' : `<p class="hint">${escapeHtml(fileHint(def))}</p>`}</div>`;
+    return `<div data-key="${escapeHtml(def.key)}" data-files data-folder="${escapeHtml(folderName(def))}"><div class="sdk-label">${escapeHtml(def.label)}</div>${rows ? `<div class="sdk-table-wrap"><table class="sdk-table" aria-label="${escapeHtml(def.label)}"><thead><tr><th scope="col" class="sdk-table-check">Use</th><th scope="col">File</th>${hasKinds ? '<th scope="col">Type</th>' : ''}${hasZooms ? '<th scope="col">Zoom</th>' : ''}<th scope="col" class="num">Size</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}${(def.available || []).length && !(def.skipped || []).length ? '' : `<p class="sdk-card-sub">${escapeHtml(fileHint(def))}</p>`}</div>`;
   }
-  if (def.type === 'file') return `${head}<select data-key="${escapeHtml(def.key)}"><option value="">None</option>${(def.available || []).map((n) => `<option value="${escapeHtml(n)}" ${n === def.value ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select></label>${(def.available || []).length && !(def.skipped || []).length ? '' : `<p class="hint">${escapeHtml(fileHint(def))}</p>`}${def.upload && !draft ? uploadRow(def) : ''}`;
+  if (def.type === 'file') return `${head}<select data-key="${escapeHtml(def.key)}"><option value="">None</option>${(def.available || []).map((n) => `<option value="${escapeHtml(n)}" ${n === def.value ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select></label>${(def.available || []).length && !(def.skipped || []).length ? '' : `<p class="sdk-card-sub">${escapeHtml(fileHint(def))}</p>`}${def.upload && !draft ? uploadRow(def) : ''}`;
   if (def.type === 'url') return `${head}<input id="${id}" type="url" data-key="${escapeHtml(def.key)}" value="${escapeHtml(def.value)}" maxlength="500" placeholder="https://"></label>`;
   if (def.type === 'number') return `${head}<input id="${id}" type="number" data-key="${escapeHtml(def.key)}" value="${escapeHtml(def.value)}" ${def.min !== undefined ? `min="${def.min}"` : ''} ${def.max !== undefined ? `max="${def.max}"` : ''} step="any"></label>`;
   if (def.type === 'color') return `${head}<input id="${id}" type="text" data-colour-field data-key="${escapeHtml(def.key)}" value="${escapeHtml(/^#[0-9a-f]{6}$/i.test(def.value) ? def.value : '#000000')}"></label>`;
   // A repository the space follows (`follows: "issues"`): one block, drawn by wireFollows once the card is drawn (plan-github-app.md,
   // section 14). It shows one thing to do at a time and has no part in Save: the server's record is the truth. With no space yet the
   // block is left out.
-  if (def.follows === 'issues') return `<div class="follows-pull" data-follows="${escapeHtml(def.key)}" data-follows-maxlength="${Number(def.maxLength) || 200}"><span class="field-label">${escapeHtml(def.label)}</span><div data-follows-body><p class="hint" role="status">Looking...</p></div></div>`;
+  if (def.follows === 'issues') return `<div class="follows-pull" data-follows="${escapeHtml(def.key)}" data-follows-maxlength="${Number(def.maxLength) || 200}"><span class="sdk-label">${escapeHtml(def.label)}</span><div data-follows-body><p class="sdk-card-sub" role="status">Looking...</p></div></div>`;
   return `${head}<input id="${id}" type="text" data-key="${escapeHtml(def.key)}" value="${escapeHtml(def.value)}" maxlength="${def.maxLength || 100}"></label>`;
 }
 
@@ -115,8 +115,8 @@ function wireFollows(box, space) {
   const q = (sel) => body.querySelector(sel);
   const say = (text, error = false) => { const line = q('[data-follows-line]'); if (line) { line.textContent = text; line.classList.toggle('error', error); } };
   const focusLine = () => { const line = q('[data-follows-line]'); if (line) { line.tabIndex = -1; line.focus({ preventScroll: false }); } };
-  const publicBox = (open) => `<details class="follows-public" data-follows-public${open ? ' open' : ''}><summary>Follow a public repository (read only)</summary><div class="follows-public-row"><input type="text" data-follows-input maxlength="${MAX}" autocapitalize="off" spellcheck="false" placeholder="owner/name or the repository's address" aria-label="A public repository, as owner/name or its address"><button type="button" class="btn btn-small" data-follows-public-go>Follow read only</button></div></details>`;
-  const only = `<p class="hint" data-follows-line role="status" aria-live="polite">Only ${escapeHtml(word('owner', { many: true }))} can change this.</p>`;
+  const publicBox = (open) => `<details class="sdk-more" data-follows-public${open ? ' open' : ''}><summary>Follow a public repository (read only)</summary><div class="sdk-more-body"><div class="follows-public-row"><input type="text" data-follows-input maxlength="${MAX}" autocapitalize="off" spellcheck="false" placeholder="owner/name or the repository's address" aria-label="A public repository, as owner/name or its address"><button type="button" class="btn btn-small" data-follows-public-go>Follow read only</button></div></div></details>`;
+  const only = `<p class="sdk-card-sub" data-follows-line role="status" aria-live="polite">Only ${escapeHtml(word('owner', { many: true }))} can change this.</p>`;
 
   // The server says up front whether its GitHub app can be used (the pull's `appState`), so Connect is not offered where it cannot work.
   // 'unchecked' and 'working' still offer it; an unchecked app can still refuse the first press (409, kept below).
@@ -136,22 +136,22 @@ function wireFollows(box, space) {
     const text = noApp
       ? `${noApp}${noApp === APP_BROKEN ? '' : ' Connecting is not offered. You can still follow a public repository to read it. The administrator can fix this.'}`
       : 'Follow a GitHub repository: its issues become this plan.';
-    body.innerHTML = `<p class="hint" data-follows-line role="status" aria-live="polite"></p>${may && !noApp ? '<div class="row"><button type="button" class="btn btn-primary" data-follows-connect>Connect to GitHub</button></div>' : ''}${may ? publicBox(noApp) : ''}`;
+    body.innerHTML = `<p class="sdk-card-sub" data-follows-line role="status" aria-live="polite"></p>${may && !noApp ? '<div class="row"><button type="button" class="btn btn-primary" data-follows-connect>Connect to GitHub</button></div>' : ''}${may ? publicBox(noApp) : ''}`;
     if (!may) { body.innerHTML = only; return; }
     say(message || text, error);
   }
 
   function drawLooking() {
-    body.innerHTML = '<p class="hint" data-follows-line role="status" aria-live="polite">Getting your repositories from GitHub...</p>';
+    body.innerHTML = '<p class="sdk-card-sub" data-follows-line role="status" aria-live="polite">Getting your repositories from GitHub...</p>';
   }
 
   // The list of repositories (the link's own, answered only to this person).
   function drawList(list) {
     const repos = Array.isArray(list.repositories) ? list.repositories : [];
-    const rows = repos.map((r) => `<li class="follows-repo"><span class="follows-repo-name"><strong>${escapeHtml(r.repo)}</strong>${r.private ? ' <span class="sdk-status" data-tone="neutral">Private</span>' : ''}</span><button type="button" class="btn btn-primary btn-small" data-follows-pick="${escapeHtml(String(r.repositoryId))}" aria-label="Follow ${escapeHtml(r.repo)}">Follow</button>${r.canWrite ? '' : '<span class="hint follows-repo-note">You can read this repository but not change it.</span>'}</li>`).join('');
+    const rows = repos.map((r) => `<li class="follows-repo"><span class="follows-repo-name"><strong>${escapeHtml(r.repo)}</strong>${r.private ? ' <span class="sdk-status" data-tone="neutral">Private</span>' : ''}</span><button type="button" class="btn btn-primary btn-small" data-follows-pick="${escapeHtml(String(r.repositoryId))}" aria-label="Follow ${escapeHtml(r.repo)}">Follow</button>${r.canWrite ? '' : '<span class="sdk-card-sub follows-repo-note">You can read this repository but not change it.</span>'}</li>`).join('');
     const install = githubAddress(list.installUrl) ? list.installUrl : '';
-    const help = `<details class="follows-install" data-follows-install${repos.length ? '' : ' open'}><summary>Is your repository not here?</summary><p class="hint">Install the app on it on GitHub, then press Connect to GitHub again.</p><div class="row">${install ? `<a class="btn btn-small" href="${escapeHtml(install)}" target="_blank" rel="noopener noreferrer">Install on GitHub</a>` : ''}<button type="button" class="btn btn-small" data-follows-connect>Connect to GitHub</button></div>${install ? `<p class="hint">If the repository belongs to someone else, send them this address. Only they, or an administrator of their organization, can install the app on it. Then press Connect to GitHub again.</p><div class="follows-address"><code data-follows-address>${escapeHtml(install)}</code><button type="button" class="btn btn-small" data-follows-copy>Copy</button></div>` : ''}</details>`;
-    body.innerHTML = `<p class="hint" data-follows-line role="status" aria-live="polite">${repos.length ? 'Pick the repository to follow.' : 'GitHub shows no repository the app is installed on yet.'}</p>${repos.length ? `<ul class="follows-repos" role="list">${rows}</ul>` : ''}${list.more ? '<p class="hint">This list is not complete: there are more repositories than it shows.</p>' : ''}${repos.some((r) => r.private) ? '<p class="hint">This repository is private. Everyone who can see this plan will see its issues: their text, comments and who is assigned.</p>' : ''}${help}${publicBox(false)}<div class="row"><button type="button" class="btn btn-small" data-follows-cancel>Cancel</button></div>`;
+    const help = `<details class="sdk-more" data-follows-install${repos.length ? '' : ' open'}><summary>Is your repository not here?</summary><div class="sdk-more-body"><p>Install the app on it on GitHub, then press Connect to GitHub again.</p><div class="row">${install ? `<a class="btn btn-small" href="${escapeHtml(install)}" target="_blank" rel="noopener noreferrer">Install on GitHub</a>` : ''}<button type="button" class="btn btn-small" data-follows-connect>Connect to GitHub</button></div>${install ? `<p>If the repository belongs to someone else, send them this address. Only they, or an administrator of their organization, can install the app on it. Then press Connect to GitHub again.</p><div class="follows-address"><code data-follows-address>${escapeHtml(install)}</code><button type="button" class="btn btn-small" data-follows-copy>Copy</button></div>` : ''}</div></details>`;
+    body.innerHTML = `<p class="sdk-card-sub" data-follows-line role="status" aria-live="polite">${repos.length ? 'Pick the repository to follow.' : 'GitHub shows no repository the app is installed on yet.'}</p>${repos.length ? `<ul class="follows-repos" role="list">${rows}</ul>` : ''}${list.more ? '<p class="sdk-card-sub">This list is not complete: there are more repositories than it shows.</p>' : ''}${repos.some((r) => r.private) ? '<p class="sdk-card-sub">This repository is private. Everyone who can see this plan will see its issues: their text, comments and who is assigned.</p>' : ''}${help}${publicBox(false)}<div class="row"><button type="button" class="btn btn-small" data-follows-cancel>Cancel</button></div>`;
   }
 
   function drawFollowing(v) {
@@ -164,7 +164,7 @@ function wireFollows(box, space) {
     const writeWords = !app ? '' : v.canWrite
       ? `Moves, closes, titles, tags, descriptions, comments, ${word('owner', { many: true, cap: true })} and milestones made here change the issues on ${name}. ${name} shows them as ${v.app && v.app.name ? `${v.app.name}, ${botName}` : 'the app'}.`
       : `You can read this repository on ${name} but not change it, so changes stay read only here.`;
-    body.innerHTML = `<p class="hint" data-follows-line role="status" aria-live="polite"></p>${may ? `<div class="row">${(!app || v.appError) && !noAppLine ? '<button type="button" class="btn btn-primary" data-follows-connect>Connect to GitHub</button>' : ''}<button type="button" class="btn btn-danger" data-follows-stop>Stop following</button></div>` : ''}${app ? `<div data-follows-write><label class="sdk-choice-row"><input type="checkbox" role="switch" data-follows-write-input aria-describedby="follows-write-${escapeHtml(box.dataset.follows)}"><span class="sdk-choice-text">Changes here go to ${escapeHtml(name)}</span></label><p class="hint" id="follows-write-${escapeHtml(box.dataset.follows)}" data-follows-write-line role="status" aria-live="polite"></p></div>` : `<p class="hint">${may && !noAppLine ? 'Changes stay here. Connect to GitHub to send them to GitHub.' : ''}</p>`}${noAppLine ? `<p class="hint" data-follows-app-line role="status">${escapeHtml(noAppLine)}</p>` : ''}${v.keep ? `<div data-follows-keep><label class="follows-keep-row">Keep closed issues for <input type="number" inputmode="numeric" min="7" max="365" step="1" data-follows-keep-input aria-describedby="follows-keep-${escapeHtml(box.dataset.follows)}"> days</label><p class="hint" id="follows-keep-${escapeHtml(box.dataset.follows)}" data-follows-keep-line role="status" aria-live="polite">Older closed issues stay on ${escapeHtml(name)}.</p></div>` : ''}`;
+    body.innerHTML = `<p class="sdk-card-sub" data-follows-line role="status" aria-live="polite"></p>${may ? `<div class="row">${(!app || v.appError) && !noAppLine ? '<button type="button" class="btn btn-primary" data-follows-connect>Connect to GitHub</button>' : ''}<button type="button" class="btn btn-danger" data-follows-stop>Stop following</button></div>` : ''}${app ? `<div data-follows-write><label class="sdk-choice-row"><input type="checkbox" role="switch" data-follows-write-input aria-describedby="follows-write-${escapeHtml(box.dataset.follows)}"><span class="sdk-choice-text">Changes here go to ${escapeHtml(name)}</span></label><p class="sdk-card-sub" id="follows-write-${escapeHtml(box.dataset.follows)}" data-follows-write-line role="status" aria-live="polite"></p></div>` : `<p class="sdk-card-sub">${may && !noAppLine ? 'Changes stay here. Connect to GitHub to send them to GitHub.' : ''}</p>`}${noAppLine ? `<p class="sdk-card-sub" data-follows-app-line role="status">${escapeHtml(noAppLine)}</p>` : ''}${v.keep ? `<div data-follows-keep><label class="follows-keep-row">Keep closed issues for <input type="number" inputmode="numeric" min="7" max="365" step="1" data-follows-keep-input aria-describedby="follows-keep-${escapeHtml(box.dataset.follows)}"> days</label><p class="sdk-card-sub" id="follows-keep-${escapeHtml(box.dataset.follows)}" data-follows-keep-line role="status" aria-live="polite">Older closed issues stay on ${escapeHtml(name)}.</p></div>` : ''}`;
     say(stateLine, failing);
     if (v.keep) {
       const k = q('[data-follows-keep-input]');
@@ -304,7 +304,7 @@ function wireFollows(box, space) {
       back = null; // following already, or not the owner: the return has nothing to do here
       draw(v);
     } catch (err) {
-      body.innerHTML = `<p class="hint error" data-follows-line role="status"></p>`;
+      body.innerHTML = `<p class="sdk-card-sub error" data-follows-line role="status"></p>`;
       say(err.message, true);
     }
   })();
@@ -321,7 +321,7 @@ function uploadRow(def) {
   return `<div class="upload-row" data-upload="${key}" data-folder="${escapeHtml(folderName(def))}">
     <label class="upload-pick">Upload a .pmtiles file <input type="file" accept=".pmtiles" data-upload-input aria-describedby="up-${key}-hint"></label>
     <button type="button" class="btn btn-small btn-danger" data-clear-file="${key}" ${def.value ? '' : 'disabled'}>Clear</button> <span class="status" data-upload-status role="status" aria-live="polite"></span>
-    <p class="hint" id="up-${key}-hint">Choosing a file uploads it now, and Clear removes it now. Neither waits for Save.</p>
+    <span class="sdk-hint" id="up-${key}-hint">Upload and Clear act at once, without Save.</span>
   </div>`;
 }
 // Send a file to PUT /api/modules/<id>/files/<folder>?name=<name>. XHR, because fetch cannot report progress. `onLine(text,
@@ -372,11 +372,11 @@ function markLine(def, draft) {
   if (!def.template || def.templateValue === undefined) return '';
   const from = def.templateName ? `the ${escapeHtml(def.templateName)} template` : 'the template';
   const given = escapeHtml(valueWords(def, def.templateValue));
-  if (def.locked) return `<p class="setting-mark" data-mark="driven"><span class="sdk-status" data-tone="warn">Driven</span> <span class="hint">Set by ${from}: ${given}. It can't be changed here.</span></p>`;
+  if (def.locked) return `<p class="setting-mark" data-mark="driven"><span class="sdk-status" data-tone="warn">Driven</span> <span class="sdk-card-sub">Set by ${from}: ${given}. It can't be changed here.</span></p>`;
   if (def.template !== 'default') return '';
-  if (!def.stored) return `<p class="setting-mark" data-mark="default"><span class="sdk-status" data-tone="neutral">Default</span> <span class="hint">From ${from}. Change it to keep your own.</span></p>`;
+  if (!def.stored) return `<p class="setting-mark" data-mark="default"><span class="sdk-status" data-tone="neutral">Default</span> <span class="sdk-card-sub">From ${from}. Change it to keep your own.</span></p>`;
   const reset = def.type === 'list' && draft ? '' : `<button class="btn btn-small" type="button" data-use-template="${escapeHtml(def.key)}">Use the template's</button>`;
-  return `<p class="setting-mark" data-mark="default"><span class="sdk-status" data-tone="neutral">Default</span> <span class="hint">Yours. ${from} has ${given}.</span>${reset}</p>`;
+  return `<p class="setting-mark" data-mark="default"><span class="sdk-status" data-tone="neutral">Default</span> <span class="sdk-card-sub">Yours. ${from} has ${given}.</span>${reset}</p>`;
 }
 function readCard(card, module) {
   const values = {};
@@ -399,20 +399,19 @@ function readCard(card, module) {
 
 // Fill `container` with the settings of one scope ('environment', 'space' with { space }, or 'person'). The container is
 // left hidden when there is nothing to set. Two modes:
-//   - each card with its own Save (the default: Manage's Modules tab, Profile, the old space pages), which sends its
+//   - each card with its own Save (the default: Manage's module places, the module's page, Profile), which sends its
 //     values as it is pressed;
-//   - `draft: true` (the Set up panel's module places, plan-settings-cleanup.md, step 2): no Save on the cards, and each
-//     setting's help a helper line or behind More (helpHtml); nothing is sent from here
+//   - `draft: true` (the Set up panel's module places, plan-settings-cleanup.md, step 2): no Save on the cards; nothing is
+//     sent from here
 //     but deleting a file (an action, at once). The answer reports the values and what changed, so the surface's own
 //     Save sends them: { modules, changes(), saved(id), sectionOf(id) }. `changes()` is [{ id, name, values }] for each
 //     module whose values differ from what was drawn; `saved(id)` makes the values now shown the ones to compare with;
 //     `sectionOf(id)` is the module's section (its element). `onChange()` is told after any edit (and after a file is deleted).
-// `place: true` (Manage's module places, plan-settings-cleanup.md, step 3): the cards keep their Saves, and each setting's help is
-// drawn as in the draft mode (a helper line, or behind More).
+// Each setting's help is a helper line, or behind More (helpHtml), in both modes.
 // The answer is null when there is nothing to set (or the person may not set it). `modules`, when given, is the list
 // GET /api/module-settings/<scope> answered already (the Set up panel reads it once and draws each module in its own place),
 // so it is not asked again.
-export async function renderModuleSettings(container, { scope, space = null, only = '', heading = true, draft = false, place = false, onChange = null, modules: given = null }) {
+export async function renderModuleSettings(container, { scope, space = null, only = '', heading = true, draft = false, onChange = null, modules: given = null }) {
   container.hidden = true;
   let modules;
   if (Array.isArray(given)) modules = given;
@@ -433,7 +432,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
   container.innerHTML = modules.map((m) => `
     <div class="module-settings-card${draft ? ' module-settings-draft' : ''}" data-module="${escapeHtml(m.id)}"${draft && heading ? ` role="group" aria-labelledby="module-settings-name-${escapeHtml(m.id)}"` : ''}>
       ${heading ? headingHtml(m) : ''}
-      <div class="module-settings-fields">${m.settings.map((d) => `<div class="module-setting"${d.locked ? ' data-locked' : ''}${d.showWhen ? ` data-when-key="${escapeHtml(d.showWhen.key)}" ${d.showWhen.not !== undefined ? `data-when-not="${escapeHtml(d.showWhen.not)}"` : `data-when-value="${escapeHtml(d.showWhen.value)}"`}` : ''}>${control(d, draft)}${helpHtml(d.help, draft || place)}${markLine(d, draft)}</div>`).join('')}</div>
+      <div class="module-settings-fields">${m.settings.map((d) => `<div class="module-setting"${d.locked ? ' data-locked' : ''}${d.showWhen ? ` data-when-key="${escapeHtml(d.showWhen.key)}" ${d.showWhen.not !== undefined ? `data-when-not="${escapeHtml(d.showWhen.not)}"` : `data-when-value="${escapeHtml(d.showWhen.value)}"`}` : ''}>${control(d, draft)}${helpHtml(d.help)}${markLine(d, draft)}</div>`).join('')}</div>
       ${draft ? '' : '<div class="row"><button class="btn btn-primary btn-small" data-save type="button">Save</button><span class="status" data-status></span></div>'}
     </div>`).join('');
   // What the chosen option says (its own help, more than a line can hold), and the settings that only apply to a choice.
@@ -445,7 +444,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
       const def = module.settings.find((d) => d.key === sel.dataset.key);
       const box = sel.closest('.module-setting').querySelector('[data-option-help]');
       const option = def && def.options && def.options.find((o) => o.value === sel.value);
-      if (box) box.innerHTML = option && option.help ? option.help.split(/\n+/).map((p) => `<p class="hint">${linkify(p)}</p>`).join('') : '';
+      if (box) box.innerHTML = option && option.help ? option.help.split(/\n+/).map((p) => `<p>${linkify(p)}</p>`).join('') : '';
     }
     for (const row of card.querySelectorAll('[data-when-key]')) row.hidden = row.dataset.whenNot !== undefined ? value(row.dataset.whenKey) === row.dataset.whenNot : value(row.dataset.whenKey) !== row.dataset.whenValue;
   };
@@ -477,7 +476,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
       useBtn.disabled = true;
       try {
         const answer = await api('PUT', `/api/modules/${encodeURIComponent(module.id)}/settings/${scope}`, { values: { [def.key]: null }, ...(space ? { space } : {}) });
-        if (!draft) { await renderModuleSettings(container, { scope, space, only, heading, place }); return; }
+        if (!draft) { await renderModuleSettings(container, { scope, space, only, heading }); return; }
         const fresh = (answer.settings || []).find((d) => d.key === def.key);
         if (fresh) Object.assign(def, fresh);
         const el = card.querySelector(`[data-key="${CSS.escape(def.key)}"]`);
@@ -506,7 +505,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
       try {
         await api('DELETE', `/api/modules/${encodeURIComponent(module.id)}/files/${encodeURIComponent(name)}${folder ? `?folder=${encodeURIComponent(folder)}` : ''}`);
         if (!draft) {
-          await renderModuleSettings(container, { scope, space, only, heading, place });
+          await renderModuleSettings(container, { scope, space, only, heading });
           return;
         }
         // In the draft mode the other edits stay: the file's row goes, and the baseline forgets it too, so a file that
@@ -536,7 +535,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
       const line = row.querySelector('[data-upload-status]');
       try {
         await api('DELETE', `/api/modules/${encodeURIComponent(module.id)}/files/${encodeURIComponent(name)}?folder=${encodeURIComponent(row.dataset.folder)}`);
-        await renderModuleSettings(container, { scope, space, only, heading, place });
+        await renderModuleSettings(container, { scope, space, only, heading });
         sayUpload(container, row.dataset.upload, `${name} cleared.`);
       } catch (err) {
         clearBtn.disabled = false;
@@ -616,7 +615,7 @@ export async function renderModuleSettings(container, { scope, space = null, onl
     clear.disabled = true;
     try {
       await sendFile(module.id, row.dataset.folder, file, (text) => { line.textContent = text; });
-      await renderModuleSettings(container, { scope, space, only, heading, place });
+      await renderModuleSettings(container, { scope, space, only, heading });
       sayUpload(container, row.dataset.upload, `${file.name} uploaded.`);
     } catch (err) {
       input.disabled = false;
