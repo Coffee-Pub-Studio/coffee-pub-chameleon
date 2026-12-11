@@ -5,13 +5,14 @@
  * space or a person is removed, and the four routes under /api/spaces/:id/layouts with their codes for an owner, a
  * moderator, a member, someone not in the space, a guest and nobody signed in. A person's own layouts and favorites are
  * gone (plan-workspaces.md, decision 44): POST takes only a layout for everyone, a file's `people` and `favorites` are
- * dropped on read, and there is no .../favorite route. Step 4: a space's defaultLayout (owners, the admin and
- * moderators), cleared when its layout is deleted, carried by GET /api/modules/for-space. Layout views, step 1
+ * dropped on read, and there is no .../favorite route. The first tab in the bar opens first and a space keeps no
+ * defaultLayout (plan-settings-cleanup.md, decision 12); remembering the last tab is a person's own setting per space,
+ * off by default (decision 13: layouts.json `remember`, PUT .../remember-last, `rememberLast` and the gated `last` in
+ * GET .../layouts, 409 from PUT .../last-layout while off). Layout views, step 1
  * (documentation/plans/plan-layout-views.md): layouts gain kind and icon; the system layouts are made per space from what
  * is on and never stored, with their own names and icons (a person's own name, icon and tab for them are gone, issue
- * #1091, and a file's old `system` key is dropped on read). Step 5 (the first visit as one choice): defaultLayout also takes calendar and maps while
- * they are on in the space, it and the template's layout are independent, and GET .../layouts and
- * GET /api/modules/for-space carry the resolved `firstVisit`.
+ * #1091, and a file's old `system` key is dropped on read). GET .../layouts and GET /api/modules/for-space carry the
+ * resolved `firstVisit`: the first tab in the viewer's bar (a guest: the first shared workspace shown).
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -256,20 +257,21 @@ const refused = (input, pattern, label, options) => {
   fs.rmSync(dir, { recursive: true, force: true });
   n += 1;
 
-  // A space's defaultLayout that names a dropped layout reads as none, and a first visit opens the Workspace.
+  // A space keeps no defaultLayout (plan-settings-cleanup.md, decision 12): a stored one is not read, and a patch that sends
+  // one stores nothing.
   const dir2 = tmp('dropped-default');
   const store = new Store(dir2);
   const pat = store.addUser({ login: 'pat', displayName: 'Pat', role: 'member', passwordHash: 'x' });
   const a = store.addSpace({ name: 'A', members: [pat.key] });
   const kept = store.layouts.add(a.id, pat.key, { name: 'Kept', shared: true, ...SHB });
-  store.updateSpace(a.id, { defaultLayout: kept.id });
+  assert.ok(!('defaultLayout' in store.updateSpace(a.id, { defaultLayout: kept.id })), 'a defaultLayout in a patch is not stored');
   const raw = readJson(path.join(dir2, 'app.json'));
-  raw.spaces.find((r) => r.id === a.id).defaultLayout = 'lfree01';
+  assert.ok(!('defaultLayout' in raw.spaces.find((r) => r.id === a.id)), 'nor written to the file');
+  raw.spaces.find((r) => r.id === a.id).defaultLayout = kept.id;
   fs.writeFileSync(path.join(dir2, 'app.json'), JSON.stringify(raw));
   const again = new Store(dir2);
-  assert.equal(again.defaultLayoutOf(a.id), null, 'a default that names a dropped layout reads as none');
-  assert.equal(again.defaultLayoutOf(a.id) === null && again.layouts.find(a.id, 'lfree01'), null);
-  assert.throws(() => again.updateSpace(a.id, { defaultLayout: 'lfree01' }), (e) => e.status === 404, 'and cannot be set again');
+  assert.ok(!('defaultLayout' in again.spaceById(a.id)), 'a stored defaultLayout is not read');
+  assert.ok(!('defaultLayoutOf' in again), 'and nothing reads it');
   fs.rmSync(dir2, { recursive: true, force: true });
   n += 1;
 }
@@ -403,12 +405,16 @@ const refused = (input, pattern, label, options) => {
   store.layouts.add(b.id, pat.key, { ...g, ...SH, shared: true });
   store.layouts.setLast(b.id, pat.key, 'documents');
   store.layouts.setLast(b.id, sam.key, 'documents');
+  store.layouts.setRemember(b.id, pat.key, true);
+  store.layouts.setRemember(b.id, sam.key, true);
+  store.layouts.setRemember(a.id, pat.key, true);
   store.removeSpace(a.id);
   let file = readJson(path.join(dir, 'layouts.json'));
   assert.ok(!file.spaces[a.id], 'a removed space takes its layouts');
   store.removeUser(pat.key);
   file = readJson(path.join(dir, 'layouts.json'));
   assert.deepEqual(Object.keys(file.spaces[b.id].last), [sam.key], 'a removed person takes their last layout');
+  assert.deepEqual(file.spaces[b.id].remember, { [sam.key]: true }, 'and their choice to remember it');
   assert.equal(file.spaces[b.id].shared.length, 1, 'and the shared layout they saved stays');
   assert.equal(path.dirname(store.layouts.file), dir, "layouts.json is in the environment's data folder, which its export and backup zip whole");
   fs.rmSync(dir, { recursive: true, force: true });
@@ -449,88 +455,72 @@ const refused = (input, pattern, label, options) => {
   n += 8;
 }
 
-// --- the store: a space's default layout (step 4) -----------------------------------------------------------------
+// --- the store: no default layout; a deleted shared layout leaves the tabs (plan-settings-cleanup.md, decision 12) -------
 
 {
   const dir = tmp('default');
   const store = new Store(dir);
   // What server/index.js sets from the modules' declarations (a bare Store knows none).
   store.workspaceIds = () => ['calendar', 'maps'];
-  store.workspaceWord = (id) => ({ calendar: 'Calendar', maps: 'Maps' }[id] || id);
   const pat = store.addUser({ login: 'pat', displayName: 'Pat', role: 'member', passwordHash: 'x' });
   const a = store.addSpace({ name: 'A', members: [pat.key] });
   const g = cleanLayout(G()).layout;
-  assert.ok(!('defaultLayout' in store.spaceById(a.id)), 'absent while not set');
   const shared = store.layouts.add(a.id, pat.key, { ...g, ...SH, shared: true });
-
-  // Setting it leaves the record's other fields alone; refusals change nothing. A space keeps no Opens with of its own
-  // (the template decides, plan-templates-redesign.md, decision 8): asking to set one is refused and changes nothing.
-  let space = store.updateSpace(a.id, { defaultLayout: shared.id });
-  assert.equal(space.defaultLayout, shared.id);
-  assert.ok(!('opensWith' in space) && !('layout' in space), 'the record keeps no layout of its own');
-  assert.deepEqual(store.defaultLayoutOf(a.id), store.layouts.find(a.id, shared.id).layout, 'the whole layout');
-  const storeRefused = (patch, status, pattern, label) => {
-    const before = JSON.stringify(store.spaceById(a.id));
-    assert.throws(() => store.updateSpace(a.id, { name: 'Renamed', ...patch }), (e) => e.status === status && pattern.test(e.message) && /^[A-Z][^\n]*\.$/.test(e.message), label);
-    assert.equal(JSON.stringify(store.spaceById(a.id)), before, `${label}: nothing changed`);
-    n += 1;
-  };
-  storeRefused({ defaultLayout: 'lnosuch' }, 404, /no shared layout/, 'no such layout');
-  storeRefused({ defaultLayout: 7 }, 400, /shared workspace/, 'not an id');
-  storeRefused({ defaultLayout: 'calendar' }, 400, /Calendar is not on in this space/, 'Calendar with no way to tell it is on');
-  store.systemLayoutOn = (spaceId, id) => spaceId === a.id && id === 'calendar';
-  storeRefused({ defaultLayout: 'maps' }, 400, /Maps is not on in this space/, 'Maps while it is off');
-  space = store.updateSpace(a.id, { defaultLayout: 'calendar' });
-  assert.equal(space.defaultLayout, 'calendar', 'a system id is kept as it is');
-  assert.equal(store.defaultLayoutOf(a.id), null, 'defaultLayoutOf is a shared layout only');
-  store.syncDefaultLayout(a.id);
-  assert.equal(store.spaceById(a.id).defaultLayout, 'calendar', 'a system id is not cleared by a layout clean-up');
-  storeRefused({ defaultLayout: 'workspace' }, 404, /no shared layout/, 'the old Workspace is no workspace: refused as any unknown id (plan-shared-workspaces.md, decision 13)');
-  space = store.updateSpace(a.id, { defaultLayout: shared.id });
-  assert.equal(space.defaultLayout, shared.id);
-
-  // Replacing its modules leaves the default; a rename does not touch it.
-  store.layouts.update(a.id, shared.id, { shape: 'one', areas: ['notes'] });
-  store.syncDefaultLayout(a.id);
-  assert.equal(store.spaceById(a.id).defaultLayout, shared.id);
-
-  // Kept across a restart.
-  assert.equal(new Store(dir).spaceById(a.id).defaultLayout, shared.id, 'read back as written');
-  store.updateSpace(a.id, { defaultLayout: 'calendar' });
-  assert.equal(new Store(dir).spaceById(a.id).defaultLayout, 'calendar', 'a system id is read back as written');
-  store.updateSpace(a.id, { defaultLayout: shared.id });
-
-  space = store.updateSpace(a.id, { defaultLayout: null });
-  assert.ok(!('defaultLayout' in space), 'null clears it');
-  assert.equal(store.defaultLayoutOf(a.id), null);
-
-  // Deleting it clears the default; deleting another changes nothing.
-  store.updateSpace(a.id, { defaultLayout: shared.id });
   const other = store.layouts.add(a.id, pat.key, { ...g, ...SH, name: 'Other', shared: true });
+  // Any value is ignored, so nothing is refused for it either; the rest of the patch is saved.
+  for (const value of [shared.id, 'calendar', 'lnosuch', 7, null]) {
+    const space = store.updateSpace(a.id, { name: `A ${value}`, defaultLayout: value });
+    assert.ok(!('defaultLayout' in space) && space.name === `A ${value}`, `defaultLayout ${value} is ignored and the rest saves`);
+  }
+  assert.ok(!('opensWith' in store.spaceById(a.id)) && !('layout' in store.spaceById(a.id)), 'the record keeps no layout of its own');
+  store.updateSpace(a.id, { tabs: { order: ['maps', other.id, shared.id, 'calendar'] } });
   store.layouts.remove(a.id, other.id);
-  store.syncDefaultLayout(a.id);
-  assert.equal(store.spaceById(a.id).defaultLayout, shared.id, 'deleting another shared layout keeps the default');
-  store.layouts.remove(a.id, shared.id);
-  store.syncDefaultLayout(a.id);
-  assert.ok(!('defaultLayout' in store.spaceById(a.id)), 'deleting the default layout clears it');
+  store.syncTabs(a.id);
+  assert.deepEqual(store.spaceById(a.id).tabs.order, ['maps', shared.id, 'calendar'], 'a deleted shared layout leaves the owner\'s tabs; the first left opens first');
+  assert.ok(!('syncDefaultLayout' in store), 'there is no default to sync');
+  // A seed gives tabs only: the first shown row is the first tab, so it opens first.
+  const seed = store.workspaceSeed({ tabs: [{ id: 'maps', show: false }, { id: 'calendar', show: true }] });
+  assert.deepEqual(Object.keys(seed), ['tabs'], 'workspaceSeed answers { tabs } alone');
+  assert.deepEqual(seed.tabs, { order: ['maps', 'calendar'], hide: ['maps'] }, 'the first shown row comes first in what shows');
+  fs.rmSync(dir, { recursive: true, force: true });
   n += 1;
+}
 
-  // Nothing stored breaks: a space from before this step (no defaultLayout) reads and writes as it did; a stored id
-  // whose layout is gone reads as no default; a stored value that is not an id is dropped.
-  const appFile = path.join(dir, 'app.json');
-  const b = store.addSpace({ name: 'B', members: [] });
-  const c = store.addSpace({ name: 'C', members: [] });
-  const rawNow = readJson(appFile);
-  const before = rawNow.spaces.find((r) => r.id === b.id);
-  assert.ok(!('defaultLayout' in before), 'a new space has no defaultLayout key');
-  rawNow.spaces.find((r) => r.id === a.id).defaultLayout = 'lgone12';
-  rawNow.spaces.find((r) => r.id === c.id).defaultLayout = 'Not an id!';
-  fs.writeFileSync(appFile, JSON.stringify(rawNow));
-  const again = new Store(dir);
-  assert.deepEqual(again.spaceById(b.id), store.spaceById(b.id), 'a space without a default reads exactly as before');
-  assert.equal(again.spaceById(a.id).defaultLayout, 'lgone12', 'a stored id is kept as it is');
-  assert.equal(again.defaultLayoutOf(a.id), null, 'and reads as no default while its layout is gone');
-  assert.ok(!('defaultLayout' in again.spaceById(c.id)), 'a stored value that is not an id is dropped');
+// --- the file: remembering the last tab, per person per space (plan-settings-cleanup.md, decision 13) ---------------------
+
+{
+  const dir = tmp('remember');
+  const file = path.join(dir, 'layouts.json');
+  const layouts = new Layouts(dir);
+  assert.equal(layouts.remembers('s1', 'pat'), false, 'off by default');
+  assert.equal(layouts.remembers('s1', null), false, 'a guest never remembers');
+  assert.equal(layouts.setRemember('s1', 'pat', false), false, 'off while off writes nothing');
+  assert.ok(!fs.existsSync(file), 'nothing written');
+  assert.equal(layouts.setRemember('s1', 'pat', true), true);
+  assert.deepEqual(readJson(file).spaces.s1, { shared: [], remember: { pat: true } }, 'stored as true beside last');
+  assert.equal(layouts.remembers('s1', 'pat') && !layouts.remembers('s2', 'pat') && !layouts.remembers('s1', 'sam'), true, 'per person per space');
+  layouts.setLast('s1', 'pat', 'calendar');
+  layouts.setLast('s1', 'sam', 'calendar');
+  assert.equal(new Layouts(dir).remembers('s1', 'pat'), true, 'read back as written');
+  assert.equal(layouts.setRemember('s1', 'pat', false), false);
+  assert.equal(layouts.lastOf('s1', 'pat'), null, 'turning it off deletes the person\'s last tab there');
+  assert.equal(layouts.lastOf('s1', 'sam'), 'calendar', 'and nobody else\'s');
+  assert.ok(!('remember' in readJson(file).spaces.s1), 'written only while true: an empty list leaves the file');
+  layouts.setLast('s1', 'sam', 'maps');
+  layouts.setRemember('s1', 'sam', false);
+  assert.ok(!('s1' in readJson(file).spaces), 'a space left with nothing is dropped');
+  // forgetPerson and forgetSpace take it; a value other than true is dropped on read.
+  layouts.setRemember('s1', 'pat', true);
+  layouts.setRemember('s2', 'pat', true);
+  layouts.setRemember('s2', 'sam', true);
+  layouts.forgetPerson('pat');
+  assert.deepEqual(readJson(file).spaces, { s2: { shared: [], remember: { sam: true } } }, 'a removed person takes their choice in every space');
+  layouts.forgetSpace('s2');
+  assert.deepEqual(readJson(file), { spaces: {} }, 'a removed space takes it');
+  fs.writeFileSync(file, JSON.stringify({ spaces: { s1: { shared: [], remember: { pat: true, sam: 'yes', kim: 1, lee: false } }, s2: { shared: [], remember: 'junk' } } }));
+  assert.deepEqual(new Layouts(dir).spaces, { s1: { shared: [], remember: { pat: true } } }, 'only true is kept on read');
+  fs.writeFileSync(file, '{ not json');
+  assert.throws(() => new Layouts(dir).setRemember('s1', 'pat', true), (e) => e.status === 500, 'an unreadable file is never written over');
   fs.rmSync(dir, { recursive: true, force: true });
   n += 1;
 }
@@ -604,8 +594,6 @@ try {
   const space = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Trip', members: [patUser.key, samUser.key], template: 'bare' } })).json.space;
   const S = space.id;
   const L = `/api/spaces/${S}/layouts`;
-  // The copy's first row, Calendar, is its first visit; these cases start with none set.
-  await expect('no first visit set', 200, 'PATCH', `/api/spaces/${S}`, { cookie: owner, body: { defaultLayout: null } });
   await expect('sam made moderator', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${S}`, { cookie: owner, body: { permissions: { moderator: true } } });
   const pat = await login('pat', 'memberpass1234');
   const sam = await login('sam', 'memberpass1234');
@@ -617,14 +605,15 @@ try {
   // Who may read.
   // The system layouts (plan-layout-views.md, step 1): with no Calendar or Map on, only the Workspace; a guest has none.
   // No `mine` and no `favorites` (plan-workspaces.md, decision 44): a person's own is a workspace (server/workspaces.js).
-  const NEW_SIX = ['budget', 'goals', 'polls', 'research', 'travel', 'vault']; // declared by modules the template does not list: appended in id order, hidden
+  const NEW_SIX = ['budget', 'goals', 'invoices', 'polls', 'research', 'timesheets', 'travel', 'vault']; // declared by modules the template does not list: appended in id order, hidden
   const TABS = { order: ['calendar', 'maps', 'conference', 'whiteboard', 'documents', 'schedule', 'todo', ...NEW_SIX], hide: ['todo', ...NEW_SIX] }; // the template's order (the Workspace is no tab)
   const empty = await expect('member reads', 200, 'GET', L, { cookie: pat });
   // Nothing is on and nothing is shared yet: no workspace, an empty bar, and a first visit that names none (the page opens on its own base tab).
-  assert.deepEqual(empty.json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: false, canSetDefault: false });
-  assert.deepEqual((await expect('moderator reads', 200, 'GET', L, { cookie: sam })).json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, resetTabs: true, tabsBehind: false, tabs: TABS }, 'the moderator sets the tabs too');
-  assert.deepEqual((await expect('owner reads', 200, 'GET', L, { cookie: owner })).json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, resetTabs: true, tabsBehind: false, tabs: TABS });
-  assert.deepEqual((await expect('guest reads', 200, 'GET', `${L}${asGuest}`)).json, { shared: [], system: [], bar: [], defaultLayout: null, firstVisit: { layout: null }, canShare: false, canSetDefault: false });
+  // No defaultLayout (plan-settings-cleanup.md, decision 12); rememberLast false by default for a signed-in person, left out for a guest.
+  assert.deepEqual(empty.json, { shared: [], system: [], bar: [], firstVisit: { layout: null }, rememberLast: false, canShare: false, canSetDefault: false });
+  assert.deepEqual((await expect('moderator reads', 200, 'GET', L, { cookie: sam })).json, { shared: [], system: [], bar: [], firstVisit: { layout: null }, rememberLast: false, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, resetTabs: true, tabsBehind: false, tabs: TABS }, 'the moderator sets the tabs too');
+  assert.deepEqual((await expect('owner reads', 200, 'GET', L, { cookie: owner })).json, { shared: [], system: [], bar: [], firstVisit: { layout: null }, rememberLast: false, canShare: true, canSetDefault: true, cantOpen: {}, names: {}, resetTabs: true, tabsBehind: false, tabs: TABS });
+  assert.deepEqual((await expect('guest reads', 200, 'GET', `${L}${asGuest}`)).json, { shared: [], system: [], bar: [], firstVisit: { layout: null }, canShare: false, canSetDefault: false });
   await expect('nobody signed in', 401, 'GET', L);
   await expect('a member of another space', 404, 'GET', L, { cookie: out });
   await expect('no such space', 404, 'GET', '/api/spaces/nosuchsp/layouts', { cookie: pat });
@@ -709,86 +698,108 @@ try {
   assert.equal((await call('GET', L, { cookie: pat2 })).json.shared.length, 10, 'read back after a restart');
   n += 1;
 
-  // The default layout (step 4), in a space of its own: owners only, Opens with in step both ways, cleared by a delete.
+  // What opens first (plan-settings-cleanup.md, decision 12), in a space of its own: the first tab in the viewer's bar; no
+  // defaultLayout is stored, sent or taken.
   const owner2 = await login('admin', 'testpass1234');
   const sam2 = await login('sam', 'memberpass1234');
   const camp = (await call('POST', '/api/spaces', { cookie: owner2, body: { name: 'Camp', members: [patUser.key, samUser.key], template: 'bare' } })).json.space;
-  assert.equal(camp.defaultLayout, 'calendar', 'a new space opens first on its template\'s first row (a module\'s workspace, not on here yet)');
-  await expect('and none', 200, 'PATCH', `/api/spaces/${camp.id}`, { cookie: owner2, body: { defaultLayout: null } });
+  assert.ok(!('defaultLayout' in camp), 'a new space stores no default: its template\'s first shown row is its first tab');
   const C = `/api/spaces/${camp.id}`;
   await expect('sam made moderator of Camp', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${camp.id}`, { cookie: owner2, body: { permissions: { moderator: true } } });
   const night = (await expect('moderator saves shared in Camp', 201, 'POST', `${C}/layouts`, { cookie: sam2, body: { ...SHB, name: 'Game night', shared: true } })).json.layout;
   const plan = (await expect('owner saves shared in Camp', 201, 'POST', `${C}/layouts`, { cookie: owner2, body: { ...SHB, name: 'Planning', shared: true } })).json.layout;
   const ownCamp = (await expect('owner adds a workspace of their own in Camp', 201, 'POST', `${C}/workspaces`, { cookie: owner2, body: { name: 'Mine' } })).json.workspace;
   const forSpace = async (cookie, query = '') => (await expect('for-space', 200, 'GET', `/api/modules/for-space?space=${camp.id}${query}`, { cookie })).json;
-  assert.equal((await forSpace(pat2)).defaultLayout, null, 'for-space: null while none is set');
-  assert.equal((await call('GET', `${C}/layouts`, { cookie: pat2 })).json.defaultLayout, null);
-
-  // Owners, the admin and the space's moderators (plan-one-bar.md step 4): a member and a guest are refused, and
-  // nothing changes. The moderator's set is undone so the owner's below starts from none.
-  const memberSets = await call('PATCH', C, { cookie: pat2, body: { defaultLayout: night.id } });
-  assert.equal(memberSets.status, 403, `member sets the default: ${memberSets.text}`);
-  assert.equal((await call('PATCH', C, { body: { defaultLayout: night.id } })).status, 401, 'nobody signed in');
-  assert.equal((await call('GET', `${C}/layouts`, { cookie: owner2 })).json.defaultLayout, null, 'refusals changed nothing');
-  await expect('moderator sets the default', 200, 'PATCH', C, { cookie: sam2, body: { defaultLayout: night.id } });
-  assert.equal((await call('GET', `${C}/layouts`, { cookie: pat2 })).json.defaultLayout, night.id, 'a moderator set it');
-  await expect('moderator stops using it', 200, 'PATCH', C, { cookie: sam2, body: { defaultLayout: null } });
-  assert.equal((await call('GET', `${C}/layouts`, { cookie: owner2 })).json.defaultLayout, null);
-  await expect("a person's own workspace", 404, 'PATCH', C, { cookie: owner2, body: { defaultLayout: ownCamp.id } });
-  await expect('no such layout', 404, 'PATCH', C, { cookie: owner2, body: { defaultLayout: 'lnosuch' } });
-  await expect('not an id', 400, 'PATCH', C, { cookie: owner2, body: { defaultLayout: 12 } });
-  await expect('a layout of another space', 404, 'PATCH', C, { cookie: owner2, body: { defaultLayout: samShared.json.layout.id } });
-  n += 1;
-
-  // The starting layout is the template's (this environment's is the Default's, one empty area): every reader sees the
-  // saved layout and the resolved first visit.
-  let set = await expect('owner sets the default', 200, 'PATCH', C, { cookie: owner2, body: { defaultLayout: night.id } });
-  assert.equal(set.json.space.defaultLayout, night.id);
-  assert.ok(!('opensWith' in set.json.space) && !('layout' in set.json.space), 'the space carries no layout of its own');
+  await expect('guests allowed in Camp', 200, 'PATCH', C, { cookie: owner2, body: { allowGuests: true } });
+  const campGuest = `?guest=${encodeURIComponent((await expect('Camp guest link', 200, 'POST', `${C}/guest-link`, { cookie: owner2, body: {} })).json.space.guestToken)}`;
+  const guestFs = async () => (await call('GET', `/api/modules/for-space?space=${camp.id}&guest=${campGuest.slice(7)}`)).json;
+  // Every reader: the first in their bar (the Calendar is off here, so the shared ones in the order they were made).
   for (const [label, cookie] of [['owner', owner2], ['moderator', sam2], ['member', pat2]]) {
     const got = (await call('GET', `${C}/layouts`, { cookie })).json;
-    assert.equal(got.defaultLayout, night.id, `${label} reads the default's id`);
-    assert.deepEqual(got.firstVisit, { layout: night.id }, `${label}: the resolved first visit`);
+    assert.ok(!('defaultLayout' in got), `${label}: GET .../layouts sends no defaultLayout`);
+    assert.deepEqual(got.firstVisit, { layout: got.bar[0] }, `${label}: the first visit is the first tab in the bar`);
+    assert.deepEqual(got.firstVisit, { layout: night.id }, `${label}: Game night, made first`);
     const fs1 = await forSpace(cookie);
-    assert.deepEqual(fs1.defaultLayout, night, `${label}: for-space carries the whole layout`);
+    assert.ok(!('defaultLayout' in fs1), `${label}: for-space sends no defaultLayout`);
     assert.equal('layout' in fs1, false, `${label}: for-space sends no starting layout: the template's is a shared workspace now`);
     assert.deepEqual(fs1.firstVisit, got.firstVisit, `${label}: for-space says the same first visit`);
   }
-  await expect('guests allowed in Camp', 200, 'PATCH', C, { cookie: owner2, body: { allowGuests: true } });
-  const campGuest = `?guest=${encodeURIComponent((await expect('Camp guest link', 200, 'POST', `${C}/guest-link`, { cookie: owner2, body: {} })).json.space.guestToken)}`;
-  assert.equal((await call('GET', `${C}/layouts${campGuest}`)).json.defaultLayout, night.id, 'a guest reads the default too');
-  assert.deepEqual((await call('GET', `/api/modules/for-space?space=${camp.id}&guest=${campGuest.slice(7)}`)).json.defaultLayout, night, 'and gets it from for-space');
-  assert.equal((await call('PATCH', `${C}${campGuest}`, { body: { defaultLayout: null } })).status, 401, 'a guest cannot clear it');
+  const campGuestList = (await call('GET', `${C}/layouts${campGuest}`)).json;
+  assert.deepEqual([campGuestList.firstVisit, 'defaultLayout' in campGuestList, 'rememberLast' in campGuestList], [{ layout: night.id }, false, false], 'a guest: the first shared workspace shown, and no rememberLast');
+  assert.ok(!('defaultLayout' in await guestFs()) && (await guestFs()).firstVisit.layout === night.id, 'and for-space says the same');
+  // The owner's order decides it: Planning moved first opens first, for everyone and for a guest.
+  const campTabs = (await call('GET', `${C}/layouts`, { cookie: owner2 })).json.tabs;
+  const planFirst = { order: [plan.id, ...campTabs.order.filter((id) => id !== plan.id)], hide: campTabs.hide };
+  await expect('moderator moves Planning first', 200, 'PATCH', C, { cookie: sam2, body: { tabs: planFirst } });
+  assert.deepEqual((await forSpace(pat2)).firstVisit, { layout: plan.id }, 'the first tab in the bar opens first');
+  assert.deepEqual((await guestFs()).firstVisit, { layout: plan.id }, 'for a guest too');
+  // Hiding it: the next one in the bar.
+  await expect('owner hides Planning', 200, 'PATCH', C, { cookie: owner2, body: { tabs: { order: planFirst.order, hide: [...planFirst.hide, plan.id] } } });
+  assert.deepEqual((await forSpace(pat2)).firstVisit, { layout: night.id }, 'a hidden tab is not in the bar: the next one opens first');
+  await expect('owner shows Planning again', 200, 'PATCH', C, { cookie: owner2, body: { tabs: planFirst } });
 
-  // Replacing the default's modules, renaming it or replacing another layout leaves the starting layout alone.
-  await expect('moderator replaces the default', 200, 'PUT', `${C}/layouts/${night.id}`, { cookie: sam2, body: { shape: 'two-equal', areas: [null, null] } });
-  await expect('rename the default', 200, 'PUT', `${C}/layouts/${night.id}`, { cookie: sam2, body: { name: 'Late night' } });
-  await expect('replace another', 200, 'PUT', `${C}/layouts/${plan.id}`, { cookie: owner2, body: { shape: 'one', areas: [null] } });
-  let fs2 = await forSpace(pat2);
-  assert.equal(fs2.defaultLayout.name, 'Late night');
+  // PATCH no longer takes defaultLayout: a moderator's body with it is refused whole (owners only), an owner's is ignored.
+  // (The refusal is the route's existing owners-only answer, as for any field a moderator may not send.)
+  for (const body of [{ defaultLayout: night.id }, { tabs: planFirst, defaultLayout: night.id }]) {
+    const modDefault = await call('PATCH', C, { cookie: sam2, body });
+    assert.deepEqual([modDefault.status, modDefault.json], [403, { error: 'owners only' }], `a moderator sending ${Object.keys(body).join(' and ')} is refused`);
+  }
+  for (const value of [night.id, 'calendar', 'lnosuch', 12, null, ownCamp.id]) {
+    const ignored = await expect(`owner sends defaultLayout ${value}`, 200, 'PATCH', C, { cookie: owner2, body: { defaultLayout: value } });
+    assert.ok(!('defaultLayout' in ignored.json.space), `defaultLayout ${value} is ignored`);
+  }
+  assert.equal((await call('PATCH', C, { cookie: pat2, body: { defaultLayout: night.id } })).status, 403, 'a member is refused as for any field');
+  assert.equal((await call('PATCH', C, { body: { defaultLayout: night.id } })).status, 401, 'nobody signed in');
+  assert.deepEqual((await forSpace(pat2)).firstVisit, { layout: plan.id }, 'nothing changed what opens first');
 
-  assert.deepEqual((await forSpace(pat2)).firstVisit, { layout: night.id });
-
-  // null stops using it: no default, so the first workspace in the bar opens first (plan-shared-workspaces.md, decision 5).
-  await expect('set another', 200, 'PATCH', C, { cookie: owner2, body: { defaultLayout: plan.id } });
+  // Replacing or renaming a shared workspace leaves the order alone; deleting the first: the next one opens first.
+  await expect('moderator replaces Planning', 200, 'PUT', `${C}/layouts/${plan.id}`, { cookie: sam2, body: { shape: 'two-equal', areas: [null, null] } });
+  await expect('rename Game night', 200, 'PUT', `${C}/layouts/${night.id}`, { cookie: sam2, body: { name: 'Late night' } });
   assert.deepEqual((await forSpace(pat2)).firstVisit, { layout: plan.id });
-  set = await expect('stop using it', 200, 'PATCH', C, { cookie: owner2, body: { defaultLayout: null } });
-  assert.ok(!('defaultLayout' in set.json.space));
-  assert.deepEqual((await forSpace(pat2)).firstVisit, { layout: night.id }, 'no default: the first in the bar');
-
-  // Deleting the default clears it and keeps the template's layout; deleting another keeps it.
-  await expect('set the default', 200, 'PATCH', C, { cookie: owner2, body: { defaultLayout: night.id } });
-  await expect('delete another', 204, 'DELETE', `${C}/layouts/${plan.id}`, { cookie: owner2 });
-  assert.equal((await call('GET', `${C}/layouts`, { cookie: pat2 })).json.defaultLayout, night.id, 'deleting another keeps the default');
-  assert.equal((await expect('the last one stays', 409, 'DELETE', `${C}/layouts/${night.id}`, { cookie: sam2 })).json.error, 'Keep at least one workspace on.', 'the only workspace shown is not deleted, the default or not');
+  await expect('delete Planning', 204, 'DELETE', `${C}/layouts/${plan.id}`, { cookie: owner2 });
+  assert.deepEqual((await forSpace(pat2)).firstVisit, { layout: night.id }, 'the first left in the bar opens first');
+  assert.ok(!(await call('GET', C, { cookie: owner2 })).json.space.tabs?.order?.includes(plan.id), 'and its id left the tabs');
+  assert.equal((await expect('the last one stays', 409, 'DELETE', `${C}/layouts/${night.id}`, { cookie: sam2 })).json.error, 'Keep at least one workspace on.', 'the only workspace shown is not deleted');
   const third = (await expect('a third', 201, 'POST', `${C}/layouts`, { cookie: owner2, body: { ...SHB, name: 'Third', shared: true } })).json.layout;
-  await expect('delete the default', 204, 'DELETE', `${C}/layouts/${night.id}`, { cookie: sam2 });
-  assert.equal((await call('GET', `${C}/layouts`, { cookie: pat2 })).json.defaultLayout, null, 'deleting the default clears it');
-  fs2 = await forSpace(pat2);
-  assert.equal(fs2.defaultLayout, null);
-  assert.deepEqual(fs2.firstVisit, { layout: third.id }, 'and the first in the bar opens first');
-  const campRecord = (await call('GET', C, { cookie: owner2 })).json.space;
-  assert.ok(!('defaultLayout' in campRecord), 'the key is gone from the record');
+  n += 1;
+
+  // Remembering the last tab (decision 13): the person's own, per space, off by default. Off: last-layout is refused with 409
+  // and writes nothing, and GET sends no `last`. On: as before. Off again deletes the stored last.
+  const R = `${C}/remember-last`;
+  const listOf = async (cookie) => (await call('GET', `${C}/layouts`, { cookie })).json;
+  assert.equal((await listOf(pat2)).rememberLast, false, 'off by default');
+  assert.equal((await expect('last-layout while off', 409, 'PUT', `${C}/last-layout`, { cookie: pat2, body: { layout: third.id } })).json.error, 'Remembering the last tab is off.');
+  assert.ok(!readJson(path.join(dataDir, 'layouts.json')).spaces[camp.id].last, 'nothing was written');
+  await expect('last-layout of an unknown id while off', 400, 'PUT', `${C}/last-layout`, { cookie: pat2, body: { layout: 'nosuch' } });
+  for (const bad of [undefined, 'true', 1, null]) await expect(`remember ${bad}`, 400, 'PUT', R, { cookie: pat2, body: bad === undefined ? {} : { remember: bad } });
+  assert.equal((await expect('not a body', 400, 'PUT', R, { cookie: pat2 })).json.error, 'Send remember as true or false.');
+  assert.match((await expect('a guest', 403, 'PUT', `${R}${campGuest}`, { body: { remember: true } })).json.error, /^Guests always open the first tab/);
+  await expect('a guest\'s last-layout', 403, 'PUT', `${C}/last-layout${campGuest}`, { body: { layout: third.id } });
+  await expect('nobody signed in', 401, 'PUT', R, { body: { remember: true } });
+  await expect('outsider', 404, 'PUT', R, { cookie: await login('out', 'memberpass1234'), body: { remember: true } });
+  await expect('no such space', 404, 'PUT', '/api/spaces/nosuchsp/remember-last', { cookie: pat2, body: { remember: true } });
+  await expect("an aside's", 404, 'PUT', '/api/spaces/zzzz9999/remember-last', { cookie: pat2, body: { remember: true } });
+  assert.deepEqual((await expect('pat turns it on', 200, 'PUT', R, { cookie: pat2, body: { remember: true } })).json, { remember: true });
+  assert.deepEqual((await expect('on again', 200, 'PUT', R, { cookie: pat2, body: { remember: true } })).json, { remember: true }, 'the same again is fine');
+  assert.equal((await listOf(pat2)).rememberLast, true, 'GET says so');
+  assert.equal((await listOf(sam2)).rememberLast, false, 'and only for pat');
+  assert.equal((await call('GET', `/api/spaces/${S}/layouts`, { cookie: pat2 })).json.rememberLast, false, 'and only in this space');
+  await expect('last-layout while on', 200, 'PUT', `${C}/last-layout`, { cookie: pat2, body: { layout: third.id } });
+  let mine = await listOf(pat2);
+  assert.deepEqual([mine.last, mine.firstVisit.layout], [third.id, night.id], 'on: last is sent, and firstVisit stays the first tab in the bar');
+  assert.deepEqual(readJson(path.join(dataDir, 'layouts.json')).spaces[camp.id].remember, { [patUser.key]: true }, 'stored in layouts.json beside last');
+  // Sam has a last stored from before; while sam's is off it is not sent.
+  await expect('sam turns it on', 200, 'PUT', R, { cookie: sam2, body: { remember: true } });
+  await expect('sam\'s last', 200, 'PUT', `${C}/last-layout`, { cookie: sam2, body: { layout: third.id } });
+  assert.deepEqual((await expect('pat turns it off', 200, 'PUT', R, { cookie: pat2, body: { remember: false } })).json, { remember: false });
+  mine = await listOf(pat2);
+  assert.deepEqual([mine.rememberLast, 'last' in mine, mine.firstVisit.layout], [false, false, night.id], 'off: no last, and the first tab opens');
+  const stored = readJson(path.join(dataDir, 'layouts.json')).spaces[camp.id];
+  assert.ok(!stored.last?.[patUser.key] && !stored.remember?.[patUser.key], 'off deletes pat\'s stored last and the flag');
+  assert.equal(stored.last?.[samUser.key]?.layout, third.id, 'and leaves sam\'s');
+  await expect('pat turns it on again', 200, 'PUT', R, { cookie: pat2, body: { remember: true } });
+  assert.ok(!('last' in await listOf(pat2)), 'turning it on again brings nothing back');
+  await expect('pat turns it off', 200, 'PUT', R, { cookie: pat2, body: { remember: false } });
   n += 1;
 
   // System layouts through the routes (plan-layout-views.md, step 1). First with the Calendar off: only the Workspace.
@@ -802,11 +813,6 @@ try {
   };
   const idsOf = async (cookie) => (await call('GET', L, { cookie })).json.system.map((l) => l.id);
   assert.deepEqual(await idsOf(pat3), [], 'no Calendar layout while the Calendar is off in the space');
-
-  // The first visit cannot be Calendar or Map while it is not on in the space (step 5): one plain sentence, 404.
-  r = await expect('Calendar as the default, off', 400, 'PATCH', `/api/spaces/${S}`, { cookie: owner2, body: { defaultLayout: 'calendar' } });
-  assert.equal(r.json.error, "Calendar is not on in this project, so it can't be the first visit.");
-  assert.ok(!('defaultLayout' in (await call('GET', `/api/spaces/${S}`, { cookie: owner2 })).json.space), 'nothing was stored');
 
   // Turn the Calendar on (installed, enabled, in every space): the system layout appears for everyone in the space.
   await expect('install the Calendar', 201, 'POST', '/api/modules/bundled/calendar/install', { cookie: owner2 });
@@ -835,26 +841,16 @@ try {
   await expect('guest deletes a system layout', 403, 'DELETE', `${L}/workspace${asGuest}`);
   assert.equal((await call('GET', L, { cookie: pat3 })).json.system.length, 1, 'still there');
 
-  // Calendar as the first visit (plan-layout-views.md, step 5): accepted now it is on, nothing else moves, the first
-  // visit says so (with the viewer's own view: a guest has no system layouts, so Workspace), and Map is still refused.
+  // Calendar first in the bar (the template lists it first): it opens first now it is on; a guest has no module workspaces,
+  // so the first shared workspace shown (decision 14). Calendar off: the next in the bar; back on, Calendar again.
   const firstVisitOf = async (cookie, query = '') => (await expect('first visit', 200, 'GET', `${L}${query}`, { cookie })).json.firstVisit;
-  set = await expect('Calendar as the default layout', 200, 'PATCH', `/api/spaces/${S}`, { cookie: owner2, body: { defaultLayout: 'calendar' } });
-  assert.equal(set.json.space.defaultLayout, 'calendar');
   assert.deepEqual(await firstVisitOf(pat3), { layout: 'calendar' });
   assert.deepEqual(await firstVisitOf(null, asGuest), { layout: sharedIds[0] }, 'a guest has no module workspaces: the first shared workspace shown (decision 14)');
-  assert.equal((await call('GET', L, { cookie: pat3 })).json.defaultLayout, null, "GET's defaultLayout stays a shared layout's id or null");
   assert.deepEqual((await call('GET', `/api/modules/for-space?space=${S}`, { cookie: pat3 })).json.firstVisit, { layout: 'calendar' }, 'for-space carries it too');
-  await expect('Maps while Maps is not on', 400, 'PATCH', `/api/spaces/${S}`, { cookie: owner2, body: { defaultLayout: 'maps' } });
-  assert.equal((await call('PATCH', `/api/spaces/${S}`, { cookie: pat3, body: { defaultLayout: 'calendar' } })).status, 403, 'a member sets Calendar');
-  // Calendar goes off: the stored value stays, the first visit falls back to the first workspace in the bar.
   await expect('disable the Calendar', 200, 'PATCH', '/api/modules/calendar', { cookie: owner2, body: { enabled: false } });
-  assert.deepEqual(await firstVisitOf(pat3), { layout: sharedIds[0] }, 'Calendar off: the first in the bar, with the template\'s layout');
-  assert.equal((await call('GET', `/api/spaces/${S}`, { cookie: owner2 })).json.space.defaultLayout, 'calendar', 'nothing is deleted');
-  await expect('Calendar refused while off', 400, 'PATCH', `/api/spaces/${S}`, { cookie: owner2, body: { defaultLayout: 'calendar' } });
+  assert.deepEqual(await firstVisitOf(pat3), { layout: sharedIds[0] }, 'Calendar off: the first in the bar');
   await expect('enable the Calendar again', 200, 'PATCH', '/api/modules/calendar', { cookie: owner2, body: { enabled: true, allSpaces: true } });
   assert.equal((await firstVisitOf(pat3)).layout, 'calendar', 'and back on, Calendar again');
-  await expect('null: no default', 200, 'PATCH', `/api/spaces/${S}`, { cookie: owner2, body: { defaultLayout: null } });
-  assert.deepEqual(await firstVisitOf(pat3), { layout: 'calendar' }, 'no default: the first in the bar');
 
   // A Fixed Workspace the owner shows is pinned (plan-templates-redesign.md, decision 9): nobody takes its tab off for
   // themselves; the favorite routes are gone (plan-workspaces.md, decision 44).
@@ -995,18 +991,16 @@ try {
   assert.deepEqual((await sharedOf(pat3)).shared.find((l) => l.id === duo.id).areas, ['calendar', null, 'polls'], 'a member still gets the layout whole; the page closes the area');
   assert.deepEqual((await call('GET', `${LC}${campGuest}`)).json.shared.find((l) => l.id === duo.id).areas, ['calendar', null, null], 'a guest is shown only what is on in the space');
   await refusedShape('a module that is off cannot be saved into a new layout', { shape: 'one', areas: ['polls'] }, /^Polls is not available in this project\.$/);
-  // for-space tells a guest what GET .../layouts does: an area whose module is off reads empty.
-  await expect('Duo is the default while Polls is off', 200, 'PATCH', C, { cookie: owner2, body: { defaultLayout: duo.id } });
+  // for-space carries no layout at all now (no defaultLayout, plan-settings-cleanup.md decision 12), so it names no module either.
   const guestFor = (await expect('for-space as a guest', 200, 'GET', `/api/modules/for-space?space=${camp.id}&guest=${campGuest.slice(7)}`)).json;
-  assert.deepEqual(guestFor.defaultLayout.areas, ['calendar', null, null], 'a guest is not told the id of a module that is off, or one they can\'t read');
-  assert.deepEqual((await forSpace(pat3)).defaultLayout.areas, ['calendar', null, 'polls'], 'a member is');
+  assert.ok(!('defaultLayout' in guestFor) && !JSON.stringify(guestFor.firstVisit).includes('polls'), 'for-space sends a guest no layout, so no id of a module that is off');
   await expect('turn Polls on again', 200, 'PATCH', '/api/modules/polls', { cookie: owner2, body: { enabled: true, allSpaces: true } });
   await guestsOff('todo', true);
   await guestsOff('polls', true);
   await membersOff('polls', true);
   assert.deepEqual((await sharedOf(owner2)).cantOpen, {}, 'and nothing is left once the roles are back');
 
-  // The limit of 10 shared layouts, and the default layout.
+  // The limit of 10 shared layouts.
   const have = (await sharedOf(owner2)).shared.length;
   for (let i = have; i < 10; i += 1) await expect(`shape #${i + 1}`, 201, 'POST', LC, { cookie: owner2, body: { name: `Fill ${i}`, ...SHB, shared: true } });
   const nameClash = await expect('a taken name', 409, 'POST', LC, { cookie: sam2, body: { name: 'Three', ...SHB, shared: true } });
@@ -1014,32 +1008,24 @@ try {
   const fullBody = (await expect('the eleventh shape, whole answer', 409, 'POST', LC, { cookie: sam2, body: { name: 'Eleventh body', ...SHB, shared: true } })).json;
   assert.deepEqual(fullBody, { error: 'This project has 10 shared layouts. Delete one first.', problems: ['This project has 10 shared layouts. Delete one first.'], parts: [null] }, 'a 409 for a full list: { error, problems, parts }');
   assert.equal((await expect('the eleventh shape', 409, 'POST', LC, { cookie: sam2, body: { name: 'Eleventh shape', ...SHB, shared: true } })).json.error, 'This project has 10 shared layouts. Delete one first.');
-  await expect('moderator sets a shape as the default', 200, 'PATCH', C, { cookie: sam2, body: { defaultLayout: duo.id } });
-  assert.equal((await sharedOf(pat3)).defaultLayout, duo.id, 'a shape can be the default');
-  assert.equal((await call('PATCH', C, { cookie: pat3, body: { defaultLayout: duo.id } })).status, 403, 'member sets the default');
   assert.equal((await call('PATCH', C, { cookie: pat3, body: { name: 'Mine' } })).status, 403, 'member sets an owner-only key');
   assert.equal((await call('PATCH', C, { cookie: sam2, body: { name: 'Mine' } })).status, 403, 'moderator sets an owner-only key');
   for (const l of (await sharedOf(owner2)).shared.filter((x) => x.name.startsWith('Fill'))) await expect('clear a filler', 204, 'DELETE', `${LC}/${l.id}`, { cookie: owner2 });
-  await expect('stop using the default', 200, 'PATCH', C, { cookie: sam2, body: { defaultLayout: null } });
   n += 1;
 
-  // Stacks through the routes (plan-panel-stacking.md, decision 4): a shared layout, a person's own, the space's default
-  // layout and a replace all keep a stack; a malformed one is cleaned on the way in.
+  // Stacks through the routes (plan-panel-stacking.md, decision 4): a shared layout keeps its shape; a person's own is refused.
   const st = (id, extra) => ({ id, mode: 'dock', dockW: 320, ...extra });
   const stackBody = [st('calendar'), st('todo', { stack: 's1', at: 0, h: 0.5 }), st('polls', { stack: 's1', at: 1, h: 0.5 })];
   const stackedShared = (await expect('owner saves a shared layout', 201, 'POST', `${C}/layouts`, { cookie: owner2, body: { name: 'Stacked', shape: 'tall-split', areas: ['calendar', 'polls', null], shared: true } })).json.layout;
   assert.deepEqual([stackedShared.shape, stackedShared.areas, 'modules' in stackedShared], ['tall-split', ['calendar', 'polls', null], false], 'the shared layout answers with its shape and areas, no modules');
-  await expect('the shared shape is the default', 200, 'PATCH', C, { cookie: owner2, body: { defaultLayout: stackedShared.id } });
   const listed = (await call('GET', `${C}/layouts`, { cookie: pat3 })).json;
   assert.deepEqual(listed.shared.find((l) => l.id === stackedShared.id).areas, ['calendar', 'polls', null], 'a member reads the shape');
-  assert.equal(listed.defaultLayout, stackedShared.id, 'as the default layout');
-  assert.deepEqual(listed.firstVisit.layout, stackedShared.id, 'and a first visit opens it');
   // A person's own stacks are kept in their workspace's arrangement (server/workspaces.js, check-workspaces), not here.
   await expect('a person\'s own layout with a stack is refused', 400, 'POST', `${C}/layouts`, { cookie: pat3, body: { name: 'Mine stacked', modules: stackBody } });
   n += 1;
 
-  // A data folder that holds a free-form shared layout (from before shared layouts were shapes): it is not listed, a space's
-  // default that named it falls back to the Workspace, last layouts that named it are gone, and the shapes stay.
+  // A data folder that holds a free-form shared layout (from before shared layouts were shapes): it is not listed, an old
+  // stored defaultLayout naming it is not read, last layouts that named it are gone, and the shapes stay.
   const campTabsBefore = (await call('GET', `${C}/layouts`, { cookie: owner2 })).json.tabs;
   await stopServer();
   const oldFile = readJson(path.join(dataDir, 'layouts.json'));
@@ -1064,13 +1050,13 @@ try {
   const oldRead = (await expect('read a space with a dropped free-form layout', 200, 'GET', `${C}/layouts`, { cookie: pat4 })).json;
   assert.deepEqual(oldRead.shared.map((l) => l.id), keptShapes, 'the free-form shared layout is not listed; the shapes are');
   assert.ok(oldRead.shared.every((l) => typeof l.shape === 'string' && Array.isArray(l.areas) && !('modules' in l)), 'every shared layout is a shape');
-  assert.equal(oldRead.defaultLayout, null, 'a default that named it reads as none');
-  assert.deepEqual(oldRead.firstVisit, { layout: 'calendar' }, 'the first visit falls back to the first workspace in the bar');
+  assert.ok(!('defaultLayout' in oldRead), 'an old stored default is not read or sent');
+  assert.deepEqual(oldRead.firstVisit, { layout: 'calendar' }, 'the first visit is the first workspace in the bar');
   assert.ok(oldRead.last !== 'lfreefm', 'no last layout names it');
-  assert.equal((await forSpace(pat4)).defaultLayout, null, 'for-space carries no default either');
-  assert.equal((await call('GET', `${C}/layouts${campGuest}`)).json.defaultLayout, null, 'nor for a guest');
+  assert.ok(!('defaultLayout' in await forSpace(pat4)), 'for-space carries no default either');
+  assert.ok(!('defaultLayout' in (await call('GET', `${C}/layouts${campGuest}`)).json), 'nor for a guest');
+  assert.ok(!('defaultLayout' in (await call('GET', C, { cookie: sam4 })).json.space), 'and the record a moderator reads has none');
   await expect('the dropped layout is not there', 404, 'PUT', `${C}/layouts/lfreefm`, { cookie: sam4, body: { name: 'Back' } });
-  await expect('and cannot be made the default', 404, 'PATCH', C, { cookie: sam4, body: { defaultLayout: 'lfreefm' } });
   assert.ok(!('modules' in ((await sharedOf(sam4)).shared[0])), 'a moderator reads shapes too');
   n += 1;
 
@@ -1188,11 +1174,10 @@ try {
     assert.deepEqual((await read(pat3)).bar, (await read(owner2)).bar, 'and so does a member');
     assert.ok(!('tabs' in (await read(pat3))), 'a member is not given the tabs record');
 
-    // The old Workspace is no workspace: refused in tabs and as a default, in a plain sentence.
+    // The old Workspace is no workspace: refused in tabs, in a plain sentence.
     for (const tabs of [{ order: ['workspace'] }, { hide: ['workspace'] }, { order: ['workspace', 'calendar', first.id] }]) {
       assert.equal((await patchTabs(`tabs with the old Workspace ${JSON.stringify(tabs)}`, 400, tabs)).json.error, 'The old Workspace is not here any more. Cancel and open Set up again to see the current list.');
     }
-    await expect('the old Workspace as the default', 404, 'PATCH', WP, { cookie: owner2, body: { defaultLayout: 'workspace' } });
     await patchTabs("another space's shared id in tabs", 400, { order: [sharedIds[0]] });
     await patchTabs('a shared id listed twice', 400, { order: [first.id, first.id] });
     assert.deepEqual((await read()).bar, [second.id, 'calendar', first.id], 'refusals change nothing');
@@ -1237,28 +1222,25 @@ try {
     const a1 = await mkShared('Alpha');
     const b1 = await mkShared('Beta');
 
-    // The default: any shown workspace, or none; a hidden one is refused; hiding the default clears it.
-    for (const id of [a1.id, 'calendar', only.id]) {
-      r = await expect(`default ${id}`, 200, 'PATCH', WP, { cookie: sam2, body: { defaultLayout: id } });
-      assert.equal(r.json.space.defaultLayout, id);
-      assert.equal((await read()).firstVisit.layout, id, `${id} opens first`);
-    }
-    assert.equal((await call('PATCH', WP, { cookie: pat3, body: { defaultLayout: b1.id } })).status, 403, 'a member sets the default');
-    await patchTabs('hide the default', 200, { hide: ['todo', only.id] });
-    assert.ok(!('defaultLayout' in (await call('GET', WP, { cookie: owner2 })).json.space), 'hiding the default makes it no default');
-    r = await expect('a hidden workspace as the default', 400, 'PATCH', WP, { cookie: owner2, body: { defaultLayout: only.id } });
-    assert.equal(r.json.error, "That workspace is hidden, so it can't be the first visit. Show it first.");
-    await expect('hide and default in one request', 400, 'PATCH', WP, { cookie: owner2, body: { tabs: { hide: ['todo', a1.id] }, defaultLayout: a1.id } });
-    r = await expect('show and default in one request', 200, 'PATCH', WP, { cookie: owner2, body: { tabs: { hide: ['todo'] }, defaultLayout: only.id } });
-    assert.equal(r.json.space.defaultLayout, only.id);
-    await expect('null: no default', 200, 'PATCH', WP, { cookie: owner2, body: { defaultLayout: null } });
-    assert.equal((await read()).firstVisit.layout, 'calendar', "no default: the first shown tab in the order (the modules' first)");
+    // What opens first is the first shown tab in the owner's order (plan-settings-cleanup.md, decision 12): no default to set.
+    await patchTabs('Alpha first', 200, { order: [a1.id, 'calendar', only.id, b1.id], hide: ['todo'] });
+    assert.equal((await read()).firstVisit.layout, a1.id, 'the first in tabs.order opens first');
+    await patchTabs('hide Alpha', 200, { order: [a1.id, 'calendar', only.id, b1.id], hide: ['todo', a1.id] });
+    assert.equal((await read()).firstVisit.layout, 'calendar', 'hidden, it is not in the bar: the next shown tab opens first');
+    await expect('Calendar off', 200, 'PATCH', '/api/modules/calendar', { cookie: owner2, body: { enabled: false } });
+    assert.equal((await read()).firstVisit.layout, only.id, 'a module that is off is not in the bar either');
+    await expect('Calendar on', 200, 'PATCH', '/api/modules/calendar', { cookie: owner2, body: { enabled: true, allSpaces: true } });
+    await patchTabs('all shown, in the default order', 200, null);
+    assert.equal((await read()).firstVisit.layout, 'calendar', "the default order: the modules' first");
     await patchTabs('the owner puts Beta first', 200, { order: [b1.id], hide: ['todo'] });
-    assert.equal((await read()).firstVisit.layout, b1.id, 'no default: the first in tabs.order opens first');
+    assert.equal((await read()).firstVisit.layout, b1.id, 'the first in tabs.order opens first');
 
     // last-layout and where take the ids the bar lists, and the person's own.
     const own = (await call('GET', `${WP}/workspaces`, { cookie: pat3 })).json.workspaces.find((w) => w.id !== 'workspace');
     await patchTabs('hide Alpha', 200, { order: [b1.id], hide: ['todo', a1.id] });
+    // While pat has not asked to remember (decision 13), a known id is refused with 409 and nothing is stored.
+    await expect('last-layout while off', 409, 'PUT', `${WP}/last-layout`, { cookie: pat3, body: { layout: b1.id } });
+    await expect('pat remembers here', 200, 'PUT', `${WP}/remember-last`, { cookie: pat3, body: { remember: true } });
     for (const id of [b1.id, 'calendar', own.id]) await expect(`last-layout ${id}`, 200, 'PUT', `${WP}/last-layout`, { cookie: pat3, body: { layout: id } });
     for (const id of [a1.id, 'nosuch', 'todo', 7]) assert.equal((await expect(`last-layout ${id}`, 400, 'PUT', `${WP}/last-layout`, { cookie: pat3, body: { layout: id } })).json.error, 'There is no such layout here.');
     assert.equal((await read()).last, own.id, 'last is read back while it can be opened');
@@ -1267,6 +1249,7 @@ try {
     assert.ok(!('last' in (await read())), 'a last that was hidden since is not offered; the record stays');
     await patchTabs('show Beta', 200, { order: [b1.id], hide: ['todo', a1.id] });
     assert.equal((await read()).last, b1.id, 'and comes back with the workspace');
+    assert.equal((await read()).firstVisit.layout, b1.id, 'firstVisit stays the first tab in the bar, last or not');
     // 409: the id is fine, the person has no live stream here; 400: the id is not one the bar lists.
     for (const [id, status] of [[b1.id, 409], ['calendar', 409], [own.id, 409], [a1.id, 400], ['nosuch', 400]]) await expect(`where ${id}`, status, 'PUT', `${WP}/where`, { cookie: pat3, body: { layout: id } });
     await expect('a guest has no last', 403, 'PUT', `${WP}/last-layout${wGuest}`, { body: { layout: b1.id } });
@@ -1289,15 +1272,13 @@ try {
     r = await bring(b1.id, pat3);
     assert.equal(r.status, 403, 'a member may not bring everyone');
 
-    // A guest (decision 14): no tabs; the default if it is a shared workspace shown, else the first shared one shown, else nothing.
+    // A guest (decision 14): no tabs, no remembered tab; the first shared workspace shown, else nothing.
     const asG = async () => (await call('GET', `${WL}${wGuest}`)).json;
     got = await asG();
-    assert.deepEqual([got.bar, got.system, got.firstVisit.layout], [[], [], b1.id], 'no default: the first shared workspace shown');
-    await expect('default Beta', 200, 'PATCH', WP, { cookie: owner2, body: { defaultLayout: b1.id } });
-    await patchTabs('Alpha first', 200, { order: [a1.id, b1.id, only.id], hide: ['todo'] });
-    assert.equal((await asG()).firstVisit.layout, b1.id, 'the default, when it is a shared workspace');
-    await expect('default Calendar', 200, 'PATCH', WP, { cookie: owner2, body: { defaultLayout: 'calendar' } });
-    assert.equal((await asG()).firstVisit.layout, a1.id, "a default that is a module's: the first shared workspace shown");
+    assert.deepEqual([got.bar, got.system, got.firstVisit.layout, 'last' in got, 'rememberLast' in got], [[], [], b1.id, false, false], 'the first shared workspace shown, and nothing remembered');
+    await patchTabs('Calendar, then Alpha first', 200, { order: ['calendar', a1.id, b1.id, only.id], hide: ['todo'] });
+    assert.equal((await asG()).firstVisit.layout, a1.id, "the first tab is a module's: a guest opens the first shared workspace shown");
+    assert.equal((await read(pat3)).firstVisit.layout, 'calendar', 'a signed-in person opens the Calendar');
     assert.ok((await asG()).shared.every((l) => l.shown === true && l.pinned === true), 'a guest reads shown and pinned too');
     await patchTabs('hide the shared ones', 200, { hide: ['todo', a1.id, b1.id, only.id] });
     assert.equal((await asG()).firstVisit.layout, null, 'no shared workspace shown: nothing');
@@ -1311,7 +1292,7 @@ try {
     n += 1;
   }
 
-  // A stored `workspace` (a tab, a default) is dropped on read; nothing is converted (plan-shared-workspaces.md, decision 13).
+  // A stored `workspace` tab is dropped on read, and a stored default is not read at all; nothing is converted.
   {
     const dir = tmp('old-workspace');
     const old = new Store(dir);
@@ -1322,7 +1303,7 @@ try {
     fs.writeFileSync(file, JSON.stringify(raw));
     const again = new Store(dir).spaceById(a.id);
     assert.deepEqual(again.tabs, { order: ['calendar'], hide: ['maps'] }, 'a stored tab list loses the Workspace');
-    assert.ok(!('defaultLayout' in again), 'and a stored default of the Workspace is no default');
+    assert.ok(!('defaultLayout' in again), 'and a stored default is not read (plan-settings-cleanup.md, decision 12)');
     fs.rmSync(dir, { recursive: true, force: true });
     n += 1;
   }
