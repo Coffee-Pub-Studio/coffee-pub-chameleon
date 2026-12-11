@@ -295,7 +295,7 @@ await test('pages: Profile\'s Calendar feed section and the owner\'s row, Manage
   assert.ok(calendarsTab.indexOf('id="section-external"') < calendarsTab.indexOf('id="section-feed"'), 'coming in, then going out');
   // Profile is a settings place (plan-settings-cleanup.md, step 5): Calendars sits under Modules, hidden until there is something to show.
   assert.match(profileJs, /\{ id: 'modules', heading: 'Modules', items: \[[^\n]*itemOf\('calendars', \{ hidden: true \}\)/, 'the section is under Modules and starts hidden');
-  assert.match(profileJs, /place\.setShown\('calendars', shown\);/, 'shown once there is something to show');
+  assert.match(profileJs, /showSection\('calendars', shown\);/, 'shown once there is something to show');
   assert.match(calendarsTab, /<li class="address-row" id="feed-row">[\s\S]*?<strong class="address-name">Everything<\/strong>\s*<span class="sdk-status" id="feed-row-state">/, 'Everything is the first row, with the owner\'s pill');
   assert.match(profileHtml, /<template id="address-row-template">\s*<li class="address-row" data-space>/, 'a space row comes from the template');
   assert.ok(profileHtml.includes('Copy it now. It will not be shown again.'), 'the address is said to be shown once');
