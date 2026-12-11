@@ -96,6 +96,17 @@
     };
     const box = (node) => (node.attrs.checked === null ? '' : node.attrs.checked ? '[x] ' : '[ ] ');
     // A link whose words are its own address is written <address>.
+    // A link whose words are a bare address (the reader makes one a link from the words alone) is written as those words, no marks around it.
+    const bareAddress = (link, parent, index) => {
+      const content = parent.child(index);
+      if (link.attrs.title || !content.isText || content.marks.length !== 1 || /[*_~`[\]<>\\|&$]/.test(content.text)) return false; // marks inside it: the long form
+      // Written as the words alone, the reader must find this very address in them: not joined to the word before or after it.
+      const before = index > 0 && parent.child(index - 1).isText ? parent.child(index - 1).text : '';
+      const next = index < parent.childCount - 1 && parent.child(index + 1).isText ? parent.child(index + 1).text : '';
+      const found = dlBareFind(before + content.text + next);
+      if (!found.some((f) => f.start === before.length && f.end === before.length + content.text.length && f.href === link.attrs.href)) return false;
+      return index === parent.childCount - 1 || !link.isInSet(parent.child(index + 1).marks);
+    };
     const plainAddress = (link, parent, index) => {
       if (!/^https?:\/\//.test(link.attrs.href) || link.attrs.title) return false;
       const content = parent.child(index);
@@ -232,10 +243,17 @@
     };
     const marks = {
       link: {
-        open(state, mark, parent, index) { state.inAutolink = plainAddress(mark, parent, index); return state.inAutolink ? '<' : '['; },
+        open(state, mark, parent, index) {
+          state.inBare = bareAddress(mark, parent, index);
+          state.inAutolink = state.inBare || plainAddress(mark, parent, index);
+          return state.inBare ? '' : state.inAutolink ? '<' : '[';
+        },
         close(state, mark) {
           const auto = state.inAutolink;
+          const bare = state.inBare;
           state.inAutolink = undefined;
+          state.inBare = undefined;
+          if (bare) return '';
           return auto ? '>' : `](${mark.attrs.href.replace(/[()]/g, '\\$&')}${dlRichTitle(mark.attrs.title)})`;
         },
         mixable: true,

@@ -95,6 +95,52 @@
     return /^\/\/[^/?#:@]+/.test(rest) || /^\/\/[^/?#@]*@[^/?#]+/.test(rest) ? { kind: 'link', href: `${scheme}:${rest}` } : null;
   }
 
+  // BARE ADDRESSES (Thomas, 2026-12-11). An address typed as plain words, with no brackets, reads as a link: https://... and http://...,
+  // www.example.org (made https) and name@site.com (made mailto:). The stored words are never changed; only the reading and the editor see a
+  // link. A full stop, comma or the like straight after the address is not part of it, nor a closing bracket with no opening one inside.
+  const DL_BARE = /(^|[^\w@./:+-])((?:https?:\/\/|www\.)[^\s<>"'`\\\u0000-\u001f\u007f]+|[A-Za-z0-9][\w.+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/gi;
+  const DL_BARE_MAX = 200; // addresses found in one run of words
+  function dlBareTrim(a) {
+    let s = a;
+    for (;;) {
+      const last = s.slice(-1);
+      const pair = { ')': '(', ']': '[', '}': '{' }[last];
+      if (/[.,;:!?'"]/.test(last)) s = s.slice(0, -1);
+      else if (pair && s.split(last).length > s.split(pair).length) s = s.slice(0, -1);
+      else return s;
+    }
+  }
+  // Words -> [{ start, end, href }]: where the bare addresses are, in order.
+  function dlBareFind(text) {
+    const found = [];
+    if (typeof text !== 'string' || text.length < 5) return found;
+    DL_BARE.lastIndex = 0;
+    let m;
+    while ((m = DL_BARE.exec(text)) && found.length < DL_BARE_MAX) {
+      const raw = dlBareTrim(m[2]);
+      const start = m.index + m[1].length;
+      if (/^www\./i.test(raw) && !/^www\.[^\s./]+\.[^\s./]/i.test(raw)) continue;
+      const href = /^https?:/i.test(raw) ? raw : /^www\./i.test(raw) ? `https://${raw}` : `mailto:${raw}`;
+      const a = dlSafeAddress(href);
+      if (a && a.kind === 'link') found.push({ start, end: start + raw.length, href: a.href });
+    }
+    return found;
+  }
+  // A run of words -> its nodes, the bare addresses made links.
+  function dlBareSplit(v) {
+    const found = dlBareFind(v);
+    if (!found.length) return [{ t: 'text', v }];
+    const out = [];
+    let at = 0;
+    for (const f of found) {
+      if (f.start > at) out.push({ t: 'text', v: v.slice(at, f.start) });
+      out.push({ t: 'link', href: f.href, c: [{ t: 'text', v: v.slice(f.start, f.end) }] });
+      at = f.end;
+    }
+    if (at < v.length) out.push({ t: 'text', v: v.slice(at) });
+    return out;
+  }
+
   const dlText = (v) => ({ t: 'text', v: dlCleanText(v) });
   const dlTitle = (t) => (typeof t === 'string' && t ? { title: dlCleanLine(dlDecodeText(t), 200) } : {});
   // Split a text run at $...$ (not "$5 and $6": the closing $ is not followed by a digit; the formula is 2000 characters at most).
@@ -162,16 +208,21 @@
     return s;
   }
 
-  function dlInline(tokens, depth = 0) {
+  function dlInline(tokens, depth = 0, inLink = false) {
     const out = [];
     if (!Array.isArray(tokens) || depth > 20) return out;
     for (const k of tokens) {
       if (!k || typeof k !== 'object') continue;
-      const sub = () => dlInline(k.tokens, depth + 1);
+      const sub = (into) => dlInline(k.tokens, depth + 1, inLink || into === true);
       switch (k.type) {
         case 'text': case 'escape':
           if (Array.isArray(k.tokens) && k.tokens.length) out.push(...sub());
-          else out.push(...dlMathSplit(k.type === 'text' ? dlDecodeText(String(k.text == null ? k.raw || '' : k.text)) : String(k.text == null ? k.raw || '' : k.text)));
+          else {
+            // One run of words: its bare addresses become links. An address with an escape in it (https\://x, as the editor writes words) stays words.
+            for (const n of dlMathSplit(k.type === 'text' ? dlDecodeText(String(k.text == null ? k.raw || '' : k.text)) : String(k.text == null ? k.raw || '' : k.text))) {
+              if (n.t === 'text' && !n.raw && !inLink && k.type === 'text') out.push(...dlBareSplit(n.v)); else out.push(n);
+            }
+          }
           break;
         case 'strong': out.push({ t: 'strong', c: sub() }); break;
         case 'em': out.push({ t: 'em', c: sub() }); break;
@@ -181,10 +232,10 @@
         case 'math': out.push({ t: 'math', tex: dlCleanText(String(k.text == null ? '' : k.text)), display: false }); break;
         case 'checkbox': break; // a loose item carries its box as an inline token; the item's own flag draws the one box
         case 'link': {
-          const a = dlSafeAddress(String(k.href || ''));
+          const a = dlSafeAddress(String(k.href || '').replace(/^http:\/\/(?=www\.)/i, (m) => (k.text && /^www\./i.test(k.text) && k.raw === k.text ? 'https://' : m)));
           if (!a) out.push({ ...dlText(k.raw), raw: true }); // an address that is not allowed: the source, as text
           else if (a.kind === 'object') out.push({ t: 'object', module: a.module, objectKind: a.objectKind, id: a.id, label: dlCleanLine(Array.isArray(k.tokens) && k.tokens.length ? dlPlain(k.tokens) : dlDecodeText(String(k.text || '')), 200), ...dlTitle(k.title) });
-          else out.push({ t: 'link', href: a.href, ...dlTitle(k.title), c: sub() });
+          else out.push({ t: 'link', href: a.href, ...dlTitle(k.title), c: sub(true) });
           break;
         }
         case 'image': {

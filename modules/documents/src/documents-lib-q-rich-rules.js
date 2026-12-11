@@ -16,14 +16,15 @@
   //     bold "**x**", italic "*x*" and "_x_", strike "~~x~~", code "`x`"; the words start and end without a space
   //     link "[words](address)": only an address the reader allows (dlSafeAddress: http, https, mailto, object:); any other
   //     address is left as the words typed. An object: address makes the chip, as reading the same Markdown does.
-  //   A bare address is never made a link, and no mark is read inside an address being typed.
+  //     autolink   an address typed as words (https://..., www.x.org, name@site.com) and then a space: made a link (dlBareFind)
+  //   No mark is read inside an address being typed.
   // The reader's bounds hold: no fifth list level, no ninth quote. In the first line of a list row no heading and no quote is
   // made (an empty one there cannot be written by the block: "- # " with no words yet), and in a checklist row no code
   // block either (Markdown reads only words after a box). Nothing here reads HTML or sets it.
   //
   // WHAT THE BAR SHOWS (dlRichActive): which formats the selection is in, from the selection alone. It reads marks and node
   // kinds, never the words, so it is cheap enough to run once a frame while the caret moves.
-  const DL_RICH_RULES = ['heading', 'bullet', 'numbered', 'checklist', 'quote', 'codeblock', 'rule', 'bold', 'italic', 'italic_', 'strike', 'code', 'link'];
+  const DL_RICH_RULES = ['heading', 'bullet', 'numbered', 'checklist', 'quote', 'codeblock', 'rule', 'bold', 'italic', 'italic_', 'strike', 'code', 'link', 'autolink'];
   const DL_RICH_QUOTES = 8; // the reader shows a ninth quote in a quote as text
   const DL_RICH_LOOK = 20000; // how far into a long selection the bar looks for a mark
   const DL_RICH_FENCE = /^```([A-Za-z0-9_+#.-]{0,40})$/;
@@ -160,6 +161,17 @@
         const tr = state.tr.delete(wordsTo, end).delete(from, wordsFrom);
         tr.addMark(from, wordsTo - 1, made.mark);
         return tr.setStoredMarks(after(state, end, M.link));
+      })],
+      // An address typed as words (https://..., www.example.org, name@site.com) becomes a link when a space follows it.
+      ['autolink', rule(/(\S+) $/, (state, match, start, end) => {
+        if (state.doc.textBetween(start, end, null, '\ufffc') !== match[1]) return null;
+        const found = dlBareFind(match[1]);
+        if (found.length !== 1 || found[0].start !== 0) return null;
+        const to = start + found[0].end;
+        if (state.doc.rangeHasMark(start, to, M.link) || state.doc.rangeHasMark(start, to, M.code) || !state.doc.resolve(start).parent.type.allowsMarkType(M.link)) return null;
+        const made = dlRichLinkOf(PM, found[0].href, match[1].slice(0, found[0].end));
+        if (!made || !made.mark) return null;
+        return state.tr.addMark(start, to, made.mark).insertText(' ', end).removeMark(end, end + 1, M.link);
       })],
     ].map(([name, made]) => ({ name, rule: made }));
     dlRichRuleSets.set(PM, rules);
