@@ -4,7 +4,7 @@
 settings place and moves each level onto it; server-development extends the form check; each module's agent is told
 when its settings move; content-manager documents once Thomas calls for it.
 
-**Status:** decided 2026-12-11; steps 1 to 4 merged, and three decisions changed after Thomas used them live (7, 9 and 10, the same day). Decisions 11 to 14 (the Layout section, Opens first, remembering the last tab, "Your" in titles) were added the same day after he used the live Configuration panel; they are one try build, in "Build: Layout and You", not yet built. From Thomas, 2026-12-11, with a screenshot of the
+**Status:** decided 2026-12-11; steps 1 to 4 merged, and three decisions changed after Thomas used them live (7, 9 and 10, the same day). Decisions 11 to 15 (the Layout section, Opens first, remembering the last tab, "Your" in titles, the setting also in the tabs sheet) were added the same day after he used the live Configuration panel; they are one try build, in "Build: Layout and You", not yet built. From Thomas, 2026-12-11, with a screenshot of the
 space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of them) up", then the
 same day: "the details page is just part of the issue. I want the whole thing reorganized." He settled the organising
 principle after seeing a mockup (the Space, Environment and Host places at 420 px, wide and phone; the panel is now about 640 px, decision 9). Builds on
@@ -99,15 +99,17 @@ All Thomas, 2026-12-11.
     and "pinned" were the same thing (a tab the owner shows is pinned for everyone), so the pin icon is the one
     control, with two states: pinned (shown in the bar for everyone) and not pinned. Thomas: "the modules page looks
     a little chaotic. i do not think we need the words 'move up/down'. also, we have the pin icon... just give it two
-    states and lose the sentence below and the switch -- having both is odd."
+    states and lose the sentence below and the switch -- having both is odd." The same goes for the tabs sheet
+    (`public/manage-tabs.js`, where a person arranges their own tabs): its arrows are icon-only too, for consistency,
+    and the pages lane has already done it.
 12. **Opens first goes away (2026-12-11).** The first tab in the bar opens first. The per-tab "Opens first" radio, the
     "None: the first tab opens first" row and the whole "First visit" part of Layout are removed, and with them the
     space's stored `defaultLayout`. A template's order of tabs decides what opens first (`workspace.tabs`; Gaming
     already lists the Conference first). Thomas: "Opens first... is confusing. is that literally just the very first
     time someone joins? then after we remember their last view? That is a lot of code and UI for little value...
     Instead: first position opens first."
-13. **Remembering the last tab is a person's setting, off by default, in the You group (2026-12-11).** In the space
-    panel's You group, under Tabs: "Remember the last tab I used", one line, long help behind More if any. Off: every
+13. **Remembering the last tab is a person's setting, off by default, in the You group and in the tabs sheet (2026-12-11).** In the space
+    panel's You group, under Tabs, and also in the tabs sheet (decision 15): "Remember the last tab I used", one line, long help behind More if any. Off: every
     entry opens the first tab in the bar. On: entry opens the tab the person last used in that space (today's
     behaviour, which is always on for a signed-in person). A guest has no remembered tab and always opens the first.
     It is stored per person per space, not on the global Profile page. Thomas first said "profile setting", then
@@ -119,6 +121,11 @@ All Thomas, 2026-12-11.
     becomes "Tabs" and "Your call" becomes "Call" (Profile stays "Profile"); in Manage and the host console "Your
     account" becomes "Account". A lede or helper may still say "your" where a sentence reads naturally; only titles and
     list labels change. Thomas: "we can lose the 'your' in the titles... it is implied".
+15. **"Remember the last tab I used" is also in the tabs sheet (2026-12-11).** Decision 13's setting is reachable by
+    everyone, because a member has no Configuration panel and so cannot reach the You group's Tabs. It is also in the
+    tabs sheet (`public/manage-tabs.js`, where a person arranges their own tabs): the same switch, drawn from one
+    shared piece in both places, and saved at once through `PUT /api/spaces/:id/remember-last`. Thomas picked "Also in
+    the tabs sheet" over the Profile page or leaving it as it was.
 
 Taken on the planner's lean (Thomas can change any of them):
 
@@ -203,7 +210,7 @@ More. Words follow CLAUDE.md, "Words a person reads".
 | "More" disclosure | Six local copies (`style.css:4748`, `5149`, `5356`; `module-settings.js:106`, `:141`; `host.html:391`) | 2, extend core once | Every place needs it; the copies move onto it |
 | Preview button | `public/welcome-note.js` shows the welcome dialog from the saved note and marks it seen | 2, extend core once | It gains a way to show the dialog from given draft text without marking it seen; the two welcome notes (space and environment) use it |
 | Helper length check | `tools/check-forms.mjs` | 2, extend it | It already reads moved forms |
-| One pin control for a tab, a remembered tab | `tabs.hide`, `store.layouts` (`last`), `PUT .../last-layout`, the `.sdk-switch` | 1, use it | The pin is the same write as Show in the bar; the flag sits beside `last` in `layouts.json` and a switch in the You group; nothing new is drawn |
+| One pin control for a tab, a remembered tab | `tabs.hide`, `store.layouts` (`last`), `PUT .../last-layout`, the `.sdk-switch` | 1, use it | The pin is the same write as Show in the bar; the flag sits beside `last` in `layouts.json` and the same switch in the You group and the tabs sheet; one shared piece, nothing else new is drawn |
 | Tooltip for help | `public/tooltip.js` | Not used for help | It labels controls and doesn't open on tap |
 
 ## Left to build, in order
@@ -227,7 +234,7 @@ Each step is a try build of its own pull request, all core, with the scoped chec
 5. **Profile, and the module and template settings pages** brought onto the section skeleton; the old classes and the
    local disclosures go. experience-design.
 
-## Build: Layout and You (decisions 11 to 14)
+## Build: Layout and You (decisions 11 to 15)
 
 One try build, two lanes built at once from the contract below. Core, so no module changes and no independent review.
 
@@ -282,8 +289,10 @@ One try build, two lanes built at once from the contract below. Core, so no modu
   radios, the None row and the First visit group go, with `defaultLayout` in the draft, the patch, the moderator field
   list and the field map. The pin writes `tabs.hide` as the switch did.
 - The You group: "Tabs" gets the "Remember the last tab I used" switch (`.sdk-switch`, saved at once through
-  `PUT .../remember-last`, not by the locked bar, since a person's own choice is not the space's draft); "Your call"
-  becomes "Call"; the Manage and host console list labels "Your account" become "Account" (`public/host.js`,
+  `PUT .../remember-last`, not by the locked bar, since a person's own choice is not the space's draft). The tabs
+  sheet (`public/manage-tabs.js`) gets the same switch (decision 15), one shared piece drawn in both places that reads
+  `rememberLast` from `GET .../layouts` and writes through the same route, so a member without a Configuration panel
+  can reach it. "Your call" becomes "Call"; the Manage and host console list labels "Your account" become "Account" (`public/host.js`,
   `public/admin.js`).
 - `public/space.js`: read `rememberLast` from `GET .../layouts`; send `PUT .../last-layout` only while it is true; drop
   `defaultLayout` from the list and from the refresh after a save. `public/opens-with.js`, `public/canvas.js`,
@@ -294,8 +303,9 @@ One try build, two lanes built at once from the contract below. Core, so no modu
   `check-restore-layout`, `check-projects-tab`, `check-template-pages-b`, `check-facts`, plus `check-forms.mjs` and the
   design-system scenario.
 
-**The manage-tabs sheet** (`public/manage-tabs.js`, the person's own added tabs, with its own Move up and Move down
-words) is not in decisions 11 to 14 and is left as it is.
+**The manage-tabs sheet** (`public/manage-tabs.js`, where a person arranges their own tabs): its arrows become
+icon-only with accessible names, like the Layout section's (decision 11; the pages lane has already done this), and it
+gains the remember switch (decision 15). Nothing else in it changes.
 
 ## Verify
 
@@ -310,10 +320,12 @@ words) is not in decisions 11 to 14 and is left as it is.
 - Steps 3 and 4 also: `node tools/check-admin-load.mjs`, `node tools/check-ai-manage-tab.mjs`,
   `node tools/check-host-console.mjs`, `node tools/check-template-pages-b.mjs`.
 - Step 5 also: `node tools/check-person-theme.mjs`, `node tools/check-secret-setting.mjs`.
-- Decisions 11 to 14 (the try build): the checks named in lanes A and B, then `node tools/check-forms.mjs`, `node
+- Decisions 11 to 15 (the try build): the checks named in lanes A and B, then `node tools/check-forms.mjs`, `node
   tools/check-design-system.mjs --scenario=1280:light` and `npm run check:docs`. Seen in a browser on the local server:
   the pin toggles and saves with Save; with the setting off a return visit opens the first tab, with it on the last
-  one; a guest opens the first. Two browsers are needed to see the setting follow a person, and a real call is not
+  one; a guest opens the first. The switch is in the tabs sheet too, shown to a member who has no Configuration panel, and
+  flipping it in either place shows in the other and saves at once (`PUT .../remember-last`; `check-layouts` for the
+  route, `check-forms.mjs` for the one shared piece). Two browsers are needed to see the setting follow a person, and a real call is not
   needed.
 - The welcome Preview button opens the real dialog from unsaved text, and closing it does not mark the note seen
   (`node tools/check-welcome-note-page.mjs`, then seen in a browser).
