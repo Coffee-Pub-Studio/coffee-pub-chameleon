@@ -67,6 +67,8 @@ import { rowsOf, dayWords, plainDays, sameDates, rowIconHtml } from './phase-she
 // The name of the Set up button and of the panel's title, for every space word (the panel names the space beside it).
 // One constant, so the two say the same.
 export const CONFIGURATION_LABEL = 'Configuration';
+// Profile's tab with a person's pictures for each space they are in (public/profile.html, its subtab's id).
+const PROFILE_PICTURES = '/profile#spaces';
 
 // The sections, in the order shown, by rights.
 const WELCOME_MAX = 4000; // the most characters a welcome note may have (server/welcome-note.js, MAX_NOTE)
@@ -814,7 +816,7 @@ export function createSpaceSetup(deps) {
   function youProfileHtml() {
     const parts = [];
     if (!state.space.isLobby) {
-      parts.push(groupHtml('you-pictures', `Pictures in this ${esc(spaceWord())}`, `<p class="setup-you-action"><a class="btn btn-small" id="setup-you-pictures" href="/profile#spaces" target="_blank" rel="noopener"><i class="fa-solid fa-image fa-fw" aria-hidden="true"></i> Your pictures</a></p>
+      parts.push(groupHtml('you-pictures', `Pictures in this ${esc(spaceWord())}`, `<p class="setup-you-action"><a class="btn btn-small" id="setup-you-pictures" target="_blank" rel="noopener"><i class="fa-solid fa-image fa-fw" aria-hidden="true"></i> Your pictures</a></p>
         ${hintHtml('Your own pictures here, on your profile.')}`));
     }
     parts.push(groupHtml('you-everywhere', 'Everywhere', `<p class="setup-you-action"><a class="btn btn-small" id="setup-you-profile" href="/profile" target="_blank" rel="noopener"><i class="fa-solid fa-user fa-fw" aria-hidden="true"></i> Open your profile</a></p>
@@ -1915,6 +1917,9 @@ export function createSpaceSetup(deps) {
       q('#setup-phase-first-go').addEventListener('click', phaseStartFirst);
       q('#setup-phase-first-day').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); phaseStartFirst(); } });
     }
+    // Your pictures: Profile's tab of per-space pictures (its address, set here rather than in the markup).
+    const pictures = q('#setup-you-pictures');
+    if (pictures) pictures.href = PROFILE_PICTURES;
     // Your tabs: the page's Manage tabs sheet (public/manage-tabs.js), over the panel; it saves on its own.
     const sheet = q('#setup-manage-tabs');
     if (sheet) sheet.addEventListener('click', () => { if (typeof state.opts.manageTabs === 'function') state.opts.manageTabs(); });
