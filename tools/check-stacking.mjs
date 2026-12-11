@@ -104,6 +104,9 @@ async function main() {
       const desk = await fetch(`${S.base}${WS}`, { method: 'POST', headers: { cookie: S.cookies[who].map((c) => `${c.name}=${c.value}`).join('; '), 'content-type': 'application/json', origin: S.base }, body: JSON.stringify({ name: 'Desk' }) });
       if (desk.status !== 201) throw new Error(`${who}'s own workspace was refused: ${desk.status} ${await desk.text()}`);
       WSID = (await desk.json()).workspace.id;
+      // A reload opens the last tab only while the person remembers it (plan-settings-cleanup.md, decision 13): turned on here.
+      const remember = await fetch(`${S.base}/api/spaces/${S.ctx.trip}/remember-last`, { method: 'PUT', headers: { cookie: S.cookies[who].map((c) => `${c.name}=${c.value}`).join('; '), 'content-type': 'application/json', origin: S.base }, body: JSON.stringify({ remember: true }) });
+      if (remember.status !== 200) throw new Error(`${who}'s remember-last was refused: ${remember.status} ${await remember.text()}`);
       // A page after a reload can take longer than 15 s on a busy machine; wait longer before calling it missing.
       const waitFor = tab.waitFor.bind(tab); tab.waitFor = (sel, text, ms = 45000) => waitFor(sel, text, ms);
       const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
