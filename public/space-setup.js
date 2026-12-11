@@ -622,7 +622,7 @@ export function createSpaceSetup(deps) {
             <code class="key link" id="setup-invite-link"></code>
             <button type="button" class="btn btn-small" id="setup-invite-copy">Copy</button>
           </div>
-          ${hintHtml(`Signs someone up into this ${esc(spaceWord())}. One use, 7 days.`)}
+          ${hintHtml(`Signs someone up into this ${esc(spaceWord())}, once, within 7 days.`)}
         </div>
         <div class="sdk-field" role="group" aria-labelledby="setup-guest-link-heading"><span class="sdk-label" id="setup-guest-link-heading">${esc(word('guest', { cap: true }))} link</span>
           <div class="setup-link-row">
@@ -684,7 +684,7 @@ export function createSpaceSetup(deps) {
   // Save. The server keeps at least one shown; its sentence is said where Save says what it refused.
   function layoutsSectionHtml() {
     return groupHtml('layouts', 'Tabs in the bar', `
-        ${hintHtml('Everyone here sees these tabs. Keep at least one on.', 'setup-layouts-hint')}
+        ${hintHtml('Everyone here sees these tabs; keep at least one on.', 'setup-layouts-hint')}
         ${moreHtml(`<p>Which workspaces show as tabs at the top of this ${esc(spaceWord())}, in what order, and which opens first.</p><p>One you show is pinned: it stays in the bar for everyone, and nobody can hide it for themselves.</p>`)}
         <ul class="setup-layout-rows" id="setup-layout-rows" aria-labelledby="setup-layouts-heading" aria-describedby="setup-layouts-hint"></ul>
         ${hintHtml(KEEP_ONE, 'setup-layouts-keep', { hidden: true })}
@@ -1272,7 +1272,7 @@ export function createSpaceSetup(deps) {
           <label class="sdk-choice-row setup-layout-show"><span class="sdk-choice-text"><span class="sdk-choice-label">Show in the bar</span>${r.shown ? '<span class="sdk-choice-desc">Pinned: kept in the bar for everyone.</span>' : ''}</span><input type="checkbox" class="sdk-switch" role="switch" data-layout-show="${escapeHtml(r.id)}" aria-label="Show ${name} in the bar"${r.shown ? ' checked' : ''}${!can ? ' disabled' : ''}></label>
           <label class="setup-choice setup-layout-first"><input type="radio" name="setup-first-visit" value="${escapeHtml(r.id)}" aria-label="${name} opens first"><span class="setup-choice-name">Opens first</span></label>
         </div></li>`;
-    }).join('') : `<li class="sdk-hint">Nothing can show here yet. Turn a ${esc(word('module'))} on, or add a workspace for everyone.</li>`;
+    }).join('') : `<li class="sdk-hint">Nothing to show yet: turn a ${esc(word('module'))} on, or add a workspace.</li>`;
     radioChecks();
     if (focus) {
       const row = list.querySelector(`[data-layout="${CSS.escape(focus.id)}"]`);
