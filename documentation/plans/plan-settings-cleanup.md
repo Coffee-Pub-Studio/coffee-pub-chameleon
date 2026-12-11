@@ -3,12 +3,17 @@
 **Audience:** Thomas, who decided the three questions on 2026-12-11. experience-design builds the shared pieces and moves
 each panel onto them; server-development extends the form check; content-manager documents once Thomas calls for it.
 
-**Status:** decided 2026-12-11 (Thomas took the planner's lean on all three questions); nothing built, step 1 is
-unblocked. From Thomas, 2026-12-11, with a
+**Status:** decided 2026-12-11 (Thomas took the planner's lean on all three questions); nothing built. Widened
+the same day to the whole settings system (see Scope); the build waits for Thomas's reaction to the mockup. From Thomas, 2026-12-11, with a
 screenshot of the space Configuration panel's Details tab: "Core: Settings: I would like to clean this panel (all of
 them) up". He asked for it simple and fast: one small design, built once in shared pieces, then panel by panel. Builds
 on [plan-form-standard](plan-form-standard.md) (the field pieces, step 1 built) and
 [plan-setup-panel](plan-setup-panel.md) (tabs and the locked Save bar, built).
+
+**Scope:** widened by Thomas on 2026-12-11: "the details page is just part of the issue. I want the whole thing
+reorganized." The plan now covers the whole settings system by level (decisions 4 to 6), not only the Details tab. The
+audit and the design below were written for the panels; the build order and the step list will be rewritten after
+Thomas reacts to the mockup.
 
 ## What it is today
 
@@ -56,6 +61,17 @@ Thomas, 2026-12-11, each taking the planner's lean:
 3. **This plan takes over [plan-form-standard](plan-form-standard.md)'s steps 10 and 12 for the settings panels** (Set
    up; Manage, the profile, the host console, module settings and the AI settings), so they are not built twice. The
    Phases sheet stays that plan's step 11.
+
+Thomas, 2026-12-11, widening the plan ("I want the whole thing reorganized"):
+
+4. **Settings are organised by level.** Settings live where the thing lives: Host, Environment, Space, Module and Me.
+   Each level has one settings place, and every one has the same skeleton. Reason: a person finds a setting by
+   asking what it belongs to, and one skeleton is learned once.
+5. **The layout: a side list of sections, one section shown at a time, the locked Save bar at the bottom.** On a
+   phone the side list becomes a selector at the top. This replaces the tabs.
+6. **The first view shows everything, tidier, with no "Advanced" hiding.** Decisions 1 to 3 and the small choices
+   below stand: long help behind "More", a helper of one line of at most 60 characters, sentence-case labels, How
+   often as a segmented switch, Write | Preview.
 
 Taken on the planner's lean (small; Thomas can change any of them):
 
@@ -166,4 +182,8 @@ Each step is a try build: one builder, one pass, its scoped checks, no module ve
 
 ## What is not decided
 
-Nothing blocks the build. The small choices under Decisions stand until Thomas changes one.
+- **The sections of each level, starting with Space**, come from a mockup being made for Thomas now.
+- **The build order and the step list** under "Left to build, in order" are from before the plan was widened. They
+  will be rewritten once Thomas reacts to the mockup; until then they are not the order to build in.
+
+The small choices under Decisions stand until Thomas changes one.
