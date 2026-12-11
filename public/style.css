@@ -8664,7 +8664,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: min(560px, calc(100vw - var(--setup-left, 0px))); /* the side list and a field beside it; a narrower window narrows it, and under 400px the list is a selector */
+  width: min(420px, calc(100vw - var(--setup-left, 0px))); /* the plan's 420px: the side list and the section beside it; a narrower window narrows it, and under 400px the list is a selector */
   border-right: 1px solid var(--edge-hairline);
   background: var(--surface-panel);
   color: var(--text-primary);

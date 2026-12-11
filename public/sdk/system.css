@@ -524,8 +524,8 @@
    (the Planner's "How you get there"). Source: public/design-system/proposed-tabs.css, without the .ds-proposed prefix.
    Wrappers: .sdk-tabs (a strip; scrolls sideways), + .sdk-tabs-bar (on the header bar: never scrolls, folds into the bar's
    "..."), + .sdk-tabs-small (30px). The product's own wrapper names are the same component: .tb-tabs (joined, small: the
-   Design System page's own switches), .layout-tabs (bar, small), .subtabs (a strip; small in a page bar) and .setup-tabs (a strip).
-   Tabs: .sdk-tab, or the product's .tb-tab .subtab .setup-tab and, in a wrapper only, .core-link; parts .sdk-tab-glyph, .sdk-tab-word,
+   Design System page's own switches), .layout-tabs (bar, small) and .subtabs (a strip; small in a page bar).
+   Tabs: .sdk-tab, or the product's .tb-tab .subtab and, in a wrapper only, .core-link; parts .sdk-tab-glyph, .sdk-tab-word,
    .sdk-tab-badge, .sdk-tab-dot; .sdk-tab-icon is an icon-only square.
    Selected: aria-selected (a tab list), aria-pressed (a switch), aria-current="page" (a place), or .on / .active.
    Rest: no fill, no edge. Selected: --fill-selected with --text-selected. No accent solid, no underline, no coloured edge.
@@ -537,7 +537,7 @@
   --tab-h-small: 30px; /* also a top bar place outside a strip (.core-link in public/style.css) */
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) {
   --tab-h: var(--tab-h-default);
   --tab-pad-x: var(--space-3);
   --tab-font: var(--text-14);
@@ -553,19 +553,19 @@
 }
 
 @media (max-width: 640px) {
-  :is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) { --tab-h: var(--tab-h-tap); --tab-icon-dy: 0px; }
+  :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) { --tab-h: var(--tab-h-tap); --tab-icon-dy: 0px; }
 }
 
 /* On the header bar (the top bar, a page bar) the tabs wear the bar's text colours. */
-:is(.sdk-tabs-bar, .topbar, .subnav) :is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs),
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs):is(.sdk-tabs-bar, .layout-tabs) {
+:is(.sdk-tabs-bar, .topbar, .subnav) :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs),
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs):is(.sdk-tabs-bar, .layout-tabs) {
   --tab-ink: var(--text-bar);
   --tab-fg: var(--icon-bar);
   --tab-sel: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-bar));
 }
 
 /* Small tabs: 30px, a little tighter. */
-:is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .setup-tabs-fit, .page-bar .subtabs):is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) {
+:is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .page-bar .subtabs):is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) {
   --tab-h: var(--tab-h-small);
   --tab-font: var(--text-13);
   --tab-icon: var(--icon-14);
@@ -575,13 +575,11 @@
 }
 
 /* The Set up panel's strip: small and close, the ones that do not fit going into a "..." (space-setup.js). Tap height on a phone. */
-.setup-tabs.setup-tabs-fit { --tab-pad-x: var(--space-2); }
-@media (max-width: 640px) { .setup-tabs.setup-tabs-fit { --tab-h: var(--tab-h-tap); } }
 
 /* A strip in a band (a toolbar row): the band is the module frame's toolbar (moduleframe) and the tabs
    are the frame's controls' height (--mf-ctl-h), the same on every width. No page sets its own. (Named twice, so it outranks
    the small strip's rule above, whose .page-bar .subtabs weighs three classes.) */
-:is(.mf-toolbar, .mf-titlebar) :is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs):is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs) {
+:is(.mf-toolbar, .mf-titlebar) :is(.sdk-tabs, .tb-tabs, .subtabs):is(.sdk-tabs, .tb-tabs, .subtabs) {
   --tab-h: var(--mf-ctl-h);
   --tab-font: var(--text-13);
   --tab-icon: var(--icon-14);
@@ -591,7 +589,7 @@
 }
 
 /* The wrapper. A strip scrolls sideways; the script that selects a tab scrolls it into view. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) {
   display: flex;
   align-items: center;
   gap: var(--tabs-gap);
@@ -609,10 +607,10 @@
   scroll-padding-inline: var(--space-5);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs)::-webkit-scrollbar { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs)::-webkit-scrollbar { display: none; }
 
 /* The joined .tb-tabs and the bar's tabs do not scroll: the joined one goes to icons, the bar folds into "...". */
-:is(.tb-tabs, .sdk-tabs-bar, .layout-tabs):is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) {
+:is(.tb-tabs, .sdk-tabs-bar, .layout-tabs):is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) {
   display: inline-flex;
   flex: none;
   overflow: visible;
@@ -621,10 +619,10 @@
 /* The joined .tb-tabs is tighter: 2px between tabs and 8px each side of a word, so it keeps its words longer when narrow. */
 .tb-tabs { --tabs-gap: var(--space-0); --tab-pad-x: var(--space-2); }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs)[hidden] { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs)[hidden] { display: none; }
 
 /* The tab. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) {
   position: relative;
   flex: none;
   display: inline-flex;
@@ -657,45 +655,45 @@
 }
 
 /* The bar keeps the nav type (--nav-font-*), as the buttons in it do. */
-:is(.sdk-tabs-bar, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link),
+:is(.sdk-tabs-bar, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link),
 .page-bar :is(.sdk-tabs, .subtabs) > :is(.sdk-tab, .subtab) {
   font-size: var(--nav-font-size, var(--text-13));
   font-weight: var(--nav-font-weight, var(--weight-strong));
   letter-spacing: var(--nav-letter-spacing, normal);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([hidden], .layout-tab-out) { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([hidden], .layout-tab-out) { display: none; }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):hover {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):hover {
   background: color-mix(in srgb, var(--tab-ink) 10%, transparent);
   color: var(--tab-ink);
   text-decoration: none;
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):active {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):active {
   background: color-mix(in srgb, var(--tab-ink) 16%, transparent);
   color: var(--tab-ink);
 }
 
 /* Focus: 2px accent over the 1px edge, inside the box (a strip scrolls and so cuts anything outside it). */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):focus-visible {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):focus-visible {
   outline: 2px solid var(--tab-focus, var(--focus-ring));
   outline-offset: -2px;
 }
 
 /* Selected: the selected fill, the readable accent mix for the text. Never an edge, a bar or an underline. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current) {
   background: var(--fill-selected);
   color: var(--tab-sel);  /* On the selected fill the plain accent is under 3 to 1 in light mode, so the focus outline takes the text's mix. */
   --tab-focus: var(--tab-sel);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current):hover {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current):hover {
   background: color-mix(in srgb, var(--fill-chosen) 38%, transparent);
   color: var(--tab-sel);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current):active {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active, .layout-tabs-more-current):active {
   background: color-mix(in srgb, var(--fill-chosen) 46%, transparent);
 }
 
@@ -705,7 +703,7 @@
   color: var(--tab-ink);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is(:disabled, [aria-disabled="true"]) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is(:disabled, [aria-disabled="true"]) {
   opacity: 0.5;
   cursor: default;
   pointer-events: none;
@@ -715,7 +713,7 @@
 :is(.sdk-tabs, .layout-tabs) > .layout-tabs-more { padding: 0 var(--space-2); }
 
 /* Parts: icon, word, count, dot. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-glyph, .tb-tab-glyph) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-glyph, .tb-tab-glyph) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -729,7 +727,7 @@
   line-height: var(--leading-ui);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-glyph, .tb-tab-glyph) svg {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-glyph, .tb-tab-glyph) svg {
   display: block;
   width: 1em;
   height: 1em;
@@ -737,7 +735,7 @@
 }
 
 /* Icon only: a square, the same height. A tab with a glyph in a compact switch is icon only. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon),
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon),
 .tb-tabs-compact > :is(.sdk-tab, .tb-tab):has(> :is(.sdk-tab-glyph, .tb-tab-glyph)) {
   width: var(--tab-h);
   padding: 0;
@@ -749,7 +747,7 @@
 
 
 /* The count after the label: a small neutral box with the small corner (no pills). */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-badge, .badge) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-badge, .badge) {
   position: static;
   display: inline-flex;
   align-items: center;
@@ -771,16 +769,16 @@
   text-align: center;
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-badge, .badge)[hidden] { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-badge, .badge)[hidden] { display: none; }
 
 /* Green count: something to act on (a module update). */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > .badge.badge-ok {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > .badge.badge-ok {
   background: var(--status-ok-fill);
   color: var(--status-ok-on-fill);
 }
 
 /* A change not saved yet (Set up) or news (Chat's Assistant): a 7px dot after the label. */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-dot, .setup-tab-dot) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-dot) {
   flex: none;
   width: 7px;
   height: 7px;
@@ -790,15 +788,15 @@
   background: var(--accent-fill);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) > :is(.sdk-tab-dot, .setup-tab-dot)[hidden] { display: none; }
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) > :is(.sdk-tab-dot)[hidden] { display: none; }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active) > :is(.sdk-tab-dot, .setup-tab-dot) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], [aria-current="true"], .on, .active) > :is(.sdk-tab-dot) {
   background: var(--tab-sel);
 }
 
 /* On an icon-only tab the count and the dot sit on the icon's corner, so the tab stays square. The count is the micro count
    (14px, 9px numbers, 3px in, the accent fill). */
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon) > :is(.sdk-tab-badge, .badge),
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon) > :is(.sdk-tab-badge, .badge),
 .tb-tabs-compact > :is(.sdk-tab, .tb-tab):has(> :is(.sdk-tab-glyph, .tb-tab-glyph)) > :is(.sdk-tab-badge, .badge) {
   position: absolute;
   top: var(--tab-micro-inset);
@@ -811,8 +809,8 @@
   color: var(--text-on-accent);
 }
 
-:is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon) > :is(.sdk-tab-dot, .setup-tab-dot),
-.tb-tabs-compact > :is(.sdk-tab, .tb-tab):has(> :is(.sdk-tab-glyph, .tb-tab-glyph)) > :is(.sdk-tab-dot, .setup-tab-dot) {
+:is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab-icon, .tb-tab-icon) > :is(.sdk-tab-dot),
+.tb-tabs-compact > :is(.sdk-tab, .tb-tab):has(> :is(.sdk-tab-glyph, .tb-tab-glyph)) > :is(.sdk-tab-dot) {
   position: absolute;
   top: 4px;
   right: 4px;
@@ -821,7 +819,7 @@
 /* On a phone a small tab keeps its 30px look and gets a 44px target: a strip of them is 44px high and the hit area fills it. */
 @media (max-width: 640px) {
   :is(.sdk-tabs-small, .page-bar .subtabs):not(.sdk-tabs-bar, .tb-tabs, .layout-tabs) { padding-block: var(--tab-phone-pad); }
-  :is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .setup-tabs, .page-bar .subtabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link)::after { content: ""; position: absolute; inset: -8px 0; }
+  :is(.sdk-tabs-small, .tb-tabs, .layout-tabs, .page-bar .subtabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link)::after { content: ""; position: absolute; inset: -8px 0; }
 }
 
 /* On a phone, three small things keep their look and get a 44px target (--mf-hit): a switch, the paste button on an image slot,
@@ -847,7 +845,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :is(.sdk-tabs, .tb-tabs, .subtabs, .setup-tabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .setup-tab, .core-link) { transition: none; }
+  :is(.sdk-tabs, .tb-tabs, .subtabs, .layout-tabs) > :is(.sdk-tab, .tb-tab, .subtab, .core-link) { transition: none; }
 }
 
 /* The segmented switch: one choice of a few, two to six short ones (Thomas, 2026-10-29). One joined, sunk track the field's
@@ -3293,7 +3291,7 @@ input[type="checkbox"].sdk-switch:checked::before {
 }
 
 .sdk-place-item:hover {
-  background: var(--surface-hover);
+  background: var(--fill-hover);
   color: var(--text-primary);
 }
 
@@ -3512,6 +3510,15 @@ input[type="checkbox"].sdk-switch:checked::before {
 
 .sdk-field .mf-switch.sdk-segmented > .mf-switch-btn {
   min-height: calc(var(--field-h) - 2 * var(--space-0) - 2px);
+}
+
+/* On a phone every part of a segmented switch, Write | Preview's too, and More's word are 44 px targets (--field-h is 44 px there). */
+@media (max-width: 640px) {
+  .sdk-field .mf-switch.sdk-segmented > .mf-switch-btn,
+  .sdk-field-head > .mf-switch > .mf-switch-btn,
+  .sdk-more > summary {
+    min-height: var(--field-h);
+  }
 }
 
 /* Write | Preview: the rendered text where the text area was, the same size. */

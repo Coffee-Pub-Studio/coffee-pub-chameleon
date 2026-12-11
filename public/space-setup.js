@@ -690,7 +690,7 @@ export function createSpaceSetup(deps) {
         ${hintHtml(KEEP_ONE, 'setup-layouts-keep', { hidden: true })}
         <p class="visually-hidden" id="setup-layouts-live" role="status" aria-live="polite"></p>
         <div class="setup-reset-tabs" id="setup-reset-tabs-box" hidden>
-          ${hintHtml('From an older version of the template.', 'setup-tabs-behind', { hidden: true })}
+          ${hintHtml('These tabs are from an older version of the template.', 'setup-tabs-behind', { hidden: true })}
           <p><button type="button" class="btn btn-small" id="setup-reset-tabs" aria-describedby="setup-reset-tabs-hint"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset tabs to the template</button></p>
           ${hintHtml('Happens at once.', 'setup-reset-tabs-hint')}
           <p class="setup-links-status" id="setup-reset-tabs-status" role="status" aria-live="polite"></p>
@@ -752,7 +752,7 @@ export function createSpaceSetup(deps) {
     if (state.owner && !space.isLobby) {
       parts.push(groupHtml('calendar', 'Calendar', switchRow('setup-publish-calendar', 'In the published calendar', `${esc(word('owner', { many: true, cap: true }))} can publish one calendar of every ${esc(spaceWord())}.`), { hidden: true, titleId: 'setup-calendar-heading' }));
     }
-    parts.push(groupHtml('module-settings', `${esc(word('module', { cap: true }))} settings`, `${state.owner ? hintHtml(`${esc(modulesWord(true))} are turned on for everyone in Manage.`, 'setup-modules-note') : ''}<div class="setup-module-settings" id="setup-module-settings">${hintHtml('Loading…')}</div><div class="setup-fixed-modules" id="setup-fixed-modules"></div>`));
+    parts.push(groupHtml('module-settings', `${esc(word('module', { cap: true }))} settings`, `${state.owner ? hintHtml(`${esc(modulesWord(true))} are turned on for the whole ${esc(word('environment'))} in Manage.`, 'setup-modules-note') : ''}<div class="setup-module-settings" id="setup-module-settings">${hintHtml('Loading…')}</div><div class="setup-fixed-modules" id="setup-fixed-modules"></div>`));
     return parts.join('');
   }
 
@@ -903,7 +903,7 @@ export function createSpaceSetup(deps) {
     members: `Who is in this ${spaceWord()}, and who else can come in.`,
     phases: 'When each phase starts and ends.',
     layout: 'The tabs everyone sees, and what opens first.',
-    tags: `Shared by every ${word('module')} here. Changes happen at once.`,
+    tags: `Shared by every ${word('module')} here, and changed at once.`,
     ai: `What AI may do and see in this ${spaceWord()}.`,
     modules: `The call, the budget and each ${word('module')}'s settings here.`,
   })[id] || '';

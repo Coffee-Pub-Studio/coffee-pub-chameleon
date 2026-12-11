@@ -96,6 +96,38 @@ window.DS_FAMILIES = window.DS_FAMILIES || [];
     ],
   });
 
+  // ---- The settings place ----
+  // The markup public/settings-place.js draws (createSettingsPlace, moreHtml, segmentedHtml, writePreview) and the bar
+  // public/action-bar.js draws with its Delete slot. Drawn here as words; the page of a place is the product's own.
+  const placeRow = (id, label, icon, on, dot) => `<button type="button" role="tab" class="sdk-place-item" aria-selected="${on ? 'true' : 'false'}" tabindex="${on ? '0' : '-1'}">${fa(icon, 'fa-fw')}<span class="sdk-place-label">${label}</span><span class="sdk-place-dot" aria-hidden="true"${dot ? '' : ' hidden'}></span></button>`;
+  const placeMore = (inner) => `<details class="sdk-more"><summary>More</summary><div class="sdk-more-body">${inner}</div></details>`;
+  const placeSeg = (id, choices, on) => `<div class="mf-switch sdk-segmented" role="radiogroup" aria-labelledby="${id}">${choices.map((c) => `<button type="button" class="mf-switch-btn" role="radio" aria-checked="${c === on ? 'true' : 'false'}" tabindex="${c === on ? '0' : '-1'}">${c}</button>`).join('')}</div>`;
+  const placeBar = (asking) => `<div class="action-bar" role="group" aria-label="Save the set up"><p class="action-bar-status" role="status"></p>${asking
+    ? '<div class="action-bar-ask" role="alertdialog"><span class="action-bar-ask-text">Delete Lisbon, October? Its members stay in the Lobby.</span><button type="button" class="btn btn-small">Keep</button><button type="button" class="btn btn-small btn-danger">Delete</button></div>'
+    : '<div class="action-bar-buttons"><button type="button" class="btn btn-small btn-danger">Delete</button><button type="button" class="btn btn-small">Cancel</button><button type="button" class="btn btn-small btn-primary">Save</button></div>'}</div>`;
+  const placeBasics = `<section role="tabpanel" class="sdk-place-section"><header class="sdk-place-head"><h3 class="sdk-place-title">Basics</h3><p class="sdk-place-lede">What this trip is, and what people see first.</p></header>
+    <fieldset class="sdk-section"><legend class="sdk-section-title">About</legend><label class="sdk-field"><span class="sdk-label">Name</span><input type="text" value="Lisbon, October"></label><label class="sdk-field"><span class="sdk-label">Description <span class="sdk-optional">(optional)</span></span><textarea rows="2">A week by the sea.</textarea></label></fieldset>
+    <fieldset class="sdk-section"><legend class="sdk-section-title">Welcome note</legend><div class="sdk-field" role="group" aria-labelledby="ds-place-how"><span class="sdk-label" id="ds-place-how">How often</span>${placeSeg('ds-place-how', ['Off', 'Once', 'Every visit', 'Every'], 'Once')}${placeMore('<p>Off keeps the note but never shows it.</p><p>Once shows it the first time each person enters.</p>')}</div></fieldset>
+    <fieldset class="sdk-section"><legend class="sdk-section-title">Launch link</legend><label class="sdk-field"><span class="sdk-label">Address <span class="sdk-optional">(optional)</span></span><input type="url" placeholder="https://your-game-or-site.example"><span class="sdk-hint">A button by Enter and in the call opens it.</span></label></fieldset></section>`;
+  const place = (width, bar) => `<div style="width:${width}px;max-width:100%;height:520px;display:flex;flex-direction:column;border:1px solid var(--edge-hairline)"><div class="sdk-place"><div class="sdk-place-frame">
+    <div class="sdk-place-pick"><select aria-label="Configuration"><optgroup label="Lisbon, October"><option selected>Basics (unsaved)</option><option>People</option><option>Phases</option><option>Layout</option><option>Tags</option></optgroup><optgroup label="Modules"><option>All modules</option></optgroup></select></div>
+    <nav class="sdk-place-nav" aria-label="Configuration"><div class="sdk-place-list" role="tablist" aria-orientation="vertical" aria-label="Configuration">
+      <div class="sdk-place-group" role="none"><p class="sdk-place-group-head" aria-hidden="true">Lisbon, October</p>${placeRow('details', 'Basics', 'circle-info', true, true)}${placeRow('members', 'People', 'user-group')}${placeRow('phases', 'Phases', 'flag')}${placeRow('layout', 'Layout', 'table-columns')}${placeRow('tags', 'Tags', 'tag')}</div>
+      <div class="sdk-place-group" role="none"><p class="sdk-place-group-head" aria-hidden="true">Modules</p>${placeRow('modules', 'All modules', 'puzzle-piece')}</div>
+    </div></nav>
+    <div class="sdk-place-body action-content">${placeBasics}</div></div></div>${bar}</div>`;
+  F.push({
+    id: 'settings', group: 'Containers', name: 'Settings place',
+    desc: 'Where a level\'s settings live (plan-settings-cleanup.md): <code>.sdk-place</code>, drawn by <code>createSettingsPlace</code> in public/settings-place.js. A side list of sections in headed groups (<code>.sdk-place-list</code>, a vertical tab list: the arrows, Home and End move), one section shown at a time: its title, one short line (<code>.sdk-place-lede</code>), then <code>.sdk-section</code> groups of <code>.sdk-field</code> rows. A dot (<code>.sdk-place-dot</code>) marks a section with unsaved changes. Under 400px of its own width (a phone, a narrow panel) the list is a selector at the top. The bar under it is public/action-bar.js: Delete, Cancel and Save; Delete asks its own question in the bar; the bar hides on a section where nothing waits for Save. A helper is one sentence of at most 60 characters (tools/check-forms.mjs); longer help goes behind <code>.sdk-more</code>. A field with two to four short choices is a <code>.sdk-segmented</code> switch, and a field whose text renders has Write | Preview (<code>.sdk-write-preview</code>).',
+    variants: [
+      { n: 'The place at 420px (the Configuration panel)', ctx: 'app', sel: '.sdk-place', static: true, wide: true, html: place(420, placeBar(false)) },
+      { n: 'Narrower than 400px: the selector .sdk-place-pick', ctx: 'app', sel: '.sdk-place-pick', static: true, wide: true, html: place(360, placeBar(false)) },
+      { n: 'Delete asks in the bar', ctx: 'app', sel: '.action-bar-ask', static: true, wide: true, html: place(420, placeBar(true)) },
+      { n: 'More .sdk-more', ctx: 'app', sel: '.sdk-more', html: `<div class="sdk-field" style="max-width:320px"><span class="sdk-label">Entry</span><span class="sdk-hint">Who can come in without being asked.</span>${placeMore('<p>Accounts are the people with a sign-in here.</p><p>Visitors come in with the guest link.</p>')}</div>` },
+      { n: 'Write | Preview .sdk-write-preview', ctx: 'app', sel: '.sdk-write-preview', html: `<div class="sdk-field sdk-field-wide" style="max-width:360px"><div class="sdk-field-head"><span class="sdk-label" id="ds-wp">Note</span>${placeSeg('ds-wp', ['Write', 'Preview'], 'Preview')}</div><div class="sdk-write-preview"><div class="sdk-welcome"><p>Hall rules, <strong>read them</strong>.</p></div></div></div>` },
+    ],
+  });
+
   // ---- The confirm ----
   const confirm = (title, text, action, kind) => `<dialog class="sdk-dialog-confirm" open role="alertdialog" aria-label="${title}" style="position:static;margin:0"><div class="sdk-dialog-head"><h2 class="sdk-dialog-title">${title}</h2><button type="button" class="sdk-icon-btn btn-quiet btn-small sdk-dialog-close" aria-label="Close">${fa('xmark')}</button></div><div class="sdk-dialog-body"><p>${text}</p></div><div class="sdk-dialog-foot"><button type="button" class="btn">Cancel</button><button type="button" class="btn ${kind}">${action}</button></div></dialog>`;
   F.push({
