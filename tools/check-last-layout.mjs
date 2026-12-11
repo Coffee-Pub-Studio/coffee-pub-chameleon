@@ -4,7 +4,12 @@
  * layout each person last used in a space, kept on the server in DATA_DIR/layouts.json:
  *   "last": { "<user key>": { "layout": "<layout id>", "at": <ms> } }   one entry per person per space
  *   PUT /api/spaces/:id/last-layout { layout }   200 { layout }; the person comes from the session; the server writes `at`
- *   GET /api/spaces/:id/layouts                  carries the person's own `last`, only while it can still be opened
+ *   GET /api/spaces/:id/layouts                  carries the person's own `last`, only while they remember it and it can
+ *                                                still be opened, and `rememberLast` (left out for a guest)
+ * Remembering is the person's own choice per space, off by default (plan-settings-cleanup.md, decision 13):
+ *   "remember": { "<user key>": true }            beside last, written only while true
+ *   PUT /api/spaces/:id/remember-last { remember } 200 { remember }; off deletes the person's last there; while off,
+ *                                                PUT .../last-layout is 409 and writes nothing
  * In-process: the Layouts class (round trip, bounds, hand-edited files, clean-up when a layout, a person or a space goes,
  * an unreadable file) and the environment copy (it leaves `last` out). Over HTTP, against a throwaway server: every kind
  * of viewer (admin, owner, moderator, member, someone outside, another space's moderator, a guest link, a door guest,
@@ -120,10 +125,10 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
 
 // --- the environment copy leaves it out -------------------------------------------------------------------------------------
 {
-  const file = Buffer.from(JSON.stringify({ spaces: { s1: { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] }, last: { pat: { layout: 'labc', at: 1 } } }, s2: { shared: [], people: {}, last: { pat: { layout: 'maps', at: 1 } } } } }));
+  const file = Buffer.from(JSON.stringify({ spaces: { s1: { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] }, last: { pat: { layout: 'labc', at: 1 } }, remember: { pat: true } }, s2: { shared: [], people: {}, last: { pat: { layout: 'maps', at: 1 } }, remember: { pat: true } } } }));
   const out = JSON.parse(exportLayouts(file).toString('utf8'));
-  same(out.spaces.s1, { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] } }, 'the copy keeps the layouts and favorites and drops last');
-  ok(!JSON.stringify(out).includes('"last"'), 'no last anywhere in it');
+  same(out.spaces.s1, { shared: [{ id: 'labc', name: 'A', shape: 'one', areas: [null] }], people: {}, favorites: { pat: ['labc'] } }, 'the copy keeps the layouts and favorites and drops last and remember');
+  ok(!JSON.stringify(out).includes('"last"') && !JSON.stringify(out).includes('"remember"'), 'no last or remember anywhere in it');
   const entries = exportEntries([['layouts.json', file]], { settings: {}, users: [], spaces: [] });
   ok(!entries.find(([name]) => name === 'layouts.json')[1].toString().includes('"last"'), 'through exportEntries too');
   same(exportLayouts(Buffer.from('not json')).toString(), 'not json', 'a file that is not JSON is passed on as it is');
@@ -131,7 +136,7 @@ const shape = (name) => ({ name, shape: 'one', areas: [null] }); // a shared lay
   const dir = tmp('restore');
   fs.writeFileSync(path.join(dir, 'layouts.json'), entries.find(([name]) => name === 'layouts.json')[1]);
   const back = new Layouts(dir);
-  same([back.lastOf('s1', 'pat'), back.lastOf('s2', 'pat'), back.list('s1', 'pat').shared.length], [null, null, 1], 'a restored copy has the layouts and no last');
+  same([back.lastOf('s1', 'pat'), back.lastOf('s2', 'pat'), back.remembers('s1', 'pat'), back.list('s1', 'pat').shared.length], [null, null, false, 1], 'a restored copy has the layouts and no last or remember');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -203,9 +208,22 @@ try {
   // A shared workspace: the one a person's last may be. This server has no template to seed one, so the admin makes it.
   const SHA = (await expect('the admin makes a shared workspace', 201, 'POST', L(A), { token: admin, body: { shared: true, name: 'Overview', shape: 'one', areas: [null] } })).json.layout.id;
   const NONE = 'There is no such layout here.';
+  let r0;
+
+  // -- remembering is off by default: last-layout is 409 and writes nothing ---------------------------------------------------
+  const REM = (id) => `/api/spaces/${id}/remember-last`;
+  same(await lastOf(T.member), undefined, 'nobody has one to begin with: the key is left out');
+  for (const [who, token, want] of [['admin', T.admin, 'conference'], ['owner', T.owner, 'calendar'], ['moderator', T.mod, 'documents'], ['member', T.member, SHA]]) {
+    same((await call('GET', L(A), { token })).json.rememberLast, false, `${who}: rememberLast is false by default`);
+    r0 = await expect(`${who} sets theirs while off`, 409, 'PUT', LAST(A), { token, body: { layout: want } });
+    same(r0.json.error, 'Remembering the last tab is off.', `${who}: the sentence`);
+  }
+  ok(!stored().spaces[A]?.last, 'nothing was written while off');
+  for (const [who, token] of [['admin', T.admin], ['owner', T.owner], ['moderator', T.mod], ['member', T.member]]) {
+    same((await expect(`${who} turns remembering on`, 200, 'PUT', REM(A), { token, body: { remember: true } })).json, { remember: true }, `${who}: 200 { remember: true }`);
+  }
 
   // -- every kind of viewer ------------------------------------------------------------------------------------------------
-  same(await lastOf(T.member), undefined, 'nobody has one to begin with: the key is left out');
   for (const [who, token, want] of [['admin', T.admin, 'conference'], ['owner', T.owner, 'calendar'], ['moderator', T.mod, 'documents'], ['member', T.member, SHA]]) {
     const r = await expect(`${who} sets theirs`, 200, 'PUT', LAST(A), { token, body: { layout: want } });
     same(r.json, { layout: want }, `${who}: 200 { layout }`);
@@ -232,13 +250,21 @@ try {
   await expect('the moderator of another space', 403, 'PUT', LAST(A), { token: T.modB, body: { layout: SHA } });
   await expect('nobody signed in', 401, 'PUT', LAST(A), { body: { layout: SHA } });
   let r = await expect('a guest link', 403, 'PUT', `${LAST(A)}${asGuest}`, { body: { layout: SHA } });
-  same(r.json.error, "Guests follow the owner's default layout, so nothing is remembered for them.", 'the sentence for a guest');
+  same(r.json.error, 'Guests always open the first tab, so nothing is remembered for them.', 'the sentence for a guest');
+  same((await expect('a guest link turns remembering on', 403, 'PUT', `${REM(A)}${asGuest}`, { body: { remember: true } })).json.error, 'Guests always open the first tab, so nothing is remembered for them.', 'the same sentence');
+  await expect('a door guest turns remembering on', 403, 'PUT', `${REM(A)}?space=${A}`, { cookie: doorCookie, body: { remember: true } });
+  await expect('someone outside turns remembering on', 403, 'PUT', REM(A), { token: T.other, body: { remember: true } });
+  await expect('nobody signed in turns remembering on', 401, 'PUT', REM(A), { body: { remember: true } });
+  await expect('an Aside id, remembering', 404, 'PUT', REM('zzzz9999'), { token: T.owner, body: { remember: true } });
+  for (const bad of [{}, { remember: 'true' }, { remember: 1 }, { remember: null }, ['true']]) {
+    same((await expect(`remember ${JSON.stringify(bad)}`, 400, 'PUT', REM(A), { token: T.member, body: bad })).json.error, 'Send remember as true or false.', `${JSON.stringify(bad)}: the sentence`);
+  }
   await expect('a door guest', 403, 'PUT', `${LAST(A)}?space=${A}`, { cookie: doorCookie, body: { layout: SHA } });
   await expect('a door guest with no space named', 403, 'PUT', LAST(A), { cookie: doorCookie, body: { layout: SHA } });
   await expect('a guest link of this space on another', 403, 'PUT', `${LAST(B)}${asGuest}`, { body: { layout: SHA } });
   for (const [who, query, extra] of [['guest link', asGuest, {}], ['door guest', `?space=${A}`, { cookie: doorCookie }]]) {
     const g = await call('GET', `${L(A)}${query}`, extra);
-    same([g.status, 'last' in (g.json || {})], [200, false], `${who}: reads the layouts and has no last`);
+    same([g.status, 'last' in (g.json || {}), 'rememberLast' in (g.json || {})], [200, false, false], `${who}: reads the layouts and has no last or rememberLast`);
   }
   await expect('an Aside id', 404, 'PUT', LAST('zzzz9999'), { token: T.owner, body: { layout: SHA } });
   await expect('a space that is not there', 404, 'PUT', LAST('nosuchsp'), { token: T.admin, body: { layout: SHA } });
@@ -322,6 +348,9 @@ try {
 
   // -- the spaces are separate -------------------------------------------------------------------------------------------------
   same(await lastOf(T.member, B), undefined, 'Beta has none for the member');
+  same((await call('GET', L(B), { token: T.member })).json.rememberLast, false, 'and remembering is off there: it is per space');
+  await expect('member sets Beta while off there', 409, 'PUT', LAST(B), { token: T.member, body: { layout: 'calendar' } });
+  await expect('member remembers in Beta', 200, 'PUT', REM(B), { token: T.member, body: { remember: true } });
   await expect('member sets Beta', 200, 'PUT', LAST(B), { token: T.member, body: { layout: 'calendar' } });
   same([await lastOf(T.member, B), await lastOf(T.member, A)], ['calendar', 'conference'], 'one per space');
   r = await call('PUT', LAST(B), { token: T.mod, body: { layout: SHA } });
@@ -347,6 +376,18 @@ try {
   for (let i = 0; i < 40; i++) await call('PUT', LAST(A), { token: T.member, body: { layout: [SHA, 'calendar', 'conference'][i % 3] } });
   same(Object.keys(stored().spaces[A].last).length, 4, 'one entry per person after 40 writes');
   ok(JSON.stringify(stored().spaces[A].last).length < 4 * 130, 'and about 100 bytes each');
+
+  // -- turning it off deletes the person's last in that space, and hides it ------------------------------------------------------
+  await expect('the moderator turns remembering off', 200, 'PUT', REM(A), { token: T.mod, body: { remember: false } });
+  const offNow = (await call('GET', L(A), { token: T.mod })).json;
+  same([offNow.rememberLast, 'last' in offNow], [false, false], 'off: rememberLast false and no last');
+  ok(!stored().spaces[A].last[keys.mod] && !stored().spaces[A].remember?.[keys.mod], "the moderator's last and flag are deleted");
+  ok(Boolean(stored().spaces[A].last[keys.owner]) && stored().spaces[A].remember[keys.owner] === true, "the owner's stay");
+  const offBefore = JSON.stringify(stored());
+  await expect('the moderator sets one while off', 409, 'PUT', LAST(A), { token: T.mod, body: { layout: SHA } });
+  same(JSON.stringify(stored()), offBefore, 'nothing written');
+  await expect('the moderator turns it on again', 200, 'PUT', REM(A), { token: T.mod, body: { remember: true } });
+  same(await lastOf(T.mod), undefined, 'nothing comes back');
 
   // -- the person, the space ---------------------------------------------------------------------------------------------------------
   await expect('remove the member from the environment', 200, 'DELETE', `/api/users/${keys.member}`, { token: admin });

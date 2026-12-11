@@ -7,7 +7,7 @@
  *   - pressing it opens the Planner docked, alone, filling the canvas, and the tab is the current one
  *   - a space whose template does not offer the Planner (the seeded Travel trip) has no such tab
  *   - the owner's hide takes it out of the bar; a guest gets no Fixed Workspaces, so no tab
- *   - Set up's Layouts rows list it with Show in the bar, Move up, Move down and Opens first; Move up moves it, a save keeps it
+ *   - Set up's Layouts rows list it with its pin and two arrows (plan-settings-cleanup.md, decision 11); the up arrow moves it, a save keeps it
  * Run it under the shared browser lock. With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
  * PROJECTS_TAB_SHOTS=<dir> writes screenshots (1280 and 390, light and dark): the tab bar and the opened tab.
  */
@@ -143,7 +143,7 @@ try {
     assert.ok(!(await bar(tab)).some((x) => x.id === 'schedule'), 'and the page draws none');
   });
 
-  await test('Set up lists it with Show, Move up, Move down and Opens first; Move up moves it, and the save keeps it', async () => {
+  await test('Set up lists it with its pin and two arrows; the up arrow moves it, unpinning hides it, and the save keeps both', async () => {
     const tab = await enter(P, 'admin');
     await tab.click('#setup');
     await tab.waitFor('.sdk-place-item');
@@ -154,8 +154,8 @@ try {
     const before = await rows();
     assert.deepEqual(before.filter((id) => ['conference', 'schedule'].includes(id)), ['conference', 'schedule'], `Projects is after the Conference (${before.join(', ')})`);
     assert.equal(before.indexOf('schedule'), PROJECT.tabs.findIndex((r) => r.id === 'schedule'), 'at the place the template gives it');
-    const parts = await tab.eval(`(() => { const r = document.querySelector('#setup-layout-rows [data-layout=schedule]'); return { name: r.querySelector('.setup-layout-name').textContent, icon: Boolean(r.querySelector('.fa-diagram-project')), show: r.querySelector('[data-layout-show]')?.checked, showOff: r.querySelector('[data-layout-show]')?.disabled, up: !r.querySelector('[data-move=up]').disabled, down: !r.querySelector('[data-move=down]').disabled, first: Boolean(r.querySelector('input[name=setup-first-visit][value=schedule]')) }; })()`);
-    assert.deepEqual(parts, { name: 'Project', icon: true, show: true, showOff: false, up: true, down: true, first: true }, 'a row like the others');
+    const parts = await tab.eval(`(() => { const r = document.querySelector('#setup-layout-rows [data-layout=schedule]'); return { name: r.querySelector('.setup-layout-name').textContent, icon: Boolean(r.querySelector('.fa-diagram-project')), pinned: r.querySelector('[data-layout-show]')?.getAttribute('aria-pressed') === 'true', showOff: r.querySelector('[data-layout-show]')?.disabled, up: !r.querySelector('[data-move=up]').disabled, down: !r.querySelector('[data-move=down]').disabled, radios: r.querySelectorAll('input').length }; })()`);
+    assert.deepEqual(parts, { name: 'Project', icon: true, pinned: true, showOff: false, up: true, down: true, radios: 0 }, 'a row like the others: its pin and two arrows, no Opens first');
     for (let i = 0; i < before.indexOf('schedule'); i += 1) { // up to the top, one row a press
       await tab.click('#setup-layout-rows [data-layout=schedule] [data-move=up]');
       await sleep(400);

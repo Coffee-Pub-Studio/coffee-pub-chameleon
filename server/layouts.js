@@ -3,7 +3,8 @@
 // environment's export and the host console's backup, which zip the whole data folder, carry it):
 //
 //   { "spaces": { "<space id>": { "shared": [layout],
-//                                  "last": { "<user key>": { "layout": "<layout id>", "at": <ms> } } } } }
+//                                  "last": { "<user key>": { "layout": "<layout id>", "at": <ms> } },
+//                                  "remember": { "<user key>": true } } } }
 //
 // A person's own layouts and favorites are gone (plan-workspaces.md, decision 44): a person adds a workspace instead
 // (server/workspaces.js), which is a tab. A person's own name, icon and tab for a system layout are gone too (issue #1091:
@@ -18,6 +19,10 @@
 // server/workspaces.js). remove() clears the entries that name a deleted layout; forgetPerson() and forgetSpace() clear the rest;
 // the key is left out of a space's entry while nobody there has one. A guest has none. It is personal state, so an owner's
 // environment copy leaves it out (server/environment-export.js).
+// remember (plan-settings-cleanup.md, decision 13): whether a person wants `last` kept at all, per person per space, off by
+// default and stored only while on: "remember": { "<user key>": true }. While it is off, no `last` is written or answered, and
+// turning it off deletes the person's `last` in that space. forgetPerson(), forgetSpace() and tidy() handle it as `last`;
+// it is personal state too, so an environment copy leaves it out.
 // A user layout may carry an `icon`; one stored without reads as kind `user` with the default icon.
 //
 // A shared layout (for everyone in a space) is a shape and its areas, { id, name, by, at, shape, areas, icon? }
@@ -279,8 +284,13 @@ class Layouts {
         if (typeof layout !== 'string' || !layout || layout.length > LAST_ID_MAX || typeof at !== 'number' || !Number.isFinite(at)) continue;
         if (isDeclaredShape(layout) || sharedIds.has(layout) || ADDED_WORKSPACE_ID.test(layout)) last[key] = { layout, at };
       }
-      if (shared.length || Object.keys(last).length) {
-        this.spaces[spaceId] = { shared, ...(Object.keys(last).length ? { last } : {}) };
+      // Each person's choice to remember their last tab: kept only as `true` (anything else reads as off and is dropped).
+      const remember = {};
+      for (const [key, on] of Object.entries(isObject(entry.remember) ? entry.remember : {})) {
+        if (key !== '__proto__' && on === true) remember[key] = true;
+      }
+      if (shared.length || Object.keys(last).length || Object.keys(remember).length) {
+        this.spaces[spaceId] = { shared, ...(Object.keys(last).length ? { last } : {}), ...(Object.keys(remember).length ? { remember } : {}) };
       }
     }
   }
@@ -314,7 +324,8 @@ class Layouts {
     const entry = this.spaces[spaceId];
     if (!entry) return;
     if (entry.last && !Object.keys(entry.last).length) delete entry.last;
-    if (!entry.shared.length && !entry.last) delete this.spaces[spaceId];
+    if (entry.remember && !Object.keys(entry.remember).length) delete entry.remember;
+    if (!entry.shared.length && !entry.last && !entry.remember) delete this.spaces[spaceId];
   }
 
   // { shared } in a space. Each is a copy with `kind: 'user'` and its `icon` (the default one when none was stored);
@@ -328,6 +339,31 @@ class Layouts {
   // available is the route's (a fixed layout may be off, or hidden by the owner): the record is not rewritten for that.
   lastOf(spaceId, userKey) {
     return userKey ? this.spaces[spaceId]?.last?.[userKey]?.layout || null : null;
+  }
+
+  // Whether `userKey` has asked to remember their last tab in a space (false for a guest, and by default).
+  remembers(spaceId, userKey) {
+    return Boolean(userKey) && this.spaces[spaceId]?.remember?.[userKey] === true;
+  }
+
+  // Turns remembering the last tab on or off for `userKey` in a space. Off deletes their stored `last` there too. Answers the
+  // new state; the same state again writes nothing. The caller has checked this is a signed-in person in the space.
+  setRemember(spaceId, userKey, on) {
+    this.mustWrite();
+    const entry = this.spaces[spaceId];
+    if (on) {
+      if (this.remembers(spaceId, userKey)) return true;
+      const made = entry || (this.spaces[spaceId] = { shared: [] });
+      made.remember = made.remember || {};
+      made.remember[userKey] = true;
+    } else {
+      if (!entry || (!entry.remember?.[userKey] && !entry.last?.[userKey])) return false;
+      if (entry.remember) delete entry.remember[userKey];
+      if (entry.last) delete entry.last[userKey];
+      this.tidy(spaceId);
+    }
+    this.save();
+    return on;
   }
 
   // Whether `layoutId` can be a person's last layout: one of `declared` (the ids the modules declare as
@@ -433,15 +469,16 @@ class Layouts {
     this.save();
   }
 
-  // A removed person takes their last layout in every space. Shared layouts they saved stay: they
+  // A removed person takes their last layout and their remember choice in every space. Shared layouts they saved stay: they
   // are the space's.
   forgetPerson(userKey) {
     if (this.unreadable) return;
     let changed = false;
     for (const spaceId of Object.keys(this.spaces)) {
       const entry = this.spaces[spaceId];
-      if (entry.last?.[userKey]) {
-        delete entry.last[userKey];
+      if (entry.last?.[userKey] || entry.remember?.[userKey]) {
+        if (entry.last) delete entry.last[userKey];
+        if (entry.remember) delete entry.remember[userKey];
         this.tidy(spaceId);
         changed = true;
       }

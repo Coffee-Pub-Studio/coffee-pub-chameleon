@@ -2,12 +2,12 @@
 /*
  * check-reset-tabs.mjs -- a space resets its tabs to its template (documentation/plans/plan-template-tab-list.md, Decision 1),
  * POST /api/spaces/:id/reset-tabs, against a throwaway server (no LiveKit):
- *   - a space made before the template changed (its shared workspace under the old name "Workspace", the old order, the old first visit,
+ *   - a space made before the template changed (its shared workspace under the old name "Workspace", the old order,
  *     a shared workspace of its own, a workspace of one person) is reset: the template's missing workspace is added, one with the same
  *     name is set to the template's shape, areas and icon (and keeps its id and spelling), the tabs are the template's rows in its order
  *     then the rest, hidden (the old "Workspace" and the space's own too), the first shown row opens first, the Goals tab is there while
  *     its module is on and is listed (not turned on) while it is off
- *   - nothing else changes: the whole space record apart from `tabs` and `defaultLayout`, the modules on or off, the people's own
+ *   - nothing else changes: the whole space record apart from `tabs` (no `defaultLayout` is stored), the modules on or off, the people's own
  *     workspaces, the other shared workspaces' contents
  *   - refusals, each with nothing written: a member, a guest, an agent, another space's moderator (403), signed out (401), an aside's id
  *     (404), the Lobby and a template with no workspace (400, and the layouts answer has no `resetTabs`), a space over the cap of shared
@@ -59,7 +59,7 @@ try {
   await expect('renamed to the old name', 200, 'PUT', L(S, `/${old}`), { who: T.admin, body: { name: 'Workspace' } });
   await expect('shaped as it was', 200, 'PUT', L(S, `/${old}`), { who: T.admin, body: { shape: 'one', areas: [null] } });
   const own = (await expect('a shared workspace of its own', 201, 'POST', L(S), { who: T.admin, body: { shared: true, name: 'Our notes', shape: 'two-equal', areas: [null, null] } })).json.layout.id;
-  await expect('the old order', 200, 'PATCH', `/api/spaces/${S}`, { who: T.admin, body: { tabs: { order: ['conference', old, own, 'calendar'], hide: ['goals', 'polls'] }, defaultLayout: old } });
+  await expect('the old order', 200, 'PATCH', `/api/spaces/${S}`, { who: T.admin, body: { tabs: { order: ['conference', old, own, 'calendar'], hide: ['goals', 'polls'] } } });
   const personal = (await expect('a workspace of one person', 201, 'POST', `/api/spaces/${S}/workspaces`, { who: T.member, body: { name: 'Mia\'s desk' } })).json.workspace;
   const before = { space: await record(S), layouts: await layouts(S), modules: await modulesOn(), personal: (await expect('theirs', 200, 'GET', `/api/spaces/${S}/workspaces`, { who: T.member })).json.workspaces };
   same(before.layouts.shared.map((l) => l.name), ['Workspace', 'Our notes'], 'the space has the old name and one of its own');
@@ -114,11 +114,11 @@ try {
   ok(after.tabs.hide.includes(old) && after.tabs.hide.includes(own), 'the old Workspace and the space\'s own are hidden');
   ok(!after.tabs.hide.includes('goals') && after.bar.includes('goals'), 'the Goals tab is shown');
   same(after.bar.slice(0, 3), [overview.id, 'conference', 'schedule'].filter((id) => after.bar.includes(id)), 'the bar leads with the Overview');
-  same([after.defaultLayout, after.firstVisit.layout, (await record(S)).defaultLayout], [overview.id, overview.id, overview.id], 'the Overview opens first');
+  same([after.firstVisit.layout, after.bar[0], 'defaultLayout' in after, 'defaultLayout' in (await record(S))], [overview.id, overview.id, false, false], 'the Overview is the first tab, so it opens first; no default is stored');
   // Nothing else.
   const rec = await record(S);
-  const strip = ({ tabs, defaultLayout, ...rest }) => rest;
-  same(strip(rec), strip(before.space), 'the whole space is the same but for its tabs and first visit');
+  const strip = ({ tabs, ...rest }) => rest;
+  same(strip(rec), strip(before.space), 'the whole space is the same but for its tabs');
   same(await modulesOn(), before.modules, 'no module was turned on or off');
   same((await expect('theirs', 200, 'GET', `/api/spaces/${S}/workspaces`, { who: T.member })).json.workspaces, before.personal, 'a person\'s own workspace is untouched');
   ok(personal.id && after.bar.includes(personal.id) === before.layouts.bar.includes(personal.id), 'and it is where it was in the bar');
@@ -241,10 +241,10 @@ try {
   same('tabsBehind' in (await call('GET', `${L(A)}?guest=${encodeURIComponent(link)}&pass=${encodeURIComponent(pass)}`, {})).json, false, 'nor a guest');
   same((await layouts(bare)).tabsBehind, false, 'a template with no workspace: never behind');
 
-  // Keep mine: who may. Alpha's tabs are its own: its owner ordered and hid some, and chose what opens first.
-  await expect('Alpha\'s own tabs', 200, 'PATCH', `/api/spaces/${A}`, { who: T.admin, body: { tabs: { order: ['documents', 'calendar'], hide: ['calendar'] }, defaultLayout: 'documents' } });
+  // Keep mine: who may. Alpha's tabs are its own: its owner ordered and hid some, so Documents opens first.
+  await expect('Alpha\'s own tabs', 200, 'PATCH', `/api/spaces/${A}`, { who: T.admin, body: { tabs: { order: ['documents', 'calendar'], hide: ['calendar'] } } });
   const aWas = [await record(A), await layouts(A)];
-  same([aWas[0].defaultLayout, aWas[0].tabs.hide], ['documents', ['calendar']], 'Alpha has tabs of its own and a first visit');
+  same([aWas[1].firstVisit.layout, aWas[0].tabs.hide], ['documents', ['calendar']], 'Alpha has tabs of its own, Documents first');
   const refuseKeep = async (label, status, who, id = A) => {
     const r = await call('POST', `/api/spaces/${id}/keep-tabs`, { who });
     same(r.status, status, `keep: ${label}: ${status} (${r.text})`);

@@ -236,7 +236,7 @@ try {
         ['Host', ['Host', 'Host admins', 'AI', 'Service terms']],
         ['Lists', ['Environments', 'Templates', 'Plans', 'Log']],
         ['Modules', ['Installed', 'Itinerary', 'Maps']],
-        ['You', ['Your account']],
+        ['You', ['Account']],
       ], 'the four groups, in order');
       assert.equal(await tab.evaluate("document.querySelector('#hc-content-module-travel .sdk-place-title').textContent"), 'Itinerary', 'the flight schedule is under Itinerary');
       assert.ok(await tab.evaluate("document.getElementById('hc-content-module-travel').contains(document.getElementById('flight-schedule-section'))"), 'in its place');
@@ -247,7 +247,7 @@ try {
       await tab.key('ArrowDown', 'ArrowDown', 40);
       await tab.waitFor("location.hash === '#host-admins' && document.activeElement.id === 'hc-tab-host-admins'", 'ArrowDown to Host admins');
       await tab.key('End', 'End', 35);
-      await tab.waitFor("location.hash === '#you' && document.activeElement.id === 'hc-tab-you'", 'End to Your account');
+      await tab.waitFor("location.hash === '#you' && document.activeElement.id === 'hc-tab-you'", 'End to Account');
       // A click on a row from an environment's page goes to the section's own address.
       await tab.go('#environments/lisbon-in-may/plan');
       await tab.waitFor(tab.visible('#env-sheet-plan'), 'the page');
@@ -624,15 +624,16 @@ try {
       await tab.go('#templates/tabs-copy/workspace');
       await tab.waitFor(tab.visible('#te-layout .layout-picker-board .layout-picker-area'), 'the copy reopened');
       assert.deepEqual(await tab.evaluate("[...document.querySelectorAll('#te-layout .layout-picker-board .layout-picker-area')].map((a) => a.getAttribute('aria-label'))"), ['Area 1 of 2: Vault', 'Area 2 of 2: Budget'], 'reopened as saved');
-      // The tab list (plan-template-tab-list.md): in the order a new space shows its tabs, the first shown one marked; a move keeps the
-      // focus on the pressed button and says where the row went; a hidden row and the order save and read back.
-      const tabIds = "[...document.querySelectorAll('#te-tabs [data-tab-id]')].map((r) => r.dataset.tabId + (r.querySelector('[data-tab-show]').checked ? '' : '-'))";
+      // The tab list (plan-template-tab-list.md): in the order a new space shows its tabs, each with its pin and two icon-only arrows
+      // and no Opens first mark (plan-settings-cleanup.md, decisions 11 and 12); a move keeps the focus on the pressed button and says
+      // where the row went; a pin flips and says so; an unpinned row and the order save and read back.
+      const tabIds = "[...document.querySelectorAll('#te-tabs [data-tab-id]')].map((r) => r.dataset.tabId + (r.querySelector('[data-tab-show]').getAttribute('aria-pressed') === 'true' ? '' : '-'))";
       assert.deepEqual(await tab.evaluate(tabIds), ['shared:k0', 'travel', 'research', 'budget', 'calendar', 'todo', 'maps', 'vault', 'documents', 'whiteboard', 'polls', 'conference'], 'a copy of Travel: its shared Workspace first, then the workspaces its list names (all shown), and no row for a module Travel does not list (Goals, Project)');
-      assert.equal(await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId"), 'shared:k0', 'the shared Workspace opens first');
+      assert.equal(await tab.evaluate("Boolean(document.querySelector('#te-tabs [data-tab-first]')) || /Opens first|Show in the bar|Move up|Move down/.test(document.getElementById('te-tabs').innerText)"), false, 'no Opens first mark, no Show switch, no visible Move words');
       await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=\"shared:k0\"] [data-tab-move=down]').click()");
-      assert.deepEqual([await tab.evaluate("document.getElementById('te-tabs').querySelector('[data-tab-live]').textContent"), await tab.evaluate("document.activeElement.dataset.tabMove + ':' + document.activeElement.closest('[data-tab-id]').dataset.tabId"), await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId")], ['Overview moved to position 2.', 'down:shared:k0', 'travel'], 'said, the focus kept on the button, the mark follows');
+      assert.deepEqual([await tab.evaluate("document.getElementById('te-tabs').querySelector('[data-tab-live]').textContent"), await tab.evaluate("document.activeElement.dataset.tabMove + ':' + document.activeElement.closest('[data-tab-id]').dataset.tabId")], ['Overview moved to position 2.', 'down:shared:k0'], 'said, the focus kept on the button');
       await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=travel] [data-tab-show]').click()");
-      assert.equal(await tab.evaluate("document.querySelector('#te-tabs [data-tab-first]').closest('[data-tab-id]').dataset.tabId"), 'shared:k0', 'hiding the first row moves the mark to the next one shown');
+      assert.deepEqual(await tab.evaluate("(() => { const p = document.querySelector('#te-tabs [data-tab-id=travel] [data-tab-show]'); return [p.getAttribute('aria-pressed'), p.dataset.tip, document.getElementById('te-tabs').querySelector('[data-tab-live]').textContent === p.closest('[data-tab-id]').querySelector('[data-tab-name]').textContent + ': not pinned.']; })()"), ['false', 'Not pinned', true], 'a pin pressed: not pinned, the tooltip and the live region say so');
       await tab.evaluate("document.querySelector('#te-tabs [data-tab-id=travel] [data-tab-show]').click(); document.querySelector('#te-tabs [data-tab-id=maps] [data-tab-show]').click()");
       await tab.evaluate("document.getElementById('te-save').click()");
       await tab.waitFor("/^Saved /.test(document.getElementById('templates-status').textContent) && document.activeElement && document.activeElement.closest('#template-list [data-id=\"tabs-copy\"]') !== null", 'the tab list saved');
@@ -647,7 +648,8 @@ try {
       await tab.waitFor(tab.visible('#te-part-modules'), 'the Modules tab of the copy');
       // A row follows the ticks (tab-list.js syncModuleRows): ticking a module the template did not list draws its row at the end, shown; unticking takes it away.
       await tab.evaluate("document.querySelector('#te-modules [data-module=goals]').click()");
-      assert.deepEqual(await tab.evaluate("(() => { const li = document.querySelector('#te-tabs [data-tab-id=goals]'); return li ? [li === li.parentElement.lastElementChild, li.querySelector('[data-tab-show]').checked] : null; })()"), [true, true], 'ticking Goals adds its row, last and shown');
+      await tab.waitFor("document.querySelector('#te-tabs [data-tab-id=goals]') !== null", 'the Goals row');
+      assert.deepEqual(await tab.evaluate("(() => { const li = document.querySelector('#te-tabs [data-tab-id=goals]'); return li ? [li === li.parentElement.lastElementChild, li.querySelector('[data-tab-show]').getAttribute('aria-pressed') === 'true'] : null; })()"), [true, true], 'ticking Goals adds its row, last and pinned');
       await tab.evaluate("document.querySelector('#te-modules [data-module=goals]').click()");
       assert.equal(await tab.evaluate("!document.querySelector('#te-tabs [data-tab-id=goals]')"), true, 'unticking Goals takes its row away');
       await tab.waitFor("document.querySelector('#te-layout .layout-picker-board .layout-picker-area[data-area=\"1\"]') !== null", 'the editor has drawn its layout picker');

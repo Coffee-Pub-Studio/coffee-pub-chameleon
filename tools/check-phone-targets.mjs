@@ -59,7 +59,11 @@ const SCREENS = [
     specs: [['#setup-welcome-how [role=radio]', 'h'], ['#setup-welcome-preview', 'h'], ['#setup-welcome-field .sdk-more > summary', 'h']] },
   { id: 'Set up, Layout', as: 'admin', url: '/?setup={trip}#layout', wait: '#setup-layout-rows .setup-layout-row', space: true,
     steps: [{ sleep: 800 }],
-    specs: [['#setup-layout-rows input.sdk-switch', 'h', 'w'], ['#setup-layout-rows .btn', 'h']] },
+    specs: [['#setup-layout-rows .setup-layout-pin', 'h', 'w'], ['#setup-layout-rows [data-move]', 'h', 'w']] },
+  // The You group's Tabs (plan-settings-cleanup.md, decision 13): Remember the last tab I used, once the layouts are in.
+  { id: 'Set up, Tabs', as: 'admin', url: '/?setup={trip}#you-tabs', wait: '#setup-remember-box:not([hidden]) #setup-remember-last', space: true,
+    steps: [{ sleep: 800 }],
+    specs: [['#setup-remember-last', 'h', 'w'], ['#setup-manage-tabs', 'h']] },
   { id: 'Set up, Conference', as: 'admin', url: '/?setup={trip}#module-conference', wait: '#setup-content-module-conference:not([hidden]) #setup-call-join', space: true,
     steps: [{ sleep: 1500 }],
     specs: [['#setup-content-module-conference select', 'h']] },

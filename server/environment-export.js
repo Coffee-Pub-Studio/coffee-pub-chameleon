@@ -57,7 +57,7 @@ const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'permissions', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];
 // A space (Store#sanitizeSpace). `madeBy`: the set-up agent that made it, until an owner chose Keep (plan-admin-agent.md).
-const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'defaultLayout', 'tabs', 'tabsFrom', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'phases', 'phaseDone', 'budget', 'template', 'starterDone'];
+const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'tabs', 'tabsFrom', 'aiOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'phases', 'phaseDone', 'budget', 'template', 'starterDone'];
 const SPACE_LEFT_OUT = ['guestToken'];
 // An aside (Store#sanitizeAside).
 const ASIDE_FIELDS = ['id', 'members', 'origin', 'private', 'createdAt'];
@@ -128,14 +128,14 @@ function exportAi(buffer) {
 
 // --- layouts.json ----------------------------------------------------------------------------------------------------
 
-// layouts.json for the copy: the same file without each person's last layout (`last`, plan-workspaces.md decision 20).
-// It is personal state, the layout a person last opened in a space, so it stays with the environment that kept it and
-// does not travel in an owner's copy. A file that is not JSON in the shape of the layouts file is passed on as it is.
+// layouts.json for the copy: the same file without each person's last layout (`last`, plan-workspaces.md decision 20) and
+// their choice to remember it (`remember`, plan-settings-cleanup.md decision 13). Both are personal state, so they stay with the
+// environment that kept them and do not travel in an owner's copy. A file that is not JSON in the shape of the layouts file is passed on as it is.
 function exportLayouts(buffer) {
   let file;
   try { file = JSON.parse(Buffer.from(buffer).toString('utf8')); } catch { return buffer; }
   if (!isObject(file) || !isObject(file.spaces)) return buffer;
-  for (const entry of Object.values(file.spaces)) if (isObject(entry)) delete entry.last;
+  for (const entry of Object.values(file.spaces)) if (isObject(entry)) { delete entry.last; delete entry.remember; }
   return Buffer.from(`${JSON.stringify(file, null, 2)}\n`);
 }
 

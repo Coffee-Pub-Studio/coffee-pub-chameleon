@@ -80,6 +80,7 @@ try {
   const elsewhere = await live(T.modB, B); // a page in Beta (a person is in the space of their latest page, so another person's)
   // A shared workspace (this server has no template to seed one, so the admin makes it): the member's last tab is that.
   const SEEDED = await addSharedWorkspace(call, A, T.admin);
+  await expect('the member remembers their last tab', 200, 'PUT', `/api/spaces/${A}/remember-last`, { who: T.member, body: { remember: true } });
   await expect('the member\'s last layout', 200, 'PUT', `/api/spaces/${A}/last-layout`, { who: T.member, body: { layout: SEEDED } });
   const before = stored();
 

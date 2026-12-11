@@ -221,11 +221,11 @@ try {
   let r = await call('GET', `/api/spaces/${spaceA}`, { token: mona });
   assert.equal(r.status, 200, 'a moderator reads their own space');
   assert.ok(!('name' in r.json.space) && r.json.space.id === spaceA, 'and only the fields a moderator may change');
-  r = await call('PATCH', `/api/spaces/${spaceA}`, { token: mona, body: { defaultLayout: null } });
+  r = await call('PATCH', `/api/spaces/${spaceA}`, { token: mona, body: { tabs: null } });
   assert.equal(r.status, 200, `a moderator sets up their own space: ${r.text}`);
   r = await call('GET', `/api/spaces/${spaceB}`, { token: mona });
   assert.equal(r.status, 404, 'a moderator of A cannot read set up for B (a space they may not enter is an unknown id)');
-  r = await call('PATCH', `/api/spaces/${spaceB}`, { token: mona, body: { defaultLayout: null } });
+  r = await call('PATCH', `/api/spaces/${spaceB}`, { token: mona, body: { tabs: null } });
   assert.equal(r.status, 404, 'a moderator of A cannot set up B (an unknown id to them)');
   r = await call('PATCH', `/api/spaces/${spaceC}`, { token: mona, body: { phases: [] } });
   assert.equal(r.status, 404, 'nor a space with no members (an unknown id to them)');
@@ -233,7 +233,7 @@ try {
   assert.equal(r.status, 403, 'a moderator does not change the owner-only fields of their own space');
   r = await call('GET', `/api/spaces/${spaceA}`, { token: mia });
   assert.equal(r.status, 403, 'a member cannot read set up, even of their own space');
-  r = await call('PATCH', `/api/spaces/${spaceA}`, { token: mia, body: { defaultLayout: null } });
+  r = await call('PATCH', `/api/spaces/${spaceA}`, { token: mia, body: { tabs: null } });
   assert.equal(r.status, 403, 'a member cannot set up their own space');
   assert.equal((await call('PATCH', `/api/spaces/${spaceA}`, { body: {} })).status, 401, 'nobody signed in is refused');
 

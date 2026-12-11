@@ -181,7 +181,7 @@ async function scenario(size) {
         assert.ok(list.some(([part]) => part === 'workspace') && list.some(([part]) => part === 'tabs'), 'it says which part changed');
         assert.equal(list.at(-1)[0], 'live', 'the fixed line is last');
         const heads = await ev("document.querySelector('#template-offer [data-offer-headsup]').textContent");
-        for (const part of ['Heads-up:', 'tab order, which tabs show and which opens first are replaced', 'keeps its own title', "A person's own workspaces are not touched", "doesn't name are kept and hidden", 'Nothing is deleted.']) assert.ok(heads.includes(part), `the heads-up says "${part}"`);
+        for (const part of ['Heads-up:', 'tab order and which tabs show are replaced', 'keeps its own title', "A person's own workspaces are not touched", "doesn't name are kept and hidden", 'Nothing is deleted.']) assert.ok(heads.includes(part), `the heads-up says "${part}"`);
         const rows = await ev("[...document.querySelectorAll('#template-offer [data-offer-ws-row]')].map((r) => ({ name: r.querySelector('strong').textContent, add: r.querySelector('[data-offer-ws]')?.checked ?? null, replace: r.querySelector('[data-offer-ws-replace]')?.checked ?? null, hint: r.querySelector('.hint').textContent, noteHidden: r.querySelector('[data-offer-replace-note]')?.hidden ?? null }))");
         assert.deepEqual(rows, [
           { name: 'Overview', add: null, replace: false, hint: 'Already here.', noteHidden: true },

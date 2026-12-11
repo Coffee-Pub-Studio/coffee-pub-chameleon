@@ -7,7 +7,7 @@ import { moreHtml } from '/settings-place.js';
 import { listControl, readList, listClick, listWords } from '/list-rows.js';
 import { colourFields } from '/colour-field.js';
 import { layoutLine } from '/opens-with.js';
-import { tabListHtml, tabListClick, tabListChange, readTabList, sharedCards } from '/tab-list.js';
+import { tabListHtml, tabListClick, readTabList, sharedCards } from '/tab-list.js';
 import { workspacesOf } from './layout-ids.js';
 
 const e = escapeHtml;
@@ -34,7 +34,7 @@ const entryOf = (t, id) => (t && isObject(t.modules) && isObject(t.modules[id]) 
 // --- Default Workspace ----------------------------------------------------------------------------------------------------
 // The template's first version of its shared workspaces (plan-shared-workspaces.md, decision 13 and step 6): `workspace.shared`,
 // each a name, a shape and its modules, which a new space gets as tabs for everyone; and the tab list: which workspaces a new
-// space shows and in what order, the first shown one opening first (/tab-list.js), its shared ones among the modules' own.
+// space shows and in what order, the first pinned one opening first (/tab-list.js), its shared ones among the modules' own.
 // A workspace shown here is shown for everyone: nobody can hide it (decision 9). The shared workspaces are drawn here in plain
 // words as a place (`data-tw-shared`, the list as JSON) for the page to mount the cards with the layout picker in
 // (template-layout.js mountTemplateWorkspaces), which keep their own markup: a save reads what they hold (readWorkspace).
@@ -53,7 +53,7 @@ export function workspaceHtml(t, { editable, catalog, word }) {
   // Each helper one short line (plan-settings-cleanup.md, decision 6), the rest behind More.
   const sharedMore = moreHtml(`<p>They are the same for everyone. A ${e(word('moderator'))} can change them in the ${e(word('space'))} later. Each person's own arrangement of one is kept once they change it.</p>`);
   const sharedBox = `<div class="tp-shared-box" data-tw-shared="${e(JSON.stringify(shared))}">${words}</div>`;
-  const tabsMore = moreHtml('<p>The first one shown opens first. A workspace shown here is shown for everyone; nobody can hide it.</p>');
+  const tabsMore = moreHtml('<p>The first pinned one opens first. A pinned workspace is shown for everyone; nobody can hide it.</p>');
   const tabs = `<section class="sdk-section"><h4 class="sdk-section-title">Tabs</h4><span class="sdk-hint">The tabs of a new ${e(word('space'))}, first to last.</span>${tabsMore}<div data-tw-tabs>${tabListHtml(w.tabs, { editable, workspaces: workspacesOf(catalog), shared: sharedCards(shared), listed: t && t.modules })}</div></section>`;
   return `<section class="sdk-section"><h4 class="sdk-section-title">Shared workspaces</h4><span class="sdk-hint">The workspaces a new ${e(word('space'))} starts with.</span>${sharedMore}${sharedBox}</section>${tabs}`;
 }
@@ -391,7 +391,6 @@ export function wirePages(root) {
     else if (t.closest('[data-ti-add]')) { root.querySelector('[data-ti-list]').insertAdjacentHTML('beforeend', iconRow('')); root.querySelector('[data-ti-list]').lastElementChild.querySelector('[data-ti-name]').focus(); }
   });
   root.addEventListener('change', (ev) => {
-    if (tabListChange(ev)) return;
     if (ev.target.matches('[data-tm-offer]')) {
       const uses = ev.target.closest('[data-tm]')?.querySelector('[data-tm-uses]');
       if (uses) uses.textContent = ev.target.checked ? '' : LAYOUT_USES_NOTE;

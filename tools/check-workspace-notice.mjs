@@ -5,10 +5,10 @@
  *   - the page's pure decisions (space-live.js): workspaceAction (refresh, or ignore: another space, an aside, a guest's page,
  *     a malformed message) and workspaceWords (the toast's plain, short sentences)
  *   - the routes, against a throwaway server: POST, PUT and DELETE /api/spaces/:id/layouts[/:id] and PATCH /api/spaces/:id with
- *     `tabs` or `defaultLayout` send { type, spaceId, layout, change, by, at } (change: added, saved, removed, tabs, default) to
- *     every other stream open in that space; never to the editor's own stream, a guest, an agent, another space or a stream
- *     that was not open (nothing is held); nothing is sent for a refused write, a PATCH that changes neither the tabs nor the
- *     first visit, or one that sets what is already set
+ *     `tabs` send { type, spaceId, layout, change, by, at } (change: added, saved, removed, tabs) to every other stream open in
+ *     that space; never to the editor's own stream, a guest, an agent, another space or a stream that was not open (nothing is
+ *     held); nothing is sent for a refused write, a PATCH that does not change the tabs (a `defaultLayout` is ignored: the first
+ *     tab opens first, plan-settings-cleanup.md decision 12), or one that sets what is already set
  *   - the page's wiring, read as code: space-live.js hands it to onWorkspace, space.js reads the layouts again, places the saved
  *     workspace again for a person on it, and offers the editor Undo (brand.js's undoToast) for 10 seconds
  * The page itself (the toast, the re-place, Undo) is exercised in a browser by hand; this check does not open one.
@@ -31,7 +31,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   fs.copyFileSync(path.join(ROOT, 'public/space-live.js'), path.join(dir, 'space-live.mjs'));
   const { workspaceAction, workspaceWords, WORKSPACE_CHANGES } = await import(pathToFileURL(path.join(dir, 'space-live.mjs')).href);
   fs.rmSync(dir, { recursive: true, force: true });
-  same(WORKSPACE_CHANGES, ['saved', 'added', 'removed', 'tabs', 'default'], 'the five changes');
+  same(WORKSPACE_CHANGES, ['saved', 'added', 'removed', 'tabs'], 'the four changes (no default: the first tab opens first)');
   const data = { type: 'workspace-changed', spaceId: 's1', layout: 'l1', change: 'saved', by: 'Mona', at: '2026-12-03T10:00:00.000Z' };
   const base = { data, spaceId: 's1', aside: false, guest: false };
   same(workspaceAction(base), 'refresh', 'a change in this space: refresh');
@@ -46,7 +46,7 @@ const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1;
   same(workspaceWords({ change: 'removed', by: 'Mona', name: 'Plan' }), { title: 'Mona removed Plan.', text: '' }, 'removed, not on it');
   same(workspaceWords({ change: 'removed', by: 'Mona', name: 'Plan', wasOn: true, now: 'Overview' }), { title: 'Mona removed Plan.', text: 'You are on Overview now.' }, 'removed while on it');
   same(workspaceWords({ change: 'tabs', by: 'Mona' }), { title: 'Mona changed the workspaces.', text: '' }, 'tabs');
-  same(workspaceWords({ change: 'default', by: 'Mona' }), { title: 'Mona changed the workspaces.', text: '' }, 'default');
+  same(workspaceAction({ ...base, data: { ...data, layout: null, change: 'default' } }), 'ignore', 'the old default change is no change any more');
   same(workspaceWords({ change: 'saved' }), { title: 'Someone updated a workspace.', text: '' }, 'no name, no editor: still a sentence');
 }
 
@@ -127,18 +127,14 @@ try {
   same([byAdmin.layout, byAdmin.change], [made.id, 'saved'], 'the admin\'s save is told too');
   ok(typeof byAdmin.by === 'string' && byAdmin.by.length > 0, 'with the admin\'s name');
 
-  // The bar and the first visit.
+  // The bar. A defaultLayout is ignored (decision 12), so nobody is told.
   await quiet(300); // the admin's save has reached every stream
   clear();
-  await expect('the owner makes it the first visit', 200, 'PATCH', `/api/spaces/${A}`, { who: T.owner, body: { defaultLayout: made.id } });
-  await told('default', null, 'default', 'Olive', 'owner');
-  same(notices(s.owner).length, 0, 'default: not the editor');
-  clear();
-  await expect('the same again changes nothing', 200, 'PATCH', `/api/spaces/${A}`, { who: T.owner, body: { defaultLayout: made.id } });
+  await expect('the owner sends a defaultLayout', 200, 'PATCH', `/api/spaces/${A}`, { who: T.owner, body: { defaultLayout: made.id } });
   await quiet(300);
-  same(Object.values(s).flatMap(notices).length, 0, 'the same first visit again: nobody is told');
+  same(Object.values(s).flatMap(notices).length, 0, 'an ignored defaultLayout: nobody is told');
   clear();
-  await expect('the moderator hides it (which ends its first visit)', 200, 'PATCH', `/api/spaces/${A}`, { who: T.mod, body: { tabs: { hide: [made.id] } } });
+  await expect('the moderator hides it', 200, 'PATCH', `/api/spaces/${A}`, { who: T.mod, body: { tabs: { hide: [made.id] } } });
   for (const who of ['member', 'member2', 'owner']) {
     const e = await s[who].until(isNotice);
     same([e.layout, e.change, e.by], [null, 'tabs', 'Mona'], `tabs: ${who} is told, no layout, one event`);

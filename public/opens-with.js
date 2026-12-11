@@ -52,11 +52,11 @@ export function firstVisitShape({ shape = null, remembered = null, placed = fals
   return shape && typeof shape === 'object' && typeof shape.shape === 'string' && Array.isArray(shape.areas) ? shape : null;
 }
 
-// Which workspace a visit opens on (plan-shared-workspaces.md, decisions 5, 13 and 14; plan-workspaces.md, decision 20): the
-// person's own last one (`last`, already checked by the page as still there: in the bar, or one of their own) wins for anyone
-// signed in; else the first visit as the server resolved it for this viewer (`firstVisit`, GET .../layouts or
-// GET /api/modules/for-space: the default while it is in the bar, else the first in the bar; for a guest the default when it is a
-// shared workspace that is shown, else the first shared one shown); else null: no workspace at all, so the page shows the call
+// Which workspace a visit opens on (plan-shared-workspaces.md, decisions 13 and 14; plan-workspaces.md, decision 20;
+// plan-settings-cleanup.md, decisions 12 and 13): the person's own last one (`last`, sent by the server only while their
+// Remember the last tab I used is on, and already checked by the page as still there: in the bar, or one of their own) wins
+// for anyone signed in; else the first tab as the server resolved it for this viewer (`firstVisit`, GET .../layouts or
+// GET /api/modules/for-space: the first in the bar; for a guest the first shared one shown); else null: no workspace at all, so the page shows the call
 // and the chat alone. A guest has no last. The id is any workspace's: a module's, the Conference, a shared one or one of the
 // person's own. The page keeps no list of them; the server names the ones there are.
 import { isSavedLayoutId } from './layout-ids.js';

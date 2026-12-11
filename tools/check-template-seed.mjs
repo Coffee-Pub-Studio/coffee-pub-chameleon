@@ -11,8 +11,9 @@
  *      person who made the space, and an `at`;
  *   2. the space's tabs: the template's list in its order with the Workspace where the template puts it (second in Gaming and Mentoring, first
  *      in the others), the rows it does not show hidden, then every known workspace it leaves out appended in id order, hidden;
- *   3. the first visit: `defaultLayout` on the space and what GET .../layouts says opens first: the Workspace, except Gaming and Mentoring,
- *      which open on the Conference as before; a guest gets the first shared workspace shown;
+ *   3. the first visit: the first tab in the bar opens first (plan-settings-cleanup.md, decision 12; no `defaultLayout` is stored or
+ *      sent): the Workspace, except Gaming, Mentoring and Social, which open on the Conference as before; a guest gets the first shared
+ *      workspace shown;
  *   4. a later change of template (or of the shared workspace's template) touches none of it.
  * And a space made with no template named records the environment's template (Project here) and is seeded from it.
  */
@@ -25,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Every workspace a module declares (the twelve and the Conference): a new space's tabs are the template's list, then each of these it leaves out.
-const KNOWN = ['calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo', 'budget', 'goals', 'polls', 'research', 'travel', 'vault', 'conference'];
+const KNOWN = ['calendar', 'maps', 'whiteboard', 'documents', 'schedule', 'todo', 'budget', 'goals', 'invoices', 'polls', 'research', 'timesheets', 'travel', 'vault', 'conference'];
 let n = 0;
 const same = (got, want, label) => { assert.deepEqual(got, want, label); n += 1; };
 const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
@@ -109,7 +110,7 @@ try {
     // Then every known workspace the template leaves out, appended in id order and seeded hidden.
     const listed = file.workspace.tabs.map((r) => ({ id: typeof r.shared === 'string' ? shared.id : r.id, show: r.show }));
     const left = KNOWN.filter((w) => !listed.some((r) => r.id === w)).sort().map((w) => ({ id: w, show: false }));
-    ok(left.length > 0 && left.every((r) => ['budget', 'goals', 'polls', 'research', 'travel', 'vault'].includes(r.id) || !Object.keys(file.modules).includes(r.id)), `${id}: the workspaces the template leaves out are the new six, and those of modules it does not list`);
+    ok(left.length > 0 && left.every((r) => ['budget', 'goals', 'invoices', 'polls', 'research', 'timesheets', 'travel', 'vault'].includes(r.id) || !Object.keys(file.modules).includes(r.id)), `${id}: the workspaces the template leaves out are the new six, and those of modules it does not list`);
     const rows = [...listed, ...left];
     same(got.tabs.order, rows.map((r) => r.id), `${id}: the order is the template's list, the Workspace where the list puts it`);
     same(got.tabs.hide, rows.filter((r) => !r.show).map((r) => r.id), `${id}: and the rows it does not show are hidden`);
@@ -117,9 +118,8 @@ try {
 
     // 3. the first visit
     const first = want.first === 'conference' ? 'conference' : shared.id;
-    same(space.defaultLayout, first, `${id}: the space's first visit is ${want.first === 'conference' ? 'the Conference' : 'the Workspace'}`);
-    same([got.firstVisit.layout, got.bar[0]], [first, first], `${id}: and it is what opens first and leads the bar`);
-    same(got.defaultLayout, want.first === 'conference' ? null : shared.id, `${id}: the layouts answer's defaultLayout names a shared one only`);
+    same(['defaultLayout' in space, 'defaultLayout' in got], [false, false], `${id}: no defaultLayout on the space or in the layouts answer`);
+    same([got.firstVisit.layout, got.bar[0]], [first, first], `${id}: ${want.first === 'conference' ? 'the Conference' : 'the Workspace'} leads the bar, so it opens first`);
     const link = (await expect(`${id} guest link`, 200, 'POST', `/api/spaces/${space.id}/guest-link`, { token: admin, body: {} })).json.space.guestToken;
     await expect(`${id} allows guests`, 200, 'PATCH', `/api/spaces/${space.id}`, { token: admin, body: { allowGuests: true } });
     const asGuest = (await expect(`${id} as a guest`, 200, 'GET', `${L(space.id)}?guest=${encodeURIComponent(link)}`)).json;
@@ -129,7 +129,7 @@ try {
     const other = id === 'travel' ? 'project' : 'travel';
     await expect(`${id} changes template`, 200, 'PATCH', `/api/spaces/${space.id}`, { token: admin, body: { template: other } });
     const after = (await expect(`${id} layouts again`, 200, 'GET', L(space.id), { token: admin })).json;
-    same([after.shared, after.tabs, after.defaultLayout, after.firstVisit], [got.shared, got.tabs, got.defaultLayout, got.firstVisit], `${id}: a later change of template touches none of it`);
+    same([after.shared, after.tabs, after.firstVisit], [got.shared, got.tabs, got.firstVisit], `${id}: a later change of template touches none of it`);
   }
 } finally {
   await stop();

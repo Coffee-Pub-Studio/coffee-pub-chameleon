@@ -2,8 +2,9 @@
 // with Set up's own tab rows (.setup-layout-row, "Tabs in the bar"):
 //   From the owner  every tab the owner gives the space, in the owner's order, each locked ("Set by the owner"). A person
 //                   can't move, hide, rename or re-icon these (decision 43); the owner changes them in Set up.
-//   Yours           the workspaces this person added, after the owner's tabs in the bar, each with Move up, Move down and
-//                   Remove. Buttons, not dragging, so the keyboard and a narrow sheet reorder the same way.
+//   Yours           the workspaces this person added, after the owner's tabs in the bar, each with the two arrows (icon only,
+//                   drawn by tab-row.js as every tab row's are) and Remove. Buttons, not dragging, so the keyboard and a
+//                   narrow sheet reorder the same way.
 // It is an edit surface, so it follows the action-bar rule (public/action-bar.js): the moves and removals are a draft, Save
 // sends them, Cancel and Escape drop them (asking first when something changed), and a click outside does nothing.
 // The page does the work: `onSave({ order, removed })` gets the ids kept, in their new order, and the ids removed; it
@@ -12,6 +13,7 @@
 // again: what is left of the draft stays as the person left it, against the fresh list. Nothing here talks to the server.
 import { escapeHtml } from '/brand.js';
 import { actionBar } from '/action-bar.js';
+import { moveButtonsHtml } from '/tab-row.js';
 
 const ICON = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const glyph = (icon, fallback) => `<i class="fa-solid fa-${ICON.test(icon || '') ? escapeHtml(icon) : fallback} fa-fw" aria-hidden="true"></i>`;
@@ -61,7 +63,7 @@ export function openManageTabs({ doc = document, owners = [], own = [], ownerWor
     rowsEl.innerHTML = draft.map((w, i) => {
       const name = escapeHtml(w.name);
       return `<li class="setup-layout-row" data-own="${escapeHtml(w.id)}"><div class="setup-layout-head">${glyph('object-group', 'object-group')}<span class="setup-layout-name">${name}</span>
-        <span class="setup-layout-move"><button type="button" class="btn btn-small" data-move="up" aria-label="Move ${name} up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i> Move up</button><button type="button" class="btn btn-small" data-move="down" aria-label="Move ${name} down"${i === draft.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i> Move down</button><button type="button" class="btn btn-small btn-danger" data-move="remove" aria-label="Remove ${name}"><i class="fa-solid fa-trash" aria-hidden="true"></i> Remove</button></span></div></li>`;
+        <span class="setup-layout-move">${moveButtonsHtml({ name, top: i === 0, bottom: i === draft.length - 1 })}<button type="button" class="btn btn-small btn-danger" data-move="remove" aria-label="Remove ${name}"><i class="fa-solid fa-trash" aria-hidden="true"></i> Remove</button></span></div></li>`;
     }).join('');
     if (focus) {
       const row = rowsEl.querySelector(`[data-own="${CSS.escape(focus.id)}"]`);

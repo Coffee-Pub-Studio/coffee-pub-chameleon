@@ -73,7 +73,7 @@ export const ASIDE_NUDGES = ['aside-pull', 'aside-started', 'aside-recall', 'asi
 // Bring everyone here (plan-workspaces.md, decisions 36 and 48): `onBring(data)` on each, with its `spaceId` and `bring`.
 export const BRING_NUDGES = ['layout-bring', 'layout-bring-cancel'];
 // The notice (plan-shared-workspaces.md, decision 6): `change` is one of these, as the server sends it.
-export const WORKSPACE_CHANGES = ['saved', 'added', 'removed', 'tabs', 'default'];
+export const WORKSPACE_CHANGES = ['saved', 'added', 'removed', 'tabs'];
 
 // What a page does with a `workspace-changed` (pure, for check-workspace-notice): 'refresh' (read the layouts again, re-place
 // the workspace that was saved, say it once) or 'ignore': a message for another space, a page in an aside (no workspaces there)

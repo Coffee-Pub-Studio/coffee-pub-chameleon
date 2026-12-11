@@ -858,11 +858,10 @@ function seedFor(store, template, spaceId, made = new Map()) {
 
 // Resets ONE space's tabs to its template (plan-template-tab-list.md, Decision 1): every shared workspace the template gives
 // (offeredWorkspaces) is added where the space has none of the name and set to the template's shape, areas and icon where it has
-// one (writeWorkspaces, as the offer does), then the space's tabs order, hide list and first visit are written from the template's
+// one (writeWorkspaces, as the offer does), then the space's tabs order and hide list are written from the template's
 // tab list (Store#workspaceSeed, as a new space gets them), the shared ids by name for this space. A shared workspace the template
 // does not name is left as it is, follows in the order it has now and is hidden. Nothing else in the space changes; a module that
-// is off stays off (its tab is listed and shows when the module is on). A first visit that is not on here is cleared, so the first
-// tab shown opens first.
+// is off stays off (its tab is listed and shows when the module is on). The first tab shown opens first.
 // Answers { refused: <one sentence> } and writes nothing when the reset can't be done: the space would be over the cap of shared
 // workspaces, or nothing would be on in the bar. Else { added, saved, hidden: [the names of the space's own shared workspaces the
 // template does not name] }.
@@ -885,9 +884,8 @@ function resetTabs(env, template, spaceId, { by = null } = {}) {
   const { ids, seed } = seedFor(store, template, spaceId);
   const named = new Set(ids.values());
   const hidden = store.layouts.sharedOf(spaceId).filter((l) => !named.has(l.id)).map((l) => l.name);
-  const onHere = new Set(store.onHereIds(spaceId));
   // tabsFrom in the same save as the tabs: a reset that fails leaves the notice (decision 6).
-  store.updateSpace(spaceId, { tabs: seed.tabs, defaultLayout: seed.defaultLayout && onHere.has(seed.defaultLayout) ? seed.defaultLayout : null }, { by, tabsFrom: workspaceFingerprint(template.workspace) });
+  store.updateSpace(spaceId, { tabs: seed.tabs }, { by, tabsFrom: workspaceFingerprint(template.workspace) });
   return { added: done.added, saved: done.replaced, hidden };
 }
 
