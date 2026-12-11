@@ -5,9 +5,11 @@
  * holding 30 invented environments in every state, then 6, then none:
  *   - the door: anonymous and a signed-in environment owner get 401 from the console's routes, a wrong password 401
  *     "wrong username or password", and the page shows the sign-in; the host admin signs in through the form;
- *   - the left navigation's six sections, each named after the # (a reload comes back to it); at 390 wide it is one
- *     strip of tabs in a row, at 1280 a column; no section scrolls the page sideways at either width, every table sits
- *     in its own scrolling box, and at 390 every control in the section shown is a 44px target;
+ *   - the settings place (plan-settings-cleanup.md, step 4): its groups (Host, Lists, Modules, You) and rows in order, each
+ *     section named after the # (a reload comes back to it; a module's place is #modules/<id>; an old or unknown address falls
+ *     back to Environments); at 390 wide the list is the selector at the top, at 1280 a side list the arrow keys move in; no
+ *     section scrolls the page sideways at either width, every table sits in its own scrolling box, and at 390 every control
+ *     in the section shown is a 44px target;
  *   - Environments: the rows (30, 6, or the empty state), the needs-attention counts, search with a match and with none,
  *     a kind pressed in the strip as a filter (and Clear), Comfortable | Compact (one bar, the others in the tooltip
  *     and read out; at 390 under the name), the row's More menu from the keyboard (focus on Open, arrows, Escape back to
@@ -104,13 +106,13 @@ async function openTab(port, { width = 1280, mode = 'dark', cookie = '' } = {}) 
     const out = [];
     const doc = document.documentElement;
     if (doc.scrollWidth > doc.clientWidth + 1) out.push('sideways scroll: ' + doc.scrollWidth + ' > ' + doc.clientWidth);
-    for (const t of document.querySelectorAll('.hc-main table')) {
+    for (const t of document.querySelectorAll('#host-main .sdk-place-body table')) {
       if (t.closest('[hidden]')) continue;
       const wrap = t.closest('.sdk-table-wrap');
       if (!wrap || getComputedStyle(wrap).overflowX !== 'auto') out.push('a table outside a scrolling box: ' + t.getAttribute('aria-label'));
     }
     if (innerWidth <= 640) {
-      for (const el of document.querySelectorAll('.hc-main button, .hc-main a[href], .hc-main input:not([type=hidden]):not([type=file]), .hc-main select, #hc-nav button')) {
+      for (const el of document.querySelectorAll('#host-main .sdk-place-body :is(button, a[href], input:not([type=hidden]):not([type=file]), select), #hc-pick, #hc-tabs button')) {
         if (el.closest('[hidden]') || !el.getClientRects().length || el.disabled) continue;
         const r = el.getBoundingClientRect();
         if (r.top < 22 || r.bottom > innerHeight - 22 || r.right < 0 || r.left > innerWidth) continue; // measured where the whole 44px fits on the screen
@@ -187,26 +189,33 @@ try {
     } finally { await tab.close(); }
   });
 
+  const PLACE_ADDRESSES = ['host', 'host-admins', 'ai', 'terms', 'environments', 'templates', 'plans', 'log', 'modules', 'modules/maps', 'modules/travel', 'you'];
   for (const mode of MODES) {
     for (const width of [1280, 390]) {
-      await test(`${width} ${mode}: the six sections, the navigation, the layout`, async () => {
+      await test(`${width} ${mode}: every section, the list or the selector, the layout`, async () => {
         const tab = await openTab(port, { width, mode, cookie });
         try {
-          for (const section of ['environments', 'templates', 'modules', 'plans', 'server', 'log']) {
-            await tab.go(`#${section}`);
-            await tab.waitFor(`${tab.visible(`#section-${section}`)} && document.querySelector('#hc-nav [aria-current=page]')?.dataset.section === ${JSON.stringify(section)}`, `${section} shown`);
-            if (section === 'environments') await tab.waitFor("document.querySelectorAll('#env-rows tr[data-slug]').length === 30", 'rows');
-            if (section === 'log') await tab.waitFor("/^\\d+ lines?/.test(document.getElementById('log-count').textContent)", 'the log read');
-            assert.equal(await tab.evaluate("[...document.querySelectorAll('.hc-section[data-section]')].filter((e) => !e.hidden).length"), 1, 'one section at a time');
-            assert.equal(await tab.evaluate("getComputedStyle(document.getElementById('hc-nav')).flexDirection"), width <= 640 ? 'row' : 'column', 'the navigation: a strip on a phone, a column wider');
+          for (const address of PLACE_ADDRESSES) {
+            const id = address.startsWith('modules/') ? `module-${address.slice('modules/'.length)}` : address;
+            await tab.go(`#${address}`);
+            await tab.waitFor(`${tab.visible(`#hc-content-${id}`)} && document.querySelector('#hc-tabs [aria-selected=true]')?.dataset.tab === ${JSON.stringify(id)} && location.hash === ${JSON.stringify(`#${address}`)}`, `${address} shown`);
+            if (address === 'environments') await tab.waitFor("document.querySelectorAll('#env-rows tr[data-slug]').length === 30", 'rows');
+            if (address === 'log') await tab.waitFor("/^\\d+ lines?/.test(document.getElementById('log-count').textContent)", 'the log read');
+            assert.equal(await tab.evaluate("document.querySelectorAll('#host-main .sdk-place-section:not([hidden])').length"), 1, 'one section at a time');
+            assert.equal(await tab.evaluate("document.getElementById('hc-pick').value"), id, 'the selector names it');
+            assert.deepEqual(await tab.evaluate("[getComputedStyle(document.querySelector('#host-main .sdk-place-nav')).display !== 'none', document.getElementById('hc-pick').getClientRects().length > 0]"), width <= 640 ? [false, true] : [true, false], 'the navigation: the selector on a phone, the side list wider');
             await sleep(400);
-            assert.deepEqual(await tab.layoutProblems(), [], `${section}`);
-            await tab.shot(`section-${section}`);
+            assert.deepEqual(await tab.layoutProblems(), [], `${address}`);
+            await tab.shot(`section-${address.replace('/', '-')}`);
           }
           // A reload comes back to the section.
+          await tab.go('#log');
           await tab.s('Page.reload', {});
-          await tab.waitFor(`${tab.visible('#section-log')}`, 'Log again after a reload');
+          await tab.waitFor(`${tab.visible('#hc-content-log')}`, 'Log again after a reload');
           if (width <= 640) {
+            // The selector opens a section and names it in the address.
+            await tab.evaluate("{ const p = document.getElementById('hc-pick'); p.value = 'host-admins'; p.dispatchEvent(new Event('change')); }");
+            await tab.waitFor(`${tab.visible('#hc-content-host-admins')} && location.hash === '#host-admins'`, 'Host admins from the selector');
             await tab.go('#environments');
             await tab.waitFor("document.querySelectorAll('#env-rows tr[data-slug]').length === 30", 'rows');
             assert.equal(await tab.evaluate("(() => { const w = document.querySelector('#env-list').closest('.sdk-table-wrap'); return w.scrollWidth > w.clientWidth; })()"), true, 'the table scrolls inside its box');
@@ -216,6 +225,45 @@ try {
       });
     }
   }
+
+  await test('the place: its groups and rows, the keyboard, a module\'s place, old addresses', async () => {
+    const tab = await openTab(port, { cookie });
+    try {
+      await tab.go('#host');
+      await tab.waitFor(`${tab.visible('#hc-tab-module-maps')} && ${tab.visible('#hc-tab-module-travel')}`, 'the module places');
+      const list = await tab.evaluate("[...document.querySelectorAll('#hc-tabs .sdk-place-group')].filter((g) => !g.hidden).map((g) => [g.querySelector('.sdk-place-group-head').textContent, [...g.querySelectorAll('.sdk-place-item')].filter((b) => !b.hidden).map((b) => b.textContent.trim())])");
+      assert.deepEqual(list, [
+        ['Host', ['Host', 'Host admins', 'AI', 'Service terms']],
+        ['Lists', ['Environments', 'Templates', 'Plans', 'Log']],
+        ['Modules', ['Installed', 'Itinerary', 'Maps']],
+        ['You', ['Your account']],
+      ], 'the four groups, in order');
+      assert.equal(await tab.evaluate("document.querySelector('#hc-content-module-travel .sdk-place-title').textContent"), 'Itinerary', 'the flight schedule is under Itinerary');
+      assert.ok(await tab.evaluate("document.getElementById('hc-content-module-travel').contains(document.getElementById('flight-schedule-section'))"), 'in its place');
+      assert.ok(await tab.evaluate("document.getElementById('hc-content-module-maps').contains(document.getElementById('shared-files')) && document.getElementById('hc-content-module-maps').contains(document.getElementById('cfg-region'))"), 'the map files and the region cut are under Maps');
+      assert.ok(await tab.evaluate("document.getElementById('hc-content-terms').contains(document.getElementById('weather-terms-section')) && document.getElementById('hc-content-you').contains(document.getElementById('host-logout'))"), 'Service terms the host\'s own; Sign out under You');
+      // The arrow keys move along the list and the address follows.
+      await tab.evaluate("document.getElementById('hc-tab-host').focus()");
+      await tab.key('ArrowDown', 'ArrowDown', 40);
+      await tab.waitFor("location.hash === '#host-admins' && document.activeElement.id === 'hc-tab-host-admins'", 'ArrowDown to Host admins');
+      await tab.key('End', 'End', 35);
+      await tab.waitFor("location.hash === '#you' && document.activeElement.id === 'hc-tab-you'", 'End to Your account');
+      // A click on a row from an environment's page goes to the section's own address.
+      await tab.go('#environments/lisbon-in-may/plan');
+      await tab.waitFor(tab.visible('#env-sheet-plan'), 'the page');
+      await tab.evaluate("document.getElementById('hc-tab-environments').click()");
+      await tab.waitFor(`location.hash === '#environments' && ${tab.visible('#env-list')}`, 'the list again');
+      // Old and unknown addresses fall back to Environments, and the address says so.
+      for (const old of ['#server', '#nothing', '#modules/nothing']) {
+        await tab.s('Page.navigate', { url: 'about:blank' });
+        await sleep(200);
+        await tab.go(old);
+        if (old === '#modules/nothing') await tab.waitFor(`${tab.visible('#hc-content-modules')} && location.hash === '#modules'`, `${old}: Installed`);
+        else await tab.waitFor(`${tab.visible('#env-list')} && location.hash === '#environments'`, `${old} falls back`);
+      }
+      assert.deepEqual(tab.problems, []);
+    } finally { await tab.close(); }
+  });
 
   await test('Environments: rows, the attention counts, search, the filter', async () => {
     const tab = await openTab(port, { cookie });
@@ -473,9 +521,10 @@ try {
     try {
       for (const section of ['plans', 'modules']) {
         await tab.go(`#${section}`);
-        await tab.waitFor(`document.querySelectorAll('#section-${section} tbody tr').length > 0`, section);
-        assert.equal(await tab.evaluate(`document.querySelectorAll('#section-${section} :is(input, select, textarea, button)').length`), 0, `no field or button in ${section}`);
-        assert.match(await tab.evaluate(`document.querySelector('#section-${section} .sdk-hint').textContent`), /Read only: (changing plans comes|installing and updating come) later\./);
+        await tab.waitFor(`document.querySelectorAll('#hc-content-${section} tbody tr').length > 0`, section);
+        assert.equal(await tab.evaluate(`document.querySelectorAll('#hc-content-${section} :is(input, select, textarea, button)').length`), 0, `no field or button in ${section}`);
+        assert.match(await tab.evaluate(`document.querySelector('#hc-content-${section} .sdk-hint').textContent`), /^Read only; /);
+        assert.match(await tab.evaluate(`document.querySelector('#hc-content-${section} .sdk-more').textContent`), /(Changing plans comes|Installing and updating come) later\./);
       }
       assert.equal(await tab.evaluate("document.querySelector('#plan-rows tr').lastElementChild.textContent"), '20', 'Free: 20 environments');
       await tab.go('#templates');
@@ -718,7 +767,7 @@ try {
         await pick('parallel');
         s = await state();
         assert.deepEqual([s.main.some(Boolean), s.mainWords, s.hint], [false, false, true], `side by side: Main hidden, its hint shown, at ${width}`);
-        assert.equal(await tab.evaluate("document.getElementById('te-measure-side').textContent"), 'Each phase is its own bar. Tasks and planner entries that name it fill it.');
+        assert.equal(await tab.evaluate("document.getElementById('te-measure-side').textContent"), 'Each phase is its own bar, filled by work that names it.');
         // The picked choice's text fits inside the select, not cut off (its text measured against the width inside its padding).
         assert.deepEqual(await tab.evaluate("(() => { const s = document.getElementById('te-measure'); const c = getComputedStyle(s); const ctx = document.createElement('canvas').getContext('2d'); ctx.font = c.font; const text = s.options[s.selectedIndex].textContent; const inner = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); const w = ctx.measureText(text).width; return w <= inner && s.scrollWidth <= s.clientWidth ? { text, fits: true } : { text, fits: false, w: Math.round(w), inner: Math.round(inner) }; })()"), { text: 'Side by side', fits: true }, `the picked choice is not clipped in its select at ${width}`);
         await tab.evaluate("document.getElementById('te-phase-add').click()");
@@ -791,9 +840,9 @@ try {
     await test('names with markup are shown as text and never run', async () => {
       const tab = await openTab(p2, { cookie: c2 });
       try {
-        for (const hash of ['#environments', '#environments/marked', '#environments/marked/plan', '#environments/marked/template', '#environments/marked/owners', '#environments/marked/backups', '#environments/marked/danger', '#environments/waiting/owners', '#templates', '#templates/marked', '#plans', '#modules', '#server']) {
+        for (const hash of ['#environments', '#environments/marked', '#environments/marked/plan', '#environments/marked/template', '#environments/marked/owners', '#environments/marked/backups', '#environments/marked/danger', '#environments/waiting/owners', '#templates', '#templates/marked', '#plans', '#modules', '#host', '#host-admins', '#you']) {
           await tab.go(hash);
-          await tab.waitFor(`${tab.visible('#host-main')} && document.querySelector('#hc-nav [aria-current=page]')`, hash);
+          await tab.waitFor(`${tab.visible('#host-main')} && document.querySelector('#hc-tabs [aria-selected=true]')`, hash);
           await sleep(500);
           await noScript(tab, hash);
         }
@@ -821,11 +870,11 @@ try {
           await tab.go(hash);
           await tab.waitFor(`${tab.visible('#env-list')} && location.hash === '#environments'`, `${hash} on load`);
         }
-        await tab.go('#server');
-        await tab.waitFor(tab.visible('#section-server'), 'Server');
+        await tab.go('#host');
+        await tab.waitFor(tab.visible('#hc-content-host'), 'Host');
         for (const hash of ['#environments/%E0', '#templates/%E0']) {
-          await tab.go('#server');
-          await tab.waitFor(tab.visible('#section-server'), 'Server');
+          await tab.go('#host');
+          await tab.waitFor(tab.visible('#hc-content-host'), 'Host');
           await tab.evaluate(`location.hash = ${JSON.stringify(hash)}`);
           await tab.waitFor(`${tab.visible('#env-list')} && location.hash === '#environments'`, `${hash} as a later change`);
         }
@@ -872,25 +921,25 @@ try {
         await tab.waitFor(tab.visible('#env-list'), 'the list');
         assert.deepEqual(await tab.evaluate(`[${link}.value, ${link}.closest('[data-slot="first-password-made"]').hidden]`), ['', true], 'leaving the page drops the link');
         await makeLink();
-        await tab.evaluate("location.hash = '#server'");
-        await tab.waitFor(tab.visible('#section-server'), 'Server');
+        await tab.evaluate("location.hash = '#host'");
+        await tab.waitFor(tab.visible('#hc-content-host'), 'Host');
         assert.equal(await tab.evaluate(`${link}.value`), '', 'another section drops it too');
         // New environment: a typed owner password goes when the view is left.
         await tab.evaluate("location.hash = '#environments/new'");
         await tab.waitFor(tab.visible('#new-owner-password'), 'New environment');
         await tab.type('#new-owner-password', 'secret-password-1');
         await tab.evaluate("location.hash = '#plans'");
-        await tab.waitFor(tab.visible('#section-plans'), 'Plans');
+        await tab.waitFor(tab.visible('#hc-content-plans'), 'Plans');
         assert.equal(await tab.evaluate("document.getElementById('new-owner-password').value"), '', 'the password is not kept in the hidden form');
         // Signing out drops both.
         await makeLink();
         await tab.evaluate("location.hash = '#environments/new'");
         await tab.waitFor(tab.visible('#new-owner-password'), 'New environment');
         await tab.type('#new-owner-password', 'secret-password-2');
-        await tab.evaluate("location.hash = '#server'");
+        await tab.evaluate("location.hash = '#you'");
         await tab.waitFor(tab.visible('#host-logout'), 'Sign out');
         await makeLink();
-        await tab.evaluate("location.hash = '#server'");
+        await tab.evaluate("location.hash = '#you'");
         await tab.waitFor(tab.visible('#host-logout'), 'Sign out');
         await tab.evaluate("document.getElementById('host-logout').click()");
         await tab.waitFor(tab.visible('#host-login'), 'the sign-in');

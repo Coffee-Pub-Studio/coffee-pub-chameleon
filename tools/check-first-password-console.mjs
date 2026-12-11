@@ -28,7 +28,7 @@ import { pageWaiter } from './lib/page-wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEAD = 'This link has expired or was already used. Ask whoever runs this host for a new one.';
-const SENTENCE = 'This link works once, for 24 hours. Send it to the owner.';
+const SENTENCE = 'It works once, for 24 hours: send it to the owner.';
 const HOST_LOGIN = 'boss';
 const HOST_PASSWORD = 'check-first-password-console-1';
 const shotsArg = process.argv.find((a) => a.startsWith('--shots='));
@@ -187,7 +187,7 @@ async function signInToConsole(tab) {
 const madeState = (tab, slug) => tab.evaluate(`(() => {
   const made = document.querySelector(${JSON.stringify(`${card(slug)} [data-slot="first-password-made"]`)});
   const field = made.querySelector('[data-slot="first-password-url"]');
-  return { shown: !made.closest('[hidden]'), value: field.value, readOnly: field.readOnly, hint: made.querySelector('.hint').textContent, label: field.closest('label').textContent.trim(), focused: document.activeElement === field };
+  return { shown: !made.closest('[hidden]'), value: field.value, readOnly: field.readOnly, hint: made.querySelector('.sdk-hint').textContent, label: field.closest('label').textContent.trim(), focused: document.activeElement === field };
 })()`);
 // Where the page keeps a link's token: its markup, localStorage, sessionStorage (keys or values). [] when nowhere.
 const linkKept = (tab, url) => tab.evaluate(`(() => {
