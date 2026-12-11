@@ -1,23 +1,23 @@
 #!/usr/bin/env node
 /*
- * check-server-log-manage.mjs -- an owner's Log tab in Manage (documentation/plans/plan-server-log.md, step 4; section 9).
+ * check-server-log-manage.mjs -- an owner's Log section in Manage (documentation/plans/plan-server-log.md, step 4; section 9).
  *
  * In this process:
- *   - Manage has the Log tab after About (#subtabs, data-tab="log"), its section #tab-log with the hint in the environment's
- *     words and no host-only wording, 'log' among the tabs, and the list drawn by /server-log-view.js from /api/server-log
+ *   - Manage has the Log section after About in its Lists group (the settings place, plan-settings-cleanup.md, step 3), its part
+ *     with a short hint and the rest behind More in the environment's words and no host-only wording, and the list drawn by /server-log-view.js from /api/server-log
  *     with the page's word() and a person's name (whoName), without the log picker.
  * Live, against a throwaway host (BASE_DOMAIN=localhost, tools/host-console-seed.mjs) with two environments, acme (its owner and
  * a member, Mia Member) and beta (its owner), in headless Chromium (tools/shots.mjs):
  *   - refusals make lines: acme's owner and member each ask for a GitHub link with no app (409), and acme's owner comes back with
  *     a link that is unknown (a refusal page with "Reference: XXXXXX"); beta's owner does the same in beta;
- *   - at 1280 and 390, light and dark: the owner opens /admin#log; the tab is chosen, titled Log, its hint in plain words, the
+ *   - at 1280 and 390, light and dark: the owner opens /admin#log; the section is chosen, titled Log, its hint in plain words, the
  *     list shows acme's lines only (no environment column, no log picker, never beta's), no sideways scroll, the table in its
- *     own scrolling box, at 390 every control in the tab a 44px target and Log in the header's menu (opening the tab);
+ *     own scrolling box, at 390 every control in the section a 44px target and Log in the phone's section selector (opening it);
  *   - the refusal page's "Reference: XXXXXX", typed as it is into the search, finds exactly that line; a person shows by their
  *     name with the role and the account key under it (Mia Member, "Member, <key>"); the Problems level, the area's empty
  *     state; Copy for support copies the line in the console's format; a row's menu has Copy this line;
- *   - opened by its button from another tab, the Log tab reads the lines; Refresh reads a new line;
- *   - a member never sees it: /admin answers "Owners only." (no Log tab drawn) and GET /api/server-log answers 403 with "Only owners can
+ *   - opened by its row from another section, the Log section reads the lines; Refresh reads a new line;
+ *   - a member never sees it: /admin answers "Owners only." (no Log section drawn) and GET /api/server-log answers 403 with "Only owners can
  *     read the server log."; signed out it is 401.
  * `--shots=<dir>` also writes a picture of each width and mode (manage-log-<width>-<mode>.png) and of a found line.
  * With no Chromium the live part says SKIPPED (not a pass).
@@ -43,26 +43,26 @@ const test = async (name, fn) => {
 };
 
 // --- in this process -----------------------------------------------------------------------------------------------------------
-await test('Manage has the Log tab', () => {
+await test('Manage has the Log section', () => {
   const html = fs.readFileSync(path.join(ROOT, 'public', 'admin.html'), 'utf8');
   const js = fs.readFileSync(path.join(ROOT, 'public', 'admin.js'), 'utf8');
-  const tabs = [...(/<nav class="subtabs" id="subtabs">([\s\S]*?)<\/nav>/.exec(html) || [])[1].matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs.slice(-2), ['about', 'log'], 'Log is the last tab, after About');
-  assert.match(html, /<button class="subtab" data-tab="log" type="button" data-icon="list-ul">Log<\/button>/);
-  const section = (/<section class="tab-stack" id="tab-log" hidden>[\s\S]*?<\/section>/.exec(html) || [''])[0];
-  assert.ok(section, 'the #tab-log section');
-  assert.match(section, /<h2 id="log-title">Log<\/h2>/);
-  assert.match(section, /<p class="hint" id="log-hint" data-fill>What went wrong on this server for your \{environment\}: [^<]*Lines are kept 30 days\./);
+  assert.match(js, /const LIST_SECTIONS = \[[^\]]*'about', 'log'\]/, 'Log is the last of the Lists, after About');
+  assert.match(js, /log: 'list-ul'/, 'its icon');
+  assert.match(js, /log: 'Log'/, 'its label');
+  assert.ok(!/id="subtabs"|id="tab-log"/.test(html), 'no old row of tabs and no old #tab-log');
+  const section = (/<div data-part="log">[\s\S]*?<div data-part="/.exec(html) || [''])[0];
+  assert.ok(section, 'the Log part');
+  assert.match(section, /<span class="sdk-hint" id="log-hint">Refusals, failures and GitHub link steps, kept 30 days\.<\/span>/);
+  assert.match(section, /<details class="sdk-more">[\s\S]*?What went wrong on this server for your \{environment\}\./);
   assert.doesNotMatch(section, /host admin|every environment|never names/i, 'no host-only wording');
   assert.match(section, /<div id="server-log"><\/div>/);
-  assert.match(js, /const TABS = \[[^\]]*'about', 'log'\]/);
   assert.match(js, /from '\/server-log-view\.js'/);
   const mount = (/mountServerLog\(\$\('server-log'\), \{[\s\S]*?\n {4}\}\);/.exec(js) || [''])[0];
   assert.match(mount, /url: '\/api\/server-log'/);
   assert.match(mount, /\bword,/, 'the environment\'s words');
   assert.match(mount, /whoName:/, 'a person by their name');
   assert.doesNotMatch(mount, /\blogs:/, 'no log picker');
-  assert.match(js, /if \(tab === 'log'\) showLog\(\);/);
+  assert.match(js, /if \(id === 'log'\) showLog\(\);/);
 });
 
 // --- live --------------------------------------------------------------------------------------------------------------------
@@ -125,14 +125,14 @@ async function openTab(port, { width = 1280, mode = 'dark', cookies = [], host =
     const out = [];
     const doc = document.documentElement;
     if (doc.scrollWidth > doc.clientWidth + 1) out.push('sideways scroll: ' + doc.scrollWidth + ' > ' + doc.clientWidth);
-    for (const t of document.querySelectorAll('#tab-log table')) {
+    for (const t of document.querySelectorAll('#manage-content-log table')) {
       const wrap = t.closest('.sdk-table-wrap');
       if (!wrap || getComputedStyle(wrap).overflowX !== 'auto') out.push('a table outside a scrolling box');
     }
-    const box = document.getElementById('tab-log').getBoundingClientRect();
+    const box = document.getElementById('manage-content-log').getBoundingClientRect();
     if (box.left < -0.5 || box.right > innerWidth + 0.5) out.push('the tab is wider than the page: ' + Math.round(box.left) + '..' + Math.round(box.right));
     if (innerWidth <= 640) {
-      for (const el of document.querySelectorAll('#tab-log button, #tab-log input, #tab-log select')) {
+      for (const el of document.querySelectorAll('#manage-content-log button, #manage-content-log input, #manage-content-log select')) {
         if (el.closest('[hidden]') || !el.getClientRects().length || el.disabled) continue;
         const r = el.getBoundingClientRect();
         if (r.top < 22 || r.bottom > innerHeight - 22 || r.right < 0 || r.left > innerWidth) continue;
@@ -155,7 +155,7 @@ async function openTab(port, { width = 1280, mode = 'dark', cookies = [], host =
 const rowsOf = (tab) => tab.evaluate("[...document.querySelectorAll('#log-rows tr[data-ref]')].map((r) => ({ ref: r.dataset.ref, level: r.dataset.level, area: r.querySelector('.slog-area-cell').textContent, who: r.querySelector('.slog-who-cell').textContent }))");
 const countOf = (tab) => tab.evaluate("document.getElementById('log-count').textContent");
 const pick = (tab, id, value) => tab.evaluate(`{ const s = document.getElementById(${JSON.stringify(id)}); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change')); }`);
-const manageReady = "document.readyState === 'complete' && !document.getElementById('tab-log').hidden && document.querySelector('#subtabs .subtab[data-tab=log]')?.classList.contains('active')";
+const manageReady = "document.readyState === 'complete' && !document.getElementById('manage-content-log').hidden && document.getElementById('manage-tab-log')?.getAttribute('aria-selected') === 'true'";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-server-log-manage-'));
 let child = null;
@@ -209,12 +209,13 @@ try {
         const tab = await openTab(port, { width, mode, cookies: owner });
         try {
           await tab.go('/admin#log');
-          await tab.waitFor(manageReady, 'the Log tab');
+          await tab.waitFor(manageReady, 'the Log section');
           await tab.waitFor(`document.querySelectorAll('#log-rows tr[data-ref]').length === ${acmeLines.length}`, 'acme\'s lines');
           assert.equal(await tab.evaluate("document.documentElement.dataset.themeMode"), mode);
-          assert.equal(await tab.evaluate("document.getElementById('log-title').textContent"), 'Log');
-          assert.equal(await tab.evaluate("document.querySelector('#subtabs .subtab[data-tab=log]').textContent.trim()"), 'Log');
-          assert.match(await tab.evaluate("document.getElementById('log-hint').textContent"), /^What went wrong on this server for your environment: refusals, failures, and each step of a GitHub link\. Lines are kept 30 days\./);
+          assert.equal(await tab.evaluate("document.getElementById('manage-title-log').textContent"), 'Log');
+          assert.equal(await tab.evaluate("document.getElementById('manage-tab-log').textContent.trim()"), 'Log');
+          assert.equal(await tab.evaluate("document.getElementById('log-hint').textContent"), 'Refusals, failures and GitHub link steps, kept 30 days.');
+          assert.match(await tab.evaluate("document.querySelector('#manage-content-log .sdk-more').textContent"), /What went wrong on this server for your environment\./);
           assert.equal(await tab.evaluate("document.getElementById('log-which')"), null, 'no log picker');
           assert.equal(await tab.evaluate("document.querySelector('#log-rows .slog-env-cell')"), null, 'no environment column');
           assert.equal(await countOf(tab), `${acmeLines.length} lines`);
@@ -226,15 +227,14 @@ try {
           if (width <= 640) assert.equal(await tab.evaluate("(() => { const w = document.querySelector('#log-list').closest('.sdk-table-wrap'); return w.scrollWidth > w.clientWidth; })()"), true, 'the table scrolls inside its box');
           await tab.shot(`manage-log-${width}-${mode}`);
           if (width <= 640 && mode === 'light') {
-            // On a phone the tabs are in the header's menu (page-tabs.js, the nav registry): Log is there and opens the tab.
+            // On a phone the sections are in the place's selector (public/settings-place.js): Log is there and opens the section.
             await tab.evaluate("location.hash = 'about'");
-            await tab.waitFor("!document.getElementById('tab-about').hidden", 'About');
-            await tab.evaluate("document.getElementById('nav-toggle').click()");
-            const entry = "[...document.querySelectorAll('button, a, [role=menuitem]')].find((e) => !e.closest('#subtabs') && e.getClientRects().length && [e.textContent.trim(), e.getAttribute('aria-label'), e.dataset.tip].includes('Log'))";
-            await tab.waitFor(`!!${entry}`, 'Log in the header\'s menu').catch(async (e) => { await tab.shot('manage-log-390-menu-debug'); throw new Error(`${e.message}: ${await tab.evaluate("JSON.stringify([...document.querySelectorAll('header button, header a')].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim() + '|' + e.className))")}`); });
-            await tab.shot('manage-log-390-menu');
-            await tab.evaluate(`${entry}.click()`);
-            await tab.waitFor(manageReady, 'the Log tab from the menu');
+            await tab.waitFor("!document.getElementById('manage-content-about').hidden", 'About');
+            const pick = await tab.evaluate("(() => { const s = document.getElementById('manage-pick'); return { shown: s.getClientRects().length > 0, log: [...s.options].some((o) => o.value === 'log' && o.textContent.trim() === 'Log') }; })()");
+            assert.deepEqual(pick, { shown: true, log: true }, 'Log in the phone\'s section selector');
+            await tab.shot('manage-log-390-pick');
+            await tab.evaluate("{ const s = document.getElementById('manage-pick'); s.value = 'log'; s.dispatchEvent(new Event('change', { bubbles: true })); }");
+            await tab.waitFor(manageReady, 'the Log section from the selector');
           }
         } finally { await tab.close(); }
       });
@@ -244,11 +244,11 @@ try {
   await test('a reference from a refusal page finds its line; names; the filters; Copy for support; Refresh', async () => {
     const tab = await openTab(port, { cookies: owner, mode: 'dark' }); // the owner's own pick is dark by now (the last loop above)
     try {
-      // By its button from another tab.
+      // By its row from another section.
       await tab.go('/admin#about');
-      await tab.waitFor("document.readyState === 'complete' && !document.getElementById('tab-about').hidden && !!document.querySelector('#credits-list .credit')", 'About');
-      await tab.evaluate("document.querySelector('#subtabs .subtab[data-tab=log]').click()");
-      await tab.waitFor(manageReady, 'the Log tab by its button');
+      await tab.waitFor("document.readyState === 'complete' && !document.getElementById('manage-content-about').hidden && !!document.querySelector('#credits-list .credit')", 'About');
+      await tab.evaluate("document.getElementById('manage-tab-log').click()");
+      await tab.waitFor(manageReady, 'the Log section by its row');
       await tab.waitFor(`document.querySelectorAll('#log-rows tr[data-ref]').length === ${acmeLines.length}`, 'the lines');
 
       // A person by their name, the role and the key under it.
@@ -310,7 +310,7 @@ try {
     try {
       await tab.go('/admin#log');
       await tab.waitFor("document.readyState === 'complete' && document.body.innerText.trim().length > 0", 'the answer');
-      assert.equal(await tab.evaluate("!!document.querySelector('#tab-log, [data-tab=log], #server-log')"), false, 'no Log tab drawn for a member');
+      assert.equal(await tab.evaluate("!!document.querySelector('#manage-content-log, [data-tab=log], #server-log')"), false, 'no Log section drawn for a member');
       assert.match(await tab.evaluate('document.body.innerText'), /Owners only\./, 'Manage is refused');
       assert.equal(await tab.evaluate("document.body.innerText.includes('Reference')"), false);
     } finally { await tab.close(); }

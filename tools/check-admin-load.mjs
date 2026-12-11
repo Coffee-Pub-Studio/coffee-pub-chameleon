@@ -139,7 +139,7 @@ async function main() {
           await open2('template/travel/labels', `${box('tpl-labels-box', '.tf-line')} - ${box('tpl-labels-box', '.tp-module-labels .tf-line')} === 13 && ${box('tpl-labels-box', '.tf-locked-list .tf-line')} === 8`, 'Experience Labels of the environment\'s own template');
           await open2('template/mine/labels', `${box('tpl-labels-box', '[data-tf-word]')} === 2 && ${box('tpl-labels-box', 'input[data-tf=lobby-name]')} === 0 && ${box('tpl-labels-box', '.tf-locked-list .tf-line')} === 8`, 'Experience Labels of an owner\'s own template');
           await open2('template/list', `${box('tpl-list', 'li')} >= 4 && document.querySelector('#tpl-list li').dataset.tpl === 'games' && !document.querySelector('#tpl-list li:first-child [data-tpl-action=delete]') && !!document.querySelector('#tpl-list li[data-tpl=mine] [data-tpl-action=delete]') && /Used by this [a-z]+/i.test(document.getElementById('tpl-list').textContent) && !/Default for this/.test(document.getElementById('tpl-list').textContent) && !!document.querySelector('#template-import')`, 'the list of templates');
-          // The pages of step 11b: the Default Workspace, Phases, Additional Reactions and Icons (the environment's set and the template's; the owner's own are on the Environment tab), Modules.
+          // The pages of step 11b: the Default Workspace, Phases, Additional Reactions and Icons (the environment's set and the template's; the owner's own are in Look), Modules.
           // 12 rows: the template's own shared workspace and the workspaces of the modules it lists (Travel's copy lists the Conference and ten modules with one), none for a module it leaves out.
           await open2('template/mine/workspace', `${box('tpl-workspace-box', '[data-tab-id]')} === 12 && !document.querySelector('#tpl-workspace-box [data-tab-id=goals], #tpl-workspace-box [data-tab-id=schedule]') && !document.querySelector('#tpl-workspace-card [data-tpl-save]').hidden && ${box('tpl-workspace-box', '.layout-picker:not(.layout-picker-readonly)')} === 1`, 'the Default Workspace of an owner\'s own template, with the layout picker');
           // A shipped template's layout (plan-layout-picker.md, step 5): the picker read only, nothing in it to press, Copy to change it.
@@ -147,7 +147,7 @@ async function main() {
           await open2('template/mine/phases', `${box('tpl-phases-box', '[data-tp-measure]')} === 1`, 'the Phases of an owner\'s own template');
           await open2('template/games/phases', `${box('tpl-phases-box', 'input')} === 0 && ${box('tpl-phases-box', '.tf-line')} === 1`, 'the Phases of a shipped template with none');
           await open2('template/travel/reactions', `${box('tpl-reactions-box', '.tp-chip')} > 20 && !document.getElementById('tpl-own-additions')`, 'the Additional Reactions and Icons of the environment\'s template');
-          await open2('reactions', `!document.getElementById('env-part-reactions').hidden && document.querySelectorAll('#reactions-list .reaction-row').length > 100 && document.querySelectorAll('#icons-list .icon-row').length > 100 && !!document.getElementById('lists-reset') && !!document.getElementById('reactions-list') && !!document.getElementById('icons-list')`, 'the Environment tab\'s Reactions and Icons');
+          await open2('look', `!document.getElementById('manage-content-look').hidden && document.querySelectorAll('#reactions-list .reaction-row').length > 100 && document.querySelectorAll('#icons-list .icon-row').length > 100 && !!document.getElementById('lists-reset') && !!document.getElementById('reactions-list') && !!document.getElementById('icons-list')`, 'Look\'s Reactions and icons');
           await open2('template/travel/modules', `${box('tpl-modules-box', '.tp-module')} > 3 && document.getElementById('module-names').children.length > 0 && !document.getElementById('module-names-section').hidden`, 'the Modules of the environment\'s template, with the module names');
           await open2('template/project/modules', `${box('tpl-modules-box', '.tp-module')} > 3 && ${box('tpl-modules-box', 'input')} === 0`, 'the Modules of a shipped template that is not the environment\'s');
           // The buttons of the strip reach the same pages.
@@ -166,37 +166,28 @@ async function main() {
           finish();
         };
 
-        // Every top-level tab by its own button, and the parts inside Environment and Modules.
-        const tabs = await tab.eval(`[...document.querySelectorAll('#subtabs .subtab')].map((b) => b.dataset.tab)`);
-        for (const want of ['environment', 'template', 'theme', 'spaces', 'roles', 'users', 'modules', 'about', 'log']) expect(tabs.includes(want), `${size}: no ${want} tab`);
+        // Every section of the settings place (plan-settings-cleanup.md, step 3) by its own row: the old row of tabs is gone,
+        // each row opens its section, the module places among them.
+        const tabs = await tab.eval(`[...document.querySelectorAll('#manage-tabs .sdk-place-item')].filter((b) => !b.hidden).map((b) => b.dataset.tab)`);
+        for (const want of ['basics', 'signin', 'joining', 'language', 'look', 'roles', 'agents', 'template', 'ai', 'users', 'spaces', 'about', 'log', 'modules', 'module-conference', 'module-stream', 'others', 'you']) expect(tabs.includes(want), `${size}: no ${want} section`);
+        expect(await tab.eval(`!document.getElementById('subtabs') && !document.getElementById('env-subtabs') && !document.getElementById('module-subtabs') && !document.querySelector('[id^="tab-"]')`), `${size}: the old row of tabs, or an old tab, is left`);
         const click = async (sel) => { await tab.eval(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(700); };
         for (const t of tabs) {
-          const done = seen(`the ${t} tab`);
-          await click(`#subtabs .subtab[data-tab="${t}"]`);
-          expect(await tab.eval(`!document.getElementById('tab-${t}').hidden`), `${size}: the ${t} tab did not open`);
-          if (t === 'environment') {
-            for (const p of await tab.eval(`[...document.querySelectorAll('#env-subtabs .subtab')].map((b) => b.dataset.envPart)`)) {
-              await click(`#env-subtabs .subtab[data-env-part="${p}"]`);
-              expect(await tab.eval(`!document.getElementById('env-part-${p}').hidden`), `${size}: the ${p} part of Environment did not open`);
-            }
-            await click('#env-subtabs .subtab[data-env-part="general"]');
-            await rowFits('env-subtabs', 'the Environment row of tabs');
-          }
-          if (t === 'theme') {
+          const done = seen(`the ${t} section`);
+          await click(`#manage-tabs .sdk-place-item[data-tab="${t}"]`);
+          expect(await tab.eval(`!document.getElementById('manage-content-${t}').hidden && document.getElementById('manage-tab-${t}').getAttribute('aria-selected') === 'true'`), `${size}: the ${t} section did not open`);
+          if (size <= 400) expect(await tab.eval(`document.getElementById('manage-pick').value === ${JSON.stringify(t)} && !!document.getElementById('manage-pick').getClientRects().length`), `${size}: the phone selector does not show ${t}`);
+          if (t === 'look') {
             // Each theme colour is a colour field (the SDK's colour chip) on its hidden input: each chip's tooltip is the theme's colour
             // and its swatch draws exactly that colour.
-            const sw = await tab.eval(`[...document.querySelectorAll('#tab-theme input[id^="theme-"][type=text]')].filter((i) => !i.disabled).map((i) => { const t = i.previousElementSibling; if (!t || !t.classList.contains('sdk-picker')) return [i.value, '', '']; const n = parseInt(i.value.slice(1), 16); return [i.value, t.title, getComputedStyle(t.querySelector('.sdk-picker-sw')).backgroundColor, 'rgb(' + (n >> 16) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ')']; })`);
+            const sw = await tab.eval(`[...document.querySelectorAll('#manage-content-look input[id^="theme-"][type=text]')].filter((i) => !i.disabled).map((i) => { const t = i.previousElementSibling; if (!t || !t.classList.contains('sdk-picker')) return [i.value, '', '']; const n = parseInt(i.value.slice(1), 16); return [i.value, t.title, getComputedStyle(t.querySelector('.sdk-picker-sw')).backgroundColor, 'rgb(' + (n >> 16) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ')']; })`);
             expect(sw.length > 5 && sw.some(([v]) => v !== '#000000'), `${size}: the Theme swatches are all black (${sw.length} of them)`);
             expect(sw.every(([v, shown]) => shown && shown === v.toLowerCase()), `${size}: a Theme colour has no colour chip, or its chip does not name its colour`);
             expect(sw.every(([, , drawn, want]) => drawn === want), `${size}: a Theme colour chip does not draw exactly its colour (${JSON.stringify(sw.filter(([, , d, w]) => d !== w).slice(0, 3))})`);
+            // Reactions and icons sit in Look now.
+            expect(await tab.eval(`document.querySelectorAll('#manage-content-look #reactions-list .reaction-row').length > 100 && document.querySelectorAll('#manage-content-look #icons-list .icon-row').length > 100 && !!document.getElementById('lists-reset')`), `${size}: Look has no Reactions and icons`);
           }
           if (t === 'modules') {
-            for (const p of await tab.eval(`[...document.querySelectorAll('#module-subtabs .subtab')].map((b) => b.dataset.modulePart)`)) {
-              await click(`#module-subtabs .subtab[data-module-part="${p}"]`);
-              await sleep(500);
-            }
-            expect(await tab.eval(`[...document.querySelectorAll('#module-subtabs .subtab')].some((b) => b.dataset.modulePart === 'assistant')`), `${size}: no AI Assistant tab`);
-            await click('#module-subtabs .subtab[data-module-part="config"]');
             // Every filter chip draws something: cards, or the line that says there is none (a chip with a count of
             // 0 once threw on a lookup of an element that was gone, and the list stayed empty).
             for (const f of await tab.eval(`[...document.querySelectorAll('#module-filters [data-module-filter]')].map((b) => b.dataset.moduleFilter)`)) {
@@ -207,18 +198,30 @@ async function main() {
             expect(await tab.eval(`document.querySelectorAll('#module-filters [data-module-filter]').length`) === 4, `${size}: the Modules filter chips are not the four expected`);
             await click('#module-filters [data-module-filter="all"]');
           }
-          // The tab's main data is drawn, not only free of errors.
+          if (t.startsWith('module-') && t !== 'module-conference') {
+            // A module place: its card, then its environment settings drawn in this section.
+            const id = t.slice('module-'.length);
+            await sleep(800);
+            const placed = await tab.eval(`(() => { const s = document.getElementById('manage-content-${t}'); return { card: s.querySelector('#module-tab-card [data-id="${id}"]') ? 1 : 0, settings: s.querySelectorAll('#module-tab-settings .sdk-field, #module-tab-settings .sdk-choice-row, #module-tab-settings label').length, key: !s.querySelector('#stream-key-section')?.hidden }; })()`);
+            expect(placed.card === 1, `${size}: the ${id} place has no card of ${id}`);
+            expect(placed.settings > 0, `${size}: the ${id} place draws none of its settings`);
+            expect(placed.key === (id === 'stream'), `${size}: the access key ${placed.key ? 'shows' : 'does not show'} in the ${id} place`);
+          }
+          if (t === 'module-conference') expect(await tab.eval(`!!document.querySelector('#manage-content-module-conference #conference-card > *') && !!document.querySelector('#manage-content-module-conference #set-max-quality')`), `${size}: Conference's place has no card or no call quality`);
+          if (t === 'others') expect(await tab.eval(`!!document.querySelector('#others-list [data-id="assistant"]')`), `${size}: the AI Assistant has no card under Others`);
+          // The section's main data is drawn, not only free of errors.
           const data = {
-            environment: `document.getElementById('set-environment-name').value.length`,
+            basics: `document.getElementById('set-environment-name').value.length`,
             template: `document.getElementById('template-select').options.length`,
-            theme: `document.getElementById('theme-select').options.length`,
+            look: `document.getElementById('theme-select').options.length`,
             spaces: `document.querySelectorAll('#spaces > *').length`,
             roles: `document.querySelectorAll('#roles-table tr').length`,
             users: `document.querySelectorAll('#users > *').length`,
             modules: `document.querySelectorAll('#modules-list > *').length`,
             about: `document.querySelectorAll('#credits-list .credit').length`,
+            you: `document.getElementById('you-name').textContent.trim().length`,
           }[t];
-          if (data) expect(await tab.eval(data) > 0, `${size}: the ${t} tab has none of its main data`);
+          if (data) expect(await tab.eval(data) > 0, `${size}: the ${t} section has none of its main data`);
           if (t === 'modules') {
             // The switch says what it does now: on in every <space> (plan-template-modules.md, "Pages").
             const sw = await tab.eval(`[...document.querySelectorAll('#modules-list .module-toggle')].map((l) => l.textContent.trim())`);
@@ -233,7 +236,7 @@ async function main() {
           }
           if (t === 'about') {
             await sleep(800);
-            const about = await tab.eval(`(() => { const rows = [...document.querySelectorAll('#credits-list .credit')]; const names = rows.map((r) => r.querySelector('strong')?.textContent || ''); return { rows: rows.length, livekit: names.some((n) => /livekit/i.test(n)), node: !!document.querySelector('#credits-section a[href*="nodejs.org"]'), licence: [...document.querySelectorAll('#credits-list summary')].filter((x) => x.textContent === 'Licence text').length, version: document.querySelector('#tab-about [data-brand=version]').textContent.trim(), trouble: [...document.querySelectorAll('#tab-about a[href*="diag.html"], #tab-about a[href*="layout=1"]')].length, status: document.getElementById('credits-status').textContent }; })()`);
+            const about = await tab.eval(`(() => { const rows = [...document.querySelectorAll('#credits-list .credit')]; const names = rows.map((r) => r.querySelector('strong')?.textContent || ''); return { rows: rows.length, livekit: names.some((n) => /livekit/i.test(n)), node: !!document.querySelector('#credits-section a[href*="nodejs.org"]'), licence: [...document.querySelectorAll('#credits-list summary')].filter((x) => x.textContent === 'Licence text').length, version: document.querySelector('#manage-content-about [data-brand=version]').textContent.trim(), trouble: [...document.querySelectorAll('#manage-content-about a[href*="diag.html"], #manage-content-about a[href*="layout=1"]')].length, status: document.getElementById('credits-status').textContent }; })()`);
             expect(about.rows > 5 && about.livekit && about.node, `${size}: About lists too few libraries, or not LiveKit (a row) and Node.js (the intro's link) (${JSON.stringify(about)})`);
             expect(about.licence > 0, `${size}: About has no "Licence text" control`);
             expect(about.version.length > 0, `${size}: About has no version line`);
@@ -241,10 +244,12 @@ async function main() {
           }
           done();
         }
-        // The tabs again by address, as a link opens them (the AI tab among them).
-        for (const hash of ['environment', 'template', 'theme', 'spaces', 'roles', 'users', 'modules/assistant', 'about', 'general']) {
+        // The sections again by address, as a link opens them: a module's address lands on its place (the space panel's
+        // "Open in Manage"), the assistant's on its card under Others, AI on its own section.
+        for (const [hash, want] of [['basics', 'basics'], ['template', 'template'], ['look', 'look'], ['spaces', 'spaces'], ['roles', 'roles'], ['users', 'users'], ['modules/stream', 'module-stream'], ['modules/conference', 'module-conference'], ['modules/assistant', 'others'], ['ai', 'ai'], ['about', 'about'], ['modules', 'modules']]) {
           const done = seen(`#${hash}`);
           await tab.eval(`location.hash = ${JSON.stringify(hash)}`); await sleep(700);
+          expect(await tab.eval(`!document.getElementById('manage-content-${want}').hidden`), `${size}: #${hash} did not open the ${want} section`);
           done();
         }
         // The page's own load, reload and all, with nothing wrong anywhere.
@@ -254,7 +259,7 @@ async function main() {
         expect(await tab.eval(`document.getElementById('set-environment-name').value`) === envName, `${size}: after a reload the Name field is not "${envName}"`);
         done();
         for (const p of w.problems) if (!failures.some((f) => f.includes(p))) expect(false, `${size}, /admin: ${p}`);
-        say(`${size}: /admin loads, ${tabs.length} tabs open, ${loaded.templates} templates, name "${loaded.name}"`);
+        say(`${size}: /admin loads, ${tabs.length} sections open, ${loaded.templates} templates, name "${loaded.name}"`);
       } finally { w.stop(); await tab.close(); }
 
       // The other pages, one by one.

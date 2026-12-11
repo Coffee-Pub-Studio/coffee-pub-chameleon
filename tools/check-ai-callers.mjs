@@ -4,9 +4,9 @@
  * headless browser against a throwaway server, at 1280 and 390:
  *   - with the module on and set up, Chat's Assistant says nothing is wrong and the / list offers /ai;
  *   - with the module off, the Assistant says "AI Assistant is not turned on": for an owner with a link to the module's
- *     Manage tab (#modules/assistant), for a member with a plain sentence and no link; the / list does not offer /ai; nothing
+ *     card in Manage (#modules/assistant), for a member with a plain sentence and no link; the / list does not offer /ai; nothing
  *     says "AI service";
- *   - Manage's AI Assistant tab: the key box is empty after a failed save and after leaving the tab, and the tab asks again
+ *   - Manage's AI section (#ai): the key box is empty after a failed save and after leaving the section, and it asks again
  *     each time it opens (a module turned off meanwhile shows the note and disabled fields at once).
  *
  *   node tools/check-ai-callers.mjs        (no Chromium: SKIPPED, exit 0; that is a skip, never a pass)
@@ -106,7 +106,7 @@ async function main() {
     // Manage's tab: the key box after a failed save and after leaving the tab, and the note tracking the module.
     for (const size of sizes) {
       await moduleOn(true);
-      const t = await open({ as: 'admin', url: '/admin#modules/assistant', wait: '#ai-sees-box' }, size);
+      const t = await open({ as: 'admin', url: '/admin#ai', wait: '#ai-sees-box' }, size);
       try {
         await sleep(1500);
         expect(await t.eval(`document.getElementById('ai-module-off').hidden`), `${size}: the not-on note shows with the module on`);
@@ -127,26 +127,26 @@ async function main() {
 
         // Type again, leave the tab for another one, come back: empty, and back to its saved state.
         await t.typeInto('#ai-key', KEY);
-        await t.eval(`location.hash = '#modules/config'`);
+        await t.eval(`location.hash = '#modules'`);
         await sleep(600);
-        await t.eval(`location.hash = '#modules/assistant'`);
+        await t.eval(`location.hash = '#ai'`);
         await sleep(1500);
         const back = await t.eval(`({ box: document.getElementById('ai-key').value, shown: !document.getElementById('ai-key').hidden })`);
         expect(back.box === '' && !back.shown, `${size}: the key box is not empty and closed after leaving and coming back (${JSON.stringify(back)})`);
         expect(!(await t.eval(`document.documentElement.outerHTML`)).includes(KEY), `${size}: the key is in the DOM after leaving the tab`);
 
         // The module turned off meanwhile: opening the tab again shows the note and disables the fields.
-        await t.eval(`location.hash = '#modules/config'`);
+        await t.eval(`location.hash = '#modules'`);
         await sleep(400);
         await moduleOn(false);
-        await t.eval(`location.hash = '#modules/assistant'`);
+        await t.eval(`location.hash = '#ai'`);
         await sleep(1500);
         const off = await t.eval(`({ note: !document.getElementById('ai-module-off').hidden, disabled: [...document.querySelectorAll('#ai-panel input, #ai-panel select, #ai-panel button')].every((e) => e.disabled) })`);
         expect(off.note && off.disabled, `${size}: with the module off the tab does not show the note and disable the fields (${JSON.stringify(off)})`);
-        await t.eval(`location.hash = '#modules/config'`);
+        await t.eval(`location.hash = '#modules'`);
         await sleep(400);
         await moduleOn(true);
-        await t.eval(`location.hash = '#modules/assistant'`);
+        await t.eval(`location.hash = '#ai'`);
         await sleep(1500);
         const on = await t.eval(`({ note: !document.getElementById('ai-module-off').hidden, enabled: [...document.querySelectorAll('#ai-panel input, #ai-panel select')].some((e) => !e.disabled) })`);
         expect(!on.note && on.enabled, `${size}: after the module is turned on the tab still shows the note or keeps the fields off (${JSON.stringify(on)})`);

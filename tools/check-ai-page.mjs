@@ -312,7 +312,7 @@ async function manageChecks(open, S, admin) {
   // AI_PAGE_SIZE limits which widths this runs at; the width it measures against is always the one it opened.
   const only = Number(process.env.AI_PAGE_SIZE);
   for (const size of only ? [only] : [1280, 390]) {
-    const m = await open({ as: 'admin', url: '/admin#modules/assistant', wait: '#ai-sees-box' }, size);
+    const m = await open({ as: 'admin', url: '/admin#ai', wait: '#ai-sees-box' }, size);
     try {
       await sleep(2200);
       const rows = await m.eval(`({ switches: document.querySelectorAll('#ai-sees-box input[role=switch][data-sees]').length, select: !!document.querySelector('#ai-sees-box select'), block: document.getElementById('ai-sees-block').getClientRects().length > 0 })`);
@@ -334,7 +334,7 @@ async function manageChecks(open, S, admin) {
             return real(u, o);
           };
           const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-          location.hash = '#modules'; await wait(600); location.hash = '#modules/assistant'; await wait(1800);
+          location.hash = '#modules'; await wait(600); location.hash = '#ai'; await wait(1800);
           const shown = document.getElementById('ai-source').value;
           const line = document.getElementById('ai-problem').textContent;
           document.getElementById('ai-cap').value = '5000';

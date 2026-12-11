@@ -163,8 +163,8 @@
    "id": "manage-environment",
    "family": "Manage pages",
    "as": "admin",
-   "url": "/admin#general",
-   "wait": "#tab-environment:not([hidden])",
+   "url": "/admin#basics",
+   "wait": "#manage-content-basics:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -173,7 +173,7 @@
    "family": "Manage pages",
    "as": "admin",
    "url": "/admin#template",
-   "wait": "#tab-template:not([hidden])",
+   "wait": "#manage-content-template:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -181,8 +181,8 @@
    "id": "manage-theme",
    "family": "Manage pages",
    "as": "admin",
-   "url": "/admin#theme",
-   "wait": "#tab-theme:not([hidden])",
+   "url": "/admin#look",
+   "wait": "#manage-content-look:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -191,7 +191,7 @@
    "family": "Manage pages",
    "as": "admin",
    "url": "/admin#spaces",
-   "wait": "#tab-spaces:not([hidden])",
+   "wait": "#manage-content-spaces:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -200,7 +200,7 @@
    "family": "Manage pages",
    "as": "admin",
    "url": "/admin#roles",
-   "wait": "#tab-roles:not([hidden])",
+   "wait": "#manage-content-roles:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -209,7 +209,7 @@
    "family": "Manage pages",
    "as": "admin",
    "url": "/admin#users",
-   "wait": "#tab-users:not([hidden])",
+   "wait": "#manage-content-users:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -218,7 +218,7 @@
    "family": "Manage pages",
    "as": "admin",
    "url": "/admin#modules",
-   "wait": "#tab-modules:not([hidden])",
+   "wait": "#manage-content-modules:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -227,7 +227,7 @@
    "family": "Manage pages",
    "as": "admin",
    "url": "/admin#about",
-   "wait": "#tab-about:not([hidden])",
+   "wait": "#manage-content-about:not([hidden])",
    "full": true,
    "tier": "core"
   },
@@ -235,8 +235,8 @@
    "id": "manage-ai-service",
    "family": "Manage pages",
    "as": "admin",
-   "url": "/admin#modules/ai",
-   "wait": "#module-part-ai:not([hidden])",
+   "url": "/admin#ai",
+   "wait": "#manage-content-ai:not([hidden])",
    "full": true,
    "tier": "core"
   },

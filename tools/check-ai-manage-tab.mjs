@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /*
- * check-ai-manage-tab.mjs -- AI Assistant's Manage tab (#modules/assistant), run in a headless browser against a throwaway server,
+ * check-ai-manage-tab.mjs -- Manage's AI section (#ai), run in a headless browser against a throwaway server,
  * at 1280 and 390 (plan-ai-assistant.md, J4; the key is the one security-sensitive field on the page):
- *   - the tab is the AI Assistant module's own (its card, then the setup, the month's use and What AI may see); there is no
- *     separate "AI service" tab or entry;
+ *   - the section is Manage's own AI row (plan-settings-cleanup.md, step 3): the setup, the month's use and What AI may see;
+ *     the AI Assistant has no module place of its own, and there is no old "AI service" entry;
  *   - it saves a company, a model, an allowance and a fake key (sk-test-FAKE) through the form;
  *   - after the save the key is nowhere in the page: not in its source (the HTML the server sent, nor the DOM now), not in any
  *     field's value, not in storage, not in the address, and not in any response the page received after the save
@@ -99,7 +99,7 @@ async function main() {
       const tab = new Tab(browser.cdp, S.ctx);
       await tab.open(size, 'dark', false);
       const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
-      await driveScreen(tab, { as: 'admin', url: '/admin#modules/assistant', wait: '#ai-sees-box' }, S.base, S.cookies, S.ctx);
+      await driveScreen(tab, { as: 'admin', url: '/admin#ai', wait: '#ai-sees-box' }, S.base, S.cookies, S.ctx);
       return tab;
     };
 
@@ -110,15 +110,17 @@ async function main() {
       const t = await open(size);
       try {
         await sleep(1500);
-        // The tab: the module's own, the card above the setup; no AI service entry anywhere.
+        // The section: Manage's own AI row (plan-settings-cleanup.md, step 3), open, with the setup; the AI Assistant has no
+        // place of its own (no environment settings; its card is under Others), and no old AI service entry is left.
         const shape = await t.eval(`({
-          tab: [...document.querySelectorAll('#module-subtabs .subtab')].map((b) => b.dataset.modulePart + '=' + b.textContent.trim()),
-          card: /AI Assistant/.test(document.getElementById('module-tab-card').textContent),
+          row: document.getElementById('manage-tab-ai')?.hidden === false ? document.getElementById('manage-tab-ai').textContent.trim() : '',
+          open: document.getElementById('manage-content-ai')?.hidden === false,
+          place: !!document.getElementById('manage-tab-module-assistant'),
           setup: document.getElementById('ai-provider').getClientRects().length > 0,
-          stale: !!document.getElementById('ai-row') || !!document.querySelector('[data-ai-toggle]') || !!document.getElementById('ai-tab-card'),
+          stale: !!document.getElementById('ai-row') || !!document.querySelector('[data-ai-toggle]') || !!document.getElementById('ai-tab-card') || !!document.getElementById('module-subtabs'),
         })`);
-        expect(shape.tab.includes('assistant=AI Assistant') && !shape.tab.some((x) => /^ai=/.test(x)), `the tab strip is not the module's (${JSON.stringify(shape.tab)})`);
-        expect(shape.card && shape.setup && !shape.stale, `AI Assistant's tab does not show its card and its setup (${JSON.stringify(shape)})`);
+        expect(shape.row === 'AI' && shape.open && !shape.place, `the AI section is not Manage's own AI row (${JSON.stringify(shape)})`);
+        expect(shape.setup && !shape.stale, `the AI section does not show its setup (${JSON.stringify(shape)})`);
         // Before anything is saved: not set, the key box closed.
         expect(await t.eval(`document.getElementById('ai-key-state').textContent`) === 'Not set', 'the key does not start as Not set');
 

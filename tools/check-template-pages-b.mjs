@@ -491,9 +491,9 @@ async function live() {
           assert.equal((await api('PATCH', '/api/environment/templates/mine', { phases: phases3, phaseMeasure: 'dates' })).status, 200);
         });
         await test(at('Additional Reactions and Icons: the environment\'s set and the template\'s additions'), async () => {
-          await open('template/mine/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box .tp-reaction')} === 1 && ${count('#tpl-reactions-box [data-ti-name]')} === 1 && !document.getElementById('tpl-own-additions') && !document.querySelector('#tpl-part-reactions #reactions-list') && ${count('#env-part-reactions #reactions-list')} === 1 && ${count('#env-part-reactions #icons-list')} === 1`, 'the Additional Reactions and Icons page');
+          await open('template/mine/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box .tp-reaction')} === 1 && ${count('#tpl-reactions-box [data-ti-name]')} === 1 && !document.getElementById('tpl-own-additions') && !document.querySelector('#tpl-part-reactions #reactions-list') && ${count('#env-reactions-card #reactions-list')} === 1 && ${count('#env-reactions-card #icons-list')} === 1`, 'the Additional Reactions and Icons page');
           await shot(tab, `${size}-reactions`);
-          await open('reactions', `${count('#env-part-reactions #reactions-list')} === 1 && ${count('#reactions-list .reaction-row')} > 100 && ${count('#icons-list .icon-row')} > 100 && !!document.getElementById('lists-reset')`, 'the Environment tab\'s Reactions and Icons');
+          await open('look', `${count('#env-reactions-card #reactions-list')} === 1 && ${count('#reactions-list .reaction-row')} > 100 && ${count('#icons-list .icon-row')} > 100 && !!document.getElementById('lists-reset')`, 'Look\'s Reactions and icons');
           await shot(tab, `${size}-env-reactions`);
           await open('template/mine/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20`, 'back to the template page');
           await tab.eval(`(() => { document.querySelector('#tpl-reactions-box [data-tr-add]').click(); const rows = document.querySelectorAll('#tpl-reactions-box .tp-reaction'); const last = rows[rows.length - 1]; last.querySelector('.reaction-glyph').value = '\\u{1F389}'; last.querySelector('.reaction-label').value = 'Party'; document.querySelector('#tpl-reactions-card [data-tpl-save-button]').click(); return true; })()`);
@@ -505,7 +505,7 @@ async function live() {
           await open('template/project/reactions', `${count('#tpl-reactions-box .tp-chip')} > 20 && ${count('#tpl-reactions-box input')} === 0`, 'a shipped template\'s page');
         });
         await test(at('Environment Reactions and Icons: a new row keeps the others\' ids; the buttons keep focus and are 44 by 44'), async () => {
-          await open('reactions', `${count('#reactions-list .reaction-row')} > 100 && ${count('#icons-list .icon-row')} > 100`, 'the Environment tab\'s Reactions and Icons');
+          await open('look', `${count('#reactions-list .reaction-row')} > 100 && ${count('#icons-list .icon-row')} > 100`, 'Look\'s Reactions and icons');
           // A new row whose label slugs to an id that is taken (heart) is sent with no id; the built-in Heart keeps `heart`.
           await tab.eval(`(() => { document.getElementById('reaction-add').click(); const rows = document.querySelectorAll('#reactions-list .reaction-row'); const row = rows[rows.length - 1]; row.querySelector('.reaction-glyph').value = '\\u{1FAC0}'; row.querySelector('.reaction-label').value = 'Heart'; row.querySelector('.reaction-label').dispatchEvent(new Event('input', { bubbles: true })); row.parentElement.insertBefore(row, row.parentElement.firstElementChild); document.getElementById('save-reactions').click(); return true; })()`);
           await sleep(1300);
