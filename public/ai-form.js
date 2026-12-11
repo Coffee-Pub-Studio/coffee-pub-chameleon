@@ -1,4 +1,4 @@
-// AI Assistant's setup on its tab on Manage > Modules (admin.html, #modules/assistant): the host's managed service or a custom
+// The AI setup in Manage's AI section (admin.html, #ai): the host's managed service or a custom
 // one of this environment's own. The person picks a company by name
 // and the server knows its address; the models are listed from the company's own list, not typed. The key is
 // write-only: the page is told only whether one is set (the field says "Set", never the key), and a typed key replaces it.
