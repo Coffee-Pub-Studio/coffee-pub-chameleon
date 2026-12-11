@@ -17,7 +17,7 @@ const files = fs.readdirSync(src).filter((f) => /^documents-lib-[a-z]-.*\.js$/.t
 const code = files.map((f) => fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
 const NAMES = ['DL', 'dlCleanText', 'dlTrimBreaks', 'dlCleanLine', 'dlCut', 'dlCleanDoc', 'dlCleanChunk', 'dlCleanLock', 'dlNewId', 'dlSplit', 'dlJoin',
   'dlPlanChunks', 'dlDroppedChunks', 'dlLeftoverChunks', 'dlExcerpt', 'DL_LOCK', 'dlLockSeenAt', 'dlLockStale', 'dlLockTakePlan',
-  'dlLockTakeResult', 'dlLockRefreshResult', 'dlLockNext', 'dlLockHear', 'dlLockEditState', 'dlSafeAddress', 'dlDescribe', 'dlBuild',
+  'dlLockTakeResult', 'dlLockRefreshResult', 'dlLockNext', 'dlLockHear', 'dlLockEditState', 'dlSafeAddress', 'dlBareFind', 'dlDescribe', 'dlBuild',
   'dlObjectLinks', 'dlDescribedText', 'dlDecodeText', 'dlEscapeLabel', 'DL_MARKED_MATH', 'DL_MARKED_HOOKS', 'dlPlain', 'dlExportMarkdown', 'dlExportName', 'dlCleanTrash', 'dlTrashKey', 'dlTrashExpired', 'dlBold', 'dlItalic', 'dlCode', 'dlList', 'dlNumbered', 'dlChecklist', 'dlQuote',
   'dlHeading', 'dlLink', 'dlObjectLink', 'dlGrid', 'dlFormula',
   'DL_SAVE', 'dlPlanSave', 'dlIsDirty', 'dlCommitResult', 'dlAutosaveDelay', 'dlWriteWait', 'dlSaveWord',
@@ -956,6 +956,22 @@ test('resync: a gap after hiding is more than 30 s', () => {
 const real = (md, hooks) => { const d = fakeDoc(); const desc = L.dlDescribe(md, (m) => reader.lexer(m)); const root = L.dlBuild(desc, d, hooks); return { desc, root, d, nodes: all(root) }; };
 // emphasis around a formula: the * or _ inside a formula must not pair with the emphasis outside it
 const emOf = (md) => L.dlDescribe(md, lex)[0].c.map((n) => (n.c ? [n.t, n.c.map((m) => (m.t === 'math' ? `$${m.tex}$` : m.v)).join('')] : [n.t, n.t === 'math' ? `$${n.tex}$` : n.v]));
+// bare addresses read as links (the stored words are not changed)
+const bareOf = (md) => L.dlDescribe(md, (m) => reader.lexer(m))[0].c.map((n) => (n.t === 'link' ? ['link', n.href, n.c.map((x) => x.v).join('')] : [n.t, n.v]));
+test('real marked: a bare https, www or email address reads as a link, the full stop after it left out', () => {
+  assert.deepEqual(bareOf('Go to https://example.com/x?a=1&b=2. Then www.example.org, or ana@example.com!'), [
+    ['text', 'Go to '], ['link', 'https://example.com/x?a=1&b=2', 'https://example.com/x?a=1&b=2'], ['text', '. Then '],
+    ['link', 'https://www.example.org', 'www.example.org'], ['text', ', or '], ['link', 'mailto:ana@example.com', 'ana@example.com'], ['text', '!'],
+  ]);
+});
+test('real marked: a bare address in a link, in code or not allowed is not made a second link', () => {
+  assert.deepEqual(bareOf('[https://a.example/x](https://b.example/y)'), [['link', 'https://b.example/y', 'https://a.example/x']]);
+  assert.deepEqual(bareOf('`https://example.com/x`'), [['code', 'https://example.com/x']]);
+  assert.ok(bareOf('ftp://example.com/x').every((n) => n[0] === 'text'), 'no link for ftp');
+  assert.equal(bareOf('https\\://example.com/x').some((n) => n[0] === 'link'), false, 'an escaped address is words');
+  assert.deepEqual(bareOf('(https://example.com/x)').map((n) => n[0]), ['text', 'link', 'text']);
+  assert.equal(L.dlBareFind('no address here').length, 0);
+});
 test('real marked: a * inside a formula does not end the italic', () => {
   assert.deepEqual(emOf('*x $a*b$ y*'), [['em', 'x $a*b$ y']]);
 });
