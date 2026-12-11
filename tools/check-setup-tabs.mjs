@@ -6,14 +6,15 @@
  *     who made a space) Phases | Call | Layout | Modules; a member and a guest no Set up at all; no `show` tab anywhere
  *   - each setting on its tab, and each tab's one save cue at its top ("Saved with Save", and what happens at once)
  *   - every tab shows at 1280 and 1024 wide; at 390 the six fit the sheet without sideways scroll (the rest in the "...")
- *   - the Layout tab: Tabs in the bar (keyboard moves, hide, Opens first, Save) and First visit, marking the Layout tab unsaved;
+ *   - the Layout tab: Tabs in the bar (keyboard moves, the pin, Save; no Opens first and no First visit, plan-settings-cleanup.md,
+ *     decisions 11 and 12), marking the Layout tab unsaved;
  *     Shared workspaces' Copy one of mine (nothing to copy said plainly, a workspace with a shape copied, one without disabled)
  *   - the Layout button for a member and a moderator: a popover with Open for you, Arrange and Layouts, each acting at once
  *   - addresses /?setup=<id>#<tab> open that tab; a refused field opens the tab that holds it, the keyboard on it
  *   - the Modules group (plan-settings-cleanup.md, step 2): one place per module with settings here, Conference first, then by
  *     name, each holding its module's settings (the call in Conference, the budget in Budget, the person's Open on in
  *     Calendar under Just for you, a Fixed Workspace's switch in To-do, Polls' link one level up); a change there marks only
- *     its place and Save sends it by the module's own route; the You group (Your tabs, Your call, Profile)
+ *     its place and Save sends it by the module's own route; the You group (Tabs with Remember the last tab I used, Call, Profile)
  *   - Manage is a gear button in the top bar for the admin, not in the profile menu, and not there for a member
  *   - Set up's tooltip and name: "Configuration", for every space word
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
@@ -111,7 +112,7 @@ try {
       await openSetup(tab);
       const s = await placeOf(tab);
       assert.deepEqual(s.ids, OWNER);
-      assert.deepEqual(s.labels, ['Basics', 'People', 'Phases', 'Layout', 'Tags', 'AI', 'Conference', 'Budget', 'Calendar', 'Polls', 'To-do', 'Your tabs', 'Your call', 'Profile'], 'each module place named after its module');
+      assert.deepEqual(s.labels, ['Basics', 'People', 'Phases', 'Layout', 'Tags', 'AI', 'Conference', 'Budget', 'Calendar', 'Polls', 'To-do', 'Tabs', 'Call', 'Profile'], 'each module place named after its module; no "Your" in the You group (decision 14)');
       assert.equal(s.groups.length, 3, `three headed groups: ${JSON.stringify(s.groups)}`);
       assert.deepEqual(s.groups.slice(1), ['Modules', 'You']);
       assert.equal(s.list, true, 'the side list shows');
@@ -193,7 +194,7 @@ try {
     details: ['#setup-picture-file', '#setup-name', '#setup-description', '#setup-welcome', '#setup-welcome-how', '#setup-template', '#setup-link', '#setup-link-icon'],
     members: ['#setup-members', '#setup-open', '#setup-entry-accounts', '#setup-allow-guests', '#setup-entry-guests', '#setup-request-access', '#setup-waiting', '#setup-guests-see-hidden', '#setup-make-invite', '#setup-guest-link-value'],
     phases: ['#setup-phase-list'],
-    layout: ['#setup-layout-rows', '#setup-first-visit'],
+    layout: ['#setup-layout-rows'],
     tags: ['#setup-tags'],
     ai: ['#setup-ai-off', '#setup-ai-sees-follow'],
     'module-conference': ['#setup-call-join', '#setup-call-position', '#setup-call-layout', '#setup-profile'],
@@ -201,7 +202,7 @@ try {
     'module-calendar': ['[data-person-of="calendar"] [data-key="defaultView"]'],
     'module-polls': ['[data-settings-of="polls"] [data-key="addableByDefault"]', '[data-section="module-up"] a[href="/admin#modules/polls"]'],
     'module-todo': ['[data-fixed="todo:inCalendar"]'],
-    'you-tabs': ['#setup-manage-tabs'],
+    'you-tabs': ['#setup-remember-last', '#setup-manage-tabs'],
     'you-call': ['#setup-you-call-position', '#setup-you-call-layout'],
     'you-profile': ['#setup-you-pictures', '#setup-you-profile'],
   };
@@ -231,7 +232,7 @@ try {
     await openSetup(tab);
     const bar = () => tab.eval(`!document.querySelector('#space-setup .action-bar').hidden`);
     await showTab(tab, 'you-tabs');
-    assert.equal(await bar(), false, 'Your tabs acts at once: no bar with nothing to save');
+    assert.equal(await bar(), false, 'Tabs acts at once: no bar with nothing to save');
     await showTab(tab, 'module-polls');
     await tab.eval(`document.querySelector('[data-settings-of="polls"] [data-key="addableByDefault"]').click()`);
     await showTab(tab, 'module-calendar');
@@ -294,31 +295,31 @@ try {
     await tab.close();
   });
 
-  await test('Layout: Tabs in the bar, Shared workspaces, then First visit with None; no Opens with line; changing First visit marks Layout unsaved', async () => {
+  await test('Layout: Tabs in the bar, then Shared workspaces; no Opens with line, no First visit and no Opens first; a pin pressed marks Layout unsaved', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
     await showTab(tab, 'layout');
     await sleep(400);
     const s = await tab.eval(`({ heads: [...document.querySelectorAll('#setup-content-layout .sdk-section-title')].filter((h) => !h.closest('[hidden]')).map((h) => h.textContent), dot: !document.querySelector('#setup-tab-layout .sdk-place-dot').hidden })`);
-    assert.deepEqual(s.heads.slice(0, 3), ['Tabs in the bar', 'Shared workspaces', 'First visit']);
+    assert.deepEqual(s.heads.slice(0, 2), ['Tabs in the bar', 'Shared workspaces']);
+    assert.ok(!s.heads.includes('First visit'), 'no First visit (decision 12)');
     assert.equal(s.dot, false, 'nothing changed yet');
-    // No Opens with line (plan-shared-workspaces.md, step 3): each workspace's own layout is what opens. First visit is None.
-    assert.equal(await tab.eval(`Boolean(document.getElementById('setup-opens-with'))`), false, 'no Opens with line');
-    assert.equal(await tab.eval(`document.querySelector('#setup-first-visit #setup-first-none')?.closest('label')?.textContent.trim()`), 'None: the first tab opens first');
-    // A change to First visit marks Layout unsaved; putting it back clears it.
-    // What is checked is the space's default, or None; put back is that one.
-    const started = await tab.eval(`document.querySelector('input[name="setup-first-visit"]:checked')?.value`);
-    const other = await tab.eval(`(() => { const r = [...document.querySelectorAll('input[name="setup-first-visit"]')].find((x) => !x.checked && !x.disabled); if (!r) return null; r.click(); return r.value; })()`);
-    if (other) {
-      await sleep(300);
-      assert.equal(await dotOn(tab, 'layout'), true, 'Layout shows the unsaved dot');
-      await tab.eval(`document.querySelector('input[name="setup-first-visit"][value="${started}"]').click()`);
-      await sleep(300);
-      assert.equal(await dotOn(tab, 'layout'), false, 'put back: nothing to save');
-    }
+    // No Opens with line (plan-shared-workspaces.md, step 3) and no Opens first (decision 12): the first tab in the bar opens first.
+    assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-opens-with, #setup-first-visit, #setup-first-none, #setup-content-layout input[type=radio]'))`), false, 'no Opens with line, no radios');
+    assert.equal(await tab.eval(`/Opens first|First visit|Show in the bar|Pinned: kept/.test(document.getElementById('setup-content-layout').innerText)`), false, 'none of their words');
+    // A pin pressed marks Layout unsaved; pressed again clears it.
+    const pin = await tab.eval(`(() => { const p = [...document.querySelectorAll('#setup-layout-rows [data-layout-show]')].reverse().find((b) => !b.disabled); if (!p) return null; const was = p.getAttribute('aria-pressed'); p.click(); return { id: p.dataset.layoutShow, was }; })()`);
+    assert.ok(pin, 'a pin to press');
+    await sleep(300);
+    assert.equal(await dotOn(tab, 'layout'), true, 'Layout shows the unsaved dot');
+    assert.equal(await tab.eval(`document.querySelector('#setup-layout-rows [data-layout-show="${pin.id}"]').getAttribute('aria-pressed')`), pin.was === 'true' ? 'false' : 'true', 'its state flipped');
+    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout-show="${pin.id}"]').click()`);
+    await sleep(300);
+    assert.equal(await dotOn(tab, 'layout'), false, 'put back: nothing to save');
     const r = await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookies.admin.map((c) => `${c.name}=${c.value}`).join('; ') } });
     const space = await r.json();
     assert.ok(!('opensWith' in (space.space || space)), 'the space keeps no Opens with of its own');
+    assert.ok(!('defaultLayout' in (space.space || space)), 'nor an Opens first');
     await tab.close();
   });
 
@@ -355,9 +356,9 @@ try {
   // Layouts (plan-workspaces.md, step 3): the owner's Tabs in the bar, on the Layout tab, used with the keyboard; a member's bar follows it.
   const cookieOf = (as) => cookies[as].map((c) => `${c.name}=${c.value}`).join('; ');
   const layoutsAs = async (as) => (await fetch(`${server.base}/api/spaces/${ctx.trip}/layouts`, { headers: { cookie: cookieOf(as) } })).json();
-  const rowsOf = (tab) => tab.eval(`[...document.querySelectorAll('#setup-layout-rows .setup-layout-row')].map((r) => ({ id: r.dataset.layout, name: r.querySelector('.setup-layout-name').textContent, shown: r.querySelector('[data-layout-show]').checked, showDisabled: r.querySelector('[data-layout-show]').disabled, first: r.querySelector('input[type=radio]').checked, up: !r.querySelector('[data-move=up]').disabled, down: !r.querySelector('[data-move=down]').disabled }))`);
+  const rowsOf = (tab) => tab.eval(`[...document.querySelectorAll('#setup-layout-rows .setup-layout-row')].map((r) => ({ id: r.dataset.layout, name: r.querySelector('.setup-layout-name').textContent, shown: r.querySelector('[data-layout-show]').getAttribute('aria-pressed') === 'true', showDisabled: r.querySelector('[data-layout-show]').disabled, tip: r.querySelector('[data-layout-show]').dataset.tip, up: !r.querySelector('[data-move=up]').disabled, down: !r.querySelector('[data-move=down]').disabled }))`);
   let layoutsBefore = null;
-  await test('Layouts: an owner sees a row per workspace (shared and module) with Show in the bar, Move up, Move down and Opens first; none locked; one radio group with First visit', async () => {
+  await test('Layouts: an owner sees a row per workspace (shared and module) with its pin (two states) and two arrows, icon only; none locked; no Opens first', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
     await showTab(tab, 'layout');
@@ -367,21 +368,20 @@ try {
     assert.equal(rows[0].name, 'Overview', 'the template\'s shared Workspace first, a row like the others');
     assert.ok(/^l[a-z0-9]{6}$/.test(rows[0].id), `its id is a shared workspace's: ${rows[0].id}`);
     assert.ok(rows.length >= 3, `the Workspace and at least two more: ${JSON.stringify(layoutsBefore)}`);
-    assert.equal(rows[0].shown, true, 'the Workspace is shown');
-    assert.ok(rows.every((r) => !r.showDisabled), 'every one can be turned off (while another stays on)');
-    assert.ok(rows.filter((r) => r.first).length <= 1, 'at most one row opens first (else None)');
+    assert.equal(rows[0].shown, true, 'the Workspace is pinned');
+    assert.ok(rows.every((r) => !r.showDisabled), 'every one can be unpinned (while another stays pinned)');
+    for (const r of rows) assert.equal(r.tip, r.shown ? 'Pinned: shown in the bar for everyone' : 'Not pinned', `${r.name}: the tooltip says its state`);
     const heads = await tab.eval(`[...document.querySelectorAll('#setup-content-layout .sdk-section-title')].filter((h) => !h.closest('[hidden]')).map((h) => h.textContent)`);
-    assert.equal(heads[0], 'Tabs in the bar');
-    assert.equal(heads[1], 'Shared workspaces');
-    assert.equal(heads[2], 'First visit');
-    const words = await tab.eval(`document.getElementById('setup-layout-rows').textContent.replace(/\\s+/g, ' ')`);
-    for (const w of ['Show in the bar', 'Opens first', 'Move up', 'Move down']) assert.ok(words.includes(w), w);
+    assert.deepEqual(heads.slice(0, 2), ['Tabs in the bar', 'Shared workspaces']);
+    const words = await tab.eval(`document.getElementById('setup-layout-rows').innerText.replace(/\\s+/g, ' ')`);
+    for (const w of ['Show in the bar', 'Opens first', 'Move up', 'Move down', 'Pinned']) assert.ok(!words.includes(w), `no visible "${w}"`);
     assert.ok(!words.includes('The Workspace is always shown.'), 'no workspace is always shown');
-    const groups = await tab.eval(`[...new Set([...document.querySelectorAll('#space-setup input[type=radio][name=setup-first-visit]')].map((r) => r.name))].length`);
-    assert.equal(groups, 1, 'Opens first and First visit are one radio group');
-    assert.equal(await tab.eval(`document.querySelectorAll('#space-setup input[name=setup-first-visit]:checked').length`), 1, 'exactly one choice');
+    const controls = await tab.eval(`(() => { const r = document.querySelector('#setup-layout-rows .setup-layout-row'); return { pins: r.querySelectorAll('[data-layout-show]').length, pinTag: r.querySelector('[data-layout-show]').tagName, pressed: r.querySelector('[data-layout-show]').hasAttribute('aria-pressed'), up: r.querySelector('[data-move=up]').getAttribute('aria-label'), down: r.querySelector('[data-move=down]').getAttribute('aria-label'), switches: r.querySelectorAll('input').length }; })()`);
+    assert.deepEqual(controls, { pins: 1, pinTag: 'BUTTON', pressed: true, up: 'Move Overview up', down: 'Move Overview down', switches: 0 }, 'one pin, a toggle button; the arrows named for a screen reader; no switch or radio');
+    assert.equal(await tab.eval(`Boolean(document.querySelector('#setup-content-layout input[type=radio]'))`), false, 'no Opens first radios');
+    if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'layouts-rows-1280.png'), await tab.shoot(false)); }
   });
-  await test('Layouts: Move down by keyboard keeps the focus on the button and says where it went; hide the last one; Opens first on another; Save sends only tabs and defaultLayout', async () => {
+  await test('Layouts: Move down by keyboard keeps the focus on the button and says where it went; unpin the last one, the keyboard staying on its pin; the last pinned one stays; Save sends only tabs', async () => {
     const tab = await inSpace('admin', 1280);
     await openSetup(tab);
     await showTab(tab, 'layout');
@@ -396,38 +396,94 @@ try {
     assert.deepEqual(after.slice(1, 3).map((r) => r.id), [third.id, second.id], 'the second went below the third');
     const focus = await tab.eval(`({ move: document.activeElement.dataset.move, row: document.activeElement.closest('[data-layout]')?.dataset.layout, live: document.getElementById('setup-layouts-live').textContent })`);
     assert.equal(focus.row, second.id, 'the keyboard stays on the layout moved');
-    assert.ok(focus.move, 'on one of its Move buttons');
+    assert.ok(focus.move, 'on one of its arrows');
     assert.equal(focus.live, `${second.name} moved to position 3.`);
     assert.equal(await tab.eval(`!document.querySelector('#setup-tab-layout .sdk-place-dot').hidden`), true, 'Layout shows the unsaved dot');
-    // Hide the last layout; make the first of the others open first.
-    // The last one shown (To-do, last in the list, is hidden in a shipped template: clicking its switch would show it).
+    // Unpin the last pinned one, with the keyboard on its pin.
     const last = [...after].reverse().find((r) => r.shown);
-    // What the space holds hidden before the save: the rows hidden, and the workspaces its template leaves out that this environment has no module for (no row, still in the stored list).
     const readSpace = async () => { const got = await (await fetch(`${server.base}/api/spaces/${ctx.trip}`, { headers: { cookie: cookieOf('admin') } })).json(); return got.space || got; };
     const hiddenBefore = (await readSpace()).tabs.hide;
-    assert.ok(after.filter((r) => !r.shown).every((r) => hiddenBefore.includes(r.id)), 'every hidden row is in the stored hide');
-    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${last.id}"] [data-layout-show]').click()`);
+    assert.ok(after.filter((r) => !r.shown).every((r) => hiddenBefore.includes(r.id)), 'every row not pinned is in the stored hide');
+    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${last.id}"] [data-layout-show]').focus()`);
+    await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, tab.sid);
+    await tab.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, tab.sid);
+    await sleep(300);
+    const pinNow = await tab.eval(`({ pressed: document.querySelector('#setup-layout-rows [data-layout="${last.id}"] [data-layout-show]').getAttribute('aria-pressed'), focus: document.activeElement.dataset.layoutShow, live: document.getElementById('setup-layouts-live').textContent })`);
+    assert.deepEqual(pinNow, { pressed: 'false', focus: last.id, live: `${last.name}: not pinned.` }, 'not pinned now, the keyboard still on its pin, and said');
+    // The last pinned one stays pinned, and says why (the server's words).
+    const pinned = (await rowsOf(tab)).filter((r) => r.shown);
+    for (const r of pinned.slice(1)) await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${r.id}"] [data-layout-show]').click()`);
+    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${pinned[0].id}"] [data-layout-show]').click()`);
     await sleep(200);
-    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] input[type=radio]').click()`);
-    await sleep(200);
-    assert.equal(await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${last.id}"] input[type=radio]').disabled`), true, 'a hidden layout cannot open first');
-    // Hiding the one that opens first leaves None picked.
-    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] [data-layout-show]').click()`);
-    await sleep(200);
-    assert.equal((await rowsOf(tab)).some((r) => r.first), false, 'hiding what opens first: no row opens first');
-    assert.equal(await tab.eval(`document.getElementById('setup-first-none').checked`), true, 'None is picked');
-    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] [data-layout-show]').click()`); // shown again
-    await sleep(200);
-    await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${third.id}"] input[type=radio]').click()`);
+    assert.equal(await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${pinned[0].id}"] [data-layout-show]').getAttribute('aria-pressed')`), 'true', 'the last pinned one stays pinned');
+    assert.equal(await tab.eval(`document.getElementById('setup-layouts-keep').hidden`), false, 'and the line says why');
+    for (const r of pinned.slice(1)) await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${r.id}"] [data-layout-show]').click()`); // pinned again
     await sleep(200);
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'layouts-edited-1280.png'), await tab.shoot(false)); }
     await tab.eval(`document.querySelector('.action-bar-save').click()`);
     await sleep(1500);
     const space = await readSpace();
-    assert.deepEqual([...space.tabs.hide].sort(), [...hiddenBefore, last.id].sort(), 'the hidden one is saved (with the ones the template hides)');
+    assert.deepEqual([...space.tabs.hide].sort(), [...hiddenBefore, last.id].sort(), 'the unpinned one is saved hidden (with the ones the template hides)');
     assert.deepEqual(space.tabs.order.filter((id) => layoutsBefore.includes(id)).slice(0, 3), [layoutsBefore[0], third.id, second.id], 'the order is saved, the shared Workspace in it like any other');
-    assert.equal(space.defaultLayout, third.id, 'what opens first is saved');
+    assert.ok(!('defaultLayout' in space), 'no Opens first is saved');
     assert.ok(!('opensWith' in space), 'and the space still has no Opens with of its own');
+  });
+  // Remember the last tab I used (plan-settings-cleanup.md, decision 13): the person's own, in Tabs, off by default, saved at once;
+  // while it is off the page writes no last tab, and turning it off then on starts with none.
+  await test('Tabs: Remember the last tab I used is off by default, acts at once, and decides whether the page keeps the last tab', async () => {
+    const tab = await inSpace('mia', 1280);
+    await openSetup(tab);
+    await showTab(tab, 'you-tabs');
+    await tab.waitFor('#setup-remember-box:not([hidden]) #setup-remember-last', '', 15000);
+    const sw = await tab.eval(`(() => { const s = document.getElementById('setup-remember-last'); return { checked: s.checked, role: s.getAttribute('role'), label: s.closest('label').innerText.trim(), title: document.querySelector('#setup-content-you-tabs .sdk-place-title').textContent, bar: !document.querySelector('#space-setup .action-bar').hidden }; })()`);
+    assert.deepEqual(sw, { checked: false, role: 'switch', label: 'Remember the last tab I used', title: 'Tabs', bar: false }, 'off, a switch, in Tabs, with no Save bar');
+    assert.equal((await layoutsAs('mia')).rememberLast, false, 'the server says off');
+    await tab.click('#setup-remember-last');
+    await sleep(800);
+    assert.equal((await layoutsAs('mia')).rememberLast, true, 'on at once, without Save');
+    assert.equal(await tab.eval(`document.getElementById('setup-remember-last').checked`), true);
+    assert.equal(await tab.eval(`!document.querySelector('#space-setup .action-bar').hidden`), false, 'nothing waits for Save');
+    await tab.click('#setup-cancel-button').catch(() => {});
+    await tab.close();
+    // On: a tab picked in the space is kept for the next visit.
+    const page = await inSpace('mia', 1280);
+    const bar = await page.eval(`[...document.querySelectorAll('#layout-tabs > [data-layout-tab]')].map((b) => b.dataset.layoutTab)`);
+    assert.ok(bar.length >= 2, `two tabs to pick between: ${JSON.stringify(bar)}`);
+    await page.click(`#layout-tabs [data-layout-tab="${bar[1]}"]`);
+    await sleep(1200);
+    assert.equal((await layoutsAs('mia')).last, bar[1], 'while on, the tab used is kept');
+    // Off: the kept tab goes, and a tab picked now is not kept.
+    await openSetup(page);
+    await showTab(page, 'you-tabs');
+    await page.waitFor('#setup-remember-box:not([hidden]) #setup-remember-last', '', 15000);
+    await page.click('#setup-remember-last');
+    await sleep(800);
+    const off = await layoutsAs('mia');
+    assert.equal(off.rememberLast, false, 'off');
+    assert.equal(off.last, undefined, 'no last tab is sent while off');
+    await page.key('Escape');
+    await sleep(500);
+    const lastAsks = () => page.eval(`performance.getEntriesByType('resource').filter((e) => /\\/last-layout$/.test(e.name)).length`);
+    await page.eval(`performance.setResourceTimingBufferSize(5000)`);
+    const asked = await lastAsks();
+    await page.click(`#layout-tabs [data-layout-tab="${bar[0]}"]`);
+    await sleep(1200);
+    assert.equal(await lastAsks(), asked, 'while off, picking a tab sends no PUT .../last-layout');
+    assert.equal((await layoutsAs('mia')).last, undefined, 'and nothing is kept');
+    // On again: no tab is remembered until one is picked.
+    await openSetup(page);
+    await showTab(page, 'you-tabs');
+    await page.waitFor('#setup-remember-box:not([hidden]) #setup-remember-last', '', 15000);
+    await page.click('#setup-remember-last');
+    await sleep(800);
+    const again = await layoutsAs('mia');
+    assert.equal(again.rememberLast, true);
+    assert.equal(again.last, undefined, 'turned off then on: no remembered tab');
+    // Leave it off for the tests after this one.
+    await page.click('#setup-remember-last');
+    await sleep(800);
+    assert.equal((await layoutsAs('mia')).rememberLast, false);
+    await page.close();
   });
   await test('Layouts: a member\'s bar follows the owner\'s order and hide, its Layout menu says Hidden in Set up, and the server refuses to turn it on', async () => {
     const owner = await layoutsAs('admin');
@@ -571,7 +627,7 @@ try {
     const mod = await inSpace('mia', 1280);
     await openSetup(mod);
     assert.deepEqual(await tabsOf(mod), MODERATOR);
-    for (const [id, sels] of Object.entries({ layout: ['#setup-layout-rows', '#setup-first-visit', '#setup-open', '#setup-template-seen'], tags: ['#setup-tags'], 'module-conference': ['#setup-call-join'], 'module-budget': ['#setup-budget-amount'], 'module-polls': ['[data-settings-of="polls"] [data-key="addableByDefault"]'] })) {
+    for (const [id, sels] of Object.entries({ layout: ['#setup-layout-rows', '#setup-open', '#setup-template-seen'], 'you-tabs': ['#setup-remember-last'], tags: ['#setup-tags'], 'module-conference': ['#setup-call-join'], 'module-budget': ['#setup-budget-amount'], 'module-polls': ['[data-settings-of="polls"] [data-key="addableByDefault"]'] })) {
       for (const sel of sels) assert.equal(await mod.eval(`Boolean(document.querySelector('#setup-content-${id} ${sel}'))`), true, `a moderator's ${sel} is in ${id}`);
     }
     assert.equal(await mod.eval(`Boolean(document.querySelector('#space-setup #setup-profile, #space-setup #setup-name, #space-setup #setup-members'))`), false, 'no owner\'s field: Faces, the name, the members');
@@ -846,7 +902,7 @@ try {
     await sleep(700);
     const rows = await rowsOf(tab);
     assert.ok(rows.every((r) => !STALE.includes(r.id)), 'no row is drawn for a stale id');
-    const row = rows.find((r) => !r.showDisabled && !r.first) || rows[0];
+    const row = rows.find((r) => !r.showDisabled && !r.shown) || rows[0];
     await tab.eval(`document.querySelector('#setup-layout-rows [data-layout="${row.id}"] [data-layout-show]').click()`);
     await sleep(300);
     await tab.eval(`document.querySelector('.action-bar-save').click()`);

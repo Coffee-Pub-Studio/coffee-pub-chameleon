@@ -45,6 +45,7 @@ const escapeStand = "const escapeHtml = (s) => String(s ?? '').replace(/[&<>\"']
 fs.writeFileSync(path.join(tmp, 'list-rows.mjs'), read('public/list-rows.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields, newRowColours \} from '\/colour-field\.js';/m, 'const colourFields = () => {}; const newRowColours = () => [];').replace(/^import \{ promptDialog \} from '\/prompt\.js';/m, 'const promptDialog = async () => null;').replace(/^import \{ confirmDialog \} from '\/confirm\.js';/m, 'const confirmDialog = async () => false;').replace(/^import '\/list-rule\.js';.*$/m, "globalThis.ListRule = (await import('node:module')).createRequire(import.meta.url)(%s);".replace('%s', JSON.stringify(path.join(ROOT, 'public/list-rule.js')))));
 fs.writeFileSync(path.join(tmp, 'opens-with.mjs'), read('public/opens-with.js'));
 fs.writeFileSync(path.join(tmp, 'layout-ids.js'), read('public/layout-ids.js')); // the one list of fixed layouts, imported by opens-with.js and tab-list.js
+fs.writeFileSync(path.join(tmp, 'tab-row.js'), read('public/tab-row.js')); // the pin and the arrows, imported by tab-list.js (it imports nothing)
 fs.writeFileSync(path.join(tmp, 'tab-list.mjs'), read('public/tab-list.js').replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand));
 fs.writeFileSync(path.join(tmp, 'settings-place.mjs'), read('public/settings-place.js')); // moreHtml, the shared More (it imports nothing)
 fs.writeFileSync(stand, read('public/template-pages.js').replace("from '/settings-place.js'", "from './settings-place.mjs'").replace("from '/opens-with.js'", "from './opens-with.mjs'").replace("from '/tab-list.js'", "from './tab-list.mjs'").replace(/^import \{ escapeHtml \} from '\/brand\.js';/m, escapeStand).replace(/^import \{ colourFields \} from '\/colour-field\.js';/m, 'const colourFields = () => {};').replace("from '/list-rows.js'", "from './list-rows.mjs'"));
@@ -119,27 +120,28 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   const ws = P.workspaceHtml(listing, { editable: true, catalog, word });
   // The tab list (plan-template-tab-list.md; plan-shared-workspaces.md, step 6): one row per workspace in the template's order
   // (the ones it leaves out follow, hidden), a shared one keyed by its card (`shared:k0`), Set up's own row classes, a Show
-  // check each, Move up and Move down, a live region, and the first shown row marked Opens first. Read back as workspace.tabs
+  // pin each (pinned or not), two icon-only arrows, a live region, and no Opens first mark (plan-settings-cleanup.md, decisions 11
+  // and 12: the first pinned row opens first). Read back as workspace.tabs
   // in the order on the page, a shared row by its name.
   assert.equal((ws.match(/data-tab-id=/g) || []).length, 8);
   assert.deepEqual([...ws.matchAll(/data-tab-id="([a-z0-9:]+)"/g)].map((m) => m[1]), ['calendar', 'shared:k0', 'maps', 'conference', 'documents', 'schedule', 'todo', 'whiteboard'], 'the list\'s rows, then the workspaces it leaves out, hidden, in the default order');
   assert.equal((ws.match(/class="setup-layout-row"/g) || []).length, 8, 'Set up\'s rows');
   assert.equal((ws.match(/data-tab-move="up"/g) || []).length + (ws.match(/data-tab-move="down"/g) || []).length, 16);
-  assert.match(ws, /data-tab-id="calendar">[^]*?Opens first<\/span>[^]*?data-tab-id="shared:k0"/, 'the first shown row is marked');
-  assert.equal((ws.match(/data-tab-first/g) || []).length, 1, 'one mark');
-  assert.match(ws, /data-tab-id="calendar">[^]*?data-tab-move="up" aria-label="Move Calendar up" disabled/, 'the first row cannot move up');
-  assert.match(ws, /data-tab-id="whiteboard">[^]*?data-tab-move="down" aria-label="Move Whiteboard down" disabled/, 'the last row (Whiteboard) cannot move down');
-  assert.doesNotMatch(ws, /data-tab-show aria-label="Show Project in the bar"[^>]*checked/, 'Projects, left out of the list, is not shown');
-  assert.doesNotMatch(ws, /data-tab-show aria-label="Show To-do in the bar"[^>]*checked/, 'To-do, left out of the list, is not shown');
-  assert.match(ws, /data-tab-show aria-label="Show Workspace in the bar" checked>/, 'the shared Workspace is shown, and may be hidden');
-  assert.doesNotMatch(ws, /data-tab-show aria-label="Show Maps in the bar"[^>]*checked/, 'a row the list hides is not checked');
+  assert.doesNotMatch(ws, /Opens first|data-tab-first|Show in the bar/, 'no Opens first mark and no Show switch');
+  assert.doesNotMatch(ws, /<\/i> Move (up|down)/, 'the arrows have no visible words');
+  assert.match(ws, /data-tab-id="calendar">[^]*?data-tab-move="up" aria-label="Move Calendar up" data-tip="Move up" disabled/, 'the first row cannot move up');
+  assert.match(ws, /data-tab-id="whiteboard">[^]*?data-tab-move="down" aria-label="Move Whiteboard down" data-tip="Move down" disabled/, 'the last row (Whiteboard) cannot move down');
+  assert.match(ws, /data-tab-show aria-pressed="false" aria-label="Pin Project" data-tip="Not pinned"/, 'Projects, left out of the list, is not pinned');
+  assert.match(ws, /data-tab-show aria-pressed="false" aria-label="Pin To-do"/, 'To-do, left out of the list, is not pinned');
+  assert.match(ws, /data-tab-show aria-pressed="true" aria-label="Pin Workspace" data-tip="Pinned: shown in the bar for everyone">/, 'the shared Workspace is pinned, and may be unpinned');
+  assert.match(ws, /data-tab-show aria-pressed="false" aria-label="Pin Maps"/, 'a row the list hides is not pinned');
   assert.match(ws, /data-tab-live role="status" aria-live="polite"/, 'a live region');
   assert.match(ws, /nobody can hide it/);
   assert.doesNotMatch(ws, /data-tw-show|data-tw-first|data-tw-open|Opens with/, 'no old checkboxes, Opens first list or Opens with list');
   // The shared workspaces (decision 13): a place for the cards, holding the list as JSON, and each in plain words until mounted.
   assert.match(ws, /<h4 class="sdk-section-title">Shared workspaces<\/h4>[^]*?<div class="tp-shared-box" data-tw-shared="\[\{&quot;name&quot;:&quot;Workspace&quot;,&quot;shape&quot;:&quot;one&quot;,&quot;areas&quot;:\[null\]\}\]"><p><strong>Workspace<\/strong>: One empty area opens\. Each person chooses what goes in it\.<\/p><\/div>/);
   // A page as the cards draw it: a card per shared workspace (its key, Name, and the record its picker holds), then the list.
-  const rowsOf = (html) => html.split('<li class="setup-layout-row"').slice(1).map((li) => ({ dataset: { tabId: /data-tab-id="([a-z0-9:]+)"/.exec(li)[1] }, querySelector: (q) => (q === '[data-tab-show]' ? { checked: /data-tab-show[^>]*checked/.test(li) } : q === '[data-tab-name]' ? { textContent: /data-tab-name>([^<]*)</.exec(li)[1] } : null) }));
+  const rowsOf = (html) => html.split('<li class="setup-layout-row"').slice(1).map((li) => ({ dataset: { tabId: /data-tab-id="([a-z0-9:]+)"/.exec(li)[1] }, querySelector: (q) => (q === '[data-tab-show]' ? { getAttribute: (a) => (a === 'aria-pressed' ? (/data-tab-show aria-pressed="true"/.test(li) ? 'true' : 'false') : null) } : q === '[data-tab-name]' ? { textContent: /data-tab-name>([^<]*)</.exec(li)[1] } : null) }));
   const cardOf = (s, i) => ({ dataset: { twKey: `k${i}`, ...(s.icon ? { twIcon: s.icon } : {}) }, querySelector: (q) => (q === '[data-tw-layout]' ? { dataset: { twLayout: JSON.stringify({ shape: s.shape, areas: s.areas }) } } : q === '[data-tw-name]' ? { value: s.name } : null) });
   const held = (html, shared = [], { add = true } = {}) => ({
     querySelector: (q) => (q === '[data-tab-list]' ? { dataset: { tabDefault: (html.match(/data-tab-default="([^"]*)"/) || [])[1] } } : q === '[data-tw-key], [data-tw-add]' ? (shared.length || add ? {} : null) : null),
@@ -149,14 +151,14 @@ await test('Workspace, Phases, Additions: fields when editable, lines when not, 
   const asRows = [['calendar', true], [null, true], ['maps', false], ['conference', true], ['documents', false], ['schedule', false], ['todo', false], ['whiteboard', false]].map(([id, show]) => (id ? { id, show } : { shared: 'Workspace', show }));
   assert.deepEqual(P.readWorkspace(held(ws, one)), { workspace: { shared: one, tabs: asRows } }, 'the shared workspaces and the list are sent back as they were');
   const plainList = P.workspaceHtml({ ...listing, workspace: { shared: one } }, { editable: true, catalog, word });
-  assert.equal((plainList.match(/data-tab-show[^>]*checked/g) || []).length, 8, 'no list: every workspace shown, the shared one first');
-  assert.match(plainList, /data-tab-id="shared:k0">[^]*?Opens first<\/span>[^]*?data-tab-id="calendar"/, 'the shared Workspace opens first');
+  assert.equal((plainList.match(/data-tab-show aria-pressed="true"/g) || []).length, 8, 'no list: every workspace pinned, the shared one first');
+  assert.match(plainList, /data-tab-id="shared:k0">[^]*?data-tab-id="calendar"/, 'the shared Workspace first, so it opens first');
   assert.deepEqual(P.readWorkspace(held(plainList, one)), { workspace: { shared: one } }, 'the default list is left out, as a template with none says it');
   const noShared = P.workspaceHtml({ ...listing, workspace: { tabs: [{ id: 'maps', show: true }] } }, { editable: true, catalog, word });
   assert.match(noShared, /data-tw-shared="\[\]"><p>None: a new space has only the modules&#39; own workspaces\.<\/p>/);
   assert.deepEqual(P.readWorkspace(held(noShared, [])), { workspace: { shared: [], tabs: [{ id: 'maps', show: true }, ...['calendar', 'conference', 'documents', 'schedule', 'todo', 'whiteboard'].map((id) => ({ id, show: false }))] } }, 'no shared workspace: an empty list sent, the editor having its Add');
   const readOnly = P.workspaceHtml(listing, { editable: false, catalog, word });
-  assert.match(readOnly, /<li>Calendar [^]*?Opens first<\/span><\/li><li>Workspace<\/li><li>Maps <span class="hint">\(hidden\)<\/span><\/li>/, 'read only: the order, a hidden one said, the first marked');
+  assert.match(readOnly, /<li>Calendar<\/li><li>Workspace<\/li><li>Maps <span class="hint">\(hidden\)<\/span><\/li>/, 'read only: the order and a hidden one said; no Opens first mark');
   const named = P.workspaceHtml({ ...tpl, workspace: { shared: [{ name: 'Plans', shape: 'wide-narrow', areas: ['marks', 'travel'] }] } }, { editable: false, catalog, word });
   assert.match(named, /<p><strong>Plans<\/strong>: Timesheet opens wide, with Itinerary narrow beside it\.<\/p>/, 'read only, in words with the template\'s own names');
   // The Modules page: a module the layout uses carries the line said when it is unticked (empty until then, read with its box).
@@ -362,10 +364,10 @@ async function live() {
           // always has a shape), Remove <name>, then Add a shared workspace.
           const areas = `[...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|')`;
           // Five rows on the owner's template: the shared Workspace and the workspaces of the modules it lists (Calendar, Maps, To-do) and the Conference, and none for a module it leaves out.
-          await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tw-open]')} === 0 && ${count('#tpl-workspace-box [data-tw-key]')} === 1 && document.querySelector('#tpl-workspace-box [data-tw-name]')?.value === 'Workspace' && ${areas} === 'Area 1 of 2: Timesheet|Area 2 of 2: Empty' && ${count('#tpl-workspace-box .action-bar')} === 0 && ${count('#tpl-workspace-box [data-layout-remove]')} === 0 && ${count('#tpl-workspace-box [data-tw-remove]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tw-add]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tab-id]')} === 5 && document.querySelector('#tpl-workspace-box [data-tab-id]')?.dataset.tabId === 'shared:k0' && document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').checked && !document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').checked`, 'the Default Workspace page');
+          await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tw-open]')} === 0 && ${count('#tpl-workspace-box [data-tw-key]')} === 1 && document.querySelector('#tpl-workspace-box [data-tw-name]')?.value === 'Workspace' && ${areas} === 'Area 1 of 2: Timesheet|Area 2 of 2: Empty' && ${count('#tpl-workspace-box .action-bar')} === 0 && ${count('#tpl-workspace-box [data-layout-remove]')} === 0 && ${count('#tpl-workspace-box [data-tw-remove]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tw-add]:not([hidden])')} === 1 && ${count('#tpl-workspace-box [data-tab-id]')} === 5 && document.querySelector('#tpl-workspace-box [data-tab-id]')?.dataset.tabId === 'shared:k0' && document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').getAttribute('aria-pressed') === 'true' && document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').getAttribute('aria-pressed') === 'false'`, 'the Default Workspace page');
           if (phone) assert.ok(await tab.eval(`${count('#tpl-workspace-box .layout-picker-board .layout-picker-area')} > 0 && [...document.querySelectorAll('#tpl-workspace-box .layout-picker-board')].every((b) => !b.getClientRects().length) && [...document.querySelectorAll('#tpl-workspace-box .layout-picker-row-main')].every((r) => r.getBoundingClientRect().height >= 44) && [...document.querySelectorAll('#tpl-workspace-box .tp-layout-button')].filter((b) => b.getClientRects().length).every((b) => b.getBoundingClientRect().height >= 44)`), at('the layout at 390: a list, 44 px targets'));
-          // A shipped template that opens the Conference first (Gaming): its shared Workspace read only, the Conference marked.
-          await open('template/games/workspace', `document.querySelector('#tpl-workspace-box .tp-shared-name')?.textContent === 'Overview' && /^Conference\\s*Opens first$/.test(document.querySelector('#tpl-workspace-box [data-tab-read] li')?.textContent.trim()) && ${count('#tpl-workspace-box [data-layout-add], #tpl-workspace-box [data-tw-add]:not([hidden])')} === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of Gaming');
+          // A shipped template that opens the Conference first (Gaming): its shared Workspace read only, the Conference first.
+          await open('template/games/workspace', `document.querySelector('#tpl-workspace-box .tp-shared-name')?.textContent === 'Overview' && document.querySelector('#tpl-workspace-box [data-tab-read] li')?.textContent.trim() === 'Conference' && ${count('#tpl-workspace-box [data-layout-add], #tpl-workspace-box [data-tw-add]:not([hidden])')} === 0 && !!document.querySelector('#tpl-workspace-card [data-tpl-copy]')`, 'the Default Workspace of Gaming');
         });
         await test(at('Default Workspace saves'), async () => {
           await open('template/mine/workspace', `${count('#tpl-workspace-box [data-tab-id]')} === 5`, 'the Default Workspace page');
@@ -377,7 +379,7 @@ async function live() {
           assert.deepEqual(t.workspace.tabs, [{ shared: 'Workspace', show: true }, { id: 'maps', show: true }, { id: 'calendar', show: false }, { id: 'conference', show: false }, { id: 'todo', show: false }], 'the list as the page held it: Maps moved up and shown, Calendar hidden, To-do offered and hidden');
           assert.deepEqual(t.workspace.shared, [{ name: 'Workspace', shape: 'one', areas: ['marks'] }], 'the shared workspace as the card held it');
           await open('template/list', 'true', 'the list');
-          await open('template/mine/workspace', `document.querySelector('#tpl-workspace-box [data-tab-id]:nth-child(2)')?.dataset.tabId === 'maps' && document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').checked && !document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').checked && document.querySelector('#tpl-workspace-box [data-tw-layout]')?.dataset.twLayout === '{"shape":"one","areas":["marks"]}' && [...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|') === 'Area 1 of 1: Timesheet'`, 'the shared workspace read back');
+          await open('template/mine/workspace', `document.querySelector('#tpl-workspace-box [data-tab-id]:nth-child(2)')?.dataset.tabId === 'maps' && document.querySelector('#tpl-workspace-box [data-tab-id="maps"] [data-tab-show]').getAttribute('aria-pressed') === 'true' && document.querySelector('#tpl-workspace-box [data-tab-id="calendar"] [data-tab-show]').getAttribute('aria-pressed') === 'false' && document.querySelector('#tpl-workspace-box [data-tw-layout]')?.dataset.twLayout === '{"shape":"one","areas":["marks"]}' && [...document.querySelectorAll('#tpl-workspace-box :is(.layout-picker-area, .layout-picker-row-main)')].filter((a) => a.getClientRects().length).map((a) => a.getAttribute('aria-label')).join('|') === 'Area 1 of 1: Timesheet'`, 'the shared workspace read back');
           // Unticking a module a shared workspace uses says so in its row at once, before saving; ticked again, the line goes.
           await open('template/mine/modules', `${count('#tpl-modules-box [data-tm="marks"] [data-tm-uses]')} === 1`, 'the Modules page');
           await tab.eval(`document.querySelector('#tpl-modules-box [data-tm="marks"] [data-tm-offer]').click()`);
