@@ -1,21 +1,26 @@
-/* The host console (admin.<base domain>, public/host.html; plan-host-console.md). The pieces are the product's own (.subtabs,
-   .sdk-table, .sdk-card, .sdk-panel, .sdk-status, .sdk-progress, .sdk-banner, .sdk-search, .mf-switch, the fields and buttons);
-   this file lays them out. Every colour and size is a token. A left navigation beside the section shown; at 640 px and under
-   the navigation is one strip of tabs, and every table scrolls inside its own box. */
+/* The host console (admin.<base domain>, public/host.html; plan-host-console.md). The pieces are the product's own (the
+   settings place, .subtabs, .sdk-table, .sdk-card, .sdk-panel, .sdk-status, .sdk-progress, .sdk-banner, .sdk-search, .mf-switch,
+   the fields and buttons); this file lays them out. Every colour and size is a token. The console is a settings place
+   (public/settings-place.js; plan-settings-cleanup.md, step 4): its side list beside the section shown, a selector on a phone;
+   every table scrolls inside its own box. */
 
 .hc-page { display: flex; flex-direction: column; min-width: 0; }
 .hc-login { margin: 12vh auto; }
 
-.hc-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; width: 100%; max-width: 1440px; margin: 0 auto; min-width: 0; }
-.hc-nav.subtabs { position: sticky; top: 0; flex-direction: column; align-items: stretch; gap: var(--space-1); padding: var(--space-5) var(--space-3); overflow: visible; }
-.hc-nav.subtabs > .subtab { justify-content: flex-start; width: 100%; }
-.hc-main { display: flex; flex-direction: column; min-width: 0; padding: var(--space-5) var(--space-5) var(--space-6); }
-.hc-section, .hc-view, .hc-column { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.hc-section[hidden], .hc-view[hidden], .hc-column[hidden] { display: none; }
+/* The page scrolls, and the side list stays in view under the top bar (--hc-top, the bar's height, set by host.js), as in Manage. */
+.hc-body { display: flex; flex-direction: column; width: 100%; max-width: 1440px; margin: 0 auto; min-width: 0; }
+.hc-body[hidden] { display: none; }
+.hc-body > .sdk-place { min-height: calc(100dvh - var(--hc-top, 44px)); }
+.hc-body .sdk-place-frame { flex: 1 1 auto; }
+.hc-body .sdk-place-nav { position: sticky; top: var(--hc-top, 44px); align-self: start; box-sizing: border-box; height: calc(100dvh - var(--hc-top, 44px)); }
+.hc-body .sdk-place-body { overflow: visible; }
+.hc-view, .hc-column { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.hc-view[hidden], .hc-column[hidden] { display: none; }
+.hc-you { margin: 0; }
 
 .hc-head, .hc-env-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); min-width: 0; }
 .hc-head-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.hc-title { margin: 0; font-family: var(--font-display); font-size: var(--text-22); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+.hc-title { margin: 0; font-family: var(--font-display); font-size: var(--text-18); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .hc-title:focus { outline: none; } /* a heading takes the focus only so a screen reader starts there */
 .hc-column > .status:empty, .hc-part > .status:empty { display: none; }
 .hc-back { align-self: flex-start; margin-left: calc(-1 * var(--space-2)); }
@@ -34,7 +39,7 @@
 .hc-part[id] { scroll-margin-top: var(--space-4); }
 .hc-part:focus { outline: none; }
 .hc-part > .btn { align-self: flex-start; }
-.hc-part-name, .hc-part .section-head > h2 { margin: 0; font-size: var(--text-16); font-weight: var(--weight-strong); }
+.hc-part-name { margin: 0; font-size: var(--text-16); font-weight: var(--weight-strong); }
 fieldset.hc-part { margin: 0; }
 fieldset.hc-part > legend.hc-part-name { float: left; width: 100%; padding: 0; }
 fieldset.hc-part > legend.hc-part-name + * { clear: both; }
@@ -52,16 +57,16 @@ fieldset.hc-part > legend.hc-part-name + * { clear: both; }
 .ai-services { display: flex; flex-direction: column; }
 .ai-service { display: flex; flex-direction: column; gap: var(--space-2); padding-block: var(--space-3); }
 .ai-service + .ai-service { border-top: 1px solid var(--edge-hairline); }
-.hc-main .flight-schedule .danger-row { margin: 0; }
+.hc-body .flight-schedule .danger-row { margin: 0; }
 
 /* ---- tables: each scrolls inside its own box ---- */
 .hc-listbox { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .hc-swipe { display: none; margin: 0; }
 .hc-wrap { border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); }
-.hc-main .sdk-table { width: 100%; }
-.hc-main .sdk-table :is(th, td) { vertical-align: middle; }
-.hc-main .sdk-table :is(th, td).hc-more-col, .hc-main .sdk-table td.hc-more-cell { width: 1%; white-space: nowrap; text-align: right; }
-.hc-main .sdk-table tbody tr { height: 44px; }
+.hc-body .sdk-table { width: 100%; }
+.hc-body .sdk-table :is(th, td) { vertical-align: middle; }
+.hc-body .sdk-table :is(th, td).hc-more-col, .hc-body .sdk-table td.hc-more-cell { width: 1%; white-space: nowrap; text-align: right; }
+.hc-body .sdk-table tbody tr { height: 44px; }
 
 /* ---- Environments: the needs-attention strip and the table's tools ---- */
 .hc-attention { padding: var(--space-2) var(--space-3); }
@@ -155,15 +160,9 @@ fieldset.hc-part > legend.hc-part-name + * { clear: both; }
 .hc-editor-body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; margin-top: var(--space-3); }
 .hc-tabs.subtabs > .subtab > .sdk-tab-badge[data-problems] { margin-left: var(--space-1); background: var(--status-danger-fill); color: var(--status-danger-on-fill); }
 .hc-tabs.subtabs > .subtab > .sdk-tab-badge[data-problems][hidden] { display: none; }
-.hc-jump.subtabs { position: sticky; top: var(--space-4); flex-direction: column; align-items: stretch; gap: var(--space-1); overflow: visible; }
-.hc-jump.subtabs > .subtab { justify-content: flex-start; width: 100%; }
-.hc-jump-row.subtabs { position: static; flex-direction: row; align-items: center; }
-.hc-jump-row.subtabs > .subtab { width: auto; }
 
 /* ---- 900 px and under ---- */
 @media (max-width: 900px) {
-  .hc-body { grid-template-columns: 180px minmax(0, 1fr); }
-  .hc-main { padding-inline: var(--space-4); }
   /* search and one Filter and sort control in a row; the two selects open under it */
   .hc-tools { grid-template-columns: minmax(0, 1fr) auto; }
   .hc-filter-btn { display: inline-flex; }
@@ -174,16 +173,9 @@ fieldset.hc-part > legend.hc-part-name + * { clear: both; }
 
 /* ---- the phone: 640 px and under ---- */
 @media (max-width: 640px) {
-  .hc-body { grid-template-columns: minmax(0, 1fr); }
-  /* the left navigation folds into the strip of tabs: one row, scrolling inside itself */
-  .hc-nav.subtabs { position: static; flex-direction: row; align-items: center; gap: var(--tabs-gap); padding: var(--space-1) var(--space-3); overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--edge-hairline); }
-  .hc-nav.subtabs > .subtab { width: auto; justify-content: center; }
-  .hc-main { padding: var(--space-3) var(--space-3) var(--space-5); }
-  .hc-title { font-size: var(--text-18); }
+  .hc-title { font-size: var(--text-16); }
   .hc-tabs.subtabs { overflow-x: auto; }
   .hc-checks { margin-left: var(--space-3); }
-  .hc-jump.subtabs { position: static; flex-direction: row; align-items: center; overflow-x: auto; overflow-y: hidden; }
-  .hc-jump.subtabs > .subtab { width: auto; }
   /* a link inside a cell is a 44 pixel tap: one under another */
   .hc-used { display: flex; flex-direction: column; align-items: flex-start; }
   .hc-used > a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -202,10 +194,12 @@ fieldset.hc-part > legend.hc-part-name + * { clear: both; }
   .hc-density > .mf-switch-btn { min-height: 44px; }
   /* a name link in a row is a 44 pixel tap, past its line */
   .hc-name-cell .hc-link { display: flex; align-items: center; min-height: 44px; }
-  .hc-main p .linklike { position: relative; }
-  .hc-main p .linklike::after { content: ""; position: absolute; inset: calc(-1 * var(--space-4)) 0; }
+  .hc-body .weather-terms-link > a { display: inline-flex; align-items: center; min-height: 44px; }
+  .hc-body .ai-model > .linklike { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; }
+  .hc-body p .linklike { position: relative; }
+  .hc-body p .linklike::after { content: ""; position: absolute; inset: calc(-1 * var(--space-4)) 0; }
   /* tables scroll inside their box; the first column stays (system.css) */
-  .hc-main .sdk-icon-btn.btn-small { min-width: 44px; min-height: 44px; }
+  .hc-body .sdk-icon-btn.btn-small { min-width: 44px; min-height: 44px; }
   .hc-name-cell { min-width: 130px; max-width: 170px; }
   .hc-use-row { grid-template-columns: 48px 70px auto; }
   /* one chip under another, so none is cut; the table's own scroll shows the columns after it */
@@ -219,3 +213,8 @@ fieldset.hc-part > legend.hc-part-name + * { clear: both; }
   .hc-envs[data-density="compact"] .hc-name-cell { max-width: 200px; }
   .hc-envs[data-density="compact"] .hc-name-cell .sdk-table-sub { display: none; }
 }
+
+/* ---- the settings place's groups: a paragraph or a form in a group is spaced by the group's gap, not its own margins ---- */
+.hc-body .sdk-section > :is(p, form, .shared-address) { margin: 0; }
+.hc-body #cfg-region #region-q { flex: 1; min-width: 180px; }
+.hc-body :is(.hc-view, .hc-column, .hc-sheet) > p { margin: 0; }

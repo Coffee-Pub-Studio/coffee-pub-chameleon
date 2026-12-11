@@ -237,7 +237,7 @@ function openCompare(template) {
   const rows = COMPARE_FIELDS().filter(([key]) => shown(template[key]) !== shown(shipped[key]));
   $('template-compare-fields').innerHTML = rows.length
     ? rows.map(([key, label]) => `<div class="template-compare-row"><strong>${escapeHtml(label)}</strong><pre>${escapeHtml(shown(shipped[key]))}</pre><pre>${escapeHtml(shown(template[key]))}</pre></div>`).join('')
-    : '<p class="hint">Nothing in the template differs. The shipped file\'s version changed.</p>';
+    : '<p class="sdk-hint">Nothing differs but the shipped file\'s version.</p>';
   $('template-compare').hidden = false;
   $('template-compare').scrollIntoView({ block: 'start' });
   $('template-keep-mine').focus();
@@ -292,7 +292,7 @@ $('template-import-file').addEventListener('change', async () => {
 
 // --- the editor -----------------------------------------------------------------------------------------------------
 $('template-new').addEventListener('click', () => { location.hash = 'templates/new'; });
-$('te-cancel').addEventListener('click', () => { location.hash = 'templates'; $('templates-title').focus({ preventScroll: true }); });
+$('te-cancel').addEventListener('click', () => { location.hash = 'templates'; $('hc-content-templates').focus({ preventScroll: true }); });
 // The parts are tabs (decision 52): one part on the screen, its address #templates/<id>/<part> (no part: Environment Basics).
 const PARTS = ['basics', 'words', 'modules', 'workspace', 'call', 'phases', 'reactions', 'icons', 'starter'];
 const partTabs = () => [...$('te-jump').querySelectorAll('[data-part]')];

@@ -18,7 +18,7 @@
   <main class="hc-page">
     <section class="panel hc-login" id="host-login" hidden>
       <h2>Host console</h2>
-      <p class="hint">Sign in as a host admin. This is the deployment's own door, not any environment's.</p>
+      <p class="sdk-hint">Sign in as a host admin, not as an environment's owner.</p>
       <form id="login-form" class="fields">
         <label>Login<input id="login-name" type="text" autocomplete="username" required></label>
         <label>Password<input id="login-password" type="password" autocomplete="current-password" required></label>
@@ -29,7 +29,7 @@
       </form>
       <!-- the second step, when this host admin has an authenticator app (or must set one up) -->
       <form id="host-verify" class="fields" hidden>
-        <p class="hint" id="host-verify-lede">One more step: the six digits your authenticator app shows, or a recovery code.</p>
+        <p class="sdk-hint" id="host-verify-lede">The code your authenticator app shows, or a recovery code.</p>
         <label>Code<input id="host-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
         <label class="sdk-choice-row"><input id="host-remember" type="checkbox"><span class="sdk-choice-text">Remember this browser for 30 days</span></label>
         <div class="row">
@@ -39,36 +39,96 @@
         </div>
       </form>
       <div id="host-enrol" hidden>
-        <p class="hint">This host admin account must sign in in two steps. Set up an authenticator app now.</p>
+        <p class="sdk-hint">This account signs in in two steps: set up an app now.</p>
         <div id="host-enrol-block"></div>
       </div>
     </section>
 
-    <!-- The console (plan-host-console.md): a left navigation of six sections, one shown at a time and named in the address
-         (the section's name after the #, and environments/<slug> for one environment). At 640 px and under the navigation is
-         one strip of tabs that scrolls inside itself. -->
+    <!-- The console is a settings place (plan-settings-cleanup.md, step 4; public/settings-place.js): a side list of sections in
+         four groups, one section shown at a time; on a phone the list is a selector at the top.
+           Host     Host (the facts), Host admins, AI, Service terms;
+           Lists    Environments (the table, New environment, one environment's page), Templates (the list and the editor), Plans, Log;
+           Modules  Installed (the modules this host ships), then a place per module with something set for the whole host
+                    (Maps' files, from its manifest's shared folder; Itinerary's flight schedule);
+           You      your account: your two-step sign-in and Sign out.
+         host.js makes the place in #host-main and moves each part below (data-part, the section's id) into its section, so every
+         element keeps its id. The address names the section: #host, #host-admins, #ai, #terms, #environments (and /new, /<slug>/<tab>),
+         #templates (and /<id>/<part>), #plans, #log, #modules, #modules/<id>, #you. -->
     <div class="hc-body" id="host-main" hidden>
-      <nav class="subtabs hc-nav" id="hc-nav" aria-label="Host console sections">
-        <button class="subtab" type="button" data-section="environments"><i class="fa-solid fa-layer-group fa-fw" aria-hidden="true"></i><span>Environments</span></button>
-        <button class="subtab" type="button" data-section="templates"><i class="fa-solid fa-clone fa-fw" aria-hidden="true"></i><span>Templates</span></button>
-        <button class="subtab" type="button" data-section="modules"><i class="fa-solid fa-puzzle-piece fa-fw" aria-hidden="true"></i><span>Modules</span></button>
-        <button class="subtab" type="button" data-section="plans"><i class="fa-solid fa-tags fa-fw" aria-hidden="true"></i><span>Plans</span></button>
-        <button class="subtab" type="button" data-section="server"><i class="fa-solid fa-server fa-fw" aria-hidden="true"></i><span>Server</span></button>
-        <button class="subtab" type="button" data-section="log"><i class="fa-solid fa-list-ul fa-fw" aria-hidden="true"></i><span>Log</span></button>
-      </nav>
+      <div class="hc-parts-store" id="hc-parts" hidden>
 
-      <div class="hc-main">
-        <section class="hc-section" id="section-environments" data-section="environments" hidden>
+        <!-- Host: the facts of this server. -->
+        <div data-part="host">
+          <section class="sdk-section" aria-labelledby="host-facts-title">
+            <h4 class="sdk-section-title" id="host-facts-title">This server</h4>
+            <dl class="hc-facts" id="host-facts"></dl>
+          </section>
+        </div>
+
+        <!-- Host admins: a row each, and adding one. -->
+        <div data-part="host-admins">
+          <section class="sdk-section" id="server-admins" aria-labelledby="server-admins-title">
+            <div class="section-head">
+              <h4 class="sdk-section-title" id="server-admins-title">Host admins</h4>
+              <span class="status" id="admins-status" role="status"></span>
+            </div>
+            <div class="sdk-table-wrap hc-wrap">
+              <table class="sdk-table" aria-label="Host admins">
+                <thead><tr><th scope="col">Login</th><th scope="col">Two-step</th><th scope="col" class="hc-more-col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                <tbody id="admins"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="sdk-section" aria-labelledby="admin-add-title">
+            <h4 class="sdk-section-title" id="admin-add-title">Add a host admin</h4>
+            <form id="admin-form" class="fields" autocomplete="off">
+              <label>Login<input id="admin-login" type="text" maxlength="40" required autocapitalize="off"></label>
+              <label>Password<span class="row reveal-row"><input id="admin-password" aria-label="Password" type="password" maxlength="200" required autocomplete="new-password"><button class="btn btn-small" type="button" data-reveal="admin-password" aria-pressed="false">Show</button></span></label>
+              <div class="row"><button class="btn" type="submit">Add a host admin</button></div>
+            </form>
+          </section>
+        </div>
+
+        <!-- AI: the services this host offers every environment, one per company. -->
+        <div data-part="ai">
+          <section class="sdk-section" id="ai-panel" aria-labelledby="ai-title">
+            <div class="section-head">
+              <h4 class="sdk-section-title" id="ai-title">Services</h4>
+              <span class="status" id="ai-status"></span>
+            </div>
+            <span class="sdk-hint">An environment may pick one of these as Managed.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Set a key here and that company is offered with a model chosen for it; change the model here if you like. An environment picks one of them (<strong>Managed</strong>) or sets up its own on its AI configuration page, and enables it there either way.</p><p>A key is set here only; it stays on the host and is never shown to an environment.</p></div></details>
+            <div id="ai-services" class="ai-services"></div>
+          </section>
+        </div>
+
+        <!-- Service terms (plan-weather-part.md, step 2; plan-github-pull.md, step 3): accepted once for the whole host; drawn by
+             /service-terms.js on /api/host/weather/terms. They cover several modules (weather, GitHub), so they are the host's own. -->
+        <div data-part="terms">
+          <section class="sdk-section" id="weather-terms-section" aria-labelledby="weather-terms-title" hidden>
+            <div class="section-head">
+              <h4 class="sdk-section-title" id="weather-terms-title">Outside services</h4>
+              <span class="status" id="weather-terms-status" role="status" aria-live="polite"></span>
+            </div>
+            <span class="sdk-hint">Accepted once, by you, for the whole server.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The terms of an outside service, a weather service or GitHub. Until they are accepted, nothing is asked of that service.</p></div></details>
+            <p class="sdk-hint" id="weather-terms-note" hidden></p>
+            <ul class="weather-terms-list" id="weather-terms-list"></ul>
+          </section>
+        </div>
+
+        <!-- Environments: the table, New environment, and one environment's page. -->
+        <div data-part="environments">
           <!-- The table (#environments): the needs-attention strip, search, filter, sort, rows and a More menu per row. -->
           <div class="hc-view" id="environments-list">
             <div class="hc-head">
-              <h1 class="hc-title" id="environments-title" tabindex="-1">Environments</h1>
+              <p class="status hc-status" id="environments-status" tabindex="-1" role="status" aria-live="polite"></p>
               <button class="btn btn-primary" id="create-toggle" type="button"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span>New environment</span></button>
             </div>
-            <p class="status hc-status" id="environments-status" tabindex="-1" role="status" aria-live="polite"></p>
-            <section class="sdk-panel hc-part" id="environments-empty" aria-labelledby="environments-empty-title" hidden>
-              <h2 class="hc-part-name" id="environments-empty-title">No environments yet</h2>
-              <p class="sdk-hint">An environment is a group of people with their own spaces, at its own address. Make the first one with New environment.</p>
+            <section class="sdk-section" id="environments-empty" aria-labelledby="environments-empty-title" hidden>
+              <h4 class="sdk-section-title" id="environments-empty-title">No environments yet</h4>
+              <span class="sdk-hint">Make the first one with New environment.</span>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>An environment is a group of people with their own spaces, at its own address.</p></div></details>
             </section>
             <div class="hc-column" id="environments-filled">
               <section class="sdk-card hc-attention" aria-label="Needs attention">
@@ -108,22 +168,24 @@
           <!-- New environment (#environments/new) -->
           <div class="hc-view" id="environment-new" hidden>
             <button class="btn btn-quiet btn-small hc-back" type="button" data-go="environments"><i class="fa-solid fa-arrow-left fa-fw" aria-hidden="true"></i><span>Environments</span></button>
-            <div class="hc-head"><h1 class="hc-title" id="create-title" tabindex="-1">New environment</h1></div>
-            <form class="sdk-panel hc-part hc-form" id="create-form">
+            <div class="hc-head"><h2 class="hc-title" id="create-title" tabindex="-1">New environment</h2></div>
+            <form class="hc-part hc-form" id="create-form">
               <div class="fields">
                 <label>Address<input id="new-slug" type="text" minlength="3" maxlength="30" pattern="[a-z0-9\-]+" placeholder="harbour-club" required autocapitalize="off" autocomplete="off" aria-describedby="new-slug-hint"></label>
                 <label>Name<input id="new-name" type="text" maxlength="60" placeholder="Harbour Club" required autocomplete="off"></label>
                 <label>Plan<select id="new-plan"><option value="">No caps, every module</option></select></label>
               </div>
-              <p class="sdk-hint" id="new-slug-hint">It becomes <code id="base-hint"></code>: letters, digits and hyphens, 3 to 30, fixed once made.</p>
+              <p class="sdk-hint" id="new-slug-hint">3 to 30 letters, digits and hyphens, fixed once made.</p>
+              <p class="sdk-hint hc-address">Its address: <code id="base-hint"></code></p>
               <!-- What it is set up for (plan-environment-templates): each template, none chosen to start with. Filled by host.js; Create waits for one. -->
               <fieldset class="template-choice" id="new-template">
                 <legend>Template</legend>
-                <p class="sdk-hint">Sets it up for one use: its words, home icon, module names and which modules are on. Picked now only; the owner can change anything it sets. A module the plan leaves out is skipped.</p>
+                <p class="sdk-hint">Sets it up for one use; the owner can change it all.</p>
+                <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>A template sets its words, home icon, module names and which modules are on. It is picked now only; the owner can change anything it sets. A module the plan leaves out is skipped.</p></div></details>
                 <p class="sdk-hint" id="new-template-pick" role="status">Pick a template.</p>
                 <div class="sdk-choice-list" data-slot="options"></div>
               </fieldset>
-              <h2 class="hc-part-name">The first owner</h2>
+              <h3 class="hc-part-name">The first owner</h3>
               <div class="fields">
                 <label>Login<input id="new-owner-login" type="text" maxlength="40" required autocapitalize="off" autocomplete="off"></label>
                 <label>Display name <span class="sdk-optional">(optional)</span><input id="new-owner-name" type="text" maxlength="40" autocomplete="off"></label>
@@ -138,12 +200,13 @@
             </form>
           </div>
 
-          <!-- One environment's page (#environments/<slug>, and /<tab> for a tab other than Overview) -->
+          <!-- One environment's page (#environments/<slug>, and /<tab> for a tab other than Overview): an object in the list, with
+               its own pages as tabs. -->
           <div class="hc-view" id="environment-page" hidden>
             <button class="btn btn-quiet btn-small hc-back" type="button" data-go="environments"><i class="fa-solid fa-arrow-left fa-fw" aria-hidden="true"></i><span>Environments</span></button>
             <div class="hc-env-head">
               <div class="hc-env-id">
-                <h1 class="hc-title" id="env-title" tabindex="-1"></h1>
+                <h2 class="hc-title" id="env-title" tabindex="-1"></h2>
                 <code class="hc-slug" id="env-address"></code>
                 <div class="hc-chips" id="env-chips"></div>
               </div>
@@ -164,11 +227,11 @@
               <div class="hc-banners" id="env-banners"></div>
               <div class="hc-grid">
                 <section class="sdk-panel hc-part" aria-labelledby="env-status-title">
-                  <h2 class="hc-part-name" id="env-status-title">Status</h2>
+                  <h3 class="hc-part-name" id="env-status-title">Status</h3>
                   <dl class="hc-facts" id="env-facts"></dl>
                 </section>
                 <section class="sdk-panel hc-part" aria-labelledby="env-use-title">
-                  <h2 class="hc-part-name" id="env-use-title">Use against its caps</h2>
+                  <h3 class="hc-part-name" id="env-use-title">Use against its caps</h3>
                   <div class="hc-caps" id="env-caps"></div>
                   <p class="sdk-hint">Storage is shown here only, not in the table.</p>
                 </section>
@@ -177,13 +240,14 @@
 
             <div class="hc-sheet" id="env-sheet-plan" role="tabpanel" aria-labelledby="env-tab-plan" hidden>
               <form class="sdk-panel hc-part hc-form" id="plan-form" novalidate>
-                <h2 class="hc-part-name">Plan and modules</h2>
-                <p class="sdk-hint">The name is what the environment calls itself; its address is fixed. Choosing a plan fills the caps from it; change them here for this environment alone. Empty means no cap.</p>
+                <h3 class="hc-part-name">Plan and modules</h3>
+                <p class="sdk-hint">A plan fills the caps; empty means no cap.</p>
+                <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The name is what the environment calls itself; its address is fixed. Choosing a plan fills the caps from it; change them here for this environment alone.</p></div></details>
                 <div class="fields">
                   <label>Name<input name="name" type="text" maxlength="60" required></label>
                   <label>Plan<select name="planName"></select></label>
                 </div>
-                <h3 class="sdk-label hc-sub">Its own caps</h3>
+                <h4 class="sdk-label hc-sub">Its own caps</h4>
                 <div class="fields">
                   <label>Members <span class="sdk-optional">(optional)</span><input name="members" type="number" min="1" placeholder="no cap"></label>
                   <label>Storage (GB) <span class="sdk-optional">(optional)</span><input name="storageGb" type="number" min="1" step="0.5" placeholder="no cap"></label>
@@ -211,7 +275,7 @@
                  with /template-offer.js. -->
             <div class="hc-sheet" id="env-sheet-template" role="tabpanel" aria-labelledby="env-tab-template" hidden>
               <section class="sdk-panel hc-part" aria-labelledby="env-template-title">
-                <h2 class="hc-part-name" id="env-template-title">Template</h2>
+                <h3 class="hc-part-name" id="env-template-title">Template</h3>
                 <dl class="hc-facts" id="env-template-facts"></dl>
                 <div class="template-skipped" id="env-template-skipped" hidden></div>
                 <div class="hc-inline" id="env-template-switch">
@@ -221,8 +285,9 @@
                 <p class="status" id="env-template-status" role="status" hidden></p>
               </section>
               <section class="sdk-panel hc-part" aria-labelledby="env-demo-title" id="env-demo">
-                <h2 class="hc-part-name" id="env-demo-title">Demo space</h2>
-                <p class="sdk-hint">Adds a space filled with sample people and sample work, made from the demo you pick. It changes no setting of the environment, and turns on only the modules you tick. It leaves a sign-in user called host-demo, with no password, in that environment. The demos share one cast of people. Update the demo people to give the ones already there their current names and pictures; it touches only accounts a demo made.</p>
+                <h3 class="hc-part-name" id="env-demo-title">Demo space</h3>
+                <p class="sdk-hint">Adds a space of sample people and work from a demo.</p>
+                <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>It changes no setting of the environment, and turns on only the modules you tick. It leaves a sign-in user called host-demo, with no password, in that environment.</p><p>The demos share one cast of people. Update the demo people to give the ones already there their current names and pictures; it touches only accounts a demo made.</p></div></details>
                 <div class="hc-inline">
                   <select id="env-demo-select" aria-label="Demo"></select>
                   <button class="btn" id="env-demo-add" type="button">Add demo space</button>
@@ -233,7 +298,7 @@
                 <div id="env-demo-report" hidden></div>
               </section>
               <section class="sdk-panel hc-part" aria-labelledby="env-offer-title">
-                <h2 class="hc-part-name" id="env-offer-title">What the template offers</h2>
+                <h3 class="hc-part-name" id="env-offer-title">What the template offers</h3>
                 <p class="sdk-hint" id="env-offer-none"></p>
                 <div class="sdk-banner" data-kind="info" id="env-offer-note" role="status" hidden>
                   <span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-gift"></i></span>
@@ -246,8 +311,8 @@
 
             <div class="hc-sheet" id="env-sheet-owners" role="tabpanel" aria-labelledby="env-tab-owners" hidden>
               <section class="sdk-panel hc-part" aria-labelledby="env-owners-title">
-                <h2 class="hc-part-name" id="env-owners-title">Owners and two-step</h2>
-                <p class="sdk-hint">An owner locked out of their authenticator app: reset their second factor by their login.</p>
+                <h3 class="hc-part-name" id="env-owners-title">Owners and two-step</h3>
+                <p class="sdk-hint">Reset a locked-out owner's second factor by their login.</p>
                 <form class="hc-inline" id="owner-reset" autocomplete="off">
                   <input name="login" type="text" maxlength="40" placeholder="their login" aria-label="Owner login" autocapitalize="off" required>
                   <button class="btn" type="submit">Reset their second factor</button>
@@ -263,7 +328,7 @@
                       <button class="btn btn-small" data-action="first-password-copy" type="button">Copy</button>
                       <button class="btn btn-small" data-action="first-password-close" type="button">Close</button>
                     </div>
-                    <p class="hint">This link works once, for 24 hours. Send it to the owner.</p>
+                    <p class="sdk-hint">It works once, for 24 hours: send it to the owner.</p>
                   </div>
                   <span class="status" data-slot="first-password-status" role="status" hidden></span>
                 </div>
@@ -272,23 +337,23 @@
 
             <div class="hc-sheet" id="env-sheet-backups" role="tabpanel" aria-labelledby="env-tab-backups" hidden>
               <section class="sdk-panel hc-part" aria-labelledby="env-download-title">
-                <h2 class="hc-part-name" id="env-download-title">Download</h2>
+                <h3 class="hc-part-name" id="env-download-title">Download</h3>
                 <p class="sdk-hint">A zip of everything in this environment.</p>
                 <button class="btn" id="env-backup" type="button"><i class="fa-solid fa-download fa-fw" aria-hidden="true"></i><span>Download a backup</span></button>
               </section>
               <section class="sdk-panel hc-part" aria-labelledby="env-restore-title">
-                <h2 class="hc-part-name" id="env-restore-title">Restore</h2>
+                <h3 class="hc-part-name" id="env-restore-title">Restore</h3>
                 <p class="sdk-hint">Replaces everything in the environment with the backup.</p>
                 <input id="env-restore-file" type="file" accept=".zip,application/zip" aria-label="Backup file">
                 <label class="sdk-choice-row"><input id="env-restore-backup" type="checkbox"><span class="sdk-choice-text">This is a host backup of this environment (keeps who agreed)</span></label>
                 <button class="btn btn-danger" id="env-restore" type="button" disabled><i class="fa-solid fa-rotate-left fa-fw" aria-hidden="true"></i><span>Restore a backup</span></button>
               </section>
-              <p class="sdk-hint">Backups are a download. Nothing is kept on the host, and there is no schedule.</p>
+              <p class="sdk-hint">A download only: nothing is kept on the host.</p>
             </div>
 
             <div class="hc-sheet" id="env-sheet-danger" role="tabpanel" aria-labelledby="env-tab-danger" hidden>
               <section class="sdk-panel hc-part" aria-labelledby="env-danger-title">
-                <h2 class="hc-part-name" id="env-danger-title">Danger zone</h2>
+                <h3 class="hc-part-name" id="env-danger-title">Danger zone</h3>
                 <div class="hc-danger-row">
                   <div class="hc-danger-text"><b id="env-suspend-title"></b><span class="sdk-hint" id="env-suspend-text"></span></div>
                   <button class="btn" id="env-suspend" type="button"></button>
@@ -301,25 +366,25 @@
               </section>
             </div>
           </div>
-        </section>
+        </div>
 
         <!-- ======== Templates (plan-environment-templates, addendum 2): the list, Import, New, and the editor ======== -->
-        <section class="hc-section" id="section-templates" data-section="templates" aria-labelledby="templates-title" hidden>
+        <div data-part="templates">
           <div class="hc-view" id="templates-list-view">
             <div class="hc-head">
-              <h1 class="hc-title" id="templates-title" tabindex="-1">Templates</h1>
               <div class="hc-head-actions">
                 <button class="btn" id="template-import" type="button"><i class="fa-solid fa-file-import fa-fw" aria-hidden="true"></i><span>Import file</span></button>
                 <input id="template-import-file" type="file" accept=".json,application/json" hidden>
                 <button class="btn btn-primary" id="template-new" type="button"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span>New template</span></button>
               </div>
             </div>
-            <p class="sdk-hint">What a new environment can be made from. Edits to a bundled template stay over the one <span id="template-shipped-by">shipped</span>. Hidden templates aren't offered for new environments; the ones using them keep them.</p>
+            <span class="sdk-hint">Hidden ones aren't offered for new environments.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Edits to a bundled template stay over the one <span id="template-shipped-by">shipped</span>. A hidden template isn't offered for new environments; the ones using it keep it.</p></div></details>
             <p class="status hc-status" id="templates-status" role="status" hidden></p>
             <ul class="template-notices" id="template-notices"></ul>
             <section class="sdk-panel hc-part" id="template-compare" aria-labelledby="template-compare-title" hidden>
-              <h2 class="hc-part-name" id="template-compare-title">Review</h2>
-              <p class="sdk-hint">The shipped template is on the left. Yours is on the right.</p>
+              <h3 class="hc-part-name" id="template-compare-title">Review</h3>
+              <p class="sdk-hint">The shipped template on the left, yours on the right.</p>
               <div class="template-compare-head"><span></span><span>Shipped</span><span>Yours</span></div>
               <div id="template-compare-fields"></div>
               <div class="row-actions">
@@ -344,7 +409,7 @@
             <button class="btn btn-quiet btn-small hc-back" type="button" data-go="templates"><i class="fa-solid fa-arrow-left fa-fw" aria-hidden="true"></i><span>Templates</span></button>
             <form class="hc-column template-editor" id="template-editor" novalidate>
               <div class="hc-head">
-                <h1 class="hc-title" id="template-editor-title" tabindex="-1">New template</h1>
+                <h2 class="hc-title" id="template-editor-title" tabindex="-1">New template</h2>
                 <div class="hc-head-actions">
                   <button class="btn btn-primary" type="submit" id="te-save"><i class="fa-solid fa-floppy-disk fa-fw" aria-hidden="true"></i><span>Save template</span></button>
                   <button class="btn" type="button" id="te-cancel">Cancel</button>
@@ -352,7 +417,8 @@
               </div>
               <p class="status" id="te-status" role="status"></p>
               <p class="sdk-hint" id="te-bundled-hint" hidden>Your edits are kept over the shipped template.</p>
-              <p class="sdk-hint">Words, phases, the home icon and module names and icons reach every environment using the template at once. The rest is applied once: owners are offered it, never forced.</p>
+              <p class="sdk-hint">Words and names reach its environments at once.</p>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Words, phases, the home icon and module names and icons reach every environment using the template at once. The rest is applied once: owners are offered it, never forced.</p></div></details>
               <ul class="problems" id="tp-problems"></ul>
               <div class="hc-editor-body">
                 <div class="subtabs hc-tabs" id="te-jump" role="tablist" aria-label="Parts of the template">
@@ -384,7 +450,8 @@
 
                   <fieldset class="sdk-panel hc-part" id="te-part-modules" role="tabpanel" aria-labelledby="te-tab-modules" tabindex="-1" hidden>
                     <legend class="hc-part-name">Modules</legend>
-                    <p class="sdk-hint">What a space of this template has, in this order. The Lobby keeps only chat, the call and modules made for it. A module's settings, labels and starter content are kept as they are.</p>
+                    <p class="sdk-hint">What a space of this template has, in this order.</p>
+                    <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The Lobby keeps only chat, the call and modules made for it. A module's settings, labels and starter content are kept as they are.</p></div></details>
                     <div class="template-modules" id="te-modules"></div>
                     <p class="tp-layout-missing" id="te-modules-layout" role="status"></p>
                     <ul class="problems" data-problems="modules"></ul>
@@ -398,17 +465,19 @@
                   <fieldset class="sdk-panel hc-part" id="te-part-workspace" role="tabpanel" aria-labelledby="te-tab-workspace" tabindex="-1" hidden>
                     <legend class="hc-part-name">Default Workspace</legend>
                     <span class="field-label">Shared workspaces</span>
-                    <p class="sdk-hint">The workspaces a new space starts with, the same for everyone. A moderator can change them in the space later. Each person's own arrangement of one is kept once they change it.</p>
+                    <p class="sdk-hint">The workspaces a new space starts with, for everyone.</p>
+                    <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>They are the same for everyone. A moderator can change them in the space later. Each person's own arrangement of one is kept once they change it.</p></div></details>
                     <div class="tp-shared-box" id="te-layout"></div>
                     <span class="field-label">Tabs</span>
-                    <p class="sdk-hint">The tabs of a new space, first to last. The first one shown opens first. A workspace shown here is shown for everyone; nobody can hide it.</p>
+                    <p class="sdk-hint">A new space's tabs, first to last.</p>
+                    <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The first one shown opens first. A workspace shown here is shown for everyone; nobody can hide it.</p></div></details>
                     <div id="te-tabs"></div>
                     <ul class="problems" data-problems="workspace"></ul>
                   </fieldset>
 
                   <fieldset class="sdk-panel hc-part" id="te-part-call" role="tabpanel" aria-labelledby="te-tab-call" tabindex="-1" hidden>
                     <legend class="hc-part-name">Call</legend>
-                    <p class="sdk-hint">What a space starts with. The owner, a moderator and each person can change it.</p>
+                    <p class="sdk-hint">What a space starts with; people can change it later.</p>
                     <label class="sdk-choice-row"><input id="te-join" type="checkbox"><span class="sdk-choice-text">Join the call on entering</span></label>
                     <div class="fields">
                       <label>Where the call sits<select id="te-call-position"></select></label>
@@ -419,19 +488,20 @@
 
                   <fieldset class="sdk-panel hc-part" id="te-part-phases" role="tabpanel" aria-labelledby="te-tab-phases" tabindex="-1" hidden>
                     <legend class="hc-part-name">Phases</legend>
-                    <p class="sdk-hint">Up to 12. An id is lowercase letters, digits and dashes.<span id="te-phases-main"> One may be the main phase.</span></p>
+                    <p class="sdk-hint">Up to 12; an id is lowercase letters, digits and dashes.</p>
+                    <p class="sdk-hint" id="te-phases-main">One may be the main phase.</p>
                     <div id="te-phases"></div>
-                    <p class="sdk-hint" id="te-phases-none" hidden>No phases. A space of this template has no phase strip.</p>
+                    <p class="sdk-empty-line" id="te-phases-none" hidden>No phases. A space of this template has no phase strip.</p>
                     <button class="btn btn-small" id="te-phase-add" type="button"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span>Add a phase</span></button>
                     <label class="tf-field" id="te-measure-field">A phase is done by<select id="te-measure"></select></label>
-                    <p class="sdk-hint" id="te-measure-side" hidden>Each phase is its own bar. Tasks and planner entries that name it fill it.</p>
-                    <p class="sdk-hint" id="te-measure-pace" hidden>Work that names a phase shows whether it is on pace for its dates.</p>
+                    <p class="sdk-hint" id="te-measure-side" hidden>Each phase is its own bar, filled by work that names it.</p>
+                    <p class="sdk-hint" id="te-measure-pace" hidden>Work that names a phase shows if it is on pace.</p>
                     <ul class="problems" data-problems="phases phaseMeasure"></ul>
                   </fieldset>
 
                   <fieldset class="sdk-panel hc-part" id="te-part-reactions" role="tabpanel" aria-labelledby="te-tab-reactions" tabindex="-1" hidden>
                     <legend class="hc-part-name">Reactions</legend>
-                    <p class="sdk-hint">Added on top of an environment's set. At most 40.</p>
+                    <p class="sdk-hint">Added on top of an environment's set; at most 40.</p>
                     <div class="reactions-list" id="te-reactions"></div>
                     <button class="btn btn-small" id="te-reaction-add" type="button"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span>Add a reaction</span></button>
                     <ul class="problems" data-problems="reactions"></ul>
@@ -440,7 +510,8 @@
 
                   <fieldset class="sdk-panel hc-part" id="te-part-icons" role="tabpanel" aria-labelledby="te-tab-icons" tabindex="-1" hidden>
                     <legend class="hc-part-name">Icons</legend>
-                    <p class="sdk-hint">Font Awesome names, separated by spaces. Added on top of an environment's set. At most 60.</p>
+                    <p class="sdk-hint">Font Awesome names, with spaces between; at most 60.</p>
+                    <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>They are added on top of an environment's set.</p></div></details>
                     <textarea id="te-icon-set" rows="2" autocapitalize="off" spellcheck="false" aria-label="Icons, Font Awesome names separated by spaces" placeholder="dice compass map"></textarea>
                     <div class="offer-icons" id="te-icon-preview" aria-hidden="true"></div>
                     <ul class="problems" data-problems="iconSet"></ul>
@@ -449,7 +520,7 @@
 
                   <fieldset class="sdk-panel hc-part" id="te-part-starter" role="tabpanel" aria-labelledby="te-tab-starter" tabindex="-1" hidden>
                     <legend class="hc-part-name">Starter spaces</legend>
-                    <p class="sdk-hint">Made once when an environment is made from this template. At most 5.</p>
+                    <p class="sdk-hint">Made once with a new environment; at most 5.</p>
                     <div id="te-starter"></div>
                     <button class="btn btn-small" id="te-starter-add" type="button"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i><span>Add a space</span></button>
                     <ul class="problems" data-problems="starterSpaces"></ul>
@@ -466,26 +537,12 @@
               <button class="btn btn-small danger" data-action="te-reaction-remove" type="button">Remove</button>
             </div>
           </template>
-        </section>
-        <!-- ======== Modules: read only for now (plan-host-console.md, decision 2) ======== -->
-        <section class="hc-section" id="section-modules" data-section="modules" aria-labelledby="modules-title" hidden>
-          <div class="hc-head"><h1 class="hc-title" id="modules-title" tabindex="-1">Modules</h1></div>
-          <p class="sdk-hint">The modules this host ships. Read only: installing and updating come later. Each environment installs and turns on its own, in its Manage.</p>
-          <div class="hc-listbox">
-            <p class="sdk-hint hc-swipe" hidden>Swipe for more</p>
-            <div class="sdk-table-wrap hc-wrap">
-              <table class="sdk-table" aria-label="Modules">
-                <thead><tr><th scope="col">Module</th><th scope="col">Kind</th></tr></thead>
-                <tbody id="module-rows"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
+        </div>
 
         <!-- ======== Plans: read only for now ======== -->
-        <section class="hc-section" id="section-plans" data-section="plans" aria-labelledby="plans-title" hidden>
-          <div class="hc-head"><h1 class="hc-title" id="plans-title" tabindex="-1">Plans</h1></div>
-          <p class="sdk-hint">What an environment may use, by plan. Read only: changing plans comes later. One environment's own caps are on its page. Free is what sign-up makes and what a past-due environment goes back to after 14 days.</p>
+        <div data-part="plans">
+          <span class="sdk-hint">Read only; one environment's caps are on its page.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Changing plans comes later. Free is what sign-up makes and what a past-due environment goes back to after 14 days.</p></div></details>
           <div class="hc-listbox">
             <p class="sdk-hint hc-swipe" hidden>Swipe for more</p>
             <div class="sdk-table-wrap hc-wrap">
@@ -495,201 +552,182 @@
               </table>
             </div>
           </div>
-        </section>
-
-        <!-- ======== Server: the host, your two-step sign-in, host admins, AI, Maps, the flight schedule, the weather terms ======== -->
-        <section class="hc-section" id="section-server" data-section="server" aria-labelledby="server-title" hidden>
-          <div class="hc-head"><h1 class="hc-title" id="server-title" tabindex="-1">Server</h1></div>
-          <nav class="subtabs hc-jump hc-jump-row" id="server-jump" aria-label="Parts of the server">
-            <button class="subtab" type="button" data-part="server-host">The host</button>
-            <button class="subtab" type="button" data-part="host-mfa-panel">Your two-step sign-in</button>
-            <button class="subtab" type="button" data-part="server-admins">Host admins</button>
-            <button class="subtab" type="button" data-part="ai-panel">AI</button>
-            <button class="subtab" type="button" data-part="shared-panel">Maps</button>
-            <button class="subtab" type="button" data-part="flight-schedule-section">Flight schedule</button>
-            <button class="subtab" type="button" data-part="weather-terms-section">Service terms</button>
-          </nav>
-          <div class="hc-parts">
-            <section class="sdk-panel hc-part" id="server-host" tabindex="-1" aria-labelledby="server-host-title">
-              <h2 class="hc-part-name" id="server-host-title">The host</h2>
-              <dl class="hc-facts" id="host-facts"></dl>
-              <div class="row"><button class="btn" id="host-logout" type="button"><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span>Sign out of the host</span></button></div>
-            </section>
-            <section class="sdk-panel hc-part" id="host-mfa-panel" tabindex="-1" aria-labelledby="host-mfa-title" hidden>
-              <div class="section-head">
-                <h2 class="hc-part-name" id="host-mfa-title">Your two-step sign-in</h2>
-                <span class="sdk-status" id="host-mfa-state">off</span>
-                <span class="status" id="host-mfa-status"></span>
-              </div>
-              <p class="sdk-hint" id="host-mfa-hint">A code from an authenticator app after the password, for this host admin account. HOST_MFA_REQUIRED on the server makes it mandatory for every host admin.</p>
-              <div class="row">
-                <button class="btn btn-primary btn-small" id="host-mfa-on" type="button" hidden>Turn on</button>
-                <button class="btn btn-small" id="host-mfa-off" type="button" hidden>Turn off</button>
-                <button class="btn btn-danger btn-small" id="host-mfa-reset" type="button" hidden>Reset my second factor</button>
-              </div>
-              <div class="mfa-block" id="host-mfa-block" hidden></div>
-            </section>
-            <section class="sdk-panel hc-part" id="server-admins" tabindex="-1" aria-labelledby="server-admins-title">
-              <div class="section-head">
-                <h2 class="hc-part-name" id="server-admins-title">Host admins</h2>
-                <span class="status" id="admins-status" role="status"></span>
-              </div>
-              <div class="sdk-table-wrap hc-wrap">
-                <table class="sdk-table" aria-label="Host admins">
-                  <thead><tr><th scope="col">Login</th><th scope="col">Two-step</th><th scope="col" class="hc-more-col"><span class="visually-hidden">Actions</span></th></tr></thead>
-                  <tbody id="admins"></tbody>
-                </table>
-              </div>
-              <form id="admin-form" class="fields" autocomplete="off">
-                <label>Login<input id="admin-login" type="text" maxlength="40" required autocapitalize="off"></label>
-                <label>Password<span class="row reveal-row"><input id="admin-password" aria-label="Password" type="password" maxlength="200" required autocomplete="new-password"><button class="btn btn-small" type="button" data-reveal="admin-password" aria-pressed="false">Show</button></span></label>
-                <div class="row"><button class="btn" type="submit">Add a host admin</button></div>
-              </form>
-            </section>
-
-            <section class="sdk-panel hc-part module-config" id="ai-panel" tabindex="-1" aria-labelledby="ai-title">
-              <div class="section-head">
-                <h2 class="hc-part-name" id="ai-title">AI</h2>
-                <span class="status" id="ai-status"></span>
-              </div>
-              <p class="sdk-hint">The AI services this host offers every environment, one per company: set a key here and that company is offered with a model chosen for it; change the model here if you like. An environment picks one of them (<strong>Managed</strong>) or sets up its own on its AI configuration page, and enables it there either way. A key is set here only; it stays on the host and is never shown to an environment.</p>
-              <div id="ai-services" class="ai-services"></div>
-            </section>
-
-            <section class="sdk-panel hc-part module-config" id="shared-panel" tabindex="-1" aria-labelledby="shared-title" hidden>
-              <div class="section-head">
-                <h2 class="hc-part-name" id="shared-title">Maps</h2>
-                <span class="status" id="shared-status"></span>
-              </div>
-              <p class="sdk-hint" id="shared-hint">The map every environment shows: the files in the host's own folder, all of them together. Only a host admin puts files here or cuts a region. Copy a PMTiles file into the folder below, or cut one from a world file.</p>
-              <p class="sdk-hint hc-folder"><code id="shared-folder"></code></p>
-              <div id="shared-files"></div>
-              <form class="shared-address" id="shared-address-form">
-                <label class="field-label" for="shared-address">World map address</label>
-                <div class="hc-inline">
-                  <input id="shared-address" type="url" maxlength="500" placeholder="https://build.protomaps.com/20260924.pmtiles" autocomplete="off">
-                  <button class="btn btn-small" type="submit">Save address</button>
-                </div>
-                <p class="sdk-hint">The world PMTiles file that regions are cut from. Protomaps publishes a daily build at <code>https://build.protomaps.com/YYYYMMDD.pmtiles</code>, where YYYYMMDD is the build's date, such as 20260924; any recent date works.</p>
-              </form>
-              <!-- the same region-cut block as module-config.html, driven by public/region-cut.js -->
-              <div class="region-section" id="cfg-region" hidden>
-                <h3>Add a region</h3>
-                <p class="sdk-hint">Type a place — a country, a city, a region — and the host will find it, show roughly how large the cut would be, and add it to the files above once you confirm. Nothing downloads until you say so. For basic coverage everywhere, skip the search and <button type="button" class="linklike" id="region-world-btn">cover the whole world</button> instead, at a low zoom — meant to sit underneath detailed regional cuts, not replace them.</p>
-                <form class="hc-inline" id="region-find-form">
-                  <input type="text" id="region-q" placeholder="Mexico, Lisbon, the Algarve..." maxlength="200" autocomplete="off" aria-label="Find a region">
-                  <button class="btn btn-primary btn-small" type="submit" id="region-find-btn">Find it</button>
-                  <span class="status" id="region-find-status" role="status"></span>
-                </form>
-                <div class="region-confirm" id="region-confirm" hidden>
-                  <p id="region-confirm-name"></p>
-                  <div class="row">
-                    <label>Minimum zoom <input type="number" id="region-min-zoom" min="0" max="15" value="0" step="1"></label>
-                    <label>Maximum zoom <input type="number" id="region-zoom" min="0" max="15" value="14" step="1"></label>
-                    <label>File name <input type="text" id="region-filename" maxlength="100"></label>
-                    <label class="sdk-choice-row"><input type="checkbox" id="region-replace"><span class="sdk-choice-text">Replace a file already there with that name</span></label>
-                  </div>
-                  <p class="sdk-hint">Maximum zoom is how much detail the cut keeps, not how far it covers. 10 or below shows towns and the roads between them, not individual streets; 14, the default, shows streets and buildings; 15 is the most detail this can offer. Higher means a far bigger file for the same area. Minimum zoom trims the shallow end: leave it at 0 for a file meant to stand alone, or raise it when a wider, lower-zoom file already covers those zooms. Check size shows the real cost before anything downloads.</p>
-                  <div class="row">
-                    <button class="btn btn-small" type="button" id="region-estimate-btn">Check size</button>
-                    <span class="status" id="region-estimate-status" role="status"></span>
-                  </div>
-                  <div class="row">
-                    <button class="btn btn-primary btn-small" type="button" id="region-cut-btn" disabled>Cut and add</button>
-                    <button class="btn btn-small" type="button" id="region-cancel-btn">Cancel</button>
-                  </div>
-                </div>
-                <div class="region-progress" id="region-progress" hidden>
-                  <p id="region-progress-name"></p>
-                  <progress class="sdk-progress" max="100" value="0" id="region-progress-bar" aria-label="Progress"></progress>
-                  <p class="sdk-hint" id="region-progress-message"></p>
-                </div>
-              </div>
-            </section>
-
-            <!-- The flight schedule (plan-flight-lookup.md, step 5): one for the whole host, learned from every environment's saved flights; drawn by /flight-schedule.js on /api/host/flight-schedule. -->
-            <section class="sdk-panel hc-part flight-schedule sdk-groups" tabindex="-1" id="flight-schedule-section" hidden>
-              <div class="sdk-stack">
-              <div class="section-head">
-                <h2>Flight schedule</h2>
-                <span class="status" id="flight-schedule-status" role="status" aria-live="polite"></span>
-              </div>
-              <p id="flight-schedule-count">This server has learned 0 flights from saved trips.</p>
-              <p class="sdk-hint">Flights people save in their trips teach this server when each flight number usually flies, so a later lookup can fill it in. It keeps the airline, the airports, the times and the terminal, never who flew.</p>
-              </div>
-              <form class="flight-forget" id="flight-forget-form" autocomplete="off">
-                <label class="field-label" for="flight-forget-number">Flight number</label>
-                <div class="hc-inline">
-                  <input id="flight-forget-number" type="text" maxlength="20" placeholder="WN 2483" autocapitalize="characters" spellcheck="false">
-                  <button class="btn" type="submit">Forget a flight</button>
-                </div>
-              </form>
-              <div class="row danger-row"><button class="btn btn-small btn-danger" id="flight-clear" type="button">Clear all</button></div>
-            </section>
-
-            <!-- The service terms (plan-weather-part.md, step 2; plan-github-pull.md, step 3): accepted once for the whole host; drawn by /service-terms.js on /api/host/weather/terms. -->
-            <section class="sdk-panel hc-part sdk-groups" tabindex="-1" id="weather-terms-section" hidden>
-        <div class="sdk-stack">
-        <div class="section-head">
-          <h2>Service terms</h2>
-          <span class="status" id="weather-terms-status" role="status" aria-live="polite"></span>
         </div>
-        <p class="sdk-hint">The terms of an outside service, a weather service or GitHub, are accepted once, by the administrator, for the whole server. Until they are, nothing is asked of that service.</p>
-        <p class="sdk-hint" id="weather-terms-note" hidden></p>
-        <ul class="weather-terms-list" id="weather-terms-list"></ul>
-        </div>
-      </section>
-          </div>
-
-          <template id="tpl-ai-service">
-            <form class="ai-service" autocomplete="off">
-              <div class="ai-service-head">
-                <strong data-slot="name"></strong>
-                <span class="sdk-status" data-slot="offered"></span>
-              </div>
-              <div class="ai-key" data-slot="address-row" hidden>
-                <label class="ai-label" for="ai-address-compatible">Address</label>
-                <input id="ai-address-compatible" name="address" type="url" maxlength="300" placeholder="https://">
-                <p class="sdk-hint">The server's root, or ending in /v1.</p>
-              </div>
-              <div class="ai-key" data-slot="workspace-row" hidden>
-                <label class="ai-label" for="ai-workspace-anthropic">Workspace id</label>
-                <input id="ai-workspace-anthropic" name="workspace" type="text" maxlength="100" placeholder="wrkspc_..." autocomplete="off" spellcheck="false">
-                <p class="sdk-hint">Only for a key made at the organisation level in the Anthropic console, which Anthropic then asks to name a workspace. A key made inside a workspace needs nothing here.</p>
-              </div>
-              <div class="ai-key">
-                <div class="ai-label">Key</div>
-                <div class="ai-key-row">
-                  <span class="sdk-status" data-slot="key-state">not set</span>
-                  <input name="key" type="password" maxlength="300" placeholder="paste a new key" autocomplete="new-password" aria-label="Key" hidden>
-                  <button class="btn btn-small" type="button" data-action="key-replace">Set a key</button>
-                  <button class="btn btn-small btn-danger" type="button" data-action="key-clear" hidden>Remove the key</button>
-                </div>
-                <p class="sdk-hint" data-slot="key-help"></p>
-              </div>
-              <div class="ai-model">
-                <div class="ai-label">Model</div>
-                <div class="ai-model-row">
-                  <select name="model" aria-label="Model"></select>
-                  <input name="model-text" type="text" maxlength="100" placeholder="the model's name" aria-label="Model" hidden>
-                  <button class="btn btn-small" type="button" data-action="models-refresh" title="Load the list of models again"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
-                </div>
-                <p class="sdk-hint" data-slot="models-hint"></p>
-                <button class="linklike" type="button" data-action="model-manual" hidden>Type a model name instead</button>
-              </div>
-              <div class="row"><button class="btn btn-primary btn-small" type="submit">Save</button><span class="status" data-slot="status" role="status"></span></div>
-            </form>
-          </template>
-        </section>
 
         <!-- ======== Log: the server log (plan-server-log.md, section 9): the host's lines and every environment's, drawn by
-             /server-log-view.js (the same list an owner's Log tab in Manage draws) ======== -->
-        <section class="hc-section" id="section-log" data-section="log" aria-labelledby="log-title" hidden>
-          <div class="hc-head"><h1 class="hc-title" id="log-title" tabindex="-1">Server log</h1></div>
-          <p class="sdk-hint" id="log-hint">What went wrong on this server: refusals, failures, and each step of a GitHub link. As the host admin you read the host's lines and every environment's, with account keys and roles, never names. Lines are kept 30 days. A reference a person quotes from an error page finds its line in the search.</p>
+             /server-log-view.js (the same list an owner's Log section in Manage draws) ======== -->
+        <div data-part="log">
+          <span class="sdk-hint" id="log-hint">Refusals, failures and GitHub link steps, kept 30 days.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>What went wrong on this server. As the host admin you read the host's lines and every environment's, with account keys and roles, never names.</p><p>A reference a person quotes from an error page finds its line in the search.</p></div></details>
           <div id="server-log"></div>
-        </section>
+        </div>
+
+        <!-- ======== Modules: Installed, read only for now (plan-host-console.md, decision 2) ======== -->
+        <div data-part="modules">
+          <span class="sdk-hint">Read only; each environment turns on its own in Manage.</span>
+          <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The modules this host ships. Installing and updating come later. Each module with something set for the whole host has its own place in this list.</p></div></details>
+          <div class="hc-listbox">
+            <p class="sdk-hint hc-swipe" hidden>Swipe for more</p>
+            <div class="sdk-table-wrap hc-wrap">
+              <table class="sdk-table" aria-label="Modules">
+                <thead><tr><th scope="col">Module</th><th scope="col">Kind</th></tr></thead>
+                <tbody id="module-rows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- A module's shared files, set for the whole host (its manifest's setting with "shared": "host"; Maps' map files today):
+             the files in the host's folder, the world address regions are cut from, and the region cut. Moved into the module's
+             place once GET /api/host/shared names the module. -->
+        <div data-part="module-shared">
+          <section class="sdk-section" id="shared-panel" aria-labelledby="shared-title" hidden>
+            <div class="section-head">
+              <h4 class="sdk-section-title" id="shared-title">Map files</h4>
+              <span class="status" id="shared-status"></span>
+            </div>
+            <span class="sdk-hint" id="shared-hint">The files every environment's map is drawn from.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>The files in the host's own folder, all of them together. Only a host admin puts files here or cuts a region. Copy a PMTiles file into the folder below, or cut one from a world file.</p></div></details>
+            <p class="sdk-hint hc-folder"><code id="shared-folder"></code></p>
+            <div id="shared-files"></div>
+          </section>
+          <section class="sdk-section" id="shared-address-part" aria-labelledby="shared-address-title">
+            <h4 class="sdk-section-title" id="shared-address-title">World map</h4>
+            <form class="shared-address" id="shared-address-form">
+              <label class="sdk-label" for="shared-address">World map address</label>
+              <div class="hc-inline">
+                <input id="shared-address" type="url" maxlength="500" placeholder="https://build.protomaps.com/20260924.pmtiles" autocomplete="off">
+                <button class="btn btn-small" type="submit">Save address</button>
+              </div>
+              <span class="sdk-hint">The world PMTiles file that regions are cut from.</span>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Protomaps publishes a daily build at <code>https://build.protomaps.com/YYYYMMDD.pmtiles</code>, where YYYYMMDD is the build's date, such as 20260924; any recent date works.</p></div></details>
+            </form>
+          </section>
+          <!-- the same region-cut block as module-config.html, driven by public/region-cut.js -->
+          <section class="sdk-section" id="cfg-region" aria-labelledby="region-title" hidden>
+            <h4 class="sdk-section-title" id="region-title">Add a region</h4>
+            <span class="sdk-hint">Find a place, check the size, then cut it.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Type a place (a country, a city, a region) and the host will find it, show roughly how large the cut would be, and add it to the files above once you confirm. Nothing downloads until you say so.</p></div></details>
+            <p class="sdk-hint">Or <button type="button" class="linklike" id="region-world-btn">cover the whole world</button> at a low zoom, under regional cuts.</p>
+            <form class="hc-inline" id="region-find-form">
+              <input type="text" id="region-q" placeholder="Mexico, Lisbon, the Algarve..." maxlength="200" autocomplete="off" aria-label="Find a region">
+              <button class="btn btn-primary btn-small" type="submit" id="region-find-btn">Find it</button>
+              <span class="status" id="region-find-status" role="status"></span>
+            </form>
+            <div class="region-confirm" id="region-confirm" hidden>
+              <p id="region-confirm-name"></p>
+              <div class="row">
+                <label>Minimum zoom <input type="number" id="region-min-zoom" min="0" max="15" value="0" step="1"></label>
+                <label>Maximum zoom <input type="number" id="region-zoom" min="0" max="15" value="14" step="1"></label>
+                <label>File name <input type="text" id="region-filename" maxlength="100"></label>
+                <label class="sdk-choice-row"><input type="checkbox" id="region-replace"><span class="sdk-choice-text">Replace a file already there with that name</span></label>
+              </div>
+              <span class="sdk-hint">Higher zoom keeps more detail and makes a far bigger file.</span>
+              <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Maximum zoom is how much detail the cut keeps, not how far it covers. 10 or below shows towns and the roads between them, not individual streets; 14, the default, shows streets and buildings; 15 is the most detail this can offer.</p><p>Minimum zoom trims the shallow end: leave it at 0 for a file meant to stand alone, or raise it when a wider, lower-zoom file already covers those zooms. Check size shows the real cost before anything downloads.</p></div></details>
+              <div class="row">
+                <button class="btn btn-small" type="button" id="region-estimate-btn">Check size</button>
+                <span class="status" id="region-estimate-status" role="status"></span>
+              </div>
+              <div class="row">
+                <button class="btn btn-primary btn-small" type="button" id="region-cut-btn" disabled>Cut and add</button>
+                <button class="btn btn-small" type="button" id="region-cancel-btn">Cancel</button>
+              </div>
+            </div>
+            <div class="region-progress" id="region-progress" hidden>
+              <p id="region-progress-name"></p>
+              <progress class="sdk-progress" max="100" value="0" id="region-progress-bar" aria-label="Progress"></progress>
+              <p class="sdk-hint" id="region-progress-message"></p>
+            </div>
+          </section>
+        </div>
+
+        <!-- Itinerary's place: the flight schedule (plan-flight-lookup.md, step 5), one for the whole host, learned from every
+             environment's saved flights; drawn by /flight-schedule.js on /api/host/flight-schedule. -->
+        <div data-part="module-travel">
+          <section class="sdk-section flight-schedule" aria-labelledby="flight-schedule-title" id="flight-schedule-section" hidden>
+            <div class="section-head">
+              <h4 class="sdk-section-title" id="flight-schedule-title">Flight schedule</h4>
+            </div>
+            <span class="status" id="flight-schedule-status" role="status" aria-live="polite"></span>
+            <p id="flight-schedule-count">This server has learned 0 flights from saved trips.</p>
+            <span class="sdk-hint">Learned from flights people save; never who flew.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>Flights people save in their trips teach this server when each flight number usually flies, so a later lookup can fill it in. It keeps the airline, the airports, the times and the terminal.</p></div></details>
+            <form class="flight-forget" id="flight-forget-form" autocomplete="off">
+              <label class="sdk-label" for="flight-forget-number">Flight number</label>
+              <div class="hc-inline">
+                <input id="flight-forget-number" type="text" maxlength="20" placeholder="WN 2483" autocapitalize="characters" spellcheck="false">
+                <button class="btn" type="submit">Forget a flight</button>
+              </div>
+            </form>
+            <div class="row danger-row"><button class="btn btn-small btn-danger" id="flight-clear" type="button">Clear all</button></div>
+          </section>
+        </div>
+
+        <!-- You: the host admin's own account. -->
+        <div data-part="you">
+          <section class="sdk-section" aria-labelledby="you-title">
+            <h4 class="sdk-section-title" id="you-title">Signed in</h4>
+            <p class="hc-you" id="you-login"></p>
+            <div class="row"><button class="btn" id="host-logout" type="button"><i class="fa-solid fa-right-from-bracket fa-fw" aria-hidden="true"></i><span>Sign out of the host</span></button></div>
+          </section>
+          <section class="sdk-section" id="host-mfa-panel" aria-labelledby="host-mfa-title" hidden>
+            <div class="section-head">
+              <h4 class="sdk-section-title" id="host-mfa-title">Two-step sign-in</h4>
+              <span class="sdk-status" id="host-mfa-state">off</span>
+              <span class="status" id="host-mfa-status"></span>
+            </div>
+            <span class="sdk-hint" id="host-mfa-hint">A code from an app after your password.</span>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>A code from an authenticator app after the password, for this host admin account. HOST_MFA_REQUIRED on the server makes it mandatory for every host admin.</p></div></details>
+            <div class="row">
+              <button class="btn btn-primary btn-small" id="host-mfa-on" type="button" hidden>Turn on</button>
+              <button class="btn btn-small" id="host-mfa-off" type="button" hidden>Turn off</button>
+              <button class="btn btn-danger btn-small" id="host-mfa-reset" type="button" hidden>Reset my second factor</button>
+            </div>
+            <div class="mfa-block" id="host-mfa-block" hidden></div>
+          </section>
+        </div>
       </div>
+
+      <template id="tpl-ai-service">
+        <form class="ai-service" autocomplete="off">
+          <div class="ai-service-head">
+            <strong data-slot="name"></strong>
+            <span class="sdk-status" data-slot="offered"></span>
+          </div>
+          <div class="ai-key" data-slot="address-row" hidden>
+            <label class="ai-label" for="ai-address-compatible">Address</label>
+            <input id="ai-address-compatible" name="address" type="url" maxlength="300" placeholder="https://">
+            <p class="sdk-hint">The server's root, or ending in /v1.</p>
+          </div>
+          <div class="ai-key" data-slot="workspace-row" hidden>
+            <label class="ai-label" for="ai-workspace-anthropic">Workspace id</label>
+            <input id="ai-workspace-anthropic" name="workspace" type="text" maxlength="100" placeholder="wrkspc_..." autocomplete="off" spellcheck="false">
+            <p class="sdk-hint">Only for a key made at the organisation level.</p>
+            <details class="sdk-more"><summary>More</summary><div class="sdk-more-body"><p>A key made at the organisation level in the Anthropic console must name a workspace. A key made inside a workspace needs nothing here.</p></div></details>
+          </div>
+          <div class="ai-key">
+            <div class="ai-label">Key</div>
+            <div class="ai-key-row">
+              <span class="sdk-status" data-slot="key-state">not set</span>
+              <input name="key" type="password" maxlength="300" placeholder="paste a new key" autocomplete="new-password" aria-label="Key" hidden>
+              <button class="btn btn-small" type="button" data-action="key-replace">Set a key</button>
+              <button class="btn btn-small btn-danger" type="button" data-action="key-clear" hidden>Remove the key</button>
+            </div>
+            <p class="sdk-hint" data-slot="key-help"></p>
+          </div>
+          <div class="ai-model">
+            <div class="ai-label">Model</div>
+            <div class="ai-model-row">
+              <select name="model" aria-label="Model"></select>
+              <input name="model-text" type="text" maxlength="100" placeholder="the model's name" aria-label="Model" hidden>
+              <button class="btn btn-small" type="button" data-action="models-refresh" title="Load the list of models again"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
+            </div>
+            <p class="sdk-hint" data-slot="models-hint"></p>
+            <button class="linklike" type="button" data-action="model-manual" hidden>Type a model name instead</button>
+          </div>
+          <div class="row"><button class="btn btn-primary btn-small" type="submit">Save</button><span class="status" data-slot="status" role="status"></span></div>
+        </form>
+      </template>
     </div>
   </main>
 
