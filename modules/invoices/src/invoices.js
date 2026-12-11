@@ -988,8 +988,9 @@
   async function openShare() {
     const inv = openInvoice();
     if (!inv || !mayShare(inv)) return;
-    // The copy is the invoice as it is when the link is made; a payment recorded later shows only once the maker updates it.
-    await host.share.page({ title: 'Share this invoice', list: SHARE_KINDS, words: { section: 'part', row: 'row' }, build: ({ leftOut }) => shareDocument(inv, fmt, leftOut) });
+    // The copy is the invoice as it is when the link is made; a payment recorded later shows only once the maker updates it. The
+    // links are made about this invoice, so "Links already made" lists its links only.
+    await host.share.page({ title: 'Share this invoice', list: SHARE_KINDS, words: { section: 'part', row: 'row' }, about: inv.id, build: () => shareDocument(inv, fmt) });
   }
 
   // --- Logo (the module's own page) ----------------------------------------------------------------------------------------------

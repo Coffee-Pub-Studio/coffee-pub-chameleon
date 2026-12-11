@@ -53,8 +53,8 @@ const code = (f) => read(f).replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g
 const lum = (rgb) => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb || ''); return m ? (0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]) / 255 : null; };
 const WHITE = 'rgb(255, 255, 255)';
 const DOC = { title: 'Rome in May', when: '3 to 9 May 2027', sections: [{ heading: 'Saturday 3 May', note: 'Arrive in the morning.', rows: [
-  { id: 'plan:1', time: '10:40', icon: 'plane', title: 'Fly to Rome', lines: [{ kind: 'plan', label: 'From', text: 'Oslo' }, { kind: 'plan', label: 'To', text: 'Fiumicino' }] },
-  { id: 'plan:2', time: '14:00', icon: 'bed', title: 'Hotel Roma', lines: [{ kind: 'plan', text: 'Check in' }] }] }] };
+  { id: 'plan:1', time: '10:40', icon: 'plane', title: 'Fly to Rome', blocks: [{ type: 'field', kind: 'plan', label: 'From', text: 'Oslo' }, { type: 'field', kind: 'plan', label: 'To', text: 'Fiumicino' }] },
+  { id: 'plan:2', time: '14:00', icon: 'bed', title: 'Hotel Roma', blocks: [{ type: 'field', kind: 'plan', text: 'Check in' }] }] }] };
 // The boxes that carry the module onto the paper (the module frame and every box around it) and whatever inside it is a page tall: none may be coloured.
 const COVERS = `(() => { const f = document.querySelector('.mf-printing'); if (!f) return ['no .mf-printing']; const chain = []; for (let e = f; e; e = e.parentElement) chain.push(e); const bad = []; for (const e of [...chain, ...f.querySelectorAll('*')]) { const c = getComputedStyle(e).backgroundColor; if (c !== 'rgba(0, 0, 0, 0)' && c !== 'rgb(255, 255, 255)' && (chain.includes(e) || e.getBoundingClientRect().height > 300)) bad.push(e.tagName + '.' + e.className + ' ' + c); } return bad; })()`;
 const PAINT = `(() => { const g = (e) => getComputedStyle(e); const h = document.documentElement; return { html: g(h).backgroundColor, body: g(document.body).backgroundColor, text: g(document.body).color, mode: h.dataset.themeMode || null, printing: h.hasAttribute('data-mf-printing') }; })()`;

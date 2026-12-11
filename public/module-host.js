@@ -1513,6 +1513,12 @@ function cleanShareKinds(list) {
   }
   return out;
 }
+// What a shared page is about (host.share.page's `about`): the module's own id, in the server's shape (server/page-share.js, cleanAbout), or null.
+function cleanShareAbout(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v !== 'string' || !/^[A-Za-z0-9_:.-]{1,64}$/.test(v)) throw Object.assign(new Error('"about" must be an id: letters, digits and _ : . - only, at most 64.'), { status: 400 });
+  return v;
+}
 // The words for what a page is made of ({ section: 'day', row: 'thing' }), for the sheet's plain sentence.
 function cleanShareWords(w) {
   const one = (v, d) => (typeof v === 'string' && /^[A-Za-z][A-Za-z -]{0,29}$/.test(v.trim()) ? v.trim().toLowerCase() : d);
@@ -2454,9 +2460,10 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     },
     // A page shared by a link (plan-share-link.md; host.share.page): the one share sheet, drawn in this page. The module's `build` runs in the module:
     // the sheet asks for a document by the 'sharebuild' event ({ id, included, leftOut }) and the module answers with 'share.built' ({ id, document|error }).
-    async 'share.page'({ title, list, words }) {
+    // `about` (optional): the module's id of what it shares; the links are made about it and the list shows only its links.
+    async 'share.page'({ title, list, words, about }) {
       const holder = pageMode ? container : frame;
-      const spec = { title, list: cleanShareKinds(list), words: cleanShareWords(words), build: (arg) => askBuild(arg) };
+      const spec = { title, list: cleanShareKinds(list), words: cleanShareWords(words), about: cleanShareAbout(about), build: (arg) => askBuild(arg) };
       lastShareSpec = spec;
       const { sharePage } = await import('/share-sheet.js');
       return sharePage({ doc: holder.ownerDocument, place: { module: module.id, space: spaceId }, spec, onChange: () => send('sharechanged', {}), returnFocus: () => holder });

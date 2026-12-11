@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 
 const src = new URL('../src/', import.meta.url);
 const read = (n) => fs.readFileSync(new URL(n, src), 'utf8');
@@ -234,18 +235,44 @@ test('a shared page with nothing switched on shows the plan only: days, times, t
   const d = docOf({});
   assert.equal(d.title, 'Lisbon in October');
   assert.ok(d.sections.length >= 3 && d.sections.every((s) => s.heading && s.rows.length));
-  assert.deepEqual([...new Set(rowsOf(d).flatMap((r) => r.lines.map((l) => l.kind)))], ['plan']);
+  assert.deepEqual([...new Set(rowsOf(d).flatMap((r) => r.blocks.map((b) => b.kind)))], ['plan']);
   const text = JSON.stringify(d);
   for (const secret of ['Mia', 'prawns', '640', '900', 'Rua 1 de Dezembro 123', 'Av. Almirante Reis 1', 'Seat', 'Class']) assert.ok(!text.includes(secret), `${secret} stays out`);
 });
 
-test('each detail switched on adds only its own lines, tagged with its kind', () => {
-  for (const [on, kind, needle] of [['address', 'address', 'Rua 1 de Dezembro 123'], ['refs', 'refs', 'Mia'], ['notes', 'notes', 'prawns'], ['costs', 'costs', '640'], ['people', 'people', 'For ']]) {
+test('each detail switched on adds only its own blocks, tagged with its kind: fields, and a note as a paragraph', () => {
+  for (const [on, kind, needle, type] of [['address', 'address', 'Rua 1 de Dezembro 123', 'field'], ['refs', 'refs', 'Mia', 'field'], ['notes', 'notes', 'prawns', 'paragraph'], ['costs', 'costs', '640', 'field'], ['people', 'people', 'For ', 'field']]) {
     const d = docOf({ [on]: true });
-    const lines = rowsOf(d).flatMap((r) => r.lines);
-    assert.ok(lines.some((l) => l.kind === kind && l.text.includes(needle)), `${on} adds a ${kind} line with ${needle}`);
-    assert.ok(lines.every((l) => l.kind === 'plan' || l.kind === kind), `${on} adds nothing else`);
+    const blocks = rowsOf(d).flatMap((r) => r.blocks);
+    assert.ok(blocks.some((b) => b.kind === kind && b.type === type && b.text.includes(needle)), `${on} adds a ${kind} ${type} with ${needle}`);
+    assert.ok(blocks.every((b) => b.kind === 'plan' || b.kind === kind), `${on} adds nothing else`);
   }
+  const fields = rowsOf(docOf({ address: true })).flatMap((r) => r.blocks).filter((b) => b.kind === 'address');
+  assert.ok(fields.length && fields.every((b) => b.label === 'Address'), 'an address is a field labelled Address');
+});
+
+// The document is the server's one shape (server/page-share.js, cleanDocument): every detail on, nothing changed by the check.
+test('the shared page is accepted by the server as it is built', () => {
+  const require = createRequire(import.meta.url);
+  const { cleanDocument } = require('../../../server/page-share.js');
+  const all = ['plan', 'address', 'refs', 'people', 'notes', 'costs'];
+  const d = docOf({ address: true, refs: true, people: true, notes: true, costs: true });
+  assert.deepEqual(cleanDocument(d, all, []), JSON.parse(JSON.stringify(d)), 'kept exactly as built');
+  const plain = cleanDocument(d, ['plan'], []);
+  assert.ok(rowsOf(plain).every((r) => r.blocks.every((b) => b.kind === 'plan')), 'with only the plan on, the server drops the rest too');
+});
+
+test('a note\'s Markdown becomes the blocks the page\'s notes() makes (host.share.blocks), else one paragraph', () => {
+  const md = (t) => [{ type: 'paragraph', kind: 'notes', text: [{ text: t.slice(0, 6), marks: ['bold'] }] }, { type: 'list', kind: 'notes', items: [{ text: 'one' }] }];
+  const v = shareView(plan, { ...shareDefaults('share'), details: { ...shareDefaults('share').details, notes: true } });
+  const d = shareDocument(v, { ...say, notes: md });
+  const notes = rowsOf(d).flatMap((r) => r.blocks).filter((b) => b.kind === 'notes');
+  assert.ok(notes.length >= 2 && notes.some((b) => b.type === 'list'), 'the blocks notes() made are used');
+  const { cleanDocument } = createRequire(import.meta.url)('../../../server/page-share.js');
+  assert.doesNotThrow(() => cleanDocument(d, ['plan', 'notes'], []));
+  const none = shareDocument(v, { ...say, notes: () => [] });
+  assert.ok(rowsOf(none).flatMap((r) => r.blocks).some((b) => b.kind === 'notes' && b.type === 'paragraph'), 'nothing back: one paragraph');
+  assert.ok(read('travel.js').includes("notes: (md) => host.share.blocks(md, { kind: 'notes' })"), 'the page hands notes to host.share.blocks');
 });
 
 test('a stay is one row on every night with one id, so leaving it out leaves out all of them', () => {
@@ -259,17 +286,20 @@ test('the text is safe for the server: one line where a line is wanted, no HTML,
   const v = shareView({ ...plan, items: [...items, nasty] }, { ...shareDefaults('share'), details: { notes: true } });
   const d = shareDocument(v, { ...say, title: `T<i> ${'t'.repeat(400)}` });
   const row = rowsOf(d).find((r) => r.id === 'x1');
-  assert.ok(row && !/[\n<]/.test(row.title) && Array.from(row.title).length <= 300);
-  const note = row.lines.find((l) => l.kind === 'notes');
-  assert.ok(Array.from(note.text).length <= 2000 && !/<\s*[/?!A-Za-z]/.test(note.text) && note.text.includes('\n'), 'a note keeps its line breaks, not its tags');
-  assert.ok(Array.from(d.title).length <= 200 && !/<\s*[A-Za-z]/.test(d.title));
+  assert.ok(row && !/\n/.test(row.title) && Array.from(row.title).length <= 300);
+  assert.ok(row.title.includes('<b>here</b>'), 'a "<" stays as written: the page draws text as text');
+  const note = row.blocks.find((b) => b.kind === 'notes');
+  assert.ok(note.type === 'paragraph' && Array.from(note.text).length <= 2000 && note.text.includes('<script>two</script>') && note.text.includes('\n'), 'a note keeps its line breaks and its words as written');
+  assert.ok(Array.from(d.title).length <= 200 && d.title.startsWith('T<i> '));
   for (const r of rowsOf(d)) {
     assert.match(r.id, /^[A-Za-z0-9_:.-]{1,100}$/);
     if (r.icon !== undefined) assert.match(r.icon, /^[a-z0-9][a-z0-9-]{0,39}$/);
-    assert.ok(r.lines.length <= 20 && r.title.trim() && !/[\n\t]/.test(r.title) && (r.time === undefined || !/[\n\t]/.test(r.time)));
-    for (const l of r.lines) assert.ok(l.text.trim() && ['plan', 'address', 'refs', 'people', 'notes', 'costs'].includes(l.kind));
+    assert.ok(r.blocks.length <= 100 && r.title.trim() && !/[\n\t]/.test(r.title) && (r.time === undefined || !/[\n\t]/.test(r.time)));
+    for (const b of r.blocks) assert.ok(['field', 'paragraph'].includes(b.type) && b.text.trim() && ['plan', 'address', 'refs', 'people', 'notes', 'costs'].includes(b.kind));
   }
   assert.deepEqual(Object.keys(d).sort(), ['sections', 'title', 'when']);
+  const { cleanDocument } = createRequire(import.meta.url)('../../../server/page-share.js');
+  assert.doesNotThrow(() => cleanDocument(d, ['plan', 'notes'], []), 'the server takes it, tags and long notes and all');
 });
 
 test('the days come in order, with what has no day last', () => {

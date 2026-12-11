@@ -300,17 +300,21 @@
   // `f` the page's wording, so this stays pure and a reader's clock is not guessed here:
   //   title      the plan's own title (never the space's name), `when` the dates line,
   //   dayHeading(day, n, total), jointHeading(joint), unscheduledHeading, time(HH:MM), longDay(day), money(n), later(days),
-  //   list(names) 'A, B and C', nights(n).
-  // A row is { id, time?, icon?, title, lines: [{ kind, label?, text }] }; a `kind` is a sheet switch's id ('plan', 'address',
-  // 'refs', 'people', 'notes', 'costs'), so the sheet and the server can drop what is switched off. A stay is one row on each of its
-  // days, all with the stay's id, so leaving it out leaves out every night. Text is made safe for the server's rules (one line
-  // where one is wanted, no angle brackets that read as HTML, within the length limits): never a reason for a refusal.
-  const SHARE_TEXT = { title: 200, when: 200, heading: 200, note: 1000, time: 40, rowTitle: 300, label: 80, text: 2000, lines: 20 };
+  //   list(names) 'A, B and C', nights(n), notes(markdown) -> blocks of kind 'notes' (host.share.blocks; optional).
+  // A row is { id, time?, icon?, title, blocks } in the block model (plan-shared-pages-rich.md, "The contract"; drawn by the core's
+  // shared document): what a person needs on the day as `field` blocks (a label such as Address, Booking or Cost and its words; the
+  // plan's summary line and who it is for with no label), and a note as the blocks its Markdown makes (`f.notes`), else a
+  // `paragraph` with its line breaks kept. A block's `kind` is a
+  // sheet switch's id ('plan', 'address', 'refs', 'people', 'notes', 'costs'), so the sheet and the server can drop what is
+  // switched off. A stay is one row on each of its days, all with the stay's id, so leaving it out leaves out every night. Text is
+  // made fit for the server's rules (one line where one is wanted, no control characters, within the length limits): never a
+  // reason for a refusal. A "<" is a character like any other: the page draws every word as text.
+  const SHARE_TEXT = { title: 200, when: 200, heading: 200, note: 1000, time: 40, rowTitle: 300, label: 80, text: 2000, blocks: 100 };
   function sharePlain(v, max, many) {
     let s = String(v === null || v === undefined ? '' : v).normalize('NFC');
     s = s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F‪-‮⁦-⁩]/g, '');
     s = many ? s.replace(/\r\n?/g, '\n').replace(/\t/g, ' ') : s.replace(/\s+/g, ' ');
-    s = s.replace(/<(?=\s*[/?!A-Za-z])/g, '‹').trim();
+    s = s.trim();
     const chars = Array.from(s);
     return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : s;
   }
@@ -320,11 +324,20 @@
     const say = (name, ...a) => (typeof w[name] === 'function' ? w[name](...a) : '');
     const line = (kind, text, label) => {
       const t = sharePlain(text, SHARE_TEXT.text, true);
-      return t ? { kind, ...(label ? { label: sharePlain(label, SHARE_TEXT.label, false) } : {}), text: t } : null;
+      const l = label ? sharePlain(label, SHARE_TEXT.label, false) : '';
+      return t ? { type: 'field', kind, ...(l ? { label: l } : {}), text: t } : null;
+    };
+    const para = (kind, text) => {
+      const t = sharePlain(text, SHARE_TEXT.text, true);
+      return t ? { type: 'paragraph', kind, text: t } : null;
     };
     const rowOf = (e) => {
-      const lines = [];
-      const add = (l) => { if (l && lines.length < SHARE_TEXT.lines) lines.push(l); };
+      const blocks = [];
+      let count = 0; // the server counts the blocks inside a quote too
+      const add = (b) => {
+        const n = b ? 1 + (Array.isArray(b.blocks) ? b.blocks.length : 0) : 0;
+        if (n && count + n <= SHARE_TEXT.blocks) { count += n; blocks.push(b); }
+      };
       const later = e.untilDays ? ` ${say('later', e.untilDays)}` : '';
       let time = e.span === 'middle' ? '' : say('time', e.time);
       if (e.until && !e.span) time = `${time}${time ? ' to ' : ''}${say('time', e.until)}${later}`;
@@ -346,14 +359,20 @@
         if (e.ref) add(line('refs', e.ref, 'Booking'));
         if (e.reservedAs) add(line('refs', e.reservedAs, 'Under'));
         if (e.people && e.people.length) add(line('people', `For ${say('list', e.people)}`));
-        if (e.notes) add(line('notes', e.notes));
         if (e.cost) {
           if (e.cost.amount) add(line('costs', say('money', e.cost.amount), 'Cost'));
           if (e.cost.estimate) add(line('costs', say('money', e.cost.estimate), 'Estimate'));
           if (e.cost.paidBy) add(line('costs', e.cost.paidBy, 'Paid by'));
         }
+        if (e.notes) {
+          // Last, so the fields above sit in one grid. A note is Markdown: the page's `notes(text)` turns it into blocks
+          // (host.share.blocks), else it is one paragraph.
+          const md = typeof w.notes === 'function' ? w.notes(e.notes) : null;
+          if (Array.isArray(md) && md.length) md.forEach(add);
+          else add(para('notes', e.notes));
+        }
       }
-      const row = { id: String(e.id), title: sharePlain(e.span === 'middle' ? `Staying at ${e.title}` : e.title || e.label || 'Untitled', SHARE_TEXT.rowTitle, false) || 'Untitled', lines };
+      const row = { id: String(e.id), title: sharePlain(e.span === 'middle' ? `Staying at ${e.title}` : e.title || e.label || 'Untitled', SHARE_TEXT.rowTitle, false) || 'Untitled', blocks };
       const t = sharePlain(time, SHARE_TEXT.time, false);
       if (t) row.time = t;
       if (typeof e.icon === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(e.icon)) row.icon = e.icon;

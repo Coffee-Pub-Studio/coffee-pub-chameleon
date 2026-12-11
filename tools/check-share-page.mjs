@@ -3,8 +3,11 @@
  * check-share-page.mjs -- shared pages (documentation/plans/plan-share-link.md, steps 1 and 2; server/page-share.js on the
  * shared link piece, server/share-links.js), live against throwaway servers (DATA_DIR under the temp folder, no LiveKit, no
  * outside service), plus the pieces on their own.
- * The pieces: the document check (cleanDocument) keeps only the shape, drops a line whose kind is off and a row left out,
- * and refuses HTML, a file, an unknown field, control characters and what is over a limit; LinkRecords' end (a link with
+ * The pieces: the document check (cleanDocument, documentation/plans/plan-shared-pages-rich.md step 1) takes every block
+ * type at its limits and refuses one over, refuses an unknown type or field, a bad or credentialed link, a 4-deep list,
+ * columns in columns, a table row of the wrong length, an unknown tone, control and bidi characters and the old shape;
+ * keeps text that reads as HTML as literal text; drops a block whose kind is off (inside columns and quotes too), a row
+ * left out and a row left empty; refuses leaving out a required row or a row of a required section; `about`; LinkRecords' end (a link with
  * no end only where the kind allows it, an ended link finds nothing); the owner's copy leaves the shared pages out.
  * Server S, one environment, with the Itinerary (`travel`): its `share` permission off for members, on for moderators,
  * never a guest's or an agent's; the signed-in routes refused for signed out, a guest pass, the access key, an agent's
@@ -42,44 +45,194 @@ const LOCKED = { error: 'This link needs its password.', password: true };
 const TOO_MANY = { error: 'Too many tries. Wait a few minutes.' };
 
 // --- the pieces on their own ------------------------------------------------------------------------------------------
-const { cleanDocument } = require('../server/page-share.js');
+const { cleanDocument, cleanAbout, keptShape, LIMIT } = require('../server/page-share.js');
 const { LinkRecords } = require('../server/share-links.js');
 const { fileAllowed } = require('../server/environment-export.js');
 
+const field = (kind, text, label) => ({ type: 'field', kind, ...(label ? { label } : {}), text });
 const DOC = {
   title: 'Rome in May',
   when: '3 to 9 May',
   sections: [
     { heading: 'Saturday 3 May', note: 'Arrive', rows: [
-      { id: 'plan:1', time: '10:40', icon: 'plane', title: 'Fly to Rome', lines: [{ kind: 'plan', label: 'From', text: 'Oslo' }, { kind: 'confirm', label: 'Booking', text: 'XK3J9' }, { kind: 'costs', text: '€240' }] },
-      { id: 'plan:2', title: 'Hotel Roma', lines: [{ kind: 'plan', text: 'Check in' }, { kind: 'notes', text: 'Ask for a quiet floor\nnear the back' }] },
+      { id: 'plan:1', time: '10:40', icon: 'plane', title: 'Fly to Rome', blocks: [field('plan', 'Oslo <b>Gardermoen</b>', 'From'), field('confirm', 'XK3J9', 'Booking'), field('costs', '€240')] },
+      { id: 'plan:2', title: 'Hotel Roma', blocks: [{ type: 'paragraph', kind: 'plan', text: 'Check in' }, { type: 'paragraph', kind: 'notes', text: 'Ask for a quiet floor\nnear the back' }] },
     ] },
-    { heading: 'Sunday 4 May', rows: [{ id: 'plan:3', time: '09:00', title: 'Vatican', lines: [] }] },
+    { heading: 'Sunday 4 May', rows: [{ id: 'plan:3', time: '09:00', title: 'Vatican', blocks: [] }] },
   ],
 };
 {
   const kept = cleanDocument(DOC, ['plan'], ['plan:2']);
   same(kept.sections[0].rows.map((r) => r.id), ['plan:1'], 'a row left out is dropped');
-  same(kept.sections[0].rows[0].lines, [{ kind: 'plan', label: 'From', text: 'Oslo' }], 'a line whose kind is off is dropped, whatever the module sent');
+  same(kept.sections[0].rows[0].blocks, [field('plan', 'Oslo <b>Gardermoen</b>', 'From')], 'a block whose kind is off is dropped, whatever the module sent; a "<" stays as written');
   same(Object.keys(kept).sort(), ['sections', 'title', 'when'], 'the document keeps only its shape');
-  same(kept.sections[1].rows[0], { id: 'plan:3', time: '09:00', title: 'Vatican', lines: [] }, 'a row as it was sent');
-  const refused = (doc, msg, label) => { assert.throws(() => cleanDocument(doc, ['plan'], []), (err) => err.status === 400 && msg.test(err.message), label); n += 1; };
-  const row = (r) => ({ title: 'T', sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', lines: [], ...r }] }] });
-  refused({ ...DOC, title: '<b>Rome</b>' }, /plain text: it can't hold HTML/, 'HTML in the title is refused');
-  refused(row({ lines: [{ kind: 'plan', text: 'see <img src=x onerror=alert(1)>' }] }), /can't hold HTML/, 'HTML in a line is refused');
-  refused(row({ lines: [{ kind: 'plan', text: 'x <!-- y -->' }] }), /can't hold HTML/, 'an HTML comment is refused');
+  same(kept.sections[1].rows[0], { id: 'plan:3', time: '09:00', title: 'Vatican', blocks: [] }, 'a row with a title and no blocks stays, as it was sent');
+
+  const refused = (doc, msg, label, o = {}) => { assert.throws(() => cleanDocument(doc, o.included || ['plan'], o.leftOut || []), (err) => err.status === (o.status || 400) && msg.test(err.message), label); n += 1; };
+  const row = (r) => ({ title: 'T', sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', blocks: [], ...r }] }] });
+  const one = (b) => row({ blocks: [{ kind: 'plan', ...b }] });
+  const keep = (b, included = ['plan']) => cleanDocument(one(b), included, []).sections[0].rows[0]?.blocks[0];
+  const bad = (b, msg, label) => refused(one(b), msg, label);
+  const runs = (count, size, extra = {}) => Array.from({ length: count }, () => ({ text: 'x'.repeat(size), ...extra }));
+
+  // The shape around the blocks.
   refused(row({ src: '/api/modules/vault/library/abc/content' }), /can't take "sections\[0\]\.rows\[0\]\.src"/, 'an unknown field on a row is refused, not ignored');
-  refused(row({ lines: [{ kind: 'plan', text: 'x', file: { id: 'f'.repeat(24) } }] }), /can't take/, 'a file on a line is refused');
   refused({ ...DOC, files: [] }, /can't take "document\.files"/, 'an unknown field on the document is refused');
+  refused({ ...DOC, pictures: [{ id: 'p1', from: 'upload:abc' }] }, /can't take "document\.pictures"/, 'pictures are not taken yet (step 4)');
+  refused(row({ lines: [{ kind: 'plan', text: 'x' }] }), /can't take "sections\[0\]\.rows\[0\]\.lines"/, 'the old shape (rows of lines) is refused');
+  refused(row({ blocks: undefined }), /"sections\[0\]\.rows\[0\]\.blocks" must be a list/, 'a row needs its blocks');
   refused({ ...DOC, title: 'x‮y' }, /characters a shared page can't show/, 'a character that turns text around is refused');
+  refused({ ...DOC, title: 'x\u0007y' }, /characters a shared page can't show/, 'a control character is refused');
   refused({ ...DOC, title: 'two\nlines' }, /characters a shared page can't show/, 'a title over two lines is refused');
   refused({ ...DOC, title: 'x'.repeat(201) }, /over 200 characters/, 'a title over its limit is refused');
   refused(row({ id: '../x' }), /row's id/, 'a row id that is not one is refused');
   refused(row({ icon: 'x"y' }), /icon's name/, 'an icon that is not a name is refused');
-  refused(row({ lines: [{ kind: 'Plan!', text: 'x' }] }), /kind of detail/, 'a line with no good kind is refused');
   refused(row({ title: 42 }), /must be text/, 'a title that is not text is refused');
+  refused(row({ required: 'yes' }), /"sections\[0\]\.rows\[0\]\.required" must be true or false/, 'required is true or false');
   refused('<html>', /Send the page as a document/, 'a document that is not one is refused');
   refused({ title: 'T', sections: Array.from({ length: 401 }, () => ({ heading: 'h', rows: [] })) }, /at most 400 sections/, 'over 400 sections is refused');
+  refused({ title: 'T', sections: [{ heading: 'h', rows: Array.from({ length: 2001 }, (_, i) => ({ id: `r${i}`, title: 'x', blocks: [] })) }] }, /at most 2000 rows/, 'over 2000 rows is refused');
+
+  // Text that reads as HTML is just text: kept exactly, never refused (nothing draws it as HTML).
+  const SCRIPT = '<script>alert(1)</script>';
+  const literal = cleanDocument({ title: SCRIPT, sections: [{ heading: '<b>H</b>', rows: [{ id: 'a', title: '<img src=x onerror=alert(1)>', blocks: [
+    { type: 'paragraph', kind: 'plan', text: [{ text: SCRIPT, marks: ['bold'] }, { text: ' <!-- x -->' }] },
+    { type: 'table', kind: 'plan', head: ['<th>'], rows: [['<td>']] },
+  ] }] }] }, ['plan'], []);
+  same([literal.title, literal.sections[0].heading, literal.sections[0].rows[0].title, literal.sections[0].rows[0].blocks[0].text[0].text, literal.sections[0].rows[0].blocks[0].text[1].text, literal.sections[0].rows[0].blocks[1].head[0]],
+    [SCRIPT, '<b>H</b>', '<img src=x onerror=alert(1)>', SCRIPT, ' <!-- x -->', '<th>'], 'a <script>, a tag and a comment are kept as literal text');
+
+  // Inline text: runs, marks, links.
+  same(keep({ type: 'paragraph', text: [{ text: 'a', marks: ['code', 'bold'] }, { text: 'b', marks: [] }, { text: 'c', link: 'HTTPS://Example.com/a?b=1#c' }] }).text,
+    [{ text: 'a', marks: ['bold', 'code'] }, { text: 'b' }, { text: 'c', link: 'https://example.com/a?b=1#c' }], 'runs: marks kept in one order, none dropped to nothing, a link kept as the browser reads it');
+  same(keep({ type: 'paragraph', text: [{ text: 'mail', link: 'mailto:ana@example.com' }, { text: 'web', link: 'http://example.com' }] }).text.map((r) => r.link), ['mailto:ana@example.com', 'http://example.com/'], 'mailto and http links are taken');
+  for (const [href, label] of [['javascript:alert(1)', 'javascript:'], ['data:text/html,x', 'data:'], ['/relative', 'a relative address'], ['//example.com/x', 'an address with no scheme'],
+    ['ftp://example.com', 'ftp:'], ['https://user:pw@example.com', 'a password in it'], ['https://user@example.com', 'a user name in it'], [' https://example.com', 'a space before it'],
+    ['https://example.com/a b', 'a space in it'], ['https://exa‮mple.com', 'a character that turns text around'], ['https://', 'no host'], [42, 'a number'], [`https://example.com/${'a'.repeat(1981)}`, 'over 2000 characters']]) {
+    bad({ type: 'paragraph', text: [{ text: 'x', link: href }] }, href === `https://example.com/${'a'.repeat(1981)}` ? /over 2000 characters/ : /must be a whole https, http or mailto address, with no user name or password in it/, `a link that is ${label} is refused`);
+  }
+  same(keep({ type: 'paragraph', text: [{ text: 'x', link: `https://example.com/${'a'.repeat(1980)}` }] }).text[0].link.length, 2000, 'a link of 2000 characters is taken');
+  bad({ type: 'paragraph', text: [{ text: 'x', marks: ['underline'] }] }, /may list only bold, italic, strike and code/, 'an unknown mark is refused');
+  bad({ type: 'paragraph', text: [{ text: 'x', marks: ['bold', 'bold'] }] }, /each once/, 'a mark twice is refused');
+  bad({ type: 'paragraph', text: [{ text: 'x', colour: 'red' }] }, /can't take ".*text\[0\]\.colour"/, 'an unknown field on a run is refused');
+  bad({ type: 'paragraph', text: [{ text: '' }] }, /can't be empty/, 'an empty run is refused');
+  bad({ type: 'paragraph', text: [] }, /can't be empty/, 'empty runs are refused');
+  bad({ type: 'paragraph', text: [{ text: 'a\u0000b' }] }, /characters a shared page can't show/, 'a control character in a run is refused');
+  same(keep({ type: 'paragraph', text: [{ text: 'a', marks: ['bold'] }, { text: ' ' }, { text: 'b', marks: ['italic'] }] }).text[1], { text: ' ' }, 'a run that is only a space is taken (the one between "**a** *b*")');
+  bad({ type: 'paragraph', text: [{ text: 'a' }, { text: '' }] }, /text\[1\]\.text" can't be empty/, 'an empty run beside others is still refused');
+  bad({ type: 'paragraph', text: [{ text: 'a' }, { text: '\u0007' }] }, /characters a shared page can't show/, 'a run of only a control character is still refused');
+  bad({ type: 'paragraph', text: [{ text: '  ' }, { text: ' ', marks: ['bold'] }] }, /can't be empty/, 'runs that are all spaces are refused (the text needs a word)');
+  bad({ type: 'paragraph', text: 'a⁦b' }, /characters a shared page can't show/, 'a character that turns text around in a block is refused');
+  same(keep({ type: 'paragraph', text: 'x'.repeat(LIMIT.run) }).text.length, 2000, 'a string of 2000 characters is taken');
+  bad({ type: 'paragraph', text: 'x'.repeat(LIMIT.run + 1) }, /over 2000 characters/, 'a string over 2000 characters is refused');
+  bad({ type: 'paragraph', text: runs(1, 2001) }, /over 2000 characters/, 'a run over 2000 characters is refused');
+  same(keep({ type: 'paragraph', text: runs(5, 2000) }).text.length, 5, '10,000 characters in a block are taken');
+  bad({ type: 'paragraph', text: [...runs(5, 2000), { text: 'y' }] }, /over 10000 characters/, 'over 10,000 characters in a block is refused');
+  same(keep({ type: 'paragraph', text: runs(200, 1) }).text.length, 200, '200 runs are taken');
+  bad({ type: 'paragraph', text: runs(201, 1) }, /more than 200 runs/, 'over 200 runs is refused');
+
+  // Each block.
+  bad({ type: 'video', src: 'x' }, /"sections\[0\]\.rows\[0\]\.blocks\[0\]\.type" must be one of: heading, paragraph, field, list, tasks, table, quote, code, divider, columns, stamp\./, 'an unknown block type is refused');
+  bad({ type: 'paragraph', text: 'x', html: '<b>x</b>' }, /can't take ".*blocks\[0\]\.html"/, 'an unknown field on a block is refused');
+  refused(row({ blocks: [{ type: 'paragraph', text: 'x' }] }), /kind of detail/, 'a block with no kind is refused');
+  bad({ type: 'paragraph', kind: 'Plan!', text: 'x' }, /kind of detail/, 'a block with no good kind is refused');
+  for (const level of [1, 2, 3]) same(keep({ type: 'heading', level, text: 'H' }), { type: 'heading', kind: 'plan', level, text: 'H' }, `a heading of level ${level}`);
+  for (const level of [0, 4, '1', undefined]) bad({ type: 'heading', level, text: 'H' }, /must be 1, 2 or 3/, `a heading of level ${level} is refused`);
+  same(keep({ type: 'paragraph', text: 'a\nb' }).text, 'a\nb', 'a paragraph may run over lines');
+  same(keep(field('plan', 'Oslo', 'From')), field('plan', 'Oslo', 'From'), 'a field');
+  bad({ type: 'field', label: 'x'.repeat(81), text: 'y' }, /over 80 characters/, 'a field label over 80 characters is refused');
+  bad({ type: 'field', label: 'a' }, /must be text/, 'a field with no text is refused');
+  same(keep({ type: 'code', text: 'if (a < b) {\n\treturn;\n}' }).text, 'if (a < b) {\n\treturn;\n}', 'code as written');
+  bad({ type: 'code', text: [{ text: 'x' }] }, /must be text/, 'code is a plain string, not runs');
+  same(keep({ type: 'code', text: 'x'.repeat(10000) }).text.length, 10000, 'code of 10,000 characters is taken');
+  bad({ type: 'code', text: 'x'.repeat(10001) }, /over 10000 characters/, 'code over 10,000 characters is refused');
+  same(keep({ type: 'divider' }), { type: 'divider', kind: 'plan' }, 'a divider');
+  bad({ type: 'divider', text: 'x' }, /can't take/, 'a divider takes nothing');
+  same(keep({ type: 'stamp', text: 'Paid', tone: 'ok' }), { type: 'stamp', kind: 'plan', text: 'Paid', tone: 'ok' }, 'a stamp');
+  for (const tone of ['neutral', 'warn', 'danger']) same(keep({ type: 'stamp', text: 'x', tone }).tone, tone, `a ${tone} stamp`);
+  bad({ type: 'stamp', text: 'Paid', tone: 'red' }, /must be one of: neutral, ok, warn, danger/, 'a stamp of an unknown tone is refused');
+  bad({ type: 'stamp', text: 'Paid' }, /must be one of/, 'a stamp with no tone is refused');
+  same(keep({ type: 'stamp', text: 'x'.repeat(40), tone: 'ok' }).text.length, 40, 'a stamp of 40 characters');
+  bad({ type: 'stamp', text: 'x'.repeat(41), tone: 'ok' }, /over 40 characters/, 'a stamp over 40 characters is refused');
+  bad({ type: 'stamp', text: 'a\nb', tone: 'ok' }, /characters a shared page can't show/, 'a stamp is one line');
+  bad({ type: 'stamp', text: [{ text: 'Paid' }], tone: 'ok' }, /must be text/, 'a stamp is plain text');
+
+  // Lists and tasks.
+  const deep = (d) => ({ text: `l${d}`, ...(d > 1 ? { items: [deep(d - 1)] } : {}) });
+  same(keep({ type: 'list', ordered: true, items: [deep(3)] }), { type: 'list', kind: 'plan', ordered: true, items: [{ text: 'l3', items: [{ text: 'l2', items: [{ text: 'l1' }] }] }] }, 'a list 3 deep');
+  same(keep({ type: 'list', ordered: false, items: [{ text: 'a' }] }), { type: 'list', kind: 'plan', items: [{ text: 'a' }] }, 'ordered: false is the same as none');
+  bad({ type: 'list', items: [deep(4)] }, /at most 3 deep/, 'a list 4 deep is refused');
+  bad({ type: 'list', items: [] }, /at least one/, 'an empty list is refused');
+  bad({ type: 'list', items: [{ text: 'a', items: [] }] }, /at least one/, 'an empty inner list is refused');
+  bad({ type: 'list', ordered: 'yes', items: [{ text: 'a' }] }, /true or false/, 'ordered is true or false');
+  bad({ type: 'list', items: [{ text: 'a', done: true }] }, /can't take/, 'an unknown field on an entry is refused');
+  const many = (count) => [{ text: 'a', items: Array.from({ length: count - 1 }, () => ({ text: 'b' })) }];
+  same(keep({ type: 'list', items: many(500) }).items[0].items.length, 499, '500 entries in a list, at every depth, are taken');
+  bad({ type: 'list', items: many(501) }, /at most 500 entries/, 'over 500 entries in a list is refused');
+  same(keep({ type: 'tasks', items: [{ done: true, text: 'Book' }, { done: false, text: [{ text: 'Pack', marks: ['italic'] }] }] }).items, [{ done: true, text: 'Book' }, { done: false, text: [{ text: 'Pack', marks: ['italic'] }] }], 'tasks');
+  bad({ type: 'tasks', items: [{ done: 'yes', text: 'x' }] }, /true or false/, 'a task is done or not');
+  bad({ type: 'tasks', items: [{ text: 'x' }] }, /true or false/, 'a task says whether it is done');
+  same(keep({ type: 'tasks', items: Array.from({ length: 500 }, () => ({ done: false, text: 'x' })) }).items.length, 500, '500 tasks are taken');
+  bad({ type: 'tasks', items: Array.from({ length: 501 }, () => ({ done: false, text: 'x' })) }, /at most 500 entries/, 'over 500 tasks is refused');
+
+  // Tables.
+  const GRID = { type: 'table', head: ['Description', [{ text: 'Amount', marks: ['bold'] }]], rows: [['Work', '€100'], ['', '']], footer: [['Total', '€100']], align: ['left', 'right'], compact: true };
+  same(keep(GRID), { kind: 'plan', ...GRID }, 'a table with a head, rows, a footer, its alignment and compact');
+  same(keep({ type: 'table', rows: [['a', 'b', 'c']] }), { type: 'table', kind: 'plan', rows: [['a', 'b', 'c']] }, 'a table with no head is as wide as its first row');
+  bad({ ...GRID, rows: [['a']] }, /has 1 cells, but the table is 2 wide/, 'a row of the wrong length is refused');
+  bad({ ...GRID, footer: [['a', 'b', 'c']] }, /has 3 cells, but the table is 2 wide/, 'a footer row of the wrong length is refused');
+  bad({ ...GRID, align: ['left'] }, /must give each of the 2 columns left, center or right/, 'alignment for the wrong number of columns is refused');
+  bad({ ...GRID, align: ['left', 'justify'] }, /left, center or right/, 'an unknown alignment is refused');
+  bad({ ...GRID, compact: 1 }, /true or false/, 'compact is true or false');
+  bad({ type: 'table', rows: [] }, /at least one column/, 'a table with nothing in it is refused');
+  bad({ type: 'table', head: ['a'], rows: [[[{ text: 'x', link: 'javascript:x' }]]] }, /https, http or mailto/, 'a bad link in a cell is refused');
+  same(keep({ type: 'table', head: Array.from({ length: 20 }, () => 'h'), rows: [] }).head.length, 20, '20 columns are taken');
+  bad({ type: 'table', head: Array.from({ length: 21 }, () => 'h'), rows: [] }, /at most 20 columns/, 'over 20 columns is refused');
+  same(keep({ type: 'table', rows: Array.from({ length: 999 }, () => ['x']), footer: [['t']] }).rows.length, 999, '1000 rows, the footer counted, are taken');
+  bad({ type: 'table', rows: Array.from({ length: 1000 }, () => ['x']), footer: [['t']] }, /at most 1000 rows/, 'over 1000 rows is refused');
+
+  // Quotes and columns.
+  same(keep({ type: 'quote', blocks: [{ type: 'paragraph', kind: 'plan', text: 'a' }, { type: 'list', kind: 'plan', items: [{ text: 'b' }] }] }).blocks.length, 2, 'a quote of a paragraph and a list');
+  bad({ type: 'quote', blocks: [{ type: 'heading', kind: 'plan', level: 1, text: 'x' }] }, /holds only paragraphs and lists/, 'a heading in a quote is refused');
+  bad({ type: 'quote', blocks: [{ type: 'quote', kind: 'plan', blocks: [{ type: 'paragraph', kind: 'plan', text: 'x' }] }] }, /holds only paragraphs and lists/, 'a quote in a quote is refused');
+  bad({ type: 'quote', blocks: [] }, /at least one/, 'an empty quote is refused');
+  const COLS = { type: 'columns', columns: [[field('plan', 'Ana', 'From'), { type: 'stamp', kind: 'plan', text: 'Paid', tone: 'ok' }], [{ type: 'table', kind: 'plan', rows: [['a', 'b']] }], []] };
+  same(keep(COLS), { kind: 'plan', ...COLS }, 'three columns, a table in one and one empty');
+  same(keep({ ...COLS, columns: COLS.columns.slice(0, 2) }).columns.length, 2, 'two columns');
+  bad({ ...COLS, columns: [[]] }, /must be 2 or 3 columns/, 'one column is refused');
+  bad({ ...COLS, columns: [[], [], [], []] }, /must be 2 or 3 columns/, 'four columns are refused');
+  bad({ type: 'columns', columns: [[{ type: 'columns', kind: 'plan', columns: [[], []] }], []] }, /columns inside columns/, 'columns in columns are refused');
+  bad({ type: 'columns', columns: [['x'], []] }, /must be a block/, 'a column holds blocks');
+
+  // How many blocks a row holds, those inside counted.
+  const paras = (count) => Array.from({ length: count }, () => ({ type: 'paragraph', kind: 'plan', text: 'x' }));
+  same(cleanDocument(row({ blocks: paras(100) }), ['plan'], []).sections[0].rows[0].blocks.length, 100, '100 blocks in a row are taken');
+  refused(row({ blocks: paras(101) }), /at most 100 blocks/, 'over 100 blocks in a row is refused');
+  refused(row({ blocks: [{ type: 'columns', kind: 'plan', columns: [paras(50), paras(50)] }] }), /at most 100 blocks/, 'blocks inside columns count toward the 100');
+
+  // Kinds off and rows left out.
+  const mixed = row({ blocks: [field('plan', 'a'), field('costs', 'b'), { type: 'columns', kind: 'plan', columns: [[field('costs', 'c')], [field('plan', 'd')]] },
+    { type: 'columns', kind: 'plan', columns: [[field('costs', 'e')], [field('costs', 'f')]] }, { type: 'quote', kind: 'plan', blocks: [{ type: 'paragraph', kind: 'costs', text: 'g' }] }, { type: 'quote', kind: 'costs', blocks: [{ type: 'paragraph', kind: 'plan', text: 'h' }] }] });
+  same(cleanDocument(mixed, ['plan'], []).sections[0].rows[0].blocks, [field('plan', 'a'), { type: 'columns', kind: 'plan', columns: [[], [field('plan', 'd')]] }],
+    'a block whose kind is off goes, inside columns and quotes too; columns or a quote left empty go; a container whose kind is off goes whole');
+  same(cleanDocument({ title: 'T', sections: [{ heading: 'H', rows: [{ id: 'a', blocks: [field('costs', 'x')] }, { id: 'b', blocks: [field('plan', 'y')] }, { id: 'c', blocks: [] }] }] }, ['plan'], []).sections[0].rows.map((r) => r.id), ['b'], 'a row left with no blocks and no title is dropped');
+  same(JSON.stringify(cleanDocument(DOC, ['plan'], [])).includes('XK3J9'), false, 'what is switched off is nowhere in the copy');
+
+  // Required: a section or a row that can't be left out (#1652).
+  const REQ = { title: 'Invoice', sections: [{ heading: 'Lines', rows: [{ id: 'l1', title: 'Work', required: true, blocks: [] }, { id: 'l2', title: 'More', blocks: [] }] }, { heading: 'Totals', required: true, rows: [{ id: 't1', title: 'Total', blocks: [] }] }] };
+  const req = cleanDocument(REQ, ['plan'], ['l2']);
+  same([req.sections[0].rows, req.sections[1].required], [[{ id: 'l1', title: 'Work', required: true, blocks: [] }], true], 'required is kept on a row and a section; another row may be left out');
+  refused(REQ, /^This part can't be left out\.$/, 'leaving out a required row is refused', { leftOut: ['l1'] });
+  refused(REQ, /^This part can't be left out\.$/, 'leaving out a row of a required section is refused', { leftOut: ['t1'] });
+  same(cleanDocument({ ...REQ, sections: REQ.sections.map((sec) => ({ ...sec, required: false, rows: sec.rows.map((r) => ({ ...r, required: false })) })) }, ['plan'], ['l1', 't1']).sections.map((sec) => [sec.required, sec.rows.length]), [[undefined, 1], [undefined, 0]], 'required: false is no requirement and is not kept');
+
+  // The copy kept is capped as the request is.
+  refused({ title: 'Big', sections: [{ heading: 'h', rows: Array.from({ length: 600 }, (_, i) => ({ id: `r${i}`, blocks: [{ type: 'paragraph', kind: 'plan', text: 'y'.repeat(2000) }] })) }] }, /^A shared page can be at most 1 MB\.$/, 'a copy over 1 MB is refused: 413', { status: 413 });
+
+  // About, and the kept shape.
+  same([cleanAbout(undefined), cleanAbout(null), cleanAbout('inv:2026-14')], [null, null, 'inv:2026-14'], 'about: an id, or none');
+  for (const v of ['', 'a b', 'x'.repeat(65), 7, '../x']) { assert.throws(() => cleanAbout(v), (err) => err.status === 400 && /^"about" must be an id: letters, digits and _ : \. - only, at most 64\.$/.test(err.message)); n += 1; }
+  same([keptShape(cleanDocument(DOC, ['plan'], [])), keptShape({ title: 'T', sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', lines: [] }] }] })], [true, false], 'a copy in the old shape (lines) is not a kept page');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-share-page-unit-'));
   try {
@@ -238,17 +391,23 @@ try {
     ['included that is not a list', { ...good, included: 'plan' }, 400, '"included" must list the kinds of detail to share, at most 30.'],
     ['leftOut that is not a list', { ...good, leftOut: 'plan:2' }, 400, '"leftOut" must list the ids of the things to leave out, at most 2000.'],
     ['no document', { ...good, document: undefined }, 400, 'Send the page as a document: a title and its sections.'],
-    ['HTML', { ...good, document: { ...DOC, title: '<script>x</script>' } }, 400, 'A shared page is plain text: it can\'t hold HTML.'],
+    ['a javascript: link', { ...good, document: { ...DOC, sections: [{ heading: 'H', rows: [{ id: 'a', blocks: [{ type: 'paragraph', kind: 'plan', text: [{ text: 'x', link: 'javascript:alert(1)' }] }] }] }] } }, 400, '"sections[0].rows[0].blocks[0].text[0].link" must be a whole https, http or mailto address, with no user name or password in it.'],
+    ['the old shape', { ...good, document: { ...DOC, sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', lines: [] }] }] } }, 400, 'A shared page can\'t take "sections[0].rows[0].lines".'],
+    ['a required row left out', { ...good, leftOut: ['plan:1'], document: { ...DOC, sections: [{ ...DOC.sections[0], required: true }] } }, 400, 'This part can\'t be left out.'],
+    ['an about that is no id', { ...good, about: 'a b' }, 400, '"about" must be an id: letters, digits and _ : . - only, at most 64.'],
     ['a body that is a list', [good], 400, 'Send the link as JSON.'],
   ]) {
     const r = await make(people.mo.token, value);
     same([r.status, r.json], [status, { error }], `a link with ${label}: ${status} "${error}"`);
   }
   same((await send(S, 'POST', pages(trip.id), { cookie: people.mo.token, headers: JSONH, body: Buffer.from('{"name":') })).json, { error: 'That request is not JSON.' }, 'a body that is not JSON: 400');
-  const big = { ...good, document: { title: 'Big', sections: [{ heading: 'h', rows: Array.from({ length: 200 }, (_, i) => ({ id: `r${i}`, title: 'x', lines: Array.from({ length: 1 }, () => ({ kind: 'plan', text: 'y'.repeat(1990) })) })) }] } };
-  const tooBig = await make(people.mo.token, big);
-  same([tooBig.status, tooBig.json], [413, { error: 'A shared page can be at most 256 KB.' }], 'over 256 KB: 413');
+  const bigDoc = (rows) => ({ title: 'Big', sections: [{ heading: 'h', rows: Array.from({ length: rows }, (_, i) => ({ id: `r${i}`, blocks: [{ type: 'paragraph', kind: 'plan', text: 'y'.repeat(1990) }] })) }] });
+  const tooBig = await make(people.mo.token, { ...good, document: bigDoc(540) });
+  same([tooBig.status, tooBig.json], [413, { error: 'A shared page can be at most 1 MB.' }], 'over 1 MB: 413');
   same((await send(S, 'GET', pages(trip.id), { cookie: people.mo.token })).json, { links: [] }, 'nothing refused was kept');
+  const large = await make(people.mo.token, { ...good, name: 'Large', document: bigDoc(450), leftOut: [] });
+  same([large.status, large.json?.link?.leftOutCount], [201, 0], `a page of about 900 KB, over the old 256 KB, is taken: ${large.status}`);
+  same((await send(S, 'DELETE', pages(trip.id, large.json.link.id), { cookie: people.mo.token })).json, { ok: true }, 'and turned off again');
 
   // --- made, listed, opened ----------------------------------------------------------------------------------------
   const made = await make(people.mo.token, good);
@@ -256,14 +415,15 @@ try {
   const T = made.json.token;
   same(Object.keys(made.json).sort(), ['link', 'token', 'url'], 'it answers the link, the token and the address');
   same(made.json.url, `/shared/${T}`, 'the address is /shared/<token>');
-  same(Object.keys(made.json.link).sort(), ['at', 'by', 'canTurnOff', 'ends', 'hasPassword', 'id', 'included', 'leftOutCount', 'name', 'opened', 'updated'], 'the link as its maker sees it');
+  same(Object.keys(made.json.link).sort(), ['about', 'at', 'by', 'canTurnOff', 'ends', 'hasPassword', 'id', 'included', 'leftOutCount', 'name', 'opened', 'updated'], 'the link as its maker sees it');
   const L = made.json.link;
-  same([L.by, L.hasPassword, L.opened, L.included, L.leftOutCount, L.canTurnOff], [people.mo.key, false, 0, ['plan', 'places'], 1, true], 'its fields');
+  same([L.about, L.by, L.hasPassword, L.opened, L.included, L.leftOutCount, L.canTurnOff], [null, people.mo.key, false, 0, ['plan', 'places'], 1, true], 'its fields');
   ok(Math.abs(Date.parse(L.ends) - Date.now() - 30 * 86400000) < 60000, '30 days when no end is given');
   const stored = JSON.parse(fs.readFileSync(path.join(S.dataDir, 'modules', 'travel', 'shared-pages', `space-${trip.id}.json`), 'utf8'))[L.id];
   same(Object.keys(stored).sort(), ['at', 'by', 'document', 'ends', 'id', 'included', 'leftOut', 'name', 'opened', 'tokenHash', 'updated'], 'kept: the link and its copy, the token only as its hash');
   same(stored.tokenHash, sha256(T), 'the SHA-256 of the token');
   same(stored.document.sections[0].rows.map((r) => r.id), ['plan:1'], 'the row left out is not in the kept copy');
+  same(stored.document.sections[0].rows[0].blocks, [{ type: 'field', kind: 'plan', label: 'From', text: 'Oslo <b>Gardermoen</b>' }], 'the kept copy holds the blocks as checked, a "<b>" as written');
   ok(!JSON.stringify(stored.document).includes('XK3J9') && !JSON.stringify(stored.document).includes('quiet floor') && !JSON.stringify(stored.document).includes('€240'), 'nor a booking reference, a note or a cost the person left off');
   ok(!fs.existsSync(path.join(S.dataDir, 'modules', 'travel', 'data', `space-${trip.id}.json`)) || !fs.readFileSync(path.join(S.dataDir, 'modules', 'travel', 'data', `space-${trip.id}.json`), 'utf8').includes('tokenHash'), 'never in the module\'s data');
 
@@ -277,6 +437,7 @@ try {
   same(Object.keys(open.json).sort(), ['by', 'document', 'ends', 'kind', 'made', 'name'], 'the answer: kind, name, by, made, ends and the document, nothing else');
   same([open.json.kind, open.json.name, open.json.by, open.json.ends, open.json.made], ['page', 'Family', 'Morgan', L.ends, L.updated], 'a page, the maker\'s first name only, when it was made and when it ends');
   same(open.json.document, stored.document, 'exactly the copy that was kept');
+  same(open.json.document.sections[0].rows[0].blocks[0].text, 'Oslo <b>Gardermoen</b>', 'and the answer carries the "<b>" verbatim');
   ok(!open.text.includes('Rome Secret Trip') && !JSON.stringify(open.json).includes(people.mo.key), 'no space name and no person\'s key');
   for (const [h, v] of [['x-robots-tag', 'noindex, nofollow'], ['cache-control', 'private, no-store'], ['referrer-policy', 'no-referrer'], ['x-content-type-options', 'nosniff']]) same(open.headers[h], v, `the answer's ${h}`);
   const asStranger = await pub(T, '', { ip: '10.0.0.2', cookie: people.lou.token });
@@ -312,9 +473,22 @@ try {
   const up = await json('PUT', pages(trip.id, L.id), people.mo.token, newer);
   same([up.status, up.json.link.id, up.json.link.included, up.json.link.leftOutCount], [200, L.id, ['plan', 'notes'], 0], `its maker updates the shared copy: ${up.text}`);
   const after = await pub(T, '', { ip: '10.0.0.4' });
-  same([after.json.document.title, after.json.document.sections[0].rows.length, after.json.document.sections[0].rows[1].lines.map((l) => l.kind)], ['Rome in June', 2, ['plan', 'notes']], 'the same address shows the new copy');
+  same([after.json.document.title, after.json.document.sections[0].rows.length, after.json.document.sections[0].rows[1].blocks.map((l) => l.kind)], ['Rome in June', 2, ['plan', 'notes']], 'the same address shows the new copy');
   ok(Date.parse(after.json.made) >= Date.parse(L.updated), 'with its new time');
   same((await json('PUT', pages(trip.id, 'bbbbbbbbbbbbbbbbbb'), people.mo.token, newer)).json, { error: 'There is no such share link.' }, 'an unknown link: 404');
+
+  // About: the links of one page (an invoice, a document).
+  const aboutOne = await make(people.mo.token, { ...good, name: 'About one', about: 'inv:14' });
+  same([aboutOne.status, aboutOne.json?.link?.about], [201, 'inv:14'], `a link about one thing: ${aboutOne.text}`);
+  const ids = async (q) => (await send(S, 'GET', `${pages(trip.id)}${q}`, { cookie: people.mo.token })).json.links.map((l) => l.id);
+  same(await ids('&about=inv:14'), [aboutOne.json.link.id], '?about= lists only the links about that');
+  same(await ids('&about=inv:15'), [], 'and none about another');
+  same(await ids(''), [L.id, aboutOne.json.link.id], 'without it, every link, as before');
+  const badAbout = await send(S, 'GET', `${pages(trip.id)}&about=a%20b`, { cookie: people.mo.token });
+  same([badAbout.status, badAbout.json], [400, { error: '"about" must be an id: letters, digits and _ : . - only, at most 64.' }], 'an about that is no id: 400');
+  const moved = await json('PUT', pages(trip.id, aboutOne.json.link.id), people.mo.token, { ...newer, about: 'inv:15' });
+  same([moved.status, moved.json?.link?.about, await ids('&about=inv:15')], [200, 'inv:15', [aboutOne.json.link.id]], 'an update may change what it is about');
+  same((await json('PUT', pages(trip.id, aboutOne.json.link.id), people.mo.token, { ...newer, about: null })).json?.link?.about, null, 'or clear it');
 
   const forever = await make(people.mo.token, { ...good, name: 'Grandma', days: null });
   same([forever.status, forever.json.link.ends], [201, null], 'Never: a link with no end');

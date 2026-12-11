@@ -319,9 +319,9 @@ await test('no public route reads the store: shared pages, the shared door, book
   assert.deepEqual([...new Set([...index.matchAll(/env\.comments\.(\w+)/g)].map((m) => m[1]))].sort(), ['onSwept', 'runIn', 'start']);
   assert.equal([...index.matchAll(/mountComments\(app/g)].length, 1);
   // A shared page is a document of one shape: a comment field in it is refused, not carried.
-  const doc = { title: 'T', sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', lines: [] }] }] };
+  const doc = { title: 'T', sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', blocks: [] }] }] };
   assert.throws(() => cleanDocument({ ...doc, comments: [{ text: 'secret' }] }, [], []), (err) => err.status === 400);
-  assert.throws(() => cleanDocument({ ...doc, sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', lines: [], comments: [] }] }] }, [], []), (err) => err.status === 400);
+  assert.throws(() => cleanDocument({ ...doc, sections: [{ heading: 'H', rows: [{ id: 'a', title: 'x', blocks: [], comments: [] }] }] }, [], []), (err) => err.status === 400);
   // Agents reach only the read, the reply, the resolve and the edit, each needing the Agent column's `comment` row
   // (plan-agent-documents-whiteboard.md, contract 7; tools/check-agent-comments.mjs covers what they may do there).
   const { AGENT_ROUTES } = require('../server/agent-routes.js');

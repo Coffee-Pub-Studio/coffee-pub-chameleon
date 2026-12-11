@@ -1,5 +1,5 @@
 /* A shared page's document, drawn (public/shared-document.js): the public page of a link, the share sheet's preview and print. Theme tokens only. */
-.sd-doc { --sd-time: 4.5rem; --sd-mark: var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; color: var(--text-primary); }
+.sd-doc { container: sd-doc / inline-size; --sd-time: 4.5rem; --sd-mark: var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; color: var(--text-primary); }
 .sd-head { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-4); border-bottom: 2px solid var(--accent-fill); }
 .sd-doc-title { margin: 0; font-family: var(--font-display); font-size: var(--text-28); line-height: var(--leading-title); overflow-wrap: anywhere; }
 .sd-when { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--text-16); }
@@ -18,10 +18,65 @@
 .sd-dot.is-plain { width: var(--space-3); height: var(--space-3); margin: var(--space-2) 0; background: var(--accent-fill); }
 .sd-body { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-1) var(--space-3) var(--space-3); border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-card); }
 .sd-title { margin: 0; font-size: var(--text-16); font-weight: var(--weight-strong); line-height: var(--leading-ui); overflow-wrap: anywhere; }
-.sd-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-0) var(--space-2); margin: 0; font-size: var(--text-14); }
+/* The blocks (server/page-share.js, the block model). Words keep their line breaks; nothing is wider than the text. */
+.sd-body :is(.sd-p, .sd-text, .sd-list-entry, .sd-task-text, .sd-h, .sd-stamp-text) { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A cell breaks between words only, so a wide table scrolls in its own box rather than squeezing its words letter by letter. */
+.sd-table .sd-cell { min-width: 4ch; white-space: pre-wrap; overflow-wrap: normal; }
+.sd-h { margin: var(--space-2) 0 0; font-family: var(--font-display); font-weight: var(--weight-strong); line-height: var(--leading-title); }
+.sd-h1 { font-size: var(--text-16); }
+.sd-h2 { font-size: var(--text-14); }
+.sd-h3 { color: var(--text-muted); font-size: var(--text-14); }
+.sd-p { margin: 0; font-size: var(--text-14); line-height: var(--leading-body); }
+.sd-link { color: var(--text-link); text-decoration: underline; text-underline-offset: 2px; }
+.sd-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-min); }
+.sd-m-code { padding: 0 var(--space-1); border-radius: var(--radius-min); background: color-mix(in srgb, var(--text-primary) 8%, transparent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+.sd-m-bold { font-weight: var(--weight-strong); }
+/* Fields that follow each other: a label and value grid, the label first. */
+.sd-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-3); align-items: baseline; margin: 0; font-size: var(--text-14); }
+.sd-field { display: contents; }
+.sd-field.no-label > .sd-text { grid-column: 1 / -1; }
 .sd-label { color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-medium); letter-spacing: 0.04em; text-transform: uppercase; }
-.sd-text { min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.sd-text { min-width: 0; margin: 0; }
+.sd-list { margin: 0; padding-left: var(--space-5); font-size: var(--text-14); line-height: var(--leading-body); }
+.sd-list .sd-list { margin-top: var(--space-0); }
+.sd-list-entry + .sd-list-entry { margin-top: var(--space-0); }
+.sd-tasks { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; font-size: var(--text-14); }
+.sd-task { display: flex; align-items: baseline; gap: var(--space-2); }
+.sd-task-box { flex: none; color: var(--text-muted); }
+.sd-task.is-done .sd-task-box { color: var(--status-ok-text); }
+.sd-task.is-done .sd-task-text { color: var(--text-muted); }
+.sd-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--edge-hairline); border-radius: var(--radius-small); }
+.sd-table-wrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.sd-table { width: 100%; border-collapse: collapse; font-size: var(--text-14); font-variant-numeric: tabular-nums; }
+.sd-table .sd-cell { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--edge-hairline); text-align: left; vertical-align: top; }
+.sd-table thead .sd-cell { border-top: 0; background: color-mix(in srgb, var(--text-primary) 5%, transparent); color: var(--text-muted); font-size: var(--text-12); font-weight: var(--weight-strong); }
+.sd-table .sd-cell.is-right { text-align: right; }
+.sd-table .sd-cell.is-center { text-align: center; }
+.sd-table.is-compact .sd-cell { padding: var(--space-1) var(--space-2); }
+/* The footer row: an invoice's total, heavier, on a stronger line. */
+.sd-table .sd-foot .sd-cell { border-top: 1px solid var(--edge-hairline); font-weight: var(--weight-medium); }
+.sd-table .sd-foot tr:first-child .sd-cell { border-top: 2px solid var(--text-primary); }
+.sd-table .sd-foot tr:last-child .sd-cell { font-size: var(--text-16); font-weight: var(--weight-strong); }
+.sd-quote { margin: 0; padding: var(--space-1) 0 var(--space-1) var(--space-3); border-left: 3px solid var(--edge-hairline); color: var(--text-muted); }
+.sd-quote > * + * { margin-top: var(--space-1); }
+.sd-code { margin: 0; padding: var(--space-2) var(--space-3); overflow-x: auto; border-radius: var(--radius-small); background: color-mix(in srgb, var(--text-primary) 6%, transparent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-13); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sd-divider { width: 100%; height: 0; margin: var(--space-2) 0; border: 0; border-top: 1px solid var(--edge-hairline); }
+.sd-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.sd-columns-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sd-column { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+/* A stamp: always its words; the tone adds only an outline and a colour from the theme. */
+.sd-stamp-line { margin: 0; }
+.sd-stamp { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-0) var(--space-2); border: 1.5px solid var(--text-muted); border-radius: var(--radius-small); color: var(--text-primary); font-size: var(--text-13); font-weight: var(--weight-strong); letter-spacing: 0.04em; text-transform: uppercase; }
+.sd-stamp[data-tone="ok"] { border-color: var(--status-ok-text); background: var(--status-ok-tint); color: var(--status-ok-text); }
+.sd-stamp[data-tone="warn"] { border-color: var(--status-warn-text); background: var(--status-warn-tint); color: var(--status-warn-text); }
+.sd-stamp[data-tone="danger"] { border-color: var(--status-danger-text); background: var(--status-danger-tint); color: var(--status-danger-text); }
+.sd-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* Columns stack where the page is narrow: a phone, or the share sheet's preview beside its switches. */
+@container sd-doc (max-width: 560px) {
+  .sd-columns, .sd-columns-3 { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+}
 @media (max-width: 640px) {
+  .sd-columns, .sd-columns-3 { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   .sd-doc { --sd-time: 0px; gap: var(--space-4); }
   .sd-doc-title { font-size: var(--text-22); }
   .sd-row { grid-template-columns: var(--sd-mark) minmax(0, 1fr); grid-template-areas: "mark time" "mark body"; column-gap: var(--space-2); }
@@ -33,5 +88,10 @@
 @media print {
   .sd-body { border-color: var(--edge-hairline); background: none; }
   .sd-section { break-inside: auto; }
-  .sd-heading { break-after: avoid; }
+  .sd-heading, .sd-title, .sd-h { break-after: avoid; }
+  .sd-table-wrap { overflow: visible; }
+  .sd-table thead { display: table-header-group; }
+  .sd-table tr, .sd-task, .sd-columns, .sd-stamp-line, .sd-code, .sd-fields { break-inside: avoid; }
+  .sd-table .sd-foot { break-before: avoid; }
+  .sd-link[href]::after { content: " (" attr(href) ")"; color: var(--text-muted); font-size: 0.9em; overflow-wrap: anywhere; }
 }
