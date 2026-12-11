@@ -103,7 +103,11 @@ test('the wiring: Save for readers, Open and the file picker for editors only, n
   assert.match(lib, /if \(!canEdit \|\| busy \|\| !file\) return;/);
   assert.match(lib, /if \(!canEdit\) return;\n\s+if \(!input\)/);
   assert.match(lib, /offerPrint[\s\S]*host\.standard\.set\(on \? \{ print/);
-  assert.doesNotMatch(lib, /innerHTML|insertAdjacentHTML|outerHTML|host\.uploads|fetch\(/);
+  assert.doesNotMatch(lib, /innerHTML|insertAdjacentHTML|outerHTML|host\.uploads/);
+  // The one fetch is the download reading the document's own pictures (0.12.17): a plain read of the picture's address, nothing sent.
+  const fetches = lib.match(/fetch\([^)]*\)/g) || [];
+  assert.ok(fetches.every((f) => f.startsWith('fetch(await pictureSrc(id)')), `outputWire fetches only a picture: ${fetches}`);
+  assert.doesNotMatch(lib, /fetch\([^)]*method\s*:/);
   assert.match(page, /const TOO_BIG = 'That file is too big for a document\.'/);
   assert.match(lib, /That does not look like a text file\./);
 });
